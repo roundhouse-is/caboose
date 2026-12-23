@@ -11,6 +11,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -59,7 +60,7 @@ fun ReplySheet(folderId: Long, entryId: Long, onClose: () -> Unit, onDone: (Stri
     var showBox by rememberSaveable(entryId) { mutableStateOf(options.isEmpty()) }
     var words by rememberSaveable(entryId) { mutableStateOf("") }
     var phase by rememberSaveable(entryId) { mutableStateOf("choose") }
-    var draft by remember { mutableStateOf<ReplyDraft?>(null) }
+    var draft by rememberSaveable(entryId, stateSaver = Saver<ReplyDraft?, String>({ it?.let { d -> Json.encodeToString(d) } }, { Json.decodeFromString(it) })) { mutableStateOf<ReplyDraft?>(null) }
     var to by rememberSaveable(entryId) { mutableStateOf("") }
     var subject by rememberSaveable(entryId) { mutableStateOf("") }
     var body by rememberSaveable(entryId) { mutableStateOf("") }

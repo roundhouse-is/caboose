@@ -21,7 +21,6 @@ import app.caboose.bills.BillTyped
 import app.caboose.data.AppDb
 import app.caboose.data.AppLock
 import app.caboose.data.Message
-import app.caboose.folders.HealthWords
 import app.caboose.letters.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -55,26 +54,19 @@ fun LetterCardRow(m: Message, desk: LetterDesk, bills: BillDesk, temporary: Bool
     val scope = rememberCoroutineScope()
     val there by produceState(false, m.mediaPath, n.files) { value = withContext(Dispatchers.IO) { LetterRun.files(m, n).isNotEmpty() } }
     var pages by remember(m.id) { mutableStateOf<LetterPages?>(null) }
-    // Outlives a turn of the phone, and the pages with it as long as the lock is open.
-    var shows by rememberSaveable(m.id) { mutableStateOf(false) }
+    // The unlock that the pages were opened in, null when they are shut. It outlives a turn of the phone, and the pages with it, but not that unlock.
+    var shows by rememberSaveable(m.id) { mutableStateOf<Long?>(null) }
     LaunchedEffect(m.id) {
-        if (!shows || pages != null) return@LaunchedEffect
+        if (shows == null || pages != null) return@LaunchedEffect
         val files = withContext(Dispatchers.IO) { LetterRun.files(m, n) }; val covered = LetterRun.covered(ctx, n)
-        if (files.isEmpty() || covered && AppLock.shut(ctx)) shows = false else pages = LetterPages(files, covered)
+        if (files.isEmpty() || covered && (AppLock.shut(ctx) || shows != AppLock.openedAt)) shows = null else pages = LetterPages(files, covered)
     }
-    fun show(p: LetterPages?) { pages = p; shows = p != null }
+    fun show(p: LetterPages?) { pages = p; shows = p?.let { AppLock.openedAt } }
     fun showLetter() { scope.launch {
         val files = withContext(Dispatchers.IO) { LetterRun.files(m, n) }; val covered = LetterRun.covered(ctx, n)
-        when {
-            files.isEmpty() -> bills.tell("The paper is no longer on this phone.")
-            covered && AppLock.shut(ctx) -> AppLockUi.ask(ctx, HealthWords.LOCK_REASON) { ok -> if (ok) { AppLock.unlock(ctx); show(LetterPages(files, true)) } }
-            else -> show(LetterPages(files, covered))
-        }
+        if (files.isEmpty()) bills.tell("The paper is no longer on this phone.") else AppLockUi.unlocked(ctx, covered) { show(LetterPages(files, covered)) }
     } }
-    pages?.let { p ->
-        if (p.covered && AppLock.revision.let { AppLock.shut(ctx) }) LaunchedEffect(Unit) { show(null) }
-        else PagesViewer(p.files, "The letter", p.covered) { show(null) }
-    }
+    pages?.let { p -> PagesViewer(p.files, "The letter", p.covered) { show(null) } }
     val done = n.doneOn != null; val main = l.main(today); val rest = l.rest(today)
     // With one thing to do its end is the end of the letter.
     val several = l.items.count { it.open } + (if (l.owes && l.todo.none { it.label == "pay" }) 1 else 0) > 1

@@ -53,7 +53,9 @@ object AppLock {
     }
 
     internal var clock: () -> Long = System::currentTimeMillis
-    private var openedAt = 0L
+    /** Which unlock is open, 0 for none: what was open under an earlier one does not come back by itself. */
+    var openedAt = 0L
+        private set
     private var leftAt = 0L
     private var activeScreens = 0
     private var lastCanLock: Boolean? = null
@@ -93,7 +95,7 @@ object AppLock {
     /** A locked screen is on view. Showing it again within five minutes clears the leave. */
     fun enterScreen(ctx: Context) {
         activeScreens++
-        if (leftAt > 0L && clock() - leftAt < AWAY_MS) { leftAt = 0L; bump() }
+        if (leftAt > 0L) { if (clock() - leftAt < AWAY_MS) leftAt = 0L; bump() }
     }
 
     /** The last locked screen closed: start counting the five minutes. */
@@ -126,6 +128,8 @@ object AppLock {
         install(ctx)
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStop(owner: LifecycleOwner) { background(ctx) }
+            // Nothing changes when the five minutes end, so what is open looks again before the first picture after the return.
+            override fun onStart(owner: LifecycleOwner) { bump() }
         })
     }
 }

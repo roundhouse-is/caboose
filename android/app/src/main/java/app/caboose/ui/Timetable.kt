@@ -64,6 +64,7 @@ import app.caboose.calendar.CalendarAccess
 import app.caboose.calendar.CalendarRead
 import app.caboose.calendar.CalendarText
 import app.caboose.data.*
+import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderSpot
 import app.caboose.shop.OrderMailDraft
@@ -131,7 +132,7 @@ fun TimetableScreen(
     var detailId by rememberSaveable { mutableStateOf<Long?>(null) }
     var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
     var exact by remember { mutableStateOf(Scheduler.canExact(ctx)) }
-    var replying by remember { mutableStateOf<Pair<Long, Long>?>(null) }
+    var replying by remember { mutableStateOf<Triple<Long, Long, Boolean>?>(null) }
     var mailBanner by remember { mutableStateOf<String?>(null) }
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(owner) {
@@ -354,7 +355,7 @@ fun TimetableScreen(
                 win = win,
                 onPrimary = { row ->
                     when (row.kind) {
-                        ActionKind.FOLDER_REPLY -> (row.input.target as? ActionTarget.FolderReply)?.let { replying = it.folderId to it.entryId }
+                        ActionKind.FOLDER_REPLY -> (row.input.target as? ActionTarget.FolderReply)?.let { t -> scope.launch { val health = FolderDesk.dao(ctx).one(t.folderId)?.kind == Folder.HEALTH; AppLockUi.unlocked(ctx, health) { replying = Triple(t.folderId, t.entryId, health) } } }
                         ActionKind.ORDER_MISSING -> writeOrderMail(row)
                         ActionKind.CARRIER_ASKS -> openAsks(row)
                         ActionKind.PARCEL_TODAY -> markHaveIt(row)
@@ -457,7 +458,7 @@ fun TimetableScreen(
     }
     }
     }
-    replying?.let { (fid, eid) -> ReplySheet(fid, eid, { replying = null }) { said -> replying = null; scope.launch { snack.showSnackbar(said) } } }
+    replying?.let { (fid, eid, health) -> AppLockUi.UnderLock(health) { ReplySheet(fid, eid, { replying = null }) { said -> replying = null; scope.launch { snack.showSnackbar(said) } } } }
     if (sheet) RunSheet(app, null, onClose = { sheet = false }) { a, t -> scope.launch { val id = dao.insert(a); RunTools.get(ctx).set(id, a.prompt, t); Scheduler.schedule(ctx, a.copy(id = id)) }; sheet = false; ensureCalendar(t) }
     list.firstOrNull { it.id == editingId }?.let { e ->
         RunSheet(app, e, onClose = { editingId = null }) { a, t -> scope.launch { RunTools.get(ctx).set(a.id, a.prompt, t); dao.update(a); Scheduler.schedule(ctx, a) }; editingId = null; ensureCalendar(t) }

@@ -13,6 +13,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -53,6 +54,15 @@ private class MedDraft(e: FolderEntry, today: LocalDate) {
     var began by mutableStateOf(info.began.ifBlank { today.toString() })
     var out by mutableStateOf(false)
     fun saved(): MedicineInfo = info.copy(per_day = perDay.trim(), as_needed = asNeeded, pack = pack.trim(), prescriber = prescriber.trim(), written = written.trim(), began = began, unsure = emptyMap())
+    companion object {
+        /** What was typed, for when the lock shuts over the review or the phone is turned. */
+        fun kept(e: FolderEntry, today: LocalDate) = listSaver<MedDraft, Any>(
+            { d -> listOf(d.name, d.strength, d.perDay, d.asNeeded, d.pack, d.prescriber, d.written, d.began, d.out) },
+            { l -> MedDraft(e, today).apply {
+                name = l[0] as String; strength = l[1] as String; perDay = l[2] as String; asNeeded = l[3] as Boolean; pack = l[4] as String
+                prescriber = l[5] as String; written = l[6] as String; began = l[7] as String; out = l[8] as Boolean
+            } })
+    }
 }
 
 /**
@@ -93,7 +103,7 @@ internal fun MedicineAddFlow(
     val found = remember(state.health, r.paper) {
         if (r.paper == 0L) emptyList() else state.health.filter { it.kind == "medicine" && it.sourceId == r.paper && it.doubt == FolderEntry.AWAITS && !it.gone }.sortedBy { it.id }
     }
-    val drafts = remember(found.map { it.id }) { found.map { MedDraft(it, today) } }
+    val drafts = found.map { e -> key(e.id) { rememberSaveable(saver = MedDraft.kept(e, today)) { MedDraft(e, today) } } }
     val density = LocalDensity.current
     val configuration = LocalConfiguration.current
     ModalBottomSheet(onDismissRequest = ::close, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {

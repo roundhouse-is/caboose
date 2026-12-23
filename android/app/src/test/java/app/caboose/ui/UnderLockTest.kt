@@ -1,0 +1,81 @@
+package app.caboose.ui
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * Whatever opens over a page and can show something of a health folder goes through [AppLockUi.UnderLock]. The sources are read, so a new
+ * sheet or viewer that is put beside it fails here, before anybody can leave the app with it open.
+ */
+class UnderLockTest {
+    private val ui = File("src/main/java/app/caboose/ui")
+
+    /** The words of a file without its comments and strings, each as long as before. */
+    private fun code(text: String): String {
+        val out = StringBuilder(text); var i = 0
+        fun blank(from: Int, to: Int) { for (k in from until minOf(to, out.length)) if (out[k] != '\n') out[k] = ' ' }
+        while (i < text.length) {
+            val end = when {
+                text.startsWith("//", i) -> text.indexOf('\n', i).let { if (it < 0) text.length else it }
+                text.startsWith("/*", i) -> text.indexOf("*/", i) + 2
+                text[i] == '\'' -> if (text.getOrNull(i + 1) == '\\') text.indexOf('\'', i + 3) + 1 else i + 3
+                text[i] == '"' -> quoted(text, i)
+                else -> { i++; continue }
+            }
+            blank(i, end); i = end
+        }
+        return out.toString()
+    }
+    /** Where the string that starts at [from] ends, over the code that stands in it. */
+    private fun quoted(t: String, from: Int): Int {
+        var i = from + 1
+        while (t[i] != '"') {
+            if (t[i] == '\\') i += 2
+            else if (t.startsWith("\${", i)) { var deep = 1; i += 2; while (deep > 0) { when (t[i]) { '{' -> deep++; '}' -> deep--; '"' -> { i = quoted(t, i); continue } }; i++ } }
+            else i++
+        }
+        return i + 1
+    }
+    private fun close(c: String, from: Int, open: Char, shut: Char): Int { var deep = 0; for (i in from until c.length) { if (c[i] == open) deep++; if (c[i] == shut && --deep == 0) return i }; error("not closed at $from") }
+    /** Where the content of each gate in [c] stands. */
+    private fun gates(c: String): List<IntRange> = Regex("""UnderLock\(""").findAll(c).map { m ->
+        val args = close(c, m.range.last, '(', ')'); val body = c.indexOf('{', args)
+        if (body < 0 || c.substring(args + 1, body).isNotBlank()) IntRange.EMPTY else body..close(c, body, '{', '}')
+    }.toList()
+    /** The calls of [names] in the file that stand outside every gate, without the places where they are written. */
+    internal fun outside(text: String, names: Regex): List<String> {
+        val c = code(text); val gates = gates(c)
+        return names.findAll(c).filter { m -> !c.substring(0, m.range.first).endsWith("fun ") && gates.none { m.range.first in it } }.map { it.value.dropLast(1) }.toList()
+    }
+    private val anything = Regex("""\b[A-Z]\w*(Sheet|Viewer|FileView|Flow|Host|Share|Dialog|DeleteFolder|WhereToLook|MailPage|ConversationPage|TidyPage|WorkAll)\(""")
+
+    /** What the page of a folder may open beside the gate, and why. */
+    private val page = mapOf(
+        "ChatSheet" to "what the sheet of a question starts with, no picture of its own",
+        "BoardingCardHost" to "a part of a trip, on the page itself",
+        "TripFrameSheet" to "the days and places of a trip",
+        "FolderTidyPage" to "the tidy pages leave health folders out",
+    )
+    @Test fun everythingOverAFolderPageGoesThroughTheGate() {
+        val text = File(ui, "FolderPage.kt").readText(); val from = text.indexOf("fun FolderPage("); val to = text.indexOf("private class BoardingSlot(")
+        assertTrue(from in 1 until to)
+        assertEquals("open over the folder page without AppLockUi.UnderLock", emptyList<String>(), outside(text.substring(from, to), anything).filter { it !in page })
+    }
+
+    /** What shows the content of a folder, wherever it is opened from. In a file that is here with a reason it stands on a page under the lock. */
+    private val shows = Regex("""\b(FolderShare|ReplySheet|BookSheet|FolderFileView|PaperViewer|MailPage|ConversationPage|Pages|MedicineSheet|MedicineAddFlow|OrderNowSheet|DiagnosisSheet|PracticeSheet|DoctorSheet|PersonRoleSheet|FixSheet|ExchangeSheet|LinkMedicineSheet)\(""")
+    private val places = mapOf(
+        "FolderMany.kt" to "the papers part of a folder page, which is gone from the page while the lock is shut",
+    )
+    @Test fun whatShowsAFolderElsewhereGoesThroughTheGate() {
+        val bad = ui.listFiles()!!.filter { it.extension == "kt" && it.name !in places }.sortedBy { it.name }.flatMap { f -> outside(f.readText(), shows).map { "${f.name}: $it" } }
+        assertEquals("opened without AppLockUi.UnderLock", emptyList<String>(), bad)
+    }
+
+    @Test fun theGuardSeesASheetBesideTheGate() {
+        val text = "fun P() {\n    AppLockUi.UnderLock(isHealth, { a = \"}\" }) {\n        if (a) FixSheet(1) { x() }\n    }\n    // FixSheet(2)\n    if (b) FixSheet(3) {}\n}\nfun FixSheet(n: Int) {}"
+        assertEquals(listOf("FixSheet"), outside(text, shows))
+    }
+}

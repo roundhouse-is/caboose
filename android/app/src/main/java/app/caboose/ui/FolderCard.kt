@@ -644,7 +644,7 @@ fun FolderShelf(home: Boolean = true, modifier: Modifier = Modifier, snack: Snac
         val mails by remember(f.id) { dao.mails(f.id) }.collectAsStateWithLifecycle(emptyList())
         val entries by remember(f.id) { dao.entries(f.id) }.collectAsStateWithLifecycle(emptyList())
         val files by remember(f.id) { dao.files(f.id) }.collectAsStateWithLifecycle(emptyList())
-        FolderShare(f, FolderState(mails, entries), files) { sharing = null }
+        AppLockUi.UnderLock(f.kind == Folder.HEALTH, { sharing = null }) { FolderShare(f, FolderState(mails, entries), files) { sharing = null } }
     }
     if (tidyOpen) Dialog(onDismissRequest = { tidyOpen = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         CompositionLocalProvider(LocalDensity provides density) {

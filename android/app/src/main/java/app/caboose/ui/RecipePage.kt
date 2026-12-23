@@ -40,7 +40,7 @@ internal data class HealthLink(val folderId: Long, val appointments: List<Pair<L
 @Composable
 internal fun RecipePage(
     f: Folder, state: FolderState, files: List<FolderFile>, today: LocalDate, closed: Boolean,
-    onAddBill: () -> Unit, onOpenPaper: (Long) -> Unit, onPay: (File?, String) -> Unit,
+    onAddBill: () -> Unit, onOpenPaper: (paper: Long, medical: Boolean) -> Unit, onPay: (File?, String) -> Unit,
     papers: @Composable (showAdd: Boolean) -> Unit, mails: @Composable () -> Unit, work: @Composable () -> Unit = {},
     health: HealthLink? = null, onOpenFolder: (Long) -> Unit = {},
     startCase: Long? = null, startCancel: Boolean = false,
@@ -104,7 +104,7 @@ internal fun RecipePage(
     cases.firstOrNull { it.id == opened }?.let { c ->
         val step = state.bills.firstOrNull { it.first.id == c.id }?.first
         val paper = step?.let { e -> state.mails.firstOrNull { it.id == e.sourceId } }
-        CasePage(f, c, step, paper, state, today, closed, health, onOpenFolder, startCancel = startCancel && opened == c.id, onAddContract = onAddBill, onPaper = onOpenPaper, onPay = {
+        CasePage(f, c, step, paper, state, today, closed, health, onOpenFolder, startCancel = startCancel && opened == c.id, onAddContract = onAddBill, onPaper = { p -> (c.section == "medical").let { m -> AppLockUi.unlocked(ctx, m) { onOpenPaper(p, m) } } }, onPay = {
             val file = paper?.takeIf { it.isPaper }?.let { p -> files.firstOrNull { it.id == p.file && p.file != 0L } }?.let { FolderFiles.file(ctx, it) }
             onPay(file?.takeIf { it.isFile }, paper?.text.orEmpty())
         }) { opened = null }

@@ -365,7 +365,7 @@ internal fun DoctorChatCardRow(m: Message) {
         val folders = healthFolders
         if (folders.isEmpty()) return
         if (folders.size == 1) {
-            if (book) bookTarget = folders.first() to info
+            if (book) AppLockUi.unlocked(ctx, true) { bookTarget = folders.first() to info }
             else {
                 val f = folders.first()
                 FolderDesk.word(ctx, f.id) { it.myDoctorFromChat(f.id, info) }
@@ -379,7 +379,7 @@ internal fun DoctorChatCardRow(m: Message) {
             healthFolders.forEach { f ->
                 SheetRow(f.shown, "") {
                     picking = null
-                    if (what == "book") bookTarget = f to info
+                    if (what == "book") AppLockUi.unlocked(ctx, true) { bookTarget = f to info }
                     else {
                         FolderDesk.word(ctx, f.id) { it.myDoctorFromChat(f.id, info) }
                         kept = kept + info.name
@@ -399,7 +399,8 @@ internal fun DoctorChatCardRow(m: Message) {
         val hasMailbox by produceState(false, folder.id) {
             value = withContext(Dispatchers.IO) { runCatching { app.caboose.mail.MailHub.linkedAll(ctx).any { it.trouble == null } }.getOrDefault(false) }
         }
-        BookSheet(
+        // It shows why the doctor sent the person on, from the folder.
+        AppLockUi.UnderLock(true) { BookSheet(
             info = info,
             region = state.region.ifBlank { HealthOrders.region() },
             referralReason = referral?.words.orEmpty(),
@@ -411,7 +412,7 @@ internal fun DoctorChatCardRow(m: Message) {
                 statusLine = HealthWords.APPOINTMENT_ADDED
                 bookTarget = null
             },
-        )
+        ) }
     }
     CompositionLocalProvider(LocalDensity provides density, LocalConfiguration provides configuration) {
         val big = bigText() || Adaptive.bigFont(density.fontScale)

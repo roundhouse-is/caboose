@@ -35,8 +35,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
-import androidx.lifecycle.compose.LifecycleResumeEffect
-import app.caboose.data.AppLock
 import app.caboose.folders.FolderFile
 import app.caboose.folders.FolderFiles
 import app.caboose.folders.HealthWords
@@ -129,17 +127,13 @@ internal fun PaperViewer(groups: List<FolderPapers.Group>, start: Int, acts: Pap
  * and close when it has shut.
  */
 @Composable
-internal fun PagesViewer(files: List<File>, title: String, covered: Boolean, onClose: () -> Unit) {
-    val ctx = LocalContext.current; val theme = C
+internal fun PagesViewer(files: List<File>, title: String, covered: Boolean, onClose: () -> Unit) = AppLockUi.UnderLock(covered, onClose) { Pages(files, title, onClose) }
+
+@Composable
+private fun Pages(files: List<File>, title: String, onClose: () -> Unit) {
+    val theme = C
     val pdf by produceState<List<Boolean>?>(null, files) { value = withContext(Dispatchers.IO) { files.map { f -> runCatching { PaperPages.isPdf(f) }.getOrDefault(false) } } }
     val kinds = pdf ?: return
-    AppLockUi.ProtectRecents(covered && AppLock.applies(ctx))
-    LifecycleResumeEffect(covered) {
-        val counted = covered && AppLock.applies(ctx)
-        // Nothing changes when the five minutes end, so the pages ask on return.
-        if (counted) { AppLock.enterScreen(ctx); if (AppLock.shut(ctx)) onClose() }
-        onPauseOrDispose { if (counted) AppLock.leaveScreen(ctx) }
-    }
     val pager = rememberPagerState { files.size }
     val picture = !kinds[pager.currentPage.coerceIn(0, files.lastIndex)]
     CompositionLocalProvider(LocalC provides if (picture) DarkC else theme) {

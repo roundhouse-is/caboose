@@ -163,6 +163,9 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     }
     /** The mail that is open, with the sentence to show in it. */
     var open by rememberSaveable { mutableStateOf<Pair<Long, String>?>(null) }
+    /** The paper of [open] when a medical bill opened it, which lies under the lock like a health folder. */
+    var medical by rememberSaveable { mutableStateOf<Long?>(null) }
+    LaunchedEffect(open == null) { if (open == null) medical = null }
     var fixing by rememberSaveable { mutableStateOf<Long?>(null) }
     val chips = rememberChips()
     /** What a held number is, and the rows of the folder for it, under the rows of its chip. */
@@ -240,13 +243,16 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     val healthLocked = isHealth && lockShut && read?.state != Folder.REMOVED
     // The box at the foot, where Ask about this was. Hidden with no server to answer, and on a folder of Your shopping.
     val asks = exchange != null && appVm != null && read?.state.let { it != null && it != Folder.REMOVED } && !healthLocked && shopRole == null && settings.servers.isNotEmpty()
-    if (!healthLocked) files.firstOrNull { it.id == viewed.value }?.let { FolderFileView(it) { viewed.value = null } }
+    // Everything over this page goes through the one gate of the lock. A paper of a medical bill closes for good, those of a health folder wait for the unlock.
+    val covered = isHealth || medical != null && medical == open?.first
+    val shutPaper = { if (!isHealth) { open = null; viewed.value = null } }
+    if (!healthLocked) files.firstOrNull { it.id == viewed.value }?.let { AppLockUi.UnderLock(covered, shutPaper) { FolderFileView(it) { viewed.value = null } } }
     val threads = remember(state) { Conversations.of(state.inside + state.waiting.filter { !it.isPaper }) }
     if (!healthLocked) mails.firstOrNull { it.id == open?.first }?.let { row ->
         val m = if (row.isPaper) FolderPapers.speaker(row, mails) else row
         val t = threads.firstOrNull { c -> c.mails.any { it.id == m.id } }
-        if (t != null && !m.isPaper) ConversationPage(t, m.id, open?.second.orEmpty(), state.papers, files, { x -> entries.filter { it.sourceId == x.id } }, { viewed.value = it.id }) { open = null }
-        else MailPage(m, open?.second.orEmpty(), entries.filter { it.sourceId == m.id }, files.filter { if (m.isPaper) it.id == m.file else it.mailId == m.id && mails.any { p -> p.file == it.id && p.place == FolderMail.IN } }, { viewed.value = it.id }, { FolderDesk.replacing.value = m.id; FolderDesk.shoot.value = id; open = null }) { open = null }
+        AppLockUi.UnderLock(covered, shutPaper) { if (t != null && !m.isPaper) ConversationPage(t, m.id, open?.second.orEmpty(), state.papers, files, { x -> entries.filter { it.sourceId == x.id } }, { viewed.value = it.id }) { open = null }
+        else MailPage(m, open?.second.orEmpty(), entries.filter { it.sourceId == m.id }, files.filter { if (m.isPaper) it.id == m.file else it.mailId == m.id && mails.any { p -> p.file == it.id && p.place == FolderMail.IN } }, { viewed.value = it.id }, { FolderDesk.replacing.value = m.id; FolderDesk.shoot.value = id; open = null }) { open = null } }
         return
     }
     LaunchedEffect(newest) { if (newest > 0) dao.setSeen(id, newest) }
@@ -301,10 +307,12 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     }
     LaunchedEffect(read?.kind, f?.id, f?.boxes) { if (read?.kind == Folder.BILLS && f != null) FolderDesk.syncBillsReadStatus(ctx, f.id) }
     LaunchedEffect(isHealth, healthLocked, f?.id) { if (isHealth && !healthLocked && f?.state == Folder.KEPT) HealthPageRunner.dueOnOpen(ctx, id) }
+    var sharing by rememberSaveable { mutableStateOf(false) }
+    AppLockUi.UnderLock(isHealth) {
     if (deleting) DeleteFolder(copies, { deleting = false }) { deleting = false; delete(it) }
     if (where && f != null) FolderWhereToLook(f, shopping = shopRole == app.caboose.shop.ShopPage.SHOPPING) { where = false }
-    var sharing by rememberSaveable { mutableStateOf(false) }
     if (sharing && f != null) FolderShare(f, state, files) { sharing = false }
+    }
     var renaming by rememberSaveable { mutableStateOf(false) }
     var framing by rememberSaveable { mutableStateOf(false) }
     var termSource by remember { mutableStateOf<TermsView.Row?>(null) }
@@ -473,7 +481,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             FolderShopTop(shopPage, id, f, state.mails, entries, files, closed, shopActs, snack, onOpenMail = { open = it to "" }, onOpenFile = { viewed.value = it.id })
             val workPart: @Composable () -> Unit = { WorkPart(work, onOpen = { ask(it.id) }, onRetry = { ask(it.id, retry = true) }) { workAll = true } }
             if (shopRole == null && !isHealth && RecipePage(f, state, files, today, closed, onAddBill = { addingAt = AddChoice.Photo to null },
-                    onOpenPaper = { open = it to "" }, onPay = onPay,
+                    onOpenPaper = { p, m -> medical = p.takeIf { m }; open = p to "" }, onPay = onPay,
                     papers = { add -> PapersPart(id, groups, 0, PaperActs(!closed, { viewed.value = it.id }, { open = it.id to "" }, ::notThis, null, ::reread, rereading), showAddButton = add,
                         billLine = if (f.kind == Folder.BILLS) ({ m -> BillMail.mailLine(m, entries, today, mails) }) else null,
                         billAgain = if (f.kind == Folder.BILLS) ({ m -> againMail(m) }) else null) { snack.showSnackbar(it) } },
@@ -732,33 +740,36 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             if (shopRole == null && !isHealth) FilingPart(f, state, copies, ready = now?.running != true)
         }
         if (asks && appVm != null && moved == null && !picking) MessageBox(appVm.caps.collectAsStateWithLifecycle().value.stt, onAdd = { addingAt = AddChoice.Menu to null }, onDictate = { ask(null, mic = true) }) { ask(null) }
-        if (moved != null && !picking) MovedBar(movedSaid, onUndo = { undoMoved(moved!!) }, onOpen = { val r = moved!!; moved = null; Links.wanted.value = Place.Folder(r.to) })
+        if (moved != null && !picking && !healthLocked) MovedBar(movedSaid, onUndo = { undoMoved(moved!!) }, onOpen = { val r = moved!!; moved = null; Links.wanted.value = Place.Folder(r.to) })
         if (picking) PickBar(picked.size, onMove = { if (picked.isNotEmpty()) moving = moveTargetFor(pickedMails()) }, onOut = { val l = pickedMails(); picking = false; picked = emptySet(); if (l.isNotEmpty()) notThese(l) }, onCancel = { picking = false; picked = emptySet() })
         PassingMessage(snack, Modifier.fillMaxWidth())
     }
+        AppLockUi.UnderLock(isHealth) {
         if (workAll && f != null) WorkAll(f.shown, work, onOpen = { ask(it.id) }, onRetry = { ask(it.id, retry = true) }) { workAll = false }
         if (asks && exchange != null && appVm != null && asking != null && f != null) {
             // One sheet for as long as it shows, so that what it starts with runs once.
             val sheet = remember(asking, askSeen, askMic, askAgain, f.shown) { ChatSheet(f.shown, askSeen, askMic, askAgain, onClose = ::endAsk) { other -> exchange.closeExchange(); ask(other) } }
             ExchangeSheet(exchange, appVm, sheet)
         }
+        }
         if (tidyOpen) Box(Modifier.fillMaxSize().background(C.bg)) { FolderTidyPage(id, onBack = { tidyOpen = false }, onOpenFolder = { f -> tidyOpen = false; Links.wanted.value = Place.Folder(f) }, onOpenMail = { fid, mid -> tidyOpen = false; if (fid == id) open = mid to "" else Links.wanted.value = Place.Folder(fid) }) }
     }
-    if (!healthLocked) moving?.let { t -> MoveSheet(id, t, { moving = null }, { to -> finishMove(to) }) { name -> finishMove(null, name) } }
-    if (!healthLocked && joinPick) JoinPickSheet(id, f?.shown.orEmpty(), { joinPick = false }) { o -> joinPick = false; joining = o }
-    if (!healthLocked) joining?.let { o -> if (f != null) JoinSheet(f, o, { joining = null }, { joining = null; joinPick = true }) { name -> performJoin(o, name) } }
-    if (!healthLocked && renaming && f != null) RenameFolderSheet(f, onClose = { renaming = false }) { said, old ->
+    AppLockUi.UnderLock(isHealth) {
+    moving?.let { t -> MoveSheet(id, t, { moving = null }, { to -> finishMove(to) }) { name -> finishMove(null, name) } }
+    if (joinPick) JoinPickSheet(id, f?.shown.orEmpty(), { joinPick = false }) { o -> joinPick = false; joining = o }
+    joining?.let { o -> if (f != null) JoinSheet(f, o, { joining = null }, { joining = null; joinPick = true }) { name -> performJoin(o, name) } }
+    if (renaming && f != null) RenameFolderSheet(f, onClose = { renaming = false }) { said, old ->
         renaming = false
         scope.launch { if (snack.offerUndo(ctx, said)) FolderDesk.restoreGiven(ctx, id, old) }
     }
     chips.held?.let { h -> ChipSheet(h, chips, heldNumber?.first.orEmpty(), heldNumber?.second.orEmpty()) { chips.held = null; heldNumber = null } }
-    if (!healthLocked) entries.firstOrNull { it.id == fixing }?.let { e ->
+    entries.firstOrNull { it.id == fixing }?.let { e ->
         FixSheet(e, state.mail(e), { fixing = null }, { fixing = null; away("Taken out") { w -> val old = w.takeOut(id, e.id); { it.undo(id, entries = old) } } }) { new ->
             fixing = null
             away("Saved") { w -> val old = w.correct(id, new); { it.undo(id, entries = old) } }
         }
     }
-    if (!healthLocked) replying?.let { eid ->
+    replying?.let { eid ->
         ReplySheet(id, eid, { replying = null }) { said -> replying = null; scope.launch { snack.showSnackbar(said) } }
     }
     termSource?.let { row ->
@@ -780,12 +791,12 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             onUse = { keep -> termCompare = null; val drop = listOf(c.first, c.second).first { it.entry.id != keep.entry.id }.entry.id; scope.launch { FolderDesk.work(ctx).chooseTerm(id, keep.entry.id, drop) } },
             onKeepBoth = { termCompare = null; scope.launch { FolderDesk.work(ctx).keepBothTerms(id, c.first.entry.id, c.second.entry.id) } })
     }
-    if (!healthLocked && medAdd) {
+    if (medAdd) {
         MedicineAddFlow(id, state, today, onType = { medSheet = 0L }, onClose = { medAdd = false },
             onFault = { scope.launch { snack.showSnackbar(it) } },
             onSaved = { scope.launch { snack.showSnackbar(HealthWords.MED_SAVED) } })
     }
-    if (!healthLocked) medSheet?.let { sid ->
+    medSheet?.let { sid ->
         val initial = if (sid > 0L) entries.firstOrNull { it.id == sid } else null
         MedicineSheet(folderId = id, state = state, initial = initial, region = region, today = today,
             onClose = { medSheet = null },
@@ -809,7 +820,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                 FolderDesk.word(ctx, id) { it.savePracticeInfo(id, cur?.value ?: HealthWords.PRACTICE, next); Unit }
             })
     }
-    if (!healthLocked && practiceSheet) {
+    if (practiceSheet) {
         val current = entries.firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone }
         PracticeSheet(onClose = { practiceSheet = false }, current = current, folderId = id, canSearch = canSearchPractice, onSaved = { name, info ->
             practiceSheet = false
@@ -817,7 +828,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             HealthPageRunner.schedule(ctx)
         })
     }
-    if (!healthLocked) linking?.let { med ->
+    linking?.let { med ->
         LinkMedicineSheet(med, state, today, onClose = { linking = null }) { diag ->
             linking = null
             FolderDesk.word(ctx, id) { it.linkMedicine(id, med.id, diag.id, today); Unit }
@@ -830,20 +841,20 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             bringLauncher.launch(arrayOf("application/pdf", "image/*"))
         }
     }
-    if (!healthLocked) ordering?.let { med ->
+    ordering?.let { med ->
         val fresh = entries.firstOrNull { it.id == med.id } ?: med
         OrderNowSheet(fresh, state, region, today, hasMailbox = hasMailbox, onClose = { ordering = null }) {
             ordering = null
             away(HealthWords.ORDERED_SNACK) { w -> val old = w.medicineOrdered(id, med.id); { if (old != null) it.restoreEntry(id, old) } }
         }
     }
-    if (!healthLocked && addingPerson) {
+    if (addingPerson) {
         AddPersonSheet(onClose = { addingPerson = false }) { name, what, phone ->
             addingPerson = false
             FolderDesk.word(ctx, id) { it.addPerson(id, name, what, phone) }
         }
     }
-    if (!healthLocked && (addingDoctor || doctorEntry != null)) {
+    if (addingDoctor || doctorEntry != null) {
         val current = doctorEntry
         DoctorSheet(current, onClose = { addingDoctor = false; doctorEntry = null },
             onTakeOut = current?.let { e -> { doctorEntry = null; away(HealthWords.TAKE_OUT_DOCTOR) { w -> val old = w.takeOut(id, e.id); { it.undo(id, entries = old) } } } },
@@ -853,19 +864,19 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             away(if (current == null) HealthWords.ADDED_TO_HEALTH else HealthWords.MED_SAVED) { w -> val was = w.saveDoctor(id, current?.id, d.kind, d.name, d.words, d.address, d.phone, d.site); { it.undoWas(id, was) } }
         }
     }
-    if (!healthLocked) insteadOf?.let { (cand, existing) ->
+    insteadOf?.let { (cand, existing) ->
         PickSheet(HealthWords.insteadOf(existing.value), { insteadOf = null }, caps = false) {
             SheetRow(HealthWords.KEEP_BOTH, "") { insteadOf = null; away(HealthWords.ADDED_TO_HEALTH) { w -> val was = w.myDoctor(id, cand.id, false); { if (was != null) it.undoWas(id, was) } } }
             SheetRow(HealthWords.REPLACE, "") { insteadOf = null; away(HealthWords.ADDED_TO_HEALTH) { w -> val was = w.myDoctor(id, cand.id, true); { if (was != null) it.undoWas(id, was) } } }
         }
     }
-    if (!healthLocked) rolePerson?.let { person ->
+    rolePerson?.let { person ->
         PersonRoleSheet(person, onClose = { rolePerson = null }) { role ->
             rolePerson = null
             FolderDesk.word(ctx, id) { it.setPersonRole(id, person.id, role) }
         }
     }
-    if (!healthLocked && findDoctorSheet) {
+    if (findDoctorSheet) {
         val practiceInfo = entries.firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone }?.let { HealthOrders.parsePractice(it) }
         FindDoctorSheet(region = region, initialKind = findInitialKind, initialInsurance = practiceInfo?.insurance.orEmpty(),
             onClose = { findDoctorSheet = false; findInitialKind = "" }) { spec, origin ->
@@ -873,7 +884,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             DoctorDesk.find(ctx, id, spec, origin)
         }
     }
-    if (!healthLocked) bookingEntry?.let { e ->
+    bookingEntry?.let { e ->
         val fresh = entries.firstOrNull { it.id == e.id } ?: e
         val info = remember(fresh.id, fresh.plan) { DoctorFind.decodeCandidate(fresh.plan) }
         val referral = entries.firstOrNull { HealthPeople.isReferral(it) && !it.gone }
@@ -896,7 +907,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             },
         )
     }
-    if (!healthLocked) diagnosisSheet?.let { list ->
+    diagnosisSheet?.let { list ->
         val fresh = list.mapNotNull { l -> entries.firstOrNull { it.id == l.id } ?: l }
         val paperEntry = fresh.firstOrNull { it.sourceId > 0 && state.mail(it) != null }
         val paper = paperEntry?.let { state.mail(it) }
@@ -906,8 +917,9 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             onExplain = paper?.let { p -> { onExplain(p, files) } })
     }
     val addChoice = addingAt
-    if (!healthLocked && addChoice != null && f != null) {
+    if (addChoice != null && f != null) {
         FolderAddHost(id, f, addChoice.first, addChoice.second, null, if (f.kind == Folder.BILLS && f.state != Folder.CLOSED) launchStatement else null, { addingAt = null }, snack)
+    }
     }
 }
 

@@ -11,7 +11,10 @@ import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.caboose.data.AppLock
 import app.caboose.folders.HealthWords
 
@@ -52,6 +55,32 @@ object AppLockUi {
                 runCatching { act.startActivity(i) }.onSuccess { onDone(true) }.onFailure { onDone(false) }
             } else onDone(false)
         }
+    }
+
+    /** Does [open] at once, or after the phone's lock when what it shows is [covered] and the lock is shut. */
+    fun unlocked(ctx: Context, covered: Boolean, open: () -> Unit) {
+        if (!covered || !AppLock.applies(ctx) || !AppLock.shut(ctx)) open()
+        else ask(ctx) { ok -> if (ok) { AppLock.unlock(ctx); open() } }
+    }
+
+    /**
+     * The one way to show something of a health folder over a page: a paper, a mail, a letter, a sheet. While it is [covered] it counts as a
+     * screen under the lock, stays out of the app switcher, and is not drawn once the lock has shut, in the app or on the way back to it.
+     * [onShut] closes it for good. Without that it is there again after the unlock, with everything typed in a `rememberSaveable`.
+     * `UnderLockTest` fails for a viewer of such pages that stands outside.
+     */
+    @Composable
+    fun UnderLock(covered: Boolean, onShut: () -> Unit = {}, content: @Composable () -> Unit) {
+        val ctx = LocalContext.current
+        val applies = covered && AppLock.revision.let { AppLock.applies(ctx) }
+        ProtectRecents(applies)
+        LifecycleResumeEffect(applies) {
+            if (applies) AppLock.enterScreen(ctx)
+            onPauseOrDispose { if (applies) AppLock.leaveScreen(ctx) }
+        }
+        val keep = rememberSaveableStateHolder()
+        if (applies && AppLock.shut(ctx)) LaunchedEffect(Unit) { onShut() }
+        else keep.SaveableStateProvider("open") { content() }
     }
 
     /** How many screens under the lock each activity shows, such as the pages of a letter over their chat. */
