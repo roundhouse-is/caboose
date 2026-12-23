@@ -51,7 +51,6 @@ import app.caboose.surfaces.Links
 import app.caboose.surfaces.Place
 import androidx.compose.runtime.produceState
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
@@ -1059,21 +1058,14 @@ internal fun Modifier.line() = fillMaxWidth().heightIn(min = 56.dp).padding(hori
 @Composable
 internal fun WithMenu(actions: List<MsgAction>, label: String, row: @Composable (Modifier) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    var pending by remember { mutableStateOf<MsgAction?>(null) }
-    LaunchedEffect(open) {
-        if (!open) {
-            val a = pending ?: return@LaunchedEffect
-            delay(350)
-            pending = null
-            a.run()
-        }
-    }
+    val picked = remember { mutableStateOf<MsgAction?>(null) }
+    RunPicked(open, picked)
     val title = label.removePrefix("More for the conversation ").removePrefix("More for the paper ").removePrefix("More for ")
     Row(Modifier.fillMaxWidth().padding(end = 4.dp)) {
         Box(Modifier.weight(1f)) { row(Modifier) }
         Box(Modifier.padding(top = 4.dp)) { if (actions.isNotEmpty()) IconBtn(Ic.More, label, C.text2) { open = true } }
     }
-    if (open) ActionSheet(title, actions, onClose = { open = false }, onRun = { a -> open = false; pending = a })
+    if (open) ActionSheet(title, actions, onClose = { open = false }, onRun = { a -> open = false; picked.value = a })
 }
 
 @Composable

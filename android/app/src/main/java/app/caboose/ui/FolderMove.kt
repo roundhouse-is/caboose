@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -50,7 +51,8 @@ import app.caboose.data.AppLock
 import app.caboose.data.Prefs
 import app.caboose.folders.*
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 
 /** What is being moved, and the words for the sheet and the line afterwards. */
@@ -218,23 +220,33 @@ internal fun ActionSheet(title: String, actions: List<MsgAction>, onClose: () ->
     }
 }
 
+/**
+ * Runs the action that was [picked] on an [ActionSheet] once the sheet is gone and this window has the focus again, so that a sheet or a
+ * keyboard it opens is not lost to the one that closes. The window tells both, and [FOCUS_MS] only bounds a focus that never comes back.
+ */
+@Composable
+internal fun RunPicked(open: Boolean, picked: MutableState<MsgAction?>) {
+    val window = LocalWindowInfo.current
+    LaunchedEffect(open) {
+        if (open) { picked.value = null; return@LaunchedEffect }
+        val a = picked.value ?: return@LaunchedEffect
+        withTimeoutOrNull(FOCUS_MS) { snapshotFlow { window.isWindowFocused }.first { it } }
+        picked.value = null
+        a.run()
+    }
+}
+private const val FOCUS_MS = 2_000L
+
 /** The rest of a page's actions, behind one button, on the same sheet as the iPhone. */
 @Composable
 internal fun SheetMoreMenu(actions: List<MsgAction>, tint: Color, label: String, title: String) {
     var open by remember { mutableStateOf(false) }
-    var pending by remember { mutableStateOf<MsgAction?>(null) }
-    LaunchedEffect(open) {
-        if (!open) {
-            val a = pending ?: return@LaunchedEffect
-            delay(350)
-            pending = null
-            a.run()
-        }
-    }
+    val picked = remember { mutableStateOf<MsgAction?>(null) }
+    RunPicked(open, picked)
     if (actions.isEmpty()) return
     Box {
         IconBtn(Ic.More, label, tint) { open = true }
-        if (open) ActionSheet(title, actions, onClose = { open = false }, onRun = { a -> open = false; pending = a })
+        if (open) ActionSheet(title, actions, onClose = { open = false }, onRun = { a -> open = false; picked.value = a })
     }
 }
 

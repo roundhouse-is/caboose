@@ -125,6 +125,61 @@ class FolderMoveUiTest {
     }
 
     @Test fun lightNormal() = tour("light", 1f, "light-normal")
+
+    /** Only the action that was picked runs, once, when the sheet is gone and the page has the focus again. */
+    @Test fun anActionRunsWhenItsSheetIsGone() {
+        val ran = mutableListOf<String>(); var focused = false
+        page.setContent { CabooseTheme("light") {
+            val window = androidx.compose.ui.platform.LocalWindowInfo.current
+            SheetMoreMenu(listOf(MsgAction("Rename") { focused = window.isWindowFocused; ran += "Rename" }, MsgAction("Delete") { ran += "Delete" }), C.text, "More for Car papers", "Car papers")
+        } }
+        page.onNodeWithContentDescription("More for Car papers").performClick()
+        page.onNodeWithText("Rename").performClick()
+        page.waitUntil(5_000) { ran.isNotEmpty() }
+        page.onNodeWithText("Rename").assertDoesNotExist()
+        page.runOnIdle { org.junit.Assert.assertEquals(listOf("Rename"), ran); org.junit.Assert.assertTrue("the page has the focus", focused) }
+        // Closed without a pick: nothing runs.
+        page.onNodeWithContentDescription("More for Car papers").performClick()
+        page.onNodeWithContentDescription("Close").performClick()
+        page.waitUntil(5_000) { page.onAllNodesWithText("Rename").fetchSemanticsNodes().isEmpty() }
+        page.runOnIdle { org.junit.Assert.assertEquals(listOf("Rename"), ran) }
+    }
+
+    /** The menu in a window whose focus the test gives and takes. */
+    private class Focus : androidx.compose.ui.platform.WindowInfo {
+        private val focus = androidx.compose.runtime.mutableStateOf(false)
+        override var isWindowFocused: Boolean get() = focus.value; set(v) { focus.value = v }
+    }
+    private fun menu(window: Focus, ran: MutableList<String>) = page.setContent { CabooseTheme("light") {
+        CompositionLocalProvider(androidx.compose.ui.platform.LocalWindowInfo provides window) {
+            SheetMoreMenu(listOf(MsgAction("Rename") { ran += "Rename" }), C.text, "More for Car papers", "Car papers")
+        }
+    } }
+
+    @Test fun anActionWaitsUntilThePageHasTheFocusAgain() {
+        val window = Focus(); val ran = mutableListOf<String>()
+        menu(window, ran)
+        page.onNodeWithContentDescription("More for Car papers").performClick()
+        page.onNodeWithText("Rename").performClick()
+        page.mainClock.advanceTimeBy(1_000)
+        page.onNodeWithText("Rename").assertDoesNotExist()
+        page.runOnIdle { org.junit.Assert.assertEquals("the page has no focus yet", emptyList<String>(), ran); window.isWindowFocused = true }
+        page.waitUntil(5_000) { ran.isNotEmpty() }
+        page.runOnIdle { org.junit.Assert.assertEquals(listOf("Rename"), ran) }
+    }
+
+    @Test fun anActionIsDroppedWhenTheMenuIsOpenedAgain() {
+        val window = Focus(); val ran = mutableListOf<String>()
+        menu(window, ran)
+        page.onNodeWithContentDescription("More for Car papers").performClick()
+        page.onNodeWithText("Rename").performClick()
+        page.onNodeWithContentDescription("More for Car papers").performClick()
+        page.onNodeWithContentDescription("Close").performClick()
+        page.waitUntil(5_000) { page.onAllNodesWithText("Rename").fetchSemanticsNodes().isEmpty() }
+        page.runOnIdle { window.isWindowFocused = true }
+        page.mainClock.advanceTimeBy(3_000)
+        page.runOnIdle { org.junit.Assert.assertEquals("the menu was closed without a pick", emptyList<String>(), ran) }
+    }
     private fun seedJoin() = runBlocking<Unit> {
         dao.clear()
         val now = System.currentTimeMillis()
