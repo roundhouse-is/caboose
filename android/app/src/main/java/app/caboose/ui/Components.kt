@@ -58,6 +58,9 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Density
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.SolidColor
@@ -321,18 +324,31 @@ private fun Modifier.heardAs(text: String, spoken: String) = if (spoken == text)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable fun Segmented(options: List<String>, selected: String, modifier: Modifier = Modifier, onSelect: (String) -> Unit) {
-    // Many words in large letters do not fit on a line, and smaller ones would not be read.
-    if (bigText() && (options.size > 3 || options.sumOf { it.length } > 20)) { FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { options.forEach { o -> Chip(o, o == selected) { onSelect(o) } } }; return }
+    val big = bigText()
     // Large text is in normal case without extra space, so the letters are larger in the same width.
-    val big = bigText(); val style = if (big) T.label.copy(fontSize = 15.sp, lineHeight = 19.sp, letterSpacing = 0.sp) else T.label.copy(letterSpacing = 1.sp)
-    Row(modifier.fillMaxWidth().clip(PillShape).border(2.dp, C.text, PillShape)) {
-        options.forEach { o ->
-            val on = o == selected
-            // With large text a long word gets more of the width than a short one.
-            Box(Modifier.weight(if (bigText()) o.length + 2f else 1f).heightIn(min = 48.dp).background(if (on) C.text else Color.Transparent)
-                .semantics { this.selected = on }.focusRing(RoundedCornerShape(0.dp)).clickable(role = Role.Tab) { onSelect(o) }.padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
-                // Grown to the same size first, so one long word does not leave the others larger than itself.
-                CappedFont { FitLabel(if (big) o else o.uppercase(), style, if (on) C.bg else C.text) }
+    val style = if (big) T.label.copy(fontSize = 15.sp, lineHeight = 19.sp, letterSpacing = 0.sp) else T.label.copy(letterSpacing = 1.sp)
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val measurer = rememberTextMeasurer(); val d = LocalDensity.current
+        val own = Density(d.density, Adaptive.navFontScale(d.fontScale))
+        fun wide(text: String, st: TextStyle, density: Density) = with(density) { measurer.measure(text, st, maxLines = 1, softWrap = false, density = density).size.width.toDp() }
+        // With large text a long word gets more of the width than a short one.
+        val weights = options.map { if (big) it.length + 2f else 1f }
+        val room = maxWidth; val share = (room - 4.dp) / weights.sum()
+        val together = options.indices.all { wide(if (big) options[it] else options[it].uppercase(), style, own) + 13.dp <= share * weights[it] }
+        // Words that do not fit side by side in their own size stand in a flow, one under the other as far as they must. Many words in large letters do the same.
+        if (!together || (big && (options.size > 3 || options.sumOf { it.length } > 20))) {
+            FlowRow(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                options.forEach { o -> Chip(o, o == selected, lines = if (wide(o, T.small.copy(fontWeight = FontWeight.SemiBold), d) + 30.dp > room) 3 else 1, role = Role.Tab) { onSelect(o) } }
+            }
+            return@BoxWithConstraints
+        }
+        Row(Modifier.fillMaxWidth().selectableGroup().clip(PillShape).border(2.dp, C.text, PillShape)) {
+            options.forEachIndexed { i, o ->
+                val on = o == selected
+                Box(Modifier.weight(weights[i]).heightIn(min = 48.dp).background(if (on) C.text else Color.Transparent)
+                    .semantics { this.selected = on }.focusRing(RoundedCornerShape(0.dp)).clickable(role = Role.Tab) { onSelect(o) }.padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+                    CappedFont { Text(if (big) o else o.uppercase(), style = style, color = if (on) C.bg else C.text, maxLines = 1, softWrap = false) }
+                }
             }
         }
     }
@@ -395,10 +411,10 @@ private fun Modifier.heardAs(text: String, spoken: String) = if (spoken == text)
     Column(modifier.fillMaxWidth().clip(CardShape).background(fill).border(2.dp, border, CardShape), content = content)
 
 /** [on] is null for one that does something and is never chosen. */
-@Composable fun Chip(text: String, on: Boolean?, modifier: Modifier = Modifier, lines: Int = 1, onClick: () -> Unit) {
+@Composable fun Chip(text: String, on: Boolean?, modifier: Modifier = Modifier, lines: Int = 1, role: Role = Role.Button, onClick: () -> Unit) {
     val shape = if (lines == 1) PillShape else RoundedCornerShape(20.dp)
     // 40dp to look at, 48dp to touch.
-    Box(modifier.heightIn(min = 48.dp).clip(shape).semantics { if (on != null) selected = on }.focusRing().clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(modifier.heightIn(min = 48.dp).clip(shape).semantics { if (on != null) selected = on }.focusRing().clickable(role = role, onClick = onClick), contentAlignment = Alignment.Center) {
         Box(Modifier.padding(vertical = 4.dp).heightIn(min = 40.dp).clip(shape).background(if (on == true) C.text else Color.Transparent).border(2.dp, if (on == true) C.text else C.edge, shape).padding(horizontal = 14.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
             Text(text, style = T.small.copy(fontWeight = FontWeight.SemiBold), color = if (on == true) C.bg else C.text, maxLines = lines, softWrap = lines > 1, overflow = TextOverflow.Ellipsis)
         }
