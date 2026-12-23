@@ -1049,15 +1049,20 @@ There is no lock per folder any more. Android deletes the `folder_lock` preferen
 
 **Under the lock** (cases: `lock.json`, key `covers`): every folder of kind health, its page and all its sheets; Explain chats on its papers; chats begun on it with **Ask about this** (`FolderChats`). Not under it: Your turn rows and reminders, so an order is never missed; their lock-screen words stay the public version phase 1 uses. (decided)
 
-**Open when the lock shuts.** Nothing changes by itself when the 5 minutes end, so whatever shows something of a health folder over a page goes through one gate on each phone, which looks again when the app comes back, before the first picture is drawn: `AppLockUi.UnderLock` on Android, `underLock` with `sheetUnderLock`, `viewerUnderLock` and `looksUnderLock` in `UI/AppCover.swift` on iPhone. A test reads the sources (`UnderLockTest`, `UnderLockTests`) and fails for a sheet or viewer beside the gate that has no stated reason.
+**Open when the lock shuts.** Nothing changes by itself when the 5 minutes end, so whatever shows something of a health folder over a page goes through one gate on each phone, which looks again when the app comes back, before the first picture is drawn: `AppLockUi.UnderLock` on Android, `underLock` with `sheetUnderLock`, `viewerUnderLock` and `looksUnderLock` in `UI/AppCover.swift` on iPhone. A test reads the sources (`UnderLockTest`, `UnderLockTests`) and fails for a sheet or viewer beside the gate that has no stated reason. The Android one finds them by what they take: a folder or something out of one.
 
 | What is open | After 5 minutes |
 |---|---|
 | A paper, a scan, the pages of a letter, **Share as PDF**, a menu | Closed. A letter in a health chat does not open by itself after the next unlock either |
 | A sheet of the folder page, also one with typed text: a person, a medicine, a doctor, a reply | Behind the lock. After the unlock it is there again with what was typed. A reply that may have gone out says so and is not offered again |
-| A sheet of a card in a health chat, such as the letter or bill card | Closed with the chat behind the lock. What was typed in it is not there again |
+| What a health chat has open: the new words of a waiting message, a sheet of the letter or bill card | Behind the lock with the chat. After the unlock it is there again with what was typed |
+| A reply opened from **Your turn** | Behind the lock. On Android the page says "Your reply waits. Unlock Your health to go on." |
+| **Live** in a health chat | It goes on hearing and speaking. One line, "The words of this talk are hidden.", with **Unlock** stands in place of what was said, the steps and the name of the chat, and it says so when an OK is needed. Mute, camera and End work without the unlock, and a fault of the server shows. After it all words are there, also those from the time in between, and a question that waits is asked again. (decided) |
+| An answer that ends in a health chat | It is not read aloud, and TalkBack does not announce it. The notice of a question in it, also one of the browser, has neither the name of the chat nor what would be done, and nobody can allow it there. It is answered in the app |
 | The paper or the mail of a medical bill in **Your bills**, from the bill, the lists of papers and mails, or **Share as PDF** | Closed, or behind the lock. The bill itself stays open, and its papers and mails ask for the lock. From an ordinary paper a swipe goes past them. The same paper in another mail counts too, with that mail. The paper of a bill of another section never asks, also when it came in the same mail |
 | The rows of those papers and mails in **Your bills** | No picture, only the sign of a file, and the name of the bill. The app switcher does not show them either |
+
+**The code screen.** Where the system's prompt cannot start, Android opens the phone's code screen in its place. Only its right code opens the lock; Back and all else leave it shut.
 
 **The start card** (slice 1 of phase 1) ends with one line instead of the question:
 
