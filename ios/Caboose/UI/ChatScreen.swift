@@ -38,6 +38,8 @@ struct ChatScreen: View {
     @Environment(\.dynamicTypeSize) private var type
     @Query(sort: \Waiting.typed) private var waiting: [Waiting]
     @State private var screenToken = UUID()
+    /// False while another page lies over this one.
+    @State private var onScreen = false
 
     private var healthFolder: Folder? {
         _ = app.lock.revision
@@ -101,10 +103,11 @@ struct ChatScreen: View {
             }
             .onAppear {
                 begin()
+                onScreen = true
                 if healthFolder != nil { app.lock.screenShowed(screenToken) }
             }
             .onChange(of: phase) { _, now in
-                if now == .active, healthFolder != nil { app.lock.screenShowed(screenToken) }
+                if now == .active, healthFolder != nil { app.lock.screenShowed(onScreen ? screenToken : nil) }
                 if now == .active, app.noticeOffer {
                 app.noticeOffer = false
                 Task {
@@ -122,7 +125,7 @@ struct ChatScreen: View {
                     if d.shown { if d.countsAsNewOffer { chat.recordSuggestionShown(.notices, entryId: answerId) }; showNoticeOffer = true }
                 }
             } }
-            .onDisappear { aloud.stop(); if healthFolder != nil { app.lock.screenLeft(screenToken) } }
+            .onDisappear { aloud.stop(); onScreen = false; if healthFolder != nil { app.lock.screenLeft(screenToken) } }
             .onChange(of: settings) { if settings { chat.watchSettings() } }
             .onChange(of: choosing) { if choosing { chat.watchSettings(["models"]) } }
             .onChange(of: chat.busy) { if chat.busy { aloud.stop() } }

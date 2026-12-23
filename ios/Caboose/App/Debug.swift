@@ -99,6 +99,8 @@ enum Debug {
     static var practiceSeedPreview: HealthPage.Preview?
     /// `on`, `off` or `none` pretends the phone has or has no screen lock for screenshots and UI tests.
     static var lockMode: String? { env["CABOOSE_LOCK"] }
+    /// Every time in the background counts as this many minutes more for the lock (`CABOOSE_LOCK_AWAY=6`), so a test need not wait for them.
+    static var lockAway: Double { env["CABOOSE_LOCK_AWAY"].flatMap(Double.init) ?? 0 }
     static var lockPromptResult: Bool { !["no", "deny"].contains(env["CABOOSE_LOCK_PROMPT"]?.lowercased() ?? "") }
 
     /// Seeds invented Your health states for screenshots and UI tests (`CABOOSE_SEED_HEALTH`).
@@ -553,6 +555,19 @@ enum Debug {
             ctx.insert(q); ctx.insert(a)
             ExplainChats.mark(chat.id, folder: f.id, mail: p2.id, app.links)
             router.path = mode == "locked-chat" ? [.chat(router.model(chat))] : []
+        case "locked-letter":
+            app.lock.reset()
+            let f = makeHealthFolder(), box = CGRect(x: 0, y: 0, width: 595, height: 842)
+            let pdf = UIGraphicsPDFRenderer(bounds: box).pdfData { c in
+                c.beginPage()
+                for (i, l) in ["Praxis Beispiel", "Beispielweg 4, 12345 Beispielstadt", "", "Bitte senden Sie den Fragebogen zurück."].enumerated() { (l as NSString).draw(at: CGPoint(x: 50, y: 60 + i * 26), withAttributes: [.font: UIFont.systemFont(ofSize: 16)]) }
+            }
+            let chat = Chat(title: "A letter", system: ""), e = Entry(order: 0, role: .assistant, kind: .letter, text: "")
+            var n = LetterNote(letter: Letter(sender: "Praxis Beispiel", date: today.plus(days: -3).iso, country: "DE", says: "It asks for the form.", items: [LetterItem(kind: .todo, words: "Send the form back", value: today.plus(days: 26).iso, quote: "Bitte senden Sie den Fragebogen zurück.")]))
+            n.files = (try? app.store.keep(pdf, as: "pdf")).map { [$0] } ?? []
+            n.home = f.id; n.kept = true
+            ctx.insert(chat); e.letter = n; e.chat = chat; ctx.insert(e)
+            router.path = [.chat(router.model(chat))]
         case "practice-find":
             let f = makeHealthFolder()
             let p = FolderEntry(id: f.numbered(), kind: .person, label: "practice", words: "", value: "Praxis Beispiel", quote: "", mail: 0, at: .now, fix: .mine, fixed: .now, plan: HealthOrders.encodePractice(PracticeInfo(phone: "0221 5550100")))

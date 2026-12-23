@@ -156,6 +156,8 @@ struct FolderPage: View {
     @State private var promptedLock = false
     @State private var addReceipt = false
     @State private var screenToken = UUID()
+    /// False while another page lies over this one.
+    @State private var onScreen = false
     @State private var whereOpen = false
     @State private var connecting = false
     @State private var statementPick = false
@@ -354,6 +356,7 @@ struct FolderPage: View {
             .background(Ink.ground.ignoresSafeArea(edges: .bottom))
             .onAppear(perform: appeared)
             .onDisappear {
+                onScreen = false
                 if let folder, folder.isHealth { app.lock.screenLeft(screenToken) }
             }
             .onChange(of: folder?.turns, initial: true) { show() }
@@ -367,7 +370,7 @@ struct FolderPage: View {
             }
             .onChange(of: phase, initial: true) {
                 if phase == .active {
-                    if let folder, folder.isHealth { app.lock.screenShowed(screenToken); desk.readPracticeIfDue(folder) }
+                    if let folder, folder.isHealth { app.lock.screenShowed(onScreen ? screenToken : nil); desk.readPracticeIfDue(folder) }
                     desk.look(id)
                     Task { await ask() }
                 }
@@ -541,6 +544,7 @@ struct FolderPage: View {
         }
     }
     private func appeared() {
+        onScreen = true
         if let folder, folder.isBills {
             desk.syncBillsReadStatus(folder.id)
             if desk.openWhere == folder.id { desk.openWhere = nil; whereOpen = true }

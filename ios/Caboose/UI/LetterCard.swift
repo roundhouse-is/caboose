@@ -11,7 +11,10 @@ struct LetterCard: View {
     /// What became of the last tap, when the card does not show it by itself.
     @State private var told: String?
     @State private var looks: URL?
+    /// The open pages, for the lock of the app.
+    @State private var pages = UUID()
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.scenePhase) private var phase
 
     private var letter: Letter { note.letter }
     private var today: Day { Day(.now, .current) }
@@ -30,6 +33,16 @@ struct LetterCard: View {
         .accessibilityElement(children: .contain)
         .sheet(item: $sheet, content: typed)
         .quickLookPreview($looks)
+        .onChange(of: looks == nil) { _, closed in
+            guard covered else { return }
+            if closed { lock.screenLeft(pages) } else { lock.screenShowed(pages) }
+        }
+        // Nothing changes when the five minutes end, so the pages ask on return.
+        .onChange(of: phase) { _, now in
+            guard now != .background, looks != nil, covered else { return }
+            lock.screenShowed(pages)
+            if lock.isShut { looks = nil }
+        }
         .choices($lands, Self.which) { LetterDays.rules.map { r in Choice(label: LetterSay.land(r.country)) { fix { $0.from(r.country) } } } + [Choice(label: Self.other, detail: Self.uncounted) { fix { $0.from(Self.nowhere) } }] }
     }
     private static let which = "Which country is this letter from?", other = "Another country", uncounted = "No day is counted", nowhere = "ZZ"
@@ -201,7 +214,14 @@ struct LetterCard: View {
             if !explains { Button("How this was read") { explains = true }.buttonStyle(BillWord(color: Ink.soft, wide: type.isAccessibilitySize)) }
         }
     }
-    private func look() { looks = note.files.first.flatMap(chat.store.data).flatMap { BillFile.write($0, "Letter.pdf") } }
+    private var lock: AppLock { chat.app.lock }
+    /// A letter that is kept in a health folder is under the lock of the app.
+    private var covered: Bool { note.kept && note.home.flatMap(chat.store.folder)?.isHealth == true }
+    private func look() {
+        guard covered, lock.isShut else { return open() }
+        Task { if await lock.unlock() { open() } }
+    }
+    private func open() { looks = note.files.first.flatMap(chat.store.data).flatMap { BillFile.write($0, "Letter.pdf") } }
 
     @ViewBuilder private func typed(_ s: LetterSheet) -> some View {
         switch s {

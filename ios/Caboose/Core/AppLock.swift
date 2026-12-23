@@ -59,6 +59,8 @@ nonisolated struct AppLockState: Equatable, Sendable {
 
     private var state = AppLockState()
     private var screens: Set<UUID> = []
+    /// A page under the lock is on the screen, in whatever sheet or viewer.
+    var showing: Bool { !screens.isEmpty }
     /// Bumped on lock transitions so SwiftUI views re-evaluate immediately.
     private(set) var revision = 0
 
@@ -96,7 +98,13 @@ nonisolated struct AppLockState: Equatable, Sendable {
         return state.shut(on: isOn(), canLock: canEvaluate(), now: timestamp)
     }
 
+    #if DEBUG
+    /// Seconds that a UI test adds to the time away.
+    @ObservationIgnored private var added: TimeInterval = 0
+    private var timestamp: TimeInterval { now().timeIntervalSince1970 + added }
+    #else
     private var timestamp: TimeInterval { now().timeIntervalSince1970 }
+    #endif
 
     private func settle() {
         if (!isOn() || !canEvaluate()), state.opened || state.leftAt != nil {
@@ -168,8 +176,9 @@ nonisolated struct AppLockState: Equatable, Sendable {
         return await evaluate(reason)
     }
 
-    func screenShowed(_ token: UUID) {
-        screens.insert(token)
+    /// Nil for a page that lies under another one: it stops the five minutes and is not itself on the screen.
+    func screenShowed(_ token: UUID?) {
+        if let token { screens.insert(token) }
         settle()
         state.show(at: timestamp)
         revision += 1
@@ -185,6 +194,9 @@ nonisolated struct AppLockState: Equatable, Sendable {
     func noteBackground() {
         settle()
         state.background(at: timestamp)
+        #if DEBUG
+        added += Debug.lockAway * 60
+        #endif
         revision += 1
     }
 

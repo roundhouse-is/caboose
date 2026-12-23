@@ -88,6 +88,44 @@ final class HealthUITests: ScreenTest {
         app.activate()
     }
 
+    /// The pages of a letter over the whole screen, in the viewer of iOS.
+    private var pages: XCUIElement { app.navigationBars["Letter"].firstMatch }
+
+    func testALetterInALockedFolderStaysShutWhenTheLockIsRefused() {
+        app.launchEnvironment["CABOOSE_LOCK_PROMPT"] = "no"
+        launchSeed("locked-letter")
+        tap("Show the letter")
+        XCTAssertFalse(pages.waitForExistence(timeout: 3), "the letter opened without the lock")
+        tap("How this was read")
+    }
+
+    func testOpenPagesOfALetterCloseWhenTheLockShutsWhileAway() {
+        app.launchEnvironment["CABOOSE_LOCK_AWAY"] = "6"
+        launchSeed("locked-letter")
+        tap("Show the letter")
+        XCTAssert(pages.waitForExistence(timeout: patience), "the letter did not open after the lock")
+        XCUIDevice.shared.press(.home)
+        XCTAssert(app.wait(for: .runningBackground, timeout: patience) || app.state == .runningBackgroundSuspended)
+        app.activate()
+        XCTAssert(pages.waitForNonExistence(timeout: patience), "the pages stayed open after the lock shut")
+        seen("Show the letter")
+    }
+
+    func testOpenPagesOfALetterStayWithinTheFiveMinutes() {
+        app.launchEnvironment["CABOOSE_LOCK_AWAY"] = "4"
+        launchSeed("locked-letter")
+        tap("Show the letter")
+        XCTAssert(pages.waitForExistence(timeout: patience), "the letter did not open after the lock")
+        // Twice four minutes: each return starts the time away again.
+        for _ in 1...2 {
+            XCUIDevice.shared.press(.home)
+            XCTAssert(app.wait(for: .runningBackground, timeout: patience) || app.state == .runningBackgroundSuspended)
+            app.activate()
+            XCTAssert(app.wait(for: .runningForeground, timeout: patience))
+            XCTAssertFalse(pages.waitForNonExistence(timeout: 3), "the pages closed too early")
+        }
+    }
+
     func testYourTurnDateWrapsWithoutTruncationAtLargestText() async throws {
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         launchSeed("page")

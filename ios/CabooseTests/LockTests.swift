@@ -48,6 +48,17 @@ import Testing
         }
     }
 
+    @Test func aPageUnderAnotherOneIsNotOnTheScreen() async {
+        var now = Date(timeIntervalSince1970: 1_000)
+        let lock = AppLock(now: { now }, evaluate: { _ in true }, canEvaluate: { true }), page = UUID()
+        await lock.unlock(); lock.screenShowed(page)
+        #expect(lock.showing)
+        // Another page opens over it, and the person comes back to that one after two minutes and stays for ten.
+        lock.screenLeft(page); lock.noteBackground(); now += 120
+        lock.screenShowed(nil); now += 600
+        #expect(!lock.showing && !lock.isShut)
+    }
+
     @Test func startCardLineMatchesPhoneState() {
         #expect(AppLock.startLine(canLock: true, on: true) == "Your health asks for your screen lock. Change it in Settings, Lock.")
         #expect(AppLock.startLine(canLock: true, on: false) == nil)

@@ -614,8 +614,9 @@ struct CabooseApp: App {
 /// `preferredColorScheme` gives a sheet the look of the moment it opens, and the sheet keeps that one. Settings is a sheet itself, so without
 /// this it stayed light under the person who picked Dark in it.
 enum OpenSheets {
+    static func style(_ look: Settings.Look) -> UIUserInterfaceStyle { switch look { case .system: .unspecified; case .light: .light; case .dark: .dark } }
     static func take(_ look: Settings.Look) {
-        let style: UIUserInterfaceStyle = switch look { case .system: .unspecified; case .light: .light; case .dark: .dark }
+        let style = style(look)
         for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
             for window in scene.windows {
                 var sheet = window.rootViewController?.presentedViewController
@@ -633,8 +634,10 @@ struct RootView: View {
     @State private var contactsConsent = ContactsConsent.shared
     /// A mailbox was half added when iOS closed Caboose, most often while the person made its password in Safari.
     @State private var mailDraft = false
+    @State private var cover = AppCoverWindow()
     private var screenUnderLock: Bool {
         guard app.lock.isEnabled else { return false }
+        if app.lock.showing { return true }
         switch router.path.last {
         case .folder(let id): return app.store.folder(id)?.isHealth == true
         case .mail(let p): return app.store.folder(p.folder)?.isHealth == true
@@ -686,7 +689,9 @@ struct RootView: View {
         .modifier(SignOutUnsure())
         .modifier(BrowserPanelHost())
         .task { app.tidyPlans(); await app.chatGpt.sweep() }
-        .overlay { if coverShown { AppCover() } }
+        .onChange(of: coverShown) { if coverShown { cover.show(app.settings.look) } }
+        // Only an active app lifts it, so a page that closes on return is gone before.
+        .onChange(of: phase) { if phase == .active { cover.lift() } }
         .sheet(isPresented: $router.tellsBackups) { NavigationStack { BackupView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { router.tellsBackups = false }.tint(Ink.button) } } } }
         .sheet(isPresented: Binding(get: { app.shop.showGiftCalendars }, set: { if !$0 { app.shop.showGiftCalendars = false } })) { GiftCalendarSheet() }
         .onChange(of: app.settings.shopGifts) { _, _ in
