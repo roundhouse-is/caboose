@@ -20,6 +20,7 @@ import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderMail
 import app.caboose.folders.FolderModel
+import app.caboose.folders.FolderPapers
 import app.caboose.folders.FolderWork
 import app.caboose.mail.Full
 import app.caboose.mail.Header
@@ -29,6 +30,8 @@ import app.caboose.mail.MailFile
 import app.caboose.mail.MailStore
 import app.caboose.mail.MapKv
 import app.caboose.mail.Parsed
+import app.caboose.scan.PictureLook
+import app.caboose.scan.Reader
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -197,6 +200,49 @@ class WaitingStoreTest {
         assertTrue(entries.any { it.kind == "item" && it.words == "Desk lamp" })
         assertTrue(entries.any { it.kind == "stage" && it.value == "received" })
         assertEquals("Kornhaus: Desk lamp", db.folders().one(kept.id)?.name)
+    }
+
+    @Test fun aReceiptRowLookedAsALabelGivesNoFactsAndIsMarkedRead() = runBlocking {
+        val shopping = ShopDesk.start(app)
+        val kept = ShopReceipt.keep(app, shopping, FolderMail.SHARED, listOf(Uri.fromFile(file)), "receipt.png")
+        val now = System.currentTimeMillis()
+        val paper = db.folders().mailsOnce(kept.id).single { it.isPaper }
+        db.folders().updateMails(listOf(paper.copy(text = "Kornhaus GmbH\nTotal 24.90 EUR\n", photoKind = PictureLook.LABEL,
+            shows = "A sticker.", lookedAt = now, filesAt = now, readAt = 0)))
+        var asked = 0
+        fakeModel("""{"shop":"Kornhaus","day":"2026-12-18","order":"","received":true,"items":[{"name":"Desk lamp","qty":1,"amount":"24.90 EUR"}],"total":"24.90 EUR","method":""}""") { system, _ ->
+            if (system == ReceiptRead.ASK) asked++
+            """{"shop":"Kornhaus","day":"2026-12-18","order":"","received":true,"items":[{"name":"Desk lamp","qty":1,"amount":"24.90 EUR"}],"total":"24.90 EUR","method":""}"""
+        }
+        val item = db.shop().waitingFor(kept.id)!!
+        WaitingDesk.run(app, item.nextAt + 1, reachable = { true })
+        assertEquals("the receipt reader is not asked about a label", 0, asked)
+        assertTrue("a label gives no receipt facts", db.folders().entriesOnce(kept.id).isEmpty())
+        assertTrue("the label row is marked read", db.folders().mailsOnce(kept.id).single { it.isPaper }.readAt > 0)
+        assertNull("the waiting entry is done", db.shop().waitingFor(kept.id))
+    }
+
+    @Test fun aNewerStickerPaperInAWaitingReceiptDoesNotTakeItsPlace() = runBlocking {
+        val shopping = ShopDesk.start(app)
+        val kept = ShopReceipt.keep(app, shopping, FolderMail.SHARED, listOf(Uri.fromFile(file)), "receipt.png")
+        setPaperText(kept.id, "Kornhaus GmbH\nReceipt\nDesk lamp, 1 x 24.90 EUR\nTotal 24.90 EUR\n")
+        val now = System.currentTimeMillis()
+        val parentId = db.folders().insertMail(FolderMail(folderId = kept.id, account = "1", box = "INBOX", uid = 77, messageId = "<sticker@example>",
+            sender = "office@example.test", senderName = "Office", subject = "Sticker", at = now + 1000, text = "Here is a sticker.",
+            place = FolderMail.IN, readAt = now + 1000, filesAt = now + 1000))
+        val parent = db.folders().mailsOnce(kept.id).first { it.id == parentId }
+        db.folders().insertMail(FolderPapers.of(parent, "sticker.jpg", 0, "", now + 1000).copy(text = "SN-44017", reader = Reader.SERVER,
+            photoKind = PictureLook.LABEL, shows = "A sticker.", lookedAt = now + 1000, readAt = 0))
+        var asked = 0
+        fakeModel("""{"shop":"Kornhaus","day":"2026-12-18","order":"","received":true,"items":[{"name":"Desk lamp","qty":1,"amount":"24.90 EUR"}],"total":"24.90 EUR","method":""}""") { system, _ ->
+            if (system == ReceiptRead.ASK) asked++
+            """{"shop":"Kornhaus","day":"2026-12-18","order":"","received":true,"items":[{"name":"Desk lamp","qty":1,"amount":"24.90 EUR"}],"total":"24.90 EUR","method":""}"""
+        }
+        val item = db.shop().waitingFor(kept.id)!!
+        WaitingDesk.run(app, item.nextAt + 1, reachable = { true })
+        assertEquals("the receipt reader reads the added receipt", 1, asked)
+        assertTrue("the receipt gives its facts", db.folders().entriesOnce(kept.id).any { it.kind == "item" && it.words == "Desk lamp" })
+        assertNull("the waiting entry is done", db.shop().waitingFor(kept.id))
     }
 
     @Test fun aReceiptWithOnlyAShopStopsWaitingAndCanNotBeTakenOut() = runBlocking {

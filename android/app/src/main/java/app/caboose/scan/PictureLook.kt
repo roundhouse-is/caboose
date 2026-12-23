@@ -60,7 +60,7 @@ object PictureLook {
         var s = line.trim().lowercase()
         if (s.length >= 2 && s.startsWith("*") && s.endsWith("*")) s = s.trim('*').trim()
         if (s.endsWith(".") || s.endsWith(":")) s = s.dropLast(1).trim()
-        if (s.length >= 2 && s.startsWith("*") && s.endsWith("*")) s = s.substring(1, s.length - 1).trim()
+        if (s.length >= 2 && s.startsWith("*") && s.endsWith("*")) s = s.trim('*').trim()
         return s
     }
     fun parse(raw: String): Outcome {

@@ -71,10 +71,11 @@ class PicturePathTest {
     @Volatile private var refuseFirst: Int = 0
     @Volatile private var wordAnswer: String = "yes"
     @Volatile private var entriesBody: String = """{"entries":[]}"""
+    @Volatile private var healthBody: String = "{}"
 
     @Before fun up() {
         app.caboose.TestKeyStore.install()
-        requests.clear(); paths.clear(); answer = thingAnswer; decision = """{"answers":{"answer":{"type":"noul","noul":0.9}}}"""; fail = false; refuse = false; refuseFirst = 0; wordAnswer = "yes"; entriesBody = """{"entries":[]}"""
+        requests.clear(); paths.clear(); answer = thingAnswer; decision = """{"answers":{"answer":{"type":"noul","noul":0.9}}}"""; fail = false; refuse = false; refuseFirst = 0; wordAnswer = "yes"; entriesBody = """{"entries":[]}"""; healthBody = "{}"
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val body = request.body.readUtf8(); requests += body; paths += request.path.orEmpty()
@@ -85,6 +86,7 @@ class PicturePathTest {
                 }
                 if (request.path!!.startsWith("/v1/systemone")) return MockResponse().setBody(decision)
                 if (body.contains("Do these words come from a printed document")) return sse(wordAnswer)
+                if (body.contains("health folder")) return sse(healthBody)
                 val text = if (body.contains("Look at the picture") || body.contains("Return the text in reading order")) answer else entriesBody
                 return sse(text)
             }
@@ -271,6 +273,50 @@ class PicturePathTest {
         val (paperId, _) = addPicture(id, bytes = bytes)
         FolderFiles.keep(ctx, id)
         assertTrue("the look covered the code and recorded it", paperId in FolderTold.of(dao.one(id)!!).covered)
+    }
+
+    @Test fun aHealthPaperWhoseValuesWereReadKeepsThemWhenReadAsAPaper() = runBlocking {
+        val id = folder("Health", Folder.HEALTH)
+        val (paperId, _) = addPicture(id)
+        val page = "Praxis Dr. Beispiel\nKöln, 03.11.2026\nDiagnosen:\nArterielle Hypertonie I10.90 G (Dauerdiagnose)"
+        healthBody = """{"letter_date":"2026-11-03","date_quote":"Köln, 03.11.2026","diagnoses":[{"words":"Arterielle Hypertonie","translation":"High blood pressure","code":"I10.90","certainty":"G","chronic_quote":"Arterielle Hypertonie I10.90 G (Dauerdiagnose)","quote":"Arterielle Hypertonie I10.90 G (Dauerdiagnose)"}]}"""
+        val old = dao.mailsOnce(id).first { it.id == paperId }.copy(text = page, reader = Reader.SERVER, filesAt = 5, readAt = 5, photoKind = "", shows = "", lookedAt = 0)
+        val parent = dao.mailsOnce(id).first { it.id == old.part }.copy(text = "")
+        dao.updateMails(listOf(old, parent))
+        val work = FolderDesk.work(ctx)
+        work.healthRead(id)
+        assertEquals("the first read asks for health values", 1, requests.count { "health folder" in it })
+        assertEquals(1, dao.entriesOnce(id).count { it.kind == "diagnosis" })
+        assertTrue("the paper is marked read for health", paperId in FolderTold.of(dao.one(id)!!).health)
+        answer = "label\n\nSN-44017"
+        FolderFiles.again(ctx, dao.mailsOnce(id).first { it.id == paperId })
+        val labeled = dao.mailsOnce(id).first { it.id == paperId }
+        assertEquals(PictureLook.LABEL, labeled.photoKind)
+        assertEquals("", labeled.shows)
+        assertTrue("the label offers Read it as a paper", PictureLook.menuAsPaper(labeled))
+        answer = page
+        FolderFiles.readAsPaper(ctx, dao.mailsOnce(id).first { it.id == paperId })
+        FolderDesk.rest(ctx, id).join()
+        assertTrue("the paper keeps its health read mark", paperId in FolderTold.of(dao.one(id)!!).health)
+        assertEquals("the values are not read again", 1, requests.count { "health folder" in it })
+        assertEquals("the first values stay once", 1, dao.entriesOnce(id).count { it.kind == "diagnosis" })
+    }
+
+    @Test fun aHealthLabelTurnedIntoAPaperIsReadForValuesOnce() = runBlocking {
+        val id = folder("Health", Folder.HEALTH)
+        val (paperId, _) = addPicture(id)
+        val page = "Praxis Dr. Beispiel\nKöln, 03.11.2026\nDiagnosen:\nArterielle Hypertonie I10.90 G (Dauerdiagnose)"
+        healthBody = """{"letter_date":"2026-11-03","date_quote":"Köln, 03.11.2026","diagnoses":[{"words":"Arterielle Hypertonie","translation":"High blood pressure","code":"I10.90","certainty":"G","chronic_quote":"Arterielle Hypertonie I10.90 G (Dauerdiagnose)","quote":"Arterielle Hypertonie I10.90 G (Dauerdiagnose)"}]}"""
+        val label = dao.mailsOnce(id).first { it.id == paperId }.copy(text = page, reader = Reader.SERVER, filesAt = 5, readAt = 5, photoKind = PictureLook.LABEL, shows = "", lookedAt = 5)
+        val parent = dao.mailsOnce(id).first { it.id == label.part }.copy(text = "")
+        dao.updateMails(listOf(label, parent))
+        assertTrue("the label was never read for health", paperId !in FolderTold.of(dao.one(id)!!).health)
+        assertTrue("the label offers Read it as a paper", PictureLook.menuAsPaper(label))
+        answer = page
+        FolderFiles.readAsPaper(ctx, dao.mailsOnce(id).first { it.id == paperId })
+        FolderDesk.rest(ctx, id).join()
+        assertEquals("the paper is read for its health values once", 1, requests.count { "health folder" in it })
+        assertEquals("its values are stored once", 1, dao.entriesOnce(id).count { it.kind == "diagnosis" })
     }
 
     @Test fun aPaperReadByAnOlderBuildIsNotLookedAtByItself() = runBlocking {

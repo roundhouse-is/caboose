@@ -17,6 +17,7 @@ import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderFiles
 import app.caboose.folders.FolderMail
+import app.caboose.folders.FolderPapers
 import app.caboose.mail.Fault
 import app.caboose.mail.MailException
 import app.caboose.mail.MailText
@@ -207,7 +208,12 @@ object WaitingDesk {
         val folder = dao.one(item.ref) ?: return dropOnly
         if (folder.state != Folder.KEPT) return dropOnly
         val page = shop.page(item.ref) ?: return dropOnly
-        val paper = dao.mailsOnce(item.ref).filter { it.isPaper && it.place == FolderMail.IN }.maxByOrNull { it.at } ?: return WaitOutcome.NoUse
+        val paper = dao.mailsOnce(item.ref).filter { it.isPaper && it.added && it.place == FolderMail.IN }.maxByOrNull { it.at } ?: return WaitOutcome.NoUse
+        if (!FolderPapers.terms(paper)) {
+            val at = System.currentTimeMillis()
+            dao.updateMails(dao.mailsOnce(item.ref).filter { it.id == paper.id }.map { it.copy(readAt = at) })
+            return dropOnly
+        }
         if (paper.text.isBlank()) {
             val read = withContext(Dispatchers.IO) { runCatching { FolderFiles.readOne(app, dao, item.ref, paper.id) }.getOrDefault(false) }
             val nowPaper = dao.mailsOnce(item.ref).firstOrNull { it.id == paper.id } ?: return WaitOutcome.NoUse
