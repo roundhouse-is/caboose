@@ -205,6 +205,82 @@ class PageBrowserTest {
         assertEquals(app.caboose.agent.PageUnread.NO_BROWSER, e!!.message)
     }
 
+    @Test fun anEmptyPageThatLoadedAndStoodIsNothing() {
+        server.enqueue(MockResponse().setHeader("Content-Type", "text/html; charset=utf-8").setBody("<html><head><title>Empty</title></head><body></body></html>"))
+        val start = System.nanoTime()
+        val o = runBlocking(Dispatchers.Default) { PageBrowser.read(server.url("/empty").toString()) }
+        val ms = (System.nanoTime() - start) / 1_000_000
+        assertEquals("a page that loaded and stood empty is nothing", BrowserOutcome.Nothing, o)
+        assertTrue("it waited the longer wait: $ms ms", ms >= 3_000)
+        assertTrue("it stopped at the longer wait, not the ten seconds: $ms ms", ms < 8_000)
+    }
+
+    @Test fun aRefusalStatusIsNothing() {
+        server.enqueue(MockResponse().setResponseCode(403).setHeader("Content-Type", "text/html; charset=utf-8")
+            .setBody(page("document.getElementById('out').textContent = '$words';")))
+        val o = runBlocking(Dispatchers.Default) { PageBrowser.read(server.url("/refused").toString()) }
+        assertEquals("a refusal status is nothing", BrowserOutcome.Nothing, o)
+    }
+
+    @Test fun aNoContentLoadIsNothing() {
+        server.enqueue(MockResponse().setResponseCode(204))
+        val start = System.nanoTime()
+        val o = runBlocking(Dispatchers.Default) { PageBrowser.read(server.url("/empty204").toString()) }
+        val ms = (System.nanoTime() - start) / 1_000_000
+        assertEquals("a 204 is a file that is no page", BrowserOutcome.Nothing, o)
+        assertTrue("a 204 is a definite answer at once: $ms ms", ms < 5_000)
+    }
+
+    @Test fun aDownloadIsNothing() {
+        server.enqueue(MockResponse().setHeader("Content-Type", "application/octet-stream")
+            .setHeader("Content-Disposition", "attachment; filename=\"file.bin\"").setBody("not a page"))
+        val start = System.nanoTime()
+        val o = runBlocking(Dispatchers.Default) { PageBrowser.read(server.url("/file.bin").toString()) }
+        val ms = (System.nanoTime() - start) / 1_000_000
+        assertEquals("a download is a file that is no page", BrowserOutcome.Nothing, o)
+        assertTrue("a download is a definite answer at once: $ms ms", ms < 5_000)
+    }
+
+    @Test fun aConnectionRefusedIsNothing() {
+        val port = java.net.ServerSocket(0).use { it.localPort }
+        val o = runBlocking(Dispatchers.Default) { PageBrowser.read("http://127.0.0.1:$port/refused") }
+        assertEquals("connection refused is nothing", BrowserOutcome.Nothing, o)
+    }
+
+    @Test fun aPageThatLoadsLateIsDidNotRunAndNoReaderIsCalled() = runBlocking {
+        server.enqueue(MockResponse().setHeader("Content-Type", "text/html; charset=utf-8")
+            .setBody("<html><head><title>Late</title></head><body></body></html>").setBodyDelay(7500, TimeUnit.MILLISECONDS))
+        val url = server.url("/late").toString()
+        val h = ReadingHost { PageBrowser.read(it) }
+        val e = runBlocking(Dispatchers.Default) { runCatching { PageReading.read(url, h) }.exceptionOrNull() }
+        assertTrue("a late page is did not run: $e", e is app.caboose.agent.PageUnread)
+        assertEquals("no reader is called after a late page", 0, h.freeCalls)
+        assertEquals(app.caboose.agent.PageUnread.NO_BROWSER, e!!.message)
+    }
+
+    @Test fun aLostConnectionIsDidNotRunAndNoReaderIsCalled() = runBlocking {
+        server.enqueue(MockResponse().setHeader("Content-Type", "text/html; charset=utf-8")
+            .setBody(page("document.getElementById('out').textContent = '$words';"))
+            .setSocketPolicy(SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY))
+        val url = server.url("/lost").toString()
+        val h = ReadingHost { PageBrowser.read(it) }
+        val e = runBlocking(Dispatchers.Default) { runCatching { PageReading.read(url, h) }.exceptionOrNull() }
+        assertTrue("a lost connection is did not run: $e", e is app.caboose.agent.PageUnread)
+        assertEquals("no reader is called after a lost connection", 0, h.freeCalls)
+        assertEquals(app.caboose.agent.PageUnread.NO_BROWSER, e!!.message)
+    }
+
+    @Test fun aPageThatMovesOnAfterShownIsDidNotRunAndNoReaderIsCalled() = runBlocking {
+        val script = "setTimeout(function(){ location.href='http://127.0.0.1:1/failed'; }, 500);"
+        server.enqueue(MockResponse().setHeader("Content-Type", "text/html; charset=utf-8").setBody(page(script)))
+        val url = server.url("/move").toString()
+        val h = ReadingHost { PageBrowser.read(it) }
+        val e = runBlocking(Dispatchers.Default) { runCatching { PageReading.read(url, h) }.exceptionOrNull() }
+        assertTrue("a page that moved on is did not run: $e", e is app.caboose.agent.PageUnread)
+        assertEquals("no reader is called after a page moved on", 0, h.freeCalls)
+        assertEquals(app.caboose.agent.PageUnread.NO_BROWSER, e!!.message)
+    }
+
     @Test fun looksBeforeTheLoadEndsDoNotCountAsStill() {
         val loading = "Loading ".repeat(40)
         val script = "var out=document.getElementById('out'); out.textContent='$loading'; setTimeout(function(){ out.textContent='$words'; }, 4000);"
@@ -444,8 +520,8 @@ class PageBrowserTest {
         assertTrue("the article, not Loading: ${p!!.text.take(80)}", "ferry to the island" in p.text && "Loading" !in p.text)
     }
 
-    @Test fun blankForFiveSecondsThenWordsIsNotSentToAReader() = runBlocking {
-        val script = "var out=document.getElementById('out'); out.textContent=''; setTimeout(function(){ out.textContent='$words'; }, 5000);"
+    @Test fun aBlankPageThatShowsWordsBeforeTheLongerWaitIsNotSentToAReader() = runBlocking {
+        val script = "var out=document.getElementById('out'); out.textContent=''; setTimeout(function(){ out.textContent='$words'; }, 2000);"
         server.enqueue(MockResponse().setHeader("Content-Type", "text/html; charset=utf-8").setBody(page(script)))
         val url = server.url("/blank-then-words").toString()
         val h = ReadingHost { PageBrowser.read(it) }

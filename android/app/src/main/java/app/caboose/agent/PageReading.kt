@@ -286,7 +286,7 @@ object PageReading {
             refusal?.status == 401 -> PageUnread.SIGN_IN
             refusal != null -> PageUnread.REFUSED
             signInSeen -> PageUnread.SIGN_IN
-            formSeen -> PageUnread.FORM
+            formSeen && !(rejected && browserDidNotRun) -> PageUnread.FORM
             browserDidNotRun -> PageUnread.NO_BROWSER
             rejected -> PageUnread.NOT_ARTICLE
             else -> PageUnread.NOTHING

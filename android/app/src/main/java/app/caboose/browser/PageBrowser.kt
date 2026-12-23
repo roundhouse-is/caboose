@@ -5,6 +5,7 @@ import android.content.Context
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import app.caboose.agent.BrowserOutcome
@@ -76,11 +77,23 @@ object PageBrowser {
             w.settings.domStorageEnabled = true
             val loaded = CompletableDeferred<Boolean>()
             val gone = CompletableDeferred<Unit>()
+            val rule = PageReadRule(STILL)
             w.webViewClient = object : WebViewClient() {
-                override fun onPageStarted(view: WebView?, url: String?, f: android.graphics.Bitmap?) { if (url != null) origins += origin(url) }
-                override fun onPageFinished(view: WebView?, url: String?) { loaded.complete(true) }
+                override fun onPageStarted(view: WebView?, url: String?, f: android.graphics.Bitmap?) {
+                    if (url != null) origins += origin(url)
+                    rule.started()
+                }
+                override fun onPageCommitVisible(view: WebView?, url: String?) { rule.committed() }
+                override fun onPageFinished(view: WebView?, url: String?) { rule.finished(); loaded.complete(true) }
                 override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
-                    if (request?.isForMainFrame == true) loaded.complete(false)
+                    if (request?.isForMainFrame == true) {
+                        if (error?.errorCode == WebViewClient.ERROR_HOST_LOOKUP || error?.errorCode == WebViewClient.ERROR_CONNECT) rule.definite()
+                        if (rule.movedOn) gone.complete(Unit)
+                        loaded.complete(false)
+                    }
+                }
+                override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, errorResponse: WebResourceResponse?) {
+                    if (request?.isForMainFrame == true) { rule.definite(); loaded.complete(false) }
                 }
                 override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
                     gone.complete(Unit)
@@ -90,47 +103,48 @@ object PageBrowser {
                     return true
                 }
             }
+            w.setDownloadListener { _, _, _, _, _ -> rule.definite(); loaded.complete(false) }
             w.loadUrl(url)
             var seenHtml = ""
-            var sawWords = false
             var last = ""
             var same = 0
-            var answered = false
             var wasLoaded = false
             withTimeoutOrNull(WAIT_MS) {
-                while (!gone.isCompleted && !(loaded.isCompleted && !loaded.getCompleted())) {
-                    answered = false
+                while (!gone.isCompleted && !(loaded.isCompleted && !loaded.getCompleted()) && rule.end != PageReadRule.End.Nothing) {
                     val html = try { js(w) } catch (e: CancellationException) { throw e } catch (_: Throwable) { null }
-                    answered = html != null
-                    val loadedNow = loaded.isCompleted
+                    val loadedNow = loaded.isCompleted && loaded.getCompleted()
+                    val text = if (!html.isNullOrEmpty()) HtmlText.convert(html, url).text else ""
+                    val hasWords = !html.isNullOrEmpty() && Web.hasWords(text)
+                    val signIn = !html.isNullOrEmpty() && Web.hasSignIn(html, text)
+                    val form = !html.isNullOrEmpty() && Web.hasForm(html)
+                    val content = hasWords || signIn || form
+                    if (content) rule.sawContent()
                     if (!html.isNullOrEmpty()) {
                         seenHtml = html
-                        val text = HtmlText.convert(html, url).text
-                        if (Web.hasWords(text)) sawWords = true
-                        val words = Web.hasWords(text) || Web.hasSignIn(html, text)
-                        val steady = text == last && words && (loadedNow || text.length >= ENOUGH)
+                        val steady = text == last && content && (loadedNow || text.length >= ENOUGH)
                         val threshold = if (loadedNow && text.length >= ENOUGH) 3 else STILL
                         same = when {
                             loadedNow && !wasLoaded -> 0
                             steady -> same + 1
                             else -> 0
                         }
+                        if (rule.look(answered = true, quiet = !content, same = text == last)) break
                         last = text
                         if (steady && same >= threshold) break
-                    } else if (loadedNow != wasLoaded) {
-                        same = 0
+                    } else {
+                        rule.look(answered = html != null, quiet = false, same = false)
+                        if (loadedNow != wasLoaded) same = 0
                     }
                     wasLoaded = loadedNow
                     delay(POLL_MS)
                 }
             }
             if (gone.isCompleted) return BrowserOutcome.DidNotRun
-            if (loaded.isCompleted && !loaded.getCompleted()) {
-                return if (sawWords) BrowserOutcome.DidNotRun else BrowserOutcome.Nothing
-            }
+            if (rule.end == PageReadRule.End.Nothing) return BrowserOutcome.Nothing
+            if (loaded.isCompleted && !loaded.getCompleted()) return BrowserOutcome.DidNotRun
             val page = pageOf(url, seenHtml, HtmlText.convert(seenHtml, url))
             if (Web.hasWords(page.text) || page.signIn || page.form) return BrowserOutcome.Words(page)
-            return if (loaded.isCompleted && answered) BrowserOutcome.Nothing else BrowserOutcome.DidNotRun
+            return BrowserOutcome.DidNotRun
         } catch (e: CancellationException) { throw e } catch (_: Throwable) { return BrowserOutcome.DidNotRun } finally {
             val handle = jar
             val full = PrivateJar.fullClearSupported()

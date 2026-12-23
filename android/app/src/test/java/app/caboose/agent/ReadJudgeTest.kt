@@ -239,6 +239,16 @@ class ReadJudgeTest {
         assertEquals("the browser was tried once", 1, h.browserCalls)
     }
 
+    @Test fun aRejectedFormPageWhoseBrowserDidNotRunSaysNoBrowser() = runBlocking {
+        val url = "https://example.org/search"
+        val form = Web.Page(url, "Search", "Find a train to the harbour", emptyList(), false, form = true)
+        val h = Host(settings(decision(0.0).server), form, browserOutcome = BrowserOutcome.DidNotRun, freeArticle = "Words from Parallel.")
+        val e = runCatching { PageReading.read(url, h) }.exceptionOrNull()
+        assertTrue(e is PageUnread)
+        assertEquals("the browser step says it did not run", PageUnread.NO_BROWSER, e!!.message)
+        assertEquals("no reader is called after phone words", 0, h.freeCalls)
+    }
+
     @Test fun aDrawnSignInPageStopsTheChainEvenWithoutWords() = runBlocking {
         val d = decision(0.0)
         val url = "https://example.org/login"
