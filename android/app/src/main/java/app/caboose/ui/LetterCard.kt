@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
@@ -18,8 +19,14 @@ import androidx.compose.ui.unit.dp
 import app.caboose.bills.BillSay
 import app.caboose.bills.BillTyped
 import app.caboose.data.AppDb
+import app.caboose.data.AppLock
 import app.caboose.data.Message
+import app.caboose.folders.HealthWords
 import app.caboose.letters.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -31,6 +38,9 @@ private sealed interface LetterAsk {
     data object Land : LetterAsk
 }
 
+/** The pages on view, and whether they are under the lock of the app. */
+private class LetterPages(val files: List<File>, val covered: Boolean)
+
 /** The card of a letter: what it wants, by when, and what comes next. The app draws it from words that it found on the paper itself. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -41,6 +51,30 @@ fun LetterCardRow(m: Message, desk: LetterDesk, bills: BillDesk, temporary: Bool
     var open by remember(m.id) { mutableStateOf(false) }
     val notices = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { desk.remind(m) }
     fun remind() { if (android.os.Build.VERSION.SDK_INT >= 33 && !app.caboose.work.Notif.canPost(ctx)) notices.launch(Manifest.permission.POST_NOTIFICATIONS) else desk.remind(m) }
+    // The pages that the card was made from. A letter in a health folder opens only after the lock, and closes when the lock shuts.
+    val scope = rememberCoroutineScope()
+    val there by produceState(false, m.mediaPath, n.files) { value = withContext(Dispatchers.IO) { LetterRun.files(m, n).isNotEmpty() } }
+    var pages by remember(m.id) { mutableStateOf<LetterPages?>(null) }
+    // Outlives a turn of the phone, and the pages with it as long as the lock is open.
+    var shows by rememberSaveable(m.id) { mutableStateOf(false) }
+    LaunchedEffect(m.id) {
+        if (!shows || pages != null) return@LaunchedEffect
+        val files = withContext(Dispatchers.IO) { LetterRun.files(m, n) }; val covered = LetterRun.covered(ctx, n)
+        if (files.isEmpty() || covered && AppLock.shut(ctx)) shows = false else pages = LetterPages(files, covered)
+    }
+    fun show(p: LetterPages?) { pages = p; shows = p != null }
+    fun showLetter() { scope.launch {
+        val files = withContext(Dispatchers.IO) { LetterRun.files(m, n) }; val covered = LetterRun.covered(ctx, n)
+        when {
+            files.isEmpty() -> bills.tell("The paper is no longer on this phone.")
+            covered && AppLock.shut(ctx) -> AppLockUi.ask(ctx, HealthWords.LOCK_REASON) { ok -> if (ok) { AppLock.unlock(ctx); show(LetterPages(files, true)) } }
+            else -> show(LetterPages(files, covered))
+        }
+    } }
+    pages?.let { p ->
+        if (p.covered && AppLock.revision.let { AppLock.shut(ctx) }) LaunchedEffect(Unit) { show(null) }
+        else PagesViewer(p.files, "The letter", p.covered) { show(null) }
+    }
     val done = n.doneOn != null; val main = l.main(today); val rest = l.rest(today)
     // With one thing to do its end is the end of the letter.
     val several = l.items.count { it.open } + (if (l.owes && l.todo.none { it.label == "pay" }) 1 else 0) > 1
@@ -92,6 +126,7 @@ fun LetterCardRow(m: Message, desk: LetterDesk, bills: BillDesk, temporary: Bool
             if (!temporary && times.isEmpty() && LetterSteps.plan(l, now).isNotEmpty()) TextAction("Remind me", C.text) { remind() }
             if (!temporary && folder.isNotEmpty() && !n.kept) TextAction("Keep in \"$folder\"", C.text) { desk.keep(m) }
             if (l.wants || times.isNotEmpty()) TextAction(if (several) "All done" else "Done", C.text) { desk.done(m) }
+            if (there) TextAction("Show the letter", C.text) { showLetter() }
             if (!open) TextAction("How this was read", C.text2) { open = true }
         }
         if (open) Text(how(l), style = T.small, color = C.text2)

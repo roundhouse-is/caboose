@@ -35,17 +35,21 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import app.caboose.data.AppLock
 import app.caboose.folders.FolderFile
 import app.caboose.folders.FolderFiles
 import app.caboose.folders.HealthWords
 import app.caboose.folders.FolderPapers
 import app.caboose.folders.PaperMarkFiles
 import app.caboose.folders.PaperMarkFiles.Mark
+import app.caboose.scan.PaperPages
 import app.caboose.share.Kept
 import app.caboose.share.ShareFiles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /** How papers are shown: the small picture of a row and the viewer that goes from one paper to the next. See `docs/design/folder-many.md`. */
 internal object PaperLook {
@@ -114,6 +118,46 @@ internal fun PaperViewer(groups: List<FolderPapers.Group>, start: Int, acts: Pap
                     PaperPage(items[i], theme)
                 }
                 PaperBar(now, acts, onClose)
+            }
+        }
+    }
+}
+
+/**
+ * The [files] of one paper that is in no folder, such as the pages of a letter in a chat, over the whole screen: a photo to its size on
+ * coal, a PDF with its pages one under the other. [covered] pages are under the lock of the app, as a health folder is,
+ * and close when it has shut.
+ */
+@Composable
+internal fun PagesViewer(files: List<File>, title: String, covered: Boolean, onClose: () -> Unit) {
+    val ctx = LocalContext.current; val theme = C
+    val pdf by produceState<List<Boolean>?>(null, files) { value = withContext(Dispatchers.IO) { files.map { f -> runCatching { PaperPages.isPdf(f) }.getOrDefault(false) } } }
+    val kinds = pdf ?: return
+    AppLockUi.ProtectRecents(covered && AppLock.applies(ctx))
+    LifecycleResumeEffect(covered) {
+        val counted = covered && AppLock.applies(ctx)
+        // Nothing changes when the five minutes end, so the pages ask on return.
+        if (counted) { AppLock.enterScreen(ctx); if (AppLock.shut(ctx)) onClose() }
+        onPauseOrDispose { if (counted) AppLock.leaveScreen(ctx) }
+    }
+    val pager = rememberPagerState { files.size }
+    val picture = !kinds[pager.currentPage.coerceIn(0, files.lastIndex)]
+    CompositionLocalProvider(LocalC provides if (picture) DarkC else theme) {
+        val ground = if (picture) Coal950 else C.bg
+        FullScreenDialog(ground, onClose) {
+            Column(Modifier.fillMaxSize().background(ground).safeDrawingPadding()) {
+                if (files.size > 1) ViewerTop(pager, files.size, title, onClose, emptyList())
+                else Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) { IconBtn(Ic.Close, "Close", onClick = onClose) }
+                HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth().paperActions(pager, files.size, "page"), contentPadding = PaddingValues(horizontal = 8.dp), pageSpacing = 8.dp) { i ->
+                    CompositionLocalProvider(LocalC provides if (kinds[i]) theme else DarkC) {
+                        Box(Modifier.fillMaxSize().background(if (kinds[i]) C.bg else Coal950)) {
+                            if (kinds[i]) Sheets(files[i], false)
+                            else BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                FileImage(files[i].path, Modifier.fillMaxWidth(), 2048, desc = if (files.size > 1) "Photo ${PaperLook.says(i, files.size)}" else title, maxHeight = maxHeight, ground = Color.Transparent)
+                            }
+                        }
+                    }
+                }
             }
         }
     }

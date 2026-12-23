@@ -8,6 +8,7 @@ import app.caboose.data.Settings
 import app.caboose.docs.DocText
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderCheck
+import app.caboose.folders.FolderDesk
 import app.caboose.scan.PaperRead
 import app.caboose.scan.PaperSource
 import app.caboose.scan.Sheet
@@ -80,9 +81,15 @@ object LetterRun {
     private suspend fun folder(db: AppDb, text: String): Long = db.folders().keptOnce().filter { f -> f.state == Folder.KEPT && numbers(db, f.id).any { FolderCheck.has(text, it) } }.singleOrNull()?.id ?: 0
     private suspend fun numbers(db: AppDb, id: Long) = (app.caboose.folders.FolderPapers.counted(db.folders().mailsOnce(id), db.folders().entriesOnce(id)).filter { it.kind == "number" && it.current && it.label !in setOf("phone", "account", "address") }.map { it.value } + db.folders().mailsOnce(id).filter { it.place == app.caboose.folders.FolderMail.IN }.map { it.number }).filter { it.count(Char::isDigit) >= 4 }.distinct()
 
+    /** The pages of the letter that are still on this phone. */
+    fun files(m: app.caboose.data.Message, n: LetterNote): List<File> = LetterNote.pages(m, n).map(::File).filter { it.isFile }
+
+    /** Whether the letter is kept in a health folder, which the lock of the app covers. */
+    suspend fun covered(ctx: Context, n: LetterNote): Boolean = n.kept && n.folder != 0L && FolderDesk.dao(ctx).one(n.folder)?.kind == Folder.HEALTH
+
     /** The same paper for the card of a bill. */
     fun source(m: app.caboose.data.Message, n: LetterNote): PaperSource {
-        val files = LetterNote.pages(m, n).map(::File).filter { it.isFile }
+        val files = files(m, n)
         val asked = n.letter.asked.singleOrNull()?.takeIf { it.sure && it.value.isNotBlank() }?.value.orEmpty()
         return PaperSource(files, if (files.isEmpty()) words(m, n)?.pages?.joinToString("\n").orEmpty() else "", n.codes, card = true, confirmed = asked, letterCard = true)
     }

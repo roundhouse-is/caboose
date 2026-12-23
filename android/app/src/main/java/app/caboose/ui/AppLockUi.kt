@@ -54,15 +54,23 @@ object AppLockUi {
         }
     }
 
+    /** How many screens under the lock each activity shows, such as the pages of a letter over their chat. */
+    private val covered = java.util.WeakHashMap<Activity, Int>()
+
     /** Hides this screen from the app switcher while it is under the lock, on Android 13 and later. Screenshots by the person stay allowed. */
     @Composable
     fun ProtectRecents(active: Boolean) {
         if (!active) return
         val ctx = LocalContext.current
         DisposableEffect(active) {
-            val act = ctx.activity()
-            if (act != null && Build.VERSION.SDK_INT >= 33 && AppLock.recentsHidden(Build.VERSION.SDK_INT, true)) act.setRecentsScreenshotEnabled(false)
-            onDispose { if (act != null && Build.VERSION.SDK_INT >= 33) act.setRecentsScreenshotEnabled(true) }
+            val act = ctx.activity().takeIf { AppLock.recentsHidden(Build.VERSION.SDK_INT, true) }
+            fun count(by: Int) {
+                if (act == null || Build.VERSION.SDK_INT < 33) return
+                val now = (covered[act] ?: 0) + by; covered[act] = now
+                act.setRecentsScreenshotEnabled(now == 0)
+            }
+            count(1)
+            onDispose { count(-1) }
         }
     }
 }
