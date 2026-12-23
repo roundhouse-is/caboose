@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.16.0](https://github.com/roundhouse-is/caboose/compare/v0.15.2...v0.16.0) (2026-12-23)
+
+
+### Features
+
+* **android:** look up any day in one place ([4f5fc7d](https://github.com/roundhouse-is/caboose/commit/4f5fc7dee961772f6299ddd83a1802150d3e4336))
+* **ios:** look up any day in one place ([21b2412](https://github.com/roundhouse-is/caboose/commit/21b2412764b828704e7fff43ca7ad80a2910e5c6))
+
+
+### Bug Fixes
+
+* **android:** ask the chat model for the look ([6da7236](https://github.com/roundhouse-is/caboose/commit/6da7236c9b9d6b588da85dc3303a679d0d159620))
+* **android:** gate receipt and label readers ([0445622](https://github.com/roundhouse-is/caboose/commit/0445622e496f96ca21ab8ca1a10307f9a362fd73))
+* **android:** keep retry result and checks moving ([34c44db](https://github.com/roundhouse-is/caboose/commit/34c44db4311773719a95c5ea6f907cc378e46a4d))
+* **android:** look at pictures safely ([1c95052](https://github.com/roundhouse-is/caboose/commit/1c950529ffc4c3d90d3c53fd955d96beb8ef5384))
+* **android:** look old pictures again ([ad2a7e6](https://github.com/roundhouse-is/caboose/commit/ad2a7e63960daf844558614be2118180a86cc72a))
+* **android:** read the last working day of a month ([10d0b3d](https://github.com/roundhouse-is/caboose/commit/10d0b3db63ebfa57efe6064163174dfdb334ed27))
+* **android:** repair picture facts and retries ([4235012](https://github.com/roundhouse-is/caboose/commit/4235012e1bdd7b7a21837d610455bb7697659aea))
+* **ios:** ask the chat model for the look ([86901be](https://github.com/roundhouse-is/caboose/commit/86901beada3aa4fb67a367fbccc2e8fafc608f36))
+* **ios:** bound hung ear start before it blocks ([90bb2ee](https://github.com/roundhouse-is/caboose/commit/90bb2eec540f23ab04fb4ab8920ddd8ab9c341c4))
+* **ios:** gate order and receipt readers ([24494ee](https://github.com/roundhouse-is/caboose/commit/24494eec73e29124310767ec4cf54724ee0db6f1))
+* **ios:** keep chat retry line and no internet ([83ef391](https://github.com/roundhouse-is/caboose/commit/83ef39114522ce144e7cf0aee6fd96b3a528cc56))
+* **ios:** look at pictures safely ([52731a3](https://github.com/roundhouse-is/caboose/commit/52731a3389f6cb4b97a777b15bf42fdc9b80aa48))
+* **ios:** look old pictures again ([59704f8](https://github.com/roundhouse-is/caboose/commit/59704f866159615051f019b560c94324684332be))
+* **ios:** read the last working day of a month ([dec1742](https://github.com/roundhouse-is/caboose/commit/dec1742047652bec60743cf01d493d979ed2ee52))
+* **ios:** repair picture facts and unread checks ([6016d15](https://github.com/roundhouse-is/caboose/commit/6016d15fb0b4c6fbc1a82e47cf340eb9f2c025a1))
+* **ios:** stop the crash when Live opens ([4c657f9](https://github.com/roundhouse-is/caboose/commit/4c657f9ea0e4ebf2d6f492152cdf764e4f87bc86))
+
 ## [0.15.2](https://github.com/roundhouse-is/caboose/compare/v0.15.1...v0.15.2) (2026-12-23)
 
 
