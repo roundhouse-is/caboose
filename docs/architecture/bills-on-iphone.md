@@ -35,6 +35,8 @@ The iPhone's part of paying a bill. What a person sees is in [Pay a bill on iPho
 
 A code that was read and not changed is handed on sign for sign. After a change a new EPC code is made. EPC is for euros, so a Swiss bill without its code can only be copied. A UPI code is shared as the code picture, since iOS has no general UPI scheme. New Zealand and Australian BPAY cards copy their fields in the bank app's order: each row has a **Copy** button of at least 44 pt, under the value at the largest text, and shows **Copied** for 2 seconds; **Copy details** copies all with the plain amount. They show no Open button. A BPAY reference says Compare with the bill.
 
+Back from the bank app the card asks "Did you pay it?", with **It did not work** for the other ways. The person picks the app in the share list each time and Caboose cannot open one with a file by itself, so nothing about a way is kept for the next bill, unlike on [Android](bills.md#handing-over). The card stores only that the bill was handed over, so the steps for the saved picture stand above **Open in my bank app** and not at the question.
+
 ## Keeping
 
 A card is an `Entry` of the kind `bill` with its fields as JSON. It is in no request to the server. The title of its chat is "Bill of" and the day. The pages and the cut-outs are files of the entry and go with it.

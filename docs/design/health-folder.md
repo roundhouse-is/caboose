@@ -1097,7 +1097,7 @@ Cases in `lock.json`, key `reaches`: chat begun on it or not, shut or open, swit
 | Small pictures of pages | Kept with their paper; deleted with it | Written with the paper's protection |
 | A chat's copy of the paper (Explain) | In the chat's media; deleted with the chat | Written with `.completeFileProtection` when the chat is under the lock |
 | Share as PDF, Take these to my appointment | The file is made in `cacheDir/share`, and deleted when the share sheet returns and at each start | The same, in the temporary folder |
-| The app switcher | While a screen under the lock shows: `Activity.setRecentsScreenshotEnabled(false)` on Android 13 and later; below that nothing, said in [Storage](../architecture/storage.md) | A plain cover in theme colours with the app's name, put over the window when the scene goes inactive while a screen under the lock shows |
+| The app switcher | While a screen under the lock shows: `Activity.setRecentsScreenshotEnabled(false)` on Android 13 and later; below that nothing, said in [Storage](../architecture/storage.md) | A plain cover in theme colours with the app's name, in a window of its own over every sheet and viewer (`AppCoverWindow`), from when the scene goes inactive while a screen under the lock shows until it is active again |
 
 Screenshots the person takes stay allowed: no `FLAG_SECURE`.
 

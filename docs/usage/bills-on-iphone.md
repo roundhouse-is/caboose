@@ -61,7 +61,7 @@ When the amount changes, the stored code is dropped and the code and link are ma
 
 ## After that
 
-**Did you pay it?** stands on the card until you answer. After **Not yet** Caboose offers a reminder two days before the bill is due, or in a week when it has no date. The reminder names nobody and no amount, because it can be read on a locked iPhone.
+**Did you pay it?** stands on the card until you answer. When the bank app opened without the details, **It did not work** shows the other ways. You pick the bank app in the share list each time, so Caboose keeps nothing about the way for the next bill. After **Not yet** Caboose offers a reminder two days before the bill is due, or in a week when it has no date. The reminder names nobody and no amount, because it can be read on a locked iPhone.
 
 Caboose warns you when a kept payee has another account, and when you marked the same bill as paid. It keeps only the payees and accounts you chose to **Keep**. They are under **Kept payees** in **Memory**, where you can forget each one. Payees stored by an earlier version stay kept. A payee you said **Not now** to is asked about again on the next bill. Deleting a chat deletes its bills, reminders and payees.
 

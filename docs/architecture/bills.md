@@ -57,7 +57,18 @@ A photo in a chat is stored smaller than it was taken. The full photo and the PD
 | 4 | The same as a PDF | The bank app takes `SEND` with `application/pdf` |
 | 5 | Picture in the photos, bank app opened | Always |
 
-The answer to "Did your bank app open with the details?" is kept for each bank app. A way that worked comes first, one that failed last.
+Back from the bank app the card asks "Did you pay it?". What the person taps is kept for each bank app (`BankPick`), for the next bill. A way that worked comes first, one that failed last, and what was never answered between them.
+
+| Tap | Kept for the bank app | The card |
+|---|---|---|
+| **Paid** | This way works. Nothing after **It did not work** | Noted as paid |
+| **Not yet** | Nothing | Offers a reminder |
+| **It did not work** | This way failed | The other ways. After a link the saved picture opens by itself, and the question is about that one |
+| None | Nothing | The question stays, also after the app ended |
+
+"Caboose will try another way first next time." stands on the card only when the next bill starts with a way that did not fail, and only while the bank app that the card went to is the chosen one. An answer counts only for the bank app that the card went to: not for one chosen since, and not for the public link of a bill, which any app can open.
+
+A hand-over that did not go leads to no question and teaches nothing. The card stays as it was, and the person reads why: the picture or the file could not be made, or the bank app by its name, as in "Nordbank did not open."
 
 A code on the bill is drawn again with its exact contents. When a field was typed or there is no code, a euro code is made. The drawn code is decoded again and compared with the card. If they differ, nothing is handed over. No UPI link is ever made from a printed UPI ID; a UPI code on the bill is handed over as it came.
 

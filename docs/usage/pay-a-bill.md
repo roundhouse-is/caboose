@@ -53,7 +53,7 @@ The first time, pick your bank app from the list. Settings, **Bank app** changes
 |---|---|
 | A payment link | Your bank app takes such links, or the bill has a public one |
 | The payment picture, as a picture or a PDF | Your bank app takes files from other apps. The picture holds the code and the same details in print |
-| The saved picture | Your bank app takes neither. The button says **Save the code and open** and the app's name, and the line under it says "Nordbank opens. Start a transfer, tap the scan icon and pick the code from your photos." Caboose saves the picture to your photos and opens the bank app. A bank app that opens without the transfer filled in after a link gets the same: you answer No, and Caboose goes on to the saved picture by itself |
+| The saved picture | Your bank app takes neither. The button says **Save the code and open** and the app's name, and the steps are on the card: "Start a transfer in your bank app.", "Tap its scan icon.", "Pick the code from your photos." Caboose saves the picture to your photos and opens the bank app. A bank app that opens without the transfer filled in after a link gets the same: you tap **It did not work**, and Caboose goes on to the saved picture by itself |
 | **Copy details** | Always there. Copies all fields in the order the bank app asks, and opens a sheet with **Copy** for each field |
 | **Show the code** | For the camera of a second device. A camera cannot scan the screen it is on |
 
@@ -74,7 +74,9 @@ When the amount changes, by confirmation or by typing, the old code and link are
 
 ## Afterwards
 
-Back in Caboose, say whether the details were there and whether you paid. **Paid** files the bill in the chat and deletes the saved picture from your photos. **Not yet** offers a [reminder](timetable.md#reminders) two days before the date on the bill, at 9:00. It names nobody and no amount.
+Back in Caboose the card asks one thing: **Did you pay it?** **Paid** files the bill in the chat and deletes the saved picture from your photos. It also tells Caboose that this way works for your bank app. **Not yet** offers a [reminder](timetable.md#reminders) two days before the date on the bill, at 9:00. It names nobody and no amount.
+
+**It did not work** is for a bank app that opened without the details or did not read the code. Caboose notes that for this bank app and shows the other ways under "Use one of these instead." When there is a way that did not fail, the card also says "Caboose will try another way first next time."
 
 **Keep in a folder** on the card puts the bill into one of your [folders](folders.md#papers), with its file.
 

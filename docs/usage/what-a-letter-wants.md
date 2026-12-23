@@ -48,6 +48,7 @@ Caboose can misread a letter and does not know whether it is genuine. The card i
 | **Pay it** | Opens the [card of a bill](pay-a-bill.md) with the confirmed sum as its amount. When the paper reads another sum, the bill marks its amount to compare; it never replaces your sum in silence. A changed amount drops the old code or link, so only the sum shown can be paid. Shows for an open step to pay whose sentence was found on the paper, and for a sure asked sum with no pay step, when the bill rules say pay and an account, a biller or a payment code was found; never for a credit or a direct debit that is collected by itself. With an unconfirmed sum it first shows the sum to confirm and never fills in an unconfirmed amount; a missing pay sentence or no such destination keeps its card |
 | **Keep in "..."** | Puts it into the [folder](folders.md) that has the same case number. The folder does not remind you of a day that the card reminds you of |
 | **Done** | Beside a step it ends that step and its reminders. **All done** ends the letter. **Not done after all** takes it back. When the letter is kept in a folder, the step is done and open there too |
+| **Show the letter** | Opens the pages that the card was made from. It needs no network, and is there while the pages are on the phone. A letter that is kept in **Your health** asks for your screen lock first, and its open pages close after five minutes away |
 
 ## What is kept
 
@@ -60,7 +61,6 @@ The letter and its card stay in the chat and are deleted with it. The reminders 
 | **Scan a bill or letter** | It asks whether to take a photo, pick photos of it or pick a PDF. The camera for documents takes page after page |
 | A bill with a payment code that you share | Its card comes by itself. Anything else waits for **Read it as a bill or letter** |
 | An attachment of a mail | The iPhone reads the words of photos and scanned PDFs itself. Your server gets the words, never the picture. A page with no words that the iPhone can read stays out |
-| **Show the letter** | Opens the pages that the card was made from |
 | **Another date** | You pick the day in a calendar |
 | Reminders | They are notifications. Hold one for **Done**, which needs the iPhone unlocked. They are not in the Timetable: to stop them, tap **Done** on the card |
 | When you delete the chat | Its reminders are deleted too |

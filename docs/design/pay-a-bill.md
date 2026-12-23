@@ -195,7 +195,7 @@ The card is drawn by the app, not through [`ui_show`](../architecture/generative
 | First time, Android | "Which app is your bank?" Apps that take pictures, known banks first. "You can change this in Settings." |
 | First time, iPhone | "Pick your bank app in the next list. If it is missing, tap Save Image and open the picture in your bank app." |
 | Before leaving | "Your bank app shows the transfer. Check it there. Only you can send it." |
-| Back in Caboose | "Did you pay it?" **Paid**, **Not yet** |
+| Back in Caboose | "Did you pay it?" **Not yet**, **Paid**. Under them the small action **It did not work** |
 | Paid | "Noted as paid on 14 December. The bill is filed in this chat." |
 | Not yet | "Remind you on 26 December?" **Remind me**, **No** |
 | Reminder | "A bill is due on 28 December." It names nobody and no amount |
@@ -206,7 +206,7 @@ The card is drawn by the app, not through [`ui_show`](../architecture/generative
 | Check sum wrong | "The account number was not read correctly. Type it from the bill." |
 | Several codes | "This page has two payments. Which one?" |
 | Server cannot be reached | "There is no code on this bill, and your server is needed to read it. Try again later, or type the details." |
-| Bank app did not take it | "Did your bank app open with the details?" **No**, then the next way, **Send the original bill**, **Save picture**, **Copy details** |
+| Bank app did not take it | **It did not work**, then the next way, **Send the original bill**, **Save picture**, **Copy details**. On Android also "Caboose will try another way first next time." when there is one |
 | Bank app was removed | "Your bank app is gone. Pick another one." |
 | Already paid | "You marked this bill as paid on 3 December." |
 | Credit note or direct debit | "This bill says the money is collected by itself. You may not need to pay." |

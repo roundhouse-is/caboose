@@ -90,6 +90,7 @@ The quote of a step to pay is its own sentence, also in calendar notes and in th
 | Remind me | [Plain reminders](scheduling.md#plain-reminders) for every dated step, see [below](#reminders) |
 | Write an answer | A message in the chat. Its words are fixed, and the letter goes along as a file that is marked as data |
 | Pay it | Makes the card of a bill from the kept file, with the confirmed sum as its amount |
+| Show the letter | The files of the card, in the viewer for papers (`PagesViewer`). A letter that is kept in a Health folder waits for the [lock](../design/health-folder.md) and closes when it shuts, also when the app comes back after the five minutes |
 | Keep in a folder | Only when exactly one open [folder](folders.md) has a number that stands on the letter. Its entries have the source `letter` |
 
 ## Reminders
