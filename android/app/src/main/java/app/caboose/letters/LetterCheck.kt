@@ -143,11 +143,11 @@ object LetterCheck {
     }
 
     /** What the amount reader of main found for the one step [step], with its line on [page]. */
-    private fun mainSum(step: LetterItem, page: String): MainSum? {
+    private fun mainSum(step: LetterItem, page: String, coin: (String) -> String): MainSum? {
         val inQuote = Amounts.of(step.quote)
         val from = if (inQuote.isNotEmpty()) step.quote else step.words
         val m = (if (inQuote.isNotEmpty()) inQuote else Amounts.of(step.words)).singleOrNull() ?: return null
-        val currency = m.currency ?: return null
+        val currency = coin(m.currency ?: return null)
         if (partOfBlankThousands(from, m.at.first)) return null
         val at = line(page, m.value) ?: return null
         return MainSum(m.value, currency, "${m.text} $currency", at)
@@ -162,9 +162,9 @@ object LetterCheck {
         if (l.any { it.kind == LetterItem.MONEY && it.label == "asked" }) return null
         val steps = l.filter { it.kind == LetterItem.DO && it.label == "pay" && it.doubt != LetterItem.MISSING }
         if (steps.isEmpty()) return null
-        val main = if (steps.size == 1) mainSum(steps[0], page) else null
         val local = LetterSums.local(page, today)
         fun coin(printed: String): String = if (printed == "USD" && local != null && !Regex("\\bUSD\\b").containsMatchIn(page) && '$' in page) local else printed
+        val main = if (steps.size == 1) mainSum(steps[0], page, ::coin) else null
         val taken = l.filter { it.kind == LetterItem.MONEY && it.label != "asked" }.mapNotNull { FolderCheck.amount(it.value) }
         val sums = mutableListOf<Sum>()
         fun add(m: LetterMoney, line: String) {

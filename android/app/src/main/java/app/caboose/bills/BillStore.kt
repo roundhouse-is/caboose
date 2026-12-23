@@ -136,7 +136,7 @@ data class BillNote(
 
     /** [value] in place of what was read. The code on the bill no longer says the same, so it is not used any more, except as [Bill.withAmount] says. */
     fun type(field: String, value: String): BillNote {
-        val b = if (field == "amount") bill.withAmount(value, bill.currency ?: "EUR", Mark.sum) else bill.copy(raw = null, link = null); val m = b.marks
+        val b = if (field == "amount") bill.withAmount(value, bill.currency ?: "EUR", Mark.sum) else bill.copy(raw = null, link = null, rawBefore = null, linkBefore = null); val m = b.marks
         val next = when (field) {
             "payee" -> b.copy(payee = value, marks = m.copy(payee = Mark.sum))
             "account" -> b.copy(account = value, accounts = emptyList(), wrong = emptyList(), differs = b.differs.filter { it.field != "account" }, marks = m.copy(account = Mark.sum))
@@ -153,7 +153,7 @@ data class BillNote(
 
     /** The person picked what the code says or what the print says, and that is what the bill pays. A sum confirmed on a letter may stand on the card instead of the sum of the code. */
     fun pick(d: Differ, print: Boolean): BillNote = if (print) type(d.field, d.print).let { it.copy(typed = it.typed - d.field) } else {
-        val b = if (d.field == "amount" && bill.amount != d.code) bill.withAmount(d.code, mark = Mark.code) else bill
+        val b = if (d.field == "amount") bill.withCode(d) else bill
         copy(bill = b.copy(differs = b.differs - d))
     }
 
@@ -228,7 +228,7 @@ object BillSay {
     fun changed(before: String) = "New account. Last time it ended in ${before.takeLast(3)}. Call them on a number you already have."
     fun keep(payee: String) = "Keep $payee and this account for next time?"
     fun differs(d: Differ, currency: String?): String = if (d.field == "account") "The code and the print do not match. The code says account ${tail(d.code)}, the bill says ${tail(d.print)}."
-        else "The code and the print do not match. The code says ${amount(d.code, currency)}, the bill says ${amount(d.print, currency)}."
+        else "The code and the print do not match. The code says ${amount(d.code, d.currency ?: currency)}, the bill says ${amount(d.print, currency)}."
 
     const val COLLECTED = "This bill says the money is collected by itself. You may not need to pay."
     const val CREDIT = "This is a credit note. You may not need to pay."

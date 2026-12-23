@@ -65,6 +65,8 @@ data class Letter(
     private fun of(kind: String) = items.filter { it.kind == kind }
     val todo get() = of(LetterItem.DO)
     val asked get() = of(LetterItem.MONEY).filter { it.label == "asked" }
+    /** The one sum that is asked for and sure, also when the letter names it twice. Null for two sums. */
+    val confirmed: String? get() = asked.takeIf { l -> l.all { it.sure && it.value.isNotBlank() } }?.map { it.value }?.distinct()?.singleOrNull()
     val contacts get() = of(LetterItem.CONTACT)
     /** It wants something of the reader, also when that is in doubt. */
     val wants get() = todo.isNotEmpty() || of(LetterItem.APPOINTMENT).isNotEmpty() || asked.isNotEmpty()

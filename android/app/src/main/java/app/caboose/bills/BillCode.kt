@@ -35,11 +35,13 @@ object Checks {
 data class PayCode(
     val kind: String, val payee: String, val account: String?, val amount: String?, val currency: String, val reference: String?,
     val due: String? = null, val wrong: String? = null, val raw: String = "",
+    /** A sum stands in the code and its standard does not allow how it is written. The code asks for money that no card can name, so it is never handed over. */
+    val misread: Boolean = false,
 ) {
     /** Two codes on one bill often say the same in two formats. */
     internal val same get() = listOf(account ?: wrong, amount, reference)
     /** An app may open it as it is. */
-    val link get() = raw.takeIf { kind == BillCode.PAYME || kind == BillCode.BEZAHL || kind == BillCode.UPI }
+    val link get() = raw.takeIf { !misread && (kind == BillCode.PAYME || kind == BillCode.BEZAHL || kind == BillCode.UPI) }
 }
 
 /** Reads the payment codes on a bill by the rules of their standards, and writes one. Every other code is null: a parcel, a web page, a contact. */
@@ -65,11 +67,12 @@ object BillCode {
 
     private fun lines(t: String) = t.split("\r\n", "\n", "\r").map { it.trim() }
 
-    private fun of(kind: String, payee: String, account: String, amount: String?, currency: String, reference: String?, raw: String, due: String? = null): PayCode? {
+    private fun of(kind: String, payee: String, account: String, sum: String, currency: String, reference: String?, raw: String, due: String? = null): PayCode? {
+        val amount = money(sum)
         val a = Checks.compact(account)
         if (payee.isBlank() || a.length < 5) return null
         val right = Checks.account(a)
-        return PayCode(kind, payee.trim().take(140), a.takeIf { right }, amount, currency, reference?.trim()?.ifEmpty { null }?.take(140), due, a.takeIf { !right }?.take(40), raw)
+        return PayCode(kind, payee.trim().take(140), a.takeIf { right }, amount, currency, reference?.trim()?.ifEmpty { null }?.take(140), due, a.takeIf { !right }?.take(40), raw, misread = amount == null && sum.isNotBlank())
     }
 
     /** "12.3" and "5,99" become "12.30" and "5.99". Null when it is no amount of money. */
@@ -84,7 +87,7 @@ object BillCode {
         if (sum.isNotEmpty() && !sum.startsWith("EUR")) return null
         val structured = Checks.compact(at(9))
         val reference = if (structured.isEmpty()) at(10) else structured.takeIf { !it.startsWith("RF") || Checks.creditor(it) }
-        return of(EPC, at(5), at(6), money(sum.removePrefix("EUR")), "EUR", reference, t)
+        return of(EPC, at(5), at(6), sum.removePrefix("EUR"), "EUR", reference, t)
     }
 
     /** SIX, Swiss Implementation Guidelines QR-bill. */
@@ -94,7 +97,7 @@ object BillCode {
         val currency = l[19].takeIf { it == "CHF" || it == "EUR" } ?: return null
         fun at(i: Int) = l.getOrElse(i) { "" }
         val reference = when (at(27)) { "QRR" -> at(28).takeIf(Checks::swiss); "SCOR" -> at(28).takeIf(Checks::creditor); else -> at(29) }
-        return of(SWISS, l[5], l[3], money(l[18]), currency, reference, t)
+        return of(SWISS, l[5], l[3], l[18], currency, reference, t)
     }
 
     private fun query(q: String): Map<String, String> = q.split('&').filter { '=' in it }.associate { it.substringBefore('=').lowercase() to URLDecoder.decode(it.substringAfter('='), "UTF-8") }
@@ -102,7 +105,7 @@ object BillCode {
     private fun bezahl(t: String): PayCode? {
         if (!t.startsWith("bank://singlepaymentsepa?", true)) return null
         val q = query(t.substringAfter('?'))
-        return of(BEZAHL, q["name"].orEmpty(), q["iban"].orEmpty(), money(q["amount"].orEmpty()), q["currency"]?.ifBlank { null } ?: "EUR", q["reason"], t)
+        return of(BEZAHL, q["name"].orEmpty(), q["iban"].orEmpty(), q["amount"].orEmpty(), q["currency"]?.ifBlank { null } ?: "EUR", q["reason"], t)
     }
 
     /** Payment Link Standard of the Slovak Banking Association. Another address that only looks like it is refused. */
@@ -111,7 +114,7 @@ object BillCode {
         if (host != "payme.sk" && !host.endsWith(".payme.sk") || host.any { it == '@' || it == ':' } || '?' !in t) return null
         val q = query(t.substringAfter('?').substringBefore('#'))
         val due = q["dt"]?.let { d -> runCatching { LocalDate.parse(d.filter(Char::isDigit), DateTimeFormatter.BASIC_ISO_DATE).toString() }.getOrNull() }
-        return of(PAYME, q["cn"].orEmpty(), q["iban"].orEmpty(), money(q["am"].orEmpty()), q["cc"]?.ifBlank { null } ?: "EUR", q["pi"]?.ifBlank { null } ?: q["msg"], t, due)
+        return of(PAYME, q["cn"].orEmpty(), q["iban"].orEmpty(), q["am"].orEmpty(), q["cc"]?.ifBlank { null } ?: "EUR", q["pi"]?.ifBlank { null } ?: q["msg"], t, due)
     }
 
     /** UPI linking specification of NPCI, v1.6. The text is handed over byte for byte, never built from a printed VPA. */

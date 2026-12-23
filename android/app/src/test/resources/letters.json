@@ -2919,6 +2919,30 @@
       "expect": {"confirm": "184.50 NZD"}
     },
     {
+      "id": "australia-one-sum-in-both-places",
+      "why": "The pay sentence and the total print one sum with a bare dollar sign. It is one sum in AUD and is not offered in USD too.",
+      "region": "AU",
+      "pages": [["Example Energy Australia", "Please pay $84.30 now.", "Biller code: 75556", "Ref: 123456789012", "Amount due: $84.30"]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Please pay $84.30 now."}]},
+      "expect": {"sum": "84.30 AUD"}
+    },
+    {
+      "id": "australia-written-out-once",
+      "why": "The letter has no biller, and its total says AUD. The bare dollar sign in the pay sentence means the same.",
+      "region": "AU",
+      "pages": [["Example Clinic", "Please pay $84.30 now.", "Amount due: AUD 84.30"]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Please pay $84.30 now."}]},
+      "expect": {"sum": "84.30 AUD"}
+    },
+    {
+      "id": "dollar-letter-with-a-price-abroad",
+      "why": "The letter names AUD once, at another amount. Its own bare dollar sums stay in USD.",
+      "region": "US",
+      "pages": [["Example Clinic", "Please pay $84.30 now.", "Amount due: $84.30", "AUD 128.00 for customers abroad"]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Please pay $84.30 now."}]},
+      "expect": {"sum": "84.30 USD"}
+    },
+    {
       "id": "english-gbp-total",
       "why": "An English total in pounds is one sum in GBP.",
       "region": "GB",

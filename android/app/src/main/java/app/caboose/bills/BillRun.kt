@@ -47,7 +47,7 @@ object BillRun {
         val words = pages.map { it.second.text }
         var b = rules(sheets, today)
         if (b.kind == Bill.NOTHING) return@withContext null
-        if (confirmed != null) b = confirming(b, confirmed, compare)
+        if (confirmed != null) b = b.confirming(confirmed, compare)
         else if ((compare || letterCard) && b.kind == Bill.PAY && b.amount != null) b = b.withAmount(b.amount, mark = Mark.compare)
         // A total read from a photo can hold a misread digit, and then it says nothing against a code.
         if (b.raw != null && pages.any { it.second.fromPicture } && b.marks.amount == Mark.code) b = b.copy(differs = b.differs.filter { it.field != "amount" || pages.count { p -> p.second.lines.any { l -> Amounts.of(l.text).any { a -> a.text == it.print } } } > 0 && repeats(pages, it.print) })
@@ -62,16 +62,6 @@ object BillRun {
         val kept = main.first?.let { f -> runCatching { PaperRead.keep(ctx, f, dir, "bill_$stamp") }.getOrNull() }
         val (cuts, strips) = kept?.let { strips(b, pages.map { it.second }, dir, stamp) } ?: (emptyMap<String, Spot>() to "")
         Made(BillNote(b, cuts = cuts, strips = strips, before = BillMemory.changed(before, b.payee, BillMemory.account(b)), again = BillMemory.paid(before, b)), kept, say)
-    }
-
-    /** The amount the person confirmed for the letter is the amount of this bill. Where the paper reads another one, or the source card was not matched, the amount is marked to compare. */
-    private fun confirming(b: Bill, text: String, compare: Boolean = false): Bill {
-        if (b.kind != Bill.PAY) return b
-        val value = app.caboose.folders.FolderCheck.amount(text) ?: return b
-        val currency = Regex("[A-Z]{3}").find(text.uppercase())?.value
-        val paper = b.amount?.toBigDecimalOrNull()
-        val differs = paper != null && (paper.compareTo(value) != 0 || (currency != null && b.currency != null && b.currency != currency))
-        return b.withAmount(value.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString(), currency ?: b.currency, if (differs || compare) Mark.compare else b.marks.amount)
     }
 
     private fun repeats(pages: List<Pair<File?, PaperPage>>, amount: String) = pages.sumOf { p -> p.second.lines.count { l -> Amounts.of(l.text).any { it.text == amount } } } > 1

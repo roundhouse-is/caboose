@@ -117,8 +117,20 @@ internal object LetterSums {
         return if (kind == app.caboose.bills.Bill.CREDIT || kind == app.caboose.bills.Bill.COLLECTED) emptyList() else totalLines(page)
     }
 
-    /** True when the bill rules say this page is a bill to pay and which local dollar scheme it is. */
-    fun local(page: String, today: LocalDate): String? {
+    /**
+     * The dollar that a bare sign means on this page: that of the scheme of its bill to pay, else the only one of Australia or New Zealand that
+     * is written out at an amount that also stands there with the bare sign.
+     */
+    fun local(page: String, today: LocalDate): String? = scheme(page, today) ?: page.lines().flatMap { ln -> of(ln).map { named(ln, it) to it } }.let { all ->
+        val bare = all.map { it.second }.filter { it.currency == "USD" }
+        all.filter { (_, m) -> bare.any { it.value.compareTo(m.value) == 0 } }.mapNotNull { it.first }.distinct().singleOrNull()
+    }
+    /** The dollar of Australia or New Zealand that is written out at the amount [m] on [line], also beside a sign, as in AUD $84.30. */
+    private fun named(line: String, m: LetterMoney): String? = m.currency.takeIf { it == "AUD" || it == "NZD" }
+        ?: written.find(line.substring(m.at))?.value ?: written.findAll(line.substring(0, m.at.first)).lastOrNull()?.takeIf { line.substring(it.range.last + 1, m.at.first).isBlank() }?.value
+    private val written = Regex("\\b(?:AUD|NZD)\\b")
+
+    private fun scheme(page: String, today: LocalDate): String? {
         val bill = app.caboose.bills.BillRead.read(listOf(page), emptyList(), today)
         if (bill.kind != app.caboose.bills.Bill.PAY) return null
         return when (bill.scheme) {

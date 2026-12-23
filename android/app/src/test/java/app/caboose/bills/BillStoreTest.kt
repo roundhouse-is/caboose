@@ -4,6 +4,11 @@ import app.caboose.data.ChatFiles
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.*
 import org.junit.Test
 import java.time.LocalDate
@@ -91,6 +96,37 @@ class BillStoreTest {
         assertFalse(n.ready)
         n.pick(d, print = false).let { assertTrue(it.ready); assertEquals(de, it.bill.account); assertNotNull(it.bill.raw) }
         n.pick(d, print = true).let { assertTrue(it.ready); assertEquals(other, it.bill.account); assertNull(it.bill.raw) }
+    }
+
+    /** The cases of bill-codes.json, which the iPhone app runs too. */
+    @Test fun `the code of the paper is handed over only when the card says the same`() {
+        val doc = Json.parseToJsonElement(javaClass.getResource("/bill-codes.json")!!.readText()).jsonObject
+        fun JsonObject.s(k: String) = this[k]?.jsonPrimitive?.content.orEmpty()
+        for (c in doc.getValue("cases").jsonArray.map { it.jsonObject }) {
+            val name = c.s("name"); val code = doc.s(c.s("code")).replace("{sum}", c.s("sum"))
+            val b = BillRead.read(listOf(c.getValue("words").jsonArray.joinToString("\n") { it.jsonPrimitive.content }), listOf(Found(1, code)), today).confirming(c.s("confirmed"))
+            val card = c.getValue("card").jsonObject
+            assertEquals(name, listOf(card.s("amount"), card.s("currency"), card.s("asks")), listOf(b.amount, b.currency, "${b.differs.isNotEmpty()}"))
+            assertEquals("$name: before the choice", card.s("code") == "true", PaymentPicture.code(b) == code)
+            val want = c["picked"]?.jsonObject ?: continue
+            val next = BillNote(b).pick(b.differs.single(), print = false).bill
+            assertEquals("$name: picked", listOf(want.s("amount"), want.s("currency")), listOf(next.amount, next.currency))
+            assertEquals("$name: the code after the choice", want.s("code") == "true", PaymentPicture.code(next) == code)
+            assertTrue("$name: nothing is asked any more", next.differs.isEmpty())
+            val print = BillNote(b).pick(b.differs.single(), print = true).bill
+            assertFalse("$name: the print is right, so the code is not handed over", PaymentPicture.code(print) == code)
+        }
+    }
+
+    @Test fun `a payment picked from several is held against the confirmed sum`() {
+        val codes = listOf("40.00" to "Rate 1", "41.00" to "Rate 2").map { (a, r) -> Found(1, BillCode.make("Steuerkasse Musterstadt", de, a, "EUR", r)!!) }
+        val b = BillRead.read(listOf("Steuerkasse Musterstadt"), codes, today).confirming("41.00 EUR")
+        assertEquals(Bill.SEVERAL, b.kind)
+        BillRead.pick(b, b.options.first { it.amount == "41.00" }).let { assertTrue(it.differs.isEmpty()); assertEquals("41.00", it.amount); assertEquals(codes[1].text, PaymentPicture.code(it)) }
+        val other = BillRead.pick(b, b.options.first { it.amount == "40.00" })
+        assertEquals("the confirmed sum is on the card", "41.00", other.amount)
+        assertEquals(listOf(Differ("amount", "40.00", "41.00", "EUR")), other.differs); assertFalse(BillNote(other).ready)
+        assertEquals("40.00", BillNote(other).pick(other.differs.single(), print = false).bill.amount)
     }
 
     @Test fun `what has to be compared holds the button back`() {

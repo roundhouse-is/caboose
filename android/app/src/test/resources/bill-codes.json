@@ -1,0 +1,15 @@
+{
+  "about": "A payment code and the sum that the person confirmed on the letter. 'card' is what the card shows, 'asks' whether it asks which of the two is right, 'code' whether the code of the paper itself goes to the bank app. 'picked' is the same after the person picked the code. Nothing goes to a bank app that the card does not show.",
+  "swiss": "SPC\n0200\n1\nCH5800791123000889012\nS\nMuster Krankenkasse\nMusterstrasse\n12\n3000\nBern\nCH\n\n\n\n\n\n\n\n{sum}\nCHF\n\n\n\n\n\n\n\nSCOR\nRF18539007547034\n\nEPD",
+  "upi": "upi://pay?pa=shop%40examplebank&pn=Example%20Shop&tn=Invoice%204711&am={sum}&cu=INR",
+  "cases": [
+    {"name": "a Swiss code with its own sum comes back when it is picked", "code": "swiss", "sum": "84.30", "words": ["Muster Krankenkasse", "Gesamtbetrag 78.50 CHF"], "confirmed": "78.50 CHF",
+      "card": {"amount": "78.50", "currency": "CHF", "asks": true, "code": false}, "picked": {"amount": "84.30", "currency": "CHF", "code": true}},
+    {"name": "a UPI code with its own sum comes back when it is picked", "code": "upi", "sum": "84.30", "words": ["Example Shop", "Total 78.50 INR"], "confirmed": "78.50 INR",
+      "card": {"amount": "78.50", "currency": "INR", "asks": true, "code": false}, "picked": {"amount": "84.30", "currency": "INR", "code": true}},
+    {"name": "the code that is picked brings its currency", "code": "swiss", "sum": "84.30", "words": ["Muster Krankenkasse", "Gesamtbetrag 78.50 EUR"], "confirmed": "78.50 EUR",
+      "card": {"amount": "78.50", "currency": "EUR", "asks": true, "code": false}, "picked": {"amount": "84.30", "currency": "CHF", "code": true}},
+    {"name": "a sum that breaks the standard is no code without a sum", "code": "swiss", "sum": "1 949.75", "words": ["Muster Krankenkasse", "Gesamtbetrag 78.50 CHF"], "confirmed": "78.50 CHF",
+      "card": {"amount": "78.50", "currency": "CHF", "asks": false, "code": false}}
+  ]
+}

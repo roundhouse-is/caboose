@@ -90,7 +90,7 @@ object LetterRun {
     /** The same paper for the card of a bill. */
     fun source(m: app.caboose.data.Message, n: LetterNote): PaperSource {
         val files = files(m, n)
-        val asked = n.letter.asked.singleOrNull()?.takeIf { it.sure && it.value.isNotBlank() }?.value.orEmpty()
+        val asked = n.letter.confirmed.orEmpty()
         return PaperSource(files, if (files.isEmpty()) words(m, n)?.pages?.joinToString("\n").orEmpty() else "", n.codes, card = true, confirmed = asked, letterCard = true)
     }
     fun words(m: app.caboose.data.Message, n: LetterNote): DocText? = LetterNote.words(m, n)?.let(::File)?.takeIf { it.isFile }?.let { DocText.decode(it.readText()) }

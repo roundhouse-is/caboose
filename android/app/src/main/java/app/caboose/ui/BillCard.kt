@@ -156,8 +156,8 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
             Column(Modifier.fillMaxWidth().clip(CardShape).background(C.redBg).border(2.dp, C.accent, CardShape).padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(BillSay.differs(d, b.currency), style = T.bold, color = C.text)
                 Text("Look at the bill, or call the sender on a number you already have. Then pick one.", style = T.small, color = C.text)
-                fun shown(v: String) = if (d.field == "account") BillSay.account(v) else BillSay.amount(v, b.currency)
-                PaperChoice(shown(d.code), "From the code") { desk.edit(m) { it.pick(d, print = false) } }
+                fun shown(v: String, currency: String? = b.currency) = if (d.field == "account") BillSay.account(v) else BillSay.amount(v, currency)
+                PaperChoice(shown(d.code, d.currency ?: b.currency), "From the code") { desk.edit(m) { it.pick(d, print = false) } }
                 PaperChoice(shown(d.print), "From the print") { desk.edit(m) { it.pick(d, print = true) } }
             }
             return@Column

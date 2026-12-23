@@ -24,7 +24,7 @@ object PaymentPicture {
 
     /** What the code says is what the card says. */
     internal fun same(code: String, b: Bill): Boolean = BillCode.read(code)?.let { c ->
-        c.payee == b.payee?.trim() && c.account == b.account && (c.amount == null || c.amount == b.amount) && c.currency == b.currency && (c.reference == null || c.reference == b.reference)
+        !c.misread && c.payee == b.payee?.trim() && c.account == b.account && (c.amount == null || c.amount == b.amount) && c.currency == b.currency && (c.reference == null || c.reference == b.reference)
     } == true
 
     /** The labels in the language of the bank, because some bank apps look for them. */

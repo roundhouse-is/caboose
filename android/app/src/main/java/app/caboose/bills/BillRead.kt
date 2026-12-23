@@ -11,8 +11,8 @@ import java.time.LocalDate
 @Suppress("EnumEntryName")
 enum class Mark { code, sum, adds, printed, counted, compare, missing }
 
-/** The code and the print do not say the same. [field] is account or amount. */
-@Serializable data class Differ(val field: String, val code: String, val print: String)
+/** The code and the print do not say the same. [field] is account or amount. [currency] is that of the sum in the code, null on a card of an older version. */
+@Serializable data class Differ(val field: String, val code: String, val print: String, val currency: String? = null)
 
 /** The sender's tax number is from [sender], the account from [account]. */
 @Serializable data class Abroad(val account: String, val sender: String)
@@ -46,6 +46,10 @@ data class Bill(
     val biller: String? = null,
     val particulars: String? = null,
     val codeField: String? = null,
+    /** [raw] and [link] while another sum stands on the card, for when the person picks the sum of the code after all. Never handed over from here. */
+    val rawBefore: String? = null, val linkBefore: String? = null,
+    /** The sum that the person confirmed on the letter of this bill, kept until one of several payments is picked. */
+    val confirmed: String? = null,
 ) {
     /** What a person has to compare with the paper before it goes to the bank. */
     val look: List<String> get() = listOf("payee" to marks.payee, "account" to marks.account, "amount" to marks.amount, "reference" to marks.reference,
@@ -59,8 +63,31 @@ data class Bill(
      */
     fun withAmount(value: String?, currency: String? = this.currency, mark: Mark = marks.amount): Bill {
         val changed = value != amount || currency != this.currency
-        fun stays(code: String?) = code?.takeIf { !changed || BillCode.read(it)?.let { c -> (c.kind == BillCode.UPI || c.kind == BillCode.SWISS) && c.amount == null && c.currency == currency } == true }
-        return copy(amount = value, currency = currency, marks = marks.copy(amount = mark), raw = stays(raw), link = stays(link))
+        fun stays(code: String?) = code?.takeIf { !changed || BillCode.read(it)?.let { c -> (c.kind == BillCode.UPI || c.kind == BillCode.SWISS) && c.amount == null && !c.misread && c.currency == currency } == true }
+        val nextRaw = stays(raw); val nextLink = stays(link)
+        return copy(amount = value, currency = currency, marks = marks.copy(amount = mark), raw = nextRaw, link = nextLink,
+            rawBefore = raw?.takeIf { nextRaw == null } ?: rawBefore, linkBefore = link?.takeIf { nextLink == null } ?: linkBefore)
+    }
+
+    /** The sum of the code in place of another one, with the code itself where it says all that the card says. */
+    fun withCode(d: Differ): Bill {
+        val b = if (amount == d.code && (d.currency ?: currency) == currency) this else withAmount(d.code, d.currency ?: currency, Mark.code)
+        fun back(code: String?) = code?.takeIf { PaymentPicture.same(it, b) }
+        return b.copy(raw = b.raw ?: back(b.rawBefore), link = b.link ?: back(b.linkBefore), rawBefore = null, linkBefore = null)
+    }
+
+    /**
+     * The amount the person confirmed for the letter is the amount of this bill. Where the paper reads another one, or the source card was not
+     * matched, the amount is marked to compare. With several payments on the paper it waits for the one that is picked.
+     */
+    fun confirming(text: String, compare: Boolean = false): Bill {
+        if (kind == SEVERAL) return copy(confirmed = text)
+        if (kind != PAY) return this
+        val value = app.caboose.folders.FolderCheck.amount(text) ?: return this
+        val coin = Regex("[A-Z]{3}").find(text.uppercase())?.value
+        val paper = amount?.toBigDecimalOrNull()
+        val differs = paper != null && (paper.compareTo(value) != 0 || (coin != null && currency != null && currency != coin))
+        return withAmount(value.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString(), coin ?: currency, if (differs || compare) Mark.compare else marks.amount)
     }
 
     companion object {
@@ -88,8 +115,12 @@ object BillRead {
         return paid.firstOrNull()?.let { (c, link) -> of(c, words).copy(link = link) } ?: plain(words)
     }
 
-    /** One of several payments on the same bill, picked by the person. */
-    fun pick(b: Bill, c: PayCode): Bill = of(c, null).copy(link = c.link, due = c.due ?: b.due, marks = marks(c).copy(due = if (c.due != null) Mark.code else b.marks.due))
+    /** One of several payments on the same bill, picked by the person. When it asks for another sum than the one they confirmed on the letter, they say which one is right. */
+    fun pick(b: Bill, c: PayCode): Bill {
+        val p = of(c, null).copy(link = c.link, due = c.due ?: b.due, marks = marks(c).copy(due = if (c.due != null) Mark.code else b.marks.due))
+        val next = b.confirmed?.let(p::confirming) ?: return p
+        return if (c.amount == null || next.amount == c.amount && next.currency == c.currency) next else next.copy(differs = listOf(Differ("amount", c.amount, next.amount!!, c.currency)))
+    }
 
     /** The code whose picture a bank app reads most surely comes first. */
     private val ORDER = listOf(BillCode.EPC, BillCode.SWISS, BillCode.PAYME, BillCode.BEZAHL, BillCode.UPI)
@@ -101,12 +132,12 @@ object BillRead {
         val m = if (c.kind == BillCode.UPI) m0.copy(payee = Mark.compare, amount = if (c.amount != null) Mark.compare else m0.amount) else m0
         val differs = listOfNotNull(
             w?.accounts?.good?.takeIf { it.isNotEmpty() && c.account != null && c.account !in it }?.let { Differ("account", c.account!!, it.first()) },
-            sum?.takeIf { c.amount != null && BigDecimal(c.amount).let { a -> w.money.none { m -> m.value.compareTo(a) == 0 } } }?.let { Differ("amount", c.amount!!, it.money.text) },
+            sum?.takeIf { c.amount != null && BigDecimal(c.amount).let { a -> w.money.none { m -> m.value.compareTo(a) == 0 } } }?.let { Differ("amount", c.amount!!, it.money.text, c.currency) },
         )
         return Bill(
             kind = w?.kind ?: Bill.PAY, payee = c.payee, account = c.account, amount = c.amount ?: sum?.money?.text, currency = c.currency, reference = c.reference ?: ref?.first, due = c.due ?: due?.first?.toString(),
             marks = m.copy(amount = if (c.amount == null && sum != null) sum.mark else m.amount, reference = if (c.reference == null && ref != null) ref.second else m.reference, due = if (c.due == null && due != null) due.second else m.due),
-            wrong = listOfNotNull(c.wrong), differs = differs, abroad = w?.abroad(c.account), raw = c.raw.takeIf { c.account != null && c.kind != BillCode.PAYME && c.kind != BillCode.BEZAHL },
+            wrong = listOfNotNull(c.wrong), differs = differs, abroad = w?.abroad(c.account), raw = c.raw.takeIf { c.account != null && !c.misread && c.kind != BillCode.PAYME && c.kind != BillCode.BEZAHL },
             scheme = if (c.kind == BillCode.UPI) Bill.UPI else null,
         )
     }

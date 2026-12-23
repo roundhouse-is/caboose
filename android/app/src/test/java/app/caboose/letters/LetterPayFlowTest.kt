@@ -360,6 +360,24 @@ data: [DONE]
         }
     }
 
+    /** One bill pays one sum. The same sum named twice is one, and with two of them the person looks at the one that the card has. */
+    @Test fun twoConfirmedSumsAskForALook() = runBlocking {
+        for ((second, mark) in listOf("84.30 EUR" to Mark.adds, "25.00 EUR" to Mark.compare)) {
+            val chat = "letter-pay-two-sums-$second-${System.nanoTime()}"
+            val words = File(dir.apply { mkdirs() }, "letter_two.txt").apply { writeText(DocText.ofPages(listOf("Empfänger: Amt Beispielstadt\nGebühr 50,00 EUR\nBetrag 34,30 EUR\nGesamtbetrag 84,30 EUR\nIBAN DE89 3704 0044 0532 0130 00\nVerwendungszweck: K-471199")).encode()) }
+            fun asked(v: String) = LetterItem(LetterItem.MONEY, value = v, quote = v, label = "asked", confirmed = true)
+            val n = LetterNote(Letter("Amt Beispielstadt", items = listOf(asked("84.30 EUR"), asked(second))), words = words.name, pays = true)
+            val m = db.dao().message(db.dao().insert(n.row(chat, 1_000, words.path)))!!
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            try {
+                BillDesk(ctx, scope, prefs, {}, { _, _ -> }) { BillDesk.Place(db, dir, true, null, { null }) { chat } }.pay(m, n)
+                withTimeout(60_000) { scope.coroutineContext[Job]!!.children.forEach { it.join() } }
+            } finally { scope.cancel() }
+            val b = BillNote.of(db.dao().messagesOnce(chat).last { it.kind == BillNote.KIND })!!.bill
+            assertEquals(second, listOf("84.30", mark), listOf(b.amount, b.marks.amount))
+        }
+    }
+
     @Test fun aConfirmedAmountDropsTheOldPaymeLink() = runBlocking {
         val chat = "letter-pay-code-amount-${System.nanoTime()}"
         val pages = listOf("Amt Beispielstadt", "Beispielweg 4, 12345 Beispielstadt",
