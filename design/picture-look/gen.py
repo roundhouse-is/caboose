@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Make 60 invented pictures for the picture-look measure tool: 15 paper, 15 screen, 15 label and 15 thing.
 Only drawn shapes, noise for grain and a small built-in font are used. No real photos and no outside packages."""
-import os, random, struct, sys, zlib
+import json, os, random, struct, sys, zlib
 
 FONT = {
  ' ': ["00000"]*7, '0': ["01110","10001","10011","10101","11001","10001","01110"],
@@ -33,6 +33,7 @@ class Pic:
     def __init__(self, w, h, bg):
         self.w, self.h = w, h
         self.px = bytearray(bg * (w * h))
+        self.words = []
     def set(self, x, y, c):
         if 0 <= x < self.w and 0 <= y < self.h:
             i = (y * self.w + x) * 3
@@ -54,6 +55,8 @@ class Pic:
                 for dy in range(thick):
                     self.set(x + dx, y + dy, c)
     def text(self, x, y, s, c, scale=2, gap=1):
+        if s.strip():
+            self.words.append(s.upper())
         for ch in s.upper():
             g = FONT.get(ch, FONT[' '])
             for row, bits in enumerate(g):
@@ -196,9 +199,16 @@ def thing(rng, i):
 def main():
     out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), 'out')
     os.makedirs(out, exist_ok=True)
+    printed = {}
     for kind, fn in (('paper', paper), ('screen', screen), ('label', label), ('thing', thing)):
         for i in range(15):
-            fn(random.Random(f'{kind}-{i}'), i).save(os.path.join(out, f'{kind}-{i + 1:02d}.png'))
+            name = f'{kind}-{i + 1:02d}.png'
+            p = fn(random.Random(f'{kind}-{i}'), i)
+            p.save(os.path.join(out, name))
+            printed[name] = {'kind': kind, 'lines': p.words}
+    with open(os.path.join(out, 'words.json'), 'w', encoding='utf-8') as f:
+        json.dump(printed, f, indent=2, sort_keys=True)
+        f.write('\n')
     print('made 60 pictures in', out)
 
 if __name__ == '__main__':

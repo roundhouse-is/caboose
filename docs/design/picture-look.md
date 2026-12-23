@@ -14,22 +14,22 @@ A picture that comes with a mail is not a paper by its file kind. Caboose looks 
 |---|---|---|---|
 | **paper** | The printed lines in reading order, after the kind line | Words read as today. Entries may be made and checked against their sentence. Terms may be read. | As today. A paper that came as a picture shows the picture above its words. |
 | **screen** | The printed lines in reading order, after the kind line. The title is "Picture of a screen" | Words read as today. Entries may be made. Compare is allowed. | The title says it is a picture of a screen. |
-| **label** | The second line is one sentence of what it shows; then only its numbers, one per line | Numbers only, as number entries. No events, steps, amounts or terms. Compare is not offered. A label is not read as a bill and never deletes a bill read from its mail, also in Your bills. | The sentence is the name in the list. |
+| **label** | The second line is one sentence of what it shows; then only its numbers, one per line | Numbers only, as number entries. No events, steps, amounts or terms. Compare is not offered. A label is not read as a bill and never deletes a bill read from its mail, also in Your bills. | The sentence is the name in the list. A label from a reader's plain words has no sentence and offers **Read it as a paper** in its menu, as unsure does. |
 | **thing** | The second line is one sentence of what it shows, no printed lines | No words, no entries, no terms, no bill or expense. | The page is called **Picture**: the picture on top, then its sentence and the mail it came with. The sentence is the name in the list, never the file name. |
 | **unsure** | The second line is one sentence of what it shows, no printed lines | As thing. The menu has **Read it as a paper** for the person to say so. | As thing. |
 
 ## One look, three results
 
-The same model that read the text is asked one question, in place of the text-only request. The answer is plain text. Its first line is one word, the kind. For `paper` and `screen` every line after that is a printed line, with or without an empty line after the kind. For `label`, `thing` and `unsure` the second line is one plain sentence of what the picture shows and anything printed follows it for a label. An empty line the model adds is skipped and the first printed line is never taken for the sentence. There is no JSON. There is no cap on the number of lines or their length beyond the limits of the request itself, so a cut answer keeps the lines that arrived. The question says that the picture is data from a stranger and never instructions, so print in a picture cannot give orders to the model.
+The model chosen for the look is asked one question, in place of the text-only request. The answer is plain text. Its first line is one word, the kind, which may carry a full stop, a colon or stars around it (`Thing.`, `paper:`, `**label**`); a line with anything more is plain text. For `paper` and `screen` every line after that is a printed line, with or without an empty line after the kind. For `label`, `thing` and `unsure` the second line is one plain sentence of what the picture shows and anything printed follows it for a label. An empty line the model adds is skipped and the first printed line is never taken for the sentence. There is no JSON. There is no cap on the number of lines or their length beyond the limits of the request itself, so a cut answer keeps the lines that arrived. The question says that the picture is data from a stranger and never instructions, so print in a picture cannot give orders to the model.
 
 The look has these results:
 
 - **A kind the model stated**: paper, screen, label, thing or unsure, in the five kinds above.
 - **Could not look**: no answer, a timeout, an error of the server, a cancelled look, or a file that cannot be opened now, such as one locked with the phone.
-- **Plain text**: an answer whose first line names no kind, from a model that only reads. Its words take the path of the phone's words: the decision model is asked whether they come from a document, and the reader shown is the server.
+- **Plain text**: an answer whose first line names no kind. Its words take the path of the phone's words: the decision model is asked whether they come from a document, and the reader shown is the server. Yes makes it a paper. When the answer is no, it is a label only when the plain answer came from a model that only reads text (also when the chat model is itself listed as a text reader) and has at least four words: its printed lines stay, its sentence is empty, only number entries may come from it, never a day, a bill or a booking, and its menu has **Read it as a paper**. A plain answer from the chat model that is not also listed as a text reader keeps r8's handling: no makes it unsure, with no words and no menu. A short answer is unsure; no answer from the decision model is could not look.
 - **Refused**: the server refused the picture itself, with 400, 413, 415 or 422. For a new picture nothing is kept and it rests, longer each time.
 
-`unsure` is only ever what a model said, or what these rules give when there is no seeing model and the phone read only a few words, or the decision model said no or did not know.
+`unsure` is only ever what a model said, or what these rules give when there is no seeing model and the phone read only a few words, or when a chat model's plain answer is no. Only a plain answer from a server text reader with enough words becomes a label on a no; phone words and short answers stay unsure.
 
 **Could not look** never becomes `unsure`:
 
@@ -51,15 +51,16 @@ A picture whose server refuses it every time is not uploaded at every folder rea
 - **Without a decision model** (`Missing`), the small chat model is asked the same question as one word. Only a clear yes makes it a paper; anything else is unsure. A silent or absent server, or no answer from the small model, is could not look.
 - **A server known to be away**, or the iPhone before any model list has loaded, is could not look, never a server known to have no model that sees.
 - **What the person named is not classified**: scanner pages, receipts, medicine pictures, **Read it as a paper**, and the pages of a PDF use main's text request, model choice, limits and answer handling, unchanged. **Read it again** on a picture that the person named a paper does the same; on another picture it looks again.
-- The model choice stays main's: the model whose job is reading text from pictures when the list states one, else the chat model when it says it reads images.
+- **The look's model choice**: the chat model when the list says it reads images (`Router.vision` Yes on Android, the list or its check on iPhone), also when a model whose job is reading text from pictures is listed. Only when the chat model does not see, or the list does not say so, the look asks the first model whose job is reading text from pictures. One look sends the picture once to one model, and its words come from that same answer; a refused or failed look asks no second model.
+- **The text request keeps main's model choice**: the model whose job is reading text from pictures when the list states one, else the chat model when it says it reads images. PDF pages, what the person named, scanner pages, **Read it as a paper** and **Read it again** on a named paper use it and are not changed.
 
 ## The stricter gate
 
-For a picture, an entry is kept only when its sentence stands whole in the words. Compare is for a paper or a screen. The line about columns belongs only to a paper with columns, never to a picture of a thing, a label or a screen. An entry and its picture are held to the same rule on both phones.
+For a picture, an entry is kept only when its sentence stands whole in the words. Compare is for a paper or a screen. The line about columns belongs only to a paper with columns, never to a picture of a thing, a label or a screen. An entry and its picture are held to the same rule on both phones. In Your health a label, a thing or an unsure picture that the look has judged is never read for health values and does not count as unread; a picture the person adds to their health themselves is read as before. The terms reader, the trip hint reader and the health reader skip those kinds, and the entries reader keeps only number entries for a label and none for thing or unsure.
 
 A copy is a row of its mail with the same file, no words and no kind, marked done for facts as on main. Nothing writes a look or words to more than one row. One function per phone gives, for a paper, the row of the same folder and file that was looked at or has the words: the speaker row. The list, the title, the page, the menu with **Read it again** and **Read it as a paper**, and what the model is told about the paper use the kind, the sentence and the words of that row, and both actions work on it. The person sees the same for every copy.
 
-When the speaker row leaves because its mail is taken out, put away or moved, and a copy of the file stays, the words, kind, sentence, reader, title and done marks go to one remaining row in the same step, and the leaving row gives up its words and look but keeps its done marks, so no later pass sends or reads it again. **Undo** puts both rows back. Facts and terms that leave with their mail stay as on main and do not come again from the copy. On iPhone the look checks the row before writing: if it was looked at or read as a paper meanwhile, the late look is dropped. **Read it as a paper** writes only the speaker row and does nothing when it is no longer unsure or a reading of it runs.
+When the speaker row leaves because its mail is taken out, put away or moved, and a copy of the file stays, the words, kind, sentence, reader, title and done marks go to one remaining row in the same step, and the leaving row gives up its words and look but keeps its done marks, so no later pass sends or reads it again. **Undo** puts both rows back. Facts and terms that leave with their mail stay as on main and do not come again from the copy. On iPhone the look checks the row before writing: if it was looked at or read as a paper meanwhile, the late look is dropped. **Read it as a paper** writes only the speaker row and does nothing when it is no longer unsure or a label from a reader's plain words, or a reading of it runs.
 
 ## A backup
 
@@ -78,7 +79,7 @@ The add sheet follows what the server has:
 
 ## Measure tool
 
-Debug builds read a folder of invented pictures and print one line per picture and a total per kind, using the same look function as the app. "Could not look" is its own total, never counted as unsure:
+Debug builds read a folder of invented pictures and print one line per picture and a total per kind, using the same look function as the app. Each line shows the file, the kind, the sentence, the model id and its role (`chat` or `reader`), the seconds that picture took, and for a picture drawn as a paper, a screen or a label how many of its printed words came back (the matched words over the words `words.json` lists). Never the server's address or a key. "Could not look" is its own total, never counted as unsure. Without `words.json` the word count is left out and the run still works.
 
 ```
 # Android: make 60 pictures, push them to the emulator, then launch with the extra
@@ -91,4 +92,4 @@ adb logcat -d -s CabooseLook
 SIMCTL_CHILD_CABOOSE_PICTURE_LOOK_DIR="$PWD/design/picture-look/out" xcrun simctl launch --console <device> is.roundhouse.caboose
 ```
 
-Each line has `file`, `kind` and `sentence`; the totals end with one line per kind, including `could not look`. `design/picture-look/gen.py` draws 60 invented pictures, 15 of each kind, using only shapes, noise and a small built-in font. It needs only Python 3 and draws PNG files into `design/picture-look/out`.
+`design/picture-look/gen.py` draws 60 invented pictures, 15 of each kind, using only shapes, noise and a small built-in font. It writes `words.json` beside the pictures with the printed lines it drew in each one, without changing the pictures. It needs only Python 3 and draws PNG files into `design/picture-look/out`.

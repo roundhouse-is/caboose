@@ -67,7 +67,7 @@ Debug builds read these `am start` extras. Release builds ignore them. They are 
 
 | Extra | Type | Effect |
 |---|---|---|
-| `picture_look_dir` | string | With a folder on the phone, looks at every picture in it through the same look function as the app and logs one `CabooseLook` line per picture (`file`, `kind`, `sentence`) and a total per kind, with `could not look` as its own total. Use the 60 invented pictures from `design/picture-look/gen.py`. |
+| `picture_look_dir` | string | With a folder on the phone, looks at every picture in it through the same look function as the app and logs one `CabooseLook` line per picture (`file`, `kind`, `sentence`, `model`, `role` as `chat` or `reader`, `seconds`, and `words` matched over expected for paper, screen and label when `words.json` is beside the pictures) and a total per kind, with `could not look` as its own total. Never logs the server address or a key. Use the 60 invented pictures and `words.json` from `design/picture-look/gen.py`. |
 | `seed_picture`, `seed_picture_theme` | string | With `thing`, `unsure`, `paper`, `add` or `add_see` (`PictureBuild` in debug builds), seeds an invented folder Repair with a picture of a thing, an unsure picture, a picture that came as a paper, or the Add sheet with and without a seeing model; `seed_picture_theme=light` or `dark` sets the look. |
 
 ### Shopping
