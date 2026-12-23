@@ -4,8 +4,8 @@ Caboose is a mobile agent for an OpenAI-compatible gateway: a native Android app
 
 ## Non-goals
 
-- No server component. The gateway does the model work and does not host MCP servers; the app is the MCP client.
-- No desktop or pairing work for now.
+- No server component. The gateway does the model work and does not host MCP servers; the app is the MCP client. A person's own computer may help the phone. Chats, memory and permissions stay on the phone; the computer holds only what a request or a task needs, for at most 7 days.
+- No desktop app in this repository. Caboose for the computer is its own project. The part of the phone is in `docs/design/your-computer.md`.
 - No custom scripts or custom hooks to enforce rules. Rules live in `.agents/rules/` and checks use standard `pre-commit` hooks.
 
 ## Invariants

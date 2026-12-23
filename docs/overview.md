@@ -28,5 +28,5 @@ This is the scope of the Android app. [Caboose on iPhone](design/iphone.md) says
 ## Out of scope
 
 - A server component. The gateway does model work; Caboose does not host MCP servers.
-- Desktop and phone-to-desktop pairing.
+- A desktop client with chats. A computer with Caboose is to help the phone, which is designed and not built yet, see [Your computer](design/your-computer.md).
 - Platforms other than Android and iPhone.

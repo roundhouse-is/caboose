@@ -8,6 +8,8 @@ tags: [design, desktop, sandbox, unkernel, tendril, mcp, ux, android, ios]
 
 # Agent's computer (unkernel)
 
+> **For later.** The first version of Caboose for the computer has no shell and no small computer of its own. It does fixed small jobs with files. This page counts again when a small computer of its own is taken up. What is planned now is in [Your computer](your-computer.md). It replaces what this page says about the paired desktop worker, the sizes S, M and L, grants for each tool at the computer and a 30-day activity log, and it uses names that begin with `computer_` for other tools.
+
 **Verdict.** Conditional **yes** for **placement (a)** (inside the paired desktop worker as an optional, isolated Linux sandbox for code, files, and CLI tools, **not** to replace the desktop browser). **No** for **placement (b)** (on the phone itself). **Secondary / deferred** for **placement (c)** (user's own server or cloud machine over Tendril, where native rootless containers or microVMs outperform emulation on Linux hosts). Because `unkernel` is ~5.5 weeks old, mostly single-author, requires Node 24.20+ (JSPI), and ships a `GPL-2.0-only` kernel module, it belongs in a pinned, runtime-agnostic sidecar behind a `computer_*` MCP contract rather than inside Caboose's core binary.
 
 **Discovery only.** Per the 20 December 2026 owner decision in [Paired desktop worker](desktop-worker.md#5-owner-decisions), spikes are deferred and no changes are made to `AGENTS.md`, `docs/overview.md`, or app/desktop code until the owner commits to building desktop work. All people, phones, computers, folders, domains, and numbers in mockups under `design/agent-computer/` are invented. Reference date: **20 December 2026**.

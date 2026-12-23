@@ -1,0 +1,131 @@
+---
+type: Design
+title: Your computer
+description: "What the phone does with Caboose on a computer at home: who owns what, how the two connect, the contract in short, the order of the work, what never happens and what is still open. Not built yet."
+status: draft
+tags: [design, desktop, contract, privacy, android, ios]
+---
+
+# Your computer
+
+**Nothing on this page is built in the phone apps yet.** It is the approved design for both phones, and it is written in the present tense only to be short. While it is being built, a released version shows nothing of it: no row in Settings, no link and no call. It stays hidden until it is ready.
+
+Caboose on a computer at home helps the phone. It answers with an AI that runs there, looks things up on websites, works with files, and does planned tasks while the phone sleeps. The phone stays the place where everything is kept and decided. The program for the computer is a project of its own, not part of this repository. This page describes the phone's part.
+
+It replaces the first idea, the [paired desktop worker](desktop-worker.md). Programs such as Lemonade, Ollama and LM Studio are something else and work today, see [Use your own computer](../usage/own-computer.md).
+
+## What the phone does with it
+
+| Part | What a person gets |
+|---|---|
+| Ask | Chats can run on the computer's AI. When the computer is busy, paused, asleep or switched off, the app says which, and the question is kept |
+| AI services | A service that was added at the computer can answer too. The phone shows who answers, and a person can say no to a service |
+| Folders | Caboose's own folder at the computer, and folders a person added there |
+| Any other file | "Get me the rental contract." The phone shows what was found, and the person picks and confirms with face, finger or PIN. The AI does not see that list, and reads the file only after a yes |
+| Small jobs | Smaller copies of photos, joined PDFs, photos sorted into folders, with **Undo** for 7 days |
+| Websites | Caboose looks things up on a website where the person signed in at the computer, and asks before it changes anything |
+| Planned tasks | A task for 7 in the morning runs at 7, also when the phone sleeps and would be late |
+| What it did | A list of what mattered in the last 7 days |
+
+A row, a tool or a button is there only when the connected computer says that it can do it.
+
+A person who already has an AI on the phone keeps it after connecting. The computer takes only the jobs that nobody does yet. A phone without an AI gets the computer for everything it can do.
+
+## Connect and end
+
+1. The computer shows a square. The person holds the phone's camera to it, or types a code of 12 letters and numbers.
+2. Both screens show the same three words. The person compares them and says yes at the computer. After a typed code they say yes on the phone too, because a typed code does not carry the computer's key.
+3. A code works once, and for at most 15 minutes.
+
+A person can disconnect on the phone at any time. A phone can also be removed at the computer, which works at once, and can be put back there within 7 days. Disconnecting deletes the phone's website sign-ins, tasks and copies at the computer. Files in Caboose's folder stay. If the computer cannot be reached, that happens when it is next online.
+
+The phone always opens the line. A computer never reaches a phone that has not called it. So a result can wait at the computer until the phone calls, and a notice can come late, above all on an iPhone, where iOS decides when a closed app may run.
+
+## Who owns what
+
+| | Phone | Computer |
+|---|---|---|
+| Chats | All of them | None on disk. A question and its answer are in memory while they are worked on, and at most 30 minutes after |
+| Memory and instructions | All | Only what the phone put into a request or a task |
+| Keys and sign-ins of AI services | Its own | Those that were added there. A copy of the phone's own only after the person says **Copy it** |
+| Website sign-ins | A list, and whether each still works | The sign-in itself, kept apart for each phone |
+| Mail and calendar | Its accounts, as today | A sign-in of its own, only for tasks |
+| Files | What was fetched | Everything else |
+| Tasks | The timetable and all results | The next 14 times of a task it holds. A result waits there until the phone has it, at most 7 days |
+| Permission to change something | All of it | None of its own. It asks the phone. A task carries what the phone allowed for it |
+| What a phone may use there at all | Shows it | Decides it: the AI and its own things, or only the AI, and whether the phone may fetch any file |
+| Record of what was done | 7 days, with names and places | 7 days, without names of files or websites |
+
+If the two disagree about what is allowed, the stricter one holds.
+
+## Asking first
+
+Looking and reading need no question. Sending, buying, booking, renewing, submitting and fetching do, and so do putting, moving, changing and deleting files in a folder of the person. In Caboose's own folder at the computer it does not ask.
+
+The question always comes on the phone, as an amber card with facts: what, how many, where, and what it costs. The phone writes the sentence, so that no website can speak as Caboose. A yes holds for exactly what the card shows. If the page has changed since, a new card comes. A task that meets a question at night stops there and waits for the person.
+
+Asking is the default, as for every other tool, see [Approvals are the user's to set](../adr/0003-approvals-are-the-users-to-set.md). How a lasting yes works for a computer is [still open](#still-open).
+
+## The contract in short
+
+The two programs share one contract. It is written in one place, see [The contract with a computer is written once](../adr/0007-the-contract-with-a-computer-is-written-once.md).
+
+| Layer | What it is |
+|---|---|
+| Line | A locked connection between one phone and one computer, made by Tendril. It carries several requests side by side. Tendril cannot do that yet |
+| HTTP | One HTTP/1.1 request in each stream. Answers can be streamed |
+| Contract | Paths under `/caboose/` for everything that is Caboose's own, and the usual paths of an AI server under `/v1/` |
+
+| Rule | Why |
+|---|---|
+| To the apps the computer is one more [server](../architecture/model-servers.md). It passes the services added there through | Chats, the queue and the choice of model work as with any server |
+| An answer reaches the phone byte for byte. In a request the computer changes only the model name and the key | The beginning of a chat stays the same, so it can be used again |
+| Files, websites and tasks have calls of their own. The computer is no MCP server | A card needs facts in fields, and a list of files must go past the AI |
+| After a change the computer sends its whole state again, and numbers what happened | A phone is away most of the time and must not miss anything |
+| Each side says which versions of the contract it speaks. The newer one leaves out what the older one does not know | The phone and the computer are updated at different times |
+
+## What never happens
+
+| Never | Instead |
+|---|---|
+| Chats, memory or permissions that live on the computer | They live on the phone. The computer gets one request or one task at a time |
+| A chat window at the computer | The phone is where you talk to Caboose |
+| A terminal, or commands of any kind from the phone | Fixed jobs, such as smaller photos or a joined PDF |
+| Bank websites | Your bank's own app |
+| The computer asks the phone for chats, memory, contacts, position or health data | There is no such call. It gets what a question holds, as any server does, and a task that needs a tool of the phone runs on the phone |
+| A key, a password or a sign-in that is copied without a question | **Copy it**, or the task runs when the phone wakes up |
+| An account with us, or a copy of the chats anywhere | |
+
+## What it does not protect against
+
+- Whoever unlocks the phone, or uses the same account at the computer, can do what that person can do there.
+- Results that wait at the computer have no second lock. Somebody who uses the same account there could read them.
+- Without a locked disk, a thief can read what is on a stolen computer. The phone has a page that helps to disconnect it and to end what was signed in there.
+
+## The order of the work
+
+Most steps are built for both phones against a pretend computer first, a program for developers.
+
+| Step | What |
+|---|---|
+| 1 | The contract and the pretend computer |
+| 2 | Connect, see the computer in Settings, disconnect. Then ask it |
+| 3 | The real line between a phone and a computer, at home and out. It needs a trial first. Until it works, nobody outside development gets any of this |
+| 4 | The square, AI services, an answer that is kept although you left, cards and the record |
+| 5 | Folders, any other file, small jobs, websites |
+| 6 | Tasks while the phone sleeps, then mail and calendar for them. How late runs start today is measured before |
+| 7 | A lost computer, a second computer, and services used through the phone without a copy of the key |
+
+Steps that do not need each other can go on side by side.
+
+Later, and not in the first version: full use of the computer, a small computer of its own for the AI (see [Agent's computer](agent-computer.md)), and notices that arrive the moment something happens.
+
+## Still open
+
+| Question | Why it matters |
+|---|---|
+| Can "always" cover one deed at one website or folder? Does auto mode answer every card of a computer, also for paying? | Today a permission is for a tool, and auto mode grants every approval |
+| Is a relay on by default for the way from outside, and whose? | A relay sees locked bytes only, but learns which addresses talk, when and how much |
+| Which web address does the square lead to? | The camera app opens it, and it helps a person who does not have the app yet |
+| Are three words enough, and from which list? | They guard against somebody in the middle |
+| When do the phone apps speak German? | They speak only English today |

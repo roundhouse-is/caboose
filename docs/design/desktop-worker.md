@@ -2,17 +2,21 @@
 type: Design
 title: Paired desktop worker
 description: Discovery, architecture options and UX mockups for a Tendril-paired desktop worker that gives the phone remote tools (browser, terminal, files), a measured S/M/L local model and a hand-over of scheduled runs the phone cannot start on time, while keeping the phone as the core.
-status: draft
+status: deprecated
 tags: [design, desktop, pairing, tendril, mcp, models, timetable, ux, android, ios]
 ---
 
 # Paired desktop worker
+
+> **Superseded.** This was the first discovery. On 23 December 2026 another design was approved, and the computer's side became a project of its own. What holds now is in [Your computer](your-computer.md). The marks below name what changed. Where the two pages differ, that page counts.
 
 **Verdict.** Viable and strategically distinct, conditional on three Phase 0 measuring spikes before writing app or desktop code. Keeping the **phone as the core** (chats, folders, memory, timetable, approvals) and treating the **desktop as an optional paired worker and local model server** over Tendril closes the biggest gaps in today's LAN-only "own computer" path without duplicating Nocturne or Roundhouse.
 
 **Discovery only.** This page records product discovery, architecture options, and UX mockups. No app or desktop code exists. All people, computers, phones, folders, domains, and verification codes on this page and in the mockups under `design/desktop-worker/` are invented. Reference date: 20 December 2026; the hand-over of scheduled runs was added on 21 December 2026.
 
 ## Required doc changes if approved
+
+> **Overtaken:** None of these rows was made. The non-goals now point to [Your computer](your-computer.md).
 
 | File | Current text | Proposed change |
 |---|---|---|
@@ -25,6 +29,8 @@ tags: [design, desktop, pairing, tendril, mcp, models, timetable, ux, android, i
 
 ### Who it is for
 
+> **No longer holds:** The developer away from the desk is out. Remote control of coding agents stays a thought for later.
+
 | Profile | Core need | Why a phone alone falls short |
 |---|---|---|
 | Home PC owner | Zero-config private AI without binding `0.0.0.0`, finding IP addresses, or editing firewalls | Today's own-computer path needs CLI flags, LAN IPs, and stays unreachable outside the house |
@@ -33,6 +39,8 @@ tags: [design, desktop, pairing, tendril, mcp, models, timetable, ux, android, i
 | Privacy-first user | Run local inference on home hardware while travelling, without cloud accounts | Needs end-to-end encryption over untrusted networks with explicit consent |
 
 ### Five concrete scenarios
+
+> **No longer holds:** Nothing with a terminal, in any version. Files, small jobs, websites and tasks stay.
 
 | Scenario | User prompt on phone | Desktop worker role | Approval and privacy |
 |---|---|---|---|
@@ -83,6 +91,8 @@ Baseline docs: [effortless home models](effortless-home-models.md), [My own comp
 
 ### System topology
 
+> **No longer holds:** The computer offers no MCP server and no terminal. The phone uses the calls of [one contract](your-computer.md#the-contract-in-short).
+
 ```mermaid
 flowchart LR
     subgraph Phone["Phone (Caboose Core)"]
@@ -122,6 +132,8 @@ flowchart LR
 
 ### Shape options and recommendation
 
+> **No longer holds:** Option C is out. There is never a chat window at the computer.
+
 | Option | Description | Pros | Cons | Verdict |
 |---|---|---|---|---|
 | A. Daemon only (CLI/service) | Headless background process, QR in terminal | Smallest build footprint | Unusable for non-technical users; hard to show SAS, download progress, or emergency Pause | Reject |
@@ -129,6 +141,8 @@ flowchart LR
 | C. Full desktop app (two-way chat) | Adds a desktop chat window connected to the phone | Nice when already sitting at the desk | High effort; risks duplicating Android/iOS UX and creating split-brain chat stores | **Defer as optional Phase 3 viewport** |
 
 ### Connection direction and one-way vs two-way
+
+> **No longer holds:** The streams `mcp`, `control` and `chat_mirror` are gone. Each stream carries one HTTP request of one contract. The phone still always calls.
 
 - **Transport direction:** The **phone always dials the desktop**. Mobile OSes suspend background listeners, whereas a desktop stays reachable on LAN, overlay, or a Tendril relay mailbox.
 - **Route ladder:** One signed QR carries LAN, overlay, and relay hints (`allSigned` policy). Day-2 connects race routes automatically (LAN 0 ms, overlay 250 ms, relay 500 ms). Address changes arrive silently via `0x0C ROUTE_SET`.
@@ -144,6 +158,8 @@ flowchart LR
 In Phase 3, the phone remains the **single source of truth** and executes the agent loop. The desktop never runs a competing chat database or memory store.
 
 ### Desktop tools as MCP over Tendril
+
+> **Overtaken:** Replaced as a whole by the calls of the contract. There are no grants for each path or tool: the computer decides only between the AI and its own things, only the AI, and whether the phone may fetch any file. Websites and folders are lists on the phone. What is said here about paths that lead out of a folder still counts.
 
 The desktop worker exposes one local MCP server behind the `mcp` Tendril stream. Caboose registers it inside its existing MCP client pipeline ([Connections](connections.md)). No listening TCP port is exposed to the LAN.
 
@@ -161,6 +177,8 @@ A coding agent on the computer (for example OpenCode) could be connected later t
 
 ### Hosted model as a server in Caboose
 
+> **No longer holds:** The computer has an engine manager of its own, with Lemonade only as a way out. The phone sees one server, which also passes services through.
+
 The desktop embeds either `lemond` (Lemonade, matching Nocturne's runtime model) or `llama-server`, bound strictly to `127.0.0.1` on an ephemeral port with a random per-launch key. It never binds `0.0.0.0`.
 
 - In Caboose's `ModelServers` registry ([Model servers](../architecture/model-servers.md)), the paired desktop appears as a server with transport `tendril://<peer_id>/inference`.
@@ -168,6 +186,8 @@ The desktop embeds either `lemond` (Lemonade, matching Nocturne's runtime model)
 - Exact omni model selection (for example LFM3-Omni-2B and siblings), audio-in and speech-out endpoints, and `ModelRow` multi-job extensions are covered by the parallel lane document `docs/design/omni-model.md`. This page does not repeat that research.
 
 ### T-shirt sizing (S / M / L) by measured hardware
+
+> **No longer holds:** No letters and no "Tools only". The choices are Quick, Balanced and Thorough, and Caboose picks. The rule never to assume anything from a name still counts.
 
 **Rule: never assume model intelligence, fit, or modality support from a model name or nominal RAM alone.** Every desktop measures hardware first, then probes the downloaded model at runtime.
 
@@ -199,6 +219,8 @@ The desktop embeds either `lemond` (Lemonade, matching Nocturne's runtime model)
 
 ### Invariants check
 
+> **Overtaken:** Written for the tools and grants above, which are gone. The invariants themselves hold.
+
 | Invariant | How the desktop worker holds it |
 |---|---|
 | **1. Byte-stable prompt prefix** | Desktop connection state, route (Wi-Fi vs relay), battery, and model size never enter `ContextEngine.freeze` or the tool block. Enabled desktop MCP tools join monotonically via `Sensor` / `more_tools`. Offline desktop returns a clean tool error without mutating the tool block. Tool results follow `KeepRules` (secrets blanked, wrapped in untrusted markers). |
@@ -208,6 +230,8 @@ The desktop embeds either `lemond` (Lemonade, matching Nocturne's runtime model)
 
 ### What chat data the desktop holds
 
+> **No longer holds:** The record is kept for 7 days, not 30. Results wait at most 7 days, without a second lock. The two-way phase is out.
+
 | Phase | Stored on desktop disk | Never stored on desktop disk |
 |---|---|---|
 | Phase 1-2 | Sealed Tendril identity and roster, granted folders/switches, model weights and probe cache, 30-day redacted activity log (time, tool kind, redacted target, allow/deny) | Chat messages, memories, folders (`Your bills`, `Your health`), tool output prose, file contents |
@@ -215,6 +239,8 @@ The desktop embeds either `lemond` (Lemonade, matching Nocturne's runtime model)
 | Phase 3 (optional two-way) | Same as above; live chat viewport lives in **RAM only** while connected and clears on close/disconnect | Persistent chat DB, `Your health` (`AppLock`) content (never mirrored), offline message queue |
 
 ### Sleep, wake, and away-from-home
+
+> **No longer holds:** Three words, no 4x4 letters. No wake through push in the first version. Whether a relay is on by default is [open](your-computer.md#still-open).
 
 - **Seamless fallback:** Signed QR stores LAN, overlay, and relay routes. When the phone leaves Wi-Fi, Tendril switches to overlay or relay automatically and updates routes via `0x0C ROUTE_SET`.
 - **Typed-code fallback:** If camera scanning fails, Tendril meeting pairing issues `TND-XXXX-XXXX-XXXX` with mandatory SAS verification on both screens (`spec/pairing-v1.md` Section 8).
@@ -229,6 +255,8 @@ A phone cannot always run work in the background. iOS decides when a background 
 **The design change.** The phone is no longer the only place a run executes, but it stays the only store. Chats, memory, folders, run history and every consent stay on the phone. The computer runs one task at a time with what it was handed, keeps nothing it can read afterwards, and hands every step that would change or send something back to the phone. People without a paired computer see no change.
 
 #### What the computer gets for a run
+
+> **No longer holds:** The key of a service is never sent by itself. A copy goes only after the person says **Copy it**. The unchanged beginning of the request and the rule that no tool of the phone goes along still count.
 
 | Sent with the task | Never sent |
 |---|---|
@@ -273,6 +301,8 @@ sequenceDiagram
 
 #### A step that needs the phone
 
+> **No longer holds:** The computer may also do what the person allowed for that place. Everything else still comes back as **Needs you**. How a lasting yes works is [open](your-computer.md#still-open).
+
 The computer only reads. The first step that would change or send something (a form submit, a download, a file write, a message) ends the computer's part. It hands the steps done so far and the waiting step back to the phone. The run becomes **NEEDS YOU** on the phone exactly like a run that stopped on iPhone today ([A run that cannot end alone](../architecture/scheduling.md#a-run-that-cannot-end-alone)): it shows under **Waiting for your OK**, opening it asks as any run does, and a tool set to always, or auto mode, goes on without a question on the phone. What the computer did is not done again. The desktop grants still apply to anything that then runs on the computer.
 
 #### Coming back
@@ -280,6 +310,8 @@ The computer only reads. The first step that would change or send something (a f
 The phone always dials the computer, so a result waits on the computer, sealed to the phone's key, until the phone next connects: when Caboose is opened, when iOS starts a background task, or on an opaque wake (see open question 2). The phone writes the run's chat, its row in the run history (with where it ran), any memory notes the run proposed, and posts the result notice as for its own runs. On iPhone the "It is time. Tap to run it now." notice of a handed-over run is planned for the latest start time instead of the due time, so it only comes when the computer did not run it. Whether a result that arrives later can withdraw that planned notice is part of spike 0D.
 
 #### When it does not work
+
+> **No longer holds:** When the computer slept, the phone says so: "Home computer was asleep at 07:00. Ran on this phone at 07:40."
 
 | Case | What happens | What the person sees |
 |---|---|---|
@@ -317,6 +349,8 @@ Grounded in [Google Play policy](../reference/play-policy.md), [App Store rules]
 
 ### Pairing sequence
 
+> **No longer holds:** Three words only. After the square one yes at the computer, after a typed code one on each side. The words are **Connect**, **Disconnect** and **Remove**. Pair, relay and tools are not words for the screen.
+
 ```mermaid
 sequenceDiagram
     participant D as Desktop Worker
@@ -345,6 +379,8 @@ sequenceDiagram
 
 ### Hand-over in the phone's words
 
+> **Overtaken:** Replaced by a page **While your phone sleeps**, one question about copying the sign-in and one about keeping the computer awake.
+
 The answer stays the main thing (H1, H2). Where a run ran is one quiet line, said once (H4), and only when it was not the phone. No new switch on either phone (L1, L7): the app decides from what it knows at planning time, and **Pause** or **Unpair** on the computer already stop it.
 
 | Place | What it shows | Words |
@@ -360,6 +396,8 @@ What is not shown: no "handing over" progress, no warning when the computer is a
 
 ### Mockups under `design/desktop-worker/`
 
+> **Overtaken:** All of them show the first idea.
+
 Every mockup renders light and dark themes, normal and largest text, with invented data (`Studio PC`, `Maya's Pixel`, `Maya's iPhone`, `Projects/invoice-pdf`, `Documents/House`).
 
 | Screen | HTML mockup | Rendered PNGs | Key elements |
@@ -374,6 +412,8 @@ Every mockup renders light and dark themes, normal and largest text, with invent
 
 ## 4. Phased plan with measuring spikes
 
+> **Overtaken:** Replaced by [the order of the work](your-computer.md#the-order-of-the-work). Spike 0D still comes before tasks.
+
 | Phase | Scope | Key measurements / pass criteria |
 |---|---|---|
 | **Phase 0: Spikes** | **0A. Tendril mobile link:** Kotlin + Swift FFI, LAN/overlay/relay streaming, 10 MB PDF transfer, Wi-Fi to cellular handoff | LAN overhead under 30 ms; relay first-token overhead under 250 ms; clean reconnect with zero dropped frames |
@@ -385,6 +425,8 @@ Every mockup renders light and dark themes, normal and largest text, with invent
 | **Phase 3: Two-way viewport** | Optional RAM-only desktop chat window streaming from phone; optional opaque `WakeProvider` | Zero desktop chat persistence verified; `Your health` (`AppLock`) stays excluded |
 
 ## 5. Owner decisions
+
+> **No longer holds:** Row 1: the desktop is being built, in its own project. Row 3: an engine manager of its own. Row 4: never. Row 2 is [open again](your-computer.md#still-open). Rows 5, 6 and 7 stay. Of the open questions, 1 is decided, a copy only after a yes, and 2 is not in the first version.
 
 Rows 1 to 4 recorded on 20 December 2026, rows 5 to 7 on 21 December 2026. **The work stops at discovery for now: the spikes are deferred until the owner decides to take this further.**
 
