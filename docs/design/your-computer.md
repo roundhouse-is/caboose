@@ -60,11 +60,13 @@ If the two disagree about what is allowed, the stricter one holds.
 
 ## Asking first
 
-Looking and reading need no question. Sending, buying, booking, renewing, submitting and fetching do, and so do putting, moving, changing and deleting files in a folder of the person. In Caboose's own folder at the computer it does not ask.
+Looking and reading need no question. Sending, booking, renewing, submitting and fetching do, and so do putting, moving, changing and deleting files in a folder of the person. In Caboose's own folder at the computer it does not ask.
 
-The question always comes on the phone, as an amber card with facts: what, how many, where, and what it costs. The phone writes the sentence, so that no website can speak as Caboose. A yes holds for exactly what the card shows. If the page has changed since, a new card comes. A task that meets a question at night stops there and waits for the person.
+Caboose never buys or pays at the computer. It fills the basket, says the sum and stops, and the person finishes the order. An unknown payment page counts as one where it stops.
 
-Asking is the default, as for every other tool, see [Approvals are the user's to set](../adr/0003-approvals-are-the-users-to-set.md). How a lasting yes works for a computer is [still open](#still-open).
+The question always comes on the phone, as an amber card with facts: what, how many, where, and a sum that stands on it, such as that of a bill. The phone writes the sentence, so that no website can speak as Caboose. A yes holds for exactly what the card shows. If the page has changed since, a new card comes. A task that meets a question at night stops there and waits for the person.
+
+Asking is the default, as for every other tool, see [Approvals are the user's to set](../adr/0003-approvals-are-the-users-to-set.md). Auto mode answers every question of a computer too, and none of them is about paying. How a lasting yes works for a computer is [still open](#still-open).
 
 ## The contract in short
 
@@ -92,6 +94,7 @@ The two programs share one contract. It is written in one place, see [The contra
 | A chat window at the computer | The phone is where you talk to Caboose |
 | A terminal, or commands of any kind from the phone | Fixed jobs, such as smaller photos or a joined PDF |
 | Bank websites | Your bank's own app |
+| The last step of an order, or any payment | A full basket and its sum. The person places the order |
 | The computer asks the phone for chats, memory, contacts, position or health data | There is no such call. It gets what a question holds, as any server does, and a task that needs a tool of the phone runs on the phone |
 | A key, a password or a sign-in that is copied without a question | **Copy it**, or the task runs when the phone wakes up |
 | An account with us, or a copy of the chats anywhere | |
@@ -124,7 +127,7 @@ Later, and not in the first version: full use of the computer, a small computer 
 
 | Question | Why it matters |
 |---|---|
-| Can "always" cover one deed at one website or folder? Does auto mode answer every card of a computer, also for paying? | Today a permission is for a tool, and auto mode grants every approval |
+| Can "always" cover one deed at one website or folder? | Today a permission is for a tool |
 | Is a relay on by default for the way from outside, and whose? | A relay sees locked bytes only, but learns which addresses talk, when and how much |
 | Which web address does the square lead to? | The camera app opens it, and it helps a person who does not have the app yet |
 | Are three words enough, and from which list? | They guard against somebody in the middle |
