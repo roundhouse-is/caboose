@@ -62,12 +62,23 @@ final class SetUpLinkUITests: ScreenTest {
         shot(name)
     }
 
+    func testTheAddressStaysAtTheLargestText() {
+        launch("setuplink", theme: "light", type: "UICTContentSizeCategoryAccessibilityXXXL")
+        show("setup-card")
+        let service = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'mcp.korbwerk.example'")).firstMatch
+        XCTAssertTrue(service.waitForExistence(timeout: patience), "who gets the connection is on the card at every text size")
+    }
+
     func testShotsOfTheCard() {
-        for (theme, size, type) in [("light", "normal", "UICTContentSizeCategoryL"), ("dark", "largest", "UICTContentSizeCategoryAccessibilityXXXL")] {
+        for (theme, size, type) in [("light", "normal", "UICTContentSizeCategoryL"), ("light", "largest", "UICTContentSizeCategoryAccessibilityXXXL"), ("dark", "largest", "UICTContentSizeCategoryAccessibilityXXXL")] {
             launch("setuplink", theme: theme, type: type)
             show("setup-card")
             shot("iphone-offer-\(theme)-\(size)")
-            if size == "largest" { top("setup-card", "iphone-offer-\(theme)-\(size)-top"); show("setup-card") }
+            if size == "largest" {
+                top("setup-card", "iphone-offer-\(theme)-\(size)-top")
+                top("mcp.korbwerk.example", "iphone-offer-\(theme)-\(size)-address")
+                show("setup-card")
+            }
             app.buttons["Set up"].tap()
             show("setup-receipt")
             shot("iphone-receipt-\(theme)-\(size)")

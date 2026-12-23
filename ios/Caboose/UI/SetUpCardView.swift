@@ -40,7 +40,7 @@ struct SetUpCardView: View {
                 // The reason why a service is left out stays at every size; the usual line steps aside at the largest text.
                 if !large || offer.newer && offer.service == nil { Text(w.note).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
             }
-            if let s = offer.service { part("Service", s.name, w.serviceLine ?? "", host: large ? nil : Address.host(s.url)) }
+            if let s = offer.service { part("Service", s.name, w.serviceLine ?? "", host: Address.host(s.url)) }
             if let k = offer.skill { part("Skill", k.name, (large ? w.skillLineLarge : w.skillLine) ?? "") }
             if !fault.isEmpty { Text(fault).voice(.small, Ink.redText).fixedSize(horizontal: false, vertical: true) }
             ActionPair {
@@ -62,7 +62,7 @@ struct SetUpCardView: View {
             Stencil(heading, Ink.soft)
             Text(name).voice(.strong).fixedSize(horizontal: false, vertical: true)
             Text(line).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
-            if let host { Text(host).voice(.mono, Ink.soft).padding(.top, 2) }
+            if let host { Text(host).voice(.mono, Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 2) }
         }
         .padding(.top, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
