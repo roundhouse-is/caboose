@@ -1,0 +1,233 @@
+import UIKit
+import UserNotifications
+
+/// Shows the notices of `Ahead`. iOS shows what is planned without Caboose, so all of it is worked out from the store each time that
+/// `PlannedNotices` brings iOS in line, which is at every change of a folder, every start and every return to the app. `stand` puts right what
+/// is shown already, and `planned` gives what is still to come. No mailbox and no server is asked.
+enum AheadBell {
+    nonisolated static let front = "ahead:", done = "aheaddone", closed = "ahead closed", undo = "ahead undo", way = "ahead way"
+    nonisolated private static let evening = front + "evening:", morning = front + "today:", go = front + "go:", stack = front + "all", told = "ahead"
+    private static var center: any NoticeCenter { Notices.center }
+
+    // MARK: What was said
+
+    /// What this iPhone planned, showed and saw put away. It is of this iPhone alone, so it is not in the backup.
+    struct Memory: Codable, Equatable {
+        /// A notice that iOS has, by its name. `day` is that of an evening or a morning, `mark` what it says.
+        struct Bell: Codable, Equatable { var id: String, at: Date, keys: [String], day = "", mark: String }
+        /// What was said: `said` by the time to go, `named` by an evening that rang, on `days`, and `told` by a morning. `gone` is what is not to
+        /// be said any more.
+        var said: Set<String> = [], gone: Set<String> = [], days: Set<String> = [], named: Set<String> = [], told: Set<String> = [], plan: [Bell] = [], shown: [Bell] = []
+
+        /// iOS has shown what was planned until `now`, so it was said.
+        mutating func caughtUp(_ now: Date) {
+            for b in plan where b.at <= now { say(b) }
+            plan.removeAll { $0.at <= now }
+        }
+        /// `aloud`: it rang. An evening notice that is only worded anew names nothing, because nobody heard of it.
+        mutating func say(_ b: Bell, aloud: Bool = true) {
+            if b.id.hasPrefix(evening) { days.insert(b.day); if aloud { named.formUnion(b.keys) } } else if b.id.hasPrefix(morning) { told.formUnion(b.keys) } else { said.formUnion(b.keys) }
+            shown = shown.filter { $0.id != b.id } + [b]
+        }
+        /// Forgets what is over for days.
+        mutating func tidy(_ now: Date, _ zone: TimeZone) {
+            let first = Int(now.timeIntervalSince1970) / 60 - 3 * 1_440, day = Day(now, zone).plus(days: -3).iso
+            func fresh(_ k: String) -> Bool { k.split(separator: ":").last.flatMap { Int($0) }.map { $0 >= first } ?? false }
+            said = said.filter(fresh); gone = gone.filter(fresh); named = named.filter(fresh); told = told.filter(fresh); days = days.filter { $0 >= day }
+            shown.removeAll { $0.at < now - 3 * 86_400 }
+        }
+    }
+    private static func memory(_ app: AppModel) -> Memory { app.defaults.data(forKey: told).flatMap { try? JSONDecoder().decode(Memory.self, from: $0) } ?? Memory() }
+    private static func keep(_ m: Memory, _ app: AppModel) { if m != memory(app), let d = try? JSONEncoder().encode(m) { app.defaults.set(d, forKey: told) } }
+
+    // MARK: What stands now
+
+    /// Brings what is shown in line with the store: a notice that is no longer right goes, one that says something else now says it without a
+    /// sound, and one that is due and was never said comes at once.
+    static func stand(_ app: AppModel, _ all: [Ahead.One], now: Date) async {
+        guard let there = await center.shown()?.filter({ $0.hasPrefix(front) }) else { return }
+        let zone = TimeZone.current, today = Day(now, zone), tomorrow = today.plus(days: 1)
+        var m = memory(app)
+        m.caughtUp(now)
+        // The clock was put back to before a notice: it is still to come.
+        let ahead = Set(Ahead.starts(all).filter { now < $0.value }.keys)
+        func after(_ d: Day) -> Set<String> { Set(all.filter { Day($0.card.at, zone) > d }.map(\.key)) }
+        m.said.subtract(ahead); m.gone.subtract(ahead); m.days = m.days.filter { $0 <= tomorrow.iso }; m.named.subtract(after(tomorrow)); m.told.subtract(after(today))
+        // What has begun without a word of ours is not said any more, such as that of a folder made in the evening of its day.
+        m.gone.formUnion(all.filter { $0.card.timed && $0.card.at <= now && !m.said.contains($0.key) && !m.told.contains($0.key) }.map(\.key))
+
+        // It rings for what it names for the first time, also when that was read after 18:00.
+        var fresh = Ahead.isEvening(Moment(now, zone)) ? Ahead.eveningOf(all, tomorrow, zone).flatMap { m.named.isSuperset(of: $0.of.map(\.key)) ? nil : $0 } : nil
+        if let say = fresh, !m.days.contains(tomorrow.iso) {
+            // The last version had an evening notice for each folder. What it said today is not said once more.
+            for f in app.store.folders { app.folders.work.caughtUp(f, now: now) }
+            if app.store.folders.contains(where: { f in f.told.said.contains { k, d in d == today.iso && ["booking:", "appointment:", "trip:eve:"].contains { k.hasPrefix($0) } } }) {
+                m.days.insert(tomorrow.iso); m.named.formUnion(say.of.map(\.key)); fresh = nil
+            }
+        }
+        if let say = fresh { await post(bell(say, evening, tomorrow, at: now), say, sound: true, &m) }
+        for id in there where id.hasPrefix(evening) && (fresh == nil || id != evening + tomorrow.iso) {
+            let day = String(id.dropFirst(evening.count))
+            if day == today.iso || day == tomorrow.iso, let d = Day(day), let say = Ahead.eveningOf(all, d, zone, today: d == today), now < say.until {
+                let b = bell(say, evening, d, at: now)
+                if m.shown.first(where: { $0.id == id })?.mark != b.mark { await post(b, say, sound: false, &m) }
+            } else { center.drop(shown: [id]) }
+        }
+
+        let way = Ahead.go(all, now, zone, gone: m.gone, said: m.said, named: m.named)
+        await line(there.filter { $0.hasPrefix(go) }, way, way.map { bell($0, go, nil, at: now) }, m.said, &m)
+        let rest = Ahead.morning(all, now, zone, named: m.named, said: m.said, gone: m.gone, told: m.told)
+        await line(there.filter { $0.hasPrefix(morning) }, rest, rest.map { bell($0, morning, today, at: now) }, m.told, &m)
+        m.tidy(now, zone)
+        keep(m, app)
+    }
+    /// Brings the notices `there` of one kind in line with `say`. It rings for what is not in `known`.
+    private static func line(_ there: [String], _ say: Ahead.Say?, _ b: Memory.Bell?, _ known: Set<String>, _ m: inout Memory) async {
+        guard let say, let b else { center.drop(shown: there); return }
+        let new = !known.isSuperset(of: b.keys)
+        if new || !there.isEmpty, new || !there.contains(b.id) || m.shown.first(where: { $0.id == b.id })?.mark != b.mark { await post(b, say, sound: new && !say.quiet, &m) }
+        center.drop(shown: there.filter { $0 != b.id })
+    }
+    private static func post(_ b: Memory.Bell, _ say: Ahead.Say, sound: Bool, _ m: inout Memory) async {
+        let c = content(say, b)
+        if !sound { c.sound = nil; c.interruptionLevel = .passive }
+        if await center.add(UNNotificationRequest(identifier: b.id, content: c, trigger: nil)) { m.say(b, aloud: sound) }
+    }
+
+    // MARK: What is to come
+
+    private static var coming: [Memory.Bell] = []
+    /// The notices from `now` on, if nothing changes.
+    static func planned(_ all: [Ahead.One], _ app: AppModel, now: Date) -> [Planned] {
+        let zone = TimeZone.current, m = memory(app), over = m.named.union(m.told).union(m.gone), times = Ahead.times(all, now, zone, named: over)
+        let evenings = times.evenings.compactMap { day in Ahead.eveningOf(all, day, zone).map { ($0, bell($0, evening, day, at: Moment(day.plus(days: -1), Ahead.evening).date(zone))) } }
+        // What an evening of the plan names was heard of by the time to go.
+        let named = m.named.union(evenings.flatMap(\.1.keys))
+        let mornings = times.mornings.compactMap { day in
+            let at = Moment(day, Ahead.morning).date(zone)
+            return Ahead.morning(all, at, zone, named: named, said: m.said, gone: m.gone).map { ($0, bell($0, morning, day, at: at)) }
+        }
+        let goes = times.goes.compactMap { at in Ahead.go(all, at, zone, named: named).map { ($0, bell($0, go, nil, at: at)) } }
+        let bells = evenings + mornings + goes
+        coming = bells.map(\.1)
+        return bells.sorted { $0.1.at < $1.1.at }.enumerated().map { n, both in
+            let (say, b) = both
+            var p = Planned(id: b.id, at: b.at, content: content(say, b))
+            #if DEBUG
+            p.turn = n + 1
+            #endif
+            // The time to go is that of the booking, wherever the iPhone is by then. The evening is that of the iPhone.
+            p.zone = b.day.isEmpty ? zone : nil
+            return p
+        }
+    }
+    /// iOS took the notices `ids`. Once their time is over, they were said.
+    static func planned(_ ids: Set<String>, _ app: AppModel) {
+        let now = app.folders.now()
+        var m = memory(app)
+        m.plan = m.plan.filter { p in p.at <= now && !coming.contains { $0.id == p.id } } + coming.filter { ids.contains($0.id) }
+        keep(m, app)
+    }
+
+    private static func bell(_ say: Ahead.Say, _ kind: String, _ day: Day?, at: Date) -> Memory.Bell {
+        let alert = say.of.map(\.alert).min() ?? at
+        return .init(id: kind + (day?.iso ?? "\(Int(alert.timeIntervalSince1970) / 60)"), at: at, keys: say.of.map(\.key), day: day?.iso ?? "",
+                     mark: ([say.title, say.text, say.locked, say.lockedText] + say.of.map { "\($0.key)/\($0.folder?.uuidString ?? "")/\($0.card.entryId)" }).joined(separator: "\n"))
+    }
+
+    // MARK: How it looks
+
+    /// The title is what a locked iPhone may show, which is what and when. The text under it is hidden there, see `kinds`. A notice of iOS has
+    /// one title for both, so the text begins with the name of the thing where the title leaves it out.
+    private static func content(_ say: Ahead.Say, _ b: Memory.Bell) -> UNMutableNotificationContent {
+        let c = UNMutableNotificationContent(), first = say.of[0], others = say.lockedText.split(separator: "\n").dropLast().map(String.init)
+        c.title = ([say.locked] + others).joined(separator: ", ")
+        c.body = [say.lead, say.text].filter { !$0.isEmpty }.joined(separator: " ")
+        c.sound = b.day.isEmpty && say.quiet ? nil : .default
+        c.threadIdentifier = stack
+        let to = first.hidden || !b.day.isEmpty ? nil : there(first.card)
+        c.categoryIdentifier = kind(b.day.isEmpty && !first.hidden ? first.card.closing : "", to?.word ?? "", first.doctor)
+        // A swipe ends what a morning or a time to go said. After that of an evening the time to go still comes.
+        c.userInfo = Info(folder: first.folder, entry: first.card.entryId, keys: b.keys, day: b.id.hasPrefix(evening) ? b.day : "", to: to?.url.absoluteString ?? "").fields
+        return c
+    }
+    /// The way there, else the telephone.
+    private static func there(_ c: MomentCard.Card) -> (word: String, url: URL)? {
+        if !c.directions.isEmpty { return MapLink.directions(c.directions, "drive").map { ("Directions", $0) } }
+        return c.phone.isEmpty ? nil : URL(string: "tel:" + c.phone.filter { $0.isASCII && ($0.isNumber || $0 == "+") }).map { ("Call", $0) }
+    }
+    private static func kind(_ word: String, _ to: String, _ doctor: Bool) -> String { "\(front)\(word):\(to):\(doctor)" }
+    /// iOS wants each set of buttons said before. All of them need the iPhone unlocked.
+    static var kinds: [UNNotificationCategory] {
+        func button(_ id: String, _ title: String, opens: Bool = false) -> UNNotificationAction { UNNotificationAction(identifier: id, title: title, options: opens ? [.authenticationRequired, .foreground] : .authenticationRequired) }
+        func one(_ id: String, _ actions: [UNNotificationAction], _ hidden: String) -> UNNotificationCategory {
+            UNNotificationCategory(identifier: id, actions: actions, intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: hidden, options: [.hiddenPreviewsShowTitle, .customDismissAction])
+        }
+        let words = ["", "Picked up", "Returned", "Checked in", "Checked out", "On board", "Done"]
+        return [false, true].flatMap { doctor in
+            words.flatMap { w in ["", "Directions", "Call"].map { to in
+                one(kind(w, to, doctor), (w.isEmpty ? [] : [button(closed, w)]) + (to.isEmpty ? [] : [button(way, to, opens: true)]), doctor ? Ahead.unlockHealth : Ahead.unlock)
+            } }
+        } + [one(done, [button(undo, "Undo")], " ")]
+    }
+
+    /// What a notice carries for its buttons.
+    nonisolated struct Info: Sendable {
+        var folder: UUID?, entry = 0, keys: [String] = [], day = "", to = ""
+        var fields: [String: Any] { ["folder": folder?.uuidString ?? "", "entry": entry, "keys": keys, "day": day, "to": to] }
+        init(folder: UUID?, entry: Int, keys: [String] = [], day: String = "", to: String = "") { self.folder = folder; self.entry = entry; self.keys = keys; self.day = day; self.to = to }
+        init(_ f: [AnyHashable: Any]) {
+            self.init(folder: (f["folder"] as? String).flatMap(UUID.init), entry: f["entry"] as? Int ?? 0, keys: f["keys"] as? [String] ?? [], day: f["day"] as? String ?? "", to: f["to"] as? String ?? "")
+        }
+    }
+
+    // MARK: The answers
+
+    nonisolated static func mine(_ name: String) -> Bool { name.hasPrefix(front) || name == done }
+
+    /// A button of a notice, or its end. No page has to be open for it.
+    static func did(_ act: String, _ i: Info, _ app: AppModel) async {
+        let work = app.folders.work, now = app.folders.now()
+        switch act {
+        case closed:
+            guard let one = app.folders.moments().first(where: { $0.folder == i.folder && $0.key == i.keys.first && $0.card.sources.contains(i.entry) }), let f = one.folder.flatMap(app.store.folder), let id = work.close(f, one.card) else { return }
+            let c = UNMutableNotificationContent()
+            c.title = "\(one.card.closing) at \(FolderTrip.shown(Moment(now, .current).minute))"; c.categoryIdentifier = done; c.interruptionLevel = .passive; c.userInfo = Info(folder: f.id, entry: id).fields
+            _ = await center.add(UNNotificationRequest(identifier: done, content: c, trigger: nil))
+            await left(i, app, now)
+        case way: await left(i, app, now)
+        case undo:
+            if let f = i.folder.flatMap(app.store.folder) { work.reopen(f, i.entry) }
+            center.drop(shown: [done])
+        case UNNotificationDismissActionIdentifier:
+            var m = memory(app)
+            m.caughtUp(now)
+            if i.day.isEmpty { m.gone.formUnion(i.keys) }
+            keep(m, app)
+        default: break
+        }
+    }
+    /// iOS takes a notice away with every button of it. What of `i` is still open is shown again without a sound.
+    private static func left(_ i: Info, _ app: AppModel, _ now: Date) async {
+        guard i.day.isEmpty else { return }
+        var m = memory(app)
+        m.caughtUp(now)
+        guard let say = Ahead.go(app.folders.moments(), now, .current, gone: m.gone, said: m.said.union(i.keys), named: m.named), say.of.allSatisfy({ i.keys.contains($0.key) }) else { return keep(m, app) }
+        await post(bell(say, go, nil, at: now), say, sound: false, &m)
+        keep(m, app)
+    }
+    /// The page of a folder is open and shows `card`. In the last half hour that is all that the notice would say, so it goes. Before that the
+    /// notice stays.
+    static func seen(_ card: MomentCard.Card, _ app: AppModel) {
+        let key = Ahead.One(card: card).key, now = app.folders.now()
+        var m = memory(app)
+        m.caughtUp(now)
+        if now >= card.at - 1_800, m.said.contains(key) {
+            m.gone.insert(key)
+            center.drop(shown: m.shown.filter { $0.keys == [key] && $0.day.isEmpty }.map(\.id))
+        }
+        keep(m, app)
+    }
+    /// Caboose is open, and what it showed is seen. A booking is still to come then, so its notices stay.
+    static func clearOthers() { Task { center.drop(shown: (await center.shown() ?? []).filter { !$0.hasPrefix(front) }) } }
+}

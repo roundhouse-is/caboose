@@ -3,16 +3,16 @@ import UserNotifications
 
 /// What stands open on the page of a folder besides the next step: an appointment that is near, and a silence with the mail that ends it.
 struct FolderOpen: View {
-    let folder: Folder, remind: FolderRemind, quiet: Nudge?, later: (Nudge) -> Void, write: () -> Void
+    let folder: Folder, remind: FolderRemind, quiet: Nudge?, later: (Nudge) -> Void, close: (MomentCard.Card) -> Void, write: () -> Void
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        if let n = remind.open(.appointment) {
+        // From the evening before. The button comes with the day.
+        ForEach(Ahead.visits(remind.moments, .now, .current), id: \.entryId) { c in
+            let today = c.day == Day(.now, .current)
             VStack(alignment: .leading, spacing: 8) {
-                Text(remind.words(n)).voice(.strong).fixedSize(horizontal: false, vertical: true)
-                if remind.canMove(n) {
-                    Button("Later") { later(n) }.buttonStyle(OutlineButton(inline: true)).accessibilityLabel("Later, remind me tomorrow")
-                }
+                Text(c.title + (today ? " today" : " tomorrow") + (c.time.map { " at \($0)" } ?? "")).voice(.strong).fixedSize(horizontal: false, vertical: true)
+                if today { Button(c.closing) { close(c) }.buttonStyle(OutlineButton(inline: true)).accessibilityLabel("\(c.closing): \(c.title)") }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .folderPanel()
@@ -42,11 +42,14 @@ struct FolderSwitch: View {
 
     var body: some View {
         let off = folder.told.off, shows = Self.shows.contains(leave), next = shows ? remind.next.map { "The next one can come on \($0.day.full) at \($0.iso.suffix(5)). " } ?? "" : ""
+        // A booking and an appointment have the two notices of Ahead, which do not count as the one of the day.
+        let two = remind.coming.isEmpty ? "" : "What is booked has two of its own: the evening before, and when it is time to go. "
+        let rest = remind.booked ? "At most one a day for the rest, and one more when a booking changes on its last day." : two.isEmpty ? "At most one a day, and none at night." : "At most one a day for the rest."
         VStack(alignment: .leading, spacing: 4) {
             Toggle(isOn: Binding { !off } set: { app.folders.work.turn(folder, reminders: $0) }) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Reminders").voice(.strong).fixedSize(horizontal: false, vertical: true)
-                    Text(off ? "Caboose says nothing about this folder by itself." : next + (remind.booked ? "At most one a day, and one more when a booking changes on its last day. None at night." : "At most one a day, and none at night.")).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                    Text(off ? "Caboose says nothing about this folder by itself." : next + two + rest + (two.isEmpty && !remind.booked ? "" : " None rings at night, except when it is time to go to something that you were not told of.")).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .tint(Ink.green).frame(minHeight: 48)

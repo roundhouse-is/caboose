@@ -98,7 +98,7 @@ extension ChatModel: Hashable {
         let folders = app.store.folders.contains { f in
             guard f.state == .kept else { return false }
             let r = app.folders.work.remind(f)
-            return r.next != nil || !r.due.isEmpty
+            return r.next != nil || !r.due.isEmpty || !r.coming.isEmpty
         }
         let runs = timetable.all.contains { $0.on && $0.due != nil }
         guard NoticeAsk.due(actions: actionsBoard().count, folder: folders, timetable: runs) else { return }
@@ -183,8 +183,8 @@ extension ChatModel: Hashable {
         r.app.folders.did(act, id, about: about, step: step)
         await PlannedNotices.fit()
     }
-    /// Everything that a notice can be planned for. Nil before the timetable has said what it wants.
-    static func notices(_ leave: FolderBell.Leave, now: Date = .now) -> [Planned]? {
+    /// Everything that a notice can be planned for, with the bookings `moments` that `stand` gave. Nil before the timetable has said what it wants.
+    static func notices(_ leave: FolderBell.Leave, _ moments: [Ahead.One], now: Date) -> [Planned]? {
         guard let a = current?.app, a.ready, let runs = RunBell.planned else { return nil }
         let today = Day(now, .current)
         let bills: [MorningBell.SourceItem] = BillBook(store: a.store).all.compactMap { e, b in
@@ -270,9 +270,33 @@ extension ChatModel: Hashable {
             let day = max(today, row.input.dueDay ?? today)
             return item(day).map { [$0] } ?? []
         }
-        return runs + MorningBell.gather(bills + letters + folders + returns + shopRows, named: leave.named)
+        // The notices about bookings are of their own hour, so they are not gathered with those of the morning.
+        return runs + MorningBell.gather(bills + letters + folders + returns + shopRows, named: leave.named) + (leave.may ? AheadBell.planned(moments, a, now: now) : [])
     }
-    static func planned(_ ids: Set<String>) { current?.app.folders.planned(ids) }
+    static func planned(_ ids: Set<String>) { if let a = current?.app { a.folders.planned(ids); AheadBell.planned(ids, a) } }
+    /// The clock of the folders, which their notices keep.
+    static var now: Date { current?.app.folders.now() ?? .now }
+    /// Puts right what is shown about bookings. Gives the bookings, which `notices` plans from, so that they are read from the folders once.
+    static func stand(_ leave: FolderBell.Leave, now: Date) async -> [Ahead.One] {
+        guard let a = current?.app, a.ready, leave.may else { return [] }
+        let moments = a.folders.moments()
+        await AheadBell.stand(a, moments, now: now)
+        return moments
+    }
+    /// A tap on a notice about a booking, a button of it, or its end.
+    static func did(_ act: String, booking i: AheadBell.Info) async {
+        guard let r = current else { return }
+        switch act {
+        case UNNotificationDefaultActionIdentifier: if let f = i.folder, r.open(folder: f, at: "booking:\(i.entry)") { r.granted += 1 }
+        case AheadBell.way:
+            // First the notice, because Caboose may not run on behind the map.
+            await AheadBell.did(act, i, r.app)
+            if let u = URL(string: i.to) { await UIApplication.shared.open(u) }
+        default:
+            await AheadBell.did(act, i, r.app)
+            await PlannedNotices.fit()
+        }
+    }
     /// The folders that may say something by themselves.
     static var speaking: Set<UUID>? { current.map { Set($0.app.store.folders.filter { !$0.told.off }.map(\.id)) } }
     /// Answers the question of a notice. False when nobody waits for it any more, such as after iOS has ended the app.

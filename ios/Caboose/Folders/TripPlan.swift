@@ -124,9 +124,9 @@ nonisolated enum TripClose {
     static func due(last: Day?, today: Day, open: [Day?], receipts: Bool) -> Bool { day(last: last, open: open, receipts: receipts).map { today >= $0 } == true }
 }
 
-/// What the reminders of a trip folder know of the trip: its frame, the gaps the person hid, and how many receipts wait.
+/// What the reminders of a trip folder know of the trip: its frame, and how many receipts wait.
 nonisolated struct Journey: Sendable {
-    let frame: TripFrame, hidden: [String], receipts: Int
+    let frame: TripFrame, receipts: Int
     private var held: [TripTown] { frame.stops.filter { !$0.cancelled } }
     /// The trip as a notice names it: "Selvhaven", or "Selvhaven to Tindvik" with several stops.
     var name: String { held.count > 1 ? "\(held[0].place) to \(held[held.count - 1].place)" : frame.places }

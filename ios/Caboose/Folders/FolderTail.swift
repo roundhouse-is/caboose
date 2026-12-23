@@ -8,11 +8,14 @@ extension FolderAsk {
     /// with the fence. Nothing in it changes by itself, so that the same entries give the same card.
     static func card(_ w: FolderWhole, room: Int) -> String {
         let s = w.state
-        let last = s.timeline.first { $0.current && $0.kind != .step }
+        // All bookings and not what is next, which would change by itself.
+        let stops = ((w.folder.kindName == Folder.tripKind ? s.dayTrip : s.trip)?.stops ?? []).sorted { $0.start < $1.start }.map(\.entry)
+        let booked = stops.map { FolderAsk.line(w, $0, quotes: false) }, head = stops.isEmpty ? top(w) : top(w).filter { !$0.hasPrefix(stands) }
+        let last = s.timeline.first { e in e.current && e.kind != .step && !stops.contains { $0.id == e.id } }
         let change = s.timeline.first { $0.sure && s.changed($0) != nil && $0.kind != .step }.flatMap { old in s.changed(old).map { (old: old, new: $0) } }
         let numbers = s.numbers.filter(\.sure).prefix(6).map { e in MailText.header([e.label.isEmpty ? e.words : e.label, FolderState.shown(e)].filter { !$0.isEmpty }.joined(separator: " ")) }.joined(separator: "; ")
         let unsure = (s.timeline + s.numbers + s.asks).count { !$0.sure }
-        let lines = top(w) + termCardLines(w) + [
+        let lines = head + booked + termCardLines(w) + [
             w.folder.isHealth ? HealthPeople.cardLine(w.entries) : nil,
             numbers.isEmpty ? nil : "Numbers and people: \(numbers)",
             change.map { "Last change: \(MailText.header($0.new.words)): \(MailText.header(FolderState.shown($0.new))), before \(MailText.header(FolderState.shown($0.old))) [\(source(w, $0.new))]" },
@@ -20,10 +23,10 @@ extension FolderAsk {
             unsure == 0 ? nil : unsure == 1 ? "1 entry is not confirmed and not in here" : "\(unsure) entries are not confirmed and not in here",
         ].compactMap(\.self)
         func fenced(_ b: String) -> String { fence(tag(w), from: "The folder of the user, made from mails", w.folder.shown, b) }
-        var left = room - fenced("").count, fit: Set<String> = []
+        var left = room - fenced("").count - (stops.isEmpty ? 0 : more.count), fit: Set<String> = []
         // A line that does not fit is left out whole, so that no day or number is cut. Whose turn it is comes before all else.
         for l in lines.filter({ $0.hasPrefix("Whose turn") }) + lines.filter({ !$0.hasPrefix("Whose turn") }) where l.count + 1 <= left { fit.insert(l); left -= l.count + 1 }
-        return fenced(lines.filter(fit.contains).joined(separator: "\n"))
+        return fenced(lines.filter(fit.contains).joined(separator: "\n")) + (booked.allSatisfy(fit.contains) ? "" : more)
     }
 
     /// The folders that `text` is about, by the whole name, by a number in them or by who writes to them. True for a name or a number. A

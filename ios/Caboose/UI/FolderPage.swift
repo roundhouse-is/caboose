@@ -120,6 +120,9 @@ struct FolderPage: View {
     @State private var stopAsks = false
     @State private var allDays = false
     @State private var adding: TripAdd?
+    /// The rental whose return was opened from the list of days, and what follows once its sheet is gone.
+    @State private var returning: FolderEntry?
+    @State private var returned: (() -> Void)?
     private struct TripAdd: Identifiable { let id = UUID(), stops: [Stop] }
     @State private var showAllOrders = false
     @Environment(\.openURL) private var openURL
@@ -285,6 +288,7 @@ struct FolderPage: View {
         .sheetUnderLock(item: $numberPick) { PartSheet(held: $0, label: "") { _ in } }
         .background { Color.clear.choices($stopAsks, stop.map { $0.leg.title($0.entry.words) } ?? "") { stop.map(choices) ?? [] } }
         .sheetUnderLock(item: $adding) { TripCalendar(stops: $0.stops) }
+        .sheetUnderLock(item: $returning, onDismiss: { let next = returned; returned = nil; next?() }) { e in returnSheet(e) }
         .viewerUnderLock(item: $openPass) { target in
             if let folder, let deck = boardingDeck(folder), !deck.passes.isEmpty {
                 BoardingPassFullView(passes: deck.passes, start: target.index) { paperId in
@@ -801,7 +805,7 @@ struct FolderPage: View {
         let w = desk.work, r = w.remind(folder)
         remind = r
         quiet = desk.busy[id]?.runs == true ? nil : r.open(.silence).flatMap { w.looked(folder, $0) ? $0 : nil }
-        if phase == .active { desk.seen(folder); if r.next != nil || !r.due.isEmpty { Task { await router.askNoticesIfDue() } } }
+        if phase == .active { desk.seen(folder, card: nextCard(folder, now: .now)); if r.next != nil || !r.due.isEmpty || !r.coming.isEmpty { Task { await router.askNoticesIfDue() } } }
     }
     private func ask() async {
         leave = await Notices.center.settings()?.status
@@ -810,6 +814,10 @@ struct FolderPage: View {
         guard let folder else { return }
         let was = desk.work.later(folder, [n.about])
         back = Back(said: "Moved to tomorrow") { desk.work.moved(folder, was) }
+    }
+    /// The person says that the moment of `c` is done. The words are as on the notice: "Picked up at 11:52".
+    private func close(_ f: Folder, _ c: MomentCard.Card) {
+        if let done = desk.closed(f, c) { back = Back(said: done.said, undo: done.undo) }
     }
     private func did(_ f: Folder, step: FolderEntry? = nil) {
         let id = desk.word(f) { $0.done(f, step: step?.id) }
@@ -986,6 +994,15 @@ struct FolderPage: View {
         if acts.open { l.append(Choice(label: "Edit", detail: "Correct it or take it out", icon: "pencil") { fixing = s.entry }) }
         return l
     }
+    /// What the card on the day before says about the return, opened from its row.
+    @ViewBuilder private func returnSheet(_ e: FolderEntry) -> some View {
+        if let f = folder, let t = trip(f), let c = MomentCard.returns(t, AgreementTerms.of(state.given, mails: f.mails, zone: state.zone), entry: e.id) {
+            let acts = tripActs(f.state == .kept), then = { (run: @escaping () -> Void) in returned = run; returning = nil }
+            SheetPage(title: c.title) {
+                NextMomentCardView(folder: f, card: c, state: state, onRead: { e in then { read(e) } }, onPaper: { p in then { ticket = p } }, openChat: { id in then { acts.openChat?(id) } }, next: false)
+            }
+        }
+    }
     private func tripActs(_ open: Bool) -> TripActs {
         let calendar = open && Tools.named(EventPlan.name).map { app.settings.level($0) != .off } == true
         return TripActs(
@@ -994,7 +1011,8 @@ struct FolderPage: View {
             openChat: { msgId in
                 let desc = FetchDescriptor<Entry>(predicate: #Predicate { $0.id == msgId })
                 if let chat = (try? app.store.context.fetch(desc).first)?.chat { router.open(chat, at: msgId) }
-            }
+            },
+            returns: { returning = $0 }
         )
     }
     private func choices(_ item: FolderItem) -> [Choice] {
@@ -1309,7 +1327,7 @@ struct FolderPage: View {
             FolderWorkPart(asking)
             if open {
                 if let remind {
-                    FolderOpen(folder: f, remind: remind, quiet: quiet, later: later) { writes = quiet }.padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden).id(FolderSpot.Part.quiet)
+                    FolderOpen(folder: f, remind: remind, quiet: quiet, later: later, close: { close(f, $0) }) { writes = quiet }.padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden).id(FolderSpot.Part.quiet)
                 }
                 asked(acts); news(acts)
             }
@@ -1552,13 +1570,20 @@ struct FolderPage: View {
         let clock = tripNow(now) ?? now
         return MomentCard.of(trip, terms, now: clock, today: tripToday) { a, b in bringAnswers[BringLines.key(a, b)] }
     }
+    /// What of today is past and nobody closed.
+    private func earlier(_ f: Folder, now: Date) -> [MomentCard.Card] {
+        guard !isHealthLocked else { return [] }
+        let booked = trip(f).map { MomentCard.earlier($0, AgreementTerms.of(state.given, mails: f.mails, zone: state.zone), now: tripNow(now) ?? now, today: tripToday) } ?? []
+        return booked + Ahead.missed(remind?.moments ?? [], .now, .current)
+    }
     private func top(_ f: Folder, _ threads: [Conversation]) -> some View {
-        let next = nextCard(f, now: cardNow)
-        let wakes = MomentCard.wakes(cardNow, trip(f)?.changes(cardNow))
+        let next = nextCard(f, now: cardNow), past = earlier(f, now: cardNow), kept = f.state == .kept
+        let wakes = MomentCard.wakes(cardNow, trip(f).flatMap { MomentCard.changes($0, cardNow) })
         return VStack(alignment: .leading, spacing: 14) {
             if f.state == .closed { closed(f) } else if let b = desk.busy[f.id] { if b.runs { busy(b) } else if FolderReadStatus.shared.byFolder[f.id] == nil && ReadLine.showFault(hasMail: hasMail, busyMail: b.mail, busyFault: b.fault) { fault(f, b) } }
             if let next {
-                NextMomentCardView(folder: f, card: next, state: state, onRead: { read($0) }, onPaper: { ticket = $0 }, openChat: tripActs(f.state == .kept).openChat)
+                NextMomentCardView(folder: f, card: next, state: state, onRead: { read($0) }, onPaper: { ticket = $0 }, openChat: tripActs(kept).openChat,
+                                   onClose: kept && next.closable(tripNow(cardNow) ?? cardNow, tripToday) ? { close(f, next) } : nil)
                     .id(FolderSpot.Part.card(next.entryId))
                     // The page can come back long after it was left, with the time of then.
                     // A new mail or a correction can bring the change forward while the page is open, and the clock can be a little behind
@@ -1569,6 +1594,7 @@ struct FolderPage: View {
                         cardNow = .now
                     }
             }
+            if !past.isEmpty { EarlierToday(cards: past, close: kept ? { close(f, $0) } : nil) }
             if let deck = boardingDeck(f), deck.visible {
                 BoardingPassCard(
                     deck: deck,

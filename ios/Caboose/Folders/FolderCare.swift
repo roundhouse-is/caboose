@@ -9,7 +9,7 @@ extension FolderWork {
     /// The reminders of `f` as they are now.
     func remind(_ f: Folder) -> FolderRemind {
         let s = FolderState(f.mails, f.entries, zone: zone)
-        let journey = f.kindName == Folder.tripKind ? s.frame(f.trip, line: f.shown, today: moment.day).map { Journey(frame: $0, hidden: f.trip.hidden, receipts: f.told.receipts.count) } : nil
+        let journey = f.kindName == Folder.tripKind ? s.frame(f.trip, line: f.shown, today: moment.day).map { Journey(frame: $0, receipts: f.told.receipts.count) } : nil
         return FolderRemind(s, f.told, seen: f.seen, now: moment, cards: LetterBook(store: store).told(f.id), journey: journey)
     }
 
@@ -35,8 +35,8 @@ extension FolderWork {
     }
 
     /// iOS has shown what was planned until now, so it was said.
-    func caughtUp(_ f: Folder) {
-        let now = now(), over = f.bells.filter { $0.at <= now }
+    func caughtUp(_ f: Folder, now at: Date? = nil) {
+        let now = at ?? now(), over = f.bells.filter { $0.at <= now }
         if over.isEmpty { return }
         f.bells.removeAll { $0.at <= now }
         note(f) { t in for b in over { let day = Day(b.at, zone); t.say(b.keys, day); t.day = max(t.day, day.iso) } }
@@ -82,6 +82,25 @@ extension FolderWork {
         settle(f)
         return id
     }
+    /// The person closed the moment of `card`: Picked up, Returned, Done. Gives the entry that says so, for `reopen`, or nil when it is closed
+    /// already or gone. Nothing else of the folder changes, so no server is asked.
+    @discardableResult func close(_ f: Folder, _ card: MomentCard.Card) -> Int? {
+        let s = FolderState(f.mails, f.entries, zone: zone), word = card.closing, role = Closing.role(card.role)
+        guard f.state == .kept, !word.isEmpty, let e = s.given.first(where: { $0.id == card.entryId }) else { return nil }
+        let stop = FolderTrip.of(s, zone, least: 1)?.stops.first { $0.entry.id == e.id }, end = role == "end"
+        guard let leg = card.legType == Closing.appointment ? Leg(type: Closing.appointment, name: e.words) : stop?.leg else { return nil }
+        let day = (end ? stop?.endDay : stop?.day) ?? card.day, time = stop.map { (end ? $0.endTime : $0.time).map(FolderTrip.shown) } ?? card.time
+        let ids = s.given.filter { card.sources.contains($0.id) }.flatMap(s.chain).map(\.id).reduce(into: [Int]()) { if !$0.contains($1) { $0.append($1) } }
+        if s.closings.contains(where: { $0.holds(role, leg, day, time, e.words, ids) }) { return nil }
+        let at = now(), id = f.numbered()
+        f.entries += [FolderEntry(id: id, kind: .closed, label: role, words: e.words, value: day.iso + (time.map { "T\($0)" } ?? ""), quote: word, mail: 0, message: UUID(), at: at, fix: .mine, fixed: at,
+                                  plan: Closing(role: role, leg: leg, entries: ids).text)]
+        save()
+        return id
+    }
+    /// Undo of `close`: the word of the person goes, and all else is as it was.
+    func reopen(_ f: Folder, _ closing: Int) { f.entries.removeAll { $0.id == closing && $0.kind == .closed }; save() }
+
     /// Moves what the reminders are `about` by `days`, as far as each can still wait. Gives what was moved before, for Undo.
     @discardableResult func later(_ f: Folder, _ about: [String], days: Int = 1) -> [String: String] {
         let was = f.told.moved, r = remind(f), to = moment.day.plus(days: days)

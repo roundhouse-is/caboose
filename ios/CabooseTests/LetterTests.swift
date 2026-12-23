@@ -167,6 +167,7 @@ struct LetterNoteTests {
         #expect(n.reminders.map(\.at) == ["2026-12-16T09:00", "2026-12-18T09:00", "2027-01-01T09:00", "2027-01-08T09:00"] && LetterSteps.ends(n, 1) == [1])
         let one = n.did(LetterSteps.ends(n, 1), today)
         #expect(one.doneOn == nil && LetterSteps.follow(one, asked).map(\.id) == [3, 4])
+        #expect(LetterSteps.ended(n).isEmpty && LetterSteps.ended(one).count == 1, "what is only reminded of still has its time to go")
         var back = one.undid(one.letter.items[1])
         back.reminders = Array(n.reminders.dropFirst(2))
         #expect(LetterSteps.follow(back, asked).sorted { $0.at < $1.at }.map(\.id) == [0, 0, 3, 4])

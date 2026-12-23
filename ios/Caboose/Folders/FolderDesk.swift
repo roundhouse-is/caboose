@@ -705,6 +705,13 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
             }
         }
     }
+    /// The bookings and appointments of every folder whose reminders are on, for the notices of `Ahead`.
+    func moments() -> [Ahead.One] {
+        let locks = app.lock.isEnabled, letters = LetterBook(store: app.store)
+        return app.store.folders.filter { !$0.told.off && app.store.shopPage(for: $0.id)?.isShopping != true }.flatMap { f in
+            Ahead.of(FolderState(f.mails, f.entries), .current, cards: letters.told(f.id), ended: letters.ended(f.id), hidden: locks && f.isHealth, folder: f.id)
+        }
+    }
     @ObservationIgnored private var bells: [UUID: [Folder.Bell]] = [:]
     /// iOS took the notices `ids`. Once their time is over, they were said.
     func planned(_ ids: Set<String>) {
@@ -722,7 +729,12 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         }
     }
     /// The page shows what there is to say.
-    func seen(_ f: Folder) { work.seen(f); Task { await FolderBell.clear(f.id) } }
+    func seen(_ f: Folder, card: MomentCard.Card? = nil) { work.seen(f); if let card { AheadBell.seen(card, app) }; Task { await FolderBell.clear(f.id) } }
+    /// The person closed the moment of `card` on the page. Gives what to say, and Undo.
+    func closed(_ f: Folder, _ card: MomentCard.Card) -> (said: String, undo: () -> Void)? {
+        guard let id = work.close(f, card) else { return nil }
+        return ("\(card.closing) at \(FolderTrip.shown(Moment(now(), .current).minute))", { [weak self] in self?.work.reopen(f, id) })
+    }
 
     /// A restore puts other folders in their place.
     func stop() { jobs.values.forEach { $0.task.cancel() }; busy = [:] }

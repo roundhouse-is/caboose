@@ -821,6 +821,8 @@ struct FolderWork {
             if explicitMails.contains(e.mail) || movedPapers.contains(e.mail) || thread.contains(e.mail) && explicitMails.contains(e.mail) { movedEntriesAll.insert(e.id) }
         }
         guard !explicitMails.isEmpty || !movedPapers.isEmpty || !directEntries.isEmpty else { return nil }
+        // What the person closed goes with its booking.
+        movedEntriesAll.formUnion(Closing.along(fromEntries, movedEntriesAll))
 
         var oldMails = fromMails
         for i in oldMails.indices where !oldMails[i].isPaper && thread.contains(oldMails[i].id) {
@@ -940,6 +942,7 @@ struct FolderWork {
         }
         for i in mergedEntries.indices {
             if let r = mergedEntries[i].replaced, let n = entryMap[r] { mergedEntries[i].replaced = n }
+            if copiedFromOther.contains(mergedEntries[i].id) { mergedEntries[i] = Closing.renumbered(mergedEntries[i], entryMap) }
         }
         let keepStepIds = keepEntries.filter { $0.kind == .step && !$0.gone }.map(\.id)
         var crossTwin: [(Int, Int)] = []

@@ -1227,10 +1227,9 @@ import Testing
         work.bookCandidate(f, entryId: card.id, value: "2026-12-23T11:00")
         #expect(f.entries.filter { $0.kind == .appointment && !$0.gone }.count == 1)
         #expect(f.entries.first { $0.kind == .appointment && !$0.gone }?.value == "2026-12-23T11:00")
-        // The evening-before reminder exists for the appointment.
+        // The evening-before notice exists for the appointment.
         let state = FolderState([], f.entries, zone: zone)
-        let remind = FolderRemind(state, FolderTold(), seen: nil, now: Moment(Day("2026-12-23")!, 19 * 60))
-        let n = try #require(remind.all.first { $0.kind == Nudge.Kind.appointment })
-        #expect(remind.words(n).hasPrefix("Appointment with Dr Lena Beispiel"))
+        let evening = try #require(Ahead.eveningOf(Ahead.of(state, zone), Day("2026-12-23")!, zone))
+        #expect(evening.title == "Tomorrow 11:00: Appointment with Dr Lena Beispiel")
     }
 }

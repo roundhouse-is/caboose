@@ -94,7 +94,7 @@ import UserNotifications
     /// The trip of a case that has one: its frame on `day`, and the receipts that wait.
     func journey(_ c: JSON, _ st: FolderState, _ day: Day) -> Journey? {
         guard let t = c["trip"] else { return nil }
-        return st.frame(TripData(), line: s(t, "line"), today: day).map { Journey(frame: $0, hidden: [], receipts: t["receipts"]?.count ?? 0) }
+        return st.frame(TripData(), line: s(t, "line"), today: day).map { Journey(frame: $0, receipts: t["receipts"]?.count ?? 0) }
     }
 
     /// What the iPhone has to plan, since it cannot be woken at a time: each notice of a trip that follows the one before.
@@ -104,8 +104,12 @@ import UserNotifications
             let r = FolderRemind(st, .init(), seen: Date(milliseconds: 1), now: at, journey: journey(c, st, at.day))
             let got = r.ahead(9).map { [$0.at.iso] + $0.lines }, want = list(c, "notices").map { [s($0, "at")] + all($0, "lines") }
             #expect(want == got, "\(s(c, "about"))")
+            let ones = Ahead.of(st, home), evenings = Ahead.times(ones, at.date(home), home).evenings.map { d in [Moment(d.plus(days: -1), Ahead.evening).iso] + evening(ones, d, home) }
+            #expect(evenings == list(c, "evenings").map { ($0.items ?? []).compactMap(\.text) }, "\(s(c, "about"))")
         }
     }
+    /// The one notice for all of `day`, its title first.
+    func evening(_ all: [Ahead.One], _ day: Day, _ home: TimeZone) -> [String] { Ahead.eveningOf(all, day, home).map { [$0.title] + $0.text.components(separatedBy: "\n") } ?? [] }
 
     @Test func aTripFolderClosesByItselfAfterTheTripAndStaysOpenWhenOpenedAgain() throws {
         let store = try Store.temporary(), f = Folder(name: "Norland in winter", at: date("2026-12-01T09:00:00+01:00"))
@@ -129,6 +133,10 @@ import UserNotifications
             let r = try remind(c), about = Comment(rawValue: s(c, "about"))
             #expect(r.lines(r.notice, looked: true) == all(c, "lines"), about)
             #expect(r.next?.iso ?? "" == s(c, "next"), about)
+            if c["evening"] != nil {
+                let home = try #require(TimeZone(identifier: s(c, "home")))
+                #expect(evening(r.moments, Moment(date(s(c, "now")), home).day.plus(days: 1), home) == all(c, "evening"), about)
+            }
         }
     }
     @Test func aChangeInTheLastDayMaySpeakOnceMore() throws {
@@ -140,12 +148,11 @@ import UserNotifications
         #expect(try urgent("A mail that moves a flight").isEmpty, "three days ahead it waits")
     }
     @Test func theEveningBeforeIsPlannedAndALockedPhoneHidesTheName() throws {
-        let r = FolderRemind(try state(["tickets", "moved", "hotel"]), .init(), seen: Date(milliseconds: 1), now: try #require(Moment("2027-03-10T12:00")))
-        let p = try #require(r.ahead(9).first)
-        #expect(p.at.iso == "2027-03-18T18:00" && p.lines == ["Flight NV 412 tomorrow, gate closes 07:35", "Check in at Casa Azulina tomorrow from 15:00, Lisbon time"])
-        #expect(r.booked && p.plain == ["A booking from a folder is tomorrow."])
-        func content(_ named: Bool) -> UNMutableNotificationContent { FolderBell.content("Lisbon", p.nudges, p.lines, plain: p.plain, named: named, moves: p.moves) }
-        #expect(content(true).title == "Lisbon" && content(true).body.hasPrefix("Flight NV 412") && content(false).title == "Folder" && content(false).body == "A booking from a folder is tomorrow.")
+        let now = try #require(Moment("2027-03-10T12:00")), r = FolderRemind(try state(["tickets", "moved", "hotel"]), .init(), seen: Date(milliseconds: 1), now: now)
+        #expect(r.booked && Ahead.next(r.moments, now.date(zone), zone) == Moment("2027-03-18T18:00")?.date(zone))
+        let day = try #require(Day("2027-03-19")), say = try #require(Ahead.eveningOf(r.moments, day, zone))
+        #expect(say.title.contains("Flight NV 412") && say.text.contains("Gate closes 07:35.") && say.text.contains("Then from 15:00: Check in at Casa Azulina, Lisbon time."), "\(say)")
+        #expect(!say.locked.contains("NV 412") && !say.locked.contains("Lisbon") && say.lockedText == Ahead.unlock)
     }
 
     @Test func aNewDepartureTakesTheOldLandingAndGateWithIt() throws {

@@ -84,6 +84,12 @@ nonisolated enum BookingTerms {
     /// True when the last day of `stop`'s booking or stay is before `today`.
     static func over(_ stop: Stop, _ today: Day) -> Bool { today > max(stop.day, stop.endDay ?? stop.day) }
 
+    /// How the car of the booking that `stops` tell of has to come back, from the newest mail that says it.
+    static func fuel(_ stops: [Stop], _ trip: FolderTrip, _ agreements: [AgreementTerms.Agreement]) -> String {
+        agreements.filter { a in stops.contains { matches(a, $0, trip) } }.flatMap { a in a.effective.filter { $0.fact.topic == "allowance.fuel" } }
+            .max { ($0.entry.at, $0.entry.id) < ($1.entry.at, $1.entry.id) }?.fact.summary.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    }
+
     /// The bring lines and deposit of the booking that `stops` tell of, newest first, and nothing from another booking.
     static func termsFor(_ stops: [Stop], _ trip: FolderTrip, _ agreements: [AgreementTerms.Agreement]) -> ([String], String) {
         let matched = agreements.filter { a in stops.contains { matches(a, $0, trip) } }

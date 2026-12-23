@@ -34,7 +34,8 @@ nonisolated final class FolderTrip: @unchecked Sendable {
     let stops: [Stop]
     /// Set once, at the end of `init`.
     private(set) var days: [TripDay] = []
-    private let state: FolderState, home: TimeZone, legs: [Stop]
+    let home: TimeZone
+    private let state: FolderState, legs: [Stop]
 
     private init(_ state: FolderState, _ stops: [Stop], _ home: TimeZone) {
         self.state = state; self.stops = stops; self.home = home
@@ -97,7 +98,9 @@ nonisolated final class FolderTrip: @unchecked Sendable {
         }
         if l.type == Leg.stay || l.type == Leg.car {
             let name = l.name.isEmpty ? "your hotel" : l.name
-            var out = [one(l.type == Leg.car ? l.pickUp() + (s.time.map { ", \(Self.shown($0))" } ?? "") : "Check in at \(name)" + (s.time.map { " from \(Self.shown($0))" } ?? ""), s.day, start, end(s.day, from), role: "start", time: s.time.map(Self.shown))]
+            // Nobody picks a car up hours after the time without a word, so the return comes up by itself.
+            let over = l.type == Leg.car && s.time != nil ? min(end(s.day, from), start + Self.late) : end(s.day, from)
+            var out = [one(l.type == Leg.car ? l.pickUp() + (s.time.map { ", \(Self.shown($0))" } ?? "") : "Check in at \(name)" + (s.time.map { " from \(Self.shown($0))" } ?? ""), s.day, start, over, role: "start", time: s.time.map(Self.shown))]
             if let d = s.endDay, let a = lands(s) {
                 let t = s.endTime
                 out.append(one((l.type == Leg.car ? l.giveBack() : "Check out of \(name)") + (t.map { " by \(Self.shown($0))" } ?? ""), d, a, t == nil ? end(d, l.last.zone) : a, ends: true, role: "end", time: t.map(Self.shown)))
@@ -110,11 +113,22 @@ nonisolated final class FolderTrip: @unchecked Sendable {
 
     /// The moments of every booking that holds, also those that are over.
     func allMoments() -> [TripMoment] { stops.filter { !$0.leg.cancelled }.flatMap { moments($0) } }
+    /// True when the person said that `m` is done.
+    func closed(_ m: TripMoment) -> Bool {
+        let role = Closing.role(m.role), s = m.stop
+        if role.isEmpty || state.closings.isEmpty { return false }
+        let ids = state.chain(s.entry).map(\.id)
+        return state.closings.contains { $0.holds(role, s.leg, m.ends ? s.endDay ?? s.day : s.day, (m.ends ? s.endTime : s.time).map(Self.shown), s.entry.words, ids) }
+    }
+    /// The bookings of the kinds without a `TripMoment` when no mail gives a time: they still have a day.
+    func timeless() -> [TripMoment] {
+        stops.filter { !$0.leg.cancelled && $0.time == nil && !$0.leg.moves && $0.leg.type != Leg.stay && $0.leg.type != Leg.car }
+            .map { s in TripMoment(stop: s, words: s.leg.title(s.entry.words), day: s.day, at: begins(s), until: at(Moment(s.day.plus(days: 1), 0), s.leg.from.zone)) }
+    }
+    /// How long after its time a rental can still be picked up.
+    private static let late: TimeInterval = 3 * 3_600
     /// The last time the clocks show `t` before it leaves.
     private func early(_ s: Stop, _ t: Int) -> Moment? { s.time.map { t <= $0 ? Moment(s.day, t) : Moment(s.day.plus(days: -1), t) } }
-
-    /// The bookings that hold and begin on `day`, in the order of the day.
-    func beginning(_ day: Day) -> [Stop] { legs.filter { !$0.leg.cancelled && $0.day == day }.sorted { begins($0) < begins($1) } }
 
     /// What comes next, and what comes after that for another booking. Two with the same day, time and place are one line.
     func next(_ now: Date) -> [TripMoment] {
@@ -129,7 +143,7 @@ nonisolated final class FolderTrip: @unchecked Sendable {
     func changes(_ now: Date) -> Date? { allMoments().map(\.until).filter { $0 > now }.min() }
     /// All that is still to come, in its order. Two with the same day, time and place are one line.
     func lines(_ now: Date) -> [TripMoment] {
-        let sorted = inOrder(allMoments().filter { $0.until > now })
+        let sorted = inOrder(allMoments().filter { $0.until > now && !closed($0) })
         func placeOf(_ m: TripMoment) -> TripSpot { let l = m.stop.leg, s = l.type == Leg.car && !m.ends ? l.branch(false) : l.from; return s.known ? s : { var x = s; x.name = l.name; return x }() }
         func samePlace(_ a: TripSpot, _ b: TripSpot) -> Bool {
             (!a.address.isEmpty && !b.address.isEmpty && Leg.plain(a.address) == Leg.plain(b.address)) ||

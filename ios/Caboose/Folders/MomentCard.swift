@@ -38,6 +38,23 @@ nonisolated enum MomentCard {
         var entryId = 0, legType = ""
         /// The entries that the card shows as one, and the tickets and passes of all their mails.
         var sources: [Int] = [], papers: [Int] = []
+        /// The fuel rule of a rental, for its return.
+        var fuel = ""
+        /// The `TripMoment.role`.
+        var role = "start"
+        /// When it begins, the earliest that a mail names, and when it is past for one who said nothing.
+        var at = Date.distantPast, past = Date.distantPast
+        /// The name of the zone that `time` is in, blank when it is not known.
+        var zoneId = "", gateCloses = ""
+        /// The person said that it is done.
+        var closed = false
+        /// The word that closes it, blank when there is none.
+        var closing: String { Closing.word(legType, role) }
+        var timed: Bool { time != nil || !times.isEmpty }
+        /// How long before it the notice of the day comes.
+        var lead: TimeInterval { legType == Leg.flight ? 3 * 3_600 : 3_600 }
+        /// True from the day of the moment on, or from its notice: before that there is nothing to close.
+        func closable(_ now: Date, _ today: Day) -> Bool { !closing.isEmpty && (day <= today || timed && now >= at - lead) }
         /// "Kestrel Cars, 4 Harbour Road": the place and address once, with no town alone claim.
         var placeLine: String {
             let a = address.trimmingCharacters(in: .whitespacesAndNewlines), p = (company.isBlank ? place : company).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -106,15 +123,15 @@ nonisolated enum MomentCard {
 
     /// What the mails say about one moment of one booking, the fullest first.
     private struct Group {
-        let moments: [TripMoment], times: [String], at: Date
+        /// `open` is when the first part of it that is not over begins, nil when all of it is over. `begins` and `ends` are the same at any time.
+        let moments: [TripMoment], times: [String], open: Date?, begins: Date, ends: Date
         var first: TripMoment { moments[0] }
         var doubtful: Bool { moments.contains { $0.stop.doubtful } }
-        /// Nil when all of it is over.
-        init?(_ all: [TripMoment], _ now: Date) {
+        init(_ all: [TripMoment], _ now: Date) {
             // A mail without the time stands at noon in the trip and lasts all day, and says nothing of the order or the end when another has the time.
-            let timed = all.filter { $0.time != nil }
-            guard let at = (timed.isEmpty ? all : timed).filter({ $0.until > now }).map(\.at).min() else { return nil }
-            self.at = at
+            let timed = all.filter { $0.time != nil }, counted = timed.isEmpty ? all : timed
+            open = counted.filter { $0.until > now }.map(\.at).min()
+            begins = counted.map(\.at).min() ?? now; ends = counted.map(\.until).max() ?? now
             moments = all.sorted { (score($0.stop), $0.stop.entry.at, $0.stop.entry.id) > (score($1.stop), $1.stop.entry.at, $1.stop.entry.id) }
             times = Set(all.compactMap(\.time)).sorted()
         }
@@ -163,7 +180,46 @@ nonisolated enum MomentCard {
             // What to bring is for the desk where the car is picked up.
             bring: leg.type == Leg.car && g.first.ends ? [] : bring,
             gateLine: leg.moves ? details(spot(g.first), leg.type == Leg.flight) : "", coverLine: g.first.role == "departure" ? stop.coverLine : "",
-            doubtful: g.doubtful, entryId: stop.entry.id, legType: leg.type, sources: stops.map(\.entry.id), papers: papers)
+            doubtful: g.doubtful, entryId: stop.entry.id, legType: leg.type, sources: stops.map(\.entry.id), papers: papers,
+            fuel: leg.type == Leg.car && g.first.ends ? BookingTerms.fuel(stops, trip, terms.agreements) : "",
+            role: g.first.role, at: g.begins, past: past(trip, g), zoneId: (g.first.role == "arrival" || g.first.ends ? leg.last : leg.from).zone,
+            gateCloses: g.first.role == "departure" ? FolderTrip.clock(pick(near) { $0.stop.leg.closes }).map(FolderTrip.shown) ?? "" : "", closed: g.moments.contains(where: trip.closed))
+    }
+
+    /// When a moment is past for one who said nothing about it.
+    private static func past(_ trip: FolderTrip, _ g: Group) -> Date {
+        let leg = g.first.stop.leg, ids = Set(g.moments.map(\.stop.entry.id))
+        let midnight = Moment(g.first.day.plus(days: 1), 0).date(Zones.of((g.first.ends ? leg.last : leg.from).zone) ?? trip.home)
+        if leg.moves { return trip.allMoments().filter { $0.role == "arrival" && ids.contains($0.stop.entry.id) }.map(\.at).max().map { $0 + 7_200 } ?? max(midnight, g.ends) }
+        if g.times.isEmpty { return g.ends }
+        if leg.type == Leg.car { return g.first.ends ? midnight : g.ends }
+        if leg.type == Leg.stay { return g.first.ends ? g.ends + 3_600 : g.ends }
+        return g.ends + 7_200
+    }
+
+    private static func joined(_ trip: FolderTrip, _ moments: [TripMoment]) -> [[TripMoment]] {
+        trip.inOrder(moments).reduce(into: []) { out, m in
+            if let i = out.firstIndex(where: { $0.contains { sameMoment($0, m) } }) { out[i].append(m) } else { out.append([m]) }
+        }
+    }
+    /// The moments at which the person has to be somewhere. Boarding and the gate are parts of the departure.
+    private static let there: Set = ["departure", "start", "end"]
+    private static func inOrder(_ l: [Card]) -> [Card] { l.enumerated().sorted { ($0.element.at, $0.offset) < ($1.element.at, $1.offset) }.map(\.element) }
+
+    /// Every moment of the trip at which the person has to be somewhere, in its order, also those that are past or closed: what the notices speak of.
+    static func all(_ trip: FolderTrip, _ terms: AgreementTerms.Result) -> [Card] {
+        inOrder(joined(trip, (trip.allMoments() + trip.timeless()).filter { there.contains($0.role) }).map { cardOf(trip, terms, Group($0, .distantPast)) })
+    }
+
+    /// What of `today` is no longer on the card and was not closed: the rows under Earlier today. A journey waits there until it has arrived.
+    static func earlier(_ trip: FolderTrip, _ terms: AgreementTerms.Result, now: Date, today: Day) -> [Card] {
+        let next = of(trip, terms, now: now, today: today), moments = trip.allMoments()
+        let over = joined(trip, moments.filter { there.contains($0.role) }).filter { !$0.contains(where: trip.closed) }.map { Group($0, now) }.filter { g in
+            guard g.open == nil, g.first.day == today, !Closing.word(g.first.stop.leg.type, g.first.role).isEmpty else { return false }
+            let ids = g.moments.map(\.stop.entry.id)
+            return !moments.contains { $0.role == "arrival" && $0.until > now && ids.contains($0.stop.entry.id) }
+        }
+        return inOrder(over.map { cardOf(trip, terms, $0) }.filter { c in next.map { n in c.role != n.role || !c.sources.contains(where: n.sources.contains) } ?? true })
     }
 
     /// When the page has to work out the card again: at `change`, when what is next is over, and at the latest at the next midnight.
@@ -173,12 +229,25 @@ nonisolated enum MomentCard {
         return min(change ?? midnight, midnight)
     }
 
+    /// The return of a car comes up on the day before it, by the clock of its place. Until then it stands only on its own day in the list of
+    /// days. A rental of a day has its return at once. Nil for all else.
+    private static func comes(_ trip: FolderTrip, _ m: TripMoment) -> Date? {
+        let leg = m.stop.leg
+        guard leg.type == Leg.car, m.ends, m.day > m.stop.day.plus(days: 1) else { return nil }
+        return Moment(m.day.plus(days: -1), 0).date(Zones.of(leg.last.zone) ?? trip.home)
+    }
+    /// When what is next changes: something is over, or a return comes up.
+    static func changes(_ trip: FolderTrip, _ now: Date) -> Date? {
+        ([trip.changes(now)] + trip.allMoments().map { comes(trip, $0) }).compactMap(\.self).filter { $0 > now }.min()
+    }
+    /// The return of the car that `entry` books, for its row in the list of days.
+    static func returns(_ trip: FolderTrip, _ terms: AgreementTerms.Result, entry: Int) -> Card? {
+        all(trip, terms).first { $0.legType == Leg.car && $0.role == "end" && $0.sources.contains(entry) }
+    }
+
     static func of(_ trip: FolderTrip, _ terms: AgreementTerms.Result, now: Date, today: Day, same: (String, String) -> Bool? = { _, _ in nil }) -> Card? {
-        var joined: [[TripMoment]] = []
-        for m in trip.inOrder(trip.allMoments()) {
-            if let i = joined.firstIndex(where: { $0.contains { sameMoment($0, m) } }) { joined[i].append(m) } else { joined.append([m]) }
-        }
-        let open = joined.compactMap { Group($0, now) }.enumerated().sorted { ($0.element.at, $0.offset) < ($1.element.at, $1.offset) }.map(\.element)
+        let open = joined(trip, trip.allMoments()).filter { !$0.contains(where: trip.closed) }.compactMap { l -> (at: Date, group: Group)? in let g = Group(l, now); return (comes(trip, g.first) ?? now) > now ? nil : g.open.map { ($0, g) } }
+            .enumerated().sorted { ($0.element.at, $0.offset) < ($1.element.at, $1.offset) }.map(\.element.group)
         guard let group = open.first else { return nil }
         var card = cardOf(trip, terms, group)
         card.bring = BringLines.shown(card.bring, same: same)

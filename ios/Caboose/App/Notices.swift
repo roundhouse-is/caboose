@@ -101,13 +101,22 @@ private nonisolated final class Once<T: Sendable>: @unchecked Sendable {
 final class KeptNotices: NoticeCenter {
     var allowed = NoticeSettings(status: .authorized, previews: .whenAuthenticated)
     private(set) var waiting: [UNNotificationRequest] = [], showing: [String] = [], kinds: Set<UNNotificationCategory> = [], badge = 0
+    /// All that was shown at once, the newest last.
+    private(set) var posted: [UNNotificationRequest] = []
+    /// iOS shows what waits until `now`, whether Caboose runs or not. Gives what it showed.
+    @discardableResult func ring(until now: Date) -> [UNNotificationRequest] {
+        let due = waiting.compactMap { r in (r.trigger as? UNCalendarNotificationTrigger).flatMap { t in t.dateComponents.date ?? Calendar.current.date(from: t.dateComponents) }.map { (at: $0, r) } }.filter { $0.at <= now }.sorted { $0.at < $1.at }.map(\.1)
+        waiting.removeAll { r in due.contains { $0 === r } }
+        for r in due { showing.removeAll { $0 == r.identifier }; showing.append(r.identifier) }
+        return due
+    }
 
     func settings() async -> NoticeSettings? { allowed }
     func ask() async {}
     func add(_ r: UNNotificationRequest) async -> Bool {
         guard allowed.may else { return false }
         waiting.removeAll { $0.identifier == r.identifier }
-        if r.trigger == nil { showing.removeAll { $0 == r.identifier }; showing.append(r.identifier) } else { waiting.append(r) }
+        if r.trigger == nil { showing.removeAll { $0 == r.identifier }; showing.append(r.identifier); posted.append(r) } else { waiting.append(r) }
         return true
     }
     func pending() async -> [UNNotificationRequest]? { waiting }

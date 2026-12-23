@@ -9,6 +9,8 @@ struct TripActs {
     var fix: ((FolderEntry) -> Void)? = nil
     var addOnDay: ((Day) -> Void)? = nil
     var openChat: ((UUID) -> Void)? = nil
+    /// Opens what the card says about the return of the car that the entry books.
+    var returns: (FolderEntry) -> Void = { _ in }
 }
 
 /// "Today, Friday 19 March", by the calendar of the phone.
@@ -34,6 +36,10 @@ struct NextMomentCardView: View {
     var onRead: (FolderEntry) -> Void = { _ in }
     var onPaper: (FolderMail) -> Void = { _ in }
     var openChat: ((UUID) -> Void)? = nil
+    /// The person says that it is done. Nil before its day.
+    var onClose: (() -> Void)? = nil
+    /// The card on top. Else it is what a row opens.
+    var next = true
     @Environment(\.openURL) private var open
     @Environment(\.dynamicTypeSize) private var type
     private var primary: FolderEntry? { state.given.first { $0.id == card.entryId } }
@@ -62,7 +68,7 @@ struct NextMomentCardView: View {
         let hasCall = !card.phone.isEmpty
         let primarySource = !hasWay && !hasCall
         VStack(alignment: .leading, spacing: 6) {
-            Stencil("Next: " + dayLabel, Ink.text).dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            Stencil((next ? "Next: " : "") + dayLabel, Ink.text).dynamicTypeSize(...DynamicTypeSize.accessibility1)
             if !time.isEmpty { Text(time).font(.largeTitle).fontWeight(.heavy).fixedSize(horizontal: false, vertical: true) }
             if !time.isEmpty { Text(card.zone).voice(.small).fixedSize(horizontal: false, vertical: true) }
             Text(card.title).voice(.title).fixedSize(horizontal: false, vertical: true)
@@ -93,21 +99,27 @@ struct NextMomentCardView: View {
                     Text(card.deposit).voice(.strong).fixedSize(horizontal: false, vertical: true)
                 }
             }
+            if !card.fuel.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Fuel").voice(.smallStrong, Ink.soft)
+                    Text(card.fuel).voice(.strong).fixedSize(horizontal: false, vertical: true)
+                }
+            }
             if !card.hours.isEmpty { Text("Opening hours: \(card.hours)").voice(.body).fixedSize(horizontal: false, vertical: true) }
             if !card.after.isEmpty {
                 Text("After that\(card.after)").voice(.body).fixedSize(horizontal: false, vertical: true)
                 if card.afterDoubtful { Text("Compare: it does not agree with its paper.").voice(.small, Ink.amberText).fontWeight(.bold).fixedSize(horizontal: false, vertical: true) }
             }
-            if hasWay || hasCall || !source.isEmpty || !card.map.isEmpty || !papers.isEmpty {
+            let phone = URL(string: "tel:" + card.phone.filter { $0.isASCII && ($0.isNumber || $0 == "+") })
+            if hasWay || hasCall || !source.isEmpty || !card.map.isEmpty || !papers.isEmpty || onClose != nil {
                 Wrap(gap: 8) {
                     if hasWay, let u = MapLink.directions(card.directions, "drive") {
                         Button("Directions") { open(u) }.buttonStyle(MainButton()).accessibilityLabel("Directions to \(card.placeLine)")
                     }
-                    if hasCall, let u = URL(string: "tel:" + card.phone.filter { $0.isASCII && ($0.isNumber || $0 == "+") }) {
-                        if hasWay { Button("Call") { open(u) }.buttonStyle(OutlineButton()).accessibilityLabel("Call \(card.phone)") }
-                        else { Button("Call") { open(u) }.buttonStyle(MainButton()).accessibilityLabel("Call \(card.phone)") }
-                    }
+                    if hasCall, !hasWay, let phone { Button("Call") { open(phone) }.buttonStyle(MainButton()).accessibilityLabel("Call \(card.phone)") }
                     if primarySource, !source.isEmpty { Button(source, action: openSource).buttonStyle(MainButton()) }
+                    if let onClose { Button(card.closing, action: onClose).buttonStyle(OutlineButton()).accessibilityLabel("\(card.closing): \(card.title)") }
+                    if hasCall, hasWay, let phone { Button("Call") { open(phone) }.buttonStyle(OutlineButton()).accessibilityLabel("Call \(card.phone)") }
                     if !card.map.isEmpty, let u = MapLink.search(card.map) { Button("Map") { open(u) }.buttonStyle(OutlineButton()).accessibilityLabel("Map of \(card.map)") }
                     ForEach(papers) { p in
                         let short = PaperWords.button(p)
@@ -117,13 +129,37 @@ struct NextMomentCardView: View {
                 }.padding(.top, 4).padding(.bottom, 4)
             }
         }
-        .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.amber, fill: Ink.amberFill)
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(next ? Ink.amber : Ink.edge, fill: next ? Ink.amberFill : Ink.surface)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .accessibilityElement(children: .contain)
     }
 
     private func named(_ d: Day, _ now: Date) -> String {
         switch Day(now, .current).days(to: d) { case 0: "Today, " + FolderTrip.on(d); case 1: "Tomorrow, " + FolderTrip.on(d); default: FolderTrip.on(d) }
+    }
+}
+
+/// What of today is past and nobody closed. It asks nothing: grey, and gone at midnight.
+struct EarlierToday: View {
+    let cards: [MomentCard.Card], close: ((MomentCard.Card) -> Void)?
+    @Environment(\.dynamicTypeSize) private var type
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Stencil("Earlier today", Ink.soft)
+            VStack(spacing: 0) {
+                ForEach(Array(cards.enumerated()), id: \.offset) { i, c in
+                    if i > 0 { Rectangle().fill(Ink.line).frame(height: 1).accessibilityHidden(true) }
+                    let words = [c.time ?? c.times.joined(separator: " or "), c.title].filter { !$0.isEmpty }.joined(separator: " ")
+                    let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+                    layout {
+                        Text(words).voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                        if let close { Button(c.closing) { close(c) }.buttonStyle(OutlineButton(inline: true)).accessibilityLabel("\(c.closing): \(c.title)") }
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).card()
+        }
     }
 }
 
@@ -273,7 +309,23 @@ private struct TripStopRow: View {
     var showFrom = true
     private var s: Stop { row.stop }
     private var l: Leg { s.leg }
-    var body: some View {
+    var body: some View { if row.ends, l.type == Leg.car, !l.cancelled { back } else { booking } }
+    /// The return of a car, which one goes and looks for: its time and one word, and a tap has the rest, with **Call**.
+    private var back: some View {
+        Button { acts.returns(s.entry) } label: {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text([s.endTime.map(FolderTrip.shown) ?? "", "Return the car"].filter { !$0.isEmpty }.joined(separator: " ")).voice(.body)
+                    if s.doubtful { Text("Compare: it does not agree with its paper.").voice(.small, Ink.amberText).fontWeight(.bold) }
+                }
+                .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.soft).accessibilityHidden(true)
+            }
+            .multilineTextAlignment(.leading).padding(.trailing, 14).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect)
+        }
+        .buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityHint("Opens the time, the place and the telephone")
+    }
+    @ViewBuilder private var booking: some View {
         let title = l.title(s.entry.words)
         let manual = s.entry.said || s.entry.added
         VStack(alignment: .leading, spacing: 0) {

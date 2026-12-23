@@ -25,7 +25,7 @@ final class OnBallShotsUITests: ScreenTest {
     }
     private func launchExtra(_ nav: String, _ size: String, lock: String? = nil, today: String? = "2027-03-17") {
         app.terminate()
-        var env = ["CABOOSE_FRESH": "1", "CABOOSE_SEED_NAV": nav, "CABOOSE_SEED_THEME": "light"]
+        var env = ["CABOOSE_FRESH": "1", "CABOOSE_SEED_NAV": nav, "CABOOSE_SEED_THEME": "light", "CABOOSE_UNDO_SECONDS": "40"]
         if let today { env["CABOOSE_SEED_TODAY"] = today }
         if let lock { env["CABOOSE_LOCK"] = lock }
         app.launchEnvironment = env
@@ -134,6 +134,123 @@ final class OnBallShotsUITests: ScreenTest {
         screenAtRest()
         XCTAssertTrue(nextCards.firstMatch.isHittable, "the page went to the day row and not to the card")
     }
+    /// Picked up and its Undo on the card, and the train of the early morning that nobody closed.
+    func testPickedUpAndUndo() {
+        for size in ["normal", "largest"] {
+            launchExtra("onballearlier", size)
+            seen("Pick up the car")
+            lightAndDark { shot("iphone-earlier-card-\($0)-\(size)") }
+            reach("On board: Train R 41 to Selvhaven")
+            XCTAssertTrue(app.staticTexts["05:10 Train R 41 to Selvhaven"].firstMatch.exists)
+            lightAndDark { shot("iphone-earlier-row-\($0)-\(size)") }
+            reach("Picked up: Pick up the car", up: true)
+            app.buttons["Picked up: Pick up the car"].firstMatch.tap()
+            seen("Picked up at")
+            XCTAssertTrue(nextCards.firstMatch.waitForNonExistence(timeout: patience), "the return is four days away, and nothing else is booked")
+            for _ in 0..<6 { app.swipeDown(velocity: .slow) }
+            lightAndDark { shot("iphone-pickedup-\($0)-\(size)") }
+            app.buttons["Undo"].firstMatch.tap()
+            XCTAssertTrue(app.buttons["Picked up: Pick up the car"].firstMatch.waitForExistence(timeout: patience))
+            lightAndDark { shot("iphone-undone-\($0)-\(size)") }
+        }
+    }
+    /// Two taps to the telephone: the other days, then the row of the return.
+    func testTheReturnOpensFromItsDay() {
+        for size in ["normal", "largest"] {
+            launchExtra("onballearlier", size)
+            seen("Pick up the car")
+            reach("Show the other 4 days"); app.buttons["Show the other 4 days"].firstMatch.tap()
+            reach("17:00 Return the car")
+            lightAndDark { shot("iphone-return-row-\($0)-\(size)") }
+            app.buttons["17:00 Return the car"].firstMatch.tap()
+            XCTAssertTrue(app.buttons["Call +49 30 5550 7788"].firstMatch.waitForExistence(timeout: patience))
+            for word in ["KC-7719", "4 Harbour Road, 7410 Selvhaven", "Bring it back with a full tank"] { XCTAssertTrue(app.staticTexts[word].firstMatch.exists, word) }
+            XCTAssertTrue(app.buttons["Open the mail"].firstMatch.exists && holding("Directions to Kestrel Cars").firstMatch.exists)
+            lightAndDark { shot("iphone-return-open-\($0)-\(size)") }
+        }
+    }
+    func testTheDayBeforeTheReturn() { extraFolder("onballeve", "eve", "Return the car") }
+    /// Returned on the last day, after which nothing more is booked.
+    func testReturnedAndUndo() {
+        for size in ["normal", "largest"] {
+            launchExtra("onballreturn", size)
+            seen("Return the car")
+            reach("Returned: Return the car")
+            app.buttons["Returned: Return the car"].firstMatch.tap()
+            seen("Returned at")
+            for _ in 0..<4 { app.swipeDown(velocity: .slow) }
+            XCTAssertEqual(nextCards.count, 0)
+            lightAndDark { shot("iphone-returned-\($0)-\(size)") }
+            app.buttons["Undo"].firstMatch.tap()
+            XCTAssertTrue(app.staticTexts["Return the car"].firstMatch.waitForExistence(timeout: patience))
+        }
+    }
+    private func reach(_ label: String, up: Bool = false) {
+        let b = app.buttons[label].firstMatch
+        for _ in 0..<24 where !(b.waitForExistence(timeout: 1) && b.isHittable) { if up { app.swipeDown(velocity: .slow) } else { app.swipeUp(velocity: .slow) } }
+        XCTAssertTrue(b.isHittable, "\(label) cannot be reached")
+    }
+
+    /// The notices on the lock screen, as an unlocked iPhone shows them and as a locked one does. The simulator has no code and never hides, so
+    /// Show Previews is set to Never for the second look, which takes the same way.
+    func testNotices() throws { try locks { try notices("onballnotice", ["evening": "Tomorrow 11:30: pick up the car", "go": "Pick-up at 11:30"], open: "4 Harbour Road", $0, "Unlock to see where") } }
+    func testNoticesOfAVisit() throws { try locks { try notices("onballnoticehealth", ["evening": "Appointment tomorrow", "go": "Appointment, 09:30"], open: "Dr. Linde", $0, "Unlock to see more") } }
+    func testNoticeOfToday() throws { try locks { try notices("onballnoticetoday", ["today": "Today: a booking"], open: "2 Castle Hill", $0, "Unlock to see where") } }
+    private func locks(_ look: (_ hides: Bool) throws -> Void) throws {
+        // Settings has a page for the notices of an app that has asked for them.
+        app.launchEnvironment = ["CABOOSE_FRESH": "1", "CABOOSE_SEED_NAV": "onballnotice", "CABOOSE_NOTICE_SECONDS": "600"]
+        app.launch()
+        if question("Allow").waitForExistence(timeout: 5) { allow("Allow") }
+        defer { previews("Always") }
+        for hides in [false, true] {
+            previews(hides ? "Never" : "Always")
+            try look(hides)
+        }
+    }
+    private func previews(_ choice: String) {
+        let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        settings.terminate(); settings.launch()
+        func open(_ name: String) {
+            let row = settings.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND (elementType == 9 OR elementType == 75)", name)).firstMatch
+            for _ in 0..<6 where !(row.waitForExistence(timeout: 2) && row.isHittable) { settings.swipeUp() }
+            XCTAssertTrue(row.exists, "\(name) is not in Settings: \(settings.debugDescription)"); row.tap()
+        }
+        open("Apps"); open("Caboose"); open("Notifications"); open("Show Previews"); open(choice)
+        settings.terminate()
+    }
+    private func notices(_ nav: String, _ titles: KeyValuePairs<String, String>, open: String, _ hides: Bool, _ hidden: String) throws {
+        app.terminate()
+        app.launchEnvironment = ["CABOOSE_FRESH": "1", "CABOOSE_SEED_NAV": nav, "CABOOSE_SEED_THEME": "light", "CABOOSE_NOTICE_SECONDS": "20", "CABOOSE_LOCK": "none"]
+        app.launchArguments = []
+        app.launch()
+        if question("Allow").waitForExistence(timeout: 5) { allow("Allow") }
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: patience))
+        XCUIDevice.shared.press(.home)
+        XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        func there(_ s: String) -> XCUIElement { home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", s)).firstMatch }
+        if nav == "onballnoticetoday" {
+            // What is due at once came while Caboose was open. A swipe shows it, as it does all that came before the iPhone was locked.
+            if !there(titles[0].value).waitForExistence(timeout: 25) { home.swipeUp() }
+        } else {
+            // Those of the launch before go first.
+            for (_, title) in titles { XCTAssertTrue(there(title).waitForNonExistence(timeout: 15), "\(title) of the launch before still stands") }
+        }
+        // Each new one lies on top of the one before. The look of the lock screen is that of the iPhone. The app stays asleep: awake it takes
+        // back what is not due by the clock.
+        for (which, title) in titles {
+            XCTAssertTrue(there(title).waitForExistence(timeout: 60), "\(title) is not on the lock screen: \(home.debugDescription)")
+            XCTAssertEqual(there(open).exists, !hides, "\(which) \(nav): \(home.debugDescription)"); XCTAssertEqual(there(hidden).exists, hides, "\(which) \(nav)")
+            for (look, name) in [(XCUIDevice.Appearance.light, "light"), (.dark, "dark")] {
+                XCUIDevice.shared.appearance = look; screenAtRest()
+                shotNow("iphone-notice-\(which)\(nav.hasSuffix("health") ? "-health" : "")-\(hides ? "locked" : "unlocked")-\(name)")
+            }
+            XCTAssertTrue(there(title).exists, "\(title) went away or the next one came")
+        }
+        XCUIDevice.shared.appearance = .light; app.activate()
+    }
+    private func shotNow(_ name: String) { let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a) }
+
     func testFolderNormal() { folder("normal") }
     func testFolderLargest() { folder("largest") }
     func testChatsNormal() { chats("normal") }

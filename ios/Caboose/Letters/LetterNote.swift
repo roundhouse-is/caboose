@@ -164,8 +164,11 @@ nonisolated enum LetterSteps {
     /// The days that the card has a notice for or that are done on it, as `FolderRemind.day` writes them.
     static func told(_ n: LetterNote) -> [String] {
         n.letter.items.enumerated().filter { x, i in i.step && i.day != nil && (n.doneOn != nil || !i.open || n.reminders.contains { $0.off != true && $0.items.contains(x) }) }
-            .map { _, i in i.kind == .appointment ? FolderRemind.day(.appointment, i.value) : FolderRemind.day(.step, i.day?.iso ?? "") }
+            .map { day($0.element) }
     }
+    /// Those of `told` that are done.
+    static func ended(_ n: LetterNote) -> [String] { n.letter.items.filter { $0.step && $0.day != nil && (n.doneOn != nil || !$0.open) }.map(day) }
+    private static func day(_ i: LetterItem) -> String { i.kind == .appointment ? FolderRemind.day(.appointment, i.value) : FolderRemind.day(.step, i.day?.iso ?? "") }
     /// What the folder gets to know of the steps that are done, so that it asks for them no more.
     static func did(_ n: LetterNote, now: Date) -> [FolderEntry] {
         n.letter.items.filter { $0.kind == .todo && $0.sure && (n.doneOn != nil || $0.doneOn != nil) }

@@ -147,7 +147,13 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     /// The sound that is kept in chats, and its player.
     let audio = AudioDesk()
     let ear = PhoneEar()
-    var settings: Settings { didSet { if settings != oldValue { save(settings, "settings") } } }
+    var settings: Settings {
+        didSet {
+            if settings != oldValue { save(settings, "settings") }
+            // A notice about an appointment says less while the lock is on.
+            if settings.lockOn != oldValue.lockOn { PlannedNotices.soon() }
+        }
+    }
     /// What is known of each server. What follows here without the name of a job is about the server that chats run on.
     let states: ServerStates
     var list: ModelList? { list(of: .chat) }

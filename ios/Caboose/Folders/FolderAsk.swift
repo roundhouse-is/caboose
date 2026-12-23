@@ -115,10 +115,20 @@ enum FolderAsk {
         default: e.kind.rawValue
         }
     }
+    /// Where a car goes back when that is another branch.
+    private static func back(_ l: Leg) -> String {
+        let b = l.branch(true)
+        guard l.type == Leg.car, b != l.from else { return "" }
+        return "returned at " + [b.shown, b.address, b.phone].reduce(into: [String]()) { if !$1.isEmpty, !$0.contains($1) { $0.append($1) } }.joined(separator: ", ")
+    }
     static func line(_ w: FolderWhole, _ e: FolderEntry, quotes: Bool) -> String {
         let value = FolderState.shown(e)
         var out = "- \(kind(e)): \(MailText.header(e.words))"
         if !value.isEmpty { out += (e.words.isEmpty ? "" : ": ") + MailText.header(value) }
+        if let l = Leg.of(e) {
+            let who = l.people.map { "\($0.name) \($0.seat)".trimmingCharacters(in: .whitespaces) }.joined(separator: "; ")
+            for x in [l.from.address, l.from.phone, back(l), who] where !x.isEmpty { out += ", " + MailText.header(x) }
+        }
         if let d = FolderCheck.date(e.due) { out += ", by \(d.full)" }
         out += " [\(source(w, e))] [e\(e.id)]"
         if e.mine, !e.said || !(e.was ?? "").isEmpty { out += " CORRECTED BY THE USER" }
@@ -161,11 +171,12 @@ enum FolderAsk {
         return out.joined(separator: "\n")
     }
 
+    static let stands = "Where it stands: ", more = "\n[The folder has more bookings]"
     /// Where it stands, and the next step.
     static func top(_ w: FolderWhole) -> [String] {
         let s = w.state
         var top: [String] = []
-        if s.timeline.contains(where: \.current) { top.append("Where it stands: " + MailText.header(FolderBill.line(boxes: w.folder.boxIds, said: w.folder.said, s, today: Day(.now, s.zone)) ?? (w.folder.said.isBlank ? s.own() : w.folder.said))) }
+        if s.timeline.contains(where: \.current) { top.append(stands + MailText.header(FolderBill.line(boxes: w.folder.boxIds, said: w.folder.said, s, today: Day(.now, s.zone)) ?? (w.folder.said.isBlank ? s.own() : w.folder.said))) }
         if let n = s.next {
             let by = n.by.map { ", by \($0.full)" } ?? "", from = n.entry.map { " [\(source(w, $0))]" } ?? ""
             top.append("Whose turn: the \(n.yours ? "user's" : "others'"). \(MailText.header(n.words))\(by), since \(n.since.full)\(from)")

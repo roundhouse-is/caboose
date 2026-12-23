@@ -3,6 +3,8 @@ import UserNotifications
 /// A notice that iOS shows at its time, whether Caboose runs or not.
 struct Planned {
     let id: String, at: Date, content: UNMutableNotificationContent
+    /// Set for one that comes at its moment, also in another time zone.
+    var zone: TimeZone?
     #if DEBUG
     /// After how many times `CABOOSE_NOTICE_SECONDS` it comes in a test. 0 for one that keeps its time.
     var turn = 0
@@ -14,7 +16,9 @@ struct Planned {
         #if DEBUG
         if let s = Debug.notice, turn > 0 { return UNTimeIntervalNotificationTrigger(timeInterval: s * Double(turn), repeats: false) }
         #endif
-        return UNCalendarNotificationTrigger(dateMatching: Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: at), repeats: false)
+        var parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: at)
+        if let zone { var c = Calendar(identifier: .gregorian); c.timeZone = zone; parts = c.dateComponents([.year, .month, .day, .hour, .minute, .second], from: at); parts.timeZone = zone }
+        return UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
     }
     /// False when iOS does not take it.
     @discardableResult func add() async -> Bool {
@@ -28,6 +32,8 @@ struct Planned {
     fileprivate func same(_ r: UNNotificationRequest) -> Bool {
         let c = r.content
         guard c.title == content.title, c.body == content.body, c.categoryIdentifier == content.categoryIdentifier, c.threadIdentifier == content.threadIdentifier, c.summaryArgument == content.summaryArgument else { return false }
+        // The buttons of such a notice act on what it carries.
+        if AheadBell.mine(id), !(c.userInfo as NSDictionary).isEqual(to: content.userInfo) || (c.sound == nil) != (content.sound == nil) { return false }
         return (r.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate().map { abs($0.timeIntervalSince(at)) < 1 } ?? true
     }
 }
@@ -45,9 +51,9 @@ enum PlannedNotices {
         Set(all.sorted { ($0.at, $0.id) < ($1.at, $1.id) }.prefix(max(0, most - taken)).map(\.id))
     }
 
-    /// Brings what iOS has in line with what there is to say now.
-    static func fit(now: Date = .now) async {
-        let before = last, task = Task { await before?.value; await once(now: now) }
+    /// Brings what iOS has in line with what there is to say now, by the clock of the folders.
+    static func fit(now: Date? = nil) async {
+        let now = now ?? Router.now, before = last, task = Task { await before?.value; await once(now: now) }
         last = task
         await task.value
     }
@@ -58,10 +64,12 @@ enum PlannedNotices {
     }
     private static func once(now: Date) async {
         // What iOS has not said in time is looked at again at the next change.
-        guard let settings = await center.settings(), let all = Router.notices(FolderBell.Leave(settings), now: now), let there = await center.pending() else { return }
+        guard let settings = await center.settings() else { return }
+        let moments = await Router.stand(FolderBell.Leave(settings), now: now)
+        guard let all = Router.notices(FolderBell.Leave(settings), moments, now: now), let there = await center.pending() else { return }
         let unreadGifts = !(Router.shop?.giftEventsRead ?? false)
         let mine = there.filter { r in
-            let prefixes = [RunBell.front, BillBell.front, LetterBell.front, FolderBell.front, MorningBell.front, "shopreturn:", "shoprow:"]
+            let prefixes = [RunBell.front, BillBell.front, LetterBell.front, FolderBell.front, AheadBell.front, MorningBell.front, "shopreturn:", "shoprow:"]
             guard prefixes.contains(where: { r.identifier.hasPrefix($0) }) else { return false }
             // Until the gift calendar is read, its planned notices are left as they are.
             return !(unreadGifts && r.identifier.hasPrefix("shoprow:shop:gift:"))

@@ -220,7 +220,8 @@ enum FolderShelfRules {
         for e in current where e.kind == .plan {
             guard let l = folded[e.id] ?? Leg.of(e), !l.cancelled, let start = FolderCheck.date(e.value) else { continue }
             let ends = (l.moves || l.type == Leg.stay || l.type == Leg.car) && FolderCheck.date(l.end) == today
-            guard start == today || ends else { continue }
+            // What the person closed is no thing of today any more.
+            guard start == today && !closed(s, e, l, false, start) || ends && !closed(s, e, l, true, today) else { continue }
             if !plans.contains(where: { p, pl, day in BookingTerms.sameMoment(pl, day, time(p), p.words, l, start, time(e), e.words) }) { plans.append((e, l, start)) }
         }
         let others = current.filter { e in
@@ -231,6 +232,11 @@ enum FolderShelfRules {
             }
         }.count
         return plans.count + others
+    }
+    private static func closed(_ s: FolderState, _ e: FolderEntry, _ l: Leg, _ ends: Bool, _ day: Day) -> Bool {
+        if s.closings.isEmpty || ends && l.moves { return false }
+        let time = FolderCheck.time(ends ? l.end : e.value).map(Leg.clock), ids = s.chain(e).map(\.id)
+        return s.closings.contains { $0.holds(ends ? "end" : l.moves ? "departure" : "start", l, day, time, e.words, ids) }
     }
 
     /// Where a folder stands, in one line. The year is left out in the current year and the day short at the largest text.

@@ -38,7 +38,10 @@ struct LetterBook {
     /// The card that a notice is about.
     func entry(of notice: String) -> Entry? { LetterBell.parts(notice).flatMap { entry($0.card) } }
     /// What the cards say themselves about the days of the folder `id`, so that it does not say them once more.
-    func told(_ id: UUID) -> Set<String> { Set(all.filter { $0.note.kept && $0.note.home == id }.flatMap { LetterSteps.told($0.note) }) }
+    func told(_ id: UUID) -> Set<String> { Set(kept(id).flatMap(LetterSteps.told)) }
+    /// Those of `told` that are done on their card.
+    func ended(_ id: UUID) -> Set<String> { Set(kept(id).flatMap(LetterSteps.ended)) }
+    private func kept(_ id: UUID) -> [LetterNote] { all.map(\.note).filter { $0.kept && $0.home == id } }
     /// **Done** on a notice.
     func done(_ notice: String) {
         guard let (card, id) = LetterBell.parts(notice), let e = entry(card) else { return }

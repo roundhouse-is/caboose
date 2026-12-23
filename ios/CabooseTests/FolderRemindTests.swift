@@ -40,6 +40,10 @@ extension FolderTests {
             let r = FolderRemind(s, told, seen: seen, now: now)
             #expect(r.lines(r.notice, looked: true) == words(c, "lines"), about)
             #expect(r.next?.iso ?? "" == self.s(c, "next"), about)
+            // The two notices about what is booked, the title first.
+            func says(_ n: Ahead.Say?) -> [String] { n.map { [$0.title] + $0.text.split(separator: "\n").map(String.init) } ?? [] }
+            if c["evening"] != nil { #expect(says(Ahead.eveningOf(r.moments, now.day.plus(days: 1), zone)) == words(c, "evening"), about) }
+            if c["go"] != nil { #expect(says(Ahead.go(r.moments, now.date(zone), zone)) == words(c, "go"), about) }
         }
     }
     @Test func whatIsAheadIsPlannedInItsOwnWords() throws {
