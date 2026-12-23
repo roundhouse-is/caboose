@@ -54,7 +54,6 @@ internal class PageReadRule(private val still: Int = 8) {
         if (!shown || movedOn) return false
         if (lookFailed || !quiet || !same) { quietLooks = 0; return false }
         quietLooks++
-        if (quietLooks >= still) { end = End.Nothing; return true }
-        return false
+        return quietLooks >= still
     }
 }

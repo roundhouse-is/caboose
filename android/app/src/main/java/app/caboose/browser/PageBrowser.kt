@@ -93,7 +93,7 @@ object PageBrowser {
                     }
                 }
                 override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, errorResponse: WebResourceResponse?) {
-                    if (request?.isForMainFrame == true) { rule.definite(); loaded.complete(false) }
+                    if (request?.isForMainFrame == true) { rule.started(); rule.definite(); loaded.complete(false) }
                 }
                 override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
                     gone.complete(Unit)
@@ -103,14 +103,16 @@ object PageBrowser {
                     return true
                 }
             }
-            w.setDownloadListener { _, _, _, _, _ -> rule.definite(); loaded.complete(false) }
+            w.setDownloadListener { _, _, _, _, _ -> rule.started(); rule.definite(); loaded.complete(false) }
             w.loadUrl(url)
             var seenHtml = ""
             var last = ""
             var same = 0
             var wasLoaded = false
+            var stood = false
             withTimeoutOrNull(WAIT_MS) {
-                while (!gone.isCompleted && !(loaded.isCompleted && !loaded.getCompleted()) && rule.end != PageReadRule.End.Nothing) {
+                while (!gone.isCompleted && !rule.movedOn && !(loaded.isCompleted && !loaded.getCompleted()) && rule.end != PageReadRule.End.Nothing) {
+                    stood = false
                     val html = try { js(w) } catch (e: CancellationException) { throw e } catch (_: Throwable) { null }
                     val loadedNow = loaded.isCompleted && loaded.getCompleted()
                     val text = if (!html.isNullOrEmpty()) HtmlText.convert(html, url).text else ""
@@ -121,18 +123,18 @@ object PageBrowser {
                     if (content) rule.sawContent()
                     if (!html.isNullOrEmpty()) {
                         seenHtml = html
-                        val steady = text == last && content && (loadedNow || text.length >= ENOUGH)
+                        val steady = text == last && (hasWords || signIn) && (loadedNow || text.length >= ENOUGH)
                         val threshold = if (loadedNow && text.length >= ENOUGH) 3 else STILL
                         same = when {
                             loadedNow && !wasLoaded -> 0
                             steady -> same + 1
                             else -> 0
                         }
-                        if (rule.look(answered = true, quiet = !content, same = text == last)) break
+                        stood = rule.look(answered = true, quiet = !content, same = text == last)
                         last = text
                         if (steady && same >= threshold) break
                     } else {
-                        rule.look(answered = html != null, quiet = false, same = false)
+                        stood = rule.look(answered = html != null, quiet = false, same = false)
                         if (loadedNow != wasLoaded) same = 0
                     }
                     wasLoaded = loadedNow
@@ -140,7 +142,9 @@ object PageBrowser {
                 }
             }
             if (gone.isCompleted) return BrowserOutcome.DidNotRun
+            if (rule.movedOn) return BrowserOutcome.DidNotRun
             if (rule.end == PageReadRule.End.Nothing) return BrowserOutcome.Nothing
+            if (stood) return BrowserOutcome.Nothing
             if (loaded.isCompleted && !loaded.getCompleted()) return BrowserOutcome.DidNotRun
             val page = pageOf(url, seenHtml, HtmlText.convert(seenHtml, url))
             if (Web.hasWords(page.text) || page.signIn || page.form) return BrowserOutcome.Words(page)

@@ -12,11 +12,18 @@ class PageReadRuleTest {
 
     private fun PageReadRule.quietLook(): Boolean = look(answered = true, quiet = true, same = true)
 
-    @Test fun aLoadedEmptyPageWithFullStillLooksIsNothing() {
+    @Test fun aLoadedEmptyPageStandsAfterFullStillLooks() {
         val r = page()
         repeat(7) { assertFalse(r.quietLook()); assertEquals(End.DidNotRun, r.end) }
         assertTrue(r.quietLook())
-        assertEquals(End.Nothing, r.end)
+        assertEquals("nothing is decided at the end of the wait, not by a look", End.DidNotRun, r.end)
+    }
+
+    @Test fun aPageThatStoodEmptyThenGainedContentIsNotNothing() {
+        val r = page()
+        repeat(8) { r.quietLook() }
+        assertFalse(r.look(answered = true, quiet = false, same = false))
+        assertEquals(End.DidNotRun, r.end)
     }
 
     @Test fun aPageThatLoadsLateHasTooFewStillLooksAndIsDidNotRun() {

@@ -211,8 +211,8 @@ class PageBrowserTest {
         val o = runBlocking(Dispatchers.Default) { PageBrowser.read(server.url("/empty").toString()) }
         val ms = (System.nanoTime() - start) / 1_000_000
         assertEquals("a page that loaded and stood empty is nothing", BrowserOutcome.Nothing, o)
-        assertTrue("it waited the longer wait: $ms ms", ms >= 3_000)
-        assertTrue("it stopped at the longer wait, not the ten seconds: $ms ms", ms < 8_000)
+        assertTrue("it waited the full ten seconds: $ms ms", ms >= 9_500)
+        assertTrue("it stopped after the ten seconds: $ms ms", ms < 20_000)
     }
 
     @Test fun aRefusalStatusIsNothing() {
@@ -268,6 +268,36 @@ class PageBrowserTest {
         assertTrue("a lost connection is did not run: $e", e is app.caboose.agent.PageUnread)
         assertEquals("no reader is called after a lost connection", 0, h.freeCalls)
         assertEquals(app.caboose.agent.PageUnread.NO_BROWSER, e!!.message)
+    }
+
+    @Test fun anEmptyPageThatMovesToARefusalIsDidNotRunAndNoReaderIsCalled() = runBlocking {
+        val script = "setTimeout(function(){ location.href='/forbidden'; }, 200);"
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                "/start" -> MockResponse().setHeader("Content-Type", "text/html; charset=utf-8").setBody(page(script))
+                "/forbidden" -> MockResponse().setResponseCode(403).setHeader("Content-Type", "text/html; charset=utf-8")
+                    .setBody("<html><head><title>Forbidden</title></head><body><p>No entry</p></body></html>")
+                else -> MockResponse().setResponseCode(404)
+            }
+        }
+        val url = server.url("/start").toString()
+        val h = ReadingHost { PageBrowser.read(it) }
+        val e = runBlocking(Dispatchers.Default) { runCatching { PageReading.read(url, h) }.exceptionOrNull() }
+        assertTrue("an empty page that moved to a refusal is did not run: $e", e is app.caboose.agent.PageUnread)
+        assertEquals("no reader is called after an empty page moved to a refusal", 0, h.freeCalls)
+        assertEquals(app.caboose.agent.PageUnread.NO_BROWSER, e!!.message)
+    }
+
+    @Test fun aShellWithASearchBoxWhoseWordsComeAtSixSecondsIsReadAsWords() {
+        val script = "setTimeout(function(){ document.getElementById('out').textContent='$words'; }, 6000);"
+        val html = "<html><head><title>Search</title></head><body><form><input name='q' type='search'><input type='submit' value='Search'></form><div id='out'></div><script>$script</script></body></html>"
+        server.enqueue(MockResponse().setHeader("Content-Type", "text/html; charset=utf-8").setBody(html))
+        val start = System.nanoTime()
+        val p = outcomeWords(runBlocking(Dispatchers.Default) { PageBrowser.read(server.url("/shell").toString()) })
+        val ms = (System.nanoTime() - start) / 1_000_000
+        assertNotNull("a shell with a search box still waits for its words", p)
+        assertTrue("the words, not only the search box: ${p!!.text.take(80)}", "ferry to the island" in p.text)
+        assertTrue("it waited for the words: $ms ms", ms >= 5_500)
     }
 
     @Test fun aPageThatMovesOnAfterShownIsDidNotRunAndNoReaderIsCalled() = runBlocking {
@@ -520,8 +550,8 @@ class PageBrowserTest {
         assertTrue("the article, not Loading: ${p!!.text.take(80)}", "ferry to the island" in p.text && "Loading" !in p.text)
     }
 
-    @Test fun aBlankPageThatShowsWordsBeforeTheLongerWaitIsNotSentToAReader() = runBlocking {
-        val script = "var out=document.getElementById('out'); out.textContent=''; setTimeout(function(){ out.textContent='$words'; }, 2000);"
+    @Test fun blankForFiveSecondsThenWordsIsNotSentToAReader() = runBlocking {
+        val script = "var out=document.getElementById('out'); out.textContent=''; setTimeout(function(){ out.textContent='$words'; }, 5000);"
         server.enqueue(MockResponse().setHeader("Content-Type", "text/html; charset=utf-8").setBody(page(script)))
         val url = server.url("/blank-then-words").toString()
         val h = ReadingHost { PageBrowser.read(it) }
