@@ -151,9 +151,10 @@ private fun menu(g: FolderPapers.Group, acts: PaperActs, onClose: () -> Unit): L
 
 private fun sharePaper(ctx: android.content.Context, f: FolderFile, view: Boolean) {
     val file = FolderFiles.file(ctx, f)
-    val k = Kept(FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file, f.name.ifBlank { file.name }), f.name, f.mime)
-    if (!ShareFiles.start(ctx, if (view) ShareFiles.view(k) else ShareFiles.send(ctx, k).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION), !view))
-        android.widget.Toast.makeText(ctx, "No app on this phone opens this file.", android.widget.Toast.LENGTH_LONG).show()
+    val k = try { Kept(FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file, f.name.ifBlank { file.name }), f.name, f.mime) } catch (_: Exception) {
+        ShareFiles.tell(ctx, ShareFiles.Sent.NO_FILE.why); return
+    }
+    ShareFiles.startOrSay(ctx, if (view) ShareFiles.view(k) else ShareFiles.send(ctx, k).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION), !view)
 }
 
 /** One paper: a picture to its size, the pages of a PDF one under the other, a pass, or the words alone. */

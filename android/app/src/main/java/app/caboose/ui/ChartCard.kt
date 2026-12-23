@@ -2,7 +2,6 @@ package app.caboose.ui
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.widget.Toast
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -41,9 +40,7 @@ import app.caboose.agent.ChartScale
 import app.caboose.agent.UiShow
 import app.caboose.share.ChatText
 import app.caboose.share.ShareFiles
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.File
 
 // The charts of docs/architecture/generative-ui.md. Names go down the side with their value beside them, time goes from left to right.
@@ -101,14 +98,11 @@ private fun Large(c: UiShow.Chart, st: ChartState, files: () -> File?, onClose: 
 @Composable private fun FlowBar(content: @Composable () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) { content() }
 
 private suspend fun sharePicture(ctx: Context, hard: Bitmap, c: UiShow.Chart, dir: File?) {
-    val sent = runCatching {
-        val k = withContext(Dispatchers.IO) {
-            val b = hard.copy(Bitmap.Config.ARGB_8888, false)
-            ShareFiles.pass(ctx, ShareFiles.folder(ctx, dir), ChatText.fileName(c.title.ifBlank { "Chart" }), ShareFiles.PNG) { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        }
-        ShareFiles.start(ctx, ShareFiles.send(ctx, k), choose = true)
-    }.getOrDefault(false)
-    if (!sent) Toast.makeText(ctx, "Could not share the picture.", Toast.LENGTH_LONG).show()
+    val sent = ShareFiles.hand(ctx, make = {
+        val b = hard.copy(Bitmap.Config.ARGB_8888, false)
+        ShareFiles.pass(ctx, ShareFiles.folder(ctx, dir), ChatText.fileName(c.title.ifBlank { "Chart" }), ShareFiles.PNG) { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    })
+    if (sent != ShareFiles.Sent.DONE) ShareFiles.tell(ctx, sent.why)
 }
 
 /** The names go down the side, so they can be sorted. */

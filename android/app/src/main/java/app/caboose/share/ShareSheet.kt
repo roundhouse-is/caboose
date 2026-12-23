@@ -58,7 +58,6 @@ internal fun ShareSheet(m: Message, vm: ChatVm, onClose: () -> Unit) {
         }
     }
     fun go(i: android.content.Intent, choose: Boolean, why: String) { if (!ShareFiles.start(ctx, i, choose)) fault = why }
-    val noApp = "No app on this phone can take it."
 
     fun file(mime: String) {
         val whole = what == ALL; val dir = vm.sharing()
@@ -68,7 +67,7 @@ internal fun ShareSheet(m: Message, vm: ChatVm, onClose: () -> Unit) {
         } }
         work(if (mime == ShareFiles.PDF) "Making the PDF" else "Making the file", if (temporary) "Could not make the file." else "Could not save it. Is there room left on this phone?") { alive ->
             val name = ChatText.fileName(title, m.content.takeIf { !whole })
-            if (temporary) { val k = ShareFiles.pass(ctx, ShareFiles.folder(ctx, dir), name, mime, write(alive)); withContext(Dispatchers.Main) { go(ShareFiles.send(ctx, k), true, noApp) } }
+            if (temporary) { val k = ShareFiles.pass(ctx, ShareFiles.folder(ctx, dir), name, mime, write(alive)); withContext(Dispatchers.Main) { go(ShareFiles.send(ctx, k), true, ShareFiles.NO_APP) } }
             else { val k = ShareFiles.download(ctx, name, mime, write(alive)); withContext(Dispatchers.Main) { kept = k } }
         }
     }
@@ -76,7 +75,7 @@ internal fun ShareSheet(m: Message, vm: ChatVm, onClose: () -> Unit) {
         val t = if (what == ALL) ChatText.plain(title, ChatText.of(messages)) else ChatText.plain(m.content)
         val i = if (t.length <= ShareFiles.WORDS) ShareFiles.words(t, title)
             else ShareFiles.send(ctx, ShareFiles.pass(ctx, ShareFiles.folder(ctx, vm.sharing()), ChatText.fileName(title), "text/plain") { it.write(t.toByteArray()) })
-        withContext(Dispatchers.Main) { go(i, true, noApp) }
+        withContext(Dispatchers.Main) { go(i, true, ShareFiles.NO_APP) }
     }
 
     ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
@@ -99,8 +98,8 @@ internal fun ShareSheet(m: Message, vm: ChatVm, onClose: () -> Unit) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Lamp(C.green); Text("Saved to Downloads", style = T.bold, color = C.text) }
                             Text(k.name, style = T.small, color = C.text2)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TextAction("Open") { go(ShareFiles.view(k), false, "No app on this phone can open it. It is in Downloads.") }
-                                TextAction("Share") { go(ShareFiles.send(ctx, k), true, noApp) }
+                                TextAction("Open") { go(ShareFiles.view(k), false, "${ShareFiles.NO_APP} It is in Downloads.") }
+                                TextAction("Share") { go(ShareFiles.send(ctx, k), true, ShareFiles.NO_APP) }
                             }
                         }
                     }

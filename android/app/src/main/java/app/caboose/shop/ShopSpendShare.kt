@@ -45,8 +45,6 @@ object ShopSpendShare {
         return out
     }
 
-    fun send(ctx: Context, out: File): Boolean {
-        val kept = Kept(FileProvider.getUriForFile(ctx, ctx.packageName + ".files", out), out.name, ShareFiles.PDF)
-        return ShareFiles.start(ctx, ShareFiles.send(ctx, kept), true)
-    }
+    /** Hands the receipt on. What the person reads when it did not go, empty when it went. */
+    suspend fun send(ctx: Context, out: File): String = ShareFiles.hand(ctx, make = { Kept(FileProvider.getUriForFile(ctx, ctx.packageName + ".files", out), out.name, ShareFiles.PDF) }).why
 }

@@ -10,6 +10,9 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
@@ -94,4 +97,22 @@ internal object ShareFiles {
 
     /** The short note of this file: a line on the screen for a place that has none of its own. */
     fun tell(ctx: Context, line: String) = android.widget.Toast.makeText(ctx, line, android.widget.Toast.LENGTH_LONG).show()
+
+    /** What came of handing a file on. [why] is what the person reads, empty when it went. */
+    enum class Sent(val why: String) {
+        DONE(""),
+        NO_APP(ShareFiles.NO_APP),
+        NO_FILE("Could not make the file to share."),
+        NO_PICTURE("The payment picture could not be made."),
+    }
+
+    /**
+     * Hands on the file that [make] writes: DONE when an app took it, NO_APP when none can, NO_FILE when it could not be
+     * made or addressed. [make] runs away from the main thread, and [give] starts what got the file, for an app that is
+     * opened straight instead of a sheet.
+     */
+    suspend fun hand(ctx: Context, choose: Boolean = true, give: ((Kept) -> Boolean)? = null, make: suspend () -> Kept): Sent {
+        val k = try { withContext(Dispatchers.IO) { make() } } catch (e: CancellationException) { throw e } catch (_: Exception) { return Sent.NO_FILE }
+        return withContext(Dispatchers.Main) { if (give?.invoke(k) ?: start(ctx, send(ctx, k), choose)) Sent.DONE else Sent.NO_APP }
+    }
 }
