@@ -57,7 +57,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.data.Message
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import app.caboose.share.ShareFiles
 import kotlinx.coroutines.withContext
@@ -526,7 +525,7 @@ private fun AudioGone(lamp: Color, reason: String, ink: Color, action: String, o
 @Composable
 internal fun AudioPlayer(path: String, title: String, chat: String?, files: () -> File? = { null }) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val sheet = rememberOneSheet()
     val now by Listen.now.collectAsStateWithLifecycle()
     val made by Listen.making.collectAsStateWithLifecycle()
     val speed by Listen.speed.collectAsStateWithLifecycle()
@@ -557,7 +556,7 @@ internal fun AudioPlayer(path: String, title: String, chat: String?, files: () -
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             TextAction("${speed.toString().removeSuffix(".0")}x", C.text, "Speed ${speed.toString().removeSuffix(".0")} times") { Listen.setSpeed(speeds[(speeds.indexOf(speed).coerceAtLeast(0) + 1) % speeds.size]) }
-            if (!making) TextAction("Share", C.text) { scope.launch { said = shareAudio(ctx, path, title, files()).orEmpty() } }
+            if (!making) TextAction("Share", C.text) { sheet.open { shareAudio(ctx, path, title, files()).let { why -> said = why.orEmpty(); why == null } } }
         }
         if (said.isNotEmpty()) Text(said, style = T.small, color = C.text, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     }

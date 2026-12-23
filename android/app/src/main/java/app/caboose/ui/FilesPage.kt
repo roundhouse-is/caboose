@@ -23,6 +23,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
+/** Shows an attached file in another app. When none did, [say] gets why. */
+internal fun openStored(ctx: android.content.Context, m: MediaItem, say: (String) -> Unit) {
+    val uri = uriOf(ctx, m.path) ?: return say(ShareFiles.GONE)
+    ShareFiles.startOrSay(ctx, Intent(Intent.ACTION_VIEW).setDataAndType(uri, m.mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), true, say)
+}
+
 /** Every document, picture and attached file of the saved chats, pushed over Chats. */
 @Composable
 fun FilesPage(chat: ChatVm, onBack: () -> Unit, onDocument: (DocItem) -> Unit, onOpenChat: () -> Unit) {
@@ -63,7 +69,7 @@ fun FilesPage(chat: ChatVm, onBack: () -> Unit, onDocument: (DocItem) -> Unit, o
     val act = LibraryActions(
         open = { e ->
             if (e.doc != null) onDocument(e.doc)
-            else if (e.key.startsWith("f") && !e.picture) uriOf(ctx, e.media!!.path)?.let { uri -> ShareFiles.start(ctx, Intent(Intent.ACTION_VIEW).setDataAndType(uri, e.media.mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), true) }
+            else if (e.key.startsWith("f") && !e.picture) openStored(ctx, e.media!!) { why -> scope.launch { snack.showSnackbar(why) } }
             else view = e.key
         },
         chat = ::go,

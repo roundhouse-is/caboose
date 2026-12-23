@@ -47,6 +47,14 @@ internal fun FileAction(f: FolderFile, named: Boolean, onOpen: (FolderFile) -> U
     TextAction("Open " + if (!named || f.name.isBlank()) short else if (f.name.length > 28) f.name.take(18) + "…" + f.name.takeLast(8) else f.name, C.text, "Open $short ${f.name}") { onOpen(f) }
 }
 
+/** Shows [file] in another app, or says why it does not. An app that got a file that is gone would show nothing. */
+internal fun openElsewhere(ctx: android.content.Context, file: File, f: FolderFile) {
+    val uri = try { require(file.isFile); FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file, f.name.ifBlank { file.name }) } catch (_: Exception) {
+        ShareFiles.tell(ctx, ShareFiles.GONE); return
+    }
+    ShareFiles.startOrSay(ctx, ShareFiles.view(Kept(uri, f.name, f.mime)), false)
+}
+
 /** A paper over the whole screen, from the phone alone. */
 @Composable
 internal fun FolderFileView(f: FolderFile, onClose: () -> Unit) {
@@ -57,12 +65,7 @@ internal fun FolderFileView(f: FolderFile, onClose: () -> Unit) {
                 IconBtn(Ic.Close, "Close", onClick = onClose)
                 FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.End) {
                     if (f.mime != FolderFile.PASS) TextAction(if (large) "Smaller" else "Larger", C.text) { large = !large }
-                    TextAction("Open in another app", C.text) {
-                        val uri = try { FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file, f.name.ifBlank { file.name }) } catch (_: Exception) {
-                            ShareFiles.tell(ctx, ShareFiles.Sent.NO_FILE.why); return@TextAction
-                        }
-                        ShareFiles.startOrSay(ctx, ShareFiles.view(Kept(uri, f.name, f.mime)), false)
-                    }
+                    TextAction("Open in another app", C.text) { openElsewhere(ctx, file, f) }
                 }
             }
             when (f.mime) { FolderFile.PASS -> PassView(file); FolderFile.PDF -> Sheets(file, large); else -> Sheet(large) { w -> FileImage(file.path, Modifier.width(w), 2048, f.name) } }

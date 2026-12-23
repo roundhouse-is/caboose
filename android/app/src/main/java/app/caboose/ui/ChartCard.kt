@@ -40,7 +40,6 @@ import app.caboose.agent.ChartScale
 import app.caboose.agent.UiShow
 import app.caboose.share.ChatText
 import app.caboose.share.ShareFiles
-import kotlinx.coroutines.launch
 import java.io.File
 
 // The charts of docs/architecture/generative-ui.md. Names go down the side with their value beside them, time goes from left to right.
@@ -75,13 +74,13 @@ internal fun ChartView(c: UiShow.Chart, files: () -> File? = { null }, source: S
 @Composable
 private fun Large(c: UiShow.Chart, st: ChartState, files: () -> File?, onClose: () -> Unit) = FullScreenDialog(C.bg, onClose) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val sheet = rememberOneSheet()
     val layer = rememberGraphicsLayer()
     val bg = C.bg
     Column(Modifier.fillMaxSize().background(bg).safeDrawingPadding()) {
         FlowBar {
             TextAction(if (st.table) "Chart" else "Table", C.text, if (st.table) "Show as a chart" else "Show as a table") { st.table = !st.table }
-            TextAction("Share") { scope.launch { sharePicture(ctx, layer.toImageBitmap().asAndroidBitmap(), c, files()) } }
+            TextAction("Share") { sheet.open { sharePicture(ctx, layer.toImageBitmap().asAndroidBitmap(), c, files()) } }
             IconBtn(Ic.Close, "Close", onClick = onClose)
         }
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
@@ -97,12 +96,14 @@ private fun Large(c: UiShow.Chart, st: ChartState, files: () -> File?, onClose: 
 
 @Composable private fun FlowBar(content: @Composable () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) { content() }
 
-private suspend fun sharePicture(ctx: Context, hard: Bitmap, c: UiShow.Chart, dir: File?) {
+/** True when the share sheet came. */
+private suspend fun sharePicture(ctx: Context, hard: Bitmap, c: UiShow.Chart, dir: File?): Boolean {
     val sent = ShareFiles.hand(ctx, make = {
         val b = hard.copy(Bitmap.Config.ARGB_8888, false)
         ShareFiles.pass(ctx, ShareFiles.folder(ctx, dir), ChatText.fileName(c.title.ifBlank { "Chart" }), ShareFiles.PNG) { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
     })
     if (sent != ShareFiles.Sent.DONE) ShareFiles.tell(ctx, sent.why)
+    return sent == ShareFiles.Sent.DONE
 }
 
 /** The names go down the side, so they can be sorted. */

@@ -35,6 +35,7 @@ import app.caboose.agent.ToolStep
 import app.caboose.browser.ReadPageCard
 import app.caboose.browser.ReadStepActions
 import app.caboose.data.AppDb
+import app.caboose.share.ShareFiles
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -230,7 +231,7 @@ private fun FilesTab(chat: ChatVm, files: List<PanelLogic.ChatFile>, onDocument:
                 Row {
                     if (f.kind == "Image") TextAction("Open") { view = f.path }
                     if (f.kind == "Text") TextAction(if (open) "Close" else "Open") { open = !open }
-                    if (f.path == null || uriOf(ctx, f.path) != null) TextAction("Share", C.text) { share(ctx, f) }
+                    if (f.path == null || uriOf(ctx, f.path) != null) TextAction("Share", C.text) { shareFile(ctx, f) }
                 }
                 if (open) SelectionContainer { Text(f.text, style = T.mono.copy(fontSize = 12.sp), color = C.text) }
             }
@@ -243,9 +244,9 @@ private fun FilesTab(chat: ChatVm, files: List<PanelLogic.ChatFile>, onDocument:
 /** Null when the file is gone or lies outside the folders the app shares from. */
 internal fun uriOf(ctx: Context, path: String) = runCatching { File(path).takeIf { it.exists() }?.let { FileProvider.getUriForFile(ctx, ctx.packageName + ".files", it) } }.getOrNull()
 
-private fun share(ctx: Context, f: PanelLogic.ChatFile) {
+internal fun shareFile(ctx: Context, f: PanelLogic.ChatFile) {
     val send = Intent(Intent.ACTION_SEND)
     if (f.path == null) send.setType("text/plain").putExtra(Intent.EXTRA_TEXT, f.text).putExtra(Intent.EXTRA_SUBJECT, f.name)
-    else send.setType(if (f.kind == "Image") "image/*" else "audio/*").putExtra(Intent.EXTRA_STREAM, uriOf(ctx, f.path) ?: return).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    ctx.startActivity(Intent.createChooser(send, "Share ${f.kind.lowercase()}"))
+    else send.setType(if (f.kind == "Image") "image/*" else "audio/*").putExtra(Intent.EXTRA_STREAM, uriOf(ctx, f.path) ?: return ShareFiles.tell(ctx, ShareFiles.Sent.NO_FILE.why)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    ShareFiles.startOrSay(ctx, Intent.createChooser(send, "Share ${f.kind.lowercase()}"), false)
 }

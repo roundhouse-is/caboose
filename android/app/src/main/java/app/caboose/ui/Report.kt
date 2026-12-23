@@ -3,7 +3,6 @@ package app.caboose.ui
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
@@ -14,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import app.caboose.BuildConfig
 import app.caboose.data.ChatFiles
 import app.caboose.data.Message
+import app.caboose.share.ShareFiles
 
 /** A report about one answer. It holds the answer, the model and the app version, and nothing else of the chat. */
 object Report {
@@ -49,7 +49,7 @@ fun ReportDialog(m: Message, to: String = BuildConfig.REPORT_TO, onClose: () -> 
     val ctx = LocalContext.current
     val pictures = remember(m) { if (m.kind != "image") emptyList() else ChatFiles.of(m).mapNotNull { uriOf(ctx, it) } }
     val text = remember(m) { Report.text(splitDocs(m.content).first, m.model, pictures.size, "${BuildConfig.VERSION_NAME} (${BuildConfig.FLAVOR})") }
-    fun go(mail: Boolean) { if (open(ctx, Report.intent(text, pictures, to.takeIf { mail }), mail)) onClose() }
+    fun go(mail: Boolean) { if (openReport(ctx, Report.intent(text, pictures, to.takeIf { mail }), mail)) onClose() }
     AlertDialog(onDismissRequest = onClose, containerColor = C.surface, title = { Text(Report.LABEL, style = T.bold, color = C.text) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -64,5 +64,5 @@ fun ReportDialog(m: Message, to: String = BuildConfig.REPORT_TO, onClose: () -> 
         dismissButton = { TextAction("Cancel", C.text2, onClose) })
 }
 
-private fun open(ctx: Context, i: Intent, mail: Boolean): Boolean = runCatching { ctx.startActivity(if (mail) i else Intent.createChooser(i, Report.LABEL)) }
-    .onFailure { Toast.makeText(ctx, if (mail) "No mail app on this phone." else "Nothing on this phone can share it.", Toast.LENGTH_LONG).show() }.isSuccess
+internal fun openReport(ctx: Context, i: Intent, mail: Boolean): Boolean = runCatching { ctx.startActivity(if (mail) i else Intent.createChooser(i, Report.LABEL)) }
+    .onFailure { ShareFiles.tell(ctx, if (mail) "No mail app on this phone." else ShareFiles.NO_APP) }.isSuccess

@@ -29,6 +29,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import app.caboose.data.plural
 import app.caboose.skills.*
 import app.caboose.share.ShareFiles
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -42,6 +43,13 @@ fun Tag(text: String, color: androidx.compose.ui.graphics.Color = C.text3) {
 }
 
 private fun day(t: Long) = SimpleDateFormat("d MMM", Locale.ENGLISH).format(Date(t))
+
+/** Hands on the file that [make] writes. When it did not go, [say] gets why. Leaving the page ends it without a word. */
+internal suspend fun shareSkills(ctx: android.content.Context, say: (String) -> Unit, make: suspend () -> java.io.File?): Boolean {
+    val uri = try { make()?.let { FileProvider.getUriForFile(ctx, ctx.packageName + ".files", it) } } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+    if (uri == null) { say(ShareFiles.Sent.NO_FILE.why); return false }
+    return ShareFiles.startOrSay(ctx, Intent(Intent.ACTION_SEND).setType("application/zip").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), true, say)
+}
 
 /** The Skills screen: a list, a detail view, the draft and import review, and the improvement diff. One route, so other screens only open it. */
 @Composable
@@ -89,12 +97,7 @@ private fun ColumnScope.SkillList(vm: SkillsVm, onBack: () -> Unit, onSettings: 
         if (u != null) scope.launch { runCatching { ctx.contentResolver.openInputStream(u)!!.use { it.readBytes() } }.onSuccess { vm.importBytes(it, if ((u.lastPathSegment ?: "").endsWith(".md", true)) "md" else "zip") }.onFailure { vm.message.value = "Could not read that file." } }
     }
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { u -> if (u != null) vm.importFolder(u) }
-    fun share(id: List<String>?) = scope.launch {
-        val f = try { vm.exportFile(id) } catch (_: Exception) { null }
-        if (f == null) { vm.message.value = ShareFiles.Sent.NO_FILE.why; return@launch }
-        val uri = try { FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f) } catch (_: Exception) { vm.message.value = ShareFiles.Sent.NO_FILE.why; return@launch }
-        if (!ShareFiles.start(ctx, Intent(Intent.ACTION_SEND).setType("application/zip").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), true)) vm.message.value = ShareFiles.Sent.NO_APP.why
-    }
+    val sheet = rememberOneSheet()
     val shown = items.filter { q.isBlank() || it.row.name.contains(q.trim(), true) || it.content.description.contains(q.trim(), true) }
     val shownMem = mem.filter { q.isBlank() || it.row.name.contains(q.trim(), true) || it.row.description.contains(q.trim(), true) }
     val waiting = items.count { it.suggestion }
@@ -105,7 +108,7 @@ private fun ColumnScope.SkillList(vm: SkillsVm, onBack: () -> Unit, onSettings: 
             DropdownMenu(menu, { menu = false }, containerColor = C.surface) {
                 DropdownMenuItem(text = { Text("Import a zip or SKILL.md", color = C.text) }, onClick = { menu = false; pickZip.launch(arrayOf("*/*")) })
                 DropdownMenuItem(text = { Text("Import a folder", color = C.text) }, onClick = { menu = false; pickFolder.launch(null) })
-                if (items.isNotEmpty()) DropdownMenuItem(text = { Text("Export all", color = C.text) }, onClick = { menu = false; share(null) })
+                if (items.isNotEmpty()) DropdownMenuItem(text = { Text("Export all", color = C.text) }, onClick = { menu = false; sheet.open { shareSkills(ctx, { vm.message.value = it }) { vm.exportFile(null) } } })
             }
         }
     }
@@ -154,7 +157,7 @@ private fun ColumnScope.SkillDetail(vm: SkillsVm, id: String, openImprove: Boole
     val items by vm.items.collectAsStateWithLifecycle()
     val it = items.firstOrNull { x -> x.row.id == id }
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val sheet = rememberOneSheet()
     val dao = remember { app.caboose.data.AppDb.get(ctx).skills() }
     val versions by dao.versionsFlow(id).collectAsStateWithLifecycle(emptyList())
     val uses by dao.usesFlow(id, SkillLimits.USES).collectAsStateWithLifecycle(emptyList())
@@ -228,12 +231,7 @@ private fun ColumnScope.SkillDetail(vm: SkillsVm, id: String, openImprove: Boole
             OutlineButton("Edit") { vm.go(SkillScreen.Edit(SkillForm("EDIT", id, c))) }
             OutlineButton(if (it.row.pinned) "Unpin" else "Pin") { vm.setPinned(id, !it.row.pinned) }
             if (pins && it.row.enabled && it.row.trust != "UNREVIEWED") OutlineButton("Add to home screen") { if (!app.caboose.surfaces.SkillIcon.add(ctx, id, it.row.name)) vm.message.value = "Your home screen did not take the icon." }
-            OutlineButton("Export") { scope.launch {
-                val f = try { vm.exportFile(listOf(id)) } catch (_: Exception) { null }
-                if (f == null) { vm.message.value = ShareFiles.Sent.NO_FILE.why; return@launch }
-                val uri = try { FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f) } catch (_: Exception) { vm.message.value = ShareFiles.Sent.NO_FILE.why; return@launch }
-                if (!ShareFiles.start(ctx, Intent(Intent.ACTION_SEND).setType("application/zip").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), true)) vm.message.value = ShareFiles.Sent.NO_APP.why
-            } }
+            OutlineButton("Export") { sheet.open { shareSkills(ctx, { vm.message.value = it }) { vm.exportFile(listOf(id)) } } }
             OutlineButton("Delete", color = C.accentText) { confirmDelete = true }
         }
         Spacer(Modifier.height(24.dp))

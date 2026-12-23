@@ -170,6 +170,13 @@ class BillAnswerTest {
         }
     }
 
+    @Test fun aBillWhosePaperIsGoneDoesNotBlameTheBankApp(): Unit = runBlocking {
+        prefs.update { it.copy(bank = bank("com.example.original", all)) }
+        val gone = put(BillNote(bill)).copy(mediaPath = File(dir, "gone.jpg").path); db.dao().update(gone)
+        desk.original(gone); done()
+        assertEquals(listOf("The paper is no longer on this phone."), told.toList())
+    }
+
     @Test fun aPictureThatCannotBeMadeTeachesNothing(): Unit = runBlocking {
         prefs.update { it.copy(bank = bank("com.example.nofile", all)) }
         nothingWent(desk(out = File(dir, "gone/temp")), Way.picture, BillNote(bill), "Could not make the file to share.")

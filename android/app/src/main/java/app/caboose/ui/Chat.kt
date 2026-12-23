@@ -621,7 +621,7 @@ private fun MemoryChip(m: Message, onUndo: () -> Unit) {
 }
 
 internal fun shareImage(ctx: Context, path: String) {
-    val uri = try { FileProvider.getUriForFile(ctx, ctx.packageName + ".files", File(path)) } catch (_: Exception) { ShareFiles.tell(ctx, ShareFiles.Sent.NO_FILE.why); return }
+    val uri = uriOf(ctx, path) ?: return ShareFiles.tell(ctx, ShareFiles.Sent.NO_FILE.why)
     val chooser = Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/*").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share image")
     ShareFiles.startOrSay(ctx, chooser, false)
 }

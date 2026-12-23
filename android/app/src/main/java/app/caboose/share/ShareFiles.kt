@@ -29,6 +29,8 @@ internal object ShareFiles {
     internal const val FOLDER = "share"
     /** What the person reads where they tapped, when no app on the phone takes what they handed over. */
     const val NO_APP = "No app on this phone can do that."
+    /** What the person reads when they open a file that is not there any more. */
+    const val GONE = "This file is no longer on this phone."
     private const val HOUR = 3_600_000L
 
     /** Files on their way to another app. A temporary chat has its own place, [temp], which goes with it and is not made again after it closed. */

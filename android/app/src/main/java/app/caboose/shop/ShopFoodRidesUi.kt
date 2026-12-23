@@ -193,7 +193,7 @@ fun TripFoodRides(from: String, to: String) {
 @Composable
 internal fun ShopSpendTop(id: Long, f: Folder, mails: List<FolderMail>, entries: List<FolderEntry>, files: List<FolderFile>, onOpenMail: (Long) -> Unit, onSnack: (String) -> Unit) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val sheet = app.caboose.ui.rememberOneSheet()
     val page by remember(id) { ShopDesk.dao(ctx).pageFlow(id) }.collectAsStateWithLifecycle(null)
     val p = page ?: return
     val s = remember(p, f, entries, mails) { ShopSpend.shown(p, f, entries, mails) }
@@ -241,10 +241,11 @@ internal fun ShopSpendTop(id: Long, f: Folder, mails: List<FolderMail>, entries:
             }
         }
         OutlineButton("Share for an expense claim", Modifier.fillMaxWidth()) {
-            scope.launch {
+            sheet.open {
                 val out = withContext(Dispatchers.IO) { runCatching { ShopSpendShare.file(ctx, f, s, live, own, paper, files) }.getOrNull() }
-                if (out == null) onSnack("Could not make the receipt.")
-                else ShopSpendShare.send(ctx, out).let { why -> if (why.isNotEmpty()) onSnack(why) }
+                val why = if (out == null) "Could not make the receipt." else ShopSpendShare.send(ctx, out)
+                if (why.isNotEmpty()) onSnack(why)
+                why.isEmpty()
             }
         }
     }

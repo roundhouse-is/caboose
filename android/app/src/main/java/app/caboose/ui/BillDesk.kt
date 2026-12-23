@@ -94,7 +94,7 @@ class BillDesk(private val ctx: Context, private val scope: CoroutineScope, priv
         LetterRun.source(m, n).let { from -> again("the bill", from) { p ->
         var poor = false; val made = safely { BillRun.read(ctx, from, prefs.value, if (p.temp) null else p.db.bills(), p.dir, poor = { poor = true }, confirmed = confirmed) }; if (made == null) say(if (poor) BillSay.POOR else BillSay.NOTHING) else show(p, made)
     } } }
-    fun letter(m: Message) { val f = m.mediaPath?.let(::File)?.takeIf { it.isFile }; if (f == null) say("The paper is no longer on this phone.") else PaperSource(listOf(f)).let { from -> again("the letter", from) { p ->
+    fun letter(m: Message) { val f = m.mediaPath?.let(::File)?.takeIf { it.isFile }; if (f == null) say(GONE) else PaperSource(listOf(f)).let { from -> again("the letter", from) { p ->
         when (val made = safely { LetterRun.letter(ctx, from, prefs.value, p.letters(), here = false) }) { is LetterRun.Letter -> show(p, made); is LetterRun.No -> say(made.why); else -> say(LetterSay.UNREAD) }
     } } }
 
@@ -251,11 +251,12 @@ class BillDesk(private val ctx: Context, private val scope: CoroutineScope, priv
     /** The bill as it came, for a bank app that reads words better than the picture. */
     fun original(m: Message) = change(m) { n, p ->
         val from = m.mediaPath?.let(::File)?.takeIf { it.isFile }; val id = prefs.value.bank.id
-        val mime = if (from?.extension == "pdf") ShareFiles.PDF else "image/jpeg"
-        val sent = if (from == null) null else ShareFiles.hand(ctx, choose = false, give = { k -> BankApps.send(ctx, id, k) }, make = {
+        if (from == null) { say(GONE); return@change n }
+        val mime = if (from.extension == "pdf") ShareFiles.PDF else "image/jpeg"
+        val sent = ShareFiles.hand(ctx, choose = false, give = { k -> BankApps.send(ctx, id, k) }, make = {
             ShareFiles.copy(ctx, ShareFiles.folder(ctx, p.out), "bill-${System.currentTimeMillis()}.${from.extension}", mime, from)
         })
-        if (sent != ShareFiles.Sent.DONE) say(if (sent == null || sent == ShareFiles.Sent.NO_APP) "${prefs.value.bank.name} takes no files from other apps." else sent.why)
+        if (sent != ShareFiles.Sent.DONE) say(if (sent == ShareFiles.Sent.NO_APP) "${prefs.value.bank.name} takes no files from other apps." else sent.why)
         n
     }
 
@@ -282,5 +283,5 @@ class BillDesk(private val ctx: Context, private val scope: CoroutineScope, priv
         n.copy(remindOn = on.toString(), reminder = id, notYet = false)
     }
 
-    private companion object { const val NAME = "the paper"; const val SAVED = "Saved to your photos." }
+    private companion object { const val NAME = "the paper"; const val SAVED = "Saved to your photos."; const val GONE = "The paper is no longer on this phone." }
 }
