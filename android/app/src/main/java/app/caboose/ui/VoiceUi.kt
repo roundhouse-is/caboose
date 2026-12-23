@@ -38,6 +38,7 @@ import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /** More voices than this get a search field, and the rest stands behind a button. */
@@ -78,13 +79,12 @@ private class Trying(private val scope: CoroutineScope) {
     }
 }
 
-/** Who reads aloud, in which voice, and who listens. A tap picks a voice and plays it, so it is heard before it is needed. */
+/** Who reads aloud, in which voice, and who listens. A tap picks a voice and plays it, so it is heard before it is needed. [voices] are those of the phone. */
 @Composable
-fun VoiceSettings(app: AppVm) {
+fun VoiceSettings(app: AppVm, voices: StateFlow<List<LocalVoice>> = PhoneVoice.voices) {
     val s by app.settings.collectAsStateWithLifecycle()
     val lists by Catalog.lists.collectAsStateWithLifecycle()
-    val phone by PhoneVoice.voices.collectAsStateWithLifecycle()
-    val sv = s.of(ModelJob.Tts)
+    val phone by voices.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val trying = remember { Trying(scope) }
     // The person may come back from the settings of the phone with another voice.
@@ -93,6 +93,14 @@ fun VoiceSettings(app: AppVm) {
     val can = WhoSpeaks.now(s, lists, phone.isNotEmpty(), down = false)
     val by = can.firstOrNull()
 
+    // Where nobody can speak there is no speed and no voice to set, only who listens.
+    if (by != null) Speaking(app, s, phone, can, trying)
+    WhoListens(app, s)
+}
+
+@Composable
+private fun Speaking(app: AppVm, s: Settings, phone: List<LocalVoice>, can: List<Who>, trying: Trying) {
+    val by = can.first(); val sv = s.of(ModelJob.Tts)
     Section("Speed", Modifier.padding(bottom = 2.dp))
     Segmented(SpeechSpeed.all.map { it.first }, SpeechSpeed.name(s.ttsSpeed)) { n -> app.prefs.update { it.copy(ttsSpeed = SpeechSpeed.of(n)) } }
     Text("Read aloud and Live." + if (Who.Server in can) " Clips keep their normal speed." else "", style = T.small, color = C.text2)
@@ -110,7 +118,6 @@ fun VoiceSettings(app: AppVm) {
     Section("Voice", Modifier.padding(top = 12.dp, bottom = 2.dp))
     if (by == Who.Phone) PhoneVoiceList(app, s, phone, languages, Who.Server in can, trying) else ServerVoiceList(app, s, trying)
     Spoken(trying.fault)
-    WhoListens(app, s)
 }
 
 private const val FEW_LANGUAGES = 4

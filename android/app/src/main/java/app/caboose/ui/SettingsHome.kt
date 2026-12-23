@@ -200,11 +200,11 @@ fun SettingsHomePanes(win: Win, app: AppVm, start: String, onBack: () -> Unit, o
             if (link == Link.Down || link == Link.Refused) "$name, not answering" else "$name, connected"
         }
     }
-    val voiceLine = if (caps.tts) voiceState(s, models).ifBlank { "Heart" } else "Heart"
+    val voiceLine = if (caps.tts) voiceState(s, models).ifBlank { "Heart" } else ""
     val input = SettingsInput(
         platform = "android", hasServer = s.servers.isNotEmpty(), server = serverValue, connectionsNeed = needsYou,
         tools = caps.tools, autoMode = s.autoMode, instructionsSet = s.instructions.isNotBlank(),
-        voice = caps.tts, voiceLine = voiceLine, look = s.theme.replaceFirstChar { it.uppercase() }, backup = backupValue,
+        voice = caps.voicePage, voiceLine = voiceLine, look = s.theme.replaceFirstChar { it.uppercase() }, backup = backupValue,
         healthFolder = health, lockState = lockState, skills = caps.skills, suggestions = true, browser = caps.research,
         bank = true, replyHelp = caps.drafting && canListen(ctx), calls = CallLane.available,
         callsNeed = callState == "Needs access", screenControl = caps.research && ScreenLane.available, python = true, about = true,

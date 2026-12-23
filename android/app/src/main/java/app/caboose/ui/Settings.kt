@@ -156,7 +156,7 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
             val (modelsState, modelsFault) = ServerLogic.summary(s, links)
             Section("Models", modelsState, alert = modelsFault) { ModelsSettings(app, onServer) }
 
-            if (caps.tts) Section("Voice", SettingsQuiet.state(voiceState(s, models))) { VoiceSettings(app) }
+            if (caps.voicePage) Section("Voice", if (caps.tts) SettingsQuiet.state(voiceState(s, models)) else "") { VoiceSettings(app) }
 
             Section("Your instructions", SettingsQuiet.state(if (s.instructions.isBlank()) "None" else "Set")) {
                 ActionRow("Language", languageLine(s.language), "Change") { picking = true }

@@ -3,6 +3,8 @@ package app.caboose.agent
 import app.caboose.data.Settings
 import app.caboose.data.one
 import app.caboose.net.RhModel
+import app.caboose.speech.EarCan
+import kotlinx.serialization.json.*
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
@@ -68,6 +70,19 @@ class CapsTest {
         assertTrue(with.tts); assertTrue(with.live); assertFalse(with.clips); assertFalse(without.tts)
         assertEquals("the model gets the same tools with and without it", without.offers(ClipTool.NAME), with.offers(ClipTool.NAME))
         assertFalse("hearing stays the server's", Caps.of(one(), mapOf("first" to SavedList(Fixtures.models().filter { it.modality == "text" })), phone = true).live)
+    }
+    @Test fun voiceInSettingsFollowsTheSharedCases() {
+        val cases = Json.parseToJsonElement(javaClass.getResource("/voice-page.json")!!.readText()).jsonObject["cases"]!!.jsonArray.map { it.jsonObject }
+        assertTrue(cases.size >= 11)
+        for (c in cases) {
+            fun yes(k: String) = c[k]!!.jsonPrimitive.boolean
+            val name = c["name"]!!.jsonPrimitive.content; val server = c["server"]!!.jsonArray.map { it.jsonPrimitive.content }
+            val kinds = listOf("text") + server.map { if (it == "speak") "speech" else "audio" }
+            val lists = if (yes("loaded")) mapOf("first" to SavedList(Fixtures.models().filter { it.modality in kinds })) else emptyMap()
+            val ear = when (c["ear"]!!.jsonPrimitive.content) { "hear" -> EarCan.Hear; "load" -> EarCan.Load; else -> EarCan.No }
+            val caps = Caps.of(one(), lists, phone = yes("phoneSpeaks"), ear = ear, system = yes("recognizer"))
+            assertEquals(name, listOf(yes("page"), yes("speaks"), yes("listens")), listOf(caps.voicePage, caps.tts, caps.stt))
+        }
     }
     @Test fun visionIsHiddenWhenNeitherTheChatModelNorAVisionAliasCanSee() {
         Catalog.models = Fixtures.models()

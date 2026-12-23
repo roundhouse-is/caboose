@@ -1,0 +1,15 @@
+{
+  "cases": [
+    {"name": "the server speaks and listens", "server": ["speak", "listen"], "phoneSpeaks": false, "ear": "no", "recognizer": false, "loaded": true, "page": true, "speaks": true, "listens": true},
+    {"name": "the server only speaks", "server": ["speak"], "phoneSpeaks": false, "ear": "no", "recognizer": false, "loaded": true, "page": true, "speaks": true, "listens": false},
+    {"name": "the server only listens", "server": ["listen"], "phoneSpeaks": false, "ear": "no", "recognizer": false, "loaded": true, "page": true, "speaks": false, "listens": true},
+    {"name": "nobody speaks or listens", "server": [], "phoneSpeaks": false, "ear": "no", "recognizer": false, "loaded": true, "page": false, "speaks": false, "listens": false},
+    {"name": "the phone speaks for a server that only chats", "server": [], "phoneSpeaks": true, "ear": "no", "recognizer": false, "loaded": true, "page": true, "speaks": true, "listens": false},
+    {"name": "the phone listens for a server that only chats", "server": [], "phoneSpeaks": false, "ear": "hear", "recognizer": false, "loaded": true, "page": true, "speaks": false, "listens": true},
+    {"name": "the phone can listen after a download", "server": [], "phoneSpeaks": false, "ear": "load", "recognizer": false, "loaded": true, "page": true, "speaks": false, "listens": true},
+    {"name": "the recognizer of the phone listens", "server": [], "phoneSpeaks": false, "ear": "no", "recognizer": true, "loaded": true, "page": true, "speaks": false, "listens": true},
+    {"name": "the phone speaks and listens", "server": [], "phoneSpeaks": true, "ear": "hear", "recognizer": false, "loaded": true, "page": true, "speaks": true, "listens": true},
+    {"name": "both can do both", "server": ["speak", "listen"], "phoneSpeaks": true, "ear": "hear", "recognizer": false, "loaded": true, "page": true, "speaks": true, "listens": true},
+    {"name": "the list has not loaded", "server": [], "phoneSpeaks": false, "ear": "no", "recognizer": false, "loaded": false, "page": true, "speaks": true, "listens": true}
+  ]
+}

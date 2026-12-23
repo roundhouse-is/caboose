@@ -39,7 +39,12 @@ data class Caps(
     val email: Boolean = true,
     /** The chat server lists a realtime model, which hears and speaks by itself, see [RtRoutes]. */
     val realtime: Boolean = false,
+    /** The lists of the servers that speak and listen have loaded. Before that nothing is known to be missing. */
+    val voiceKnown: Boolean = false,
 ) {
+    /** Voice in Settings is there when the server or the phone can speak or listen. */
+    val voicePage get() = !voiceKnown || tts || stt
+
     /** Live needs to hear and to speak, or a model that does both. */
     val live get() = stt && tts || realtime
 
@@ -64,7 +69,8 @@ data class Caps(
             val voice = Jobs.use(s, ModelJob.Tts, lists) != null
             val hears = Jobs.use(s, ModelJob.Stt, lists) != null
             val jobs = Caps(image = Jobs.use(s, ModelJob.Images, lists) != null, stt = hears || ear != EarCan.No || ear == EarCan.No && system, serverHears = hears, earToLoad = !hears && ear == EarCan.Load,
-                tts = voice || phone, clips = voice, decision = Jobs.use(s, ModelJob.Decisions, lists) != null, realtime = RtRoutes.pick(s, lists) != null)
+                tts = voice || phone, clips = voice, decision = Jobs.use(s, ModelJob.Decisions, lists) != null, realtime = RtRoutes.pick(s, lists) != null,
+                voiceKnown = s.pick(ModelJob.Tts).server in lists && s.pick(ModelJob.Stt).server in lists)
             val list = lists[s.pick(ModelJob.Chat).server]
             val models = list?.models.orEmpty()
             val sees = Router.vision(s.chatModel, list)
