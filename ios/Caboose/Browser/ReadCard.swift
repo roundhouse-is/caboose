@@ -51,6 +51,8 @@ nonisolated struct ReadPageCard: Codable, Equatable, Sendable {
         return joined.count <= excerptChars ? joined : String(joined.prefix(excerptChars)).trimmingCharacters(in: .whitespaces) + "..."
     }
 
+    /// The type of a file as a server names it, such as (application/zip): for the model, not for a person.
+    private static let kind = Pattern(#" \([a-z0-9.+-]+(?:/[a-z0-9.+-]+)?\)(?=\.?$)"#)
     private static let answered = Pattern(#"The page (?:answered |could not be opened \()(\d{3})"#)
     /// Lines of the agent itself, not of the read: they say nothing about the page.
     private static let agentLines: Set<String> = ["Bad arguments.", "Tool is not available.", "It did not work."]
@@ -66,6 +68,7 @@ nonisolated struct ReadPageCard: Codable, Equatable, Sendable {
         if code == 429 || code == 503 { return "Could not read this page. The site turned the phone away." }
         if (500...599).contains(code) { return "Could not read this page. The site had a fault." }
         if lower.contains("sign in") || lower.contains("sign-in") { return "Could not read this page. It needs a sign-in." }
+        if (400...499).contains(code) { return "Could not read this page. The site did not let Caboose read it." }
         if !said.isEmpty { return "Could not read this page. \(said)" }
         return "Could not read this page."
     }
@@ -75,7 +78,7 @@ nonisolated struct ReadPageCard: Codable, Equatable, Sendable {
         var line = detail.trimmingCharacters(in: .whitespacesAndNewlines)
         if line.hasPrefix("Error:") { line = String(line.dropFirst("Error:".count)) }
         if let r = line.range(of: browserHint) { line = String(line[..<r.lowerBound]) }
-        line = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        line = kind.replacing(line.trimmingCharacters(in: .whitespacesAndNewlines), with: "")
         if line.isEmpty || answered.matches(line) || line.count > 140 || line.contains("\n") { return "" }
         // A sentence of the app's own, not a bare code or word.
         if !(line.first?.isUppercase ?? false) || !line.contains(" ") || line.contains("{") || line.contains("<") { return "" }

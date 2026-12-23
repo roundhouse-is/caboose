@@ -223,4 +223,12 @@ import Testing
             #expect(ReadPageCard.failureLine(status, detail: detail) == o["reason"]?.text, "reason for \(status) '\(detail)'")
         }
     }
+    /// From the address nothing answers at to the line on the card under the answer.
+    @Test func aSiteThatDoesNotAnswerSaysSoOnTheCard() async throws {
+        #expect(Web.late(URLError(.timedOut)) == "The site did not answer in time." && Web.late(URLError(.serverCertificateUntrusted)) == "The site has no safe connection." && Web.late(URLError(.cannotFindHost)) == nil)
+        let url = "http://127.0.0.1:1/hours"
+        let e = try await #require(throws: ToolFault.self) { _ = try await Web.page(url) }
+        let step = Step(id: "1", tool: "web_fetch", arguments: #"{"url":"\#(url)"}"#, state: .failed, result: e.told("It did not work."))
+        #expect(ReadPageCard.fromSteps([step], hasAnswer: true, finished: true).map(\.reason) == ["Could not read this page. The site could not be reached."])
+    }
 }

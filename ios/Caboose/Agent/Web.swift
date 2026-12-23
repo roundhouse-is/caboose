@@ -254,11 +254,19 @@ nonisolated enum Web {
         }
     }
 
+    /// Why no answer came from a site that is there, for the person. Nil when the site was not reached at all.
+    static func late(_ e: Error) -> String? {
+        switch (e as? URLError)?.code {
+        case .timedOut: "The site did not answer in time."
+        case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate, .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid, .appTransportSecurityRequiresSecureConnection: "The site has no safe connection."
+        default: nil
+        }
+    }
     private static func fetch(_ r: URLRequest, delegate: (any URLSessionTaskDelegate)? = nil) async throws -> (Data, HTTPURLResponse) {
         let data: Data, resp: URLResponse
         do { (data, resp) = try await session.data(for: r, delegate: delegate) } catch {
             try Task.checkCancellation()
-            throw ToolFault("\(r.url?.host ?? "The site") could not be reached.")
+            throw ToolFault(late(error) ?? "The site could not be reached.")
         }
         guard let http = resp as? HTTPURLResponse else { throw ToolFault("The site gave no answer.") }
         return (data, http)
