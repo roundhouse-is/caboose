@@ -131,6 +131,13 @@ struct OnBallStoreTests {
         #expect(FolderWords.shelf(item(false, 3), busy: nil, today: today, short: false) == "3 things today")
     }
 
+    @Test func voiceOverSaysAllThatAFolderRowShows() {
+        #expect(FolderWords.spokenRow("Car service", "Your turn, by 5 Jan", fresh: 2, locked: false) == "Car service. Your turn, by 5 Jan. 2 new mails")
+        #expect(FolderWords.spokenRow("Car service", "", fresh: 1, locked: false) == "Car service. 1 new mail" && FolderWords.spokenRow("Rent", "", fresh: 0, locked: false) == "Rent")
+        #expect(FolderWords.spokenRow("Your health", "1 thing today", fresh: 3, locked: true) == "Your health, locked. 1 thing today", "a locked row shows no new mails, so none are said")
+        #expect(FolderWords.spokenRow("Your health", "", fresh: 3, locked: true) == "Your health, locked")
+    }
+
     /// The ticket of the first mail and its terms stay on the card when a reminder tells of the booking again.
     @Test func aReminderKeepsTheTicketsAndTheTermsOfTheFirstMail() {
         let t = now.addingTimeInterval(-10_000)

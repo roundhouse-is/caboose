@@ -107,6 +107,10 @@ enum FolderWords {
     /// Where an entry comes from that the person said in a chat.
     static func said(_ e: FolderEntry) -> String { "You said this on \(day(e.at)): \"\(e.quote)\"" }
     static let consent = "Caboose keeps copies of these mails on this iPhone, and your server reads the ticked ones. New mails that fit are copied and read too, until you close or delete the folder. Deleting it also deletes the copies."
+    /// What VoiceOver says of a folder in a list: all that the row shows. A locked one shows no new mails, so none are said.
+    static func spokenRow(_ name: String, _ line: String, fresh: Int, locked: Bool) -> String {
+        [locked ? HealthWords.lockedRow(name) : name, line, !locked && fresh > 0 ? news(fresh) : ""].filter { !$0.isEmpty }.joined(separator: ". ")
+    }
     static func news(_ n: Int) -> String { n == 1 ? "1 new mail" : "\(n) new mails" }
     static func day(_ d: Date, now: Date = .now, zone: TimeZone = .current) -> String {
         let a = Day(d, zone)
@@ -749,7 +753,7 @@ struct FolderShelf: View {
                 .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect)
             }
             .buttonStyle(.plain).accessibilityElement(children: .combine)
-            .accessibilityLabel(locked ? [HealthWords.lockedRow(f.shown), line(f, item)].filter { !$0.isEmpty }.joined(separator: ". ") : f.shown)
+            .accessibilityLabel(FolderWords.spokenRow(f.shown, line(f, item), fresh: f.state == .kept ? f.fresh : 0, locked: locked))
             .accessibilityActions {
                 if locked {
                     Button(HealthWords.unlock) { Task { _ = await app.lock.unlock() } }
