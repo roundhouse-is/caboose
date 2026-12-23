@@ -36,8 +36,9 @@ nonisolated final class Loopback: Sendable {
                     gone.resume()
                 }
                 // Without that word the port may still be held, and then the new one fails and says so.
-                queue.asyncAfter(deadline: .now() + Self.bound) { if once.withLock({ let was = $0; $0 = true; return !was }) { gone.resume() } }
-                old.cancel()
+                DispatchQueue.global().asyncAfter(deadline: .now() + Self.bound) { if once.withLock({ let was = $0; $0 = true; return !was }) { gone.resume() } }
+                nonisolated(unsafe) let listener = old
+                queue.async { listener.cancel() }
             }
         }
         _ = await listen()
@@ -49,6 +50,7 @@ nonisolated final class Loopback: Sendable {
         p.allowLocalEndpointReuse = true
         guard let l = try? NWListener(using: p, on: state.withLock { $0.port } ?? .any) else { return false }
         l.newConnectionHandler = { [weak self] c in guard let self else { return }; c.start(queue: queue); read(c, Data()) }
+        nonisolated(unsafe) let listener = l
         let ready = await withCheckedContinuation { (done: CheckedContinuation<Bool, Never>) in
             let once = Mutex(false)
             l.stateUpdateHandler = { s in
@@ -57,9 +59,9 @@ nonisolated final class Loopback: Sendable {
                 done.resume(returning: ok)
             }
             DispatchQueue.global().asyncAfter(deadline: .now() + Self.bound) { if once.withLock({ let was = $0; $0 = true; return !was }) { done.resume(returning: false) } }
-            l.start(queue: queue)
+            queue.async { if once.withLock({ !$0 }) { listener.start(queue: self.queue) } }
         }
-        guard ready else { l.cancel(); return false }
+        guard ready else { queue.async { listener.cancel() }; return false }
         state.withLock { $0.listener = l; $0.port = l.port }
         return true
     }

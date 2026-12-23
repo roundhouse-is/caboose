@@ -51,24 +51,28 @@ enum SystemEar {
     /// One recognition bounded by `limit` seconds. On timeout the recognizer is cancelled and destroyed, and the person is told.
     nonisolated static func bounded(limit: Double, start: @escaping @Sendable (@escaping @Sendable (Result<String, Error>) -> Void) -> any SystemRun) async throws -> String {
         let once = Once<String>(), box = RunBox()
+        let queue = DispatchQueue(label: "is.roundhouse.caboose.ear.run", qos: .userInitiated)
         do {
             let text: String = try await withTaskCancellationHandler {
                 try await withCheckedThrowingContinuation { (c: CheckedContinuation<String, Error>) in
                     once.wait(c)
-                    let run = start { result in once.give(result) }
-                    box.set(run)
                     DispatchQueue.global().asyncAfter(deadline: .now() + limit) {
                         if once.give(.failure(SystemEarTimeout())) { box.cancelDestroy() }
                     }
+                    queue.async {
+                        let run = start { result in queue.async { once.give(result) } }
+                        box.set(run)
+                    }
                 }
             } onCancel: {
-                box.cancelDestroy()
                 once.give(.failure(CancellationError()))
+                queue.async { box.cancelDestroy() }
             }
             box.destroy()
             return text
         } catch is CancellationError {
-            box.cancelDestroy(); throw CancellationError()
+            if !Task.isCancelled { box.cancelDestroy() }
+            throw CancellationError()
         } catch is SystemEarTimeout {
             box.cancelDestroy(); throw EarFault(text: didNotHear)
         } catch let e as EarFault {

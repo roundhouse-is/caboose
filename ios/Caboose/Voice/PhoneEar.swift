@@ -20,8 +20,8 @@ nonisolated final class EarRun: @unchecked Sendable {
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { c in
                 once.wait(c)
-                queue.async { if !once.over { once.give(Result(catching: work)) } }
                 DispatchQueue.global().asyncAfter(deadline: .now() + limit) { once.give(.failure(EarSlow())) }
+                queue.async { if !once.over { once.give(Result(catching: work)) } }
             }
         } onCancel: { once.give(.failure(CancellationError())) }
     }

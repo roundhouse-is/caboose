@@ -15,6 +15,57 @@ nonisolated final class HangRun: SystemRun, @unchecked Sendable {
     func destroy() { lock.withLock { was.destroyed = true } }
 }
 
+/// A run that tells when it is cancelled or destroyed.
+nonisolated final class HeldRun: SystemRun, @unchecked Sendable {
+    private let lock = NSLock()
+    private var was = (cancelled: false, destroyed: false)
+    var cancelled: Bool { lock.withLock { was.cancelled } }
+    var destroyed: Bool { lock.withLock { was.destroyed } }
+    func cancel() { lock.withLock { was.cancelled = true }; changed() }
+    func destroy() { lock.withLock { was.destroyed = true }; changed() }
+}
+
+/// Hangs in `start` until the test lets it go, then gives its run back.
+nonisolated final class HeldStart: @unchecked Sendable {
+    let run = HeldRun()
+    private let lock = NSLock()
+    private let go = DispatchSemaphore(value: 0)
+    private var inside = false, cameBack = false
+    var entered: Bool { lock.withLock { inside } }
+    var returned: Bool { lock.withLock { cameBack } }
+    func release() { go.signal() }
+    func start(_ done: @escaping @Sendable (Result<String, Error>) -> Void) -> any SystemRun {
+        lock.withLock { inside = true }
+        changed()
+        go.wait()
+        lock.withLock { cameBack = true }
+        changed()
+        return run
+    }
+}
+
+/// A run whose `cancel` waits until the test lets it go.
+nonisolated final class SlowCancel: SystemRun, @unchecked Sendable {
+    private let lock = NSLock()
+    private let go = DispatchSemaphore(value: 0)
+    private var was = (cancelled: false, cameBack: false, destroyed: false)
+    var cancelled: Bool { lock.withLock { was.cancelled } }
+    var cameBack: Bool { lock.withLock { was.cameBack } }
+    var destroyed: Bool { lock.withLock { was.destroyed } }
+    func release() { go.signal() }
+    func cancel() {
+        lock.withLock { was.cancelled = true }
+        changed()
+        go.wait()
+        lock.withLock { was.cameBack = true }
+        changed()
+    }
+    func destroy() {
+        lock.withLock { was.destroyed = true }
+        changed()
+    }
+}
+
 /// The cases of WhoHearsTest and EarFilesTest on Android, and what differs on an iPhone.
 @Suite struct EarTests {
     // MARK: Who listens
@@ -64,6 +115,57 @@ nonisolated final class HangRun: SystemRun, @unchecked Sendable {
             _ = try await done("the limit", within: .seconds(20)) { try await SystemEar.bounded(limit: 0.05) { _ in run } }
         }
         #expect(run.cancelled && run.destroyed, "the answer comes while the recognizer still hangs")
+    }
+    @Test nonisolated func aStartThatHangsIsBoundedAndItsLateRunIsCancelledDestroyed() async throws {
+        let gate = HeldStart()
+        defer { gate.release() }
+        let task = Task { () -> String in
+            do { return try await SystemEar.bounded(limit: 0.05) { done in gate.start(done) } }
+            catch is CancellationError { return "cancelled" }
+            catch { return error.told("other") }
+        }
+        try await until(within: .seconds(5)) { gate.entered }
+        let answer = try await done("the limit while start hangs", within: .seconds(20)) { await task.value }
+        #expect(answer == SystemEar.didNotHear, "the answer comes while start still hangs")
+        #expect(!gate.returned && !gate.run.cancelled && !gate.run.destroyed, "start has not given the run back yet")
+        gate.release()
+        try await until(within: .seconds(5)) { gate.returned && gate.run.cancelled && gate.run.destroyed }
+    }
+    @Test nonisolated func aStopWhileStartHangsEndsTheWaitAndCancelsItsLateRun() async throws {
+        let gate = HeldStart()
+        defer { gate.release() }
+        let task = Task { () -> String in
+            do { return try await SystemEar.bounded(limit: 60) { done in gate.start(done) } }
+            catch is CancellationError { return "cancelled" }
+            catch { return error.told("other") }
+        }
+        try await until(within: .seconds(5)) { gate.entered }
+        task.cancel()
+        let answer = try await done("the stop while start hangs", within: .seconds(20)) { await task.value }
+        #expect(answer == "cancelled", "a stop ends the wait while start still hangs")
+        #expect(!gate.returned && !gate.run.cancelled && !gate.run.destroyed)
+        gate.release()
+        try await until(within: .seconds(5)) { gate.returned && gate.run.cancelled && gate.run.destroyed }
+    }
+    @Test nonisolated func aStopEndsTheWaitBeforeAHangingCancelReturns() async throws {
+        let run = SlowCancel()
+        defer { run.release() }
+        let entered = Mutex(false)
+        let task = Task { () -> String in
+            do { return try await SystemEar.bounded(limit: 60) { _ in entered.withLock { $0 = true }; changed(); return run } }
+            catch is CancellationError { return "cancelled" }
+            catch { return error.told("other") }
+        }
+        try await until(within: .seconds(5)) { entered.withLock { $0 } }
+        await Task.yield()
+        let stopped = Task.detached { task.cancel() }
+        let answer = try await done("the stop with a hanging cancel", within: .seconds(20)) { await task.value }
+        #expect(answer == "cancelled", "the stop ends the wait while cancel hangs")
+        try await until(within: .seconds(5)) { run.cancelled && !run.cameBack }
+        #expect(!run.destroyed, "the caller ends before cancel is over")
+        run.release()
+        await stopped.value
+        try await until(within: .seconds(5)) { run.cameBack && run.destroyed }
     }
     @Test func anAnswerIsReturnedAndTheRecognizerIsDestroyed() async throws {
         let run = HangRun()
