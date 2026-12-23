@@ -209,6 +209,7 @@ final class DrawnView {
         if gone { return nil }
         if !shown { why = "the page did not come in time"; return nil }
         guard let at = view.url, Self.schemes.contains(at.scheme?.lowercased() ?? "") else { why = "it ended at \(view.url?.scheme ?? "no address")"; return nil }
+        let looked = clock.now
         guard let html = try await trail.bounded(pace.answers, { await self.view.markup(most) }) else { why = "its markup could not be read"; return nil }
         trail.saw("read")
         let page = await Web.read(html: html, at: at, cut: html.utf16.count > most)
@@ -216,7 +217,7 @@ final class DrawnView {
         if last > 0 || page.signIn || page.form { return page }
         // Nothing is said only when this page itself loaded and stood without words, sign-in or form for the full longer wait,
         // with every look of that wait answered. Every other end stays did not run.
-        if let loadedAt, !movedOn, !failedLook, clock.now - max(since, loadedAt) > pace.unsure {
+        if let loadedAt, !movedOn, !failedLook, looked - max(since, loadedAt) > pace.unsure {
             why = "no words for \(pace.unsure)"
             end = .nothing
         } else if failedLook {

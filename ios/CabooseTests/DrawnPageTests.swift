@@ -223,6 +223,15 @@ import Testing
         #expect(ContinuousClock.now - start < .seconds(2))
     }
 
+    @Test func aSlowMarkupDoesNotTurnATooShortWaitIntoNothing() async throws {
+        var pace = Stage.short
+        pace.limit = .milliseconds(800); pace.step = .milliseconds(10); pace.unsure = .milliseconds(600); pace.answers = 2.0
+        let s = Stage([.lateEmpty(40)], pace: pace)
+        s.markupDelay = .milliseconds(400)
+        let got = try await s.reader.read(url, most: 10_000)
+        #expect(got.page == nil && got.isDidNotRun && got.why.contains("no words in"), "\(got.why)")
+    }
+
     @Test func aPageThatNeverFinishesLoadingIsDidNotRun() async throws {
         let s = Stage([.emptyNoFinish], pace: Stage.short)
         let got = try await s.reader.read(url, most: 10_000)
@@ -308,6 +317,7 @@ import Testing
 @MainActor final class Stage {
     let doings = Doings(), stuck = Stuck()
     var views: [FakeView] = [], stuckLook = false
+    var markupDelay: Duration?
     let bg: Background
     var flipToBackground = false
     private(set) var reader: DrawnPage!
@@ -320,6 +330,7 @@ import Testing
         let bg = self.bg
         reader = DrawnPage(pace: pace, inBackground: { bg.on }) { [unowned self] _, _ in
             let v = FakeView(self.views.count + 1, hows[self.views.count], self)
+            v.markupDelay = self.markupDelay
             self.views.append(v)
             self.doings.all.append("new \(v.n)")
             return v
@@ -334,6 +345,7 @@ import Testing
     var url: URL?
     let n: Int
     var how: How, staysOnPage = false, stuckWipe = false
+    var markupDelay: Duration?
     /// Weak: a reading can still call the view after its test has ended and its stage is gone.
     private weak var stage: Stage?
     private var count = 0, looks = 0, failedOnce = false
@@ -419,6 +431,7 @@ import Testing
         return (count, true)
     }
     func markup(_ most: Int) async -> String? {
+        if let markupDelay { try? await Task.sleep(for: markupDelay) }
         if case .markup(let html) = how { return html }
         if case .markupBlank(let html) = how { return html }
         if case .markupFails = how { return nil }
