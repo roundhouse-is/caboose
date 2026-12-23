@@ -105,6 +105,18 @@ class BillPaperFlowTest {
         assertNull("a direct debit keeps no account to pay into", bill!!.account)
     }
 
+    /** The cases of bill-differ.json, which the iPhone app runs too. */
+    @Test fun `an amount that the model and the rules read otherwise is one to check`() {
+        val d = Json.parseToJsonElement(javaClass.getResource("/bill-differ.json")!!.readText()).jsonObject
+        val today = LocalDate.parse(d.str("today")); val p = paper(1, 1_700_000_000_000L, d.text())
+        for (c in d.getValue("cases").jsonArray.map { it.jsonObject }) {
+            val said = BillPaper.Read(kind = BillPaper.PAY, amount = BillPaper.Field(c.str("amount"), "x"), currency = BillPaper.Field(c.str("money"), "x"), due = BillPaper.Field(c.str("due"), "x"))
+            val i = FolderBill.merge(p, emptyList(), FolderBill.read(p.text, today, said), said).mapNotNull(FolderBill::of).single()
+            val want = c.getValue("want").jsonObject
+            assertEquals(c.str("name"), listOf("amount", "currency", "check", "due", "counted").map { want.str(it) }, listOf(i.amount, i.currency, "${i.check}", i.due, "${i.counted}"))
+        }
+    }
+
     private data class Settled(val kind: String, val payee: String, val amount: String, val paid: String, val line: String, val state: String)
 
     @Test fun `a paper that settles a case leaves no open step, reminder or pay by line`() {

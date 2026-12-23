@@ -1,0 +1,15 @@
+{
+  "about": "A bill in a folder is read by the bill rules and by the model. The model's value counts, and where both read another amount the person has to check it, so that no total counts it. 'counted' says that the day was counted from the date of the bill.",
+  "text": ["Stromwerk Beispiel", "Rechnung R-100", "Rechnungsdatum 01.12.2026", "Mahngebühr 4,00 EUR", "Gesamtbetrag 84,00 EUR", "Zahlbetrag 84,00 EUR", "Zahlbar innerhalb von 14 Tagen", "Abbuchung am 30.12.2026", "IBAN: DE89 3704 0044 0532 0130 00"],
+  "today": "2026-12-22",
+  "cases": [
+    {"name": "the model took the fee for the total", "amount": "4.00 EUR", "want": {"amount": "4.00", "currency": "EUR", "check": true, "due": "2026-12-15", "counted": true}},
+    {"name": "both read the same total", "amount": "84.00 EUR", "want": {"amount": "84.00", "currency": "EUR", "check": false, "due": "2026-12-15", "counted": true}},
+    {"name": "the model gives no amount", "amount": "", "want": {"amount": "84.00", "currency": "EUR", "check": false, "due": "2026-12-15", "counted": true}},
+    {"name": "the same number in another currency", "amount": "84.00 CHF", "want": {"amount": "84.00", "currency": "CHF", "check": true, "due": "2026-12-15", "counted": true}},
+    {"name": "a sign for the currency is no other currency", "amount": "84.00", "money": "€", "want": {"amount": "84.00", "currency": "€", "check": false, "due": "2026-12-15", "counted": true}},
+    {"name": "a short form with a dot is no other currency", "amount": "84.00", "money": "Fr.", "want": {"amount": "84.00", "currency": "Fr.", "check": false, "due": "2026-12-15", "counted": true}},
+    {"name": "the model read another day on the paper", "amount": "84.00 EUR", "due": "2026-12-30", "want": {"amount": "84.00", "currency": "EUR", "check": false, "due": "2026-12-30", "counted": false}},
+    {"name": "the model read the day that the rules counted", "amount": "84.00 EUR", "due": "2026-12-15", "want": {"amount": "84.00", "currency": "EUR", "check": false, "due": "2026-12-15", "counted": true}}
+  ]
+}

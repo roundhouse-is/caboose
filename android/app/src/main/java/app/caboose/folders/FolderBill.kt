@@ -59,7 +59,14 @@ object FolderBill {
         }
         val currency = currencyModel.ifEmpty { rule.currency.orEmpty() }.ifEmpty { null }
         val account = said.account.value.filterNot(Char::isWhitespace).uppercase().ifEmpty { rule.account }
+        // Two readings that differ are for the person to compare, and what the rules said of their own value does not hold for another.
+        val read = BillTotals.cents(modelAmount); val ruled = rule.amount?.let(BillTotals::cents)
+        // A sign such as € or a short form such as Fr. is not a code, so it is no other currency.
+        val otherMoney = currency != null && currency.length == 3 && currency.all(Char::isLetter) && rule.currency != null && !currency.equals(rule.currency, true)
+        val differs = read != null && ruled != null && (read != ruled || otherMoney)
+        val otherDay = said.due.value.isNotEmpty() && said.due.value != rule.due
         val bill = rule.copy(
+            marks = rule.marks.copy(amount = if (differs) Mark.compare else rule.marks.amount, due = if (otherDay) Mark.printed else rule.marks.due),
             kind = Bill.PAY,
             payee = said.payee.value.ifEmpty { rule.payee },
             account = account,
