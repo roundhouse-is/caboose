@@ -101,6 +101,19 @@ import Testing
         #expect(bill.amount.value == nil && bill.payee.value == nil)
     }
 
+    /// The cases of bill-differ.json, which the Android app runs too.
+    @Test func anAmountThatTheModelAndTheRulesReadOtherwiseIsOneToCheck() throws {
+        let d = try vectors("bill-differ"), today = try #require(Day(d["today"]?.text ?? ""))
+        let p = paper(1, Date(milliseconds: 1_000), (d["text"]?.items ?? []).compactMap(\.text).joined(separator: "\n"))
+        for c in try #require(d["cases"]?.items) {
+            let said = BillPaper.Read(kind: BillPaper.pay, amount: BillPaper.Field(value: c["amount"]?.text ?? "", quote: "x"), currency: BillPaper.Field(value: c["money"]?.text ?? "", quote: "x"), due: BillPaper.Field(value: c["due"]?.text ?? "", quote: "x"))
+            let i = try #require(FolderBill.merge(p, [], FolderBill.read(p.text, today: today, said: said), said).compactMap(FolderBill.of).first)
+            let name = c["name"]?.text ?? "", want = c["want"]
+            #expect([i.amount, i.currency, i.due] == ["amount", "currency", "due"].map { want?[$0]?.text ?? "" }, "\(name)")
+            #expect(i.check == want?["check"]?.flag, "\(name)"); #expect(i.counted == want?["counted"]?.flag, "\(name)")
+        }
+    }
+
     private struct Settled { let kind: String, payee: String, amount: String, paid: String, line: String, state: String }
 
     @Test func aPaperThatSettlesACaseLeavesNoOpenStepReminderOrPayByLine() throws {

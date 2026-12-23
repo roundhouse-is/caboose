@@ -79,6 +79,11 @@ nonisolated enum FolderBill {
         if !modelAmount.isEmpty { bill.amount.value = modelAmount }
         let currency = [currencyModel, rule.currency].first { !$0.isEmpty }
         if let currency { bill.currency = currency }
+        // Two readings that differ are for the person to compare, and what the rules said of their own value does not hold for another.
+        if let read = BillTotals.cents(modelAmount), let ruled = rule.amount.value.flatMap(BillTotals.cents),
+           // A sign such as € or a short form such as Fr. is not a code, so it is no other currency.
+           read != ruled || bill.currency.count == 3 && bill.currency.allSatisfy(\.isLetter) && !rule.currency.isEmpty && bill.currency.uppercased() != rule.currency { bill.amount.mark = .compare }
+        if !said.due.value.isEmpty, said.due.value != rule.due.value { bill.due.mark = .printed }
         let account = said.account.value.filter { $0.isLetter || $0.isNumber }.uppercased()
         if !account.isEmpty { bill.account.value = account }
         if !said.reference.value.isEmpty { bill.reference.value = said.reference.value }
