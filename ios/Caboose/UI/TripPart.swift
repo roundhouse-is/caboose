@@ -28,9 +28,109 @@ private func capital(_ s: String) -> String { s.prefix(1).uppercased() + s.dropF
 /// "4\u{00a0}Harbour Road": a house number stays on the line of its street.
 private func street(_ s: String) -> String { s.replacing(#/\b(\d{1,5}[a-zA-Z]?) /#) { "\($0.1)\u{00a0}" } }
 
-/// What is next on the journey, and what a change did to it.
+/// The next booking as the top card: time, place, booking number in large type, bring, deposit and Call when known.
+struct NextMomentCardView: View {
+    let folder: Folder, card: MomentCard.Card, state: FolderState
+    var onRead: (FolderEntry) -> Void = { _ in }
+    var onPaper: (FolderMail) -> Void = { _ in }
+    var openChat: ((UUID) -> Void)? = nil
+    @Environment(\.openURL) private var open
+    @Environment(\.dynamicTypeSize) private var type
+    private var primary: FolderEntry? { state.given.first { $0.id == card.entryId } }
+    private var mail: FolderMail? { primary.flatMap { state.mail($0) } }
+    private var papers: [FolderMail] { card.papers.prefix(3).compactMap { id in state.papers.first { $0.id == id } } }
+    private var source: String {
+        if primary?.message != nil, openChat != nil { return "Open the chat" }
+        guard let primary, !primary.said, !primary.added, let mail else { return "" }
+        return mail.isPaper ? "Open the paper" : "Open the mail"
+    }
+    private var dayLabel: String {
+        guard type.isAccessibilitySize else { return named(card.day, .now) }
+        return switch Day(.now, .current).days(to: card.day) {
+        case 0: "Today"
+        case 1: "Tomorrow"
+        default: TripFrame.short(card.day)
+        }
+    }
+    private func openSource() {
+        guard let primary else { return }
+        if let id = primary.message, let openChat { openChat(id) } else if let mail, mail.isPaper { onPaper(mail) } else { onRead(primary) }
+    }
+    var body: some View {
+        let time = card.conflict ? card.times.joined(separator: " or ") : (card.time ?? "")
+        let hasWay = !card.directions.isEmpty
+        let hasCall = !card.phone.isEmpty
+        let primarySource = !hasWay && !hasCall
+        VStack(alignment: .leading, spacing: 6) {
+            Stencil("Next: " + dayLabel, Ink.text).dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            if !time.isEmpty { Text(time).font(.largeTitle).fontWeight(.heavy).fixedSize(horizontal: false, vertical: true) }
+            if !time.isEmpty { Text(card.zone).voice(.small).fixedSize(horizontal: false, vertical: true) }
+            Text(card.title).voice(.title).fixedSize(horizontal: false, vertical: true)
+            if card.doubtful { Text("Compare: it does not agree with its paper.").voice(.small, Ink.amberText).fontWeight(.bold).fixedSize(horizontal: false, vertical: true) }
+            if !card.way.isEmpty { Text(card.way).voice(.body).fixedSize(horizontal: false, vertical: true) }
+            if !card.gateLine.isEmpty { Text(card.gateLine).voice(.body).fixedSize(horizontal: false, vertical: true) }
+            if !card.coverLine.isEmpty { Text(card.coverLine).voice(.body).fixedSize(horizontal: false, vertical: true) }
+            if !card.companyShown.isEmpty { Text(card.companyShown).voice(.strong).fixedSize(horizontal: false, vertical: true) }
+            if !card.placeShown.isEmpty { Text(card.placeShown).voice(.body).fixedSize(horizontal: false, vertical: true) }
+            if !card.address.isEmpty { Text(card.address).voice(.body).fixedSize(horizontal: false, vertical: true) }
+            if !card.found.isEmpty { Text(card.found).voice(.small, Ink.text).fixedSize(horizontal: false, vertical: true) }
+            if !card.booking.isEmpty {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Booking number").voice(.smallStrong, Ink.soft)
+                    Text(card.booking).font(.system(.largeTitle, design: .monospaced).weight(.bold)).foregroundStyle(Ink.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            if !card.bring.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Bring").voice(.smallStrong, Ink.soft)
+                    ForEach(card.bring, id: \.self) { line in Text(line).voice(.strong).fixedSize(horizontal: false, vertical: true) }
+                }
+            }
+            if !card.deposit.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Deposit").voice(.smallStrong, Ink.soft)
+                    Text(card.deposit).voice(.strong).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            if !card.hours.isEmpty { Text("Opening hours: \(card.hours)").voice(.body).fixedSize(horizontal: false, vertical: true) }
+            if !card.after.isEmpty {
+                Text("After that\(card.after)").voice(.body).fixedSize(horizontal: false, vertical: true)
+                if card.afterDoubtful { Text("Compare: it does not agree with its paper.").voice(.small, Ink.amberText).fontWeight(.bold).fixedSize(horizontal: false, vertical: true) }
+            }
+            if hasWay || hasCall || !source.isEmpty || !card.map.isEmpty || !papers.isEmpty {
+                Wrap(gap: 8) {
+                    if hasWay, let u = MapLink.directions(card.directions, "drive") {
+                        Button("Directions") { open(u) }.buttonStyle(MainButton()).accessibilityLabel("Directions to \(card.placeLine)")
+                    }
+                    if hasCall, let u = URL(string: "tel:" + card.phone.filter { $0.isASCII && ($0.isNumber || $0 == "+") }) {
+                        if hasWay { Button("Call") { open(u) }.buttonStyle(OutlineButton()).accessibilityLabel("Call \(card.phone)") }
+                        else { Button("Call") { open(u) }.buttonStyle(MainButton()).accessibilityLabel("Call \(card.phone)") }
+                    }
+                    if primarySource, !source.isEmpty { Button(source, action: openSource).buttonStyle(MainButton()) }
+                    if !card.map.isEmpty, let u = MapLink.search(card.map) { Button("Map") { open(u) }.buttonStyle(OutlineButton()).accessibilityLabel("Map of \(card.map)") }
+                    ForEach(papers) { p in
+                        let short = PaperWords.button(p)
+                        Button(PaperWords.open(p, among: papers)) { onPaper(p) }.buttonStyle(OutlineButton()).accessibilityLabel("Open \(short) \(p.subject)")
+                    }
+                    if !primarySource, !source.isEmpty { Button(source, action: openSource).buttonStyle(WordButton(color: Ink.soft)) }
+                }.padding(.top, 4).padding(.bottom, 4)
+            }
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.amber, fill: Ink.amberFill)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        .accessibilityElement(children: .contain)
+    }
+
+    private func named(_ d: Day, _ now: Date) -> String {
+        switch Day(now, .current).days(to: d) { case 0: "Today, " + FolderTrip.on(d); case 1: "Tomorrow, " + FolderTrip.on(d); default: FolderTrip.on(d) }
+    }
+}
+
+/// What is next on the journey, and what a change did to it. Without `showNext` the page has `NextMomentCardView` for what is next.
 struct TripTop: View {
     let trip: FolderTrip, now: Date, acts: TripActs
+    var showNext = true
     @Environment(\.dynamicTypeSize) private var type
     var body: some View {
         let next = trip.next(now), over = trip.over(now)
@@ -42,7 +142,9 @@ struct TripTop: View {
                 }
                 .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
             }
-            if let first = next.first { ahead(first, next.dropFirst().first) } else if !over { Text(trip.said(now)).voice(.lead).fixedSize(horizontal: false, vertical: true) }
+            if next.first == nil || showNext {
+                if let first = next.first { ahead(first, next.dropFirst().first) } else if !over { Text(trip.said(now)).voice(.lead).fixedSize(horizontal: false, vertical: true) }
+            }
             ForEach(Array(trip.tight(now).enumerated()), id: \.offset) { _, t in
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Less time between two parts").voice(.strong, Ink.amberText)
@@ -117,6 +219,7 @@ struct TripDayPart: View {
                 ForEach(Array(day.rows.enumerated()), id: \.offset) { i, r in
                     if i > 0 { Rule() }
                     TripStopRow(trip: trip, row: r, acts: acts, showFrom: i < showFrom.count ? showFrom[i] : true)
+                        .id(r.ends ? AnyHashable("end-\(r.stop.entry.id)-\(day.day.iso)") : AnyHashable(FolderSpot.Part.entry(r.stop.entry.id)))
                 }
             }
             .padding(.leading, 14).padding(.vertical, 6).card()
@@ -295,8 +398,8 @@ private struct TripActions: View {
     }
     @ViewBuilder private func buttons(_ place: String, _ at: TripSpot, _ canOpenChat: Bool, _ canOpenMail: Bool) -> some View {
         ForEach(papers.prefix(3)) { p in
-            let kind = p.file.map(PaperWords.kind) ?? "Paper", short = kind == "PDF" ? kind : kind.lowercased()
-            button(paperLabel(p, short: short), label: "Open \(short) \(p.subject)") { (acts?.paper ?? opens)(p) }
+            let short = PaperWords.button(p)
+            button(PaperWords.open(p, among: papers), label: "Open \(short) \(p.subject)") { (acts?.paper ?? opens)(p) }
         }
         if !place.isEmpty, let u = MapLink.search(place) { button("Map", label: "Map of \(place)") { open(u) } }
         if !cancelled, !at.phone.isEmpty, let u = URL(string: "tel:" + at.phone.filter { $0.isASCII && $0.isNumber || $0 == "+" }) {
@@ -319,12 +422,6 @@ private struct TripActions: View {
         var seen: [String] = []
         for s in [l.name, at.address.isEmpty ? at.name : at.address] where !s.isEmpty && !seen.contains(s) { seen.append(s) }
         return seen.joined(separator: ", ")
-    }
-    private func paperLabel(_ p: FolderMail, short: String) -> String {
-        let named = papers.count { $0.file?.kind == p.file?.kind } > 1
-        guard named else { return "Open " + short }
-        let title = p.subject.count > 28 ? p.subject.prefix(18) + "…" + p.subject.suffix(8) : Substring(p.subject)
-        return "Open " + title
     }
     private var sHasChat: Bool { stop.entry.message != nil }
 }

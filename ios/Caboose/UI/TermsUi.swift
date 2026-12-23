@@ -28,25 +28,29 @@ struct TermsCardView: View {
                     if !card.id.isEmpty { Text(card.id).font(Face.mono(15, 600)).foregroundStyle(Ink.soft).fixedSize() }
                 }
             }
-            if let d = card.deadline { DeadlineStripView(d: d) }
-            if !card.rows.isEmpty {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(card.rows.enumerated()), id: \.offset) { i, row in
-                        if i > 0 { Rule() }
-                        FactRowView(row: row, onRow: { onRow(row) })
+            if card.ended {
+                Button("All terms (\(card.count))") { onAll() }.buttonStyle(OutlineButton()).frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                if let d = card.deadline { DeadlineStripView(d: d) }
+                if !card.rows.isEmpty {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(card.rows.enumerated()), id: \.offset) { i, row in
+                            if i > 0 { Rule() }
+                            FactRowView(row: row, onRow: { onRow(row) })
+                        }
                     }
                 }
-            }
-            if !type.isAccessibilitySize, !card.rows.isEmpty { Text("Tap any line for its paper and quote.").voice(.small, Ink.soft) }
-            if type.isAccessibilitySize {
-                VStack(spacing: 8) {
-                    if let onAsk { Button("Ask about this") { onAsk() }.buttonStyle(OutlineButton()) }
-                    Button("All terms (\(card.count))") { onAll() }.buttonStyle(OutlineButton())
-                }
-            } else {
-                Pair {
-                    Button("All terms (\(card.count))") { onAll() }.buttonStyle(OutlineButton())
-                    if let onAsk { Button("Ask about this") { onAsk() }.buttonStyle(OutlineButton()) }
+                if !type.isAccessibilitySize, !card.rows.isEmpty { Text("Tap any line for its paper and quote.").voice(.small, Ink.soft) }
+                if type.isAccessibilitySize {
+                    VStack(spacing: 8) {
+                        if let onAsk { Button("Ask about this") { onAsk() }.buttonStyle(OutlineButton()) }
+                        Button("All terms (\(card.count))") { onAll() }.buttonStyle(OutlineButton())
+                    }
+                } else {
+                    Pair {
+                        Button("All terms (\(card.count))") { onAll() }.buttonStyle(OutlineButton())
+                        if let onAsk { Button("Ask about this") { onAsk() }.buttonStyle(OutlineButton()) }
+                    }
                 }
             }
         }
@@ -58,14 +62,15 @@ private struct DeadlineStripView: View {
     let d: TermsView.Deadline
     @Environment(\.dynamicTypeSize) private var type
     var body: some View {
-        let fill: Color = d.level == "passed" ? Ink.redFill : d.level == "urgent" ? Ink.amberFill : Ink.raised
-        let edge: Color = d.level == "passed" ? Ink.red : d.level == "urgent" ? Ink.amber : Ink.line
+        let fill: Color = d.level == "urgent" ? Ink.amberFill : Ink.raised
+        let edge: Color = d.level == "urgent" ? Ink.amber : Ink.line
+        let ink: Color = d.level == "passed" ? Ink.soft : Ink.text
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
-                if d.level == "passed" { Lamp(color: Ink.red) } else if d.level == "urgent" { Lamp(color: Ink.amber) }
-                Text(d.days).voice(type.isAccessibilitySize ? .strong : .smallStrong).fontWeight(.bold)
+                if d.level == "urgent" { Lamp(color: Ink.amber) }
+                Text(d.days).voice(type.isAccessibilitySize ? .strong : .smallStrong).fontWeight(.bold).foregroundStyle(ink)
             }
-            Text(d.main).voice(.body).fontWeight(.bold).fixedSize(horizontal: false, vertical: true)
+            Text(d.main).voice(.body).fontWeight(.bold).foregroundStyle(ink).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 12).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
         .background(fill, in: .rect(cornerRadius: 10)).overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(edge, lineWidth: 2) }

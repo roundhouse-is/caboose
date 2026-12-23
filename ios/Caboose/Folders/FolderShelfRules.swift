@@ -29,6 +29,8 @@ struct ShelfFolder: Codable, Equatable, Identifiable {
     var tripClosed: Bool? = nil
     var refunded: Bool? = nil
     var closedOn: String? = nil
+    var todayCount: Int? = nil
+    var thingsToday: Int { todayCount ?? 0 }
 }
 
 struct FolderHome: Equatable {
@@ -58,9 +60,11 @@ enum FolderShelfRules {
         return (x.0, x.1, x.2) < (y.0, y.1, y.2)
     }
 
-    /// 1..6 for a folder that needs the person, nil for one that does not.
+    /// 0 for a folder with something today, 1..6 for a folder that needs the person, nil for one that does not.
     static func rank(_ f: ShelfFolder, today: String) -> Int? {
-        guard open(f), !f.locked else { return nil }
+        guard open(f) else { return nil }
+        if f.thingsToday > 0 { return 0 }
+        if f.locked { return nil }
         if let n = f.next {
             let due = n.due
             let passed = due.map { before($0, today) } ?? false
@@ -205,9 +209,34 @@ enum FolderShelfRules {
         return "Closed"
     }
 
+    /// How many things of a folder fall on `today`: bookings that begin, arrive, are given back or left on it, each once, appointments,
+    /// deliveries, asks and deadlines, never a step.
+    static func todayCount(_ s: FolderState, _ today: Day) -> Int {
+        let current = s.timeline.filter { !$0.gone && $0.replaced == nil }
+        // The bookings as all their mails tell them. One without a place is not in the trip, and still counts.
+        let folded = Dictionary((FolderTrip.of(s, .current, least: 1)?.stops ?? []).map { ($0.entry.id, $0.leg) }, uniquingKeysWith: { a, _ in a })
+        func time(_ e: FolderEntry) -> String? { FolderCheck.time(e.value).map { "\($0.hour):\($0.minute)" } }
+        var plans: [(FolderEntry, Leg, Day)] = []
+        for e in current where e.kind == .plan {
+            guard let l = folded[e.id] ?? Leg.of(e), !l.cancelled, let start = FolderCheck.date(e.value) else { continue }
+            let ends = (l.moves || l.type == Leg.stay || l.type == Leg.car) && FolderCheck.date(l.end) == today
+            guard start == today || ends else { continue }
+            if !plans.contains(where: { p, pl, day in BookingTerms.sameMoment(pl, day, time(p), p.words, l, start, time(e), e.words) }) { plans.append((e, l, start)) }
+        }
+        let others = current.filter { e in
+            switch e.kind {
+            case .appointment, .expect, .act, .deadline, .event:
+                return (FolderCheck.date(e.value) ?? FolderCheck.date(e.due)) == today
+            default: return false
+            }
+        }.count
+        return plans.count + others
+    }
+
     /// Where a folder stands, in one line. The year is left out in the current year and the day short at the largest text.
     static func stands(_ f: ShelfFolder, today: String, short: Bool) -> String {
-        if f.locked { return "" }
+        if f.locked { return f.thingsToday > 0 ? "1 thing today" : "" }
+        if f.state != "closed" && f.thingsToday > 0 { return f.thingsToday == 1 ? "1 thing today" : "\(f.thingsToday) things today" }
         let now = Day(today) ?? Day(.now, .current)
         if f.state == "closed" { return closedLine(f, now) }
         if let n = f.next {

@@ -2,9 +2,30 @@ import UserNotifications
 
 /// The part of a folder's page that a notice leads to, by what it was about.
 nonisolated struct FolderSpot: Equatable {
-    enum Part: Hashable { case next, quiet, news }
+    enum Part: Hashable { case next, quiet, news, entry(Int), card(Int) }
     let folder: UUID, part: Part
-    init(folder: UUID, about: String) { self.folder = folder; part = about.hasPrefix("silence:") ? .quiet : about.hasPrefix("change:") ? .news : .next }
+    init(folder: UUID, about: String) {
+        self.folder = folder
+        if let id = Self.entry(about) { part = .entry(id); return }
+        part = about.hasPrefix("silence:") ? .quiet : about.hasPrefix("change:") ? .news : .next
+    }
+    /// The booking entry a notice names, from the about of a booking, moved booking or appointment.
+    nonisolated static func entry(_ about: String) -> Int? {
+        for prefix in ["booking:", "moved:", "appointment:"] where about.hasPrefix(prefix) {
+            return Int(about.dropFirst(prefix.count).split(separator: ":").first ?? "")
+        }
+        return nil
+    }
+    /// The part of the page that shows what a notice names: its entry through the replacements to the one that holds now, and the next card
+    /// when that folds it.
+    nonisolated static func shown(_ part: Part, entries: [FolderEntry], card: MomentCard.Card?) -> Part {
+        guard case .entry(var id) = part else { return part }
+        let byId = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var seen = Set<Int>()
+        while let next = byId[id]?.replaced, byId[next] != nil, seen.insert(id).inserted { id = next }
+        if let card, card.sources.contains(id) { return .card(card.entryId) }
+        return .entry(id)
+    }
 }
 
 /// The notices of folders, as iOS shows them.

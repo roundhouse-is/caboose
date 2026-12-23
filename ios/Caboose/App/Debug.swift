@@ -826,7 +826,7 @@ enum Debug {
     /// Towns the geocoder is said to know, for UI tests with invented places (`CABOOSE_SEED_PLACES=Selvhaven,Tindvik`).
     static var places: Set<String>? { env["CABOOSE_SEED_PLACES"].map { Set($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }) } }
     /// The nav seeds of trips: the page of one, step 1, 2 or 3 of a new one, a trip that asks When?, and one whose days a booking gave.
-    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "triptickets", "tripreceipts", "tripnomail", "tripfailmail", "tripboarding1", "tripboarding2", "tripboardingcutout", "trippass", "triprental", "terms", "termschat", "tripnumbers", "tripbybooking"]
+    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "triptickets", "tripreceipts", "tripnomail", "tripfailmail", "tripboarding1", "tripboarding2", "tripboardingcutout", "trippass", "triprental", "terms", "termschat", "tripnumbers", "tripbybooking", "onball", "onballchats", "onballtrains", "onballafter", "onballreturn", "onballhealth", "onballsoon", "onballmerged", "onballflight", "onballvisits", "onballappointment", "onballcancelled", "onballmoved", "onballoneway", "onballhotel", "onballpaper"]
     static var navSeed: String? { env["CABOOSE_SEED_NAV"].flatMap { $0.isEmpty ? nil : $0 } }
     static var foldersSeed: String? { env["CABOOSE_SEED_FOLDERS"].flatMap { $0.isEmpty ? nil : $0 } }
     /// Invented data shared by the shell redesign screenshots on both phones (`home18`, `settings17`, `folders19`, `chat4`).
@@ -1152,6 +1152,273 @@ enum Debug {
         if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
         if navSeed == "tripreceipts" {
             seedTripReceipts(app, router: router)
+            return
+        }
+        // On the ball step 1: today's car pick-up first, yesterday's train over, and three folders with missed steps beside it.
+        if navSeed == "onball" || navSeed == "onballchats" {
+            let ctx = app.store.context, now = Date.now, today = Day(now, .current)
+            let old = Set(["Selvhaven in December", "Bike service", "Boiler service", "Kitchen repair"])
+            for f in app.store.everyFolder where old.contains(f.name) { ctx.delete(f) }
+            let f = Folder(name: "Selvhaven in December", at: now)
+            f.given = "Selvhaven in December"; f.state = .kept; f.said = Folder.none; f.kindName = Folder.tripKind; f.checked = now; f.saw(now)
+            f.trip = TripData(stops: [TripStated(place: "Selvhaven", from: today.plus(days: -1).iso, to: today.plus(days: 4).iso, source: TripStated.mine)],
+                              from: today.plus(days: -1).iso, to: today.plus(days: 4).iso, seen: ["Selvhaven"])
+            ctx.insert(f); app.store.number(f)
+            let sent = now.addingTimeInterval(-10 * 86_400)
+            let carText = "Thank you for booking with Kestrel Cars. Booking number KC-7719. Pick-up in Selvhaven on \(today.iso) at 11:30. Return on \(today.plus(days: 4).iso) at 17:00. Please bring your driving licence and a credit card. Deposit: 250 EUR, held on the card."
+            let trainText = "Your ticket for train R 41 Selvhaven to Kornmark on \(today.plus(days: -1).iso) at 08:00. Valid on that day only."
+            func mail(_ uid: Int, _ sender: String, _ name: String, _ subject: String, _ text: String) -> FolderMail {
+                var m = FolderMail(id: f.numbered(), box: 1, uid: uid, messageId: "<onball-\(uid)@trip.example>", sender: sender, name: name, subject: subject, at: sent, text: text)
+                m.place = .inside; m.read = true; m.readAt = sent; m.termsAt = now
+                return m
+            }
+            let carMail = mail(1, "bookings@kestrel-cars.example", "Kestrel Cars", "Your Kestrel Cars booking KC-7719", carText)
+            let trainMail = mail(2, "tickets@norland-rail.example", "Norland Rail", "Your train ticket", trainText)
+            func plan(_ m: FolderMail, _ start: String, _ words: String, _ quote: String, _ leg: Leg) -> FolderEntry {
+                var e = FolderEntry(id: f.numbered(), kind: .plan, words: words, value: start, quote: quote, mail: m.id, at: sent); e.plan = leg.text; return e
+            }
+            func term(_ m: FolderMail, _ n: Double, _ kind: String, _ topic: String, _ label: String, _ summary: String, _ quote: String, _ detail: [String: String] = [:]) -> FolderEntry {
+                var e = FolderEntry(id: f.numbered(), kind: .term, label: label, words: label, value: summary, quote: quote, mail: m.id, at: sent.addingTimeInterval(n))
+                e.plan = TermFact(agreementKind: kind, agreementId: kind == "car" ? "KC-7719" : "RT-0912", parties: kind == "car" ? "Kestrel Cars" : "Norland Rail",
+                                  topic: topic, label: label, summary: summary, detail: detail, quote: quote).text
+                return e
+            }
+            let car = Leg(type: Leg.car, name: "Kestrel Cars", booking: "KC-7719",
+                          from: TripSpot(name: "Kestrel Cars", address: "4 Harbour Road, 7410 Selvhaven", phone: "+49 30 5550 7788", zone: "Europe/Berlin", hours: "Mon-Sat 08:00-18:00"),
+                          end: Moment(today.plus(days: 4), 17 * 60).iso)
+            let train = Leg(type: Leg.train, number: "R 41", booking: "RT-0912", from: TripSpot(name: "Selvhaven", zone: "Europe/Berlin"),
+                            to: TripSpot(name: "Kornmark", zone: "Europe/Berlin"), end: Moment(today.plus(days: -1), 9 * 60 + 20).iso)
+            f.mails = [carMail, trainMail]
+            f.entries = [
+                plan(trainMail, Moment(today.plus(days: -1), 8 * 60).iso, "Train to Kornmark", trainText, train),
+                plan(carMail, Moment(today, 11 * 60 + 30).iso, "Rental car", "Pick-up in Selvhaven on \(today.iso) at 11:30.", car),
+                term(trainMail, 1, "train", "dates_term", "Valid", "only \(today.plus(days: -1).iso)", "Valid on that day only.", ["start": today.plus(days: -1).iso, "end": today.plus(days: -1).iso]),
+                term(trainMail, 2, "train", "bring", "What to bring", "Photo ID of the traveller", trainText),
+                term(carMail, 3, "car", "bring", "What to bring", "Driving licence and a credit card", carText),
+                term(carMail, 4, "car", "bring", "What to bring", "Driving licence, credit card in your name", carText),
+                term(carMail, 5, "car", "price.deposit", "Deposit", "250 EUR, held on the card", carText),
+            ]
+            for (i, name) in ["Bike service", "Boiler service", "Kitchen repair"].enumerated() {
+                let other = Folder(name: name, at: now.addingTimeInterval(Double(-(i + 1) * 60)))
+                other.given = name; other.state = .kept; other.said = Folder.none; other.checked = now; other.saw(now)
+                ctx.insert(other); app.store.number(other)
+                let e = FolderEntry(id: other.numbered(), kind: .step, words: "Reply to the quote for \(name)", yours: true,
+                                    due: today.plus(days: -(1 + i)).iso, quote: "Reply to the quote.", mail: 0, at: now.addingTimeInterval(-86_400))
+                other.entries = [e]
+            }
+            let chat = Chat(title: "Boiler service quote", system: "")
+            chat.created = now.addingTimeInterval(-600); chat.changed = now.addingTimeInterval(-600)
+            ctx.insert(chat)
+            let q = Entry(order: 0, role: .user, text: "Is 240 EUR fair for a yearly boiler service?")
+            ctx.insert(q); q.chat = chat; q.created = now.addingTimeInterval(-590)
+            try? ctx.save()
+            router.path = navSeed == "onballchats" ? [] : [.folder(f.id)]
+            return
+        }
+        // On the ball extra shots: two trains under one booking number, tomorrow after a pick-up, the car return, and a locked health folder.
+        if ["onballtrains", "onballafter", "onballreturn", "onballhealth", "onballsoon", "onballmerged", "onballflight", "onballvisits", "onballappointment", "onballcancelled", "onballmoved", "onballoneway", "onballhotel", "onballpaper"].contains(navSeed) {
+            let ctx = app.store.context, real = Date.now, today = Debug.today ?? Day(real, .current)
+            let names = Set(["Tindvik rail day", "Tindvik soon", "Brightwater pickup", "Brightwater car return", "Oslo flight day", "Selvhaven visits", "Selvhaven stay", "Brightwater one way", "Your health"])
+            for f in app.store.everyFolder where names.contains(f.name) { ctx.delete(f) }
+            let sent = real.addingTimeInterval(-10 * 86_400)
+            func mail(_ f: Folder, _ uid: Int, _ sender: String, _ name: String, _ subject: String, _ text: String) -> FolderMail {
+                var m = FolderMail(id: f.numbered(), box: 1, uid: uid, messageId: "<extra-\(uid)@trip.example>", sender: sender, name: name, subject: subject, at: sent, text: text)
+                m.place = .inside; m.read = true; m.readAt = sent; m.termsAt = real
+                return m
+            }
+            func plan(_ f: Folder, _ m: FolderMail, _ start: String, _ words: String, _ quote: String, _ leg: Leg) -> FolderEntry {
+                var e = FolderEntry(id: f.numbered(), kind: .plan, words: words, value: start, quote: quote, mail: m.id, at: sent); e.plan = leg.text; return e
+            }
+            func term(_ f: Folder, _ m: FolderMail, _ n: Double, _ kind: String, _ id: String, _ topic: String, _ label: String, _ summary: String, _ quote: String) -> FolderEntry {
+                var e = FolderEntry(id: f.numbered(), kind: .term, label: label, words: label, value: summary, quote: quote, mail: m.id, at: sent.addingTimeInterval(n))
+                e.plan = TermFact(agreementKind: kind, agreementId: id, parties: kind == "car" ? "Kestrel Cars" : "Norland Rail", topic: topic, label: label, summary: summary, quote: quote).text
+                return e
+            }
+            if navSeed == "onballhealth" {
+                let f = Folder(name: "Your health", at: real)
+                f.given = "Your health"; f.state = .kept; f.said = Folder.none; f.kindName = Folder.healthKind; f.checked = real; f.saw(real)
+                ctx.insert(f); app.store.number(f)
+                let m = mail(f, 1, "clinic@lindenhof.example", "Lindenhof practice", "Your appointment", "Appointment on \(today.iso) at 09:30.")
+                f.mails = [m]
+                f.entries = [("Dr. Linde", 9), ("Blood test", 11)].map { words, hour in
+                    FolderEntry(id: f.numbered(), kind: .appointment, words: words, value: Moment(today, hour * 60 + 30).iso, quote: "Appointment on \(today.iso) at 09:30.", mail: m.id, at: sent)
+                }
+                try? ctx.save()
+                router.path = []
+                return
+            }
+            func start(_ name: String, _ from: Day, _ to: Day) -> Folder {
+                let f = Folder(name: name, at: real)
+                f.given = name; f.state = .kept; f.said = Folder.none; f.kindName = Folder.tripKind; f.checked = real; f.saw(real)
+                f.trip = TripData(stops: [TripStated(place: "Selvhaven", from: from.iso, to: to.iso, source: TripStated.mine)], from: from.iso, to: to.iso, seen: ["Selvhaven"])
+                ctx.insert(f); app.store.number(f)
+                return f
+            }
+            if navSeed == "onballtrains" {
+                let f = start("Tindvik rail day", today, today)
+                let m1 = mail(f, 1, "tickets@norland-rail.example", "Norland Rail", "Train R 41", "Train R 41 Selvhaven to Kornmark at 12:00.")
+                let m2 = mail(f, 2, "tickets@nordvind.example", "Nordvind", "Train RE 96", "Train RE 96 Selvhaven to Tindvik at 18:00.")
+                let l1 = Leg(type: Leg.train, number: "R 41", booking: "RT-0912", from: TripSpot(name: "Selvhaven Hbf", address: "Station Road 1", zone: "Europe/Berlin"), to: TripSpot(name: "Kornmark", zone: "Europe/Berlin"), end: "\(today.iso)T13:20")
+                let l2 = Leg(type: Leg.train, number: "RE 96", booking: "RT-0912", from: TripSpot(name: "Selvhaven Hbf", address: "Station Road 1", zone: "Europe/Berlin"), to: TripSpot(name: "Tindvik", zone: "Europe/Berlin"), end: "\(today.iso)T19:30")
+                f.mails = [m1, m2]
+                f.entries = [plan(f, m1, "\(today.iso)T12:00", "Train to Kornmark", "Train R 41 Selvhaven to Kornmark at 12:00.", l1),
+                             plan(f, m2, "\(today.iso)T18:00", "Train to Tindvik", "Train RE 96 Selvhaven to Tindvik at 18:00.", l2)]
+                try? ctx.save()
+                router.path = [.folder(f.id)]
+                return
+            }
+            if navSeed == "onballflight" {
+                let f = start("Oslo flight day", today, today.plus(days: 2))
+                let m1 = mail(f, 1, "tickets@nordvind.example", "Nordvind", "Your flight NV 210", "Flight NV 210 Selvhaven to Oslo at 16:00, boarding 15:20.")
+                let m2 = mail(f, 2, "stay@hotel-brygga.example", "Hotel Brygga", "Your room", "Check in from 15:00.")
+                let hotel = Leg(type: Leg.stay, name: "Hotel Brygga", booking: "ST-1", from: TripSpot(name: "Hotel Brygga", address: "1 Quay Lane, Oslo", zone: "Europe/Oslo"), end: Moment(today.plus(days: 2), 11 * 60).iso)
+                let flight = Leg(type: Leg.flight, number: "NV 210", booking: "FL7Q2K", from: TripSpot(name: "Selvhaven Airport", code: "SLV", terminal: "1", gate: "B12", zone: "Europe/Berlin"),
+                                 to: TripSpot(name: "Oslo Airport", code: "OSL", zone: "Europe/Oslo"), end: "\(today.iso)T18:05", boards: "15:20", closes: "15:45")
+                f.mails = [m1, m2]
+                f.entries = [plan(f, m2, "\(today.iso)T15:00", "Hotel", "Check in from 15:00.", hotel), plan(f, m1, "\(today.iso)T16:00", "Flight", "Flight NV 210 Selvhaven to Oslo at 16:00.", flight)]
+                try? ctx.save()
+                router.path = [.folder(f.id)]
+                return
+            }
+            if navSeed == "onballvisits" {
+                let f = start("Selvhaven visits", today, today)
+                let m = mail(f, 1, "orders@selvhaven-visits.example", "Selvhaven Visits", "Your order T-55", "Order T-55: Harbour museum 11:00, Fortress tour 14:00.")
+                f.mails = [m]
+                f.entries = [("Harbour museum", 11), ("Fortress tour", 14)].map { name, hour in
+                    plan(f, m, "\(today.iso)T\(hour):00", name, "\(name) \(hour):00", Leg(type: Leg.other, name: name, booking: "T-55", from: TripSpot(name: "Castle Square", address: "1 Castle Square, Selvhaven", zone: "Europe/Berlin")))
+                }
+                try? ctx.save()
+                router.path = [.folder(f.id)]
+                return
+            }
+            if navSeed == "onballoneway" {
+                let f = start("Brightwater one way", today.plus(days: -4), today)
+                let m = mail(f, 1, "bookings@kestrel-cars.example", "Kestrel Cars", "Your Kestrel Cars booking KC-7719", "Return at Oslo Airport at 17:00.")
+                let car = Leg(type: Leg.car, name: "Kestrel Cars", booking: "KC-7719", from: TripSpot(name: "Kestrel Cars", address: "4 Harbour Road, 7410 Selvhaven", zone: "Europe/Berlin"),
+                              to: TripSpot(name: "Oslo Airport", zone: "Europe/Oslo"), end: Moment(today, 17 * 60).iso)
+                f.mails = [m]
+                f.entries = [plan(f, m, Moment(today.plus(days: -4), 11 * 60 + 30).iso, "Rental car", "Return at Oslo Airport at 17:00.", car),
+                             term(f, m, 1, "car", "KC-7719", "bring", "What to bring", "Driving licence and a credit card", "Bring your driving licence and a credit card."),
+                             term(f, m, 2, "car", "KC-7719", "price.deposit", "Deposit", "250 EUR, held on the card", "Deposit: 250 EUR, held on the card.")]
+                try? ctx.save()
+                router.path = [.folder(f.id)]
+                return
+            }
+            if navSeed == "onballhotel" {
+                let f = start("Selvhaven stay", today, today.plus(days: 2))
+                let m = mail(f, 1, "stay@casa-azulina.example", "Casa Azulina", "Your room", "Casa Azulina in Selvhaven, check in from 15:00.")
+                let hotel = Leg(type: Leg.stay, name: "Casa Azulina", booking: "ST-4410", from: TripSpot(name: "Selvhaven", zone: "Europe/Berlin"), end: Moment(today.plus(days: 2), 11 * 60).iso)
+                f.mails = [m]; f.entries = [plan(f, m, Moment(today, 15 * 60).iso, "Hotel", "Check in from 15:00.", hotel)]
+                try? ctx.save()
+                router.path = [.folder(f.id)]
+                return
+            }
+            // A train in three hours by the real clock. While the app is in the background, its time is corrected to the next full minute at least 30 s away.
+            if navSeed == "onballmoved" {
+                func iso(_ d: Date) -> String { let c = Calendar.current.dateComponents([.hour, .minute], from: d); return Moment(Day(d, .current), (c.hour ?? 0) * 60 + (c.minute ?? 0)).iso }
+                let f = start("Tindvik soon", Day(real, .current), Day(real.addingTimeInterval(18_000), .current)), zone = TimeZone.current.identifier
+                let m = mail(f, 1, "tickets@norland-rail.example", "Norland Rail", "Train R 41", "Train R 41 Selvhaven to Kornmark.")
+                let ride = Leg(type: Leg.train, number: "R 41", booking: "RT-0912", from: TripSpot(name: "Selvhaven Hbf", zone: zone), to: TripSpot(name: "Kornmark", zone: zone), end: iso(real.addingTimeInterval(14_400)))
+                f.mails = [m]; f.entries = [plan(f, m, iso(real.addingTimeInterval(10_800)), "Train to Kornmark", "Train R 41 Selvhaven to Kornmark.", ride)]
+                try? ctx.save()
+                router.path = [.folder(f.id)]
+                Task {
+                    for await _ in NotificationCenter.default.notifications(named: UIApplication.didEnterBackgroundNotification) {
+                        var e = f.entries[0]
+                        e.fix = .mine; e.was = e.value; e.value = iso(Date(timeIntervalSince1970: ((Date.now.timeIntervalSince1970 + 30) / 60).rounded(.up) * 60))
+                        f.entries[0] = e; try? ctx.save()
+                        return
+                    }
+                }
+                return
+            }
+            if navSeed == "onballcancelled" {
+                let f = start("Selvhaven stay", today, today.plus(days: 1))
+                let m = mail(f, 1, "stay@hotel-brygga.example", "Hotel Brygga", "Your room", "Your booking is cancelled.")
+                var hotel = Leg(type: Leg.stay, name: "Hotel Brygga", booking: "ST-1", from: TripSpot(name: "Hotel Brygga", address: "1 Quay Lane"), end: Moment(today.plus(days: 1), 11 * 60).iso)
+                hotel.cancelled = true
+                f.mails = [m]; f.entries = [plan(f, m, "\(today.iso)T15:00", "Hotel", "Your booking is cancelled.", hotel)]
+                try? ctx.save()
+                router.path = [.folder(f.id)]
+                return
+            }
+            // A trip whose timeline has an appointment under nine other things, opened from the notice of that appointment.
+            if navSeed == "onballappointment" {
+                let f = start("Selvhaven stay", today, today.plus(days: 1))
+                let m = mail(f, 1, "stay@hotel-brygga.example", "Hotel Brygga", "Your room", "Check in from 15:00.")
+                let hotel = Leg(type: Leg.stay, name: "Hotel Brygga", booking: "ST-1", from: TripSpot(name: "Hotel Brygga", address: "1 Quay Lane"), end: Moment(today.plus(days: 1), 11 * 60).iso)
+                let visit = FolderEntry(id: f.numbered(), kind: .appointment, words: "Dentist check", value: "\(today.plus(days: -30).iso)T10:00", quote: "Dentist check.", mail: m.id, at: sent.addingTimeInterval(-86_400 * 30))
+                f.mails = [m]
+                f.entries = [visit, plan(f, m, "\(today.iso)T15:00", "Hotel", "Check in from 15:00.", hotel)] + (1...9).map { n in
+                    FolderEntry(id: f.numbered(), kind: .event, words: "News number \(n)", value: today.plus(days: -n).iso, quote: "News number \(n).", mail: m.id, at: sent.addingTimeInterval(Double(n)))
+                }
+                try? ctx.save()
+                router.spot = FolderSpot(folder: f.id, about: "appointment:\(visit.id):\(visit.value)")
+                router.path = [.folder(f.id)]
+                return
+            }
+            // A train that arrives at the next full minute at least 30 s away, and one two hours after it, by the real clock.
+            if navSeed == "onballsoon" {
+                func iso(_ d: Date) -> String { let day = Day(d, .current), c = Calendar.current.dateComponents([.hour, .minute], from: d); return Moment(day, (c.hour ?? 0) * 60 + (c.minute ?? 0)).iso }
+                let arrives = Date(timeIntervalSince1970: ((real.timeIntervalSince1970 + 30) / 60).rounded(.up) * 60)
+                let f = start("Tindvik soon", Day(real, .current), Day(arrives.addingTimeInterval(10_800), .current)), zone = TimeZone.current.identifier
+                let m1 = mail(f, 1, "tickets@norland-rail.example", "Norland Rail", "Train R 41", "Train R 41 Selvhaven to Kornmark.")
+                let m2 = mail(f, 2, "tickets@nordvind.example", "Nordvind", "Train RE 96", "Train RE 96 Kornmark to Tindvik.")
+                let l1 = Leg(type: Leg.train, number: "R 41", booking: "RT-0912", from: TripSpot(name: "Selvhaven Hbf", zone: zone), to: TripSpot(name: "Kornmark", zone: zone), end: iso(arrives))
+                let l2 = Leg(type: Leg.train, number: "RE 96", booking: "RT-0913", from: TripSpot(name: "Kornmark", zone: zone), to: TripSpot(name: "Tindvik", zone: zone), end: iso(arrives.addingTimeInterval(10_800)))
+                f.mails = [m1, m2]
+                f.entries = [plan(f, m1, iso(arrives.addingTimeInterval(-3600)), "Train to Kornmark", "Train R 41 Selvhaven to Kornmark.", l1),
+                             plan(f, m2, iso(arrives.addingTimeInterval(7200)), "Train to Tindvik", "Train RE 96 Kornmark to Tindvik.", l2)]
+                try? ctx.save()
+                router.path = [.folder(f.id)]
+                return
+            }
+            // One pick-up in two mails, opened from a notice of the mail that lacks the time, with days of other trains under it.
+            if navSeed == "onballmerged" {
+                let f = start("Brightwater pickup", today, today.plus(days: 4))
+                let m1 = mail(f, 1, "bookings@kestrel-cars.example", "Kestrel Cars", "Your booking", "Pick-up on \(today.iso).")
+                let m2 = mail(f, 2, "bookings@kestrel-cars.example", "Kestrel Cars", "Your pick-up time", "Pick-up on \(today.iso) at 11:30.")
+                let m3 = mail(f, 3, "tickets@norland-rail.example", "Norland Rail", "Your tickets", "Trains.")
+                func car(_ address: String) -> Leg { Leg(type: Leg.car, name: "Kestrel Cars", booking: "KC-7719", from: TripSpot(name: "Kestrel Cars", address: address, zone: "Europe/Berlin"), end: Moment(today.plus(days: 4), 17 * 60).iso) }
+                let short = plan(f, m1, today.iso, "Rental car", "Pick-up on \(today.iso).", car(""))
+                var all = [short, plan(f, m2, Moment(today, 11 * 60 + 30).iso, "Rental car", "Pick-up on \(today.iso) at 11:30.", car("4 Harbour Road, 7410 Selvhaven"))]
+                for n in 1...3 {
+                    all.append(plan(f, m3, Moment(today.plus(days: n), 9 * 60).iso, "Train to Kornmark", "Train R \(n) at 09:00.",
+                                    Leg(type: Leg.train, number: "R \(n)", booking: "RT-\(n)", from: TripSpot(name: "Tindvik", zone: "Europe/Berlin"), to: TripSpot(name: "Kornmark", zone: "Europe/Berlin"), end: Moment(today.plus(days: n), 600).iso)))
+                }
+                f.mails = [m1, m2, m3]; f.entries = all
+                try? ctx.save()
+                router.spot = FolderSpot(folder: f.id, about: "booking:\(short.id):\(today.iso)")
+                router.path = [.folder(f.id)]
+                return
+            }
+            let carEnd: Day = navSeed == "onballafter" ? today.plus(days: 4) : today
+            let carStart: Day = navSeed == "onballafter" ? today : today.plus(days: -4)
+            let f = start(navSeed == "onballafter" ? "Brightwater pickup" : "Brightwater car return", carStart, carEnd)
+            let carMail = mail(f, 1, "bookings@kestrel-cars.example", "Kestrel Cars", "Your Kestrel Cars booking KC-7719", "Booking number KC-7719.")
+            let car = Leg(type: Leg.car, name: "Kestrel Cars", booking: "KC-7719",
+                          from: TripSpot(name: "Kestrel Cars", address: "4 Harbour Road, 7410 Selvhaven", phone: "+49 30 5550 7788", zone: "Europe/Berlin", hours: "Mon-Sat 08:00-18:00"),
+                          end: Moment(carEnd, 17 * 60).iso)
+            var entries = [plan(f, carMail, Moment(carStart, 11 * 60 + 30).iso, "Rental car", "Pick-up at 11:30.", car),
+                           term(f, carMail, 1, "car", "KC-7719", "bring", "What to bring", "Driving licence and a credit card", "Bring your driving licence and a credit card."),
+                           term(f, carMail, 2, "car", "KC-7719", "price.deposit", "Deposit", "250 EUR, held on the card", "Deposit: 250 EUR, held on the card.")]
+            var mails = [carMail]
+            if navSeed == "onballafter" {
+                let trainMail = mail(f, 2, "tickets@norland-rail.example", "Norland Rail", "Your train ticket", "Train R 41 Tindvik to Kornmark on \(today.plus(days: 1).iso) at 09:00.")
+                let train = Leg(type: Leg.train, number: "R 41", booking: "RT-0912", from: TripSpot(name: "Tindvik", zone: "Europe/Berlin"),
+                                to: TripSpot(name: "Kornmark", zone: "Europe/Berlin"), end: Moment(today.plus(days: 1), 10 * 60 + 20).iso)
+                mails.append(trainMail)
+                entries.append(plan(f, trainMail, Moment(today.plus(days: 1), 9 * 60).iso, "Train to Kornmark", "Train R 41 Tindvik to Kornmark at 09:00.", train))
+            }
+            // The mail that came with the paper names no branch.
+            if navSeed == "onballpaper" {
+                let note = mail(f, 3, "bookings@kestrel-cars.example", "Kestrel Cars", "Your booking KC-7719", "Your car from Kestrel Cars, voucher attached.")
+                mails.append(note)
+                entries.append(plan(f, note, Moment(carStart, 11 * 60 + 30).iso, "Rental car", "Your car from Kestrel Cars", Leg(type: Leg.car, name: "Kestrel Cars", booking: "KC-7719", end: car.end)))
+            }
+            f.mails = mails; f.entries = entries
+            try? ctx.save()
+            router.path = [.folder(f.id)]
             return
         }
         // The invented Ammerfeld to Tindvik pair of tickets on the day of the way out, with Next, both cards and Not booked yet.

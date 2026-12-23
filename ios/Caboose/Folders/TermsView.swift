@@ -11,6 +11,7 @@ nonisolated enum TermsView {
     }
     struct Card: Equatable, Sendable {
         var title: String, id: String, deadline: Deadline?, rows: [Row], count: Int, agreement: AgreementTerms.Agreement, today: Day
+        var ended = false
     }
 
     private static let travel: Set = ["flight", "train", "bus", "boat", "stay", "car", "event"]
@@ -111,7 +112,16 @@ nonisolated enum TermsView {
         return Deadline(label: pick.0.fact.plainLabel, main: main, date: pick.1, days: daysText(pick.1, today), level: urgency(kind, pick.1, today), line: pick.0)
     }
 
-    static func card(_ a: AgreementTerms.Agreement, kind: String, today: Day) -> Card {
+    /// True only when the booking this agreement belongs to is found in `trip` and over; without one it still stands.
+    static func ended(_ a: AgreementTerms.Agreement, _ today: Day, trip: FolderTrip? = nil) -> Bool {
+        guard let trip else { return false }
+        let dates = a.effective.compactMap { dateOf($0.fact) }
+        if dates.contains(where: { !($0 < today) }) { return false }
+        let stops = trip.stops.filter { BookingTerms.matches(a, $0, trip) }
+        return !stops.isEmpty && stops.allSatisfy { BookingTerms.over($0, today) }
+    }
+
+    static func card(_ a: AgreementTerms.Agreement, kind: String, today: Day, trip: FolderTrip? = nil, sameBring: (String, String) -> Bool? = { _, _ in nil }) -> Card {
         let dl = deadline(a, kind: kind, today: today)
         var conflictsById: [Int: AgreementTerms.TermConflict] = [:]
         for c in a.conflicts { conflictsById[c.second.entry.id] = c }
@@ -119,10 +129,20 @@ nonisolated enum TermsView {
         for topic in keyTopics(kind) {
             if rows.count >= 4 { break }
             let matches = a.effective.filter { $0.fact.topic == topic || (topic == "allowance" && $0.fact.topic.hasPrefix("allowance")) }
-            for line in matches {
+            let picked: [AgreementTerms.TermLine]
+            let bringTopic = topic == "bring"
+            if bringTopic {
+                var all = matches
+                for c in a.conflicts where c.topic == "bring" { all.append(c.first); all.append(c.second) }
+                var seenIds = Set<Int>()
+                let newest = all.filter { seenIds.insert($0.entry.id).inserted }.sorted { ($0.entry.at, $0.entry.id) > ($1.entry.at, $1.entry.id) }
+                let keep = BringLines.shown(newest.map { $0.fact.summary }, same: sameBring)
+                picked = keep.compactMap { s in newest.first { $0.fact.summary == s } }
+            } else { picked = matches }
+            for line in picked {
                 if rows.count >= 4 { break }
                 if let dl, line.entry.id == dl.line.entry.id { continue }
-                rows.append(Row(label: line.fact.plainLabel, value: factValue(line.fact), line: line, conflict: conflictsById[line.entry.id]))
+                rows.append(Row(label: line.fact.plainLabel, value: factValue(line.fact), line: line, conflict: bringTopic ? nil : conflictsById[line.entry.id]))
             }
         }
         if rows.isEmpty, !a.effective.isEmpty {
@@ -130,7 +150,7 @@ nonisolated enum TermsView {
                 rows.append(Row(label: line.fact.plainLabel, value: factValue(line.fact), line: line, conflict: conflictsById[line.entry.id]))
             }
         }
-        return Card(title: a.name.isEmpty ? title(kind) : a.name, id: a.id, deadline: dl, rows: rows, count: a.effective.count, agreement: a, today: today)
+        return Card(title: a.name.isEmpty ? title(kind) : a.name, id: a.id, deadline: dl, rows: rows, count: a.effective.count, agreement: a, today: today, ended: ended(a, today, trip: trip))
     }
 
     static func scopeText(_ fact: TermFact, kind: String) -> String {

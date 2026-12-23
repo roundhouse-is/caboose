@@ -96,6 +96,8 @@ struct FolderWork {
     var travel: (String) async -> Double? = { _ in nil }
     /// Whether a paper that names no agreement belongs to one candidate of the same kind and sender, by the decision model. Nil when it has no answer.
     var links: (TermFact, [String]) async -> Bool? = { _, _ in nil }
+    /// Whether two bring lines of one booking ask for the same thing, by the decision model. Nil when it has no answer.
+    var sameBring: (_ first: String, _ second: String) async -> Bool? = { _, _ in nil }
     /// Whether a mail belongs to a folder, by the decision model. Nil when it has no answer.
     var belongs: (_ question: Question, _ state: JSON) async -> Bool? = { _, _ in nil }
     /// Whether two folders or two groups are one matter, by the decision model. Nil when it has no answer.

@@ -5,6 +5,13 @@ import UniformTypeIdentifiers
 
 /// The words about where a paper is from, and why it is not here. The same as on Android.
 enum PaperWords {
+    /// "PDF" or "photo", as a button says it.
+    static func button(_ p: FolderMail) -> String { let kind = p.file.map(Self.kind) ?? "Paper"; return kind == "PDF" ? kind : kind.lowercased() }
+    /// "Open PDF", or with the title when `among` has two of a kind.
+    static func open(_ p: FolderMail, among papers: [FolderMail]) -> String {
+        guard papers.count(where: { $0.file?.kind == p.file?.kind }) > 1 else { return "Open " + button(p) }
+        return "Open " + (p.subject.count > 28 ? p.subject.prefix(18) + "…" + p.subject.suffix(8) : Substring(p.subject))
+    }
     static func from(_ p: FolderMail) -> String {
         let day = FolderWords.day(p.at).replacingOccurrences(of: " ", with: "\u{00A0}")
         switch p.paper {

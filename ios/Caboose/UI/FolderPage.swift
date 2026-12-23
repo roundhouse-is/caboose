@@ -164,6 +164,10 @@ struct FolderPage: View {
     @State private var statementState: StatementUi? = nil
     @State private var titleHidden = false
     @State private var scrollTop = 0
+    @State private var bringAnswers: [String: Bool] = [:]
+    @State private var cardNow = Date.now
+    /// Where the notice that opened the page led, so its row stays on view.
+    @State private var opened: FolderSpot.Part?
 
     init(id: UUID) { self.id = id; _found = Query(filter: #Predicate { $0.id == id }) }
     /// The questions asked from the box at the foot, see docs/design/folder-work.md.
@@ -192,6 +196,8 @@ struct FolderPage: View {
             }
             .environment(\.editMode, .constant(picking ? EditMode.active : EditMode.inactive))
             .onChange(of: folder?.state) { reader.scrollTo(Self.top, anchor: .top) }
+            // A row that the notice brings on view is there only now.
+            .onChange(of: opened) { _, now in if let now { reader.scrollTo(now, anchor: .top) } }
             .onChange(of: scrollTop) { reader.scrollTo(Self.top, anchor: .top) }
             .onChange(of: picking) { _, now in if now { reader.scrollTo(AnyHashable("Mails"), anchor: .top) } }
             // What a notice leads to may be there only when the mailboxes have answered, and what they bring may push it down.
@@ -199,7 +205,8 @@ struct FolderPage: View {
                 guard let goal else { return }
                 await desk.settled(id)
                 guard !Task.isCancelled else { return }
-                withAnimation { reader.scrollTo(goal, anchor: .top) }
+                opened = resolveGoal(goal)
+                withAnimation { reader.scrollTo(resolveGoal(goal), anchor: .top) }
                 router.spot = nil
             }
             #if DEBUG
@@ -208,10 +215,28 @@ struct FolderPage: View {
         }
     }
     private static let top = "top"
+    /// The bring summaries of the folder, for the one decision question that joins lines with one meaning.
+    private var bringLines: [String] {
+        guard let f = folder else { return [] }
+        let lines = AgreementTerms.of(state.given, mails: f.mails, zone: state.zone).agreements.flatMap { a in
+            a.effective.filter { $0.fact.topic == "bring" }.map { $0.fact.summary.trimmingCharacters(in: .whitespacesAndNewlines) }
+        }.filter { !$0.isEmpty }
+        var seen = Set<String>()
+        return lines.filter { seen.insert($0).inserted }.sorted()
+    }
     /// The part that a notice leads to, when it is on the page.
     private var goal: FolderSpot.Part? {
         guard let s = router.spot, s.folder == id, remind != nil else { return nil }
-        return switch s.part { case .next: .next; case .quiet: quiet == nil ? nil : .quiet; case .news: state.news(since ?? nil).none ? nil : .news }
+        return switch s.part { case .next: .next; case .quiet: quiet == nil ? nil : .quiet; case .news: state.news(since ?? nil).none ? nil : .news; case .entry, .card: s.part }
+    }
+    /// Follows a notice's entry id through the replacement chain to the entry the page shows now, and to the next card when it folds it.
+    private func resolveGoal(_ part: FolderSpot.Part) -> FolderSpot.Part {
+        FolderSpot.shown(part, entries: state.given, card: folder.flatMap { nextCard($0, now: .now) })
+    }
+    /// How many rows it takes to show the one a notice is about.
+    private func noticed(_ l: [FolderEntry]) -> Int {
+        guard case .entry(let id)? = opened else { return 0 }
+        return (l.firstIndex { $0.id == id } ?? -1) + 1
     }
     private var isHealthLocked: Bool {
         _ = app.lock.revision
@@ -376,6 +401,16 @@ struct FolderPage: View {
                 }
             }
             .onChange(of: Moves(told: folder?.toldText, state: folder?.state, checked: folder?.checked, runs: desk.busy[id]?.runs, phase: phase), initial: true) { look() }
+            .task(id: bringLines.joined(separator: "\u{1f}")) {
+                let lines = bringLines
+                for i in lines.indices { for j in (i + 1)..<lines.count {
+                    let k = BringLines.key(lines[i], lines[j])
+                    if bringAnswers[k] == nil, let answer = await desk.sameBring(lines[i], lines[j]) {
+                        if Task.isCancelled { return }
+                        bringAnswers[k] = answer
+                    }
+                } }
+            }
             .task(id: back?.id) { if back != nil, (try? await Task.sleep(for: .seconds(FolderRenameSheet.undoSeconds))) != nil { back = nil } }
     }
     private func shopSheets<V: View>(_ content: V) -> some View {
@@ -1399,7 +1434,7 @@ struct FolderPage: View {
         let carded = state.bills.isEmpty ? [] : Set(state.stepCards.map(\.id))
         let drawn = (trip(f) == nil ? state.timeline : state.timeline.filter { $0.kind != .plan || !$0.sure }).filter { !carded.contains($0.id) }
         let rest = sp?.isOrder == true ? OrderSummary.newLines(drawn) : drawn
-        if !rest.isEmpty { part("Timeline") { FirstFew(all: rest, first: 5, whole: true) { FolderTimeRow(state: state, entry: $0, acts: acts).plainRow() } } }
+        if !rest.isEmpty { part("Timeline") { FirstFew(all: rest, first: max(5, noticed(rest)), whole: true) { FolderTimeRow(state: state, entry: $0, acts: acts).plainRow().id(FolderSpot.Part.entry($0.id)) } } }
         paperPart(f, sp)
         mailsPart(open, shortDates: f.isBills, mailLine: f.isBills ? { m in BillMail.mailLine(m, entries: state.given, today: Day(.now, state.zone), papers: f.mails) } : nil)
         if open, !state.waiting.isEmpty { part("Not sure about") { FirstFew(all: state.waiting) { waits(f, $0).plainRow() } } }
@@ -1493,9 +1528,30 @@ struct FolderPage: View {
         guard (trip(f) != nil || f.kindName == Folder.tripKind || f.tripData != nil), !f.trip.not else { return "" }
         return state.papers.compactMap { p in p.file.map { "\(p.id):\($0.name)" } }.sorted().joined(separator: ",")
     }
+    /// The next booking of a trip, from main's folded trip and the bring answers the decision model gave.
+    private func nextCard(_ f: Folder, now: Date) -> MomentCard.Card? {
+        guard let trip = trip(f), !isHealthLocked else { return nil }
+        let terms = AgreementTerms.of(state.given, mails: f.mails, zone: state.zone)
+        let clock = tripNow(now) ?? now
+        return MomentCard.of(trip, terms, now: clock, today: tripToday) { a, b in bringAnswers[BringLines.key(a, b)] }
+    }
     private func top(_ f: Folder, _ threads: [Conversation]) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
+        let next = nextCard(f, now: cardNow)
+        let wakes = MomentCard.wakes(cardNow, trip(f)?.changes(cardNow))
+        return VStack(alignment: .leading, spacing: 14) {
             if f.state == .closed { closed(f) } else if let b = desk.busy[f.id] { if b.runs { busy(b) } else if FolderReadStatus.shared.byFolder[f.id] == nil && ReadLine.showFault(hasMail: hasMail, busyMail: b.mail, busyFault: b.fault) { fault(f, b) } }
+            if let next {
+                NextMomentCardView(folder: f, card: next, state: state, onRead: { read($0) }, onPaper: { ticket = $0 }, openChat: tripActs(f.state == .kept).openChat)
+                    .id(FolderSpot.Part.card(next.entryId))
+                    // The page can come back long after it was left, with the time of then.
+                    // A new mail or a correction can bring the change forward while the page is open, and the clock can be a little behind
+                    // when the wait ends: then the time of the change is the same, and it waits again for the rest.
+                    .task(id: [cardNow, wakes]) {
+                        let wait = wakes.timeIntervalSinceNow
+                        if wait > 0 { do { try await Task.sleep(for: .seconds(wait)) } catch { return } }
+                        cardNow = .now
+                    }
+            }
             if let deck = boardingDeck(f), deck.visible {
                 BoardingPassCard(
                     deck: deck,
@@ -1541,7 +1597,7 @@ struct FolderPage: View {
             if trip(f) != nil || !terms.agreements.isEmpty {
                 let today = Day(.now, state.zone)
                 ForEach(Array(terms.agreements.enumerated()), id: \.offset) { _, a in
-                    let card = TermsView.card(a, kind: a.kind, today: today)
+                    let card = TermsView.card(a, kind: a.kind, today: today, trip: trip(f)) { x, y in bringAnswers[BringLines.key(x, y)] }
                     if card.count > 0 {
                         TermsCardView(card: card,
                             onRow: { row in
@@ -1553,7 +1609,7 @@ struct FolderPage: View {
                     }
                 }
             }
-            if let trip = trip(f) { TimelineView(.periodic(from: .now, by: 30)) { TripTop(trip: trip, now: tripNow($0.date) ?? $0.date, acts: tripActs(f.state == .kept)) } } else if !f.isHealth {
+            if let trip = trip(f) { TimelineView(.periodic(from: .now, by: 30)) { TripTop(trip: trip, now: tripNow($0.date) ?? $0.date, acts: tripActs(f.state == .kept), showNext: false) } } else if !f.isHealth {
                 let said = state.empty ? nil : FolderBill.page(boxes: f.boxIds, said: f.said, state, today: Day(.now, state.zone)) ?? state.summary(f.said, hasMail: hasMail)
                 FolderSummary(said: said, numbers: state.numbers, threads: threads, papers: FolderPapers.groups(state.papers).count, reading: f.state == .kept && desk.busy[f.id]?.runs == true, hasMail: hasMail && FolderBill.readsMail(f), fix: f.state == .kept ? { fixing = $0 } : nil, sure: f.state == .kept ? { e in Task { await desk.act(f) { await $0.confirm(f, e.id) } } } : nil)
             }

@@ -24,7 +24,7 @@ nonisolated struct TripRow: Sendable { let stop: Stop, ends: Bool, at: Date }
 nonisolated struct TripDay: Sendable { let day: Day, rows: [TripRow] }
 /// Something that the person has to be in time for. `at` puts it in order, and after `until` it is over.
 /// `ends`: the stay or the rental ends with it.
-nonisolated struct TripMoment: Sendable { let stop: Stop, words: String, day: Day, at: Date, until: Date; var ends = false }
+nonisolated struct TripMoment: Sendable { let stop: Stop, words: String, day: Day, at: Date, until: Date; var ends = false; var role = "start", time: String? = nil }
 /// A change that leaves less time between two parts of the journey. `gap` is in minutes, below zero when the second leaves first.
 nonisolated struct Tight: Sendable { let words: String, arrives: Stop, leaves: Stop, gap: Int }
 
@@ -79,32 +79,37 @@ nonisolated final class FolderTrip: @unchecked Sendable {
     private func moments(_ s: Stop) -> [TripMoment] {
         let l = s.leg, from = l.from.zone, start = begins(s), stop = s.time.map { " \(Self.shown($0))" } ?? ""
         func end(_ d: Day, _ zone: String) -> Date { at(Moment(d.plus(days: 1), 0), zone) }
-        func one(_ words: String, _ day: Day, _ at: Date, _ until: Date, ends: Bool = false) -> TripMoment { TripMoment(stop: s, words: words, day: day, at: at, until: until, ends: ends) }
+        func one(_ words: String, _ day: Day, _ at: Date, _ until: Date, ends: Bool = false, role: String = "start", time: String? = nil) -> TripMoment {
+            TripMoment(stop: s, words: words, day: day, at: at, until: until, ends: ends, role: role, time: time)
+        }
         if l.moves {
             let where_ = place(l.from, l.type == Leg.flight)
             var out: [TripMoment] = []
-            for (word, t) in [("Boarding", l.boards), ("Gate closes", l.closes)] {
-                if let c = Self.clock(t), let m = early(s, c) { out.append(one("\(word) \(Self.shown(c))\(where_)", m.day, at(m, from), at(m, from))) }
+            for (word, t, role) in [("Boarding", l.boards, "boarding"), ("Gate closes", l.closes, "gate")] {
+                if let c = Self.clock(t), let m = early(s, c) { out.append(one("\(word) \(Self.shown(c))\(where_)", m.day, at(m, from), at(m, from), role: role, time: Self.shown(c))) }
             }
-            out.append(one(([l.title(s.entry.words) + (s.time.map { " leaves \(Self.shown($0))" } ?? "") + where_, l.notCovered ? l.coverLine(s.start) : ""].filter { !$0.isEmpty }).joined(separator: ". "), s.day, start, s.time == nil ? end(s.day, from) : start))
+            out.append(one(([l.title(s.entry.words) + (s.time.map { " leaves \(Self.shown($0))" } ?? "") + where_, l.notCovered ? l.coverLine(s.start) : ""].filter { !$0.isEmpty }).joined(separator: ". "), s.day, start, s.time == nil ? end(s.day, from) : start, role: "departure", time: s.time.map(Self.shown)))
             if let t = s.endTime, let a = lands(s) {
                 let to = l.to.name.isEmpty ? l.to.code : l.to.name
-                out.append(one((l.type == Leg.flight ? "Lands " : "Arrives ") + Self.shown(t) + (to.isEmpty ? "" : " in \(to)"), s.endDay!, a, a))
+                out.append(one((l.type == Leg.flight ? "Lands " : "Arrives ") + Self.shown(t) + (to.isEmpty ? "" : " in \(to)"), s.endDay!, a, a, role: "arrival", time: Self.shown(t)))
             }
             return out
         }
         if l.type == Leg.stay || l.type == Leg.car {
             let name = l.name.isEmpty ? "your hotel" : l.name
-            var out = [one(l.type == Leg.car ? l.pickUp() + (s.time.map { ", \(Self.shown($0))" } ?? "") : "Check in at \(name)" + (s.time.map { " from \(Self.shown($0))" } ?? ""), s.day, start, end(s.day, from))]
+            var out = [one(l.type == Leg.car ? l.pickUp() + (s.time.map { ", \(Self.shown($0))" } ?? "") : "Check in at \(name)" + (s.time.map { " from \(Self.shown($0))" } ?? ""), s.day, start, end(s.day, from), role: "start", time: s.time.map(Self.shown))]
             if let d = s.endDay, let a = lands(s) {
                 let t = s.endTime
-                out.append(one((l.type == Leg.car ? l.giveBack() : "Check out of \(name)") + (t.map { " by \(Self.shown($0))" } ?? ""), d, a, t == nil ? end(d, l.last.zone) : a, ends: true))
+                out.append(one((l.type == Leg.car ? l.giveBack() : "Check out of \(name)") + (t.map { " by \(Self.shown($0))" } ?? ""), d, a, t == nil ? end(d, l.last.zone) : a, ends: true, role: "end", time: t.map(Self.shown)))
             }
             return out
         }
         if s.time == nil { return [] }
-        return [one(l.title(s.entry.words) + stop, s.day, start, start)]
+        return [one(l.title(s.entry.words) + stop, s.day, start, start, role: "start", time: s.time.map(Self.shown))]
     }
+
+    /// The moments of every booking that holds, also those that are over.
+    func allMoments() -> [TripMoment] { stops.filter { !$0.leg.cancelled }.flatMap { moments($0) } }
     /// The last time the clocks show `t` before it leaves.
     private func early(_ s: Stop, _ t: Int) -> Moment? { s.time.map { t <= $0 ? Moment(s.day, t) : Moment(s.day.plus(days: -1), t) } }
 
@@ -113,18 +118,25 @@ nonisolated final class FolderTrip: @unchecked Sendable {
 
     /// What comes next, and what comes after that for another booking. Two with the same day, time and place are one line.
     func next(_ now: Date) -> [TripMoment] {
-        let sorted = stops.filter { !$0.leg.cancelled }.flatMap(moments).filter { $0.until > now }.enumerated().sorted { ($0.element.at, $0.offset) < ($1.element.at, $1.offset) }.map(\.element)
+        let l = lines(now)
+        guard let first = l.first else { return [] }
+        let n = first.stop.leg.number
+        let then = l.first { $0.stop.entry.id != first.stop.entry.id && ($0.stop.leg.number.isEmpty || $0.stop.leg.number != n) }
+        return [first] + (then.map { [$0] } ?? [])
+    }
+    func inOrder(_ l: [TripMoment]) -> [TripMoment] { l.enumerated().sorted { ($0.element.at, $0.offset) < ($1.element.at, $1.offset) }.map(\.element) }
+    /// When the first of what is still to come is over, and what is next may be another thing.
+    func changes(_ now: Date) -> Date? { allMoments().map(\.until).filter { $0 > now }.min() }
+    /// All that is still to come, in its order. Two with the same day, time and place are one line.
+    func lines(_ now: Date) -> [TripMoment] {
+        let sorted = inOrder(allMoments().filter { $0.until > now })
         func placeOf(_ m: TripMoment) -> TripSpot { let l = m.stop.leg, s = l.type == Leg.car && !m.ends ? l.branch(false) : l.from; return s.known ? s : { var x = s; x.name = l.name; return x }() }
         func samePlace(_ a: TripSpot, _ b: TripSpot) -> Bool {
             (!a.address.isEmpty && !b.address.isEmpty && Leg.plain(a.address) == Leg.plain(b.address)) ||
             (!a.name.isEmpty && !b.name.isEmpty && Leg.plain(a.name) == Leg.plain(b.name))
         }
         func same(_ m: TripMoment, _ o: TripMoment) -> Bool { m.day == o.day && m.at == o.at && (samePlace(placeOf(m), placeOf(o)) || samePlace(m.stop.leg.to, o.stop.leg.to)) }
-        let l = sorted.enumerated().filter { i, m in !sorted[..<i].contains { same($0, m) } }.map(\.element)
-        guard let first = l.first else { return [] }
-        let n = first.stop.leg.number
-        let then = l.first { $0.stop.entry.id != first.stop.entry.id && ($0.stop.leg.number.isEmpty || $0.stop.leg.number != n) }
-        return [first] + (then.map { [$0] } ?? [])
+        return sorted.enumerated().filter { i, m in !sorted[..<i].contains { same($0, m) } }.map(\.element)
     }
 
     /// The first of `days` that is not over yet.
@@ -194,9 +206,12 @@ nonisolated final class FolderTrip: @unchecked Sendable {
     /// True when the source of `s` is a paper rather than a mail.
     func paper(_ s: Stop) -> Bool { state.mail(s.entry)?.isPaper == true }
 
+    /// The mails and papers that `s` comes from.
+    func mails(_ s: Stop) -> Set<Int> { Set(state.chain(s.entry).filter { !$0.said && !$0.posted }.flatMap { e in [e.mail] + [state.mail(e)?.part].compactMap(\.self) }.filter { $0 > 0 }) }
+
     /// The tickets and passes of `s`: the papers it comes from, and those of its mails, as on Android.
     func papers(_ s: Stop) -> [FolderMail] {
-        let from = Set(state.chain(s.entry).filter { !$0.said && !$0.posted }.flatMap { e in [e.mail] + [state.mail(e)?.part].compactMap(\.self) })
+        let from = mails(s)
         return state.papers.filter { p in p.file != nil && (from.contains(p.id) || p.part.map(from.contains) == true) }
     }
 

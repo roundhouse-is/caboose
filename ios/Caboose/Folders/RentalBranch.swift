@@ -69,10 +69,10 @@ enum RentalBranch {
     }
 
     /// The site of a map listing, as `found` says it.
-    static let map = "map"
+    nonisolated static let map = "map"
 
     /// "Address found on kestrelcars.example on 21 December, not in the mail. Check before you go."
-    static func found(_ s: TripSpot) -> String {
+    nonisolated static func found(_ s: TripSpot) -> String {
         if s.site.isEmpty { return "" }
         let at = s.site == map ? "on the map" : "on \(s.site)", day = FolderCheck.date(s.seen).map { " on \($0.short)" } ?? ""
         return "Address found \(at)\(day), not in the mail. Check before you go."

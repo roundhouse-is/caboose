@@ -437,6 +437,18 @@ import Testing
 
 
 struct FolderShelfRulesTests {
+    @Test @MainActor func aLockedHealthRowUnderAnAnswerShowsNoLine() {
+        let f = Folder(name: "Your health", at: .now)
+        f.given = "Your health"; f.kindName = Folder.healthKind; f.state = .kept; f.said = Folder.none; f.checked = .now
+        let day = Day(.now, .current)
+        let entries = (1...3).map { i in
+            FolderEntry(id: i, kind: .appointment, words: "Appointment \(i)", value: Moment(day, 9 * 60 + i).iso, quote: "Appointment \(i).", mail: 0, at: .now)
+        }
+        let state = FolderState([], entries)
+        #expect(FolderWords.stands(f, state, today: day, short: false, locked: true) == "")
+        #expect(FolderWords.stands(f, state, today: day, short: false, locked: false) == "3 things today")
+    }
+
     private struct Doc: Decodable {
         struct Home: Decodable { let rows: [String]; let allFolders: Int; let moreNeed: Int; let closed: Int; let count: String }
         struct Page: Decodable { let key: String; let title: String; let rows: [String] }
@@ -467,6 +479,18 @@ struct FolderShelfRulesTests {
                     #expect(FolderShelfRules.stands(f, today: c.today, short: true) == e.short, "\(c.id): \(f.id) short")
                 }
             }
+        }
+    }
+
+    @Test func todayCountFollowsTheSharedCases() throws {
+        let doc = try vectors("folder-shelf"), cases = try #require(doc["todayCases"]?.items)
+        #expect(cases.count == 14)
+        let zone = TimeZone(identifier: "Europe/Berlin")!
+        for c in cases {
+            let id = c["id"]?.text ?? ""
+            let today = try #require(Day(c["today"]?.text ?? ""))
+            let state = FolderState([], (c["entries"]?.items ?? []).map(vectorEntry), zone: zone)
+            #expect(FolderShelfRules.todayCount(state, today) == c["expect"]?.count, "\(id)")
         }
     }
 }

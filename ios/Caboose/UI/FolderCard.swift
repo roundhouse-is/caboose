@@ -133,25 +133,33 @@ enum FolderWords {
     }
     static func kept(_ f: Folder) -> String { (f.state == .closed ? "Closed folder" : "Folder") + (f.inside == 0 ? "" : ", \(mails(f.inside))") }
     /// Where a folder stands, in one line for the list: whose turn and by when, else when something last happened, else its kind.
-    static func stands(_ f: Folder, _ s: FolderState, today: Day = Day(.now, .current), short: Bool = false) -> String {
+    /// Under an answer or in search a locked health folder shows no line, as main did; Chats uses the shelf rule directly for "1 thing today".
+    static func stands(_ f: Folder, _ s: FolderState, today: Day = Day(.now, .current), short: Bool = false, locked: Bool = false) -> String {
         let n = s.next
         let lm = s.inside.max { $0.at < $1.at }.map { Day($0.at, .current).iso }
         let changed = [s.given.map(\.at).max(), f.mails.filter(\.isPaper).map(\.at).max()].compactMap { $0 }.max()
         let kind = f.kindName == Folder.tripKind ? "trip" : f.kindName == Folder.healthKind ? "health" : f.kindName == Folder.bills ? "bills" : f.name == ShopDesk.shoppingName ? "shopping" : ""
         let frame = f.kindName == Folder.tripKind ? s.frame(f.trip, line: f.shown, today: today) : nil
-        let item = ShelfFolder(id: f.id.uuidString, name: f.shown, state: f.state == .closed ? "closed" : "kept", locked: false, order: false,
+        let item = ShelfFolder(id: f.id.uuidString, name: f.shown, state: f.state == .closed ? "closed" : "kept", locked: locked, order: false,
             next: n.map { FolderNext(yours: $0.yours, due: $0.by?.iso) }, activity: 0, newMails: 0, newMailAt: 0, stepAt: 0, lastMail: lm, busy: false, stopped: false,
             changed: changed.map { Day($0, .current).iso }, kind: kind, tripFrom: frame?.first?.iso, tripTo: frame?.last?.iso, mails: s.inside.count,
             tripClosed: f.kindName == Folder.tripKind && f.trip.closed,
             refunded: s.given.contains { $0.kind == .money && $0.label == "refund" && $0.current },
-            closedOn: f.state == .closed && !f.told.closedOn.isEmpty ? f.told.closedOn : nil)
-        return FolderShelfRules.stands(item, today: today.iso, short: short)
+            closedOn: f.state == .closed && !f.told.closedOn.isEmpty ? f.told.closedOn : nil,
+            todayCount: f.state == .closed ? 0 : FolderShelfRules.todayCount(s, today))
+        let line = FolderShelfRules.stands(item, today: today.iso, short: short)
+        return locked ? "" : line
     }
     /// The short line in the move sheet, where the row has little room.
     static func standsShort(_ f: Folder, _ s: FolderState) -> String {
         if f.state == .closed { return "Closed folder" }
         if let n = s.next { return n.yours ? "Your turn" : "Their turn" }
         return s.inside.max { $0.at < $1.at }.map { "Last mail \(day($0.at))" } ?? "No mail yet"
+    }
+    /// The line of a row on Chats. A locked folder does not say that its mails are read, or how many there are.
+    static func shelf(_ item: ShelfFolder, busy b: FolderDesk.Busy?, today: Day, short: Bool) -> String {
+        guard !item.locked, let b else { return FolderShelfRules.stands(item, today: today.iso, short: short) }
+        return b.runs ? busy(b) : "Not finished. Open it to try again."
     }
     static func busy(_ b: FolderDesk.Busy) -> String { !b.papers.isEmpty ? b.papers : b.looking ? "Looking for new mails" : b.of == 0 || b.done == b.of ? "Writing down where it stands" : "Read \(b.done) of \(mails(b.of))" }
 }
@@ -461,7 +469,7 @@ struct FolderRow: View {
             HStack(spacing: 14) {
                 // In large text the words need the line.
                 if !type.isAccessibilitySize { Image(systemName: locked ? "lock.fill" : "tray.full").font(.title3).foregroundStyle(Ink.text).accessibilityHidden(true) }
-                FolderLines(folder: folder, line: FolderWords.stands(folder, FolderState(folder.mails, folder.entries), today: Day(.now, .current), short: type.isAccessibilitySize), locked: locked)
+                FolderLines(folder: folder, line: FolderWords.stands(folder, FolderState(folder.mails, folder.entries), today: Day(.now, .current), short: type.isAccessibilitySize, locked: locked), locked: locked)
                 Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Ink.faint).accessibilityHidden(true)
             }
             .padding(.horizontal, 14).padding(.vertical, 12).frame(minHeight: 64).card().contentShape(.rect)
@@ -475,19 +483,17 @@ private struct FolderLines: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(locked ? HealthWords.lockedRow(folder.shown) : folder.shown).voice(.strong).fixedSize(horizontal: false, vertical: true)
-            if !locked {
-                if !line.isEmpty {
-                    if type.isAccessibilitySize, let cut = line.range(of: ", ") {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(String(line[..<cut.upperBound])).voice(.small, Ink.soft)
-                            Text(String(line[cut.upperBound...])).voice(.small, Ink.soft)
-                        }.fixedSize(horizontal: false, vertical: true)
-                    } else {
-                        Text(line).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
-                    }
+            if !line.isEmpty {
+                if type.isAccessibilitySize, let cut = line.range(of: ", ") {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(String(line[..<cut.upperBound])).voice(.small, Ink.soft)
+                        Text(String(line[cut.upperBound...])).voice(.small, Ink.soft)
+                    }.fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text(line).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
                 }
-                if folder.state == .kept, folder.fresh > 0 { HStack(spacing: 8) { Lamp(color: Ink.amber); Text(FolderWords.news(folder.fresh)).voice(.smallStrong).fixedSize(horizontal: false, vertical: true) } }
             }
+            if !locked, folder.state == .kept, folder.fresh > 0 { HStack(spacing: 8) { Lamp(color: Ink.amber); Text(FolderWords.news(folder.fresh)).voice(.smallStrong).fixedSize(horizontal: false, vertical: true) } }
         }
         .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -518,7 +524,8 @@ private struct FolderLines: View {
         tripFrom: frame?.first?.iso, tripTo: frame?.last?.iso, orders: orders, mails: s.inside.count,
         tripClosed: f.kindName == Folder.tripKind && f.trip.closed,
         refunded: s.given.contains { $0.kind == .money && $0.label == "refund" && $0.current },
-        closedOn: f.state == .closed && !f.told.closedOn.isEmpty ? f.told.closedOn : nil)
+        closedOn: f.state == .closed && !f.told.closedOn.isEmpty ? f.told.closedOn : nil,
+        todayCount: f.state == .closed ? 0 : FolderShelfRules.todayCount(s, today))
 }
 
 /// The folders, above the chats, with the way to start one. The rule decides the rows and their order.
@@ -742,7 +749,7 @@ struct FolderShelf: View {
                 .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect)
             }
             .buttonStyle(.plain).accessibilityElement(children: .combine)
-            .accessibilityLabel(locked ? HealthWords.lockedRow(f.shown) : f.shown)
+            .accessibilityLabel(locked ? [HealthWords.lockedRow(f.shown), line(f, item)].filter { !$0.isEmpty }.joined(separator: ". ") : f.shown)
             .accessibilityActions {
                 if locked {
                     Button(HealthWords.unlock) { Task { _ = await app.lock.unlock() } }
@@ -778,8 +785,7 @@ struct FolderShelf: View {
         }
     }
     private func line(_ f: Folder, _ item: ShelfFolder) -> String {
-        guard f.state == .kept, let b = app.folders.busy[f.id] else { return FolderShelfRules.stands(item, today: today.iso, short: type.isAccessibilitySize) }
-        return b.runs ? FolderWords.busy(b) : "Not finished. Open it to try again."
+        FolderWords.shelf(item, busy: f.state == .kept ? app.folders.busy[f.id] : nil, today: today, short: type.isAccessibilitySize)
     }
 }
 
