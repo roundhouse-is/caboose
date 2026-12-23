@@ -51,7 +51,7 @@ A quote proves that a day is in the source, not that it is the right one. Code c
 - The folder part also arrives without calendar permission. A temporary chat gives main's text and nothing more. The tool text and descriptions stay byte for byte unchanged.
 - Health stays behind its lock: a locked health folder and a letter kept there show only `An appointment` at its time, with no name, place, sender or folder.
 - When a source could not be read, the result names it and never says "nothing". When every source was read and gave nothing, it says "nothing".
-- Both phones sort equal starts the same way. Next stays on main's own trip card; using this lookup for Next comes with the Timetable part.
+- Both phones sort equal starts the same way. Next in a trip folder does not use this lookup: the [next booking card](on-the-ball.md) takes its moments from the trip. Using the lookup for Next comes with the Timetable part.
 
 ## Test groups
 

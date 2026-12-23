@@ -218,6 +218,8 @@ The public version on a locked phone names no place: "A trip from a folder is to
 
 ### What shows first
 
+The next booking card comes first, above the ticket code, the trip box and the terms. It takes the next moment of the trip and adds the booking number, opening hours, what to bring, the deposit, **Call** and **Directions**. See [On the ball](on-the-ball.md).
+
 | Phase | When | On top, in order |
 |---|---|---|
 | Before | Until the day before the first day | The frame line with "Starts in 4 days"; **Your turn** when a step is open; **Next** (the first booking); **Not booked yet** (way there, nights); the days, folded after the first two |

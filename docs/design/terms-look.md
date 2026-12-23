@@ -31,7 +31,7 @@ Code (`FolderDates`) counts every day count from the paper's verified date. The 
 
 | Urgency | When | Look | Example |
 |---|---|---|---|
-| Passed or ended | Date is before today | Red lamp, solid `redBg`, `2px` red border, normal text colour | `Ended 2 days ago` |
+| Passed or ended | Date is before today | Grey text on `surface2` with a `line` border, no red lamp; terms of a journey that has ended are not drawn on the page and stay only under **All terms** | `Ended 2 days ago` |
 | Urgent | Within 14 days for contracts, cancellations and returns; within 3 days for travel, car return and check-in | Amber lamp, solid `amberBg`, `2px` amber border, normal text colour | `1 day left`, `3 days left`, `11 days left` |
 | Further ahead | Later than the urgent window | Neutral `surface2`, `2px` `line` border, date in `text`, days left in `text2` | `695 days left` |
 

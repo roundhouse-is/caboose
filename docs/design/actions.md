@@ -65,6 +65,8 @@ By day, never by a guess of what matters most. Groups have a fixed order, and a 
 
 **Overdue** is said in words on each row, "Was due Tue 15 Dec", in the red text colour and with a red lamp. The colour is never the only sign. **Later** hides an item until the next morning, then it comes back to its group.
 
+**Folders on Chats** follow [On the ball](on-the-ball.md): a folder with something today comes first, before one with a missed step, and its line says how many things are today.
+
 ## Where it lives
 
 The bottom bar on Android has three tabs: Chats, Live and Timetable. The iPhone has [no tab bar](iphone.md#screens): Chats is the root, with Folders and the Timetable on it.
@@ -136,7 +138,7 @@ No new kind of notice. The ones there are stay, with their limits: one a day for
 | A notice of a step already marked **Done** in the list | Not sent, as one done on its page |
 | On a locked phone | "Reminder", as today. An OK keeps its rule |
 
-Reminders with their own time, such as "Call the dentist at 09:00", still come at their time.
+Reminders with their own time, such as "Call the dentist at 09:00", still come at their time. A notice about a booking opens the folder [at that booking](on-the-ball.md#chats-and-notices).
 
 ## Widget
 

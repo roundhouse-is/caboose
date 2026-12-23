@@ -123,3 +123,4 @@ Entries from December 2026.
 - [Files reach other apps again](23-share-files-again.md)
 - [An automatic reply is no word of the others, again](23-automatic-replies-in-folders.md)
 - [The bill card asks only if you paid, and Android shows the letter](23-bill-answer.md)
+- [On the ball step 1: the next booking first](23-on-the-ball.md)
