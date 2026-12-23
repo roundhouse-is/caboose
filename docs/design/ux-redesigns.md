@@ -203,7 +203,7 @@ One Settings, the same rows in the same order on both phones. Each row opens a p
 | 2 | **Connections** | "3 need you" in amber, or "All on" | Connections | The Tools tab without its last section; iPhone Connections section |
 | 3 | **What Caboose may do** | "Asks first" or "Auto mode on" in amber | The tools list with Auto mode and tools allowed for good | The last section of Tools; iPhone Tools section without Skills |
 | 4 | **Your instructions** | "None" or "Set" | The field, and Language on iPhone | Both as today |
-| 5 | **Voice** | "Heart", the voice | Who speaks, who listens, the voice | Android Voice; iPhone Listening and Voice. Shown only when the server speaks or listens |
+| 5 | **Voice** | "Heart", the voice | Who speaks, who listens, the voice | Android Voice; iPhone Listening and Voice. Shown only when the server or the phone speaks or listens |
 | 6 | **Look** | "System", "Light" or "Dark" | The three choices | Both as today |
 | 7 | **Backup** | "19 Dec" or "Not backed up" in amber | Backup | Both as today |
 | 8 | **More** | "Skills, Suggestions and 6 more" | The rare rows | See below |
@@ -264,7 +264,7 @@ On iPhone, Settings stays a sheet from the gear, now a short list of rows that p
 |---|---|
 | No server yet | **Server** says "Not set up" and opens first run's address screen. Connections and What Caboose may do show as usual |
 | Server cannot use tools | **What Caboose may do** is hidden; Connections shows only Server-independent groups, as `ConnRules` already decides |
-| Server cannot speak or listen | **Voice** hidden |
+| Neither the server nor the phone can speak or listen | **Voice** hidden |
 | The list of models never loaded | Nothing hidden, as invariant 2 says |
 | A link or notice that opened Tools at a place | Opens the same place in Settings; old routes `tools` redirect to `settings/connections` for one release of state restore |
 | Wide screens (Android panes) | `SettingsPanes` shows the 8 rows on the left and the page on the right; **More** is one more pane |

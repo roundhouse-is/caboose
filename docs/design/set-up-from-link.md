@@ -92,11 +92,11 @@ Then one part per thing offered, each a small heading, a name and one line:
 
 | Part | Name | Line |
 |---|---|---|
-| SERVICE | Korbwerk | Finds products in many shops and follows your orders. Works without an account. The host in mono under it, at normal text |
+| SERVICE | Korbwerk | Finds products in many shops and follows your orders. Works without an account. The host in mono under it, at every text size |
 | SERVICE, needs sign-in | Korbwerk | Its line, then "Needs you to sign in." |
 | SKILL | korbwerk-shopper | The first sentence of its description, then "Stays off until you read it." At the largest text: "Off until you read it." |
 
-At the largest text the line under the title and the host leave the card (the host is on the service page), and the buttons stack, main on top.
+At the largest text the line under the title leaves the card and the buttons stack, main on top. The host stays: who gets the connection is what the person agrees to.
 
 ### After Set up
 

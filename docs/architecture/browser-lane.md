@@ -133,6 +133,8 @@ The tools are listed after the built-ins, so chats that already carry the earlie
 | The page comes to the screen only when the user opens it. Stop is on the page, on the card in the chat and, while neither is on the screen, in a notification. | `BrowserPanel`, `BrowserCard`, `BrowserNotice` |
 | The approval card is drawn by the app from the real element. The agent supplies no text for it. An answer goes to the question it was given for, and to no later one, and no answer is a no. | `BrowserTask.ask`, `Approvals` |
 
+A press that leads to another page is answered with that page. The old one stays and answers until the new one comes, so the read after a press waits for up to 20 seconds once an address was asked for (`BrowserTask.asked` on Android, `BrowserPage.leaving` on iPhone). Once the new page is there, the rest of its load gets 3 seconds at most: a picture that never answers does not hold the agent. A press that asks for no address is read after 4 seconds at most on Android, and as soon as the page stands still on iPhone.
+
 ## What a control does
 
 `ControlJudge` decides whether a press asks first. It serves this lane and the [screen lane](screen-lane.md), and it has to work in any language, so a decision model on the gateway reads the control. The question has one answer out of six: plain, buy, send, post, delete or submit. The model gets the app or site, the screen title, the kind of control, its label (or what an icon is called in the page) and the text next to it.

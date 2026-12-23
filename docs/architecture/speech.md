@@ -26,13 +26,23 @@ The second one steps in at the first failure of any kind: no connection, an erro
 
 | Part | What it does |
 |---|---|
-| Voices | Only those where `isNetworkConnectionRequired` is false and that are installed. The list is saved, so Live opens from a shortcut before the engine has started. It is read again when the app starts and when the Voice settings open |
+| Voices | Only those where `isNetworkConnectionRequired` is false and that are installed. The list is saved, so Live opens from a shortcut before the engine has started. It is read again when the app starts and when the Voice settings open. |
 | Choice | The chosen voice of the language, else the one the engine takes for it, or one of the same region that the engine calls better (`Voice.getQuality`), else the first. A text in a language without a voice is not read in another one |
 | Language | Told by the text classifier: from the whole answer for Read aloud, and in Live from the answer so far. When that is too short to tell, the question is added |
 | Sound | `synthesizeToFile` into the cache folder. The file is deleted once it is read, and the player gets the same PCM and rate as from a server, so speed, captions and Stop are one code |
 | Engine | Started for the first text and let go after a minute without one. When the system ended it meanwhile, it is started once more. Its speed is set to normal, because the player has the speed |
 
 On the test phone a sentence took 0.15 to 0.3 seconds to make, and the engine 0.25 seconds to start. `PhoneVoiceTest` runs on a device.
+
+### Voice in Settings
+
+`Caps.voicePage` shows **Voice** on both phones when the server or the phone itself can speak or listen, and always while the lists of the servers for the two jobs have not loaded. The shared cases are in `voice-page.json`.
+
+| Part | Shown |
+|---|---|
+| Speed, who speaks, the voice | When somebody can speak. A server without a voice is not asked for the name of one |
+| Who listens | Always. Where nobody can, it says why and what helps, and offers nothing |
+| Delete of the download | Whenever the download works, whatever the server can do |
 
 ## Who listens
 

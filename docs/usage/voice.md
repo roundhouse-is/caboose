@@ -8,7 +8,7 @@ tags: [usage, voice, settings]
 
 # Voice
 
-Your server reads answers aloud when it has a voice. When it has none, the phone does it with a voice of its own, so **Read aloud** works on every server. Settings has a **Voice** section when one of them can speak.
+Your server reads answers aloud when it has a voice. When it has none, the phone does it with a voice of its own, so **Read aloud** works on every server. Settings has a **Voice** section when your server or the phone itself can speak or listen, and as long as the list of models has not loaded. The speed and the voices are there when one of them can speak. What the phone has loaded for listening can be deleted there with every server.
 
 ## Who speaks
 
