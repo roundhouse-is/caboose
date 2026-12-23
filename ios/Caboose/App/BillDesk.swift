@@ -42,6 +42,15 @@ nonisolated extension Bill {
     }
     /// The account a payee is kept by, or the BPAY biller code.
     var keptAccount: String? { account.value ?? biller.value.map { "BPAY \($0)" } }
+    /// The amount the person confirmed for the letter is the amount of this bill. Where the paper reads another one, or the source card was not matched, the amount is marked to compare.
+    func confirming(_ text: String, compare: Bool = false) -> Bill {
+        guard kind == .pay, let cents = BillCheck.one(text), cents > 0 else { return self }
+        let currency = LetterSay.unit(text.uppercased()), paper = amount.value.flatMap { BillCheck.cents($0) }
+        let differs = paper != nil && (paper != cents || (currency != nil && currency != self.currency))
+        var out = self
+        out.setAmount(BillCheck.amount(cents: cents), currency: currency, mark: differs || compare ? .compare : amount.mark)
+        return out
+    }
 }
 
 /// Reads a paper and keeps the card of a bill in the chat. A model has no way to make or to change one. The card of a letter is in `LetterDesk`.
@@ -93,9 +102,9 @@ extension ChatModel {
     private func take(_ pdf: Data?, and more: Paper = Paper()) async throws {
         let paper = try await look(pdf) + more, b = paper.bill(today: Self.today())
         func bill() async { keepInYours(put(await finish(b, paper.lines, pdf)), pdf, paper.lines) }
-        if b.kind == .several || b.kind != .nothing && !paper.codes.isEmpty || b.kind == .pay && [b.payee, b.amount, b.reference].allSatisfy({ $0.value != nil }) { return await bill() }
+        if b.kind == .several || b.kind != .nothing && !paper.codes.isEmpty || b.kind == .pay && b.hasDestination && [b.payee, b.amount, b.reference].allSatisfy({ $0.value != nil }) { return await bill() }
         switch try await letter(paper, pdf, here: false) {
-        case .note(let n) where n.letter.onlyPay && b.kind == .pay: store.removeMedia(n.media); await bill()
+        case .note(let n) where n.letter.onlyPay && b.kind == .pay && b.hasDestination && !n.letter.asked.isEmpty && n.letter.asked.allSatisfy({ $0.sure && !$0.value.isEmpty }) && n.letter.todo.allSatisfy({ $0.label != "pay" || $0.doubt != .missing }): store.removeMedia(n.media); await bill()
         case .note(let n): put(n)
         case .no(let why): if b.kind == .nothing { hint = why } else { await bill() }
         }
@@ -103,11 +112,14 @@ extension ChatModel {
     /// The card of the bill that a letter holds.
     func pay(_ e: Entry) {
         guard let n = e.letter else { return }
+        if n.letter.asked.contains(where: { !$0.sure }) { hint = "Confirm the amount first."; return }
+        let confirmed = n.letter.asked.count == 1 && n.letter.asked[0].sure && !n.letter.asked[0].value.isEmpty ? n.letter.asked[0].value : nil
         let pdf = n.files.first.flatMap(store.data)
         reads("Reading the bill") { [self] in
             // Codes that came without a file were read before, and those of a file are read again.
             let paper = try await pdf == nil ? Paper(pages: words(of: n)?.parts.map { $0.components(separatedBy: .newlines) } ?? [], codes: n.codes) : look(pdf)
-            let b = paper.bill(today: Self.today())
+            var b = paper.bill(today: Self.today())
+            if let confirmed { b = b.confirming(confirmed) }
             if b.kind == .nothing { hint = paper.poor ? LetterSay.poor : Self.noBill } else { _ = put(await finish(b, paper.lines, pdf)) }
         }
     }
@@ -172,23 +184,33 @@ extension ChatModel {
         b.add(BillRead.kept(BillAsk.answer(said ?? ""), lines, today: Self.today()).filter { !coded || $0.key == "due" })
         b.unread = said?.isEmpty != false && BillAsk.needs(b)
     }
-    /// What `bill_read` does: reads a file or photo of this chat and shows its card after the answer.
+    /// What `bill_read` does: reads a file or photo of this chat, or this chat's newest letter or bill card, and shows its card after the answer.
     func bill(in name: String) async -> String {
-        let files = chat?.files ?? [], asked = entries.lastIndex { $0.role == .user }, here = asked.map { entries[$0].files.filter { !$0.gone } } ?? []
-        let file = files.last { !name.isBlank && $0.name.localizedCaseInsensitiveContains(name) } ?? here.last
-        var photos = asked.map(photos(at:)) ?? []
-        if photos.isEmpty, file == nil, files.isEmpty { photos = entries.lastIndex { $0.role == .user && $0.file != nil }.map(photos(at:)) ?? [] }
         defer { scanning = nil }
         var b: Bill?, poor = false
-        if let f = photos.isEmpty ? file ?? files.last : name.isBlank ? here.last : file {
-            let lines = (f.text?.parts ?? []).map { $0.components(separatedBy: .newlines) }
-            b = await finish(BillRead.read(lines, codes: f.codes, today: Self.today()), lines.flatMap(\.self), nil)
-        } else if let pdf = await BillEye.pages(photos.compactMap(store.data)), let got = try? await BillEye.read(pdf, eye: app.pageEye()) {
-            b = await finish(got.bill(today: Self.today()), got.lines, pdf); poor = got.poor
+        func says(_ b: Bill) -> String { "The card of the bill is shown below your answer. Say so in one short sentence, without its details. Only the user can pay, in their bank app." }
+        func none() -> String { (poor ? "The phone could not read the picture well, so no words were used. " : "No payment details were found. ") + "Tell the user to photograph the bill again, or to attach the PDF." }
+        if !name.isBlank, let f = (chat?.files ?? []).last(where: { $0.name.localizedCaseInsensitiveContains(name) }) {
+            let lines = (f.text?.parts ?? []).flatMap { $0.components(separatedBy: .newlines) }
+            b = await finish(BillRead.read([lines], codes: f.codes, today: Self.today()), lines, nil)
+        } else {
+            let typed: (String) -> Bool = { let a = BillRead.accounts($0); return !a.good.isEmpty || !a.bad.isEmpty }
+            for source in paperSources(typed: typed) {
+                do {
+                    let (paper, pdf) = try await source.load()
+                    var read = paper.bill(today: Self.today())
+                    poor = poor || paper.poor
+                    if let confirmed = source.confirmed { read = read.confirming(confirmed, compare: source.compare) }
+                    else if source.compare || source.letter, read.kind == .pay, read.amount.value != nil { read.setAmount(read.amount.value, mark: .compare) }
+                    guard read.kind != .nothing else { continue }
+                    b = await finish(read, paper.lines, pdf)
+                    break
+                } catch { continue }
+            }
         }
-        guard let b, b.kind != .nothing else { return (poor ? "The phone could not read the picture well, so no words were used. " : "No payment details were found. ") + "Tell the user to photograph the bill again, or to attach the PDF." }
+        guard let b, b.kind != .nothing else { return none() }
         readBills.append(b)
-        return "The card of the bill is shown below your answer. Say so in one short sentence, without its details. Only the user can pay, in their bank app."
+        return says(b)
     }
     /// Looks for a payment code in what was shared. One makes the card at once, in the place of the draft, and nothing is sent.
     func look(for shared: [Data], pdfs: [(name: String, data: Data)]) {
@@ -211,14 +233,18 @@ extension ChatModel {
     func again(_ e: Entry) {
         guard let file = e.bill?.original, let pdf = store.data(file) else { return }
         reads("Reading the bill") { [self] in
+            let old = e.bill
             let got = try await look(pdf)
             var b = got.bill(today: Self.today())
+            if let old, let a = old.amount.value {
+                b = b.confirming(old.currency.isEmpty ? a : "\(a) \(old.currency)", compare: !old.matched && old.amount.mark == .compare)
+            }
             await ask(&b, got.lines)
             await cut(&b, pdf)
-            let old = (e.bill?.files ?? []).filter { $0 != file }
+            let oldFiles = (old?.files ?? []).filter { $0 != file }
             b.original = file
             change(e) { $0 = b }
-            store.removeMedia(old)
+            store.removeMedia(oldFiles)
         }
     }
 
@@ -231,7 +257,9 @@ extension ChatModel {
     func typed(_ e: Entry, _ new: BillTyped) {
         change(e) { b in
             func put(_ f: inout Bill.Field, _ v: String?) { if v != f.value { f = .init(v, .typed) } else if f.mark == .compare { f.mark = .typed } }
-            put(&b.payee, new.payee); if !new.account.isEmpty { put(&b.account, new.account) }; put(&b.amount, new.amount); put(&b.reference, new.reference); put(&b.due, new.due)
+            put(&b.payee, new.payee); if !new.account.isEmpty { put(&b.account, new.account) }
+            if new.amount != b.amount.value { b.setAmount(new.amount, mark: new.amount == nil ? .missing : .typed) } else if b.amount.mark == .compare { b.setAmount(new.amount, mark: .typed) }
+            put(&b.reference, new.reference); put(&b.due, new.due)
             put(&b.particulars, new.particulars); put(&b.codeField, new.code); put(&b.biller, new.biller)
             if b.account.mark == .typed { b.abroad = nil }
             b.accounts = []; b.wrong = []; b.differs = []; b.unread = false; b.kind = .pay
@@ -239,10 +267,11 @@ extension ChatModel {
             if b.code != nil, PaymentPicture.kept(b) == nil { b.code = nil }
         }
     }
-    /// Which of two that do not agree is right.
+    /// Which of two that do not agree is right, and that is what the bill pays. A sum confirmed on a letter may stand on the card instead of the sum of the code.
     func settle(_ e: Entry, print: Bool) {
         change(e) { b in
-            for d in b.differs where print { if d.field == "account" { b.account = .init(d.print, .sum); b.abroad = nil } else { b.amount = .init(d.print, .printed) } }
+            for d in b.differs where print { if d.field == "account" { b.account = .init(d.print, .sum); b.abroad = nil } else { b.setAmount(d.print, mark: .printed) } }
+            for d in b.differs where !print && d.field == "amount" && d.code != b.amount.value { b.setAmount(d.code, mark: .code) }
             if print { b.code = nil }
             b.differs = []
         }

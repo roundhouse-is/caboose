@@ -35,8 +35,10 @@ struct LetterCard: View {
     private static let which = "Which country is this letter from?", other = "Another country", uncounted = "No day is counted", nowhere = "ZZ"
 
     private var head: some View {
-        let word = done ? "Done" : doubts ? "Compare" : letter.wants ? "To do" : "Nothing to do"
-        return HStack(spacing: 8) { Stencil("Letter"); Lamp(color: done || !letter.wants && !doubts ? Ink.green : Ink.amber); Stencil(word, Ink.text) }
+        let looked = letter.items.filter { !$0.sure && $0.doubt != .new }
+        let single = looked.count <= 1 && !letter.items.contains { !$0.sure && $0.kind == .money && $0.choices.count > 1 }
+        let word = done ? "Done" : doubts ? (single ? "Check" : "Compare") : letter.wants ? "To do" : "Nothing to do"
+        return CardHead(kind: "Letter", word: word, color: done || !letter.wants && !doubts ? Ink.green : Ink.amber)
             .padding(.horizontal, 14).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .ignore).accessibilityLabel("Letter. \(word)").accessibilityAddTraits(.isHeader)
     }
@@ -56,8 +58,17 @@ struct LetterCard: View {
     @ViewBuilder private var content: some View {
         title
         if let i = letter.main(today) { item(i, first: true) }
-        if !letter.says.isEmpty { Text(letter.says).voice(.body) }
-        ForEach(of(.money), id: \.self) { i in if i.sure { Text(LetterSay.amount(i)).voice(.body) } else { doubt(i, LetterSay.amount(i)) } }
+        if !letter.says.isEmpty, !letter.asked.contains(where: { $0.doubt == .compare && $0.confirmed }) { Text(letter.says).voice(.body) }
+        ForEach(of(.money), id: \.self) { i in
+            if i.sure {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(LetterSay.amount(i)).voice(.body)
+                    if i.confirmed, i.doubt == .compare {
+                        Button("Change amount") { fix { $0.unsure(i) } }.buttonStyle(BillWord(color: Ink.soft, wide: type.isAccessibilitySize)).accessibilityLabel("Change amount: \(LetterSay.amount(i))")
+                    }
+                }
+            } else { doubt(i, i.value.isEmpty ? "" : LetterSay.amount(i)) }
+        }
         ForEach(letter.rest(today), id: \.self) { item($0, first: false) }
         ForEach(letter.done, id: \.self) { i in
             VStack(alignment: .leading, spacing: 0) {
@@ -113,11 +124,19 @@ struct LetterCard: View {
         return amber {
             if !what.isEmpty { Text(what).voice(.strong) }
             Text(LetterSay.doubt(i)).voice(.small)
-            ForEach(from, id: \.self) { v in Button(LetterSay.option(i, v, today)) { fix { $0.right(i, v) } }.buttonStyle(OutlineButton()) }
+            ForEach(from, id: \.self) { v in
+                let option = LetterSay.option(i, v, today)
+                Button(i.kind == .money && from.count == 1 ? "Confirm \(option)" : option) { fix { $0.right(i, v) } }.buttonStyle(OutlineButton())
+            }
             if !from.contains(i.value) {
-                actionGroup {
-                    Button("It is right") { fix { var n = $0.right(i); n.letter = LetterCheck.counted(n.letter); return n } }.buttonStyle(BillWord(color: Ink.text, wide: type.isAccessibilitySize))
-                    if dated { Button("Type the day") { sheet = .day(i) }.buttonStyle(BillWord(color: Ink.text, wide: type.isAccessibilitySize)) }
+                let right = !(i.kind == .money && i.value.isEmpty)
+                let typeAmount = i.kind == .money && from.isEmpty
+                if right || dated || typeAmount {
+                    actionGroup {
+                        if right { Button("It is right") { fix { var n = $0.right(i); n.letter = LetterCheck.counted(n.letter); return n } }.buttonStyle(BillWord(color: Ink.text, wide: type.isAccessibilitySize)) }
+                        if typeAmount { Button("Type the amount") { sheet = .amount(i) }.buttonStyle(BillWord(color: Ink.text, wide: type.isAccessibilitySize)) }
+                        if dated { Button("Type the day") { sheet = .day(i) }.buttonStyle(BillWord(color: Ink.text, wide: type.isAccessibilitySize)) }
+                    }
                 }
             }
         }
@@ -146,7 +165,8 @@ struct LetterCard: View {
     /// The one that brings the letter to an end comes first.
     @ViewBuilder private var steps: some View {
         let days = LetterSteps.ahead(letter, today).count
-        let all: [(words: String, act: () -> Void)] = (note.pays && letter.owes ? [("Pay it", { pay() })] : [])
+        let canPay = letter.canPay(note.pays)
+        let all: [(words: String, act: () -> Void)] = (canPay ? [("Pay it", { pay() })] : [])
             + (LetterSteps.answers(letter) ? [("Write an answer", { wait(chat.answer(note)) })] : [])
             + (days > 0 ? [(days == 1 ? "Put it into the calendar" : "Put \(days) days into the calendar", { wait(chat.calendar(note)) })] : [])
         if let f = all.first { Button(f.words, action: f.act).buttonStyle(MainButton()) }
@@ -183,18 +203,42 @@ struct LetterCard: View {
     }
     private func look() { looks = note.files.first.flatMap(chat.store.data).flatMap { BillFile.write($0, "Letter.pdf") } }
 
-    private func typed(_ s: LetterSheet) -> some View {
+    @ViewBuilder private func typed(_ s: LetterSheet) -> some View {
         switch s {
         case .day(let i): LetterDay(title: "The day on the letter", day: i.day) { d in fix { $0.right(i, d.iso + i.value.dropFirst(10)) } }
         case .dated: LetterDay(title: "The date of the letter", day: FolderCheck.date(letter.date)) { d in fix { $0.dated(d.iso) } }
+        case .amount(let i): LetterAmount(title: "The amount on the letter") { v in fix { $0.right(i, withCoin(i, v)) } }
         }
     }
+    private func withCoin(_ i: LetterItem, _ v: String) -> String { v + (LetterSums.currencyIn(i.quote).map { " \($0)" } ?? "") }
 }
 
 /// A day that the card asks for.
 private enum LetterSheet: Identifiable {
-    case day(LetterItem), dated
-    var id: String { switch self { case .day(let i): i.quote; case .dated: "" } }
+    case day(LetterItem), dated, amount(LetterItem)
+    var id: String { switch self { case .day(let i): i.quote; case .dated: ""; case .amount(let i): "amount:" + i.quote } }
+}
+
+/// The amount that the card asks the person to type, as printed on the letter.
+private struct LetterAmount: View {
+    let title: String
+    let take: (String) -> Void
+    @State private var typed = ""
+    @State private var wrong = ""
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        SheetPage(title: title) {
+            Text("Type it with the amount and currency from the letter, such as 84,30.").voice(.body, Ink.soft)
+            TextField(title, text: $typed, prompt: Text("84,30").foregroundStyle(Ink.faint)).voice(.body).keyboardType(.decimalPad)
+                .padding(.horizontal, 12).padding(.vertical, 10).frame(minHeight: 48).card(Ink.edge).accessibilityLabel(title)
+            if !wrong.isEmpty { Text(wrong).voice(.body, Ink.redText) }
+            Button("Done") {
+                let clean = typed.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")
+                guard let cents = BillCheck.cents(clean), cents > 0 else { wrong = "Type it with two decimals, such as 84,30."; return }
+                take(BillCheck.amount(cents: cents)); dismiss()
+            }.buttonStyle(MainButton())
+        }
+    }
 }
 
 private struct LetterDay: View {

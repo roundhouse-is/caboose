@@ -37,7 +37,7 @@ struct BillCard: View {
         .choices($more, "More for this bill", mores)
     }
     private var head: some View {
-        HStack(spacing: 8) { Stencil("Bill"); Lamp(color: bill.differs.isEmpty ? open || bill.left != nil ? Ink.amber : Ink.green : Ink.red); Stencil(word, Ink.text) }
+        CardHead(kind: "Bill", word: word, color: bill.differs.isEmpty ? open || bill.left != nil ? Ink.amber : Ink.green : Ink.red)
             .padding(.horizontal, 14).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading).background(open && bill.differs.isEmpty ? Ink.amberFill : .clear)
             .accessibilityElement(children: .ignore).accessibilityLabel("Bill. \(word)").accessibilityAddTraits(.isHeader)
     }

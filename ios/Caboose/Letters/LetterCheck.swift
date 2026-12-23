@@ -72,6 +72,7 @@ nonisolated enum LetterCheck {
         var heard = String(said(o, "to_assistants").prefix(600))
         if let at = FolderCheck.find(text, heard) { if all.contains(where: { FolderCheck.find(text, said($0, "quote")).map { NSIntersectionRange($0, at).length > 0 } == true }) { heard = "" } } else { heard = "" }
         let fair = honest(text, heard), fairPage = days(fair)
+        let about = MailText.header(said(o, "about")), says = !MailText.suspicious(about) && runs(text).isSuperset(of: runs(about)) ? about : ""
         var talks = !heard.isEmpty || MailText.suspicious(text), items: [LetterItem] = []
         for i in all {
             let raw = String(said(i, "quote").prefix(600)), quote = days(raw), label = String(said(i, "label").lowercased().prefix(while: \.isLetter)), words = short(MailText.header(said(i, "words")))
@@ -109,12 +110,11 @@ nonisolated enum LetterCheck {
             if new.doubt != .none, FolderCheck.find(page, days(new.quote)) == nil { new.doubt = .missing }
             items.append(new)
         }
-        if let m = owed(items, fairPage) { items.append(m) }
+        if let m = owed(items, fairPage, says, today) { items.append(m) }
         var seen: Set<[String]> = []
         items = items.filter { i in seen.insert([i.kind.rawValue, i.kind == .todo ? "" : i.label, i.value.isEmpty ? i.words : i.value, i.period, i.kind == .todo && i.label != "pay" ? i.words : ""]).inserted }
-        let sender = MailText.header(said(o, "sender")), about = MailText.header(said(o, "about"))
+        let sender = MailText.header(said(o, "sender"))
         let accounts = BillRead.accounts(fair).good.map { LetterItem(kind: .contact, value: $0, label: LetterItem.account) }
-        let says = !MailText.suspicious(about) && runs(text).isSuperset(of: runs(about)) ? about : ""
         // An answer without anything in it says nothing about the letter.
         if items.isEmpty, says.isEmpty { return nil }
         var l = Letter(sender: sender.count <= 80 && printed(sender) ? sender : "", date: date?.iso ?? "", country: country, countryBy: country.isEmpty ? "" : land == nil ? Letter.phone : Letter.paper, says: says, items: items + accounts, talks: talks, cut: cut)
@@ -148,14 +148,76 @@ nonisolated enum LetterCheck {
     private static func line(_ page: String, _ v: Decimal) -> String? { page.components(separatedBy: "\n").first { Amounts.of($0).contains { $0.value == v } }?.trimmingCharacters(in: .whitespaces) }
     private static func only<T>(_ l: [T]) -> T? { l.count == 1 ? l[0] : nil }
 
-    /// The amount of a step to pay, when the model wrote no item for it: the only one of its sentence, or the one in its words when a line prints it.
-    private static func owed(_ l: [LetterItem], _ page: String) -> LetterItem? {
+    private struct Sum { let value: Decimal, currency: String, text: String, quote: String }
+    private struct MainSum { let value: Decimal, currency: String, text: String, quote: String }
+
+    /// True when the amount at `at` is the second part of a blank thousands group, such as "234" in "1 234".
+    private static func partOfBlankThousands(_ s: String, _ at: NSRange) -> Bool {
+        let ns = s as NSString, start = at.location
+        guard start >= 2 else { return false }
+        let prev = ns.substring(with: NSRange(location: start - 2, length: 2)), chars = Array(prev)
+        guard chars.count == 2, chars[1] == " " || chars[1] == "\u{00A0}" || chars[1] == "\u{202F}", chars[0].isNumber else { return false }
+        var i = start - 2, n = 0
+        while i >= 0, ns.substring(with: NSRange(location: i, length: 1)).first?.isNumber == true { n += 1; i -= 1 }
+        return n <= 3
+    }
+
+    /// What the amount reader of main found for the one step `step`, with its line on `page`.
+    private static func mainSum(_ step: LetterItem, _ page: String) -> MainSum? {
+        let inQuote = Amounts.of(step.quote), list = inQuote.isEmpty ? Amounts.of(step.words) : inQuote, from = inQuote.isEmpty ? step.words : step.quote
+        guard let m = only(list), let coin = m.currency, !partOfBlankThousands(from, m.at), let at = line(page, m.value) else { return nil }
+        return MainSum(value: m.value, currency: coin, text: "\(m.text) \(coin)", quote: at)
+    }
+
+    /// The amounts of a step to pay, when the model wrote no item for it: every currency-bearing amount of its sentence and the next line,
+    /// and of the lines of the total, as printed. All of them are sums to confirm, also when only one stands. An unread amount is never
+    /// offered in part: its line stays, and the person types the sum. A value of another money item is left out.
+    private static func owed(_ l: [LetterItem], _ page: String, _ about: String, _ today: Day) -> LetterItem? {
         if l.contains(where: { $0.kind == .money && $0.label == "asked" }) { return nil }
-        return only(l.filter { $0.kind == .todo && $0.label == "pay" && $0.doubt != .missing }.compactMap { i in
-            let here = Amounts.of(i.quote)
-            guard let m = only(here.isEmpty ? Amounts.of(i.words) : here), let coin = m.currency else { return nil }
-            return line(page, m.value).map { LetterItem(kind: .money, words: i.words, value: "\(m.text) \(coin)", quote: $0, label: "asked") }
-        })
+        let steps = l.filter { $0.kind == .todo && $0.label == "pay" && $0.doubt != .missing }
+        guard !steps.isEmpty else { return nil }
+        let main: MainSum? = steps.count == 1 ? mainSum(steps[0], page) : nil
+        let local = LetterSums.local(page, today)
+        func coin(_ printed: String) -> String {
+            if printed == "USD", let local, !page.uppercased().contains("USD"), page.contains("$") { return local }
+            return printed
+        }
+        let taken = l.filter { $0.kind == .money && $0.label != "asked" }.compactMap { FolderCheck.amount($0.value) }
+        var sums: [Sum] = []
+        func add(_ m: LetterMoney, _ line: String) {
+            guard !taken.contains(where: { $0 == m.value }) else { return }
+            let c = coin(m.currency), text = "\(m.text) \(c)"
+            if !sums.contains(where: { $0.text == text }) { sums.append(Sum(value: m.value, currency: c, text: text, quote: line.trimmingCharacters(in: .whitespaces))) }
+        }
+        func addLines(_ lines: [String]) { for ln in lines { for m in LetterSums.of(ln) { add(m, ln) } } }
+        let payLines = steps.flatMap { LetterSums.payLines(page, $0.quote) }
+        addLines(payLines)
+        for m in LetterSums.of(about) {
+            if let ln = page.components(separatedBy: "\n").first(where: { line in LetterSums.of(line).contains { $0.value == m.value && $0.currency == m.currency } }) { add(m, ln) }
+        }
+        let totalLines = LetterSums.totalLinesOf(page, today)
+        addLines(totalLines)
+        let nextLines = totalLines.isEmpty ? steps.compactMap { LetterSums.nextLine(page, $0.quote) } : []
+        addLines(nextLines)
+        let words = steps[0].words
+        let old = main.flatMap { m in taken.contains(where: { $0 == m.value }) ? nil : m }
+        if sums.isEmpty {
+            let gap = (payLines + nextLines + totalLines + page.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }).first(where: LetterSums.unread)
+            if let gap { return LetterItem(kind: .money, words: words, value: "", quote: String(gap.prefix(600)), label: "asked", doubt: .compare) }
+            if let old { return LetterItem(kind: .money, words: words, value: old.text, quote: old.quote, label: "asked") }
+            return nil
+        }
+        if sums.count == 1, let old, sums[0].value == old.value, sums[0].currency == old.currency {
+            return LetterItem(kind: .money, words: words, value: old.text, quote: sums[0].quote, label: "asked")
+        }
+        if let old, !sums.contains(where: { $0.value == old.value && $0.currency == old.currency }) {
+            sums.append(Sum(value: old.value, currency: old.currency, text: old.text, quote: old.quote))
+        }
+        let distinctInQuote = steps.count == 1 ? Set(LetterSums.of(steps[0].quote).map { "\($0.text)|\($0.currency)" }).count : 0
+        var quotes: [String] = []
+        for s in sums where !quotes.contains(s.quote) { quotes.append(s.quote) }
+        let quote = distinctInQuote > 1 ? steps[0].quote : String(quotes.joined(separator: "\n").prefix(600))
+        return LetterItem(kind: .money, words: words, value: "", quote: quote, label: "asked", doubt: .compare, choices: sums.map(\.text))
     }
 
     /// The end of a longer address is another address.

@@ -39,6 +39,13 @@ nonisolated struct LetterNote: Codable, Equatable, Sendable {
         if let value, value != i.value { new.value = value; new.counted = false; new.period = ""; new.from = "" }
         return with { $0 = $0.with(i, new) }
     }
+    /// The person took back a confirmation of `i`; a picked choice is offered again.
+    func unsure(_ i: LetterItem) -> LetterNote {
+        var new = i
+        new.confirmed = false
+        if !i.choices.isEmpty { new.value = "" }
+        return with { $0 = $0.with(i, new) }
+    }
     func from(_ country: String) -> LetterNote { with { $0.country = country; $0.countryBy = Letter.person; $0 = LetterCheck.counted($0) } }
     func dated(_ day: String) -> LetterNote { with { $0.date = day; $0 = LetterCheck.counted($0) } }
 
@@ -136,7 +143,11 @@ nonisolated enum LetterSteps {
     static func options(_ i: LetterItem) -> [String] {
         guard i.doubt == .compare else { return [] }
         func once(_ l: [String]) -> [String] { l.reduce(into: []) { if !$0.contains($1) { $0.append($1) } } }
-        if i.kind == .money { let unit = LetterSay.unit(i.value) ?? ""; return once(Amounts.of(i.quote).map { "\($0.text) \(unit)".trimmingCharacters(in: .whitespaces) }).filter { $0 != i.value } }
+        if i.kind == .money {
+            if !i.choices.isEmpty { return i.choices.filter { $0 != i.value } }
+            let unit = LetterSay.unit(i.value) ?? LetterSums.of(i.quote).first?.currency ?? ""
+            return once(LetterSums.of(i.quote).map { "\($0.text) \($0.currency)".trimmingCharacters(in: .whitespaces) }).filter { $0 != i.value }
+        }
         guard let day = i.day, case let seen = FolderDates.find(i.quote).filter({ $0.names(day) }), seen.count == 1 else { return [] }
         // A weekday that does not fit its date leaves two days, and the person knows which.
         if let want = seen[0].weekday, want != day.weekday {
@@ -238,7 +249,9 @@ nonisolated enum LetterSay {
     }
 
     static func doubt(_ i: LetterItem) -> String {
-        i.doubt == .missing ? "I did not find this sentence among the words that I read: \"\(i.quote)\" Compare it with your letter." : "Compare this with your letter. It says: \"\(i.quote)\""
+        if i.doubt == .missing { return "I did not find this sentence among the words that I read: \"\(i.quote)\" Compare it with your letter." }
+        if i.kind == .money, i.value.isEmpty, LetterSteps.options(i).count == 1 { return "Confirm this amount with your letter. It says: \"\(i.quote)\"" }
+        return "Compare this with your letter. It says: \"\(i.quote)\""
     }
     /// A value that the sentence offers.
     static func option(_ i: LetterItem, _ v: String, _ today: Day) -> String {

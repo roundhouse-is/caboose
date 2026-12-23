@@ -47,6 +47,20 @@ struct Rule: View {
     var body: some View { Rectangle().fill(heavy ? Ink.text : Ink.line).frame(height: heavy ? 2 : 1).accessibilityHidden(true) }
 }
 
+/// The heading of a letter or bill card: kind, lamp and state on one line, or on two whole-word lines at the largest text.
+struct CardHead: View {
+    let kind: String, word: String
+    var color: Color
+    @Environment(\.dynamicTypeSize) private var type
+    var body: some View {
+        let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
+        layout {
+            HStack(spacing: 8) { Stencil(kind); Lamp(color: color) }
+            Stencil(word, Ink.text)
+        }
+    }
+}
+
 struct MainButton: ButtonStyle {
     @Environment(\.isEnabled) private var on
     @Environment(\.dynamicTypeSize) private var type

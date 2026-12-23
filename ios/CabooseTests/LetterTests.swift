@@ -28,6 +28,19 @@ struct LetterTests {
             #expect(l.items.lazy.compactMap { LetterSay.open(l, $0) }.first == e["open"]?.text, "\(id)")
             if let t = e["title"]?.text { #expect(LetterSay.title(l, today) == t, "\(id)") }
             if let t = e["line"] { #expect(l.main(today).flatMap { LetterSay.by($0, today) } == t.text, "\(id)") }
+            if let t = e["top"]?.text { #expect(l.main(today)?.quote == t, "\(id)") }
+            if let o = e["owes"] { #expect(l.owes == o.flag, "\(id)") }
+            if let p = e["onlyPay"] { #expect(l.onlyPay == p.flag, "\(id)") }
+        }
+    }
+    @Test func aStepToPayOwesAndOnlyPays() throws {
+        for c in try all("pay") {
+            let items = (c["items"]?.items ?? []).map { i in
+                LetterItem(kind: .init(rawValue: i["kind"]?.text ?? "")!, words: i["words"]?.text ?? "", value: i["value"]?.text ?? "", label: i["label"]?.text ?? "", doneOn: i["done"]?.text)
+            }
+            let l = Letter(items: items), id = c["id"]?.text ?? ""
+            #expect(l.owes == (c["owes"]?.flag ?? false), "\(id)")
+            #expect(l.onlyPay == (c["onlyPay"]?.flag ?? false), "\(id)")
         }
     }
     @Test func aPeriodIsFoundInManyLanguages() throws {
@@ -46,6 +59,45 @@ struct LetterTests {
         for c in try all("plans") {
             let l = Letter(items: (c["items"]?.items ?? []).map(item)), plan = LetterSteps.plan(l, try #require(Moment(c["now"]?.text ?? "")))
             #expect(plan.map { [$0.at, LetterSteps.notice($0.items.map { l.items[$0] }, $0.time!)] } == (c["is"]?.items ?? []).map { [$0["at"]?.text ?? "", $0["says"]?.text ?? ""] }, "\(c["why"]?.text ?? "")")
+        }
+    }
+    @Test func paymentLettersShowOneSumCompareEveryAmountOrNone() throws {
+        for c in try all("payment") {
+            let id = c["id"]?.text ?? "", text = LetterCheck.text((c["pages"]?.items ?? []).map { words($0).joined(separator: "\n") })
+            let said = try #require(c["said"])
+            guard let l = LetterCheck.of(said.text ?? said.encoded, text, today: today, region: c["region"]?.text ?? "") else { Issue.record("\(id): nothing"); continue }
+            let e = try #require(c["iosExpect"] ?? c["expect"]), asked = l.asked
+            if let confirm = e["confirm"]?.text {
+                #expect(asked.count == 1, "\(id)")
+                if let i = asked.first {
+                    #expect(i.value == "" && i.doubt == .compare, "\(id)")
+                    #expect(LetterSteps.options(i) == [confirm], "\(id)")
+                    if let back = LetterNote(LetterNote(letter: Letter(items: [i])).text)?.letter.items.first { #expect(LetterSteps.options(back) == [confirm], "\(id)") }
+                }
+            } else if let compare = e["compare"]?.items?.compactMap(\.text) {
+                #expect(asked.count == 1, "\(id)")
+                if let i = asked.first {
+                    #expect(i.value == "" && i.doubt == .compare, "\(id)")
+                    #expect(LetterSteps.options(i) == compare, "\(id)")
+                    if let back = LetterNote(LetterNote(letter: Letter(items: [i])).text)?.letter.items.first { #expect(LetterSteps.options(back) == compare, "\(id)") }
+                }
+            } else if let sum = e["sum"]?.text {
+                #expect(asked.count == 1, "\(id)")
+                if let i = asked.first { #expect(i.sure && i.value == sum, "\(id)") }
+            } else {
+                #expect(e["none"]?.flag == true && asked.isEmpty, "\(id)")
+            }
+            if e["payIt"] != nil { #expect(l.canPay(true) == (e["payIt"]?.flag ?? false), "\(id)") }
+        }
+    }
+    @Test func payItStaysForASureAskedSumWithoutAPayStep() throws {
+        for c in try all("payit") {
+            let items = (c["items"]?.items ?? []).map { i in
+                LetterItem(kind: .init(rawValue: i["kind"]?.text ?? "")!, words: i["words"]?.text ?? "", value: i["value"]?.text ?? "", label: i["label"]?.text ?? "",
+                           doubt: .init(rawValue: i["doubt"]?.text ?? "") ?? .none, doneOn: i["done"]?.text)
+            }
+            let l = Letter(items: items), id = c["id"]?.text ?? ""
+            #expect(l.canPay(c["notePays"]?.flag ?? false) == (c["canPay"]?.flag ?? false), "\(id)")
         }
     }
 }
@@ -156,9 +208,34 @@ struct LetterNoteTests {
         func of(_ kind: LetterItem.Kind, _ value: String, _ quote: String, _ doubt: LetterItem.Doubt = .compare) -> [String] { LetterSteps.options(LetterItem(kind: kind, words: "x", value: value, quote: quote, doubt: doubt)) }
         #expect(of(.money, "54.00 EUR", "Der Beitrag beträgt 45,00 EUR.") == ["45.00 EUR"] && of(.todo, "2027-01-09", "bis Freitag, den 09.01.2027") == ["2027-01-09", "2027-01-08"])
         #expect(of(.appointment, "2027-01-15T11:30", "Termin am 15.01.2027 um 10:30 Uhr") == ["2027-01-15T10:30"] && of(.todo, "2027-01-09", "bis Freitag, den 09.01.2027", .missing).isEmpty)
+        #expect(of(.money, "", "Bitte zahlen Sie 100 CHF oder 95 EUR.") == ["100.00 CHF", "95.00 EUR"])
         // A picked value is right and is not asked about again.
         let i = LetterItem(kind: .money, words: "Fee", value: "54.00 EUR", quote: "45,00 EUR", doubt: .compare), n = LetterNote(letter: Letter(items: [i])).right(i, "45.00 EUR").letter.items[0]
         #expect(n.sure && n.value == "45.00 EUR" && LetterSay.option(i, "45.00 EUR", today) == "€45.00")
+    }
+    @Test func confirmWordingOnlyForOneAmountToConfirm() {
+        let one = LetterItem(kind: .money, words: "Amount", value: "", quote: "Gesamtbetrag 84,30 EUR", label: "asked", doubt: .compare, choices: ["84.30 EUR"])
+        let value = LetterItem(kind: .money, words: "Fee", value: "54.00 EUR", quote: "45,00 EUR", label: "asked", doubt: .compare)
+        let gap = LetterItem(kind: .money, words: "Amount", value: "", quote: "Bitte zahlen Sie 84, 30 EUR.", label: "asked", doubt: .compare)
+        #expect(LetterSay.doubt(one).hasPrefix("Confirm this amount"))
+        #expect(LetterSay.doubt(value).hasPrefix("Compare this"))
+        #expect(LetterSay.doubt(gap).hasPrefix("Compare this"))
+    }
+    @Test func aWrongConfirmationCanBeTakenBack() {
+        let i = LetterItem(kind: .money, words: "Amount", value: "", quote: "Bitte zahlen Sie 84,30 EUR.", label: "asked", doubt: .compare, choices: ["78.50 EUR", "84.30 EUR"])
+        let n = LetterNote(letter: Letter(items: [i])).right(i, "78.50 EUR")
+        #expect(n.letter.items[0].sure && n.letter.items[0].value == "78.50 EUR")
+        let back = n.unsure(n.letter.items[0]), j = back.letter.items[0]
+        #expect(!j.confirmed && j.value == "" && j.doubt == .compare && LetterSteps.options(j) == ["78.50 EUR", "84.30 EUR"])
+    }
+    @Test func theStepKeepsItsOwnQuoteForCalendarAndFolder() throws {
+        let quote = "Bitte zahlen Sie die Rechnung bis 09.01.2027."
+        let said = #"{"about":"A payment is due.","items":[{"kind":"do","words":"Pay the invoice","label":"pay","last_day":"2027-01-09","quote":"\#(quote)"}]}"#
+        let l = try #require(LetterCheck.of(said, LetterCheck.text([quote, "Gesamtbetrag 84,30 EUR"]), today: today, region: "DE"))
+        #expect(l.main(today)?.quote == quote)
+        let events = LetterSteps.events(l, l.days).encoded, folder = LetterSteps.entries(l, mail: 1, now: Date(timeIntervalSince1970: 1_000), zone: .gmt)
+        #expect(events.contains(quote) && !events.contains("Gesamtbetrag 84,30 EUR"))
+        #expect(folder.contains { $0.quote == quote } && !folder.contains { $0.quote.contains("Gesamtbetrag 84,30 EUR") })
     }
     @Test func anAccountThatNobodyCheckedStaysNew() {
         let a = LetterItem(kind: .contact, value: "DE71110220330123456789", label: LetterItem.account, doubt: .new)

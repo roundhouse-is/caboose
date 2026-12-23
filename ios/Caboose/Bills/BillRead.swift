@@ -54,6 +54,16 @@ nonisolated struct Bill: Codable, Equatable, Sendable {
 
     /// Old bills that went to the bank app stay kept. A new bill counts only after Keep.
     var isKept: Bool { !forgotten && (keep == .kept || (keep == nil && used)) }
+
+    /// Puts `value` and `currency` in place of the amount, with `mark`. The code is the sum that was read, so another sum drops it and the code is made again from the card.
+    /// A UPI or Swiss code without a sum of its own stays: it says no other sum, and the app cannot make a new one.
+    mutating func setAmount(_ value: String?, currency: String? = nil, mark: Mark) {
+        let old = amount.value, coin = currency ?? self.currency, changed = value != old || coin != self.currency, cut = amount.cut
+        amount = .init(value, mark)
+        if value == old { amount.cut = cut }
+        if let currency { self.currency = currency }
+        if changed, let p = code, !([.upi, .swiss].contains(p.kind) && p.amount == nil && p.currency == coin) { code = nil }
+    }
 }
 
 /// Finds in the codes and the words of a bill what has to be paid. All of it is data from a stranger: a sentence in it can add a number to look
@@ -203,11 +213,12 @@ nonisolated enum BillRead {
         for label in totals {
             for (i, l) in lines.enumerated() {
                 guard let at = label.places(l).first else { continue }
-                let after = (l as NSString).substring(from: at.upperBound), next = i + 1 < lines.count && each[i].isEmpty ? lines[i + 1] : ""
+                let after = (l as NSString).substring(from: at.upperBound), lineAt = i + 1 < lines.count && each[i].isEmpty ? i + 1 : i, next = lineAt != i ? lines[lineAt] : ""
                 guard let c = BillCheck.amounts(after, spaces: francs).last ?? BillCheck.amounts(next, spaces: francs).first, c > 0 else { continue }
                 let all = each.flatMap(\.self), first = all.firstIndex(of: c) ?? 0
                 var sum = 0, adds = all.count { $0 == c } > 1
                 for (n, a) in all[..<first].reversed().enumerated() { sum += a; if n > 0, sum == c { adds = true } }
+                if each[lineAt].count > 1 { adds = false }
                 return (c, adds, currency(after + " " + next) ?? currency(l) ?? currency(lines.joined(separator: " ")) ?? "EUR")
             }
         }
@@ -376,7 +387,7 @@ nonisolated extension Bill {
     /// Adds what a model found for the fields that the rules left empty.
     mutating func add(_ found: [String: String]) {
         func put(_ f: inout Field, _ key: String) { if f.value == nil, let v = found[key] { f = .init(v, .compare) } }
-        put(&payee, "payee"); put(&amount, "amount"); put(&reference, "reference")
+        put(&payee, "payee"); if amount.value == nil, let v = found["amount"] { setAmount(v, mark: .compare) }; put(&reference, "reference")
         if due.value == nil, let v = found["due"] { due = .init(v, .printed) }
         put(&particulars, "particulars"); put(&codeField, "code"); put(&biller, "biller")
         if scheme == "nz" { if let v = reference.value, v.count > 12 { reference = .init(String(v.prefix(12)), .compare) } }

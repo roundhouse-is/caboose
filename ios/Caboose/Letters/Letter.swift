@@ -27,6 +27,8 @@ nonisolated struct LetterItem: Codable, Hashable, Sendable {
     var before = ""
     /// The day on which the person was done with it.
     var doneOn: String?
+    /// The amounts a sentence prints when it is not sure, each with its currency.
+    var choices: [String] = []
 
     var sure: Bool { doubt == .none || confirmed }
     /// Something with an end: to do, free to do, or a place to be.
@@ -70,12 +72,19 @@ nonisolated struct Letter: Codable, Equatable, Sendable {
     func main(_ today: Day) -> LetterItem? { wants ? steps(today).first : nil }
     func rest(_ today: Day) -> [LetterItem] { Array(steps(today).dropFirst(wants ? 1 : 0)) }
     var done: [LetterItem] { items.filter { $0.step && $0.doneOn != nil } }
-    /// The money is asked for and nothing says that it was paid.
-    var owes: Bool { let pay = todo.filter { $0.label == "pay" }; return !asked.isEmpty && (pay.isEmpty || pay.contains(where: \.open)) }
+    /// The money is asked for or an open step says to pay, and nothing says that it was paid.
+    var owes: Bool { let pay = todo.filter { $0.label == "pay" }; return (!asked.isEmpty && (pay.isEmpty || pay.contains(where: \.open))) || pay.contains(where: \.open) }
     /// The days that can go into a calendar.
     var days: [LetterItem] { items.filter { $0.open && $0.sure && $0.day != nil } }
     /// Money is all it wants, so the card of a bill says more.
-    var onlyPay: Bool { !asked.isEmpty && todo.allSatisfy { $0.label == "pay" } && of(.appointment).isEmpty && of(.may).isEmpty }
+    var onlyPay: Bool { (!asked.isEmpty || todo.contains { $0.label == "pay" && $0.open }) && todo.allSatisfy { $0.label == "pay" } && of(.appointment).isEmpty && of(.may).isEmpty }
+    /// Pay it: money is owed and the bill can pay it, from an open pay step or a sure asked sum with no pay step.
+    func canPay(_ notePays: Bool) -> Bool {
+        let pay = todo.filter { $0.label == "pay" }
+        let openPay = pay.contains { $0.open && $0.doubt != .missing }
+        let askedOnly = pay.isEmpty && asked.contains { $0.sure && !$0.value.isEmpty }
+        return notePays && owes && (openPay || askedOnly)
+    }
 
     /// With `new` in the place of `item`.
     func with(_ item: LetterItem, _ new: LetterItem) -> Letter { var l = self; l.items = items.map { $0 == item ? new : $0 }; return l }
@@ -89,7 +98,7 @@ nonisolated extension LetterItem {
     init(from d: any Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         self.init(kind: try c.decode(Kind.self, forKey: .kind), words: try c.get(.words, ""), value: try c.get(.value, ""), quote: try c.get(.quote, ""), label: try c.get(.label, ""), place: try c.get(.place, ""), period: try c.get(.period, ""), from: try c.get(.from, ""),
-                  counted: try c.get(.counted, false), doubt: try c.get(.doubt, .none), confirmed: try c.get(.confirmed, false), before: try c.get(.before, ""), doneOn: try c.decodeIfPresent(String.self, forKey: .doneOn))
+                  counted: try c.get(.counted, false), doubt: try c.get(.doubt, .none), confirmed: try c.get(.confirmed, false), before: try c.get(.before, ""), doneOn: try c.decodeIfPresent(String.self, forKey: .doneOn), choices: try c.get(.choices, []))
     }
 }
 nonisolated extension Letter {

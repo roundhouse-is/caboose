@@ -680,7 +680,8 @@ import SwiftData
                 let explainTail = ExplainTailStore.shared.take(self.id.uuidString, language: app.settings.spoken)
                 try Task.checkCancellation()
                 let notForMe = asked.map { suggestsPlaces.contains($0.id) } == true ? NotForMe.tail(NotSuggestedStore(context: app.store.context).all) : ""
-                asked?.tail = places + tail + (skill?.hint(question) ?? "") + written + folders + (searches ? Prompt.searchHint : "") + more + changed + explainTail + (notForMe.isEmpty ? "" : "\n\n" + notForMe)
+                let card = has(LetterTool.name) || has("bill_read") ? PaperTail.line(entries, before: asked, locked: app.lock.isLocked(chatId: chat.id, about: about, store: store, links: app.links)) : ""
+                asked?.tail = places + tail + (skill?.hint(question) ?? "") + written + folders + (searches ? Prompt.searchHint : "") + more + changed + explainTail + (notForMe.isEmpty ? "" : "\n\n" + notForMe) + (card.isEmpty ? "" : "\n\n" + card)
             }
             // Of one moment, because a summary can be written while the answer comes.
             var turns = another == nil ? live.compactMap(\.turn) : self.turns(to: at, budget), system = sent

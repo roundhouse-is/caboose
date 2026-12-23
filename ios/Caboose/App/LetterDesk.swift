@@ -7,6 +7,11 @@ extension Entry {
     }
 }
 
+nonisolated extension Bill {
+    /// A payment can go somewhere: an account, accounts, a wrong account, a biller or a payment code.
+    var hasDestination: Bool { account.value != nil || !accounts.isEmpty || !wrong.isEmpty || biller.value != nil || !payments.isEmpty || code != nil }
+}
+
 /// Reads letters and does what a person taps on their cards. They come in through `BillDesk`, which tells bills and letters apart.
 extension ChatModel {
     enum LetterRead { case note(LetterNote), no(String) }
@@ -30,8 +35,8 @@ extension ChatModel {
         }
         guard let l else { return .no(LetterSay.unread) }
         try Task.checkCancellation()
-        let kind = paper.bill(today: Self.today()).kind
-        var n = LetterNote(letter: l, codes: paper.codes, pays: kind == .pay || kind == .several, here: here)
+        let b = paper.bill(today: Self.today())
+        var n = LetterNote(letter: l, codes: paper.codes, pays: b.kind == .several || b.kind == .pay && b.hasDestination, here: here)
         n.files = try pdf.map { [try store.keep($0, as: "pdf")] } ?? []
         n.words = try store.keep(FileText(pages: paper.pages.map { $0.joined(separator: "\n") }).data, as: "txt")
         n.home = temporary ? nil : home(text)
@@ -57,35 +62,24 @@ extension ChatModel {
     /// What `letter_read` does. The card comes after the answer.
     func letter(named name: String) async throws -> String {
         defer { scanning = nil }
-        var why = "", all = [() async throws -> (Paper, Data?)]()
-        if name.isEmpty { all = sources() } else {
+        var why = "", all = [(here: Bool, load: () async throws -> (Paper, Data?))]()
+        if name.isEmpty { all = paperSources { $0.count >= LetterTool.long }.map { ($0.here, $0.load) } } else {
             guard !temporary, let f = app.mail.opened.paper(FileMessage.name(name)) else { throw ToolFault("No attachment \"\(name.prefix(80))\" is open. Open it with email_read first.") }
-            all = [{ [self] in
+            all = [(false, { [self] in
                 let pdf = f.data.starts(with: Data("%PDF-".utf8)) ? f.data : await BillEye.pages([f.data])
                 return pdf == nil ? (Paper(pages: f.text.parts.map { $0.components(separatedBy: .newlines) }), nil) : (try await look(pdf), pdf)
-            }]
+            })]
         }
         for paper in all {
             scanning = "Reading the letter"
             let made: LetterRead
-            do { let (p, pdf) = try await paper(); made = try await letter(p, pdf, here: name.isEmpty) } catch { try Task.checkCancellation(); made = .no(LetterSay.nothing) }
+            do { let (p, pdf) = try await paper.load(); made = try await letter(p, pdf, here: paper.here) } catch { try Task.checkCancellation(); made = .no(LetterSay.nothing) }
             switch made {
             case .note(let n): readLetters.append(n); return LetterTool.shown
             case .no(let w): if w == LetterSay.noServer { throw ToolFault(w) }; why = w
             }
         }
         throw ToolFault(why.isEmpty ? LetterTool.none : "\(why) No card is shown.")
-    }
-    /// The papers of this chat, the newest message first: its photos, its files, and typed words that are long enough to be a letter.
-    private func sources() -> [() async throws -> (Paper, Data?)] {
-        entries.indices.filter { entries[$0].role == .user && entries[$0].kind == .text }.suffix(LetterTool.back).reversed().compactMap { at in
-            let photos = photos(at: at), files = entries[at].files.filter { !$0.gone }, typed = entries[at].text.count >= LetterTool.long ? [entries[at].text] : []
-            guard !photos.isEmpty || !files.isEmpty || !typed.isEmpty else { return nil }
-            return { [self] in
-                let pdf = photos.isEmpty ? nil : await BillEye.pages(photos.compactMap(store.data))
-                return (try await look(pdf) + Paper(pages: (files.flatMap { $0.text?.parts ?? [] } + typed).map { $0.components(separatedBy: .newlines) }, codes: files.flatMap(\.codes)), pdf)
-            }
-        }
     }
 
     /// The card of a bill as the letter that it is too: a notice of a fine or a fee has more days than the one to pay by.

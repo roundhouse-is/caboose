@@ -53,6 +53,12 @@ import UIKit
         await settled(c)
         #expect(c.entries.isEmpty && c.chat == nil && c.hint == LetterSay.unread && s.chats.count == 3)
     }
+    @Test func aChangedAmountDropsTheCodeOfTheOtherSum() throws {
+        var b = BillRead.read([], codes: [BillEyeTests.epc], today: "2026-12-14")
+        let confirmed = b.confirming("78.50 EUR")
+        #expect(confirmed.amount.value == "78.50" && confirmed.amount.mark == .compare && confirmed.code == nil)
+        #expect(confirmed.code == nil && PaymentPicture.code(confirmed)?.contains("EUR78.50") == true)
+    }
     @Test func codeAgainstPrintWaitsForAPerson() throws {
         let s = try StandIn(), (_, c) = try saved(s)
         let pages = [["Empfänger: Musterstrom GmbH", "Gesamtbetrag 84,30 €", "IBAN: DE89 3704 0044 0532 0130 00"]]

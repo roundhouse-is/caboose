@@ -134,6 +134,16 @@ import Testing
         #expect(offers.count == 1 && offers.first?.subject == "Your ride receipt" && offers.first?.amount == "14.20 EUR")
     }
 
+    @Test func receiptCurrencyOnLineBeforeAmountIsKept() async throws {
+        let chf = mail(1, from: "receipts@taxis.example", name: "Taxis Lisboa", subject: "Your ride receipt", at: "2027-03-18T21:15:00+00:00", id: "<taxi@rides.example>",
+                       text: "Thank you for riding with Taxis Lisboa on 18 March 2027.\nCHF\n84,30")
+        let store = try Store.temporary(), f = try tripFolder(store)
+        var w = work(store, Box([chf], own: own))
+        w.receipt = { _, _ in true }
+        try await w.look(f.id)
+        #expect(f.told.receipts.count == 1 && f.told.receipts.first?.amount == "84.30 CHF")
+    }
+
     @Test func dismissedReceiptsNeverComeBackIncludingBlankMessageIdAndDuringALook() async throws {
         let noId = mail(1, from: "receipts@rides.example", name: "Rides", subject: "Taxi receipt without id", at: "2027-03-18T21:15:00+00:00", id: "", text: "Taxi ride receipt.\nTotal paid: 14.20 EUR.")
         let withId = mail(2, from: "receipts@cafe.example", name: "Cafe", subject: "Restaurant receipt", at: "2027-03-19T13:00:00+00:00", id: "<cafe@meal.example>", text: "Restaurant lunch receipt.\nTotal paid: 22.00 EUR.")
