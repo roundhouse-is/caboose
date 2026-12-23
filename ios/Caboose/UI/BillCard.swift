@@ -5,6 +5,7 @@ import SwiftUI
 struct BillCard: View {
     let entry: Entry, bill: Bill, chat: ChatModel
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var type
     @State private var sheet: BillSheet?
     @State private var explains = false
     @State private var otherWays = false
@@ -33,7 +34,7 @@ struct BillCard: View {
         .sheet(item: $sheet, onDismiss: closed, content: shown)
         .quickLookPreview($looks)
         .choices($explains, "Pick your bank app in the next list.", note: "If it is missing, tap Save Image and open the picture in your bank app.", explained)
-        .choices($otherWays, "Did your bank app open without the details?", ways)
+        .choices($otherWays, "Try another way", ways)
         .choices($more, "More for this bill", mores)
     }
     private var head: some View {
@@ -125,7 +126,8 @@ struct BillCard: View {
                 Button("Not yet") { asksReminder = !chat.temporary && bill.reminder == nil; chat.unpaid(entry) }.buttonStyle(OutlineButton())
                 Button("Paid") { asksReminder = false; chat.paid(entry) }.buttonStyle(MainButton())
             }
-            Button("It opened without the details") { otherWays = true }.buttonStyle(OutlineButton())
+            // The person picks the app in the list of iOS each time, so Caboose cannot put another way first for the next bill and promises none.
+            Button("It did not work") { otherWays = true }.buttonStyle(BillWord(color: Ink.text, wide: type.isAccessibilitySize))
         }
     }
     private var reminds: some View {
