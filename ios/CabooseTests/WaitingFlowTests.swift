@@ -419,61 +419,115 @@ import UIKit
         defer { try? FileManager.default.removeItem(at: base) }
         try FileManager.default.createDirectory(at: sourceDir, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: oldDir, withIntermediateDirectories: true)
-        // The schema of the release before the waiting list and the receipt key existed.
-        func strip(_ value: Any) -> Any? {
-            if var dict = value as? [String: Any] {
-                let name = dict["name"] as? String
-                if name == "ShopWaitItem" || name == "receiptKey" { return nil }
-                for (key, sub) in dict {
-                    if let next = strip(sub) { dict[key] = next } else { dict.removeValue(forKey: key) }
+        let fm = FileManager.default
+        try withShippedSchema { schema in
+            // The schema of the release before the waiting list and the receipt key existed.
+            func strip(_ value: Any) -> Any? {
+                if var dict = value as? [String: Any] {
+                    let name = dict["name"] as? String
+                    if name == "ShopWaitItem" || name == "receiptKey" { return nil }
+                    for (key, sub) in dict {
+                        if let next = strip(sub) { dict[key] = next } else { dict.removeValue(forKey: key) }
+                    }
+                    return dict
                 }
-                return dict
+                if let list = value as? [Any] { return list.compactMap(strip) }
+                return value
             }
-            if let list = value as? [Any] { return list.compactMap(strip) }
-            return value
+            let raw = try JSONEncoder().encode(schema)
+            let oldJSON = try #require(strip(try JSONSerialization.jsonObject(with: raw)))
+            let oldSchema = try JSONDecoder().decode(Schema.self, from: JSONSerialization.data(withJSONObject: oldJSON))
+            #expect(!oldSchema.entities.contains { $0.name == "ShopWaitItem" })
+            let folderId = UUID(), watchId = UUID(), fileId = UUID()
+            let mailText = String(repeating: "m", count: 2_000_000)
+            let entryWords = String(repeating: "e", count: 2_000_000)
+            let words = Data(repeating: 7, count: 2_000_000)
+            var mailData = Data(), entryData = Data(), priceData = Data()
+            // A current store with real data in every column with external storage.
+            do {
+                let source = try shippedContainer(schema, at: sourceDir)
+                let context = source.mainContext
+                let folder = Folder(name: "Your shopping", at: Date(timeIntervalSince1970: 100))
+                folder.id = folderId
+                folder.state = .kept
+                var mail = FolderMail()
+                mail.id = 1
+                mail.sender = "orders@voltwerk.example"
+                mail.subject = "Your order"
+                mail.at = Date(timeIntervalSince1970: 100)
+                mail.text = mailText
+                mail.place = .inside
+                mail.read = true
+                mail.readAt = Date(timeIntervalSince1970: 100)
+                folder.mails = [mail]
+                var entry = FolderEntry(kind: .event, label: "arrives", words: entryWords, quote: "Your order", mail: 1, at: Date(timeIntervalSince1970: 100))
+                entry.id = 1
+                folder.entries = [entry]
+                mailData = folder.mailData
+                entryData = folder.entryData
+                context.insert(folder)
+                let watch = ShopWatch(id: watchId, folderId: folderId, url: "https://shop.example/lamp", host: "shop.example", title: "Lamp")
+                watch.prices = [ShopPrice(id: 1, at: Date(timeIntervalSince1970: 100), cents: 2490, deliveryCents: 490, listCents: -1, currency: "EUR", source: "page", ref: String(repeating: "r", count: 2_000_000))]
+                priceData = watch.priceData
+                context.insert(watch)
+                let file = Attached(order: 0, name: "a.pdf", text: FileText(pages: ["words"]))
+                file.id = fileId
+                file.words = words
+                context.insert(file)
+                context.insert(ShopPage(folderId: folderId, role: "shopping"))
+                try context.save()
+            }
+            // An empty store of the old schema, with the old model hashes.
+            do {
+                let config = ModelConfiguration(schema: oldSchema, url: oldDir.appending(path: "caboose.store"), cloudKitDatabase: .none)
+                _ = try ModelContainer(for: oldSchema, configurations: config)
+            }
+            // The rows go into the old store, and so do the files its external columns point to.
+            let sourceSupport = sourceDir.appending(path: ".caboose_SUPPORT/_EXTERNAL_DATA")
+            let oldSupport = oldDir.appending(path: ".caboose_SUPPORT/_EXTERNAL_DATA")
+            let stored = (try? fm.contentsOfDirectory(atPath: sourceSupport.path)) ?? []
+            #expect(stored.count == 4, "source store wrote external storage as shipped")
+            try fm.createDirectory(at: oldSupport, withIntermediateDirectories: true)
+            for name in stored { try fm.copyItem(at: sourceSupport.appending(path: name), to: oldSupport.appending(path: name)) }
+            let db = openDB(oldDir.appending(path: "caboose.store").path)
+            #expect(sql(db, "ATTACH DATABASE '\(sourceDir.appending(path: "caboose.store").path)' AS src") == SQLITE_OK)
+            for (table, entity) in [("ZFOLDER", "Folder"), ("ZSHOPWATCH", "ShopWatch"), ("ZATTACHED", "Attached"), ("ZSHOPPAGE", "ShopPage")] {
+                let mainEnt = entityNumber(db, entity, "main"), srcEnt = entityNumber(db, entity, "src")
+                #expect(mainEnt > 0 && srcEnt > 0)
+                let oldCols = Set(columns(db, table, "main"))
+                let cols = columns(db, table, "src").filter { oldCols.contains($0) }
+                let picks = cols.map { $0 == "Z_ENT" ? "\(mainEnt) AS Z_ENT" : "`\($0)`" }
+                #expect(sql(db, "INSERT INTO main.`\(table)` (\(cols.map { "`\($0)`" }.joined(separator: ", "))) SELECT \(picks.joined(separator: ", ")) FROM src.`\(table)`") == SQLITE_OK)
+            }
+            #expect(sql(db, "UPDATE main.Z_PRIMARYKEY SET Z_MAX = max(Z_MAX, COALESCE((SELECT Z_MAX FROM src.Z_PRIMARYKEY s WHERE s.Z_NAME = main.Z_PRIMARYKEY.Z_NAME), 0)) WHERE Z_NAME IN ('Folder', 'ShopWatch', 'Attached', 'ShopPage')") == SQLITE_OK)
+            sqlite3_close(db)
+            // Open the old store with the current schema: it migrates, keeps its rows and has the new table.
+            let next = try shippedContainer(schema, at: oldDir)
+            let context = next.mainContext
+            let folders = (try? context.fetch(FetchDescriptor<Folder>())) ?? []
+            let folder = try #require(folders.first { $0.id == folderId })
+            #expect(folder.name == "Your shopping")
+            #expect(folder.mailData == mailData)
+            #expect(folder.entryData == entryData)
+            #expect(folder.mails.first?.text == mailText)
+            #expect(folder.entries.first?.words == entryWords)
+            let watches = (try? context.fetch(FetchDescriptor<ShopWatch>())) ?? []
+            let watch = try #require(watches.first { $0.id == watchId })
+            #expect(watch.priceData == priceData)
+            #expect(watch.prices.first?.ref == String(repeating: "r", count: 2_000_000))
+            let files = (try? context.fetch(FetchDescriptor<Attached>())) ?? []
+            let file = try #require(files.first { $0.id == fileId })
+            #expect(file.words == words)
+            let pages = (try? context.fetch(FetchDescriptor<ShopPage>())) ?? []
+            let page = try #require(pages.first { $0.folderId == folderId })
+            #expect(page.role == "shopping")
+            #expect(page.receiptKey == "")
+            #expect((try? context.fetch(FetchDescriptor<ShopWaitItem>()))?.isEmpty == true)
+            context.insert(ShopWaitItem(kind: "receipt", folderId: folderId, key: "new", since: .now, failures: 0, nextAt: .now))
+            try context.save()
+            let waiting = (try? context.fetch(FetchDescriptor<ShopWaitItem>())) ?? []
+            #expect(waiting.count == 1)
         }
-        let raw = try JSONEncoder().encode(Store.schema)
-        let oldJSON = try #require(strip(try JSONSerialization.jsonObject(with: raw)))
-        let oldSchema = try JSONDecoder().decode(Schema.self, from: JSONSerialization.data(withJSONObject: oldJSON))
-        #expect(!oldSchema.entities.contains { $0.name == "ShopWaitItem" })
-        // A current store with rows that the old one gets.
-        do {
-            let source = try tempStore(at: sourceDir)
-            let folder = Folder(name: "Your shopping", at: Date(timeIntervalSince1970: 100))
-            folder.state = .kept
-            source.context.insert(folder)
-            source.context.insert(ShopPage(folderId: folder.id, role: "shopping"))
-            try source.context.save()
-        }
-        // An empty store of the old schema, with the old model hashes.
-        do {
-            let config = ModelConfiguration(schema: oldSchema, url: oldDir.appending(path: "caboose.store"), cloudKitDatabase: .none)
-            _ = try ModelContainer(for: oldSchema, configurations: config)
-        }
-        let db = openDB(oldDir.appending(path: "caboose.store").path)
-        #expect(sql(db, "ATTACH DATABASE '\(sourceDir.appending(path: "caboose.store").path)' AS src") == SQLITE_OK)
-        for (table, entity) in [("ZFOLDER", "Folder"), ("ZSHOPPAGE", "ShopPage")] {
-            let mainEnt = entityNumber(db, entity, "main"), srcEnt = entityNumber(db, entity, "src")
-            #expect(mainEnt > 0 && srcEnt > 0)
-            let oldCols = Set(columns(db, table, "main"))
-            let cols = columns(db, table, "src").filter { oldCols.contains($0) }
-            let picks = cols.map { $0 == "Z_ENT" ? "\(mainEnt) AS Z_ENT" : "`\($0)`" }
-            #expect(sql(db, "INSERT INTO main.`\(table)` (\(cols.map { "`\($0)`" }.joined(separator: ", "))) SELECT \(picks.joined(separator: ", ")) FROM src.`\(table)`") == SQLITE_OK)
-        }
-        #expect(sql(db, "UPDATE main.Z_PRIMARYKEY SET Z_MAX = max(Z_MAX, COALESCE((SELECT Z_MAX FROM src.Z_PRIMARYKEY s WHERE s.Z_NAME = main.Z_PRIMARYKEY.Z_NAME), 0)) WHERE Z_NAME IN ('Folder', 'ShopPage')") == SQLITE_OK)
-        sqlite3_close(db)
-        // Open the old store with the current schema: it migrates, keeps its rows and has the new table.
-        let next = try tempStore(at: oldDir)
-        let folders = (try? next.context.fetch(FetchDescriptor<Folder>())) ?? []
-        let folder = try #require(folders.first { $0.name == "Your shopping" })
-        let pages = (try? next.context.fetch(FetchDescriptor<ShopPage>())) ?? []
-        let page = try #require(pages.first { $0.folderId == folder.id })
-        #expect(page.role == "shopping")
-        #expect(page.receiptKey == "")
-        #expect((try? next.context.fetch(FetchDescriptor<ShopWaitItem>()))?.isEmpty == true)
-        next.context.insert(ShopWaitItem(kind: "receipt", folderId: folder.id, key: "new", since: .now, failures: 0, nextAt: .now))
-        try next.context.save()
-        #expect(next.allShopWaiting.count == 1)
     }
 
     @Test func aReceiptYesNeedsItsOwnWordsInThePaper() throws {

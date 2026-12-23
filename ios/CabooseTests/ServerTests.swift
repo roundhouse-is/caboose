@@ -1,5 +1,6 @@
 import CoreData
 import Foundation
+import SwiftData
 import Testing
 @testable import Caboose
 
@@ -283,6 +284,33 @@ struct LookTests {
         MemoryStore(context: first.context).save("Likes trains", learned: true)
         let second = try tempStore(at: at)
         #expect(MemoryStore(context: second.context).all.map(\.text) == ["Likes trains"])
+    }
+    @Test func aLargeAttachmentComesBackFromTheShippedStore() throws {
+        let at = URL.temporaryDirectory.appending(path: "shipped-store-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: at) }
+        let words = Data(repeating: 7, count: 1_000_000) + Data(repeating: 9, count: 1_000_000)
+        try withShippedSchema { schema in
+            do {
+                let first = try shippedContainer(schema, at: at)
+                let context = first.mainContext
+                let chat = Chat(title: "a", system: "")
+                let entry = Entry(order: 0, role: .user, text: "q")
+                let file = Attached(order: 0, name: "a.pdf", text: FileText(pages: ["words"]))
+                file.words = words
+                context.insert(chat)
+                context.insert(entry)
+                context.insert(file)
+                entry.chat = chat
+                file.entry = entry
+                try context.save()
+            }
+            #expect(FileManager.default.fileExists(atPath: at.appending(path: ".caboose_SUPPORT").path), "the shipped schema stored the attachment outside SQLite")
+            let second = try shippedContainer(schema, at: at)
+            let files = (try? second.mainContext.fetch(FetchDescriptor<Attached>())) ?? []
+            let file = try #require(files.first)
+            #expect(file.name == "a.pdf")
+            #expect(file.words == words)
+        }
     }
     @Test func memoryHoldsAThingOnce() throws {
         // The context does not keep its container alive.

@@ -5,12 +5,43 @@ import Testing
 
 /// Test stores keep the app's models without their external storage options, so a saved test store
 /// keeps its data inline and Core Data makes no .LINKS entries or support directory for it.
+@MainActor private var shippedOptions: [(attribute: Schema.Attribute, options: [Schema.Attribute.Option])] = []
+@MainActor private var capturedOptions = false
+
 @MainActor private func removeExternalStorage() {
+    if !capturedOptions {
+        capturedOptions = true
+        for entity in Store.schema.entities {
+            for attribute in entity.attributes {
+                shippedOptions.append((attribute, attribute.options))
+            }
+        }
+    }
     for entity in Store.schema.entities {
         for attribute in entity.attributes {
             attribute.options.removeAll(where: isExternalStorage)
         }
     }
+}
+
+/// A fresh schema of the models in Store.schema with the options they ship with. Its version keeps
+/// SwiftData from reusing the model of a stripped container made earlier in the run.
+@MainActor func withShippedSchema(_ body: (Schema) throws -> Void) rethrows {
+    for (attribute, options) in shippedOptions { attribute.options = options }
+    defer { removeExternalStorage() }
+    let schema = Schema([
+        Chat.self, Entry.self, Waiting.self, Memory.self, Document.self, DocVersion.self, Attached.self, Meaning.self, Skill.self, SkillVersion.self, Automation.self, AutomationRun.self, Folder.self, MailCursor.self, ShopPage.self, ShopWatch.self, ShopDeal.self, ShopAlert.self, ShopGift.self, ShopWaitItem.self, NotSuggested.self,
+    ], version: Schema.Version(2, 0, 0))
+    let expected = Set(Store.schema.entities.map(\.name))
+    let actual = Set(schema.entities.map(\.name))
+    #expect(actual == expected, "withShippedSchema models differ from Store.schema: missing \(expected.subtracting(actual).sorted()), extra \(actual.subtracting(expected).sorted())")
+    try body(schema)
+}
+
+@MainActor func shippedContainer(_ schema: Schema, at folder: URL) throws -> ModelContainer {
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let config = ModelConfiguration(schema: schema, url: folder.appending(path: "caboose.store"), cloudKitDatabase: .none)
+    return try ModelContainer(for: schema, configurations: config)
 }
 
 private func isExternalStorage(_ option: Schema.Attribute.Option) -> Bool {
