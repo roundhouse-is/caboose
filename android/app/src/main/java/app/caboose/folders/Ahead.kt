@@ -1,0 +1,165 @@
+package app.caboose.folders
+
+import app.caboose.calendar.BringLines
+import app.caboose.calendar.MomentCard
+import app.caboose.mail.MailText
+import app.caboose.messages.Gate
+import app.caboose.messages.Quiet
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
+
+/**
+ * The two notices about bookings: the evening before, for all of tomorrow, and the time to go. What neither of them can say comes in the
+ * morning of its day. Pure: the same moments and the same time give the same notices, so what is planned is worked out again each time and
+ * nothing planned is kept. The moments are those of [MomentCard].
+ * The iPhone app has the same rules, and both read ahead.json.
+ */
+object Ahead {
+    /** A moment that can speak up. [hidden]: it is of Your health and the lock is on, so no notice says what it is. [covered]: the card of a letter says it the evening before. */
+    data class One(val card: MomentCard.Card, val hidden: Boolean = false, val covered: Boolean = false) {
+        /** What the phone remembers as said: another time is another notice, and the same booking in two folders is one. */
+        val key: String get() = "${card.legType}:${card.role}:${named.epochSecond / 60}"
+        /** A visit has only the clock of its mail, so the same visit keeps its name when the phone lands in another zone. */
+        private val named get() = if (doctor) card.day.atTime(card.time?.let(FolderTrip::clock) ?: LocalTime.NOON).toInstant(ZoneOffset.UTC) else card.at
+        val alert: Instant get() = card.at.minus(card.lead)
+        internal val doctor get() = card.legType == Closing.APPOINTMENT
+        internal fun day(zone: ZoneId): LocalDate = card.at.atZone(zone).toLocalDate()
+    }
+
+    /**
+     * A notice. [locked] and [lockedText] are what a locked phone shows: what and when, and never where, which number or what for. [lead] names
+     * the thing where [locked] says less than [title], for a phone whose notice has one title.
+     */
+    data class Say(val of: List<One>, val title: String, val text: String, val locked: String, val lockedText: String, val lead: String, val until: Instant, val quiet: Boolean = false)
+
+    val EVENING: LocalTime = LocalTime.of(18, 0)
+    private val MORNING: LocalTime = LocalTime.of(7, 0)
+    private val quiet = Quiet()
+    /** Two that come this close are one notice. */
+    private val CLOSE = Duration.ofMinutes(30)
+    const val UNLOCK = "Unlock to see where"
+    const val UNLOCK_HEALTH = "Unlock to see more"
+
+    /** The moments of a folder. A doubtful booking speaks up on its page only. [cards]: the days that the card of a letter takes care of, and [ended] those that are done on it. */
+    fun of(s: FolderState, zone: ZoneId, cards: Set<String> = emptySet(), ended: Set<String> = emptySet(), hidden: Boolean = false, terms: AgreementTerms.Result = AgreementTerms.of(s.given, s.mails, zone)): List<One> {
+        val booked = FolderTrip.of(s, zone, 1, doubts = false)?.let { MomentCard.all(it, terms) }.orEmpty().map { c -> c.copy(bring = BringLines.shown(c.bring) { _, _ -> null }) }
+        val visits = s.timeline.filter { it.current && it.kind == "appointment" }.mapNotNull { e -> val day = FolderRemind.day(e.kind, e.value); if (day in ended) null else visit(s, e, zone)?.let { One(it, hidden, covered = day in cards) } }
+            // A booking that starts then is the same thing.
+            .filter { v -> booked.none { it.at == v.card.at && it.timed == v.card.timed } }
+        return (booked.map { One(it, hidden) } + visits).sortedBy { it.card.at }
+    }
+
+    private fun visit(s: FolderState, e: FolderEntry, zone: ZoneId): MomentCard.Card? {
+        val d = FolderCheck.date(e.value) ?: return null; val t = FolderCheck.time(e.value); val words = MailText.header(e.words)
+        val at = d.atTime(t ?: LocalTime.NOON).atZone(zone).toInstant(); val p = TripPlace.of(e.place); val leg = Leg(type = Closing.APPOINTMENT, name = e.words)
+        return MomentCard.Card(day = d, time = t?.toString(), title = words.ifBlank { "Appointment" }, place = p?.at.orEmpty(), address = p?.address.orEmpty(), lat = p?.lat ?: 0.0, lon = p?.lon ?: 0.0,
+            entryId = e.id, folderId = e.folderId, legType = Closing.APPOINTMENT, sources = listOf(e.id), at = at,
+            past = if (t == null) d.plusDays(1).atStartOfDay(zone).toInstant() else at.plus(Duration.ofHours(2)),
+            closed = s.closings.any { it.holds("start", leg, d, t?.toString(), e.words, s.chain(e).map { x -> x.id }) })
+    }
+
+    // ---- when ----
+
+    /** The hours in which the evening notice can come: from 18:00 until the quiet hours. */
+    fun evening(now: ZonedDateTime): Boolean = now.toLocalTime() >= EVENING && !Gate.inQuiet(quiet, now.hour)
+
+    /** The one notice for all of [day], in the order of that day: what has a time first. The day is that of the phone, counted from the instant. */
+    fun eveningOf(all: List<One>, day: LocalDate, zone: ZoneId, /** Midnight has passed since it came. */ today: Boolean = false): Say? =
+        daySay(all.filter { !it.card.closed && !it.covered && it.day(zone) == day }, zone, today, day.atTime(MORNING).atZone(zone).toInstant())
+
+    /**
+     * What of today no evening named, [named], and no time to go says, neither a coming one nor one of [said]: it has no time, or it was read or
+     * the phone came on when both were over. It comes from 07:00 until the quiet hours, and what [told] has stands until it is past.
+     */
+    fun morning(all: List<One>, now: ZonedDateTime, named: Set<String>, said: Set<String>, gone: Set<String>, told: Set<String>): Say? {
+        val at = now.toInstant(); val awake = now.toLocalTime() >= MORNING && !Gate.inQuiet(quiet, now.hour)
+        val l = all.filter { o -> val c = o.card; !c.closed && !o.covered && o.day(now.zone) == now.toLocalDate() && o.key !in named && o.key !in said && o.key !in gone && at < c.past && (o.key in told || awake && (!c.timed || o.alert <= at && at < c.at)) }
+        return l.maxOfOrNull { it.card.past }?.let { daySay(l, now.zone, true, it) }
+    }
+
+    private fun daySay(all: List<One>, zone: ZoneId, today: Boolean, until: Instant): Say? {
+        val l = all.distinctBy { it.key to it.card.title }.sortedWith(compareBy({ !it.card.timed }, { it.card.at }))
+        val first = l.firstOrNull() ?: return null; val c = first.card
+        val then = l.drop(1).map { o -> "Then " + (if (o.hidden) "an appointment" else later(o.card, zone)) + "." }
+        val text = (if (first.hidden) emptyList() else listOf(where(c), if (c.gateCloses.isEmpty()) "" else "Gate closes ${c.gateCloses}.", if (c.bring.isEmpty()) "" else "Bring: ${c.bring.joinToString("; ").trimEnd('.')}.", clocks(c, zone))) + then
+        val on = (if (today) "Today" else "Tomorrow") + (if (c.timed) " ${by(c)}${there(c, zone)}" else "") + ": "
+        val short = if (first.doctor) "Appointment ${if (today) "today" else "tomorrow"}" else on + thing(c)
+        return Say(l, if (first.hidden) short else on + small(c), text.filter { it.isNotEmpty() }.joinToString("\n").ifEmpty { if (first.hidden) "Open it to read more." else "" }, short, if (first.doctor) UNLOCK_HEALTH else UNLOCK,
+            // The locked words of a visit leave the hour out as well.
+            if (first.hidden || small(c) == thing(c)) "" else (if (first.doctor && c.timed) "${there(c, zone)}, " else "") + c.title + ".", until)
+    }
+
+    /** The moments with a time, together where their notices come close. Closed ones count, so that a word of the person does not move another notice. */
+    private fun together(all: List<One>): List<List<One>> = all.filter { it.card.timed }.distinctBy { it.key to it.card.title }.sortedWith(compareBy({ it.alert }, { it.card.at })).fold(ArrayList<ArrayList<One>>()) { out, o ->
+        out.apply { if (lastOrNull()?.let { o.alert <= it.first().alert.plus(CLOSE) } == true) last() += o else add(arrayListOf(o)) }
+    }
+
+    /** When the notice of each moment comes, by its key: with the first of those that it stands together with. */
+    fun starts(all: List<One>): Map<String, Instant> = together(all).flatMap { l -> l.map { it.key to l.first().alert } }.toMap()
+
+    /** The notice of now, which is the last one whose time has come. [early]: how much sooner the phone rings when it cannot ring on time. [gone]: what was swiped away. What has begun is said no more, but
+     * a notice of [said] stands until its moment is past. In the quiet hours it makes no sound when an evening notice that rang [named] all of it. */
+    fun go(all: List<One>, now: ZonedDateTime, early: Duration = Duration.ZERO, gone: Set<String> = emptySet(), said: Set<String> = emptySet(), named: Set<String> = emptySet()): Say? {
+        val at = now.toInstant(); val zone = now.zone
+        val l = together(all).lastOrNull { it.first().alert.minus(early) <= at }.orEmpty().filter { !it.card.closed && it.key !in gone && at < (if (it.key in said) it.card.past else it.card.at) }
+        val first = l.firstOrNull() ?: return null; val c = first.card
+        fun rest(o: One) = if (o.hidden) emptyList() else listOf(where(o.card), if (o.card.gateCloses.isEmpty()) "" else "Gate closes ${o.card.gateCloses}.", if (o.card.booking.isEmpty()) "" else "Booking ${o.card.booking}.", clocks(o.card, zone)).filter { it.isNotEmpty() }
+        val text = rest(first).joinToString(" ") + l.drop(1).joinToString("") { o -> "\n" + (listOf(title(o) + ".") + rest(o)).joinToString(" ") }
+        val own = l.drop(1).joinToString("") { "${short(it, zone)}\n" }
+        return Say(l, title(first), text.trim().ifEmpty { if (first.hidden) "Open it to read more." else "" }, short(first, zone), own + if (first.doctor) UNLOCK_HEALTH else UNLOCK,
+            if (first.hidden || c.legType == Leg.CAR || c.legType == Leg.STAY) "" else c.title + ".", l.maxOf { it.card.past }, quiet = Gate.inQuiet(quiet, now.hour) && l.all { it.covered || it.key in named })
+    }
+
+    /** The next time that a notice can come after [now], or null. [said] are the moments and [days] the evenings that were said already, and [named] what an evening or a morning has named. */
+    fun next(all: List<One>, now: ZonedDateTime, early: Duration, said: Set<String>, days: Set<LocalDate>, named: Set<String> = emptySet()): ZonedDateTime? {
+        val zone = now.zone; val open = all.filter { !it.card.closed && !it.covered }
+        val mornings = open.filter { !it.card.timed && it.key !in named }.map { it.day(zone).atTime(MORNING).atZone(zone) }
+        val evenings = open.map { it.day(zone) }.distinct().filter { it !in days }.map { it.minusDays(1).atTime(EVENING).atZone(zone) }
+        val goes = together(all).filter { l -> l.any { !it.card.closed && it.key !in said } }.map { it.first().alert.minus(early).atZone(zone) }
+        return (evenings + mornings + goes).filter { it > now }.minOrNull()
+    }
+
+    // ---- on the page ----
+
+    /** The appointments that the page speaks of: from the evening before until they are past. */
+    fun visits(all: List<One>, now: ZonedDateTime): List<MomentCard.Card> = all.filter { it.doctor && !it.covered && !it.card.closed && it.day(now.zone).minusDays(1).atTime(EVENING).atZone(now.zone) <= now && now.toInstant() < it.card.past }.map { it.card }
+
+    /** The appointments of today that are past without a word of the person. */
+    fun missed(all: List<One>, now: ZonedDateTime): List<MomentCard.Card> = all.filter { it.doctor && !it.covered && !it.card.closed && it.card.day == now.toLocalDate() && it.card.past <= now.toInstant() }.map { it.card }
+
+    // ---- the words ----
+
+    private fun by(c: MomentCard.Card) = if (c.legType == Leg.STAY && c.role == "start") "from " else if (c.role == "end") "by " else ""
+    private fun hour(c: MomentCard.Card) = c.time ?: c.times.joinToString(" or ")
+    private fun own(c: MomentCard.Card) = c.legType == Leg.CAR || c.legType == Leg.STAY
+    private fun small(c: MomentCard.Card) = if (own(c)) c.title.replaceFirstChar(Char::lowercase) else c.title
+    /** What it is without a name or a place. */
+    private fun thing(c: MomentCard.Card) = if (own(c)) small(c) else when (c.legType) { Leg.TABLE -> "a table"; in Leg.ways -> "a ${c.legType}"; Closing.APPOINTMENT -> "an appointment"; else -> "a booking" }
+    private fun title(o: One) = if (o.hidden) "Appointment, ${hour(o.card)}" else "${o.card.title}, ${by(o.card)}${hour(o.card)}"
+    private fun short(o: One, zone: ZoneId): String {
+        val c = o.card
+        val name = when (c.legType) { Leg.CAR -> if (c.role == "end") "Car return" else "Pick-up"; Leg.STAY -> if (c.role == "end") "Check-out" else "Check-in"; Leg.TABLE -> "Table"; in Leg.ways -> c.legType.replaceFirstChar(Char::uppercase); else -> "Booking" }
+        return (if (o.doctor) "Appointment, ${hour(c)}" else "$name ${by(c).ifEmpty { "at " }}${hour(c)}") + (here(c, zone)?.let { ", $it on your phone" } ?: "")
+    }
+    private fun later(c: MomentCard.Card, zone: ZoneId) = (if (c.timed) "${by(c)}${there(c, zone)}: " else "") + (if (c.timed) c.title else small(c)) + c.companyShown.let { if (it.isEmpty()) "" else if (c.legType == Leg.STAY) (if (c.role == "end") " of $it" else " at $it") else ", $it" } + (if (c.gateCloses.isEmpty()) "" else ", gate closes ${c.gateCloses}") + (here(c, zone)?.let { ", " + (if (far(c, zone)) "${hour(c)} " else "") + Zones.shown(c.zoneId) } ?: "")
+    /** Where to be, as the card says it, with what the card says of an address that no mail gave. */
+    private fun where(c: MomentCard.Card) = listOf(c.placeLine.removePrefix("${c.title}, "), if (c.placeLine.contains(c.placeShown)) "" else c.placeShown, c.gateLine).filter { it.isNotEmpty() && it != c.title }.joinToString(", ").let { if (it.isEmpty()) "" else "$it." } +
+        listOf(c.found, c.coverLine).filter { it.isNotEmpty() }.joinToString("") { " " + it.trimEnd('.') + "." }
+    /** The hour on the phone, when its clock shows another one than that of the place. */
+    private fun here(c: MomentCard.Card, zone: ZoneId): String? {
+        val at = stated(c) ?: return null
+        return at.withZoneSameInstant(zone).takeIf { it.offset != at.offset }?.toLocalTime()?.toString()
+    }
+    /** The time as the mail has it, on the clocks of its place. [MomentCard.Card.at] can be later: nobody checks in before the landing. */
+    private fun stated(c: MomentCard.Card): ZonedDateTime? = Zones.of(c.zoneId)?.let { z -> (c.time ?: c.times.firstOrNull())?.let(FolderTrip::clock)?.let { c.day.atTime(it).atZone(z) } }
+    /** True when the place has another date then than the phone. */
+    private fun far(c: MomentCard.Card, zone: ZoneId) = here(c, zone) != null && stated(c)?.withZoneSameInstant(zone)?.toLocalDate() != c.day
+    /** The hour beside "Tomorrow": that of the place, but where the place has another date the word and the hour would not belong together. */
+    private fun there(c: MomentCard.Card, zone: ZoneId) = if (far(c, zone)) here(c, zone) else hour(c)
+    private fun clocks(c: MomentCard.Card, zone: ZoneId) = here(c, zone)?.let { "${hour(c)}${if (far(c, zone)) " on ${FolderTrip.on(c.day)}" else ""} is ${Zones.shown(c.zoneId)}, $it on your phone." }.orEmpty()
+}

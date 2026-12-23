@@ -1646,7 +1646,7 @@
   ]
  },
   "reminders": {
-    "about": "What a folder says by itself at the time 'at', in the zone of Berlin. The mails of the claim that are in were read when it was kept. 'came' were found later, each ten minutes after its date, and those of 'waits' wait. 'mails' are more of them. 'seen' is the last visit of the page. 'said' and 'moved' are what was said and put off before: 'silence 1' is the first notice about the silence there is now, and 'turn' the step of the person. 'lines' is the notice, and 'next' the next time something is planned after 'at'. A phone that cannot look at the mailbox first says it in other words. In 'ahead' nothing happens after 'at', and 'notices' are all that come. 'unlooked' are the lines of a phone that cannot look first, where they are not the same.",
+    "about": "What a folder says by itself at the time 'at', in the zone of Berlin. The mails of the claim that are in were read when it was kept. 'came' were found later, each ten minutes after its date, and those of 'waits' wait. 'mails' are more of them. 'seen' is the last visit of the page. 'said' and 'moved' are what was said and put off before: 'silence 1' is the first notice about the silence there is now, and 'turn' the step of the person. 'lines' is the notice, and 'next' the next time something is planned after 'at'. A phone that cannot look at the mailbox first says it in other words. In 'ahead' nothing happens after 'at', and 'notices' are all that come. 'evening' and 'go' are the title and the lines of the two notices about bookings and appointments, which come beside these. 'unlooked' are the lines of a phone that cannot look first, where they are not the same.",
     "mails": [
       {"id": "visit", "from": "support@kestrel-laptops.example", "name": "Kestrel Laptops", "subject": "Re: Your repair KL-4471902", "date": "2027-01-11T09:00:00+01:00", "messageId": "<visit@mail.example>", "references": "<opened@mail.example>", "auth": "pass", "newsletter": false, "links": [], "text": "A technician comes on Wednesday 13 January 2027 at 10:00.", "sort": {"fits": "yes", "number": "KL-4471902"}, "place": "in", "why": "", "entries": [{"kind": "appointment", "quote": "A technician comes on Wednesday 13 January 2027 at 10:00.", "words": "A technician comes", "value": "2027-01-13T10:00", "check": ""}]},
       {"id": "night", "from": "support@kestrel-laptops.example", "name": "Kestrel Laptops", "subject": "Re: Your repair KL-4471902", "date": "2027-01-06T23:10:00+01:00", "messageId": "<night@mail.example>", "references": "<opened@mail.example>", "auth": "pass", "newsletter": false, "links": [], "text": "The new screen costs 120.00 euros.", "sort": {"fits": "yes", "number": "KL-4471902"}, "place": "in", "why": "", "entries": [{"kind": "money", "quote": "The new screen costs 120.00 euros.", "words": "Cost of the screen", "value": "120.00 EUR", "label": "cost", "check": ""}]}
@@ -1671,9 +1671,9 @@
       {"about": "What the others do next is no news of its own", "came": ["answer", "ordered"], "at": "2027-01-04T10:30", "lines": [], "next": "2027-01-12T09:00"},
       {"about": "What falls on one day is one notice", "came": ["moved"], "at": "2027-01-04T09:30", "lines": ["Say yes or no to the repair of the hinge, by tomorrow", "New date: Thursday 14 January 2027, Repair ready"], "next": "2027-01-05T09:00"},
       {"about": "A doubtful step sets off nothing but the known one", "came": ["passed"], "at": "2027-01-02T09:00", "lines": [], "next": "2027-01-04T09:00"},
-      {"about": "The evening before an appointment", "came": ["answer", "visit"], "at": "2027-01-12T18:00", "seen": "2027-01-11T12:00", "lines": ["A technician comes tomorrow at 10:00"], "next": "2027-01-18T09:00"},
-      {"about": "An appointment that was put off comes back two hours before it", "came": ["answer", "visit"], "at": "2027-01-13T08:00", "seen": "2027-01-11T12:00", "moved": {"appointment": "2027-01-13"}, "lines": ["A technician comes today at 10:00"], "next": "2027-01-18T09:00"},
-      {"about": "Not after it has begun", "came": ["answer", "visit"], "at": "2027-01-13T10:00", "seen": "2027-01-11T12:00", "lines": [], "next": "2027-01-18T09:00"},
+      {"about": "The evening before an appointment", "came": ["answer", "visit"], "at": "2027-01-12T18:00", "seen": "2027-01-11T12:00", "lines": [], "next": "2027-01-18T09:00", "evening": ["Tomorrow 10:00: A technician comes"]},
+      {"about": "An appointment of today has the notice of its own", "came": ["answer", "visit"], "at": "2027-01-13T09:00", "seen": "2027-01-11T12:00", "lines": [], "next": "2027-01-18T09:00", "go": ["A technician comes, 10:00"]},
+      {"about": "Not after it has begun", "came": ["answer", "visit"], "at": "2027-01-13T10:00", "seen": "2027-01-11T12:00", "lines": [], "next": "2027-01-18T09:00", "go": []},
       {"about": "At night it waits for the morning", "came": ["answer", "night"], "at": "2027-01-06T23:30", "lines": [], "next": "2027-01-07T07:00"},
       {"about": "A folder whose reminders are off", "came": [], "at": "2027-01-05T09:00", "off": true, "lines": [], "next": ""}
     ],
@@ -1686,7 +1686,6 @@
         {"at": "2027-01-12T09:00", "lines": ["No news since 30 December.", "No news since 30 December."], "unlooked": ["No news when Caboose last looked. Open to see if something came.", "An answer was due yesterday. Open to see if it came."]},
         {"at": "2027-01-19T09:00", "lines": ["No news since 30 December."], "unlooked": ["No news when Caboose last looked. Open to see if something came."]}]},
       {"about": "An appointment, and a week without a word where nothing was promised", "came": ["answer", "visit"], "at": "2027-01-11T12:30", "seen": "2027-01-11T12:00", "notices": [
-        {"at": "2027-01-12T18:00", "lines": ["A technician comes tomorrow at 10:00"]},
         {"at": "2027-01-18T09:00", "lines": ["No news since 11 January."], "unlooked": ["No news when Caboose last looked. Open to see if something came."]},
         {"at": "2027-01-25T09:00", "lines": ["No news since 11 January."], "unlooked": ["No news when Caboose last looked. Open to see if something came."]}]},
       {"about": "What came at night is said in the morning", "came": ["night"], "at": "2027-01-06T23:30", "notices": [
@@ -2278,7 +2277,11 @@
    {"id": "tindvik", "about": "A stay of the three-stop trip, from its booking data.", "from": "booking@tindvik.example", "name": "Tindvik Fjordhotell", "date": "2026-12-05T10:00:00+01:00", "text": "Your stay at Tindvik Fjordhotell is confirmed. Check-in 28 December 2026 from 15:00, check-out 30 December 2026 by 11:00.", "html": "<html><script type=\"application/ld+json\">{\"@context\": \"https://schema.org\", \"@type\": \"LodgingReservation\", \"reservationNumber\": \"TF-0093\", \"reservationStatus\": \"https://schema.org/ReservationConfirmed\", \"underName\": {\"@type\": \"Person\", \"name\": \"Mia Berg\"}, \"reservationFor\": {\"@type\": \"LodgingBusiness\", \"name\": \"Tindvik Fjordhotell\", \"address\": {\"@type\": \"PostalAddress\", \"streetAddress\": \"Strandgata 4\", \"postalCode\": \"8804\", \"addressLocality\": \"Tindvik\", \"addressCountry\": \"NO\"}}, \"checkinTime\": \"2026-12-28T15:00:00+01:00\", \"checkoutTime\": \"2026-12-30T11:00:00+01:00\"}</script><p>See below.</p></html>", "entries": [], "expect": [{"start": "2026-12-28T15:00", "end": "2026-12-30T11:00", "name": "Tindvik Fjordhotell", "booking": "TF-0093", "check": ""}]},
    {"id": "pay", "about": "A step of the three-stop trip: the hotel wants the arrival time.", "from": "booking@brygga.example", "name": "Hotel Brygga", "date": "2026-12-10T10:00:00+01:00", "text": "Please send us your arrival time by Monday 21 December 2026.", "entries": [{"kind": "step", "quote": "Please send us your arrival time by Monday 21 December 2026.", "words": "Send your arrival time", "who": "person", "label": "send", "by": "2026-12-21", "check": ""}], "expect": []}
   ],
-  "ahead": [{"about": "The notices of a trip come one after the other, one on each evening before a travel day", "mails": ["brygga", "nortrain", "lind", "tindvik"], "came": [], "home": "Europe/Berlin", "at": "2026-12-21T12:00", "trip": {"line": "Norland in winter"}, "notices": [{"at": "2026-12-22T18:00", "lines": ["Selvhaven to Tindvik trip tomorrow. First: check in at Hotel Brygga from 15:00."]}, {"at": "2026-12-25T18:00", "lines": ["Tomorrow Selvhaven to Kornmark. Train 11:04 from Selvhaven."]}, {"at": "2026-12-27T18:00", "lines": ["Tomorrow you go from Kornmark to Tindvik. No way in the folder yet."]}, {"at": "2026-12-29T18:00", "lines": ["Home tomorrow. Check out of Tindvik Fjordhotell by 11:00."]}]}],
+  "ahead": [{"about": "The notices of a trip come one after the other, one on each evening before a day with a booking", "mails": ["brygga", "nortrain", "lind", "tindvik"], "came": [], "home": "Europe/Berlin", "at": "2026-12-21T12:00", "trip": {"line": "Norland in winter"}, "notices": [], "evenings": [
+      ["2026-12-22T18:00", "Tomorrow from 15:00: check in", "Hotel Brygga, Strandgata 1, 8801 Selvhaven, NO."],
+      ["2026-12-25T18:00", "Tomorrow by 11:00: check out", "Hotel Brygga, Strandgata 1, 8801 Selvhaven, NO.", "Then 11:04: Train R 41 to Kornmark.", "Then from 15:00: Check in at Pension Lind."],
+      ["2026-12-27T18:00", "Tomorrow by 11:00: check out", "Pension Lind, Strandgata 3, 8803 Kornmark, NO.", "Then from 15:00: Check in at Tindvik Fjordhotell."],
+      ["2026-12-29T18:00", "Tomorrow by 11:00: check out", "Tindvik Fjordhotell, Strandgata 4, 8804 Tindvik, NO."]]}],
   "journeys": [
    {
     "id": "lisbon",
@@ -2513,11 +2516,9 @@
     ],
     "home": "Europe/Berlin",
     "now": "2027-03-18T18:00:00+01:00",
-    "lines": [
-     "Flight NV 412 tomorrow, gate closes 07:35",
-     "Check in at Casa Azulina tomorrow from 15:00, Lisbon time"
-    ],
-    "next": "2027-03-22T18:00"
+    "lines": [],
+    "next": "",
+    "evening": ["Tomorrow 08:05: Flight NV 412 to Lisbon", "Berlin (BER), Terminal 1, Gate B12.", "Gate closes 07:35.", "Then from 15:00: Check in at Casa Azulina, Lisbon time."]
    },
    {
     "about": "Nothing is said in the afternoon",
@@ -2529,7 +2530,7 @@
     "home": "Europe/Berlin",
     "now": "2027-03-18T17:59:00+01:00",
     "lines": [],
-    "next": "2027-03-18T18:00"
+    "next": ""
    },
    {
     "about": "The phone is still at home, and the time is that of the other place",
@@ -2538,10 +2539,9 @@
     ],
     "home": "Europe/Berlin",
     "now": "2027-03-22T18:00:00+01:00",
-    "lines": [
-     "Flight NV415 tomorrow, leaves 21:45, Lisbon time"
-    ],
-    "next": ""
+    "lines": [],
+    "next": "",
+    "evening": ["Tomorrow 21:45: Flight NV415 to Berlin", "Lissabon (LIS).", "21:45 is Lisbon time, 22:45 on your phone."]
    },
    {
     "about": "The phone is there now",
@@ -2550,10 +2550,9 @@
     ],
     "home": "Europe/Lisbon",
     "now": "2027-03-22T18:00:00+00:00",
-    "lines": [
-     "Flight NV415 tomorrow, leaves 21:45"
-    ],
-    "next": ""
+    "lines": [],
+    "next": "",
+    "evening": ["Tomorrow 21:45: Flight NV415 to Berlin", "Lissabon (LIS)."]
    },
    {
     "about": "The evening is that before the moment, also where the place has another day then",
@@ -2562,10 +2561,9 @@
     ],
     "home": "Europe/Berlin",
     "now": "2027-03-19T18:00:00+01:00",
-    "lines": [
-     "Flight LW 90 on Sunday 21 March 2027, leaves 00:30, Auckland time"
-    ],
-    "next": "2027-03-28T18:00"
+    "lines": [],
+    "next": "",
+    "evening": ["Tomorrow 12:30: Flight LW 90 to Honolulu", "Auckland (AKL).", "00:30 on Sunday 21 March is Auckland time, 12:30 on your phone."]
    },
    {
     "about": "A mail that moves a flight",
@@ -2577,7 +2575,7 @@
     "lines": [
      "Flight NV 412 on Friday 19 March 2027 moved from 07:20 to 08:05, gate closes 07:35"
     ],
-    "next": "2027-03-18T18:00",
+    "next": "",
     "came": [
      "moved"
     ]
@@ -2593,10 +2591,11 @@
     "lines": [
      "Flight NV 412 tomorrow moved from 08:05 to 08:40"
     ],
-    "next": "2027-03-22T18:00",
+    "next": "",
     "came": [
      "later"
-    ]
+    ],
+    "evening": ["Tomorrow 08:40: Flight NV 412 to Lisbon", "Berlin (BER), Terminal 1, Gate B12."]
    },
    {
     "about": "A connection that got short",
@@ -2609,7 +2608,7 @@
      "Flight SL 231 on Wednesday 12 May 2027 moved from 08:15 to 09:10",
      "Your flight arrives in Frankfurt at 10:20, and the next flight leaves at 10:55. That leaves 35 minutes. It was 1 hour 30 minutes before the change."
     ],
-    "next": "2027-05-11T18:00",
+    "next": "",
     "came": [
      "short"
     ]
@@ -2623,13 +2622,13 @@
     "home": "Europe/Berlin",
     "now": "2027-05-11T12:00:00+02:00",
     "lines": [
-     "Flight SL 808 tomorrow is cancelled",
-     "Flight SL 231 tomorrow, leaves 09:10"
+     "Flight SL 808 tomorrow is cancelled"
     ],
-    "next": "2027-05-11T18:00",
+    "next": "",
     "came": [
      "off"
-    ]
+    ],
+    "evening": ["Tomorrow 09:10: Flight SL 231 to Frankfurt", "Amsterdam (AMS)."]
    },
    {
     "about": "One booking alone is no trip and has its evening too",
@@ -2638,10 +2637,9 @@
     ],
     "home": "Europe/Berlin",
     "now": "2027-05-11T20:00:00+02:00",
-    "lines": [
-     "Train 6609 tomorrow, leaves 09:05"
-    ],
-    "next": ""
+    "lines": [],
+    "next": "",
+    "evening": ["Tomorrow 09:05: Train 6609 to Lyon", "Paris, FR, Platform 7."]
    },
    {
     "about": "A new booking is no change",
@@ -2651,7 +2649,7 @@
     "home": "Europe/Berlin",
     "now": "2027-02-02T12:00:00+01:00",
     "lines": [],
-    "next": "2027-03-18T18:00",
+    "next": "",
     "came": [
      "tickets"
     ]
@@ -2665,14 +2663,14 @@
     "home": "Europe/Berlin",
     "now": "2027-03-19T08:06:00+01:00",
     "lines": [],
-    "next": "2027-03-22T18:00"
+    "next": ""
    },
-   {"about": "The evening before the first day of a trip", "mails": ["brygga", "nortrain", "lind", "tindvik"], "came": [], "home": "Europe/Berlin", "now": "2026-12-22T18:00:00+01:00", "trip": {"line": "Norland in winter"}, "lines": ["Selvhaven to Tindvik trip tomorrow. First: check in at Hotel Brygga from 15:00."], "next": "2026-12-25T18:00"},
-   {"about": "A hop day with a train says the train, and no booking notice beside it", "mails": ["brygga", "nortrain", "lind", "tindvik"], "came": [], "home": "Europe/Berlin", "now": "2026-12-25T18:00:00+01:00", "trip": {"line": "Norland in winter"}, "lines": ["Tomorrow Selvhaven to Kornmark. Train 11:04 from Selvhaven."], "next": "2026-12-27T18:00"},
-   {"about": "A hop day without a way says so", "mails": ["brygga", "nortrain", "lind", "tindvik"], "came": [], "home": "Europe/Berlin", "now": "2026-12-27T18:00:00+01:00", "trip": {"line": "Norland in winter"}, "lines": ["Tomorrow you go from Kornmark to Tindvik. No way in the folder yet."], "next": "2026-12-29T18:00"},
-   {"about": "The evening before the last day", "mails": ["brygga", "nortrain", "lind", "tindvik"], "came": [], "home": "Europe/Berlin", "now": "2026-12-29T18:00:00+01:00", "trip": {"line": "Norland in winter"}, "lines": ["Home tomorrow. Check out of Tindvik Fjordhotell by 11:00."], "next": ""},
+   {"about": "The evening before the first day of a trip", "mails": ["brygga", "nortrain", "lind", "tindvik"], "came": [], "home": "Europe/Berlin", "now": "2026-12-22T18:00:00+01:00", "trip": {"line": "Norland in winter"}, "lines": [], "next": "", "evening": ["Tomorrow from 15:00: check in", "Hotel Brygga, Strandgata 1, 8801 Selvhaven, NO."]},
+   {"about": "A hop day with a train says the train, and no booking notice beside it", "mails": ["brygga", "nortrain", "lind", "tindvik"], "came": [], "home": "Europe/Berlin", "now": "2026-12-25T18:00:00+01:00", "trip": {"line": "Norland in winter"}, "lines": [], "next": "", "evening": ["Tomorrow by 11:00: check out", "Hotel Brygga, Strandgata 1, 8801 Selvhaven, NO.", "Then 11:04: Train R 41 to Kornmark.", "Then from 15:00: Check in at Pension Lind."]},
+   {"about": "A hop day without a way has what is booked for it", "mails": ["brygga", "nortrain", "lind", "tindvik"], "came": [], "home": "Europe/Berlin", "now": "2026-12-27T18:00:00+01:00", "trip": {"line": "Norland in winter"}, "lines": [], "next": "", "evening": ["Tomorrow by 11:00: check out", "Pension Lind, Strandgata 3, 8803 Kornmark, NO.", "Then from 15:00: Check in at Tindvik Fjordhotell."]},
+   {"about": "The evening before the last day", "mails": ["brygga", "nortrain", "lind", "tindvik"], "came": [], "home": "Europe/Berlin", "now": "2026-12-29T18:00:00+01:00", "trip": {"line": "Norland in winter"}, "lines": [], "next": "", "evening": ["Tomorrow by 11:00: check out", "Tindvik Fjordhotell, Strandgata 4, 8804 Tindvik, NO."]},
    {"about": "A week before, when something is open", "mails": ["brygga", "nortrain", "lind", "tindvik", "pay"], "came": [], "home": "Europe/Berlin", "now": "2026-12-16T09:00:00+01:00", "trip": {"line": "Norland in winter"}, "lines": ["Selvhaven to Tindvik trip in a week. Still open: Send your arrival time, by Mon 21 Dec."], "next": "2026-12-20T09:00"},
-   {"about": "A week before, with nothing open, says nothing", "mails": ["brygga", "nortrain", "lind", "tindvik"], "came": [], "home": "Europe/Berlin", "now": "2026-12-16T09:00:00+01:00", "trip": {"line": "Norland in winter"}, "lines": [], "next": "2026-12-22T18:00"},
+   {"about": "A week before, with nothing open, says nothing", "mails": ["brygga", "nortrain", "lind", "tindvik"], "came": [], "home": "Europe/Berlin", "now": "2026-12-16T09:00:00+01:00", "trip": {"line": "Norland in winter"}, "lines": [], "next": ""},
    {"about": "The day after the last day, when receipts wait", "mails": ["brygga", "nortrain", "lind", "tindvik"], "came": [], "home": "Europe/Berlin", "now": "2026-12-31T09:00:00+01:00", "trip": {"line": "Norland in winter", "receipts": 3}, "lines": ["3 receipts from your Selvhaven to Tindvik trip to look at"], "next": ""},
    {"about": "The day after the last day, with no receipts, says nothing", "mails": ["brygga", "nortrain", "lind", "tindvik"], "came": [], "home": "Europe/Berlin", "now": "2026-12-31T09:00:00+01:00", "trip": {"line": "Norland in winter"}, "lines": [], "next": ""}
   ]

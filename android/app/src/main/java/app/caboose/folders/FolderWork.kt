@@ -2070,6 +2070,8 @@ class FolderWork(
         val movedEntriesAll = LinkedHashSet<Long>(directEntries)
         for (e in fromEntries) if (e.source == FolderEntry.MAIL && (e.sourceId in movedMails || e.sourceId in movedPapers)) movedEntriesAll += e.id
         if (movedMails.isEmpty() && movedPapers.isEmpty() && directEntries.isEmpty()) return@withLock null
+        // What the person closed goes with its booking.
+        movedEntriesAll += Closing.along(fromEntries, movedEntriesAll)
         val now = clock()
         val nextId = (dao.allMails().maxOfOrNull { it.id } ?: 0L) + 1
         var newMailId = maxOf(nextId, (dao.allMails().maxOfOrNull { it.id } ?: 0L))
@@ -2232,6 +2234,7 @@ class FolderWork(
             val rb = mergedEntries[i].replacedBy ?: continue
             entryMap[rb]?.let { mergedEntries[i] = mergedEntries[i].copy(replacedBy = it) }
         }
+        for (i in mergedEntries.indices) if (mergedEntries[i].id in copiedFromOther) mergedEntries[i] = Closing.renumbered(mergedEntries[i], entryMap)
         // What the decision model says are two steps of one task stay once, with both sources kept.
         val kt = FolderTold.of(k); val ot = FolderTold.of(o)
         fun remapKey(key: String): String = key.split(':').mapIndexed { i, p -> if (i > 0) p.toLongOrNull()?.let { entryMap[it]?.toString() } ?: p else p }.joinToString(":")

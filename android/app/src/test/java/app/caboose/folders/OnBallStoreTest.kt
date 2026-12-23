@@ -98,10 +98,8 @@ class OnBallStoreTest {
     @Test fun aNoticeOpensAtTheBookingItNames() {
         val e = FolderEntry(id = 7, folderId = 1, kind = Leg.KIND, value = "2026-03-17T11:30", quote = "x", at = 1)
         val at = ZonedDateTime.of(today, java.time.LocalTime.of(18, 0), zone)
-        for (kind in listOf(Nudge.Kind.Booking, Nudge.Kind.Moved, Nudge.Kind.Appointment)) {
-            val n = Nudge(kind, "booking:7:2026-03-17T11:30", "booking:7:2026-03-17T11:30:before", at, null, e, false)
-            assertEquals(kind.name, FolderSpot.entry(7), FolderSpot.of(n))
-        }
+        val n = Nudge(Nudge.Kind.Moved, "moved:7", "moved:7:", at, null, e, false)
+        assertEquals(FolderSpot.entry(7), FolderSpot.of(n))
     }
 
     @Test fun aNoticeForAFoldedBookingOpensItsCurrentEntry() {

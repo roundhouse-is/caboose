@@ -41,7 +41,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /** A decision that takes something away, with the words for it and a way back. */
-private typealias Away = (String, suspend (FolderWork) -> suspend (FolderWork) -> Unit) -> Unit
+internal typealias Away = (String, suspend (FolderWork) -> suspend (FolderWork) -> Unit) -> Unit
 
 /** The part of the page that a reminder leads to. It is scrolled to once, when the parts above it have their size. */
 class PageSpot(val at: String, private val scroll: ScrollState) {
@@ -90,7 +90,7 @@ internal fun later(id: Long, n: Nudge, away: Away) = away("Moved to tomorrow") {
 
 /** What the person can do about their step: say that it is done, or be reminded again tomorrow. */
 @Composable
-fun TurnButtons(id: Long, n: NextStep, r: FolderRemind?, away: Away) {
+internal fun TurnButtons(id: Long, n: NextStep, r: FolderRemind?, away: Away) {
     if (!n.yours || n.entry?.sure != true) return
     val turn = r?.open(Nudge.Kind.Turn)
     ButtonPair {
@@ -101,13 +101,11 @@ fun TurnButtons(id: Long, n: NextStep, r: FolderRemind?, away: Away) {
 
 /** The silence with the mail that ends it, an appointment that is near, and the question for the notices of Android. */
 @Composable
-fun ReminderParts(f: Folder, mails: List<FolderMail>, entries: List<FolderEntry>, r: FolderRemind?, spot: PageSpot, away: Away, onRead: () -> Unit) {
+internal fun ReminderParts(f: Folder, mails: List<FolderMail>, entries: List<FolderEntry>, r: FolderRemind?, spot: PageSpot, away: Away, onRead: () -> Unit) {
     val ctx = LocalContext.current
     r ?: return
-    r.open(Nudge.Kind.Appointment)?.let { n -> Panel { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(r.words(n), style = T.bold, color = C.text)
-        if (r.canMove(n)) OutlineButton("Later", Modifier.heightIn(min = 48.dp), color = C.text2, spoken = "Later, remind me tomorrow") { later(f.id, n, away) }
-    } } }
+    val now = remember(r) { ZonedDateTime.now() }
+    Ahead.visits(r.ahead, now).forEach { c -> VisitPanel(c, now.toLocalDate()) { closeMoment(f.id, c, away) } }
     val quiet = r.open(Nudge.Kind.Silence)
     if (quiet != null) {
         val to = remember(mails, entries) { answered(ctx, mails, entries) }
@@ -136,6 +134,10 @@ internal fun FollowPart(f: Folder, mails: List<FolderMail>, entries: List<Folder
     if (first != quiet.about) LaunchedEffect(Unit) { onClose() } else FollowSheet(f, to, quiet, r.ask, onClose, onDone)
 }
 
+/** What the page says of the notices of a folder. One call, because FolderPage is as long as a method can be. */
+@Composable
+internal fun NoticeParts(f: Folder, r: FolderRemind?) { AskForNotices(r); ReminderSwitch(f, r) }
+
 /** Asked when there is the first thing to remind of, and once. It sits below the folder's content, so the content comes first. */
 @Composable
 fun AskForNotices(r: FolderRemind?) {
@@ -151,7 +153,7 @@ fun AskForNotices(r: FolderRemind?) {
         scope.launch { FolderWatch.refresh(ctx) }
     }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { over() }
-    if (asked || Notif.canPost(ctx) || r.next == null && r.due.isEmpty()) return
+    if (asked || Notif.canPost(ctx) || r.next == null && r.due.isEmpty() && r.coming.isEmpty()) return
     Panel { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("May Caboose show you a notice when something in this folder is due?", style = T.body, color = C.text)
         ButtonPair { OutlineButton("No thanks") { over() }; PrimaryButton("Allow notices") { ask.launch(Manifest.permission.POST_NOTIFICATIONS) } }
@@ -168,7 +170,9 @@ fun ReminderSwitch(f: Folder, r: FolderRemind?) {
     LifecycleResumeEffect(f.told) { shows = Reminders.canShow(ctx); onPauseOrDispose { } }
     Panel { Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         val next = r?.next?.takeIf { shows }?.let { "The next one can come on ${it.format(on)}. " }.orEmpty()
-        SwitchRow("Reminders", !off, if (off) "Caboose says nothing about this folder by itself." else next + (if (r?.booked == true) "At most one a day, and one more when a booking changes on its last day. None at night." else "At most one a day, and none at night."), strong = true) { v -> scope.launch { FolderCare(FolderDesk.work(ctx)).tell(f.id) { it.copy(off = !v) } } }
+        // A booking and an appointment have the two notices of Ahead, which do not count as the one of the day.
+        val two = if (r?.coming.isNullOrEmpty()) "" else "What is booked has two of its own: the evening before, and when it is time to go. "
+        SwitchRow("Reminders", !off, if (off) "Caboose says nothing about this folder by itself." else next + two + (if (r?.booked == true) "At most one a day for the rest, and one more when a booking changes on its last day." else if (two.isNotEmpty()) "At most one a day for the rest." else "At most one a day, and none at night.") + (if (two.isNotEmpty() || r?.booked == true) " None rings at night, except when it is time to go to something that you were not told of." else ""), strong = true) { v -> scope.launch { FolderCare(FolderDesk.work(ctx)).tell(f.id) { it.copy(off = !v) } } }
         if (!off && !shows) Text("Notices are off. Reminders only show here.", style = T.small, color = C.text2)
     } }
 }

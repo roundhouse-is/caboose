@@ -82,6 +82,7 @@ object FolderWatch {
         val speak = open.filter { !FolderTold.of(it).off }.map { it.id.toInt() }
         out(ctx).filter { it !in speak }.forEach { hide(ctx, it.toLong()) }
         arm(ctx, open)
+        AheadWatch.run(ctx)
         retry(ctx)
     }
 
@@ -251,7 +252,7 @@ object FolderWatch {
         val b = b().setContentTitle(MailText.header(n.folder.shown)).setContentText(NoticeText.line(n.lines.first())).setStyle(NotificationCompat.BigTextStyle().bigText(NoticeText.styled(text)))
             .setCategory(NotificationCompat.CATEGORY_REMINDER).setPriority(NotificationCompat.PRIORITY_HIGH).setSilent(n.quiet).setAutoCancel(true)
             // Neither the name of the folder nor what is due is seen on a locked phone.
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(b().setContentTitle("Reminder").setContentText(if (n.lead.kind == Nudge.Kind.Trip && n.lead.about.startsWith("trip:eve:")) "A trip from a folder is tomorrow." else "Unlock to read it").build())
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(b().setContentTitle("Reminder").setContentText("Unlock to read it").build())
             .setContentIntent(at(FolderSpot.of(n.lead))).setDeleteIntent(act(ctx, ACTION_GONE, id))
         if (n.lead.kind == Nudge.Kind.Silence && n.write) b.addAction(0, FolderRemind.mailButton(n.mail), at(FolderSpot.READ))
         noticeActions(n.lead.kind, n.lead.entry?.kind, n.canMove).forEach { (label, action) -> b.addAction(0, label, act(ctx, action, id)) }
@@ -277,7 +278,7 @@ object FolderSpot {
     /** At [QUIET], with the mail open. */
     const val READ = "read"
     fun entry(id: Long) = "e$id"
-    fun of(n: Nudge) = when (n.kind) { Nudge.Kind.Turn, Nudge.Kind.Medicine, Nudge.Kind.Trip -> NEXT; Nudge.Kind.Silence -> QUIET; Nudge.Kind.Appointment, Nudge.Kind.Booking, Nudge.Kind.Moved -> entry(n.entry!!.id); Nudge.Kind.Change -> NEWS }
+    fun of(n: Nudge) = when (n.kind) { Nudge.Kind.Turn, Nudge.Kind.Medicine, Nudge.Kind.Trip -> NEXT; Nudge.Kind.Silence -> QUIET; Nudge.Kind.Moved -> entry(n.entry!!.id); Nudge.Kind.Change -> NEWS }
 }
 
 /** The work at the time of a reminder. Without a network it tries for a short time and then says what needs none. */

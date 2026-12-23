@@ -524,7 +524,6 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             val acts = TripActs(!closed, show, { fixing = it.id }, { view(it) }, addOnDay = { d -> addingAt = AddChoice.Event to d }, openChat = openChat) { scope.launch { FolderDesk.close(ctx, id) } }
             val clock = if (trip != null) rememberNow() else null
             val next = rememberTripNext(f, trip, state, termsResult, clock, mailsRead != null && entriesRead != null, today)
-            val nextCard = next.card
             val tripData = remember(f.trip) { TripData.of(f.trip) }
             val framed = (trip != null || f.kind == Folder.TRIP || f.trip.isNotBlank()) && !tripData.not
             // Not before the mails and entries are in, or a booking would say "You added this" for a moment.
@@ -551,7 +550,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                 val towns = frame.stops.filter { !it.cancelled }.map { it.place }
                 if (towns.any { p -> tripData.seen.none { TripFrame.same(it, p) } }) FolderDesk.setTrip(ctx, id, tripData.copy(seen = (tripData.seen + towns).distinct()))
             }
-            if (nextCard != null) ShowNextMoment(f, nextCard, state, files, acts, spot)
+            MomentPart(f, next, remind, state, files, acts, spot, ::away)
             BoardingCardHost(boarding, files)
             if (frame != null && phase != null) TripFrameLine(frame, phase, !closed && phase.name != TripPhase.AFTER, receipts, onUndo = { key -> receipts.removeAll { it.first == key }; scope.launch { FolderDesk.setTrip(ctx, id, TripData.of(f.trip).let { it.copy(dropped = it.dropped + key) }) } }, onChange = { framing = true }) { ask, yes ->
                 val next = if (!yes) tripData.copy(hidden = tripData.hidden + ask.key) else if (ask.end) tripData.copy(to = ask.day.toString()) else tripData.copy(from = ask.day.toString())
@@ -749,8 +748,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                     }
                 }
             }
-            if (!closed && shopRole == null) AskForNotices(remind)
-            if (!closed && shopRole == null) ReminderSwitch(f, remind)
+            if (!closed && shopRole == null) NoticeParts(f, remind)
             if (shopRole == null && !isHealth) FilingPart(f, state, copies, ready = now?.running != true)
         }
         if (asks && appVm != null && moved == null && !picking) MessageBox(appVm.caps.collectAsStateWithLifecycle().value.stt, onAdd = { addingAt = AddChoice.Menu to null }, onDictate = { ask(null, mic = true) }) { ask(null) }

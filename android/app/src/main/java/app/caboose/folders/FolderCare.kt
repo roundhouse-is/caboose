@@ -19,7 +19,7 @@ class FolderCare(private val work: FolderWork) {
     private suspend fun state(id: Long) = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), work.zone)
     private suspend fun rules(f: Folder): FolderRemind {
         val s = state(f.id); val told = FolderTold.of(f)
-        val journey = if (f.kind != Folder.TRIP) null else TripData.of(f.trip).let { d -> s.frame(d, f.shown, now().toLocalDate())?.let { Journey(it, d.hidden, told.receipts.size) } }
+        val journey = if (f.kind != Folder.TRIP) null else TripData.of(f.trip).let { d -> s.frame(d, f.shown, now().toLocalDate())?.let { Journey(it, told.receipts.size) } }
         return FolderRemind(s, told, f.seenAt, now(), work.cards(f.id), journey = journey)
     }
 
@@ -115,6 +115,25 @@ class FolderCare(private val work: FolderWork) {
         val done = FolderEntry(folderId = f.id, kind = "event", label = FolderEntry.DONE, words = FolderState.did(e.words), quote = "Done", source = FolderEntry.SAID, sourceId = -at, at = at, fix = FolderEntry.MINE, fixedAt = at)
         dao.insertEntries(listOf(done)).first().also { work.settled(id); note(id) { it.copy(out = emptyList(), replies = it.replies.filterNot { r -> r.step == e.id }) } }
     }
+
+    /**
+     * The person closed the moment of [card]: Picked up, Returned, Done. Gives the entry that says so, for [reopen], or null when it is closed
+     * already or gone. Nothing else of the folder changes, so no server is asked.
+     */
+    suspend fun close(id: Long, card: app.caboose.calendar.MomentCard.Card): Long? = FolderWork.writing.withLock {
+        val s = state(id); val word = card.closing.ifEmpty { return null }; val role = Closing.role(card.role); val e = s.given.firstOrNull { it.id == card.entryId } ?: return null
+        val stop = FolderTrip.of(s, work.zone, 1)?.stops?.firstOrNull { it.entry.id == e.id }
+        val leg = if (card.legType == Closing.APPOINTMENT) Leg(type = Closing.APPOINTMENT, name = e.words) else stop?.leg ?: return null
+        val day = (if (role == "end") stop?.endDay else stop?.day) ?: card.day; val time = (if (stop == null) card.time else if (role == "end") stop.endTime else stop.time)?.toString()
+        val ids = s.given.filter { it.id in card.sources }.flatMap(s::chain).map { it.id }.distinct()
+        if (s.closings.any { it.holds(role, leg, day, time, e.words, ids) }) return null
+        val at = work.clock()
+        dao.insertEntries(listOf(FolderEntry(folderId = id, kind = Closing.KIND, label = role, words = e.words, value = "$day" + (time?.let { "T$it" } ?: ""), quote = word, source = FolderEntry.SAID, sourceId = -at, at = at,
+            fix = FolderEntry.MINE, fixedAt = at, plan = Closing(role, leg, ids).text))).first()
+    }
+
+    /** Undo of [close]: the word of the person goes, and all else is as it was. */
+    suspend fun reopen(id: Long, closing: Long) = FolderWork.writing.withLock { dao.dropEntries(dao.entriesOnce(id).filter { it.id == closing && it.kind == Closing.KIND }.map { it.id }) }
 
     /** The person ordered a medicine from its notice: stage collect and ordered today. */
     suspend fun medicineOrdered(id: Long, entryId: Long): FolderEntry? = work.medicineOrdered(id, entryId)?.also { note(id) { it.copy(out = emptyList()) } }

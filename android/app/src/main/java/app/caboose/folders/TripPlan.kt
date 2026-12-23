@@ -115,8 +115,8 @@ object TripClose {
     fun due(last: LocalDate?, today: LocalDate, open: List<LocalDate?>, receipts: Boolean): Boolean = day(last, open, receipts)?.let { !today.isBefore(it) } == true
 }
 
-/** What the reminders of a trip folder know of the trip: its frame, the gaps the person hid, and how many receipts wait. */
-class Journey(val frame: TripFrame, val hidden: List<String>, val receipts: Int) {
+/** What the reminders of a trip folder know of the trip: its frame, and how many receipts wait. */
+class Journey(val frame: TripFrame, val receipts: Int) {
     private val held get() = frame.stops.filter { !it.cancelled }
     /** The trip as a notice names it: "Selvhaven", or "Selvhaven to Tindvik" with several stops. */
     val name: String get() = if (held.size > 1) "${held.first().place} to ${held.last().place}" else frame.places

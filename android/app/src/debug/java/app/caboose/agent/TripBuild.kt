@@ -72,6 +72,8 @@ object TripBuild {
     const val ONBALL_ONE_WAY = "onballoneway"
     const val ONBALL_HOTEL = "onballhotel"
     const val ONBALL_PAPER = "onballpaper"
+    const val ONBALL_EARLIER = "onballearlier"
+    const val ONBALL_EVE = "onballeve"
     @Volatile var todayOverride: LocalDate? = null
     private const val NAME = "Lisbon trip"
     private const val FRAME = "Norland trip"
@@ -699,6 +701,22 @@ object TripBuild {
             ))
             return id
         }
+        if (mode == ONBALL_EARLIER) {
+            // A train of the early morning that nobody closed, and the car at 11:30, which has to come back with a full tank.
+            val id = trip("Brightwater pickup", today, today.plusDays(4))
+            val trainMail = mail(id, 1, "tickets@norland-rail.example", "Norland Rail", "Your train ticket", "Train R 41 Tindvik to Selvhaven on $today at 05:10.")
+            val carMail = mail(id, 2, "bookings@kestrel-cars.example", "Kestrel Cars", "Your Kestrel Cars booking KC-7719",
+                "Booking number KC-7719. Pick-up in Selvhaven on $today at 11:30. Return on ${today.plusDays(4)} at 17:00.")
+            fdao.insertEntries(listOf(
+                plan(id, trainMail, "Train to Selvhaven", day(today, 5, 10), "Train R 41 Tindvik to Selvhaven on $today at 05:10.",
+                    Leg(type = Leg.TRAIN, number = "R 41", booking = "RT-0912", from = Spot("Tindvik", zone = "Europe/Berlin"), to = Spot("Selvhaven", zone = "Europe/Berlin"), end = day(today, 6, 20))),
+                plan(id, carMail, "Rental car", day(today, 11, 30), "Pick-up in Selvhaven on $today at 11:30.", carLeg(today, today.plusDays(4))),
+                terms(id, carMail, "car", "KC-7719", "bring", "What to bring", "Driving licence and a credit card", "Bring your driving licence and a credit card.", 1),
+                terms(id, carMail, "car", "KC-7719", "price.deposit", "Deposit", "250 EUR, held on the card", "Deposit: 250 EUR, held on the card.", 2),
+                terms(id, carMail, "car", "KC-7719", "allowance.fuel", "Fuel", "Bring it back with a full tank", "Bring it back with a full tank.", 3),
+            ))
+            return id
+        }
         if (mode == ONBALL_AFTER) {
             val id = trip("Brightwater pickup", today, today.plusDays(4))
             val carMail = mail(id, 1, "bookings@kestrel-cars.example", "Kestrel Cars", "Your Kestrel Cars booking KC-7719",
@@ -715,14 +733,16 @@ object TripBuild {
             ))
             return id
         }
-        val id = trip("Brightwater car return", today.minusDays(4), today)
+        val back = if (mode == ONBALL_EVE) today.plusDays(1) else today
+        val id = trip("Brightwater car return", today.minusDays(4), back)
         val carMail = mail(id, 1, "bookings@kestrel-cars.example", "Kestrel Cars", "Your Kestrel Cars booking KC-7719",
-            "Booking number KC-7719. Pick-up on ${today.minusDays(4)} at 11:30. Return on $today at 17:00.")
+            "Booking number KC-7719. Pick-up on ${today.minusDays(4)} at 11:30. Return on $back at 17:00.")
         fdao.insertEntries(listOf(
-            plan(id, carMail, "Rental car", day(today.minusDays(4), 11, 30), "Pick-up on ${today.minusDays(4)} at 11:30.", carLeg(today.minusDays(4), today)),
+            plan(id, carMail, "Rental car", day(today.minusDays(4), 11, 30), "Pick-up on ${today.minusDays(4)} at 11:30.", carLeg(today.minusDays(4), back)),
             terms(id, carMail, "car", "KC-7719", "bring", "What to bring", "Driving licence and a credit card", "Bring your driving licence and a credit card.", 1),
             terms(id, carMail, "car", "KC-7719", "price.deposit", "Deposit", "250 EUR, held on the card", "Deposit: 250 EUR, held on the card.", 2),
         ))
+        if (mode == ONBALL_EVE) fdao.insertEntries(listOf(terms(id, carMail, "car", "KC-7719", "allowance.fuel", "Fuel", "Bring it back with a full tank", "Bring it back with a full tank.", 3)))
         // The mail that came with the paper names no branch.
         if (mode == ONBALL_PAPER) {
             val note = mail(id, 2, "bookings@kestrel-cars.example", "Kestrel Cars", "Your booking KC-7719", "Your car from Kestrel Cars, voucher attached.")
@@ -737,7 +757,7 @@ object TripBuild {
             todayOverride = runCatching { LocalDate.parse(raw) }.getOrNull()
         }
         val mode = intent.getStringExtra("seed_trip")?.trim()?.lowercase() ?: return null
-        val allowed = setOf("before", "after", "frame", "start", "calendar", "where", "when", "known", OUTSIDE, BOARDING_ONE, BOARDING_TWO, BOARDING_CUTOUT, NOMAIL, FAILMAIL, PASS, RENTAL, "terms", "terms_chat", NUMBERS, TICKETS, ONBALL, ONBALL_TRAINS, ONBALL_AFTER, ONBALL_RETURN, ONBALL_HEALTH, ONBALL_FLIGHT, ONBALL_VISITS, ONBALL_ONE_WAY, ONBALL_HOTEL, ONBALL_PAPER)
+        val allowed = setOf("before", "after", "frame", "start", "calendar", "where", "when", "known", OUTSIDE, BOARDING_ONE, BOARDING_TWO, BOARDING_CUTOUT, NOMAIL, FAILMAIL, PASS, RENTAL, "terms", "terms_chat", NUMBERS, TICKETS, ONBALL, ONBALL_TRAINS, ONBALL_AFTER, ONBALL_RETURN, ONBALL_HEALTH, ONBALL_FLIGHT, ONBALL_VISITS, ONBALL_ONE_WAY, ONBALL_HOTEL, ONBALL_PAPER, ONBALL_EARLIER, ONBALL_EVE)
         return mode.takeIf { it in allowed }?.let { it to intent.getStringExtra("seed_trip_theme")?.trim()?.lowercase() }
     }
 
@@ -754,7 +774,7 @@ object TripBuild {
         val now = System.currentTimeMillis(); val zone = ZoneId.systemDefault()
         fun at(iso: String) = Instant.parse(iso).toEpochMilli()
         fdao.allOnce().filter { it.name in setOf(NAME, FRAME, DRESDEN, BERGEN, TINDVIK, BRIGHTWATER, "Ammerfeld to Tindvik", "Selvhaven in March", "Selvhaven in December", "Tindvik rail day", "Brightwater pickup", "Brightwater car return", "Oslo flight day", "Selvhaven visits", "Brightwater one way", "Selvhaven stay", "Your health", "Bike service", "Boiler service", "Kitchen repair") }.forEach { fdao.drop(it.id) }
-        if (mode in setOf(ONBALL_TRAINS, ONBALL_AFTER, ONBALL_RETURN, ONBALL_HEALTH, ONBALL_FLIGHT, ONBALL_VISITS, ONBALL_ONE_WAY, ONBALL_HOTEL, ONBALL_PAPER)) return@runBlocking onballExtra(ctx, mode)
+        if (mode in setOf(ONBALL_TRAINS, ONBALL_AFTER, ONBALL_RETURN, ONBALL_HEALTH, ONBALL_FLIGHT, ONBALL_VISITS, ONBALL_ONE_WAY, ONBALL_HOTEL, ONBALL_PAPER, ONBALL_EARLIER, ONBALL_EVE)) return@runBlocking onballExtra(ctx, mode)
         if (mode == ONBALL) return@runBlocking onball(ctx, now)
         if (mode == TICKETS) return@runBlocking tickets(ctx, now)
         if (mode == NOMAIL) return@runBlocking paperTrip(ctx, now, withMail = false)

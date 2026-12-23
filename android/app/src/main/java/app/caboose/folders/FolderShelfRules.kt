@@ -128,7 +128,9 @@ object FolderShelfRules {
             val l = folded[e.id]?.leg ?: Leg.of(e) ?: continue
             val start = FolderCheck.date(e.value) ?: continue
             val ends = (l.moves || l.type == Leg.STAY || l.type == Leg.CAR) && FolderCheck.date(l.end) == today
-            if (l.cancelled || start != today && !ends) continue
+            // What the person closed is no thing of today any more.
+            val begins = start == today && !closed(state, e, l, false, start)
+            if (l.cancelled || !begins && !(ends && !closed(state, e, l, true, today))) continue
             if (plans.none { (p, pl, day) -> BookingTerms.sameMoment(pl, day, time(p), p.words, l, start, time(e), e.words) }) plans += Triple(e, l, start)
         }
         val others = current.count { e ->
@@ -138,6 +140,12 @@ object FolderShelfRules {
             }
         }
         return plans.size + others
+    }
+
+    private fun closed(state: FolderState, e: FolderEntry, l: Leg, ends: Boolean, day: LocalDate): Boolean {
+        val role = if (ends) (if (l.moves) return false else "end") else if (l.moves) "departure" else "start"
+        val time = (if (ends) FolderCheck.time(l.end) else FolderCheck.time(e.value))?.toString()
+        return state.closings.any { it.holds(role, l, day, time, e.words, state.chain(e).map { x -> x.id }) }
     }
 
     private fun date(s: String): LocalDate = LocalDate.parse(s)

@@ -45,10 +45,13 @@ object LetterKeep {
 
     /** What the cards say themselves about the days of the folder [id], see [LetterSteps.told]. */
     suspend fun told(ctx: Context, id: Long): Set<String> {
-        val db = AppDb.get(ctx); val notes = db.dao().ofKind(LetterNote.KIND).mapNotNull { LetterNote.of(it) }.filter { it.kept && it.folder == id }.ifEmpty { return emptySet() }
+        val db = AppDb.get(ctx); val notes = kept(ctx, id).ifEmpty { return emptySet() }
         val live = db.reminders().allOnce().map { it.id }.toSet()
         return notes.flatMap { LetterSteps.told(it, live) }.toSet()
     }
+    /** The days of [told] that are done on their card. */
+    suspend fun ended(ctx: Context, id: Long): Set<String> = kept(ctx, id).flatMap(LetterSteps::ended).toSet()
+    private suspend fun kept(ctx: Context, id: Long) = AppDb.get(ctx).dao().ofKind(LetterNote.KIND).mapNotNull { LetterNote.of(it) }.filter { it.kept && it.folder == id }
 
     /** The chat of these cards is gone. A folder that has the letter takes over, and without one the reminders still come. */
     suspend fun forget(ctx: Context, all: List<Message>) {

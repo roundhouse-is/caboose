@@ -20,11 +20,13 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     /** The entries the folder shows, after the person's corrections and take-outs. */
     val given: List<FolderEntry> get() = entries
     private val ordered = entries.sortedWith(compareByDescending<FolderEntry> { it.at }.thenByDescending { it.id })
-    private val newest = ordered.filter { !health(it) && it.kind != TermFact.KIND && !quiet(it) }
+    private val newest = ordered.filter { !health(it) && it.kind != TermFact.KIND && it.kind != Closing.KIND && !quiet(it) }
     private val now = newest.filter { it.current }
     private val byId = entries.filterNot(::quiet).associateBy { it.id }
     /** Term facts, oldest first, including person edits. */
     val terms: List<FolderEntry> = ordered.filter { it.kind == TermFact.KIND && !it.gone }
+    /** What the person closed of the bookings, see [Closing]. Only [FolderTrip] and [Ahead] read it. */
+    val closings: List<Closing.Kept> = ordered.mapNotNull { e -> val c = Closing.of(e) ?: return@mapNotNull null; val d = FolderCheck.date(e.value) ?: return@mapNotNull null; Closing.Kept(c, e.words, d, FolderCheck.time(e.value)?.toString(), day(e.at)) }
     /** Medicines, diagnoses, notices, candidate cards, the practice and the patient stay out of the ordinary page; only the health parts read them. */
     val health: List<FolderEntry> = ordered.filter { health(it) && !it.gone }
     /** The folder's people, the practice and patient included; the People part reads this list. */

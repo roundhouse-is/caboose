@@ -225,7 +225,7 @@ object FolderRead {
      * the entries, so the same folder gives the same text. Empty when there is nothing.
      */
     fun known(all: List<FolderEntry>): String {
-        val lines = all.filter { it.kind != Leg.KIND }.sortedBy { it.id }.mapNotNull { e ->
+        val lines = all.filter { it.kind != Leg.KIND && it.kind != Closing.KIND }.sortedBy { it.id }.mapNotNull { e ->
             val done = e.said && e.label == FolderEntry.DONE
             val owner = when { e.gone -> "not so"; done -> "done"; e.mine || e.confirmed -> "set"; e.current && (e.kind == "number" || e.kind == "person") -> ""; else -> return@mapNotNull null }
             buildJsonObject {

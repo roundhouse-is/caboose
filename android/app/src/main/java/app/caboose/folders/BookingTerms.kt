@@ -91,6 +91,11 @@ object BookingTerms {
     /** True when the last day of [stop]'s booking or stay is before [today]. */
     fun over(stop: Stop, today: LocalDate): Boolean = today > maxOf(stop.day, stop.endDay ?: stop.day)
 
+    /** How the car of the booking that [stops] tell of has to come back, from the newest mail that says it. */
+    fun fuel(stops: List<Stop>, trip: FolderTrip, agreements: List<AgreementTerms.Agreement>): String =
+        agreements.filter { a -> stops.any { matches(a, it, trip) } }.flatMap { a -> a.effective.filter { it.fact.topic == "allowance.fuel" } }
+            .maxWithOrNull(compareBy({ it.entry.at }, { it.entry.id }))?.fact?.summary?.trim().orEmpty()
+
     /** The bring lines and deposit of the booking that [stops] tell of, newest first, and nothing from another booking. */
     fun termsFor(stops: List<Stop>, trip: FolderTrip, agreements: List<AgreementTerms.Agreement>): Pair<List<String>, String> {
         val matched = agreements.filter { a -> stops.any { matches(a, it, trip) } }

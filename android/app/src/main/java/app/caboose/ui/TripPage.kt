@@ -1,13 +1,20 @@
 package app.caboose.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -54,7 +61,7 @@ internal fun rememberNow(): Instant {
 /** The next booking as the top card: time, place, booking number in large type, bring, deposit and Call when known. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-internal fun NextMomentCard(folder: Folder, card: MomentCard.Card, state: FolderState, files: List<FolderFile>, acts: TripActs, modifier: Modifier = Modifier) {
+internal fun NextMomentCard(card: MomentCard.Card, state: FolderState, files: List<FolderFile>, acts: TripActs, modifier: Modifier = Modifier, /** The person says that it is done. Null before its day. */ onClose: (() -> Unit)? = null, /** The card on top. Else it is what a row opens. */ next: Boolean = true) {
     val ctx = LocalContext.current
     val primary = state.given.firstOrNull { it.id == card.entryId }
     val mail = primary?.let { state.mail(it) }
@@ -64,9 +71,9 @@ internal fun NextMomentCard(folder: Folder, card: MomentCard.Card, state: Folder
     val time = if (card.conflict) card.times.joinToString(" or ") else card.time.orEmpty()
     val hasWay = card.directions.isNotBlank()
     val hasCall = card.phone.isNotBlank()
-    Panel(modifier, border = C.amber, fill = C.amberBg) {
+    Panel(modifier, border = if (next) C.amber else C.edge, fill = if (next) C.amberBg else C.surface) {
         Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Stencil("Next: " + (if (bigText()) shortDay(card.day) else day(card.day)), color = C.text)
+            Stencil((if (next) "Next: " else "") + (if (bigText()) shortDay(card.day) else day(card.day)), color = C.text)
             if (time.isNotBlank()) Text(time, style = T.bold.copy(fontSize = if (bigText()) 34.sp else 42.sp, lineHeight = if (bigText()) 38.sp else 46.sp), color = C.text)
             if (time.isNotBlank()) Text(card.zone, style = T.small, color = C.text)
             Text(if (card.legType == Leg.CAR) street(card.title) else card.title, style = T.bold.copy(fontSize = if (bigText()) 22.sp else 24.sp, lineHeight = if (bigText()) 28.sp else 30.sp), color = C.text)
@@ -90,21 +97,24 @@ internal fun NextMomentCard(folder: Folder, card: MomentCard.Card, state: Folder
                 Text("Deposit", style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.text2)
                 Text(card.deposit, style = T.bold, color = C.text)
             }
+            if (card.fuel.isNotBlank()) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Fuel", style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.text2)
+                Text(card.fuel, style = T.bold, color = C.text)
+            }
             if (card.hours.isNotBlank()) Text("Opening hours: ${card.hours}", style = T.body, color = C.text)
             if (card.after.isNotBlank()) {
                 Text("After that${card.after}", style = T.body, color = C.text)
                 if (card.afterDoubtful) Text("Compare: it does not agree with its paper.", style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.amberText)
             }
-            if (own.isNotEmpty() || source.isNotBlank() || hasCall || hasWay || card.map.isNotBlank()) {
+            if (own.isNotEmpty() || source.isNotBlank() || hasCall || hasWay || card.map.isNotBlank() || onClose != null) {
                 FlowRow(Modifier.padding(top = 4.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (hasWay) PrimaryButton("Directions", spoken = "Directions to ${card.placeLine}") { directions(ctx, card.directions) }
-                    if (hasCall) {
-                        if (hasWay) OutlineButton("Call", spoken = "Call ${card.phone}") { dial(ctx, card.phone) }
-                        else PrimaryButton("Call", spoken = "Call ${card.phone}") { dial(ctx, card.phone) }
-                    }
+                    if (hasCall && !hasWay) PrimaryButton("Call", spoken = "Call ${card.phone}") { dial(ctx, card.phone) }
                     val open = { primary?.let { if (chat) acts.openChat?.invoke(it.sourceId) else acts.show(it) } }
                     val main = !hasWay && !hasCall
                     if (source.isNotBlank() && main) PrimaryButton(source, spoken = source) { open() }
+                    if (onClose != null) OutlineButton(card.closing, spoken = "${card.closing}: ${card.title}") { onClose() }
+                    if (hasCall && hasWay) OutlineButton("Call", spoken = "Call ${card.phone}") { dial(ctx, card.phone) }
                     if (card.map.isNotBlank()) OutlineButton("Map", spoken = "Map of ${card.map}") { map(ctx, card.map) }
                     own.forEach { f -> FileAction(f, named = own.count { it.mime == f.mime } > 1, acts.file) }
                     if (source.isNotBlank() && !main) TextAction(source, C.text2, source) { open() }
@@ -253,6 +263,7 @@ private fun zone(m: Moment): String = Zones.shown(if (m.words.startsWith("Lands"
 
 @Composable
 private fun StopRow(t: FolderTrip, r: TripRow, files: List<FolderFile>, acts: TripActs, onCalendar: (() -> Unit)?, showFrom: Boolean = true) {
+    if (r.ends && r.stop.leg.type == Leg.CAR && !r.stop.leg.cancelled) return ReturnRow(t, r.stop, files, acts)
     val ctx = LocalContext.current; val s = r.stop; val l = s.leg; val title = l.title(s.entry.words); val stay = l.type == Leg.STAY; val car = l.type == Leg.CAR
     val menu = buildList {
         if (!s.entry.said && !s.entry.added) add(MsgAction(if (t.paper(s)) "Open the paper" else "Open the mail") { acts.show(s.entry) })
@@ -298,6 +309,26 @@ private fun StopRow(t: FolderTrip, r: TripRow, files: List<FolderFile>, acts: Tr
             }
             Box(Modifier.padding(start = 14.dp)) { StopActions(t, s, if (r.ends || l.cancelled) emptyList() else files, acts, r.ends, l.cancelled) }
         }
+    }
+}
+
+/** The return of a car, which one goes and looks for: its time and one word. A tap opens what the card says on the day before, with **Call**. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun ReturnRow(t: FolderTrip, s: Stop, files: List<FolderFile>, acts: TripActs) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    Row(Modifier.opens("open the time, the place and the telephone") { open = true }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(listOf(s.endTime?.toString().orEmpty(), "Return the car").filter { it.isNotEmpty() }.joinToString(" "), style = T.body, color = C.text)
+            if (s.doubtful) Text("Compare: it does not agree with its paper.", style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.amberText)
+        }
+        Image(rememberVectorPainter(Ic.Chevron), null, colorFilter = ColorFilter.tint(C.text3), modifier = Modifier.size(18.dp))
+    }
+    val card = (if (open) remember(t) { MomentCard.returns(t, AgreementTerms.of(t.state.given, t.state.mails), s.entry.id) } else null) ?: return
+    // A mail or a chat opens under the sheet, so it goes first.
+    val own = TripActs(acts.open, { open = false; acts.show(it) }, acts.fix, { open = false; acts.file(it) }, openChat = acts.openChat?.let { go -> { id -> open = false; go(id) } }, close = acts.close)
+    ModalBottomSheet(onDismissRequest = { open = false }, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp)) { NextMomentCard(card, t.state, files, own, next = false) }
     }
 }
 

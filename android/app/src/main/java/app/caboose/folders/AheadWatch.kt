@@ -1,0 +1,237 @@
+package app.caboose.folders
+
+import android.app.AlarmManager
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.service.notification.StatusBarNotification
+import androidx.core.app.NotificationCompat
+import app.caboose.R
+import app.caboose.agent.ContextEngine
+import app.caboose.calendar.MomentCard
+import app.caboose.data.AppDb
+import app.caboose.data.AppLock
+import app.caboose.data.Prefs
+import app.caboose.letters.LetterKeep
+import app.caboose.place.MapLinks
+import app.caboose.remind.Reminders
+import app.caboose.shop.ShopLook
+import app.caboose.surfaces.ActionReceiver
+import app.caboose.surfaces.Links
+import app.caboose.surfaces.Pile
+import app.caboose.surfaces.Place
+import app.caboose.surfaces.Shade
+import app.caboose.work.Notif
+import app.caboose.work.Scheduler
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.time.Duration
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+
+/**
+ * Shows the notices of [Ahead]. [run] is the one place that decides: it works out from the store what stands now, posts or takes back, and
+ * plans one alarm for the next look. Every change of the store, the clock, the time zone or the app calls it, so nothing planned can be
+ * old. It asks no mailbox and no server.
+ */
+object AheadWatch {
+    const val ACTION_DUE = "app.caboose.AHEAD_DUE"
+    const val ACTION_CLOSE = "app.caboose.AHEAD_CLOSE"
+    const val ACTION_UNDO = "app.caboose.AHEAD_UNDO"
+    const val ACTION_GONE = "app.caboose.AHEAD_GONE"
+    private const val FOLDER = "folder"; private const val KEY = "key"; private const val ENTRY = "entry"
+    const val TAG = "ahead"
+    const val EVENING = 1; const val GO = 2; const val DID = 3; const val MORNING = 4
+    /** What a notice says and is about, so that one that says the same is not posted anew. */
+    private const val MARK = "app.caboose.ahead"
+    /** Where Android allows no exact alarm it can ring late, so it is asked to ring sooner. */
+    private val EARLY: Duration = Duration.ofMinutes(30)
+    private const val DID_MS = 120_000L
+    /** How long the phone remembers what was said, past the moment itself. */
+    private const val KEEP_DAYS = 3L
+    private val clock = DateTimeFormatter.ofPattern("HH:mm")
+
+    private val turn = Mutex()
+    private fun kv(ctx: Context) = ctx.getSharedPreferences(TAG, Context.MODE_PRIVATE)
+    private fun care(ctx: Context) = FolderCare(FolderDesk.work(ctx))
+
+    /** Keeps the notices in line with the folders and the health lock while the app runs. The first time is right after its start. */
+    @OptIn(FlowPreview::class)
+    fun watch(ctx: Context) {
+        val app = ctx.applicationContext
+        ContextEngine.scope.launch { combine(AppDb.get(app).invalidationTracker.createFlow("folders", "folder_mails", "folder_entries"), Prefs.get(app).flow.map { it.lockOn }.distinctUntilChanged()) { _, _ -> }.debounce(500).collect { runCatching { run(app) } } }
+    }
+
+    /** The moments of every folder whose reminders are on. */
+    private suspend fun items(ctx: Context, now: ZonedDateTime): List<Ahead.One> {
+        val dao = FolderDesk.dao(ctx); val locks = AppLock.applies(ctx)
+        return dao.keptOnce().filter { !FolderTold.of(it).off && !ShopLook.skipWatch(ctx, it.id) }.flatMap { f ->
+            Ahead.of(FolderState(dao.mailsOnce(f.id), dao.entriesOnce(f.id), now.zone), now.zone, LetterKeep.told(ctx, f.id), LetterKeep.ended(ctx, f.id), hidden = locks && f.kind == Folder.HEALTH)
+        }
+    }
+
+    /**
+     * What was said and swiped away: [said] by the time to go, [named] by an evening that rang, and [told] by a morning. [gone] is what is not to
+     * be said any more. It is of this phone alone, so it is not in the backup.
+     */
+    private data class Memory(val said: Set<String>, val gone: Set<String>, val days: Set<LocalDate>, val dayGone: Set<LocalDate>, val named: Set<String>, val told: Set<String>)
+    private fun memory(ctx: Context) = kv(ctx).run {
+        fun set(k: String) = getStringSet(k, null).orEmpty().toSet()
+        fun dates(k: String) = set(k).mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }.toSet()
+        Memory(set("said"), set("gone"), dates("days"), dates("daysGone"), set("named"), set("told"))
+    }
+    private fun keep(ctx: Context, m: Memory, now: ZonedDateTime) {
+        val first = now.minusDays(KEEP_DAYS).toEpochSecond() / 60; val day = now.toLocalDate().minusDays(KEEP_DAYS)
+        fun fresh(l: Set<String>) = l.filter { k -> (k.substringAfterLast(':').toLongOrNull() ?: 0) >= first }.toSet()
+        kv(ctx).edit().putStringSet("said", fresh(m.said)).putStringSet("gone", fresh(m.gone)).putStringSet("named", fresh(m.named)).putStringSet("told", fresh(m.told)).putStringSet("days", m.days.filter { it >= day }.map { "$it" }.toSet())
+            .putStringSet("daysGone", m.dayGone.filter { it >= day }.map { "$it" }.toSet()).commit()
+    }
+
+    /** [again]: the phone was started or the app updated, which takes the notices away, so those that nobody answered come back without a sound. */
+    suspend fun run(ctx: Context, again: Boolean = false, now: ZonedDateTime = ZonedDateTime.now()) = turn.withLock {
+        if (!Reminders.canShow(ctx)) { alarm(ctx, null); return@withLock }
+        val all = items(ctx, now); var m = memory(ctx)
+        // The clock was put back to before a notice: it is still to come, and what stands is taken back below.
+        val tomorrow = now.toLocalDate().plusDays(1)
+        val starts = Ahead.starts(all); val ahead = starts.filterValues { now.toInstant() < it.minus(EARLY) }.keys
+        fun after(d: LocalDate) = all.filter { it.day(now.zone) > d }.map { it.key }.toSet()
+        // What has begun without a word of ours is not said any more, such as that of a folder made in the evening of its day.
+        val begun = all.filter { it.card.timed && it.card.at <= now.toInstant() && it.key !in m.said && it.key !in m.told }.map { it.key }
+        m = Memory(m.said - ahead, m.gone - ahead + begun, m.days.filter { it <= tomorrow }.toSet(), m.dayGone.filter { it <= tomorrow }.toSet(), m.named - after(tomorrow), m.told - after(tomorrow.minusDays(1)))
+        // One that came early, before the person allowed exact alarms, stays.
+        val early = if (!Scheduler.canExact(ctx) || starts.any { (key, start) -> key in m.said && now.toInstant() < start }) EARLY else Duration.ZERO
+        m = evening(ctx, all, m, now, again)
+        val go = Ahead.go(all, now, early, m.gone, m.said, m.named)
+        if (say(ctx, GO, go, m.said, now, again, quiet = go?.quiet == true)) m = m.copy(said = m.said + keys(go))
+        val rest = Ahead.morning(all, now, m.named, m.said, m.gone, m.told)
+        if (say(ctx, MORNING, rest, m.told, now, again)) m = m.copy(told = m.told + keys(rest))
+        keep(ctx, m, now)
+        val midnight = tomorrow.atStartOfDay(now.zone).takeIf { standing(ctx, EVENING) != null }
+        alarm(ctx, listOfNotNull(Ahead.next(all, now, early, m.said, m.days, m.named + m.told + m.gone), midnight).minOrNull())
+    }
+
+    private suspend fun evening(ctx: Context, all: List<Ahead.One>, m: Memory, now: ZonedDateTime, again: Boolean): Memory {
+        val today = now.toLocalDate(); val tomorrow = today.plusDays(1); val stands = standing(ctx, EVENING)
+        // It rings for what it names for the first time, also when that was read after 18:00.
+        val first = if (Ahead.evening(now)) Ahead.eveningOf(all, tomorrow, now.zone)?.takeUnless { m.named.containsAll(keys(it)) } else null
+        if (first != null) {
+            val done = m.copy(days = m.days + tomorrow, dayGone = m.dayGone - tomorrow, named = m.named + keys(first))
+            // The last version had an evening notice for each folder. What it said today is not said once more.
+            if (tomorrow !in m.days && FolderDesk.dao(ctx).keptOnce().any { f -> FolderTold.of(f).said.any { (k, d) -> d == "$today" && OLD.any(k::startsWith) } }) return done
+            return if (show(ctx, EVENING, first, now, silent = false, day = tomorrow)) done else m
+        }
+        val day = stands?.let { runCatching { LocalDate.parse(it.notification.extras.getString("$MARK.day")) }.getOrNull() }
+            ?: listOf(tomorrow, today).firstOrNull { again && it in m.days && it !in m.dayGone }
+        val say = if (day != null && (day == tomorrow || day == today)) Ahead.eveningOf(all, day, now.zone, today = day == today)?.takeIf { now.toInstant() < it.until } else null
+        if (say == null) hide(ctx, EVENING) else if (changed(stands, say)) show(ctx, EVENING, say, now, silent = true, day = day)
+        return m
+    }
+    private val OLD = listOf("booking:", "appointment:", "trip:eve:")
+    private fun keys(s: Ahead.Say?) = s?.of.orEmpty().map { it.key }.toSet()
+
+    /** Brings the notice [id] in line with [say]. It rings for what is not in [known]. True when it was posted. */
+    private fun say(ctx: Context, id: Int, say: Ahead.Say?, known: Set<String>, now: ZonedDateTime, again: Boolean, quiet: Boolean = false): Boolean {
+        if (say == null) { hide(ctx, id); return false }
+        val stands = standing(ctx, id); val new = !known.containsAll(keys(say))
+        if (!new && (stands == null && !again || !changed(stands, say))) return false
+        return show(ctx, id, say, now, silent = !new || quiet)
+    }
+
+    // ---- the answers ----
+
+    /** A button of a notice, or its end. */
+    suspend fun answer(ctx: Context, intent: Intent, now: ZonedDateTime = ZonedDateTime.now()) {
+        val id = intent.getLongExtra(FOLDER, -1); val entry = intent.getLongExtra(ENTRY, -1)
+        when (intent.action) {
+            ACTION_CLOSE -> items(ctx, now).firstOrNull { it.card.folderId == id && it.key == intent.getStringExtra(KEY) && entry in it.card.sources }?.let { one ->
+                care(ctx).close(id, one.card)?.let { did(ctx, "${one.card.closing} at ${now.format(clock)}", id, it) }
+            }
+            ACTION_UNDO -> { care(ctx).reopen(id, entry); hide(ctx, DID) }
+            ACTION_GONE -> turn.withLock { gone(ctx, intent.getStringExtra(KEY).orEmpty(), now) }
+        }
+        run(ctx, now = now)
+    }
+
+    private fun gone(ctx: Context, what: String, now: ZonedDateTime) {
+        val m = memory(ctx); val day = runCatching { LocalDate.parse(what) }.getOrNull()
+        keep(ctx, if (day != null) m.copy(dayGone = m.dayGone + day) else m.copy(gone = m.gone + what.split('|').filter { it.isNotEmpty() }), now)
+    }
+
+    /**
+     * The page of a folder is open and shows [card]. In the last half hour that is all that the notice would say, so it goes. Before that the
+     * notice stays. A tap takes the one of the evening or the morning away, and it does not come back after a restart.
+     */
+    suspend fun seen(ctx: Context, card: MomentCard.Card?, now: ZonedDateTime = ZonedDateTime.now()) = turn.withLock {
+        if (standing(ctx, EVENING) == null) memory(ctx).days.maxOrNull()?.let { gone(ctx, "$it", now) }
+        if (standing(ctx, MORNING) == null) gone(ctx, memory(ctx).told.joinToString("|"), now)
+        val one = Ahead.One(card ?: return@withLock)
+        if (now.toInstant() < card.at.minus(EARLY) || one.key !in memory(ctx).said) return@withLock
+        val keys = standing(ctx, GO)?.notification?.extras?.getString("$MARK.keys").orEmpty()
+        gone(ctx, one.key, now)
+        if (keys == one.key) hide(ctx, GO)
+    }
+
+    // ---- the alarm and the notices ----
+
+    private fun act(ctx: Context, action: String, code: Int, fill: Intent.() -> Unit = {}) =
+        PendingIntent.getBroadcast(ctx, code, Intent(ctx, ActionReceiver::class.java).setAction(action).apply(fill), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+    private fun alarm(ctx: Context, at: ZonedDateTime?) {
+        val am = ctx.getSystemService(AlarmManager::class.java); val due = act(ctx, ACTION_DUE, 0); val ms = at?.toInstant()?.toEpochMilli()
+        if (ms == null) { am.cancel(due); return }
+        if (Scheduler.canExact(ctx)) try { am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ms, due); return } catch (_: SecurityException) { }
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ms, due)
+    }
+
+    private fun pile(id: Int) = Pile.alone("$TAG:$id")
+    private fun standing(ctx: Context, id: Int): StatusBarNotification? = ctx.getSystemService(NotificationManager::class.java).activeNotifications.orEmpty().firstOrNull { it.tag == TAG && it.id == id }
+    private fun hide(ctx: Context, id: Int) { if (standing(ctx, id) != null) Shade.cancel(ctx, pile(id), id, TAG) }
+    private fun mark(s: Ahead.Say) = listOf(s.title, s.text, s.locked, s.lockedText, s.of.joinToString("|") { "${it.key}/${it.card.entryId}" }).joinToString("\n").hashCode()
+    private fun changed(n: StatusBarNotification?, s: Ahead.Say) = n == null || n.notification.extras.getInt(MARK) != mark(s)
+    private fun builder(ctx: Context) = NotificationCompat.Builder(ctx, Notif.CH_REMIND).setSmallIcon(R.drawable.ic_stat_caboose)
+
+    private fun show(ctx: Context, id: Int, s: Ahead.Say, now: ZonedDateTime, silent: Boolean, day: LocalDate? = null): Boolean {
+        val first = s.of.first(); val c = first.card; val keys = s.of.joinToString("|") { it.key }
+        // The words are names and hours and no prose, so they are shown as they are and not cut after "Dr.".
+        val b = builder(ctx).setContentTitle(s.title).setContentText(s.text.lineSequence().first()).setStyle(NotificationCompat.BigTextStyle().bigText(s.text))
+            .setCategory(NotificationCompat.CATEGORY_REMINDER).setPriority(NotificationCompat.PRIORITY_HIGH).setSilent(silent)
+            // A look at the notice of the way must not take it away: its buttons are needed there.
+            .setAutoCancel(id != GO).setTimeoutAfter(Duration.between(now.toInstant(), s.until).toMillis().coerceAtLeast(1))
+            // A closed row gives its title one line, and at a large text the word "now" beside it would cost the hour.
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(builder(ctx).setShowWhen(false).setContentTitle(s.locked).setContentText(s.lockedText.lineSequence().first()).setStyle(NotificationCompat.BigTextStyle().bigText(s.lockedText)).build())
+            .setContentIntent(Links.pending(ctx, "$TAG:$id".hashCode(), Links.of(Place.Folder(c.folderId, FolderSpot.entry(c.entryId)))))
+            .setDeleteIntent(act(ctx, ACTION_GONE, id) { putExtra(KEY, day?.toString() ?: keys) })
+        b.extras.apply { putInt(MARK, mark(s)); putString("$MARK.keys", keys); if (day != null) putString("$MARK.day", "$day") }
+        if (id == GO) {
+            if (c.closing.isNotEmpty() && !first.hidden) b.addAction(button(c.closing, act(ctx, ACTION_CLOSE, id) { putExtra(FOLDER, c.folderId); putExtra(ENTRY, c.entryId); putExtra(KEY, first.key) }))
+            if (!first.hidden) way(ctx, c)?.let { (label, to) -> b.addAction(button(label, PendingIntent.getActivity(ctx, id, to, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))) }
+        }
+        return Shade.post(ctx, pile(id), id, b, tag = TAG)
+    }
+
+    /** A button of a locked phone asks for its unlocking first. */
+    private fun button(label: String, to: PendingIntent) = NotificationCompat.Action.Builder(0, label, to).setAuthenticationRequired(true).build()
+
+    /** The way there, else the telephone. */
+    private fun way(ctx: Context, c: MomentCard.Card): Pair<String, Intent>? = when {
+        c.directions.isNotEmpty() -> "Directions" to Intent(Intent.ACTION_VIEW, Uri.parse(MapLinks.directions(c.directions, "drive")))
+        c.phone.isNotEmpty() -> "Call" to Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", c.phone, null))
+        else -> null
+    }?.takeIf { it.second.resolveActivity(ctx.packageManager) != null }
+
+    private fun did(ctx: Context, words: String, folder: Long, closing: Long) {
+        Shade.post(ctx, pile(DID), DID, builder(ctx).setContentTitle(words).setSilent(true).setTimeoutAfter(DID_MS).setAutoCancel(true).setContentIntent(Links.pending(ctx, "$TAG:$DID".hashCode(), Links.of(Place.Folder(folder))))
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(builder(ctx).setContentTitle(words).build())
+            .addAction(button("Undo", act(ctx, ACTION_UNDO, DID) { putExtra(FOLDER, folder); putExtra(ENTRY, closing) })), tag = TAG)
+    }
+}

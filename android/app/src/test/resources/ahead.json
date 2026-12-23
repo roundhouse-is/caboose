@@ -1,0 +1,405 @@
+{
+  "about": "The two notices about bookings, the evening before and the time to go, and what a closing does to them. Every phone reads the same cases. A look at 'now' in the zone of the phone gives 'evening', the notice for all of tomorrow, 'go', the one for the way, and 'next', when to look again with nothing said yet but that. A key that is missing is not asked. null means no notice. 'said' was said before, 'named' stood in an evening notice that rang, both as the first letters of the keys. 'today' is the notice of the morning, for what no evening named. 'gone' was swiped away, 'cards' are the days that the card of a letter takes care of, 'ended' those that are done on it, and 'hidden' is a health folder with the lock on. 'earlier' are the rows under Earlier today and 'card' the title of the next card, 'after' what stands after it. The return of a car takes the card from the day before it. All data is invented.",
+  "cases": [
+    {
+      "id": "a-car-and-a-table",
+      "zone": "Europe/Berlin",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Pick-up 11:30.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road", "phone": "+49 30 5550 7788", "zone": "Europe/Berlin"}, "end": "2026-03-21T17:00"}},
+        {"id": 2, "kind": "term", "label": "What to bring", "words": "What to bring", "value": "Driving licence and a credit card", "quote": "Bring your licence.", "at": 1000, "mail": 1,
+          "plan": {"agreement_kind": "car", "agreement_id": "KC-7719", "parties": "Kestrel Cars", "topic": "bring", "scope": "item", "item": "licence", "label": "What to bring", "summary": "Driving licence and a credit card", "quote": "Bring your licence."}},
+        {"id": 4, "kind": "term", "label": "Fuel", "words": "Fuel", "value": "Full to full", "quote": "Return it full.", "at": 1000, "mail": 1,
+          "plan": {"agreement_kind": "car", "agreement_id": "KC-7719", "parties": "Kestrel Cars", "topic": "allowance.fuel", "scope": "item", "item": "fuel", "label": "Fuel", "summary": "Full to full", "quote": "Return it full."}},
+        {"id": 3, "kind": "plan", "words": "Table for two", "value": "2026-03-17T19:00", "quote": "Table at 19:00.", "at": 1001, "mail": 2,
+          "plan": {"type": "table", "name": "Gasthof Lind", "from": {"name": "Gasthof Lind", "address": "2 Mill Lane", "zone": "Europe/Berlin"}}}
+      ],
+      "looks": [
+        {"now": "2026-03-16T18:00", "go": null, "next": "2026-03-17T10:30", "evening": {"title": "Tomorrow 11:30: pick up the car", "text": "Kestrel Cars, 4 Harbour Road.\nBring: Driving licence and a credit card.\nThen 19:00: Table at Gasthof Lind.", "locked": "Tomorrow 11:30: pick up the car", "lockedText": "Unlock to see where"}},
+        {"now": "2026-03-17T10:29", "go": null, "evening": null, "next": "2026-03-17T10:30", "card": "Pick up the car", "earlier": []},
+        {"now": "2026-03-17T10:30", "go": {"title": "Pick up the car, 11:30", "text": "Kestrel Cars, 4 Harbour Road. Booking KC-7719.", "locked": "Pick-up at 11:30", "lockedText": "Unlock to see where", "quiet": false, "until": "2026-03-17T14:30"}, "next": "2026-03-17T18:00"},
+        {"now": "2026-03-17T10:30", "gone": ["car:start"], "go": null},
+        {"now": "2026-03-17T14:30", "go": null, "card": "Table at Gasthof Lind", "earlier": ["Pick up the car"]},
+        {"now": "2026-03-17T18:10", "go": {"title": "Table at Gasthof Lind, 19:00", "text": "Gasthof Lind, 2 Mill Lane.", "locked": "Table at 19:00", "lockedText": "Unlock to see where"}, "next": "2026-03-20T18:00", "earlier": ["Pick up the car"]},
+        {"now": "2026-03-18T00:00", "earlier": [], "card": ""},
+        {"now": "2026-03-20T00:00", "card": "Return the car", "fuel": "Full to full"},
+        {"now": "2026-03-20T18:00", "evening": {"title": "Tomorrow by 17:00: return the car", "text": "Kestrel Cars, 4 Harbour Road.", "locked": "Tomorrow by 17:00: return the car", "lockedText": "Unlock to see where"}, "next": "2026-03-21T16:00"},
+        {"now": "2026-03-21T16:00", "go": {"title": "Return the car, by 17:00", "text": "Kestrel Cars, 4 Harbour Road. Booking KC-7719.", "locked": "Car return by 17:00", "lockedText": "Unlock to see where"}, "next": ""}
+      ]
+    },
+    {
+      "id": "picked-up-at-the-desk",
+      "zone": "Europe/Berlin",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Pick-up 11:30.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road", "zone": "Europe/Berlin"}, "end": "2026-03-21T17:00"}},
+        {"id": 9, "kind": "closed", "label": "start", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Picked up", "source": "said", "mail": -1773744720000, "at": 1773744720000,
+          "plan": {"role": "start", "leg": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719"}, "entries": [1]}}
+      ],
+      "looks": [
+        {"now": "2026-03-16T18:00", "evening": null, "next": "2026-03-20T18:00"},
+        {"now": "2026-03-17T11:53", "go": null, "card": "", "earlier": [], "next": "2026-03-20T18:00"},
+        {"now": "2026-03-17T18:10", "go": null, "card": "", "earlier": []},
+        {"now": "2026-03-19T23:59", "card": ""},
+        {"now": "2026-03-20T00:00", "card": "Return the car"},
+        {"now": "2026-03-21T16:00", "card": "Return the car"},
+        {"now": "2026-03-20T18:00", "evening": {"title": "Tomorrow by 17:00: return the car", "text": "Kestrel Cars, 4 Harbour Road.", "locked": "Tomorrow by 17:00: return the car", "lockedText": "Unlock to see where"}}
+      ]
+    },
+    {
+      "id": "a-mail-that-says-the-closed-booking-again-opens-nothing",
+      "zone": "Europe/Berlin",
+      "entries": [
+        {"id": 5, "kind": "plan", "words": "Your rental", "value": "2026-03-17T11:45", "quote": "Pick-up 11:45.", "at": 2000, "mail": 3,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road", "zone": "Europe/Berlin"}, "end": "2026-03-21T17:00"}},
+        {"id": 9, "kind": "closed", "label": "start", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Picked up", "source": "said", "mail": -1773744720000, "at": 1773744720000,
+          "plan": {"role": "start", "leg": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719"}, "entries": [1]}}
+      ],
+      "looks": [{"now": "2026-03-17T12:00", "go": null, "card": "", "earlier": []}]
+    },
+    {
+      "id": "a-closed-visit-that-moved-to-a-later-day-is-still-to-come",
+      "zone": "Europe/Berlin",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-19T11:30", "quote": "Pick-up 11:30.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road", "zone": "Europe/Berlin"}, "end": "2026-03-21T17:00"}},
+        {"id": 9, "kind": "closed", "label": "start", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Picked up", "source": "said", "mail": -1773744720000, "at": 1773744720000,
+          "plan": {"role": "start", "leg": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719"}, "entries": [1]}}
+      ],
+      "looks": [{"now": "2026-03-17T12:00", "card": "Pick up the car", "next": "2026-03-18T18:00"}]
+    },
+    {
+      "id": "a-closing-that-cannot-be-read-closes-nothing",
+      "zone": "Europe/Berlin",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Pick-up 11:30.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars", "zone": "Europe/Berlin"}}},
+        {"id": 9, "kind": "closed", "label": "start", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Picked up", "source": "said", "mail": -1773744720000, "at": 1773744720000, "plan": "{"}
+      ],
+      "looks": [{"now": "2026-03-17T11:00", "card": "Pick up the car", "go": {"title": "Pick up the car, 11:30", "text": "Kestrel Cars. Booking KC-7719.", "locked": "Pick-up at 11:30", "lockedText": "Unlock to see where"}}]
+    },
+    {
+      "id": "home-by-train-and-out-of-the-flat",
+      "zone": "Europe/Berlin",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Nordlys flat", "value": "2026-03-14T15:00", "quote": "Check-out 11:00.", "at": 1000, "mail": 1,
+          "plan": {"type": "stay", "name": "Nordlys flat", "from": {"name": "Nordlys flat", "address": "7 Fjord Lane, Kornmark", "zone": "Europe/Berlin"}, "end": "2026-03-17T11:00"}},
+        {"id": 2, "kind": "plan", "words": "Train", "value": "2026-03-17T12:40", "quote": "Train R 41 leaves 12:40.", "at": 1001, "mail": 2,
+          "plan": {"type": "train", "number": "R 41", "from": {"name": "Kornmark", "zone": "Europe/Berlin"}, "to": {"name": "Selvhaven", "zone": "Europe/Berlin"}, "end": "2026-03-17T14:10"}}
+      ],
+      "looks": [
+        {"now": "2026-03-16T18:00", "evening": {"title": "Tomorrow by 11:00: check out", "text": "Nordlys flat, 7 Fjord Lane, Kornmark.\nThen 12:40: Train R 41 to Selvhaven.", "locked": "Tomorrow by 11:00: check out", "lockedText": "Unlock to see where"}, "next": "2026-03-17T10:00"},
+        {"now": "2026-03-17T10:05", "go": {"title": "Check out, by 11:00", "text": "Nordlys flat, 7 Fjord Lane, Kornmark.", "locked": "Check-out by 11:00", "lockedText": "Unlock to see where", "until": "2026-03-17T12:00"}, "next": "2026-03-17T11:40"},
+        {"now": "2026-03-17T11:40", "go": {"title": "Train R 41 to Selvhaven, 12:40", "text": "Kornmark.", "locked": "Train at 12:40", "lockedText": "Unlock to see where", "until": "2026-03-17T16:10"}, "next": ""}
+      ]
+    },
+    {
+      "id": "only-a-check-out",
+      "zone": "Europe/Berlin",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Nordlys flat", "value": "2026-03-14T15:00", "quote": "Check-out 11:00.", "at": 1000, "mail": 1,
+          "plan": {"type": "stay", "name": "Nordlys flat", "from": {"name": "Nordlys flat", "zone": "Europe/Berlin"}, "end": "2026-03-17T11:00"}}
+      ],
+      "looks": [
+        {"now": "2026-03-13T18:00", "evening": {"title": "Tomorrow from 15:00: check in", "text": "Nordlys flat.", "locked": "Tomorrow from 15:00: check in", "lockedText": "Unlock to see where"}},
+        {"now": "2026-03-14T14:00", "go": {"title": "Check in, from 15:00", "text": "Nordlys flat.", "locked": "Check-in from 15:00", "lockedText": "Unlock to see where", "until": "2026-03-15T00:00"}},
+        {"now": "2026-03-16T18:00", "evening": {"title": "Tomorrow by 11:00: check out", "text": "Nordlys flat.", "locked": "Tomorrow by 11:00: check out", "lockedText": "Unlock to see where"}}
+      ]
+    },
+    {
+      "id": "only-a-train",
+      "zone": "Europe/Berlin",
+      "entries": [
+        {"id": 2, "kind": "plan", "words": "Train", "value": "2026-03-17T12:40", "quote": "Train R 41 leaves 12:40.", "at": 1001, "mail": 2,
+          "plan": {"type": "train", "number": "R 41", "booking": "RT-0912", "from": {"name": "Kornmark", "gate": "4", "zone": "Europe/Berlin"}, "to": {"name": "Selvhaven", "zone": "Europe/Berlin"}, "end": "2026-03-17T14:10"}}
+      ],
+      "looks": [
+        {"now": "2026-03-16T18:00", "evening": {"title": "Tomorrow 12:40: Train R 41 to Selvhaven", "text": "Kornmark, Platform 4.", "locked": "Tomorrow 12:40: a train", "lockedText": "Unlock to see where"}},
+        {"now": "2026-03-17T12:00", "go": {"title": "Train R 41 to Selvhaven, 12:40", "text": "Kornmark, Platform 4. Booking RT-0912.", "locked": "Train at 12:40", "lockedText": "Unlock to see where"}}
+      ]
+    },
+    {
+      "id": "a-check-out-without-a-time",
+      "zone": "Europe/Berlin",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Nordlys flat", "value": "2026-03-14", "quote": "Until 17 March.", "at": 1000, "mail": 1,
+          "plan": {"type": "stay", "name": "Nordlys flat", "from": {"name": "Nordlys flat", "zone": "Europe/Berlin"}, "end": "2026-03-17"}}
+      ],
+      "looks": [
+        {"now": "2026-03-16T18:00", "evening": {"title": "Tomorrow: check out", "text": "Nordlys flat.", "locked": "Tomorrow: check out", "lockedText": "Unlock to see where"}, "next": "2026-03-17T07:00"},
+        {"now": "2026-03-16T18:00", "named": ["stay:end"], "next": ""},
+        {"now": "2026-03-16T23:00", "today": null, "next": "2026-03-17T07:00"},
+        {"now": "2026-03-17T06:59", "today": null, "next": "2026-03-17T07:00"},
+        {"now": "2026-03-17T07:00", "today": {"title": "Today: check out", "text": "Nordlys flat.", "locked": "Today: check out", "lockedText": "Unlock to see where", "until": "2026-03-18T00:00"}, "next": ""},
+        {"now": "2026-03-17T07:00", "named": ["stay:end"], "today": null},
+        {"now": "2026-03-17T11:00", "go": null, "today": {"title": "Today: check out", "text": "Nordlys flat.", "locked": "Today: check out", "lockedText": "Unlock to see where"}, "next": ""},
+        {"now": "2026-03-17T22:00", "today": null}
+      ]
+    },
+    {
+      "id": "a-night-train-belongs-to-the-day-it-leaves",
+      "zone": "Europe/Berlin",
+      "entries": [
+        {"id": 2, "kind": "plan", "words": "Night train", "value": "2026-03-17T23:50", "quote": "Night train NJ 40 leaves 23:50.", "at": 1001, "mail": 2,
+          "plan": {"type": "train", "number": "NJ 40", "from": {"name": "Kornmark", "zone": "Europe/Berlin"}, "to": {"name": "Selvhaven", "zone": "Europe/Berlin"}, "end": "2026-03-18T06:40"}}
+      ],
+      "looks": [
+        {"now": "2026-03-16T18:00", "evening": {"title": "Tomorrow 23:50: Train NJ 40 to Selvhaven", "text": "Kornmark.", "locked": "Tomorrow 23:50: a train", "lockedText": "Unlock to see where"}, "next": "2026-03-17T22:50"},
+        {"now": "2026-03-17T18:00", "evening": null, "today": null},
+        {"now": "2026-03-17T22:50", "named": ["train:"], "go": {"title": "Train NJ 40 to Selvhaven, 23:50", "text": "Kornmark.", "locked": "Train at 23:50", "lockedText": "Unlock to see where", "quiet": true, "until": "2026-03-18T08:40"}},
+        {"now": "2026-03-17T22:50", "go": {"title": "Train NJ 40 to Selvhaven, 23:50", "text": "Kornmark.", "locked": "Train at 23:50", "lockedText": "Unlock to see where", "quiet": false}},
+        {"now": "2026-03-18T01:00", "said": ["train:"], "go": {"title": "Train NJ 40 to Selvhaven, 23:50", "text": "Kornmark.", "locked": "Train at 23:50", "lockedText": "Unlock to see where"}},
+        {"now": "2026-03-18T08:40", "said": ["train:"], "go": null}
+      ]
+    },
+    {
+      "id": "a-flight-three-hours-before-in-another-zone",
+      "zone": "Europe/Berlin",
+      "entries": [
+        {"id": 2, "kind": "plan", "words": "Flight", "value": "2026-03-17T21:45", "quote": "NV 415 leaves 21:45.", "at": 1001, "mail": 2,
+          "plan": {"type": "flight", "number": "NV 415", "booking": "NV8K2P", "from": {"name": "Lisbon", "code": "LIS", "terminal": "1", "zone": "Europe/Lisbon"}, "to": {"name": "Berlin", "zone": "Europe/Berlin"}, "end": "2026-03-18T02:10", "closes": "21:15"}}
+      ],
+      "looks": [
+        {"now": "2026-03-16T18:00", "evening": {"title": "Tomorrow 21:45: Flight NV 415 to Berlin", "text": "Lisbon (LIS), Terminal 1.\nGate closes 21:15.\n21:45 is Lisbon time, 22:45 on your phone.", "locked": "Tomorrow 21:45: a flight", "lockedText": "Unlock to see where"}, "next": "2026-03-17T19:45"},
+        {"now": "2026-03-17T19:45", "go": {"title": "Flight NV 415 to Berlin, 21:45", "text": "Lisbon (LIS), Terminal 1. Gate closes 21:15. Booking NV8K2P. 21:45 is Lisbon time, 22:45 on your phone.", "locked": "Flight at 21:45, 22:45 on your phone", "lockedText": "Unlock to see where"}}
+      ]
+    },
+    {
+      "id": "the-same-flight-with-the-phone-there",
+      "zone": "Europe/Lisbon",
+      "entries": [
+        {"id": 2, "kind": "plan", "words": "Flight", "value": "2026-03-17T21:45", "quote": "NV 415 leaves 21:45.", "at": 1001, "mail": 2,
+          "plan": {"type": "flight", "number": "NV 415", "from": {"name": "Lisbon", "code": "LIS", "zone": "Europe/Lisbon"}, "to": {"name": "Berlin", "zone": "Europe/Berlin"}, "end": "2026-03-18T02:10"}}
+      ],
+      "looks": [
+        {"now": "2026-03-17T18:45", "go": {"title": "Flight NV 415 to Berlin, 21:45", "text": "Lisbon (LIS).", "locked": "Flight at 21:45", "lockedText": "Unlock to see where"}}
+      ]
+    },
+    {
+      "id": "two-within-half-an-hour-are-one-notice",
+      "zone": "Europe/Berlin",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Fortress tour", "value": "2026-03-17T14:00", "quote": "Tour at 14:00.", "at": 1000, "mail": 1,
+          "plan": {"type": "other", "name": "Fortress tour", "booking": "FT-20", "from": {"name": "Old gate", "zone": "Europe/Berlin"}}},
+        {"id": 2, "kind": "plan", "words": "Table for two", "value": "2026-03-17T14:30", "quote": "Table at 14:30.", "at": 1001, "mail": 2,
+          "plan": {"type": "table", "name": "Gasthof Lind", "from": {"name": "Gasthof Lind", "zone": "Europe/Berlin"}}},
+        {"id": 3, "kind": "plan", "words": "Harbour walk", "value": "2026-03-17T15:10", "quote": "Walk at 15:10.", "at": 1002, "mail": 3,
+          "plan": {"type": "other", "name": "Harbour walk", "from": {"name": "Pier 2", "zone": "Europe/Berlin"}}}
+      ],
+      "looks": [
+        {"now": "2026-03-17T13:00", "go": {"title": "Fortress tour, 14:00", "text": "Old gate. Booking FT-20.\nTable at Gasthof Lind, 14:30. Gasthof Lind.", "locked": "Booking at 14:00", "lockedText": "Table at 14:30\nUnlock to see where"}, "next": "2026-03-17T14:10"},
+        {"now": "2026-03-17T14:10", "go": {"title": "Harbour walk, 15:10", "text": "Pier 2.", "locked": "Booking at 15:10", "lockedText": "Unlock to see where"}, "next": ""}
+      ]
+    },
+    {
+      "id": "a-cancelled-booking-says-nothing",
+      "zone": "Europe/Berlin",
+      "entries": [
+        {"id": 2, "kind": "plan", "words": "Train", "value": "2026-03-17T12:40", "quote": "Train R 41 is cancelled.", "at": 1001, "mail": 2,
+          "plan": {"type": "train", "number": "R 41", "from": {"name": "Kornmark", "zone": "Europe/Berlin"}, "to": {"name": "Selvhaven", "zone": "Europe/Berlin"}, "cancelled": true}}
+      ],
+      "looks": [{"now": "2026-03-16T18:00", "evening": null, "next": ""}, {"now": "2026-03-17T12:00", "go": null}]
+    },
+    {
+      "id": "a-doubtful-booking-says-nothing",
+      "zone": "Europe/Berlin",
+      "entries": [
+        {"id": 2, "kind": "plan", "words": "Train", "value": "2026-03-17T12:40", "quote": "Train R 41 leaves 12:40.", "at": 1001, "mail": 2, "doubt": "compare",
+          "plan": {"type": "train", "number": "R 41", "from": {"name": "Kornmark", "zone": "Europe/Berlin"}, "to": {"name": "Selvhaven", "zone": "Europe/Berlin"}}}
+      ],
+      "looks": [{"now": "2026-03-16T18:00", "evening": null, "next": ""}, {"now": "2026-03-17T12:00", "go": null}]
+    },
+    {
+      "id": "a-visit-to-the-doctor",
+      "zone": "Europe/Berlin",
+      "entries": [
+        {"id": 1, "kind": "appointment", "words": "Appointment with Dr Lena Beispiel", "value": "2026-03-17T09:20", "quote": "On 17 March at 09:20.", "at": 1000, "mail": 1}
+      ],
+      "looks": [
+        {"now": "2026-03-16T18:00", "evening": {"title": "Tomorrow 09:20: Appointment with Dr Lena Beispiel", "text": "", "lead": "09:20, Appointment with Dr Lena Beispiel.", "locked": "Appointment tomorrow", "lockedText": "Unlock to see more"}, "next": "2026-03-17T08:20"},
+        {"now": "2026-03-17T08:20", "go": {"title": "Appointment with Dr Lena Beispiel, 09:20", "text": "", "locked": "Appointment, 09:20", "lockedText": "Unlock to see more", "until": "2026-03-17T11:20"}},
+        {"now": "2026-03-17T11:20", "go": null}
+      ]
+    },
+    {
+      "id": "a-visit-to-the-doctor-with-the-lock-on",
+      "zone": "Europe/Berlin",
+      "hidden": true,
+      "entries": [
+        {"id": 1, "kind": "appointment", "words": "Appointment with Dr Lena Beispiel", "value": "2026-03-17T09:20", "quote": "On 17 March at 09:20.", "at": 1000, "mail": 1}
+      ],
+      "looks": [
+        {"now": "2026-03-16T18:00", "evening": {"title": "Appointment tomorrow", "text": "Open it to read more.", "lead": "", "locked": "Appointment tomorrow", "lockedText": "Unlock to see more"}},
+        {"now": "2026-03-17T08:20", "go": {"title": "Appointment, 09:20", "text": "Open it to read more.", "locked": "Appointment, 09:20", "lockedText": "Unlock to see more"}}
+      ]
+    },
+    {
+      "id": "a-visit-that-the-card-of-a-letter-takes-care-of",
+      "zone": "Europe/Berlin",
+      "cards": ["appointment:2026-03-17T09:20"],
+      "entries": [
+        {"id": 1, "kind": "appointment", "words": "A technician comes", "value": "2026-03-17T09:20", "quote": "On 17 March at 09:20.", "at": 1000, "mail": 1}
+      ],
+      "looks": [
+        {"now": "2026-03-16T18:00", "evening": null, "next": "2026-03-17T08:20"},
+        {"now": "2026-03-17T08:20", "go": {"title": "A technician comes, 09:20", "text": "", "locked": "Appointment, 09:20", "lockedText": "Unlock to see more", "quiet": false}, "today": null}
+      ]
+    },
+    {
+      "id": "a-visit-that-is-done-on-the-card-of-a-letter",
+      "zone": "Europe/Berlin",
+      "cards": ["appointment:2026-03-17T09:20"],
+      "ended": ["appointment:2026-03-17T09:20"],
+      "entries": [
+        {"id": 1, "kind": "appointment", "words": "A technician comes", "value": "2026-03-17T09:20", "quote": "On 17 March at 09:20.", "at": 1000, "mail": 1}
+      ],
+      "looks": [{"now": "2026-03-16T18:00", "evening": null, "next": ""}, {"now": "2026-03-17T08:20", "go": null}]
+    },
+    {
+      "id": "a-door-code-is-in-no-notice",
+      "zone": "Europe/Berlin",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Nordlys flat", "value": "2026-03-17T15:00", "quote": "Check-in 15:00.", "at": 1000, "mail": 1,
+          "plan": {"type": "stay", "name": "Nordlys flat", "booking": "NF-31", "from": {"name": "Nordlys flat", "address": "7 Fjord Lane", "zone": "Europe/Berlin"}, "end": "2026-03-19T11:00"}},
+        {"id": 2, "kind": "number", "label": "code", "words": "Door code", "value": "4471", "quote": "The door code is 4471.", "at": 1000, "mail": 1}
+      ],
+      "looks": [
+        {"now": "2026-03-16T18:00", "evening": {"title": "Tomorrow from 15:00: check in", "text": "Nordlys flat, 7 Fjord Lane.", "locked": "Tomorrow from 15:00: check in", "lockedText": "Unlock to see where"}},
+        {"now": "2026-03-17T14:00", "go": {"title": "Check in, from 15:00", "text": "Nordlys flat, 7 Fjord Lane. Booking NF-31.", "locked": "Check-in from 15:00", "lockedText": "Unlock to see where"}}
+      ]
+    },
+    {
+      "id": "a-folder-made-when-its-train-has-left",
+      "zone": "Europe/Berlin",
+      "entries": [
+        {"id": 2, "kind": "plan", "words": "Train", "value": "2026-03-17T09:00", "quote": "Train R 41 leaves 09:00.", "at": 1001, "mail": 2,
+          "plan": {"type": "train", "number": "R 41", "from": {"name": "Kornmark", "zone": "Europe/Berlin"}, "to": {"name": "Selvhaven", "zone": "Europe/Berlin"}}}
+      ],
+      "looks": [
+        {"now": "2026-03-17T08:59", "go": {"title": "Train R 41 to Selvhaven, 09:00", "text": "Kornmark.", "locked": "Train at 09:00", "lockedText": "Unlock to see where"}},
+        {"now": "2026-03-17T09:00", "go": null, "today": null, "next": ""},
+        {"now": "2026-03-17T15:00", "go": null, "today": null, "next": ""},
+        {"now": "2026-03-17T15:00", "said": ["train:"], "go": {"title": "Train R 41 to Selvhaven, 09:00", "text": "Kornmark.", "locked": "Train at 09:00", "lockedText": "Unlock to see where"}, "today": null}
+      ]
+    },
+    {
+      "id": "a-check-in-on-the-day-of-the-flight",
+      "zone": "Europe/Berlin",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Flight", "value": "2026-03-17T14:00", "quote": "NV 202 leaves 14:00.", "at": 1000, "mail": 1,
+          "plan": {"type": "flight", "number": "NV 202", "from": {"name": "Berlin", "code": "BER", "zone": "Europe/Berlin"}, "to": {"name": "Lisbon", "zone": "Europe/Lisbon"}, "end": "2026-03-17T17:00"}},
+        {"id": 2, "kind": "plan", "words": "Casa Azulina", "value": "2026-03-17T15:00", "quote": "Check-in from 15:00.", "at": 1001, "mail": 2,
+          "plan": {"type": "stay", "name": "Casa Azulina", "from": {"name": "Casa Azulina", "address": "7 Hill Lane, Lisbon", "zone": "Europe/Lisbon"}, "end": "2026-03-20T11:00"}}
+      ],
+      "looks": [
+        {"now": "2026-03-17T17:00", "go": {"title": "Check in, from 15:00", "text": "Casa Azulina, 7 Hill Lane, Lisbon. 15:00 is Lisbon time, 16:00 on your phone.", "locked": "Check-in from 15:00, 16:00 on your phone", "lockedText": "Unlock to see where"}}
+      ]
+    },
+    {
+      "id": "a-flight-in-the-night-that-no-evening-named",
+      "zone": "Europe/Berlin",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Flight", "value": "2026-03-17T06:10", "quote": "NV 415 leaves 06:10.", "at": 1000, "mail": 1,
+          "plan": {"type": "flight", "number": "NV 415", "from": {"name": "Berlin", "code": "BER", "zone": "Europe/Berlin"}, "to": {"name": "Lisbon", "zone": "Europe/Lisbon"}, "end": "2026-03-17T08:35"}}
+      ],
+      "looks": [
+        {"now": "2026-03-17T03:10", "go": {"title": "Flight NV 415 to Lisbon, 06:10", "text": "Berlin (BER).", "locked": "Flight at 06:10", "lockedText": "Unlock to see where", "quiet": false}},
+        {"now": "2026-03-17T03:10", "named": ["flight:"], "go": {"title": "Flight NV 415 to Lisbon, 06:10", "text": "Berlin (BER).", "locked": "Flight at 06:10", "lockedText": "Unlock to see where", "quiet": true}}
+      ]
+    },
+    {
+      "id": "what-is-booked-for-today-without-a-time",
+      "zone": "Europe/Berlin",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Harbour fair", "value": "2026-03-17", "quote": "The fair is on 17 March.", "at": 1000, "mail": 1,
+          "plan": {"type": "other", "name": "Harbour fair", "from": {"name": "Pier 2", "zone": "Europe/Berlin"}}},
+        {"id": 2, "kind": "plan", "words": "Table for two", "value": "2026-03-17T19:00", "quote": "Table at 19:00.", "at": 1001, "mail": 2,
+          "plan": {"type": "table", "name": "Gasthof Lind", "from": {"name": "Gasthof Lind", "zone": "Europe/Berlin"}}}
+      ],
+      "looks": [
+        {"now": "2026-03-17T09:00", "go": null, "today": {"title": "Today: Harbour fair", "text": "Pier 2.", "locked": "Today: a booking", "lockedText": "Unlock to see where"}, "next": "2026-03-17T18:00"}
+      ]
+    },
+    {
+      "id": "a-visit-today-without-a-time",
+      "zone": "Europe/Berlin",
+      "entries": [
+        {"id": 1, "kind": "appointment", "words": "Blood test with Dr. Linde", "value": "2026-03-17", "quote": "On 17 March.", "at": 1000, "mail": 1}
+      ],
+      "looks": [
+        {"now": "2026-03-16T18:00", "evening": {"title": "Tomorrow: Blood test with Dr. Linde", "text": "", "lead": "Blood test with Dr. Linde.", "locked": "Appointment tomorrow", "lockedText": "Unlock to see more"}},
+        {"now": "2026-03-17T07:00", "today": {"title": "Today: Blood test with Dr. Linde", "text": "", "lead": "Blood test with Dr. Linde.", "locked": "Appointment today", "lockedText": "Unlock to see more"}}
+      ]
+    },
+    {
+      "id": "two-visits-of-one-day-with-the-same-words",
+      "zone": "Europe/Berlin",
+      "entries": [
+        {"id": 1, "kind": "appointment", "words": "Blood test", "value": "2026-03-17T09:00", "quote": "At 09:00.", "at": 1000, "mail": 1},
+        {"id": 2, "kind": "appointment", "words": "Blood test", "value": "2026-03-17T17:00", "quote": "At 17:00.", "at": 1000, "mail": 1},
+        {"id": 9, "kind": "closed", "label": "start", "words": "Blood test", "value": "2026-03-17T09:00", "quote": "Done", "source": "said", "mail": -1773735300000, "at": 1773735300000,
+          "plan": {"role": "start", "leg": {"type": "appointment", "name": "Blood test"}, "entries": [1]}}
+      ],
+      "looks": [
+        {"now": "2026-03-17T08:30", "go": null, "next": "2026-03-17T16:00"},
+        {"now": "2026-03-17T16:00", "go": {"title": "Blood test, 17:00", "text": "", "locked": "Appointment, 17:00", "lockedText": "Unlock to see more"}}
+      ]
+    },
+    {
+      "id": "a-closed-visit-that-is-read-again-stays-closed",
+      "zone": "Europe/Berlin",
+      "entries": [
+        {"id": 5, "kind": "appointment", "words": "Blood test", "value": "2026-03-17T09:00", "quote": "At 09:00.", "at": 2000, "mail": 1},
+        {"id": 9, "kind": "closed", "label": "start", "words": "Blood test", "value": "2026-03-17T09:00", "quote": "Done", "source": "said", "mail": -1773735300000, "at": 1773735300000,
+          "plan": {"role": "start", "leg": {"type": "appointment", "name": "Blood test"}, "entries": [1]}}
+      ],
+      "looks": [{"now": "2026-03-17T08:30", "go": null, "next": ""}]
+    },
+    {
+      "id": "the-next-other-booking-has-the-card-while-the-return-waits",
+      "zone": "Europe/Berlin",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Pick-up 11:30.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road", "phone": "+49 30 5550 7788", "zone": "Europe/Berlin"}, "end": "2026-03-21T17:00"}},
+        {"id": 3, "kind": "plan", "words": "Table for two", "value": "2026-03-18T19:00", "quote": "Table at 19:00.", "at": 1001, "mail": 2,
+          "plan": {"type": "table", "name": "Gasthof Lind", "from": {"name": "Gasthof Lind", "address": "2 Mill Lane", "zone": "Europe/Berlin"}}},
+        {"id": 9, "kind": "closed", "label": "start", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Picked up", "source": "said", "mail": -1773744720000, "at": 1773744720000,
+          "plan": {"role": "start", "leg": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719"}, "entries": [1]}}
+      ],
+      "looks": [
+        {"now": "2026-03-17T11:53", "card": "Table at Gasthof Lind", "after": ""},
+        {"now": "2026-03-18T19:01", "card": ""},
+        {"now": "2026-03-20T08:00", "card": "Return the car", "after": ""}
+      ]
+    },
+    {
+      "id": "a-rental-of-one-day-shows-its-return-at-once",
+      "zone": "Europe/Berlin",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Pick-up 11:30.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road", "phone": "+49 30 5550 7788", "zone": "Europe/Berlin"}, "end": "2026-03-18T10:00"}},
+        {"id": 9, "kind": "closed", "label": "start", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Picked up", "source": "said", "mail": -1773744720000, "at": 1773744720000,
+          "plan": {"role": "start", "leg": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719"}, "entries": [1]}}
+      ],
+      "looks": [
+        {"now": "2026-03-16T20:00", "card": "Return the car"},
+        {"now": "2026-03-17T11:53", "card": "Return the car"},
+        {"now": "2026-03-18T09:00", "card": "Return the car"}
+      ]
+    },
+    {
+      "id": "the-day-before-the-return-is-that-of-its-place",
+      "zone": "Europe/Berlin",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Pick-up 11:30.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road", "phone": "+49 30 5550 7788", "zone": "Pacific/Auckland"}, "end": "2026-03-21T17:00"}},
+        {"id": 9, "kind": "closed", "label": "start", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Picked up", "source": "said", "mail": -1773744720000, "at": 1773744720000,
+          "plan": {"role": "start", "leg": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719"}, "entries": [1]}}
+      ],
+      "looks": [
+        {"now": "2026-03-19T11:59", "card": ""},
+        {"now": "2026-03-19T12:00", "card": "Return the car"}
+      ]
+    }
+  ]
+}

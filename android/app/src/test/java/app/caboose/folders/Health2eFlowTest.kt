@@ -45,9 +45,9 @@ class Health2eFlowTest {
         // The evening-before reminder exists for the appointment.
         val state = FolderState(emptyList(), again, zone)
         val remind = FolderRemind(state, FolderTold(), seenAt = at, now = java.time.ZonedDateTime.of(2026, 12, 23, 19, 0, 0, 0, zone))
-        val n = remind.all.firstOrNull { it.kind == Nudge.Kind.Appointment }
-        assertEquals("2026-12-23", n?.let { FolderCheck.date(it.entry!!.value)?.toString() } ?: "")
-        assertTrue(remind.words(n!!).startsWith("Appointment with Dr Lena Beispiel"))
+        val n = Ahead.eveningOf(remind.ahead, LocalDate.parse("2026-12-23"), zone)
+        assertEquals("2026-12-23", n?.let { it.of.single().card.day.toString() } ?: "")
+        assertTrue(n!!.title, n.title.endsWith("Appointment with Dr Lena Beispiel"))
     }
 
     @Test fun chatKeepAddsOneDoctorToPeople() = runBlocking {

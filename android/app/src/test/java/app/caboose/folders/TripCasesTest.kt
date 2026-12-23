@@ -104,12 +104,16 @@ class TripCasesTest {
             val state = FolderState(rows, l, home); val now = time(c.s("now"), home)
             val r = FolderRemind(state, FolderTold(), 1, now, journey = journey(c, state, now))
             assertEquals(c.s("about"), c.all("lines"), r.lines(r.notice)); assertEquals(c.s("about") + ", next", c.s("next"), r.next?.toLocalDateTime()?.toString().orEmpty())
+            if ("evening" in c) assertEquals(c.s("about") + ", evening", c.all("evening"), evening(r.ahead, now))
         }
     }
 
+    /** The one notice for all of tomorrow, its title first. */
+    private fun evening(all: List<Ahead.One>, now: java.time.ZonedDateTime): List<String> = Ahead.eveningOf(all, now.toLocalDate().plusDays(1), now.zone)?.let { listOf(it.title) + it.text.lines() }.orEmpty()
+
     /** The trip of a case that has one: its frame on the day of [now], and the receipts that wait. */
     private fun journey(c: JsonObject, state: FolderState, now: java.time.ZonedDateTime): Journey? = c["trip"]?.jsonObject?.let { t ->
-        state.frame(TripData(), t.s("line"), now.toLocalDate())?.let { Journey(it, emptyList(), t["receipts"]?.jsonPrimitive?.int ?: 0) }
+        state.frame(TripData(), t.s("line"), now.toLocalDate())?.let { Journey(it, t["receipts"]?.jsonPrimitive?.int ?: 0) }
     }
 
     /** What the phone has to plan on the iPhone, which cannot be woken at a time: each notice that follows the one before. */
@@ -122,6 +126,9 @@ class TripCasesTest {
                 val r = FolderRemind(state, told, 1, now, journey = journey(c, state, now)); got += "${now.toLocalDateTime()}" to r.lines(r.notice); told = told.say(r.notice.map { it.key }, now.toLocalDate()).copy(day = "${now.toLocalDate()}")
             }
             assertEquals(c.s("about"), c.l("notices").map { it.s("at") to it.all("lines") }, got)
+            val all = Ahead.of(state, home); var at = java.time.LocalDateTime.parse(c.s("at")).atZone(home); val evenings = mutableListOf<List<String>>()
+            while (true) { at = Ahead.next(all, at, java.time.Duration.ZERO, all.map { it.key }.toSet(), emptySet()) ?: break; evenings += listOf("${at.toLocalDateTime()}") + evening(all, at) }
+            assertEquals(c.s("about"), c["evenings"]!!.jsonArray.map { l -> l.jsonArray.map { it.jsonPrimitive.content } }, evenings)
         }
     }
 

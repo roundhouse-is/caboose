@@ -184,7 +184,7 @@ class FolderGatheredNoticeTest {
             subject = "The form", at = ms - 5_000, text = "Please send the form today.", place = FolderMail.IN, readAt = ms - 2_000, foundAt = ms - 2_000, filesAt = ms - 2_000))
         dao.insertEntries(listOf(FolderEntry(folderId = clinic, kind = "step", words = "Send the form", who = "person", due = today.toString(),
             quote = "Please send the form today.", source = FolderEntry.MAIL, sourceId = mail, at = ms - 5_000)))
-        dao.insertEntries(listOf(FolderEntry(folderId = clinic, kind = "appointment", words = "Dentist appointment", value = today.toString(),
+        dao.insertEntries(listOf(FolderEntry(folderId = clinic, kind = "appointment", words = "Dentist appointment", value = now.plusMinutes(30).toLocalDateTime().toString().take(16),
             quote = "Dentist appointment today.", source = FolderEntry.MAIL, sourceId = mail, at = ms - 5_000)))
         val state = FolderState(dao.mailsOnce(clinic), dao.entriesOnce(clinic), now.zone)
         val changes = FolderRemind(state, FolderTold(), seen, now).all.filter { it.kind == Nudge.Kind.Change }.map { it.key }
@@ -193,6 +193,7 @@ class FolderGatheredNoticeTest {
         val kitchen = turnFolder("Kitchen", "Book the repair", now)
 
         FolderWatch.say(ctx, dao.keptOnce(), setOf(clinic, kitchen))
+        AheadWatch.run(ctx, now = now)
 
         val text = shownText()
         assertTrue("the gathered notice names both turns: $text", text.any { "2 things for you" in it && "Send the form" in it && "Book the repair" in it })

@@ -20,7 +20,9 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
@@ -74,6 +76,11 @@ class OnBallShotsUiTest {
     private fun shot(name: String) {
         page.waitForIdle()
         val b = page.onRoot().captureToImage().asAndroidBitmap()
+        File(ctx.getExternalFilesDir(null), "shots").apply { mkdirs() }.resolve("$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+    /** The whole screen, with a sheet over the page. */
+    private fun whole(name: String) {
+        page.waitForIdle(); val b = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
         File(ctx.getExternalFilesDir(null), "shots").apply { mkdirs() }.resolve("$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
     private fun has(s: String) = page.onAllNodesWithText(s, substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty()
@@ -133,6 +140,59 @@ class OnBallShotsUiTest {
             shot("android-folder-$name-$tag")
         }
     }
+
+    /** Picked up and its Undo on the card, and the train of the early morning that nobody closed. */
+    @Test fun pickedUpAndUndo() {
+        extraFolder(TripBuild.ONBALL_EARLIER, "earlier", "Earlier today")
+        assertTrue("the row of what is past", hasDesc("On board: Train R 41 to Selvhaven") && has("05:10 Train R 41 to Selvhaven"))
+        page.onNodeWithContentDescription("Picked up: Pick up the car").performScrollTo().performClick()
+        page.waitUntil(10_000) { has("Picked up at") && !hasDesc("Picked up: Pick up the car") }
+        assertFalse("the return is four days away", has("Return the car"))
+        shot("android-folder-pickedup-dark-largest")
+        page.onAllNodesWithText("Undo").onFirst().performClick()
+        page.waitUntil(10_000) { hasDesc("Picked up: Pick up the car") }
+        assertTrue("the train stands there as before", has("05:10 Train R 41 to Selvhaven"))
+        shot("android-folder-undone-dark-largest")
+    }
+    @Test fun pickedUpLight() = closed("light", 1f, "light-normal")
+    @Test fun pickedUpDark() = closed("dark", 1f, "dark-normal")
+    @Test fun pickedUpLightLargest() = closed("light", 2f, "light-largest")
+    /** Returned on the last day, after which nothing more is booked. */
+    @Test fun returnedLight() = closed("light", 1f, "light-normal", back = true)
+    @Test fun returnedDark() = closed("dark", 1f, "dark-normal", back = true)
+    @Test fun returnedLightLargest() = closed("light", 2f, "light-largest", back = true)
+    @Test fun returnedDarkLargest() = closed("dark", 2f, "dark-largest", back = true)
+    private fun closed(theme: String, scale: Float, tag: String, back: Boolean = false) {
+        id = runBlocking { TripBuild.apply(ctx, if (back) TripBuild.ONBALL_RETURN else TripBuild.ONBALL_EARLIER, theme) }
+        page.setContent {
+            val d = LocalDensity.current
+            val c = Configuration(LocalConfiguration.current).apply { fontScale = scale }
+            CompositionLocalProvider(LocalDensity provides Density(d.density, scale), LocalConfiguration provides c) { CabooseTheme(theme) { FolderPage(id) {} } }
+        }
+        if (back) {
+            page.waitUntil(10_000) { hasDesc("Returned: Return the car") }
+            page.onNodeWithContentDescription("Returned: Return the car").performScrollTo().performClick()
+            page.waitUntil(10_000) { has("Nothing more is booked for this trip.") && has("Returned at") }
+            shot("android-folder-returned-$tag")
+            page.onAllNodesWithText("Undo").onFirst().performClick()
+            page.waitUntil(10_000) { hasDesc("Returned: Return the car") }
+            return
+        }
+        page.waitUntil(10_000) { hasDesc("Picked up: Pick up the car") }
+        page.onNodeWithContentDescription("Picked up: Pick up the car").performScrollTo().performClick()
+        page.waitUntil(10_000) { has("Picked up at") && !hasDesc("Picked up: Pick up the car") }
+        shot("android-folder-pickedup-$tag")
+        // Two taps to the telephone: the other days, then the row.
+        page.onNodeWithText("Show the other", substring = true).performScrollTo().performClick()
+        page.onNodeWithText("17:00 Return the car").performScrollTo()
+        shot("android-folder-return-row-$tag")
+        page.onNodeWithText("17:00 Return the car").performClick()
+        page.waitUntil(10_000) { hasDesc("Call +49 30 5550 7788") }
+        assertTrue(has("KC-7719") && has("4 Harbour Road") && has("Bring it back with a full tank") && hasDesc("Directions to Kestrel Cars") && has("Open the mail"))
+        whole("android-folder-return-open-$tag")
+    }
+    @Test fun pickedUpDarkLargest() = closed("dark", 2f, "dark-largest")
+    @Test fun theDayBeforeTheReturn() = extraFolder(TripBuild.ONBALL_EVE, "eve", "Return the car")
 
     private fun lockedHealthSearch() {
         assumeTrue("a health folder locks only on a phone with a screen lock", AppLock.hasScreenLock(ctx))

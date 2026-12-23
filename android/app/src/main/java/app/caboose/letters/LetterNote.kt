@@ -102,8 +102,10 @@ object LetterSteps {
     private fun words(l: Letter, t: LetterTime) = notice(t.items.map(l.items::get), t.time)
 
     /** The days that the card takes care of, with their kind as in a folder: those with a notice that is planned or out, and those that are done. [live] are the rows that there are. */
-    fun told(n: LetterNote, live: Set<Long>): List<String> = n.letter.items.filterIndexed { x, i -> i.step && i.day != null && (n.doneOn != null || !i.open || n.reminders.any { it.id in live && x in it.items }) }
-        .map { if (it.kind == LetterItem.APPOINTMENT) FolderRemind.day("appointment", it.value) else FolderRemind.day("step", "${it.day}") }
+    fun told(n: LetterNote, live: Set<Long>): List<String> = n.letter.items.filterIndexed { x, i -> i.step && i.day != null && (n.doneOn != null || !i.open || n.reminders.any { it.id in live && x in it.items }) }.map(::day)
+    /** Those of [told] that are done. */
+    fun ended(n: LetterNote): List<String> = n.letter.items.filter { it.step && it.day != null && (n.doneOn != null || !it.open) }.map(::day)
+    private fun day(it: LetterItem) = if (it.kind == LetterItem.APPOINTMENT) FolderRemind.day("appointment", it.value) else FolderRemind.day("step", "${it.day}")
 
     /** The steps that end with **Done** on the notice [id]. One that is about several ends only those that get no later notice, so no day is lost. */
     fun ends(n: LetterNote, id: Long): List<Int> = n.reminders.firstOrNull { it.id == id }?.let { t -> if (t.items.size == 1) t.items else t.items.filter { i -> n.reminders.none { it.time > t.time && i in it.items } } }.orEmpty()

@@ -4,6 +4,7 @@ import android.app.AlarmManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import app.caboose.folders.AheadWatch
 import app.caboose.folders.FolderWatch
 import app.caboose.remind.Reminders
 import app.caboose.work.Scheduler
@@ -34,6 +35,8 @@ class ActionReceiver : BroadcastReceiver() {
             Reminders.ACTION_LATER -> async { Reminders.later(ctx, reminder) }
             FolderWatch.ACTION_DUE -> async { FolderWatch.ring(ctx) }
             FolderWatch.ACTION_DONE, FolderWatch.ACTION_MEDICINE, FolderWatch.ACTION_LATER, FolderWatch.ACTION_CLOSE, FolderWatch.ACTION_GONE -> async { FolderWatch.answer(ctx, intent.action!!, intent.getLongExtra(FolderWatch.EXTRA_ID, -1)) }
+            AheadWatch.ACTION_DUE -> async { AheadWatch.run(ctx) }
+            AheadWatch.ACTION_CLOSE, AheadWatch.ACTION_UNDO, AheadWatch.ACTION_GONE -> async { AheadWatch.answer(ctx, intent) }
             Scheduler.ACTION_ALARM -> if (auto >= 0) Scheduler.fire(ctx, auto)
         }
     }
@@ -44,8 +47,10 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         when (intent.action) {
             // Both end an answer that was being written, and nobody has seen that yet.
-            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> async { Reminders.restore(ctx, again = true); FolderWatch.restore(ctx); Scheduler.reschedule(ctx); app.caboose.turns.Away.sayLost() }
-            AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED -> async { Reminders.restore(ctx, again = false); Scheduler.reschedule(ctx) }
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> async { Reminders.restore(ctx, again = true); AheadWatch.run(ctx, again = true); FolderWatch.restore(ctx); Scheduler.reschedule(ctx); app.caboose.turns.Away.sayLost() }
+            AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED -> async { Reminders.restore(ctx, again = false); AheadWatch.run(ctx); Scheduler.reschedule(ctx) }
+            // The next notice is counted from a clock that is no longer right.
+            Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> async { AheadWatch.run(ctx) }
         }
     }
 }

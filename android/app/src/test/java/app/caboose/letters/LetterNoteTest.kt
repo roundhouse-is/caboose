@@ -111,6 +111,8 @@ class LetterNoteTest {
         assertEquals(emptyList<String>(), LetterSteps.told(n.copy(since = "", reminders = emptyList()), emptySet()))
         // What is done needs no word of the folder either.
         assertEquals(listOf("step:2027-01-08"), LetterSteps.told(n.copy(reminders = emptyList()).did(n.letter.items[0], today), emptySet()))
+        // An appointment that is only reminded of still has its time to go.
+        assertEquals(emptyList<String>(), LetterSteps.ended(n)); assertEquals(listOf("step:2027-01-08"), LetterSteps.ended(n.did(n.letter.items[0], today)))
     }
 
     @Test fun `the calendar gets only days that are sure`() {

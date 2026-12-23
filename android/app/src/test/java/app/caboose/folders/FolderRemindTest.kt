@@ -44,6 +44,8 @@ class FolderRemindTest {
             val r = FolderRemind(s, FolderTold(off = c["off"]?.jsonPrimitive?.boolean == true, said = days("said"), moved = days("moved")), seen, now)
             assertEquals(c.s("about"), c["lines"]!!.jsonArray.map { it.jsonPrimitive.content }, r.lines(r.notice))
             assertEquals(c.s("about") + ", next", c.s("next"), r.next?.toLocalDateTime()?.toString().orEmpty())
+            fun say(k: String, n: Ahead.Say?) { if (k in c) assertEquals(c.s("about") + ", $k", c[k]!!.jsonArray.map { it.jsonPrimitive.content }, listOfNotNull(n?.title) + n?.text.orEmpty().lines().filter { it.isNotEmpty() }) }
+            say("evening", Ahead.eveningOf(r.ahead, now.toLocalDate().plusDays(1), base.zone)); say("go", Ahead.go(r.ahead, now))
         }
     }
 

@@ -2,6 +2,7 @@ package app.caboose.calendar
 
 import app.caboose.folders.AgreementTerms
 import app.caboose.folders.BookingTerms
+import app.caboose.folders.Closing
 import app.caboose.folders.FolderTrip
 import app.caboose.folders.Leg
 import app.caboose.folders.Moment
@@ -10,6 +11,7 @@ import app.caboose.folders.Spot
 import app.caboose.folders.Stop
 import app.caboose.folders.TripPlace
 import app.caboose.folders.Zones
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 
@@ -54,7 +56,19 @@ object MomentCard {
         val entryId: Long = 0, val folderId: Long = 0, val legType: String = "",
         /** The entries that the card shows as one. */ val sources: List<Long> = emptyList(),
         /** Every mail and paper that they come from, for the tickets. */ val mails: Set<Long> = emptySet(),
+        /** The fuel rule of a rental, for its return. */ val fuel: String = "",
+        /** The [Moment.role]. */ val role: String = "start",
+        /** The instant it begins, the earliest that a mail names, and when it is past for one who said nothing. */ val at: Instant = Instant.EPOCH, val past: Instant = Instant.EPOCH,
+        /** The name of the zone that [time] is in, blank when it is not known. */ val zoneId: String = "", val gateCloses: String = "",
+        /** The person said that it is done. */ val closed: Boolean = false,
     ) {
+        /** The word that closes it, blank when there is none. */
+        val closing: String get() = Closing.word(legType, role)
+        val timed: Boolean get() = time != null || times.isNotEmpty()
+        /** How long before it the notice of the day comes. */
+        val lead: Duration get() = if (legType == Leg.FLIGHT) Duration.ofHours(3) else Duration.ofHours(1)
+        /** True from the day of the moment on, or from its notice: before that there is nothing to close. */
+        fun closable(now: Instant, today: LocalDate): Boolean = closing.isNotEmpty() && (day <= today || timed && now >= at.minus(lead))
         /** "Kestrel Cars, 4 Harbour Road": the place and address once, with no town alone claim. */
         val placeLine: String get() {
             val a = address.trim(); val p = company.ifBlank { place }.trim()
@@ -137,6 +151,9 @@ object MomentCard {
         private val open = moments.filter { it.time != null }.ifEmpty { moments }.filter { it.until > now }
         val over = open.isEmpty()
         val at: Instant? = open.minOfOrNull { it.at }
+        /** When it begins, whatever time it is now. */
+        val begins: Instant = moments.filter { it.time != null }.ifEmpty { moments }.minOf { it.at }
+        val ends: Instant = moments.filter { it.time != null }.ifEmpty { moments }.maxOf { it.until }
         val doubtful = moments.any { it.stop.doubtful }
     }
 
@@ -178,16 +195,59 @@ object MomentCard {
             gateLine = if (leg.moves) details(spot(g.first), leg.type == Leg.FLIGHT) else "", coverLine = if (g.first.role == "departure") stop.coverLine else "",
             doubtful = g.doubtful, entryId = stop.entry.id, folderId = stop.entry.folderId, legType = leg.type,
             sources = stops.map { it.entry.id }, mails = stops.flatMap(trip::mails).toSet(),
+            fuel = if (leg.type == Leg.CAR && g.first.ends) BookingTerms.fuel(stops, trip, terms.agreements) else "",
+            role = g.first.role, at = g.begins, past = past(trip, g),
+            zoneId = if (g.first.role == "arrival" || g.first.ends) leg.last.zone else leg.from.zone, gateCloses = if (g.first.role == "departure") near.pick { it.stop.leg.closes }.removePrefix("T") else "",
+            closed = g.moments.any(trip::closed),
         )
     }
 
-    fun of(trip: FolderTrip, terms: AgreementTerms.Result, now: Instant, today: LocalDate, same: (String, String) -> Boolean? = { _, _ -> null }): Card? {
+    /** When a moment is past for one who said nothing about it. */
+    private fun past(trip: FolderTrip, g: Group): Instant {
+        val leg = g.first.stop.leg; val stops = g.moments.map { it.stop }
+        fun midnight(): Instant { val z = (Zones.of(if (g.first.ends) leg.last.zone else leg.from.zone) ?: trip.home); return g.first.day.plusDays(1).atStartOfDay(z).toInstant() }
+        return when {
+            leg.moves -> trip.moments().filter { it.role == "arrival" && it.stop in stops }.maxOfOrNull { it.at }?.plus(Duration.ofHours(2)) ?: maxOf(midnight(), g.ends)
+            g.times.isEmpty() -> g.ends
+            leg.type == Leg.CAR -> if (g.first.ends) midnight() else g.ends
+            leg.type == Leg.STAY -> if (g.first.ends) g.ends.plus(Duration.ofHours(1)) else g.ends
+            else -> g.ends.plus(Duration.ofHours(2))
+        }
+    }
+
+    private fun joined(moments: List<Moment>): List<List<Moment>> {
         val joined = ArrayList<ArrayList<Moment>>()
-        for (m in trip.moments().sortedBy { it.at }) {
+        for (m in moments.sortedBy { it.at }) {
             val hit = joined.firstOrNull { g -> g.any { sameMoment(it, m) } }
             if (hit != null) hit += m else joined += arrayListOf(m)
         }
-        val open = joined.map { Group(it, now) }.filter { !it.over }.sortedBy { it.at }
+        return joined
+    }
+
+    /** Every moment of the trip at which the person has to be somewhere, in its order, also those that are past or closed: what the notices speak of. */
+    fun all(trip: FolderTrip, terms: AgreementTerms.Result): List<Card> =
+        joined((trip.moments() + trip.timeless()).filter { it.role == "departure" || it.role == "start" || it.role == "end" }).map { cardOf(trip, terms, Group(it, Instant.MIN)) }.sortedBy { it.at }
+
+    /** What of [today] is no longer on the card and was not closed: the rows under Earlier today. A journey waits there until it has arrived. */
+    fun earlier(trip: FolderTrip, terms: AgreementTerms.Result, now: Instant, today: LocalDate): List<Card> {
+        val next = of(trip, terms, now, today)
+        return joined(trip.moments().filter { it.role == "departure" || it.role == "start" || it.role == "end" }).filter { l -> l.none(trip::closed) }.map { Group(it, now) }
+            .filter { g -> g.over && g.first.day == today && Closing.word(g.first.stop.leg.type, g.first.role).isNotEmpty() && trip.moments().none { it.role == "arrival" && it.until > now && g.moments.any { m -> m.stop === it.stop } } }
+            .map { cardOf(trip, terms, it) }.filter { c -> next == null || c.role != next.role || c.sources.none { it in next.sources } }.sortedBy { it.at }
+    }
+
+    /** The return of a car comes up on the day before it, by the clock of its place. Until then it stands only on its own day in the list of
+     *  days. A rental of a day has its return at once. */
+    private fun waits(trip: FolderTrip, m: Moment, now: Instant): Boolean {
+        val leg = m.stop.leg; if (leg.type != Leg.CAR || !m.ends) return false
+        return m.day > m.stop.day.plusDays(1) && m.day > now.atZone(Zones.of(leg.last.zone) ?: trip.home).toLocalDate().plusDays(1)
+    }
+
+    /** The return of the car that [entry] books, for its row in the list of days. */
+    fun returns(trip: FolderTrip, terms: AgreementTerms.Result, entry: Long): Card? = all(trip, terms).firstOrNull { it.legType == Leg.CAR && it.role == "end" && entry in it.sources }
+
+    fun of(trip: FolderTrip, terms: AgreementTerms.Result, now: Instant, today: LocalDate, same: (String, String) -> Boolean? = { _, _ -> null }): Card? {
+        val open = joined(trip.moments()).filter { l -> l.none(trip::closed) }.map { Group(it, now) }.filter { !it.over && !waits(trip, it.first, now) }.sortedBy { it.at }
         val group = open.firstOrNull() ?: return null
         val card = cardOf(trip, terms, group)
         // As FolderTrip.next: another booking with another number, and not one that stands on the same line.

@@ -107,13 +107,15 @@ object FolderAsk {
     }
 
     private val kinds = mapOf("deadline" to "promised", "person" to "contact", Leg.KIND to "booking")
+    /** Where a car goes back when that is another branch. */
+    private fun back(l: Leg): String = l.branch(true).let { b -> if (l.type != Leg.CAR || b == l.from) "" else "returned at " + listOf(b.shown, b.address, b.phone).filter { it.isNotEmpty() }.distinct().joinToString(", ") }
     private fun line(w: FolderWhole, e: FolderEntry, quotes: Boolean): String = buildString {
         val s = w.state
         append("- ").append(if (e.kind == "step") (if (e.who == "person") "step, the user" else "step, the others") else kinds[e.kind] ?: e.kind)
         if (e.kind == "number" && e.label.isNotEmpty()) append(" (").append(e.label).append(')')
         append(": ").append(MailText.header(e.words))
         FolderState.shown(e).let { if (it.isNotEmpty()) append(if (e.words.isEmpty()) "" else ": ").append(MailText.header(it)) }
-        Leg.of(e)?.let { l -> listOf(l.from.address, l.from.phone, l.people.joinToString("; ") { "${it.name} ${it.seat}".trim() }).filter { it.isNotEmpty() }.forEach { append(", ").append(MailText.header(it)) } }
+        Leg.of(e)?.let { l -> listOf(l.from.address, l.from.phone, back(l), l.people.joinToString("; ") { "${it.name} ${it.seat}".trim() }).filter { it.isNotEmpty() }.forEach { append(", ").append(MailText.header(it)) } }
         FolderCheck.date(e.due)?.let { append(", by ").append(FolderState.on(it)) }
         append(" [").append(source(w, e)).append("] [e").append(e.id).append(']')
         if (e.mine && (!e.said || e.was.isNotEmpty())) append(" CORRECTED BY THE USER")
@@ -194,7 +196,7 @@ object FolderAsk {
      * with the fence. Nothing in it changes by itself, so that the same entries give the same card.
      */
     fun card(w: FolderWhole, room: Int): String {
-        val s = w.state; val stops = s.trip?.stops.orEmpty().sortedBy { it.start }.map { it.entry }
+        val s = w.state; val stops = (if (w.folder.kind == Folder.TRIP) s.dayTrip else s.trip)?.stops.orEmpty().sortedBy { it.start }.map { it.entry }
         val last = s.timeline.firstOrNull { it.current && it.kind != "step" && it !in stops }
         val change = s.timeline.firstOrNull { it.sure && s.changed(it) != null && it.kind != "step" }?.let { old -> old to s.changed(old)!! }
         // All bookings and not what is next, which would change by itself.

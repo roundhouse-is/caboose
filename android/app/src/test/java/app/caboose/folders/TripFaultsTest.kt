@@ -390,7 +390,7 @@ class TripFaultsTest {
 
         // The reminder the evening before.
         val remind = FolderRemind(state, FolderTold(), 1, ZonedDateTime.of(2027, 2, 8, 19, 0, 0, 0, zone))
-        assertTrue("doubtful bookings make no reminder: ${remind.all.map { it.kind to it.about }}", remind.all.isEmpty())
+        assertTrue("doubtful bookings make no reminder: ${remind.all.map { it.kind to it.about }}", remind.all.isEmpty() && remind.ahead.isEmpty())
     }
 
     @Test fun aReplacementWithSeveralMatchingJourneysStaysItsOwnCard() {
