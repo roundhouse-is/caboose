@@ -281,8 +281,8 @@ extension FolderWork {
                 } else { sent = up }
                 switch await baseLook(sent) ?? .couldNotLook {
                 case .stated(let got): return FolderFiles.Reading(words: PhotoLook.words(got, clean: clean), covered: covered)
-                case .plain(let text):
-                    switch await PhotoLook.byWords(text, ask: pictureDocument) {
+                case .plain(let text, let reader):
+                    switch await PhotoLook.byWords(text, ask: pictureDocument, fromReader: reader) {
                     case .stated(let got): return FolderFiles.Reading(words: PhotoLook.words(got, clean: clean), covered: covered)
                     default: return FolderFiles.Reading(couldNotLook: true)
                     }
@@ -364,14 +364,14 @@ extension FolderWork {
         let key = "\(id.uuidString):\(p.id)"
         guard runningPaper.enter(key) else { return nil }
         defer { runningPaper.leave(key) }
-        guard p.isPaper, p.place == .inside, p.photoKind == PhotoLook.unsure, let file = p.file else {
-            if p.isPaper && p.place == .inside && p.photoKind == PhotoLook.unsure { return "The file is not on this iPhone, so it cannot be read again." }
+        guard p.isPaper, p.place == .inside, PhotoLook.menuAsPaper(p), let file = p.file else {
+            if p.isPaper && p.place == .inside && PhotoLook.menuAsPaper(p) { return "The file is not on this iPhone, so it cannot be read again." }
             return nil
         }
         let reading = await readWords(id, p, file, asPaper: true)
         if Task.isCancelled { return "Nothing could be read in it as a paper." }
         guard let f = kept(id), let cur = f.mails.first(where: { $0.id == p.id }), cur.isPaper, cur.place == .inside,
-              cur.photoKind == PhotoLook.unsure, cur.lookedAt == p.lookedAt, cur.text == p.text, cur.file == file else { return nil }
+              PhotoLook.menuAsPaper(cur), cur.lookedAt == p.lookedAt, cur.text == p.text, cur.file == file else { return nil }
         let said = reading.words
         guard !reading.couldNotLook, !reading.damaged, !said.text.isEmpty, said.by != .poor else { return "Nothing could be read in it as a paper." }
         if reading.covered, !f.told.covered.contains(cur.id) { var told = f.told; told.covered.append(cur.id); f.told = told }

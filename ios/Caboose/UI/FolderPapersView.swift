@@ -170,7 +170,7 @@ struct FolderPaperPart: View {
     private func choices(_ g: PaperGroup) -> [Choice] {
         let voice = g.speaker
         return (g.words.map { w in [Choice(label: "What it says", detail: "The words that were read in it", icon: "text.alignleft") { words(w) }] } ?? [])
-            + (open && PhotoLook.menuAsPaper(voice.photoKind) ? [Choice(label: "Read it as a paper", detail: "The words are read and checked like a paper's", icon: "text.alignleft") { asPaper(voice) }] : [])
+            + (open && PhotoLook.menuAsPaper(voice) ? [Choice(label: "Read it as a paper", detail: "The words are read and checked like a paper's", icon: "text.alignleft") { asPaper(voice) }] : [])
             + (open && noBill(g) ? [Choice(label: "Read it again", detail: "Asks your server to read this paper once more", icon: "arrow.clockwise") { readAgain(g) }] : [])
             + (open && voice.file != nil && g.words != nil ? [Choice(label: "Read it again", detail: "With the best reader there is now", icon: "arrow.clockwise") { again(g) }] : [])
             + (open ? [Choice(label: "Not this", detail: ManyWords.out(g), icon: "minus.circle") { out(g.rows) }] : [])

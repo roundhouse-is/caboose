@@ -123,7 +123,7 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
     func readAsPaper(_ id: UUID, _ paper: Int) async -> String? {
         guard let folder = app.store.folder(id), let row = folder.mails.first(where: { $0.id == paper }) else { return nil }
         let p = FolderPapers.speaker(row, folder.mails)
-        guard p.isPaper, p.place == .inside, p.photoKind == PhotoLook.unsure else { return nil }
+        guard p.isPaper, p.place == .inside, PhotoLook.menuAsPaper(p) else { return nil }
         guard rereading == nil else { return nil }
         rereading = p.id
         defer { rereading = nil }

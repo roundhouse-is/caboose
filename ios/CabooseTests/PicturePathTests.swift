@@ -158,7 +158,7 @@ private nonisolated final class Looks: @unchecked Sendable {
         let row = try newPicture(store, f)
         var w = work(store)
         var asked = 0
-        w.look = { { _ in .plain("Dear customer, your claim KL-4471902 is open.") } }
+        w.look = { { _ in .plain("Dear customer, your claim KL-4471902 is open.", reader: true) } }
         w.pictureDocument = { words in asked += 1; #expect(words.contains("Dear customer")); return true }
         _ = try await w.keepPapers(f.id)
         let after = try #require(f.mails.first { $0.id == row.id })
@@ -170,18 +170,29 @@ private nonisolated final class Looks: @unchecked Sendable {
         let store = try Store.temporary(), f = folder(store)
         let row = try newPicture(store, f)
         var w = work(store)
-        w.look = { { _ in .plain("Dear customer, your claim KL-4471902 is open.") } }
+        w.look = { { _ in .plain("Dear customer, your claim KL-4471902 is open.", reader: false) } }
         w.pictureDocument = { _ in false }
         _ = try await w.keepPapers(f.id)
         let after = try #require(f.mails.first { $0.id == row.id })
         #expect(after.photoKind == PhotoLook.unsure && after.text.isEmpty && after.filed != nil)
     }
 
+    @Test func plainTextFromAReaderWithoutAClearYesKeepsItsWordsAsALabel() async throws {
+        let store = try Store.temporary(), f = folder(store)
+        let row = try newPicture(store, f)
+        var w = work(store)
+        w.look = { { _ in .plain("Dear customer, your claim KL-4471902 is open.", reader: true) } }
+        w.pictureDocument = { _ in false }
+        _ = try await w.keepPapers(f.id)
+        let after = try #require(f.mails.first { $0.id == row.id })
+        #expect(after.photoKind == PhotoLook.label && after.text.contains("Dear customer") && after.text.contains("KL-4471902") && after.reader == .server && after.filed != nil)
+    }
+
     @Test func plainTextWithASilentDecisionIsCouldNotLook() async throws {
         let store = try Store.temporary(), f = folder(store)
         let row = try newPicture(store, f)
         var w = work(store)
-        w.look = { { _ in .plain("Dear customer, your claim KL-4471902 is open.") } }
+        w.look = { { _ in .plain("Dear customer, your claim KL-4471902 is open.", reader: true) } }
         w.pictureDocument = { _ in nil }
         _ = try await w.keepPapers(f.id)
         let after = try #require(f.mails.first { $0.id == row.id })
@@ -321,6 +332,55 @@ private nonisolated final class Looks: @unchecked Sendable {
         #expect(b.photoKind.isEmpty && b.shows.isEmpty && b.text.isEmpty && b.lookedAt == nil)
         #expect(!a.read && a.readAt == nil && a.termsAt.timeIntervalSince1970 <= 0)
         #expect(b.read && b.readAt != nil)
+    }
+
+    @Test func aLabelFromAReaderPlainAnswerIsReadAsAPaper() async throws {
+        let store = try Store.temporary(), f = folder(store)
+        let row = try newPicture(store, f)
+        f.mails = f.mails.map { m in
+            guard m.id == row.id else { return m }
+            var o = m; o.text = "TYPE 123\nSN-44017"; o.reader = .server; o.photoKind = PhotoLook.label; o.shows = ""; o.lookedAt = .now
+            return o
+        }
+        try store.context.save()
+        let labeled = try #require(f.mails.first { $0.id == row.id })
+        #expect(PhotoLook.menuAsPaper(labeled))
+        var stated = labeled; stated.shows = "A medicine box."
+        #expect(!PhotoLook.menuAsPaper(stated))
+        var w = work(store)
+        w.see = { { _ in "Dear customer, your claim is open." } }
+        #expect(await w.readAsPaper(f.id, row.id) == nil)
+        let after = try #require(f.mails.first { $0.id == row.id })
+        #expect(after.photoKind == PhotoLook.paper && after.text.contains("Dear customer"))
+    }
+
+    @Test func healthReadSkipsLookedPictureKindsAndUnreadCountSkipsThemToo() async throws {
+        let store = try Store.temporary(), f = folder(store, "Your health", kind: Folder.healthKind)
+        let label = try newPicture(store, f)
+        let thing = try newPicture(store, f)
+        let unsure = try newPicture(store, f)
+        let added = try newPicture(store, f, added: true)
+        let page = "Praxis Dr. Beispiel\nKöln, 03.11.2026\nDiagnosen:\nArterielle Hypertonie I10.90 G (Dauerdiagnose)"
+        let answer = #"{"letter_date":"2026-11-03","date_quote":"Köln, 03.11.2026","diagnoses":[{"words":"Arterielle Hypertonie","translation":"High blood pressure","code":"I10.90","certainty":"G","chronic_quote":"Arterielle Hypertonie I10.90 G (Dauerdiagnose)","quote":"Arterielle Hypertonie I10.90 G (Dauerdiagnose)"}]}"#
+        f.mails = f.mails.map { m in
+            var o = m
+            if o.id == label.id { o.text = page; o.reader = .server; o.photoKind = PhotoLook.label; o.shows = "A medicine box."; o.lookedAt = .now; o.filed = .now; o.read = true; o.readAt = .now }
+            if o.id == thing.id { o.text = page; o.reader = .server; o.photoKind = PhotoLook.thing; o.shows = "A chair."; o.lookedAt = .now; o.filed = .now; o.read = true; o.readAt = .now }
+            if o.id == unsure.id { o.text = page; o.reader = .server; o.photoKind = PhotoLook.unsure; o.shows = "A blurry photo."; o.lookedAt = .now; o.filed = .now; o.read = true; o.readAt = .now }
+            if o.id == added.id { o.text = page; o.reader = .server; o.lookedAt = nil; o.filed = .now; o.read = true; o.readAt = .now }
+            return o
+        }
+        try store.context.save()
+        var asked = 0
+        let w = work(store) { system, _ in
+            if system.contains("health") || system.contains("paper from a person") { asked += 1; return answer }
+            return "{}"
+        }
+        try await w.readHealth(f.id)
+        #expect(asked == 1)
+        let entries = f.entries
+        #expect(!entries.isEmpty && entries.allSatisfy { $0.mail == added.id })
+        #expect(HealthBring.unreadPaperIds(f.mails.filter(\.isPaper), told: []) == [added.id])
     }
 
     @Test func readItAgainDoesNotOverwriteARowTakenOutDuringTheLook() async throws {

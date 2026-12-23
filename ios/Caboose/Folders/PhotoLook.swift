@@ -6,7 +6,7 @@ nonisolated enum PhotoLook {
         let kind: String, sentence: String, lines: [String]
         var usesWords: Bool { kind == paper || kind == screen || kind == label }
     }
-    enum Outcome: Equatable, Sendable { case stated(Look), plain(String), refused(Int), couldNotLook }
+    enum Outcome: Equatable, Sendable { case stated(Look), plain(String, reader: Bool), refused(Int), couldNotLook }
     static let restBase = 60_000, restCap = 24 * 60 * 60_000
     static func restMs(_ tries: Int) -> Int { min(restBase << (min(max(tries, 1), 20) - 1), restCap) }
     static func restAfter(_ old: PictureRest?, _ ms: Int64) -> PictureRest {
@@ -48,21 +48,30 @@ nonisolated enum PhotoLook {
     static func compares(_ kind: String) -> Bool { kind == paper || kind == screen }
     static func columns(_ kind: String) -> Bool { kind.isEmpty || kind == paper }
     static func menuAsPaper(_ kind: String) -> Bool { kind == unsure }
-    static func byWords(_ text: String, ask: (String) async -> Bool?) async -> Outcome {
+    static func menuAsPaper(_ m: FolderMail) -> Bool { menuAsPaper(m.photoKind) || (m.photoKind == label && m.shows.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
+    static func byWords(_ text: String, ask: (String) async -> Bool?, fromReader: Bool = false) async -> Outcome {
         let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard wordCount(words) >= 4 else { return .stated(Look(kind: unsure, sentence: defaultSentence(unsure), lines: [])) }
+        let lines = words.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         switch await ask(words) {
-        case true?: return .stated(Look(kind: paper, sentence: "", lines: words.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }))
-        case false?: return .stated(Look(kind: unsure, sentence: defaultSentence(unsure), lines: []))
+        case true?: return .stated(Look(kind: paper, sentence: "", lines: lines))
+        case false?: return .stated(Look(kind: fromReader ? label : unsure, sentence: defaultSentence(fromReader ? label : unsure), lines: fromReader ? lines : []))
         default: return .couldNotLook
         }
     }
     private static func wordCount(_ s: String) -> Int { s.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).filter { $0.count >= 2 }.count }
-    static func parse(_ raw: String) -> Outcome {
+    private static func kindWord(_ line: String) -> String {
+        var s = line.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if s.count >= 2, s.hasPrefix("*"), s.hasSuffix("*") { s = s.trimmingCharacters(in: CharacterSet(charactersIn: "*")).trimmingCharacters(in: .whitespacesAndNewlines) }
+        if s.hasSuffix(".") || s.hasSuffix(":") { s = String(s.dropLast()).trimmingCharacters(in: .whitespacesAndNewlines) }
+        if s.count >= 2, s.hasPrefix("*"), s.hasSuffix("*") { s = String(s.dropFirst().dropLast()).trimmingCharacters(in: .whitespacesAndNewlines) }
+        return s
+    }
+    static func parse(_ raw: String, reader: Bool = false) -> Outcome {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return .couldNotLook }
-        let lines = text.components(separatedBy: .newlines), kind = (lines.first ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard kinds.contains(kind) else { return .plain(text) }
+        let lines = text.components(separatedBy: .newlines), kind = kindWord(lines.first ?? "")
+        guard kinds.contains(kind) else { return .plain(text, reader: reader) }
         if kind == paper || kind == screen {
             return .stated(Look(kind: kind, sentence: defaultSentence(kind), lines: Array(lines.dropFirst().map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })))
         }

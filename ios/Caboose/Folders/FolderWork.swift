@@ -1378,7 +1378,7 @@ struct FolderWork {
         let missing = TripTickets.missing(AgreementTerms.of(f.entries, mails: f.mails, zone: zone), state)
         guard !missing.isEmpty else { return }
         let bySource = Dictionary(grouping: missing, by: \.sourceId)
-        let todo = f.mails.filter { m in bySource[m.id] != nil && m.hintAt.timeIntervalSince1970 <= 0 && m.place == .inside && !m.text.isBlank && FolderPapers.ready(m, f.mails) }.sorted { $0.at < $1.at }
+        let todo = f.mails.filter { m in bySource[m.id] != nil && m.hintAt.timeIntervalSince1970 <= 0 && m.place == .inside && !m.text.isBlank && FolderPapers.terms(m) && FolderPapers.ready(m, f.mails) }.sorted { $0.at < $1.at }
         guard !todo.isEmpty else { return }
         let m: FolderModel
         do { m = try await model() } catch { if Task.isCancelled { return }; return }
@@ -1674,7 +1674,7 @@ struct FolderWork {
     func readHealth(_ id: UUID, onlyIds: Set<Int>? = nil, phone: [Int: String] = [:]) async throws {
         guard let f = open(id), f.isHealth else { return }
         let already = Set(f.told.health)
-        let pending = f.mails.filter { $0.place == .inside && !$0.text.isBlank && !already.contains($0.id) && (onlyIds?.contains($0.id) ?? true) }
+        let pending = f.mails.filter { $0.place == .inside && !$0.text.isBlank && FolderPapers.terms($0) && !already.contains($0.id) && (onlyIds?.contains($0.id) ?? true) }
         guard !pending.isEmpty else { return }
 
         let m: FolderModel

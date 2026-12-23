@@ -29,7 +29,11 @@ struct PhotoLookTests {
     @Test func entriesAreGatedByKind() {
         let number = FolderEntry(id: 1, kind: .number, value: "SN-44017", quote: "", mail: 1, at: .now)
         var event = FolderEntry(id: 2, kind: .event, quote: "", mail: 1, at: .now); event.words = "Chair broke"
+        let day = FolderEntry(id: 3, kind: .deadline, value: "2027-01-18", quote: "18 DEC", mail: 1, at: .now)
+        let bill = FolderEntry(id: 4, kind: .bill, label: "invoice", value: "20,00 EUR", quote: "TOTAL 20,00 EUR", mail: 1, at: .now)
+        let booking = FolderEntry(id: 5, kind: .plan, value: "2026-12-18T10:30", quote: "BOOKING 4471", mail: 1, at: .now)
         #expect(PhotoLook.keeps(PhotoLook.label, number) && !PhotoLook.keeps(PhotoLook.label, event))
+        #expect(!PhotoLook.keeps(PhotoLook.label, day) && !PhotoLook.keeps(PhotoLook.label, bill) && !PhotoLook.keeps(PhotoLook.label, booking))
         #expect(!PhotoLook.keeps(PhotoLook.thing, event) && !PhotoLook.keeps(PhotoLook.unsure, event))
         #expect(PhotoLook.keeps(PhotoLook.paper, event) && PhotoLook.keeps(PhotoLook.screen, event))
         #expect(PhotoLook.compares(PhotoLook.paper) && PhotoLook.compares(PhotoLook.screen) && !PhotoLook.compares(PhotoLook.label))
@@ -41,7 +45,7 @@ struct PhotoLookTests {
         for w in doc["words"]?.items ?? [] {
             let id = w["id"]?.text ?? "", asked = w["ask"]?.flag
             var calls = 0
-            let got = await PhotoLook.byWords(w["read"]?.text ?? "") { _ in calls += 1; return asked }
+            let got = await PhotoLook.byWords(w["read"]?.text ?? "", ask: { _ in calls += 1; return asked }, fromReader: w["fromReader"]?.flag ?? false)
             if w["outcome"]?.text == "could-not-look" {
                 #expect(got == .couldNotLook, "\(id)")
             } else if case .stated(let look) = got {
@@ -53,7 +57,8 @@ struct PhotoLookTests {
     }
 
     @Test func plainTextFromAReaderAndNoCapOnLines() {
-        #expect(PhotoLook.parse("Summe 5,90 EUR\nDanke") == .plain("Summe 5,90 EUR\nDanke"))
+        #expect(PhotoLook.parse("Summe 5,90 EUR\nDanke") == .plain("Summe 5,90 EUR\nDanke", reader: false))
+        #expect(PhotoLook.parse("Thing. extra\nA chair.") == .plain("Thing. extra\nA chair.", reader: false))
         #expect(PhotoLook.parse("  \n") == .couldNotLook)
         let many = (1...150).map { "Line \($0)" }.joined(separator: "\n")
         guard case .stated(let look) = PhotoLook.parse("paper\n\n\(many)") else { #expect(Bool(false)); return }

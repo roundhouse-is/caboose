@@ -9,26 +9,47 @@ import UIKit
 import UserNotifications
 import WebKit
 
+/// What gen.py drew in one picture, beside it in words.json.
+private nonisolated struct PictureExpected: Decodable { let kind: String, lines: [String] }
+
 /// What a debug build takes from its launch environment. A release build has none of this. The names are in docs/reference/debug-flags.md.
 enum Debug {
     private nonisolated static let env = ProcessInfo.processInfo.environment
     static var pictureLookDir: String? { env["CABOOSE_PICTURE_LOOK_DIR"] }
 
+    private nonisolated static func wordTokens(_ lines: [String]) -> [String] {
+        lines.flatMap { $0.split(whereSeparator: { $0.isWhitespace }) }.map { String($0).trimmingCharacters(in: CharacterSet.alphanumerics.inverted).lowercased() }.filter { !$0.isEmpty }
+    }
+    private nonisolated static func cameBack(_ expected: [String], _ got: [String]) -> Int {
+        var left = got, n = 0
+        for w in expected { if let i = left.firstIndex(of: w) { left.remove(at: i); n += 1 } }
+        return n
+    }
+
     @MainActor static func measurePictureLook(_ app: AppModel, _ dir: String) async {
         let url = URL(fileURLWithPath: dir), ext = ["jpg", "jpeg", "png", "webp"]
         let files = ((try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)) ?? []).filter { ext.contains($0.pathExtension.lowercased()) }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+        let expected = ((try? Data(contentsOf: url.appending(path: "words.json"))).flatMap { try? JSONDecoder().decode([String: PictureExpected].self, from: $0) }) ?? [:]
         let look = app.pageLook(), ask: (String) async -> Bool? = { words in await app.pictureDocument(words) }
+        let looker = app.pictureLooker(), model = looker?.id ?? "none", role = looker?.role ?? "none"
         var counts: [String: Int] = [:]
         for f in files {
+            let started = Date()
             var outcome: PhotoLook.Outcome = .couldNotLook
             if let look, let raw = try? Data(contentsOf: f), let small = await PhotoPages.small(raw) {
                 outcome = await look(await PhotoPages.upright(small)) ?? .couldNotLook
-                if case .plain(let text) = outcome { outcome = await PhotoLook.byWords(text, ask: ask) }
+                if case .plain(let text, let reader) = outcome { outcome = await PhotoLook.byWords(text, ask: ask, fromReader: reader) }
             }
-            let kind = { if case .stated(let got) = outcome { got.kind } else { "could not look" } }()
-            let sentence = { if case .stated(let got) = outcome { got.sentence } else { "" } }()
+            let seconds = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), Date().timeIntervalSince(started))
+            var kind = "could not look", sentence = "", lines: [String] = []
+            if case .stated(let got) = outcome { kind = got.kind; sentence = got.sentence; lines = got.lines }
             counts[kind, default: 0] += 1
-            print("LOOK file=\(f.lastPathComponent) kind=\(kind) sentence=\(sentence)")
+            var words = ""
+            if let want = expected[f.lastPathComponent], [PhotoLook.paper, PhotoLook.screen, PhotoLook.label].contains(want.kind) {
+                let total = wordTokens(want.lines)
+                words = " words=\(cameBack(total, wordTokens(lines)))/\(total.count)"
+            }
+            print("LOOK file=\(f.lastPathComponent) kind=\(kind) sentence=\(sentence) model=\(model) role=\(role) seconds=\(seconds)\(words)")
         }
         for (k, n) in counts.sorted(by: { $0.key < $1.key }) { print("LOOK total kind=\(k) n=\(n)") }
     }

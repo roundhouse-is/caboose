@@ -10,8 +10,12 @@ struct PaperServerTests {
     private func list(_ rows: String...) throws -> ModelList { try #require(ModelList.parse(Data(#"{"data":[\#(rows.joined(separator: ","))]}"#.utf8), url: "http://home.example")) }
     private let on = ModelServer(id: "first", url: "http://home.example")
     private let seeing = #"["text","image"]"#
+    private let ocr = PaperServer.Looker(id: "ocr", role: PaperServer.roleReader)
 
     @Test func anOcrModelThatTakesImagesComesFirst() throws {
+        #expect(PaperServer.model(try list(row("chat-a", seeing), row("ocr", seeing)), chat: "chat-a", server: on) == "ocr")
+    }
+    @Test func anOcrModelThatIsTheTextReaderComesFirstForTextRequests() throws {
         #expect(PaperServer.model(try list(row("chat-a", seeing), row("ocr", seeing)), chat: "chat-a", server: on) == "ocr")
     }
     @Test func theWordOcrAloneIsNotEnough() throws {
@@ -22,6 +26,18 @@ struct PaperServerTests {
     }
     @Test func aLabelNamesTheJob() throws {
         #expect(PaperServer.model(try list(row("chat-a", seeing), row("m2", seeing, name: "Page OCR")), chat: "chat-a", server: on) == "m2")
+    }
+    @Test func theLookerChoosesChatWhenItSeesThenAReader() throws {
+        let both = try list(row("chat-a", seeing), row("ocr", seeing))
+        #expect(PaperServer.looker(both, chat: "chat-a", server: on) == PaperServer.Looker(id: "chat-a", role: PaperServer.roleChat))
+        #expect(PaperServer.looker(try list(row("chat-a", #"["text"]"#), row("ocr", seeing)), chat: "chat-a", server: on) == PaperServer.Looker(id: "ocr", role: PaperServer.roleReader))
+        #expect(PaperServer.looker(try list(row("ocr", seeing)), chat: "chat-a", server: on) == PaperServer.Looker(id: "ocr", role: PaperServer.roleReader))
+        #expect(PaperServer.looker(try list(row("chat-ocr", seeing, name: "Chat OCR")), chat: "chat-ocr", server: on) == PaperServer.Looker(id: "chat-ocr", role: PaperServer.roleChat, reader: true))
+        #expect(PaperServer.looker(try list(row("chat-a", #"["text"]"#)), chat: "chat-a", server: on) == nil)
+        #expect(PaperServer.looker(nil, chat: "chat-a", server: on) == nil)
+        #expect(PaperServer.looker(both, chat: "chat-a", server: .none) == nil)
+        // Main's text request still takes the reader first.
+        #expect(PaperServer.model(both, chat: "chat-a", server: on) == "ocr")
     }
     @Test func theChatModelReadsWhenItSees() throws {
         #expect(PaperServer.model(try list(row("chat-a", seeing)), chat: "chat-a", server: on) == "chat-a")
@@ -59,17 +75,20 @@ struct PaperServerTests {
         #expect(await PaperServer.read(Data([1]), model: "ocr", via: Fake("  ")) == nil)
     }
 
-    @Test func theServerLooksOnceAndThePictureGoesToTheOcrModel() async throws {
+    @Test func theServerLooksOnceAndThePictureGoesToTheChatModel() async throws {
+        let l = try list(row("chat-a", seeing), row("ocr", seeing))
+        let looker = try #require(PaperServer.looker(l, chat: "chat-a", server: on))
         let s = Fake("paper\n\nSumme 5,90 EUR\nDanke")
-        let got = await PaperServer.look(Data([1, 2, 3]), model: "ocr", via: s)
+        let got = await PaperServer.look(Data([1, 2, 3]), looker: looker, via: s)
         guard case .stated(let look) = got else { #expect(Bool(false), "expected a stated paper"); return }
         #expect(look.kind == PhotoLook.paper && look.lines == ["Summe 5,90 EUR", "Danke"])
-        #expect(s.asked.count == 1 && s.asked[0].model == "ocr")
+        #expect(looker == PaperServer.Looker(id: "chat-a", role: PaperServer.roleChat))
+        #expect(s.asked.count == 1 && s.asked[0].model == "chat-a")
         #expect(s.asked[0].body.contains("Look at the picture") && s.asked[0].body.contains("paper, screen, label, thing or unsure") && s.asked[0].body.contains("no JSON"))
     }
     @Test func aThingAnswerKeepsNoWordsOrLines() async {
         let s = Fake("thing\nA chair with a broken leg.\nre. m.> Al")
-        let got = await PaperServer.look(Data([1]), model: "ocr", via: s)
+        let got = await PaperServer.look(Data([1]), looker: ocr, via: s)
         guard case .stated(let look) = got else { #expect(Bool(false)); return }
         #expect(look.kind == PhotoLook.thing && look.lines == [])
     }
@@ -79,17 +98,19 @@ struct PaperServerTests {
                 AsyncThrowingStream { c in c.finish(throwing: ServerError(kind: .refused, code: 400, message: "bad image", said: "bad image")) }
             }
         }
-        #expect(await PaperServer.look(Data([1]), model: "ocr", via: Refuser()) == .refused(400))
+        #expect(await PaperServer.look(Data([1]), looker: ocr, via: Refuser()) == .refused(400))
         let s = Fake("Summe 5,90 EUR\nDanke")
         #expect(await PaperServer.read(Data([1]), model: "ocr", via: s) == "Summe 5,90 EUR\nDanke")
         #expect(s.asked.count == 1)
     }
 
     @Test func aFailedLookIsCouldNotLookAndBlankIsNoAnswer() async {
-        #expect(await PaperServer.look(Data([1]), model: "ocr", via: Fake(nil)) == .couldNotLook)
-        #expect(await PaperServer.look(Data([1]), model: "ocr", via: Fake("  ")) == .couldNotLook)
-        let plain = await PaperServer.look(Data([1]), model: "ocr", via: Fake("Summe 5,90 EUR\nDanke"))
-        #expect(plain == .plain("Summe 5,90 EUR\nDanke"))
+        #expect(await PaperServer.look(Data([1]), looker: ocr, via: Fake(nil)) == .couldNotLook)
+        #expect(await PaperServer.look(Data([1]), looker: ocr, via: Fake("  ")) == .couldNotLook)
+        let plain = await PaperServer.look(Data([1]), looker: ocr, via: Fake("Summe 5,90 EUR\nDanke"))
+        #expect(plain == .plain("Summe 5,90 EUR\nDanke", reader: true))
+        let chatPlain = await PaperServer.look(Data([1]), looker: PaperServer.Looker(id: "chat-a", role: PaperServer.roleChat), via: Fake("Summe 5,90 EUR\nDanke"))
+        #expect(chatPlain == .plain("Summe 5,90 EUR\nDanke", reader: false))
     }
     @Test func plainTextOcrIsKeptForAScannedPageAsOnMain() async throws {
         let s = Fake("Summe 5,90 EUR\nDanke")
@@ -99,7 +120,7 @@ struct PaperServerTests {
     }
     @Test func aLongReceiptKeepsAllItsLines() async {
         let lines = (1...150).map { "Item \($0)   1,00 EUR" } + ["Total 150,00 EUR"]
-        let got = await PaperServer.look(Data([1]), model: "ocr", via: Fake("paper\n\n" + lines.joined(separator: "\n")))
+        let got = await PaperServer.look(Data([1]), looker: ocr, via: Fake("paper\n\n" + lines.joined(separator: "\n")))
         guard case .stated(let look) = got else { #expect(Bool(false)); return }
         #expect(look.lines.count == 151 && look.lines.last == "Total 150,00 EUR")
     }

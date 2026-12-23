@@ -158,12 +158,14 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         let server = self.server
         return { jpeg in await PaperServer.read(jpeg, model: model, via: server) }
     }
+    /// The model that looks at a folder picture: the chat model when the list says it reads images, else the model that only reads text.
+    func pictureLooker() -> PaperServer.Looker? { PaperServer.looker(list, chat: model(.chat), server: settings.of(.chat)) }
     func pageLook() -> (@Sendable (Data) async -> PhotoLook.Outcome?)? {
         let s = settings.of(.chat)
         guard !s.url.isEmpty, !s.needsKey, let list, link(of: .chat) != .down else { return { _ in .couldNotLook } }
-        guard let model = PaperServer.model(list, chat: model(.chat), server: s) else { return nil }
+        guard let looker = pictureLooker() else { return nil }
         let server = self.server
-        return { jpeg in await PaperServer.look(jpeg, model: model, via: server) }
+        return { jpeg in await PaperServer.look(jpeg, looker: looker, via: server) }
     }
     func pictureDocument(_ words: String) async -> Bool? {
         let q = Question(name: "picture_document", words: PhotoLook.documentQuestion)

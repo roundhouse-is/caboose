@@ -36,7 +36,7 @@ nonisolated enum HealthBring {
 
     /// Ids of inside paper rows with a file that have not yet been read into `told`.
     static func unreadPaperIds(_ mails: [FolderMail], told: Set<Int>) -> [Int] {
-        mails.filter { $0.isPaper && $0.place == .inside && $0.file != nil && !told.contains($0.id) }
+        mails.filter { $0.isPaper && $0.place == .inside && $0.file != nil && FolderPapers.terms($0) && !told.contains($0.id) }
             .sorted { ($0.at, $0.id) < ($1.at, $1.id) }
             .map(\.id)
     }
