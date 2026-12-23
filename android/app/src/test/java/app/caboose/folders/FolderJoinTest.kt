@@ -1,6 +1,11 @@
 package app.caboose.folders
 
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.*
 import org.junit.Test
 import java.time.LocalDate
@@ -79,6 +84,63 @@ class FolderJoinTest {
             assertEquals(stored, dao.entriesOnce(1))
         }
     }
+
+    /** The answer is kept and not only the link, so settling the folder anew after an edit leaves one step. */
+    @Test fun twinStepsStayOnceAfterAnEdit() = runBlocking {
+        for (shared in listOf(false, true)) {
+            val dao = FakeFolders()
+            dao.insert(folder(1, "Washing machine", created = 2000)); dao.insert(folder(2, "New washing machine", created = 1000))
+            dao.insertMails(listOf(mail(10, 1, "<m1@shop.example>"), mail(20, 2, if (shared) "<m1@shop.example>" else "<m2@shop.example>")))
+            dao.insertEntries(listOf(step(50, 1, 10, "Pay the invoice"), step(60, 2, 20, "Settle the bill", if (shared) day else day + 1)))
+            val w = work(dao) { _, _ -> true }
+            assertNotNull(w.join(1, 2))
+            val open = FolderState(dao.mailsOnce(1), dao.entriesOnce(1), zone).stepCards.single()
+            w.correct(1, open.copy(words = "Pay it by card"))
+            assertEquals("one mail in both: $shared", listOf("Pay it by card"), FolderState(dao.mailsOnce(1), dao.entriesOnce(1), zone).stepCards.map { it.words })
+        }
+    }
+
+    /** An earlier version let a step of the others hide both, and kept nowhere that the two are one. */
+    @Test fun twinsThatAStepOfTheOthersHidComeBackAsOne() = runBlocking {
+        val dao = FakeFolders(); var asked = 0
+        dao.insert(folder(1, "Washing machine"))
+        dao.insertMails(listOf(mail(10, 1, "<m1@shop.example>"), mail(11, 1, "<m2@shop.example>", at = day + 1), mail(12, 1, "<m3@shop.example>", at = day + 2)))
+        dao.insertEntries(listOf(step(50, 1, 10, "Send the photos", replacedBy = 52), step(51, 1, 11, "Mail them the pictures", day + 1, replacedBy = 52), step(52, 1, 12, "Send the offer", day + 2, who = "other")))
+        val w = work(dao) { _, _ -> asked++; true }
+        w.read(1)
+        assertEquals(listOf(51L, 52L), FolderState(dao.mailsOnce(1), dao.entriesOnce(1), zone).stepCards.map { it.id })
+        w.settled(1); w.read(1)
+        assertEquals("it holds after a full settle", listOf(51L, 52L), FolderState(dao.mailsOnce(1), dao.entriesOnce(1), zone).stepCards.map { it.id })
+        assertEquals("and is asked once", 1, asked)
+    }
+
+    @Test fun theSentencesGoWhenOnlyTheHeadlineChanges() = runBlocking {
+        val dao = FakeFolders()
+        dao.insert(folder(1, "Washing machine")); dao.setSaid(1, "The shop looks at it now.")
+        dao.insertMails(listOf(mail(10, 1, "<m1@shop.example>"), mail(11, 1, "<m2@shop.example>", at = day + 1), mail(12, 1, "<m3@home.example>", at = day + 2).copy(own = true)))
+        dao.insertEntries(listOf(step(50, 1, 10, "Send the photos", replacedBy = 52), step(52, 1, 11, "Look at the machine", day + 1, who = "other")))
+        assertEquals("Look at the machine", FolderState(dao.mailsOnce(1), dao.entriesOnce(1), zone).next?.words)
+        work(dao).read(1)
+        val s = FolderState(dao.mailsOnce(1), dao.entriesOnce(1), zone)
+        assertEquals("the cards are the same", listOf(52L), s.stepCards.map { it.id }); assertEquals("You answered. Wait for Shop", s.next?.words)
+        assertNotEquals("The shop looks at it now.", dao.one(1)!!.said)
+    }
+
+    /** The cases of next-step.json, which the iPhone app runs too. */
+    @Test fun theHeadlineWaitsForWhatTheOthersSaidLast() {
+        val doc = Json.parseToJsonElement(javaClass.getResource("/next-step.json")!!.readText()).jsonObject
+        for (c in doc["cases"]!!.jsonArray.map { it.jsonObject }) {
+            fun JsonObject.s(k: String) = this[k]?.jsonPrimitive?.content.orEmpty()
+            fun at(t: String) = java.time.Instant.parse(t).toEpochMilli()
+            val mails = c["mails"]!!.jsonArray.map { it.jsonObject }.map { m -> mail(m.s("id").toLong(), 1, "<${m.s("id")}@hinge.example>", at = at(m.s("at"))).copy(senderName = "Hinge Works", own = m.s("own") == "true") }
+            val steps = c["steps"]!!.jsonArray.map { it.jsonObject }.map { e -> step(e.s("id").toLong(), 1, e.s("mail").toLong(), e.s("words"), mails.first { it.id == e.s("mail").toLong() }.at, if (e.s("yours") == "true") "person" else "other").copy(due = e.s("due")) }
+            val done = c.s("done").ifEmpty { null }?.let { FolderEntry(id = 9, folderId = 1, kind = "event", label = FolderEntry.DONE, words = FolderState.did(steps[0].words), quote = "Done", source = FolderEntry.SAID, sourceId = 0, at = at(it), fix = FolderEntry.MINE) }
+            val n = FolderState(mails, steps + listOfNotNull(done), ZoneId.of(doc["zone"]!!.jsonPrimitive.content)).next!!
+            assertEquals(c.s("name"), listOf(c.s("next"), c.s("by"), c.s("yours")), listOf(n.words, n.by?.toString().orEmpty(), "${n.yours}"))
+        }
+    }
+    private fun step(id: Long, folder: Long, mail: Long, words: String, at: Long = day, who: String = "person", replacedBy: Long? = null) =
+        FolderEntry(id = id, folderId = folder, kind = "step", who = who, words = words, quote = "$words.", source = FolderEntry.MAIL, sourceId = mail, at = at, replacedBy = replacedBy)
 
     @Test fun givenNameWins() = runBlocking {
         data class Case(val keepName: String, val keepGiven: String, val keepAt: Long, val otherName: String, val otherGiven: String, val otherAt: Long, val want: String, val change: String? = null)

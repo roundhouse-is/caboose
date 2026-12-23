@@ -1151,7 +1151,8 @@ class FolderWork(
         if (dao.one(id)?.state != Folder.KEPT) return
         // A mail still marked as being read took the app down with it. It is not read again, so the reading goes on past it.
         writing.withLock { dao.mailsOnce(id).filter { it.why == FolderMail.READING && it.readAt == 0L }.takeIf { it.isNotEmpty() }?.let { l -> dao.updateMails(l.map { it.copy(why = FolderMail.UNREADABLE, readAt = clock()) }) } }
-        writing.withLock { if (gather(id)) settled(id); relink(id) }
+        val freed = writing.withLock { if (gather(id)) settled(id); relink(id) }
+        if (freed.size > 1) retwin(id, freed)
         val isBills = dao.one(id)?.kind == Folder.BILLS
         val pendingPaid = ArrayList<BillMail.PaidRead>()
         val todo = dao.mailsOnce(id).let { all -> all.filter { it.place == FolderMail.IN && it.readAt == 0L && FolderPapers.ready(it, all) } }.sortedBy { it.at }
@@ -1738,9 +1739,7 @@ class FolderWork(
     internal suspend fun liveEntries(id: Long): List<FolderEntry> {
         val mails = dao.mailsOnce(id)
         val told = dao.one(id)?.let { FolderTold.of(it) }
-        val settled = FolderPapers.counted(mails, FolderState.settle(dao.entriesOnce(id), mails, zone) { a, b ->
-            if (told != null && (a.kind == "appointment" || a.kind == "deadline") && a.kind == b.kind) told.movedSame[FolderState.pairKey(a.id, b.id)] else null
-        }).filter { !it.gone }
+        val settled = FolderPapers.counted(mails, FolderState.settle(dao.entriesOnce(id), mails, zone, FolderState.answered(told?.movedSame.orEmpty()))).filter { !it.gone }
         val ids = settled.map { it.id }.toSet()
         return settled.map { if (it.replacedBy != null && it.replacedBy !in ids) it.copy(replacedBy = null) else it }
     }
@@ -1757,9 +1756,13 @@ class FolderWork(
         if (m != told.movedSame) dao.setTold(id, FolderTold.write(told.copy(movedSame = m)))
     }
 
-    /** Forgets the kept answers of the entries [ids], so a changed or dropped entry is asked again at the next read. */
-    private suspend fun dropMoved(id: Long, ids: Set<Long>) {
-        if (ids.isEmpty()) return
+    /**
+     * Forgets the kept answers of the entries [changed], so a changed or dropped entry is asked again at the next read. That two steps are one
+     * task is asked only once, and holds also when the person words it anew.
+     */
+    private suspend fun dropMoved(id: Long, changed: Set<Long>) {
+        if (changed.isEmpty()) return
+        val ids = changed - dao.entriesOnce(id).filter { it.kind == "step" }.map { it.id }.toSet()
         val f = dao.one(id) ?: return
         val told = FolderTold.of(f)
         val m = told.movedSame.filterKeys { k ->
@@ -1768,13 +1771,35 @@ class FolderWork(
         if (m.size != told.movedSame.size) dao.setTold(id, FolderTold.write(told.copy(movedSame = m)))
     }
 
-    /** Opens the steps that a step had replaced only for being newer, see [FolderState.misplaced]. The sentences go only when the page shows other steps after it. */
-    private suspend fun relink(id: Long) {
-        val old = dao.entriesOnce(id); val mails = dao.mailsOnce(id)
-        val right = FolderState.misplaced(old, mails, zone).ifEmpty { return }.associateBy { it.id }
-        dao.updateEntries(right.values.toList())
-        fun cards(l: List<FolderEntry>) = FolderState(mails, l, zone).stepCards.map { it.id }
-        if (cards(old) != cards(old.map { right[it.id] ?: it })) dao.setSaid(id, "")
+    /**
+     * Opens the steps that a step had replaced only for being newer, see [FolderState.misplaced], and gives those that are open now. The
+     * sentences go only when the page shows other steps or another headline after it.
+     */
+    private suspend fun relink(id: Long): List<FolderEntry> {
+        val old = dao.entriesOnce(id)
+        val right = FolderState.misplaced(old, dao.mailsOnce(id), zone, FolderState.answered(dao.one(id)?.let { FolderTold.of(it).movedSame }.orEmpty()))
+        link(id, old, right)
+        return right.filter { it.who == "person" && it.current && FolderBill.of(it) == null }
+    }
+    private suspend fun link(id: Long, old: List<FolderEntry>, changed: List<FolderEntry>) {
+        if (changed.isEmpty()) return
+        val mails = dao.mailsOnce(id); val right = changed.associateBy { it.id }
+        dao.updateEntries(changed)
+        fun seen(l: List<FolderEntry>) = FolderState(mails, l, zone).let { s -> s.stepCards.map { it.id } to s.next?.let { Triple(it.words, it.by, it.yours) } }
+        if (seen(old) != seen(old.map { right[it.id] ?: it })) dao.setSaid(id, "")
+    }
+    /** An earlier version put two folders together and kept nowhere that two steps are one. When the step that hid both no longer does, it is asked once more. */
+    private suspend fun retwin(id: Long, freed: List<FolderEntry>) {
+        val answers = LinkedHashMap<String, Boolean>()
+        for ((i, a) in freed.withIndex()) for (b in freed.drop(i + 1)) same(a.words, b.words)?.let { answers[FolderState.pairKey(a.id, b.id)] = it }
+        if (true !in answers.values) return
+        writing.withLock {
+            if (dao.one(id)?.state != Folder.KEPT) return@withLock
+            mergeMoved(id, answers)
+            val ids = freed.map { it.id }.toSet(); val now = dao.entriesOnce(id); val by = now.associateBy { it.id }
+            val kept = FolderTold.of(dao.one(id) ?: return@withLock).movedSame
+            link(id, now, FolderState.settle(now, dao.mailsOnce(id), zone, FolderState.answered(kept)).filter { it.id in ids && it.replacedBy != by.getValue(it.id).replacedBy }.map { by.getValue(it.id).copy(replacedBy = it.replacedBy) })
+        }
     }
 
     /** Brings marks and replacements in line with all entries, and takes back the sentences, which may say what no longer holds. */
@@ -1788,9 +1813,7 @@ class FolderWork(
             val p = k.split(':'); p.size == 2 && p[0].toLongOrNull() in ids && p[1].toLongOrNull() in ids
         }.orEmpty()
         if (told != null && moved != told.movedSame) dao.setTold(id, FolderTold.write(told.copy(movedSame = moved)))
-        val updated = FolderState.settle(entries, dao.mailsOnce(id), zone) { a, b ->
-            if (told != null && (a.kind == "appointment" || a.kind == "deadline") && a.kind == b.kind) moved[FolderState.pairKey(a.id, b.id)] else null
-        }.filter { it != old[it.id] }
+        val updated = FolderState.settle(entries, dao.mailsOnce(id), zone, FolderState.answered(moved)).filter { it != old[it.id] }
         dao.updateEntries(updated)
         dao.setSaid(id, "")
     }
@@ -2289,15 +2312,11 @@ class FolderWork(
                 if (a.who != b.who) continue
                 val key = a.words to b.words
                 val yes = sameCache.getOrPut(key) { same(a.words, b.words) == true }
-                if (yes) crossTwin += aid to id
+                if (yes) { crossTwin += aid to id; mergedMoved[FolderState.pairKey(aid, id)] = true }
             }
         }
         val movedCache = HashMap(mergedMoved)
-        var settled = FolderState.settle(mergedEntries, mergedMails, zone) { a, b ->
-            if (a.kind == "step" && b.kind == "step") sameCache[a.words to b.words]
-            else if (a.kind == b.kind && (a.kind == "appointment" || a.kind == "deadline")) movedCache[FolderState.pairKey(a.id, b.id)]
-            else null
-        }
+        var settled = FolderState.settle(mergedEntries, mergedMails, zone, FolderState.answered(movedCache))
         for ((aid, bid) in crossTwin) {
             val ai = settled.indexOfFirst { it.id == aid }; val bi = settled.indexOfFirst { it.id == bid }
             if (ai >= 0 && bi >= 0 && settled[ai].replacedBy == null && settled[bi].replacedBy == null) {

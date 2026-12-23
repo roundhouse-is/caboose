@@ -207,11 +207,11 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
         val order = compareBy<FolderEntry>({ it.due.ifEmpty { "9999" } }, { it.id })
         val l = all.filter { it.id !in endedSteps }
         val people = l.filter { it.who == "person" }
-        val mineOpen = people.filter { e ->
-            val since = maxOf(e.at, if (e.mine) e.fixedAt else 0)
-            (e.label == "visit" || FolderBill.of(e) != null || ownAfter(e, since) == null) && did(e, since) == null
-        }
-        val e = mineOpen.minWithOrNull(order) ?: people.minWithOrNull(order) ?: l.minWithOrNull(order)
+        fun answeredAt(e: FolderEntry): Long? = maxOf(e.at, if (e.mine) e.fixedAt else 0).let { since -> (if (e.label == "visit" || FolderBill.of(e) != null) null else ownAfter(e, since)) ?: did(e, since) }
+        val mineOpen = people.filter { answeredAt(it) == null }
+        // Once the person did their part, what the others then said they would do is what is waited for, with its day.
+        val theirs = if (mineOpen.isEmpty()) people.mapNotNull(::answeredAt).minOrNull()?.let { at -> l.filter { it.who != "person" && it.at > at }.minWithOrNull(order) } else null
+        val e = mineOpen.minWithOrNull(order) ?: theirs ?: people.minWithOrNull(order) ?: l.minWithOrNull(order)
         if (e == null) {
             // Only doubtful ones are left, and what they ask for is not repeated here.
             pendingSteps.firstOrNull { it.id !in endedSteps }?.let { return@next NextStep(true, "Look at what is marked New", null, day(it.at), it) }
@@ -336,6 +336,9 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
 
         private val dated = setOf("deadline", "appointment", Leg.KIND, "expect", "act")
         fun pairKey(a: Long, b: Long): String = if (a <= b) "$a:$b" else "$b:$a"
+        private val asked = setOf("appointment", "deadline", "step")
+        /** Whether two entries are one, as the decision model said before. Null when it was not asked. [kept] is [FolderTold.movedSame]. */
+        fun answered(kept: Map<String, Boolean>): (FolderEntry, FolderEntry) -> Boolean? = { a, b -> if (a.kind == b.kind && a.kind in asked) kept[pairKey(a.id, b.id)] else null }
         /** True when an appointment or deadline has the same kind, day, time and words: the same one, settled in code. */
         fun equalMoved(a: FolderEntry, b: FolderEntry): Boolean = a.kind == b.kind &&
             FolderCheck.date(a.value) == FolderCheck.date(b.value) && FolderCheck.time(a.value) == FolderCheck.time(b.value) && plain(a.words) == plain(b.words)
@@ -399,17 +402,17 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
 
         /**
          * The steps of [entries] whose link rests on an old rule, each with the link that holds now: they gave way to a step of the other
-         * side, or to one that only says that somebody is away. Every other link stays, since some rest on an answer of the decision model
-         * that is kept nowhere else, as when two folders were put together.
+         * side, or to one that only says that somebody is away. Every other link stays, since those of an earlier version can rest on an
+         * answer of the decision model that is kept nowhere else, as when two folders were put together.
          */
-        fun misplaced(entries: List<FolderEntry>, mails: List<FolderMail>, zone: ZoneId): List<FolderEntry> {
+        fun misplaced(entries: List<FolderEntry>, mails: List<FolderMail>, zone: ZoneId, sameTask: (FolderEntry, FolderEntry) -> Boolean? = { _, _ -> null }): List<FolderEntry> {
             val byId = entries.associateBy { it.id }
             fun wrong(e: FolderEntry): Boolean {
                 val n = byId[e.replacedBy]
                 return e.kind == "step" && n?.kind == "step" && (n.who != e.who || absent(n, mails.firstOrNull { n.source == FolderEntry.MAIL && it.id == n.sourceId }, entries))
             }
             val ids = entries.filter(::wrong).map { it.id }.toSet().ifEmpty { return emptyList() }
-            return settle(entries, mails, zone).filter { it.id in ids && it.replacedBy != byId.getValue(it.id).replacedBy }.map { byId.getValue(it.id).copy(replacedBy = it.replacedBy) }
+            return settle(entries, mails, zone, sameTask).filter { it.id in ids && it.replacedBy != byId.getValue(it.id).replacedBy }.map { byId.getValue(it.id).copy(replacedBy = it.replacedBy) }
         }
 
         /**
@@ -520,6 +523,8 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
                             (if (e.who != n.who) sameTask(e, n) == true || doneAfter && e.who == "person"
                             else e.who != "person" || n.said || doneAfter || plain(held(n)) == plain(held(e)) || sameTask(e, n) == true)
                         after(e).filter(::replaces).maxOfOrNull { it.at }?.let { t -> after(e).filter(::replaces).first { it.at == t } }
+                            // Two readings of one mail, as when two folders were put together: the first one stays.
+                            ?: sure.filter { it.kind == "step" && it.who == e.who && it.at == e.at && it.id < e.id && FolderBill.of(it) == null && sameTask(e, it) == true }.minByOrNull { it.id }
                     }
                     // One that was over when the newer mail came has taken place, and only a moved appointment takes its place.
                     "appointment" -> after(e).firstOrNull { n -> (FolderCheck.date(e.value)?.let { it >= day(n.at) } ?: true) && same(e, n) }
