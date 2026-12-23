@@ -219,6 +219,19 @@ import Testing
         }
     }
 
+    /// A chat about no folder, on a phone without Your shopping, is not a chat about Your shopping: the mail goes to the folder it was named for
+    /// and not to the reader of orders, which would open it.
+    @Test func aMailForAFolderIsNoOrderWhenThereIsNoShopping() async throws {
+        let app = try phone(lock: AppLock(now: { Date(timeIntervalSince1970: 1_000) }, evaluate: { _ in true }, canEvaluate: { true }))
+        _ = FolderWork(store: app.store, mail: app.mail.desk, model: { FolderModel(room: 8_000) { _, _ in "{}" } }, language: "English").startHealth()
+        try app.store.context.save()
+        #expect(app.store.shoppingFolder() == nil)
+        let line = ChatLine(id: UUID(), at: .now, text: "Put this mail in Your health", mine: true)
+        let chat = FolderTool.Chat(lines: [line], keeps: true, room: 4_000, call: "c1", shown: { [] }, show: { _ in }, about: nil, toolAllows: { [app] f, own in app.lock.toolAllows(f, about: own) })
+        let args = try #require(Arguments(#"{"action":"add","name":"Your health","mail":"m1"}"#))
+        #expect(try await FolderTool.run(args, chat, app.folders) == HealthWords.folderIsLockedTool)
+    }
+
     @Test func folderToolFixedReplyIsExactAndLeaksNothing() async throws {
         let lock = AppLock(now: { Date(timeIntervalSince1970: 1_000) }, evaluate: { _ in true }, canEvaluate: { true })
         let app = try phone(lock: lock)
