@@ -121,3 +121,4 @@ Entries from December 2026.
 - [Choices keep their words whole and their size](23-segmented-labels.md)
 - [A button that no app takes says so](23-no-app-takes.md)
 - [Files reach other apps again](23-share-files-again.md)
+- [An automatic reply is no word of the others, again](23-automatic-replies-in-folders.md)

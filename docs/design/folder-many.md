@@ -98,7 +98,7 @@ A conversation is a set of mails that answer each other. It is found by the mail
 |---|---|
 | In one conversation | Two mails share a Message-ID through `In-Reply-To` or `References`. A mail whose parent is not in the folder still joins its siblings through the parent's id |
 | Without those headers | A mail whose subject starts with a reply or forward mark joins the conversation with the same subject after the mark. A mail without the mark starts its own |
-| Automatic replies | Known by the header `Auto-Submitted` other than `no` (RFC 3834), or `X-Autoreply`. They are folded into their conversation and counted apart: "6 mails, 1 automatic reply". They are never the latest mail of a row |
+| Automatic replies | Known by the header `Auto-Submitted` other than `no` (RFC 3834), or `X-Autoreply`. They are folded into their conversation and counted apart: "6 mails, 1 automatic reply". They are never the latest mail of a row, and one that says somebody is away gives no step and no promise: the absence is one sentence on the page. A notice, a ticket or a bill has the same header and keeps its steps and days |
 | The subject | Of the oldest mail that is not automatic, without the reply and forward marks (`Re:`, `Fwd:`, `AW:`, `SV:` and the like, also `Re[2]:`). Only for showing: the stored subject and what the model reads stay as they came |
 | Order of rows | By the newest mail, newest first |
 
