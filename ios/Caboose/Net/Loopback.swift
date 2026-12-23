@@ -7,7 +7,8 @@ import Synchronization
 /// and no scheme, and an `https` link that opens the app would need a server file and a signed entitlement.
 nonisolated final class Loopback: Sendable {
     private let host: String, path: String
-    private struct State { var listener: NWListener?, port: NWEndpoint.Port? }
+    /// `last` is the newest of the calls to open it again. They go one after the other, so no listener is left without an owner.
+    private struct State { var listener: NWListener?, port: NWEndpoint.Port?, closed = false, last: Task<Void, Never>? }
     private let state = Mutex(State())
     private let queue = DispatchQueue(label: "sign-in")
     /// Seconds for the listener of iOS to open or to let go. It takes a moment, and on a busy GitHub Mac a listener did neither for minutes.
@@ -16,17 +17,30 @@ nonisolated final class Loopback: Sendable {
     var callback: String { "http://\(host):\(state.withLock { $0.port?.rawValue ?? 0 })\(path)" }
 
     /// Nil when the phone gives no port.
-    static func open(host: String = "localhost", path: String = "/signed-in") async -> Loopback? {
-        let l = Loopback(host, path)
+    /// `opened` runs for each listener that is open, before it is kept, so that a test can close in between.
+    static func open(host: String = "localhost", path: String = "/signed-in", opened: (@Sendable () async -> Void)? = nil) async -> Loopback? {
+        let l = Loopback(host, path, opened)
         return await l.listen() ? l : nil
     }
-    private init(_ host: String, _ path: String) { self.host = host; self.path = path }
+    private let opened: (@Sendable () async -> Void)?
+    private init(_ host: String, _ path: String, _ opened: (@Sendable () async -> Void)?) { self.host = host; self.path = path; self.opened = opened }
     deinit { state.withLock { $0.listener?.cancel() } }
-    func close() { state.withLock { $0.listener?.cancel(); $0.listener = nil } }
+    /// The sign-in is over: what is still on its way to open does not stay open.
+    func close() { state.withLock { $0.closed = true; $0.listener?.cancel(); $0.listener = nil } }
 
     /// iOS takes the port from an app that was in the background, for example while a code was read from a mail. It is opened again under the
     /// same number, because the page already knows it.
     func reopen() async {
+        let mine = state.withLock { s in
+            let before = s.last, t = Task { await before?.value; await self.again() }
+            s.last = t
+            return t
+        }
+        await mine.value
+    }
+
+    private func again() async {
+        guard !state.withLock({ $0.closed }) else { return }
         // The old one lets go of the port once it is cancelled.
         if let old = state.withLock({ let l = $0.listener; $0.listener = nil; return l }) {
             await withCheckedContinuation { (gone: CheckedContinuation<Void, Never>) in
@@ -62,8 +76,14 @@ nonisolated final class Loopback: Sendable {
             queue.async { if once.withLock({ !$0 }) { listener.start(queue: self.queue) } }
         }
         guard ready else { queue.async { listener.cancel() }; return false }
-        state.withLock { $0.listener = l; $0.port = l.port }
-        return true
+        await opened?()
+        let kept = state.withLock { s in
+            if s.closed { return false }
+            s.listener = listener; s.port = listener.port
+            return true
+        }
+        if !kept { queue.async { listener.cancel() } }
+        return kept
     }
 
     /// Where the browser goes from here. Nil for anything that is not the page coming back, such as a request for an icon.

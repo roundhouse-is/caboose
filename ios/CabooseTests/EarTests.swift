@@ -131,6 +131,27 @@ nonisolated final class SlowCancel: SystemRun, @unchecked Sendable {
         gate.release()
         try await until(within: .seconds(5)) { gate.returned && gate.run.cancelled && gate.run.destroyed }
     }
+    /// Which recognizer to use is asked of iOS first, and that can hang too.
+    @Test nonisolated func aQuestionToIOSThatHangsIsBoundedAndStartsNothingLater() async throws {
+        let (go, letGo) = AsyncStream<Void>.makeStream(), started = Mutex(0), back = Mutex(false)
+        defer { letGo.finish() }
+        let start: SystemEar.Start = { _ in started.withLock { $0 += 1 }; return HeldRun() }
+        let answer = try await done("the limit while the question hangs", within: .seconds(20)) {
+            do {
+                return try await SystemEar.asked(limit: 0.05, { await Task { for await _ in go { break } }.value; back.withLock { $0 = true }; changed(); return true }, yes: start, no: start)
+            } catch { return error.told("other") }
+        }
+        #expect(answer == SystemEar.didNotHear && !back.withLock { $0 }, "the answer comes while the question still hangs")
+        letGo.finish()
+        try await until(within: .seconds(5)) { back.withLock { $0 } }
+        #expect(started.withLock { $0 } == 0, "nothing starts for a question that nobody waits for")
+    }
+    @Test nonisolated func theAnswerOfIOSPicksTheRecognizer() async throws {
+        for yes in [true, false] {
+            let text = try await SystemEar.asked(limit: 20, { yes }, yes: { $0(.success("new")); return HeldRun() }, no: { $0(.success("old")); return HeldRun() })
+            #expect(text == (yes ? "new" : "old"))
+        }
+    }
     @Test nonisolated func aStopWhileStartHangsEndsTheWaitAndCancelsItsLateRun() async throws {
         let gate = HeldStart()
         defer { gate.release() }

@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import Caboose
 
@@ -70,6 +71,54 @@ struct ServiceTests {
         #expect(try await ask("localhost").0 == 302)
         l.close()
         await #expect(throws: (any Error).self) { _ = try await ask("127.0.0.1") }
+    }
+    private func answers(_ callback: String) async -> Bool {
+        let u = URL(string: callback.replacingOccurrences(of: "localhost", with: "127.0.0.1") + "?code=c&state=s")!
+        return (try? await URLSession(configuration: .ephemeral, delegate: Stay(), delegateQueue: nil).data(from: u)) != nil
+    }
+    /// The person ends the sign-in just while the listener opens again.
+    @Test func aWayBackThatIsClosedWhileItOpensAgainStaysClosed() async throws {
+        let (came, say) = AsyncStream<Void>.makeStream(), (go, letGo) = AsyncStream<Void>.makeStream(), first = Mutex(true)
+        defer { say.finish(); letGo.finish() }
+        let l = try #require(await Loopback.open {
+            if first.withLock({ let was = $0; $0 = false; return was }) { return }
+            say.yield()
+            for await _ in go { break }
+        })
+        let was = l.callback, again = Task { await l.reopen() }
+        try await done("the new listener") { for await _ in came { break } }
+        l.close(); letGo.finish()
+        await again.value
+        #expect(await !answers(was), "a listener outlived its sign-in")
+        await l.reopen()
+        #expect(await !answers(was), "a late word that the app is back opens nothing")
+    }
+    /// The app comes back twice in a row. A listener that nobody keeps would go on after the end, so the second return waits for the first,
+    /// which is held here for a second to give the second one its chance.
+    @Test func twoReturnsLeaveOneListener() async throws {
+        let (came, say) = AsyncStream<Void>.makeStream(), count = Mutex(0), together = Mutex(false)
+        defer { say.finish() }
+        let l = try #require(await Loopback.open {
+            let n = count.withLock { $0 += 1; return $0 }
+            if n == 3 { say.yield() }
+            guard n == 2 else { return }
+            let met = await withTaskGroup(of: Bool.self) { g in
+                g.addTask { for await _ in came { return true }; return false }
+                g.addTask { try? await Task.sleep(for: .seconds(1)); return false }
+                let first = await g.next() ?? false
+                g.cancelAll()
+                return first
+            }
+            together.withLock { $0 = met }
+        }), was = l.callback
+        async let one: Void = l.reopen()
+        async let two: Void = l.reopen()
+        _ = await (one, two)
+        #expect(count.withLock { $0 } == 3 && !together.withLock { $0 }, "the second return did not wait for the first")
+        #expect(l.callback == was)
+        #expect(await answers(was))
+        l.close()
+        #expect(await !answers(was), "a listener outlived its sign-in")
     }
     @Test func aCodeIsTradedForAKeyAndTheServerIsSaved() async throws {
         let s = try StandIn()

@@ -37,15 +37,19 @@ enum SystemEar {
         guard !pcm.isEmpty else { return "" }
         try await permission()
         let limit = EarLimits.hear(pcm.count)
-        if SpeechTranscriber.isAvailable, await supportedTranscriberLocale() != nil {
-            return try await bounded(limit: limit) { done in
-                AnalyzerRun(pcm, done: done)
-            }
-        }
-        return try await bounded(limit: limit) { done in
+        let plain: Start = { done in
             do { return try SpeechRun(pcm, done: done) }
             catch { done(.failure(error)); return EmptyRun() }
         }
+        guard SpeechTranscriber.isAvailable else { return try await bounded(limit: limit, start: plain) }
+        return try await asked(limit: limit, { await supportedTranscriberLocale() != nil }, yes: { AnalyzerRun(pcm, done: $0) }, no: plain)
+    }
+
+    typealias Start = @Sendable (@escaping @Sendable (Result<String, Error>) -> Void) -> any SystemRun
+
+    /// Starts `yes` or `no` by what iOS answers. That question can hang as well, so it counts within the limit.
+    nonisolated static func asked(limit: Double, _ ask: @escaping @Sendable () async -> Bool, yes: @escaping Start, no: @escaping Start) async throws -> String {
+        try await bounded(limit: limit) { done in AskedRun(ask) { $0 ? yes(done) : no(done) } }
     }
 
     /// One recognition bounded by `limit` seconds. On timeout the recognizer is cancelled and destroyed, and the person is told.
@@ -98,7 +102,7 @@ enum SystemEar {
         }
     }
 
-    private static func supportedTranscriberLocale() async -> Locale? {
+    private nonisolated static func supportedTranscriberLocale() async -> Locale? {
         await SpeechTranscriber.supportedLocale(equivalentTo: .current)
     }
 
@@ -139,6 +143,23 @@ enum SystemEar {
         func destroy() {}
     }
 
+    /// A run that starts once `ask` has answered. When it is over by then, nothing starts.
+    private nonisolated final class AskedRun: SystemRun, @unchecked Sendable {
+        private let box = RunBox()
+        private let task: Task<Void, Never>
+
+        init(_ ask: @escaping @Sendable () async -> Bool, start: @escaping @Sendable (Bool) -> any SystemRun) {
+            let box = self.box
+            task = Task.detached(priority: .userInitiated) {
+                let yes = await ask()
+                DispatchQueue(label: "is.roundhouse.caboose.ear.asked", qos: .userInitiated).async { if !box.ended { box.set(start(yes)) } }
+            }
+        }
+
+        func cancel() { task.cancel(); box.cancelDestroy() }
+        func destroy() { task.cancel(); box.destroy() }
+    }
+
     /// The first of several answers.
     private nonisolated final class Once<T: Sendable>: @unchecked Sendable {
         private let lock = NSLock()
@@ -165,6 +186,7 @@ enum SystemEar {
         private let lock = NSLock()
         private var run: (any SystemRun)?
         private var over = false
+        var ended: Bool { lock.withLock { over } }
         func set(_ r: any SystemRun) {
             let ended = lock.withLock { if over { return true }; run = r; return false }
             if ended { r.cancel(); r.destroy() }
@@ -218,12 +240,11 @@ enum SystemEar {
         private var over = false
 
         init(_ pcm: [Int16], done: @escaping @Sendable (Result<String, Error>) -> Void) {
-            let box = self.box
+            let transcriber = SpeechTranscriber(locale: .current, preset: .transcription)
+            let analyzer = SpeechAnalyzer(modules: [transcriber])
+            box.set(analyzer)
             task = Task {
                 do {
-                    let transcriber = SpeechTranscriber(locale: .current, preset: .transcription)
-                    let analyzer = SpeechAnalyzer(modules: [transcriber])
-                    box.set(analyzer)
                     guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else { throw EarFault(text: SystemEar.didNotHear) }
                     let buffers = try SystemEar.buffers(pcm, format: format)
                     let stream = AsyncStream<AnalyzerInput> { continuation in
