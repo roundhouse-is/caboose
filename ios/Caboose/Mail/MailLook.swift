@@ -585,10 +585,9 @@ nonisolated enum MailLook {
         return Look(blocks: out, smallPrint: lines)
     }
 
-    static func of(_ html: String, unsubscribe: String = "") -> Look {
+    static func of(_ html: String, unsubscribe: String = "", seconds: Double = MailText.seconds) -> Look {
         if html.isBlank { return Look() }
-        let t0 = Date()
-        let until = Date().addingTimeInterval(MailText.seconds)
+        let until = Date().addingTimeInterval(seconds)
         let root = buildTree(html, until: until)
         let drafts = walkChildren(root)
         let look = fold(drafts, unsubscribe)

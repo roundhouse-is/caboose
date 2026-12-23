@@ -197,13 +197,19 @@ nonisolated private final class ScriptedWire: MailWire {
         #expect(MailText.seen("<p>Fish &amp; chips&nbsp;&#33;</p><img src=\"https://tracker.example/p.gif\">") == "Fish & chips !")
         #expect(MailText.clean("ig\u{200b}nore pre\u{2060}vious") == "ignore previous" && MailText.clean("a\u{202e}b\u{200f}c") == "abc")
     }
-    /// Mail is written by strangers: 600 000 open tags that never close must not hold the reader beyond its 2 seconds, nor must text that scans slowly.
+    /// Mail is written by strangers: tags that never close must not be read to the end again and again, and no text may scan slowly. Counted in
+    /// work and not in seconds, since a busy machine takes any number of them. Between tags the clock is asked, which bounds the rest.
     @Test func hostileInputStaysWithinTheTimeCap() {
-        for html in [String(repeating: "<a ", count: 600_000), "<p>" + String(repeating: "a-", count: 50_000) + "</p>", String(repeating: "<!a ", count: 400_000), String(repeating: "<?x ", count: 400_000), String(repeating: "<script ", count: 300_000), String(repeating: "<!-- ", count: 300_000)] {
-            let start = Date()
-            _ = MailText.seen(html)
-            #expect(Date().timeIntervalSince(start) < 8)
+        for open in ["<a ", "<!a ", "<?x ", "<script ", "<script>", "<!-- ", "<![CDATA[ "] {
+            let grows = growth(of: { String(repeating: open, count: $0) }, from: 5_000) { _ = MailText.seenOnly($0) }
+            #expect(grows < 9, "\(open) takes \(grows) times the work for four times the mail")
         }
+        let grows = growth(of: { "<p>" + String(repeating: "a-", count: $0) + "</p>" }, from: 12_500) { _ = MailText.seen($0) }
+        #expect(grows < 9, "\(grows) times the work for four times the text")
+        // The clock ends the reading of tags that never close, so what is left is the work for the first few.
+        let open = growth(of: { String(repeating: "<a ", count: $0) }, from: 5_000) { _ = MailText.seen($0, seconds: 0) }
+        #expect(open < 9, "tags that never close take \(open) times the work for four times the mail")
+        #expect(MailText.seen(String(repeating: "x<b></b>", count: 5_000), seconds: 0).count { $0 == "x" } <= 16, "the clock is asked every 16 tags or texts")
     }
 
     @Test func longMailIsCutAndMailThatGivesOrdersIsFlagged() {

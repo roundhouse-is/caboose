@@ -131,3 +131,18 @@ actor Rendezvous {
         if let other = waiting { waiting = nil; other.resume() } else { await withCheckedContinuation { waiting = $0 } }
     }
 }
+
+/// How many times more work `read` does for an input four times as long: about 4 when it looks at each sign a few times, about 16 when it looks
+/// at the rest again for each. It is the time that this thread was at work, the least of three, so what else the machine does is left out.
+nonisolated func growth(of make: (Int) -> String, from n: Int, _ read: (String) -> Void) -> Double {
+    func work(_ s: String) -> Double {
+        (0..<3).map { _ in
+            let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+            read(s)
+            return Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start)
+        }.min()!
+    }
+    let small = make(n), large = make(4 * n)
+    _ = work(small)
+    return work(large) / work(small)
+}

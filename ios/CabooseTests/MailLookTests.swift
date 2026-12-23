@@ -59,11 +59,17 @@ import Testing
         #expect(MailLook.encode(MailLook.of("<p>" + String(repeating: "&", count: 100_000) + "</p>")).utf8.count <= 60_000)
     }
 
+    /// Text that scans slowly costs no more than its length, and the clock is asked between tags. Neither is measured in seconds, since a busy
+    /// machine takes any number of them.
     @Test func hostileRunsStayWithinTheTimeCap() {
-        for html in ["<p>" + String(repeating: "a-", count: 50_000) + "</p>", "<p>" + String(repeating: "-", count: 99_000) + "</p>", String(repeating: "<a ", count: 600_000)] {
-            let start = Date()
-            _ = MailLook.of(html)
-            #expect(Date().timeIntervalSince(start) < 8)
+        for run in ["a-", "--"] {
+            let grows = growth(of: { "<p>" + String(repeating: run, count: $0) + "</p>" }, from: 12_500) { _ = MailLook.of($0) }
+            #expect(grows < 9, "\(run) takes \(grows) times the work for four times the text")
         }
+        // The clock ends the reading of tags that never close, so what is left is the work for the first few.
+        let open = growth(of: { String(repeating: "<a ", count: $0) }, from: 5_000) { _ = MailLook.of($0, seconds: 0) }
+        #expect(open < 9, "tags that never close take \(open) times the work for four times the mail")
+        let look = MailLook.of(String(repeating: "x<b></b>", count: 5_000), seconds: 0)
+        #expect(MailLook.encode(look).count { $0 == "x" } <= 16, "the clock is asked every 16 tags or texts")
     }
 }
