@@ -116,3 +116,4 @@ Entries from December 2026.
 - [Live audio callbacks no longer trap off the main actor](23-live-audio-callback-crash.md)
 - [Old pictures are looked at again](23-old-pictures-looked-at-again.md)
 - [Try again on the chat status line](23-chat-retry-line.md)
+- [Test stores make no Core Data link directories; Android test limit raised](23-ci-green.md)
