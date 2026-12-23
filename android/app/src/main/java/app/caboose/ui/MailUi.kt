@@ -1,5 +1,6 @@
 package app.caboose.ui
 
+import app.caboose.share.ShareFiles
 import androidx.compose.ui.text.style.TextOverflow
 import android.accounts.AccountManager
 import android.content.Intent
@@ -438,7 +439,7 @@ fun MailDetailScreen(app: AppVm, account: String, onBack: () -> Unit, onSignIn: 
             when (v.action) {
                 "Replace password", "Sign in" -> TextAction(v.action) { MailSignIn.reset(); onSignIn() }
                 "Retry" -> TextAction("Retry") { scope.launch { runCatching { MailHub.check(core) } } }
-                "Learn more" -> TextAction("Learn more") { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MailLogic.LEARN_MORE_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                "Learn more" -> TextAction("Learn more") { ShareFiles.startOrSay(ctx, Intent(Intent.ACTION_VIEW, Uri.parse(MailLogic.LEARN_MORE_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), false) }
                 else -> {}
             }
             Rule()

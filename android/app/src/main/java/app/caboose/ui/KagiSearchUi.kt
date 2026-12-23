@@ -672,7 +672,5 @@ private fun KagiStatusCard(tone: String, title: String, body: String) {
 }
 
 private fun openKagiUrl(ctx: Context, url: String) {
-    runCatching {
-        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }
+    app.caboose.share.ShareFiles.startOrSay(ctx, Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), false)
 }

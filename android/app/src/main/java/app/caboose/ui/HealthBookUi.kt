@@ -63,7 +63,7 @@ private fun canDialBook(ctx: Context, phone: String): Boolean =
     phone.isNotBlank() && Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", phone, null)).resolveActivity(ctx.packageManager) != null
 
 private fun openUrl(ctx: Context, url: String) {
-    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+    app.caboose.share.ShareFiles.startOrSay(ctx, Intent(Intent.ACTION_VIEW, Uri.parse(url)), false)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

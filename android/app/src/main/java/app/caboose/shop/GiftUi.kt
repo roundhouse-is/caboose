@@ -238,7 +238,7 @@ internal fun ShopIdeasCardRow(m: Message) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(it.idea, style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text)
                 val open: (() -> Unit)? = it.link.takeIf { l -> l.startsWith("http://") || l.startsWith("https://") }?.let { l ->
-                    { runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(l))) } }
+                    { app.caboose.share.ShareFiles.startOrSay(ctx, android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(l)), false) }
                 }
                 if (it.price.isNotBlank()) Text(
                     if (open != null) "${it.price} from a web search" else "${it.price}, a web search estimate with no link",

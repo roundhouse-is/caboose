@@ -49,8 +49,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -199,13 +201,14 @@ internal fun Words(text: AnnotatedString, style: TextStyle, color: Color, modifi
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ChipSheet(held: ChipState.Held, state: ChipState, kind: String = "", more: List<MsgAction> = emptyList(), onClose: () -> Unit) {
+internal fun ChipSheet(held: ChipState.Held, state: ChipState, kind: String = "", more: List<MsgAction> = emptyList(), look: (Context, String) -> ChipKinds.Found = ChipKinds::find, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val ask = LocalAskPart.current; val search = LocalWebSearch.current
     val text = held.text
     var found by remember(text) { mutableStateOf<ChipKinds.Found?>(null) }
-    LaunchedEffect(text) { found = withContext(Dispatchers.Default) { ChipKinds.find(ctx, text) } }
+    LaunchedEffect(text) { found = withContext(Dispatchers.Default) { look(ctx, text) } }
     val words = remember(text) { TextFieldState(text) }
+    var fault by remember(text) { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     val rows = Chips.rows(found?.kind, found?.intent != null, search != null, ask != null)
     val places = LocalAnswerPlaces.current
@@ -221,14 +224,20 @@ internal fun ChipSheet(held: ChipState.Held, state: ChipState, kind: String = ""
             rows.forEach { r ->
                 Rule()
                 ChipRow(r) {
+                    fault = ""
                     when (r) {
                         Chips.Row.Copy -> { onClose(); state.copy(text, held.key) }
-                        Chips.Row.Call, Chips.Row.Map, Chips.Row.Mail, Chips.Row.Calendar -> { onClose(); found?.intent?.let { ShareFiles.start(ctx, it, false) } }
+                        Chips.Row.Call, Chips.Row.Map, Chips.Row.Mail, Chips.Row.Calendar ->
+                            // The sheet stays, so that the person reads why nothing happened where they tapped.
+                            found?.intent?.let { if (ShareFiles.startOrSay(ctx, it, false) { m -> fault = m }) onClose() }
                         Chips.Row.Search -> { onClose(); search?.invoke(text) }
                         Chips.Row.Ask -> { onClose(); ask?.ask?.invoke(text) }
                         Chips.Row.Select -> { words.edit { selectAll() }; focus.requestFocus() }
                     }
                 }
+            }
+            if (fault.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Lamp(C.accent); Text(fault, style = T.small, color = C.text)
             }
             source?.let { src ->
                 val place = src.place(text, found?.kind == Chips.Kind.Address, found?.kind == Chips.Kind.Phone)

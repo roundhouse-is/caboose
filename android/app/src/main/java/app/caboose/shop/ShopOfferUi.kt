@@ -39,8 +39,7 @@ internal fun ShopOfferLine(chat: String, line: ShopOffer.Line) {
                 val stack = bigText()
                 val cardButtons = buildList {
                     if (line.trackUrl.isNotBlank() && OrderTrack.offered(line.step, false)) add("Track the parcel" to {
-                        val opened = runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(line.trackUrl))) }.isSuccess
-                        if (!opened) Unit
+                        app.caboose.share.ShareFiles.startOrSay(ctx, android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(line.trackUrl)), false); Unit
                     })
                     if (line.state == ShopOffer.State.KEPT && line.orderId > 0L) add("Open the order" to { Links.wanted.value = Place.Folder(line.orderId) })
                 }

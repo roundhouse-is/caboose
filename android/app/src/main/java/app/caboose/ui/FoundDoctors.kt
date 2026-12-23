@@ -218,7 +218,7 @@ internal fun YourDoctorsPart(state: FolderState, onPractice: () -> Unit, onDocto
                 if (site.isNotBlank()) {
                     val host = NotForMe.host(site)
                     TextAction(host, C.text, "${HealthWords.WEB_PAGE}: $host") {
-                        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(if (site.startsWith("http")) site else "https://$site")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                        app.caboose.share.ShareFiles.startOrSay(ctx, Intent(Intent.ACTION_VIEW, Uri.parse(if (site.startsWith("http")) site else "https://$site")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), false)
                     }
                 }
             }

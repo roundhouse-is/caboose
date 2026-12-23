@@ -433,7 +433,7 @@ internal fun PracticePart(
     val past = remember(state.health, today) { HealthPage.pastNotices(state.health, today) }
     fun openPage(e: FolderEntry) {
         val page = HealthOrders.parsePractice(state.health.firstOrNull { it.id == practice.id } ?: practice).page
-        if (page.isNotBlank()) runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(page))) }
+        if (page.isNotBlank()) app.caboose.share.ShareFiles.startOrSay(ctx, Intent(Intent.ACTION_VIEW, android.net.Uri.parse(page)), false)
     }
     // Your doctors shows the practice itself; this part is only for what its page says.
     if (info.checked == 0L && info.fault.isBlank() && current.isEmpty() && past.isEmpty()) return
@@ -760,8 +760,8 @@ internal fun OrderNowSheet(
                 OutlineButton(mainLabel, Modifier.heightIn(min = 52.dp)) {
                     when (action.way) {
                         "phone" -> dial(ctx, practice.phone)
-                        "form" -> if (formUrl.isNotBlank()) runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(formUrl))) }
-                        "app" -> HealthApps.open(ctx, practice.app)
+                        "form" -> if (formUrl.isNotBlank()) app.caboose.share.ShareFiles.startOrSay(ctx, Intent(Intent.ACTION_VIEW, android.net.Uri.parse(formUrl)), false)
+                        "app" -> if (!HealthApps.open(ctx, practice.app)) app.caboose.share.ShareFiles.tell(ctx, app.caboose.share.ShareFiles.NO_APP)
                         "mail" -> drafting = true
                     }
                 }
@@ -818,7 +818,7 @@ internal fun OrderNowSheet(
                         action.way == "form" && formUrl.isNotBlank() -> {
                             val label = (action.note ?: formUrl).replace("/", "/\u200B")
                             Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) {
-                                runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(formUrl))) }
+                                app.caboose.share.ShareFiles.startOrSay(ctx, Intent(Intent.ACTION_VIEW, android.net.Uri.parse(formUrl)), false)
                             }, contentAlignment = Alignment.CenterStart) {
                                 Text(label, style = T.body.copy(textDecoration = TextDecoration.Underline), color = C.accentText)
                             }

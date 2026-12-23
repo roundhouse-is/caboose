@@ -542,7 +542,7 @@ private fun inline(s: String, link: Color, own: String?, onLink: (String) -> Uni
     AlertDialog(onDismissRequest = onDone, containerColor = C.bg,
         title = { Text("Open ${shownUrl(url).substringBefore('/')} in your browser?", style = T.bold, color = C.text) },
         text = { androidx.compose.foundation.text.selection.SelectionContainer { Text(url, style = T.mono, color = C.text) } },
-        confirmButton = { TextAction("Open") { onDone(); runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } } },
+        confirmButton = { TextAction("Open") { onDone(); app.caboose.share.ShareFiles.startOrSay(ctx, android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK), false) } },
         dismissButton = { TextAction("Cancel", C.text, onClick = onDone) })
 }
 

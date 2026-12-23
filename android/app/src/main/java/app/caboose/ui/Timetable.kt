@@ -1,5 +1,6 @@
 package app.caboose.ui
 
+import app.caboose.share.ShareFiles
 import app.caboose.folders.FolderPapers
 
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -288,7 +289,7 @@ fun TimetableScreen(
                 } else snack.showSnackbar("Opened in your mail app")
             } else {
                 ShopOrderActions.copyDraft(ctx, draft)
-                snack.showSnackbar("Copied the mail")
+                snack.showSnackbar("${ShareFiles.NO_APP} The mail is copied.")
             }
         }
     }

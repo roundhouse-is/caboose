@@ -1,5 +1,6 @@
 package app.caboose.messages
 
+import app.caboose.share.ShareFiles
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -35,7 +36,7 @@ object DraftSend {
     fun openApp(ctx: Context, app: MsgApp) {
         val i = if (app == MsgApp.Sms) Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:"))
         else listOf("com.whatsapp", "com.whatsapp.w4b").firstNotNullOfOrNull { p -> ctx.packageManager.getLaunchIntentForPackage(p) }
-        if (i != null) runCatching { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        if (i == null || !ShareFiles.start(ctx, i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), false)) ShareFiles.tell(ctx, ShareFiles.NO_APP)
     }
 
     fun send(text: String, live: Boolean, fire: () -> Boolean, copy: () -> Unit, open: () -> Unit, consent: Consent): Boolean {

@@ -82,7 +82,7 @@ internal fun NumberWarning(name: String) {
     if (!Hidden.warns(name)) return
     val ctx = LocalContext.current
     Text(Hidden.NUMBER, style = T.small, color = C.accentText, modifier = Modifier.padding(vertical = 6.dp).semantics { liveRegion = LiveRegionMode.Polite })
-    OutlineButton("Save as a contact", Modifier.fillMaxWidth().padding(bottom = 8.dp)) { saveContact(ctx, name) }
+    OutlineButton("Save as a contact", Modifier.fillMaxWidth().padding(bottom = 8.dp)) { if (!saveContact(ctx, name)) app.caboose.share.ShareFiles.tell(ctx, app.caboose.share.ShareFiles.NO_APP) }
 }
 
 @Composable

@@ -1,9 +1,11 @@
 package app.caboose.share
 
+import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ContentValues
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import android.provider.MediaStore
@@ -22,6 +24,8 @@ internal object ShareFiles {
     /** Characters that go to another app as words. Android passes about a megabyte between two apps, so a longer text goes as a file. */
     const val WORDS = 100_000
     internal const val FOLDER = "share"
+    /** What the person reads where they tapped, when no app on the phone takes what they handed over. */
+    const val NO_APP = "No app on this phone can do that."
     private const val HOUR = 3_600_000L
 
     /** Files on their way to another app. A temporary chat has its own place, [temp], which goes with it and is not made again after it closed. */
@@ -76,6 +80,18 @@ internal object ShareFiles {
     /** Few apps say that they read Markdown, and every one that reads text can. */
     fun view(k: Kept): Intent = Intent(Intent.ACTION_VIEW).setDataAndType(k.uri, if (k.mime == MARKDOWN) "text/plain" else k.mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
 
-    /** False when no app can do it. */
-    fun start(ctx: Context, i: Intent, choose: Boolean): Boolean = try { ctx.startActivity(if (choose) Intent.createChooser(i, null) else i); true } catch (_: ActivityNotFoundException) { false }
+    /** False when no app can do it, or the app refused it. A context that is no activity gets the flag that it needs. */
+    fun start(ctx: Context, i: Intent, choose: Boolean): Boolean = try {
+        val go = if (choose) Intent.createChooser(i, null) else i
+        var c = ctx; while (c is ContextWrapper && c !is Activity) c = c.baseContext
+        if (c !is Activity) go.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        ctx.startActivity(go); true
+    } catch (_: ActivityNotFoundException) { false } catch (_: SecurityException) { false }
+
+    /** As [start], and when no app takes it the person reads [NO_APP] by [say], which is a short note on the screen unless the place has a line of its own. */
+    fun startOrSay(ctx: Context, i: Intent, choose: Boolean, say: (String) -> Unit = { tell(ctx, it) }): Boolean =
+        start(ctx, i, choose).also { if (!it) say(NO_APP) }
+
+    /** The short note of this file: a line on the screen for a place that has none of its own. */
+    fun tell(ctx: Context, line: String) = android.widget.Toast.makeText(ctx, line, android.widget.Toast.LENGTH_LONG).show()
 }

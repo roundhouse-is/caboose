@@ -50,7 +50,7 @@ internal fun openMaps(ctx: Context, info: DoctorFind.CandidateInfo) {
     val q = if (info.lat != null && info.lon != null) "${info.lat},${info.lon}" else info.address
     if (q.isBlank()) return
     val uri = Uri.parse("geo:0,0?q=" + Uri.encode(q))
-    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+    app.caboose.share.ShareFiles.startOrSay(ctx, Intent(Intent.ACTION_VIEW, uri), false)
 }
 
 @Composable
