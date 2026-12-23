@@ -450,6 +450,7 @@ object FolderFiles {
                     if (!fresh.isPaper || fresh.place != FolderMail.IN || !PictureLook.menuAsPaper(fresh) || fresh.file != tapped.file) return@withLock false
                     dao.updateMails(listOf(fresh.copy(text = said.words.text, reader = said.words.by, filesAt = now, photoKind = PictureLook.PAPER, shows = "", lookedAt = now, photoBy = PictureLook.BY_PERSON, readAt = 0, termsAt = 0, termsWhy = "")))
                     if (said.covered) markCovered(dao, tapped.folderId, fresh.id)
+                    if (fresh.text != said.words.text) forgetValues(dao, tapped.folderId, fresh.id)
                     val told = dao.one(tapped.folderId)?.let(FolderTold::of)
                     if (told != null && f.id.toString() in told.pictureRests) dao.setTold(tapped.folderId, FolderTold.write(told.copy(pictureRests = told.pictureRests - f.id.toString())))
                     true
@@ -467,6 +468,14 @@ object FolderFiles {
         if (paperId !in t.covered) dao.setTold(folderId, FolderTold.write(t.copy(covered = t.covered + paperId)))
     }
 
+    /** The paper has new words, so the health values are read from them once more, see [HealthAgain]. True when it had been read for them. */
+    private suspend fun forgetValues(dao: FolderDao, folderId: Long, paperId: Long): Boolean {
+        val told = FolderTold.of(dao.one(folderId) ?: return false)
+        if (paperId !in told.health) return false
+        dao.setTold(folderId, FolderTold.write(told.copy(health = told.health - paperId)))
+        return true
+    }
+
     suspend fun again(ctx: Context, paper: FolderMail): String? {
         val dao = FolderDesk.dao(ctx)
         val rows = dao.mailsOnce(paper.folderId)
@@ -480,19 +489,21 @@ object FolderFiles {
         val w = said.words
         if (w.text.isBlank() || w.by == Reader.POOR) return "It could not be read again, so the words stay as they were."
         val now = System.currentTimeMillis()
+        var values = false
         val outcome = FolderWork.writing.withLock {
-            val folder = dao.one(paper.folderId) ?: return@withLock null
             val all = dao.mailsOnce(paper.folderId)
             val fresh = all.firstOrNull { it.id == voice.id && it.isPaper && it.place == FolderMail.IN && it.file == f.id } ?: return@withLock null
             dao.setLook(fresh.id, w.text, now, w.by, w.kind, w.shows)
+            values = fresh.text != w.text && forgetValues(dao, paper.folderId, fresh.id)
             if (said.covered) markCovered(dao, paper.folderId, fresh.id)
             val ids = all.filter { it.isPaper && it.file == f.id }.map { it.id }.toSet()
             val changed = PaperRead.recheck(dao.entriesOnce(paper.folderId), ids, w.text)
             if (changed.isNotEmpty()) dao.updateEntries(changed)
-            val told = FolderTold.of(folder)
+            val told = FolderTold.of(dao.one(paper.folderId) ?: return@withLock null)
             if (f.id.toString() in told.pictureRests) dao.setTold(paper.folderId, FolderTold.write(told.copy(pictureRests = told.pictureRests - f.id.toString())))
             changed.size
         } ?: return null
+        if (values) FolderDesk.rest(ctx, paper.folderId)
         return if (outcome == 0) null else "$outcome of its entries are not in the new words. Look at them in the folder."
     }
 

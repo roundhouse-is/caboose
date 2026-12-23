@@ -748,7 +748,8 @@ class FolderWork(
                     links = (ei.links + ni.links).distinctBy { it.diagnosis to it.by },
                 )
                 val updated = existing.copy(words = existing.words.ifBlank { e.words }, plan = HealthOrders.encodeInfo(merged))
-                dao.updateEntries(listOf(updated)); dao.dropEntries(listOf(e.id))
+                // Marked and not deleted, so that a second reading of its paper knows it and does not bring it back.
+                dao.updateEntries(listOf(updated, e.copy(fix = FolderEntry.GONE, fixedAt = clock(), confirmed = false)))
                 settled(id); return@withLock
             }
         }
@@ -1580,41 +1581,46 @@ class FolderWork(
             val got = HealthCheck.of(p.text, m.ask(system, input), added) ?: HealthCheck.of(p.text, m.ask(system, input), added) ?: continue
             writing.withLock {
                 if (dao.one(id)?.state != Folder.KEPT) return@withLock
+                // The words may have gone to another row of the file, or be new ones by now. Then it is read again, or was.
+                val rows = dao.mailsOnce(id)
+                val home = (rows.firstOrNull { it.id == p.id && it.text == p.text } ?: rows.firstOrNull { it.isPaper && it.file != 0L && it.file == p.file && it.text == p.text })?.id ?: return@withLock
+                if (home in FolderTold.of(dao.one(id) ?: return@withLock).health) return@withLock
                 val existing = dao.entriesOnce(id)
-                val diagIds = ArrayList<Long>()
-                val newDiags = ArrayList<FolderEntry>()
-                got.diagnoses.forEachIndexed { i, d ->
-                    val twin = existing.firstOrNull { it.kind == "diagnosis" && it.quote == d.quote && it.sourceId == p.id }
-                    if (twin != null) { diagIds += twin.id; return@forEachIndexed }
+                val renewed = LinkedHashMap<Long, FolderEntry>(); val met = HashSet<Long>()
+                /** The entries that a first reading gave for [news]. Each takes the new values while the person has not touched it. */
+                fun known(news: List<FolderEntry>): List<FolderEntry?> = HealthAgain.known(existing, news).also { olds ->
+                    news.zip(olds).forEach { (new, old) -> if (old != null && met.add(old.id)) HealthAgain.renewed(old, new)?.let { renewed[old.id] = it } }
+                }
+                val again = existing.any { it.source == FolderEntry.MAIL && it.sourceId == home }
+                fun unknown(news: List<FolderEntry>): List<FolderEntry> = known(news).let { olds -> news.filterIndexed { i, _ -> olds[i] == null && (!again || HealthAgain.first(news, i) == i) } }
+                val diags = got.diagnoses.map { d ->
                     val plan = HealthOrders.encodeDiagnosis(DiagnosisInfo(
                         code = d.code, certainty = d.certainty, side = d.side,
                         chronic = if (d.chronic) "letter" else "", chronic_quote = if (d.chronic) d.chronicQuote else "",
                         date = got.date?.toString().orEmpty(),
                     ))
-                    newDiags += FolderEntry(folderId = id, kind = "diagnosis", value = d.words, words = d.translation, quote = d.quote,
-                        source = FolderEntry.MAIL, sourceId = p.id, at = p.at, doubt = FolderEntry.AWAITS, plan = plan)
-                    diagIds += 0L
+                    FolderEntry(folderId = id, kind = "diagnosis", value = d.words, words = d.translation, quote = d.quote,
+                        source = FolderEntry.MAIL, sourceId = home, at = p.at, doubt = FolderEntry.AWAITS, plan = plan)
                 }
+                val diagIds = ArrayList(known(diags).map { it?.id ?: 0L }); val newDiags = diags.filterIndexed { i, _ -> diagIds[i] == 0L }
                 if (newDiags.isNotEmpty()) {
                     val ids = dao.insertEntries(newDiags)
                     // A duplicate quote inside one answer is rare; each diagnosis kept its own place by its index.
                     var cursor = 0
                     got.diagnoses.forEachIndexed { i, _ -> if (diagIds[i] == 0L) diagIds[i] = ids[cursor++] }
                 }
-                val newRefs = ArrayList<FolderEntry>()
-                got.referrals.forEach { ref ->
-                    if (existing.any { it.kind == "person" && it.label == "referral" && it.quote == ref.quote && it.sourceId == p.id }) return@forEach
-                    newRefs += FolderEntry(folderId = id, kind = "person", label = "referral", value = ref.kind, words = ref.reason, quote = ref.quote,
-                        source = FolderEntry.MAIL, sourceId = p.id, at = p.at, confirmed = true, plan = HealthPeople.encode(HealthPeople.PersonInfo(code = ref.code)))
-                }
-                val fresh = got.copy(medicines = got.medicines.filterNot { med -> existing.any { it.kind == "medicine" && it.quote == med.quote && it.sourceId == p.id } })
+                val newRefs = unknown(got.referrals.map { ref ->
+                    FolderEntry(folderId = id, kind = "person", label = "referral", value = ref.kind, words = ref.reason, quote = ref.quote,
+                        source = FolderEntry.MAIL, sourceId = home, at = p.at, confirmed = true, plan = HealthPeople.encode(HealthPeople.PersonInfo(code = ref.code)))
+                })
                 val linkDay = got.date?.toString() ?: Instant.ofEpochMilli(p.at).atZone(zone).toLocalDate().toString()
-                val newMeds = HealthPhoto.medicines(fresh, id, p.id, p.at, phone[p.id]) { med -> med.links.mapNotNull { idx -> diagIds.getOrNull(idx)?.takeIf { it > 0L } }.map { MedLink(it, "letter", linkDay) } }
+                val newMeds = unknown(HealthPhoto.medicines(got, id, home, p.at, phone[p.id]) { med -> med.links.mapNotNull { idx -> diagIds.getOrNull(idx)?.takeIf { it > 0L } }.map { MedLink(it, "letter", linkDay) } })
+                if (renewed.isNotEmpty()) dao.updateEntries(renewed.values.toList())
                 if (newMeds.isNotEmpty()) dao.insertEntries(newMeds)
                 if (newRefs.isNotEmpty()) dao.insertEntries(newRefs)
                 val cur = dao.one(id) ?: return@withLock
                 val t = FolderTold.of(cur)
-                dao.setTold(id, FolderTold.write(t.copy(health = (t.health + p.id).distinct())))
+                dao.setTold(id, FolderTold.write(t.copy(health = (t.health + home).distinct())))
                 settled(id)
             }
         }

@@ -102,6 +102,7 @@ class PicturePathTest {
     }
 
     @After fun down() {
+        runBlocking { FolderDesk.idle() }
         prefs.update { saved }
         Catalog.forget(ModelServer.FIRST)
         GatewayLink.forget(ModelServer.FIRST)
@@ -298,8 +299,36 @@ class PicturePathTest {
         FolderFiles.readAsPaper(ctx, dao.mailsOnce(id).first { it.id == paperId })
         FolderDesk.rest(ctx, id).join()
         assertTrue("the paper keeps its health read mark", paperId in FolderTold.of(dao.one(id)!!).health)
-        assertEquals("the values are not read again", 1, requests.count { "health folder" in it })
+        assertEquals("the new words are read for values once more", 2, requests.count { "health folder" in it })
         assertEquals("the first values stay once", 1, dao.entriesOnce(id).count { it.kind == "diagnosis" })
+    }
+
+    /** The cases of health-again.json: Read it again brings better words, and what the person did with a value stays. */
+    @Test fun aSecondReadingOfAHealthPaperNeitherDoublesNorBringsBack() = runBlocking {
+        val doc = Json.parseToJsonElement(javaClass.getResource("/health-again.json")!!.readText()).jsonObject
+        for ((n, c) in doc["cases"]!!.jsonArray.map { it.jsonObject }.withIndex()) {
+            val pages = (c["pages"] ?: doc["pages"]!!).jsonArray.map { p -> p.jsonArray.joinToString("\n") { it.jsonPrimitive.content } }; val answers = (c["answers"] ?: doc["answers"]!!).jsonArray
+            val name = c["name"]!!.jsonPrimitive.content; val id = folder("Health", Folder.HEALTH)
+            val (paperId, _) = addPicture(id, picture(n))
+            val row = dao.mailsOnce(id).first { it.id == paperId }.copy(text = pages[0], reader = Reader.PHONE, filesAt = 5, readAt = 5, photoKind = PictureLook.PAPER, lookedAt = 5)
+            dao.updateMails(listOf(row, dao.mailsOnce(id).first { it.id == row.part }.copy(text = "")))
+            c["own"]?.jsonPrimitive?.content?.let { dao.insertEntries(listOf(FolderEntry(folderId = id, kind = "medicine", value = it, words = "10 mg", quote = "", source = FolderEntry.ADDED, sourceId = 0, at = 1, fix = FolderEntry.MINE))) }
+            val work = FolderDesk.work(ctx)
+            healthBody = answers[0].toString(); work.healthRead(id)
+            val first = dao.entriesOnce(id).filter { it.sourceId == paperId }
+            assertEquals("$name: the first reading", 3, first.size)
+            when (c["person"]!!.jsonPrimitive.content) {
+                "keep" -> first.forEach { work.keepEntry(id, it.id) }
+                "remove" -> first.forEach { work.takeOut(id, it.id) }
+                "rename" -> first.first { it.kind == "medicine" }.let { work.correct(id, it.copy(value = "Ramipril Beispiel")) }
+            }
+            healthBody = answers[1].toString(); answer = pages[1]
+            val told = FolderFiles.again(ctx, dao.mailsOnce(id).first { it.id == paperId })
+            assertEquals("$name: the second words, $told", pages[1], dao.mailsOnce(id).first { it.id == paperId }.text)
+            FolderDesk.rest(ctx, id).join(); FolderDesk.idle()
+            val now = dao.entriesOnce(id).map { "${it.kind}|${it.value}|${it.words}|${if (it.gone) "gone" else if (it.sure) "kept" else "waits"}" }
+            assertEquals(name, c["want"]!!.jsonArray.map { it.jsonPrimitive.content }.sorted(), now.sorted())
+        }
     }
 
     @Test fun aHealthLabelTurnedIntoAPaperIsReadForValuesOnce() = runBlocking {

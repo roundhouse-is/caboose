@@ -137,6 +137,8 @@ object FolderDesk {
 
     /** The running jobs, which end when a restore puts other folders in their place. */
     @Volatile private var jobs = SupervisorJob()
+    /** Waits for what runs now, so that no test leaves work to the next one. */
+    internal suspend fun idle() = jobs.children.forEach { it.join() }
 
     /** Opens the page of a folder, or the person asks for it [now]: looks for new mails, reads them, and goes on where the app was closed. */
     fun look(ctx: Context, id: Long, now: Boolean = false): Job = run(ctx, id) { w, said ->

@@ -1,0 +1,71 @@
+{
+  "about": "A health paper is read for its values, the person does 'person' with each of them, and the paper gets better words and is read again. 'want' is every value then, as kind, name, words and state. A removed value never comes back, a kept one never doubles, and one that still waits takes the better reading. A case may have 'pages' and 'answers' of its own.",
+  "pages": [
+    ["Praxis Dr. Beispiel", "Diagnosen:", "Arterielle Hypertonie I10.90G", "Medikation:", "Ramipril 5mg l-O-O", "Überweisung an Kardiologie, Abklärung"],
+    ["Praxis Dr. Beispiel", "Diagnosen:", "Arterielle Hypertonie, I10.90 G", "Medikation:", "Ramipril 5 mg 1-0-0", "Bisoprolol 2,5 mg 1-0-0", "Überweisung an: Kardiologie, Abklärung"]
+  ],
+  "answers": [
+    {
+      "diagnoses": [{"words": "Arterielle Hypertonie", "translation": "High blood pressure", "code": "", "quote": "Arterielle Hypertonie I10.90G"}],
+      "medicines": [{"name": "Ramipril", "strength": "5mg", "quote": "Ramipril 5mg l-O-O"}],
+      "referrals": [{"kind": "Kardiologie", "reason": "Abklärung", "quote": "Überweisung an Kardiologie, Abklärung"}]
+    },
+    {
+      "diagnoses": [{"words": "ARTERIELLE Hypertonie", "translation": "High blood pressure", "code": "I10.90", "quote": "Arterielle Hypertonie, I10.90 G"}],
+      "medicines": [
+        {"name": "Ramipril", "strength": "5 mg", "dose_words": "1-0-0", "per_day": "1", "quote": "Ramipril 5 mg 1-0-0"},
+        {"name": "Bisoprolol", "strength": "2,5 mg", "dose_words": "1-0-0", "per_day": "1", "quote": "Bisoprolol 2,5 mg 1-0-0"}
+      ],
+      "referrals": [{"kind": "Kardiologie", "reason": "Abklärung", "quote": "Überweisung an: Kardiologie, Abklärung"}]
+    }
+  ],
+  "cases": [
+    {"name": "nothing yet", "person": "", "want": ["diagnosis|ARTERIELLE Hypertonie|High blood pressure|waits", "medicine|Ramipril|5 mg|waits", "medicine|Bisoprolol|2,5 mg|waits", "person|Kardiologie|Abklärung|kept"]},
+    {"name": "each kept", "person": "keep", "want": ["diagnosis|Arterielle Hypertonie|High blood pressure|kept", "medicine|Ramipril|5mg|kept", "medicine|Bisoprolol|2,5 mg|waits", "person|Kardiologie|Abklärung|kept"]},
+    {"name": "each removed", "person": "remove", "want": ["diagnosis|Arterielle Hypertonie|High blood pressure|gone", "medicine|Ramipril|5mg|gone", "medicine|Bisoprolol|2,5 mg|waits", "person|Kardiologie|Abklärung|gone"]},
+    {"name": "the medicine got another name", "person": "rename", "want": ["diagnosis|ARTERIELLE Hypertonie|High blood pressure|waits", "medicine|Ramipril Beispiel|5mg|kept", "medicine|Bisoprolol|2,5 mg|waits", "person|Kardiologie|Abklärung|kept"]},
+    {"name": "kept into a medicine that the person had", "own": "Ramipril", "person": "keep", "want": ["diagnosis|Arterielle Hypertonie|High blood pressure|kept", "medicine|Ramipril|10 mg|kept", "medicine|Ramipril|5mg|gone", "medicine|Bisoprolol|2,5 mg|waits", "person|Kardiologie|Abklärung|kept"]},
+    {"name": "a second dose of the same medicine", "person": "keep",
+      "pages": [
+        ["Praxis Dr. Beispiel", "Diagnosen:", "Arterielle Hypertonie I10.90G", "Medikation:", "Ramipril 5 mg 1-0-0", "Überweisung an Kardiologie, Abklärung"],
+        ["Praxis Dr. Beispiel", "Diagnosen:", "Arterielle Hypertonie I10.90G", "Medikation:", "Ramipril 10 mg 0-0-1", "Ramipril 5 mg 1-0-0", "Überweisung an Kardiologie, Abklärung"]
+      ],
+      "answers": [
+        {
+          "diagnoses": [{"words": "Arterielle Hypertonie", "translation": "High blood pressure", "code": "", "quote": "Arterielle Hypertonie I10.90G"}],
+          "medicines": [{"name": "Ramipril", "strength": "5 mg", "dose_words": "1-0-0", "per_day": "1", "quote": "Ramipril 5 mg 1-0-0"}],
+          "referrals": [{"kind": "Kardiologie", "reason": "Abklärung", "quote": "Überweisung an Kardiologie, Abklärung"}]
+        },
+        {
+          "diagnoses": [{"words": "Arterielle Hypertonie", "translation": "High blood pressure", "code": "", "quote": "Arterielle Hypertonie I10.90G"}],
+          "medicines": [
+            {"name": "Ramipril", "strength": "10 mg", "dose_words": "0-0-1", "per_day": "1", "quote": "Ramipril 10 mg 0-0-1"},
+            {"name": "Ramipril", "strength": "5 mg", "dose_words": "1-0-0", "per_day": "1", "quote": "Ramipril 5 mg 1-0-0"}
+          ],
+          "referrals": [{"kind": "Kardiologie", "reason": "Abklärung", "quote": "Überweisung an Kardiologie, Abklärung"}]
+        }
+      ],
+      "want": ["diagnosis|Arterielle Hypertonie|High blood pressure|kept", "medicine|Ramipril|5 mg|kept", "medicine|Ramipril|10 mg|waits", "person|Kardiologie|Abklärung|kept"]},
+    {"name": "removed, then given in another strength, twice", "person": "remove",
+      "pages": [
+        ["Praxis Dr. Beispiel", "Diagnosen:", "Arterielle Hypertonie I10.90G", "Medikation:", "Ramipril 5 mg 1-0-0", "Überweisung an Kardiologie, Abklärung"],
+        ["Praxis Dr. Beispiel", "Diagnosen:", "Arterielle Hypertonie I10.90G", "Medikation:", "Ramipril 10 mg 1-0-0", "Bitte Ramipril 10 mg weiter nehmen", "Überweisung an Kardiologie, Abklärung"]
+      ],
+      "answers": [
+        {
+          "diagnoses": [{"words": "Arterielle Hypertonie", "translation": "High blood pressure", "code": "", "quote": "Arterielle Hypertonie I10.90G"}],
+          "medicines": [{"name": "Ramipril", "strength": "5 mg", "dose_words": "1-0-0", "per_day": "1", "quote": "Ramipril 5 mg 1-0-0"}],
+          "referrals": [{"kind": "Kardiologie", "reason": "Abklärung", "quote": "Überweisung an Kardiologie, Abklärung"}]
+        },
+        {
+          "diagnoses": [{"words": "Arterielle Hypertonie", "translation": "High blood pressure", "code": "", "quote": "Arterielle Hypertonie I10.90G"}],
+          "medicines": [
+            {"name": "Ramipril", "strength": "10 mg", "dose_words": "1-0-0", "per_day": "1", "quote": "Ramipril 10 mg 1-0-0"},
+            {"name": "Ramipril", "strength": "10 mg", "quote": "Bitte Ramipril 10 mg weiter nehmen"}
+          ],
+          "referrals": [{"kind": "Kardiologie", "reason": "Abklärung", "quote": "Überweisung an Kardiologie, Abklärung"}]
+        }
+      ],
+      "want": ["diagnosis|Arterielle Hypertonie|High blood pressure|gone", "medicine|Ramipril|5 mg|gone", "medicine|Ramipril|10 mg|waits", "person|Kardiologie|Abklärung|gone"]}
+  ]
+}
