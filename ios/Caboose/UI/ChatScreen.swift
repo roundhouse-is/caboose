@@ -130,6 +130,10 @@ struct ChatScreen: View {
             .onChange(of: app.audio.player.playing) { if app.audio.player.playing { aloud.stop() } }
             .onChange(of: app.settings.readAnswers) { if !app.settings.readAnswers { aloud.stop() } }
             .modifier(WaitingRunner(chat: chat))
+            .onChange(of: app.link, initial: true) { _, link in if link != .down { chat.clearRetry() } }
+            .onChange(of: app.network, initial: true) { _, _ in chat.clearRetry() }
+            .onChange(of: app.settings.of(.chat).id, initial: true) { _, _ in chat.clearRetry() }
+            .onChange(of: phase) { _, now in if now == .active { chat.expireRetry() } }
             .onChange(of: chat.files.reading == nil) {
                 guard chat.files.reading == nil, let said = chat.files.problem ?? chat.files.all.last.map({ "\($0.name), \($0.seen(app.caps.vision).text.status)" }) else { return }
                 AccessibilityNotification.Announcement(said).post()
@@ -242,24 +246,46 @@ struct ChatScreen: View {
     }
     /// The card below says as much, and needs the room.
     @ViewBuilder private var away: some View {
-        if let by = app.spare?.uses { notice(Ink.amber, Spare.helps(by.name), retry: true) }
-        else if spareAsk == nil { notice(app.list?.program == nil ? Ink.red : Ink.amber, app.notAnswering, retry: true) }
+        let r = chat.retry.shown(server: app.settings.of(.chat).id, link: app.link, now: chat.retryNow())
+        let still = r.stillShowing(network: app.network), trying = r.stage == .trying
+        if let by = app.spare?.uses {
+            let words = still ? ChatRetry.stillWords : app.network ? Spare.helps(by.name) : ChatRetry.noInternet
+            notice(Ink.amber, words, retry: !trying, trying: trying, reserve: ChatRetry.stillWords, onRetry: { chat.retryServer() })
+        } else if spareAsk == nil {
+            let words = still ? ChatRetry.stillWords : awayWords
+            notice(app.list?.program == nil ? Ink.red : Ink.amber, words, retry: !trying, trying: trying, reserve: ChatRetry.stillWords, onRetry: { chat.retryServer() })
+        }
     }
+    private var awayWords: String { app.chatAway(app.settings.of(.chat)) }
     private var spareAsk: SpareCard? {
         guard !chat.queue.isEmpty, !chat.busy, case .ask(let who, let pays) = app.spare else { return nil }
         return SpareCard(who: who, pays: pays) { app.answer(who, $0) }
     }
-    private func notice(_ lamp: Color, _ text: String, settings: Bool = false, choose: Bool = false, retry: Bool = false, open: Chat? = nil) -> some View {
+    private func notice(_ lamp: Color, _ text: String, settings: Bool = false, choose: Bool = false, retry: Bool = false, trying: Bool = false, open: Chat? = nil, reserve: String? = nil, onRetry: (() -> Void)? = nil) -> some View {
         // In large text the words need the whole line.
         let l = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 10))
         return l {
-            HStack(alignment: .firstTextBaseline, spacing: 10) { Lamp(color: lamp).firstLine(of: .small); Text(text).voice(.small).frame(maxWidth: .infinity, alignment: .leading) }
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Lamp(color: lamp).firstLine(of: .small)
+                // The longest state holds the height, so the line does not jump as it changes.
+                ZStack(alignment: .topLeading) {
+                    if let reserve { Text(reserve).voice(.small).hidden().accessibilityHidden(true).frame(maxWidth: .infinity, alignment: .leading) }
+                    Text(text).voice(.small).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(text)
+            }
             if settings { Button("Settings") { self.settings = true }.buttonStyle(WordButton()) }
             if choose { Button("Choose") { choosing = true }.buttonStyle(WordButton()) }
             if let open { Button("Open") { router.open(open) }.buttonStyle(WordButton()) }
-            if retry { Button("Try again") { Task { await app.refresh() } }.buttonStyle(WordButton()) }
+            if trying {
+                HStack(spacing: 6) { ProgressView().controlSize(.small).tint(Ink.redText); Text("Trying...").voice(.smallStrong, Ink.redText) }
+                    .frame(minHeight: 44).accessibilityElement(children: .combine).accessibilityLabel("Trying...")
+            } else if retry {
+                Button("Try again") { if let onRetry { onRetry() } else { Task { await app.refresh() } } }.buttonStyle(WordButton())
+            }
         }
-        .padding(.horizontal, 16).padding(.vertical, settings || choose || retry || open != nil ? 2 : 10).background(Ink.raised)
+        .padding(.horizontal, 16).padding(.vertical, settings || choose || retry || trying || open != nil ? 2 : 10).background(Ink.raised)
     }
 
     private var room: some View {

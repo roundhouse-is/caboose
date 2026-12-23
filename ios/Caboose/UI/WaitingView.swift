@@ -97,7 +97,7 @@ struct WaitingRunner: ViewModifier {
     private func goOn() { if phase == .active { chat.sendNext() } }
     private func counted(_ was: Int, _ now: Int) {
         guard now > was else { return }
-        if app.spare?.uses == nil { AccessibilityNotification.Announcement("\(app.notAnswering) Your message waits.").post() }
+        if app.spare?.uses == nil { AccessibilityNotification.Announcement("\(app.network ? "Your server is not answering." : ChatRetry.noInternet) Your message waits.").post() }
         // It may be back by now.
         if app.link == .down { Task { await app.refresh(quiet: true) } }
     }

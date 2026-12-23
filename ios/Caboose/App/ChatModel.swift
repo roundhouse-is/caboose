@@ -1345,6 +1345,61 @@ import SwiftData
 
     // MARK: Waiting for the server
 
+    /// The eye of the last tap on Try again in this chat's line, for the server that tap asked.
+    private(set) var retry = ChatRetry.away
+    @ObservationIgnored private var retryToken = 0
+    @ObservationIgnored private var retryWork: Task<Void, Never>?
+    @ObservationIgnored var retryNow: () -> Date = { .now }
+    @ObservationIgnored var retrySleep: (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }
+    @ObservationIgnored var retryAnnounce: (String) -> Void = { AccessibilityNotification.Announcement($0).post() }
+
+    /// Tries the chat server for the line over the box. A tap while Trying does nothing; a check already running is joined, never restarted.
+    func retryServer() {
+        let server = app.settings.of(.chat).id
+        let started = retryNow()
+        if retry.stage == .trying, retry.server == server { return }
+        retryToken += 1
+        let token = retryToken
+        retryWork?.cancel()
+        retry = ChatRetry(stage: .trying, server: server, started: started, at: started, token: token)
+        retryWork = Task { [weak self] in
+            guard let self else { return }
+            let s = app.settings.of(.chat)
+            await app.refresh(s, quiet: true)
+            if Task.isCancelled { return }
+            let now = retryNow()
+            if retryToken != token || app.settings.of(.chat).id != server || app.link != .down {
+                if retryToken == token { retry = .away }
+                return
+            }
+            let wait = ChatRetry.tryTime - now.timeIntervalSince(started)
+            if wait > 0 {
+                do { try await retrySleep(wait) } catch { return }
+            }
+            guard retryToken == token, app.settings.of(.chat).id == server, app.link == .down else {
+                if retryToken == token { retry = .away }
+                return
+            }
+            let at = retryNow()
+            retry = ChatRetry(stage: .still, server: server, started: started, at: at, token: token)
+            retryAnnounce(retry.spoken(network: app.network))
+            do { try await retrySleep(ChatRetry.justNow) } catch { return }
+            if retryToken == token, retry.stage == .still { retry = .away }
+        }
+    }
+    func clearRetry() {
+        guard retry.stage != .away else { return }
+        retryToken += 1
+        retryWork?.cancel()
+        retry = .away
+    }
+    /// Drops a result that a sleep outlived; the wall clock decides when the screen comes back.
+    func expireRetry() {
+        guard retry.stage == .still else { return }
+        let server = app.settings.of(.chat).id
+        if retry.shown(server: server, link: app.link, now: retryNow()) == .away { clearRetry() }
+    }
+
     /// Messages that the server has not seen, the oldest first.
     private(set) var queue: [Waiting] = []
     /// The one that is being changed. It keeps its place, and nothing behind it goes out.

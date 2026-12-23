@@ -78,6 +78,17 @@ extension AppModel {
 
     /// At the start of a line.
     func called(_ s: ModelServer) -> String { let n = settings.label(s); return n.isEmpty ? s.service?.name ?? "Your server" : n }
+    /// The line over a chat whose server is away. This line only: other status lines keep their own words.
+    func chatAway(_ s: ModelServer) -> String {
+        if !network { return "No internet." }
+        let list = states[s.url].list, n = s.name.trimmingCharacters(in: .whitespaces), host = Address.host(s.url)
+        let automaticPort = URLComponents(string: s.url)?.port.map { "\(host):\($0)" }.map { n.caseInsensitiveCompare($0) == .orderedSame } ?? false
+        let given = !n.isEmpty && !automaticPort && n.caseInsensitiveCompare(host) != .orderedSame && n.caseInsensitiveCompare(Settings.name(of: s.url, list?.program)) != .orderedSame
+        if given { return "\(n) is not answering." }
+        if list?.program != nil { return settings.servers.count > 1 && !n.isEmpty && !automaticPort ? "\(n) is not answering." : HomeWords.away }
+        if settings.servers.count > 1 { return "\(host.isEmpty ? "Your server" : host) is not answering." }
+        return "Your server is not answering."
+    }
     /// The server of a job where it stands for a choice between it and the iPhone.
     func named(_ job: Job) -> String { jobName(job) }
     func notAnswering(_ s: ModelServer) -> String {

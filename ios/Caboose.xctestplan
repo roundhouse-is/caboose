@@ -64,6 +64,7 @@
         "ReadAgainShotsUITests",
         "RealtimeProbeShotsUITests",
         "ReceiptPickerShotsUITests",
+        "RetryLineShotsUITests",
         "RunTimesShotsUITests",
         "Slice12ShotsUITests",
         "Slice17ShotsUITests",
