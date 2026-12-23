@@ -8,6 +8,8 @@
     <exclude domain="sharedpref" path="mail_state.xml" />
     <exclude domain="sharedpref" path="calendar_links.xml" />
     <exclude domain="sharedpref" path="folder_watch.xml" />
+    <exclude domain="sharedpref" path="leave.xml" />
+    <exclude domain="sharedpref" path="leave_asked.xml" />
     <exclude domain="sharedpref" path="folder_chats.xml" />
     <exclude domain="sharedpref" path="folder_offers.xml" />
     <exclude domain="sharedpref" path="drive_auth.xml" />

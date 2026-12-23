@@ -70,7 +70,7 @@ internal fun NextMomentCard(card: MomentCard.Card, state: FolderState, files: Li
     val own = files.filter { it.mailId in card.mails }.take(3)
     val time = if (card.conflict) card.times.joinToString(" or ") else card.time.orEmpty()
     val hasWay = card.directions.isNotBlank()
-    val hasCall = card.phone.isNotBlank()
+    val hasCall = card.phone.isNotBlank(); val way = rememberLeave(card, next && acts.open && card.timed && !card.closed); val scope = rememberCoroutineScope()
     Panel(modifier, border = if (next) C.amber else C.edge, fill = if (next) C.amberBg else C.surface) {
         Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Stencil((if (next) "Next: " else "") + (if (bigText()) shortDay(card.day) else day(card.day)), color = C.text)
@@ -78,6 +78,7 @@ internal fun NextMomentCard(card: MomentCard.Card, state: FolderState, files: Li
             if (time.isNotBlank()) Text(card.zone, style = T.small, color = C.text)
             Text(if (card.legType == Leg.CAR) street(card.title) else card.title, style = T.bold.copy(fontSize = if (bigText()) 22.sp else 24.sp, lineHeight = if (bigText()) 28.sp else 30.sp), color = C.text)
             if (card.doubtful) Text("Compare: it does not agree with its paper.", style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.amberText)
+            if (next) LeaveLines(card, way, rememberNow())
             if (card.way.isNotBlank()) Text(card.way, style = T.body, color = C.text)
             if (card.gateLine.isNotBlank()) Text(card.gateLine, style = T.body, color = C.text)
             if (card.coverLine.isNotBlank()) Text(card.coverLine, style = T.body, color = C.text)
@@ -108,7 +109,7 @@ internal fun NextMomentCard(card: MomentCard.Card, state: FolderState, files: Li
             }
             if (own.isNotEmpty() || source.isNotBlank() || hasCall || hasWay || card.map.isNotBlank() || onClose != null) {
                 FlowRow(Modifier.padding(top = 4.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (hasWay) PrimaryButton("Directions", spoken = "Directions to ${card.placeLine}") { directions(ctx, card.directions) }
+                    if (hasWay) PrimaryButton("Directions", spoken = "Directions to ${card.placeLine}") { scope.launch { if (next) followTo(ctx, card); directions(ctx, card.directions, way.plan?.by) } }
                     if (hasCall && !hasWay) PrimaryButton("Call", spoken = "Call ${card.phone}") { dial(ctx, card.phone) }
                     val open = { primary?.let { if (chat) acts.openChat?.invoke(it.sourceId) else acts.show(it) } }
                     val main = !hasWay && !hasCall
@@ -349,9 +350,9 @@ private fun map(ctx: android.content.Context, place: String) {
 }
 
 /** Opens the phone's map with the way to [to], an address or a position. */
-private fun directions(ctx: android.content.Context, to: String) {
+internal fun directions(ctx: android.content.Context, to: String, by: Leave.By? = null) {
     fun view(u: String) = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u))
-    if (!ShareFiles.start(ctx, view(MapLinks.directions(to, "drive")), false) && !ShareFiles.start(ctx, view(MapLinks.geo(to)), false)) copyText(ctx, to)
+    if (!ShareFiles.start(ctx, view(MapLinks.directions(to, (by ?: Leave.By.CAR).maps)), false) && !ShareFiles.start(ctx, view(MapLinks.geo(to)), false)) copyText(ctx, to)
 }
 
 /** "Booking" with its numbers as chips: a tap copies one, a hold opens its sheet. The rest of the booking's numbers are in Numbers. */

@@ -1,0 +1,2361 @@
+{
+ "about": "When to leave, read by both apps. Invented bookings. The known ways are between public places, from routing.openstreetmap.de on 23 Dec 2026, (c) OpenStreetMap contributors.",
+ "known": [
+  {
+   "from": "Berlin Hauptbahnhof",
+   "to": "Berlin Suedkreuz",
+   "by": "CAR",
+   "metres": 5510,
+   "minutes": 17
+  },
+  {
+   "from": "Berlin Hauptbahnhof",
+   "to": "Berlin Airport",
+   "by": "CAR",
+   "metres": 20190,
+   "minutes": 35
+  },
+  {
+   "from": "Munich Hauptbahnhof",
+   "to": "Munich Airport",
+   "by": "CAR",
+   "metres": 29050,
+   "minutes": 34
+  },
+  {
+   "from": "Hamburg Hauptbahnhof",
+   "to": "Hamburg Airport",
+   "by": "CAR",
+   "metres": 8860,
+   "minutes": 18
+  },
+  {
+   "from": "Cologne Hauptbahnhof",
+   "to": "Bonn Hauptbahnhof",
+   "by": "CAR",
+   "metres": 25370,
+   "minutes": 33
+  },
+  {
+   "from": "Vienna Hauptbahnhof",
+   "to": "Vienna Airport",
+   "by": "CAR",
+   "metres": 15640,
+   "minutes": 21
+  },
+  {
+   "from": "Zurich HB",
+   "to": "Zurich Airport",
+   "by": "CAR",
+   "metres": 8210,
+   "minutes": 13
+  },
+  {
+   "from": "Lisbon Oriente",
+   "to": "Lisbon Airport",
+   "by": "CAR",
+   "metres": 2560,
+   "minutes": 7
+  },
+  {
+   "from": "Paris Gare du Nord",
+   "to": "Paris Airport CDG",
+   "by": "CAR",
+   "metres": 20880,
+   "minutes": 27
+  },
+  {
+   "from": "Oslo S",
+   "to": "Oslo Airport",
+   "by": "CAR",
+   "metres": 36780,
+   "minutes": 43
+  },
+  {
+   "from": "Prague hl.n.",
+   "to": "Prague Airport",
+   "by": "CAR",
+   "metres": 12340,
+   "minutes": 26
+  },
+  {
+   "from": "Edinburgh Waverley",
+   "to": "Edinburgh Airport",
+   "by": "CAR",
+   "metres": 10900,
+   "minutes": 24
+  },
+  {
+   "from": "Berlin Hauptbahnhof",
+   "to": "Brandenburg Gate",
+   "by": "FOOT",
+   "metres": 1130,
+   "minutes": 19
+  },
+  {
+   "from": "Louvre",
+   "to": "Notre-Dame, Paris",
+   "by": "FOOT",
+   "metres": 1230,
+   "minutes": 21
+  },
+  {
+   "from": "Roma Termini",
+   "to": "Colosseum",
+   "by": "FOOT",
+   "metres": 1400,
+   "minutes": 26
+  },
+  {
+   "from": "Vienna Opera",
+   "to": "Stephansdom",
+   "by": "FOOT",
+   "metres": 680,
+   "minutes": 12
+  },
+  {
+   "from": "Old Town Square, Prague",
+   "to": "Charles Bridge",
+   "by": "FOOT",
+   "metres": 720,
+   "minutes": 11
+  },
+  {
+   "from": "Amsterdam Centraal",
+   "to": "Dam Square",
+   "by": "FOOT",
+   "metres": 820,
+   "minutes": 12
+  },
+  {
+   "from": "London King's Cross",
+   "to": "British Museum",
+   "by": "FOOT",
+   "metres": 1290,
+   "minutes": 25
+  },
+  {
+   "from": "Copenhagen H",
+   "to": "Nyhavn",
+   "by": "FOOT",
+   "metres": 1830,
+   "minutes": 30
+  }
+ ],
+ "cases": [
+  {
+   "id": "from-the-hotel-by-estimate",
+   "zone": "Europe/Berlin",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Rental car",
+     "value": "2026-03-17T11:30",
+     "quote": "Rental car.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "car",
+      "name": "Kestrel Cars",
+      "booking": "KC-7719",
+      "from": {
+       "name": "Kestrel Cars",
+       "address": "4 Harbour Road",
+       "zone": "Europe/Berlin",
+       "lat": 54.32,
+       "lon": 10.14
+      },
+      "end": "2026-03-21T17:00"
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel",
+     "value": "2026-03-16T15:00",
+     "quote": "Hotel.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "1 Quay Lane",
+       "zone": "Europe/Berlin",
+       "lat": 54.336,
+       "lon": 10.14
+      },
+      "end": "2026-03-19T11:00"
+     }
+    }
+   ],
+   "looks": [
+    {
+     "now": "2026-03-17T09:00",
+     "of": "car:start",
+     "leave": "Leave by 11:00",
+     "way": "About 20 min by public transport from Hotel Brygga",
+     "alert": "2026-03-17T10:30"
+    },
+    {
+     "now": "2026-03-17T10:29",
+     "of": "car:start",
+     "leave": "Leave by 11:00",
+     "way": "About 20 min by public transport from Hotel Brygga",
+     "alert": "2026-03-17T10:30"
+    },
+    {
+     "now": "2026-03-17T10:30",
+     "of": "car:start",
+     "leave": "Leave by 11:00",
+     "way": "About 20 min by public transport from Hotel Brygga",
+     "alert": "2026-03-17T10:30",
+     "go": "Leave by 11:00: pick up the car, 11:30 | About 20 min by public transport from Hotel Brygga. Kestrel Cars, 4 Harbour Road. Booking KC-7719. | Pick-up at 11:30 | Leave by 11:00"
+    }
+   ]
+  },
+  {
+   "id": "the-answer-of-a-service-is-exact",
+   "zone": "Europe/Berlin",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Rental car",
+     "value": "2026-03-17T11:30",
+     "quote": "Rental car.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "car",
+      "name": "Kestrel Cars",
+      "booking": "KC-7719",
+      "from": {
+       "name": "Kestrel Cars",
+       "address": "4 Harbour Road",
+       "zone": "Europe/Berlin",
+       "lat": 54.32,
+       "lon": 10.14
+      },
+      "end": "2026-03-21T17:00"
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel",
+     "value": "2026-03-16T15:00",
+     "quote": "Hotel.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "1 Quay Lane",
+       "zone": "Europe/Berlin",
+       "lat": 54.336,
+       "lon": 10.14
+      },
+      "end": "2026-03-19T11:00"
+     }
+    }
+   ],
+   "kept": {
+    "of": "car:start",
+    "by": "TRANSIT",
+    "minutes": 24,
+    "before": 27,
+    "from": "54.336,10.140"
+   },
+   "looks": [
+    {
+     "now": "2026-03-17T10:00",
+     "of": "car:start",
+     "leave": "Leave by 10:53",
+     "way": "24 min by public transport from Hotel Brygga",
+     "alert": "2026-03-17T10:30"
+    }
+   ]
+  },
+  {
+   "id": "an-answer-from-another-start-is-not-used",
+   "zone": "Europe/Berlin",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Rental car",
+     "value": "2026-03-17T11:30",
+     "quote": "Rental car.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "car",
+      "name": "Kestrel Cars",
+      "booking": "KC-7719",
+      "from": {
+       "name": "Kestrel Cars",
+       "address": "4 Harbour Road",
+       "zone": "Europe/Berlin",
+       "lat": 54.32,
+       "lon": 10.14
+      },
+      "end": "2026-03-21T17:00"
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel",
+     "value": "2026-03-16T15:00",
+     "quote": "Hotel.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "1 Quay Lane",
+       "zone": "Europe/Berlin",
+       "lat": 54.336,
+       "lon": 10.14
+      },
+      "end": "2026-03-19T11:00"
+     }
+    }
+   ],
+   "kept": {
+    "of": "car:start",
+    "by": "TRANSIT",
+    "minutes": 24,
+    "before": 27,
+    "from": "54.500,10.140"
+   },
+   "looks": [
+    {
+     "now": "2026-03-17T10:00",
+     "of": "car:start",
+     "leave": "Leave by 11:00",
+     "way": "About 20 min by public transport from Hotel Brygga",
+     "alert": "2026-03-17T10:30"
+    }
+   ]
+  },
+  {
+   "id": "a-long-way-brings-the-notice-sooner",
+   "zone": "Europe/Berlin",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Rental car",
+     "value": "2026-03-17T11:30",
+     "quote": "Rental car.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "car",
+      "name": "Kestrel Cars",
+      "booking": "KC-7719",
+      "from": {
+       "name": "Kestrel Cars",
+       "address": "4 Harbour Road",
+       "zone": "Europe/Berlin",
+       "lat": 54.32,
+       "lon": 10.14
+      },
+      "end": "2026-03-21T17:00"
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel",
+     "value": "2026-03-16T15:00",
+     "quote": "Hotel.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "1 Quay Lane",
+       "zone": "Europe/Berlin",
+       "lat": 54.6,
+       "lon": 10.14
+      },
+      "end": "2026-03-19T11:00"
+     }
+    }
+   ],
+   "looks": [
+    {
+     "now": "2026-03-17T09:00",
+     "of": "car:start",
+     "leave": "Leave by 09:55",
+     "way": "About 1 h 25 min by public transport from Hotel Brygga",
+     "alert": "2026-03-17T09:45"
+    },
+    {
+     "now": "2026-03-17T09:40",
+     "of": "car:start",
+     "leave": "Leave by 09:55",
+     "way": "About 1 h 25 min by public transport from Hotel Brygga",
+     "alert": "2026-03-17T09:45"
+    },
+    {
+     "now": "2026-03-17T09:41",
+     "of": "car:start",
+     "leave": "Leave by 09:55",
+     "way": "About 1 h 25 min by public transport from Hotel Brygga",
+     "alert": "2026-03-17T09:45"
+    },
+    {
+     "now": "2026-03-17T11:00",
+     "of": "car:start",
+     "leave": "Leave by 09:55",
+     "way": "About 1 h 25 min by public transport from Hotel Brygga",
+     "alert": "2026-03-17T09:45",
+     "go": "Leave by 09:55: pick up the car, 11:30 | About 1 h 25 min by public transport from Hotel Brygga. Kestrel Cars, 4 Harbour Road. Booking KC-7719. | Pick-up at 11:30 | Leave by 09:55"
+    }
+   ]
+  },
+  {
+   "id": "no-stay-and-no-position",
+   "zone": "Europe/Berlin",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Rental car",
+     "value": "2026-03-17T11:30",
+     "quote": "Rental car.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "car",
+      "name": "Kestrel Cars",
+      "booking": "KC-7719",
+      "from": {
+       "name": "Kestrel Cars",
+       "address": "4 Harbour Road",
+       "zone": "Europe/Berlin",
+       "lat": 54.32,
+       "lon": 10.14
+      },
+      "end": "2026-03-21T17:00"
+     }
+    }
+   ],
+   "looks": [
+    {
+     "now": "2026-03-17T10:30",
+     "of": "car:start",
+     "alert": "2026-03-17T10:30",
+     "go": "Pick up the car, 11:30 | Kestrel Cars, 4 Harbour Road. Booking KC-7719. | Pick-up at 11:30 | "
+    }
+   ]
+  },
+  {
+   "id": "only-a-town-is-no-place",
+   "zone": "Europe/Berlin",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Rental car",
+     "value": "2026-03-17T11:30",
+     "quote": "Rental car.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "car",
+      "name": "Kestrel Cars",
+      "from": {
+       "name": "Selvhaven",
+       "zone": "Europe/Berlin"
+      }
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel",
+     "value": "2026-03-16T15:00",
+     "quote": "Hotel.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "1 Quay Lane",
+       "zone": "Europe/Berlin",
+       "lat": 54.336,
+       "lon": 10.14
+      },
+      "end": "2026-03-19T11:00"
+     }
+    }
+   ],
+   "looks": [
+    {
+     "now": "2026-03-17T10:30",
+     "of": "car:start",
+     "alert": "2026-03-17T10:30",
+     "go": "Pick up the car, 11:30 | Kestrel Cars, Selvhaven. | Pick-up at 11:30 | "
+    }
+   ]
+  },
+  {
+   "id": "a-position-read-now",
+   "zone": "Europe/Berlin",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Rental car",
+     "value": "2026-03-17T11:30",
+     "quote": "Rental car.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "car",
+      "name": "Kestrel Cars",
+      "booking": "KC-7719",
+      "from": {
+       "name": "Kestrel Cars",
+       "address": "4 Harbour Road",
+       "zone": "Europe/Berlin",
+       "lat": 54.32,
+       "lon": 10.14
+      },
+      "end": "2026-03-21T17:00"
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel",
+     "value": "2026-03-16T15:00",
+     "quote": "Hotel.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "1 Quay Lane",
+       "zone": "Europe/Berlin",
+       "lat": 54.336,
+       "lon": 10.14
+      },
+      "end": "2026-03-19T11:00"
+     }
+    }
+   ],
+   "here": {
+    "lat": 54.31,
+    "lon": 10.14,
+    "within": 20,
+    "read": "2026-03-17T09:55"
+   },
+   "looks": [
+    {
+     "now": "2026-03-17T10:00",
+     "of": "car:start",
+     "leave": "Leave by 10:50",
+     "way": "About 30 min on foot from where you are",
+     "alert": "2026-03-17T10:30"
+    },
+    {
+     "now": "2026-03-17T10:25",
+     "of": "car:start",
+     "leave": "Leave by 10:50",
+     "way": "About 30 min on foot from where you are",
+     "alert": "2026-03-17T10:30"
+    },
+    {
+     "now": "2026-03-17T10:45",
+     "of": "car:start",
+     "leave": "Leave by 11:00",
+     "way": "About 20 min by public transport from Hotel Brygga",
+     "alert": "2026-03-17T10:30",
+     "go": "Leave by 11:00: pick up the car, 11:30 | About 20 min by public transport from Hotel Brygga. Kestrel Cars, 4 Harbour Road. Booking KC-7719. | Pick-up at 11:30 | Leave by 11:00"
+    },
+    {
+     "now": "2026-03-17T15:00",
+     "of": "car:start",
+     "alert": "2026-03-17T10:30"
+    }
+   ]
+  },
+  {
+   "id": "an-old-position-is-no-start",
+   "zone": "Europe/Berlin",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Rental car",
+     "value": "2026-03-17T11:30",
+     "quote": "Rental car.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "car",
+      "name": "Kestrel Cars",
+      "booking": "KC-7719",
+      "from": {
+       "name": "Kestrel Cars",
+       "address": "4 Harbour Road",
+       "zone": "Europe/Berlin",
+       "lat": 54.32,
+       "lon": 10.14
+      },
+      "end": "2026-03-21T17:00"
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel",
+     "value": "2026-03-16T15:00",
+     "quote": "Hotel.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "1 Quay Lane",
+       "zone": "Europe/Berlin",
+       "lat": 54.336,
+       "lon": 10.14
+      },
+      "end": "2026-03-19T11:00"
+     }
+    }
+   ],
+   "here": {
+    "lat": 54.31,
+    "lon": 10.14,
+    "within": 20,
+    "read": "2026-03-17T09:55"
+   },
+   "looks": [
+    {
+     "now": "2026-03-17T10:26",
+     "of": "car:start",
+     "leave": "Leave by 11:00",
+     "way": "About 20 min by public transport from Hotel Brygga",
+     "alert": "2026-03-17T10:30"
+    }
+   ]
+  },
+  {
+   "id": "the-distance-of-a-position-holds-for-four-hours",
+   "zone": "Europe/Berlin",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Rental car",
+     "value": "2026-03-17T11:30",
+     "quote": "Rental car.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "car",
+      "name": "Kestrel Cars",
+      "booking": "KC-7719",
+      "from": {
+       "name": "Kestrel Cars",
+       "address": "4 Harbour Road",
+       "zone": "Europe/Berlin",
+       "lat": 54.32,
+       "lon": 10.14
+      },
+      "end": "2026-03-21T17:00"
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel",
+     "value": "2026-03-16T15:00",
+     "quote": "Hotel.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "1 Quay Lane",
+       "zone": "Europe/Berlin",
+       "lat": 54.336,
+       "lon": 10.14
+      },
+      "end": "2026-03-19T11:00"
+     }
+    }
+   ],
+   "kept": {
+    "of": "car:start",
+    "read": "2026-03-17T07:12",
+    "far": 8000
+   },
+   "looks": [
+    {
+     "now": "2026-03-17T10:26",
+     "of": "car:start",
+     "leave": "Leave by 10:35",
+     "way": "About 45 min by public transport from where you were at 07:12",
+     "alert": "2026-03-17T10:25",
+     "go": "Leave by 10:35: pick up the car, 11:30 | About 45 min by public transport from where you were at 07:12. Kestrel Cars, 4 Harbour Road. Booking KC-7719. | Pick-up at 11:30 | Leave by 10:35"
+    },
+    {
+     "now": "2026-03-17T11:10",
+     "of": "car:start",
+     "leave": "Leave by 10:35",
+     "way": "About 45 min by public transport from where you were at 07:12",
+     "alert": "2026-03-17T10:25",
+     "go": "Leave by 10:35: pick up the car, 11:30 | About 45 min by public transport from where you were at 07:12. Kestrel Cars, 4 Harbour Road. Booking KC-7719. | Pick-up at 11:30 | Leave by 10:35"
+    }
+   ]
+  },
+  {
+   "id": "a-position-of-yesterday-is-no-start",
+   "zone": "Europe/Berlin",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Rental car",
+     "value": "2026-03-17T01:30",
+     "quote": "Rental car.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "car",
+      "name": "Kestrel Cars",
+      "booking": "KC-7719",
+      "from": {
+       "name": "Kestrel Cars",
+       "address": "4 Harbour Road",
+       "zone": "Europe/Berlin",
+       "lat": 54.32,
+       "lon": 10.14
+      },
+      "end": "2026-03-21T17:00"
+     }
+    }
+   ],
+   "kept": {
+    "of": "car:start",
+    "read": "2026-03-16T23:12",
+    "far": 8000
+   },
+   "looks": [
+    {
+     "now": "2026-03-17T00:20",
+     "of": "car:start",
+     "alert": "2026-03-17T00:30"
+    }
+   ]
+  },
+  {
+   "id": "there-already",
+   "zone": "Europe/Berlin",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Rental car",
+     "value": "2026-03-17T11:30",
+     "quote": "Rental car.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "car",
+      "name": "Kestrel Cars",
+      "booking": "KC-7719",
+      "from": {
+       "name": "Kestrel Cars",
+       "address": "4 Harbour Road",
+       "zone": "Europe/Berlin",
+       "lat": 54.32,
+       "lon": 10.14
+      },
+      "end": "2026-03-21T17:00"
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel",
+     "value": "2026-03-16T15:00",
+     "quote": "Hotel.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "1 Quay Lane",
+       "zone": "Europe/Berlin",
+       "lat": 54.336,
+       "lon": 10.14
+      },
+      "end": "2026-03-19T11:00"
+     }
+    }
+   ],
+   "here": {
+    "lat": 54.3205,
+    "lon": 10.1402,
+    "within": 20,
+    "read": "2026-03-17T10:20"
+   },
+   "looks": [
+    {
+     "now": "2026-03-17T10:30",
+     "of": "car:start",
+     "leave": "",
+     "way": "You are there",
+     "alert": "2026-03-17T10:30",
+     "go": "Pick up the car, 11:30 | You are there. Kestrel Cars, 4 Harbour Road. Booking KC-7719. | Pick-up at 11:30 | "
+    }
+   ]
+  },
+  {
+   "id": "a-position-at-the-hotel-has-its-name",
+   "zone": "Europe/Berlin",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Rental car",
+     "value": "2026-03-17T11:30",
+     "quote": "Rental car.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "car",
+      "name": "Kestrel Cars",
+      "booking": "KC-7719",
+      "from": {
+       "name": "Kestrel Cars",
+       "address": "4 Harbour Road",
+       "zone": "Europe/Berlin",
+       "lat": 54.32,
+       "lon": 10.14
+      },
+      "end": "2026-03-21T17:00"
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel",
+     "value": "2026-03-16T15:00",
+     "quote": "Hotel.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "1 Quay Lane",
+       "zone": "Europe/Berlin",
+       "lat": 54.336,
+       "lon": 10.14
+      },
+      "end": "2026-03-19T11:00"
+     }
+    }
+   ],
+   "here": {
+    "lat": 54.3361,
+    "lon": 10.1402,
+    "within": 20,
+    "read": "2026-03-17T09:55"
+   },
+   "looks": [
+    {
+     "now": "2026-03-17T10:00",
+     "of": "car:start",
+     "leave": "Leave by 11:00",
+     "way": "About 20 min by public transport from Hotel Brygga",
+     "alert": "2026-03-17T10:30"
+    }
+   ]
+  },
+  {
+   "id": "a-rough-position-makes-the-way-longer",
+   "zone": "Europe/Berlin",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Rental car",
+     "value": "2026-03-17T11:30",
+     "quote": "Rental car.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "car",
+      "name": "Kestrel Cars",
+      "booking": "KC-7719",
+      "from": {
+       "name": "Kestrel Cars",
+       "address": "4 Harbour Road",
+       "zone": "Europe/Berlin",
+       "lat": 54.32,
+       "lon": 10.14
+      },
+      "end": "2026-03-21T17:00"
+     }
+    }
+   ],
+   "here": {
+    "lat": 54.31,
+    "lon": 10.14,
+    "within": 2000,
+    "read": "2026-03-17T09:55"
+   },
+   "looks": [
+    {
+     "now": "2026-03-17T10:00",
+     "of": "car:start",
+     "leave": "Leave by 10:50",
+     "way": "About 30 min by public transport from where you are",
+     "alert": "2026-03-17T10:30"
+    }
+   ]
+  },
+  {
+   "id": "a-position-counts-for-the-next-booking-only",
+   "zone": "Europe/Berlin",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Rental car",
+     "value": "2026-03-17T11:30",
+     "quote": "Rental car.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "car",
+      "name": "Kestrel Cars",
+      "booking": "KC-7719",
+      "from": {
+       "name": "Kestrel Cars",
+       "address": "4 Harbour Road",
+       "zone": "Europe/Berlin",
+       "lat": 54.32,
+       "lon": 10.14
+      },
+      "end": "2026-03-21T17:00"
+     }
+    },
+    {
+     "id": 3,
+     "kind": "plan",
+     "words": "Table for two",
+     "value": "2026-03-17T19:00",
+     "quote": "Table for two.",
+     "at": 1003,
+     "mail": 3,
+     "plan": {
+      "type": "table",
+      "name": "Gasthof Lind",
+      "from": {
+       "name": "Gasthof Lind",
+       "address": "2 Mill Lane",
+       "zone": "Europe/Berlin",
+       "lat": 54.33,
+       "lon": 10.14
+      }
+     }
+    }
+   ],
+   "here": {
+    "lat": 54.31,
+    "lon": 10.14,
+    "within": 20,
+    "read": "2026-03-17T09:55"
+   },
+   "looks": [
+    {
+     "now": "2026-03-17T10:00",
+     "of": "table:start",
+     "alert": "2026-03-17T18:00"
+    }
+   ]
+  },
+  {
+   "id": "from-the-booking-before",
+   "zone": "Europe/Berlin",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Rental car",
+     "value": "2026-03-17T11:30",
+     "quote": "Rental car.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "car",
+      "name": "Kestrel Cars",
+      "booking": "KC-7719",
+      "from": {
+       "name": "Kestrel Cars",
+       "address": "4 Harbour Road",
+       "zone": "Europe/Berlin",
+       "lat": 54.32,
+       "lon": 10.14
+      },
+      "end": "2026-03-21T17:00"
+     }
+    },
+    {
+     "id": 3,
+     "kind": "plan",
+     "words": "Table for two",
+     "value": "2026-03-17T14:00",
+     "quote": "Table for two.",
+     "at": 1003,
+     "mail": 3,
+     "plan": {
+      "type": "table",
+      "name": "Gasthof Lind",
+      "from": {
+       "name": "Gasthof Lind",
+       "address": "2 Mill Lane",
+       "zone": "Europe/Berlin",
+       "lat": 54.35,
+       "lon": 10.14
+      }
+     }
+    }
+   ],
+   "looks": [
+    {
+     "now": "2026-03-17T12:00",
+     "of": "table:start",
+     "leave": "Leave by 13:40",
+     "way": "About 15 min by car from Kestrel Cars",
+     "alert": "2026-03-17T13:00"
+    }
+   ]
+  },
+  {
+   "id": "the-booking-before-has-no-known-place",
+   "zone": "Europe/Berlin",
+   "entries": [
+    {
+     "id": 4,
+     "kind": "plan",
+     "words": "Train",
+     "value": "2026-03-17T09:00",
+     "quote": "Train.",
+     "at": 1004,
+     "mail": 4,
+     "plan": {
+      "type": "train",
+      "number": "R 41",
+      "from": {
+       "name": "Kornmark",
+       "zone": "Europe/Berlin"
+      },
+      "to": {
+       "name": "Selvhaven",
+       "zone": "Europe/Berlin"
+      },
+      "end": "2026-03-17T10:00"
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel",
+     "value": "2026-03-16T15:00",
+     "quote": "Hotel.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "1 Quay Lane",
+       "zone": "Europe/Berlin",
+       "lat": 54.336,
+       "lon": 10.14
+      },
+      "end": "2026-03-19T11:00"
+     }
+    },
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Rental car",
+     "value": "2026-03-17T11:30",
+     "quote": "Rental car.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "car",
+      "name": "Kestrel Cars",
+      "booking": "KC-7719",
+      "from": {
+       "name": "Kestrel Cars",
+       "address": "4 Harbour Road",
+       "zone": "Europe/Berlin",
+       "lat": 54.32,
+       "lon": 10.14
+      },
+      "end": "2026-03-21T17:00"
+     }
+    }
+   ],
+   "looks": [
+    {
+     "now": "2026-03-17T10:10",
+     "of": "car:start",
+     "alert": "2026-03-17T10:30"
+    }
+   ]
+  },
+  {
+   "id": "from-the-station-where-the-train-arrives",
+   "zone": "Europe/Berlin",
+   "entries": [
+    {
+     "id": 4,
+     "kind": "plan",
+     "words": "Train",
+     "value": "2026-03-17T09:00",
+     "quote": "Train.",
+     "at": 1004,
+     "mail": 4,
+     "plan": {
+      "type": "train",
+      "number": "R 41",
+      "from": {
+       "name": "Kornmark",
+       "zone": "Europe/Berlin"
+      },
+      "to": {
+       "name": "Selvhaven",
+       "address": "1 Station Square",
+       "zone": "Europe/Berlin",
+       "lat": 54.31,
+       "lon": 10.13
+      },
+      "end": "2026-03-17T10:00"
+     }
+    },
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Rental car",
+     "value": "2026-03-17T11:30",
+     "quote": "Rental car.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "car",
+      "name": "Kestrel Cars",
+      "booking": "KC-7719",
+      "from": {
+       "name": "Kestrel Cars",
+       "address": "4 Harbour Road",
+       "zone": "Europe/Berlin",
+       "lat": 54.32,
+       "lon": 10.14
+      },
+      "end": "2026-03-21T17:00"
+     }
+    }
+   ],
+   "looks": [
+    {
+     "now": "2026-03-17T09:10",
+     "of": "car:start",
+     "leave": "Leave by 10:45",
+     "way": "About 35 min on foot from Selvhaven",
+     "alert": "2026-03-17T10:30"
+    }
+   ]
+  },
+  {
+   "id": "a-journey-that-day-ends-the-stay",
+   "zone": "Europe/Berlin",
+   "entries": [
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel",
+     "value": "2026-03-16T15:00",
+     "quote": "Hotel.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "1 Quay Lane",
+       "zone": "Europe/Berlin",
+       "lat": 54.336,
+       "lon": 10.14
+      },
+      "end": "2026-03-19T11:00"
+     }
+    },
+    {
+     "id": 4,
+     "kind": "plan",
+     "words": "Train",
+     "value": "2026-03-17T08:00",
+     "quote": "Train.",
+     "at": 1004,
+     "mail": 4,
+     "plan": {
+      "type": "train",
+      "number": "R 41",
+      "from": {
+       "name": "Kornmark",
+       "zone": "Europe/Berlin"
+      },
+      "to": {
+       "name": "Tindvik",
+       "zone": "Europe/Berlin"
+      },
+      "end": "2026-03-17T09:00"
+     }
+    },
+    {
+     "id": 3,
+     "kind": "plan",
+     "words": "Table for two",
+     "value": "2026-03-17T19:00",
+     "quote": "Table for two.",
+     "at": 1003,
+     "mail": 3,
+     "plan": {
+      "type": "table",
+      "name": "Gasthof Lind",
+      "from": {
+       "name": "Gasthof Lind",
+       "address": "2 Mill Lane",
+       "zone": "Europe/Berlin",
+       "lat": 54.33,
+       "lon": 10.14
+      }
+     }
+    }
+   ],
+   "looks": [
+    {
+     "now": "2026-03-17T17:00",
+     "of": "table:start",
+     "alert": "2026-03-17T18:00"
+    }
+   ]
+  },
+  {
+   "id": "the-rental-is-the-way-home",
+   "zone": "Europe/Berlin",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Rental car",
+     "value": "2026-03-17T09:00",
+     "quote": "Rental car.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "car",
+      "name": "Kestrel Cars",
+      "booking": "KC-7719",
+      "from": {
+       "name": "Kestrel Cars",
+       "address": "4 Harbour Road",
+       "zone": "Europe/Berlin",
+       "lat": 54.32,
+       "lon": 10.14
+      },
+      "end": "2026-03-17T17:00"
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel",
+     "value": "2026-03-16T15:00",
+     "quote": "Hotel.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "1 Quay Lane",
+       "zone": "Europe/Berlin",
+       "lat": 54.336,
+       "lon": 10.14
+      },
+      "end": "2026-03-19T11:00"
+     }
+    }
+   ],
+   "last": "FOOT",
+   "looks": [
+    {
+     "now": "2026-03-17T15:00",
+     "of": "car:end",
+     "leave": "Leave by 16:20",
+     "way": "About 10 min by car from Hotel Brygga",
+     "alert": "2026-03-17T16:00"
+    }
+   ]
+  },
+  {
+   "id": "no-car-before-the-pick-up",
+   "zone": "Europe/Berlin",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Rental car",
+     "value": "2026-03-17T11:30",
+     "quote": "Rental car.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "car",
+      "name": "Kestrel Cars",
+      "booking": "KC-7719",
+      "from": {
+       "name": "Kestrel Cars",
+       "address": "4 Harbour Road",
+       "zone": "Europe/Berlin",
+       "lat": 54.32,
+       "lon": 10.14
+      },
+      "end": "2026-03-21T17:00"
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel",
+     "value": "2026-03-16T15:00",
+     "quote": "Hotel.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "1 Quay Lane",
+       "zone": "Europe/Berlin",
+       "lat": 54.336,
+       "lon": 10.14
+      },
+      "end": "2026-03-19T11:00"
+     }
+    }
+   ],
+   "last": "CAR",
+   "looks": [
+    {
+     "now": "2026-03-17T10:00",
+     "of": "car:start",
+     "leave": "Leave by 11:00",
+     "way": "About 20 min by public transport from Hotel Brygga",
+     "alert": "2026-03-17T10:30"
+    }
+   ]
+  },
+  {
+   "id": "the-last-choice-holds",
+   "zone": "Europe/Berlin",
+   "entries": [
+    {
+     "id": 3,
+     "kind": "plan",
+     "words": "Table for two",
+     "value": "2026-03-17T19:00",
+     "quote": "Table for two.",
+     "at": 1003,
+     "mail": 3,
+     "plan": {
+      "type": "table",
+      "name": "Gasthof Lind",
+      "from": {
+       "name": "Gasthof Lind",
+       "address": "2 Mill Lane",
+       "zone": "Europe/Berlin",
+       "lat": 54.3,
+       "lon": 10.14
+      }
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel",
+     "value": "2026-03-16T15:00",
+     "quote": "Hotel.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "1 Quay Lane",
+       "zone": "Europe/Berlin",
+       "lat": 54.336,
+       "lon": 10.14
+      },
+      "end": "2026-03-19T11:00"
+     }
+    }
+   ],
+   "last": "CAR",
+   "looks": [
+    {
+     "now": "2026-03-17T17:00",
+     "of": "table:start",
+     "leave": "Leave by 18:35",
+     "way": "About 20 min by car from Hotel Brygga",
+     "alert": "2026-03-17T18:00"
+    }
+   ]
+  },
+  {
+   "id": "nobody-walks-for-more-than-an-hour",
+   "zone": "Europe/Berlin",
+   "entries": [
+    {
+     "id": 3,
+     "kind": "plan",
+     "words": "Table for two",
+     "value": "2026-03-17T19:00",
+     "quote": "Table for two.",
+     "at": 1003,
+     "mail": 3,
+     "plan": {
+      "type": "table",
+      "name": "Gasthof Lind",
+      "from": {
+       "name": "Gasthof Lind",
+       "address": "2 Mill Lane",
+       "zone": "Europe/Berlin",
+       "lat": 54.25,
+       "lon": 10.14
+      }
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel",
+     "value": "2026-03-16T15:00",
+     "quote": "Hotel.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "1 Quay Lane",
+       "zone": "Europe/Berlin",
+       "lat": 54.336,
+       "lon": 10.14
+      },
+      "end": "2026-03-19T11:00"
+     }
+    }
+   ],
+   "last": "FOOT",
+   "looks": [
+    {
+     "now": "2026-03-17T17:00",
+     "of": "table:start",
+     "leave": "Leave by 18:05",
+     "way": "About 50 min by public transport from Hotel Brygga",
+     "alert": "2026-03-17T17:55"
+    }
+   ]
+  },
+  {
+   "id": "the-choice-for-this-one-wins",
+   "zone": "Europe/Berlin",
+   "entries": [
+    {
+     "id": 3,
+     "kind": "plan",
+     "words": "Table for two",
+     "value": "2026-03-17T19:00",
+     "quote": "Table for two.",
+     "at": 1003,
+     "mail": 3,
+     "plan": {
+      "type": "table",
+      "name": "Gasthof Lind",
+      "from": {
+       "name": "Gasthof Lind",
+       "address": "2 Mill Lane",
+       "zone": "Europe/Berlin",
+       "lat": 54.33,
+       "lon": 10.14
+      }
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel",
+     "value": "2026-03-16T15:00",
+     "quote": "Hotel.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "1 Quay Lane",
+       "zone": "Europe/Berlin",
+       "lat": 54.336,
+       "lon": 10.14
+      },
+      "end": "2026-03-19T11:00"
+     }
+    }
+   ],
+   "last": "CAR",
+   "kept": {
+    "of": "table:start",
+    "by": "TRANSIT"
+   },
+   "looks": [
+    {
+     "now": "2026-03-17T17:00",
+     "of": "table:start",
+     "leave": "Leave by 18:35",
+     "way": "About 20 min by public transport from Hotel Brygga",
+     "alert": "2026-03-17T18:00"
+    }
+   ]
+  },
+  {
+   "id": "a-way-of-many-hours-is-a-wrong-start",
+   "zone": "Europe/Berlin",
+   "entries": [
+    {
+     "id": 3,
+     "kind": "plan",
+     "words": "Table for two",
+     "value": "2026-03-17T19:00",
+     "quote": "Table for two.",
+     "at": 1003,
+     "mail": 3,
+     "plan": {
+      "type": "table",
+      "name": "Gasthof Lind",
+      "from": {
+       "name": "Gasthof Lind",
+       "address": "2 Mill Lane",
+       "zone": "Europe/Berlin",
+       "lat": 50.1,
+       "lon": 8.6
+      }
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel",
+     "value": "2026-03-16T15:00",
+     "quote": "Hotel.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "1 Quay Lane",
+       "zone": "Europe/Berlin",
+       "lat": 54.336,
+       "lon": 10.14
+      },
+      "end": "2026-03-19T11:00"
+     }
+    }
+   ],
+   "looks": [
+    {
+     "now": "2026-03-17T17:00",
+     "of": "table:start",
+     "alert": "2026-03-17T18:00"
+    }
+   ]
+  },
+  {
+   "id": "a-flight-and-its-gate",
+   "zone": "Europe/Berlin",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Flight",
+     "value": "2026-03-17T13:00",
+     "quote": "Flight.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "flight",
+      "number": "NV 415",
+      "from": {
+       "name": "Berlin",
+       "address": "9 Runway Road",
+       "zone": "Europe/Berlin",
+       "lat": 54.45,
+       "lon": 10.14,
+       "code": "BER"
+      },
+      "to": {
+       "name": "Lisbon",
+       "zone": "Europe/Lisbon"
+      },
+      "end": "2026-03-17T15:30",
+      "closes": "12:40"
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel",
+     "value": "2026-03-16T15:00",
+     "quote": "Hotel.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "1 Quay Lane",
+       "zone": "Europe/Berlin",
+       "lat": 54.336,
+       "lon": 10.14
+      },
+      "end": "2026-03-19T11:00"
+     }
+    }
+   ],
+   "looks": [
+    {
+     "now": "2026-03-17T09:00",
+     "of": "flight:departure",
+     "leave": "Leave by 10:05",
+     "way": "About 55 min by public transport from Hotel Brygga",
+     "alert": "2026-03-17T09:55"
+    },
+    {
+     "now": "2026-03-17T10:00",
+     "of": "flight:departure",
+     "leave": "Leave by 10:05",
+     "way": "About 55 min by public transport from Hotel Brygga",
+     "alert": "2026-03-17T09:55",
+     "go": "Leave by 10:05: Flight NV 415 to Lisbon, 13:00 | About 55 min by public transport from Hotel Brygga. Berlin (BER), 9 Runway Road. Gate closes 12:40. | Flight at 13:00 | Leave by 10:05"
+    }
+   ]
+  },
+  {
+   "id": "a-check-in-has-no-hurry",
+   "zone": "Europe/Berlin",
+   "entries": [
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel",
+     "value": "2026-03-17T15:00",
+     "quote": "Hotel.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "1 Quay Lane",
+       "zone": "Europe/Berlin",
+       "lat": 54.336,
+       "lon": 10.14
+      },
+      "end": "2026-03-19T11:00"
+     }
+    }
+   ],
+   "here": {
+    "lat": 54.31,
+    "lon": 10.14,
+    "within": 20,
+    "read": "2026-03-17T13:55"
+   },
+   "looks": [
+    {
+     "now": "2026-03-17T14:00",
+     "of": "stay:start",
+     "alert": "2026-03-17T14:00",
+     "go": "Check in, from 15:00 | Hotel Brygga, 1 Quay Lane. | Check-in from 15:00 | "
+    }
+   ]
+  },
+  {
+   "id": "return-and-then-a-train",
+   "zone": "Europe/Berlin",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Rental car",
+     "value": "2026-03-17T09:00",
+     "quote": "Rental car.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "car",
+      "name": "Kestrel Cars",
+      "booking": "KC-7719",
+      "from": {
+       "name": "Kestrel Cars",
+       "address": "4 Harbour Road",
+       "zone": "Europe/Berlin",
+       "lat": 54.32,
+       "lon": 10.14
+      },
+      "end": "2026-03-17T17:00"
+     }
+    },
+    {
+     "id": 4,
+     "kind": "plan",
+     "words": "Train",
+     "value": "2026-03-17T17:40",
+     "quote": "Train.",
+     "at": 1004,
+     "mail": 4,
+     "plan": {
+      "type": "train",
+      "number": "R 41",
+      "from": {
+       "name": "Kornmark",
+       "address": "1 Station Square",
+       "zone": "Europe/Berlin",
+       "lat": 54.327,
+       "lon": 10.14
+      },
+      "to": {
+       "name": "Selvhaven",
+       "zone": "Europe/Berlin"
+      },
+      "end": "2026-03-17T19:00"
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel",
+     "value": "2026-03-16T15:00",
+     "quote": "Hotel.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "1 Quay Lane",
+       "zone": "Europe/Berlin",
+       "lat": 54.336,
+       "lon": 10.14
+      },
+      "end": "2026-03-19T11:00"
+     }
+    }
+   ],
+   "looks": [
+    {
+     "now": "2026-03-17T15:00",
+     "of": "car:end",
+     "leave": "Leave by 16:20",
+     "way": "About 10 min by car from Hotel Brygga",
+     "alert": "2026-03-17T16:00"
+    },
+    {
+     "now": "2026-03-17T16:00",
+     "of": "car:end",
+     "leave": "Leave by 16:20",
+     "way": "About 10 min by car from Hotel Brygga",
+     "alert": "2026-03-17T16:00",
+     "go": "Leave by 16:20: return the car, by 17:00 | About 10 min by car from Hotel Brygga. Kestrel Cars, 4 Harbour Road. Booking KC-7719.\nThen 17:40: Train R 41 to Selvhaven. | Car return by 17:00 | Leave by 16:20"
+    }
+   ]
+  },
+  {
+   "id": "a-train-far-from-the-return-decides",
+   "zone": "Europe/Berlin",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Rental car",
+     "value": "2026-03-17T09:00",
+     "quote": "Rental car.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "car",
+      "name": "Kestrel Cars",
+      "booking": "KC-7719",
+      "from": {
+       "name": "Kestrel Cars",
+       "address": "4 Harbour Road",
+       "zone": "Europe/Berlin",
+       "lat": 54.32,
+       "lon": 10.14
+      },
+      "end": "2026-03-17T17:00"
+     }
+    },
+    {
+     "id": 4,
+     "kind": "plan",
+     "words": "Train",
+     "value": "2026-03-17T17:40",
+     "quote": "Train.",
+     "at": 1004,
+     "mail": 4,
+     "plan": {
+      "type": "train",
+      "number": "R 41",
+      "from": {
+       "name": "Kornmark",
+       "address": "1 Station Square",
+       "zone": "Europe/Berlin",
+       "lat": 54.4,
+       "lon": 10.14
+      },
+      "to": {
+       "name": "Selvhaven",
+       "zone": "Europe/Berlin"
+      },
+      "end": "2026-03-17T19:00"
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel",
+     "value": "2026-03-16T15:00",
+     "quote": "Hotel.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "1 Quay Lane",
+       "zone": "Europe/Berlin",
+       "lat": 54.336,
+       "lon": 10.14
+      },
+      "end": "2026-03-19T11:00"
+     }
+    }
+   ],
+   "looks": [
+    {
+     "now": "2026-03-17T15:00",
+     "of": "car:end",
+     "leave": "Leave by 16:15",
+     "way": "About 10 min by car from Hotel Brygga",
+     "alert": "2026-03-17T16:00"
+    },
+    {
+     "now": "2026-03-17T15:26",
+     "of": "car:end",
+     "leave": "Leave by 16:15",
+     "way": "About 10 min by car from Hotel Brygga",
+     "alert": "2026-03-17T16:00"
+    }
+   ]
+  },
+  {
+   "id": "a-fixed-time-does-not-move-for-the-next",
+   "zone": "Europe/Berlin",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Rental car",
+     "value": "2026-03-17T11:30",
+     "quote": "Rental car.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "car",
+      "name": "Kestrel Cars",
+      "booking": "KC-7719",
+      "from": {
+       "name": "Kestrel Cars",
+       "address": "4 Harbour Road",
+       "zone": "Europe/Berlin",
+       "lat": 54.32,
+       "lon": 10.14
+      },
+      "end": "2026-03-21T17:00"
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel",
+     "value": "2026-03-16T15:00",
+     "quote": "Hotel.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "1 Quay Lane",
+       "zone": "Europe/Berlin",
+       "lat": 54.336,
+       "lon": 10.14
+      },
+      "end": "2026-03-19T11:00"
+     }
+    },
+    {
+     "id": 7,
+     "kind": "plan",
+     "words": "Table",
+     "value": "2026-03-17T12:00",
+     "quote": "Table.",
+     "at": 1007,
+     "mail": 7,
+     "plan": {
+      "type": "table",
+      "name": "Gasthof Lind",
+      "from": {
+       "name": "Gasthof Lind",
+       "address": "2 Mill Lane",
+       "zone": "Europe/Berlin",
+       "lat": 54.42,
+       "lon": 10.14
+      }
+     }
+    }
+   ],
+   "looks": [
+    {
+     "now": "2026-03-17T09:10",
+     "of": "car:start",
+     "leave": "Leave by 11:00",
+     "way": "About 20 min by public transport from Hotel Brygga",
+     "alert": "2026-03-17T10:30"
+    }
+   ]
+  },
+  {
+   "id": "a-doctor",
+   "zone": "Europe/Berlin",
+   "entries": [
+    {
+     "id": 5,
+     "kind": "appointment",
+     "words": "Blood test with Dr. Linde",
+     "value": "2026-03-17T09:20",
+     "quote": "x",
+     "at": 1005,
+     "mail": 5,
+     "place": {
+      "at": "Praxis Linde",
+      "address": "7 Elm Street",
+      "lat": 54.325,
+      "lon": 10.16
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel",
+     "value": "2026-03-16T15:00",
+     "quote": "Hotel.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "1 Quay Lane",
+       "zone": "Europe/Berlin",
+       "lat": 54.336,
+       "lon": 10.14
+      },
+      "end": "2026-03-19T11:00"
+     }
+    }
+   ],
+   "looks": [
+    {
+     "now": "2026-03-17T08:20",
+     "of": "appointment:start",
+     "leave": "Leave by 08:50",
+     "way": "About 20 min by public transport from Hotel Brygga",
+     "alert": "2026-03-17T08:20",
+     "go": "Leave by 08:50: Blood test with Dr. Linde, 09:20 | About 20 min by public transport from Hotel Brygga. Praxis Linde, 7 Elm Street. | Appointment, 09:20 | Leave by 08:50"
+    }
+   ]
+  },
+  {
+   "id": "a-doctor-with-the-lock-on",
+   "zone": "Europe/Berlin",
+   "entries": [
+    {
+     "id": 5,
+     "kind": "appointment",
+     "words": "Blood test with Dr. Linde",
+     "value": "2026-03-17T09:20",
+     "quote": "x",
+     "at": 1005,
+     "mail": 5,
+     "place": {
+      "at": "Praxis Linde",
+      "address": "7 Elm Street",
+      "lat": 54.325,
+      "lon": 10.16
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel",
+     "value": "2026-03-16T15:00",
+     "quote": "Hotel.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "1 Quay Lane",
+       "zone": "Europe/Berlin",
+       "lat": 54.336,
+       "lon": 10.14
+      },
+      "end": "2026-03-19T11:00"
+     }
+    }
+   ],
+   "looks": [
+    {
+     "now": "2026-03-17T07:40",
+     "of": "appointment:start",
+     "leave": "Leave by 08:50",
+     "way": "About 20 min by public transport from Hotel Brygga",
+     "alert": "2026-03-17T08:20"
+    },
+    {
+     "now": "2026-03-17T08:20",
+     "of": "appointment:start",
+     "leave": "Leave by 08:50",
+     "way": "About 20 min by public transport from Hotel Brygga",
+     "alert": "2026-03-17T08:20",
+     "go": "Appointment, 09:20 | Open it to read more. | Appointment, 09:20 | "
+    }
+   ],
+   "lock": "appointment"
+  },
+  {
+   "id": "nothing-of-a-locked-folder-is-named-as-a-start",
+   "zone": "Europe/Berlin",
+   "entries": [
+    {
+     "id": 5,
+     "kind": "appointment",
+     "words": "Blood test with Dr. Linde",
+     "value": "2026-03-17T09:20",
+     "quote": "x",
+     "at": 1005,
+     "mail": 5,
+     "place": {
+      "at": "Praxis Linde",
+      "address": "7 Elm Street",
+      "lat": 54.325,
+      "lon": 10.16
+     }
+    },
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Rental car",
+     "value": "2026-03-17T11:30",
+     "quote": "Rental car.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "car",
+      "name": "Kestrel Cars",
+      "booking": "KC-7719",
+      "from": {
+       "name": "Kestrel Cars",
+       "address": "4 Harbour Road",
+       "zone": "Europe/Berlin",
+       "lat": 54.32,
+       "lon": 10.14
+      },
+      "end": "2026-03-21T17:00"
+     }
+    }
+   ],
+   "looks": [
+    {
+     "now": "2026-03-17T10:30",
+     "of": "car:start",
+     "leave": "Leave by 10:45",
+     "way": "About 35 min on foot from your appointment",
+     "alert": "2026-03-17T10:30",
+     "go": "Leave by 10:45: pick up the car, 11:30 | About 35 min on foot from your appointment. Kestrel Cars, 4 Harbour Road. Booking KC-7719. | Pick-up at 11:30 | Leave by 10:45"
+    }
+   ],
+   "lock": "appointment"
+  },
+  {
+   "id": "an-address-that-the-phone-looked-up",
+   "zone": "Europe/Berlin",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Table",
+     "value": "2026-03-17T19:00",
+     "quote": "Table.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "table",
+      "name": "Gasthof Lind",
+      "from": {
+       "name": "Gasthof Lind",
+       "address": "2 Mill Lane",
+       "zone": "Europe/Berlin"
+      }
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel",
+     "value": "2026-03-16T15:00",
+     "quote": "Hotel.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "1 Quay Lane",
+       "zone": "Europe/Berlin",
+       "lat": 54.336,
+       "lon": 10.14
+      },
+      "end": "2026-03-19T11:00"
+     }
+    }
+   ],
+   "spots": {
+    "2 Mill Lane": "54.33,10.14"
+   },
+   "looks": [
+    {
+     "now": "2026-03-17T17:00",
+     "of": "table:start",
+     "leave": "Leave by 18:35",
+     "way": "About 20 min on foot from Hotel Brygga",
+     "alert": "2026-03-17T18:00"
+    }
+   ]
+  },
+  {
+   "id": "two-that-come-together",
+   "zone": "Europe/Berlin",
+   "entries": [
+    {
+     "id": 3,
+     "kind": "plan",
+     "words": "Table for two",
+     "value": "2026-03-17T19:00",
+     "quote": "Table for two.",
+     "at": 1003,
+     "mail": 3,
+     "plan": {
+      "type": "table",
+      "name": "Gasthof Lind",
+      "from": {
+       "name": "Gasthof Lind",
+       "address": "2 Mill Lane",
+       "zone": "Europe/Berlin",
+       "lat": 54.3,
+       "lon": 10.14
+      }
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel",
+     "value": "2026-03-16T15:00",
+     "quote": "Hotel.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "1 Quay Lane",
+       "zone": "Europe/Berlin",
+       "lat": 54.336,
+       "lon": 10.14
+      },
+      "end": "2026-03-19T11:00"
+     }
+    },
+    {
+     "id": 9,
+     "kind": "plan",
+     "words": "Table for three",
+     "value": "2026-03-17T19:20",
+     "quote": "x.",
+     "at": 1009,
+     "mail": 9,
+     "plan": {
+      "type": "table",
+      "name": "Brasserie Holm",
+      "from": {
+       "name": "Brasserie Holm",
+       "address": "8 Pier Street",
+       "zone": "Europe/Berlin",
+       "lat": 54.31,
+       "lon": 10.14
+      }
+     }
+    }
+   ],
+   "looks": [
+    {
+     "now": "2026-03-17T18:05",
+     "of": "table:start#1",
+     "leave": "Leave by 18:45",
+     "way": "About 30 min on foot from Gasthof Lind",
+     "alert": "2026-03-17T18:20",
+     "go": "Leave by 18:25: Table at Gasthof Lind, 19:00 | About 30 min by public transport from Hotel Brygga. Gasthof Lind, 2 Mill Lane.\nTable at Brasserie Holm, 19:20. Leave by 18:45. About 30 min on foot from Gasthof Lind. Brasserie Holm, 8 Pier Street. | Table at 19:00 | Leave by 18:25"
+    }
+   ]
+  },
+  {
+   "id": "the-phone-is-in-another-zone",
+   "zone": "Europe/Lisbon",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Rental car",
+     "value": "2026-03-17T11:30",
+     "quote": "Rental car.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "car",
+      "name": "Kestrel Cars",
+      "booking": "KC-7719",
+      "from": {
+       "name": "Kestrel Cars",
+       "address": "4 Harbour Road",
+       "zone": "Europe/Berlin",
+       "lat": 54.32,
+       "lon": 10.14
+      },
+      "end": "2026-03-21T17:00"
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel",
+     "value": "2026-03-16T15:00",
+     "quote": "Hotel.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "1 Quay Lane",
+       "zone": "Europe/Berlin",
+       "lat": 54.336,
+       "lon": 10.14
+      },
+      "end": "2026-03-19T11:00"
+     }
+    }
+   ],
+   "looks": [
+    {
+     "now": "2026-03-17T09:40",
+     "of": "car:start",
+     "leave": "Leave by 10:00",
+     "way": "About 20 min by public transport from Hotel Brygga",
+     "alert": "2026-03-17T09:30",
+     "go": "Leave by 10:00 on your phone: pick up the car, 11:30 | About 20 min by public transport from Hotel Brygga. Kestrel Cars, 4 Harbour Road. Booking KC-7719. 11:30 is Berlin time, 10:30 on your phone. | Pick-up at 11:30, 10:30 on your phone | Leave by 10:00 on your phone"
+    }
+   ]
+  }
+ ]
+}

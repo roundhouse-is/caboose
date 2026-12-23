@@ -12,6 +12,7 @@ object TripBuild {
     const val BOARDING_TWO = "boarding_two"
     fun today(): LocalDate = LocalDate.now()
     fun now(): Instant = Instant.now()
+    fun travel(ctx: Context): String = app.caboose.place.Transitous.BASE
     fun read(intent: Intent): Pair<String, String?>? = null
     fun apply(ctx: Context, mode: String, theme: String?): Long = 0L
 }

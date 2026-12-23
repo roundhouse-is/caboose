@@ -6,6 +6,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import app.caboose.R
@@ -36,6 +37,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZonedDateTime
@@ -44,7 +46,7 @@ import java.time.format.DateTimeFormatter
 /**
  * Shows the notices of [Ahead]. [run] is the one place that decides: it works out from the store what stands now, posts or takes back, and
  * plans one alarm for the next look. Every change of the store, the clock, the time zone or the app calls it, so nothing planned can be
- * old. It asks no mailbox and no server.
+ * old. It asks no mailbox and no server; only after that [LeaveDesk] may ask the travel service once.
  */
 object AheadWatch {
     const val ACTION_DUE = "app.caboose.AHEAD_DUE"
@@ -75,51 +77,66 @@ object AheadWatch {
     }
 
     /** The moments of every folder whose reminders are on. */
-    private suspend fun items(ctx: Context, now: ZonedDateTime): List<Ahead.One> {
+    private suspend fun items(ctx: Context, now: ZonedDateTime, /** The folder of the open page, also without reminders. */ page: Long = -1): List<Ahead.One> {
         val dao = FolderDesk.dao(ctx); val locks = AppLock.applies(ctx)
-        return dao.keptOnce().filter { !FolderTold.of(it).off && !ShopLook.skipWatch(ctx, it.id) }.flatMap { f ->
+        return dao.keptOnce().filter { it.id == page || !FolderTold.of(it).off && !ShopLook.skipWatch(ctx, it.id) }.flatMap { f ->
             Ahead.of(FolderState(dao.mailsOnce(f.id), dao.entriesOnce(f.id), now.zone), now.zone, LetterKeep.told(ctx, f.id), LetterKeep.ended(ctx, f.id), hidden = locks && f.kind == Folder.HEALTH)
         }
     }
+
+    /** The same moments with when to leave for them. */
+    internal suspend fun planned(ctx: Context, now: ZonedDateTime, page: Long = -1): List<Ahead.One> = LeaveDesk.plans(ctx, items(ctx, now, page), now)
 
     /**
      * What was said and swiped away: [said] by the time to go, [named] by an evening that rang, and [told] by a morning. [gone] is what is not to
      * be said any more. It is of this phone alone, so it is not in the backup.
      */
-    private data class Memory(val said: Set<String>, val gone: Set<String>, val days: Set<LocalDate>, val dayGone: Set<LocalDate>, val named: Set<String>, val told: Set<String>)
+    private data class Memory(val said: Set<String>, val gone: Set<String>, val days: Set<LocalDate>, val dayGone: Set<LocalDate>, val named: Set<String>, val told: Set<String>, /** When the time to go was said, in minutes, by its key. */ val rang: Map<String, Long> = emptyMap())
     private fun memory(ctx: Context) = kv(ctx).run {
         fun set(k: String) = getStringSet(k, null).orEmpty().toSet()
         fun dates(k: String) = set(k).mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }.toSet()
-        Memory(set("said"), set("gone"), dates("days"), dates("daysGone"), set("named"), set("told"))
+        Memory(set("said"), set("gone"), dates("days"), dates("daysGone"), set("named"), set("told"), set("rang").mapNotNull { r -> r.substringBefore('|').toLongOrNull()?.let { r.substringAfter('|') to it } }.toMap())
     }
     private fun keep(ctx: Context, m: Memory, now: ZonedDateTime) {
         val first = now.minusDays(KEEP_DAYS).toEpochSecond() / 60; val day = now.toLocalDate().minusDays(KEEP_DAYS)
         fun fresh(l: Set<String>) = l.filter { k -> (k.substringAfterLast(':').toLongOrNull() ?: 0) >= first }.toSet()
         kv(ctx).edit().putStringSet("said", fresh(m.said)).putStringSet("gone", fresh(m.gone)).putStringSet("named", fresh(m.named)).putStringSet("told", fresh(m.told)).putStringSet("days", m.days.filter { it >= day }.map { "$it" }.toSet())
-            .putStringSet("daysGone", m.dayGone.filter { it >= day }.map { "$it" }.toSet()).commit()
+            .putStringSet("daysGone", m.dayGone.filter { it >= day }.map { "$it" }.toSet())
+            .putStringSet("rang", m.rang.filterKeys { it in m.said }.let { r -> val l = fresh(r.keys); r.filterKeys(l::contains) }.map { (k, t) -> "$t|$k" }.toSet()).commit()
     }
 
     /** [again]: the phone was started or the app updated, which takes the notices away, so those that nobody answered come back without a sound. */
-    suspend fun run(ctx: Context, again: Boolean = false, now: ZonedDateTime = ZonedDateTime.now()) = turn.withLock {
-        if (!Reminders.canShow(ctx)) { alarm(ctx, null); return@withLock }
-        val all = items(ctx, now); var m = memory(ctx)
+    suspend fun run(ctx: Context, again: Boolean = false, now: ZonedDateTime = ZonedDateTime.now()) {
+        // What stands and what is planned does not wait for the travel service. Its answer moves the one notice.
+        val t0 = SystemClock.elapsedRealtime(); val all = look(ctx, again, now) ?: return
+        if (LeaveDesk.due(ctx, all, now)) run(ctx, now = now.plus(Duration.ofMillis(SystemClock.elapsedRealtime() - t0)))
+    }
+
+    private suspend fun look(ctx: Context, again: Boolean, now: ZonedDateTime): List<Ahead.One>? = turn.withLock {
+        if (!Reminders.canShow(ctx)) { alarm(ctx, null); return@withLock null }
+        var m = memory(ctx).let { m -> m.copy(rang = m.rang.filterValues { now.toEpochSecond() / 60 >= it - EARLY.toMinutes() }) }
+        val all = planned(ctx, now).map { o -> m.rang[o.key]?.takeIf { o.key in m.said }?.let { o.copy(rang = Instant.ofEpochSecond(it * 60)) } ?: o }
         // The clock was put back to before a notice: it is still to come, and what stands is taken back below.
         val tomorrow = now.toLocalDate().plusDays(1)
         val starts = Ahead.starts(all); val ahead = starts.filterValues { now.toInstant() < it.minus(EARLY) }.keys
         fun after(d: LocalDate) = all.filter { it.day(now.zone) > d }.map { it.key }.toSet()
         // What has begun without a word of ours is not said any more, such as that of a folder made in the evening of its day.
         val begun = all.filter { it.card.timed && it.card.at <= now.toInstant() && it.key !in m.said && it.key !in m.told }.map { it.key }
-        m = Memory(m.said - ahead, m.gone - ahead + begun, m.days.filter { it <= tomorrow }.toSet(), m.dayGone.filter { it <= tomorrow }.toSet(), m.named - after(tomorrow), m.told - after(tomorrow.minusDays(1)))
+        m = Memory(m.said - ahead, m.gone - ahead + begun, m.days.filter { it <= tomorrow }.toSet(), m.dayGone.filter { it <= tomorrow }.toSet(), m.named - after(tomorrow), m.told - after(tomorrow.minusDays(1)), m.rang)
         // One that came early, before the person allowed exact alarms, stays.
         val early = if (!Scheduler.canExact(ctx) || starts.any { (key, start) -> key in m.said && now.toInstant() < start }) EARLY else Duration.ZERO
         m = evening(ctx, all, m, now, again)
         val go = Ahead.go(all, now, early, m.gone, m.said, m.named)
-        if (say(ctx, GO, go, m.said, now, again, quiet = go?.quiet == true)) m = m.copy(said = m.said + keys(go))
+        if (say(ctx, GO, go, m.said, now, again, quiet = go?.quiet == true)) m = m.copy(said = m.said + keys(go), rang = keys(go).mapNotNull { k -> starts[k]?.let { k to it.epochSecond / 60 } }.toMap() + m.rang)
         val rest = Ahead.morning(all, now, m.named, m.said, m.gone, m.told)
         if (say(ctx, MORNING, rest, m.told, now, again)) m = m.copy(told = m.told + keys(rest))
         keep(ctx, m, now)
         val midnight = tomorrow.atStartOfDay(now.zone).takeIf { standing(ctx, EVENING) != null }
-        alarm(ctx, listOfNotNull(Ahead.next(all, now, early, m.said, m.days, m.named + m.told + m.gone), midnight).minOrNull())
+        // The travel service is asked in its time, and what no evening names is looked at the day before all the same.
+        val asks = all.mapNotNull { LeaveDesk.asks(ctx, it, now)?.atZone(now.zone) }
+        val quiet = all.filter { it.covered && !it.card.closed && it.card.timed && it.card.address.isNotBlank() }.map { it.day(now.zone).minusDays(1).atTime(Ahead.EVENING).atZone(now.zone) }
+        alarm(ctx, (listOfNotNull(Ahead.next(all, now, early, m.said, m.days, m.named + m.told + m.gone), midnight) + (asks + quiet).filter { it > now }).minOrNull())
+        all
     }
 
     private suspend fun evening(ctx: Context, all: List<Ahead.One>, m: Memory, now: ZonedDateTime, again: Boolean): Memory {
@@ -216,7 +233,7 @@ object AheadWatch {
         b.extras.apply { putInt(MARK, mark(s)); putString("$MARK.keys", keys); if (day != null) putString("$MARK.day", "$day") }
         if (id == GO) {
             if (c.closing.isNotEmpty() && !first.hidden) b.addAction(button(c.closing, act(ctx, ACTION_CLOSE, id) { putExtra(FOLDER, c.folderId); putExtra(ENTRY, c.entryId); putExtra(KEY, first.key) }))
-            if (!first.hidden) way(ctx, c)?.let { (label, to) -> b.addAction(button(label, PendingIntent.getActivity(ctx, id, to, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))) }
+            if (!first.hidden) way(ctx, c, first.plan?.by)?.let { (label, to) -> b.addAction(button(label, PendingIntent.getActivity(ctx, id, to, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))) }
         }
         return Shade.post(ctx, pile(id), id, b, tag = TAG)
     }
@@ -225,8 +242,8 @@ object AheadWatch {
     private fun button(label: String, to: PendingIntent) = NotificationCompat.Action.Builder(0, label, to).setAuthenticationRequired(true).build()
 
     /** The way there, else the telephone. */
-    private fun way(ctx: Context, c: MomentCard.Card): Pair<String, Intent>? = when {
-        c.directions.isNotEmpty() -> "Directions" to Intent(Intent.ACTION_VIEW, Uri.parse(MapLinks.directions(c.directions, "drive")))
+    private fun way(ctx: Context, c: MomentCard.Card, by: Leave.By?): Pair<String, Intent>? = when {
+        c.directions.isNotEmpty() -> "Directions" to Intent(Intent.ACTION_VIEW, Uri.parse(MapLinks.directions(c.directions, (by ?: Leave.By.CAR).maps)))
         c.phone.isNotEmpty() -> "Call" to Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", c.phone, null))
         else -> null
     }?.takeIf { it.second.resolveActivity(ctx.packageManager) != null }

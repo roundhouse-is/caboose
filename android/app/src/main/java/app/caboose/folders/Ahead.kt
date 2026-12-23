@@ -20,13 +20,15 @@ import java.time.ZonedDateTime
  * The iPhone app has the same rules, and both read ahead.json.
  */
 object Ahead {
-    /** A moment that can speak up. [hidden]: it is of Your health and the lock is on, so no notice says what it is. [covered]: the card of a letter says it the evening before. */
-    data class One(val card: MomentCard.Card, val hidden: Boolean = false, val covered: Boolean = false) {
+    /** A moment that can speak up. [hidden]: it is of Your health and the lock is on, so no notice says what it is. [covered]: the card of a letter says it the evening before.
+     *  [plan]: when to leave for it, where that is known. [rang]: when its notice came, so that a new travel time does not bring it once more. */
+    data class One(val card: MomentCard.Card, val hidden: Boolean = false, val covered: Boolean = false, val plan: Leave.Plan? = null, val rang: Instant? = null) {
         /** What the phone remembers as said: another time is another notice, and the same booking in two folders is one. */
         val key: String get() = "${card.legType}:${card.role}:${named.epochSecond / 60}"
         /** A visit has only the clock of its mail, so the same visit keeps its name when the phone lands in another zone. */
         private val named get() = if (doctor) card.day.atTime(card.time?.let(FolderTrip::clock) ?: LocalTime.NOON).toInstant(ZoneOffset.UTC) else card.at
-        val alert: Instant get() = card.at.minus(card.lead)
+        /** The way there can bring the notice sooner and never later. */
+        val alert: Instant get() = listOfNotNull(card.at.minus(card.lead), plan?.takeIf { !it.there }?.leave?.minus(Leave.READY), rang).min()
         internal val doctor get() = card.legType == Closing.APPOINTMENT
         internal fun day(zone: ZoneId): LocalDate = card.at.atZone(zone).toLocalDate()
     }
@@ -35,7 +37,8 @@ object Ahead {
      * A notice. [locked] and [lockedText] are what a locked phone shows: what and when, and never where, which number or what for. [lead] names
      * the thing where [locked] says less than [title], for a phone whose notice has one title.
      */
-    data class Say(val of: List<One>, val title: String, val text: String, val locked: String, val lockedText: String, val lead: String, val until: Instant, val quiet: Boolean = false)
+    data class Say(val of: List<One>, val title: String, val text: String, val locked: String, val lockedText: String, val lead: String, val until: Instant, val quiet: Boolean = false,
+        /** "Leave by 10:55", which [title] begins with already. Blank when it is not known, and for what is hidden. */ val leave: String = "")
 
     val EVENING: LocalTime = LocalTime.of(18, 0)
     private val MORNING: LocalTime = LocalTime.of(7, 0)
@@ -108,11 +111,15 @@ object Ahead {
         val at = now.toInstant(); val zone = now.zone
         val l = together(all).lastOrNull { it.first().alert.minus(early) <= at }.orEmpty().filter { !it.card.closed && it.key !in gone && at < (if (it.key in said) it.card.past else it.card.at) }
         val first = l.firstOrNull() ?: return null; val c = first.card
-        fun rest(o: One) = if (o.hidden) emptyList() else listOf(where(o.card), if (o.card.gateCloses.isEmpty()) "" else "Gate closes ${o.card.gateCloses}.", if (o.card.booking.isEmpty()) "" else "Booking ${o.card.booking}.", clocks(o.card, zone)).filter { it.isNotEmpty() }
-        val text = rest(first).joinToString(" ") + l.drop(1).joinToString("") { o -> "\n" + (listOf(title(o) + ".") + rest(o)).joinToString(" ") }
+        fun go(o: One) = o.plan?.takeIf { !o.hidden }?.let { Leave.leave(it, zone) }?.takeIf { it.isNotEmpty() }?.let { it + (if (here(o.card, zone) == null) "" else " on your phone") }.orEmpty()
+        fun rest(o: One) = if (o.hidden) emptyList() else listOf(o.plan?.let { Leave.way(it, zone) + "." }.orEmpty(), where(o.card), if (o.card.gateCloses.isEmpty()) "" else "Gate closes ${o.card.gateCloses}.", if (o.card.booking.isEmpty()) "" else "Booking ${o.card.booking}.", clocks(o.card, zone)).filter { it.isNotEmpty() }
+        val text = rest(first).joinToString(" ") + l.drop(1).joinToString("") { o -> "\n" + (listOf(title(o) + ".", go(o).let { if (it.isEmpty()) "" else "$it." }) + rest(o)).filter { it.isNotEmpty() }.joinToString(" ") } +
+            // The one behind it is named once: as a line of its own in this notice, or here.
+            (if (l.size > 1 || first.hidden) "" else first.plan?.then?.takeIf { it.isNotEmpty() }?.let { "\n$it" }.orEmpty())
         val own = l.drop(1).joinToString("") { "${short(it, zone)}\n" }
-        return Say(l, title(first), text.trim().ifEmpty { if (first.hidden) "Open it to read more." else "" }, short(first, zone), own + if (first.doctor) UNLOCK_HEALTH else UNLOCK,
-            if (first.hidden || c.legType == Leg.CAR || c.legType == Leg.STAY) "" else c.title + ".", l.maxOf { it.card.past }, quiet = Gate.inQuiet(quiet, now.hour) && l.all { it.covered || it.key in named })
+        val leave = go(first)
+        return Say(l, if (leave.isEmpty()) title(first) else "$leave: ${small(c)}, ${by(c)}${hour(c)}", text.trim().ifEmpty { if (first.hidden) "Open it to read more." else "" }, short(first, zone), own + if (first.doctor) UNLOCK_HEALTH else UNLOCK,
+            if (first.hidden || c.legType == Leg.CAR || c.legType == Leg.STAY) "" else c.title + ".", l.maxOf { it.card.past }, quiet = Gate.inQuiet(quiet, now.hour) && l.all { it.covered || it.key in named }, leave = leave)
     }
 
     /** The next time that a notice can come after [now], or null. [said] are the moments and [days] the evenings that were said already, and [named] what an evening or a morning has named. */

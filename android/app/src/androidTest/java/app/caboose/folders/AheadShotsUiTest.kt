@@ -36,14 +36,14 @@ class AheadShotsUiTest {
     private fun shell(cmd: String) = ParcelFileDescriptor.AutoCloseInputStream(inst.uiAutomation.executeShellCommand(cmd)).use { it.readBytes().decodeToString() }
     @Before fun up() {
         inst.uiAutomation.grantRuntimePermission(ctx.packageName, Manifest.permission.POST_NOTIFICATIONS)
-        Notif.channels(ctx); clean()
+        Notif.channels(ctx); clean(); LeaveDesk.lookup = { _, _ -> null }
     }
     @After fun down() {
         clean(); shell("cmd statusbar collapse"); unlock()
         shell("cmd uimode night no"); shell("settings put system font_scale 1.0"); shell("settings put secure lock_screen_allow_private_notifications 1")
     }
     private fun clean() = runBlocking {
-        ctx.getSystemService(NotificationManager::class.java).cancelAll(); ctx.getSharedPreferences(AheadWatch.TAG, Application.MODE_PRIVATE).edit().clear().commit()
+        ctx.getSystemService(NotificationManager::class.java).cancelAll(); ctx.getSharedPreferences(AheadWatch.TAG, Application.MODE_PRIVATE).edit().clear().commit(); ctx.getSharedPreferences("leave", Application.MODE_PRIVATE).edit().clear().commit()
         Prefs.get(ctx).update { it.copy(lockOn = false) }; dao.clear()
     }
 
@@ -109,6 +109,21 @@ class AheadShotsUiTest {
 
     @Test fun theEveningBefore() { runBlocking { trip() }; look("evening", at(day.minusDays(1), "18:00"), "4 Harbour Road", "Unlock to see where") }
     @Test fun theTimeToGo() { runBlocking { trip() }; look("go", at(day, "10:30"), "KC-7719", "Unlock to see where") }
+    /** When to leave, from the hotel of the night before, and the same for a doctor. */
+    @Test fun theTimeToLeave() {
+        runBlocking { trip(); known("4 Harbour Road, 7410 Selvhaven" to (54.32 to 10.14)); stay() }
+        look("leave", at(day, "10:30"), "Leave by 11:00", "Unlock to see where")
+    }
+    @Test fun theTimeToLeaveForADoctor() {
+        runBlocking { stay(); health(); val f = dao.keptOnce().single { it.kind == Folder.HEALTH }.id; dao.updateEntries(dao.entriesOnce(f).map { it.copy(place = """{"at":"Praxis Linde","address":"7 Elm Street, Selvhaven","lat":54.325,"lon":10.16}""") }) }
+        look("leave-health", at(day, "08:20"), "Leave by 08:50", "Unlock to see more")
+    }
+    private fun known(vararg l: Pair<String, Pair<Double, Double>>) { val m = l.toMap(); LeaveDesk.lookup = { _, a -> m[a]?.let { app.caboose.place.Spot(it.first, it.second) } } }
+    private suspend fun stay() {
+        val ms = System.currentTimeMillis() - 864_000_000L; val f = dao.insert(Folder(name = "The night before", state = Folder.KEPT, createdAt = ms, checkedAt = ms, seenAt = ms, kind = Folder.TRIP))
+        val m = dao.insertMail(FolderMail(folderId = f, account = "1", box = "all", uid = 7, messageId = "<m7@trip.example>", sender = "desk@brygga.example", senderName = "Hotel Brygga", subject = "Your room", at = ms, text = "Your room.", place = FolderMail.IN, readAt = ms))
+        dao.insertEntries(listOf(FolderEntry(folderId = f, kind = Leg.KIND, words = "Hotel", value = "${day.minusDays(1)}T15:00", quote = "Hotel", source = FolderEntry.MAIL, sourceId = m, at = ms, plan = Leg(type = Leg.STAY, name = "Hotel Brygga", from = Spot("Hotel Brygga", address = "1 Quay Lane, Selvhaven", lat = 54.336, lon = 10.14), end = "${day.plusDays(1)}T11:00").text)))
+    }
     /** Without a time, and read when the evening before was over. */
     private suspend fun tour() {
         val ms = System.currentTimeMillis() - 864_000_000L

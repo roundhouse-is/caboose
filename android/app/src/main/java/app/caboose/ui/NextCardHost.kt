@@ -20,6 +20,7 @@ import app.caboose.folders.FolderState
 import app.caboose.folders.FolderTrip
 import app.caboose.folders.TermsView
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -104,5 +105,10 @@ internal fun EarlierToday(cards: List<MomentCard.Card>, onClose: ((MomentCard.Ca
 @Composable
 internal fun VisitPanel(card: MomentCard.Card, today: LocalDate, onClose: () -> Unit) = Panel { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     Text(card.title + (if (card.day == today) " today" else " tomorrow") + (card.time?.let { " at $it" } ?: ""), style = T.bold, color = C.text)
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val way = rememberLeave(card, card.timed)
+    LeaveLines(card, way, rememberNow())
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (card.directions.isNotBlank()) PrimaryButton("Directions", spoken = "Directions to ${card.placeLine}") { scope.launch { followTo(ctx, card); directions(ctx, card.directions, way.plan?.by) } }
     if (card.day == today) OutlineButton(card.closing, spoken = "${card.closing}: ${card.title}") { onClose() }
+    }
 } }

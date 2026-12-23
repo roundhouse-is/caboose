@@ -89,6 +89,9 @@ object TripBuild {
     const val NUMBERS = "numbers"
     private const val BRIGHTWATER = "Brightwater trip"
 
+    /** Extra `travel_times`: where a debug build asks for travel times. Without it none is asked, so that no test and no invented trip reaches a public service. */
+    @Volatile private var travel = ""
+    fun travel(ctx: Context): String = travel
     fun today(): LocalDate = todayOverride ?: LocalDate.now()
     fun now(): Instant = todayOverride?.atTime(10, 0)?.atZone(ZoneId.systemDefault())?.toInstant() ?: Instant.now()
 
@@ -787,6 +790,7 @@ object TripBuild {
     }
 
     fun read(intent: Intent): Pair<String, String?>? {
+        intent.getStringExtra("travel_times")?.let { travel = if (it == "on") app.caboose.place.Transitous.BASE else it }
         intent.getStringExtra("seed_trip_today")?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
             todayOverride = runCatching { LocalDate.parse(raw) }.getOrNull()
         }

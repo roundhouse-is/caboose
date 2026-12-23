@@ -44,6 +44,8 @@ object BringLines {
  * last of them.
  */
 object MomentCard {
+    data class Arrival(val name: String, val address: String, val lat: Double, val lon: Double, val at: Instant)
+
     data class Card(
         val day: LocalDate, val time: String? = null, val times: List<String> = emptyList(), val conflict: Boolean = false,
         val title: String, /** The flight or the train, when the title says only what happens with it. */ val way: String = "",
@@ -61,6 +63,7 @@ object MomentCard {
         /** The instant it begins, the earliest that a mail names, and when it is past for one who said nothing. */ val at: Instant = Instant.EPOCH, val past: Instant = Instant.EPOCH,
         /** The name of the zone that [time] is in, blank when it is not known. */ val zoneId: String = "", val gateCloses: String = "",
         /** The person said that it is done. */ val closed: Boolean = false,
+        /** Where and when a journey ends, which is where the person is after it. */ val arrives: Arrival? = null,
     ) {
         /** The word that closes it, blank when there is none. */
         val closing: String get() = Closing.word(legType, role)
@@ -199,9 +202,12 @@ object MomentCard {
             fuel = if (leg.type == Leg.CAR && g.first.ends) BookingTerms.fuel(stops, trip, terms.agreements) else "",
             role = g.first.role, at = g.begins, past = past(trip, g),
             zoneId = if (g.first.role == "arrival" || g.first.ends) leg.last.zone else leg.from.zone, gateCloses = if (g.first.role == "departure") near.pick { it.stop.leg.closes }.removePrefix("T") else "",
-            closed = g.moments.any(trip::closed),
+            closed = g.moments.any(trip::closed), arrives = if (leg.moves) arrival(trip, stops) else null,
         )
     }
+
+    private fun arrival(trip: FolderTrip, stops: List<Stop>): Arrival? = trip.moments().filter { it.role == "arrival" && it.stop in stops }.maxWithOrNull(compareBy({ it.at }, { it.stop.leg.to.address.isNotBlank() }))
+        ?.let { m -> val to = m.stop.leg.to; Arrival(to.name.ifEmpty { to.code }, to.address, to.lat, to.lon, m.at) }
 
     /** When a moment is past for one who said nothing about it. */
     private fun past(trip: FolderTrip, g: Group): Instant {
