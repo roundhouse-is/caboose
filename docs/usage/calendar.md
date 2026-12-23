@@ -19,7 +19,7 @@ Caboose reads the calendars Android already syncs, so a Google, Microsoft or Cal
 | "Add dinner with Sam on Friday at 7" | It shows the event, and saves it after your OK |
 | "Put all the dates of this letter in my calendar" | One card lists them all, and one OK saves them |
 
-Reading changes nothing. Times are those of the time zone your phone is in.
+Reading changes nothing. Times are those of the time zone your phone is in. An event whose repeat rule Caboose cannot read rightly is shown once, on its first date, marked "(repeat could not be read)". If that repeat began before the days you ask about, or its first date was moved or taken out, the answer names it instead: "A repeat that began on 5 Jan 2026 in Work could not be read." at most three times, then "And N more.", never only that there is nothing. A start date that is not itself one of the repeat's dates is left out and not counted; a rule Caboose cannot read still shows it.
 
 ## Calendars through a mail account
 
@@ -41,7 +41,7 @@ The first time, Caboose says why it wants to add events, and then Android asks. 
 |---|---|
 | Calendar | Its name, in the question: "Add 3 events to Family?" |
 | Each event | Title, weekday with date, time or "all day", place and note |
-| Same time as | What is in your calendars at that time |
+| Same time as | What is in your calendars at that time (on Android only the phone's calendars, not calendars through a mail account or Proton link) |
 | Which day is it? | The weekday in the source does not fit the date, such as "Friday 20 January" on a Wednesday. Caboose then always asks, also in auto mode or when the tool is always allowed. The event shows the days it can be as buttons: the date itself, the nearest day with that weekday, and the same date in another year when the weekday fits there. None of the others is over already. Pick one, and the event moves with its end and is checked for the same time again. The main button waits until a day is picked for each such event |
 | Check | The event is over already, or the hour does not exist because the clocks change |
 | Already in your calendar | It is not added a second time |
@@ -93,7 +93,7 @@ Photograph a letter, attach it or ask about a mail, and say "put the dates into 
 | The card says | When |
 |---|---|
 | "The source says Thursday, but the date is a Friday. Which day is it?" | The weekday beside the date is another one. You pick the day: the date, the nearest Thursday, or the same date in another year when that is one. **Allow once** waits for it, and it is asked in auto mode too |
-| "At the same time" and what is there | Something in your calendar has that time. Declined events, what is marked as free, holidays and birthdays do not count |
+| "At the same time" and what is there | Something in your calendar has that time, including calendars through a mail account or Proton link. Declined events, what is marked as free, holidays and birthdays do not count. An unread repeat shows its mark only when its shown first date has that time |
 | "This is already in your calendar." | An event with that name and start is there |
 | "This is over." | The time has passed, which can mean a wrong year |
 | "Where it is" with day and time | The event is in another time zone. The other line is your time |
