@@ -9,7 +9,7 @@ import Testing
     private let url = URL(string: "https://example.com/page")!
 
     @Test func aPageWithoutWordsSaysWhy() async throws {
-        let cases: [(FakeView.How, String, Bool)] = [(.empty, "no words for", false), (.fails(-1004), "the load failed, NSURLErrorDomain -1004", false), (.status(404), "the answer was 404 text/html", false), (.ends, "its process ended", true)]
+        let cases: [(FakeView.How, String, Bool)] = [(.empty, "no words for", false), (.fails(-1004), "the load failed, NSURLErrorDomain -1004", false), (.fails(-1003), "the load failed, NSURLErrorDomain -1003", false), (.status(404), "the answer was 404 text/html", false), (.pdf, "the answer was 200 application/pdf", false), (.fails(-1001), "the load failed, NSURLErrorDomain -1001", true), (.fails(-1005), "the load failed, NSURLErrorDomain -1005", true), (.ends, "its process ended", true)]
         for (how, why, didNotRun) in cases {
             let s = Stage([how]), got = try await s.reader.read(url, most: 10_000)
             #expect(got.page == nil && got.why.hasPrefix(why) && got.why.contains(". Seen: "), "\(got.why)")
@@ -156,10 +156,10 @@ import Testing
         #expect(!got.isDidNotRun)
     }
 
-    @Test func aFailedEarlyLookThatIsFollowedByAnEmptyPageIsNothing() async throws {
+    @Test func aFailedLookDuringTheWaitIsDidNotRun() async throws {
         let s = Stage([.lettersFailThenEmpty])
         let got = try await s.reader.read(url, most: 10_000)
-        #expect(!got.isDidNotRun && got.why.contains("no words"), "\(got.why)")
+        #expect(got.isDidNotRun && got.why.contains("letters"), "\(got.why)")
     }
 
     @Test func aLookAtTheBlankPageBeforeItCommitsIsNotStill() async throws {
@@ -201,6 +201,64 @@ import Testing
             let s = Stage([how])
             let got = try await s.reader.read(url, most: 10_000)
             #expect(got.page == nil && got.isDidNotRun, "\(how): \(got.why)")
+        }
+    }
+
+    @Test func anEmptyPageThatLoadedAndStoodGoesOnToReaders() async {
+        let s = Stage([.empty])
+        let host = ChainHost { [reader = s.reader!] url in try await reader.read(url, most: 10_000) }
+        host.articleYes = true
+        do {
+            let p = try await PageReading.read(url.absoluteString, host)
+            #expect(p.text.contains("Words from Parallel.") && p.readBy == SearchKind.parallel.label && host.freeCalls == 1, "\(p) free \(host.freeCalls)")
+        } catch {
+            Issue.record("an empty page that loaded and stood did not reach a reader: \(error)")
+        }
+    }
+
+    @Test func aPageThatLoadsTooLateToStandEmptyIsDidNotRun() async throws {
+        let s = Stage([.lateEmpty(35)], pace: Stage.short), start = ContinuousClock.now
+        let got = try await s.reader.read(url, most: 10_000)
+        #expect(got.page == nil && got.isDidNotRun && got.why.contains("no words in"), "\(got.why)")
+        #expect(ContinuousClock.now - start < .seconds(2))
+    }
+
+    @Test func aPageThatNeverFinishesLoadingIsDidNotRun() async throws {
+        let s = Stage([.emptyNoFinish], pace: Stage.short)
+        let got = try await s.reader.read(url, most: 10_000)
+        #expect(got.page == nil && got.isDidNotRun && got.why.contains("finish loading"), "\(got.why)")
+    }
+
+    @Test func aPageStillChangingIsDidNotRun() async throws {
+        let s = Stage([.changingEmpty], pace: Stage.short)
+        let got = try await s.reader.read(url, most: 10_000)
+        #expect(got.page == nil && got.isDidNotRun && got.why.contains("no words in"), "\(got.why)")
+    }
+
+    @Test func aPageThatMovedOnIsDidNotRun() async throws {
+        let s = Stage([.emptyMovesOn])
+        let got = try await s.reader.read(url, most: 10_000)
+        #expect(got.page == nil && got.isDidNotRun && got.why.contains("moved on"), "\(got.why)")
+    }
+
+    @Test func aMarkupThatCannotBeReadIsDidNotRun() async throws {
+        let s = Stage([.markupFails])
+        let got = try await s.reader.read(url, most: 10_000)
+        #expect(got.page == nil && got.isDidNotRun && got.why.contains("markup"), "\(got.why)")
+    }
+
+    @Test func aPageThatEndsAtNoWebAddressIsDidNotRun() async throws {
+        let s = Stage([.endsAtAbout])
+        let got = try await s.reader.read(url, most: 10_000)
+        #expect(got.page == nil && got.isDidNotRun && got.why.contains("it ended at"), "\(got.why)")
+    }
+
+    @Test func everyDidNotRunStopsTheChainAndCallsNoReader() async {
+        let cases: [(FakeView.How, DrawnPage.Pace)] = [(.fails(-1001), Stage.short), (.fails(-1005), Stage.short), (.fails(-1009), Stage.short), (.noLetters, Stage.short), (.lettersFailThenEmpty, Stage.short), (.lateCommit(10_000), Stage.short), (.emptyNoFinish, Stage.short), (.changingEmpty, Stage.short), (.emptyMovesOn, Stage.short), (.markupFails, Stage.short), (.endsAtAbout, Stage.short), (.ends, Stage.short), (.wordsThen403, Stage.fast), (.wordsThenPdf, Stage.fast)]
+        for (how, pace) in cases {
+            let s = Stage([how], pace: pace)
+            let (error, host) = await chain(s)
+            #expect(error is PageUnread && (error as? PageUnread)?.why == PageUnread.noBrowser && host.freeCalls == 0, "\(how): \(String(describing: error)) free \(host.freeCalls)")
         }
     }
 
@@ -255,6 +313,8 @@ import Testing
     private(set) var reader: DrawnPage!
     /// Short enough that a test takes a second at most.
     static let fast = DrawnPage.Pace(limit: .seconds(3), step: .milliseconds(10), settled: .milliseconds(50), unsure: .milliseconds(200), answers: 0.3, cap: .seconds(5))
+    /// For ends that run out the time, so a row of the table takes a fraction of a second.
+    static let short = DrawnPage.Pace(limit: .milliseconds(400), step: .milliseconds(10), settled: .milliseconds(50), unsure: .milliseconds(150), answers: 0.3, cap: .seconds(5))
     init(_ hows: [FakeView.How], pace: DrawnPage.Pace = Stage.fast, background: Bool = false) {
         bg = Background(background)
         let bg = self.bg
@@ -269,7 +329,7 @@ import Testing
 
 /// A view that answers at once, as WebKit would, or as `how` says.
 @MainActor final class FakeView: PageView {
-    enum How { case words, empty, growing, silent, noLetters, status(Int), fails(Int), ends, markup(String), markupBlank(String), lettersFailOnce, lettersFailThenEmpty, lettersFailBeforeCommit, loadingThenReady(Int), lateCommit(Int), longArticleHang, wordsThen403, wordsThenPdf }
+    enum How { case words, empty, growing, silent, noLetters, status(Int), pdf, fails(Int), ends, markup(String), markupBlank(String), lettersFailOnce, lettersFailThenEmpty, lettersFailBeforeCommit, loadingThenReady(Int), lateCommit(Int), lateEmpty(Int), emptyNoFinish, changingEmpty, emptyMovesOn, markupFails, endsAtAbout, longArticleHang, wordsThen403, wordsThenPdf }
     weak var page: DrawnView?
     var url: URL?
     let n: Int
@@ -295,14 +355,19 @@ import Testing
         }
         guard page.mayGo(to: to, main: true) else { return true }
         page.started()
-        var status = 200
+        var status = 200, type = "text/html", showable = true
         if case .status(let s) = how { status = s }
-        guard page.mayShow(main: true, type: "text/html", status: status, showable: true) else { return true }
+        if case .pdf = how { type = "application/pdf"; showable = false }
+        guard page.mayShow(main: true, type: type, status: status, showable: showable) else { return true }
         if case .lateCommit = how { pendingURL = to; return true }
+        if case .lateEmpty = how { pendingURL = to; return true }
         if case .lettersFailBeforeCommit = how { pendingURL = to; return true }
-        url = to; page.committed(); page.finished()
+        url = to; page.committed()
+        if case .emptyNoFinish = how { count = 0; return true }
+        page.finished()
         switch how {
-        case .empty, .markupBlank: count = 0
+        case .empty, .markupBlank, .emptyMovesOn, .changingEmpty: count = 0
+        case .endsAtAbout: count = 400; url = URL(string: "about:blank")
         default: count = 400
         }
         return true
@@ -322,6 +387,16 @@ import Testing
             looks += 1
             if looks > n, let pendingURL { url = pendingURL; count = 400; self.pendingURL = nil; page?.committed(); page?.finished() }
             return (count, true)
+        case .lateEmpty(let n):
+            looks += 1
+            if looks > n, let pendingURL { url = pendingURL; count = 0; self.pendingURL = nil; page?.committed(); page?.finished() }
+            return (count, true)
+        case .changingEmpty: looks += 1; return (0, looks % 2 == 0)
+        case .emptyMovesOn:
+            looks += 1
+            if looks == 2 { _ = page?.mayGo(to: URL(string: "https://example.com/moved")!, main: true) }
+            return (0, true)
+        case .emptyNoFinish: return (0, true)
         case .growing: count += 1
         case .lettersFailOnce: if !failedOnce { failedOnce = true; return nil }
         case .lettersFailThenEmpty: looks += 1; if looks == 1 { return nil }; return (0, true)
@@ -346,6 +421,7 @@ import Testing
     func markup(_ most: Int) async -> String? {
         if case .markup(let html) = how { return html }
         if case .markupBlank(let html) = how { return html }
+        if case .markupFails = how { return nil }
         if case .loadingThenReady = how {
             return readied ? Self.html : "<html><head><title>Loading</title></head><body>Loading</body></html>"
         }

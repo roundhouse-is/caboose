@@ -272,6 +272,19 @@ private final class ReadPicturesHere {}
         }
     }
 
+    @Test func aRejectedFormPageWhoseBrowserDidNotRunSaysNoBrowser() async throws {
+        let url = "https://example.org/search"
+        let page = Web.Page(url: url, title: "Search", text: "Find a train to the harbour", form: true)
+        let host = FakeHost(Settings(), phone: "ok", browserOutcome: .didNotRun(why: "the app is in the background"), free: ["parallel": "ok"], page: page)
+        host.judge = { _, _, _ in false }
+        do {
+            _ = try await PageReading.read(url, host)
+            Issue.record("a rejected form page whose browser did not run was reported as only a form")
+        } catch let e as PageUnread {
+            #expect(e.why == PageUnread.noBrowser && host.calls.isEmpty, "\(e.why) calls \(host.calls)")
+        }
+    }
+
     @Test func aPageThatNeverShowsInTimeCallsNoReader() async throws {
         let url = "https://example.org/drawn"
         let s = Stage([.lateCommit(10_000)])

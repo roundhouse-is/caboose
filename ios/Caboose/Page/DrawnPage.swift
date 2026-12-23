@@ -62,11 +62,11 @@ final class DrawnPage {
             page = try await attempt(p, url, most)
         }
         let why = page == nil ? "\(p.why ?? "no words"). Seen: \(trail.told)" : ""
-        let ranDry = p.didNotRun
+        let nothing = p.end == .nothing
         leave(p, page != nil)
         if let page { return .words(page) }
         if inBackground() { return .didNotRun(why: "the app is in the background") }
-        return ranDry ? .didNotRun(why: why) : .nothing(why: why)
+        return nothing ? .nothing(why: why) : .didNotRun(why: why)
     }
     /// The words, and a view that is ended when WebKit stalls or the read is stopped.
     private func attempt(_ p: DrawnView, _ url: URL, _ most: Int) async throws -> Web.Page? {
@@ -139,6 +139,9 @@ final class DrawnView {
     private static let schemes: Set = ["http", "https"]
     /// With this many letters a page is more than its frame or a word that it is loading.
     private static let enough = 200
+    /// The only two ways a read says nothing: the page loaded and stood empty for the longer wait, or the load ended with a definite answer.
+    /// Every other end stays did not run.
+    enum End { case didNotRun, nothing }
 
     let view: any PageView
     var trail: Trail
@@ -146,9 +149,10 @@ final class DrawnView {
     private let inBackground: @MainActor () -> Bool
     private(set) var blank = false, shown = false
     var reused = false
-    private var moves = 0, leaving = false
+    private var moves = 0, leaving = false, movedOn = false
+    private var loadedAt: ContinuousClock.Instant?
     private(set) var why: String?
-    var didNotRun = false
+    private(set) var end: End = .didNotRun
     var gone: Bool { why != nil }
 
     init(_ view: any PageView, _ trail: Trail, _ pace: DrawnPage.Pace, _ inBackground: @escaping @MainActor () -> Bool) {
@@ -162,7 +166,7 @@ final class DrawnView {
         trail.saw("\(shown ? "in window" : "no window"), app \(["active", "inactive", "background"][UIApplication.shared.applicationState.rawValue])")
     }
     func park() {
-        moves = 0; blank = false; leaving = true; why = nil; didNotRun = false
+        moves = 0; blank = false; leaving = true; why = nil; end = .didNotRun; loadedAt = nil; movedOn = false
         view.blank()
     }
     func close() { view.close() }
@@ -173,18 +177,17 @@ final class DrawnView {
     }
 
     func words(_ url: URL, _ most: Int) async throws -> Web.Page? {
-        leaving = false; shown = false; didNotRun = false
-        guard view.load(url) else { why = "WebKit did not start the load"; didNotRun = true; return nil }
+        leaving = false; shown = false; loadedAt = nil; movedOn = false; end = .didNotRun
+        guard view.load(url) else { why = "WebKit did not start the load"; return nil }
         trail.saw("load")
-        let clock = ContinuousClock(), end = clock.now + pace.limit
-        var last = -1, since = clock.now, ready = false, lastFailed = false
-        while !gone, clock.now < end {
+        let clock = ContinuousClock(), limit = clock.now + pace.limit
+        var last = -1, since = clock.now, ready = false, failedLook = false
+        while !gone, clock.now < limit {
             try await Task.sleep(for: pace.step)
             let now = try await trail.bounded(pace.answers) { await self.view.letters() }
             trail.saw("look")
-            if inBackground() { why = "the app is in the background"; didNotRun = true; return nil }
-            guard let now else { lastFailed = true; continue }
-            lastFailed = false
+            if inBackground() { why = "the app is in the background"; return nil }
+            guard let now else { if loadedAt != nil { failedLook = true }; continue }
             if !shown {
                 last = -1; ready = false; since = clock.now
                 continue
@@ -192,24 +195,40 @@ final class DrawnView {
             if now.count != last || now.ready != ready { last = now.count; since = clock.now }
             ready = now.ready
             if now.ready {
-                if clock.now - since > (now.count >= Self.enough ? pace.settled : pace.unsure) { break }
+                if now.count >= Self.enough {
+                    if clock.now - since > pace.settled { break }
+                } else if now.count > 0 {
+                    if clock.now - since > pace.unsure { break }
+                } else if let loadedAt, clock.now - max(since, loadedAt) > pace.unsure {
+                    break
+                }
             } else if now.count >= Self.enough, clock.now - since > pace.unsure {
                 break
             }
         }
-        if gone { if last > 0 { didNotRun = true }; return nil }
-        if !shown { why = "the page did not come in time"; didNotRun = true; return nil }
+        if gone { return nil }
+        if !shown { why = "the page did not come in time"; return nil }
         guard let at = view.url, Self.schemes.contains(at.scheme?.lowercased() ?? "") else { why = "it ended at \(view.url?.scheme ?? "no address")"; return nil }
-        guard let html = try await trail.bounded(pace.answers, { await self.view.markup(most) }) else { why = "its markup could not be read"; didNotRun = true; return nil }
+        guard let html = try await trail.bounded(pace.answers, { await self.view.markup(most) }) else { why = "its markup could not be read"; return nil }
         trail.saw("read")
         let page = await Web.read(html: html, at: at, cut: html.utf16.count > most)
-        if inBackground() { why = "the app is in the background"; didNotRun = true; return nil }
-        guard last > 0 || page.signIn || page.form else {
-            if lastFailed { why = "its letters could not be read"; didNotRun = true; return nil }
-            why = clock.now < end ? "no words for \(pace.unsure)" : "no words in \(pace.limit)"
-            return nil
+        if inBackground() { why = "the app is in the background"; return nil }
+        if last > 0 || page.signIn || page.form { return page }
+        // Nothing is said only when this page itself loaded and stood without words, sign-in or form for the full longer wait,
+        // with every look of that wait answered. Every other end stays did not run.
+        if let loadedAt, !movedOn, !failedLook, clock.now - max(since, loadedAt) > pace.unsure {
+            why = "no words for \(pace.unsure)"
+            end = .nothing
+        } else if failedLook {
+            why = "its letters could not be read"
+        } else if movedOn {
+            why = "the page moved on"
+        } else if loadedAt == nil {
+            why = "the page did not finish loading"
+        } else {
+            why = "no words in \(pace.limit)"
         }
-        return page
+        return nil
     }
 
     // What WebKit tells and asks of the page.
@@ -221,6 +240,7 @@ final class DrawnView {
         let scheme = url?.scheme?.lowercased() ?? ""
         if leaving { return main && url?.absoluteString == "about:blank" }
         guard main else { return Self.schemes.contains(scheme) || scheme == "about" }
+        if shown { movedOn = true }
         moves += 1
         return Self.schemes.contains(scheme) && moves <= 6
     }
@@ -228,21 +248,32 @@ final class DrawnView {
         trail.saw("response")
         guard main else { return showable }
         let fits = type?.contains("html") == true && (200..<300).contains(status)
-        if !fits, why == nil { why = "the answer was \(status) \(type ?? "")" }
+        if !fits, why == nil {
+            why = "the answer was \(status) \(type ?? "")"
+            if !shown { end = .nothing }
+        }
         return fits
     }
-    func started() { trail.saw("started") }
-    func committed() { trail.saw("committed"); if !leaving { shown = true } }
+    func started() { trail.saw("started"); if shown { movedOn = true } }
+    func committed() {
+        trail.saw("committed")
+        guard !leaving else { return }
+        if shown { movedOn = true }
+        shown = true; loadedAt = nil
+    }
     func finished() {
         trail.saw("finished")
         if leaving, view.url?.absoluteString == "about:blank" { blank = true }
+        if !leaving { loadedAt = ContinuousClock.now }
     }
     /// A page that moves on cancels the load before it. That is no failure as long as the next one comes.
     func failed(_ domain: String, _ code: Int) {
         trail.saw("failed, \(domain) \(code)")
-        if !leaving, code != NSURLErrorCancelled, why == nil, view.url == nil || view.url?.absoluteString == "about:blank" { why = "the load failed, \(domain) \(code)" }
+        guard !leaving, code != NSURLErrorCancelled, why == nil, view.url == nil || view.url?.absoluteString == "about:blank" else { return }
+        why = "the load failed, \(domain) \(code)"
+        if !shown, domain == NSURLErrorDomain, [NSURLErrorCannotFindHost, NSURLErrorCannotConnectToHost].contains(code) { end = .nothing }
     }
-    func ended() { trail.saw("process ended"); if why == nil { why = "its process ended"; didNotRun = true } }
+    func ended() { trail.saw("process ended"); if why == nil { why = "its process ended" } }
 }
 
 /// The steps of WebKit for one page, with the seconds since the read began. A step that comes many times in a row is counted once.
