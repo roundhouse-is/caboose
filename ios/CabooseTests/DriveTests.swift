@@ -4,6 +4,7 @@ import Testing
 @testable import Caboose
 
 /// The cases of DriveTest on Android.
+@Suite(.queueProbe)
 @MainActor final class DriveTests {
     private let web: StandIn, google: DriveStandIn, secrets = Secrets(saved: false), drive: Drive, folder = URL.temporaryDirectory.appending(path: "drive-\(UUID().uuidString)")
     nonisolated(unsafe) private let carrier: DriveSend
