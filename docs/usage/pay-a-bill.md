@@ -70,6 +70,8 @@ New Zealand and Australian bills have no code or link to hand over, so their car
 
 An Indian bill with a UPI code shows the payee name and amount from the code to compare with the bill. On Android, opening it asks which UPI app and hands the code over unchanged. Caboose never makes a UPI link from a UPI ID printed on a bill.
 
+When the amount changes, by confirmation or by typing, the old code and link are dropped and a new code is made from the card, so the old sum is never handed over. A new read of the bill from its card keeps the confirmed amount and an unmatched compare mark.
+
 ## Afterwards
 
 Back in Caboose, say whether the details were there and whether you paid. **Paid** files the bill in the chat and deletes the saved picture from your photos. **Not yet** offers a [reminder](timetable.md#reminders) two days before the date on the bill, at 9:00. It names nobody and no amount.

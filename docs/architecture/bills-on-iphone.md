@@ -16,15 +16,17 @@ The iPhone's part of paying a bill. What a person sees is in [Pay a bill on iPho
 |---|---|
 | Codes | Vision on each page at high resolution, then Core Image, which finds codes that Vision missed. EPC versions 1 and 2, BezahlCode, Swiss, payme and UPI links. Every other code is left alone. A UPI link is kept byte for byte and never made from a printed VPA |
 | Words | `BillEye.rows` joins what stands on one line of the page, so that an amount on the right stays with its label |
-| Rules | Check sums of accounts and references, including the Inland Revenue sum for New Zealand accounts, sums of net and tax, dates, and New Zealand Particulars, Code and Reference or an Australian BPAY biller code and reference. Two different totals or accounts are never decided by the app |
-| Bill or letter | A paper without everything a transfer needs is first read as a [letter](letters.md#bill-or-letter). When money is all that it wants, or the server does not answer, the bill takes over |
+| Rules | Check sums of accounts and references, including the Inland Revenue sum for New Zealand accounts, sums of net and tax, dates, and New Zealand Particulars, Code and Reference or an Australian BPAY biller code and reference. Two different totals or accounts are never decided by the app. Several amounts on the line of the total are marked to compare |
+| Payment code | A code fills its fields and makes it a bill to pay, as main did, also where the paper offered or named a direct debit |
+| Bill or letter | A paper without everything a transfer needs is first read as a [letter](letters.md#bill-or-letter). When money is all it wants, it has a sure asked sum, no pay step sentence is missing, and an account, biller or payment code was found, or the server does not answer and the rules read the paper, the bill takes over. A bill read from a letter card marks its amount to compare unless the card held a confirmed sum, which is used and compared when the paper differs; a confirmed sum equal to the paper keeps the paper mark. A new read of a bill card keeps its amount and an unmatched compare mark, and **Try again** keeps a confirmed amount and its compare mark. A changed amount drops the stored code, so the code and link are made from the card, and confirming reads a whole sum with its currency such as 240 EUR |
 | Model | Only for fields that the rules did not find, and only from the words. An answer counts only when it stands on the page, and it is always amber |
 
 ## The card
 
 | Rule | Kept by |
 |---|---|
-| A model cannot make or change a card | `bill_read` takes a file name and returns that the card is shown, and not what is on it |
+| A model cannot make or change a card | `bill_read` takes a file name and returns that the card is shown, and not what is on it. When the name matches no file of this chat it goes on to the user's papers and this chat's letter and bill card pages in one newest-first list of at most twelve together; another chat and a locked Health folder give none, also for a letter kept there |
+| The model knows a card is above, not what is on it | One short line in the tail of the newest user message names the card kind, without sender, amount or account, and only when `bill_read` or `letter_read` is offered in that turn, so the prompt prefix before it stays the same |
 | A bill cannot give orders | Its words go to a request of their own that has no tools, and the answer fills fields |
 | The tool block stays the same between turns | `bill_read` and `letter_read` stand last in `Tools.all` and are there whether or not a paper is attached |
 | The picture says what the card says | `PaymentPicture.draw` reads its own code again and gives nothing when it differs |

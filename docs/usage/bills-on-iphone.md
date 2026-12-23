@@ -51,6 +51,8 @@ New Zealand and Australian bills have no code to hand over, so their card offers
 
 An Indian bill with a UPI code shows the payee name and amount from the code to compare with the bill. iOS has no single link that opens UPI apps, so **Open in my bank app** shares the code picture with the app you pick. Caboose never makes a UPI link from a UPI ID printed on a bill.
 
+When the amount changes, the stored code is dropped and the code and link are made from the card's amount, so the old sum is never handed over. **Try again** keeps a confirmed amount and its compare mark.
+
 | Other way | For |
 |---|---|
 | **Copy details** | All fields in order, or one button for each line. New Zealand, BPAY and Swiss bills without a code need this |

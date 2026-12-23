@@ -29,10 +29,10 @@ There is one way in, **Scan a bill or letter**. A notice of a fine is both, and 
 |---|---|
 | A payment code, or everything a transfer needs | The card of a bill. Nothing is sent |
 | Anything else | The server reads it as a letter |
-| A letter that wants money and nothing else | The card of a bill |
+| A letter that wants money and nothing else, has a sure asked sum, no pay step sentence was missing, and names an account, biller or payment code | The card of a bill |
 | Payment details, and the server does not answer | The card of a bill |
 
-Each card leads to the other: **Pay it** and **What else does it say?**
+A letter with an open step to pay counts as owing and as only paying, with or without a money item. The bill takes over only when the letter only asks for money, has at least one sure asked sum and none in doubt, no pay step sentence is missing, and an account, a biller or a payment code was found; otherwise the letter card stays. The card of the bill asks for any field that is still missing. Each card leads to the other: **Pay it** and **What else does it say?**
 
 ## Reading and checking
 
@@ -44,7 +44,7 @@ The server gets the words in one request with no tools and nothing of a chat. Th
 | Day | It is printed in that sentence, its weekday fits, and it is not before the date of the letter. With slashes, as in 04/12/2026, the day comes first only when the paper says which country it is from |
 | Period | It is printed in that sentence. A day that the server counted itself is thrown away |
 | A day in the sentence that the server did not name | It counts when the server says that the step has an end and the sentence prints no period. Else it is in doubt |
-| Amount, phone number, address, link | It is printed in that sentence or in another line, which the card then shows. A part of a longer link is no link |
+| Amount, phone number, address, link | It is printed in that sentence or in another line, which the card then shows. An amount for a step to pay is every currency-bearing amount of the pay sentence and its next line, and of the lines of the total, as printed, plus the one amount the older reader (`Amounts`) already showed as sure on that phone. That older amount stays sure when it is still the only one; it is added to the choices when the newer reader missed it, and comes back as sure when the newer reader read none. Every other amount is shown with its line as a sum to confirm, one tap accepting it. A total line with another amount stays a question with both as choices. A number that is only part of a blank thousands group is no amount. A line marked already paid, with bezahlt or gezahlt, is no total. An unreadable gap in a number is no part of a number: the line stays and the person types the sum. A value that another money item already has under another label (refund, fee, already paid) is not asked for again. A part of a longer link is no link |
 | Time | It is printed in that sentence |
 | Sentence about the letter | It has no number that is not on the paper |
 | Account | Found by rule, never taken from the server |
@@ -76,9 +76,11 @@ Steps, rights and appointments stand in the order of their days, so a right to o
 
 ## In a chat
 
-`letter_read` looks for a letter in the last messages of the person, or in an attachment that `email_read` opened. Its answer is always the same: a card is shown, name no day and count none. The model does not see the card. The tool is in the tool block wherever tools are, so the [prompt prefix](context-engine.md) stays the same.
+`letter_read` and `bill_read` look for a paper among the user's papers and this chat's letter and bill card pages in one list, newest first, at most twelve together, or in an attachment that `email_read` opened. A paper of another chat never counts. A locked Health folder gives nothing, also for a letter kept there from a chat that is not locked. Its answer is always the same: a card is shown, name no day and count none. The model does not see the card. A source from a card says that its words are not in the chat, so **Write an answer** sends the letter along as a file marked as data. A short line in the tail of the newest user message says which card of a letter or a bill stands above it, with no sender, amount or account, and only when `bill_read` or `letter_read` is offered in that turn. The tool is in the tool block wherever tools are, so the [prompt prefix](context-engine.md) stays the same.
 
-The card is a message of the kind `letter` with the role `system`, so it is never part of what a model gets.
+The card is a message of the kind `letter` with the role `system`, so it is never part of what a model gets, but its pages are found again by the read tools of this chat.
+
+The quote of a step to pay is its own sentence, also in calendar notes and in the folder. **Pay it** shows for an open step to pay whose sentence was found on the paper, and also for a sure asked sum with no pay step when the bill rules say pay and an account, a biller or a payment code was found; never for a credit or a direct debit that is collected by itself. With an unconfirmed sum **Pay it** first leaves the sum to confirm and never fills in an unconfirmed amount; after confirmation it opens the bill. The confirmed sum is the bill's amount; when the paper reads another sum the bill marks the amount to compare, and it never replaces the confirmed sum in silence, also on another read of the card and after a backup. A pay step whose sentence is missing keeps the letter card and hides **Pay it**. An amount to compare keeps the letter card, and an empty money value has no **It is right**. The options of a compare amount come from the amounts kept with the item, not from reading the sentence again. A single amount shows **Confirm €84.30** and says "Confirm this amount" only when there is exactly one amount to confirm; several amounts stay buttons with their amounts. **Change amount** takes a wrong confirmation back to the choices. The header says CHECK when there is only one thing to look at. The sentence about the letter is hidden only when an asked sum that was in doubt has been confirmed; a sure asked sum keeps it. After confirmation the card says the amount once, not also the generic "It asks for payment."
 
 ## Next steps
 
@@ -87,7 +89,7 @@ The card is a message of the kind `letter` with the role `system`, so it is neve
 | Calendar | One call of [`calendar_add`](calendar-events.md) with all days, without a model. It asks first |
 | Remind me | [Plain reminders](scheduling.md#plain-reminders) for every dated step, see [below](#reminders) |
 | Write an answer | A message in the chat. Its words are fixed, and the letter goes along as a file that is marked as data |
-| Pay it | Makes the card of a bill from the kept file |
+| Pay it | Makes the card of a bill from the kept file, with the confirmed sum as its amount |
 | Keep in a folder | Only when exactly one open [folder](folders.md) has a number that stands on the letter. Its entries have the source `letter` |
 
 ## Reminders
@@ -134,9 +136,11 @@ Code: `ios/Caboose/Letters/`, `App/LetterDesk.swift` and `UI/LetterCard.swift`. 
 | What a notification cannot do | Be listed in the Timetable and deleted there, or wait for later. iOS keeps 64 for each app |
 | When the chat is deleted | Its reminders go, because no page could stop them |
 | Folders | A folder leaves out a day that the card has a notice for, as on Android. **Done** on the card is written into the folder. The entry names the card, and opens the chat at it |
+| Payment codes | A payment code fills its fields and makes it a bill to pay, as main did, also on a direct debit offer |
+| Card heading | At the largest text the heading wraps onto two whole-word lines, never inside a word; the bill card does the same |
 
 A [backup](storage.md#on-iphone) holds a card in the form of Android. A reminder is a row of its own there, and one without a row was deleted in the Timetable. The iPhone keeps that mark when it reads the file, so the reminder stays away. Reminders are set again after a restore. A locked one has the number of the folder too, since the folders are in it.
 
 ## Test cases
 
-Both apps share `letters.json` in `android/app/src/test/resources/`. `letter-backups.json` beside it holds a card as each app writes it into a backup, and each app opens both.
+Both apps share `letters.json` in `android/app/src/test/resources/`, including the payment letters under `payment` and the **Pay it** cases under `payit`. `letter-backups.json` beside them holds a card as each app writes it into a backup, and each app opens both.

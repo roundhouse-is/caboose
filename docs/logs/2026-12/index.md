@@ -117,3 +117,4 @@ Entries from December 2026.
 - [Old pictures are looked at again](23-old-pictures-looked-at-again.md)
 - [Try again on the chat status line](23-chat-retry-line.md)
 - [Test stores make no Core Data link directories; Android test limit raised](23-ci-green.md)
+- [Payment reminders keep their amount and Pay it](23-letter-payment-and-card-pages.md)

@@ -36,11 +36,13 @@ flowchart LR
 
 A paper that the rules cannot read completely is first [read as a letter](letters.md#bill-or-letter), because it may want more than money.
 
+The bill card, the receipt picker and the amount reader called `Amounts` follow main on both phones; several amounts on the line of the total are marked to compare. A sum confirmed on a letter goes with **Pay it** into the bill as its amount. The amount, its compare mark and the code or link of the bill change together in one place: when the amount changes, the old code and link are dropped and a new code is made from the card, so no route can keep paying the old sum. When the bill rules read another sum from the paper, the bill keeps the confirmed one and marks it to compare; a new read of a bill card keeps that amount and an unmatched compare mark, and **Try again** on the iPhone keeps a confirmed amount and its compare mark too. A bill read from a letter card marks its amount to compare unless the card carried a confirmed sum; a confirmed sum equal to the paper keeps the paper mark.
+
 The bill is data from a stranger. The request to the server has no tools and no chat in it.
 
 ## The card
 
-The card is a message of the kind `bill` with the role `system`, so it is never part of what a model gets. The app draws it. `bill_read` looks for a bill in the last messages of the person, and its answer says only that a card is shown. It is in the tool block wherever tools are, so the [prompt prefix](context-engine.md) stays the same.
+The card is a message of the kind `bill` with the role `system`, so it is never part of what a model gets. The app draws it. `bill_read` looks for a bill among the user's papers and this chat's letter and bill card pages in one list, newest first, at most twelve together; its answer says only that a card is shown. A paper of another chat never counts. A locked Health folder gives nothing, also for a letter kept there. A short line in the tail of the newest user message names the card above it, with no sender, amount or account, and only when `bill_read` or `letter_read` is offered in that turn. It is in the tool block wherever tools are, so the [prompt prefix](context-engine.md) stays the same.
 
 A photo in a chat is stored smaller than it was taken. The full photo and the PDF stay in the cache for a day, for a person who asks to pay later.
 
@@ -71,4 +73,4 @@ The list of apps is needed for the question which one is the bank. It stays on t
 | Saved payment picture | `Pictures/Caboose` until the person says that they paid |
 | Reminder | [Plain reminder](scheduling.md#plain-reminders), deleted with **Paid** |
 
-Both apps share the test cases in `android/app/src/test/resources/bills.json`, including the New Zealand Inland Revenue examples and their one-digit-changed failures, New Zealand and BPAY word bills, and a UPI code.
+Both apps share the test cases in `android/app/src/test/resources/bills.json`, including the New Zealand Inland Revenue examples and their one-digit-changed failures, New Zealand and BPAY word bills, a UPI code, and several amounts on the line of the total.
