@@ -3235,7 +3235,7 @@
   "cases": [
    {
     "name": "paypal friends and a new seller with no ratings",
-    "text": "Tern NV2 2 TB NEU OVP\n39 €\nLeipzig\nnur PayPal Freunde gewünscht\nPrivate seller\nSeller joined 12 days ago, no ratings\nVersand möglich\nA private seller: no 14-day return and no legal guarantee",
+    "text": "Tern NV2 2 TB NEU OVP\n39 €\nHarrowmere\nnur PayPal Freunde gewünscht\nPrivate seller\nSeller joined 12 days ago, no ratings\nVersand möglich\nA private seller: no 14-day return and no legal guarantee",
     "answer": {
      "title": "Tern NV2 2 TB NEU OVP",
      "price": "39",
@@ -3246,7 +3246,7 @@
       "ratings": "0",
       "sold": ""
      },
-     "place": "Leipzig",
+     "place": "Harrowmere",
      "ship": "send",
      "pay": [
       {
@@ -3264,7 +3264,7 @@
      "priceCents": 3900,
      "currency": "EUR",
      "sellerKind": "private",
-     "place": "Leipzig",
+     "place": "Harrowmere",
      "dropped": [],
      "lines": [
       {
@@ -3292,7 +3292,7 @@
    },
    {
     "name": "a payment link and a price under half the usual",
-    "text": "Tern NV2 2 TB used\n39 €\nLeipzig\nPay here: pay.example/checkout\nPay in Bitcoin\nSeller since 2025-01-01 with 12 ratings\nAbholung\n",
+    "text": "Tern NV2 2 TB used\n39 €\nHarrowmere\nPay here: pay.example/checkout\nPay in Bitcoin\nSeller since 2025-01-01 with 12 ratings\nAbholung\n",
     "answer": {
      "title": "Tern NV2 2 TB used",
      "price": "39",
@@ -3303,7 +3303,7 @@
       "ratings": "12",
       "sold": "20"
      },
-     "place": "Leipzig",
+     "place": "Harrowmere",
      "ship": "collect",
      "pay": [
       {
@@ -3325,7 +3325,7 @@
      "priceCents": 3900,
      "currency": "EUR",
      "sellerKind": "trader",
-     "place": "Leipzig",
+     "place": "Harrowmere",
      "dropped": [],
      "lines": [
       {
@@ -3420,7 +3420,7 @@
    },
    {
     "name": "pay words not on the page are dropped",
-    "text": "Tern NV2 2 TB\n39 €\nLeipzig\n",
+    "text": "Tern NV2 2 TB\n39 €\nHarrowmere\n",
     "answer": {
      "title": "Tern NV2 2 TB",
      "price": "39",
@@ -3431,7 +3431,7 @@
       "ratings": "0",
       "sold": ""
      },
-     "place": "Leipzig",
+     "place": "Harrowmere",
      "ship": "send",
      "pay": [
       {
@@ -3453,7 +3453,7 @@
      "priceCents": 3900,
      "currency": "EUR",
      "sellerKind": "private",
-     "place": "Leipzig",
+     "place": "Harrowmere",
      "dropped": [
       "pay"
      ],

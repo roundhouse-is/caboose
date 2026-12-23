@@ -49,24 +49,24 @@ class ChatNavShotsTest {
         AppDb.get(app).dao().let { d ->
             d.clearMessages(); d.clearConversations()
             d.upsert(Conversation("c1", "Boiler service quote", now, now - 10_000))
-            d.upsert(Conversation("c2", "Train to Leipzig on Friday", now, now - 20_000))
+            d.upsert(Conversation("c2", "Train to Harrowmere on Friday", now, now - 20_000))
             d.upsert(Conversation("c3", "Tax letter from the city", now, now - 3 * 86_400_000L))
             d.upsert(Conversation("c4", "A gift for Mia", now, now - 4 * 86_400_000L))
             d.upsert(Conversation("c5", "Pasta for six", now, now - 5 * 86_400_000L))
             d.upsert(Conversation("c6", "Bike repair", now, now - 20 * 86_400_000L))
             d.upsert(Conversation("c7", "Old note", now, now - 30 * 86_400_000L))
-            d.upsert(Conversation("live", "A later train to Leipzig", now, now - 40 * 86_400_000L))
+            d.upsert(Conversation("live", "A later train to Harrowmere", now, now - 40 * 86_400_000L))
             d.insert(Message(conversationId = "c1", role = "user", content = "Is 240 € fair for a yearly boiler service?", createdAt = now))
             c1Answer = d.insert(Message(conversationId = "c1", role = "assistant", content = "For a gas boiler with a flue check, quotes in your area mostly run from 180 to 260 €. Yours is inside that, near the top.", createdAt = now + 1000))
-            d.insert(Message(conversationId = "c2", role = "user", content = "Which trains get me to Leipzig before noon?", createdAt = now))
+            d.insert(Message(conversationId = "c2", role = "user", content = "Which trains get me to Harrowmere before noon?", createdAt = now))
             d.insert(Message(conversationId = "c2", role = "assistant", content = "Three run before noon: 07:42, 08:42 and 09:42.", createdAt = now + 1000))
             d.insert(Message(conversationId = "c3", role = "user", content = "What does the letter want?", createdAt = now))
-            d.insert(Message(conversationId = "live", role = "user", content = "Is there a later train to Leipzig?", createdAt = now))
+            d.insert(Message(conversationId = "live", role = "user", content = "Is there a later train to Harrowmere?", createdAt = now))
             liveAnswer = d.insert(Message(conversationId = "live", role = "assistant", content = "There is one at 14:05.", createdAt = now + 1000))
         }
         FolderDesk.dao(ctx).clear()
-        val fid = FolderDesk.dao(ctx).insert(Folder(name = "Trip to Leipzig", state = Folder.KEPT, createdAt = now, checkedAt = now, seenAt = now))
-        FolderChats.mark(ctx, "c2", FolderTool.card(Folder(id = fid, name = "Trip to Leipzig", state = Folder.KEPT, createdAt = now, checkedAt = now, seenAt = now)))
+        val fid = FolderDesk.dao(ctx).insert(Folder(name = "Trip to Harrowmere", state = Folder.KEPT, createdAt = now, checkedAt = now, seenAt = now))
+        FolderChats.mark(ctx, "c2", FolderTool.card(Folder(id = fid, name = "Trip to Harrowmere", state = Folder.KEPT, createdAt = now, checkedAt = now, seenAt = now)))
         Prefs.get(app).update { it.copy(servers = emptyList(), jobs = emptyMap(), theme = "system", connectedLine = false,
             chatSeen = mapOf("c1" to c1Answer, "live" to liveAnswer, "c3" to Long.MAX_VALUE),
             chatUsed = mapOf("c1" to now, "c2" to now - 1_000, "c3" to now - 3 * 86_400_000L, "c4" to now - 4 * 86_400_000L, "c5" to now - 5 * 86_400_000L, "c6" to now - 20 * 86_400_000L, "c7" to now - 30 * 86_400_000L, "live" to now - 40 * 86_400_000L)) }

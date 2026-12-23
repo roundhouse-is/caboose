@@ -90,13 +90,13 @@
     {
       "why": "alike names go on",
       "tasks": [
-        "Stadt: Leipzig. Suche aktuelle Mieten im Web",
-        "Stadt: Dresden. Suche aktuelle Mieten im Web",
+        "Stadt: Erlmoor. Suche aktuelle Mieten im Web",
+        "Stadt: Tannweh. Suche aktuelle Mieten im Web",
         "Wetter: morgen"
       ],
       "want": [
-        "Stadt: Leipzig. Suche aktuelle Mieten…",
-        "Stadt: Dresden. Suche aktuelle Mieten…",
+        "Stadt: Erlmoor. Suche aktuelle Mieten…",
+        "Stadt: Tannweh. Suche aktuelle Mieten…",
         "Wetter"
       ]
     }

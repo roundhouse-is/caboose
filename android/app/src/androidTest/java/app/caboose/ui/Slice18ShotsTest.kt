@@ -61,7 +61,7 @@ class Slice18ShotsTest {
         db.dao().upsert(Conversation("c1", "Boiler service quote", now, now))
         db.dao().insert(Message(conversationId = "c1", role = "user", content = "Is 240 fair for a yearly boiler service?", createdAt = now))
         db.dao().insert(Message(conversationId = "c1", role = "assistant", content = "Quotes in your area mostly run from 180 to 260.", createdAt = now + 1000))
-        db.dao().upsert(Conversation("c2", "Train to Leipzig", now, now - 86_400_000L))
+        db.dao().upsert(Conversation("c2", "Train to Harrowmere", now, now - 86_400_000L))
         db.dao().insert(Memory(text = "The boiler service is each autumn", source = "learned", createdAt = now - 1000))
         db.dao().insert(Memory(text = "Prefers a morning slot for visits", source = "you", createdAt = now - 5 * 86_400_000L, pinned = true))
         db.dao().insert(Memory(text = "The meter reading is due in January", source = "learned", createdAt = now - 9 * 86_400_000L))

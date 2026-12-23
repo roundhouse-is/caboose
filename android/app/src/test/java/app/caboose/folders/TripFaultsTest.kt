@@ -595,10 +595,10 @@ class TripFaultsTest {
     }
 
     @Test fun aColumnTableTimeWithoutARoleStaysDoubtful() {
-        val text = "Leipzig Hbf\nBerlin Hbf\n17.12.\n18.12.\n23:17\n00:31\n14\n5\nICE 592"
+        val text = "Harrowmere Hbf\nBerlin Hbf\n17.12.\n18.12.\n23:17\n00:31\n14\n5\nICE 592"
         val m = FolderMail(id = 1, folderId = 1, account = "", box = FolderPapers.BOX, uid = 0, sender = "", subject = "Rail reservation.pdf",
             at = base, text = text, place = FolderMail.IN, readAt = 1, paper = FolderMail.SHARED, byPerson = true, filesAt = 1)
-        val raw = """{"entries":[{"mail":"1","kind":"plan","type":"train","start":"2026-12-18T00:31","until":"2026-12-18T00:31","from":"Leipzig Hbf","to":"Berlin Hbf","number":"ICE 592","words":"Train to Berlin Hbf","quote":"Leipzig Hbf\nBerlin Hbf\n17.12.\n18.12.\n23:17\n00:31\n14\n5\nICE 592"}]}"""
+        val raw = """{"entries":[{"mail":"1","kind":"plan","type":"train","start":"2026-12-18T00:31","until":"2026-12-18T00:31","from":"Harrowmere Hbf","to":"Berlin Hbf","number":"ICE 592","words":"Train to Berlin Hbf","quote":"Harrowmere Hbf\nBerlin Hbf\n17.12.\n18.12.\n23:17\n00:31\n14\n5\nICE 592"}]}"""
         val e = FolderRead.parsed(raw, listOf(FolderRead.Piece(m, m.text)), zone)!!.single()
         assertEquals("a column time with no role beside it stays doubtful", FolderEntry.COMPARE, e.doubt)
     }

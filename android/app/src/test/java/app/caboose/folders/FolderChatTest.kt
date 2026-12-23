@@ -131,11 +131,11 @@ class FolderChatTest {
     }
 
     @Test fun onlyAWholeNameOrNumberPicksAFolderAndACardNeverAttachesIt() {
-        val m = FolderMail(id = 1, account = "1", box = "all", uid = 1, sender = "hotel@leipzig.example", senderName = "Hotel", subject = "Leipzig stay", at = 1_000L, text = "Your room in Leipzig is booked.")
-        val trip = FolderWhole(Folder(id = 7, name = "Leipzig trip", createdAt = 1, state = Folder.KEPT), listOf(m), emptyList(), c.zone)
+        val m = FolderMail(id = 1, account = "1", box = "all", uid = 1, sender = "hotel@harrowmere.example", senderName = "Hotel", subject = "Harrowmere stay", at = 1_000L, text = "Your room in Harrowmere is booked.")
+        val trip = FolderWhole(Folder(id = 7, name = "Harrowmere trip", createdAt = 1, state = Folder.KEPT), listOf(m), emptyList(), c.zone)
         assertTrue(FolderAsk.pick("", listOf(trip)).isEmpty())
         assertTrue(FolderAsk.pick("Proshop order", listOf(trip)).isEmpty())
-        assertEquals(7L, FolderAsk.pick("Leipzig trip", listOf(trip)).single().folder.id)
+        assertEquals(7L, FolderAsk.pick("Harrowmere trip", listOf(trip)).single().folder.id)
         assertEquals(emptyMap<Long, Boolean>(), FolderAsk.meant("What is the latest update on my Proshop purchase of the RTX Pro 2000?", listOf(trip)))
         assertNull("no chat binding, no active folder", FolderTool.active("", listOf(trip)))
         assertNull("unbound, a guessed name gets the list", FolderTool.meant("Lyon Trip", listOf(trip), null))

@@ -172,11 +172,11 @@ extension FolderTests {
 
     /// A lone folder or a card in the chat is not a match: only the person or a clear name puts a chat on a folder.
     @Test func onlyAWholeNameOrNumberPicksAFolderAndACardNeverAttachesIt() throws {
-        let f = Folder(name: "Leipzig trip", at: .distantPast)
+        let f = Folder(name: "Harrowmere trip", at: .distantPast)
         f.code = 7; f.state = .kept
-        f.mails = [FolderMail(id: 1, box: 1, uid: 1, sender: "hotel@leipzig.example", name: "Hotel", subject: "Leipzig stay", at: .distantPast, text: "Your room in Leipzig is booked.")]
+        f.mails = [FolderMail(id: 1, box: 1, uid: 1, sender: "hotel@harrowmere.example", name: "Hotel", subject: "Harrowmere stay", at: .distantPast, text: "Your room in Harrowmere is booked.")]
         let trip = FolderWhole(f, zone: zone)
-        #expect(FolderAsk.pick("", [trip]).isEmpty && FolderAsk.pick("Proshop order", [trip]).isEmpty && FolderAsk.pick("Leipzig trip", [trip]).map(\.folder.id) == [f.id])
+        #expect(FolderAsk.pick("", [trip]).isEmpty && FolderAsk.pick("Proshop order", [trip]).isEmpty && FolderAsk.pick("Harrowmere trip", [trip]).map(\.folder.id) == [f.id])
         #expect(FolderAsk.meant("What is the latest update on my Proshop purchase of the RTX Pro 2000?", [trip]).isEmpty)
         #expect(FolderTool.active(nil, [trip]) == nil && FolderTool.active(f.id, [trip])?.folder.id == f.id)
         #expect(FolderTail(cards: [FolderTail.card(trip, .shown, news: "", window: 32_000, tool: true)], active: nil).of([]).isEmpty, "a card alone is not an active folder")

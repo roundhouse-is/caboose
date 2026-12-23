@@ -67,8 +67,8 @@
     }
   ],
   "column": {
-    "text": "Leipzig Hbf\nBerlin Hbf\n17.12.\n18.12.\nab 23:17\nan 00:31\n14\n5\nICE 592",
-    "answer": {"entries": [{"mail": "1", "kind": "plan", "type": "train", "start": "2026-12-17T23:17", "until": "2026-12-18T00:31", "from": "Leipzig Hbf", "to": "Berlin Hbf", "number": "ICE 592", "words": "Train to Berlin Hbf", "quote": "Leipzig Hbf\nBerlin Hbf\n17.12.\n18.12.\nab 23:17\nan 00:31\n14\n5\nICE 592"}]},
+    "text": "Harrowmere Hbf\nBerlin Hbf\n17.12.\n18.12.\nab 23:17\nan 00:31\n14\n5\nICE 592",
+    "answer": {"entries": [{"mail": "1", "kind": "plan", "type": "train", "start": "2026-12-17T23:17", "until": "2026-12-18T00:31", "from": "Harrowmere Hbf", "to": "Berlin Hbf", "number": "ICE 592", "words": "Train to Berlin Hbf", "quote": "Harrowmere Hbf\nBerlin Hbf\n17.12.\n18.12.\nab 23:17\nan 00:31\n14\n5\nICE 592"}]},
     "expect": {"start": "2026-12-17T23:17", "end": "2026-12-18T00:31", "doubt": ""}
   },
   "joins": [

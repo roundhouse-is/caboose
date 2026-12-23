@@ -58,7 +58,7 @@ class ChatsUiTest {
             CabooseTheme("light") {
                 Column {
                     ChatRow(Conversation("a", "Tax letter from the city", 1, 10), "10:42", folderName = "Boiler repair", unseen = true, marked = true, onOpen = { opened++ }, onPin = {}, onTrack = null, onDelete = {})
-                    ChatRow(Conversation("b", "Train to Leipzig", 1, 9), "", writing = true, onOpen = {}, onPin = {}, onTrack = null, onDelete = {})
+                    ChatRow(Conversation("b", "Train to Harrowmere", 1, 9), "", writing = true, onOpen = {}, onPin = {}, onTrack = null, onDelete = {})
                     TemporaryChatRow(writing = false, marked = true, onOpen = {})
                 }
             }
@@ -69,7 +69,7 @@ class ChatsUiTest {
         rule.onNodeWithText("Temporary chat").assertExists()
         rule.onNodeWithText("Not saved. Gone when you open another chat", substring = true).assertExists()
         rule.onNodeWithContentDescription("Temporary chat. Not saved. Gone when you open another chat.").assertExists()
-        rule.onNodeWithText("Train to Leipzig").assertExists()
+        rule.onNodeWithText("Train to Harrowmere").assertExists()
         rule.onNodeWithText("Writing an answer").assertExists()
         rule.onNode(hasText("Tax letter from the city") and hasClickAction()).assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
         rule.onNodeWithText("Tax letter from the city").performClick()
@@ -96,7 +96,7 @@ class ChatsUiTest {
     }
 
     @Test fun theRowJustLeftIsMarkedAndTakesFocus() {
-        seed(Conversation("c1", "Boiler service quote", 1, 20), Conversation("c2", "Train to Leipzig on Friday", 1, 10))
+        seed(Conversation("c1", "Boiler service quote", 1, 20), Conversation("c2", "Train to Harrowmere on Friday", 1, 10))
         lateinit var chat: ChatVm
         InstrumentationRegistry.getInstrumentation().runOnMainSync { chat = ChatVm(ctx.applicationContext as Application, SavedStateHandle()) }
         rule.setContent { CabooseTheme("light") { ChatsScreen(chat, markedId = "c1", onOpenChat = {}, onOpenTemporary = {}, onNewChat = {}, onDocument = {}) } }
@@ -143,7 +143,7 @@ class ChatsUiTest {
 
     @Test fun theRecentChatsSheetFollowsTheTextSizeWithoutTruncating() {
         val now = 1_700_000_000_000L
-        seed(Conversation("c1", "Train to Leipzig on Friday morning", now, now + 1000L))
+        seed(Conversation("c1", "Train to Harrowmere on Friday morning", now, now + 1000L))
         val scale = mutableFloatStateOf(1f)
         rule.setContent {
             val d = LocalDensity.current
@@ -152,7 +152,7 @@ class ChatsUiTest {
             }
         }
         rule.waitForIdle()
-        val title = rule.onNodeWithText("Train to Leipzig on Friday morning")
+        val title = rule.onNodeWithText("Train to Harrowmere on Friday morning")
         val before = title.fetchSemanticsNode().boundsInRoot.height
         rule.runOnIdle { scale.floatValue = 2f }
         rule.waitForIdle()

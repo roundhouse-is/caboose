@@ -10,7 +10,7 @@ import java.time.ZoneId
 class PaperTruthTest {
     private val zone = ZoneId.of("Europe/Berlin")
     private val at = java.time.OffsetDateTime.parse("2026-12-01T12:00:00+01:00").toInstant().toEpochMilli()
-    private val table = "Leipzig Hbf 17.12. ab 23:17 14 ICE 592\nBerlin Hbf 18.12. an 00:31 5"
+    private val table = "Harrowmere Hbf 17.12. ab 23:17 14 ICE 592\nBerlin Hbf 18.12. an 00:31 5"
 
     private fun paper(text: String = table, data: String = "") = FolderMail(id = 1, folderId = 1, account = "", box = FolderPapers.BOX, uid = 0, sender = "", subject = "Rail reservation.pdf",
         at = at, text = text, place = FolderMail.IN, readAt = 1, paper = FolderMail.SHARED, byPerson = true, filesAt = 1, data = data)
@@ -18,16 +18,16 @@ class PaperTruthTest {
     private fun parsed(m: FolderMail, start: String, quote: String): FolderEntry {
         val entry = buildJsonObject {
             put("mail", "1"); put("kind", "plan"); put("type", "train"); put("start", start)
-            put("from", "Leipzig Hbf"); put("to", "Berlin Hbf"); put("number", "ICE 592"); put("quote", quote); put("words", "Train")
+            put("from", "Harrowmere Hbf"); put("to", "Berlin Hbf"); put("number", "ICE 592"); put("quote", quote); put("words", "Train")
         }
         val raw = buildJsonObject { put("entries", JsonArray(listOf(entry))) }.toString()
         return FolderRead.parsed(raw, listOf(FolderRead.Piece(m, m.text)), zone)!!.single()
     }
 
     @Test fun aQuoteThatIsNotInItsPaperNeverBecomesAFact() {
-        val m = paper(data = MailData.of("""<script type="application/ld+json">{"@context":"http://schema.org","@type":"TrainReservation","reservationStatus":"Confirmed","reservationFor":{"@type":"TrainTrip","trainNumber":"ICE 592","departureStation":{"name":"Leipzig Hbf"},"arrivalStation":{"name":"Berlin Hbf"},"departureTime":"2026-12-17T23:17:00+01:00","arrivalTime":"2026-12-18T00:31:00+01:00"}}</script>"""))
+        val m = paper(data = MailData.of("""<script type="application/ld+json">{"@context":"http://schema.org","@type":"TrainReservation","reservationStatus":"Confirmed","reservationFor":{"@type":"TrainTrip","trainNumber":"ICE 592","departureStation":{"name":"Harrowmere Hbf"},"arrivalStation":{"name":"Berlin Hbf"},"departureTime":"2026-12-17T23:17:00+01:00","arrivalTime":"2026-12-18T00:31:00+01:00"}}</script>"""))
         assertTrue(m.data.isNotEmpty())
-        val wrong = parsed(m, "2026-12-18T00:31", "Leipzig Hbf an 00:31")
+        val wrong = parsed(m, "2026-12-18T00:31", "Harrowmere Hbf an 00:31")
         assertEquals(FolderEntry.COMPARE, wrong.doubt)
         val doubtful = FolderTrip.of(FolderState(listOf(m), listOf(wrong.copy(id = 1)), zone), zone, 1)
         assertTrue("shown as doubtful in the folder, never vanished", doubtful != null && !doubtful.stops.single().entry.sure)

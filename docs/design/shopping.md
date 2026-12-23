@@ -32,7 +32,7 @@ Mock: `design/mocks/shopping.html`, light and dark, at the normal and the larges
 | Person | Wants | Example |
 |---|---|---|
 | Someone with one thing in mind | To pay less, without checking every day | A 2 TB SSD for an old laptop, under 90 € |
-| Someone happy with used | A fair used one near home, without being cheated | A used SSD in Leipzig, collected and tried |
+| Someone happy with used | A fair used one near home, without being cheated | A used SSD in Harrowmere, collected and tried |
 | Someone loyal to a brand | To hear when the things they always buy are cheaper | Merino socks and boxers from a brand they like, a jacket each few years |
 | Someone who buys gifts | To start early, with ideas, and not forget | A sister's birthday in January, a Christmas list for five |
 

@@ -49,8 +49,8 @@ class FolderShotsTest {
         db.dao().let { d -> d.clearMessages(); d.clearConversations(); d.clearMemories() }
         db.documents().clear()
         val now = System.currentTimeMillis(); val today = LocalDate.now()
-        val names = listOf("Rent", "Boiler service", "Kitchen repair", "Leipzig trip", "Car service")
-        val steps = listOf("Pay the rent", "Book the boiler check", "Order the kitchen tiles", "Book the Leipzig train", "Send the car to the garage")
+        val names = listOf("Rent", "Boiler service", "Kitchen repair", "Harrowmere trip", "Car service")
+        val steps = listOf("Pay the rent", "Book the boiler check", "Order the kitchen tiles", "Book the Harrowmere train", "Send the car to the garage")
         (1..26).forEach { i ->
             val name = when (i) {
                 6 -> "Train tickets"

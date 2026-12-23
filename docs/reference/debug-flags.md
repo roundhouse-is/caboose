@@ -143,7 +143,7 @@ Debug builds read these from the launch environment. Release builds do not have 
 | Variable | Effect |
 |---|---|
 | `CABOOSE_SEED_BILL`, `CABOOSE_SEED_THEME` | With `folder`, opens a folder made from a scan of an invented payment reminder, as reading it leaves it without a model; with `changed`, the same folder with a later mail that names another account, for the warning on top; with `yours`, Your bills with eight invented bills around today: to pay, due soon, late, paid yesterday, without a pay-by day and three more, each in the section a decision model would have chosen. As `seed_bill` does on Android. `medical` is the page for the visit line, as on Android. `join` is the page with papers that came after another: a reminder joined to its invoice, one whose lines do not add up, one to compare, a final notice and a collector's letter. `subscriptions` is Your bills with four invented subscriptions (a yearly streaming contract with a cancel page, a yearly gym contract whose 14-day cancel row is due today, a monthly rolling power contract and a phone contract with no contract yet) and three bills due sooner; `subscriptions_turn` opens the same folder on Your turn. `mail`, `mail-slow`, `mail-where`, `statement`, `statement-reading`, `statement-empty`, `statement-error` and `start-mail` seed the mail and statement states, as on Android |
-| `CABOOSE_SEED_ORDER`, `CABOOSE_SEED_THEME` | With `order`, seeds an invented order answer with `Ships to` and a DPD tracking link, plus an unrelated Leipzig trip folder not attached to the chat |
+| `CABOOSE_SEED_ORDER`, `CABOOSE_SEED_THEME` | With `order`, seeds an invented order answer with `Ships to` and a DPD tracking link, plus an unrelated Harrowmere trip folder not attached to the chat |
 
 ### Calendar
 

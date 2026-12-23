@@ -96,8 +96,8 @@ class PartsTest {
     }
 
     @Test fun partsThatBeginAlikeStillHaveNamesOfTheirOwn() {
-        val l = PartTask.names(listOf("Stadt: Leipzig. Suche aktuelle Mieten im Web", "Stadt: Dresden. Suche aktuelle Mieten im Web", "Wetter: morgen"))
-        assertEquals(listOf("Stadt: Leipzig. Suche aktuelle Mieten…", "Stadt: Dresden. Suche aktuelle Mieten…", "Wetter"), l)
+        val l = PartTask.names(listOf("Stadt: Erlmoor. Suche aktuelle Mieten im Web", "Stadt: Tannweh. Suche aktuelle Mieten im Web", "Wetter: morgen"))
+        assertEquals(listOf("Stadt: Erlmoor. Suche aktuelle Mieten…", "Stadt: Tannweh. Suche aktuelle Mieten…", "Wetter"), l)
     }
 
     @Test fun theWordsOfTheList() {

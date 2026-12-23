@@ -774,14 +774,14 @@ class TurnLoopTest {
         assertNotNull(t.finished)
     }
 
-    /** A lone Leipzig trip folder is not read for an order question and the chat is not attached to it. */
+    /** A lone Harrowmere trip folder is not read for an order question and the chat is not attached to it. */
     @Test fun anUnmatchedFolderIsNotReadOrAttached() = runBlocking {
         val dao = FolderDesk.dao(ctx)
-        dao.allOnce().filter { it.name == "Leipzig trip" }.forEach { dao.drop(it.id) }
+        dao.allOnce().filter { it.name == "Harrowmere trip" }.forEach { dao.drop(it.id) }
         val now = System.currentTimeMillis()
-        val id = dao.insert(Folder(name = "Leipzig trip", state = Folder.KEPT, createdAt = now, checkedAt = now))
-        dao.insertMail(FolderMail(folderId = id, account = "1", box = "all", uid = 1, sender = "hotel@leipzig.example", senderName = "Hotel", subject = "Leipzig stay", at = now,
-            text = "Your room in Leipzig is booked.", place = FolderMail.IN))
+        val id = dao.insert(Folder(name = "Harrowmere trip", state = Folder.KEPT, createdAt = now, checkedAt = now))
+        dao.insertMail(FolderMail(folderId = id, account = "1", box = "all", uid = 1, sender = "hotel@harrowmere.example", senderName = "Hotel", subject = "Harrowmere stay", at = now,
+            text = "Your room in Harrowmere is booked.", place = FolderMail.IN))
         try {
             serve("schema", SCHEMA)
             chat = { _, n ->
@@ -795,12 +795,12 @@ class TurnLoopTest {
             val first = say("order-folder", "What's the latest update on my Proshop purchase of the RTX Pro 2000?")
             assertEquals("folder", first.steps.single().name)
             val listed = chats[1].messages().last().str("content")
-            assertTrue(listed, listed.startsWith("These are the user's folders:") && "Leipzig trip" in listed)
+            assertTrue(listed, listed.startsWith("These are the user's folders:") && "Harrowmere trip" in listed)
             assertTrue("the model is told what to do next", "${StepText.FOR_MODEL}If one of these is clearly meant" in listed)
-            assertTrue("the list names the folder by its name", "Leipzig trip" in listed && "f$id" !in listed)
+            assertTrue("the list names the folder by its name", "Harrowmere trip" in listed && "f$id" !in listed)
             val step = first.steps.single().result
-            assertTrue(step, "Leipzig trip" in step && "call this again" !in step && StepText.FOR_MODEL !in step)
-            assertFalse(listed, "Your room in Leipzig is booked." in listed || "email_data id=\"f$id\"" in listed)
+            assertTrue(step, "Harrowmere trip" in step && "call this again" !in step && StepText.FOR_MODEL !in step)
+            assertFalse(listed, "Your room in Harrowmere is booked." in listed || "email_data id=\"f$id\"" in listed)
             assertTrue("no folder card in the turn", first.events.none { it is AgentEvent.Offer && FolderTool.folder(it.card) == id })
             assertFalse("no folder card in the chat", db.dao().messagesOnce("order-folder").any { it.kind == FolderTool.KIND })
             assertEquals("", FolderChats.of(ctx, "order-folder"))

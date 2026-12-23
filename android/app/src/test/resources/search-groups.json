@@ -23,14 +23,14 @@
     },
     {
       "id": "folder_name_also_names_its_chats",
-      "query": "leipzig",
+      "query": "harrowmere",
       "hits": {
         "folders": [
-          { "id": "f1", "name": "Trip to Leipzig", "closed": false, "locked": false }
+          { "id": "f1", "name": "Trip to Harrowmere", "closed": false, "locked": false }
         ],
         "chats": [
-          { "id": "c1", "name": "Train to Leipzig", "line": "Which trains get me there?", "folder": "Trip to Leipzig", "at": 20, "locked": false },
-          { "id": "c2", "name": "Packing list", "line": "Warm coat", "folder": "Trip to Leipzig", "at": 10, "locked": false },
+          { "id": "c1", "name": "Train to Harrowmere", "line": "Which trains get me there?", "folder": "Trip to Harrowmere", "at": 20, "locked": false },
+          { "id": "c2", "name": "Packing list", "line": "Warm coat", "folder": "Trip to Harrowmere", "at": 10, "locked": false },
           { "id": "c3", "name": "Pasta for six", "line": "How much pasta?", "folder": "", "at": 30, "locked": false }
         ],
         "files": [],
@@ -128,7 +128,7 @@
       "hits": {
         "folders": [],
         "chats": [
-          { "id": "c1", "name": "Train to Leipzig", "line": "", "folder": "", "at": 20, "locked": false },
+          { "id": "c1", "name": "Train to Harrowmere", "line": "", "folder": "", "at": 20, "locked": false },
           { "id": "c2", "name": "Pasta for six", "line": "", "folder": "", "at": 10, "locked": false }
         ],
         "files": [],
@@ -150,7 +150,7 @@
       "hits": {
         "folders": [],
         "chats": [
-          { "id": "c1", "name": "Train to Leipzig", "line": "", "folder": "", "at": 20, "locked": false }
+          { "id": "c1", "name": "Train to Harrowmere", "line": "", "folder": "", "at": 20, "locked": false }
         ],
         "files": [],
         "memory": [
@@ -186,10 +186,10 @@
     },
     {
       "id": "closed_folder_found",
-      "query": "leipzig",
+      "query": "harrowmere",
       "hits": {
         "folders": [
-          { "id": "f2", "name": "Trip to Leipzig", "closed": true, "locked": false }
+          { "id": "f2", "name": "Trip to Harrowmere", "closed": true, "locked": false }
         ],
         "chats": [],
         "files": [],

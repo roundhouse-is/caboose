@@ -531,7 +531,7 @@ enum ShopDebug {
             let reply = Entry(order: 1, role: .assistant, text: "I checked the listing for warning signs.")
             reply.chat = chat; reply.created = now.addingTimeInterval(-30)
             app.store.context.insert(reply)
-            let note = ShopListingNote(title: "\"Tern NV2 2 TB NEU OVP\"", price: ShopMoney.euro(3900), place: "Leipzig", host: "marktplatz.example", url: "https://marktplatz.example/a/2231907", lines: [
+            let note = ShopListingNote(title: "\"Tern NV2 2 TB NEU OVP\"", price: ShopMoney.euro(3900), place: "Harrowmere", host: "marktplatz.example", url: "https://marktplatz.example/a/2231907", lines: [
                 .init(level: "Stop", text: "It asks for PayPal Friends: \"nur PayPal Freunde\"."),
                 .init(level: "Ask", text: "The seller joined 12 days ago, with no ratings."),
                 .init(level: "Seen", text: "A private seller: no 14-day return and no legal guarantee"),

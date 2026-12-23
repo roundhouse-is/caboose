@@ -16,7 +16,7 @@ import UIKit
 
     @Test func pdfTextKeepsEachTableRowOnOneLine() async throws {
         let data = Self.pdf([
-            ("Leipzig Hbf", 30, 70), ("Berlin Hbf", 30, 98),
+            ("Harrowmere Hbf", 30, 70), ("Berlin Hbf", 30, 98),
             ("17.12.", 160, 70), ("18.12.", 160, 98),
             ("ab 23:17", 230, 70), ("an 00:31", 230, 98),
             ("Platform 14", 320, 70), ("Platform 5", 320, 98),
@@ -25,7 +25,7 @@ import UIKit
         let store = try Store.temporary(), file = try FolderFiles.put(store, data, PaperFile.pdf)
         let text = await FolderFiles.words(FolderFiles.url(store, file), file).text
         let lines = text.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        let first = lines.first { $0.contains("Leipzig Hbf") } ?? ""
+        let first = lines.first { $0.contains("Harrowmere Hbf") } ?? ""
         let second = lines.first { $0.contains("Berlin Hbf") } ?? ""
         #expect(first.contains("17.12.") && first.contains("ab 23:17") && first.contains("Platform 14") && first.contains("ICE 592"), Comment(rawValue: text))
         #expect(second.contains("18.12.") && second.contains("an 00:31") && second.contains("Platform 5"), Comment(rawValue: text))

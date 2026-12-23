@@ -133,10 +133,10 @@ class TripTicketsTest {
     }
 
     @Test fun aDoubtfulTrainShowsAsDoubtfulInTheFolderAndInNext() {
-        val table = "Leipzig Hbf 17.12. ab 23:17 14 ICE 592\nBerlin Hbf 18.12. an 00:31 5"
+        val table = "Harrowmere Hbf 17.12. ab 23:17 14 ICE 592\nBerlin Hbf 18.12. an 00:31 5"
         val m = FolderMail(id = 1, folderId = 1, account = "", box = FolderPapers.BOX, uid = 0, sender = "", subject = "Rail reservation.pdf",
             at = base, text = table, place = FolderMail.IN, readAt = 1, paper = FolderMail.SHARED, byPerson = true, filesAt = 1)
-        val raw = """{"entries":[{"mail":"1","kind":"plan","type":"train","start":"2026-12-18T00:31","until":"2026-12-18T00:31","from":"Leipzig Hbf","to":"Berlin Hbf","number":"ICE 592","quote":"Leipzig Hbf 17.12. ab 23:17 14 ICE 592","words":"Train"}]}"""
+        val raw = """{"entries":[{"mail":"1","kind":"plan","type":"train","start":"2026-12-18T00:31","until":"2026-12-18T00:31","from":"Harrowmere Hbf","to":"Berlin Hbf","number":"ICE 592","quote":"Harrowmere Hbf 17.12. ab 23:17 14 ICE 592","words":"Train"}]}"""
         val doubt = FolderRead.parsed(raw, listOf(FolderRead.Piece(m, m.text)), zone)!!.single()
         assertEquals(FolderEntry.COMPARE, doubt.doubt)
         val stay = FolderEntry(id = 10, folderId = 1, kind = Leg.KIND, words = "Hotel", value = "2026-12-17T15:00", quote = "Hotel",

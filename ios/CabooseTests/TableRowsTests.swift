@@ -5,7 +5,7 @@ import Testing
 /// A rail table read from an invented paper: its times belong to their own rows.
 @MainActor struct TableRowsTests {
     let zone = TimeZone(identifier: "Europe/Berlin")!
-    let table = "Leipzig Hbf 17.12. ab 23:17 14 ICE 592\nBerlin Hbf 18.12. an 00:31 5"
+    let table = "Harrowmere Hbf 17.12. ab 23:17 14 ICE 592\nBerlin Hbf 18.12. an 00:31 5"
     func date(_ s: String) -> Date { When.date(s) ?? .distantPast }
 
     func paper(_ text: String? = nil) -> FolderMail {
@@ -15,7 +15,7 @@ import Testing
         return p
     }
 
-    func parsed(_ m: FolderMail, start: String, end: String = "", from: String = "Leipzig Hbf", to: String = "Berlin Hbf", quote: String? = nil) -> FolderEntry? {
+    func parsed(_ m: FolderMail, start: String, end: String = "", from: String = "Harrowmere Hbf", to: String = "Berlin Hbf", quote: String? = nil) -> FolderEntry? {
         var fields: [JSON.Field] = [.init("mail", .string("1")), .init("kind", .string("plan")), .init("type", .string("train")), .init("start", .string(start))]
         if !end.isEmpty { fields.append(.init("until", .string(end))) }
         fields += [.init("from", .string(from)), .init("to", .string(to)), .init("number", .string("ICE 592")), .init("quote", .string(quote ?? table)), .init("words", .string("Train"))]
@@ -24,9 +24,9 @@ import Testing
     }
 
     @Test func aTableKeepsTheDepartureOfTheFirstStopAndTheArrivalOfTheLast() throws {
-        let e = try #require(parsed(paper(), start: "2026-12-17T23:17", end: "2026-12-18T00:31", quote: "Leipzig Hbf 17.12. ab 23:17 14 ICE 592"))
+        let e = try #require(parsed(paper(), start: "2026-12-17T23:17", end: "2026-12-18T00:31", quote: "Harrowmere Hbf 17.12. ab 23:17 14 ICE 592"))
         let l = try #require(Leg.of(e))
-        #expect(e.doubt == nil && e.value == "2026-12-17T23:17" && l.end == "2026-12-18T00:31" && l.from.name == "Leipzig Hbf" && l.to.name == "Berlin Hbf")
+        #expect(e.doubt == nil && e.value == "2026-12-17T23:17" && l.end == "2026-12-18T00:31" && l.from.name == "Harrowmere Hbf" && l.to.name == "Berlin Hbf")
     }
 
     @Test func theArrivalTimeNeverBecomesTheDeparture() throws {
@@ -43,7 +43,7 @@ import Testing
     }
 
     @Test func aRowWithTwoUnmarkedTimesLeavesTheTimeOutAndAsks() throws {
-        let text = "Leipzig Hbf 17.12. 23:17 00:31 ICE 592\nBerlin Hbf 18.12. 00:31 23:17 5"
+        let text = "Harrowmere Hbf 17.12. 23:17 00:31 ICE 592\nBerlin Hbf 18.12. 00:31 23:17 5"
         let e = try #require(parsed(paper(text), start: "2026-12-17T23:17", end: "2026-12-18T00:31", quote: text))
         let leg = try #require(Leg.of(e))
         #expect(e.doubt == .compare && FolderCheck.time(e.value) == nil && FolderCheck.time(leg.end) == nil)

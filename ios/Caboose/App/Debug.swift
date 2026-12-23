@@ -889,11 +889,11 @@ enum Debug {
             question.created = now.addingTimeInterval(-590); answer.created = now.addingTimeInterval(-580)
             chat.unseen = true
 
-            let train = Chat(title: "Train to Leipzig", system: "")
+            let train = Chat(title: "Train to Harrowmere", system: "")
             train.created = now.addingTimeInterval(-86_400)
             train.changed = now.addingTimeInterval(-86_400)
             ctx.insert(train)
-            let trip = Entry(order: 0, role: .user, text: "Which train gets to Leipzig before noon?")
+            let trip = Entry(order: 0, role: .user, text: "Which train gets to Harrowmere before noon?")
             ctx.insert(trip); trip.chat = train; trip.created = now.addingTimeInterval(-86_400)
 
             if mode != "home18empty" {
@@ -929,8 +929,8 @@ enum Debug {
             chat.changed = now.addingTimeInterval(-600)
             ctx.insert(chat)
             let today = Day(now, .current)
-            let names = ["Rent", "Boiler service", "Kitchen repair", "Leipzig trip", "Car service"]
-            let steps = ["Pay the rent", "Book the boiler check", "Order the kitchen tiles", "Book the Leipzig train", "Send the car to the garage"]
+            let names = ["Rent", "Boiler service", "Kitchen repair", "Harrowmere trip", "Car service"]
+            let steps = ["Pay the rent", "Book the boiler check", "Order the kitchen tiles", "Book the Harrowmere train", "Send the car to the garage"]
             for i in 1...26 {
                 let name = i <= names.count ? names[i - 1] : "Matter \(String(format: "%02d", i))"
                 let f = Folder(name: name, at: now.addingTimeInterval(Double(-i * 60)))
@@ -1148,7 +1148,7 @@ enum Debug {
         if let tempStore = try? Store.temporary() {
             let tc = Chat(title: "Temporary chat", system: "")
             tempStore.context.insert(tc)
-            let tu = Entry(order: 0, role: .user, text: "Check train times to Leipzig")
+            let tu = Entry(order: 0, role: .user, text: "Check train times to Harrowmere")
             let ta = Entry(order: 1, role: .assistant, text: "Trains leave at 07:42 and 08:42.")
             tempStore.context.insert(tu); tu.chat = tc
             tempStore.context.insert(ta); ta.chat = tc
@@ -2776,9 +2776,9 @@ enum Debug {
         if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
         let ctx = app.store.context
         let now = Date.now
-        let trip = Folder(name: "Leipzig trip", at: now)
+        let trip = Folder(name: "Harrowmere trip", at: now)
         trip.state = .kept
-        trip.mails = [FolderMail(id: 1, box: 1, uid: 1, sender: "hotel@leipzig.example", name: "Hotel", subject: "Leipzig stay", at: now, text: "Your room in Leipzig is booked.")]
+        trip.mails = [FolderMail(id: 1, box: 1, uid: 1, sender: "hotel@harrowmere.example", name: "Hotel", subject: "Harrowmere stay", at: now, text: "Your room in Harrowmere is booked.")]
         ctx.insert(trip)
         let text = "Hello,\nOrder number: 2048\nStatus: Shipped\nDelivery address:\nA. Example\n12 Harbour Road\nDPD tracking number: 01234567890123\n"
         let answer = MailOrder.of(text).lines.joined(separator: "\n")

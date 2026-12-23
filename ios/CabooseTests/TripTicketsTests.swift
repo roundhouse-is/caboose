@@ -132,10 +132,10 @@ import Testing
     }
 
     @Test func aDoubtfulTrainShowsAsDoubtfulInTheFolderAndInNext() throws {
-        let table = "Leipzig Hbf 17.12. ab 23:17 14 ICE 592\nBerlin Hbf 18.12. an 00:31 5"
+        let table = "Harrowmere Hbf 17.12. ab 23:17 14 ICE 592\nBerlin Hbf 18.12. an 00:31 5"
         var m = FolderMail()
         m.id = 1; m.box = 0; m.uid = 0; m.sender = ""; m.subject = "Rail reservation.pdf"; m.at = base; m.text = table; m.place = .inside; m.read = true; m.readAt = base; m.paper = .shared; m.byPerson = true; m.filed = base
-        let raw = #"{"entries":[{"mail":"1","kind":"plan","type":"train","start":"2026-12-18T00:31","until":"2026-12-18T00:31","from":"Leipzig Hbf","to":"Berlin Hbf","number":"ICE 592","quote":"Leipzig Hbf 17.12. ab 23:17 14 ICE 592","words":"Train"}]}"#
+        let raw = #"{"entries":[{"mail":"1","kind":"plan","type":"train","start":"2026-12-18T00:31","until":"2026-12-18T00:31","from":"Harrowmere Hbf","to":"Berlin Hbf","number":"ICE 592","quote":"Harrowmere Hbf 17.12. ab 23:17 14 ICE 592","words":"Train"}]}"#
         let parsed = try #require(FolderRead.parsed(raw, [.init(mail: m, text: m.text)], zone: zone))
         var doubt = try #require(parsed.first)
         #expect(doubt.doubt == .compare)

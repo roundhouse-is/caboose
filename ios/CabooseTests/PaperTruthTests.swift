@@ -5,7 +5,7 @@ import Testing
 /// A sentence that is not in its paper waits as a check and sets no trip time or step day.
 @MainActor struct PaperTruthTests {
     let zone = TimeZone(identifier: "Europe/Berlin")!
-    let table = "Leipzig Hbf 17.12. ab 23:17 14 ICE 592\nBerlin Hbf 18.12. an 00:31 5"
+    let table = "Harrowmere Hbf 17.12. ab 23:17 14 ICE 592\nBerlin Hbf 18.12. an 00:31 5"
     func date(_ s: String) -> Date { When.date(s) ?? .distantPast }
 
     func paper(_ text: String? = nil, _ data: String? = nil) -> FolderMail {
@@ -17,16 +17,16 @@ import Testing
 
     func parsed(_ m: FolderMail, start: String, quote: String) -> FolderEntry? {
         let fields: [JSON.Field] = [.init("mail", .string("1")), .init("kind", .string("plan")), .init("type", .string("train")), .init("start", .string(start)),
-            .init("from", .string("Leipzig Hbf")), .init("to", .string("Berlin Hbf")), .init("number", .string("ICE 592")), .init("quote", .string(quote)), .init("words", .string("Train"))]
+            .init("from", .string("Harrowmere Hbf")), .init("to", .string("Berlin Hbf")), .init("number", .string("ICE 592")), .init("quote", .string(quote)), .init("words", .string("Train"))]
         let raw = JSON.obj(("entries", .array([.object(fields)]))).encoded
         return FolderRead.parsed(raw, [.init(mail: m, text: m.text)], zone: zone)?.first
     }
 
     @Test func aQuoteThatIsNotInItsPaperNeverBecomesAFact() throws {
-        let html = #"<script type="application/ld+json">{"@context":"http://schema.org","@type":"TrainReservation","reservationStatus":"Confirmed","reservationFor":{"@type":"TrainTrip","trainNumber":"ICE 592","departureStation":{"name":"Leipzig Hbf"},"arrivalStation":{"name":"Berlin Hbf"},"departureTime":"2026-12-17T23:17:00+01:00","arrivalTime":"2026-12-18T00:31:00+01:00"}}</script>"#
+        let html = #"<script type="application/ld+json">{"@context":"http://schema.org","@type":"TrainReservation","reservationStatus":"Confirmed","reservationFor":{"@type":"TrainTrip","trainNumber":"ICE 592","departureStation":{"name":"Harrowmere Hbf"},"arrivalStation":{"name":"Berlin Hbf"},"departureTime":"2026-12-17T23:17:00+01:00","arrivalTime":"2026-12-18T00:31:00+01:00"}}</script>"#
         let data = MailData.of(html), m = paper(nil, data)
         #expect(!data.isEmpty)
-        let wrong = try #require(parsed(m, start: "2026-12-18T00:31", quote: "Leipzig Hbf an 00:31"))
+        let wrong = try #require(parsed(m, start: "2026-12-18T00:31", quote: "Harrowmere Hbf an 00:31"))
         #expect(wrong.doubt == .compare)
         let doubtful = try #require(FolderTrip.of(FolderState([m], [wrong], zone: zone), zone, least: 1), "shown as doubtful in the folder, never vanished")
         #expect(doubtful.stops.first?.entry.sure == false)

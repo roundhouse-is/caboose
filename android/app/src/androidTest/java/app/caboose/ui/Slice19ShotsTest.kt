@@ -47,8 +47,8 @@ class Slice19ShotsTest {
         db.dao().let { d -> d.clearMessages(); d.clearConversations(); d.clearMemories() }
         db.documents().clear()
         val now = System.currentTimeMillis(); val today = LocalDate.now()
-        val names = listOf("Rent", "Boiler service", "Kitchen repair", "Leipzig trip", "Car service")
-        val steps = listOf("Pay the rent", "Book the boiler check", "Order the kitchen tiles", "Book the Leipzig train", "Send the car to the garage")
+        val names = listOf("Rent", "Boiler service", "Kitchen repair", "Harrowmere trip", "Car service")
+        val steps = listOf("Pay the rent", "Book the boiler check", "Order the kitchen tiles", "Book the Harrowmere train", "Send the car to the garage")
         (1..30).forEach { i ->
             val name = if (i <= names.size) names[i - 1] else "Matter %02d".format(i)
             val id = dao.insert(Folder(name = name, state = Folder.KEPT, createdAt = now - i * 60_000L, checkedAt = now, seenAt = now))

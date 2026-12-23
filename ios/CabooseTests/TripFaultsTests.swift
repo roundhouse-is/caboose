@@ -626,10 +626,10 @@ private final class TripFaultsHere {}
     }
 
     @Test func aColumnTableTimeWithoutARoleStaysDoubtful() throws {
-        let text = "Leipzig Hbf\nBerlin Hbf\n17.12.\n18.12.\n23:17\n00:31\n14\n5\nICE 592"
+        let text = "Harrowmere Hbf\nBerlin Hbf\n17.12.\n18.12.\n23:17\n00:31\n14\n5\nICE 592"
         var m = FolderMail()
         m.id = 1; m.box = 0; m.uid = 0; m.sender = ""; m.subject = "Rail reservation.pdf"; m.at = base; m.text = text; m.place = .inside; m.read = true; m.readAt = base; m.paper = .shared; m.byPerson = true; m.filed = base
-        let raw = #"{"entries":[{"mail":"1","kind":"plan","type":"train","start":"2026-12-18T00:31","until":"2026-12-18T00:31","from":"Leipzig Hbf","to":"Berlin Hbf","number":"ICE 592","words":"Train to Berlin Hbf","quote":"Leipzig Hbf\nBerlin Hbf\n17.12.\n18.12.\n23:17\n00:31\n14\n5\nICE 592"}]}"#
+        let raw = #"{"entries":[{"mail":"1","kind":"plan","type":"train","start":"2026-12-18T00:31","until":"2026-12-18T00:31","from":"Harrowmere Hbf","to":"Berlin Hbf","number":"ICE 592","words":"Train to Berlin Hbf","quote":"Harrowmere Hbf\nBerlin Hbf\n17.12.\n18.12.\n23:17\n00:31\n14\n5\nICE 592"}]}"#
         let parsed = try #require(FolderRead.parsed(raw, [.init(mail: m, text: m.text)], zone: zone))
         let e = try #require(parsed.first)
         #expect(e.doubt == .compare, "a column time with no role beside it stays doubtful")

@@ -319,7 +319,7 @@ object ShopBuild {
                 dao.insert(Message(conversationId = cid, role = "user", content = "Check this listing: marktplatz.example/a/2231907", createdAt = now - 50_000L))
                 dao.insert(Message(conversationId = cid, role = "assistant", kind = "text", content = "I checked the listing for warning signs.", createdAt = now - 40_000L))
                 val note = ShopListingNote(
-                    title = "\"Tern NV2 2 TB NEU OVP\"", price = ShopText.money(3900), place = "Leipzig", host = "marktplatz.example", url = "https://marktplatz.example/a/2231907",
+                    title = "\"Tern NV2 2 TB NEU OVP\"", price = ShopText.money(3900), place = "Harrowmere", host = "marktplatz.example", url = "https://marktplatz.example/a/2231907",
                     lines = listOf(
                         ShopListingNote.Line("Stop", "It asks for PayPal Friends: \"nur PayPal Freunde\"."),
                         ShopListingNote.Line("Ask", "The seller joined 12 days ago, with no ratings."),

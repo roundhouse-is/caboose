@@ -32,10 +32,10 @@ object OrderBuild {
             val dao = AppDb.get(ctx).dao()
             dao.deleteMessages(id); dao.deleteConversation(id)
             val folders = FolderDesk.dao(ctx)
-            folders.allOnce().filter { it.name == "Leipzig trip" }.forEach { folders.drop(it.id) }
-            val trip = folders.insert(Folder(name = "Leipzig trip", state = Folder.KEPT, createdAt = now, checkedAt = now))
-            folders.insertMail(FolderMail(folderId = trip, account = "1", box = "all", uid = 1, sender = "hotel@leipzig.example", senderName = "Hotel", subject = "Leipzig stay", at = now,
-                text = "Your room in Leipzig is booked.", place = FolderMail.IN))
+            folders.allOnce().filter { it.name == "Harrowmere trip" }.forEach { folders.drop(it.id) }
+            val trip = folders.insert(Folder(name = "Harrowmere trip", state = Folder.KEPT, createdAt = now, checkedAt = now))
+            folders.insertMail(FolderMail(folderId = trip, account = "1", box = "all", uid = 1, sender = "hotel@harrowmere.example", senderName = "Hotel", subject = "Harrowmere stay", at = now,
+                text = "Your room in Harrowmere is booked.", place = FolderMail.IN))
             dao.upsert(Conversation(id, "Order 2048", now - 60_000L, now))
             dao.insert(Message(conversationId = id, role = "user", content = QUESTION, createdAt = now - 50_000L))
             dao.insert(Message(conversationId = id, role = "assistant", content = answer, createdAt = now - 40_000L))

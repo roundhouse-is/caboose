@@ -18,7 +18,7 @@ import java.io.File
 import java.time.ZoneId
 
 /**
- * An invented rail reservation with a two-row table: the trip leaves Leipzig at 23:17 and arrives in Berlin at 00:31, and the paper
+ * An invented rail reservation with a two-row table: the trip leaves Harrowmere at 23:17 and arrives in Berlin at 00:31, and the paper
  * shows the rows the phone read. Light and dark, normal and largest text. With `shots` an instrumentation argument, each screen is kept
  * as a picture.
  */
@@ -30,7 +30,7 @@ class TripTimesUiTest {
     private val zone = ZoneId.of("Europe/Berlin")
     private var id = 0L
 
-    private val rows = "Leipzig Hbf 17.03.2027 ab 23:17 14 ICE 592\nBerlin Hbf 18.03.2027 an 00:31 5"
+    private val rows = "Harrowmere Hbf 17.03.2027 ab 23:17 14 ICE 592\nBerlin Hbf 18.03.2027 an 00:31 5"
 
     @Before fun seed(): Unit = runBlocking<Unit> {
         dao.clear(); FolderDesk.start.value = null
@@ -41,8 +41,8 @@ class TripTimesUiTest {
         val hotel = dao.insertMail(FolderMail(folderId = id, account = "1", box = "INBOX", uid = 1, sender = "desk@hotel.example", senderName = "Hotel Adlon", subject = "Your stay",
             at = now, text = "Check in 18 March 2027 from 15:00. Check out 20 March 2027 by 11:00.", place = FolderMail.IN, readAt = now, filesAt = now))
         val train = FolderEntry(folderId = id, source = FolderEntry.MAIL, sourceId = paper, kind = Leg.KIND, words = "Train ICE 592",
-            value = "2027-03-17T23:17", quote = "Leipzig Hbf 17.03.2027 ab 23:17 14 ICE 592", at = now,
-            plan = Leg(type = Leg.TRAIN, number = "ICE 592", from = Spot("Leipzig Hbf"), to = Spot("Berlin Hbf"), end = "2027-03-18T00:31").text)
+            value = "2027-03-17T23:17", quote = "Harrowmere Hbf 17.03.2027 ab 23:17 14 ICE 592", at = now,
+            plan = Leg(type = Leg.TRAIN, number = "ICE 592", from = Spot("Harrowmere Hbf"), to = Spot("Berlin Hbf"), end = "2027-03-18T00:31").text)
         val stay = FolderEntry(folderId = id, source = FolderEntry.MAIL, sourceId = hotel, kind = Leg.KIND, words = "Hotel Adlon",
             value = "2027-03-18T15:00", quote = "Check in 18 March 2027 from 15:00.", at = now,
             plan = Leg(type = Leg.STAY, name = "Hotel Adlon", from = Spot("Hotel Adlon"), end = "2027-03-20T11:00").text)
@@ -63,13 +63,13 @@ class TripTimesUiTest {
             val d = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(d.density, scale)) { CabooseTheme(theme) { FolderPage(id) {} } }
         }
-        page.onAllNodesWithText("Leipzig Hbf", substring = true).onFirst().assertExists()
+        page.onAllNodesWithText("Harrowmere Hbf", substring = true).onFirst().assertExists()
         page.onAllNodesWithText("23:17", substring = true).onFirst().assertExists()
         page.onAllNodesWithText("Arrives", substring = true).onFirst().assertExists()
         page.onAllNodesWithText("00:31", substring = true).onFirst().assertExists()
         shot("trip-times-$tag-trip")
         page.onAllNodesWithText("Open the paper").onFirst().performScrollTo().performClick()
-        page.onNodeWithText("Leipzig Hbf 17.03.2027 ab 23:17 14 ICE 592", substring = true).assertExists()
+        page.onNodeWithText("Harrowmere Hbf 17.03.2027 ab 23:17 14 ICE 592", substring = true).assertExists()
         page.onNodeWithText("Berlin Hbf 18.03.2027 an 00:31 5", substring = true).assertExists()
         page.onAllNodesWithText("The sentence of this entry is not in the paper", substring = true).assertCountEquals(0)
         shot("trip-times-$tag-paper")

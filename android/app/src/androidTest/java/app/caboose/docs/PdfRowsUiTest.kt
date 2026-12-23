@@ -37,7 +37,7 @@ class PdfRowsUiTest {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         val file = File(ctx.cacheDir, "table-${System.nanoTime()}.pdf")
         val cells = listOf(
-            Triple("Leipzig Hbf", 30, 760), Triple("Berlin Hbf", 30, 732),
+            Triple("Harrowmere Hbf", 30, 760), Triple("Berlin Hbf", 30, 732),
             Triple("17.12.", 160, 760), Triple("18.12.", 160, 732),
             Triple("ab 23:17", 230, 760), Triple("an 00:31", 230, 732),
             Triple("Platform 14", 320, 760), Triple("Platform 5", 320, 732),
@@ -48,7 +48,7 @@ class PdfRowsUiTest {
             ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { fd -> PdfWords.read(fd) { _, _ -> }.pages.single() }
         } finally { file.delete() }
         val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
-        val first = lines.firstOrNull { "Leipzig Hbf" in it }.orEmpty()
+        val first = lines.firstOrNull { "Harrowmere Hbf" in it }.orEmpty()
         val second = lines.firstOrNull { "Berlin Hbf" in it }.orEmpty()
         assertTrue(text, "17.12." in first && "ab 23:17" in first && "Platform 14" in first && "ICE 592" in first)
         assertTrue(text, "18.12." in second && "an 00:31" in second && "Platform 5" in second)
