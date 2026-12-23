@@ -34,14 +34,17 @@ object SendQueue {
      * somebody's own computer, and [by] names who answers in its place. A message
      * that waits for it says so itself, and the line stays short: with large text on a small phone it would cover the chat.
      */
-    fun banner(offline: Boolean, all: List<QueuedMessage>, chat: String?, server: String = "", home: Boolean = false, by: String = ""): Banner? {
+    fun banner(offline: Boolean, all: List<QueuedMessage>, chat: String?, server: String = "", home: Boolean = false, by: String = "", noInternet: Boolean = false, stillAway: Boolean = false): Banner? {
         val other = all.firstOrNull { it.conversationId != chat }?.conversationId
         val away = all.count { it.conversationId != chat }
-        return when {
-            offline && home -> Banner(if (by.isBlank()) "Your computer is not answering." else "$by answers while your computer is away.", other)
-            offline -> Banner((if (server.isBlank()) "OFFLINE" else "$server is not answering.") + if (all.isEmpty()) "" else (if (server.isBlank()) "." else "") + " ${all.size} queued.", other)
-            away > 0 -> Banner("$away queued in another chat.", other)
+        val text = when {
+            offline && noInternet -> "No internet." + if (all.isEmpty()) "" else " ${all.size} queued."
+            offline && stillAway -> "Still not answering. Tried just now." + if (all.isEmpty()) "" else " ${all.size} queued."
+            offline && home -> if (by.isBlank()) "Your computer is not answering." else "$by answers while your computer is away."
+            offline -> (if (server.isBlank()) "OFFLINE" else "$server is not answering.") + if (all.isEmpty()) "" else (if (server.isBlank()) "." else "") + " ${all.size} queued."
+            away > 0 -> "$away queued in another chat."
             else -> null
         }
+        return text?.let { Banner(it, other) }
     }
 }

@@ -107,17 +107,18 @@ class AppVm(app: Application) : AndroidViewModel(app) {
 
     private val net = app.getSystemService(ConnectivityManager::class.java)
     private val netWatch = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: Network) { GatewayLink.network.value = true; watch.all(quiet = true) }
+        override fun onAvailable(network: Network) { GatewayLink.network.value = true; watch.all(quiet = true, again = true) }
         override fun onLost(network: Network) { GatewayLink.network.value = false; watch.lost() }
     }
 
     /** The networks under a VPN. The VPN itself stays the default network when they go, so it never reports the loss: check instead of guessing. */
     private val underWatch = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: Network) { watch.all(quiet = true) }
+        override fun onAvailable(network: Network) { watch.all(quiet = true, again = true) }
         override fun onLost(network: Network) { watch.all(quiet = true, again = true) }
     }
 
     init {
+        GatewayLink.network.value = net.activeNetwork != null
         watch.start()
         PhoneVoice.look()
         // The default network: a VPN that comes up counts as a new one, which is when a gateway behind it can be reached.
@@ -128,7 +129,9 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     override fun onCleared() { listOf(netWatch, underWatch).forEach { runCatching { net.unregisterNetworkCallback(it) } }; super.onCleared() }
 
     /** Checks the server chats run on. [quiet] keeps the last state on show until the answer is in, for checks the user did not ask for. */
-    fun refresh(quiet: Boolean = false) = watch.check(prefs.value.of(ModelJob.Chat).id, quiet)
+    fun refresh(quiet: Boolean = false) { watch.check(prefs.value.of(ModelJob.Chat).id, quiet) }
+    /** Waits for the one check of the chat server, joining a check that is already running. */
+    suspend fun awaitChatCheck() { watch.await(prefs.value.of(ModelJob.Chat).id, quiet = true) }
     /** Checks every server with a job that does not answer now. */
     fun recheck() { watch.down(); lookForSpare() }
     /** While the own computer is away: is anybody there who could answer? */
@@ -793,6 +796,50 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     // ----- the offline queue -----
 
     val offline: Boolean get() = GatewayLink.down(prefs.value, ModelJob.Chat)
+    /** The result of a tap on Try again on the line above the box, kept to the server of that tap. */
+    val awayRetry = MutableStateFlow(ChatRetry.Away)
+    /** What TalkBack says after a tap that ends without a line change, such as no network. */
+    val retrySaid = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    private var retryToken = 0L
+    /** One check at a time: a tap during Trying does nothing, and any check running is joined, never restarted. */
+    fun retryServer(app: AppVm) {
+        val server = app.prefs.value.of(ModelJob.Chat).id
+        val started = clock()
+        val cur = awayRetry.value
+        if (cur.step == ChatRetry.Step.Trying && cur.server == server) return
+        val token = ++retryToken
+        awayRetry.value = ChatRetry(ChatRetry.Step.Trying, server, started, started, token)
+        viewModelScope.launch {
+            app.awaitChatCheck()
+            if (awayRetry.value.token != token) return@launch
+            val now = clock()
+            if (server != app.prefs.value.of(ModelJob.Chat).id || GatewayLink.of(server) != Link.Down) {
+                if (awayRetry.value.token == token) awayRetry.value = ChatRetry.Away
+                return@launch
+            }
+            val wait = ChatRetry.TRY_MS - (now - started)
+            if (wait > 0) delay(wait)
+            if (awayRetry.value.token != token) return@launch
+            if (server != app.prefs.value.of(ModelJob.Chat).id || GatewayLink.of(server) != Link.Down) {
+                if (awayRetry.value.token == token) awayRetry.value = ChatRetry.Away
+                return@launch
+            }
+            val shownAt = clock()
+            awayRetry.value = ChatRetry(ChatRetry.Step.StillAway, server, started, shownAt, token)
+            if (!GatewayLink.network.value) retrySaid.tryEmit("No internet.")
+            viewModelScope.launch {
+                delay(ChatRetry.JUST_NOW_MS)
+                if (awayRetry.value.token == token && awayRetry.value.step == ChatRetry.Step.StillAway) awayRetry.value = ChatRetry.Away
+            }
+        }
+    }
+    /** Drops a result that a sleep or a pause outlived; the wall clock decides, and the screen refreshes it on resume. */
+    fun settleRetry() {
+        val r = awayRetry.value
+        val server = prefs.value.of(ModelJob.Chat).id
+        val shown = r.shown(server, GatewayLink.of(server), clock())
+        if (shown !== r) awayRetry.value = shown
+    }
     private val store = MutableStateFlow(saved)
     /** Who could answer, or does, while the own computer that chats run on is away. */
     val spare: StateFlow<Spare.Now?> = combine(prefs.flow, Catalog.lists, GatewayLink.all, GatewayLink.network) { s, l, k, n -> Spare.now(s, l, k, n) }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -814,6 +861,17 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         // After a restart the app comes back to the chat that still has something to send.
         viewModelScope.launch { keep.get<String>("skill")?.let { id -> (SkillStart.find(ctx, id, "") as? SkillOpen.Ready)?.let { if (!moved && convId.value == null) skill.value = it.skill } } }
         viewModelScope.launch { saved.queue().first()?.let { if (!moved && temp == null && convId.value == null) open(it.conversationId) } }
+        viewModelScope.launch {
+            var seenNetwork = GatewayLink.network.value
+            combine(GatewayLink.chat(), prefs.flow, GatewayLink.network) { l, s, n -> Triple(l.link, s.of(ModelJob.Chat).id, n) }
+                .distinctUntilChanged()
+                .collect { (link, server, network) ->
+                    val netChanged = network != seenNetwork
+                    seenNetwork = network
+                    val r = awayRetry.value
+                    if (r.step != ChatRetry.Step.Away && (netChanged || r.server != server || link == Link.Ok || link == Link.Refused || link == Link.Unknown)) awayRetry.value = ChatRetry.Away
+                }
+        }
     }
 
     private fun enqueue(s: Here, name: String, t: String, typed: String, attach: List<Attachment>, mode: String, tag: String?, title: String? = null, prepare: ((String) -> Unit)? = null): Boolean {

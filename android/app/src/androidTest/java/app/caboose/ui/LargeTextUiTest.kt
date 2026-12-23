@@ -291,9 +291,9 @@ class LargeTextUiTest {
             narrow(scale = 2f, width = 274.dp, height = 609.dp) {
                 ChatScreen(vmChat, vmApp, onLibrary = {}, onTalk = {}, actions = ActionBoard(emptyList(), 4, 1), onYourTurn = {})
             }
-            rule.waitUntil(5_000) { rule.onAllNodesWithText("OFFLINE").fetchSemanticsNodes().isNotEmpty() }
+            rule.waitUntil(5_000) { rule.onAllNodesWithText("Roundhouse is not answering.").fetchSemanticsNodes().isNotEmpty() }
             rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("Your turn", substring = true).fetchSemanticsNodes().isNotEmpty() }
-            val banner = rule.onNodeWithText("OFFLINE").fetchSemanticsNode().boundsInRoot
+            val banner = rule.onNodeWithText("Roundhouse is not answering.").fetchSemanticsNode().boundsInRoot
             val chip = rule.onAllNodesWithContentDescription("Your turn", substring = true).onFirst().fetchSemanticsNode().boundsInRoot
             assertTrue("the offline line is above the chip: banner ${banner.bottom} chip ${chip.top}", banner.bottom <= chip.top + 1f)
         } finally {

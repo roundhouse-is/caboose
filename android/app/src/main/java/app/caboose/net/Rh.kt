@@ -743,7 +743,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
 
     /** The voices of [model]. Most servers have one list for all models, a known service lists them with each one. Empty when there is no such list or no answer. */
     suspend fun voices(model: String = ""): List<Voice> = if (sv.service != null) voicesOf(model).map { Voice(it) } else try {
-        Http.client.newCall(req("/v1/audio/voices").get().build()).await().reading { if (it.isSuccessful) Voices.parse(withContext(Dispatchers.IO) { it.body.string() }) else emptyList() }
+        Http.fresh.newCall(req("/v1/audio/voices").get().build()).await().reading { if (it.isSuccessful) Voices.parse(withContext(Dispatchers.IO) { it.body.string() }) else emptyList() }
     } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
 
     private companion object {

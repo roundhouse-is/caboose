@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -13,9 +14,11 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -58,19 +61,35 @@ fun QueueRunner(vm: ChatVm, app: AppVm) {
 
 /** The one line above the composer while the gateway is away, or while another chat holds waiting messages. */
 @Composable
-fun QueueBanner(link: Link, note: String, all: List<QueuedMessage>, chat: String?, server: String = "", home: Boolean = false, by: String = "", onRetry: () -> Unit, onOpen: (String) -> Unit) {
+fun QueueBanner(link: Link, note: String, all: List<QueuedMessage>, chat: String?, server: String = "", home: Boolean = false, by: String = "", network: Boolean = true, retry: ChatRetry = ChatRetry.Away, onRetry: () -> Unit, onOpen: (String) -> Unit) {
     val offline = link == Link.Down
-    val b = SendQueue.banner(offline, all, chat, server, home, by) ?: return
+    val b = SendQueue.banner(offline, all, chat, server, home, by, noInternet = !network, stillAway = retry.stillAway) ?: return
+    val reserve = if (offline) SendQueue.banner(true, all, chat, server, home, by, stillAway = true)?.text else null
     Notice(C.amberBg, C.amber, {
         Column(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
-            Text(b.text, style = T.small, color = C.text)
-            if (offline && server.isBlank() && !home) Text(note.ifBlank { "Cannot reach the server." }, style = T.small, color = C.text2, maxLines = upTo(2), overflow = TextOverflow.Ellipsis)
+            // The longest state holds the height, so the line does not jump as it changes.
+            Box {
+                if (reserve != null) Text(reserve, style = T.small, color = Color.Transparent, modifier = Modifier.clearAndSetSemantics {})
+                Text(b.text, style = T.small, color = C.text)
+            }
+            if (offline && server.isBlank() && !home && network) Text(note.ifBlank { "Cannot reach the server." }, style = T.small, color = C.text2, maxLines = upTo(2), overflow = TextOverflow.Ellipsis)
         }
     }) {
         b.open?.let { id -> TextAction("Open") { onOpen(id) } }
-        if (offline) TextAction("Try again", C.amberText, onClick = onRetry)
+        if (offline) {
+            if (retry.trying) TryingAction()
+            else TextAction("Try again", C.amberText, onClick = onRetry)
+        }
     }
 }
+
+/** The button's place while a tap checks the server: the same height as the word, with a small spinner. */
+@Composable
+private fun TryingAction() =
+    Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        CircularProgressIndicator(Modifier.size(14.dp), color = C.amberText, strokeWidth = 2.dp)
+        Text("Trying...", style = T.bold.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, fontSize = 14.sp), color = C.amberText)
+    }
 
 /** A line across the screen that says what is wrong, with what can be done at its end. With large text that goes below, so the words keep the width. */
 @Composable

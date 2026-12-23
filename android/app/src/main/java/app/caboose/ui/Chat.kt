@@ -712,8 +712,8 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     val network by GatewayLink.network.collectAsStateWithLifecycle()
     val lists by Catalog.lists.collectAsStateWithLifecycle()
     // Each feature waits for the server of its own job, so one that is away dims only what it does.
-    /** Blank with one server, and while the network is what is missing. */
-    val awayName = if (network) s.label(ModelJob.Chat) else ""
+    /** The chat server's name in the away line: given, else Your server, or the host with several unnamed servers. */
+    val awayName = ServerLogic.chatAwayName(s)
     val spare by vm.spare.collectAsStateWithLifecycle()
     val atHome = remember(s, lists) { Spare.home(s, lists) != null }
     fun away(job: ModelJob) = links[s.of(job).id]?.link == Link.Down
@@ -738,7 +738,12 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     val busy = live != null
     val spareAsk = (spare as? Spare.Ask)?.takeIf { waiting.isNotEmpty() && !busy }
     val helped = (spare as? Spare.Use)?.name.orEmpty()
-    val retry = { app.refresh(quiet = true) }
+    val awayRetry by vm.awayRetry.collectAsStateWithLifecycle()
+    val retryState = awayRetry.shown(s.of(ModelJob.Chat).id, link, vm.clock())
+    val retry = { vm.retryServer(app) }
+    val retryView = androidx.compose.ui.platform.LocalView.current
+    LifecycleResumeEffect(vm) { vm.settleRetry(); onPauseOrDispose {} }
+    LaunchedEffect(vm) { vm.retrySaid.collect { retryView.announceForAccessibility(it) } }
     // A pick that waits locks its card like one that was sent.
     val picks = remember(messages, queue) { (messages.filter { it.role == "user" }.map { it.mediaPath } + queue.map { it.ref }).mapNotNull { UiShow.picksOf(it) }.toMap() }
     val shownModel = s.chatModel
@@ -1011,7 +1016,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                     if (!temporary && start == null) WorkingMemoryCard(app.prefs, s) { glance = it }
                 }
                 // The offline line stacks above the chips instead of covering them.
-                if (spareAsk == null && !crowded) QueueBanner(link, linkNote, queue, convId, awayName, home = network && atHome, by = helped, onRetry = retry) { vm.open(it) }
+                if (spareAsk == null && !crowded) QueueBanner(link, linkNote, queue, convId, awayName, home = atHome, by = helped, network = network, retry = retryState, onRetry = retry) { vm.open(it) }
                 Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
                     // Large text gives the room to the starters, and the Timetable still carries Your turn.
                     if (start == null && (!big || starters.isEmpty()) && onYourTurn != null && ActionRules.showChatNudge(
@@ -1176,7 +1181,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
             }
         }
         // The card says as much, and needs the room. A blank chat shows it above its chips.
-        if (!blank && spareAsk == null && !crowded) QueueBanner(link, linkNote, queue, convId, awayName, home = network && atHome, by = helped, onRetry = retry) { vm.open(it) }
+        if (!blank && spareAsk == null && !crowded) QueueBanner(link, linkNote, queue, convId, awayName, home = atHome, by = helped, network = network, retry = retryState, onRetry = retry) { vm.open(it) }
         if (!crowded && s.of(ModelJob.Chat).let { it.login.isNotEmpty() && it.ready }) PlanLine()
         // Composer
         Column(Modifier.fillMaxWidth().background(C.bg).padding(start = if (big) 8.dp else 16.dp, end = if (big) 8.dp else 16.dp, bottom = 12.dp)) {

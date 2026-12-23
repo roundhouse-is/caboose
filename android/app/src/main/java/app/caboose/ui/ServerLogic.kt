@@ -127,6 +127,16 @@ object ServerLogic {
     /** What What works calls the server that chats run on. */
     fun connectedName(s: Settings, lists: Map<String, SavedList>): String = serverTitle(s, lists) ?: "your server at ${Address.host(s.main.url)}"
 
+    /** The name of the chat server in the away line: the name the person gave, else Your server, or the host with several such servers. */
+    fun chatAwayName(s: Settings): String {
+        val sv = s.of(ModelJob.Chat)
+        val host = Address.host(sv.url)
+        val authority = sv.url.substringAfter("://").substringBefore('/')
+        val name = sv.name.trim()
+        if (name.isNotEmpty() && !name.equals(host, ignoreCase = true) && !name.equals(authority, ignoreCase = true)) return name
+        return if (s.servers.size > 1) host.ifBlank { "Your server" } else "Your server"
+    }
+
     /** The green line keeps the address short; What works names the server in full. */
     fun connectedLineName(s: Settings, lists: Map<String, SavedList>): String = serverTitle(s, lists) ?: Address.host(s.main.url)
 
