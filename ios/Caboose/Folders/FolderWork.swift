@@ -2261,6 +2261,14 @@ struct FolderWork {
         if f.isReceiptOrder {
             var done = 0
             for mailRow in pending {
+                if !FolderPapers.terms(mailRow) {
+                    let cur = try one(id), at = now()
+                    cur.mails = cur.mails.map { old in var o = old; if o.id == mailRow.id { o.read = true; o.readAt = at }; return o }
+                    save()
+                    done += 1
+                    progress(done, pending.count)
+                    continue
+                }
                 let input = ReceiptRead.input(mailRow.text)
                 var answer: ReceiptRead.Answer?
                 for _ in 0..<2 where answer == nil {
@@ -2287,6 +2295,14 @@ struct FolderWork {
         }
         var doneCount = 0, judged = 0, refused = 0
         for mailRow in pending {
+            if !FolderPapers.terms(mailRow) {
+                let cur = try one(id), at = now()
+                cur.mails = cur.mails.map { old in var o = old; if o.id == mailRow.id { o.read = true; o.readAt = at }; return o }
+                save()
+                doneCount += 1
+                progress(doneCount, pending.count)
+                continue
+            }
             let seen = ShopGate.judged(mailRow)
             let input = MailText.wrap(id: "m", from: seen.name.isBlank ? seen.sender : seen.name, subject: seen.subject, date: Day(mailRow.at, zone).iso, body: String(mailRow.text.prefix(m.room)))
             var answer: OrderRead.Answer?

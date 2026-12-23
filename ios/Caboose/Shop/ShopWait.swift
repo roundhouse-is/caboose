@@ -236,7 +236,13 @@ nonisolated enum ShopWaitRules {
         let key = item.key
         guard let folder = app.store.folder(folderId), folder.state == .kept,
               let page = app.store.shopPage(for: folderId) else { return .done({}) }
-        guard let paper = folder.mails.filter({ $0.isPaper && $0.place == .inside }).max(by: { $0.at < $1.at }) else { return .noUse }
+        guard let paper = folder.mails.filter({ $0.isPaper && $0.added && $0.place == .inside }).max(by: { $0.at < $1.at }) else { return .noUse }
+        if !FolderPapers.terms(paper) {
+            let at = Date.now
+            folder.mails = folder.mails.map { m in var o = m; if o.id == paper.id { o.read = true; o.readAt = at }; return o }
+            try? app.store.context.save()
+            return .done({})
+        }
         let work = app.folders.work
         if paper.text.isBlank {
             _ = await work.readOnePaper(folderId, paperId: paper.id)

@@ -141,6 +141,55 @@ import UIKit
         #expect(app.store.shopWaiting(for: folder.id) != nil)
     }
 
+    @Test func aWaitingReceiptLookedAsALabelGivesNoFactsAndIsMarkedRead() async throws {
+        let (app, _) = try makeApp()
+        let folder = try await receipt(app, try png(), text: "Voltwerk GmbH\nTotal 24.90 EUR\n")
+        folder.mails = folder.mails.map { m in
+            guard m.isPaper else { return m }
+            var o = m; o.photoKind = PhotoLook.label; o.shows = "A sticker."; o.lookedAt = .now; o.filed = .now; o.read = false; o.readAt = nil
+            return o
+        }
+        try app.store.context.save()
+        var asked = 0
+        app.folders.shortAsk = { system, _ in
+            if system == ReceiptRead.system { asked += 1 }
+            return #"{"shop":"Voltwerk","day":"2026-12-18","order":"","received":false,"items":[],"total":"24.90 EUR","method":""}"#
+        }
+        let wait = app.shop.waiting
+        wait.reachable = { true }
+        await wait.resume()
+        #expect(asked == 0)
+        #expect(folder.entries.isEmpty)
+        #expect(folder.mails.first { $0.isPaper }?.read == true)
+        #expect(app.store.shopWaiting(for: folder.id) == nil)
+    }
+
+    @Test func aNewerStickerPaperInAWaitingReceiptDoesNotTakeItsPlace() async throws {
+        let (app, _) = try makeApp()
+        let folder = try await receipt(app, try png(), text: "Kornhaus GmbH\nReceipt\nDesk lamp, 1 x 24.90 EUR\nTotal 24.90 EUR\n")
+        let at = Date.now.addingTimeInterval(60)
+        var parent = FolderMail()
+        parent.id = folder.numbered(); parent.place = .inside; parent.read = true; parent.readAt = at; parent.filed = at
+        parent.sender = "office@example.test"; parent.name = "Office"; parent.subject = "Sticker"; parent.at = at
+        parent.text = "Here is a sticker."
+        var sticker = FolderPapers.of(parent, "sticker.jpg", nil, nil, now: at); sticker.id = folder.numbered()
+        sticker.text = "SN-44017"; sticker.reader = .server; sticker.photoKind = PhotoLook.label; sticker.shows = "A sticker."
+        sticker.lookedAt = at; sticker.filed = at; sticker.read = false; sticker.readAt = nil
+        folder.mails = folder.mails + [parent, sticker]
+        try app.store.context.save()
+        var asked = 0
+        app.folders.shortAsk = { system, _ in
+            if system == ReceiptRead.system { asked += 1 }
+            return #"{"shop":"Kornhaus","day":"2026-12-18","order":"","received":true,"items":[{"name":"Desk lamp","qty":1,"amount":"24.90 EUR"}],"total":"24.90 EUR","method":""}"#
+        }
+        let wait = app.shop.waiting
+        wait.reachable = { true }
+        await wait.resume()
+        #expect(asked == 1)
+        #expect(folder.entries.contains { $0.kind == .item && $0.words == "Desk lamp" })
+        #expect(app.store.shopWaiting(for: folder.id) == nil)
+    }
+
     @Test func aReceiptWithOnlyAShopStopsWaiting() async throws {
         let (app, _) = try makeApp()
         let wait = app.shop.waiting

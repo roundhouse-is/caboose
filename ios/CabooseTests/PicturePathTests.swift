@@ -354,6 +354,122 @@ private nonisolated final class Looks: @unchecked Sendable {
         #expect(after.photoKind == PhotoLook.paper && after.text.contains("Dear customer"))
     }
 
+    @Test func orderReaderSkipsALabelAndMarksItRead() async throws {
+        let store = try Store.temporary(), f = folder(store, "Order")
+        let at = Date(timeIntervalSince1970: 1)
+        var parent = FolderMail()
+        parent.id = f.numbered(); parent.place = .inside; parent.read = true; parent.readAt = at; parent.filed = at
+        parent.sender = "orders@voltwerk.example"; parent.name = "Voltwerk"; parent.subject = "Order VW-418833"; parent.at = at
+        parent.text = "Thank you for your order VW-418833."
+        let file = try FolderFiles.put(store, picture(), "image/jpeg")
+        var row = FolderPapers.of(parent, "IMG.jpg", file, nil, now: at); row.id = f.numbered()
+        row.text = "SN-44017"; row.reader = .server; row.photoKind = PhotoLook.label; row.shows = "A sticker with a serial number."
+        row.lookedAt = at; row.filed = at; row.read = false; row.readAt = nil
+        f.mails = [parent, row]
+        store.context.insert(ShopPage(folderId: f.id, role: "order", parentId: UUID(), number: "", shop: "Voltwerk"))
+        try store.context.save()
+        var asked = 0
+        let w = work(store) { system, _ in
+            if system == OrderRead.system {
+                asked += 1
+                return #"{"kind":"order","booking":"none","order":"VW-418833","shop":"Voltwerk","step":"ordered","words":"Thank you for your order VW-418833.","items":[{"name":"Desk lamp","qty":1,"amount":"24.90 EUR"}],"paid":{"amount":"","method":""},"expected":{"from":"","to":""},"return":{"days":0,"from":"","none":false},"carrier":"","parcel":"","asks":""}"#
+            }
+            return "{}"
+        }
+        try await w.read(f.id)
+        #expect(asked == 0)
+        #expect(f.entries.isEmpty)
+        #expect(f.state == .kept)
+        #expect(f.mails.first { $0.id == row.id }?.read == true)
+    }
+
+    @Test func receiptOrderSkipsALabelRowAndMarksItRead() async throws {
+        let store = try Store.temporary(), f = folder(store, "Receipt")
+        let at = Date(timeIntervalSince1970: 2)
+        let file = try FolderFiles.put(store, picture(), "image/jpeg")
+        var added = FolderPapers.added(.camera, "receipt.jpg", file, now: at); added.id = f.numbered()
+        added.text = "Voltwerk GmbH\nTotal 24.90 EUR"; added.reader = .server; added.filed = at; added.read = true; added.readAt = at
+        var label = FolderPapers.of(added, "IMG.jpg", file, nil, now: at); label.id = f.numbered()
+        label.text = "Voltwerk GmbH\nTotal 24.90 EUR"; label.reader = .server; label.photoKind = PhotoLook.label; label.shows = "A sticker."
+        label.lookedAt = at; label.filed = at; label.read = false; label.readAt = nil
+        f.mails = [added, label]
+        store.context.insert(ShopPage(folderId: f.id, role: "order", parentId: UUID()))
+        try store.context.save()
+        var asked = 0
+        let w = work(store) { system, _ in
+            if system == ReceiptRead.system {
+                asked += 1
+                return #"{"shop":"Voltwerk","day":"2026-12-18","order":"","received":false,"items":[],"total":"24.90 EUR","method":""}"#
+            }
+            return "{}"
+        }
+        try await w.read(f.id)
+        #expect(asked == 0)
+        #expect(f.entries.isEmpty)
+        #expect(f.state == .kept)
+        #expect(f.mails.first { $0.id == label.id }?.read == true)
+    }
+
+    @Test func aHealthPaperWhoseValuesWereReadKeepsThemWhenReadAsAPaper() async throws {
+        let store = try Store.temporary(), f = folder(store, "Your health", kind: Folder.healthKind)
+        let row = try newPicture(store, f)
+        let page = "Praxis Dr. Beispiel\nKöln, 03.11.2026\nDiagnosen:\nArterielle Hypertonie I10.90 G (Dauerdiagnose)"
+        let at = Date(timeIntervalSince1970: 5)
+        f.mails = f.mails.map { m in
+            guard m.id == row.id else { return m }
+            var o = m; o.text = page; o.reader = .server; o.filed = at; o.read = true; o.readAt = at; o.photoKind = ""; o.shows = ""; o.lookedAt = nil
+            return o
+        }
+        try store.context.save()
+        let answer = #"{"letter_date":"2026-11-03","date_quote":"Köln, 03.11.2026","diagnoses":[{"words":"Arterielle Hypertonie","translation":"High blood pressure","code":"I10.90","certainty":"G","chronic_quote":"Arterielle Hypertonie I10.90 G (Dauerdiagnose)","quote":"Arterielle Hypertonie I10.90 G (Dauerdiagnose)"}]}"#
+        var asked = 0
+        var w = work(store) { system, _ in
+            if system.contains("health folder") { asked += 1; return answer }
+            return "{}"
+        }
+        try await w.readHealth(f.id)
+        #expect(asked == 1)
+        #expect(f.entries.filter { $0.kind == .diagnosis }.count == 1)
+        #expect(f.told.health.contains(row.id))
+        w.look = { { _ in .stated(PhotoLook.Look(kind: PhotoLook.label, sentence: "", lines: ["SN-44017"])) } }
+        _ = await w.again(f.id, row.id)
+        let labeled = try #require(f.mails.first { $0.id == row.id })
+        #expect(labeled.photoKind == PhotoLook.label && labeled.shows.isEmpty)
+        #expect(PhotoLook.menuAsPaper(labeled))
+        w.see = { { _ in page } }
+        #expect(await w.readAsPaper(f.id, row.id) == nil)
+        try await w.readHealth(f.id)
+        #expect(f.told.health.contains(row.id))
+        #expect(asked == 1)
+        #expect(f.entries.filter { $0.kind == .diagnosis }.count == 1)
+    }
+
+    @Test func aHealthLabelTurnedIntoAPaperIsReadForValuesOnce() async throws {
+        let store = try Store.temporary(), f = folder(store, "Your health", kind: Folder.healthKind)
+        let row = try newPicture(store, f)
+        let page = "Praxis Dr. Beispiel\nKöln, 03.11.2026\nDiagnosen:\nArterielle Hypertonie I10.90 G (Dauerdiagnose)"
+        let at = Date(timeIntervalSince1970: 5)
+        f.mails = f.mails.map { m in
+            guard m.id == row.id else { return m }
+            var o = m; o.text = page; o.reader = .server; o.filed = at; o.read = true; o.readAt = at; o.photoKind = PhotoLook.label; o.shows = ""; o.lookedAt = at
+            return o
+        }
+        try store.context.save()
+        #expect(!f.told.health.contains(row.id))
+        #expect(PhotoLook.menuAsPaper(try #require(f.mails.first { $0.id == row.id })))
+        let answer = #"{"letter_date":"2026-11-03","date_quote":"Köln, 03.11.2026","diagnoses":[{"words":"Arterielle Hypertonie","translation":"High blood pressure","code":"I10.90","certainty":"G","chronic_quote":"Arterielle Hypertonie I10.90 G (Dauerdiagnose)","quote":"Arterielle Hypertonie I10.90 G (Dauerdiagnose)"}]}"#
+        var asked = 0
+        var w = work(store) { system, _ in
+            if system.contains("health folder") { asked += 1; return answer }
+            return "{}"
+        }
+        w.see = { { _ in page } }
+        #expect(await w.readAsPaper(f.id, row.id) == nil)
+        try await w.readHealth(f.id)
+        #expect(asked == 1)
+        #expect(f.entries.filter { $0.kind == .diagnosis }.count == 1)
+    }
+
     @Test func healthReadSkipsLookedPictureKindsAndUnreadCountSkipsThemToo() async throws {
         let store = try Store.temporary(), f = folder(store, "Your health", kind: Folder.healthKind)
         let label = try newPicture(store, f)

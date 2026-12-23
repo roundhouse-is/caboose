@@ -63,8 +63,8 @@ nonisolated enum PhotoLook {
     private static func kindWord(_ line: String) -> String {
         var s = line.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if s.count >= 2, s.hasPrefix("*"), s.hasSuffix("*") { s = s.trimmingCharacters(in: CharacterSet(charactersIn: "*")).trimmingCharacters(in: .whitespacesAndNewlines) }
-        if s.hasSuffix(".") || s.hasSuffix(":") { s = String(s.dropLast()).trimmingCharacters(in: .whitespacesAndNewlines) }
-        if s.count >= 2, s.hasPrefix("*"), s.hasSuffix("*") { s = String(s.dropFirst().dropLast()).trimmingCharacters(in: .whitespacesAndNewlines) }
+        if (s.hasSuffix(".") || s.hasSuffix(":")) { s = String(s.dropLast()).trimmingCharacters(in: .whitespacesAndNewlines) }
+        if s.count >= 2, s.hasPrefix("*"), s.hasSuffix("*") { s = s.trimmingCharacters(in: CharacterSet(charactersIn: "*")).trimmingCharacters(in: .whitespacesAndNewlines) }
         return s
     }
     static func parse(_ raw: String, reader: Bool = false) -> Outcome {
