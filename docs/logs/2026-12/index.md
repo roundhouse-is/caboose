@@ -124,3 +124,4 @@ Entries from December 2026.
 - [An automatic reply is no word of the others, again](23-automatic-replies-in-folders.md)
 - [The bill card asks only if you paid, and Android shows the letter](23-bill-answer.md)
 - [On the ball step 1: the next booking first](23-on-the-ball.md)
+- [Open health pages close when the lock shuts](23-health-pages-close.md)

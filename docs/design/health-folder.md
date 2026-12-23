@@ -1049,6 +1049,14 @@ There is no lock per folder any more. Android deletes the `folder_lock` preferen
 
 **Under the lock** (cases: `lock.json`, key `covers`): every folder of kind health, its page and all its sheets; Explain chats on its papers; chats begun on it with **Ask about this** (`FolderChats`). Not under it: Your turn rows and reminders, so an order is never missed; their lock-screen words stay the public version phase 1 uses. (decided)
 
+**Open when the lock shuts.** Nothing changes by itself when the 5 minutes end, so whatever shows something of a health folder over a page goes through one gate on each phone, which looks again when the app comes back, before the first picture is drawn: `AppLockUi.UnderLock` on Android, `underLock` with `sheetUnderLock`, `viewerUnderLock` and `looksUnderLock` in `UI/AppCover.swift` on iPhone. A test reads the sources (`UnderLockTest`, `UnderLockTests`) and fails for a sheet or viewer beside the gate that has no stated reason.
+
+| What is open | After 5 minutes |
+|---|---|
+| A paper, a scan, the pages of a letter, **Share as PDF**, a menu | Closed. A letter in a health chat does not open by itself after the next unlock either |
+| A sheet, also one with typed text: a person, a medicine, a doctor, a reply | Behind the lock. After the unlock it is there again with what was typed |
+| The paper or the mail of a medical bill in **Your bills** | Closed, or behind the lock. The bill itself stays open, and its papers ask for the lock |
+
 **The start card** (slice 1 of phase 1) ends with one line instead of the question:
 
 | Phone has | Line |
@@ -1097,7 +1105,7 @@ Cases in `lock.json`, key `reaches`: chat begun on it or not, shut or open, swit
 | Small pictures of pages | Kept with their paper; deleted with it | Written with the paper's protection |
 | A chat's copy of the paper (Explain) | In the chat's media; deleted with the chat | Written with `.completeFileProtection` when the chat is under the lock |
 | Share as PDF, Take these to my appointment | The file is made in `cacheDir/share`, and deleted when the share sheet returns and at each start | The same, in the temporary folder |
-| The app switcher | While a screen under the lock shows: `Activity.setRecentsScreenshotEnabled(false)` on Android 13 and later; below that nothing, said in [Storage](../architecture/storage.md) | A plain cover in theme colours with the app's name, in a window of its own over every sheet and viewer (`AppCoverWindow`), from when the scene goes inactive while a screen under the lock shows until it is active again |
+| The app switcher | While a screen under the lock shows: `Activity.setRecentsScreenshotEnabled(false)` on Android 13 and later; below that nothing, said in [Storage](../architecture/storage.md) | A plain cover in theme colours with the app's name, in a window of its own over every sheet and viewer (`AppCoverWindow`), from when the scene goes inactive while a screen under the lock shows until it is active again and a viewer that the lock closes is gone |
 
 Screenshots the person takes stay allowed: no `FLAG_SECURE`.
 
