@@ -114,7 +114,9 @@ data class BillNote(
     /** The day on which the same bill was marked as paid. */
     val again: String? = null,
     /** The last way that was tried, with the app, until the person said what came of it. */
-    val way: Way? = null, val app: String = "", /** The bank app showed the details. Null while that is not known. */ val took: Boolean? = null,
+    val way: Way? = null, val app: String = "", /** False when the person said that this way did not work. A card of an older version can have true for a way that did. */ val took: Boolean? = null,
+    /** The next bill starts with another way, because one of this card did not work. The card says so until the next hand-over. */
+    val other: Boolean = false,
     /** A picture in the photos of the phone, which goes when the bill is paid. */
     val saved: String = "",
     /** The person answered Keep or Not now on this card. */
@@ -173,8 +175,12 @@ object BillSay {
     const val FROM_CODE = "Read from the QR code"
     /** The name of a field with where its value came from, see [mark]. */
     fun titled(title: String, mark: String): String = if (mark.isEmpty()) title else "$title (${mark.replaceFirstChar(Char::lowercase)})"
-    /** What is asked once the person is back. A saved picture is not a link, so the question is about the picture. */
-    fun askAfter(w: Way, app: String) = if (w == Way.saved) "Did $app read the code from the saved picture?" else "Did your bank app open with the details?"
+    /** The one question once the person is back from the bank app. */
+    const val ASK_PAID = "Did you pay it?"
+    /** The small action under it, for a bank app that opened without the details or did not read the code. */
+    const val NOT_WORKED = "It did not work"
+    /** Said once after [NOT_WORKED], when there is another way. */
+    const val OTHER_NEXT = "Caboose will try another way first next time."
     private val day = java.time.format.DateTimeFormatter.ofPattern("d MMMM", java.util.Locale.ENGLISH)
     private val dayYear = java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale.ENGLISH)
     fun date(iso: String, today: LocalDate): String = LocalDate.parse(iso).let { if (it.year == today.year || it < today.plusMonths(6) && it > today) day.format(it) else dayYear.format(it) }

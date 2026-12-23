@@ -83,6 +83,11 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
         if (bank.id.isEmpty() || desk.gone()) { ask = BillAsk.Bank; return }
         when (desk.ways(n).firstOrNull()) { null -> ask = BillAsk.Copy; else -> desk.hand(m, desk.ways(n).first()) }
     }
+    /** The same way once more. The best way of the next bill can be another one. */
+    fun again() {
+        val w = n.way
+        if (w != null && n.app.isNotEmpty() && n.app == prefs.value.bank.name && !desk.gone() && w in desk.ways(n)) desk.hand(m, w) else go()
+    }
     fun copyAll() = copy(ctx, BillSay.allDetails(b))
     val destination = BillMemory.account(b)
     val copyOnly = b.scheme == Bill.NZ || b.scheme == Bill.AU
@@ -169,7 +174,7 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
         val asksNow = n.way != null
 
         val incomplete = b.payee == null || b.amount == null || destination == null || (b.scheme == Bill.AU && b.reference == null)
-        if (asksNow) After(m, n, desk, prefs.value.bank.name, temporary, ::remind, { copyAll(); ask = BillAsk.Copy }, ::go, { desk.hand(m, Way.saved) }, { ask = BillAsk.Code })
+        if (asksNow) After(m, n, desk, prefs.value.bank, temporary, ::remind, { copyAll(); ask = BillAsk.Copy }, ::again, ::go, { desk.hand(m, Way.saved) }, { ask = BillAsk.Code })
         else if (incomplete) Text("Type what is missing from the bill.", style = T.small, color = C.text2)
         else if (b.look.isNotEmpty() && !n.matched) {
             Text("Compare the amber lines with your bill.", style = T.body, color = C.text)
@@ -255,23 +260,24 @@ private fun MoreButton(actions: List<MsgAction>, modifier: Modifier = Modifier) 
 /** What to ask once the person is back from the bank app. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun After(m: Message, n: BillNote, desk: BillDesk, bank: String, temporary: Boolean, remind: () -> Unit, copy: () -> Unit, again: () -> Unit, saved: () -> Unit, code: () -> Unit) =
+private fun After(m: Message, n: BillNote, desk: BillDesk, bank: BankPick, temporary: Boolean, remind: () -> Unit, copy: () -> Unit, again: () -> Unit, open: () -> Unit, saved: () -> Unit, code: () -> Unit) =
     Column(Modifier.fillMaxWidth().clip(CardShape).background(C.surface2).padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val today = LocalDate.now()
+        // The promise is for the bank app that the card went to, not for one chosen since.
+        val promise = n.other && n.app == bank.name
         when {
-            n.took == null -> {
-                if (n.way == Way.saved) Text(BillSay.OPENS_EMPTY, style = T.body, color = C.text)
-                Text(BillSay.askAfter(n.way ?: Way.link, bank), style = T.bold, color = C.text)
-                ButtonPair { OutlineButton("No") { desk.took(m, false) }; PrimaryButton("Yes") { desk.took(m, true) } }
-            }
             n.took == false -> {
-                // What did not work is now the last way, so the first one left is another, or there is none.
-                val next = remember(n) { desk.ways(n).firstOrNull()?.takeIf { it != n.way } }
-                Text(if (next != null) "Then try another way." else "Then copy the details, or scan the code with a second device.", style = T.bold, color = C.text)
+                // The link on a bill goes to any app, so the bank app itself was not tried yet and may not even be chosen.
+                val none = bank.id.isEmpty() || desk.gone()
+                // What did not work with this bank app is now its last way, so the first one left is another, or there is none.
+                val next = remember(n, bank) { if (none) null else desk.ways(n).firstOrNull()?.takeIf { it != n.way || n.app != bank.name } }
+                Text(if (next != null || none) "Use one of these instead." else "Then copy the details, or scan the code with a second device.", style = T.bold, color = C.text)
+                if (promise) Text(BillSay.OTHER_NEXT, style = T.body, color = C.text)
                 if (n.way == Way.saved) Text(BillSay.OPENS_EMPTY, style = T.body, color = C.text)
-                when (next) { null -> {}; Way.saved -> PrimaryButton(BillSay.saveAndOpen(bank.ifEmpty { "my bank app" }), Modifier.fillMaxWidth(), onClick = saved); else -> PrimaryButton(if (next == Way.pdf) "Send it as a PDF" else "Send the payment picture", Modifier.fillMaxWidth()) { desk.hand(m, next) } }
+                if (none) PrimaryButton("Open in my bank app", Modifier.fillMaxWidth(), onClick = open)
+                when (next) { null -> {}; Way.link -> PrimaryButton("Open in my bank app", Modifier.fillMaxWidth()) { desk.hand(m, next) }; Way.saved -> PrimaryButton(BillSay.saveAndOpen(bank.name), Modifier.fillMaxWidth(), onClick = saved); else -> PrimaryButton(if (next == Way.pdf) "Send it as a PDF" else "Send the payment picture", Modifier.fillMaxWidth()) { desk.hand(m, next) } }
                 if (m.mediaPath != null) OutlineButton("Send the original bill", Modifier.fillMaxWidth()) { desk.original(m) }
-                if (n.way == Way.saved) OutlineButton("Try the saved picture again", Modifier.fillMaxWidth(), onClick = saved)
+                if (n.way == Way.saved && next != Way.saved) OutlineButton("Try the saved picture again", Modifier.fillMaxWidth(), onClick = saved)
                 if (PaymentPicture.code(n.bill) != null) OutlineButton("Show the code", Modifier.fillMaxWidth(), onClick = code)
                 OutlineButton("Copy details", Modifier.fillMaxWidth(), onClick = copy)
                 ButtonPair { OutlineButton("Not yet paid") { desk.change(m) { x, _ -> x.copy(way = null, took = null) } }; OutlineButton("Paid") { desk.paid(m) } }
@@ -281,9 +287,12 @@ private fun After(m: Message, n: BillNote, desk: BillDesk, bank: String, tempora
                 ButtonPair { OutlineButton("No") { desk.change(m) { x, _ -> x.copy(way = null, took = null, notYet = false) } }; PrimaryButton("Remind me", onClick = remind) }
             }
             else -> {
-                Text("Did you pay it?", style = T.bold, color = C.text)
+                if (promise) Text(BillSay.OTHER_NEXT, style = T.body, color = C.text)
+                if (n.way == Way.saved) Text(BillSay.OPENS_EMPTY, style = T.body, color = C.text)
+                Text(BillSay.ASK_PAID, style = T.bold, color = C.text)
                 ButtonPair { OutlineButton("Not yet") { if (temporary || n.remindOn != null) desk.change(m) { x, _ -> x.copy(way = null, took = null) } else desk.notYet(m) }; PrimaryButton("Paid") { desk.paid(m) } }
-                OutlineButton("Open ${bank.ifEmpty { "my bank app" }} again", Modifier.fillMaxWidth(), onClick = again)
+                n.way?.let { w -> Box(Modifier.offset(x = (-8).dp)) { TextAction(BillSay.NOT_WORKED, C.text) { desk.failed(m, w) } } }
+                OutlineButton("Open ${bank.name.ifEmpty { "my bank app" }} again", Modifier.fillMaxWidth(), onClick = again)
                 n.remindOn?.let { Text("Reminder on ${BillSay.date(it, today)}.", style = T.small, color = C.text2) }
             }
         }

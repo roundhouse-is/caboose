@@ -120,7 +120,8 @@ class BillStoreTest {
         val noLink = setOf(Way.picture, Way.saved)
         assertFalse("an app without the link is never tried with it, whatever was noted", Way.link in p.said(Way.link, true).order(noLink))
         assertEquals(Way.picture, BankPick("o.bank", "Nordbank").order(noLink).first())
-        assertTrue("a plain launch has no question about the details", BillSay.askAfter(Way.saved, "Nordbank").contains("saved picture") && BillSay.askAfter(Way.link, "Nordbank") == "Did your bank app open with the details?")
+        assertTrue("the next bill starts with a way that may work", p.hopes(can))
+        assertFalse("nothing is promised when every way failed", p.said(Way.saved, false).hopes(setOf(Way.link, Way.saved)))
     }
 
     @Test fun `the card says what the main button does and what to do in the bank app`() {

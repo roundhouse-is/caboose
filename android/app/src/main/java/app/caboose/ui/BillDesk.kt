@@ -212,9 +212,10 @@ class BillDesk(private val ctx: Context, private val scope: CoroutineScope, priv
     fun gone() = prefs.value.bank.id.isNotEmpty() && !BankApps.there(ctx, prefs.value.bank.id)
 
     /** Hands the bill over by [way] and notes it. */
-    fun hand(m: Message, way: Way) = change(m) { n, p -> handOver(m, n, p, way) }
+    fun hand(m: Message, way: Way) = change(m) { n, p -> handOver(m, n, p, way, other = false) }
 
-    private suspend fun handOver(m: Message, n: BillNote, p: Place, way: Way): BillNote {
+    /** The card after the hand-over by [way], with [other] as its line about the next bill. When nothing was handed over the person reads why, and the card stays as it was. */
+    private suspend fun handOver(m: Message, n: BillNote, p: Place, way: Way, other: Boolean): BillNote {
         // A link is tried only with an app that says it takes it. Any other app is opened with the picture of the code.
         if (way == Way.link && Way.link !in ways(n)) return n
         val bank = prefs.value.bank; var saved = n.saved; var why = ""
@@ -224,18 +225,27 @@ class BillDesk(private val ctx: Context, private val scope: CoroutineScope, priv
             Way.saved -> { if (saved.isEmpty()) saved = BankApps.save(ctx, n.bill)?.toString().orEmpty(); saved.isNotEmpty() && BankApps.open(ctx, bank.id) }
         } }
         if (!ok) { say(why.ifEmpty { if (way == Way.saved && saved.isEmpty()) "The picture could not be saved." else "${bank.name} did not open." }); return n.copy(saved = saved) }
-        remember(p, n, null, m); return n.copy(way = way, app = bank.name, took = if (bank.knows(way)) true else null, saved = saved, notYet = false)
+        remember(p, n, null, m); return n.copy(way = way, app = bank.name, took = null, other = other, saved = saved, notYet = false)
     }
 
     /** A link that is on the bill, for any bank app. */
-    fun public(m: Message) = change(m) { n, p -> if (n.bill.link?.let { BankApps.openPublic(ctx, it) } == true) { remember(p, n, null, m); n.copy(way = Way.link, app = "", took = true, notYet = false) } else { say("No app on this phone opens the link on the bill."); n.copy(bill = n.bill.copy(link = null)) } }
+    fun public(m: Message) = change(m) { n, p -> if (n.bill.link?.let { BankApps.openPublic(ctx, it) } == true) { remember(p, n, null, m); n.copy(way = Way.link, app = "", took = null, other = false, notYet = false) } else { say("No app on this phone opens the link on the bill."); n.copy(bill = n.bill.copy(link = null)) } }
 
-    /** What the person saw in the bank app. It is kept for the next bill. */
-    fun took(m: Message, yes: Boolean) = change(m) { n, p ->
-        n.way?.let { w -> prefs.update { it.copy(bank = it.bank.said(w, yes)) } }
+    /**
+     * The bank app that the card went to, when it is still the chosen one. What the person says is kept for the next bill of that app only:
+     * the link on a bill goes to any app, and another app may have been chosen since.
+     */
+    private fun used(n: BillNote): BankPick? = prefs.value.bank.takeIf { n.app.isNotEmpty() && it.name == n.app }
+
+    /** The way [shown] on the card did not work, so the other ways open. A second tap does not count for the way that came after it. */
+    fun failed(m: Message, shown: Way) = change(m) { n, p ->
+        if (n.way != shown || n.took == false) return@change n
+        val mine = used(n) != null
+        if (mine) prefs.update { it.copy(bank = it.bank.said(shown, false)) }
+        val bank = prefs.value.bank; val can = ways(n).toSet()
+        val next = n.copy(took = false, other = mine && bank.hopes(can))
         // A link that opened the app empty leads straight to the saved picture, without another question.
-        val next = if (!yes && n.way == Way.link && n.app.isNotEmpty()) prefs.value.bank.after(Way.link, ways(n).toSet()) else null
-        if (next == Way.saved) handOver(m, n.copy(took = false), p, Way.saved) else n.copy(took = yes)
+        if (mine && shown == Way.link && bank.after(Way.link, can) == Way.saved) handOver(m, next, p, Way.saved, next.other) else next
     }
 
     /** The bill as it came, for a bank app that reads words better than the picture. */
@@ -252,7 +262,9 @@ class BillDesk(private val ctx: Context, private val scope: CoroutineScope, priv
     /** Puts the payment picture into the photos. */
     fun save(m: Message) = change(m) { n, _ -> if (n.saved.isNotEmpty()) { say(SAVED); n } else { val u = withContext(Dispatchers.Default) { BankApps.save(ctx, n.bill) }; say(if (u == null) "The picture could not be saved." else SAVED); n.copy(saved = u?.toString().orEmpty()) } }
 
+    /** Paid after the bank app also says that its way works, except when the person said that it did not. */
     fun paid(m: Message) = change(m) { n, p ->
+        n.way?.takeIf { n.took != false && used(n) != null }?.let { w -> prefs.update { it.copy(bank = it.bank.said(w, true)) } }
         val today = LocalDate.now(); remember(p, n, today, m); withContext(Dispatchers.IO) { BankApps.unsave(ctx, n.saved) }
         if (n.reminder > 0) Reminders.done(ctx, n.reminder)
         n.copy(paidOn = today.toString(), saved = "", notYet = false, remindOn = null, reminder = 0)
