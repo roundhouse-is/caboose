@@ -550,7 +550,7 @@ private fun inline(s: String, link: Color, own: String?, onLink: (String) -> Uni
 @Composable
 fun WriteDialog(title: String, label: String, start: String = "", no: String = "Cancel", onClose: () -> Unit, onSave: (String) -> Unit) {
     // One goes on writing where the text ends.
-    var t by remember { mutableStateOf(TextFieldValue(start, TextRange(start.length))) }
+    var t by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(start, TextRange(start.length))) }
     AlertDialog(onDismissRequest = onClose, containerColor = C.surface, title = { Text(title, style = T.bold, color = C.text) },
         text = { BasicTextField(t, { t = it }, textStyle = T.body.copy(color = C.text), cursorBrush = SolidColor(C.accent), modifier = Modifier.fillMaxWidth().border(2.dp, C.edge, RoundedCornerShape(12.dp)).padding(12.dp).heightIn(min = 80.dp, max = 240.dp).semantics { contentDescription = label }) },
         confirmButton = { TextAction("Save") { onSave(t.text) } },

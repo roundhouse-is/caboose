@@ -897,7 +897,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
         // A message that waits for the server ends the work without an answer, and the last one is not news.
         else if (wasLive && newest != null && newest.id != before) {
             // A screen reader first says what the button it stands on is now, and would cut off what came before that.
-            delay(SETTLED_MS); view.announceForAccessibility(spokenEnd(newest)); wasLive = false
+            delay(SETTLED_MS); if (!HealthChats.shut(ctx, convId)) view.announceForAccessibility(spokenEnd(newest)); wasLive = false
         }
     }
     val photos = attach.count { it is Attachment.Image }
@@ -920,14 +920,6 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     val lastAssistant = messages.lastOrNull { it.role == "assistant" }?.id
     LaunchedEffect(convId, lastAssistant, temporary) { if (!temporary && lastAssistant != null) vm.see(convId, lastAssistant) }
     val explainInfo = remember(convId) { ExplainChats.of(ctx, convId) }
-    val lockEnabled = chatHealth && s.lockOn && AppLock.hasScreenLock(ctx)
-    AppLockUi.ProtectRecents(chatHealth && AppLock.applies(ctx))
-    var lockTick by remember(convId) { mutableIntStateOf(0) }
-    LifecycleResumeEffect(convId, lockEnabled) {
-        val counted = lockEnabled
-        if (counted) { AppLock.enterScreen(ctx); lockTick++ }
-        onPauseOrDispose { if (counted) AppLock.leaveScreen(ctx) }
-    }
     val chatLocked = chatHealth && AppLock.applies(ctx) && AppLock.shut(ctx)
     if (!chatFolderLoaded && chatFolderId > 0L) {
         Box(Modifier.fillMaxSize().background(C.bg))
@@ -939,14 +931,14 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
             title = HealthWords.lockedTitle(lockedName),
             bar = HealthWords.lockedTitle(lockedName),
             chatLine = HealthWords.lockedChat(lockedName),
-            onUnlock = { AppLockUi.ask(ctx, HealthWords.LOCK_REASON) { ok -> if (ok) { AppLock.unlock(ctx); lockTick++ } } },
+            onUnlock = { AppLockUi.ask(ctx, HealthWords.LOCK_REASON) { ok -> if (ok) AppLock.unlock(ctx) } },
             hasScreenLock = AppLock.hasScreenLock(ctx),
             onSettings = { runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)) } },
             onBack = onLibrary?.let { go -> { go() } },
         )
-        return
     }
-
+    // What is half typed in a window of the chat is there again after the unlock.
+    AppLockUi.UnderLock(chatHealth) {
     val win = rememberWin(); val short = win.short; val big = win.bigFont
     Box(Modifier.fillMaxSize().background(C.bg)) {
     // A phone on its side, or a small one with large text, keeps a strip above the keyboard that is just high enough for the text box.
@@ -1279,6 +1271,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     asking?.let { (o, why) -> AskAnotherSheet(app, o, why, reads(), { asking = null }) { vm.askAnother(o, it) } }
     viewImage?.let { ImageViewer(it, canSave = !temporary, onChange = if (caps.image && ImageChange.drew(messages, it.paths.first())) vm::change else null) { viewImage = null } }
     if (readySheet) ReadySheet(app) { readySheet = false }
+    }
 }
 
 private const val TEMPORARY = "Temporary chat. Nothing is saved or synced, and it is gone when you close the app or start another chat."

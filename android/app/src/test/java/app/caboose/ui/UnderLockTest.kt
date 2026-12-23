@@ -74,6 +74,35 @@ class UnderLockTest {
         assertEquals("opened without AppLockUi.UnderLock", emptyList<String>(), bad)
     }
 
+    /** What is handed a folder, or something out of one. A new sheet is found by that, and needs no line here. */
+    private val folderThing = Regex("""\b(Folder|FolderEntry|FolderState|FolderMail|FolderFile|folderId)\b|\bFolderPapers\.""")
+    /** The sheets and viewers in [text] that take something of a folder. */
+    private fun takesAFolder(text: String): List<String> {
+        val c = code(text)
+        return Regex("fun (${anything.pattern})").findAll(c).filter { m -> folderThing.containsMatchIn(c.substring(m.range.last, close(c, m.range.last, '(', ')'))) }.map { it.groupValues[1].dropLast(1) }.toList()
+    }
+    /** What takes something of a folder and may stand beside the gate, and why. */
+    private val beside = mapOf(
+        "FolderSheet" to "the names of the folders to keep a paper in",
+        "CancelSubSheet" to "a subscription, never a medical one",
+        "BillPaidMailSheet" to "the mail that says a bill is paid, on the page of a recipe",
+        "ReceiptPickSheet" to "the receipts of a trip",
+        "ExpenseClaimShareSheet" to "the expenses of a trip",
+        "FollowSheet" to "written inside the sheet that the folder page opens through the gate",
+        "FolderAddHost" to "adds to a trip",
+    )
+    @Test fun whateverTakesAFolderGoesThroughTheGateInEveryFile() {
+        val files = ui.listFiles()!!.filter { it.extension == "kt" }.sortedBy { it.name }
+        val names = files.flatMap { takesAFolder(it.readText()) }.toSortedSet()
+        for (known in listOf("ReplySheet", "RenameFolderSheet", "MedicineSheet", "PaperViewer")) assertTrue("$known is not found any more", known in names)
+        val calls = Regex("""\b(${names.joinToString("|")})\(""")
+        val bad = files.filter { it.name != "FolderPage.kt" && it.name !in places }.flatMap { f -> outside(f.readText(), calls).filter { it !in beside }.map { "${f.name}: $it" } }
+        assertEquals("opened without AppLockUi.UnderLock", emptyList<String>(), bad)
+    }
+    @Test fun aNewSheetIsFoundByWhatItTakes() {
+        assertEquals(listOf("NewSheet"), takesAFolder("fun NewSheet(\n    a: Int, // a line\n    e: FolderEntry?,\n) {}\nfun OtherSheet(n: Int, /* Folder */ s: String) {}"))
+    }
+
     @Test fun theGuardSeesASheetBesideTheGate() {
         val text = "fun P() {\n    AppLockUi.UnderLock(isHealth, { a = \"}\" }) {\n        if (a) FixSheet(1) { x() }\n    }\n    // FixSheet(2)\n    if (b) FixSheet(3) {}\n}\nfun FixSheet(n: Int) {}"
         assertEquals(listOf("FixSheet"), outside(text, shows))

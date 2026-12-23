@@ -387,13 +387,13 @@ class UnderLockUiTest {
 
     private var gone: () -> Unit = {}
     private val restore by lazy { StateRestorationTester(page) }
-    private fun letterChat(more: Int = 0) {
+    private fun letterChat(more: Int = 0, also: List<LetterItem> = emptyList()) {
         val id = folder()
         runBlocking {
             db.dao().upsert(Conversation(chat, "Letter", now, now)); FolderChats.mark(ctx, chat, FolderTool.card(dao.one(id)!!))
             val dir = ctx.filesDir; val f = File(dir, "under_lock_0.jpg"); jpeg(f, "Befund")
             val answer = LetterItem(LetterItem.DO, "Send the form back", value = "${LocalDate.now().plusDays(26)}", quote = "Bitte antworten Sie.", label = "answer")
-            db.dao().insert(LetterNote(Letter("Praxis Beispiel", says = "It asks for the form.", items = listOf(answer)), files = listOf(f.name)).copy(folder = id, kept = true).row(chat, now, File(dir, "x").path))
+            db.dao().insert(LetterNote(Letter("Praxis Beispiel", says = "It asks for the form.", items = listOf(answer) + also), files = listOf(f.name)).copy(folder = id, kept = true).row(chat, now, File(dir, "x").path))
             repeat(more) { i -> db.dao().insert(Message(conversationId = chat, role = if (i % 2 == 0) "user" else "assistant", content = "Line ${i + 1} of the talk.\n\nAnd a second paragraph of it.", createdAt = now + 1 + i)) }
         }
         lateinit var a: AppVm; lateinit var c: ChatVm
@@ -427,6 +427,25 @@ class UnderLockUiTest {
     @Test fun aLetterComesBackWithTheScreenWithinTheFiveMinutes() {
         letterChat(); tap(show); waits("the letter") { says("The letter") }
         again(4); waits("the letter again") { says("The letter") }
+    }
+
+    @Test fun theAmountTypedOnALetterInAHealthChatIsThereAfterTheUnlock() {
+        val money = LetterItem(LetterItem.MONEY, "The sum", quote = "Bitte zahlen Sie.", label = "asked", doubt = LetterItem.MISSING)
+        letterChat(also = listOf(money)); tap("Type the amount")
+        waits("the field") { page.onAllNodes(hasSetTextAction() and hasAnyAncestor(isDialog())).fetchSemanticsNodes().isNotEmpty() }
+        page.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement("84.3")
+        away(6); check(!text("84.3")) { "the amount is seen without the lock" }
+        check(text(HealthWords.lockedChat(HealthWords.TITLE))) { "the chat does not ask for the lock" }
+        open(); waits("the typed amount") { text("84.3") }
+    }
+    @Test fun theNewNameOfAHealthFolderFromLibraryIsHiddenAndKept() {
+        folder(); show { FolderShelf() }; open()
+        waits("the row") { says("More for") }
+        page.onAllNodesWithContentDescription("More for", substring = true).onLast().performClick(); tap("Rename")
+        waits("the sheet") { text("Rename folder") }
+        page.onNodeWithContentDescription("Folder name").performTextReplacement("Praxis und Rezepte")
+        away(6); check(!text("Rename folder") && !text("Praxis und Rezepte")) { "the sheet is seen without the lock" }
+        open(); waits("the typed name") { text("Praxis und Rezepte") }
     }
 
     // MARK: what stays as it is

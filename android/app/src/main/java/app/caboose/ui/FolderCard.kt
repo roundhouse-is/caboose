@@ -637,10 +637,10 @@ fun FolderShelf(home: Boolean = true, modifier: Modifier = Modifier, snack: Snac
         shelfBody(Modifier.fillMaxWidth())
         PassingMessage(host, Modifier.align(Alignment.BottomCenter).fillMaxWidth())
     } else shelfBody(modifier)
-    renaming?.let { f -> RenameFolderSheet(f, onClose = { renaming = null }) { said, old ->
+    renaming?.let { f -> AppLockUi.UnderLock(f.kind == Folder.HEALTH) { RenameFolderSheet(f, onClose = { renaming = null }) { said, old ->
         renaming = null
         scope.launch { if (host.offerUndo(ctx, said)) FolderDesk.restoreGiven(ctx, f.id, old) }
-    } }
+    } } }
     sharing?.let { f ->
         val mails by remember(f.id) { dao.mails(f.id) }.collectAsStateWithLifecycle(emptyList())
         val entries by remember(f.id) { dao.entries(f.id) }.collectAsStateWithLifecycle(emptyList())

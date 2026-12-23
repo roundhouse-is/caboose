@@ -328,6 +328,9 @@ class BrowserTask internal constructor(
     /** What the notifications call this task: the part, which is cut last, and the chat. A temporary chat has no name outside of it. */
     private suspend fun name(): String = listOfNotNull(lane?.name?.takeIf { !temporary }, chat.takeIf { !temporary && it.isNotEmpty() }?.let { AppDb.get(home!!).dao().conversation(it)?.title }).joinToString(" · ").ifEmpty { "Caboose" }
 
+    /** Of these chats a notice says only that Caboose needs the person: neither the chat, nor the site, nor what would be done. */
+    private suspend fun hidden(ctx: Context) = temporary || Away.underLock(ctx, chat.ifEmpty { null })
+
     /** How long a question waits for somebody who is elsewhere. A run without a chat screen has less time itself. */
     private val patience get() = if (attended) Away.ASK_MS else Approvals.TIMEOUT_MS
 
@@ -346,7 +349,7 @@ class BrowserTask internal constructor(
         update { it.ask(a) }
         val r = try {
             called({
-                val ok = if (temporary) BrowserNotice.quiet(ctx, this, patience) else Approvals.ask(ctx, name(), a.summary(), patience, tap = BrowserNotice.open(ctx, this), stop = BrowserNotice.stopOne(ctx, this))
+                val ok = if (hidden(ctx)) BrowserNotice.quiet(ctx, this, patience) else Approvals.ask(ctx, name(), a.summary(), patience, tap = BrowserNotice.open(ctx, this), stop = BrowserNotice.stopOne(ctx, this))
                 // Nobody could be told. The card in the chat can still be answered, when there is a chat.
                 if (ok == Answer.Unseen && attended) { delay(patience); LATE } else when (ok) { Answer.Yes -> ONCE; Answer.No -> NO; Answer.Unseen -> UNSEEN; else -> LATE }
             }, { d.await() })
@@ -358,7 +361,7 @@ class BrowserTask internal constructor(
 
     /** Waits until the person hands the page back. */
     private suspend fun untilHandedBack(ctx: Context) {
-        val back = called({ BrowserNotice.tell(ctx, this, if (temporary) null else name(), _ui.value, patience); false }, { _ui.first { it.mode != Mode.Yours }; true })
+        val back = called({ BrowserNotice.tell(ctx, this, if (hidden(ctx)) null else name(), _ui.value, patience); false }, { _ui.first { it.mode != Mode.Yours }; true })
         need()
         if (!back) throw RhException(_ui.value.turn?.let(HandOver::waiting) ?: HandOver.KEPT)
         // They may have signed in, paid or sent something there.

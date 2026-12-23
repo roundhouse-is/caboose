@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -25,16 +26,20 @@ import app.caboose.letters.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import java.io.File
 import java.time.LocalDate
 import java.time.LocalDateTime
 
 /** A date the card asks the person to type. */
+@Serializable
 private sealed interface LetterAsk {
-    data class Day(val item: LetterItem) : LetterAsk
-    data class Money(val item: LetterItem) : LetterAsk
-    data object Dated : LetterAsk
-    data object Land : LetterAsk
+    @Serializable data class Day(val item: LetterItem) : LetterAsk
+    @Serializable data class Money(val item: LetterItem) : LetterAsk
+    @Serializable data object Dated : LetterAsk
+    @Serializable data object Land : LetterAsk
+    companion object { val saver = Saver<LetterAsk?, String>({ it?.let { a -> Json.encodeToString<LetterAsk>(a) } }, { Json.decodeFromString<LetterAsk>(it) }) }
 }
 
 /** The pages on view, and whether they are under the lock of the app. */
@@ -46,8 +51,8 @@ private class LetterPages(val files: List<File>, val covered: Boolean)
 fun LetterCardRow(m: Message, desk: LetterDesk, bills: BillDesk, temporary: Boolean) {
     val n = remember(m.content) { LetterNote.of(m) } ?: return
     val l = n.letter; val ctx = LocalContext.current; val now = remember(m.content) { LocalDateTime.now() }; val today = now.toLocalDate()
-    var ask by remember(m.id) { mutableStateOf<LetterAsk?>(null) }
-    var open by remember(m.id) { mutableStateOf(false) }
+    var ask by rememberSaveable(m.id, stateSaver = LetterAsk.saver) { mutableStateOf<LetterAsk?>(null) }
+    var open by rememberSaveable(m.id) { mutableStateOf(false) }
     val notices = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { desk.remind(m) }
     fun remind() { if (android.os.Build.VERSION.SDK_INT >= 33 && !app.caboose.work.Notif.canPost(ctx)) notices.launch(Manifest.permission.POST_NOTIFICATIONS) else desk.remind(m) }
     // The pages that the card was made from. A letter in a health folder opens only after the lock, and closes when the lock shuts.

@@ -132,7 +132,7 @@ object Away {
     suspend fun say(end: End, chat: String?, tag: String = chat.orEmpty()) {
         if (!Notif.canPost(ctx)) return
         channels()
-        val locked = chat != null && AppLock.applies(ctx) && HealthChats.healthFolder(ctx, chat) != null
+        val locked = underLock(ctx, chat)
         val w = Notes.ended(end, if (locked) null else title(chat), locked)
         val b = { title: String -> NotificationCompat.Builder(ctx, CH_READY).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle(title) }
         Shade.post(ctx, answer(tag), ID_READY, tag = tag, b = b(w.title).setContentText(w.text.ifBlank { null }).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(b(w.locked).build())
@@ -157,13 +157,13 @@ object Away {
 
     // ----- a tool that needs an OK -----
 
-    /** Puts the question of [g] in a notification for as long as [away] says that its card is out of sight. Call it in the turn's own scope: it ends with the turn. */
-    suspend fun ask(g: AgentEvent.Gate, away: Flow<Boolean>, chat: String?, temporary: Boolean) {
+    /** Puts the question of [g] in a notification for as long as [away] says that its card is out of sight. Call it in the turn's own scope: it ends with the turn. [live]: the question is on the screen of a talk, and its chat does not have it. */
+    suspend fun ask(g: AgentEvent.Gate, away: Flow<Boolean>, chat: String?, temporary: Boolean, live: Boolean = false) {
         val w = CoroutineScope(currentCoroutineContext()).launch {
             away.collectLatest { gone ->
                 if (!gone) return@collectLatest
                 val open = g.picks?.let { chat?.let { c -> Links.chat(ctx, ID_ASK, c) } ?: Links.app(ctx, ID_ASK) }
-                val a = if (temporary) quiet() else Approvals.ask(ctx, title(chat) ?: "Caboose", g.summary, ASK_MS, g.yes, open)
+                val a = if (temporary) quiet() else if (underLock(ctx, chat)) quiet(chat, live) else Approvals.ask(ctx, title(chat) ?: "Caboose", g.summary, ASK_MS, g.yes, open)
                 // Nobody could be told, so nobody has answered: the card waits in the chat.
                 val end = if (a == Answer.Unseen) { delay(ASK_MS); Answer.Late } else a
                 if (!g.decide.isCompleted) { g.answer = end; g.decide.complete(end == Answer.Yes) }
@@ -172,12 +172,16 @@ object Away {
         g.decide.invokeOnCompletion { w.cancel() }
     }
 
-    /** For a temporary chat: that there is a question, not what it is. It is answered in the chat. */
-    private suspend fun quiet(): Answer {
+    /** The chat is on a health folder, and those are under the lock: a notice gives neither its name nor what it is about. */
+    internal suspend fun underLock(ctx: Context, chat: String?): Boolean = chat != null && AppLock.applies(ctx) && HealthChats.healthFolder(ctx, chat) != null
+
+    /** For a temporary chat, and for [chat] under the lock: that there is a question, not what it is. It is answered in the chat. */
+    private suspend fun quiet(chat: String? = null, live: Boolean = false): Answer {
         if (!Notif.canPost(ctx)) return Answer.Unseen
-        Shade.post(ctx, Pile.alone(Notif.CH_APPROVAL), ID_ASK, tag = TEMP, b = NotificationCompat.Builder(ctx, Notif.CH_APPROVAL).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle("Caboose needs your OK")
-            .setContentText("Open the chat to answer.").setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_REMINDER).setContentIntent(Links.app(ctx, ID_ASK)))
-        try { delay(ASK_MS); return Answer.Late } finally { Shade.cancel(ctx, Pile.alone(Notif.CH_APPROVAL), ID_ASK, TEMP) }
+        val tag = chat ?: TEMP
+        Shade.post(ctx, Pile.alone(Notif.CH_APPROVAL), ID_ASK, tag = tag, b = NotificationCompat.Builder(ctx, Notif.CH_APPROVAL).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle("Caboose needs your OK")
+            .setContentText("Open the chat to answer.").setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_REMINDER).setContentIntent(if (chat != null && !live) Links.chat(ctx, ID_ASK, chat) else Links.app(ctx, ID_ASK)))
+        try { delay(ASK_MS); return Answer.Late } finally { Shade.cancel(ctx, Pile.alone(Notif.CH_APPROVAL), ID_ASK, tag) }
     }
 
     // ----- may Caboose tell -----

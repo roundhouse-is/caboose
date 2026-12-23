@@ -714,7 +714,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
                 if (missingMail && added == null && fault == null && !s.temp) {
                     offerMailMessages.update { it + mid }
                 }
-                if (prefs.value.speakReplies && text.isNotEmpty() && Turns.seen.value === s.turn) speak(m.copy(id = mid))
+                if (prefs.value.speakReplies && text.isNotEmpty() && Turns.seen.value === s.turn && !app.caboose.folders.HealthChats.shut(ctx, id)) speak(m.copy(id = mid))
             }
             // Role system keeps a card out of every replay and summary: the reply text already carries the answer.
             cards.forEach { s.dao.insert(Message(conversationId = id, role = "system", content = it.stored ?: UiShow.textCard(it.fallback.orEmpty()), createdAt = System.currentTimeMillis(), kind = "ui")) }
@@ -1905,7 +1905,7 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
                         voice.unsay(); saying.value = ""; phase.value = LivePhase.Thinking
                     }
                     is AgentEvent.Steps -> { steps.value = ev.steps; gate.update { g -> g?.takeUnless { it.decide.isCompleted } } }
-                    is AgentEvent.Gate -> { gate.value = GateReq(ev.step, ev.summary, ev.decide, ev.tool, ev.yes, ev.picks, ev.saves, ev.own); Away.ask(ev, Away.front.map { !it }, id, here?.turn?.temporary == true) }
+                    is AgentEvent.Gate -> { gate.value = GateReq(ev.step, ev.summary, ev.decide, ev.tool, ev.yes, ev.picks, ev.saves, ev.own); Away.ask(ev, Away.front.map { !it }, id, here?.turn?.temporary == true, live = true) }
                     is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Remembered, is AgentEvent.Events, is AgentEvent.Bill, is AgentEvent.Letter, is AgentEvent.ShopDraft, is AgentEvent.ShopListing, is AgentEvent.ShopIdeas -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { dao.insert(it) }
                     is AgentEvent.SelfHelp -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { dao.insert(it) }
                     is AgentEvent.Offer -> if (ev.late) folders += ev else MadeRows.row(ev, id, System.currentTimeMillis())?.let { folder.value = it.copy(id = dao.insert(it)) }

@@ -2,6 +2,7 @@ package app.caboose.folders
 
 import android.content.Context
 import app.caboose.agent.ExplainChats
+import app.caboose.data.AppLock
 
 /** A chat that belongs under the one lock: an Explain chat on a health folder's paper, or a chat begun on a health folder. */
 object HealthChats {
@@ -16,6 +17,9 @@ object HealthChats {
     /** True when the chat was begun on the folder [folderId] with Ask about this. */
     fun begunOn(ctx: Context, chat: String?, folderId: Long): Boolean =
         folderId > 0L && !chat.isNullOrBlank() && FolderChats.of(ctx, chat).takeIf { it.isNotEmpty() }?.let { FolderTool.folder(it) == folderId } == true
+
+    /** True while the chat stands behind the shut lock: nothing of it is spoken then. */
+    suspend fun shut(ctx: Context, chat: String?): Boolean = AppLock.applies(ctx) && AppLock.shut(ctx) && healthFolder(ctx, chat) != null
 
     suspend fun healthFolder(ctx: Context, chat: String?): Folder? {
         val id = folderId(ctx, chat)

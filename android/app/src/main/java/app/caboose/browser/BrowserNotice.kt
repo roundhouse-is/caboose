@@ -68,7 +68,7 @@ object BrowserNotice {
         hold(ctx, t, b, waitMs)
     }
 
-    /** The question of a temporary chat: that there is one, not what it is. */
+    /** The question of a temporary chat, or of one under the lock: that there is one, not what it is. */
     internal suspend fun quiet(ctx: Context, t: BrowserTask, waitMs: Long): Answer = if (hold(ctx, t, called("Caboose needs your OK", "Open the chat to answer."), waitMs)) Answer.Late else Answer.Unseen
 
     private fun called(title: String, text: String) = { ctx: Context -> NotificationCompat.Builder(ctx, Notif.CH_APPROVAL).setSmallIcon(R.drawable.ic_stat_caboose).setContentTitle(title).setContentText(text)

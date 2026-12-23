@@ -21,6 +21,7 @@ import app.caboose.shop.ShopFetch
 import app.caboose.shop.ShopStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -34,6 +35,7 @@ object HealthPage {
     const val ROBOTS = "robots"
     const val ANSWERED = "answered"
 
+    @Serializable
     data class Preview(
         val hit: HealthRead.PracticeHit, val page: String, val title: String,
         val wayQuote: String = "", val ways: List<String> = emptyList(), val mail: String = "", val phone: String = "",

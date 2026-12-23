@@ -11,6 +11,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,7 +39,7 @@ import app.caboose.bills.BillTyped
 /** Says what is wrong with what was typed, and never puts it right by itself. [field] is one of [BillTyped]. */
 @Composable
 fun PaperTyped(field: String, title: String, start: String, onClose: () -> Unit, onSave: (String) -> Unit) {
-    var t by remember { mutableStateOf(start) }; var wrong by remember { mutableStateOf("") }
+    var t by rememberSaveable { mutableStateOf(start) }; var wrong by rememberSaveable { mutableStateOf("") }
     AlertDialog(onDismissRequest = onClose, containerColor = C.surface, title = { Text(title, style = T.bold, color = C.text) },
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Field(t, when (field) { "amount" -> "84.30"; "due" -> "28.12.2026"; else -> title }, singleLine = field == "amount" || field == "due", mono = field == "account", label = title) { t = it; wrong = "" }

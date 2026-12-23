@@ -13,6 +13,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +42,7 @@ import app.caboose.data.ModelJob
 import app.caboose.data.Prefs
 import app.caboose.folders.*
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -489,6 +491,8 @@ internal fun PracticePart(
     }
 }
 
+private inline fun <reified T> kept() = Saver<T, String>({ Json.encodeToString(it) }, { Json.decodeFromString<T>(it) })
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PracticeSheet(
@@ -504,15 +508,17 @@ internal fun PracticeSheet(
 ) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     val initial = remember(current?.id) { current?.let { HealthOrders.parsePractice(it) } ?: PracticeInfo() }
-    var info by remember(current?.id) { mutableStateOf(initial) }
+    var info by rememberSaveable(current?.id, stateSaver = kept<PracticeInfo>()) { mutableStateOf(initial) }
     var name by rememberSaveable(current?.id) { mutableStateOf(current?.value.orEmpty()) }
     var phone by rememberSaveable(current?.id) { mutableStateOf(initial.phone) }
     var address by rememberSaveable(current?.id) { mutableStateOf(initial.address) }
     var pageText by rememberSaveable(current?.id) { mutableStateOf(initial.page) }
-    var hits by remember(current?.id, seededHits) { mutableStateOf(seededHits) }
-    var preview by remember(current?.id) { mutableStateOf<HealthPage.Preview?>(null) }
-    var anotherWay by remember(current?.id) { mutableStateOf(false) }
-    var pickPracticeApp by remember(current?.id) { mutableStateOf(false) }
+    var hits by rememberSaveable(current?.id, seededHits, stateSaver = kept<List<HealthRead.PracticeHit>>()) { mutableStateOf(seededHits) }
+    var preview by rememberSaveable(current?.id, stateSaver = kept<HealthPage.Preview?>()) { mutableStateOf<HealthPage.Preview?>(null) }
+    var anotherWay by rememberSaveable(current?.id) { mutableStateOf(false) }
+    var pickPracticeApp by rememberSaveable(current?.id) { mutableStateOf(false) }
+    // The saved practice that the sheet has taken in. The sheet begins anew after an unlock, and what was typed since stays.
+    var taken by rememberSaveable(current?.id) { mutableStateOf(current?.plan) }
     var busy by remember { mutableStateOf(false) }
     var fault by remember { mutableStateOf("") }
     if (pickPracticeApp) {
@@ -530,7 +536,8 @@ internal fun PracticeSheet(
         }
     }
     LaunchedEffect(current?.plan) {
-        if (current != null) {
+        if (current != null && current.plan != taken) {
+            taken = current.plan
             val p = HealthOrders.parsePractice(current)
             info = p
             if (phone.isBlank() && p.phone.isNotBlank()) phone = p.phone

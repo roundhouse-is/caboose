@@ -24,6 +24,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,6 +54,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import java.io.File
 import java.time.LocalDate
 
@@ -59,11 +63,13 @@ private const val ONLY_YOU = "Your bank app shows the transfer. Check it there. 
 private const val BANK_NAME = "Your bank checks the name. Stop if it warns you."
 
 /** Everything the card asks a person to type or to pick, one at a time. */
+@Serializable
 private sealed interface BillAsk {
-    data class Type(val field: String, val title: String, val start: String) : BillAsk
-    data object Bank : BillAsk
-    data object Copy : BillAsk
-    data object Code : BillAsk
+    @Serializable data class Type(val field: String, val title: String, val start: String) : BillAsk
+    @Serializable data object Bank : BillAsk
+    @Serializable data object Copy : BillAsk
+    @Serializable data object Code : BillAsk
+    companion object { val saver = Saver<BillAsk?, String>({ it?.let { a -> Json.encodeToString<BillAsk>(a) } }, { Json.decodeFromString<BillAsk>(it) }) }
 }
 
 /** The card of a bill. The app draws it from what it read itself: no model can make one or change a number on it. */
@@ -72,8 +78,8 @@ private sealed interface BillAsk {
 fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
     val n = remember(m.content) { BillNote.of(m) } ?: return
     val b = n.bill; val today = remember { LocalDate.now() }; val ctx = LocalContext.current
-    var ask by remember(m.id) { mutableStateOf<BillAsk?>(null) }
-    var whole by remember(m.id) { mutableStateOf(b.kind == Bill.PAY) }
+    var ask by rememberSaveable(m.id, stateSaver = BillAsk.saver) { mutableStateOf<BillAsk?>(null) }
+    var whole by rememberSaveable(m.id) { mutableStateOf(b.kind == Bill.PAY) }
     val notices = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { desk.remind(m) }
     fun remind() { if (android.os.Build.VERSION.SDK_INT >= 33 && !app.caboose.work.Notif.canPost(ctx)) notices.launch(Manifest.permission.POST_NOTIFICATIONS) else desk.remind(m) }
     fun go() {
@@ -93,7 +99,7 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
     val copyOnly = b.scheme == Bill.NZ || b.scheme == Bill.AU
     val kept by produceState<Boolean?>(null, b.payee, destination, m.content) { value = if (temporary || b.payee == null || destination == null) true else desk.kept(b) }
     val asksKeep = BillMemory.asksKeep(n, temporary, kept)
-    val scope = rememberCoroutineScope(); val folders = openFolders().orEmpty(); var picking by remember(m.id) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope(); val folders = openFolders().orEmpty(); var picking by rememberSaveable(m.id) { mutableStateOf(false) }
     fun keepIn(f: app.caboose.folders.Folder) { scope.launch { desk.tell(desk.file(m, f) ?: "Kept in ${f.shown}") } }
     /** Keep in a folder, for the More menu: not in a temporary chat, and not again once Your bills has it. */
     val keepAction = if (temporary || n.keptIn != 0L || folders.isEmpty()) null

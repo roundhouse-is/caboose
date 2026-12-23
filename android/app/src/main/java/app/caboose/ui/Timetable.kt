@@ -2,6 +2,7 @@ package app.caboose.ui
 
 import app.caboose.share.ShareFiles
 import app.caboose.folders.FolderPapers
+import app.caboose.folders.HealthWords
 
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.selection.toggleable
@@ -347,6 +348,7 @@ fun TimetableScreen(
     Column(Modifier.fillMaxSize().background(C.bg)) {
         ScreenBar("Timetable") { IconBtn(Ic.Plus, "New run") { sheet = true } }
         mailBanner?.let { note -> TurnBanner(note) { mailBanner = null } }
+        if (replying?.third == true) ReplyWaits()
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             YourTurnSection(
                 board = board,
@@ -474,6 +476,13 @@ fun TimetableScreen(
 
 private val Repeats = listOf("Daily", "Weekdays", "Weekly", "Once")
 private val Days = DayOfWeek.values().toList()
+
+/** A reply for a health folder is open and the lock hides it. */
+@Composable
+internal fun ReplyWaits() {
+    val ctx = LocalContext.current
+    if (AppLockUi.hides(true)) Notice(C.amberBg, C.amber, { Text(HealthWords.REPLY_WAITS, style = T.small, color = C.text) }) { TextAction(HealthWords.UNLOCK, C.amberText) { AppLockUi.unlocked(ctx, true) {} } }
+}
 
 /** One sheet for a new run (draft first) and for editing a saved one. Nothing is saved until the button is pressed. */
 @OptIn(ExperimentalMaterial3Api::class)

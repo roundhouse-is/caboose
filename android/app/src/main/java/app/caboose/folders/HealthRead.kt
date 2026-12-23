@@ -3,6 +3,7 @@ package app.caboose.folders
 import app.caboose.data.PersonLanguage
 import app.caboose.mail.MailText
 import app.caboose.mail.MailView
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -320,6 +321,7 @@ object HealthRead {
     // Practice search and page reading instructions and checks.
 
     /** Rows of a practice search, parsed and checked against the web results. */
+    @Serializable
     data class PracticeHit(val name: String, val address: String, val site: String, val quote: String)
 
     data class PageNotice(val kind: String, val from: String, val to: String, val doctor: String, val text: String, val quote: String)
