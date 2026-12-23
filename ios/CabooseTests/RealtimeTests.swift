@@ -73,6 +73,21 @@ struct RealtimeTests {
             #expect(turns.enumerated().map { i, t in var t = t; if i < keyed.count, !keyed[i] { t.key = "" }; return t } == want, "\(name)")
         }
     }
+    /// While a call runs the screen shows the question it runs for, and the person's next line only once it is answered too.
+    @Test func theNextLineIsNotShownAsTheQuestionThatIsWorkedOn() throws {
+        let all = each("talks").filter { $0["name"]?.text?.hasPrefix("words said while a call waits") == true }
+        #expect(all.count == 2)
+        for c in all {
+            let name = c["name"]?.text ?? ""
+            var talk = RealtimeTalk(Self.config(try #require(c["config"]))), during: [String] = []
+            for e in c["events"]?.items ?? [] {
+                _ = talk.take(try #require(Self.input(e)))
+                if talk.asking, !talk.question.isEmpty { during.append(talk.question) }
+                if e["results"] != nil { #expect(talk.question == "Time in Tokyo? And in Lima?", "\(name)") }
+            }
+            #expect(Set(during) == ["Time in Tokyo?"], "\(name)")
+        }
+    }
     @Test func whatTheModelSaysToItsOwnEchoIsNeverShown() throws {
         let c = try #require(each("talks").first { $0["name"]?.text?.hasPrefix("an echo the server answered by itself") == true })
         var talk = RealtimeTalk(Self.config(try #require(c["config"])))

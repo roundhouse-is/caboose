@@ -283,8 +283,9 @@ nonisolated struct RealtimeTalk {
             return [TextCalls.lift(String(said.prefix(at))).text, kept(TextCalls.lift(String(said.dropFirst(at))).text)]
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: " ")
         }
-        var user: String? {
-            let all = items.compactMap { words[$0]?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        var user: String? { user(items) }
+        func user(_ some: [String]) -> String? {
+            let all = some.compactMap { words[$0]?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
             return all.isEmpty ? nil : all.joined(separator: " ")
         }
         mutating func heard(_ id: String, _ text: String) { if !items.contains(id) { items.append(id) }; words[id] = text }
@@ -297,6 +298,10 @@ nonisolated struct RealtimeTalk {
     private(set) var said = ""
     /// A tool call waits for its result.
     private(set) var asking = false
+    /// The words that are being answered, for the screen: what the person says while calls run is answered only after them, so it waits.
+    var question: String { asking ? turn?.user(working) ?? "" : heard }
+    /// The input items that the calls which wait or run now were made for, also those whose words are not written down yet.
+    private var working: [String] = []
     private var updating = false, active: String?, cancelled: Set<String> = []
     private var turn: Open?, cutting: Open?
     /// Saved turns by their input items: a transcript that comes for one later goes to it and starts no turn.
@@ -528,7 +533,7 @@ nonisolated struct RealtimeTalk {
         let calls = r?["status"]?.text == "cancelled" ? made : made + written(made)
         if !calls.isEmpty, r?["status"]?.text != "cancelled", turn != nil {
             if let out = runaway(calls) { return out }
-            turn?.calls += calls; rounds += 1; asking = true
+            turn?.calls += calls; rounds += 1; asking = true; working = turn?.items ?? []
             // The calls wait until the person's words are written down, to know whether they asked for anything.
             if unheard { held = calls; return [] }
             return release(calls)

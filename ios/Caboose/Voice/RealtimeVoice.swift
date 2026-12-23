@@ -228,7 +228,7 @@ import os
 
     private func tell() {
         guard let talk else { return }
-        show.heard(talk.heard)
+        show.heard(talk.question)
         show.caption(spoken(talk.said))
         show.phase(audio.playing ? .speaking : talk.answering || talk.asking ? .thinking : talk.ready ? .listening : .thinking)
     }
