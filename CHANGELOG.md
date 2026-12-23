@@ -1,5 +1,47 @@
 # Changelog
 
+## [0.17.0](https://github.com/roundhouse-is/caboose/compare/v0.16.0...v0.17.0) (2026-12-23)
+
+
+### Features
+
+* **android:** open the letter from its card ([57c134c](https://github.com/roundhouse-is/caboose/commit/57c134c7311a94e93fd3748d5098fd985064aea0))
+* **android:** show the next booking first ([4c0aee3](https://github.com/roundhouse-is/caboose/commit/4c0aee350fa0f792a804154fbedeeac5e48ea328))
+* **ios:** show the next booking first ([e0d1866](https://github.com/roundhouse-is/caboose/commit/e0d186625a44e660057ccf49968046330abc54b6))
+
+
+### Bug Fixes
+
+* **android:** ask only if the bill is paid ([156e128](https://github.com/roundhouse-is/caboose/commit/156e12818ad2a80c7e1dfacc886c75f2975601a4))
+* **android:** bring back sharing files to apps ([11587a8](https://github.com/roundhouse-is/caboose/commit/11587a8ba2de6c516645962612b7814523765c71))
+* **android:** close health pages on a shut lock ([bff4a58](https://github.com/roundhouse-is/caboose/commit/bff4a58ea815e30b112dd7a24504577e4df943a3))
+* **android:** end unread repeats by their count ([fb0de56](https://github.com/roundhouse-is/caboose/commit/fb0de56f0e02cd4e1ea1beeac183121720781d7e))
+* **android:** keep automatic replies out of turns ([61a9074](https://github.com/roundhouse-is/caboose/commit/61a907437a775a9d480f6617c5bba3c935719095))
+* **android:** keep segmented labels whole ([c219be1](https://github.com/roundhouse-is/caboose/commit/c219be141be51c09740da2de9be86cdfb4712f96))
+* **android:** keep the address on the set-up card ([25f25d0](https://github.com/roundhouse-is/caboose/commit/25f25d092260bc4e7de9b8b7c2bacbcda0f33f0d))
+* **android:** lock medical papers in bill lists ([c7dfdbe](https://github.com/roundhouse-is/caboose/commit/c7dfdbe09c837f6554eae464aa722ed940ea10e7))
+* **android:** pay letters with a sum you confirm ([4b25690](https://github.com/roundhouse-is/caboose/commit/4b2569049f8a489478aa61758e9f9e199b8ff63d))
+* **android:** read mailboxes for shopping on IO ([a644d9e](https://github.com/roundhouse-is/caboose/commit/a644d9e54ff6a5935da6c8782095a9c330037640))
+* **android:** run a menu pick when its sheet left ([3b0df95](https://github.com/roundhouse-is/caboose/commit/3b0df9585254734d043240856d839c0a57da60ab))
+* **android:** say when a sound cannot be played ([0d76c49](https://github.com/roundhouse-is/caboose/commit/0d76c499f3c8fa47ddd752b1ad93ad4ff7e7400b))
+* **android:** say when no app takes a hand-over ([cae03cd](https://github.com/roundhouse-is/caboose/commit/cae03cdeab4219711eea6b957554f5a611a72717))
+* **android:** say why a file was not shared ([7a93edf](https://github.com/roundhouse-is/caboose/commit/7a93edf7d480672225a1aecf158490dcc1121557))
+* **android:** show voice settings by who can ([44e2776](https://github.com/roundhouse-is/caboose/commit/44e277626504cfdcc1b9e09016e49279f1627ee0))
+* **android:** wait for the page after a press ([177338a](https://github.com/roundhouse-is/caboose/commit/177338a169210f930bcaf3ea179b1415a78ae563))
+* **ios:** ask only if the bill is paid ([f834fac](https://github.com/roundhouse-is/caboose/commit/f834facb91c64df7b5f684087fb39a610c046804))
+* **ios:** close health pages on a shut lock ([445ee1b](https://github.com/roundhouse-is/caboose/commit/445ee1bd134f45a81d1b9c73d3878e50d587dc43))
+* **ios:** end a speech wait and a late listener ([8c7cac5](https://github.com/roundhouse-is/caboose/commit/8c7cac540d8e2d202263674b663c1ec342556be5))
+* **ios:** keep all-day events on their day ([06dcb6a](https://github.com/roundhouse-is/caboose/commit/06dcb6a6e1f3fdacbc62c73ee15c485e0d7d0f55))
+* **ios:** keep automatic replies out of turns ([c2ac0ee](https://github.com/roundhouse-is/caboose/commit/c2ac0eed1b020c2b0e75c24c1ad45c889a887a8e))
+* **ios:** keep birthdays in the morning notice ([e33aa1b](https://github.com/roundhouse-is/caboose/commit/e33aa1b21262de2a03fd1da1cd7767f34c6d7c16))
+* **ios:** keep the address on the set-up card ([b71675e](https://github.com/roundhouse-is/caboose/commit/b71675e24c721b2354a13bcb7d45c907b4fcd107))
+* **ios:** lock medical papers in bill lists ([8fb4cb4](https://github.com/roundhouse-is/caboose/commit/8fb4cb4d93649803d6062e0b66b0664547b383d3))
+* **ios:** lock the pages of a health letter ([71ffb41](https://github.com/roundhouse-is/caboose/commit/71ffb41c33d75a748996a8537c80376f2ccfb163))
+* **ios:** pay letters with a sum you confirm ([ab90340](https://github.com/roundhouse-is/caboose/commit/ab90340245aff618a0e50208034d7d6cb6e4769d))
+* **ios:** say all of a folder row in VoiceOver ([539e385](https://github.com/roundhouse-is/caboose/commit/539e38562814bef56d10cc1ff951fa447792a2cc))
+* **ios:** show voice settings by who can ([735e2ac](https://github.com/roundhouse-is/caboose/commit/735e2ac24d147352b41106ea185a3654cc0c47ed))
+* **ios:** wait for the page after a press ([92908c4](https://github.com/roundhouse-is/caboose/commit/92908c4f14efb6d91a6813e87b957a5a15af2d75))
+
 ## [0.16.0](https://github.com/roundhouse-is/caboose/compare/v0.15.2...v0.16.0) (2026-12-23)
 
 
