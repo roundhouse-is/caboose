@@ -167,8 +167,8 @@ struct BillCard: View {
     private func differ(_ d: Bill.Differ) -> some View {
         Group {
             Text("The code and the print do not match. \(BillWords.differ(d, bill.currency))").voice(.strong, Ink.redText)
-            Button("The code is right") { chat.settle(entry, print: false) }.buttonStyle(OutlineButton())
-            Button("The print is right") { chat.settle(entry, print: true) }.buttonStyle(OutlineButton())
+            Button("The code is right") { chat.settle(entry, d, print: false) }.buttonStyle(OutlineButton())
+            Button("The print is right") { chat.settle(entry, d, print: true) }.buttonStyle(OutlineButton())
         }
     }
     private var accounts: some View {
@@ -323,7 +323,7 @@ enum BillWords {
     static func keep(_ payee: String) -> String { "Keep \(payee) and this account for next time?" }
     static func end(_ account: String) -> String { "...\(account.suffix(3))" }
     static func differ(_ d: Bill.Differ, _ currency: String) -> String {
-        d.field == "account" ? "The code says account \(end(d.code)), the bill says \(end(d.print))." : "The code says \(Bill.money(d.code, currency) ?? d.code), the bill says \(Bill.money(d.print, currency) ?? d.print)."
+        d.field == "account" ? "The code says account \(end(d.code)), the bill says \(end(d.print))." : "The code says \(Bill.money(d.code, d.currency ?? currency) ?? d.code), the bill says \(Bill.money(d.print, currency) ?? d.print)."
     }
     static func country(_ code: String) -> String { Locale(identifier: "en").localizedString(forRegionCode: code) ?? code }
     static func abroad(_ a: Bill.Abroad) -> String { "This account is in \(country(a.account)), the sender is in \(country(a.sender)). That can be right." }

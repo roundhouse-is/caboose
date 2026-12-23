@@ -43,7 +43,9 @@ nonisolated extension Bill {
     /// The account a payee is kept by, or the BPAY biller code.
     var keptAccount: String? { account.value ?? biller.value.map { "BPAY \($0)" } }
     /// The amount the person confirmed for the letter is the amount of this bill. Where the paper reads another one, or the source card was not matched, the amount is marked to compare.
+    /// With several payments on the paper it waits for the one that is picked.
     func confirming(_ text: String, compare: Bool = false) -> Bill {
+        if kind == .several { var out = self; out.confirmed = text; return out }
         guard kind == .pay, let cents = BillCheck.one(text), cents > 0 else { return self }
         let currency = LetterSay.unit(text.uppercased()), paper = amount.value.flatMap { BillCheck.cents($0) }
         let differs = paper != nil && (paper != cents || (currency != nil && currency != self.currency))
@@ -113,13 +115,15 @@ extension ChatModel {
     func pay(_ e: Entry) {
         guard let n = e.letter else { return }
         if n.letter.asked.contains(where: { !$0.sure }) { hint = "Confirm the amount first."; return }
-        let confirmed = n.letter.asked.count == 1 && n.letter.asked[0].sure && !n.letter.asked[0].value.isEmpty ? n.letter.asked[0].value : nil
+        let confirmed = n.letter.confirmed
+        // Two sums are asked for and one bill pays one of them, so the person looks at the one that the card has.
+        let open = confirmed == nil && n.letter.asked.count > 1
         let pdf = n.files.first.flatMap(store.data)
         reads("Reading the bill") { [self] in
             // Codes that came without a file were read before, and those of a file are read again.
             let paper = try await pdf == nil ? Paper(pages: words(of: n)?.parts.map { $0.components(separatedBy: .newlines) } ?? [], codes: n.codes) : look(pdf)
             var b = paper.bill(today: Self.today())
-            if let confirmed { b = b.confirming(confirmed) }
+            if let confirmed { b = b.confirming(confirmed) } else if open, b.kind == .pay, b.amount.value != nil { b.setAmount(b.amount.value, mark: .compare) }
             if b.kind == .nothing { hint = paper.poor ? LetterSay.poor : Self.noBill } else { _ = put(await finish(b, paper.lines, pdf)) }
         }
     }
@@ -265,17 +269,11 @@ extension ChatModel {
             b.accounts = []; b.wrong = []; b.differs = []; b.unread = false; b.kind = .pay
             // They typed the currency that the card shows.
             if b.code != nil, PaymentPicture.kept(b) == nil { b.code = nil }
+            b.codeBefore = nil
         }
     }
     /// Which of two that do not agree is right, and that is what the bill pays. A sum confirmed on a letter may stand on the card instead of the sum of the code.
-    func settle(_ e: Entry, print: Bool) {
-        change(e) { b in
-            for d in b.differs where print { if d.field == "account" { b.account = .init(d.print, .sum); b.abroad = nil } else { b.setAmount(d.print, mark: .printed) } }
-            for d in b.differs where !print && d.field == "amount" && d.code != b.amount.value { b.setAmount(d.code, mark: .code) }
-            if print { b.code = nil }
-            b.differs = []
-        }
-    }
+    func settle(_ e: Entry, _ d: Bill.Differ, print: Bool) { change(e) { $0.settle(d, print: print) } }
     // MARK: After the bank
 
     /// It went to the bank app, Photos or another phone. What came of it only the person knows, so "Not yet" takes the account back too.
@@ -301,8 +299,15 @@ extension ChatModel {
 
     func pick(_ e: Entry, account: String) { change(e) { $0.account = .init(account, .sum); $0.accounts = [] } }
     /// One of several codes.
-    func pick(_ e: Entry, _ p: Payment) { change(e) { $0.use(p) } }
+    func pick(_ e: Entry, _ p: Payment) { change(e) { $0.pick(p) } }
 }
 
 /// What the form holds when everything in it passes the rules.
-struct BillTyped: Equatable { var payee = "", account = "", amount: String?, reference: String?, due: String?; var particulars: String? = nil, code: String? = nil, biller: String? = nil }
+struct BillTyped: Equatable { var payee = "", account = "", amount: String?, reference: String?, due: String?; var particulars: String? = nil, code: String? = nil, biller: String? = nil
+    /// The number that gets the money, or nil when it breaks its rule. A UPI ID is a name and a bank with one @ between them.
+    static func account(_ s: String, scheme: String?) -> String? {
+        guard scheme == "upi" else { return BillCheck.account(s) ?? BillCheck.nzAccount(s) }
+        let id = s.trimmingCharacters(in: .whitespacesAndNewlines), parts = id.split(separator: "@", omittingEmptySubsequences: false)
+        return parts.count == 2 && parts.allSatisfy { !$0.isEmpty } && !id.contains(where: \.isWhitespace) ? id : nil
+    }
+}

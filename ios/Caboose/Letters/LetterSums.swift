@@ -133,8 +133,22 @@ nonisolated enum LetterSums {
         guard let g = coin.groups(line).first, let token = g.first ?? nil else { return nil }
         return currency(token)
     }
-    /// The local dollar scheme of the bill to pay on this page, if any.
+    /// The dollar that a bare sign means on this page: that of the scheme of its bill to pay, else the only one of Australia or New Zealand that
+    /// is written out at an amount that also stands there with the bare sign.
     static func local(_ page: String, _ today: Day) -> String? {
+        if let s = scheme(page, today) { return s }
+        let all = page.components(separatedBy: "\n").flatMap { ln in of(ln).map { (named(ln, $0), $0) } }, bare = Set(all.filter { $0.1.currency == "USD" }.map(\.1.value))
+        let found = Set(all.filter { bare.contains($0.1.value) }.compactMap(\.0))
+        return found.count == 1 ? found.first : nil
+    }
+    /// The dollar of Australia or New Zealand that is written out at the amount `m` on `line`, also beside a sign, as in AUD $84.30.
+    private static func named(_ line: String, _ m: LetterMoney) -> String? {
+        if m.currency == "AUD" || m.currency == "NZD" { return m.currency }
+        let ns = line as NSString
+        return (written.groups(ns.substring(with: m.at)).first ?? before.groups(ns.substring(to: m.at.location)).first)?.last ?? nil
+    }
+    private static let written = Finder("\\b(AUD|NZD)\\b"), before = Finder("\\b(AUD|NZD)\\s*$")
+    private static func scheme(_ page: String, _ today: Day) -> String? {
         let bill = BillRead.read([page.components(separatedBy: "\n")], codes: [], today: today.iso)
         guard bill.kind == .pay else { return nil }
         switch bill.scheme { case "au": return "AUD"; case "nz": return "NZD"; default: return nil }

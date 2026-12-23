@@ -127,7 +127,11 @@ struct BillForm: View {
         SheetPage(title: "Details of the bill") {
             field("Payee", "The name beside the account", $payee)
             if bill.scheme != "au" {
-                field(bill.scheme == "nz" ? "Account" : "Account (IBAN)", bill.scheme == "nz" ? "01-0902-0068389-00" : "Letters and numbers as on the bill", $account).textInputAutocapitalization(.characters).autocorrectionDisabled()
+                if bill.scheme == "upi" {
+                    field("UPI ID", "name@bank", $account).textInputAutocapitalization(.never).autocorrectionDisabled()
+                } else {
+                    field(bill.scheme == "nz" ? "Account" : "Account (IBAN)", bill.scheme == "nz" ? "01-0902-0068389-00" : "Letters and numbers as on the bill", $account).textInputAutocapitalization(.characters).autocorrectionDisabled()
+                }
             }
             if bill.scheme == "au" {
                 field("Biller code", "Digits from the BPAY box", $biller).keyboardType(.numberPad)
@@ -163,7 +167,7 @@ struct BillForm: View {
         guard !tidy(payee).isEmpty, tidy(payee).count <= 70 else { return say("Type the name of the payee.") }
         var accountNumber = ""
         if bill.scheme != "au" {
-            guard let a = BillCheck.account(account) ?? BillCheck.nzAccount(account) else { return say("This account number has a mistake in it. Compare it with the bill.") }
+            guard let a = BillTyped.account(account, scheme: bill.scheme) else { return say(bill.scheme == "upi" ? "This UPI ID has a mistake in it. Compare it with the bill." : "This account number has a mistake in it. Compare it with the bill.") }
             accountNumber = a
         }
         var billerCode: String?

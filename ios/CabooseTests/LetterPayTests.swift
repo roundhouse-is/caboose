@@ -212,7 +212,7 @@ import UIKit
         c.pay(letter); await settled(c)
         let e = try #require(c.entries.last), open = try #require(e.bill)
         #expect(open.amount.value == "78.50" && open.differs == [.init(field: "amount", code: "84.30", print: "78.50")])
-        c.settle(e, print: print)
+        c.settle(e, try #require(open.differs.first), print: print)
         try await then(c, e)
     }
     /// The bill, the code and the link that a bank app gets all say `sum`.
@@ -246,7 +246,7 @@ import UIKit
             try pays("78.50", try #require(e.bill))
             let again = try await readAgain(c)
             #expect(again.bill?.amount.value == "78.50", "a second bill_read keeps it")
-            c.settle(again, print: false)
+            c.settle(again, try #require(again.bill?.differs.first), print: false)
             try pays("84.30", try #require(again.bill))
         }
     }
@@ -264,6 +264,20 @@ import UIKit
             #expect(b.amount.value == "78.50" && b.amount.mark == .compare && b.currency == coin)
             #expect(b.code?.text == code, "the \(coin) code stays on the bill")
             if coin == "INR" { #expect(PaymentPicture.code(b) == code, "and is handed over as it is") }
+        }
+    }
+
+    /// One bill pays one sum. The same sum named twice is one, and with two of them the person looks at the one that the card has.
+    @Test func twoConfirmedSumsAskForALook() async throws {
+        for (second, mark) in [("84.30 EUR", Bill.Mark.adds), ("25.00 EUR", .compare)] {
+            let s = try StandIn(.words("{}")), (_, c) = try saved(s)
+            func asked(_ v: String) -> LetterItem { LetterItem(kind: .money, value: v, quote: v, label: "asked", confirmed: true) }
+            var n = LetterNote(letter: Letter(sender: "Amt Beispielstadt", items: [asked("84.30 EUR"), asked(second)]), pays: true)
+            n.words = try c.store.keep(FileText(pages: ["Empfänger: Amt Beispielstadt\nGebühr 50,00 EUR\nBetrag 34,30 EUR\nGesamtbetrag 84,30 EUR\nIBAN DE89 3704 0044 0532 0130 00\nVerwendungszweck: K-471199"]).data, as: "txt")
+            c.put(n)
+            c.pay(try #require(c.entries.last)); await settled(c)
+            let b = try #require(c.entries.last?.bill)
+            #expect(b.amount.value == "84.30" && b.amount.mark == mark, "\(second)")
         }
     }
 

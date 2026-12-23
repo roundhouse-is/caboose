@@ -163,9 +163,9 @@ nonisolated enum LetterCheck {
     }
 
     /// What the amount reader of main found for the one step `step`, with its line on `page`.
-    private static func mainSum(_ step: LetterItem, _ page: String) -> MainSum? {
+    private static func mainSum(_ step: LetterItem, _ page: String, _ local: (String) -> String) -> MainSum? {
         let inQuote = Amounts.of(step.quote), list = inQuote.isEmpty ? Amounts.of(step.words) : inQuote, from = inQuote.isEmpty ? step.words : step.quote
-        guard let m = only(list), let coin = m.currency, !partOfBlankThousands(from, m.at), let at = line(page, m.value) else { return nil }
+        guard let m = only(list), let coin = m.currency.map(local), !partOfBlankThousands(from, m.at), let at = line(page, m.value) else { return nil }
         return MainSum(value: m.value, currency: coin, text: "\(m.text) \(coin)", quote: at)
     }
 
@@ -176,12 +176,12 @@ nonisolated enum LetterCheck {
         if l.contains(where: { $0.kind == .money && $0.label == "asked" }) { return nil }
         let steps = l.filter { $0.kind == .todo && $0.label == "pay" && $0.doubt != .missing }
         guard !steps.isEmpty else { return nil }
-        let main: MainSum? = steps.count == 1 ? mainSum(steps[0], page) : nil
         let local = LetterSums.local(page, today)
         func coin(_ printed: String) -> String {
             if printed == "USD", let local, !page.uppercased().contains("USD"), page.contains("$") { return local }
             return printed
         }
+        let main: MainSum? = steps.count == 1 ? mainSum(steps[0], page, coin) : nil
         let taken = l.filter { $0.kind == .money && $0.label != "asked" }.compactMap { FolderCheck.amount($0.value) }
         var sums: [Sum] = []
         func add(_ m: LetterMoney, _ line: String) {

@@ -11,6 +11,13 @@ nonisolated struct Payment: Codable, Equatable, Sendable {
     var wrong: String?
     /// Its reference passed its check, or it has none.
     var sound = true
+    /// A sum stands in the code and its standard does not allow how it is written. The code asks for money that no card can name, so it is never handed over.
+    var misread: Bool?
+    /// Takes the sum as the code has it.
+    mutating func take(_ sum: String?, _ read: (String) -> String?) {
+        amount = sum.flatMap(read)
+        misread = amount == nil && sum?.isBlank == false ? true : nil
+    }
 
     /// Two codes beside each other that ask for the same.
     func same(_ p: Payment) -> Bool { account == p.account && amount == p.amount && currency == p.currency && BillCheck.bare(reference ?? "") == BillCheck.bare(p.reference ?? "") }
@@ -36,7 +43,7 @@ nonisolated enum BillCode {
         put(line(6), in: &p)
         if let a = line(7) {
             guard a.count > 3 else { return nil }
-            p.currency = String(a.prefix(3)); p.amount = positive(String(a.dropFirst(3)))
+            p.currency = String(a.prefix(3)); p.take(String(a.dropFirst(3)), positive)
         }
         if let r = line(9) { p.reference = BillCheck.creditor(r); p.sound = p.reference != nil } else { p.reference = line(10) }
         return p
@@ -47,7 +54,7 @@ nonisolated enum BillCode {
         guard line(1)?.hasPrefix("02") == true, line(2) == "1", let currency = line(19), ["CHF", "EUR"].contains(currency) else { return nil }
         var p = Payment(kind: .swiss, text: text, payee: line(5), currency: currency)
         put(line(3), in: &p)
-        p.amount = line(18).flatMap(positive)
+        p.take(line(18), positive)
         switch line(27) {
         case "QRR": p.reference = line(28).flatMap(BillCheck.slip); p.sound = p.reference != nil
         case "SCOR": p.reference = line(28).flatMap(BillCheck.creditor); p.sound = p.reference != nil
@@ -73,13 +80,15 @@ nonisolated enum BillCode {
             return p
         }
         if u.scheme?.lowercased() == "bank", u.host?.lowercased() == "singlepaymentsepa" {
-            var p = Payment(kind: .bezahlcode, text: text, payee: all["NAME"], amount: all["AMOUNT"].flatMap { positive($0.replacingOccurrences(of: ",", with: ".")) }, currency: all["CURRENCY"] ?? "EUR", reference: all["REASON"])
+            var p = Payment(kind: .bezahlcode, text: text, payee: all["NAME"], currency: all["CURRENCY"] ?? "EUR", reference: all["REASON"])
+            p.take(all["AMOUNT"]) { positive($0.replacingOccurrences(of: ",", with: ".")) }
             put(all["IBAN"], in: &p)
             return p
         }
         // A bank may put its own name in front of the host, and nobody else may have it behind.
         guard u.scheme?.lowercased() == "https", let host = u.host?.lowercased(), host == "payme.sk" || host.hasSuffix(".payme.sk"), all["IBAN"] != nil else { return nil }
-        var p = Payment(kind: .payme, text: text, payee: all["CN"], amount: all["AM"].flatMap(positive), currency: all["CC"] ?? "EUR", reference: all["MSG"] ?? all["PI"])
+        var p = Payment(kind: .payme, text: text, payee: all["CN"], currency: all["CC"] ?? "EUR", reference: all["MSG"] ?? all["PI"])
+        p.take(all["AM"], positive)
         if let d = all["DT"], d.count == 8, let n = Int(d) { p.due = BillCheck.day(n / 10_000, n / 100 % 100, n % 100) }
         put(all["IBAN"], in: &p)
         return p

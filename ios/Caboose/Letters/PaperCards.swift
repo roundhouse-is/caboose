@@ -24,8 +24,7 @@ extension ChatModel {
             let e = entries[at]
             if e.kind == .letter, let n = e.letter, !n.files.isEmpty || !n.words.isEmpty {
                 if n.kept, let f = n.home.flatMap(store.folder), app.lock.isLocked(f) { return nil }
-                let asked = n.letter.asked, confirmed = asked.count == 1 && asked[0].sure && !asked[0].value.isEmpty ? asked[0].value : nil
-                return (at, false, true, confirmed, false, { [self] in
+                return (at, false, true, n.letter.confirmed, false, { [self] in
                     if let pdf = n.files.first.flatMap(store.data) { return (try await look(pdf), pdf) }
                     return (Paper(pages: (words(of: n)?.parts ?? []).map { $0.components(separatedBy: .newlines) }, codes: n.codes), nil)
                 })

@@ -14,7 +14,7 @@ nonisolated enum PaymentPicture {
     /// The code of the bill, as long as the card says the same.
     static func kept(_ b: Bill) -> Payment? {
         b.code.flatMap { p in
-            let same = p.payee == b.payee.value && p.account == b.account.value && p.currency == b.currency
+            let same = p.misread != true && p.payee == b.payee.value && p.account == b.account.value && p.currency == b.currency
                 && (p.kind == .upi ? (p.amount == nil || p.amount == b.amount.value) && (p.reference == nil || p.reference == b.reference.value) : p.amount == b.amount.value && p.reference == b.reference.value)
             return same ? p : nil
         }

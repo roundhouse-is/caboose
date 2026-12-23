@@ -11,7 +11,8 @@ nonisolated struct Bill: Codable, Equatable, Sendable {
         var cut: String?
         init(_ value: String? = nil, _ mark: Mark = .missing) { self.value = value; self.mark = value == nil ? .missing : mark }
     }
-    struct Differ: Codable, Equatable { var field: String, code: String, print: String }
+    /// `currency` is that of the sum in the code, nil for the one of the card.
+    struct Differ: Codable, Equatable { var field: String, code: String, print: String, currency: String? = nil }
     struct Abroad: Codable, Equatable { var account: String, sender: String }
 
     var kind = Kind.pay
@@ -28,6 +29,10 @@ nonisolated struct Bill: Codable, Equatable, Sendable {
     var payments: [Payment] = []
     /// The code whose contents are handed over as they are. Nil once a field is not from it.
     var code: Payment?
+    /// `code` while another sum stands on the card, for when the person picks the sum of the code after all. Never handed over from here.
+    var codeBefore: Payment?
+    /// The sum that the person confirmed on the letter of this bill, kept until one of several payments is picked.
+    var confirmed: String?
 
     // MARK: What became of it
 
@@ -61,8 +66,27 @@ nonisolated struct Bill: Codable, Equatable, Sendable {
         let old = amount.value, coin = currency ?? self.currency, changed = value != old || coin != self.currency, cut = amount.cut
         amount = .init(value, mark)
         if value == old { amount.cut = cut }
-        if let currency { self.currency = currency }
-        if changed, let p = code, !([.upi, .swiss].contains(p.kind) && p.amount == nil && p.currency == coin) { code = nil }
+        if let currency, currency != self.currency {
+            // The open question is about the sum of the code, which stays in its own currency.
+            for i in differs.indices where differs[i].field == "amount" && differs[i].currency == nil { differs[i].currency = self.currency }
+            self.currency = currency
+        }
+        if changed, let p = code, !([.upi, .swiss].contains(p.kind) && p.amount == nil && p.misread != true && p.currency == coin) { code = nil; codeBefore = p }
+    }
+    /// The question `d` is answered: `print` says that the print is right, else the code. What else does not fit gets its own question, and a second
+    /// tap on the same one answers nothing.
+    mutating func settle(_ d: Differ, print: Bool) {
+        guard differs.contains(d) else { return }
+        if print {
+            if d.field == "account" { account = .init(d.print, .sum); abroad = nil } else { setAmount(d.print, mark: .printed) }
+            code = nil; codeBefore = nil
+        } else if d.field == "amount" {
+            if d.code != amount.value || (d.currency ?? currency) != currency { setAmount(d.code, currency: d.currency, mark: .code) }
+            // The code itself comes back where it says all that the card says.
+            if code == nil, let p = codeBefore { code = p; if PaymentPicture.kept(self) == nil { code = nil } }
+            codeBefore = nil
+        }
+        differs.removeAll { $0 == d }
     }
 }
 
@@ -371,9 +395,17 @@ nonisolated enum BillRead {
 }
 
 nonisolated extension Bill {
+    /// One of several payments on the same bill, picked by the person. When it asks for another sum than the one they confirmed on the letter, they
+    /// say which one is right.
+    mutating func pick(_ p: Payment) {
+        use(p)
+        guard let sum = confirmed else { return }
+        self = confirming(sum); confirmed = nil
+        if let a = p.amount, let mine = amount.value, a != mine || p.currency != currency { differs = [.init(field: "amount", code: a, print: mine, currency: p.currency == currency ? nil : p.currency)] }
+    }
     /// Takes the fields of a code. What it leaves open stays as the words say it.
     mutating func use(_ p: Payment) {
-        kind = .pay; payments = []; code = p; accounts = []; wrong = []
+        kind = .pay; payments = []; code = p.misread == true ? nil : p; accounts = []; wrong = []
         if p.kind == .upi { scheme = "upi" }
         let compare = p.kind == .upi
         if let v = p.payee { payee = .init(v, compare ? .compare : .code) }

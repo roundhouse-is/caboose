@@ -56,6 +56,11 @@ nonisolated struct Letter: Codable, Equatable, Sendable {
     private func of(_ k: LetterItem.Kind) -> [LetterItem] { items.filter { $0.kind == k } }
     var todo: [LetterItem] { of(.todo) }
     var asked: [LetterItem] { of(.money).filter { $0.label == "asked" } }
+    /// The one sum that is asked for and sure, also when the letter names it twice. Nil for two sums.
+    var confirmed: String? {
+        let all = asked, sums = Set(all.map(\.value))
+        return sums.count == 1 && all.allSatisfy { $0.sure && !$0.value.isBlank } ? sums.first : nil
+    }
     var contacts: [LetterItem] { of(.contact) }
     /// It wants something of the reader, also when that is in doubt.
     var wants: Bool { !todo.isEmpty || !of(.appointment).isEmpty || !asked.isEmpty }

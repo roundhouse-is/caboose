@@ -59,13 +59,60 @@ import UIKit
         #expect(confirmed.amount.value == "78.50" && confirmed.amount.mark == .compare && confirmed.code == nil)
         #expect(confirmed.code == nil && PaymentPicture.code(confirmed)?.contains("EUR78.50") == true)
     }
+    /// The cases of bill-codes.json, which the Android app runs too.
+    @Test func theCodeOfThePaperIsHandedOverOnlyWhenTheCardSaysTheSame() throws {
+        let doc = try vectors("bill-codes")
+        for c in try #require(doc["cases"]?.items) {
+            let name = c["name"]?.text ?? "", code = (doc[c["code"]?.text ?? ""]?.text ?? "").replacingOccurrences(of: "{sum}", with: c["sum"]?.text ?? "")
+            let b = BillRead.read([(c["words"]?.items ?? []).compactMap(\.text)], codes: [code], today: "2026-12-14").confirming(c["confirmed"]?.text ?? ""), card = c["card"]
+            #expect(b.amount.value == card?["amount"]?.text && b.currency == card?["currency"]?.text && b.differs.isEmpty == (card?["asks"]?.flag != true), "\(name)")
+            var open = b; open.differs = []
+            #expect((PaymentPicture.code(open) == code) == card?["code"]?.flag, "\(name): before the choice")
+            guard let want = c["picked"] else { continue }
+            let asked = try #require(b.differs.first)
+            var next = b; next.settle(asked, print: false)
+            #expect(next.amount.value == want["amount"]?.text && next.currency == want["currency"]?.text && next.differs.isEmpty, "\(name): picked")
+            #expect((PaymentPicture.code(next) == code) == want["code"]?.flag, "\(name): the code after the choice")
+            var print = b; print.settle(asked, print: true)
+            #expect(PaymentPicture.code(print) != code, "\(name): the print is right, so the code is not handed over")
+        }
+    }
+    @Test func aPaymentPickedFromSeveralIsHeldAgainstTheConfirmedSum() throws {
+        let codes: [String] = try [("40.00", "Rate 1"), ("41.00", "Rate 2")].map { a, r in try #require(BillCode.make(payee: "Steuerkasse Musterstadt", account: "DE71110220330123456789", amount: a, currency: "EUR", reference: r)) }
+        let b = BillRead.read([["Steuerkasse Musterstadt"]], codes: codes, today: "2026-12-14").confirming("41.00 EUR")
+        #expect(b.kind == .several)
+        var same = b; same.pick(try #require(b.payments.first { $0.amount == "41.00" }))
+        #expect(same.differs.isEmpty && same.amount.value == "41.00" && PaymentPicture.code(same) == codes[1])
+        var other = b; other.pick(try #require(b.payments.first { $0.amount == "40.00" }))
+        #expect(other.amount.value == "41.00" && other.differs == [.init(field: "amount", code: "40.00", print: "41.00")] && !other.ready)
+        other.settle(try #require(other.differs.first), print: false)
+        #expect(other.amount.value == "40.00" && other.differs.isEmpty)
+    }
+    /// The account and the sum of the code are both others than the print says. Each is a question of its own.
+    @Test func aSecondDifferenceIsAskedAfterTheFirst() throws {
+        let s = try StandIn(), (_, c) = try saved(s)
+        let e = c.put(BillRead.read([["Empfänger: Musterstrom GmbH", "Gesamtbetrag 78,50 €", "IBAN: DE89 3704 0044 0532 0130 00"]], codes: [BillEyeTests.epc], today: "2026-12-14"))
+        #expect(e.bill?.differs.map(\.field) == ["account", "amount"])
+        let account = try #require(e.bill?.differs.first), amount = try #require(e.bill?.differs.last)
+        c.settle(e, account, print: false)
+        // A quick second tap on the same button.
+        c.settle(e, account, print: false)
+        #expect(e.bill?.differs.map(\.field) == ["amount"] && e.bill?.account.value == "DE71110220330123456789" && e.bill?.ready == false)
+        c.settle(e, amount, print: true)
+        #expect(e.bill?.differs.isEmpty == true && e.bill?.amount.value == "78.50" && e.bill?.account.value == "DE71110220330123456789")
+    }
+    @Test func aUpiBillCanBeEdited() throws {
+        #expect(BillTyped.account(" shop@examplebank ", scheme: "upi") == "shop@examplebank")
+        for wrong in ["shop", "@examplebank", "shop@", "my shop@examplebank", "a@b@c", ""] { #expect(BillTyped.account(wrong, scheme: "upi") == nil, "\(wrong)") }
+        #expect(BillTyped.account("shop@examplebank", scheme: nil) == nil && BillTyped.account("DE71 1102 2033 0123 4567 89", scheme: nil) == "DE71110220330123456789")
+    }
     @Test func codeAgainstPrintWaitsForAPerson() throws {
         let s = try StandIn(), (_, c) = try saved(s)
         let pages = [["Empfänger: Musterstrom GmbH", "Gesamtbetrag 84,30 €", "IBAN: DE89 3704 0044 0532 0130 00"]]
         let e = c.put(BillRead.read(pages, codes: [BillEyeTests.epc], today: "2026-12-14"))
         let was = try shown(c).1
         #expect(!was.ready && PaymentPicture.code(was) == nil)
-        c.settle(e, print: true)
+        c.settle(e, try #require(was.differs.first), print: true)
         let b = try shown(c).1
         #expect(b.ready && b.code == nil && b.account.value == "DE89370400440532013000" && PaymentPicture.code(b)?.contains("DE89370400440532013000") == true)
     }
