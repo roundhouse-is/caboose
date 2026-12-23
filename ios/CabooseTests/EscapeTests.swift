@@ -9,20 +9,20 @@ import WebKit
 /// those of the test on Android, see docs/architecture/locked-page.md.
 struct EscapeTests {
     @Test func nothingGetsOutOfThePage() async throws {
-        let ear = Ear()
-        Ear.ask("control.none.leak.local")
+        let ear = Ear(), tag = Self.tag(), open = "open\(tag)", locked = "locked\(tag)"
 
         let c = WKWebViewConfiguration()
         c.defaultWebpagePreferences.allowsContentJavaScript = false; c.websiteDataStore = .nonPersistent()
         let free = WKWebView(frame: .zero, configuration: c)
         let sure: Set = ["img", "stylesheet", "video"]
-        let (open, openCalls, time) = try await attack("open", until: sure) { free.loadHTMLString($0, baseURL: nil); return free }
-        #expect(open.count >= 12 && open.isSuperset(of: sure) && openCalls > 0, "these ways work: \(open.sorted())")
+        let (openWays, openCalls, time) = try await attack(open, until: sure) { free.loadHTMLString($0, baseURL: nil); return free }
+        #expect(openWays.count >= 12 && openWays.isSuperset(of: sure) && openCalls > 0, "these ways work: \(openWays.sorted())")
 
         // On a slow machine what plays a video starts late. The locked page gets the same time, so the ways that work have had it too.
         print("The open page took \(time) to ask for \(sure.sorted())")
+        _ = await ear.wait(open)
         var links: [String] = [], end: PageEnd?, page: LockedWeb?
-        let (out, calls, _) = try await attack("locked", for: time) { html in
+        let (out, calls, _) = try await attack(locked, for: time) { html in
             let w = LockedWeb(PageSource(html: html, title: ""), .paper)
             w.onLink = { links.append($0.absoluteString) }
             page = w
@@ -30,9 +30,9 @@ struct EscapeTests {
             return w.web
         }
         #expect(page != nil && end == .shown && out.isEmpty && calls == 0, "\(out.sorted()), \(calls)")
-        #expect(links == ["http://tapped.locked.leak.local/"], "only the address of the tapped link goes on, to the app")
-        // Where the names of the network around cannot be heard, only the ways above are known.
-        if !ear.names("none").isEmpty { #expect(!ear.names("open").isEmpty && ear.names("locked").isEmpty, "\(ear.names("open")), \(ear.names("locked"))") }
+        #expect(links == ["http://tapped.\(locked).leak.local/"], "only the address of the tapped link goes on, to the app")
+        #expect(!ear.names(open).isEmpty, "the open page looked up no name")
+        #expect(ear.names(locked).isEmpty, "\(ear.names(locked))")
     }
 
     /// What arrived: the paths that were asked for, how often somebody connected without asking, and how long it took until `until` was
@@ -40,6 +40,8 @@ struct EscapeTests {
     /// No event says that a page will ask for nothing more, so each way out gets a time: the page at least `looks`, each tap `tap`, and the
     /// refresh that the page sets for two seconds `late` after them. A script gets `after` once it has returned.
     private static let looks = Duration.seconds(1.5), tap = Duration.milliseconds(300), late = Duration.seconds(3), after = Duration.seconds(1)
+    /// A suffix unique to this run, so an answer from a cache cannot hide a lookup.
+    private static func tag() -> String { String(UUID().uuidString.prefix(8).lowercased()) }
     private func attack(_ name: String, until wanted: Set<String> = [], for time: Duration = .zero, _ show: (String) -> WKWebView) async throws -> (Set<String>, Int, Duration) {
         let began = ContinuousClock.now
         let server = try StandIn(), door = try Door(), web = show(Self.page(name, server.url, door.port))
@@ -90,16 +92,17 @@ struct EscapeTests {
 
     /// A script tries every way that a worker might have, first without the policy, then as the app runs it.
     @Test func nothingGetsOutOfAScript() async throws {
-        let ear = Ear()
-        Ear.ask("control.none.leak.local")
-        let (free, freeCalls, _) = try await tries("scriptopen") { try await Self.free($0) }
-        let (out, calls, said) = try await tries("scriptlocked") { code in
+        let ear = Ear(), tag = Self.tag(), open = "scriptopen\(tag)", locked = "scriptlocked\(tag)"
+        let (free, freeCalls, _) = try await tries(open) { try await Self.free($0) }
+        _ = await ear.wait(open)
+        let (out, calls, said) = try await tries(locked) { code in
             guard case .said(let s) = try await CodeRoom.run(code) else { return "" }
             return s.value + s.why
         }
         #expect(free.isSuperset(of: ["fetch", "xhr", "importscripts", "import"]) && freeCalls > 0, "these ways work: \(free.sorted())")
         #expect(said.contains("tried") && out.isEmpty && calls == 0, "\(out.sorted()), \(calls)")
-        if !ear.names("none").isEmpty { #expect(!ear.names("scriptopen").isEmpty && ear.names("scriptlocked").isEmpty, "\(ear.names("scriptlocked"))") }
+        #expect(!ear.names(open).isEmpty, "the open script looked up no name")
+        #expect(ear.names(locked).isEmpty, "\(ear.names(locked))")
     }
 
     private func tries(_ name: String, _ run: (String) async throws -> String) async throws -> (Set<String>, Int, String) {
@@ -184,6 +187,7 @@ struct EscapeTests {
     private nonisolated final class Ear: @unchecked Sendable {
         private let lock = NSLock()
         private var heard = Set<String>()
+        private var waiting: [(id: UUID, run: String, done: CheckedContinuation<Void, Never>)] = []
         private let s: Int32
         init() {
             s = socket(AF_INET, SOCK_DGRAM, 0)
@@ -203,9 +207,52 @@ struct EscapeTests {
         private func take(_ b: [UInt8]) {
             // The names as they stand in the packet: a length before each label.
             let t = String(decoding: b.map { $0 < 32 ? 46 : $0 }, as: UTF8.self)
-            for m in t.matches(of: /([a-z0-9]+\.[a-z]+)\.leak\.local/) { lock.withLock { _ = heard.insert(String(m.1)) } }
+            let names = t.matches(of: /([a-z0-9]+\.[a-z0-9]+)\.leak\.local/).map { String($0.1) }
+            guard !names.isEmpty else { return }
+            let done = lock.withLock { () -> [CheckedContinuation<Void, Never>] in
+                names.forEach { _ = heard.insert($0) }
+                var ready: [CheckedContinuation<Void, Never>] = []
+                waiting.removeAll { w in
+                    guard names.contains(where: { $0.hasSuffix("." + w.run) }) else { return false }
+                    ready.append(w.done)
+                    return true
+                }
+                return ready
+            }
+            done.forEach { $0.resume() }
         }
         func names(_ run: String) -> [String] { lock.withLock { heard.filter { $0.hasSuffix("." + run) }.map { String($0.dropLast(run.count + 1)) }.sorted() } }
-        static func ask(_ name: String) { DispatchQueue.global().async { var r: UnsafeMutablePointer<addrinfo>?; getaddrinfo(name, "80", nil, &r) } }
+        /// Waits until a lookup of `run` is heard, with `within` only as a bound. One that never comes leaves the names empty.
+        func wait(_ run: String, within: Duration = .seconds(60)) async -> Bool {
+            if !names(run).isEmpty { return true }
+            let id = UUID()
+            return await withTaskGroup(of: Bool.self) { group in
+                group.addTask { [self] in
+                    await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+                        let already = lock.withLock { () -> Bool in
+                            if heard.contains(where: { $0.hasSuffix("." + run) }) { return true }
+                            waiting.append((id, run, done))
+                            return false
+                        }
+                        if already { done.resume() }
+                    }
+                    return true
+                }
+                group.addTask {
+                    try? await Task.sleep(for: within)
+                    return false
+                }
+                let got = await group.next() ?? false
+                group.cancelAll()
+                if !got {
+                    let left = lock.withLock { () -> CheckedContinuation<Void, Never>? in
+                        guard let i = waiting.firstIndex(where: { $0.id == id }) else { return nil }
+                        return waiting.remove(at: i).done
+                    }
+                    left?.resume()
+                }
+                return got
+            }
+        }
     }
 }
