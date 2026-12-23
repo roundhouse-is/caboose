@@ -45,7 +45,7 @@ import java.time.ZoneOffset
 class LeaveShotsUiTest {
     @get:Rule val page = createComposeRule()
     private val ctx = InstrumentationRegistry.getInstrumentation().targetContext
-    private val dao = FolderDesk.dao(ctx); private val zone = ZoneId.systemDefault(); private val day = LocalDate.now().plusDays(1); private val now get() = day.atTime(10, 0).atZone(zone)
+    private val dao = FolderDesk.dao(ctx); private val zone = ZoneId.systemDefault(); private var day = LocalDate.now().plusDays(1); private val now get() = day.atTime(10, 0).atZone(zone)
     private val service = LeaveDesk.service; private val lookup = LeaveDesk.lookup
 
     @Before fun up() { clean(); LeaveDesk.service = { null }; LeaveDesk.lookup = { _, _ -> null }; TripBuild.todayOverride = day; ctx.getSharedPreferences("folder_watch", Context.MODE_PRIVATE).edit().putBoolean("asked", true).commit() }
@@ -96,8 +96,10 @@ class LeaveShotsUiTest {
         val f = trip(stay = false); open(f); shots("leave-question", "Tell you when to leave?"); assertFalse(has("Leave by"))
         page.onNodeWithText("Not now").performScrollTo().performClick(); page.waitUntil(5_000) { !has("Tell you when to leave?") }; shots("leave-nostart", "11:30"); assertFalse("Not now is final", has("Tell you when to leave?")); page.onNodeWithContentDescription("Directions to Kestrel Cars, 4 Harbour Road, 7410 Selvhaven").assertExists()
     }
+    /** The page shows a visit from 18:00 of the evening before, by the clock of the phone. */
     @Test fun aVisit() {
-        trip(stay = true); val f = runBlocking { val (f, m) = folder("Your health", Folder.HEALTH); dao.insertEntries(listOf(FolderEntry(folderId = f, kind = "appointment", words = "Blood test with Dr. Linde", value = "${day}T10:50", quote = "x", source = FolderEntry.MAIL, sourceId = m, at = 1, place = """{"at":"Praxis Linde","address":"7 Elm Street, Selvhaven","lat":54.325,"lon":10.16}"""))); f }
-        open(f); shots("leave-visit", "Blood test")
+        val evening = java.time.LocalTime.now().hour >= 18; if (!evening) { day = LocalDate.now(); TripBuild.todayOverride = day }
+        trip(stay = true); val f = runBlocking { val (f, m) = folder("Your health", Folder.HEALTH); dao.insertEntries(listOf(FolderEntry(folderId = f, kind = "appointment", words = "Blood test with Dr. Linde", value = "${day}T${if (evening) "10:50" else "23:30"}", quote = "x", source = FolderEntry.MAIL, sourceId = m, at = 1, place = """{"at":"Praxis Linde","address":"7 Elm Street, Selvhaven","lat":54.325,"lon":10.16}"""))); f }
+        open(f); shots("leave-visit", "Leave by ${if (evening) "10:20" else "23:10"}"); assertTrue("in the evening the car is picked up", has(if (evening) "About 20 min by public transport from Hotel Brygga" else "About 10 min by car from Hotel Brygga"))
     }
 }
