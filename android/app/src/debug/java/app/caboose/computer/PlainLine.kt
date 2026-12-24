@@ -26,9 +26,20 @@ class PlainLine(private val door: String) {
         val (ok, text) = Http.client.newCall(Request.Builder().url("$door/plain/connect").post(body).build()).await()
             .reading { r -> r.isSuccessful to withContext(Dispatchers.IO) { r.body.string() } }
         // The decoder's own error would quote the answer, and the key is in it.
-        return (if (ok) runCatching { json.decodeFromString<Met>(text) }.getOrNull() else null)
+        return (if (ok) ContractReading.read<Met>(text) else null)
             ?: throw Refused(Refusal.read(text))
     }
 
-    private companion object { val json = Json { ignoreUnknownKeys = true } }
+    /** The line of a phone that has a key. */
+    fun with(key: String) = object : ComputerLine {
+        private suspend fun ask(path: String, body: String? = null) = Http.client.newCall(Request.Builder().url("$door/caboose/$path").header("Authorization", "Bearer $key")
+            .apply { body?.let { post(it.toRequestBody("application/json".toMediaType())) } }.build()).await().reading { r -> withContext(Dispatchers.IO) { r.body.string() } }
+
+        override suspend fun hello() = ContractReading.read<ComputerHello>(ask("hello"))
+        override suspend fun state(contract: Int) = ContractReading.read<ComputerState>(ask("$contract/state"))
+        override suspend fun call(contract: Int, call: ComputerCall): ComputerCallResult? {
+            val id = RequestId.new()
+            return ContractReading.read<ComputerAnswered>(ask("$contract/call", Json.encodeToString(ComputerCalled(id, call))))?.takeIf { it.id == id }?.result
+        }
+    }
 }

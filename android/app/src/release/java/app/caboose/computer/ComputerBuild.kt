@@ -7,6 +7,7 @@ import android.content.Intent
 @Suppress("UNUSED_PARAMETER")
 object ComputerBuild {
     val door: String? get() = null
+    fun line(id: ComputerId, key: String): ComputerLine? = null
     fun attach(ctx: Context) {}
     fun read(ctx: Context, intent: Intent) {}
 }

@@ -11,6 +11,9 @@ object ComputerBuild {
 
     fun attach(ctx: Context) { door = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("door", null) }
 
+    /** The door is one computer, and [ComputerCatchUp] looks whether it is the right one. */
+    fun line(id: ComputerId, key: String): ComputerLine? = door?.let { PlainLine(it).with(key) }
+
     /** A blank address switches the part off again. */
     fun read(ctx: Context, intent: Intent) {
         val given = intent.getStringExtra("computer_door") ?: return

@@ -112,6 +112,7 @@ class CabooseApp : Application() {
         Notif.channels(this)
         ServiceBuild.attach(this)
         app.caboose.computer.ComputerBuild.attach(this)
+        app.caboose.computer.ComputerCatchUp.start(this)
         app.caboose.net.KagiSignIn.attach(this)
         app.caboose.net.ChatGptSignIn.attach(this)
         app.caboose.turns.Away.attach(this)
