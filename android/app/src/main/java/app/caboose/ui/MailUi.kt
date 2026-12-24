@@ -459,7 +459,7 @@ fun MailDetailScreen(app: AppVm, account: String, onBack: () -> Unit, onSignIn: 
             }
             if (act != null && v.again) ButtonPair(even = false) { OutlineButton("Try again", onClick = tryAgain); PrimaryButton(v.action.orEmpty(), onClick = act) }
             else if (act != null) TextAction(v.action.orEmpty(), onClick = act)
-            else if (v.again) TextAction("Try again", onClick = tryAgain)
+            else if (v.again) Box(Modifier.offset(x = (-8).dp)) { TextAction("Try again", onClick = tryAgain) }
             Rule()
             MailPermissions(core, ctx, detail = true)
 
@@ -570,7 +570,7 @@ fun AccountCalendarsSection(accountId: String, calendars: List<app.caboose.calen
         Text(MailLogic.calendarRefused(refused.since, now), style = T.small, color = C.amberText)
         // Without it a second refusal looks as if the tap had done nothing.
         Text("Last tried ${MailLogic.ago(now, refused.last)}", style = T.small, color = C.text3)
-        TextAction("Try again", onClick = onAgain)
+        Box(Modifier.offset(x = (-8).dp)) { TextAction("Try again", onClick = onAgain) }
     } else if (calendars.isEmpty() && note.isNotBlank()) Text(note, style = T.small, color = C.accentText, modifier = Modifier.padding(bottom = 4.dp))
     calendars.forEach { c ->
         val key = CalendarHub.calendarKey(accountId, c.id)
