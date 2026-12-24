@@ -80,18 +80,28 @@ class ChatFolderBackupTest {
     }
     @Test fun aFileThatIsNotLockedKeepsTheLockWhereTheFolderIs() = runBlocking {
         Backup.build(ctx, null, file)
-        assertFalse(Backup.restore(ctx, file, null).notRestored.any { it.startsWith("The lock on") }); assertEquals(setOf("h", "e"), HealthChats.shut(ctx, chats))
+        assertFalse(Backup.restore(ctx, file, null).notRestored.any { it.contains("belonged to a folder") }); assertEquals(setOf("h", "e"), HealthChats.shut(ctx, chats))
+        assertEquals("the phone still knows the paper", 3L, ExplainChats.of(ctx, "e")!!.paperId)
         empty()
-        assertTrue(Backup.restore(ctx, file, null).notRestored.contains("The lock on 2 chats about Your health. That folder is not in this backup.")); assertEquals(emptySet<String>(), HealthChats.shut(ctx, chats))
+        val report = Backup.restore(ctx, file, null).notRestored
+        assertTrue(report.contains("3 chats belonged to a folder that is not on this phone.")); assertFalse(report.any { it.contains("Your health") }); assertEquals(emptySet<String>(), HealthChats.shut(ctx, chats))
+    }
+    /** Anybody can open it. Red while a row had its mark, its paper or its place at the end. */
+    @Test fun aFileThatIsNotLockedDoesNotSayWhichChatsAreAboutHealth() = runBlocking {
+        val rows = ChatFolder.carried(ctx, db.dao().allConversations(), locked = false)
+        assertEquals(listOf("b", "e", "h"), rows.map { it.chat }); assertTrue(rows.all { !it.health && !it.explains && it.paper == 0L })
+        assertEquals(setOf("h", "e"), ChatFolder.carried(ctx, db.dao().allConversations(), locked = true).filter { it.health }.map { it.chat }.toSet())
     }
     /** A chat of a folder that was deleted opens on this phone, so it does so on the next. */
     @Test fun aDeletedFolderIsNotCarried() = runBlocking {
-        folders.clear(); assertEquals(emptyList<ChatFolder>(), ChatFolder.carried(ctx, db.dao().allConversations()))
+        folders.clear(); assertEquals(emptyList<ChatFolder>(), ChatFolder.carried(ctx, db.dao().allConversations(), locked = true))
     }
 
     @Test fun theSharedCases() {
         val doc = Json.parseToJsonElement(javaClass.getResource("/chat-folders.json")!!.readText()).jsonObject; val json = Json { ignoreUnknownKeys = true }
         fun rows(e: JsonArray) = e.map { json.decodeFromJsonElement(ChatFolder.serializer(), it) }
+        val bare = doc["bare"]!!.jsonObject
+        assertEquals(rows(bare["want"]!!.jsonArray), ChatFolder.bare(rows(bare["rows"]!!.jsonArray)))
         for (c in doc["cases"]!!.jsonArray.map { it.jsonObject }) {
             val there = c["there"]!!.jsonArray.map { doc[it.jsonPrimitive.content]!!.jsonObject }.map { f ->
                 Folder(id = f["id"]!!.jsonPrimitive.long, name = "", state = Folder.KEPT, createdAt = f["createdAt"]!!.jsonPrimitive.long, checkedAt = 1, kind = if (f["health"]!!.jsonPrimitive.boolean) Folder.HEALTH else "")
@@ -103,6 +113,7 @@ class ChatFolderBackupTest {
             val got = ChatFolder.of(d, rows(c["held"]!!.jsonArray), there); val name = c["name"]!!.jsonPrimitive.content
             assertEquals(name, c["kept"]!!.jsonObject.mapValues { it.value.jsonPrimitive.long }, got.kept.associate { it.chat to it.folder })
             assertEquals(name, (c["papers"] as? JsonObject)?.mapValues { it.value.jsonPrimitive.long }.orEmpty(), got.kept.filter { it.paper > 0 }.associate { it.chat to it.paper })
+            (c["explains"] as? JsonArray)?.let { l -> assertEquals(name, l.map { it.jsonPrimitive.content }, got.kept.filter { it.explains }.map { it.chat }) }
             assertEquals(name, c["lost"]!!.jsonPrimitive.int, got.lost)
         }
     }

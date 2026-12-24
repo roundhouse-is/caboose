@@ -46,13 +46,13 @@ A chat you deleted is not in later backups, and neither are its images. Live voi
 
 Payees and accounts from your [bills](pay-a-bill.md#what-caboose-remembers) are only in a backup that is locked. So are your [folders](folders.md), with the copies of their mails and the papers you put in. The papers that came with a mail are not in it. Caboose gets them from your mailbox again when you open the folder.
 
-Which folder a chat was begun about is always in it, without any words. So a chat about Your health is locked again after a restore, when the folder is there.
+Which folder a chat was begun about is always in it, without any words. So a chat about Your health is locked again after a restore, when the folder is there. In a backup that is not locked nothing marks the chats about health, but anybody who opens it can read all chats.
 
 | The backup | A chat about Your health after the restore |
 |---|---|
 | Locked with a passphrase | Locked, on this phone and on another one |
 | Not locked, on a phone that has the folder | Locked |
-| Not locked, on another phone | Open, since folders are not in such a backup. The report after the restore says how many chats lost their lock |
+| Not locked, on another phone | Open, since folders are not in such a backup. The report after the restore says how many chats belonged to a folder that is not there |
 | From before the folder of a chat was in it | One made with **Explain this report** is locked. One begun with **Ask about this** is locked only on the phone that still knows it |
 
 The [papers of a folder](folders.md#papers-in-your-drive) can also go to the same place as readable files. That is a switch of each folder and no part of a backup.

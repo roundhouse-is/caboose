@@ -9,7 +9,8 @@ import kotlinx.serialization.Serializable
 
 /**
  * The folder that a chat was begun about, in a backup. [folder] and [createdAt] name it as the card of a folder does. [explains] is an Explain
- * chat, and [paper] its paper, 0 where the file has no number for it. [health] says that the chat stood under the lock, for a file without folders.
+ * chat, and [paper] its paper, 0 where the file has no number for it. [health] says that the chat stood under the lock. A backup that anybody can
+ * open has none of these three, since each would sort out the chats about health, see [bare].
  */
 @Serializable
 data class ChatFolder(val chat: String, val folder: Long, val createdAt: Long, val explains: Boolean = false, val paper: Long = 0, val health: Boolean = false) {
@@ -24,18 +25,30 @@ data class ChatFolder(val chat: String, val folder: Long, val createdAt: Long, v
             return begun + ExplainChats.all(ctx).mapNotNull { (chat, info) -> all[info.folderId]?.let { ChatFolder(chat, it.id, it.createdAt, true, info.paperId, FolderTool.isHealth(it)) } }
         }
 
-        /** For a backup of [chats]. One whose folder was deleted is as any chat, so it is not in it. */
-        suspend fun carried(ctx: Context, chats: List<Conversation>): List<ChatFolder> {
+        /** For a backup of [chats]. One whose folder was deleted is as any chat, so it is not in it. [locked]: the backup has a password. */
+        suspend fun carried(ctx: Context, chats: List<Conversation>, locked: Boolean): List<ChatFolder> {
             val there = FolderDesk.dao(ctx).allOnce(); val ids = chats.map { it.id }.toSet()
-            return held(ctx).filter { r -> r.chat in ids && there.any { it.id == r.folder && it.createdAt == r.createdAt } }
+            val rows = held(ctx).filter { r -> r.chat in ids && there.any { it.id == r.folder && it.createdAt == r.createdAt } }
+            return if (locked) rows else bare(rows)
         }
+
+        /** Only which chat belongs to which folder. Not even the order tells the Explain chats, which are all about health, from the others. */
+        fun bare(rows: List<ChatFolder>): List<ChatFolder> = rows.map { ChatFolder(it.chat, it.folder, it.createdAt) }.distinct().sortedBy { it.chat }
 
         /** Which chats of [d] are about which folder, where [there] are the folders after the restore and [held] is what the phone knew before it. */
         fun of(d: BackupDoc, held: List<ChatFolder>, there: List<Folder>): Found {
             val chats = d.conversations.map { it.id }.toSet()
             val mine = held.filter { it.chat in chats }
+            // A backup without a password has no folders and no marks: what the phone knew says which chat is an Explain chat, or its own words do.
+            val open = d.folders == null
             val rows = d.chatFolders?.filter { it.chat in chats }?.map { r ->
-                if (r.paper > 0) r else r.copy(paper = mine.firstOrNull { it.copy(paper = 0, health = r.health) == r }?.paper ?: 0)
+                val known = mine.firstOrNull { it.explains && it.chat == r.chat && it.folder == r.folder && it.createdAt == r.createdAt }
+                when {
+                    r.paper > 0 -> r
+                    known != null && (open || r.explains) -> r.copy(explains = true, paper = known.paper)
+                    open && there.any { it.id == r.folder && it.createdAt == r.createdAt && FolderTool.isHealth(it) } && d.conversations.any { it.id == r.chat && explained(d, it) } -> r.copy(explains = true)
+                    else -> r
+                }
             } ?: (mine + d.conversations.filter { c -> mine.none { it.chat == c.id } && explained(d, c) }.map { c ->
                 val health = there.filter(FolderTool::isHealth); val name = c.title.removePrefix(HealthWords.explainTitle(""))
                 val own = d.folders?.mails.orEmpty().filter { m -> m.subject == name && health.any { it.id == m.folderId } }.map { it.folderId }.distinct().singleOrNull()
@@ -44,7 +57,7 @@ data class ChatFolder(val chat: String, val folder: Long, val createdAt: Long, v
             })
             val (kept, lost) = rows.partition { r -> there.any { it.id == r.folder && it.createdAt == r.createdAt } }
             val known = kept.map { it.chat }.toSet()
-            return Found(kept, lost.filter { it.health && it.chat !in known }.map { it.chat }.distinct().size)
+            return Found(kept, lost.filter { (it.health || open && d.chatFolders != null) && it.chat !in known }.map { it.chat }.distinct().size)
         }
 
         /** True when [c] can only have come from Explain on a paper of a health folder: the title and the question are both the app's own words. */
@@ -65,6 +78,6 @@ data class ChatFolder(val chat: String, val folder: Long, val createdAt: Long, v
         }
     }
 
-    /** [lost]: chats that stood under the lock, and their folder is not on the phone now. */
+    /** [lost]: chats whose folder is not on the phone now. Of a backup with a password only those that stood under the lock, of one without it all. */
     class Found(val kept: List<ChatFolder>, val lost: Int)
 }

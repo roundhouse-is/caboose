@@ -26,14 +26,16 @@ data class RestoreReport(val chats: Int, val memories: Int, val automations: Int
 /**
  * What a backup cannot hold, said plainly. Keys of model servers and Android permissions never travel in a file.
  * [servers]: how many MCP servers came back with neither a key from the file nor one already on this phone.
- * [lockless]: how many chats stood under the lock and came without their folder.
+ * [lockless]: how many chats stood under the lock and came without their folder. [homeless]: the same of a backup without a password, for every
+ * folder, since such a file does not say which chats were locked.
  */
-fun notRestored(servers: Int, mediaIncluded: Boolean, hasImages: Boolean, needKeys: Boolean = false, searchKey: String = "", asked: Boolean = false, lockless: Int = 0): List<String> = buildList {
+fun notRestored(servers: Int, mediaIncluded: Boolean, hasImages: Boolean, needKeys: Boolean = false, searchKey: String = "", asked: Boolean = false, lockless: Int = 0, homeless: Int = 0): List<String> = buildList {
     add("Android permissions. Caboose asks for calendar, notifications and the rest the first time a tool needs them.")
     add(if (asked) "Keys for model servers. They are never written to a backup. The next page asks for the one your chats need." else if (needKeys) "Keys for model servers. They are never written to a backup. Enter them in Settings." else "Keys for model servers. They are never written to a backup, so they stay as you entered them on this phone.")
     if (searchKey.isNotEmpty()) add("The key for $searchKey. Enter it in Settings, Web search. Until then the built-in search answers.")
     if (servers > 0) add("The sign-in to ${plural(servers, "service")} in Tools. If one shows SIGN IN, sign in again or enter its key.")
     if (lockless > 0) add("The lock on ${plural(lockless, "chat")} about ${app.caboose.folders.HealthWords.TITLE}. That folder is not in this backup.")
+    if (homeless > 0) add("${plural(homeless, "chat")} belonged to a folder that is not on this phone.")
     if (!mediaIncluded && hasImages) add("Pictures and files. This backup was made without them.")
 }
 
@@ -124,7 +126,7 @@ object Backup {
                 suggestionsOn = s.suggestionsOn,
                 suggestionLedger = s.suggestionLedger,
                 notSuggested = if (pass.isNullOrEmpty()) null else AppDb.get(ctx).notSuggested().once(),
-                chatFolders = app.caboose.folders.ChatFolder.carried(ctx, chats),
+                chatFolders = app.caboose.folders.ChatFolder.carried(ctx, chats, locked = !pass.isNullOrEmpty()),
             )
             // The papers that the person put into folders exist nowhere else.
             val papers = doc.folders?.takeIf { s.backupMedia }?.let { app.caboose.folders.FolderFiles.saved(ctx, it.files) }.orEmpty().map { (n, f) -> BackupCodec.Media(n, f.length()) { f.inputStream() } }
@@ -158,7 +160,7 @@ object Backup {
         // Before the chats, so a sync that runs meanwhile already knows which to leave alone.
         app.caboose.mem.MemSyncStore.get(ctx).update { it.copy(skip = it.skip + d.memSkip) }
         // Before the chats too, so that none of them stands in a list without its lock.
-        val lockless = app.caboose.folders.ChatFolder.restore(ctx, d)
+        val lost = app.caboose.folders.ChatFolder.restore(ctx, d)
         dao.clearMessages(); dao.clearConversations(); dao.clearFiles()
         d.homed().forEach { dao.upsert(it) }
         val dir = mediaDir(ctx).apply { mkdirs() }; val came = opened.media.toSet()
@@ -197,7 +199,8 @@ object Backup {
         val hdr = BackupCodec.parseHeader(file)
         RestoreReport(d.conversations.size, d.memories.size, d.automations.size, opened.media.size,
             notRestored(d.servers.count { it.token.isBlank() && tokens[it.url].isNullOrEmpty() }, hdr?.mediaIncluded ?: opened.media.isNotEmpty(), d.messages.any { it.kind == "image" }, needKeys = Prefs.get(ctx).value.servers.any { it.needsKey },
-                searchKey = Prefs.get(ctx).value.let { s -> s.searchKind.takeIf { it.needsKey && s.searchLogin(it).key.isEmpty() && s.searchShut != Opened.NotNow }?.label.orEmpty() }, asked = Prefs.get(ctx).value.let { it.restored && !it.asked.ready }, lockless = lockless), documents.size)
+                searchKey = Prefs.get(ctx).value.let { s -> s.searchKind.takeIf { it.needsKey && s.searchLogin(it).key.isEmpty() && s.searchShut != Opened.NotNow }?.label.orEmpty() }, asked = Prefs.get(ctx).value.let { it.restored && !it.asked.ready },
+                lockless = if (d.folders == null) 0 else lost, homeless = if (d.folders == null) lost else 0), documents.size)
     }
 
     /** Makes a backup and writes it into the user's chosen folder (any document provider, a cloud drive's included). Keeps the newest three. */
