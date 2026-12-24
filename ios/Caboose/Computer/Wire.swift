@@ -33,6 +33,8 @@ nonisolated public enum ComputerAiState: Codable, Sendable, Equatable, Hashable 
 	/// This computer could answer, nobody has turned its AI on, and no service here answers. The
 	/// phone offers an AI of its own, or to turn this one on at the computer.
 	case notTurnedOn
+	/// Every AI here that could answer this phone is switched off for it.
+	case switchedOff
 	/// Such as after somebody stopped the download, or when there is no AI for this computer.
 	case nobody
 
@@ -42,6 +44,7 @@ nonisolated public enum ComputerAiState: Codable, Sendable, Equatable, Hashable 
 			tooSmall,
 			noRoom,
 			notTurnedOn,
+			switchedOff,
 			nobody
 	}
 
@@ -70,6 +73,9 @@ nonisolated public enum ComputerAiState: Codable, Sendable, Equatable, Hashable 
 			case .notTurnedOn:
 				self = .notTurnedOn
 				return
+			case .switchedOff:
+				self = .switchedOff
+				return
 			case .nobody:
 				self = .nobody
 				return
@@ -92,6 +98,8 @@ nonisolated public enum ComputerAiState: Codable, Sendable, Equatable, Hashable 
 			try container.encode(CodingKeys.noRoom, forKey: .type)
 		case .notTurnedOn:
 			try container.encode(CodingKeys.notTurnedOn, forKey: .type)
+		case .switchedOff:
+			try container.encode(CodingKeys.switchedOff, forKey: .type)
 		case .nobody:
 			try container.encode(CodingKeys.nobody, forKey: .type)
 		}
@@ -557,9 +565,10 @@ nonisolated public enum ComputerCall: Codable, Sendable, Equatable, Hashable {
 	case find(ComputerFind)
 	/// Answered with a `Parcel`.
 	case take(ComputerTake)
-	/// What `Start` with this job would lose, asked before it. For `Job.JoinPdfs` and `Job.SplitPdf`,
-	/// of any other job nothing is known. Answered with `Looked`, or refused like `Start`. At most
-	/// 500 files, otherwise `tooMany`. Only for a computer with "lookInto" in `Hello.can`.
+	/// What `Start` with this job would lose, asked before it. For `Job.JoinPdfs`, `Job.SplitPdf` and
+	/// the jobs with photos. Of `Job.Zip` and `Job.Unzip` nothing is known. Answered with `Looked`, or
+	/// refused like `Start`. At most 500 files, otherwise `tooMany`. Only for a computer with
+	/// "lookInto" in `Hello.can`.
 	/// Since contract 3.
 	/// It changes and keeps nothing. A phone has one at a time: a new one ends the old one, which is
 	/// `expired`. It also ends when the phone hangs up. The phone may start without waiting for it.
@@ -850,6 +859,9 @@ nonisolated public enum ComputerWhy: String, Codable, Sendable, Equatable, Hasha
 	/// Somebody at the computer stopped it.
 	case stoppedThere
 	case serviceEnded
+	/// Whoever should answer was switched off for this phone, at the computer. The phone offers an AI
+	/// of its own. Since contract 3, `nobody` before.
+	case switchedOff
 	case tooLong
 	/// For one file of a work: this zip has too many files in it.
 	case tooMany
@@ -862,13 +874,15 @@ nonisolated public enum ComputerWhy: String, Codable, Sendable, Equatable, Hasha
 	/// Such as a code that was used, an old list, or a question that is over and whose answer is
 	/// not there any more. Asking again needs a new id.
 	case expired
+	/// A question without the header `Caboose-Request`. It is a fault of the phone, so asking again
+	/// changes nothing. Since contract 3.
+	case idMissing
 	case pickNotProved
 	case diskFull
 	case callNotKnown
 	case updatePhone
 	case updateComputer
-	/// Such as HEIC for now, or a film. For one file of a work, like the next six. Since
-	/// contract 3.
+	/// Such as a film. For one file of a work, like the next six. Since contract 3.
 	case notThisKind
 	/// Such as a photo that is cut off.
 	case damaged
@@ -1137,7 +1151,7 @@ nonisolated public struct ComputerList: Codable, Sendable, Equatable, Hashable {
 
 /// Generated type representing the anonymous struct variant `WillLose` of the `Look` Rust enum
 nonisolated public struct ComputerLookWillLoseInner: Codable, Sendable, Equatable, Hashable {
-	/// The words of `Outcome.leftBehind`. Empty when nothing is lost.
+	/// The words of `Outcome.leftBehind`. Empty when nothing is lost that has a word.
 	public let leftBehind: [String]
 
 	public init(leftBehind: [String]) {
@@ -1362,6 +1376,17 @@ nonisolated public struct ComputerNewsServiceEndedInner: Codable, Sendable, Equa
 	}
 }
 
+/// Generated type representing the anonymous struct variant `SwitchedOff` of the `News` Rust enum
+nonisolated public struct ComputerNewsSwitchedOffInner: Codable, Sendable, Equatable, Hashable {
+	public let service: ComputerId?
+	public let name: String?
+
+	public init(service: ComputerId?, name: String?) {
+		self.service = service
+		self.name = name
+	}
+}
+
 /// Generated type representing the anonymous struct variant `WorkNeedsYou` of the `News` Rust enum
 nonisolated public struct ComputerNewsWorkNeedsYouInner: Codable, Sendable, Equatable, Hashable {
 	public let work: ComputerId
@@ -1386,6 +1411,10 @@ nonisolated public enum ComputerNews: Codable, Sendable, Equatable, Hashable {
 	case mayChanged(ComputerNewsMayChangedInner)
 	case serviceForEveryone(ComputerNewsServiceForEveryoneInner)
 	case serviceEnded(ComputerNewsServiceEndedInner)
+	/// Somebody at the computer switched this AI off for this phone. It is no fault, and it says
+	/// nothing about other phones. Both are missing for the AI of the computer itself. Since
+	/// contract 3.
+	case switchedOff(ComputerNewsSwitchedOffInner)
 	/// This phone was removed and is in again.
 	case putBack
 	case workNeedsYou(ComputerNewsWorkNeedsYouInner)
@@ -1399,6 +1428,7 @@ nonisolated public enum ComputerNews: Codable, Sendable, Equatable, Hashable {
 			mayChanged,
 			serviceForEveryone,
 			serviceEnded,
+			switchedOff,
 			putBack,
 			workNeedsYou,
 			workEnded,
@@ -1436,6 +1466,11 @@ nonisolated public enum ComputerNews: Codable, Sendable, Equatable, Hashable {
 			case .serviceEnded:
 				if let content = try? container.decode(ComputerNewsServiceEndedInner.self, forKey: .content) {
 					self = .serviceEnded(content)
+					return
+				}
+			case .switchedOff:
+				if let content = try? container.decode(ComputerNewsSwitchedOffInner.self, forKey: .content) {
+					self = .switchedOff(content)
 					return
 				}
 			case .putBack:
@@ -1478,6 +1513,9 @@ nonisolated public enum ComputerNews: Codable, Sendable, Equatable, Hashable {
 			try container.encode(content, forKey: .content)
 		case .serviceEnded(let content):
 			try container.encode(CodingKeys.serviceEnded, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .switchedOff(let content):
+			try container.encode(CodingKeys.switchedOff, forKey: .type)
 			try container.encode(content, forKey: .content)
 		case .putBack:
 			try container.encode(CodingKeys.putBack, forKey: .type)
@@ -1636,8 +1674,9 @@ nonisolated public struct ComputerOutcome: Codable, Sendable, Equatable, Hashabl
 	/// The `did` that can be undone, for 7 days from the first step: see `WorkState.Stopped.undo`.
 	public let undo: ComputerId?
 	/// What at least one of the old files had and the new ones have not: "chapters", "attachments",
-	/// "formFields", "readingMarks", "signatures", "media" for films, sounds and 3D. An unknown word
-	/// is ignored. Missing when nothing is lost, and before contract 3.
+	/// "formFields", "readingMarks", "signatures", "media" for films, sounds and 3D, "otherPictures"
+	/// for more full pictures in one photo. An unknown word says that something is left behind, so
+	/// the phone warns in general. Missing when nothing is lost, and before contract 3.
 	public let leftBehind: [String]?
 	/// How many files of a `Put` were left out because they lay there already. They are in no other
 	/// number. Missing when there are none, and before contract 3.
@@ -2183,7 +2222,6 @@ nonisolated public struct ComputerTake: Codable, Sendable, Equatable, Hashable {
 
 /// A question that waits. Its answer begins when it is its turn.
 nonisolated public struct ComputerTurn: Codable, Sendable, Equatable, Hashable {
-	/// "+1" and so on for a question that came without an id. No phone can choose such a one.
 	public let request: ComputerId
 	/// 1 is the next one.
 	public let place: Int

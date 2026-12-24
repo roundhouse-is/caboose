@@ -80,7 +80,7 @@ private final class Here {}
         func end(_ word: String?) throws -> KeptAnswer.End {
             switch word { case "whole": .whole; case "brokeOff": .brokeOff; default: .refused(Refusal(why: try #require(word.flatMap(ComputerWhy.init)))) }
         }
-        for c in try cases("takenUp", 5) {
+        for c in try cases("takenUp", 6) {
             let name = Comment(rawValue: c["name"]?.text ?? "")
             var tries = (c["tries"]?.items ?? [])[...], asked: [Int] = []
             let came = try await KeptAnswer.takeUp(c["here"]?.count ?? -1) { from in
@@ -144,6 +144,7 @@ private final class Here {}
         #expect(ContractReading.read(ComputerLive.self, #"{"type":"later"}"#) == nil && ContractReading.read(ComputerLive.self, #"{"type":"#) == nil)
         let left = try cases("leftBehind", 1)[0], can = try cases("can", 1)[0]
         #expect(LeftBehind.read(words(left["words"])).map(\.rawValue) == words(left["known"]) && LeftBehind.read(nil).isEmpty)
+        #expect(left["aPhoto"]?.text == ComputerWords.beforeAPhoto)
         #expect(ComputerCan.read(words(can["words"])) == Set(words(can["known"]).compactMap(ComputerCan.init)))
     }
 

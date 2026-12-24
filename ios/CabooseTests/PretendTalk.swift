@@ -76,6 +76,15 @@ import Testing
     private func view(_ path: String) async throws -> String { try await text("\(window)/api/\(path)").0 }
     func intends(_ kind: String, _ more: [String: Any] = [:]) async throws { try await atTheWindow("intent", more.merging(["kind": kind]) { a, _ in a }) }
     func happens(_ kind: String, _ more: [String: Any] = [:]) async throws { try await atTheWindow("happen", more.merging(["kind": kind]) { a, _ in a }) }
+    /// The AI of the computer itself, or this service, for all phones.
+    func switches(_ on: Bool, service: String? = nil) async throws {
+        let source: [String: Any] = try service.map { ["kind": "service", "service": try #require(Int($0))] } ?? ["kind": "computer"]
+        try await intends("setSharing", ["source": source, "on": on])
+    }
+    func addsAService() async throws {
+        try await intends("addService"); try await intends("moreBrands"); try await intends("pickBrand", ["id": "fernwood"]); try await intends("tryKey", ["key": "fw-example-key"])
+        try await happens("timePasses", ["seconds": 10]); try await stepIs("works"); try await intends("yes")
+    }
     func folders(_ kind: String, _ more: [String: Any]) async throws { try await atTheWindow("door/folders", more.merging(["kind": kind, "phone": try met.phone]) { a, _ in a }) }
     /// `look` is the time in milliseconds for all files of a look.
     func pace(holds: Bool, look: Int = 30_000) async throws {
@@ -125,9 +134,9 @@ import Testing
     func comesIn() async throws { expect("connect", nil, await meet(try await code())); try await intends("yes"); try await paired(hello(wait: 30)) }
     func getsAnAi() async throws { try await happens("timePasses", ["seconds": 7200]); try await intends("no") }
 
-    /// In, and with an AI: the download begins only once a phone is there.
+    /// In, and with an AI: it is off until somebody switches it on, and the download begins only once a phone is there.
     func connects() async throws {
-        try await comesIn(); try await introduces(); try await getsAnAi()
+        try await comesIn(); try await introduces(); try await switches(true); try await getsAnAi()
         try await soon("an AI") { if case .ready = try await state().ai.state { true } else { nil } }
     }
 
@@ -157,11 +166,13 @@ import Testing
         return got
     }
 
-    func ask(_ id: String, keep: Bool = true, purpose: String? = nil) async throws -> Got {
-        var headers = ["Caboose-Request": id]
+    /// `of` is whom it is for, such as `computer` or `service/4`.
+    func ask(_ id: String?, keep: Bool = true, purpose: String? = nil, of: String = "answers") async throws -> Got {
+        var headers: [String: String] = [:]
+        if let id { headers["Caboose-Request"] = id }
         if keep { headers["Caboose-Keep"] = "1" }
         if let purpose { headers["Caboose-For"] = purpose }
-        return try await got(request("\(door)/v1/chat/completions", #"{"model":"answers","stream":true,"messages":[{"role":"user","content":"Pack for three rainy days in March"}]}"#, headers: headers))
+        return try await got(request("\(door)/v1/chat/completions", #"{"model":"\#(of)","stream":true,"messages":[{"role":"user","content":"Pack for three rainy days in March"}]}"#, headers: headers))
     }
     func takeUp(_ id: String, from: Int = 0) async throws -> Got { try await got(request(inside("\(contract)/\(ContractRules.answerPath(id) ?? "")?from=\(from)"))) }
     /// The phone has it all, or somebody pressed Stop.
@@ -271,6 +282,11 @@ import Testing
         }
         func did(_ work: String) async throws -> ComputerDid {
             try await until("the record of \(work)") { news.lazy.compactMap { if case .did(let d) = $0, d.work == work { d } else { nil } }.first }
+        }
+        func switchedOff(_ service: String?) async throws -> ComputerNumbered {
+            try await until("the news that \(service ?? "the AI") is off") {
+                heard.compactMap { if case .news(let n) = $0, case .switchedOff(let off) = n.news, off.service == service { n } else { nil } }.last
+            }
         }
         func workEnded(_ count: Int = 1) async throws { try await until("the news of \(count) ends") { news.filter { if case .workEnded = $0 { true } else { false } }.count >= count ? true : nil } }
         func untilItEnds() async throws { while try await hears() {} }

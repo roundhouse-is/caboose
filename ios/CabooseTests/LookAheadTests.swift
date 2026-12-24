@@ -48,9 +48,17 @@ private final class Here {}
 
     @Test func aLookThatIsNotUnderstoodIsNotKnown() async throws {
         let cases = try #require(vector("works")["looks"]?.items)
-        #expect(cases.count == 6)
+        #expect(cases.count == 10)
         for c in cases {
-            let job: ComputerJob = switch c["job"]?.text { case "joinPdfs": join; case "splitPdf": .splitPdf(.init(pages: ["1"])); default: .zip(.init(name: "All")) }
+            let job: ComputerJob = switch c["job"]?.text {
+            case "joinPdfs": join
+            case "splitPdf": .splitPdf(.init(pages: ["1"]))
+            case "smallerPhotos": .smallerPhotos(.init(side: 1600))
+            case "turnPhotos": .turnPhotos(.init(degrees: 90))
+            case "photosTo": .photosTo(.init(format: "jpeg"))
+            case "unzip": .unzip
+            default: try #require(c["job"]?.text == "zip" ? .zip(.init(name: "All")) : nil)
+            }
             let says = words(c["says"]), files = c["files"]?.encoded ?? ""
             var asks = false
             let ahead = LookAhead { _ in asks = true; return ContractReading.read(ComputerCallResult.self, #"{"type":"looked","content":{"files":\#(files)}}"#) }

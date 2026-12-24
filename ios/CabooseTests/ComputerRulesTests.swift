@@ -50,6 +50,7 @@ private final class Here {}
         case "noAi": return .noAi
         case "gettingReady": return .gettingReady(seconds: seconds)
         case "noRoom": return .noRoom
+        case "switchedOff": return .switchedOff
         case "busy": return try .busy(before: #require(j?["before"]?.count), seconds: seconds)
         default: return try #require(j?["type"]?.text == "ready" ? .ready : nil)
         }
@@ -57,7 +58,7 @@ private final class Here {}
 
     @Test func whatTheComputerSaidDecidesHowItStands() throws {
         let base = try vector("standing"), now = try #require(base["now"]?.count), cases = try #require(base["cases"]?.items)
-        #expect(cases.count == 48)
+        #expect(cases.count == 51)
         for c in cases {
             let name = Comment(rawValue: c["name"]?.text ?? "")
             var book = ComputerBook()
@@ -76,14 +77,38 @@ private final class Here {}
         }
     }
 
+    @Test func thatAnAiIsOffIsNewsOnlyAsLongAsItIsOff() throws {
+        let base = try vector("standing"), cases = try #require(base["news"]?.items), usual = try #require(base["state"])
+        #expect(cases.count == 12)
+        for c in cases {
+            let name = Comment(rawValue: c["name"]?.text ?? "")
+            let said = JSON.obj(("n", c["n"] ?? .int(12)), ("at", .int(1)), ("news", c["news"] ?? .null))
+            let news = try #require(ContractReading.read(ComputerNumbered.self, said.encoded), name)
+            let state = c["noState"] == nil ? ContractReading.read(ComputerState.self, laid(usual, c["state"]).encoded) : nil
+            #expect((state == nil) == (c["noState"] != nil), name)
+            #expect(ContractRules.isStillNews(news, state) == c["still"]?.flag, name)
+        }
+    }
+
+    /// The phone takes the state again. It must not count as an AI that is ready.
+    @Test func aStateWithAWordOfALaterContractIsNotRead() throws {
+        let base = try #require(vector("standing")["state"])
+        func ai(_ type: String) -> ComputerState? {
+            ContractReading.read(ComputerState.self, laid(base, .obj(("ai", .obj(("state", .obj(("type", .string(type)))))))).encoded)
+        }
+        #expect(ai("switchedOff")?.ai.state == .switchedOff)
+        #expect(ai("later") == nil)
+    }
+
     @Test func aQuestionIsSentAgainOnlyWhenItNeverCame() throws {
         let doc = try vector("refusals"), cases = try #require(doc["refusals"]?.items), ids = try #require(doc["ids"]?.items)
-        #expect(cases.count == 19 && ids.count == 10)
+        #expect(cases.count == 24 && ids.count == 10)
         for c in cases {
             let name = Comment(rawValue: c["name"]?.text ?? ""), got = try Refusal.read(#require(c["body"]?.text))
             #expect(got?.why.rawValue == c["refusal"]?["why"]?.text, name)
             #expect(got?.seconds == c["refusal"]?["seconds"]?.count && got?.until == c["refusal"]?["until"]?.count, name)
             #expect(got?.repeat?.rawValue == c["repeat"]?.text && got?.code?.rawValue == c["code"]?.text, name)
+            #expect(got.flatMap { ComputerWords.notAnswered($0.why, name: nil) } == c["says"]?.text, name)
         }
         for c in ids { #expect(try RequestId.fits(#require(c["id"]?.text)) == c["fits"]?.flag, "\(c)") }
         #expect(RequestId.fits(RequestId.new()))

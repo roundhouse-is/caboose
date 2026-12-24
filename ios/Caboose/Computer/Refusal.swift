@@ -10,18 +10,24 @@ nonisolated struct Refusal: Equatable, Sendable {
     enum Repeat: String, Sendable {
         /// It is still open there: wait for it or take it up.
         case wait
-        /// It was there and is over. A person may ask again, which is a new question with a new id.
+        /// It is over, or whoever should answer is gone. A person may ask again, which is a new question with a new id.
         case tell
         /// It never came. Only then does the phone send it again by itself, with the same id.
         case sendAgain
+        /// What the phone knows is old, such as a service that was removed. It takes the state, and sends nothing by itself.
+        case takeState
     }
 
     /// Nil when the reason says nothing about whether the question came before.
+    ///
+    /// `switchedOff` comes for a question that nobody had, and for an answer that was cut. A new id is right for both. When the line was lost
+    /// and the question had only waited, the computer says `notFound` instead, so the same one goes again.
     var `repeat`: Repeat? {
         switch why {
         case .alreadyAsked: .wait
-        case .expired: .tell
+        case .expired, .switchedOff, .serviceEnded: .tell
         case .notFound: .sendAgain
+        case .changed: .takeState
         default: nil
         }
     }

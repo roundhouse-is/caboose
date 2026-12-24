@@ -28,6 +28,8 @@ nonisolated enum Standing: Equatable, Sendable {
     case noAi
     case gettingReady(seconds: Int?)
     case noRoom
+    /// Somebody there switched off every AI that could answer this phone. Nothing is broken, and what else the computer does goes on.
+    case switchedOff
     /// `before` questions come before this one.
     case busy(before: Int, seconds: Int?)
     case ready
@@ -65,7 +67,7 @@ nonisolated enum Standing: Equatable, Sendable {
         case .removed, .visitOver, .waiting, .off(uninstalled: true), .connectAgain: .ownAiOrNone
         case .noNetwork, .off, .keyShut, .paused: .waits
         case .away: .waitsOrStandIn
-        case .noAi, .noRoom: .ownAi
+        case .noAi, .noRoom, .switchedOff: .ownAi
         }
     }
 
@@ -96,6 +98,7 @@ nonisolated enum Standing: Equatable, Sendable {
         case .notTurnedOn, .tooSmall, .nobody: return .noAi
         case .gettingReady(let g): return .gettingReady(seconds: g.seconds)
         case .noRoom: return .noRoom
+        case .switchedOff: return .switchedOff
         case .ready, nil: break
         }
         return turn.map { .busy(before: $0.place, seconds: $0.seconds) } ?? .ready

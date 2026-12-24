@@ -1,14 +1,14 @@
 import Foundation
 
-/// What is known of one PDF before a new one is made of it. The Android app has the same rules, held by `computer/look.json` and
+/// What is known of one PDF or photo before a new one is made of it. The Android app has the same rules, held by `computer/look.json` and
 /// `computer/works.json`.
 nonisolated enum BeforeStart: Equatable, Sendable {
-    /// The new PDF will not have these things of it.
+    /// The new file will not have these things of it.
     case willLose([LeftBehind])
     case nothingIsLost
     /// Nothing can be made of it.
     case inTheWay(ComputerWhy)
-    /// Never the same as `nothingIsLost`: the page says `ComputerWords.beforeAPdf`.
+    /// Never the same as `nothingIsLost`: the page says `ComputerWords.beforeAPdf` or `beforeAPhoto`.
     case notKnown
 
     /// One for each of `count` files. `answer` is nil when none came.
@@ -29,8 +29,8 @@ nonisolated enum BeforeStart: Equatable, Sendable {
     }
 }
 
-/// Asks what new PDFs will lose while the person still decides. The start does not wait for it. The computer has one look at a time for a
-/// phone.
+/// Asks what new PDFs and photos will lose while the person still decides. The start does not wait for it. The computer has one look at a time
+/// for a phone.
 @MainActor final class LookAhead {
     private let call: (ComputerCall) async throws -> ComputerCallResult?
     private var newest = 0
@@ -41,8 +41,9 @@ nonisolated enum BeforeStart: Equatable, Sendable {
         newest += 1
         let mine = newest
         let asks = switch job.job {
-        case .joinPdfs, .splitPdf: ComputerCan.read(can).contains(.lookInto)
-        default: false
+        case .joinPdfs, .splitPdf, .smallerPhotos, .turnPhotos, .photosTo: ComputerCan.read(can).contains(.lookInto)
+        // Of a zip the computer knows nothing.
+        case .zip, .unzip: false
         }
         var answer: ComputerCallResult?
         if asks { do { answer = try await call(.lookInto(.init(job: job.job, from: job.from))) } catch let e where e is CancellationError || Task.isCancelled { throw e } catch {} }

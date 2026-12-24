@@ -106,6 +106,8 @@ nonisolated enum ComputerCan: String, CaseIterable, Sendable {
 /// What an old file had and the new one has not.
 nonisolated enum LeftBehind: String, CaseIterable, Sendable {
     case chapters, attachments, formFields, readingMarks, signatures, media
+    /// More full pictures in the file of one photo.
+    case otherPictures
     /// Something that this app has no word for. Leaving it out would say that nothing is lost.
     case somethingElse
 

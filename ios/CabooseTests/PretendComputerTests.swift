@@ -36,6 +36,8 @@ import Testing
         t.book.theyMatch(met.computer, "p-1", now: t.now)
         t.expect("computers after both", 1, t.book.computers.count)
         t.expect("introduce, with what the phone lacks", .done, try await t.introduces())
+        t.expect("the AI before somebody switched it on", .notTurnedOn, try await t.state().ai.state)
+        try await t.switches(true)
         t.expect("who answers", .computer, try await t.state().ai.answers)
         let live = try await t.live()
         try await live.until("getting ready") { if case .gettingReady = try t.stands() { true } else { nil } }
@@ -145,7 +147,7 @@ import Testing
 
     @Test(has("side")) func sideCalls() async throws {
         let t = try PretendTalk("side")
-        try await t.comesIn(); try await t.introduces()
+        try await t.comesIn(); try await t.introduces(); try await t.switches(true)
         for purpose in ["small", "warm"] {
             let r = try await t.ask("e-\(purpose)", purpose: purpose)
             t.expect("\(purpose) while the AI gets ready", all: [503, ComputerWhy.gettingReady], [r.status, r.refusal?.why])
@@ -574,6 +576,10 @@ import Testing
         try await t.folders("fileIsAdded", ["folder": "f-1", "path": "Large.pdf", "bytes": 2_000_000_000])
         t.expect("no time for a large one and those behind it", [usual, .notKnown, .notKnown], try await look("Usual.pdf", "Large.pdf", "Locked.pdf"))
         t.expect("the same PDF twice, to split", [usual, usual], try await look("Usual.pdf", "Usual.pdf", job: .splitPdf(.init(pages: ["1"]))))
+        try await t.adds("Burst.heic"); try await has("Burst.heic", ["otherPictures"])
+        for (name, job) in [("smaller", .smallerPhotos(.init(side: 1600))), ("turned", .turnPhotos(.init(degrees: 90))), ("as JPEG", .photosTo(.init(format: "jpeg")))] as [(String, ComputerJob)] {
+            t.expect("a burst, a photo and a PDF, \(name)", [.willLose([.otherPictures]), .nothingIsLost, .inTheWay(.notThisKind)], try await look("Burst.heic", "IMG_0001.jpg", "Plain.pdf", job: job))
+        }
         t.expect("a look changes and keeps nothing", [0, 0], [try await t.state().works.count, try await t.own().count])
         try await t.pace(holds: true, look: 50)
         t.expect("the time for a look is up", [.notKnown, .notKnown], try await look("Usual.pdf", "Plain.pdf"))
@@ -618,6 +624,9 @@ import Testing
         let split = try await live.over("w-3")
         t.expect("pages that are not there", ["It does not have all of these pages."], split.tried?.files.map { ComputerWords.notDone($0.why) })
         t.expect("Try these again", [], WorkRules.toTryAgain(work) + WorkRules.toTryAgain(split))
+        func left(_ work: String, _ paths: [ComputerPick]) async throws -> [LeftBehind] { try await t.start(work, t.smaller(paths)); return LeftBehind.read(try await live.over(work).ended?.leftBehind) }
+        let burst = try await left("w-4", t.picks("IMG_0001.jpg", "Burst.heic")), usually = try await left("w-5", t.picks("IMG_0001.jpg"))
+        t.expect("what new photos have lost, with a burst and without", [[.otherPictures], []], [burst, usually])
     }
 
     @Test(has("stops")) func stopping() async throws {
@@ -720,6 +729,76 @@ import Testing
         t.expect("a question all the same", all: [409, ComputerWhy.nobody], [r.status, r.refusal?.why])
         t.contract = 1
         t.expect("the AI in contract 1", .nobody, try await t.state().ai.state)
+    }
+
+    /// Somebody at the computer switches an AI off for this phone, and on again.
+    @Test(has("switches")) func anAiIsSwitchedOff() async throws {
+        let t = try PretendTalk("switches")
+        try await t.comesIn(); try await t.introduces(); try await t.switches(true)
+        var live = try await t.live()
+        func getsReady() throws -> Bool? { if case .gettingReady = try t.stands() { true } else { nil } }
+        try await live.until("getting ready", getsReady)
+        func said(_ got: PretendTalk.Got) -> [AnyHashable?] { [got.status, got.refusal?.why, got.refusal?.repeat] }
+        let off: [AnyHashable?] = [409, ComputerWhy.switchedOff, Refusal.Repeat.tell]
+        // Nobody had it, so it does not count.
+        async let waited = t.ask("w-1"); try await t.comes("w-1"); try await t.switches(false)
+        t.expect("a question that waited until the AI is ready", all: off, said(try await waited))
+        try await live.until(.switchedOff)
+        t.expect("who answers instead", .ownAi, try t.stands().question)
+        t.expect("did it come", .sendAgain, try await t.takeUp("w-1").refusal?.repeat)
+        t.expect("the same question while it is off", all: off, said(try await t.ask("w-1")))
+        let news = try await live.switchedOff(nil)
+        try await live.until("the state after it") { try (t.computer().state?.news ?? 0) >= news.n ? true : nil }
+        t.expect("is it still news", true, ContractRules.isStillNews(news, try t.computer().state))
+        for older in 1...2 { t.contract = older; t.expect("the AI in contract \(older)", .nobody, try await t.state().ai.state) }
+        t.contract = 3; try await t.switches(true)
+        try await live.until("getting ready again", getsReady)
+        t.expect("is it news when it is on again", false, ContractRules.isStillNews(news, try t.computer().state))
+        // The phone was away, and it was off and on again. Whatever else there is comes before the pause.
+        live = try await t.live(); try await t.call(.pauseForMe(.init(on: true))); try await live.until(.paused(until: nil))
+        t.expect("news for a phone that comes back", 0, live.news.count)
+        try await t.call(.pauseForMe(.init(on: false))); try await t.getsAnAi(); try await live.until(.ready)
+        t.expect("the same question when it is on again", true, try await t.ask("w-1").whole)
+        t.expect("a question without an id", all: [400, ComputerWhy.idMissing, nil], said(try await t.ask(nil)))
+
+        // One is in the middle of its answer, and one waits for its turn.
+        try await t.pace(holds: true); try await t.cut(after: 100)
+        let begun = try await t.ask("m-1")
+        async let next = t.ask("m-2"); try await t.comes("m-2")
+        try await live.until("its turn") { live.turns.contains { $0.request == "m-2" } ? true : nil }
+        try await t.switches(false)
+        t.expect("the one that waited for its turn", all: off, said(try await next))
+        let rest = try await t.takeUp("m-1", from: begun.bytes.count)
+        t.expect("what came of the other one", all: [100, 200, true, false], [begun.bytes.count, rest.status, !rest.bytes.isEmpty, (begun + rest).whole])
+        t.expect("and then", all: off, said(try await t.takeUp("m-1", from: begun.bytes.count + rest.bytes.count)))
+        t.expect("the same id after a part of the answer", .tell, try await t.ask("m-1").refusal?.repeat)
+        let came = try await t.takeUp("m-2").refusal?.repeat
+        try await t.pace(holds: false); try await t.switches(true); try await live.until(.ready)
+        t.expect("the one that waited for its turn: did it come, and the same id again", all: [Refusal.Repeat.sendAgain, true], [came, try await t.ask("m-2").whole])
+        t.expect("asked again with a new id", true, try await t.ask("m-3").whole)
+
+        // A service beside it.
+        try await t.addsAService()
+        let service = try await live.until("the service") { try t.computer().state?.services.first }.service, named = "service/\(service)"
+        var by: [String?] = []
+        for (n, of) in ["answers", named, "computer"].enumerated() { by.append(try await t.ask("s-\(n)", of: of).by) }
+        t.expect("who answers", [named, named, "computer"], by)
+        try await t.switches(false); let own = try await live.switchedOff(nil)
+        t.expect("the AI of the computer is off", all: off, said(try await t.ask("s-3", of: "computer")))
+        t.expect("and the service answers", named, try await t.ask("s-3").by)
+        try await t.switches(false, service: service); try await live.until(.switchedOff)
+        let gone = try await live.switchedOff(service)
+        t.expect("its name", "Fernwood AI", { () -> String? in if case .switchedOff(let it) = gone.news { it.name } else { nil } }())
+        t.expect("a question that names it", all: off, said(try await t.ask("s-4", of: named)))
+        try await t.switches(true, service: service); try await live.until(.ready)
+        t.expect("which is still news", [true, false], try [own, gone].map { ContractRules.isStillNews($0, try t.computer().state) })
+        let number = try #require(Int(service))
+        try await t.happens("serviceStops", ["service": number, "why": "noCredit"]); try await live.until(.noAi)
+        t.expect("a service that has stopped", all: [502, ComputerWhy.serviceEnded, Refusal.Repeat.tell], said(try await t.ask("s-4", of: named)))
+        try await t.intends("removeService", ["service": number]); try await t.intends("yes")
+        try await live.until("no service") { try t.computer().state?.services.isEmpty == true ? true : nil }
+        t.expect("a service that was removed", all: [409, ComputerWhy.changed, Refusal.Repeat.takeState], said(try await t.ask("s-4", of: named)))
+        t.expect("none of them counted", .sendAgain, try await t.takeUp("s-4").refusal?.repeat)
     }
 
     /// Real older programs, and this phone as it is.

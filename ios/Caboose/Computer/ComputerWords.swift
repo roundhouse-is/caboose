@@ -30,6 +30,7 @@ nonisolated enum ComputerWords {
         case .away: return Line(title: "\(name) cannot be reached.", rest: "It may be asleep or off. Your question is kept and goes out when it is back.")
         case .gettingReady(let seconds): return Line(title: "\(name) is getting ready\(seconds.map { ", " + about($0) } ?? "").", rest: "You can ask already.")
         case .noRoom: return Line(title: "\(name) has no memory free just now.", rest: ownAi ? instead : "Your question is kept.")
+        case .switchedOff: return Line(title: "The AI at \(name) is switched off for this phone.", rest: ownAi ? instead : "Your question is kept.")
         case .busy(let before, let seconds):
             return Line(title: "\(name) is busy. " + (before <= 1 ? "You are next." : "\(before) questions are before yours."),
                         rest: seconds.map { let a = about($0); return a.prefix(1).uppercased() + a.dropFirst() + "." } ?? "")
@@ -50,12 +51,20 @@ nonisolated enum ComputerWords {
         case .paused: Setting(value: "Paused")
         case .noNetwork, .keyShut, .away: Setting(value: "Cannot be reached")
         case .gettingReady: Setting(value: "Getting ready")
-        case .noAi, .noRoom, .busy, .ready: Setting(value: "Ready")
+        case .noAi, .noRoom, .switchedOff, .busy, .ready: Setting(value: "Ready")
         }
     }
 
     /// Before PDFs are joined or split, unless a look says for each of them what will be lost.
     static let beforeAPdf = "A digital signature does not stay valid in the new PDF, and forms can no longer be filled in. Your PDFs stay as they are."
+
+    /// The same for photos of which new ones are made, and after the end when one of them had `LeftBehind.otherPictures`.
+    static let beforeAPhoto = "A photo can hold more than one picture. The new photo has only the main one. The others stay in the old file."
+
+    /// Why a question got no answer, or not all of it. Nil when the app has other words for it, or when a person cannot meet it.
+    static func notAnswered(_ why: ComputerWhy, name given: String?) -> String? {
+        why == .switchedOff ? "The AI for this question is switched off for this phone at \(name(given))." : nil
+    }
 
     /// What came of putting files into a folder. Files that lay there already are never the same as nothing.
     static func put(_ outcome: ComputerOutcome) -> String {
