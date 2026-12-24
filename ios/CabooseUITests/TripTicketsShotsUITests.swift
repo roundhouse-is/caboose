@@ -40,7 +40,7 @@ final class TripTicketsShotsUITests: ScreenTest {
         XCTAssertTrue(next.exists && next.isHittable, "Next is reachable")
         both("\(size)-next")
         let back = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "Way back, Sun 14 Feb")).firstMatch
-        swipeUntil({ back.exists && back.isHittable }, up: false)
+        swipeUntil({ back.exists && back.isHittable })
         XCTAssertTrue(back.exists && back.isHittable, "both ticket cards are reachable")
         both("\(size)-cards")
         let notBooked = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Your ticket names 11:03 on")).firstMatch
