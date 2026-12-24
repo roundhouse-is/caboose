@@ -136,7 +136,8 @@ class TicketCancelTest {
         assertEquals(58, table.size)
         for (c in table) for ((name, paper) in listOf("sure" to 2L, "wrong" to 1L, "none" to 0L)) {
             val dao = FakeFolders(); var chosen = c.n("model"); val calls = ArrayList<Long>()
-            val work = FolderWork(dao, { emptyList() }, { error("nothing is read by the model") }, clock = { 9_000 }, zone = zone, cancelled = { a, _ ->
+            // With a booking taken out one is left, which is no journey, so the model writes the sentences on top.
+            val work = FolderWork(dao, { emptyList() }, { FolderModel(8_000) { _, _ -> "{}" } }, clock = { 9_000 }, zone = zone, cancelled = { a, _ ->
                 calls += a.mail.id; if (chosen == 0L) null else a.tickets.withIndex().associate { (i, t) -> "ticket_${i + 1}" to if (t.paper == chosen) 0.93 else 0.02 }
             })
             val id = dao.insert(Folder(name = "Trip", state = Folder.KEPT, createdAt = 1, said = Folder.NONE, kind = Folder.TRIP))
