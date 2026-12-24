@@ -19,13 +19,15 @@ nonisolated struct CalDavWritten: Equatable, Sendable {
     let href: String, etag: String, id: String
 }
 
-/// A CalDAV failure in words the screen can show, with whether the password was refused and whether the phone was offline.
+/// A CalDAV failure in words the screen can show, with whether the password was refused and whether the phone was offline. `ask` is the
+/// place that may get the login only when the person says so.
 nonisolated struct CalDavFault: Error, LocalizedError, Equatable, Sendable {
     let message: String
     let refused: Bool
     let offline: Bool
-    init(_ message: String, refused: Bool = false, offline: Bool = false) {
-        self.message = message; self.refused = refused; self.offline = offline
+    let ask: String
+    init(_ message: String, refused: Bool = false, offline: Bool = false, ask: String = "") {
+        self.message = message; self.refused = refused; self.offline = offline; self.ask = ask
     }
     var errorDescription: String? { message }
 }
@@ -81,13 +83,16 @@ private nonisolated final class CalDavNoRedirect: NSObject, URLSessionTaskDelega
 }
 
 /// A small CalDAV (WebDAV) client: RFC 6764 discovery through /.well-known/caldav, the principal and the calendar home,
-/// a calendar-query REPORT for events in a range, PUT for adding or changing one, and DELETE for Undo.
+/// a calendar-query REPORT for events in a range, PUT for adding or changing one, and DELETE for Undo. Each request with a login asks
+/// `LoginHosts.may` first, also after a redirect and for an address that the server named.
 nonisolated final class CalDavClient: @unchecked Sendable {
     static let shared = CalDavClient()
     private let session: URLSession
 
-    init() {
+    /// `protocols` answer in place of the network, for tests.
+    init(protocols: [AnyClass] = []) {
         let c = URLSessionConfiguration.ephemeral
+        if !protocols.isEmpty { c.protocolClasses = protocols }
         c.timeoutIntervalForRequest = 25
         c.timeoutIntervalForResource = 25
         c.httpCookieAcceptPolicy = .never
@@ -100,13 +105,18 @@ nonisolated final class CalDavClient: @unchecked Sendable {
         "Basic " + Data("\(user):\(password)".utf8).base64EncodedString()
     }
 
-    private struct Answer { let status: Int, body: String, etag: String, location: String?, url: URL }
+    /// `login`: whether the request carried one.
+    private struct Answer {
+        let status: Int, body: String, etag: String, location: String?, dav: String, challenge: String, login: Bool, url: URL
+        var ok: Bool { (200...299).contains(status) }
+        var calendars: Bool { dav.localizedCaseInsensitiveContains("calendar-access") }
+    }
 
-    private func once(_ url: URL, method: String, user: String? = nil, password: String? = nil, body: String? = nil, contentType: String? = nil, headers: [String: String] = [:]) async throws -> Answer {
+    private func once(_ url: URL, method: String, login: String? = nil, body: String? = nil, contentType: String? = nil, headers: [String: String] = [:]) async throws -> Answer {
         var req = URLRequest(url: url)
         req.httpMethod = method
         req.timeoutInterval = 25
-        if let user, let password { req.setValue(auth(user, password), forHTTPHeaderField: "Authorization") }
+        if let login { req.setValue(login, forHTTPHeaderField: "Authorization") }
         req.setValue("Caboose (iPhone)", forHTTPHeaderField: "User-Agent")
         req.setValue("application/xml, text/calendar;q=0.9, */*;q=0.1", forHTTPHeaderField: "Accept")
         if let body { req.httpBody = Data(body.utf8); req.setValue(contentType ?? "application/xml; charset=utf-8", forHTTPHeaderField: "Content-Type") }
@@ -115,19 +125,35 @@ nonisolated final class CalDavClient: @unchecked Sendable {
         do {
             let (data, resp) = try await session.data(for: req, delegate: CalDavNoRedirect())
             guard let http = resp as? HTTPURLResponse else { throw CalDavFault("The calendar server did not answer.") }
-            return Answer(status: http.statusCode, body: String(decoding: data, as: UTF8.self), etag: http.value(forHTTPHeaderField: "ETag") ?? "", location: http.value(forHTTPHeaderField: "Location"), url: http.url ?? url)
+            return Answer(status: http.statusCode, body: String(decoding: data, as: UTF8.self), etag: http.value(forHTTPHeaderField: "ETag") ?? "", location: http.value(forHTTPHeaderField: "Location"),
+                          dav: http.value(forHTTPHeaderField: "DAV") ?? "", challenge: http.value(forHTTPHeaderField: "WWW-Authenticate") ?? "", login: login != nil, url: http.url ?? url)
         } catch let e as CalDavFault { throw e
         } catch {
             throw CalDavFault("Cannot reach the calendar server. Check the connection.", offline: true)
         }
     }
 
-    private func follow(_ start: URL, method: String, user: String? = nil, password: String? = nil, body: String? = nil, contentType: String? = nil, depth: String? = nil, headers: [String: String] = [:]) async throws -> Answer {
+    private func unasked(_ place: String) -> CalDavFault {
+        CalDavFault("Your mail password goes to \(place) only when you say so. Open this mailbox in Connections to answer.", ask: place)
+    }
+
+    /// A 401 is a calendar server's when it says so itself, there or to OPTIONS. Any website can have a login.
+    private func wantsLogin(_ a: Answer, _ url: URL) async throws -> Bool {
+        guard a.status == 401, a.challenge.localizedCaseInsensitiveContains("Basic") else { return false }
+        if a.calendars || (a.body.contains("\"DAV:\"") && parse(a.body) != nil) { return true }
+        return try await once(url, method: "OPTIONS").calendars
+    }
+
+    /// `search`: a place that may not get the login is asked without one. Else nothing goes there, because an event would go with it.
+    private func follow(_ start: URL, method: String, user: String, password: String, hosts: LoginHosts, body: String? = nil, contentType: String? = nil, depth: String? = nil, headers: [String: String] = [:], search: Bool = false) async throws -> Answer {
         var url = start
         var extra = headers
         if let depth { extra["Depth"] = depth }
         for _ in 0..<6 {
-            let r = try await once(url, method: method, user: user, password: password, body: body, contentType: contentType, headers: extra)
+            let may = hosts.may(url)
+            if !may, !LoginHosts.secure(url) { throw CalDavFault("The calendar server sent a plain http address. Caboose will not use it.") }
+            if !may, !search { throw unasked(LoginHosts.place(url)) }
+            let r = try await once(url, method: method, login: may ? auth(user, password) : nil, body: body, contentType: contentType, headers: extra)
             if [301, 302, 303, 307, 308].contains(r.status) {
                 guard let loc = r.location, let next = URL(string: loc, relativeTo: url)?.absoluteURL else { throw CalDavFault("Calendar discovery redirected without an address.") }
                 let there = next
@@ -138,6 +164,7 @@ nonisolated final class CalDavClient: @unchecked Sendable {
                 url = next
                 continue
             }
+            if !may, try await wantsLogin(r, url) { throw unasked(LoginHosts.place(url)) }
             return r
         }
         throw CalDavFault("Calendar discovery redirected too often.")
@@ -159,21 +186,28 @@ nonisolated final class CalDavClient: @unchecked Sendable {
         return #"<?xml version="1.0" encoding="utf-8" ?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop>"# + body + "</d:prop></d:propfind>"
     }
 
-    /// Discovery in three steps: well-known, principal, calendar home.
-    func discover(base: String, user: String, password: String) async throws -> [RemoteCalendar] {
+    /// Discovery in three steps: well-known, principal, calendar home. A place that may not get the login is asked without it: a website
+    /// there gives no calendars, and a calendar server that wants a login ends in a fault with `CalDavFault.ask`.
+    func discover(base: String, user: String, password: String, hosts: LoginHosts = LoginHosts()) async throws -> [RemoteCalendar] {
         let first = base.contains("/.well-known/caldav") ? base : base.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/.well-known/caldav"
         guard let firstUrl = URL(string: first) else { throw CalDavFault("The calendar address is not valid.") }
-        let p = try await follow(firstUrl, method: "PROPFIND", user: user, password: password, body: propfindBody(["current-user-principal"]), depth: "0")
-        if (200...299).contains(p.status) == false { throw fail(p.status, "Calendar discovery") }
+        func look(_ url: URL, _ body: String, _ depth: String) async throws -> Answer {
+            try await follow(url, method: "PROPFIND", user: user, password: password, hosts: hosts, body: body, depth: depth, search: true)
+        }
+        // Without a login an answer that is no calendar server's is no fault: there are no calendars at that place.
+        func nothing(_ a: Answer, _ what: String) throws -> [RemoteCalendar] { if a.login { throw fail(a.status, what) }; return [] }
+        let p = try await look(firstUrl, propfindBody(["current-user-principal"]), "0")
+        if !p.ok { return try nothing(p, "Calendar discovery") }
         let principalHref = hrefNear(p.body, "current-user-principal") ?? responseHrefs(p.body).first
         let principal = principalHref.flatMap { URL(string: $0, relativeTo: p.url)?.absoluteURL } ?? p.url
         let home: URL
         if let direct = hrefNear(p.body, "calendar-home-set"), let u = URL(string: direct, relativeTo: p.url)?.absoluteURL {
             home = u
         } else {
-            let h = try await follow(principal, method: "PROPFIND", user: user, password: password, body: propfindBody(["calendar-home-set"]), depth: "0")
-            if (200...299).contains(h.status) == false { throw fail(h.status, "Calendar discovery") }
+            let h = try await look(principal, propfindBody(["calendar-home-set"]), "0")
+            if !h.ok { return try nothing(h, "Calendar discovery") }
             guard let href = hrefNear(h.body, "calendar-home-set"), let u = URL(string: href, relativeTo: h.url)?.absoluteURL else {
+                if !h.login { return [] }
                 throw CalDavFault("This server has no calendar home for this account.")
             }
             home = u
@@ -187,8 +221,8 @@ nonisolated final class CalDavClient: @unchecked Sendable {
           </d:prop>
         </d:propfind>
         """#
-        let list = try await follow(home, method: "PROPFIND", user: user, password: password, body: homeXml, depth: "1")
-        if (200...299).contains(list.status) == false { throw fail(list.status, "Calendar list") }
+        let list = try await look(home, homeXml, "1")
+        if !list.ok { return try nothing(list, "Calendar list") }
         return parseCalendars(list.body, base: list.url, homePath: home.path.trimmingCharacters(in: CharacterSet(charactersIn: "/")))
     }
 
@@ -206,12 +240,12 @@ nonisolated final class CalDavClient: @unchecked Sendable {
         return root.descendants("response").compactMap { $0.children.first { $0.name == "href" }?.allText.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
     }
 
-    func events(calendar: RemoteCalendar, from: Date, to: Date, user: String, password: String, zone: TimeZone = .current) async throws -> [Occurrence] {
-        let items = try await items(calendar: calendar, from: from, to: to, user: user, password: password)
+    func events(calendar: RemoteCalendar, from: Date, to: Date, user: String, password: String, zone: TimeZone = .current, hosts: LoginHosts = LoginHosts()) async throws -> [Occurrence] {
+        let items = try await items(calendar: calendar, from: from, to: to, user: user, password: password, hosts: hosts)
         return items.flatMap { Ical.occurrences($0.ics, from: from, to: to, calendar: calendar.name, zone: zone) }
     }
 
-    func items(calendar: RemoteCalendar, from: Date, to: Date, user: String, password: String) async throws -> [CalDavItem] {
+    func items(calendar: RemoteCalendar, from: Date, to: Date, user: String, password: String, hosts: LoginHosts = LoginHosts()) async throws -> [CalDavItem] {
         guard let url = URL(string: calendar.href) else { throw CalDavFault("The calendar address is not valid.") }
         func stamp(_ d: Date) -> String {
             var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(secondsFromGMT: 0)!
@@ -227,12 +261,12 @@ nonisolated final class CalDavClient: @unchecked Sendable {
           </c:comp-filter></c:comp-filter></c:filter>
         </c:calendar-query>
         """#
-        let r = try await follow(url, method: "REPORT", user: user, password: password, body: body, depth: "1")
+        let r = try await follow(url, method: "REPORT", user: user, password: password, hosts: hosts, body: body, depth: "1")
         if (200...299).contains(r.status) == false { throw fail(r.status, "Calendar events") }
         return parseItems(r.body, base: r.url)
     }
 
-    func find(calendar: RemoteCalendar, uid: String, user: String, password: String) async throws -> CalDavItem? {
+    func find(calendar: RemoteCalendar, uid: String, user: String, password: String, hosts: LoginHosts = LoginHosts()) async throws -> CalDavItem? {
         guard let url = URL(string: calendar.href) else { throw CalDavFault("The calendar address is not valid.") }
         let esc = uid.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
         let body = #"""
@@ -244,13 +278,13 @@ nonisolated final class CalDavClient: @unchecked Sendable {
           </c:comp-filter></c:comp-filter></c:filter>
         </c:calendar-query>
         """#
-        let r = try await follow(url, method: "REPORT", user: user, password: password, body: body, depth: "1")
+        let r = try await follow(url, method: "REPORT", user: user, password: password, hosts: hosts, body: body, depth: "1")
         if (200...299).contains(r.status) == false { throw fail(r.status, "Calendar event") }
         let all = parseItems(r.body, base: r.url)
         return all.first { Ical.uidOf($0.ics) == uid } ?? all.first
     }
 
-    func put(calendar: RemoteCalendar, uid: String, ics: String, user: String, password: String, href: String? = nil, etag: String? = nil) async throws -> CalDavWritten {
+    func put(calendar: RemoteCalendar, uid: String, ics: String, user: String, password: String, href: String? = nil, etag: String? = nil, hosts: LoginHosts = LoginHosts()) async throws -> CalDavWritten {
         let target: URL
         if let href, let u = URL(string: href) { target = u }
         else {
@@ -260,7 +294,7 @@ nonisolated final class CalDavClient: @unchecked Sendable {
         }
         var headers: [String: String] = [:]
         if let etag { headers["If-Match"] = etag } else if href == nil { headers["If-None-Match"] = "*" }
-        let r = try await follow(target, method: "PUT", user: user, password: password, body: ics, contentType: "text/calendar; charset=utf-8", headers: headers)
+        let r = try await follow(target, method: "PUT", user: user, password: password, hosts: hosts, body: ics, contentType: "text/calendar; charset=utf-8", headers: headers)
         if (200...299).contains(r.status) == false {
             if r.status == 412 { throw CalDavFault("This event changed in the calendar. Ask again.") }
             throw fail(r.status, "Calendar write")
@@ -268,11 +302,11 @@ nonisolated final class CalDavClient: @unchecked Sendable {
         return CalDavWritten(href: target.absoluteString, etag: r.etag, id: uid)
     }
 
-    func delete(href: String, etag: String?, user: String, password: String) async throws {
+    func delete(href: String, etag: String?, user: String, password: String, hosts: LoginHosts = LoginHosts()) async throws {
         guard let url = URL(string: href) else { return }
         var headers: [String: String] = [:]
         if let etag { headers["If-Match"] = etag }
-        let r = try await follow(url, method: "DELETE", user: user, password: password, headers: headers)
+        let r = try await follow(url, method: "DELETE", user: user, password: password, hosts: hosts, headers: headers)
         if (200...299).contains(r.status) == false && r.status != 404 { throw fail(r.status, "Calendar delete") }
     }
 

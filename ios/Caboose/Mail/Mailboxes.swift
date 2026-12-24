@@ -29,9 +29,15 @@ nonisolated struct Mailbox: Codable, Identifiable, Equatable, Hashable, Sendable
     var signInNote = ""
     /// The CalDAV calendars found with this account's app password.
     var caldavCalendars: [RemoteCalendar] = []
-    /// Blank until discovery was tried, else found, none, refused, offline or error.
+    /// Blank until discovery was tried, else found, none, ask, refused, offline or error.
     var calendarState = ""
     var calendarNote = ""
+    /// When calendars were last looked for.
+    var calendarAt: Date?
+    /// A calendar server that wants the login and is not of the mail provider, see `LoginHosts`. Blank for none.
+    var calendarAsk = ""
+    /// The person's answers: where the login may go, and where not.
+    var calendarYes: Set<String> = [], calendarNo: Set<String> = []
     /// How often in a row the server refused the stored sign-in, at times that lie apart, and when it did first. Two mark the mailbox, see `MailDoor`.
     var refusals = 0, refusedAt: Date?
     /// Since when this iPhone could not open the password.
@@ -68,6 +74,10 @@ nonisolated struct Mailbox: Codable, Identifiable, Equatable, Hashable, Sendable
         caldavCalendars = try c.decodeIfPresent([RemoteCalendar].self, forKey: .caldavCalendars) ?? []
         calendarState = try c.decodeIfPresent(String.self, forKey: .calendarState) ?? ""
         calendarNote = try c.decodeIfPresent(String.self, forKey: .calendarNote) ?? ""
+        calendarAt = try c.decodeIfPresent(Date.self, forKey: .calendarAt)
+        calendarAsk = try c.decodeIfPresent(String.self, forKey: .calendarAsk) ?? ""
+        calendarYes = try c.decodeIfPresent(Set<String>.self, forKey: .calendarYes) ?? []
+        calendarNo = try c.decodeIfPresent(Set<String>.self, forKey: .calendarNo) ?? []
         refusals = try c.decodeIfPresent(Int.self, forKey: .refusals) ?? 0
         refusedAt = try c.decodeIfPresent(Date.self, forKey: .refusedAt)
         shutSince = try c.decodeIfPresent(Date.self, forKey: .shutSince)
@@ -282,8 +292,8 @@ nonisolated struct MailServer: MailBackend {
     /// The mailbox of an address, however it is written.
     func find(_ address: String) -> Mailbox? { all.first { Providers.key($0.address) == Providers.key(address) } }
     func change(_ id: Int, _ f: (inout Mailbox) -> Void) { if let i = all.firstIndex(where: { $0.id == id }) { f(&saved.all[i]) } }
-    func setCalendars(_ id: Int, _ list: [RemoteCalendar], state: String, note: String = "") {
-        change(id) { $0.caldavCalendars = list; $0.calendarState = state; $0.calendarNote = note }
+    func setCalendars(_ id: Int, _ list: [RemoteCalendar], state: String, note: String = "", ask: String = "", at: Date) {
+        change(id) { $0.caldavCalendars = list; $0.calendarState = state; $0.calendarNote = note; $0.calendarAsk = ask; $0.calendarAt = at }
     }
 
     /// Keeps a mailbox once its password has worked, and gives back its number. The switches of one that is there stay.
@@ -298,6 +308,7 @@ nonisolated struct MailServer: MailBackend {
         if let old = find(new.address) {
             b.id = old.id; b.key = old.key; b.read = old.read; b.send = old.send; b.asksFound = old.asksFound
             b.caldavCalendars = old.caldavCalendars; b.calendarState = old.calendarState; b.calendarNote = old.calendarNote
+            b.calendarAt = old.calendarAt; b.calendarAsk = old.calendarAsk; b.calendarYes = old.calendarYes; b.calendarNo = old.calendarNo
         } else { b.id = saved.next }
         try secrets.put(b.key, Secret(key: password))
         doors[b.id]?.forget()
@@ -311,6 +322,7 @@ nonisolated struct MailServer: MailBackend {
         if let old = find(new.address) {
             b.id = old.id; b.key = old.key; b.read = old.read; b.send = old.send || send; b.asksFound = old.asksFound
             b.caldavCalendars = old.caldavCalendars; b.calendarState = old.calendarState; b.calendarNote = old.calendarNote
+            b.calendarAt = old.calendarAt; b.calendarAsk = old.calendarAsk; b.calendarYes = old.calendarYes; b.calendarNo = old.calendarNo
         } else {
             b.id = saved.next; b.send = send
         }

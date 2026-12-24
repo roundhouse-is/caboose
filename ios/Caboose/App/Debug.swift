@@ -2082,6 +2082,8 @@ enum Debug {
         if let id = try? app.mail.keep(box, "app-password") {
             app.mail.change(id) {
                 $0.checked = .now
+                if calendarSeed == "ask" { $0.calendarState = "ask"; $0.calendarAsk = "calendar.example.org"; return }
+                if calendarSeed != "ask-stored" { $0.calendarYes = ["caldav.example.test"] }
                 $0.caldavCalendars = [
                     RemoteCalendar(id: "work", name: "Work", href: "https://caldav.example.test/calendars/alex/work/", writable: true, account: "alex@example.com"),
                     RemoteCalendar(id: "family", name: "Family", href: "https://caldav.example.test/calendars/alex/family/", writable: false, account: "alex@example.com"),
@@ -2093,7 +2095,7 @@ enum Debug {
             let sam = Mailbox("sam@example.com", Provider(name: "Fastmail", imap: "imap.example.com", smtp: "smtp.example.com"), user: "sam@example.com")
             if let id = try? app.mail.keep(sam, "app-password") {
                 app.mail.change(id) {
-                    $0.checked = .now
+                    $0.checked = .now; $0.calendarYes = ["caldav.example.test"]
                     $0.caldavCalendars = [
                         RemoteCalendar(id: "work", name: "Work", href: "https://caldav.example.test/calendars/sam/work/", writable: true, account: "sam@example.com"),
                     ]
@@ -2103,7 +2105,7 @@ enum Debug {
             let jordan = Mailbox("jordan@gmail.com", Providers.gmail, user: "jordan@gmail.com")
             if let id = try? app.mail.keep(jordan, "app-password") {
                 app.mail.change(id) {
-                    $0.checked = .now
+                    $0.checked = .now; $0.calendarYes = ["caldav.example.test"]
                     $0.caldavCalendars = [
                         RemoteCalendar(id: "shared", name: "Shared", href: "https://caldav.example.test/calendars/jordan/shared/", writable: false, account: "jordan@gmail.com"),
                     ]

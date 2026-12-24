@@ -1,0 +1,286 @@
+import Foundation
+import Testing
+@testable import Caboose
+
+private final class CalendarLoginBundle {}
+
+/// Several invented hosts behind one client, each recorded with the login that reached it. Nothing leaves the test. One at a time.
+private nonisolated final class CalendarWeb: URLProtocol, @unchecked Sendable {
+    struct Seen: Sendable { let method: String, place: String, login: String? }
+    struct Reply: Sendable { var code: Int, body = "", headers: [String: String] = [:] }
+    static let good = "Basic " + Data("alex@studio.example:app-pass".utf8).base64EncodedString()
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var kept: [Seen] = []
+    nonisolated(unsafe) private static var hosts: [String: @Sendable (URLRequest) -> Reply] = [:]
+
+    static var seen: [Seen] { lock.withLock { kept } }
+    /// Who got the login, each place once.
+    static var told: Set<String> { Set(seen.filter { $0.login != nil }.map(\.place)) }
+    static func asked(_ place: String) -> Int { seen.filter { $0.place == place }.count }
+    static func clear() { lock.withLock { kept = []; hosts = [:] } }
+    static func answers(_ host: String, _ reply: @escaping @Sendable (URLRequest) -> Reply) { lock.withLock { hosts[host] = reply } }
+    static func site(_ host: String, _ code: Int = 404) { answers(host) { _ in Reply(code: code, body: "<html><body>Welcome</body></html>") } }
+    static func moves(_ host: String, _ to: String, _ code: Int = 301) { answers(host) { _ in Reply(code: code, headers: ["Location": to]) } }
+
+    private static func prop(_ href: String, _ props: String) -> String {
+        "<d:response><d:href>\(href)</d:href><d:propstat><d:prop>\(props)</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
+    }
+    static func xml(_ responses: String) -> Reply {
+        Reply(code: 207, body: #"<?xml version="1.0"?><d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">"# + responses + "</d:multistatus>", headers: ["Content-Type": "application/xml"])
+    }
+    /// A calendar server. `home` may name another host. `says` is how it tells that it serves calendars when it wants a login.
+    static func calendars(_ host: String, home: String = "/home/", says: [String: String] = ["DAV": "1, 3, calendar-access"], refusal: String = "") {
+        answers(host) { r in
+            guard r.value(forHTTPHeaderField: "Authorization") == good else {
+                return Reply(code: 401, body: refusal, headers: says.merging(["WWW-Authenticate": "Basic realm=\"calendars\""]) { a, _ in a })
+            }
+            let path = r.url?.path(percentEncoded: true) ?? ""
+            switch r.httpMethod {
+            case "PROPFIND" where path == "/.well-known/caldav": return xml(prop(path, "<d:current-user-principal><d:href>/principal/</d:href></d:current-user-principal>"))
+            case "PROPFIND" where path == "/principal/": return xml(prop(path, "<c:calendar-home-set><d:href>\(home)</d:href></c:calendar-home-set>"))
+            case "PROPFIND": return xml(prop("/home/work/", "<d:resourcetype><d:collection/><c:calendar/></d:resourcetype><d:displayname>Work</d:displayname>"))
+            case "REPORT": return xml("")
+            case "PUT": return Reply(code: 201)
+            case "DELETE": return Reply(code: 204)
+            default: return Reply(code: 405)
+            }
+        }
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        let url = request.url!, place = (url.host() ?? "") + (url.port.map { ":\($0)" } ?? "")
+        let reply = Self.lock.withLock {
+            Self.kept.append(Seen(method: request.httpMethod ?? "", place: place, login: request.value(forHTTPHeaderField: "Authorization")))
+            return Self.hosts[place]
+        }?(request)
+        guard let reply else { client?.urlProtocol(self, didFailWithError: URLError(.cannotFindHost)); return }
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: reply.code, httpVersion: "HTTP/1.1", headerFields: reply.headers)!, cacheStoragePolicy: .notAllowed)
+        if !reply.body.isEmpty { client?.urlProtocol(self, didLoad: Data(reply.body.utf8)) }
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+}
+
+/// Where the login of a mailbox goes, with the shared cases of Android's CalendarLoginTest.
+@Suite(.serialized) @MainActor struct CalendarLoginTests {
+    private let web = CalendarWeb.self, client = CalDavClient(protocols: [CalendarWeb.self])
+    private let start = Date(timeIntervalSince1970: 1_800_000_000), day = 86_400.0
+    private let mail: Mailboxes, folder: URL
+    private let user = "alex@studio.example", password = "app-pass"
+
+    init() throws {
+        CalendarWeb.clear()
+        folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        mail = Mailboxes(folder: folder, secrets: Secrets(saved: false))
+    }
+
+    private func desk(named: String = "") -> CalendarDesk { CalendarDesk(mail: mail, proton: ProtonCalendars(folder: folder, saved: false), client: client, named: { _ in named }) }
+    private func add(_ imap: String = "imap.post.example", _ provider: String = "Other") throws -> Int {
+        for b in mail.all { mail.remove(b) }
+        return try mail.keep(Mailbox(user, Provider(name: provider, imap: imap, smtp: "smtp.post.example")), password)
+    }
+    private func box(_ id: Int) throws -> Mailbox { try #require(mail[id]) }
+    private func say(_ id: Int, _ yes: Bool) async throws {
+        let b = try box(id), ask = try #require(CalendarDesk.ask(b))
+        await desk().answer(id, ask.place, yes: yes, now: start)
+    }
+    /// Stored by the last release, which sent the login to whatever host it found.
+    private func stored(_ host: String) throws -> Int {
+        let id = try add()
+        mail.change(id) { $0.caldavCalendars = [RemoteCalendar(id: "work", name: "Work", href: "https://\(host)/home/work/", account: user)]; $0.calendarState = "found" }
+        return id
+    }
+
+    @Test func everySharedCaseMatches() throws {
+        let url = try #require(Bundle(for: CalendarLoginBundle.self).url(forResource: "calendar-login", withExtension: "json"))
+        let all = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let cases = try #require(all["may"] as? [[String: Any]])
+        #expect(cases.count > 20)
+        for v in cases {
+            let hosts = LoginHosts(mail: try #require(v["mail"] as? String), agreed: Set(v["agreed"] as? [String] ?? []))
+            let text = try #require(v["url"] as? String), url = try #require(URL(string: text))
+            // Without a public suffix list the answer is no, see `LoginHosts.may`.
+            let may = try #require(v["may"] as? Bool), want = may && v["list"] as? Bool != true
+            #expect(hosts.may(url) == want, "\(v["name"] ?? "")")
+        }
+        for (host, google) in try #require(all["google"] as? [String: Bool]) { #expect(LoginHosts.google(host) == google, "\(host)") }
+    }
+
+    @Test func theWebsiteOfAnOwnDomainNeverGetsTheLogin() async throws {
+        web.site("studio.example")
+        let id = try add(); await desk().discover(id, now: start)
+        #expect(web.asked("studio.example") > 0 && web.told.isEmpty)
+        let b = try box(id)
+        #expect(b.calendarState == "none" && b.calendarNote.isEmpty && b.calendarAsk.isEmpty)
+    }
+
+    @Test func aWebsiteThatAnswersEverythingOrHasALoginOfItsOwnIsNoCalendarServer() async throws {
+        web.site("studio.example", 200)
+        let id = try add(); await desk().discover(id, now: start)
+        #expect(try box(id).calendarState == "none")
+        web.answers("studio.example") { _ in .init(code: 401, body: "<html>Members only</html>", headers: ["WWW-Authenticate": "Basic realm=\"members\""]) }
+        await desk().discover(id, now: start)
+        #expect(try box(id).calendarState == "none" && box(id).calendarAsk.isEmpty)
+        #expect(web.told.isEmpty)
+    }
+
+    @Test func aRedirectToAnotherHostDoesNotCarryTheLogin() async throws {
+        for code in [301, 302, 307, 308] { for to in ["https://elsewhere.example/dav/", "https://caldav.fastmail.com:8443/dav/"] {
+            web.clear()
+            web.moves("caldav.fastmail.com", to, code); web.site("elsewhere.example"); web.site("caldav.fastmail.com:8443")
+            await desk().discover(try add("imap.fastmail.com", "Fastmail"), now: start)
+            #expect(web.seen.count == 2 && web.told == ["caldav.fastmail.com"], "\(code) \(to)")
+        } }
+    }
+
+    @Test func aRedirectInsideTheProviderCarriesTheLogin() async throws {
+        web.moves("caldav.icloud.com", "https://p42-caldav.icloud.com/.well-known/caldav"); web.calendars("p42-caldav.icloud.com")
+        let id = try add("imap.mail.me.com", "iCloud"); await desk().discover(id, now: start)
+        #expect(try box(id).caldavCalendars.map(\.name) == ["Work"])
+        #expect(CalendarDesk.ask(try box(id)) == nil)
+    }
+
+    @Test func plainHttpNeverGetsTheLogin() async throws {
+        web.moves("caldav.fastmail.com", "http://caldav.fastmail.com:80/dav/"); web.calendars("caldav.fastmail.com:80")
+        let id = try add("imap.fastmail.com", "Fastmail"); await desk().discover(id, now: start)
+        #expect(try box(id).calendarState == "error")
+        #expect(web.told == ["caldav.fastmail.com"])
+    }
+
+    @Test func theProvidersOfTheTableWorkAsBefore() async throws {
+        for (name, imap, host) in [("iCloud", "imap.mail.me.com", "caldav.icloud.com"), ("Fastmail", "imap.fastmail.com", "caldav.fastmail.com"), ("Kagi Mail", "mail.kagimail.com", "mail.kagimail.com")] {
+            web.calendars(host)
+            let id = try add(imap, name); await desk().discover(id, now: start)
+            #expect(try box(id).calendarState == "found" && box(id).caldavCalendars.map(\.href) == ["https://\(host)/home/work/"], "\(name)")
+        }
+    }
+
+    @Test func anAddressThatTheServerNamesAtAnotherHostIsAskedAboutFirst() async throws {
+        web.calendars("caldav.fastmail.com", home: "https://cal.other.example/home/"); web.calendars("cal.other.example")
+        let id = try add("imap.fastmail.com", "Fastmail"); await desk().discover(id, now: start)
+        #expect(try box(id).calendarState == "ask" && box(id).calendarAsk == "cal.other.example")
+        #expect(web.told == ["caldav.fastmail.com"])
+        try await say(id, true)
+        #expect(try box(id).calendarState == "found")
+        #expect(web.told == ["caldav.fastmail.com", "cal.other.example"])
+    }
+
+    @Test func aCalendarServerElsewhereIsAskedAboutOnceWithItsName() async throws {
+        web.calendars("studio.example")
+        let id = try add(); await desk().discover(id, now: start)
+        #expect(web.told.isEmpty)
+        let asked = try box(id), ask = try #require(CalendarDesk.ask(asked))
+        #expect(ask.title == "Send your mail password to studio.example?")
+        #expect(ask.line == "A calendar server answered there. Your mail is at imap.post.example, so this may be another company. To read calendars there, Caboose has to send it the password of alex@studio.example.")
+        #expect(!CalendarDesk.due(try box(id), now: start + 9 * day), "not looked for again while the question is open")
+        try await say(id, true)
+        #expect(try box(id).calendarState == "found" && box(id).caldavCalendars.map(\.name) == ["Work"])
+        #expect(CalendarDesk.ask(try box(id)) == nil, "asked once")
+        let again = try mail.keep(Mailbox(user, Provider(name: "Other", imap: "imap.post.example", smtp: "smtp.post.example")), "new-pass")
+        #expect(try again == id && CalendarDesk.ask(box(id)) == nil, "a new password for the same mailbox keeps the answer")
+    }
+
+    @Test func aServerMaySayThatItServesCalendarsInItsRefusalOrToOptions() async throws {
+        web.calendars("studio.example", says: [:], refusal: #"<?xml version="1.0"?><d:error xmlns:d="DAV:"/>"#)
+        var id = try add(); await desk().discover(id, now: start)
+        #expect(try box(id).calendarAsk == "studio.example")
+        web.answers("studio.example") { r in r.httpMethod == "OPTIONS" ? .init(code: 200, headers: ["DAV": "1, calendar-access"]) : .init(code: 401, headers: ["WWW-Authenticate": "Basic realm=\"x\""]) }
+        id = try add(); await desk().discover(id, now: start)
+        #expect(try box(id).calendarAsk == "studio.example")
+        #expect(web.told.isEmpty)
+    }
+
+    @Test func aNoIsKept() async throws {
+        web.calendars("studio.example")
+        let id = try add(); await desk().discover(id, now: start); try await say(id, false)
+        #expect(CalendarDesk.ask(try box(id)) == nil)
+        await desk().discover(id, now: start + 2 * day)
+        #expect(CalendarDesk.ask(try box(id)) == nil, "not asked again")
+        #expect(try box(id).calendarState == "none")
+        #expect(web.told.isEmpty)
+        #expect(Mailboxes(folder: folder, secrets: Secrets(saved: false))[id]?.calendarNo == ["studio.example"], "kept on disk")
+    }
+
+    @Test func aYesWithoutCalendarsThereSaysSo() async throws {
+        web.calendars("studio.example")
+        let id = try add(); await desk().discover(id, now: start)
+        web.answers("studio.example") { _ in CalendarWeb.xml("<d:response><d:href>/</d:href><d:propstat><d:prop><c:calendar-home-set><d:href>/home/</d:href></c:calendar-home-set></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>") }
+        try await say(id, true)
+        #expect(try box(id).calendarNote == "No calendars were found at studio.example.")
+    }
+
+    @Test func aStoredCalendarAtTheProviderIsReadWithoutAQuestion() async throws {
+        web.calendars("imap.post.example")
+        let id = try stored("imap.post.example")
+        #expect(CalendarDesk.ask(try box(id)) == nil)
+        #expect(await desk().occurrences(from: start, to: start + day, off: []).missed.isEmpty)
+        #expect(web.told == ["imap.post.example"])
+    }
+
+    @Test func aStoredCalendarElsewhereWaitsForTheAnswer() async throws {
+        web.calendars("studio.example")
+        let id = try stored("studio.example"), cal = try box(id).caldavCalendars[0], none = LoginHosts(mail: "imap.post.example")
+        let line = "Your mail password goes to studio.example only when you say so. Open this mailbox in Connections to answer."
+        #expect(await desk().occurrences(from: start, to: start + day, off: []).missed == ["Work was not read: " + line])
+        let fault = CalDavFault(line, ask: "studio.example")
+        await #expect(throws: fault) { _ = try await client.find(calendar: cal, uid: "a", user: user, password: password, hosts: none) }
+        await #expect(throws: fault) { _ = try await client.put(calendar: cal, uid: "a", ics: "BEGIN:VCALENDAR", user: user, password: password, hosts: none) }
+        await #expect(throws: fault) { try await client.delete(href: cal.href + "a.ics", etag: nil, user: user, password: password, hosts: none) }
+        #expect(web.seen.isEmpty, "nothing went there, not even without the login")
+        let asked = try box(id), ask = try #require(CalendarDesk.ask(asked))
+        #expect(ask.line.hasPrefix("Your calendars are there: Work.") && ask.line.hasSuffix("If you say no, they leave this list. Nothing is deleted there."))
+        try await say(id, true)
+        #expect(await desk().occurrences(from: start, to: start + day, off: []).missed.isEmpty)
+        #expect(web.told == ["studio.example"])
+        #expect(try box(id).caldavCalendars.map(\.name) == ["Work"], "the list stays")
+    }
+
+    @Test func aNoTakesTheStoredCalendarsOffTheList() async throws {
+        let id = try stored("studio.example"); try await say(id, false)
+        #expect(try box(id).caldavCalendars.isEmpty)
+        #expect(CalendarDesk.ask(try box(id)) == nil)
+    }
+
+    @Test func aWriteThatIsSentElsewhereStopsBeforeTheOtherHost() async throws {
+        web.moves("caldav.fastmail.com", "https://elsewhere.example/dav/", 307); web.calendars("elsewhere.example")
+        let cal = RemoteCalendar(id: "work", name: "Work", href: "https://caldav.fastmail.com/home/work/")
+        do {
+            _ = try await client.put(calendar: cal, uid: "a", ics: "BEGIN:VCALENDAR", user: user, password: password, hosts: LoginHosts(mail: "imap.fastmail.com"))
+            Issue.record("must stop")
+        } catch let e as CalDavFault { #expect(e.ask == "elsewhere.example") }
+        #expect(web.asked("elsewhere.example") == 0)
+    }
+
+    @Test func googleIsNotAskedForCalendars() async throws {
+        web.calendars("studio.example")
+        let id = try add("imap.gmail.com", "Gmail"); await desk().discover(id, now: start)
+        #expect(web.seen.isEmpty)
+        #expect(try box(id).calendarState == "none")
+    }
+
+    @Test func theDomainsOwnRecordSaysWhereToLook() async throws {
+        web.calendars("imap.post.example"); web.calendars("cal.other.example")
+        var id = try add(); await desk(named: "https://imap.post.example").discover(id, now: start)
+        #expect(try box(id).calendarState == "found")
+        #expect(web.asked("studio.example") == 0, "the website is not asked")
+        id = try add(); await desk(named: "https://cal.other.example").discover(id, now: start)
+        #expect(try box(id).calendarAsk == "cal.other.example", "a record alone does not get the login")
+        #expect(web.told == ["imap.post.example"])
+    }
+
+    @Test func nothingFoundIsNotLookedForAtEveryOpening() async throws {
+        web.site("studio.example")
+        let id = try add()
+        #expect(CalendarDesk.due(try box(id), now: start), "the first time")
+        await desk().discover(id, now: start)
+        var b = try box(id)
+        #expect(!CalendarDesk.due(b, now: start + 60) && CalendarDesk.due(b, now: start + day))
+        b.calendarState = "offline"
+        #expect(CalendarDesk.due(b, now: start + 60), "without a connection nothing was looked at")
+        b.calendarState = "refused"; b.calendarAt = nil
+        #expect(CalendarDesk.due(b, now: start), "what the last release stored")
+    }
+}

@@ -109,7 +109,7 @@ struct AddMailView: View {
     var old: Mailbox?
     /// Pre-enables "Allow sending" when upgrading a Microsoft account's scopes.
     var requestSend = false
-    /// Debug seed for screenshot capture (`address:<email>` or `microsoft:<email>`).
+    /// Debug seed for screenshot capture (`address:<email>`, `microsoft:<email>` or `allow:<email>` of a seeded mailbox).
     var seed: String? = nil
     /// Called with the number of a mailbox that is ready to be opened.
     var open: (Int) -> Void = { _ in }
@@ -134,6 +134,7 @@ struct AddMailView: View {
     @State private var job: Task<Void, Never>?
     @State private var lookedUp: (address: String, route: Providers.Route)?
     @State private var allowSend = false
+    @State private var lookingAt = ""
     @State private var ownClientId = ""
     @State private var tenant = ""
     @State private var showClient = false
@@ -166,10 +167,15 @@ struct AddMailView: View {
                 case .working(let line): SetupPage(title: "One moment") { NoteCard(color: Ink.amber, title: line) }
                 case .failed(let why): failed(why)
                 case .allow(let id):
+                    let ask = app.mail[id].flatMap(CalendarDesk.ask)
                     SetupPage(title: "What Caboose may do") {
                         mailAddress(address).voice(.body, Ink.soft)
                         MailSwitches(id: id)
-                    } foot: { Button("Done") { dismiss() }.buttonStyle(MainButton()) }
+                        CalendarQuestion(id: id, ask: ask, lookingAt: $lookingAt)
+                    } foot: {
+                        // One main button on a page: while the question is open it is the one of the question.
+                        if ask == nil { Button("Done") { dismiss() }.buttonStyle(MainButton()) } else { Button("Done") { dismiss() }.buttonStyle(OutlineButton()) }
+                    }
                 }
             }
             .toolbar {
@@ -203,6 +209,9 @@ struct AddMailView: View {
                     address = String(seed.dropFirst("microsoft:".count))
                     provider = MailOAuth.outlook
                     stage = .microsoft
+                } else if seed.hasPrefix("allow:"), let b = app.mail.find(String(seed.dropFirst("allow:".count))) {
+                    address = b.address
+                    stage = .allow(b.id)
                 }
             }
         }
@@ -696,6 +705,29 @@ private struct MailSwitches: View {
     }
 }
 
+/// Whether the login of a mailbox may go to another host. After a yes `lookingAt` names it until the search there has ended.
+private struct CalendarQuestion: View {
+    let id: Int, ask: CalendarAsk?
+    @Binding var lookingAt: String
+    @Environment(AppModel.self) private var app
+    var body: some View {
+        if !lookingAt.isEmpty {
+            HStack(spacing: 12) { Lamp(color: Ink.amber, pulse: true, size: 10); Text("Looking for calendars at \(lookingAt)").voice(.body) }.accessibilityElement(children: .combine)
+        } else if let ask {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(ask.title).voice(.strong)
+                Text(ask.line).voice(.small, Ink.soft)
+                ActionPair {
+                    Button("No") { Task { await app.calendars.answer(id, ask.place, yes: false) } }.buttonStyle(OutlineButton())
+                } main: {
+                    Button("Send password") { Task { lookingAt = ask.place; await app.calendars.answer(id, ask.place, yes: true); lookingAt = "" } }.buttonStyle(MainButton())
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true).padding(.vertical, 6)
+        }
+    }
+}
+
 struct MailboxView: View {
     let id: Int
     @Environment(AppModel.self) private var app
@@ -703,6 +735,8 @@ struct MailboxView: View {
     @State private var removing = false
     @State private var replacing = false
     @State private var upgradingSend = false
+    /// The host that is being looked at after a yes.
+    @State private var lookingAt = ""
 
     var body: some View {
         Form {
@@ -734,9 +768,12 @@ struct MailboxView: View {
                             replacing = true
                         }
                     } header: { head("What Caboose may do") }
-                    if !b.caldavCalendars.isEmpty || !b.calendarNote.isEmpty {
+                    let ask = CalendarDesk.ask(b)
+                    if !b.caldavCalendars.isEmpty || !b.calendarNote.isEmpty || ask != nil || !lookingAt.isEmpty {
                         Section {
-                            if b.caldavCalendars.isEmpty {
+                            if ask != nil || !lookingAt.isEmpty {
+                                CalendarQuestion(id: id, ask: ask, lookingAt: $lookingAt)
+                            } else if b.caldavCalendars.isEmpty, !b.calendarNote.isEmpty {
                                 Text(b.calendarNote).voice(.small, Ink.redText)
                             }
                             ForEach(b.caldavCalendars) { c in
@@ -785,7 +822,7 @@ struct MailboxView: View {
                     // A seeded mailbox has no calendar server, and a look for one would go to the real one of its provider.
                     if Debug.connSeed != nil { return }
                     #endif
-                    if b.calendarState.isEmpty || b.caldavCalendars.isEmpty { await app.calendars.discover(id) }
+                    if CalendarDesk.due(b, now: .now) { await app.calendars.discover(id) }
                 }
             }
         }

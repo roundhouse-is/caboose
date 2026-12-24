@@ -270,6 +270,11 @@ nonisolated enum MailLookup {
         await records(name, kDNSServiceType_SRV).compactMap { r in r.count > 6 ? (Int(r[0]) << 8 | Int(r[1]), Service(host: Self.name(r.dropFirst(6)), port: Int(r[4]) << 8 | Int(r[5]))) : nil }
             .sorted { $0.0 < $1.0 }.map(\.1).filter { !$0.host.isEmpty }
     }
+    /// Where a domain says its calendars are (RFC 6764, `_caldavs`), as an https address. Blank when it says nothing.
+    static func calendarServer(_ domain: String) async -> String {
+        guard let s = await services("_caldavs._tcp.\(domain)").first(where: { validHost($0.host) }) else { return "" }
+        return "https://\(s.host)" + (s.port == 443 ? "" : ":\(s.port)")
+    }
     /// The parts of a name, each after its length.
     static func name(_ d: some Collection<UInt8>) -> String {
         var rest = Array(d), parts: [String] = []
