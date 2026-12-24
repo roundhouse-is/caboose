@@ -76,7 +76,8 @@ final class ActionsDesk {
         hasMailbox: Bool = true,
         giftEnabled: Bool = false,
         giftCalendars: Set<String> = [],
-        giftEvents: [GiftDays.Event] = []
+        giftEvents: [GiftDays.Event] = [],
+        locked: (ChatModel) -> Folder? = { _ in nil }
     ) -> ActionBoard {
         _ = revision
         let inputs = Self.collect(
@@ -92,7 +93,8 @@ final class ActionsDesk {
             hasMailbox: hasMailbox,
             giftEnabled: giftEnabled,
             giftCalendars: giftCalendars,
-            giftEvents: giftEvents
+            giftEvents: giftEvents,
+            locked: locked
         )
         return ActionRules.build(inputs, today: today)
     }
@@ -111,7 +113,8 @@ final class ActionsDesk {
         hasMailbox: Bool = true,
         giftEnabled: Bool = false,
         giftCalendars: Set<String> = [],
-        giftEvents: [GiftDays.Event] = []
+        giftEvents: [GiftDays.Event] = [],
+        locked: (ChatModel) -> Folder? = { _ in nil }
     ) -> [ActionInput] {
         var out: [ActionInput] = []
 
@@ -126,6 +129,12 @@ final class ActionsDesk {
             let fromKind = chat.run != nil ? "Run" : "Chat"
             let rawName = chat.run?.title ?? chat.title
             let fromName = rawName.isEmpty ? "Chat" : rawName
+            if let f = locked(chat) {
+                let title = HealthWords.lockedPageTitle(f.shown)
+                out.append(ActionInput(id: "gate:\(gate.id.uuidString)", kind: .approval, title: title, fromKind: fromKind, fromName: f.shown, at: atMs,
+                                       target: .chatGate(gateId: gate.id, chatId: chat.chat?.id, temporary: chat.temporary), gateSummary: title, locked: true))
+                continue
+            }
             out.append(
                 ActionInput(
                     id: "gate:\(gate.id.uuidString)",

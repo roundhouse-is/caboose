@@ -86,6 +86,8 @@ nonisolated struct ActionInput: Sendable {
     var target: ActionTarget = .none
     var gateSummary: String = ""
     var gateTool: String = ""
+    /// The chat of the question is under the lock, which is shut. Then the row names neither the chat nor what would be done.
+    var locked: Bool = false
 }
 
 nonisolated struct ActionRow: Identifiable, Sendable {

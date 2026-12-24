@@ -252,4 +252,81 @@ import Vision
         await app.lock.unlock()
         try await reads(w, "the name did not come back") { $0.contains("Befund Knie") }
     }
+
+    /// The bar says that the page is locked, there is no button of the chat, and nothing to write in.
+    private func staysShut(_ c: ChatModel, _ app: AppModel, _ stage: Stage, sheet: SheetWays? = nil, open: String) async throws {
+        let w = try await window(Shown(stage: stage, app: app, router: Router(app), view: NavigationStack { ChatScreen(chat: c, sheet: sheet) }))
+        defer { w.isHidden = true }
+        try await reads(w, "the chat is not open") { $0.contains("Message") && $0.contains(open) }
+        try await sixMinutes(stage, app.lock)
+        try await reads(w, "the chat is seen without the lock") { !$0.contains("Message") && !$0.contains(open) && $0.contains("Your health is locked") }
+        await app.lock.unlock()
+        try await reads(w, "the chat did not come back") { $0.contains("Message") && $0.contains(open) }
+    }
+    /// It has no messages and is not saved, so only `about` ties it to the folder.
+    @Test func aNewChatOnAHealthFolderAsksForTheLock() async throws {
+        let stage = Stage(), (app, saved) = try await chat(stage), c = ChatModel(app)
+        c.about = FolderChats.of(try #require(saved.chat?.id), app.links)
+        try await staysShut(c, app, stage, open: "Temporary")
+    }
+    @Test func aTemporaryChatOnAHealthFolderAsksForTheLock() async throws {
+        let stage = Stage(), (app, saved) = try await chat(stage), c = ChatModel(app, store: try .temporary())
+        c.about = FolderChats.of(try #require(saved.chat?.id), app.links)
+        try await staysShut(c, app, stage, open: "Temporary")
+    }
+    @Test func aChatInASheetOfAHealthFolderAsksForTheLock() async throws {
+        let stage = Stage(), (app, c) = try await chat(stage)
+        try await staysShut(c, app, stage, sheet: SheetWays(folder: "Your health", newAt: nil) {}, open: "Befund Knie")
+    }
+    private struct Menu: View {
+        @Bindable var stage: Stage
+        var body: some View { Text("A page").choices($stage.card, "Befund Knie") { [Choice(label: "Take out", icon: "trash") {}] }.environment(\.underLock, true) }
+    }
+    @Test func aMenuThatIsOpenWhenTheLockShutsCloses() async throws {
+        let stage = Stage(), (app, _) = try await chat(stage)
+        let w = try await window(Shown(stage: stage, app: app, router: Router(app), view: Menu(stage: stage)))
+        defer { w.isHidden = true }
+        try await until("the menu did not open") { Self.viewer(w).map { !$0.isBeingPresented } == true }
+        try await until("the lock does not count the menu") { app.lock.showing }
+        try await sixMinutes(stage, app.lock)
+        try await until("the menu stayed open") { Self.viewer(w) == nil }
+        #expect(!stage.card && app.lock.isShut)
+    }
+
+    // MARK: Other pages that name the chat
+
+    @Test func yourTurnNamesNeitherTheLockedChatNorWhatItAsks() async throws {
+        let stage = Stage(), (app, c) = try await chat(stage), router = Router(app)
+        router.open(c)
+        let asked = Task { await c.ask(Approval(step: Step(id: "s1", tool: "email_send", arguments: "{}"), summary: "Send the blood values")) }
+        try await until("no question") { c.approval != nil }
+        func row() throws -> ActionRow { try #require(router.actionsBoard().rows.first { $0.kind == .approval }) }
+        let open = try row()
+        #expect(open.title == "Send the blood values" && open.fromText.contains("Befund Knie") && !open.input.locked)
+        app.lock.noteBackground(); stage.now += 360
+        let shut = try row()
+        #expect(shut.input.locked && shut.title == "Your health is locked", "the question is still in the list")
+        for said in [shut.title, shut.fromText, shut.input.gateSummary, shut.input.gateTool] { #expect(!said.contains("Befund") && !said.contains("blood") && !said.contains("email")) }
+        #expect(router.actions.resolveGate(open, answer: .stopped, chats: router.activeChats))
+        _ = await asked.value
+    }
+    @Test func aBrowserTaskDoesNotNameItsLockedChat() async throws {
+        let stage = Stage(), (app, c) = try await chat(stage)
+        let task = BrowserTask(chatID: c.chat?.id, chatTitle: "Befund Knie"), other = BrowserTask(chatID: UUID(), chatTitle: "Ferry")
+        #expect(task.shownName(app) == "Befund Knie")
+        app.lock.noteBackground(); stage.now += 360
+        #expect(task.shownName(app) == "Your health is locked")
+        #expect(other.shownName(app) == "Ferry")
+    }
+    /// The app is not left, so only the end of the five minutes can hide the names on an open page.
+    @Test func theEndOfTheFiveMinutesIsSeenOnAnOpenPage() async throws {
+        let stage = Stage(), (app, _) = try await chat(stage)
+        app.lock.noteBackground(); stage.now += 299.8
+        let was = app.lock.revision
+        let w = try await window(Text("Chats").modifier(CoverOverLock(under: false, look: .light, lock: app.lock)))
+        defer { w.isHidden = true }
+        stage.now += 1
+        try await until("nobody looked at the lock") { app.lock.revision != was }
+        #expect(app.lock.isShut)
+    }
 }

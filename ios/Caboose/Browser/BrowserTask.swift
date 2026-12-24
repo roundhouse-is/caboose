@@ -68,6 +68,11 @@ import Observation
     var active: Bool { mode.active }
     var from: String { url.hasPrefix("http") ? url : "" }
     var name: String { temporary ? "Temporary chat" : chatTitle.isEmpty ? "A chat" : chatTitle }
+    /// `name`, or what stands for a chat of a health folder while the lock is shut.
+    func shownName(_ app: AppModel?) -> String {
+        guard let app, !temporary, let f = app.lock.lockedFolder(for: chatID, store: app.store, links: app.links) else { return name }
+        return HealthWords.lockedPageTitle(f.shown)
+    }
     /// The site to name on a card: the one that is asked for or waited for, before the page is there.
     var site: String {
         if let a = approval, !a.host.isEmpty { return a.host }

@@ -150,6 +150,7 @@ nonisolated struct AppLockState: Equatable, Sendable {
 
     /// The health folder whose chat is locked now, or nil when the chat can be read.
     func lockedFolder(for chatId: UUID?, about: UUID? = nil, store: Store, links: FolderLinks) -> Folder? {
+        _ = revision
         guard let f = healthFolder(for: chatId, about: about, store: store, links: links), isShut else { return nil }
         return f
     }

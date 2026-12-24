@@ -90,7 +90,8 @@ extension ChatModel: Hashable {
     @ObservationIgnored private(set) lazy var actions = ActionsDesk()
     func actionsBoard(today: Day = Day(.now, .current)) -> ActionBoard {
         actions.board(store: app.store, folders: app.folders, timetable: timetable, chats: chats + timetable.live.values, today: today, hasMailbox: app.shop.hasMailbox,
-            giftEnabled: app.settings.shopGifts, giftCalendars: app.settings.giftCalendars, giftEvents: app.shop.giftEvents)
+            giftEnabled: app.settings.shopGifts, giftCalendars: app.settings.giftCalendars, giftEvents: app.shop.giftEvents,
+            locked: { [app] c in app.lock.lockedFolder(for: c.chat?.id, about: c.about, store: app.store, links: app.links) })
     }
     /// Asks iOS for notices once, when the first folder item or run is due to come.
     func askNoticesIfDue() async {

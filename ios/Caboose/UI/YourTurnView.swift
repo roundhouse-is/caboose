@@ -140,9 +140,14 @@ struct YourTurnSection: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                ApprovalCard(approval: approval, focusOnAppear: false) { answer in
-                    _ = router.actions.resolveGate(row, answer: answer, chats: router.activeChats)
-                    router.actions.sync(board: router.actionsBoard())
+                if row.input.locked {
+                    // The chat asks for the lock, and there the question can be read and answered.
+                    Text(row.title).voice(.body).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    ApprovalCard(approval: approval, focusOnAppear: false) { answer in
+                        _ = router.actions.resolveGate(row, answer: answer, chats: router.activeChats)
+                        router.actions.sync(board: router.actionsBoard())
+                    }
                 }
             }
             .padding(.vertical, 6)

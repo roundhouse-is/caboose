@@ -57,6 +57,11 @@ struct CoverOverLock: ViewModifier {
         content
             .onChange(of: shown) { if shown { cover.show(look, closes: lock.closes) } }
             .onChange(of: phase) { if phase == .active { cover.lift(shut: lock.isShut) } }
+            // Names on an open page hide again when the five minutes end.
+            .task(id: lock.revision) {
+                guard let left = lock.left, (try? await Task.sleep(for: .seconds(left))) != nil else { return }
+                lock.look()
+            }
     }
 }
 

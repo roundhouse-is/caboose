@@ -24,6 +24,7 @@ struct BrowserPanel: View {
 private struct BrowserPanelPage: View {
     let task: BrowserTask
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(AppModel.self) private var app: AppModel?
     @State private var listed = false
 
     var body: some View {
@@ -107,7 +108,7 @@ private struct BrowserPanelPage: View {
         VStack(alignment: .leading, spacing: 0) {
             // With one task there is nothing to mix up.
             if many, task.name != page {
-                Text(task.name).voice(.smallStrong).lineLimit(type.isAccessibilitySize ? 2 : 1)
+                Text(task.shownName(app)).voice(.smallStrong).lineLimit(type.isAccessibilitySize ? 2 : 1)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if !task.host.isEmpty {

@@ -46,14 +46,16 @@ struct BrowserTaskRow: View {
     let task: BrowserTask
     let onOpen: () -> Void
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(AppModel.self) private var app: AppModel?
 
     var body: some View {
+        let name = task.shownName(app)
         let color: Color = task.mode == .queued ? Ink.line : task.approval != nil || task.mode.needsYou || task.mode == .running ? Ink.amber : Ink.line
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 10) {
                 Lamp(color: task.mode == .queued ? Ink.faint : Ink.amber, pulse: task.mode == .running)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(task.name).voice(.strong).fixedSize(horizontal: false, vertical: true)
+                    Text(name).voice(.strong).fixedSize(horizontal: false, vertical: true)
                     Stencil(task.mode.tag, Ink.soft).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
@@ -68,15 +70,15 @@ struct BrowserTaskRow: View {
                 BrowserApprovalWords(a: a)
                 Pair {
                     Button("Not now") { task.answer(a, BrowserTask.no) }.buttonStyle(OutlineButton())
-                        .accessibilityLabel("Not now for \(task.name)")
+                        .accessibilityLabel("Not now for \(name)")
                     Button("Allow once") { task.answer(a, BrowserTask.once) }.buttonStyle(MainButton())
-                        .accessibilityLabel("Allow once for \(task.name)")
+                        .accessibilityLabel("Allow once for \(name)")
                 }
                 if a.always {
                     Button { task.answer(a, BrowserTask.always) } label: {
                         Text("Always for this site").voice(.smallStrong, Ink.text).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                     }.buttonStyle(WordButton(color: Ink.text))
-                        .accessibilityLabel("Always for this site for \(task.name)")
+                        .accessibilityLabel("Always for this site for \(name)")
                 }
             } else {
                 Text(task.doing).voice(task.mode.needsYou ? .strong : .small).fixedSize(horizontal: false, vertical: true)
@@ -84,10 +86,10 @@ struct BrowserTaskRow: View {
             Pair {
                 if task.drawn || task.mode == .yours {
                     Button("Open") { onOpen() }.buttonStyle(OutlineButton())
-                        .accessibilityLabel("Open \(task.name)")
+                        .accessibilityLabel("Open \(name)")
                 }
                 if task.mode.active {
-                    BrowserStopPill(height: 50, label: "Stop \(task.name)") { task.stop() }
+                    BrowserStopPill(height: 50, label: "Stop \(name)") { task.stop() }
                 }
             }
         }
