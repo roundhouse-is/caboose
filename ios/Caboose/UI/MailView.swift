@@ -27,7 +27,7 @@ nonisolated struct MailShown: Equatable {
         if b.shutSince != nil { (light, line, act) = (.amber, "This iPhone cannot open the saved password just now. Caboose tries again.", .again); return }
         if let since = b.silent {
             // Some servers never say that a password is wrong, so nobody knows whether it is.
-            let hint = b.kind == .oauth ? "sign in again" : "try a new password", at = (Calendar.current.isDateInToday(since) ? Self.clock : Self.dayClock).string(from: since)
+            let hint = b.kind == .oauth ? "sign in again" : "try a new password", at = Self.time(since)
             (light, line, act, silent) = (.amber, "\(name) has not answered since \(at). Caboose tries again. If this lasts, \(hint).", b.kind == .oauth ? .signIn : .password, true)
             return
         }
@@ -46,6 +46,9 @@ nonisolated struct MailShown: Equatable {
             (light, line, act) = (.amber, "The mail server did not do what Caboose asked. Caboose tries again.", .again)
         }
     }
+    private static func time(_ d: Date) -> String { (Calendar.current.isDateInToday(d) ? clock : dayClock).string(from: d) }
+    /// What the page of a mailbox says while its calendar server does not take the password.
+    static func calendarRefused(_ since: Date) -> String { "The calendar server has refused the app password since \(time(since)). If this lasts, use one that is allowed for calendars too." }
     /// What a mail does before it goes out.
     static func sending(_ level: Permission, auto: Bool, asksFound: Bool) -> String {
         if level == .auto { return "Sends without asking, as you chose below" }
@@ -755,6 +758,7 @@ struct MailboxView: View {
     @State private var upgradingSend = false
     /// The host that is being looked at after a yes.
     @State private var lookingAt = ""
+    @State private var tryingCalendar = false
 
     var body: some View {
         Form {
@@ -787,10 +791,22 @@ struct MailboxView: View {
                         }
                     } header: { head("What Caboose may do") }
                     let ask = CalendarDesk.ask(b)
-                    if !b.caldavCalendars.isEmpty || !b.calendarNote.isEmpty || ask != nil || !lookingAt.isEmpty {
+                    // While the mailbox itself needs the person, a new try of the calendar could not go out.
+                    let refused = app.mail.works(b) && !app.mail.justRefused(b) ? CalendarDesk.refused(b) : nil
+                    if !b.caldavCalendars.isEmpty || !b.calendarNote.isEmpty || ask != nil || !lookingAt.isEmpty || refused != nil {
                         Section {
                             if ask != nil || !lookingAt.isEmpty {
                                 CalendarQuestion(id: id, ask: ask, lookingAt: $lookingAt)
+                            } else if tryingCalendar {
+                                HStack(spacing: 12) { Lamp(color: Ink.amber, pulse: true, size: 10); Text("Trying the calendar server again").voice(.body) }.accessibilityElement(children: .combine)
+                            } else if let refused {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(MailShown.calendarRefused(refused.since)).voice(.small)
+                                    // Without it a second refusal looks as if the tap had done nothing.
+                                    Text("Last tried \(Date.now.timeIntervalSince(refused.at) < 60 ? "just now" : app.shAt(refused.at))").voice(.small, Ink.soft)
+                                }
+                                .accessibilityElement(children: .combine)
+                                Button("Try again") { Task { tryingCalendar = true; await app.calendars.tryAgain(id); tryingCalendar = false } }.voice(.strong, Ink.redText)
                             } else if b.caldavCalendars.isEmpty, !b.calendarNote.isEmpty {
                                 Text(b.calendarNote).voice(.small, Ink.redText)
                             }

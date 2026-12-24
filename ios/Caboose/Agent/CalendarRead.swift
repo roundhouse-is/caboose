@@ -260,7 +260,7 @@ nonisolated struct CalendarRead {
                                 lookup: (@MainActor @Sendable () async throws -> LookupSources.Snapshot)? = nil,
                                 calendar: (@MainActor @Sendable (Window, String) async -> Reading)? = nil,
                                 phoneRead: (@Sendable (Window, Set<String>) async throws -> PhoneRead)? = nil,
-                                now: Date = .now, zone: TimeZone? = nil, temporary: Bool = false) async throws -> String {
+                                now: Date = .now, zone: TimeZone? = nil, temporary: Bool = false, alone: Bool = false) async throws -> String {
         var read = CalendarRead()
         read.now = now
         if let zone { read.calendar.timeZone = zone }
@@ -269,7 +269,7 @@ nonisolated struct CalendarRead {
         let w = try read.window(from, to, searching: !words.isEmpty)
         let state: Reading
         if let calendar { state = await calendar(w, words) }
-        else { state = try await reading(w, words, off: off, desk: desk, askUser: askUser, access: access, phoneRead: phoneRead) }
+        else { state = try await reading(w, words, off: off, desk: desk, askUser: askUser, access: access, alone: alone, phoneRead: phoneRead) }
         let first = Day(w.from, zone), last = Day(w.to.addingTimeInterval(-0.001), zone)
         let today = Day(now, zone)
         let span = read.span(w)
@@ -405,7 +405,7 @@ nonisolated struct CalendarRead {
         return block.isEmpty ? base : withBlock(base, block)
     }
 
-    @concurrent private static func reading(_ w: Window, _ words: String, off: Set<String>, desk: CalendarDesk?, askUser: Bool, access: CalendarAccess,
+    @concurrent private static func reading(_ w: Window, _ words: String, off: Set<String>, desk: CalendarDesk?, askUser: Bool, access: CalendarAccess, alone: Bool,
                                             phoneRead: (@Sendable (Window, Set<String>) async throws -> PhoneRead)? = nil) async throws -> Reading {
         let read = CalendarRead()
         var remote: (active: Bool, total: Int, any: Bool) = (false, 0, false)
@@ -449,7 +449,7 @@ nonisolated struct CalendarRead {
             }
         }
         if let desk, remote.active {
-            let rem = await desk.occurrences(from: w.from, to: w.to, off: off)
+            let rem = await desk.occurrences(from: w.from, to: w.to, off: off, alone: alone)
             all += rem.events; missed += rem.missed
             if rem.missed.count < remote.total { readAny = true }
         }
@@ -484,7 +484,7 @@ nonisolated struct CalendarRead {
             return store.events(matching: store.predicateForEvents(withStart: from, end: to, calendars: use)).filter { $0.status != .canceled }.map(read.occurrence)
         }) { all += phone }
         var missed: [String] = []
-        if let desk { let read = await desk.occurrences(from: from, to: to, off: off); all += read.events; missed = read.missed }
+        if let desk { let read = await desk.occurrences(from: from, to: to, off: off, alone: true); all += read.events; missed = read.missed }
         let events = all.filter { !$0.free && !$0.repeatUnreadNotice && $0.begin < to && $0.end > from }.map { e in
             let a = Day(e.begin, cal.timeZone), b = e.allDay ? Day(e.end, cal.timeZone).plus(days: -1) : Day(e.end, cal.timeZone)
             return TripEvent(title: e.title, from: a, to: max(a, b), place: e.place, whole: e.allDay || b > a)

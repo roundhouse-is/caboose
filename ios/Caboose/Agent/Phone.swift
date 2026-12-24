@@ -84,11 +84,10 @@ enum Phone {
     /// Takes them out of the calendar again. iOS is asked for full access only when it does not let go of them without. False also when the
     /// calendar did not answer in time: then the person looks in Calendar.
     static func takeBack(_ ids: [String]) async -> Bool {
-        var tookRemote = false
-        for id in ids where remote[id] != nil {
-            if await remote[id]?() == true { remote[id] = nil; tookRemote = true }
-        }
-        if tookRemote { return true }
+        // One call adds to one calendar. What is still there at the server is not out, and iOS is not asked about it.
+        let far = ids.filter { remote[$0] != nil }
+        for id in far where await remote[id]?() == true { remote[id] = nil }
+        if !far.isEmpty { return far.allSatisfy { remote[$0] == nil } }
         if await remove(ids) { return true }
         guard !CalendarRead.allowed, await CalendarRead.ask() else { return false }
         events.reset()

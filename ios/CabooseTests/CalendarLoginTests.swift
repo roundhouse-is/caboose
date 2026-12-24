@@ -296,7 +296,64 @@ private nonisolated final class CalendarWeb: URLProtocol, @unchecked Sendable {
         mail.change(id) { $0.caldavCalendars.append(RemoteCalendar(id: "home", name: "Home", href: "https://imap.post.example/home/home/", account: user)) }
         return id
     }
-    private func read(_ after: TimeInterval) async -> [String] { await desk().occurrences(from: start, to: start + day, off: [], now: start + after).missed }
+    /// What Caboose reads by itself, or with `tap` because the person asked.
+    private func read(_ after: TimeInterval, tap: Bool = false) async -> [String] { await desk().occurrences(from: start, to: start + day, off: [], now: start + after, alone: !tap).missed }
+
+    /// Red while a tap waited for the half hour and then for the day.
+    @Test func whatThePersonAsksForGoesThroughWhileTheCalendarRests() async throws {
+        let id = try refusing(), min = 60.0
+        mail.change(id) { $0.caldavCalendars.removeLast() }
+        _ = await read(0); _ = await read(31 * min)
+        #expect(web.seen.count == 2)
+        #expect(CalendarDesk.refused(try box(id)) == CalendarRefusal(times: 2, at: start + 31 * min, since: start))
+        #expect(await read(31 * min + 30, tap: true) == ["Work was not read: The calendar server refused the app password just now. Ask again in a minute."])
+        #expect(web.seen.count == 2, "not more than once a minute")
+        _ = await read(32 * min, tap: true)
+        #expect(web.seen.count == 3)
+        await desk().tryAgain(id, now: start + 33 * min)
+        #expect(web.seen.count == 4, "the page tries it too")
+        #expect(CalendarDesk.refused(try box(id)) == CalendarRefusal(times: 4, at: start + 33 * min, since: start), "since the first no")
+        _ = await read(60 * min)
+        #expect(web.seen.count == 4, "Caboose itself rests")
+        web.calendars("imap.post.example")
+        await desk().tryAgain(id, now: start + 61 * min)
+        #expect(CalendarDesk.refused(try box(id)) == nil)
+        #expect(await read(62 * min).isEmpty, "and reads again")
+    }
+
+    /// Red while the page had no way to look again before the next day.
+    @Test func aRefusedSearchIsToldAndCanBeTriedAgain() async throws {
+        web.site("caldav.fastmail.com", 401)
+        let id = try add("imap.fastmail.com", "Fastmail"); await desk().discover(id, now: start)
+        #expect(CalendarDesk.refused(try box(id)) == CalendarRefusal(times: 1, at: start, since: start))
+        let n = web.seen.count
+        await desk().tryAgain(id, now: start + 30)
+        #expect(web.seen.count == n)
+        await desk().tryAgain(id, now: start + 90)
+        #expect(web.seen.count > n)
+        #expect(CalendarDesk.refused(try box(id)) == CalendarRefusal(times: 2, at: start + 90, since: start), "since the first no")
+        web.calendars("caldav.fastmail.com"); await desk().tryAgain(id, now: start + 180)
+        #expect(try CalendarDesk.refused(box(id)) == nil && box(id).calendarState == "found")
+    }
+
+    /// Red while a yes to a second place took the calendars at the mail server's own host off the list.
+    @Test func aYesToASecondPlaceKeepsTheCalendarsAtTheMailServer() async throws {
+        web.calendars("studio.example")
+        let id = try stored("imap.post.example"); await desk().discover(id, now: start); try await say(id, true)
+        #expect(Set(try box(id).caldavCalendars.map(\.href)) == ["https://imap.post.example/home/work/", "https://studio.example/home/work/"])
+    }
+
+    /// Red while an undo that never went out was told as done.
+    @Test func anUndoThatDoesNotGoOutSaysSo() async throws {
+        web.calendars("imap.post.example")
+        let id = try stored("imap.post.example"), cal = try box(id).caldavCalendars[0]
+        let call = try #require(Arguments(#"{"events":[{"title":"Dentist","start":"2036-12-28T10:00","end":"2036-12-28T11:00"}]}"#))
+        let ids = try await desk().addRemote(EventPlan(call), in: cal, account: id, calendarName: "Work")
+        mail.change(id) { $0.calendarRefused["imap.post.example"] = CalendarRefusal(times: 1, at: .now, since: .now) }
+        #expect(await Phone.takeBack(ids) == false)
+        mail.change(id) { $0.calendarRefused = [:] }
+        #expect(await Phone.takeBack(ids) == true && web.seen.last?.method == "DELETE")
+    }
 
     @Test func aRefusedCalendarLoginIsNotTriedOverAndOver() async throws {
         let id = try refusing()
@@ -322,11 +379,12 @@ private nonisolated final class CalendarWeb: URLProtocol, @unchecked Sendable {
         web.calendars("imap.post.example")
         let id = try stored("imap.post.example")
         mail.change(id) { $0.state = .failed(.refusedOnce); $0.refusals = 1; $0.refusedAt = .now }
-        #expect(await read(0) == ["Work was not read: The mail server of this account did not let Caboose in just now. Caboose tries again soon."])
+        #expect(await read(0, tap: true) == ["Work was not read: The mail server of this account did not let Caboose in just now. Ask again in half an hour, or tap Try again on the page of this mailbox in Connections."])
         #expect(web.seen.isEmpty)
-        mail.change(id) { $0.read = false; $0.refusedAt = .now - 31 * 60 }
-        #expect(await read(0).isEmpty, "mail is off, so nobody makes the second try there")
-        mail.change(id) { $0.read = true; $0.state = .failed(.passwordRefused) }
+        // Red while this waited for a second try that nobody made.
+        mail.change(id) { $0.refusedAt = .now - 31 * 60 }
+        #expect(await read(0, tap: true).isEmpty)
+        mail.change(id) { $0.state = .failed(.passwordRefused) }
         #expect(await read(0).count == 1)
         #expect(web.seen.count == 1, "a refused password is not tried")
     }

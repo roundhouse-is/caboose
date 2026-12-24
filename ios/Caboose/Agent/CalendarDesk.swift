@@ -5,11 +5,13 @@ import Foundation
 nonisolated struct RemoteEntry: Equatable, Sendable {
     let accountId: Int, accountLabel: String, calendar: RemoteCalendar, key: String
 }
-/// How often in a row a place refused the login, at times that lie apart, and when it did last.
+/// How often in a row a place refused the login, at times that lie apart, when it did last and when first.
 nonisolated struct CalendarRefusal: Codable, Equatable, Hashable, Sendable {
-    var times = 0, at = Date.distantPast
-    /// Half an hour after the first no, as at the mail server, then a day: a server that is asked often locks the account.
-    func rests(_ now: Date) -> Bool { (0..<(times < 2 ? MailDoor.second : 86_400)).contains(now.timeIntervalSince(at)) }
+    var times = 0, at = Date.distantPast, since = Date.distantPast
+    /// What a person asks for rests for a minute. What Caboose does `alone` rests half an hour after the first no, as at the mail server, then
+    /// a day: a server that is asked often locks the account.
+    func rests(_ now: Date, alone: Bool) -> Bool { (0..<(!alone ? 60 : times < 2 ? MailDoor.second : 86_400)).contains(now.timeIntervalSince(at)) }
+    static func again(_ was: CalendarRefusal?, _ now: Date) -> CalendarRefusal { CalendarRefusal(times: (was?.times ?? 0) + 1, at: now, since: was?.since ?? now) }
 }
 nonisolated struct ProtonEntry: Equatable, Sendable {
     let link: ProtonLink, url: String, key: String
@@ -110,14 +112,16 @@ nonisolated enum CalendarLabels {
         guard !pw.isEmpty else { return nil }
         return (box.imapUser ?? box.user, pw)
     }
-    /// Every request that takes the login to a stored calendar at `href` goes through here. It waits while the mailbox waits for its second
-    /// try, and after a no of the calendar server. That no says nothing about the mailbox: calendars can be closed while mail works.
-    /// `began` is the sign-in that the login belongs to.
-    func asked<T>(_ id: Int, _ began: Int, _ href: String, now: Date = .now, _ what: () async throws -> T) async throws -> T {
+    /// Every request that takes the login to a stored calendar at `href` goes through here. It waits for half an hour after the mail server
+    /// refused the login once, and after a no of the calendar server, see `CalendarRefusal`. That no says nothing about the mailbox:
+    /// calendars can be closed while mail works. `began` is the sign-in that the login belongs to. `alone` is for what nobody asked for just now.
+    func asked<T>(_ id: Int, _ began: Int, _ href: String, now: Date = .now, alone: Bool = false, _ what: () async throws -> T) async throws -> T {
         let place = LoginHosts.place(href)
         guard let box = mail[id] else { throw CalDavFault("The mail account of this calendar is not connected.") }
-        if mail.rests(box) { throw CalDavFault("The mail server of this account did not let Caboose in just now. Caboose tries again soon.") }
-        if box.calendarRefused[place]?.rests(now) == true { throw CalDavFault("The calendar server refused the app password. Caboose tries it again later.", refused: true) }
+        if mail.justRefused(box) { throw CalDavFault("The mail server of this account did not let Caboose in just now. Ask again in half an hour, or tap Try again on the page of this mailbox in Connections.") }
+        if box.calendarRefused[place]?.rests(now, alone: alone) == true {
+            throw CalDavFault(alone ? "The calendar server refused the app password. Caboose tries it again later." : "The calendar server refused the app password just now. Ask again in a minute.", refused: true)
+        }
         // A new sign-in meanwhile: what the old login met says nothing about it.
         func note(_ f: (inout CalendarRefusal?) -> Void) { if mail[id] != nil, mail.signedIn(id) == began { mail.change(id) { f(&$0.calendarRefused[place]) } } }
         do {
@@ -125,8 +129,39 @@ nonisolated enum CalendarLabels {
             if mail[id]?.calendarRefused[place] != nil { note { $0 = nil } }
             return out
         } catch let e as CalDavFault {
-            if e.refused { note { $0 = CalendarRefusal(times: ($0?.times ?? 0) + 1, at: now) } }
+            if e.refused { note { $0 = .again($0, now) } }
             throw e
+        }
+    }
+
+    /// Where a refusal of the search is kept in `Mailbox.calendarRefused`, which has places otherwise.
+    private static let search = ""
+    /// The refusal that the page of the mailbox tells: of the stored calendars, or of the search while there are none.
+    static func refused(_ b: Mailbox) -> CalendarRefusal? {
+        if b.caldavCalendars.isEmpty {
+            guard b.calendarState == "refused" else { return nil }
+            return b.calendarRefused[search] ?? b.calendarAt.map { CalendarRefusal(times: 1, at: $0, since: $0) }
+        }
+        let all = Set(b.caldavCalendars.map { LoginHosts.place($0.href) }).compactMap { b.calendarRefused[$0] }
+        guard var first = all.min(by: { $0.since < $1.since }) else { return nil }
+        first.at = all.map(\.at).max() ?? first.at
+        return first
+    }
+    /// The person wants what `refused` tells to be tried again. At most once a minute, the page says when the last try was.
+    func tryAgain(_ id: Int, now: Date = .now) async {
+        guard let box = mail[id] else { return }
+        if box.caldavCalendars.isEmpty {
+            if Self.refused(box)?.rests(now, alone: false) != true { await discover(id, now: now) }
+            return
+        }
+        guard let cred = credential(box) else { return }
+        let began = mail.signedIn(id)
+        var places = Set<String>()
+        for c in box.caldavCalendars where box.calendarRefused[LoginHosts.place(c.href)] != nil && places.insert(LoginHosts.place(c.href)).inserted {
+            // What went wrong is kept by `asked`, and the page shows it.
+            _ = try? await asked(id, began, c.href, now: now) {
+                try await client.events(calendar: c, from: now, to: now + 86_400, user: cred.0, password: cred.1, hosts: Self.hosts(box))
+            }
         }
     }
     func hasWritable(off: Set<String>) -> Bool {
@@ -157,23 +192,27 @@ nonisolated enum CalendarLabels {
                 found = try await client.discover(base: whereBase, user: String(user.prefix { $0 != "@" }), password: pw, hosts: hosts)
             }
             guard stands else { return }
-            // Stored calendars that wait for an answer stay until it comes, and those at an agreed place that this search did not look at.
+            // Stored calendars that wait for an answer stay until it comes, and those at the mail server itself or an agreed place that this
+            // search did not look at.
+            let looked = LoginHosts.place(whereBase), own = LoginHosts.place("https://" + box.imap.trimmingCharacters(in: .whitespaces))
             let no = mail[id]?.calendarNo ?? [], yes = mail[id]?.calendarYes ?? [], ids = Set(found.map(\.id)), seen = Set(found.map { LoginHosts.place($0.href) })
             let open = (mail[id]?.caldavCalendars ?? []).filter { c in
                 let place = LoginHosts.place(c.href)
-                return (Self.waits(c, hosts) || yes.contains(place) && !seen.contains(place)) && !ids.contains(c.id)
+                return (Self.waits(c, hosts) || !seen.contains(place) && (yes.contains(place) || place == own && place != looked)) && !ids.contains(c.id)
             }
             found = (found + open).filter { !no.contains(LoginHosts.place($0.href)) }.map { var c = $0; c.account = box.address; return c }
             mail.setCalendars(id, found, state: found.isEmpty ? "none" : "found", at: now)
-            mail.change(id) { for p in seen { $0.calendarRefused[p] = nil } }
+            mail.change(id) { for p in seen.union([Self.search]) { $0.calendarRefused[p] = nil } }
         } catch let e as CalDavFault {
             guard stands else { return }
             let there = mail[id]?.caldavCalendars ?? []
             if e.none || mail[id]?.calendarNo.contains(e.ask) == true {
                 let was = mail[id]?.calendarState ?? ""
+                mail.change(id) { $0.calendarRefused[Self.search] = nil }
                 return mail.setCalendars(id, there, state: there.isEmpty ? "none" : was.isEmpty ? "found" : was, at: now)
             }
             if !e.ask.isEmpty { return mail.setCalendars(id, there, state: "ask", ask: e.ask, at: now) }
+            if e.refused { mail.change(id) { $0.calendarRefused[Self.search] = .again($0.calendarRefused[Self.search], now) } }
             mail.setCalendars(id, there, state: e.refused ? "refused" : e.offline ? "offline" : "error", note: e.message, at: now)
         } catch {
             guard stands else { return }
@@ -228,8 +267,8 @@ nonisolated enum CalendarLabels {
         if mail[id]?.calendarState == "none" { mail.change(id) { $0.calendarNote = "No calendars were found at \(place)." } }
     }
 
-    /// Reads all enabled calendars from accounts and Proton links, and says which could not be read.
-    func occurrences(from: Date, to: Date, off: Set<String>, zone: TimeZone = .current, now: Date = .now) async -> (events: [Occurrence], missed: [String]) {
+    /// Reads all enabled calendars from accounts and Proton links, and says which could not be read. `alone`: nobody asked just now.
+    func occurrences(from: Date, to: Date, off: Set<String>, zone: TimeZone = .current, now: Date = .now, alone: Bool = false) async -> (events: [Occurrence], missed: [String]) {
         var out: [Occurrence] = []
         var missed: [String] = []
         for entry in entries where !off.contains(entry.key) {
@@ -240,7 +279,7 @@ nonisolated enum CalendarLabels {
                 continue
             }
             do {
-                out += try await asked(box.id, mail.signedIn(box.id), entry.calendar.href, now: now) {
+                out += try await asked(box.id, mail.signedIn(box.id), entry.calendar.href, now: now, alone: alone) {
                     try await client.events(calendar: entry.calendar, from: from, to: to, user: cred.0, password: cred.1, zone: zone, hosts: Self.hosts(box))
                 }
             } catch let e as CalDavFault {
@@ -289,7 +328,7 @@ nonisolated enum CalendarLabels {
     }
 
     /// Adds events through the usual approval: to the phone's calendar when it has access, else to a writable calendar of an account.
-    func addEvents(_ a: Arguments, off: Set<String>, _ done: @escaping ([String]) -> Void) async throws -> String {
+    func addEvents(_ a: Arguments, off: Set<String>, alone: Bool = false, _ done: @escaping ([String]) -> Void) async throws -> String {
         let plan = try EventPlan(a)
         guard plan.open == 0 else { throw ToolFault("The day of an event is not clear. Nothing was added. Ask the user.") }
         let named = a.text("calendar")
@@ -302,7 +341,7 @@ nonisolated enum CalendarLabels {
         let phoneLikely = Phone.mayWriteEvents || status == .fullAccess || status == .writeOnly
         let target = match ?? ((!phoneLikely && !writable.isEmpty) ? writable.first : nil)
         guard let t = target else { return try await Phone.addEvents(a, done) }
-        let ids = try await addRemote(plan, in: t.calendar, account: t.accountId, calendarName: t.calendar.name)
+        let ids = try await addRemote(plan, in: t.calendar, account: t.accountId, calendarName: t.calendar.name, alone: alone)
         done(ids)
         let name = t.calendar.name.isEmpty ? "the calendar" : t.calendar.name
         let when = plan.events.map { plan.when($0) }
@@ -313,7 +352,7 @@ nonisolated enum CalendarLabels {
     }
 
     /// Adds events to a remote calendar through CalDAV, or changes the ones with a uid. All or none.
-    func addRemote(_ plan: EventPlan, in calendar: RemoteCalendar, account id: Int, calendarName: String) async throws -> [String] {
+    func addRemote(_ plan: EventPlan, in calendar: RemoteCalendar, account id: Int, calendarName: String, alone: Bool = false) async throws -> [String] {
         guard let box = mail[id], let cred = credential(box) else { throw ToolFault("This calendar's mail account needs you to sign in again.") }
         let events = plan.events, hosts = Self.hosts(box), began = mail.signedIn(id), at = calendar.href
         var made: [String] = []
@@ -322,16 +361,16 @@ nonisolated enum CalendarLabels {
             for p in events {
                 let changing = !p.uid.isEmpty
                 let uid = changing ? p.uid : UUID().uuidString.lowercased() + "@caboose"
-                let item = changing ? try await asked(id, began, at) { try await client.find(calendar: calendar, uid: uid, user: cred.0, password: cred.1, hosts: hosts) } : nil
+                let item = changing ? try await asked(id, began, at, alone: alone) { try await client.find(calendar: calendar, uid: uid, user: cred.0, password: cred.1, hosts: hosts) } : nil
                 if changing, item == nil { throw ToolFault("That event is no longer in the calendar.") }
                 let ics = IcalWrite.event(uid: uid, title: p.title, begin: p.span.start, end: p.span.end, allDay: p.span.allDay, place: p.place, notes: p.notes, zone: .current)
-                let done = try await asked(id, began, at) { try await client.put(calendar: calendar, uid: uid, ics: ics, user: cred.0, password: cred.1, href: item?.href, etag: item?.etag, hosts: hosts) }
+                let done = try await asked(id, began, at, alone: alone) { try await client.put(calendar: calendar, uid: uid, ics: ics, user: cred.0, password: cred.1, href: item?.href, etag: item?.etag, hosts: hosts) }
                 written.append((done, uid))
                 let eventId = "caldav:\(id):\(done.href)"
                 made.append(eventId)
                 if !changing {
                     let href = done.href, etag = done.etag, user = cred.0, pass = cred.1, client = self.client
-                    Phone.registerRemote(eventId) { try? await self.asked(id, began, at) { try await client.delete(href: href, etag: etag, user: user, password: pass, hosts: hosts) }; return true }
+                    Phone.registerRemote(eventId) { (try? await self.asked(id, began, at) { try await client.delete(href: href, etag: etag, user: user, password: pass, hosts: hosts) }) != nil }
                 }
             }
         } catch let e as CalDavFault {

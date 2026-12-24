@@ -80,7 +80,8 @@ nonisolated struct Mailbox: Codable, Identifiable, Equatable, Hashable, Sendable
         calendarAsk = try c.decodeIfPresent(String.self, forKey: .calendarAsk) ?? ""
         calendarYes = try c.decodeIfPresent(Set<String>.self, forKey: .calendarYes) ?? []
         calendarNo = try c.decodeIfPresent(Set<String>.self, forKey: .calendarNo) ?? []
-        calendarRefused = try c.decodeIfPresent([String: CalendarRefusal].self, forKey: .calendarRefused) ?? [:]
+        // Only times of tries: when they cannot be read the mailbox stays.
+        calendarRefused = (try? c.decodeIfPresent([String: CalendarRefusal].self, forKey: .calendarRefused)) ?? [:]
         refusals = try c.decodeIfPresent(Int.self, forKey: .refusals) ?? 0
         refusedAt = try c.decodeIfPresent(Date.self, forKey: .refusedAt)
         shutSince = try c.decodeIfPresent(Date.self, forKey: .shutSince)
@@ -449,6 +450,8 @@ nonisolated struct MailServer: MailBackend {
     }
     /// The mailbox waits for its second try, so its password is tried nowhere else. With mail off there is no second try, and only the time counts.
     func rests(_ b: Mailbox) -> Bool { b.state == .failed(.refusedOnce) && (b.read || b.send || isSoon(b.refusedAt)) }
+    /// Within half an hour after the first no. Nobody may be left who tries the mailbox again, so only the time counts.
+    func justRefused(_ b: Mailbox) -> Bool { b.state == .failed(.refusedOnce) && isSoon(b.refusedAt) }
     private func isSoon(_ at: Date?) -> Bool { at.map { (0..<MailDoor.second).contains(now().timeIntervalSince($0)) } ?? false }
 
     /// Without `tap` it does not ask a server that needs time.
