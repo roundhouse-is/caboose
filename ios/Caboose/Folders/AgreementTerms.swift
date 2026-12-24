@@ -427,14 +427,29 @@ nonisolated enum AgreementTerms {
         func ticketsOf(_ base: String) -> [String] { cardsOf(base).filter { (groups[$0] ?? []).contains(where: ofTicket) } }
         /// Bookings of the ticket `k` that no mail cancels.
         func trips(_ k: String) -> [(FolderEntry, Leg)] { (bookingsByKey[k] ?? []).filter { !$0.1.cancelled && !cancelSources.contains($0.0.mail) } }
+        /// The tickets of one of `days`.
+        func ofDays(_ base: String, _ days: Set<Day>) -> [String] {
+            ticketsOf(base).filter { k in
+                if let v = span(groupSig[k]?.validity ?? Validity()), let from = Day(v.from), let to = Day(v.to), days.contains(where: { $0 >= from && $0 <= to }) { return true }
+                return trips(k).contains { FolderCheck.date($0.0.value).map { days.contains($0) } ?? false }
+            }
+        }
+        /// The tickets with a train of `named`, which are plain numbers.
+        func ofTrains(_ base: String, _ named: [String]) -> [String] {
+            ticketsOf(base).filter { k in
+                trips(k).contains { _, l in let n = Leg.plain(l.number); return !n.isEmpty && named.contains { $0.hasSuffix(n) || n.hasSuffix($0) } }
+            }
+        }
+        /// The tickets of a mail whose day is that of one and whose train is that of another, also when nothing more is known of either.
+        func apart(_ base: String, days: Set<Day>, leg: Set<String>) -> Set<String> {
+            let day = Set(ofDays(base, days)), train = Set(ofTrains(base, leg.map { Leg.plain($0) }.filter { !$0.isEmpty }))
+            return day.isEmpty || train.isEmpty || !day.isDisjoint(with: train) ? [] : day.union(train)
+        }
         /// The tickets of `days` when their trains are known and the mail names another one, in `leg`. After a rebooking such a ticket is the new one.
         func otherTrain(_ base: String, days: Set<Day>, leg: Set<String>) -> Set<String> {
             let named = leg.map { Leg.plain($0) }.filter { !$0.isEmpty }
             if days.isEmpty || named.isEmpty { return [] }
-            let there = ticketsOf(base).filter { k in
-                if let v = span(groupSig[k]?.validity ?? Validity()), let from = Day(v.from), let to = Day(v.to), days.contains(where: { $0 >= from && $0 <= to }) { return true }
-                return trips(k).contains { FolderCheck.date($0.0.value).map { days.contains($0) } ?? false }
-            }
+            let there = ofDays(base, days)
             let numbers = there.flatMap { k in trips(k).map { Leg.plain($0.1.number) } }.filter { !$0.isEmpty }
             // A mail may write "9001" for "ICE 9001".
             return numbers.isEmpty || named.contains(where: { n in numbers.contains { $0.hasSuffix(n) || n.hasSuffix($0) } }) ? [] : Set(there)
@@ -443,9 +458,7 @@ nonisolated enum AgreementTerms {
         func otherDay(_ base: String, days: Set<Day>, leg: Set<String>) -> Set<String> {
             let named = leg.map { Leg.plain($0) }.filter { !$0.isEmpty }
             if days.isEmpty || named.isEmpty { return [] }
-            let there = ticketsOf(base).filter { k in
-                trips(k).contains { _, l in let n = Leg.plain(l.number); return !n.isEmpty && named.contains { $0.hasSuffix(n) || n.hasSuffix($0) } }
-            }
+            let there = ofTrains(base, named)
             let open = there.contains { k in
                 let v = span(groupSig[k]?.validity ?? Validity()), from = v.flatMap { Day($0.from) }, to = v.flatMap { Day($0.to) }
                 let own = Set(trips(k).compactMap { FolderCheck.date($0.0.value) })
@@ -457,7 +470,7 @@ nonisolated enum AgreementTerms {
         }
         /// The tickets that have only the day or only the train that a mail names. `starts` are the `days` without those of a refund.
         func halfway(_ base: String, days: Set<Day>, leg: Set<String>, starts: Set<Day>? = nil) -> Set<String> {
-            otherTrain(base, days: days, leg: leg).union(otherDay(base, days: starts ?? days, leg: leg))
+            otherTrain(base, days: days, leg: leg).union(otherDay(base, days: starts ?? days, leg: leg)).union(apart(base, days: days, leg: leg))
         }
         /// The cards of `base` that have one of `days` and one of the numbers `leg`, or as much of it as any card has. Empty when none has any, or
         /// when a ticket has only one of the two, see `halfway`.
