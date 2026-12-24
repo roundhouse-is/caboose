@@ -366,8 +366,8 @@ struct ConnRulesTests {
     }
 
     @Test func promptPrefixAndToolBlockStayByteStableForOffers() {
-        let prompt1 = Prompt.system(tier: .full, temporary: false, roundhouse: true, language: "", instructions: "", memories: [], now: Date(timeIntervalSince1970: 1_700_000_000))
-        let prompt2 = Prompt.system(tier: .full, temporary: false, roundhouse: true, language: "", instructions: "", memories: [], now: Date(timeIntervalSince1970: 1_700_000_000))
+        let prompt1 = Prompt.system(tier: .full, temporary: false, roundhouse: true, language: "", instructions: "", memories: [])
+        let prompt2 = Prompt.system(tier: .full, temporary: false, roundhouse: true, language: "", instructions: "", memories: [])
         #expect(prompt1 == prompt2)
 
         // Adding missing:mail to Sensor questions never alters Tools.all or ToolKit selection.

@@ -504,7 +504,7 @@ import Testing
     @Test func explainChatSystemPromptIsUnchanged() throws {
         let explain = try #require(doc["explain"])
         let guide = s(explain, "guide")
-        let system = Prompt.system(tier: .full, temporary: false, roundhouse: true, language: "English", instructions: "", memories: [], working: nil, skills: "", now: .now)
+        let system = Prompt.system(tier: .full, temporary: false, roundhouse: true, language: "English", instructions: "", memories: [], working: nil, skills: "")
         #expect(!system.contains(guide))
         #expect(!system.contains("Explain this report"))
         #expect(!system.contains("TelefonSeelsorge"))

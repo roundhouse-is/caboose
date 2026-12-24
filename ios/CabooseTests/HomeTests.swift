@@ -208,7 +208,7 @@ struct HomeProgramTests {
         h.put("/v1/health", #"{"all_models_loaded":[{"model_name":"Qwen3-0.6B-GGUF","recipe_options":{"ctx_size":4096}}]}"#)
         c.submit("Again"); await c.wait()
         let sent = h.server.chats.map { JSON.parse($0.body)?["messages"]?.items?.first?["content"]?.text }
-        let full = Prompt.system(tier: .full, temporary: false, roundhouse: false, language: "English", instructions: "", memories: [], now: .now)
+        let full = Prompt.system(tier: .full, temporary: false, roundhouse: false, language: "English", instructions: "", memories: [])
         #expect(sent == [full, full], "and it stays as it was from then on")
     }
     @Test func theOtherTwoAreStartedInTheirOwnWay() async throws {

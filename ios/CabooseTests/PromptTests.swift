@@ -40,8 +40,8 @@ struct PromptTests {
     }
 
     @Test func theSystemPromptSaysReadsNeedNoPermission() {
-        let full = Prompt.system(tier: .full, temporary: false, roundhouse: true, language: "English", instructions: "", memories: [], now: friday, zone: gmt)
-        let minimal = Prompt.system(tier: .minimal, temporary: false, roundhouse: true, language: "English", instructions: "", memories: [], now: friday, zone: gmt)
+        let full = Prompt.system(tier: .full, temporary: false, roundhouse: true, language: "English", instructions: "", memories: [])
+        let minimal = Prompt.system(tier: .minimal, temporary: false, roundhouse: true, language: "English", instructions: "", memories: [])
         for s in [full, minimal] { #expect(s.contains("Reading mail, calendars, web pages or files needs no permission: use the read tool directly, never ask whether to look.")) }
         let mail = MailTools.all.map(\.description).joined(separator: "\n")
         #expect(mail.contains("Search the user's mailbox without asking") && mail.contains("Read one email by id, or one attachment of it, without asking"))
@@ -53,12 +53,23 @@ struct PromptTests {
     }
 
     @Test func theSystemPromptHasNoClockAndMemoriesOnlyFromTheStart() {
-        let a = Prompt.system(tier: .full, temporary: false, roundhouse: true, language: "English", instructions: " Be kind. ", memories: ["Likes trains"], now: friday, zone: gmt)
-        let later = Prompt.system(tier: .full, temporary: false, roundhouse: true, language: "English", instructions: " Be kind. ", memories: ["Likes trains"], now: friday + 3600, zone: gmt)
-        #expect(a == later)
-        #expect(a.contains("Chat started Friday 11 December 2026 (GMT)."))
+        func one() -> String { Prompt.system(tier: .full, temporary: false, roundhouse: true, language: "English", instructions: " Be kind. ", memories: ["Likes trains"]) }
+        let a = one()
+        #expect(a == one())
         #expect(a.hasSuffix("User instructions:\nBe kind.\n\nKnown about the user:\n- Likes trains"))
-        #expect(!a.contains("10:00"))
+    }
+    /// A server that keeps what it has read goes on from there with the first question of the next day.
+    @MainActor @Test func aNewChatSendsNoDateBeforeItsFirstMessage() throws {
+        let store = try Store.temporary(), app = AppModel(store: store, defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
+        let one = ChatModel(app, store: store), two = ChatModel(app, store: store)
+        one.begin("Good morning"); two.begin("Good morning")
+        let sent = try #require(one.chat?.system), day = Date.now
+        #expect(sent == two.chat?.system && !sent.isEmpty)
+        for f in ["yyyy", "MMMM", "EEEE"] {
+            let d = DateFormatter(); d.locale = Locale(identifier: "en_US_POSIX"); d.dateFormat = f
+            #expect(!sent.contains(" " + d.string(from: day)), "it names the \(f) of today")
+        }
+        #expect(Prompt.tail("Good morning", system: sent, memories: [], now: friday, zone: gmt).contains("Now: Fri 11 Dec 2026, 10:00 Z."), "the message has it")
     }
 
     @Test(arguments: ["hi", "When is the next train to Bern", "Wann geht der n\u{e4}chste Zug nach Bern", "\u{6b21}\u{306e}\u{96fb}\u{8eca}\u{306f}"])

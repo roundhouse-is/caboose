@@ -31,9 +31,10 @@ nonisolated enum Prompt {
     private static let enough = "Answer as soon as the results in hand answer the question: call a further tool only for what is still missing, and never check one source against another unless the user asked or the first is unclear."
     private static let act = "Your tools are the only way to act on this phone: to do something, call its tool in this reply. Do not write that you will do it, are doing it or have done it without the call."
 
-    /// Written when a chat starts and kept with it. The date is the only clock in it. `working` is the Working Memory of Nowledge Mem, which
+    /// Written when a chat starts and kept with it. It has no date: a server that keeps what it has read would read all of it again for the
+    /// first question of each day, and each message has its own. `working` is the Working Memory of Nowledge Mem, which
     /// takes the place of the memories of this iPhone. `language` is the English name of the person's, see `PersonLanguage`.
-    static func system(tier: Budget.Tier, temporary: Bool, roundhouse: Bool, language: String, instructions: String, memories: [String], working: String? = nil, skills: String = "", now: Date, zone: TimeZone = .current) -> String {
+    static func system(tier: Budget.Tier, temporary: Bool, roundhouse: Bool, language: String, instructions: String, memories: [String], working: String? = nil, skills: String = "") -> String {
         var s: String
         if tier == .minimal {
             s = "You are Caboose, a phone assistant. Be brief and plain. " + marks + " Use a tool only when the message asks for it; a greeting or plain chat needs none, and say an action is done only if a tool result says so. " + enough + " " + act
@@ -50,7 +51,6 @@ nonisolated enum Prompt {
                     : "When you learn a lasting fact or preference about the user, call memory_save with one short sentence. Do not save passing details.")
         }
         s += "\n" + PersonLanguage.chat(language)
-        s += "\nChat started \(stamp(now, "EEEE d MMMM yyyy", zone)) (\(zone.identifier))."
         let own = instructions.trimmingCharacters(in: .whitespacesAndNewlines)
         if !own.isEmpty { s += "\n\nUser instructions:\n\(own)" }
         if let working { s += "\n\nWorking memory from the user's Nowledge Mem:\n\(working)" } else if !memories.isEmpty { s += "\n\nKnown about the user:\n" + memories.map { "- \($0.prefix(200))" }.joined(separator: "\n") }

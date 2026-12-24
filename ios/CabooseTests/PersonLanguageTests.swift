@@ -37,9 +37,9 @@ import Testing
         case "letter.check": LetterCheck.ask(n)
         case "timetable.plan": RunDraft.system(["web_search", "calendar_read"], language: n, now: friday, zone: gmt)
         case "research.write": Research.write(n)
-        case "chat.full": Prompt.system(tier: .full, temporary: false, roundhouse: true, language: n, instructions: "Be kind.", memories: ["Likes trains"], now: friday, zone: gmt)
-        case "chat.minimal": Prompt.system(tier: .minimal, temporary: false, roundhouse: true, language: n, instructions: "", memories: [], now: friday, zone: gmt)
-        case "chat.temporary": Prompt.system(tier: .full, temporary: true, roundhouse: false, language: n, instructions: "", memories: [], now: friday, zone: gmt)
+        case "chat.full": Prompt.system(tier: .full, temporary: false, roundhouse: true, language: n, instructions: "Be kind.", memories: ["Likes trains"])
+        case "chat.minimal": Prompt.system(tier: .minimal, temporary: false, roundhouse: true, language: n, instructions: "", memories: [])
+        case "chat.temporary": Prompt.system(tier: .full, temporary: true, roundhouse: false, language: n, instructions: "", memories: [])
         default: nil
         }
     }
@@ -55,7 +55,7 @@ import Testing
                 #expect(p.components(separatedBy: want).count == 2, "\(id) holds the line once in \(n)")
                 #expect(Self.prompt(id, n) == p, "\(id) is the same bytes when built twice")
                 for w in never { #expect(!p.contains(w), "\(id) asks for \(w)") }
-                if list == "chat" { #expect(p.contains("\n" + want + "\nChat started"), "\(id): the line stands alone before Chat started") }
+                if list == "chat" { #expect((p + "\n").contains("\n" + want + "\n"), "\(id): the line stands alone") }
             }
         }
     }

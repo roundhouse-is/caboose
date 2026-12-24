@@ -216,8 +216,8 @@ import Testing
     }
 
     @Test func minimalAndFullPromptsSayGreetingNeedsNoTool() {
-        let minimal = Prompt.system(tier: .minimal, temporary: false, roundhouse: false, language: "English", instructions: "", memories: [], now: .now)
-        let full = Prompt.system(tier: .full, temporary: false, roundhouse: false, language: "English", instructions: "", memories: [], now: .now)
+        let minimal = Prompt.system(tier: .minimal, temporary: false, roundhouse: false, language: "English", instructions: "", memories: [])
+        let full = Prompt.system(tier: .full, temporary: false, roundhouse: false, language: "English", instructions: "", memories: [])
         #expect(minimal.contains("greeting"))
         #expect(full.contains("greeting"))
         #expect(full.contains("not to look around first"))

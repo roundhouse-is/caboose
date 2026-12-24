@@ -71,9 +71,8 @@ struct ChipTests {
     /// One fixed sentence, the same bytes at every tier and on both phones, so the prefix stays stable.
     @Test func thePromptAsksForTheMarks() throws {
         let sentence = try #require(vectors("tap-to-copy")["sentence"]?.text)
-        let now = Date(timeIntervalSince1970: 1_700_000_000)
         for tier in [Budget.Tier.minimal, .compact, .full] { for temporary in [false, true] {
-            let s = Prompt.system(tier: tier, temporary: temporary, roundhouse: true, language: "English", instructions: "", memories: [], now: now)
+            let s = Prompt.system(tier: tier, temporary: temporary, roundhouse: true, language: "English", instructions: "", memories: [])
             #expect(s.contains(sentence), "\(tier) \(temporary)")
         } }
     }
