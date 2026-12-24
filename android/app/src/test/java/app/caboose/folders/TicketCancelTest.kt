@@ -133,7 +133,7 @@ class TicketCancelTest {
     @Test fun `the word of the person holds against what comes next, with any model`() = runBlocking {
         val doc = Json.parseToJsonElement(javaClass.getResource("/ticket-cancel-table.json")!!.readText()).jsonObject
         val base = doc.all("entries").map(::entry); val mails = doc.getValue("mails").jsonObject; val table = doc.all("cases"); val bad = ArrayList<String>()
-        assertEquals(40, table.size)
+        assertEquals(58, table.size)
         for (c in table) for ((name, paper) in listOf("sure" to 2L, "wrong" to 1L, "none" to 0L)) {
             val dao = FakeFolders(); var chosen = c.n("model"); val calls = ArrayList<Long>()
             val work = FolderWork(dao, { emptyList() }, { error("nothing is read by the model") }, clock = { 9_000 }, zone = zone, cancelled = { a, _ ->
@@ -141,7 +141,7 @@ class TicketCancelTest {
             })
             val id = dao.insert(Folder(name = "Trip", state = Folder.KEPT, createdAt = 1, said = Folder.NONE, kind = Folder.TRIP))
             suspend fun come(s: Long, rows: List<FolderEntry>) { mail(id, s, rows.first().at, dao); dao.insertEntries(rows.map { it.copy(folderId = id) }) }
-            suspend fun cancel(kind: String, s: Long) = come(s, listOf(entry(mails.getValue(kind).jsonObject).copy(id = s * 10, quote = "q$s", sourceId = s, at = s * 1_000)))
+            suspend fun cancel(kind: String, s: Long) = come(s, mails.getValue(kind).let { it as? JsonArray ?: listOf(it) }.mapIndexed { i, x -> entry(x.jsonObject).copy(id = s * 10 + i, quote = "q$s$i", sourceId = s, at = s * 1_000) })
             suspend fun now() = FolderAsk.terms(FolderWhole(dao.one(id)!!, dao.mailsOnce(id), dao.entriesOnce(id), zone))
             for ((s, rows) in base.groupBy { it.sourceId }) come(s, rows)
             c.getValue("first").jsonArray.forEachIndexed { i, k -> cancel(k.jsonPrimitive.content, 3L + i) }
