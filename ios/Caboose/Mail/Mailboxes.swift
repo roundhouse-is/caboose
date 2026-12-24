@@ -284,6 +284,7 @@ nonisolated struct MailServer: MailBackend {
     subscript(id: Int) -> Mailbox? { all.first { $0.id == id } }
     func password(_ b: Mailbox) -> String { secrets[b.key].key }
     func oauthToken(_ b: Mailbox) -> MailOAuthToken? { secrets[b.key].mailOAuth }
+    func shut(_ b: Mailbox) -> Bool { secrets.shut(b.key) }
     /// One that does not open just now still counts, for a day.
     func hasCredential(_ b: Mailbox) -> Bool {
         switch secrets.look(b.key) {

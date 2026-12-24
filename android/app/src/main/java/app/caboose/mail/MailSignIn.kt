@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
+import app.caboose.data.NotStored
 import app.caboose.net.Http
 import app.caboose.net.Pkce
 import kotlinx.coroutines.CoroutineScope
@@ -48,7 +49,7 @@ object MailSignIn {
         if (p == OAuthProvider.Microsoft && !MailOAuth.validTenant(client.tenant)) return "The tenant can hold only letters, digits, dots and hyphens."
         if (!MailOAuth.mayAsk(client, connected = accounts.get(account)?.auth?.who()?.oauth == p.id)) return "Type the id of your own Google client first."
         val verifier = Pkce.verifier(); val state = Pkce.state()
-        accounts.pending().put(PendingSignIn(state, verifier, p.id, address.trim(), send, System.currentTimeMillis(), account, typed))
+        try { accounts.pending().put(PendingSignIn(state, verifier, p.id, address.trim(), send, System.currentTimeMillis(), account, typed)) } catch (e: NotStored) { return e.message }
         val url = MailOAuth.authUrl(client, Pkce.challenge(verifier), state, send, address)
         _status.value = Status.Waiting
         return try {
@@ -103,6 +104,6 @@ object MailSignIn {
         } catch (e: MailException) {
             // The token is a minute old, so a refusal means it belongs to somebody else than the address that was typed.
             _status.value = Status.Failed(if (e.fault == Fault.SignInAgain) "${p.label} did not accept this sign-in for ${pend.address}. Choose that account in the browser." else e.message.orEmpty())
-        }
+        } catch (e: NotStored) { _status.value = Status.Failed(e.message.orEmpty()) }
     }
 }

@@ -95,6 +95,20 @@ import Testing
         phone.texts["\(Keychain.Drawer.calendar.rawValue)/\(link.id.uuidString)"] = "https://calendar.example.org/share/x"; phone.shut = false
         #expect(desk.protonEntries.map(\.url) == ["https://calendar.example.org/share/x"])
     }
+    @Test func aCalendarOfAMailboxSaysThatThePasswordDoesNotOpen() async throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let first = Mailboxes(folder: folder, secrets: Secrets(saved: false))
+        let id = try first.keep(Mailbox("ada@example.org", Provider(name: "Other", imap: "imap.example.org", smtp: "smtp.example.org")), "old")
+        first.change(id) { $0.caldavCalendars = [RemoteCalendar(id: "work", name: "Work", href: "https://dav.example.org/work/")] }
+        func missed() async -> [String] {
+            await CalendarDesk(mail: Mailboxes(folder: folder, secrets: phone.secrets), proton: ProtonCalendars(folder: folder, saved: false)).occurrences(from: .now, to: .now, off: []).missed
+        }
+        phone.shut = true
+        #expect(await missed() == ["Work was not read: the saved password of its mail account does not open on this iPhone now."])
+        phone.shut = false
+        #expect(await missed() == ["Work was not read: its mail account is not connected or needs a sign in."], "one that is gone is one to sign in to")
+    }
     @Test func kagiIsNotSignedOut() async throws {
         try phone.put(KagiSession(mcpURL: "m", resource: "r", issuer: "i", tokenEndpoint: "t", accessToken: "token-1", refreshToken: "r-1"), "session", .kagi)
         phone.shut = true

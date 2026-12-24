@@ -4,6 +4,7 @@ import android.content.Context
 import app.caboose.data.Opened
 import app.caboose.data.SecretBox
 import app.caboose.data.VaultBox
+import app.caboose.data.keep
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -211,7 +212,7 @@ class MailAuthStore(private val kv: Kv, private val box: SecretBox = VaultBox, i
         val sealed = kv.get(key) ?: return null
         return known?.takeIf { it.first == sealed }?.second ?: get()?.bare()
     }
-    @Synchronized fun put(a: MailAccount) { kv.put(key, box.seal(json.encodeToString(a))) }
+    @Synchronized fun put(a: MailAccount) { kv.put(key, box.keep(json.encodeToString(a))) }
     /** [put] for a renewed token. False when the account was removed meanwhile: it must not come back. */
     @Synchronized fun replace(a: MailAccount): Boolean { if (!present()) return false; put(a); return true }
     @Synchronized fun remove() { kv.remove(key); known = null }

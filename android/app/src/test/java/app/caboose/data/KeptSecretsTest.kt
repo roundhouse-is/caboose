@@ -13,6 +13,8 @@ import app.caboose.drive.DriveHosts
 import app.caboose.drive.DriveStore
 import app.caboose.drive.DriveTokens
 import app.caboose.drive.trouble
+import app.caboose.mail.MailAccount
+import app.caboose.mail.MailAccounts
 import app.caboose.mail.MapKv
 import app.caboose.mail.PlainBox
 import app.caboose.mem.MemException
@@ -351,6 +353,17 @@ class KeptSecretsTest {
         refused(runCatching { ServerSecret(no).seal("service-key") }.exceptionOrNull()?.message)
         val links = app.caboose.calendar.ProtonLinks(MapKv(), no)
         refused(runCatching { links.add("Family", "https://calendar.example.org/share/x", 1) }.exceptionOrNull()?.message); assertTrue(links.all().isEmpty())
+    }
+
+    @Test fun aMailboxKeepsItsPasswordAndItsCalendarsSayWhy() {
+        val auth = MapKv(); val state = MapKv(); val a = MailAccount(address = "ada@example.org", imapHost = "i", smtpHost = "s", secret = "old")
+        val core = MailAccounts(auth, state, box).save(a, "", 1)
+        val no = object : SecretBox by box { override fun seal(plain: String) = error("the Keystore does not answer") }
+        assertTrue(runCatching { MailAccounts(auth, state, no).save(a.copy(secret = "new"), core.id, 2) }.exceptionOrNull() is NotStored)
+        val still = MailAccounts(auth, state, box).all.single()
+        assertEquals("old", still.account()?.secret); assertTrue(app.caboose.calendar.CalendarHub.away(null).contains("needs a sign in"))
+        box.fault = Opened.NotNow; assertTrue(app.caboose.calendar.CalendarHub.away(still).contains("does not open on this phone now"))
+        box.fault = Opened.Gone; assertTrue(app.caboose.calendar.CalendarHub.away(MailAccounts(auth, state, box).all.single()).contains("needs a sign in"))
     }
 
     @Test fun aSharedCalendarStaysInTheList() {

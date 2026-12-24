@@ -204,6 +204,10 @@ object CalendarHub {
         return CalendarCredential(a.imapUser.ifBlank { a.username.ifBlank { a.address } }, a.secret, LoginHosts(a.imapHost, core.store.value.calendarYes))
     }
 
+    /** Why there is no login for the calendars of this mail account. */
+    internal fun away(core: MailCore?): String = if (core != null && core.ready() && core.account() == null) "the saved password of its mail account does not open on this phone now."
+        else "its mail account is not connected or needs a sign in."
+
     fun protonLinks(ctx: Context): List<ProtonEntry> = protonLinks(ProtonLinks.of(ctx), Prefs.get(ctx).value.remoteCalendarsOff)
     /** One whose link does not open has a blank address. It stays in the list, so that a look can say that it was not read. */
     internal fun protonLinks(store: ProtonLinks, off: Set<String>): List<ProtonEntry> =
@@ -254,7 +258,7 @@ object CalendarHub {
             val core = accounts.get(entry.accountId)
             val cred = credential(ctx, entry.accountId)
             if (core == null || cred == null) {
-                missed += "$label was not read: its mail account is not connected or needs a sign in."
+                missed += "$label was not read: ${away(core)}"
                 continue
             }
             try {

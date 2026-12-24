@@ -199,7 +199,8 @@ nonisolated enum CalendarLabels {
         for entry in entries where !off.contains(entry.key) {
             let name = CalendarLabels.name(entry.calendar.name), label = name.isEmpty ? "Calendar" : name
             guard let box = mail[entry.accountId], let cred = credential(box) else {
-                missed.append("\(label) was not read: its mail account is not connected or needs a sign in.")
+                let shut = mail[entry.accountId].map { mail.works($0) && mail.shut($0) } == true
+                missed.append("\(label) was not read: " + (shut ? "the saved password of its mail account does not open on this iPhone now." : "its mail account is not connected or needs a sign in."))
                 continue
             }
             do {

@@ -3,6 +3,7 @@ package app.caboose.mail
 import android.content.Context
 import app.caboose.data.SecretBox
 import app.caboose.data.VaultBox
+import app.caboose.data.keep
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.Serializable
@@ -104,7 +105,7 @@ class MailPending(private val kv: Kv, private val box: SecretBox) {
     private val json = Json { ignoreUnknownKeys = true }
     private fun read() = kv.get(KEY)?.let { runCatching { json.decodeFromString<PendingSignIn>(box.open(it)) }.getOrNull() }
 
-    fun put(p: PendingSignIn) { kv.put(KEY, box.seal(json.encodeToString(p))) }
+    fun put(p: PendingSignIn) { kv.put(KEY, box.keep(json.encodeToString(p))) }
     fun take(state: String): PendingSignIn? {
         val p = read() ?: return null
         if (!java.security.MessageDigest.isEqual(p.state.toByteArray(), state.toByteArray())) return null

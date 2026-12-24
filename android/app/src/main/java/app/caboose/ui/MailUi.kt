@@ -1,5 +1,6 @@
 package app.caboose.ui
 
+import app.caboose.data.NotStored
 import app.caboose.share.ShareFiles
 import androidx.compose.ui.text.style.TextOverflow
 import android.accounts.AccountManager
@@ -181,6 +182,7 @@ fun MailAddScreen(account: String, onClose: (String) -> Unit) {
                 MailHub.sync(ctx)
                 step = Step.Perms(core.id)
             } catch (e: MailException) { step = Step.Fault(if (e.fault == Fault.Offline) "No connection. Nothing was saved." else e.message.orEmpty(), from, e.fault in MailLogic.refusals) }
+            catch (e: NotStored) { step = Step.Fault(e.message.orEmpty(), from, false) }
         }
     }
 
