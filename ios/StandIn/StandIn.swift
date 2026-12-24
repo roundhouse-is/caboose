@@ -229,8 +229,11 @@ nonisolated final class StandIn: @unchecked Sendable {
 extension NWParameters {
     /// For a listener of a test that is only called from this machine. One on every interface waits for a network path, and a machine
     /// that has none (a CI runner) leaves it waiting until `open` gives up with "Operation timed out".
+    /// It holds 127.0.0.1 itself: the system gives a listener on every address also a port that another program holds on 127.0.0.1, and then
+    /// that program answers the test. On 24 Dec 2026 a virtual machine of the Mac answered for a tool server, with 200 and no tools.
     nonisolated static func loopback(_ base: NWParameters = .tcp) -> NWParameters {
         base.requiredInterfaceType = .loopback
+        base.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)
         return base
     }
 }
