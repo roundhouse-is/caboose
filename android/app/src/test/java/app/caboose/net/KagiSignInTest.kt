@@ -345,7 +345,7 @@ class KagiSignInTest {
         suspend fun ask(r: MockResponse) = KagiAuth.pollDeviceCode(d.also { tokenHandler = { r } }, "dev-code-1", OkHttpClient())
         assertEquals(KagiAuth.DevicePoll.Pending, ask(MockResponse().setResponseCode(503)))
         assertEquals(KagiAuth.DevicePoll.SlowDown, ask(MockResponse().setResponseCode(429)))
-        assertEquals(KagiAuth.DevicePoll.Pending, ask(MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.DISCONNECT_AT_START)))
+        assertEquals(KagiAuth.DevicePoll.Pending, ask(MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.DISCONNECT_AFTER_REQUEST)))
         assertEquals(KagiAuth.DevicePoll.Denied, ask(MockResponse().setResponseCode(400).setBody("""{"error":"access_denied"}""")))
         assertEquals(KagiAuth.DevicePoll.Failed(400, "invalid_grant"), ask(MockResponse().setResponseCode(400).setBody("""{"error":"invalid_grant"}""")))
     }
