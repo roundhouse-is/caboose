@@ -32,7 +32,8 @@ A free service that refuses or fails rests, and the next one answers. The rest i
 | 402, 432, 433, or a quota or plan message | 15 minutes | "Took no more searches. Rests until 14:35." |
 | 5xx, an unreadable answer, or a timeout once the connection works | 15 minutes | "Had a fault. Rests until 14:35." |
 | 403 to a keyless call | 15 minutes | "Turned the phone away. Rests until 14:35." |
-| 401 or 403 with your key | No rest: the key is wrong | "Did not accept the key" with **Paste key** |
+| 401 with your key | No rest: the key is wrong | "Did not accept the key" with **Paste key** |
+| 403 with your key | 15 minutes | "Had a fault. Rests until 14:35." |
 | No connection at all | No rest, the chain stops | "No connection. Nothing was searched." |
 
 **Try again now** on the fault card clears the rests.

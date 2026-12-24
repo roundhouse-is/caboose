@@ -244,6 +244,19 @@ class McpAuthTest {
         assertTrue(a.needsSignIn("$base/mcp"))
     }
 
+    @Test fun aBadHourOfTheServiceKeepsWhatRenewsTheSignIn() = runBlocking {
+        mcpOk = { false }
+        val u = "$base/mcp"; val a = auth(); signIn(a)
+        tokenReplies += tokens("access-2", "refresh-2")
+        runCatching { McpClient(u, "", a.bearer(u), http).tools() }.exceptionOrNull().let { a.report(u, it) }
+        assertEquals("refresh-2", store.recs.values.single().refreshToken); assertEquals("", store.recs.values.single().accessToken)
+        assertTrue("so the page offers to try again", a.signedIn(u) && a.needsSignIn(u)); assertEquals(setOf(a.key(u)), a.lost.value)
+        assertFalse("a restart tries by itself", auth().needsSignIn(u))
+        mcpOk = { it == "Bearer access-3" }; tokenReplies += tokens("access-3", "refresh-3")
+        assertTrue(McpClient(u, "", a.bearer(u), http).tools().isEmpty()); a.report(u, null)
+        assertFalse(a.needsSignIn(u)); assertTrue(a.lost.value.isEmpty())
+    }
+
     @Test fun staticTokenStillWorksWithoutSignIn() = runBlocking {
         mcpOk = { it == "Bearer static" }
         val a = auth()

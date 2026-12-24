@@ -66,6 +66,8 @@ sealed interface Checked {
     data object NoList : Checked
     data object Empty : Checked
     data object Refused : Checked
+    /** It knows who asks, and does not allow it: a plan, a place or a network can be why. [said] is its reason in " It said: x", or blank. */
+    data class NotAllowed(val said: String = "") : Checked
     /** No header can carry the key, so nothing was asked. */
     data object BadKey : Checked
     /** The service knows the key, and it has no plan there. */
@@ -217,9 +219,18 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
     /** True for a page or an object that stands where the reason should be. It is kept in [RhException.said]. */
     private fun machine(msg: String) = msg.isBlank() || Regex("""^\s*([{<]|\[\s*[\[{"])""").containsMatchIn(msg)
 
+    private fun quote(msg: String) = if (machine(msg)) "" else " It said: $msg"
+
+    private suspend fun notAllowed(r: Response): Checked.NotAllowed {
+        val body = withContext(Dispatchers.IO) { r.body.string() }
+        val error = runCatching { Json.parseToJsonElement(body).jsonObject.let { it["error"] ?: it["detail"] } }.getOrNull()
+        return Checked.NotAllowed(quote(error?.let(::errorText) ?: body.take(200)))
+    }
+
     private fun refusal(code: Int, msg: String) = RhException(when (code) {
-        401, 403 -> "$The refused this key. Check it in Settings."
-        402 -> "You are out of credit on ${if (named) the else "this server"}." + if (machine(msg)) "" else " It said: $msg"
+        401 -> "$The refused this key. Check it in Settings."
+        403 -> "$The does not allow this." + quote(msg)
+        402 -> "You are out of credit on ${if (named) the else "this server"}." + quote(msg)
         404 -> if (named) "That model or path is not on $the." else "That model or path is not on this server."
         429 -> "Too many requests at once, or a budget is used up. Try again later."
         else -> msg.takeUnless(::machine) ?: run { if (code > 0) (if (named) "$the error $code" else "Server error $code") else "$The reported an error." }
@@ -248,7 +259,9 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
             when {
                 // Ollama says this to anyone who does not use the name of its own computer. A server that wants a key says so.
                 r.code == 403 && sv.key.isBlank() && withContext(Dispatchers.IO) { r.body.string() }.isBlank() -> Checked.Shut
-                r.code == 401 || r.code == 403 -> if (sv.key.isBlank()) Checked.NeedsKey else Checked.Refused
+                (r.code == 401 || r.code == 403) && sv.key.isBlank() -> Checked.NeedsKey
+                r.code == 401 -> Checked.Refused
+                r.code == 403 -> notAllowed(r)
                 r.code == 404 || r.code == 405 -> Checked.NoList
                 // Google says this about a key it does not know.
                 r.code == 400 && withContext(Dispatchers.IO) { r.body.string() }.contains("API key not valid", true) -> Checked.Refused
@@ -265,7 +278,8 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
     private suspend fun account(): Checked = try {
         signed { Http.fresh.newCall(req(sv.listPath, it).get().build()).await() }.reading { r ->
             when {
-                r.code == 401 || r.code == 403 -> Checked.Refused
+                r.code == 401 -> Checked.Refused
+                r.code == 403 -> notAllowed(r)
                 !r.isSuccessful -> Checked.Trouble(r.code)
                 else -> ChatGpt.list(withContext(Dispatchers.IO) { r.body.string() })?.let { if (it.models.isEmpty()) Checked.Empty else Checked.Listed(it) } ?: Checked.NotAServer
             }
@@ -365,7 +379,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
             send(model, JsonArray(listOf(buildJsonObject { put("role", "user"); put("content", "OK") })), null, "test", maxTokens = 16) { if (it is ChatEvent.Delta || it is ChatEvent.Reasoning) said = true }
             if (said) Probe.Ok else Probe.Failed
         } catch (e: CancellationException) { throw e
-        } catch (e: RhException) { if (e.code == 401 || e.code == 403) Probe.Refused else Probe.Failed
+        } catch (e: RhException) { if (e.code == 401) Probe.Refused else Probe.Failed
         } catch (e: Exception) { if (e is CutOff && !said) Probe.Failed else Probe.Failed }
     }
 

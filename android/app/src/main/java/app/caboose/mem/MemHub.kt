@@ -19,7 +19,11 @@ object MemHub {
     private val _checkedAt = MutableStateFlow(0L)
     val checkedAt: StateFlow<Long> = _checkedAt
 
+    /** What Mem answered at the last check, when it did answer and it was no use. Blank for [MemStatus.Unreachable] without an answer. */
+    @Volatile var why = ""; private set
+
     internal fun seedStatus(status: MemStatus) {
+        why = ""
         _status.value = status
         _lastStatus.value = status
         _checkedAt.value = System.currentTimeMillis()
@@ -63,7 +67,8 @@ object MemHub {
             _lastStatus.value = _status.value
         }
         _status.value = MemStatus.Checking
-        val r = try { call(s) { it.check() }; settled(s); MemStatus.Connected } catch (e: MemException) {
+        val r = try { call(s) { it.check() }; settled(s); why = ""; MemStatus.Connected } catch (e: MemException) {
+            why = if (e.kind == MemException.Kind.Failed) e.message.orEmpty() else ""
             if (e.kind == MemException.Kind.KeyRefused) MemStatus.KeyRefused else MemStatus.Unreachable
         }
         _status.value = r

@@ -49,7 +49,8 @@ class ImageEdits(private val sv: ModelServer, label: String = "", private val li
         val code = try { rh.editProbe(model) } catch (e: CancellationException) { throw e } catch (e: java.io.IOException) { return e.told("It did not answer.") }
         return when (code) {
             400, 413, 415, 422 -> { learn(model, false, true); learn(model, true, true); null }
-            401, 403 -> "It refused this key."
+            401 -> "It refused this key."
+            403 -> "It does not allow this."
             in Decide.GONE -> "Nothing answers at this path."
             else -> "It answered with code $code, which does not show that images can be changed there."
         }

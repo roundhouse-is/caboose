@@ -293,7 +293,7 @@ object SelfHelpApp {
         return when (status) {
             MemStatus.Connected -> SelfHelpState("memory", "Memory", "Nowledge Mem", "Working", "green", "Nowledge Mem is connected.", listOf("Nowledge Mem: connected."), screen = "memory", screenTitle = "Memory")
             MemStatus.KeyRefused -> SelfHelpState("memory", "Memory", "Nowledge Mem", "Needs you", "amber", "Mem refused the key. Chats use this phone's memory.", listOf("Nowledge Mem: the key was refused. Chats use this phone's memory."), screen = "memory", screenTitle = "Memory")
-            MemStatus.Unreachable -> SelfHelpState("memory", "Memory", "Nowledge Mem", "Not working", "red", "Cannot reach Mem. Using this phone's memory.", listOf("Nowledge Mem: cannot reach it. Chats use this phone's memory."), screen = "memory", screenTitle = "Memory")
+            MemStatus.Unreachable -> SelfHelpState("memory", "Memory", "Nowledge Mem", "Not working", "red", MemHub.why.ifBlank { "Cannot reach Mem." } + " Using this phone's memory.", listOf("Nowledge Mem: " + (if (MemHub.why.isBlank()) "cannot reach it." else "it answers, but not as it should.") + " Chats use this phone's memory."), screen = "memory", screenTitle = "Memory")
             else -> SelfHelpState("memory", "Memory", "Nowledge Mem", "Not checked", "grey", "Nowledge Mem has not been checked yet.", listOf("Nowledge Mem: not checked."), screen = "memory", screenTitle = "Memory")
         }
     }
@@ -429,6 +429,7 @@ object SelfHelpApp {
                     Checked.Refused, Checked.NeedsKey -> { GatewayLink.set(sv.id, Link.Refused); book.record("server", sv.id, "refused_key"); "Still not working: $partName refused the key." }
                     Checked.BadKey -> { GatewayLink.set(sv.id, Link.Refused); book.record("server", sv.id, "refused_key"); "Still not working: ${app.caboose.net.ServerKey.BAD}" }
                     Checked.NoPlan -> { GatewayLink.set(sv.id, Link.Refused); book.record("server", sv.id, "no_plan"); "Still not working: $partName says this key has no plan." }
+                    is Checked.NotAllowed -> { GatewayLink.set(sv.id, Link.Ok, "$partName does not allow this." + found.said); book.record("server", sv.id, "not_allowed"); "Still not working: $partName does not allow this." }
                     else -> { GatewayLink.set(sv.id, Link.Down, "Cannot reach this address."); book.record("server", sv.id, "not_answering"); "Still not working: $partName did not answer." }
                 }
             }

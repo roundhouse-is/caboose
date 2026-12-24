@@ -314,8 +314,40 @@ class KagiSignInTest {
         assertFalse(bodies.any { it.contains("tools/call") })
 
         val probe = KagiController(KagiStore(MapKv(), PlainBox())).runSpikeRefusedKeyProbe()
-        assertTrue(probe is KagiAuth.McpCheck.FamilyMember)
+        assertTrue("a 401 says nothing about an owner", probe is KagiAuth.McpCheck.Refused)
         assertEquals(SpikeRowState.Passed, KagiSpike.report.value.row(KagiSpikeReport.REFUSED_KEY_INIT)?.state)
+    }
+
+    /** A sign-in that works, and then a new one that ends in [code]. */
+    private fun again(code: Int): KagiController = runBlocking {
+        val store = KagiStore(MapKv(), PlainBox())
+        val old = KagiSession(mcpUrl = "$base/kagi-mcp", resource = "$base/kagi-mcp", issuer = "$base/kagi-auth", tokenEndpoint = "$base/kagi-auth/oauth/v2/token", accessToken = "old-access", refreshToken = "old-refresh")
+        store.put(old)
+        mcpBehavior = { _, _, _ -> MockResponse().setResponseCode(code).setBody("""{"error":"x"}""") }
+        val c = KagiController(store, OkHttpClient(), now = { 1_000_000L })
+        c.handleCallback("/signed-in?code=c&state=st", "http://localhost:1/signed-in", PendingKagiAuth("st", "ver", 0, 1_000_000L, KagiAuth.discover("$base/kagi-mcp")))
+        assertEquals("$code keeps the sign-in from before", old, store.get()); assertTrue(c.isSignedIn)
+        c
+    }
+
+    @Test
+    fun aNewSignInThatDoesNotWorkKeepsTheOldOne() {
+        assertEquals(KagiController.Status.NoCredit, again(402).status.value)
+        assertEquals(KagiController.Status.Failed("Not signed in", "Kagi takes no more for now. Try again in a few minutes. If this lasts, your limit at Kagi may be reached."), again(429).status.value)
+        assertEquals(KagiController.Status.Failed("Not signed in", "Kagi did not accept the new sign-in. Try again."), again(401).status.value)
+        assertEquals(KagiController.Status.Failed("Not signed in", "Kagi does not allow this. It gave no reason."), again(403).status.value)
+        assertEquals(KagiController.Status.Failed("Not signed in", "Kagi has a fault of its own (503). Try again later."), again(503).status.value)
+    }
+
+    @Test
+    fun aWaitForTheCodeOutlastsAFaultOnTheWay() = runBlocking {
+        val d = KagiAuth.discover("$base/kagi-mcp")
+        suspend fun ask(r: MockResponse) = KagiAuth.pollDeviceCode(d.also { tokenHandler = { r } }, "dev-code-1", OkHttpClient())
+        assertEquals(KagiAuth.DevicePoll.Pending, ask(MockResponse().setResponseCode(503)))
+        assertEquals(KagiAuth.DevicePoll.SlowDown, ask(MockResponse().setResponseCode(429)))
+        assertEquals(KagiAuth.DevicePoll.Pending, ask(MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.DISCONNECT_AT_START)))
+        assertEquals(KagiAuth.DevicePoll.Denied, ask(MockResponse().setResponseCode(400).setBody("""{"error":"access_denied"}""")))
+        assertEquals(KagiAuth.DevicePoll.Failed(400, "invalid_grant"), ask(MockResponse().setResponseCode(400).setBody("""{"error":"invalid_grant"}""")))
     }
 
     @Test

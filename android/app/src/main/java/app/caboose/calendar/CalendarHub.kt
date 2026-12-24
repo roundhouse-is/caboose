@@ -99,7 +99,7 @@ object CalendarHub {
         if (where.isBlank()) return emptyList()
         val user = account.username.ifBlank { account.address }
         return try {
-            client.discover(where, user, account.secret, hosts)
+            client.discover(where, user, account.secret, hosts, guessed = base.isBlank())
         } catch (e: CalDavFault) {
             if (e.refused && '@' in user && account.provider == "iCloud") {
                 client.discover(where, user.substringBefore('@'), account.secret, hosts)

@@ -85,7 +85,8 @@ class CalDav(private val http: OkHttpClient = Http.client) {
     }
 
     private fun fail(code: Int, body: String, what: String): Nothing = throw when (code) {
-        401, 403 -> CalDavFault("The calendar server refused the app password.", refused = true)
+        401 -> CalDavFault("The calendar server refused the app password.", refused = true)
+        403 -> CalDavFault("This calendar does not allow that.")
         else -> CalDavFault("$what did not answer as a calendar server (${if (code > 0) code else "no code"}).")
     }
 
@@ -109,8 +110,10 @@ class CalDav(private val http: OkHttpClient = Http.client) {
     /**
      * Discovery in three steps: well-known, principal, calendar home. A place that may not get the login is asked without it: a website there
      * ends in a fault with [CalDavFault.none], and a calendar server in one with [CalDavFault.ask]. What such a place says is never a result.
+     * [guessed]: nobody named [base], so a website there is no fault either when it got the login.
      */
-    suspend fun discover(base: String, user: String, password: String, hosts: LoginHosts = LoginHosts()): List<RemoteCalendar> {
+    suspend fun discover(base: String, user: String, password: String, hosts: LoginHosts = LoginHosts(), guessed: Boolean = false): List<RemoteCalendar> {
+        fun nothing(a: Answer, what: String): Nothing = if (a.fault(guessed)) fail(a.code, a.body, what) else throw CalDavFault("No calendar server answered there.", none = true)
         val first = if (base.contains("/.well-known/caldav")) base else base.trimEnd('/') + "/.well-known/caldav"
         val principalXml = propfindBody("current-user-principal")
         suspend fun look(url: String, body: String, depth: String, what: String) = following(url, user, password, hosts, "PROPFIND", body, depth, what, search = true)
@@ -124,7 +127,7 @@ class CalDav(private val http: OkHttpClient = Http.client) {
         val home: String = if (homeFromWellKnown != null) resolve(principalAt, homeFromWellKnown) else {
             val a = look(principal, propfindBody("calendar-home-set"), "0", "Calendar home")
             if (!a.ok) nothing(a, "Calendar discovery")
-            val href = parseHref(a.body, "calendar-home-set") ?: if (a.login) throw CalDavFault("This server has no calendar home for this account.") else nothing(a, "Calendar discovery")
+            val href = parseHref(a.body, "calendar-home-set") ?: if (a.login && !guessed) throw CalDavFault("This server has no calendar home for this account.") else nothing(a, "Calendar discovery")
             resolve(a.url, href)
         }
         val list = look(home, homeXml, "1", "Calendar list")
@@ -136,9 +139,11 @@ class CalDav(private val http: OkHttpClient = Http.client) {
         throw unasked(LoginHosts.place(list.url))
     }
 
-    /** Without a login the answer of a website is no fault of a calendar: there is none at that place. A site that is down is one. */
-    private fun nothing(a: Answer, what: String): Nothing =
-        if (a.login || a.code >= 500 || a.code == 408 || a.code == 429) fail(a.code, a.body, what) else throw CalDavFault("No calendar server answered there.", none = true)
+    /**
+     * Without a login the answer of a website is no fault of a calendar: there is none at that place. A site that is down is one, and so is
+     * a refused login or a "no" of a calendar server.
+     */
+    private fun Answer.fault(guessed: Boolean) = code >= 500 || code == 408 || code == 429 || login && (!guessed || code == 401 || calendars && !ok)
 
     private fun unasked(place: String) = CalDavFault("Your mail password goes to $place only when you say so. Open this mailbox in Connections to answer.", ask = place)
 
@@ -213,7 +218,8 @@ class CalDav(private val http: OkHttpClient = Http.client) {
     /** The raw bytes of a Proton share link, or any plain iCalendar address. */
     suspend fun fetchIcs(url: String): String {
         val a = send(Request.Builder().url(url).header("User-Agent", Http.agent).header("Accept", "text/calendar, */*;q=0.8").get().build(), client)
-        if (a.code in listOf(401, 403, 404, 410)) throw CalDavFault("Proton no longer shares this calendar.", refused = true)
+        if (a.code == 404 || a.code == 410) throw CalDavFault("Proton no longer shares this calendar.", refused = true)
+        if (a.code == 401 || a.code == 403) throw CalDavFault("This calendar link does not let Caboose in.")
         if (!a.ok) throw CalDavFault("The calendar link did not answer.")
         return a.body
     }

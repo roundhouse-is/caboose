@@ -143,7 +143,7 @@ The price is Kagi's public one, held in the app with the date it was read, like 
 
 | Case | What happens |
 |---|---|
-| A Family or Team member signs in | Kagi does not make a key for them. If the sign-in ends without one, or `tools/list` is refused: "Only the owner can sign in. On a Kagi Family or Team plan, Kagi makes keys for the owner only. Ask the owner for a key." with **Use a key instead**. How Kagi says this is not known yet |
+| A Family or Team member signs in | Kagi does not make a key for them. When Kagi's answer to a refused call names the owner: "Only the owner can sign in. On a Kagi Family or Team plan, Kagi makes keys for the owner only. Ask the owner for a key." with **Use a key instead**. How Kagi says this is not known yet, so any other refusal is told as what it is: not accepted (401), not allowed (403), or no search for this account. A sign-in from before stays until a new one works |
 | No card at Kagi, or the limit is reached | Kagi answers 429. "Kagi took no more searches. Your limit at Kagi may be reached, or Kagi needs a card on file: Settings, API, Billing. The built-in search answers meanwhile." with **Try again**. The same 429 also means too many at once; the words cover both, since Kagi does not tell them apart |
 | Came back without saying yes | "Not signed in. You came back without saying yes. Nothing was changed." with **Try again** |
 | Offline | **Agree and sign in** says "No connection" and opens nothing. A search offline is already the built-in path's fault line |

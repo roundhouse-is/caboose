@@ -91,7 +91,7 @@ class MemSyncPass(
         for (h in MemSyncPlan.due(heads, store.value, now())) {
             try { if (one(h.id)) sent++ } catch (e: MemException) {
                 error = e.message.orEmpty()
-                if (e.kind != MemException.Kind.Failed) { usable = false; break }
+                if (e.stops) { usable = false; break }
                 store.update { it.copy(retryAt = it.retryAt + (h.id to now() + MemSyncPlan.RETRY_MS)) }
             }
         }
@@ -122,7 +122,7 @@ class MemSyncPass(
                 return true
             } catch (e: MemException) {
                 // The thread was deleted or changed in Mem. The full import below repairs it and adds nothing twice.
-                if (e.kind != MemException.Kind.Failed) throw e
+                if (e.stops) throw e
             }
         }
         var count = 0L; var taken = false

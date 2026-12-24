@@ -164,6 +164,8 @@ class ServerWatch(private val scope: CoroutineScope, private val prefs: Prefs, p
             Checked.Refused, Checked.NeedsKey -> GatewayLink.set(sv.id, Link.Refused, s.label(sv).ifBlank { "The server" } + " refused this key. Check it in Settings.")
             Checked.BadKey -> GatewayLink.set(sv.id, Link.Refused, app.caboose.net.ServerKey.BAD)
             Checked.NoPlan -> GatewayLink.set(sv.id, Link.Refused, s.label(sv).ifBlank { "The server" } + " says this key has no plan. Paste another key in Settings.")
+            // It answers, and what it does not allow can be the list alone. A chat says so when it is refused too.
+            is Checked.NotAllowed -> GatewayLink.set(sv.id, Link.Ok, s.label(sv).ifBlank { "The server" } + " does not allow this." + found.said)
             is Checked.Trouble -> GatewayLink.set(sv.id, Link.Down, if (s.label(sv).isBlank()) "Server error ${found.code}" else "${sv.name} error ${found.code}")
             Checked.NotAServer, Checked.NoAnswer, Checked.Shut, Checked.NoName, Checked.BadAddress -> GatewayLink.set(sv.id, Link.Down, cannot(s, sv))
         }

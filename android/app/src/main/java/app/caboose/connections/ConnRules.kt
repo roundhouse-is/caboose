@@ -226,6 +226,7 @@ object ConnRules {
         network: Boolean = true,
         checkedAtText: String = "",
         shut: Opened? = null, shutLine: String = "",
+        why: String = "",
     ): ConnRow {
         if (!hasUrl) {
             return ConnRow(
@@ -276,7 +277,7 @@ object ConnRules {
                 id = "memory",
                 group = ConnGroup.Memory,
                 name = "Nowledge Mem",
-                line = "Cannot reach Mem. Using this phone's memory.",
+                line = why.ifBlank { "Cannot reach Mem." } + " Using this phone's memory.",
                 state = ConnState.NotWorking,
                 checking = checking,
             )

@@ -45,7 +45,7 @@ The name of a calendar is one line of at most 40 characters, whatever its server
 
 A mailbox at Google is not searched for calendars, also with an own domain: Google opens calendars only to its [own sign-in](https://developers.google.com/workspace/calendar/caldav/v2/guide), not to an app password. The host of the mail server tells it.
 
-A 401 or 403 to a login is a refused password. A network failure is offline with its own line. Each failed calendar is named in the answer while the others still answer. The calendars found are stored in the account's non-secret mail state (`MailPrefs` on Android, `mail.json` on iPhone) with their name, address and whether they can take writes.
+A 401 to a login is a refused password. A 403 is a server that does not allow this: a known calendar server says so, a website at a guessed address only means that there is no calendar. A network failure is offline with its own line. Each failed calendar is named in the answer while the others still answer. The calendars found are stored in the account's non-secret mail state (`MailPrefs` on Android, `mail.json` on iPhone) with their name, address and whether they can take writes.
 
 ## iCalendar reader
 
@@ -71,7 +71,7 @@ A remote event carries its UID. `calendar_add` with that `uid` changes the event
 
 A Proton calendar can be added by a share link from the address step of **Add an account** or from **Paste calendar link** under **Calendars** in Tools. It is listed with the other calendars under **Calendars** and marked `Proton calendar · read only, by its link` so its name cannot be mistaken for a calendar of a mail account. The link is treated as a password: sealed with the Android Keystore (`calendar_links` preferences file, excluded from backup and device transfer) or kept in the iPhone Keychain for this device only (drawer `calendar-links`). Only the name, time and fault line stay in the calendar store; the link itself never does.
 
-The link is read only. It is checked when added, then each time the calendar is read with the same iCalendar reader. A 401, 403, 404 or 410 shows "Proton no longer shares this calendar." and the link can be replaced. It never asks for approval because it cannot change anything. A Proton link shares the calendar with anyone who has it, so the screen says read only everywhere.
+The link is read only. It is checked when added, then each time the calendar is read with the same iCalendar reader. A 404 or 410 shows "Proton no longer shares this calendar." and a 401 or 403 "This calendar link does not let Caboose in.", and the link can be replaced. It never asks for approval because it cannot change anything. A Proton link shares the calendar with anyone who has it, so the screen says read only everywhere.
 
 ## Tools and visibility
 

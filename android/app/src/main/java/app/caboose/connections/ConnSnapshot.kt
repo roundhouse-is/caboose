@@ -100,7 +100,7 @@ object ConnSnapshot {
                 spaceName = s.memSpaceName,
                 network = network,
                 checkedAtText = ConnRules.formatTime(memCheckedAt),
-                shut = s.memShut, shutLine = s.memWords().orEmpty(),
+                shut = s.memShut, shutLine = s.memWords().orEmpty(), why = app.caboose.mem.MemHub.why,
             )
         }
 

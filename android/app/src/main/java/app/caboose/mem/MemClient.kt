@@ -22,6 +22,17 @@ import java.util.concurrent.TimeUnit
 /** [kind] decides the line the user reads. [lost] means that the request went out and only its answer is missing. A message never carries the key, a header or a response body. */
 class MemException(val kind: Kind, message: String, val code: Int = 0, val lost: Boolean = false) : Exception(message) {
     enum class Kind { Unreachable, KeyRefused, Failed }
+    /** True when no other request would do better now. */
+    val stops get() = kind != Kind.Failed || code == 403
+    companion object {
+        /** What Mem said no with. Only a 401 is about the key. */
+        fun of(code: Int) = when {
+            code == 401 -> MemException(Kind.KeyRefused, "Mem refused the key.")
+            code == 403 -> MemException(Kind.Failed, "Mem does not allow this.", code)
+            code >= 500 -> MemException(Kind.Failed, "Mem has a fault ($code).", code)
+            else -> MemException(Kind.Failed, "Mem answered $code.", code)
+        }
+    }
 }
 
 data class MemHit(val id: String, val title: String, val content: String)
@@ -56,11 +67,7 @@ class MemClient(
     private suspend fun run(r: Request, http: OkHttpClient = this.http): String = withContext(Dispatchers.IO) {
         try {
             http.newCall(r).await().use { res ->
-                when {
-                    res.code == 401 || res.code == 403 -> throw MemException(MemException.Kind.KeyRefused, "Mem refused the key.")
-                    !res.isSuccessful -> throw MemException(MemException.Kind.Failed, "Mem answered ${res.code}.", res.code)
-                    else -> res.body.string()
-                }
+                if (res.isSuccessful) res.body.string() else throw MemException.of(res.code)
             }
         } catch (e: MemException) { throw e
         } catch (e: IOException) { throw MemException(MemException.Kind.Unreachable, "Cannot reach Mem.", lost = !(e is ConnectException || e is UnknownHostException || e is NoRouteToHostException || e.message.orEmpty().startsWith("failed to connect", true)))

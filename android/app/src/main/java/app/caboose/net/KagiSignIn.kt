@@ -331,10 +331,8 @@ class KagiController(
                 SearchHub.reset()
                 _status.value = Status.SignedIn
             }
+            // The new sign-in was never kept, so one from before stays and goes on working.
             is KagiAuth.McpCheck.FamilyMember -> {
-                store.clear()
-                show(null)
-                _lost.value = false
                 KagiSpike.record(
                     KagiSpikeReport.ERROR_SHAPE,
                     SpikeRowState.Passed,
@@ -343,10 +341,16 @@ class KagiController(
                 )
                 _status.value = Status.FamilyMember
             }
+            is KagiAuth.McpCheck.Refused -> {
+                KagiSpike.record(
+                    KagiSpikeReport.ERROR_SHAPE,
+                    SpikeRowState.Passed,
+                    httpStatus = check.httpStatus,
+                    note = "refused_${check.stage}_${check.safeCode}".trimEnd('_'),
+                )
+                _status.value = Status.Failed("Not signed in", "Kagi did not accept the new sign-in. Try again.")
+            }
             is KagiAuth.McpCheck.NoCredit -> {
-                store.clear()
-                show(null)
-                _lost.value = false
                 KagiSpike.record(
                     KagiSpikeReport.ERROR_SHAPE,
                     SpikeRowState.Passed,
@@ -479,14 +483,15 @@ class KagiController(
     fun bearer(): McpBearer = object : McpBearer {
         override suspend fun token(rejected: String?): String? = accessToken(rejected)
         override fun refused() {
-            lose("Kagi did not accept the sign-in.")
+            lose("Kagi did not accept the sign-in.", renews = true)
         }
     }
 
-    private fun lose(why: String) {
+    /** [renews]: two refusals can be a bad hour of Kagi. What renews the sign-in stays, so that the next search tries it by itself. */
+    private fun lose(why: String, renews: Boolean = false) {
         val cur = store.get()
         if (cur != null) {
-            val cleared = cur.copy(accessToken = "", refreshToken = "", expiresAt = 0L, quiet = false)
+            val cleared = cur.copy(accessToken = "", refreshToken = if (renews) cur.refreshToken else "", expiresAt = 0L, quiet = false)
             store.put(cleared)
             show(cleared)
         }
@@ -517,7 +522,7 @@ class KagiController(
             )
             store.put(updated)
             show(updated)
-            _lost.value = false
+            if (_lost.value) { _lost.value = false; if (_status.value is Status.Failed) _status.value = Status.Idle }
             t.access
         } catch (e: OAuthException) {
             when {
@@ -551,6 +556,12 @@ class KagiController(
         val res = KagiAuth.probeRefusedKeyInit(KagiAuth.mcpUrl(), http)
         when (res) {
             is KagiAuth.McpCheck.FamilyMember -> KagiSpike.record(
+                KagiSpikeReport.REFUSED_KEY_INIT,
+                SpikeRowState.Passed,
+                httpStatus = res.httpStatus,
+                note = "refused_at_${res.stage}",
+            )
+            is KagiAuth.McpCheck.Refused -> KagiSpike.record(
                 KagiSpikeReport.REFUSED_KEY_INIT,
                 SpikeRowState.Passed,
                 httpStatus = res.httpStatus,

@@ -600,6 +600,7 @@ private fun KagiSpikeView(
             val res = controller.runSpikeRefusedKeyProbe()
             note = when (res) {
                 is KagiAuth.McpCheck.FamilyMember -> "Refused at ${res.stage} (HTTP ${res.httpStatus})."
+                is KagiAuth.McpCheck.Refused -> "Refused at ${res.stage} (HTTP ${res.httpStatus})."
                 is KagiAuth.McpCheck.Failed -> "Failed at ${res.stage} (HTTP ${res.httpStatus})."
                 else -> "Check finished."
             }

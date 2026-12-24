@@ -116,6 +116,9 @@ object KagiAuth {
         ) : McpCheck
         data class FamilyMember(val stage: String, val httpStatus: Int, val safeCode: String = "") : McpCheck
         data class NoCredit(val stage: String, val httpStatus: Int) : McpCheck
+        /** It did not accept the token or the key. Why is not known. */
+        data class Refused(val stage: String, val httpStatus: Int, val safeCode: String = "") : McpCheck
+        /** [why] is for the screen when [httpStatus] is not 0. */
         data class Failed(val stage: String, val httpStatus: Int, val why: String) : McpCheck
     }
 
@@ -432,13 +435,17 @@ object KagiAuth {
                     "slow_down" -> DevicePoll.SlowDown
                     "expired_token" -> DevicePoll.Expired
                     "access_denied" -> DevicePoll.Denied
-                    else -> DevicePoll.Failed(r.code, err)
+                    // A pause or a fault of Kagi says nothing about the code.
+                    else -> if (r.code == 429) DevicePoll.SlowDown else if (r.code == 408 || r.code >= 500) DevicePoll.Pending else DevicePoll.Failed(r.code, err)
                 }
             }
         } catch (e: IOException) {
-            DevicePoll.Failed(0, "network")
+            // The person is in the browser, and the phone may change its network meanwhile.
+            DevicePoll.Pending
         }
     }
+
+    private const val NO_SEARCH = "Kagi offers no search for this account."
 
     /** Runs MCP initialize + notifications/initialized + tools/list, returning HTTP statuses for each step without making a search. */
     suspend fun checkMcpAccess(token: String, mcpUrl: String = mcpUrl(), http: OkHttpClient = Http.client): McpCheck {
@@ -479,17 +486,28 @@ object KagiAuth {
             }
         }
 
-        fun familyHint(raw: String, rpcErr: JsonObject?): Boolean {
-            val msg = (rpcErr?.get("message")?.jsonPrimitive?.contentOrNull.orEmpty() + " " + raw).lowercase(Locale.ROOT)
-            return listOf("owner", "family", "team", "api key", "no key", "subscription", "permission").any { it in msg }
-        }
-
         fun safeErrorTag(raw: String, rpcErr: JsonObject?): String {
             val parsed = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull()
             val c = rpcErr?.get("code")?.jsonPrimitive?.contentOrNull
                 ?: parsed?.get("error")?.jsonPrimitive?.contentOrNull
                 ?: parsed?.get("code")?.jsonPrimitive?.contentOrNull
             return safeCode(c)
+        }
+
+        /** Null when the step went well. "Only the owner" is said only when Kagi names the owner. */
+        fun no(stage: String, code: Int, obj: JsonObject?, raw: String): McpCheck? {
+            val err = obj?.get("error") as? JsonObject
+            if (code in 200..299 && err == null) return null
+            val owner = "owner" in raw.lowercase(Locale.ROOT)
+            return when {
+                code == 402 -> McpCheck.NoCredit(stage, code)
+                code == 429 -> McpCheck.Failed(stage, code, "Kagi takes no more for now. Try again in a few minutes. If this lasts, your limit at Kagi may be reached.")
+                (code == 401 || code == 403 || code in 200..299) && owner -> McpCheck.FamilyMember(stage, code, safeErrorTag(raw, err))
+                code == 401 -> McpCheck.Refused(stage, code, safeErrorTag(raw, err))
+                code == 403 -> McpCheck.Failed(stage, code, "Kagi does not allow this. It gave no reason.")
+                code in 200..299 -> McpCheck.Failed(stage, code, "Kagi answered with an error. Try again later.")
+                else -> McpCheck.Failed(stage, code, "Kagi has a fault of its own ($code). Try again later.")
+            }
         }
 
         return try {
@@ -499,31 +517,15 @@ object KagiAuth {
                 put("clientInfo", buildJsonObject { put("name", "caboose"); put("version", "0.1") })
             }
             val (initCode, initObj, initRaw) = rpc("initialize", 1, "initialize", initParams)
-            if (initCode == 429 || initCode == 402) return McpCheck.NoCredit("initialize", initCode)
-            if (initCode == 401 || initCode == 403) {
-                return McpCheck.FamilyMember("initialize", initCode, safeErrorTag(initRaw, initObj?.get("error") as? JsonObject))
-            }
-            if (initCode !in 200..299) return McpCheck.Failed("initialize", initCode, "HTTP $initCode")
-            (initObj?.get("error") as? JsonObject)?.let { err ->
-                if (familyHint(initRaw, err)) return McpCheck.FamilyMember("initialize", initCode, safeErrorTag(initRaw, err))
-                return McpCheck.Failed("initialize", initCode, "MCP error")
-            }
+            no("initialize", initCode, initObj, initRaw)?.let { return it }
 
             rpc("notifications/initialized", null, "notifications/initialized", null)
 
             val (listCode, listObj, listRaw) = rpc("tools/list", 2, "tools/list", buildJsonObject { })
-            if (listCode == 429 || listCode == 402) return McpCheck.NoCredit("tools/list", listCode)
-            if (listCode == 401 || listCode == 403) {
-                return McpCheck.FamilyMember("tools/list", listCode, safeErrorTag(listRaw, listObj?.get("error") as? JsonObject))
-            }
-            if (listCode !in 200..299) return McpCheck.Failed("tools/list", listCode, "HTTP $listCode")
-            (listObj?.get("error") as? JsonObject)?.let { err ->
-                if (familyHint(listRaw, err)) return McpCheck.FamilyMember("tools/list", listCode, safeErrorTag(listRaw, err))
-                return McpCheck.Failed("tools/list", listCode, "MCP error")
-            }
+            no("tools/list", listCode, listObj, listRaw)?.let { return it }
 
             val toolsArr = (listObj?.get("result") as? JsonObject)?.get("tools") as? JsonArray
-                ?: return McpCheck.Failed("tools/list", listCode, "Missing tools")
+                ?: return McpCheck.Failed("tools/list", listCode, NO_SEARCH)
             val tools = toolsArr.mapNotNull { el ->
                 val o = el as? JsonObject ?: return@mapNotNull null
                 val name = o["name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
@@ -537,9 +539,7 @@ object KagiAuth {
                         .firstNotNullOfOrNull { (it as? JsonPrimitive)?.contentOrNull?.ifBlank { null } }.orEmpty(),
                 )
             }
-            if (tools.none { it.name == SEARCH_TOOL }) {
-                return McpCheck.FamilyMember("tools/list", listCode, "missing_search_tool")
-            }
+            if (tools.none { it.name == SEARCH_TOOL }) return McpCheck.Failed("tools/list", listCode, NO_SEARCH)
             val extra = tools.filter { it.name != SEARCH_TOOL && it.name != EXTRACT_TOOL }
             McpCheck.Ok(initCode, listCode, tools, extra)
         } catch (e: IOException) {
@@ -555,6 +555,7 @@ object KagiAuth {
         return when (val r = checkMcpAccess(clean, mcpUrl, http)) {
             is McpCheck.Ok -> KeyCheck.Accepted("mcp", r.initStatus, r.listStatus)
             is McpCheck.FamilyMember -> KeyCheck.Refused(r.stage, r.httpStatus)
+            is McpCheck.Refused -> KeyCheck.Refused(r.stage, r.httpStatus)
             is McpCheck.NoCredit -> KeyCheck.NoCredit(r.httpStatus)
             is McpCheck.Failed -> KeyCheck.Failed(r.why, r.httpStatus)
         }

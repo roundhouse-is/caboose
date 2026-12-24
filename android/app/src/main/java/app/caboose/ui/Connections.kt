@@ -444,7 +444,7 @@ fun ServerDetailScreen(
             }
             Text(ConnectionsLogic.host(server.url), style = T.mono, color = C.text3)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextAction("Look for new tools", C.text2) { model.load(server, refresh = true) }
+                TextAction(if (status.state == McpState.NeedsSignIn && signedIn) "Try again" else "Look for new tools", C.text2) { model.load(server, refresh = true) }
                 if (status.state == McpState.NeedsSignIn) TextAction(if (v.line.contains("expired")) "Sign in again" else "Sign in") { signIn() }
                 else if (signedIn) TextAction("Sign out", C.accentText) { scope.launch { auth.signOut(server); auth.report(server.url, NeedsSignInException()); registry.forget(server.id); model.tools.remove(server.id) } }
             }

@@ -112,7 +112,7 @@ class McpAuth(
         val k = key(serverUrl)
         note?.invoke(k, e)
         when {
-            e == null -> if (_states.value[k]?.state != McpState.Degraded) set(k, ServerStatus(McpState.Connected))
+            e == null -> { _lost.update { it - k }; if (_states.value[k]?.state != McpState.Degraded) set(k, ServerStatus(McpState.Connected)) }
             // The reason a lost sign-in gave is worth more than the 401 that follows it.
             e is RhException && e.code == 401 -> if (k !in _lost.value) set(k, ServerStatus(McpState.NeedsSignIn, "Sign in"))
             else -> set(k, ServerStatus(McpState.Failed, e.unreached().take(120)))
@@ -201,8 +201,16 @@ class McpAuth(
         val k = key(serverUrl)
         return object : McpBearer {
             override suspend fun token(rejected: String?) = accessToken(k, rejected)
-            override fun refused() { lose(k, "The service did not accept the new sign-in.") }
+            override fun refused() { hold(k, "The service did not accept the new sign-in.") }
         }
+    }
+
+    /** Two refusals can be a bad hour of the service. What renews the sign-in stays, so that a later try needs no new one. */
+    private fun hold(k: String, why: String) {
+        val r = store.get(k)?.takeIf { it.refreshToken.isNotEmpty() } ?: return lose(k, why)
+        store.put(k, r.copy(accessToken = "", expiresAt = 0))
+        _lost.update { it + k }
+        set(k, ServerStatus(McpState.NeedsSignIn, why))
     }
 
     private fun lose(k: String, why: String) {

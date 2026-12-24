@@ -143,7 +143,7 @@ object BackupCodec {
     private val MAGIC1 = "CBK1".toByteArray()
     private val MAGIC2 = "CBK2".toByteArray()
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
-    const val WRONG_PASS = "That passphrase does not open this backup."
+    const val WRONG_PASS = "That passphrase does not open this backup, or the file is damaged."
     private const val ITERATIONS = 210_000
     private const val SALT = 16
     private const val IV = 12

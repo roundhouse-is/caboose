@@ -468,7 +468,8 @@ class SearchProvider(
 
         internal fun reason(kind: SearchKind, code: Int): String = when {
             code == 403 && kind == SearchKind.Searxng -> "it does not give JSON answers. Add json to search.formats in its settings.yml"
-            code == 401 || code == 403 -> if (kind.needsKey || kind.canTakeKey) "it did not accept the key" else "it wants a key, or another one"
+            code == 403 -> "it did not allow the search"
+            code == 401 -> if (kind.needsKey || kind.canTakeKey) "it did not accept the key" else "it wants a key, or another one"
             code == 402 || code == 432 || code == 433 -> "there is no credit left"
             code == 404 -> "nothing is at this address"
             code == 429 -> "there were too many searches at once"
@@ -495,8 +496,8 @@ class SearchProvider(
             val retry = retryAfterSeconds(headers?.get("Retry-After"))
             if (code == 429) return SearchFault("there were too many searches at once", kind = SearchFaultKind.RateLimited, retryAfter = retry)
             if (code == 401 || code == 403) {
-                if (hasKey) return SearchFault("it did not accept the key", refused = true, kind = SearchFaultKind.KeyRefused)
                 if (code == 403 && kind == SearchKind.Searxng) return SearchFault(reason(kind, code), kind = SearchFaultKind.Fault)
+                if (hasKey) return if (code == 401) SearchFault("it did not accept the key", refused = true, kind = SearchFaultKind.KeyRefused) else SearchFault(reason(kind, code), kind = SearchFaultKind.Fault)
                 return SearchFault("it turned the phone away", kind = SearchFaultKind.TurnedAway)
             }
             if (code == 402 || code == 432 || code == 433) return SearchFault("there is no credit left", kind = SearchFaultKind.Quota)

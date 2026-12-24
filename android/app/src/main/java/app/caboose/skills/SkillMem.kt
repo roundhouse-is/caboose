@@ -31,11 +31,7 @@ class MemSkillsClient(baseUrl: String, private val key: String, http: OkHttpClie
         try {
             val rq = Request.Builder().url(url).apply { if (key.isNotBlank()) { header("Authorization", "Bearer $key"); header("X-NMEM-API-Key", key) } }.get().build()
             http.newCall(rq).execute().use { r ->
-                when {
-                    r.code == 401 || r.code == 403 -> throw MemException(MemException.Kind.KeyRefused, "Mem refused the key.")
-                    !r.isSuccessful -> throw MemException(MemException.Kind.Failed, "Mem answered ${r.code}.")
-                    else -> r.body.string()
-                }
+                if (r.isSuccessful) r.body.string() else throw MemException.of(r.code)
             }
         } catch (e: IOException) { throw MemException(MemException.Kind.Unreachable, "Cannot reach Mem.")
         } catch (e: IllegalArgumentException) { throw MemException(MemException.Kind.KeyRefused, app.caboose.net.ServerKey.BAD) }

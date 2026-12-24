@@ -69,7 +69,7 @@ class MemClientTest {
 
     @Test fun checkReadsWorkingMemoryBecauseHealthNeedsNoKey() = runBlocking {
         srv.enqueue(MockResponse().setBody("""{"status":"ok"}"""))
-        srv.enqueue(MockResponse().setResponseCode(403))
+        srv.enqueue(MockResponse().setResponseCode(401))
         MemHub.check(cfg())
         assertEquals(MemStatus.KeyRefused, MemHub.status.value)
         assertEquals("/health", srv.takeRequest().path); assertEquals("/agent/working-memory", srv.takeRequest().path)

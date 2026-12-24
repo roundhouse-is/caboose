@@ -59,7 +59,8 @@ Responses are read by each service's own reader into `Builtins.Hit` (Android) an
 | 402, 432, 433, or quota or plan words | 15 min | `no_more` |
 | 5xx, unreadable answer, timeout after a working connection | 15 min | `fault` |
 | 403 to a keyless call | 15 min | `turned_away` |
-| 401 or 403 with the person's key | No rest | key refused |
+| 401 with the person's key | No rest | key refused |
+| 403 with the person's key, or from SearXNG, which answers so when it gives no JSON | 15 min | `fault` |
 | No connection at all | No rest, chain stops | `offline` |
 
 Rests and last-answered times are kept in `Settings` on the phone, so they survive a restart and are shared by chats, Live, runs and research. **Try again now** clears them. They are not put in a backup; the backup holds the own service, addresses and **Do not use** choices, never a key.

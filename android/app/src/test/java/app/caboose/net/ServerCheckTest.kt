@@ -28,7 +28,7 @@ class ServerCheckTest {
         assertEquals(ListState.Names, (look(MockResponse().setBody("""{"object":"list","data":[{"id":"a"},{"id":"b"}]}""")) as Checked.Listed).list.state)
         assertEquals(Checked.Empty, look(MockResponse().setBody("""{"data":[]}""")))
         assertEquals(Checked.NoList, look(MockResponse().setResponseCode(404))); assertEquals(Checked.NoList, look(MockResponse().setResponseCode(405)))
-        assertEquals(Checked.NeedsKey, look(MockResponse().setResponseCode(401))); assertEquals(Checked.Refused, look(MockResponse().setResponseCode(403), key = "k"))
+        assertEquals(Checked.NeedsKey, look(MockResponse().setResponseCode(401))); assertEquals(Checked.Refused, look(MockResponse().setResponseCode(401), key = "k"))
         assertEquals(Checked.NotAServer, look(MockResponse().setBody("<html>hello</html>"))); assertEquals(Checked.NotAServer, look(MockResponse().setBody("""{"data":["a"]}""")))
         assertEquals(Checked.Trouble(502), look(MockResponse().setResponseCode(502)))
     }

@@ -1,0 +1,56 @@
+{
+  "about": "What an answer of a server means, for both apps. auth: the server refused the key, the password or the sign-in itself. Only then may anything ask for a new one.",
+  "calendar": [
+    {"code": 401, "auth": true, "line": "The calendar server refused the app password."},
+    {"code": 403, "auth": false, "line": "This calendar does not allow that."},
+    {"code": 404, "auth": false, "line": "Calendar events did not answer as a calendar server (404)."},
+    {"code": 503, "auth": false, "line": "Calendar events did not answer as a calendar server (503)."}
+  ],
+  "discovery": [
+    {"name": "a refused password", "guessed": true, "code": 401, "auth": true, "none": false},
+    {"name": "a website that lets nobody in", "guessed": true, "code": 403, "auth": false, "none": true},
+    {"name": "a website without a calendar", "guessed": true, "code": 404, "auth": false, "none": true},
+    {"name": "a website that takes no such call", "guessed": true, "code": 405, "auth": false, "none": true},
+    {"name": "a website that is down", "guessed": true, "code": 503, "auth": false, "none": false},
+    {"name": "a page in place of a calendar", "guessed": true, "code": 200, "auth": false, "none": true},
+    {"name": "a known calendar server that says no", "guessed": false, "code": 403, "auth": false, "none": false},
+    {"name": "a known calendar server without the page", "guessed": false, "code": 404, "auth": false, "none": false}
+  ],
+  "link": [
+    {"code": 401, "gone": false, "line": "This calendar link does not let Caboose in."},
+    {"code": 403, "gone": false, "line": "This calendar link does not let Caboose in."},
+    {"code": 404, "gone": true, "line": "Proton no longer shares this calendar."},
+    {"code": 410, "gone": true, "line": "Proton no longer shares this calendar."},
+    {"code": 500, "gone": false, "line": "The calendar link did not answer."}
+  ],
+  "model": [
+    {"code": 401, "answer": "{\"error\":{\"message\":\"Invalid API key\"}}", "auth": true, "line": "The server refused this key. Check it in Settings."},
+    {"code": 403, "answer": "{\"error\":{\"message\":\"This model is not in your plan.\"}}", "auth": false, "line": "The server does not allow this. It said: This model is not in your plan."},
+    {"code": 403, "answer": "{\"detail\":\"Not from this network.\"}", "auth": false, "line": "The server does not allow this. It said: Not from this network."},
+    {"code": 403, "answer": "<html><body>Blocked</body></html>", "auth": false, "line": "The server does not allow this."},
+    {"code": 403, "answer": "", "auth": false, "line": "The server does not allow this."}
+  ],
+  "look": [
+    {"code": 401, "key": "k", "answer": "", "found": "refused"},
+    {"code": 403, "key": "k", "answer": "{\"error\":\"Not in your country.\"}", "found": "not_allowed", "said": " It said: Not in your country."},
+    {"code": 403, "key": "k", "answer": "<html></html>", "found": "not_allowed", "said": ""},
+    {"code": 401, "key": "", "answer": "", "found": "needs_key"},
+    {"code": 403, "key": "", "answer": "", "found": "shut"},
+    {"code": 403, "key": "", "answer": "{\"error\":\"key\"}", "found": "needs_key"}
+  ],
+  "search": [
+    {"kind": "searxng", "code": 403, "key": true, "auth": false, "why": "it does not give JSON answers. Add json to search.formats in its settings.yml"},
+    {"kind": "searxng", "code": 403, "key": false, "auth": false, "why": "it does not give JSON answers. Add json to search.formats in its settings.yml"},
+    {"kind": "searxng", "code": 401, "key": true, "auth": true, "why": "it did not accept the key"},
+    {"kind": "brave", "code": 401, "key": true, "auth": true, "why": "it did not accept the key"},
+    {"kind": "brave", "code": 403, "key": true, "auth": false, "why": "it did not allow the search"},
+    {"kind": "exa", "code": 403, "key": false, "auth": false, "why": "it turned the phone away"},
+    {"kind": "brave", "code": 429, "key": true, "auth": false, "why": "there were too many searches at once"}
+  ],
+  "mem": [
+    {"code": 401, "auth": true, "line": "Mem refused the key."},
+    {"code": 403, "auth": false, "line": "Mem does not allow this."},
+    {"code": 404, "auth": false, "line": "Mem answered 404."},
+    {"code": 500, "auth": false, "line": "Mem has a fault (500)."}
+  ]
+}
