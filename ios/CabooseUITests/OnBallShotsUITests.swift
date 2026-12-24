@@ -35,7 +35,8 @@ final class OnBallShotsUITests: ScreenTest {
     private var nextCards: XCUIElementQuery { app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH[c] %@", "Next:")) }
     private func holding(_ s: String) -> XCUIElementQuery { app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", s)) }
     private func folder(_ size: String) {
-        launch("onball", size)
+        // At ten in the morning of a fixed day. By the clock of the phone the pick-up is over from 11:30 on, and then nothing has the card.
+        launchExtra("onball", size)
         seen("Pick up the car")
         seen("KC-7719")
         seen("11:30")

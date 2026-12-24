@@ -1175,7 +1175,7 @@ enum Debug {
         }
         // On the ball step 1: today's car pick-up first, yesterday's train over, and three folders with missed steps beside it.
         if navSeed == "onball" || navSeed == "onballchats" {
-            let ctx = app.store.context, now = Date.now, today = Day(now, .current)
+            let ctx = app.store.context, now = Date.now, today = Debug.today ?? Day(now, .current)
             let old = Set(["Selvhaven in December", "Bike service", "Boiler service", "Kitchen repair"])
             for f in app.store.everyFolder where old.contains(f.name) { ctx.delete(f) }
             let f = Folder(name: "Selvhaven in December", at: now)

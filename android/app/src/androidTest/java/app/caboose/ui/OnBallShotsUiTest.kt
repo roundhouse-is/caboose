@@ -86,7 +86,9 @@ class OnBallShotsUiTest {
     private fun has(s: String) = page.onAllNodesWithText(s, substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty()
     private fun hasDesc(s: String) = page.onAllNodesWithContentDescription(s, substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty()
 
+    /** At ten in the morning of a fixed day. By the clock of the phone the pick-up is over from 11:30 on, and then nothing has the card. */
     private fun openFolder(theme: String, scale: Float) {
+        TripBuild.todayOverride = java.time.LocalDate.of(2027, 3, 17)
         id = runBlocking { TripBuild.apply(ctx, TripBuild.ONBALL, theme) }
         page.setContent {
             val d = LocalDensity.current
