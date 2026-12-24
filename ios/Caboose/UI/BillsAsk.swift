@@ -55,12 +55,13 @@ struct MaybePage: View {
             Wrap {
                 Button("Undo") { undo(m) }.buttonStyle(WordButton(color: Ink.text)).accessibilityLabel("Undo: \(w.title)").padding(.trailing, 12)
                 if a.yes, let bill {
-                    Button(bill.info.missing.contains(FolderBill.amount) || bill.info.check ? "Add the amount" : "Add the day") { router.path.append(.bill(BillPlace(folder: folder.id, step: bill.id))) }.buttonStyle(WordButton(color: Ink.text))
+                    Button(add(bill.info)) { router.path.append(.bill(BillPlace(folder: folder.id, step: bill.id))) }.buttonStyle(WordButton(color: Ink.text))
                 }
             }
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(fill: Ink.raised)
     }
+    private func add(_ i: FolderBill.Info) -> String { switch BillsPage.ask(i) { case .sum: "Add the amount"; case .day: "Add the day"; case .pay, .account: "Have a look" } }
     private func answer(_ m: BillsPage.Maybe, _ yes: Bool) {
         let undo = app.folders.word(folder) { $0.answerBills(folder, Set(m.mails.map(\.id)), bill: yes) }
         answers[m.sender] = Answer(yes: yes, undo: undo)
@@ -76,7 +77,7 @@ struct MaybePage: View {
     }
 }
 
-/// The one thing of a bill that could not be read, beside its paper: the total, or the day to pay by.
+/// The one thing of a bill that could not be read or is in doubt, beside its paper: whether it has to be paid, the account, the total, or the day to pay by.
 struct MissingPart: View {
     let folder: Folder, bill: BillCase, cases: [BillCase], state: FolderState, today: Day
     /// The rows under the lock, see `PrivatePapers`.
@@ -95,8 +96,7 @@ struct MissingPart: View {
     @State private var day = Date.now
     @FocusState private var typing: Bool
 
-    private static let field = "total"
-    private var sum: Bool { bill.info.missing.contains(FolderBill.amount) || bill.info.check }
+    private static let field = "total", actions = "actions"
     private var ok: Bool { BillMail.typedAmount(total).flatMap(BillTotals.cents).map { $0 > 0 } == true && currency.count == 3 }
 
     var body: some View {
@@ -110,14 +110,33 @@ struct MissingPart: View {
                 }
             } shut: { Panel { UnlockRow(title: "Unlock to see the paper") } }
         }
-        if sum {
+        let ask = BillsPage.ask(bill.info)
+        if ask == .pay || ask == .account {
             VStack(alignment: .leading, spacing: 8) {
-                Text("What is the total?").voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                Text(BillsPage.question(bill.info)).voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                Text(BillsPage.checkWhy(bill.info)).voice(.body).fixedSize(horizontal: false, vertical: true)
+            }
+            if ask == .account {
+                let both = FolderBill.accounts(m?.text ?? "", m.map(FolderBill.codes) ?? []), print = both?.print ?? bill.info.account
+                Panel {
+                    GoRow(title: PaymentPicture.spaced(print), line: "In print") { right(print) }.inPanel()
+                    if let code = both?.code { Rule(); GoRow(title: PaymentPicture.spaced(code), line: "In the code") { right(code) }.inPanel() }
+                }
+                Button("Later") { dismiss() }.buttonStyle(OutlineButton())
+            } else {
+                ActionPair {
+                    if bill.info.why == Bill.Kind.collected.rawValue { Button("It is taken by itself") { fill("Taken by itself") { $0.fillBill(folder, step: bill.id, taken: true) } }.buttonStyle(OutlineButton()) }
+                    else { Button("Nothing to pay") { fill("Nothing to pay") { $0.fillBill(folder, step: bill.id, nothing: true) } }.buttonStyle(OutlineButton()) }
+                } main: { Button("I have to pay it") { fill("It is a bill to pay") { $0.fillBill(folder, step: bill.id, owed: true) } }.buttonStyle(MainButton()) }
+            }
+        } else if ask == .sum {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(BillsPage.question(bill.info)).voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 if bill.info.check { Text(BillsPage.checkWhy(bill.info)).voice(.body).fixedSize(horizontal: false, vertical: true) }
                 HStack(spacing: 8) {
                     TextField("", text: $total).voice(.title).keyboardType(.decimalPad).focused($typing).accessibilityLabel("The total")
                         .onChange(of: total) { total = String(total.filter { $0.isNumber || $0 == "." || $0 == "," }.prefix(12)) }
-                    if bill.info.currency.isEmpty {
+                    if bill.info.currency.isEmpty || bill.info.why == FolderBill.currency {
                         TextField("", text: $currency).voice(.title).textInputAutocapitalization(.characters).autocorrectionDisabled().frame(width: type.isAccessibilitySize ? 110 : 64).accessibilityLabel("The currency, three letters")
                             .onChange(of: currency) { currency = String(currency.filter(\.isLetter).prefix(3)).uppercased() }
                     } else { Text(currency).voice(.title).fixedSize() }
@@ -132,16 +151,17 @@ struct MissingPart: View {
             }
             // Once the page stands: the button on the keys is only there when the page has it before the keys come.
             .task { typing = true }
-            // iOS brings the line that is typed over the keys, and at the largest text the rest of its field stays under them.
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in if typing { withAnimation { show(Self.field) } } }
+            // iOS brings the line that is typed over the keys, and what is under it stays behind them: the buttons, and at the largest text the rest of the field.
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in if typing { withAnimation { show(type.isAccessibilitySize ? Self.field : Self.actions) } } }
             ActionPair { Button("Later") { dismiss() }.buttonStyle(OutlineButton()) } main: {
                 Button("Save", action: save).buttonStyle(MainButton()).disabled(!ok)
             }
+            .padding(.bottom, 8).id(Self.actions)
             // At the largest text the button is under the keys, so one stands on them.
             .toolbar { if type.isAccessibilitySize { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Save", action: save).font(.title2.weight(.semibold)).disabled(!ok) } } }
         } else {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Until when do you have to pay?").voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                Text(BillsPage.question(bill.info)).voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 Text(m?.isPaper == false ? "The mail names no day." : "The paper names no day.").voice(.body).fixedSize(horizontal: false, vertical: true)
             }
             ActionPair { Button("There is no day") { fill("No day to pay by") { $0.fillBill(folder, step: bill.id, noDay: true) } }.buttonStyle(OutlineButton()) } main: { Button("Pick a day") { picking = true }.buttonStyle(MainButton()) }
@@ -154,6 +174,7 @@ struct MissingPart: View {
                 }
         }
     }
+    private func right(_ account: String) { fill("Account saved") { $0.fillBill(folder, step: bill.id, account: account) } }
     private func save() { typing = false; fill("Saved: \(total) \(currency)") { $0.fillBill(folder, step: bill.id, amount: total, currency: currency) } }
     private func fill(_ said: String, _ word: (FolderWork) -> FolderEntry?) {
         guard let old = app.folders.word(folder, word) else { return }

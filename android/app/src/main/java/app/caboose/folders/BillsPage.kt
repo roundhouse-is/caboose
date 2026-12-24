@@ -28,6 +28,23 @@ object BillsPage {
         else -> "Caboose read two different totals, so look at the paper."
     } }
 
+    /** What the page of a bill asks before it can be paid: whether it has to be paid, which account is right, its sum, or its day. */
+    enum class Ask { PAY, ACCOUNT, SUM, DAY }
+    fun ask(i: FolderBill.Info): Ask = when {
+        i.check && i.why in setOf(app.caboose.bills.Bill.CREDIT, app.caboose.bills.Bill.COLLECTED) -> Ask.PAY
+        i.check && i.why == FolderBill.ACCOUNT -> Ask.ACCOUNT
+        i.check || FolderBill.AMOUNT in i.missing -> Ask.SUM
+        else -> Ask.DAY
+    }
+    /** The question of [ask] as the heading of the page. */
+    fun question(i: FolderBill.Info): String = when (ask(i)) {
+        Ask.PAY -> "Do you have to pay this?"
+        Ask.ACCOUNT -> "Which account is right?"
+        // With several payments on one paper there is no total.
+        Ask.SUM -> if (i.check && i.why == app.caboose.bills.Bill.SEVERAL) "How much do you have to pay?" else "What is the total?"
+        Ask.DAY -> "Until when do you have to pay?"
+    }
+
     /** Rows of a list before "3 more". */
     const val ROWS = 2
     /** Rows that one tap on "3 more" adds, so that a page with many hundred bills stays quick. */
@@ -56,8 +73,10 @@ object BillsPage {
         c.asked != null -> when (c.asked.how) { BillMail.HOW_YOU -> "You said you paid the bill of this mail"; BillMail.HOW_STATEMENT -> "Your statement says the bill of this mail is paid"; else -> "A mail says the bill of this mail is paid" }
         !c.open || c.unknown -> null
         c.compare != null -> "May be the same bill as another one"
+        c.info.check && ask(c.info) == Ask.PAY -> "There may be nothing to pay"
+        c.info.check && ask(c.info) == Ask.ACCOUNT -> "The account needs a check"
         FolderBill.AMOUNT in c.info.missing -> "The amount could not be read"
-        c.info.check -> if (c.info.why == FolderBill.ACCOUNT) "The account needs a check" else "The amount needs a check"
+        c.info.check -> "The amount needs a check"
         FolderBill.DAY in c.info.missing -> "The day to pay by could not be read"
         else -> null
     }
@@ -246,8 +265,8 @@ object BillsPage {
             else -> listOf(Way.PAPER)
         }
     }
-    /** A code on the bill that asks for the same sum as the bill, or for none. After a fee was added the old code asks for too little. */
-    private fun printed(i: FolderBill.Info): Pair<String, PayCode>? = i.codes.firstNotNullOfOrNull { r -> BillCode.read(r)?.takeIf { c -> !c.misread && (c.amount == null || i.amount.isEmpty() || BillTotals.cents(c.amount) == BillTotals.cents(i.amount)) && sameCoin(c, i) }?.let { r to it } }
+    /** A code on the bill that asks for the same sum as the bill, or for none, and pays into its account. After a fee was added the old code asks for too little. */
+    private fun printed(i: FolderBill.Info): Pair<String, PayCode>? = i.codes.firstNotNullOfOrNull { r -> BillCode.read(r)?.takeIf { c -> !c.misread && (c.amount == null || i.amount.isEmpty() || BillTotals.cents(c.amount) == BillTotals.cents(i.amount)) && sameCoin(c, i) && (c.kind == BillCode.UPI || c.account == null || i.account.isEmpty() || c.account == i.account) }?.let { r to it } }
     /** A sign such as € is no code of a currency, so it is no other one. */
     private fun sameCoin(c: PayCode, i: FolderBill.Info) = i.currency.length != 3 || !i.currency.all(Char::isLetter) || c.currency.isEmpty() || c.currency.equals(i.currency, true)
     /** The link that hands the payment to a UPI app, and whether the sum is in it. */

@@ -63,7 +63,7 @@ internal fun MaybePage(f: Folder, view: BillsView, nav: BillsNav, state: FolderS
                 val bill = view.cases.firstOrNull { c -> BillsPage.asks(c) && c.papers.any { p -> m.mails.any { it.id == p.mail } || state.mails.firstOrNull { it.id == p.mail }?.let { x -> m.mails.any { it.id == x.part } } == true } }
                 Row(Modifier.offset(x = (-8).dp)) {
                     TextAction("Undo", C.text, "Undo: $title") { undo(m) }
-                    if (a.yes && bill != null) TextAction(if (FolderBill.AMOUNT in bill.info.missing || bill.info.check) "Add the amount" else "Add the day", C.text) { onFill(bill) }
+                    if (a.yes && bill != null) TextAction(when (BillsPage.ask(bill.info)) { BillsPage.Ask.SUM -> "Add the amount"; BillsPage.Ask.DAY -> "Add the day"; else -> "Have a look" }, C.text) { onFill(bill) }
                 }
             } } else Panel { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val mail = m.mails.first()
@@ -79,11 +79,11 @@ internal fun MaybePage(f: Folder, view: BillsView, nav: BillsNav, state: FolderS
     }
 }
 
-/** The one thing of a bill that could not be read, beside its paper: the total, or the day to pay by. */
+/** The one thing of a bill that could not be read or is in doubt, beside its paper: whether it has to be paid, the account, the total, or the day to pay by. */
 @Composable
 internal fun MissingPage(f: Folder, c: BillCase, cases: List<BillCase>, state: FolderState, files: List<FolderFile>, covered: Set<Long>, today: LocalDate, onPaper: (Long) -> Unit, snack: SnackbarHostState, onBack: () -> Unit) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
-    val sum = FolderBill.AMOUNT in c.info.missing || c.info.check
+    val ask = BillsPage.ask(c.info)
     fun fill(said: String, more: Boolean, word: suspend (FolderWork) -> FolderEntry?) {
         FolderDesk.word(ctx, f.id) { w -> val old = word(w) ?: return@word; scope.launch { if (snack.offerUndo(ctx, said)) FolderDesk.word(ctx, f.id) { it.undo(f.id, entries = listOf(old)) } } }
         // With the day missing too the page goes on to that.
@@ -103,14 +103,34 @@ internal fun MissingPage(f: Folder, c: BillCase, cases: List<BillCase>, state: F
             }
             Text(if (m.isPaper) "Tap the paper to see it large." else "Tap the mail to read it.", style = T.small, color = C.text2)
         } else if (m != null) Panel { UnlockRow("Unlock to see the paper") { onPaper(m.id) } }
-        if (sum) {
+        if (ask == BillsPage.Ask.PAY || ask == BillsPage.Ask.ACCOUNT) {
+            val codes = remember(m) { m?.let(FolderBill::codes).orEmpty() }
+            // What else is in doubt is asked on this page next.
+            fun answer(said: String, account: String = "") { val then = FolderBill.answered(c.info, m?.text.orEmpty(), codes, account); fill(said, then.check || then.missing.isNotEmpty()) { it.fillBill(f.id, c.id, account = account, owed = account.isEmpty()) } }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(BillsPage.question(c.info), style = headText(), color = C.text)
+                Text(BillsPage.checkWhy(c.info), style = T.body, color = C.text)
+            }
+            if (ask == BillsPage.Ask.ACCOUNT) {
+                val both = remember(m) { FolderBill.accounts(m?.text.orEmpty(), codes) }
+                Panel {
+                    GoRow(app.caboose.bills.BillSay.account(both?.first ?: c.info.account), "In print", "take this account") { answer("Account saved", both?.first ?: c.info.account) }
+                    if (both != null) { Rule(); GoRow(app.caboose.bills.BillSay.account(both.second), "In the code", "take this account") { answer("Account saved", both.second) } }
+                }
+                OutlineButton("Later", Modifier.fillMaxWidth(), onClick = onBack)
+            } else ButtonPair {
+                if (c.info.why == app.caboose.bills.Bill.COLLECTED) OutlineButton("It is taken by itself") { fill("Taken by itself", false) { it.fillBill(f.id, c.id, taken = true) } }
+                else OutlineButton("Nothing to pay") { fill("Nothing to pay", false) { it.takeOut(f.id, c.id).firstOrNull() } }
+                PrimaryButton("I have to pay it") { answer("It is a bill to pay") }
+            }
+        } else if (ask == BillsPage.Ask.SUM) {
             var t by rememberSaveable(c.id) { mutableStateOf(c.info.amount) }
             // The money of most bills, when the paper names none.
             var currency by rememberSaveable(c.id) { mutableStateOf(c.info.currency.ifEmpty { cases.map { it.info.currency }.filter { it.isNotEmpty() }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key ?: runCatching { java.util.Currency.getInstance(java.util.Locale.getDefault()).currencyCode }.getOrNull() ?: "EUR" }) }
-            val known = c.info.currency.isNotEmpty(); val ok = BillMail.normalizeAmount(t)?.let { BillTotals.cents(it) }?.let { it > 0 } == true && currency.trim().length == 3
+            val known = c.info.currency.isNotEmpty() && c.info.why != FolderBill.CURRENCY; val ok = BillMail.normalizeAmount(t)?.let { BillTotals.cents(it) }?.let { it > 0 } == true && currency.trim().length == 3
             val focus = remember { FocusRequester() }; LaunchedEffect(c.id) { runCatching { focus.requestFocus() } }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("What is the total?", style = headText(), color = C.text)
+                Text(BillsPage.question(c.info), style = headText(), color = C.text)
                 if (c.info.check) Text(BillsPage.checkWhy(c.info), style = T.body, color = C.text)
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.surface).border(2.dp, C.text, RoundedCornerShape(14.dp)).padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val style = T.bold.copy(fontSize = 22.sp, lineHeight = 28.sp, color = C.text)
@@ -125,7 +145,7 @@ internal fun MissingPage(f: Folder, c: BillCase, cases: List<BillCase>, state: F
             }
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Until when do you have to pay?", style = headText(), color = C.text)
+                Text(BillsPage.question(c.info), style = headText(), color = C.text)
                 Text(if (m?.isPaper == false) "The mail names no day." else "The paper names no day.", style = T.body, color = C.text)
             }
             ButtonPair {

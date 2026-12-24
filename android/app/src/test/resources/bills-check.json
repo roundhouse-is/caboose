@@ -180,5 +180,24 @@
     {"name": "a deposit, a last payment and a rest, and the server read 500.00", "server": "500.00 EUR", "codes": [], "want": {"amount": "500.00", "why": "readings"}, "kept": "readings", "text": "Riverside Hotel\nDeposit 200.00 EUR\nFinal payment 300.00 EUR\nTotal 500.00 EUR\nRemaining balance 300.00 EUR\nIBAN: DE89 3704 0044 0532 0130 00"},
     {"name": "a code and other sums, and the server read none", "server": "", "codes": ["BCD\n002\n1\nSCT\n\nStadtwerke Beispiel\nDE89370400440532013000\nEUR84\n\n\nR-7"], "want": {"amount": "84.00", "why": ""}, "kept": "", "text": "Laden Muster\nGesamtbetrag 84,00 EUR\nIhr Vorteil 6,00 EUR\nZahlbar bis 10.01.2027\nIBAN: DE89 3704 0044 0532 0130 00"}
   ],
+  "asks": [
+    {"why": "readings", "ask": "sum", "title": "What is the total?", "need": "The amount needs a check"},
+    {"why": "currency", "ask": "sum", "title": "What is the total?", "need": "The amount needs a check"},
+    {"why": "totals", "ask": "sum", "title": "What is the total?", "need": "The amount needs a check"},
+    {"why": "sums", "ask": "sum", "title": "What is the total?", "need": "The amount needs a check"},
+    {"why": "several", "ask": "sum", "title": "How much do you have to pay?", "need": "The amount needs a check"},
+    {"why": "account", "ask": "account", "title": "Which account is right?", "need": "The account needs a check"},
+    {"why": "credit", "ask": "pay", "title": "Do you have to pay this?", "need": "There may be nothing to pay"},
+    {"why": "collected", "ask": "pay", "title": "Do you have to pay this?", "need": "There may be nothing to pay"}
+  ],
+  "answers": [
+    {"name": "a credit note that has to be paid all the same", "text": "Riverside Energy\nCredit note\nTotal 84.00 EUR\nIBAN: DE89 3704 0044 0532 0130 00", "server": "84.00 EUR", "codes": [], "answers": ["pay"], "want": {"whys": ["credit", ""], "account": "DE89370400440532013000", "paper": "invoice"}},
+    {"name": "a credit note whose sum is in doubt too", "text": "Riverside Energy\nCredit note\nTotal 84.00 EUR\nIBAN: DE89 3704 0044 0532 0130 00", "server": "48.00 EUR", "codes": [], "answers": ["pay"], "want": {"whys": ["credit", "readings"], "account": "DE89370400440532013000", "paper": "invoice"}},
+    {"name": "a direct debit that has to be paid all the same", "text": "Riverside Energy\nTotal 84.00 EUR\nIt will be collected by direct debit.\nIBAN: DE89 3704 0044 0532 0130 00", "server": "84.00 EUR", "codes": [], "answers": ["pay"], "want": {"whys": ["collected", ""], "account": "DE89370400440532013000", "paper": "invoice"}},
+    {"name": "a direct debit that is taken by itself", "text": "Riverside Energy\nTotal 84.00 EUR\nIt will be collected by direct debit.\nIBAN: DE89 3704 0044 0532 0130 00", "server": "84.00 EUR", "codes": [], "answers": ["taken"], "want": {"whys": ["collected", ""], "account": "DE89370400440532013000", "paper": "debit", "state": "Collected on 10 Jan 2027"}},
+    {"name": "the printed account is the right one", "text": "Riverside Energy\nTotal 84.00 EUR\nIBAN: DE89 3704 0044 0532 0130 00", "server": "84.00 EUR", "codes": ["BCD\n002\n1\nSCT\n\nRiverside Energy\nFR1420041010050500013M02606\nEUR84\n\n\nR-7"], "answers": ["print"], "want": {"whys": ["account", ""], "account": "DE89370400440532013000", "paper": "invoice"}},
+    {"name": "the account in the code is the right one", "text": "Riverside Energy\nTotal 84.00 EUR\nIBAN: DE89 3704 0044 0532 0130 00", "server": "84.00 EUR", "codes": ["BCD\n002\n1\nSCT\n\nRiverside Energy\nFR1420041010050500013M02606\nEUR84\n\n\nR-7"], "answers": ["code"], "want": {"whys": ["account", ""], "account": "FR1420041010050500013M02606", "paper": "invoice"}},
+    {"name": "a credit note with two accounts asks one after the other", "text": "Riverside Energy\nCredit note\nTotal 84.00 EUR\nIBAN: DE89 3704 0044 0532 0130 00", "server": "84.00 EUR", "codes": ["BCD\n002\n1\nSCT\n\nRiverside Energy\nFR1420041010050500013M02606\nEUR84\n\n\nR-7"], "answers": ["pay", "print"], "want": {"whys": ["credit", "account", ""], "account": "DE89370400440532013000", "paper": "invoice"}}
+  ],
   "says": {"readings": "Caboose read two different totals, so look at the paper.", "currency": "Caboose read two different currencies, so look at the paper.", "totals": "The paper names more than one total, so look which one is to pay.", "sums": "The paper names more than one sum, so look which one is to pay.", "several": "The paper has codes for more than one payment, so look at the paper.", "account": "The code and the print name two different accounts, so look at the paper.", "credit": "This may be a credit note.", "collected": "This may be taken from your account by itself."}
 }

@@ -31,6 +31,49 @@ import Testing
     private func again(_ e: FolderEntry, _ m: FolderMail) throws -> FolderEntry { try #require(FolderBill.rechecked([try old(e)], [m])?.first) }
     private func cases(_ m: FolderMail, _ e: FolderEntry) -> [BillCase] { BillCases.of(FolderState([m], [e], zone: zone), zone: zone, today: today) }
 
+    @Test func theQuestionOnThePageFitsItsReason() throws {
+        for c in try list("asks") {
+            let why = s(c, "why"), i = FolderBill.Info(payee: "Riverside Energy", amount: "84.00", currency: "EUR", due: "2027-01-10", check: true, why: why, noPay: ["credit", "collected"].contains(why) ? why : "")
+            #expect(BillsPage.ask(i).rawValue == s(c, "ask") && BillsPage.question(i) == s(c, "title") && BillsPage.need(BillCases.case(1, i, paid: nil, today: today)) == s(c, "need"), "\(why)")
+        }
+        // Whether it has to be paid comes before a sum that could not be read.
+        var none = FolderBill.Info(payee: "Riverside Energy", due: "2027-01-10")
+        #expect(BillsPage.question(none) == "What is the total?")
+        none.check = true; none.why = "credit"; #expect(BillsPage.question(none) == "Do you have to pay this?")
+        #expect(BillsPage.question(FolderBill.Info(payee: "Riverside Energy", amount: "84.00")) == "Until when do you have to pay?")
+    }
+
+    @Test func anAnswerEndsItsQuestionAndWhatElseIsInDoubtIsAskedNext() async throws {
+        for c in try list("answers") {
+            let name = s(c, "name"), want = try #require(c["want"]), store = try Store.temporary()
+            let desk = MailDesk(boxes: { [] }, works: { _ in false }, found: FoundAddresses(), open: { _ in fatalError("no mailbox here") })
+            let w = FolderWork(store: store, mail: desk, model: { throw ToolFault("no model here") }, now: { now }, zone: zone, language: "English"), f = w.startBills()
+            let m = paper(c), e = try step(c, s(c, "server"))
+            f.mails = [m]; f.entries = [e]
+            func here() throws -> FolderBill.Info { try info(f.entries.first { $0.id == e.id }) }
+            var whys = [try here().why], before: FolderEntry?
+            for a in c["answers"]?.items?.compactMap(\.text) ?? [] {
+                let both = FolderBill.accounts(m.text, FolderBill.codes(m))
+                before = switch a {
+                case "pay": w.fillBill(f, step: e.id, owed: true)
+                case "taken": w.fillBill(f, step: e.id, taken: true)
+                default: w.fillBill(f, step: e.id, account: (a == "print" ? both?.print : both?.code) ?? "")
+                }
+                whys.append(try here().why)
+            }
+            let i = try here(), x = try #require(BillCases.of(FolderState(f.mails, f.entries, zone: zone), zone: zone, today: today).first)
+            #expect(whys == want["whys"]?.items?.compactMap(\.text), "\(name): \(whys)")
+            #expect(i.account == s(want, "account") && i.paper == s(want, "paper") && i.check == !i.why.isEmpty && i.noPay.isEmpty, "\(name)")
+            if let state = want["state"]?.text { #expect(x.state == state && !x.open, "\(name): \(x.state)") }
+            // The code of another account is no way to pay any more.
+            if x.open { #expect(BillsPage.code(i)?.account.value == i.account, "\(name)") }
+            await w.undo(f, entries: [try #require(before)])
+            #expect(try here().why == whys[whys.count - 2], "\(name), Undo")
+            _ = w.fillBill(f, step: e.id, nothing: true)
+            #expect(FolderState(f.mails, f.entries, zone: zone).openSteps.isEmpty, "\(name), nothing to pay")
+        }
+    }
+
     @Test func aPlainBillIsToPayNextAndOnlyAWrongSumIsAskedAbout() throws {
         for c in try list("plain") {
             let m = paper(c), money = "\(s(c, "amount")) \(s(c, "currency"))"

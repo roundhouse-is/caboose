@@ -562,9 +562,12 @@ struct BillCasePage: View {
                             // The receipt stands in the page under the name, so it covers nothing and is seen with the state it changed.
                             if let back { UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }, inline: true) }
                             if BillsPage.asks(c), f.state == .kept {
-                                MissingPart(folder: f, bill: c, cases: view.cases, state: state, today: today, covered: Set(view.medical.keys), paper: { ticket = $0 }, mail: { read($0, view) }) { said, undo in back = Back(said: said, undo: undo) } show: { reader.scrollTo($0) }.id(c.info.missing)
+                                MissingPart(folder: f, bill: c, cases: view.cases, state: state, today: today, covered: Set(view.medical.keys), paper: { ticket = $0 }, mail: { read($0, view) }) { said, undo in back = Back(said: said, undo: undo) } show: { reader.scrollTo($0) }.id(c.info.missing + [c.info.why])
                             } else { page(f, c, view, state) }
-                        } else { Text("This bill is no longer in the folder.").voice(.body).fixedSize(horizontal: false, vertical: true) }
+                        } else {
+                            if let back { UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }, inline: true) }
+                            Text("This bill is no longer in the folder.").voice(.body).fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                     .padding(20).frame(maxWidth: .infinity, alignment: .leading)
                 }

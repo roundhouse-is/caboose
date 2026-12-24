@@ -162,13 +162,13 @@ nonisolated enum FolderBill {
     }
     /// Why the person has to look at the sum `sum` of the bill on `text` before any money goes, or blank. Two readings that agree are enough. When the
     /// `server` read no sum, that of the rules is enough only when the paper explains each other sum on it. It is nil for a kept bill, of which nobody
-    /// knows. The cases are in bills-check.json.
-    static func reason(_ text: String, _ codes: [String], _ sum: String, _ coin: String, server: Bool?) -> String {
+    /// knows. With `answered`, the reason that the person just answered, only what comes after it counts. The cases are in bills-check.json.
+    static func reason(_ text: String, _ codes: [String], _ sum: String, _ coin: String, server: Bool?, answered: String = "") -> String {
         // The rules read a credit note or a direct debit where the model read a bill to pay.
-        if let k = BillRead.noPay(text) { return k.rawValue }
+        if answered.isEmpty, let k = BillRead.noPay(text) { return k.rawValue }
         let rule = ruled(text, codes, today: "1970-01-01")
         if rule.kind == .several { return Bill.Kind.several.rawValue }
-        if rule.differs.contains(where: { $0.field == account }) { return account }
+        if answered != account, rule.differs.contains(where: { $0.field == account }) { return account }
         guard let sum = BillTotals.cents(sum) else { return "" }
         let paper = BillRead.sums(text), coded = codes.compactMap { BillCode.read($0)?.amount.flatMap(BillTotals.cents) }
         if let own = rule.amount.value.flatMap(BillTotals.cents) {
@@ -186,6 +186,19 @@ nonisolated enum FolderBill {
         if server != false || coded.contains(sum) && paper.totals.contains(sum) { return "" }
         return switch paper.open(sum) { case nil: ""; case true?: totals; case false?: sums }
     }
+    /// The two accounts between which the person has to choose on the bill on `text`: the one in print and the one in the code. Nil when they are the same.
+    static func accounts(_ text: String, _ codes: [String]) -> (print: String, code: String)? { ruled(text, codes, today: "1970-01-01").differs.first { $0.field == account }.map { ($0.print, $0.code) } }
+    /// `i` after the person said that it has to be paid, or which `right` account is right. What they said is not asked again, and what else is in doubt
+    /// on `text` is the next question.
+    static func answered(_ i: Info, _ text: String, _ codes: [String], account right: String = "") -> Info {
+        var i = i
+        i.why = text.isBlank ? "" : reason(text, codes, i.amount, i.currency, server: nil, answered: !right.isEmpty ? account : i.why.isEmpty ? Bill.Kind.credit.rawValue : i.why)
+        if !right.isEmpty { i.account = right }
+        i.check = !i.why.isEmpty; i.noPay = ""
+        return i
+    }
+    /// `i` after the person said that the money is taken by itself: a direct debit on its day.
+    static func taken(_ i: Info) -> Info { var i = i; i.paper = BillPaper.debit; i.paid = i.due; i.check = false; i.why = ""; i.noPay = ""; i.codes = []; i.link = ""; return i }
     /// True for a bill with a check that was kept without its reason.
     static func unsaid(_ i: Info) -> Bool { i.check && i.why.isEmpty || i.held.map { $0.check && $0.why.isEmpty } == true }
     /// The `entries` of a folder with the bills whose check was kept without its reason, by a version that asked about every sum that nothing else on

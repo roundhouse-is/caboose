@@ -1730,12 +1730,15 @@ class FolderWork(
 
     /**
      * The person fills in what could not be read of the bill of step [entry]: its [amount] with its [currency], its last [day], or that there is
-     * no day. The bill says that it was typed. Gives the step as it was, for Undo, or null when there is no such bill.
+     * no day. The bill says that it was typed. Or they answer a doubt: which [account] is right, that it is [owed] and has to be paid, or that the money is [taken] by itself. Gives the step as it was, for Undo, or null when there is no such bill.
      */
-    suspend fun fillBill(id: Long, entry: Long, amount: String = "", currency: String = "", day: java.time.LocalDate? = null, noDay: Boolean = false): FolderEntry? = writing.withLock {
+    suspend fun fillBill(id: Long, entry: Long, amount: String = "", currency: String = "", day: java.time.LocalDate? = null, noDay: Boolean = false,
+        account: String = "", owed: Boolean = false, taken: Boolean = false): FolderEntry? = writing.withLock {
         val old = dao.entriesOnce(id).firstOrNull { it.id == entry && !it.gone } ?: return@withLock null
         var info = FolderBill.of(old) ?: return@withLock null
         if (amount.isNotBlank()) info = info.copy(amount = BillMail.normalizeAmount(amount) ?: return@withLock null, currency = currency.trim().uppercase(), check = false, why = "", typed = (info.typed + FolderBill.AMOUNT).distinct()).let { FolderBill.own(it, FolderBill.AMOUNT) }
+        if (account.isNotEmpty() || owed) { val m = dao.mailsOnce(id).firstOrNull { it.id == old.sourceId }; info = FolderBill.answered(info, m?.text.orEmpty(), m?.let(FolderBill::codes).orEmpty(), account) }
+        if (taken) info = FolderBill.taken(info)
         if (day != null || noDay) info = FolderBill.own(info, FolderBill.DAY, FolderBill.NO_DAY)
         if (day != null) info = info.copy(due = "$day", counted = false, noDay = false, typed = (info.typed + FolderBill.DAY).distinct())
         else if (noDay) info = info.copy(due = "", counted = false, noDay = true, typed = info.typed - FolderBill.DAY)

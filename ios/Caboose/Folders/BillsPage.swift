@@ -35,6 +35,24 @@ nonisolated enum BillsPage {
         }
     }
 
+    /// What the page of a bill asks before it can be paid: whether it has to be paid, which account is right, its sum, or its day.
+    enum Ask: String { case pay, account, sum, day }
+    static func ask(_ i: FolderBill.Info) -> Ask {
+        if i.check, i.why == Bill.Kind.credit.rawValue || i.why == Bill.Kind.collected.rawValue { return .pay }
+        if i.check, i.why == FolderBill.account { return .account }
+        return i.check || i.missing.contains(FolderBill.amount) ? .sum : .day
+    }
+    /// The question of `ask` as the heading of the page.
+    static func question(_ i: FolderBill.Info) -> String {
+        switch ask(i) {
+        case .pay: "Do you have to pay this?"
+        case .account: "Which account is right?"
+        // With several payments on one paper there is no total.
+        case .sum: i.check && i.why == Bill.Kind.several.rawValue ? "How much do you have to pay?" : "What is the total?"
+        case .day: "Until when do you have to pay?"
+        }
+    }
+
     /// What the page is: its bills, or what it says when there are none.
     enum Face { case bills, looking, waiting, nothing, noMail }
 
@@ -54,8 +72,10 @@ nonisolated enum BillsPage {
         }
         if !c.open || c.unknown { return nil }
         if c.compare != nil { return "May be the same bill as another one" }
+        if c.info.check, ask(c.info) == .pay { return "There may be nothing to pay" }
+        if c.info.check, ask(c.info) == .account { return "The account needs a check" }
         if c.info.missing.contains(FolderBill.amount) { return "The amount could not be read" }
-        if c.info.check { return c.info.why == FolderBill.account ? "The account needs a check" : "The amount needs a check" }
+        if c.info.check { return "The amount needs a check" }
         return c.info.missing.contains(FolderBill.day) ? "The day to pay by could not be read" : nil
     }
     /// `need` on a row of Have a look. Several bills of one mail ask the same, so their sums tell them apart.
@@ -271,7 +291,7 @@ nonisolated enum BillsPage {
     }
     /// A code on the bill that asks for the same sum as the bill, or for none. After a fee was added the old code asks for too little.
     private static func printed(_ i: FolderBill.Info) -> Payment? {
-        i.codes.lazy.compactMap { BillCode.read($0) }.first { $0.misread != true && ($0.amount == nil || i.amount.isEmpty || BillTotals.cents($0.amount!) == BillTotals.cents(i.amount)) && sameCoin($0, i) }
+        i.codes.lazy.compactMap { BillCode.read($0) }.first { $0.misread != true && ($0.amount == nil || i.amount.isEmpty || BillTotals.cents($0.amount!) == BillTotals.cents(i.amount)) && sameCoin($0, i) && ($0.kind == .upi || $0.account == nil || i.account.isEmpty || $0.account == i.account) }
     }
     /// A sign such as € is no code of a currency, so it is no other one.
     private static func sameCoin(_ p: Payment, _ i: FolderBill.Info) -> Bool { i.currency.count != 3 || !i.currency.allSatisfy(\.isLetter) || p.currency.isEmpty || p.currency.uppercased() == i.currency.uppercased() }

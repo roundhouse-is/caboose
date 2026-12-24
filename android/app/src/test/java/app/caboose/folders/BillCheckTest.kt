@@ -45,6 +45,37 @@ class BillCheckTest {
         }
     }
 
+    @Test fun `the question on the page fits its reason`() {
+        for (c in list("asks")) {
+            val i = FolderBill.Info(payee = "Riverside Energy", amount = "84.00", currency = "EUR", due = "2027-01-10", check = true, why = c.s("why"), noPay = c.s("why").takeIf { it == "credit" || it == "collected" }.orEmpty())
+            assertEquals(c.s("why"), listOf(c.s("ask"), c.s("title"), c.s("need")), listOf(BillsPage.ask(i).name.lowercase(), BillsPage.question(i), BillsPage.need(BillCases.case(1, i, null, today))))
+        }
+        // Whether it has to be paid comes before a sum that could not be read.
+        val none = FolderBill.Info(payee = "Riverside Energy", due = "2027-01-10"); assertEquals("What is the total?", BillsPage.question(none))
+        assertEquals("Do you have to pay this?", BillsPage.question(none.copy(check = true, why = "credit"))); assertEquals("Until when do you have to pay?", BillsPage.question(none.copy(amount = "84.00", due = "")))
+    }
+
+    @Test fun `an answer ends its question, and what else is in doubt is asked next`() = runBlocking {
+        for (c in list("answers")) {
+            val name = c.s("name"); val want = c.getValue("want").jsonObject; val dao = FakeFolders(); val w = FolderWork(dao, { emptyList() }, { error("no model here") }, clock = { now }, zone = zone); val id = w.bills()
+            val m = paper(c).copy(folderId = id, readAt = now).let { it.copy(id = dao.insertMail(it)) }; val step = dao.insertEntries(listOf(step(c, c.s("server"), m).copy(id = 0, folderId = id))).single()
+            suspend fun info() = FolderBill.of(dao.entriesOnce(id).single { it.id == step })!!
+            val whys = mutableListOf(info().why); var before: FolderEntry? = null
+            for (a in c.getValue("answers").jsonArray.map { it.jsonPrimitive.content }) {
+                val (print, code) = FolderBill.accounts(m.text, FolderBill.codes(m)) ?: ("" to "")
+                before = when (a) { "pay" -> w.fillBill(id, step, owed = true); "taken" -> w.fillBill(id, step, taken = true); "print" -> w.fillBill(id, step, account = print); else -> w.fillBill(id, step, account = code) }
+                whys += info().why
+            }
+            val i = info(); val case = state(dao.mailsOnce(id), dao.entriesOnce(id)).single()
+            assertEquals(name, want.getValue("whys").jsonArray.map { it.jsonPrimitive.content }, whys)
+            assertEquals(name, listOf(want.s("account"), want.s("paper"), i.why.isNotEmpty(), ""), listOf(i.account, i.paper, i.check, i.noPay))
+            if ("state" in want) { assertEquals(name, want.s("state"), case.state); assertEquals(name, false, case.open) }
+            // The code of another account is no way to pay any more.
+            if (case.open) assertEquals(name, i.account, BillsPage.code(i)?.account)
+            w.undo(id, entries = listOf(before!!)); assertEquals("$name, Undo", whys[whys.size - 2], info().why)
+        }
+    }
+
     @Test fun `a bill is asked about for a true reason, which its page names`() {
         val says = data.getValue("says").jsonObject; val misses = mutableListOf<String>()
         fun same(name: String, want: Any, got: Any) { if (want != got) misses += "$name: wanted $want, got $got" }

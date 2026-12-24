@@ -122,14 +122,14 @@ object FolderBill {
     /**
      * Why the person has to look at the sum [amount] of the bill on [text] before any money goes, or blank. Two readings that agree are enough. When
      * the [server] read no sum, that of the rules is enough only when the paper explains each other sum on it. It is null for a kept bill, of which
-     * nobody knows. The cases are in bills-check.json.
+     * nobody knows. With [answered], the reason that the person just answered, only what comes after it counts. The cases are in bills-check.json.
      */
-    fun reason(text: String, codes: List<String>, amount: String, currency: String, server: Boolean?): String {
+    fun reason(text: String, codes: List<String>, amount: String, currency: String, server: Boolean?, answered: String = ""): String {
         // The rules read a credit note or a direct debit where the model read a bill to pay.
-        BillRead.noPay(text).ifEmpty { null }?.let { return it }
+        if (answered.isEmpty()) BillRead.noPay(text).ifEmpty { null }?.let { return it }
         val rule = ruled(text, codes, LocalDate.ofEpochDay(0))
         if (rule.kind == Bill.SEVERAL) return Bill.SEVERAL
-        if (rule.differs.any { it.field == "account" }) return ACCOUNT
+        if (answered != ACCOUNT && rule.differs.any { it.field == "account" }) return ACCOUNT
         val sum = BillTotals.cents(amount) ?: return ""; val ruled = rule.amount?.let(BillTotals::cents); val paper = BillRead.sums(text)
         val coded = codes.mapNotNull { app.caboose.bills.BillCode.read(it)?.amount?.let(BillTotals::cents) }
         // Of several totals with the same words the server may read a larger one than the rules. A smaller one can be a sum before tax.
@@ -144,6 +144,21 @@ object FolderBill {
         if (server != false || sum in coded && sum in paper.totals) return ""
         return when (paper.open(sum)) { null -> ""; true -> TOTALS; false -> SUMS }
     }
+
+    /** The two accounts between which the person has to choose on the bill on [text]: the one in print and the one in the code. Null when they are the same. */
+    fun accounts(text: String, codes: List<String>): Pair<String, String>? = ruled(text, codes, LocalDate.ofEpochDay(0)).differs.firstOrNull { it.field == "account" }?.let { it.print to it.code }
+
+    /**
+     * [i] after the person said that it has to be paid, or which [account] is right. What they said is not asked again, and what else is in doubt on
+     * [text] is the next question.
+     */
+    fun answered(i: Info, text: String, codes: List<String>, account: String = ""): Info {
+        val why = if (text.isBlank()) "" else reason(text, codes, i.amount, i.currency, server = null, answered = if (account.isEmpty()) i.why.ifEmpty { Bill.CREDIT } else ACCOUNT)
+        return i.copy(account = account.ifEmpty { i.account }, check = why.isNotEmpty(), why = why, noPay = "")
+    }
+
+    /** [i] after the person said that the money is taken by itself: a direct debit on its day. */
+    fun taken(i: Info): Info = i.copy(paper = BillPaper.DEBIT, paid = i.due, check = false, why = "", noPay = "", codes = emptyList(), link = "")
 
     /** True for a bill with a check that was kept without its reason. */
     fun unsaid(i: Info): Boolean = i.check && i.why.isEmpty() || i.held?.let { it.check && it.why.isEmpty() } == true
