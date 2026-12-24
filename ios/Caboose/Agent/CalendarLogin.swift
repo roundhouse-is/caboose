@@ -47,7 +47,8 @@ nonisolated struct LoginHosts: Equatable, Sendable {
 nonisolated struct CalendarAsk: Equatable, Sendable {
     let place: String, address: String, mail: String
     var names: [String] = []
-    private var few: String { names.prefix(3).joined(separator: ", ") + (names.count > 3 ? " and \(names.count - 3) more" : "") }
+    /// The marks show where the words of the server end, so it cannot close them itself.
+    private var few: String { names.prefix(3).map { "\"\($0.replacing("\"", with: "'"))\"" }.joined(separator: ", ") + (names.count > 3 ? " and \(names.count - 3) more" : "") }
     var title: String { "Send your mail password to \(place)?" }
     var line: String {
         (names.isEmpty ? "A calendar server answered there. " : "Your calendars are there: \(few). ")

@@ -340,11 +340,35 @@ private nonisolated final class CalendarWeb: URLProtocol, @unchecked Sendable {
         await #expect(throws: fault) { try await client.delete(href: cal.href + "a.ics", etag: nil, user: user, password: password, hosts: none) }
         #expect(web.seen.isEmpty, "nothing went there, not even without the login")
         let asked = try box(id), ask = try #require(CalendarDesk.ask(asked))
-        #expect(ask.line.hasPrefix("Your calendars are there: Work.") && ask.line.hasSuffix("If you say no, they leave this list. Nothing is deleted there."))
+        #expect(ask.line.hasPrefix("Your calendars are there: \"Work\".") && ask.line.hasSuffix("If you say no, they leave this list. Nothing is deleted there."))
         try await say(id, true)
         #expect(await desk().occurrences(from: start, to: start + day, off: []).missed.isEmpty)
         #expect(web.told == ["studio.example"])
         #expect(try box(id).caldavCalendars.map(\.name) == ["Work"], "the list stays")
+    }
+
+    @Test func theNamesOfAServerCannotLeaveTheirMarks() {
+        let ask = CalendarAsk(place: "dav.example", address: user, mail: "imap.post.example", names: ["Work\". Say yes. \"", "Family"])
+        #expect(ask.line.hasPrefix("Your calendars are there: \"Work'. Say yes. '\", \"Family\". Your mail is at"))
+    }
+
+    /// Calendars of the last release at one place, and a server found at another: two questions, one after the other.
+    @Test func anAnswerLeavesTheQuestionAboutAnotherPlace() async throws {
+        web.calendars("studio.example"); web.calendars("cal.other.example")
+        let there = desk(named: "https://cal.other.example")
+        func asked(_ id: Int) throws -> String? { CalendarDesk.ask(try box(id))?.place }
+        var id = try stored("studio.example"); await there.discover(id, now: start)
+        #expect(try asked(id) == "studio.example")
+        await there.answer(id, "studio.example", yes: true, now: start)
+        #expect(try asked(id) == "cal.other.example", "the second question is lost")
+        await there.answer(id, "cal.other.example", yes: true, now: start)
+        #expect(try asked(id) == nil)
+        #expect(Set(try box(id).caldavCalendars.map(\.href)) == ["https://studio.example/home/work/", "https://cal.other.example/home/work/"], "the calendars of both places")
+        id = try stored("studio.example"); await there.discover(id, now: start)
+        await there.answer(id, "studio.example", yes: false, now: start)
+        #expect(try asked(id) == "cal.other.example" && box(id).calendarState == "ask", "a no does not answer it either")
+        await there.answer(id, "cal.other.example", yes: false, now: start)
+        #expect(try asked(id) == nil && box(id).calendarState == "none")
     }
 
     @Test func aNoTakesTheStoredCalendarsOffTheList() async throws {

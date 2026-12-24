@@ -132,16 +132,20 @@ nonisolated enum CalendarLabels {
                 found = try await client.discover(base: whereBase, user: String(user.prefix { $0 != "@" }), password: pw, hosts: hosts)
             }
             guard stands else { return }
-            // Stored calendars that wait for an answer stay until it comes.
-            let no = mail[id]?.calendarNo ?? [], ids = Set(found.map(\.id))
-            let open = (mail[id]?.caldavCalendars ?? []).filter { Self.waits($0, hosts) && !ids.contains($0.id) }
+            // Stored calendars that wait for an answer stay until it comes, and those at an agreed place that this search did not look at.
+            let no = mail[id]?.calendarNo ?? [], yes = mail[id]?.calendarYes ?? [], ids = Set(found.map(\.id)), seen = Set(found.map { LoginHosts.place($0.href) })
+            let open = (mail[id]?.caldavCalendars ?? []).filter { c in
+                let place = LoginHosts.place(c.href)
+                return (Self.waits(c, hosts) || yes.contains(place) && !seen.contains(place)) && !ids.contains(c.id)
+            }
             found = (found + open).filter { !no.contains(LoginHosts.place($0.href)) }.map { var c = $0; c.account = box.address; return c }
             mail.setCalendars(id, found, state: found.isEmpty ? "none" : "found", at: now)
         } catch let e as CalDavFault {
             guard stands else { return }
             let there = mail[id]?.caldavCalendars ?? []
             if e.none || mail[id]?.calendarNo.contains(e.ask) == true {
-                return mail.setCalendars(id, there, state: there.isEmpty ? "none" : mail[id]?.calendarState ?? "", at: now)
+                let was = mail[id]?.calendarState ?? ""
+                return mail.setCalendars(id, there, state: there.isEmpty ? "none" : was.isEmpty ? "found" : was, at: now)
             }
             if !e.ask.isEmpty { return mail.setCalendars(id, there, state: "ask", ask: e.ask, at: now) }
             mail.setCalendars(id, there, state: e.refused ? "refused" : e.offline ? "offline" : "error", note: e.message, at: now)
@@ -153,10 +157,13 @@ nonisolated enum CalendarLabels {
 
     static func hosts(_ box: Mailbox) -> LoginHosts { LoginHosts(mail: box.imap, agreed: box.calendarYes) }
 
-    /// Whether opening the mailbox looks for calendars: the first time, after no connection, and once a day while there are none.
+    /// Whether opening the mailbox looks for calendars: the first time, after a search that was cut off or had no connection, and once a day
+    /// while there are none.
     static func due(_ box: Mailbox, now: Date) -> Bool {
-        guard box.caldavCalendars.isEmpty, box.calendarAsk.isEmpty else { return false }
-        if box.calendarState.isEmpty || box.calendarState == "offline" { return true }
+        guard box.calendarAsk.isEmpty else { return false }
+        if box.calendarState.isEmpty { return true }
+        guard box.caldavCalendars.isEmpty else { return false }
+        if box.calendarState == "offline" { return true }
         return box.calendarAt.map { !(0..<86_400).contains(now.timeIntervalSince($0)) } ?? true
     }
 
@@ -175,19 +182,22 @@ nonisolated enum CalendarLabels {
 
     /// Keeps the person's answer about `place`. A yes looks for calendars there at once, a no takes the ones there off the list.
     func answer(_ id: Int, _ place: String, yes: Bool, now: Date = .now) async {
+        var look = false
         mail.change(id) {
-            $0.calendarAsk = ""
+            look = yes && ($0.calendarAsk == place || $0.caldavCalendars.isEmpty)
+            // A server at another place goes on waiting for its own answer.
+            if $0.calendarAsk == place { $0.calendarAsk = "" }
             if yes {
                 $0.calendarYes.insert(place); $0.calendarNo.remove(place)
                 // The blank state makes the next opening look again when this search is cut off.
-                if $0.caldavCalendars.isEmpty { $0.calendarState = "" }
+                if look { $0.calendarState = "" }
             } else {
                 $0.calendarNo.insert(place); $0.calendarAt = now
                 $0.caldavCalendars.removeAll { LoginHosts.place($0.href) == place }
-                if $0.caldavCalendars.isEmpty { $0.calendarState = "none" }
+                if $0.caldavCalendars.isEmpty, $0.calendarAsk.isEmpty { $0.calendarState = "none" }
             }
         }
-        guard yes, mail[id]?.caldavCalendars.isEmpty == true else { return }
+        guard look else { return }
         await discover(id, now: now)
         if mail[id]?.calendarState == "none" { mail.change(id) { $0.calendarNote = "No calendars were found at \(place)." } }
     }
