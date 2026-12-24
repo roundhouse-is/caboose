@@ -182,8 +182,22 @@ fun Response.elsewhere(base: String): String? {
     val asked = request.url; val to = (header(SameHost.ELSEWHERE) ?: header("Location"))?.let(asked::resolve) ?: return null
     if (asked.isHttps && !to.isHttps) return null
     val added = asked.encodedPath.removePrefix(base.toHttpUrlOrNull()?.encodedPath.orEmpty().trimEnd('/'))
-    val path = if (to.encodedPath.endsWith(added)) to.encodedPath.removeSuffix(added) else ""
+    val same = to.encodedPath.endsWith(added)
+    // Another page of the server that the person has: its root is no new address.
+    if (!same && base.toHttpUrlOrNull()?.let { it.scheme == to.scheme && it.host == to.host && it.port == to.port } == true) return null
+    val path = if (same) to.encodedPath.removeSuffix(added) else ""
     return to.newBuilder().username("").password("").encodedPath(path.ifEmpty { "/" }).query(null).fragment(null).build().toString().trimEnd('/').takeIf { it != base.trimEnd('/') }
+}
+
+/**
+ * What stands after "sends Caboose on to" when a request was not followed, without a full stop. Null for an answer that sends nowhere. [enter]:
+ * what the person can do with a new address, see [elsewhere].
+ */
+fun Response.sentOn(base: String, enter: String = "enter it in Settings"): String? {
+    elsewhere(base)?.let { return "$it. If that is its address now, $enter" }
+    val to = (header(SameHost.ELSEWHERE) ?: header("Location"))?.takeIf { code in 300..399 }?.let(request.url::resolve) ?: return null
+    val at = to.newBuilder().username("").password("").query(null).fragment(null).build()
+    return if (request.url.isHttps && !to.isHttps) "$at, which is not encrypted, so Caboose does not go there" else "$at and gives no answer. Its settings need a look"
 }
 
 suspend fun Call.await(): Response = suspendCancellableCoroutine { c ->
@@ -253,7 +267,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
     }
 
     private suspend fun fail(r: Response): Nothing {
-        if (sv.service == null) r.elsewhere(base)?.let { throw RhException("$The sends Caboose on to $it. If that is its address now, enter it in Settings.", r.code) }
+        if (sv.service == null) r.sentOn(base)?.let { throw RhException("$The sends Caboose on to $it.", r.code) }
         val body = withContext(Dispatchers.IO) { r.body.string() }
         val error = Reason.error(body); val said = Reason.of(body)
         throw if (login) ChatGptFault.of(sv.id, r.code, error, said, r.header("x-request-id")) else refused(r.code, error, said)

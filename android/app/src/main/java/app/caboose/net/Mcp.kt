@@ -97,7 +97,7 @@ class McpClient(
     private suspend fun read(r: okhttp3.Response, body: JsonObject, wantReply: Boolean, version: String): Reply {
         fun parse(t: String) = runCatching { Json.parseToJsonElement(t.trim()).jsonObject }.getOrNull()
         if (!r.isSuccessful) {
-            r.elsewhere(url)?.let { throw RhException("This service sends Caboose on to $it. If that is its address now, connect that one.", r.code) }
+            r.sentOn(url, "connect that one")?.let { throw RhException("This service sends Caboose on to $it.", r.code) }
             val text = withContext(Dispatchers.IO) { r.peekBody(2_000).string() }
             return Reply(r.code, parse(text), text)
         }

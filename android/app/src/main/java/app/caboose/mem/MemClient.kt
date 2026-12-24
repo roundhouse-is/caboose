@@ -5,7 +5,7 @@ import app.caboose.data.words
 import app.caboose.net.Http
 import app.caboose.net.ServerKey
 import app.caboose.net.await
-import app.caboose.net.elsewhere
+import app.caboose.net.sentOn
 import app.caboose.net.sameHost
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -29,9 +29,9 @@ class MemException(val kind: Kind, message: String, val code: Int = 0, val lost:
     val shown get() = when (kind) { Kind.KeyRefused -> "Mem refused the key."; Kind.Unreachable -> "Mem did not answer."; Kind.Failed -> message.orEmpty() }
     companion object {
         const val UNSAVED = "Mem gave no sign that it saved this. Look there before you try again."
-        /** What Mem said no with. Only a 401 is about the key. [to]: the address it sends to, see [elsewhere]. */
+        /** What Mem said no with. Only a 401 is about the key. [to]: where it sends to, see [sentOn]. */
         fun of(code: Int, to: String? = null) = when {
-            to != null -> MemException(Kind.Failed, "Mem sends Caboose on to $to. If that is its address now, enter it in Settings.", code)
+            to != null -> MemException(Kind.Failed, "Mem sends Caboose on to $to.", code)
             code == 401 -> MemException(Kind.KeyRefused, "Mem refused the key.")
             code == 403 -> MemException(Kind.Failed, "Mem does not allow this.", code)
             code >= 500 -> MemException(Kind.Failed, "Mem has a fault ($code).", code)
@@ -72,7 +72,7 @@ class MemClient(
     private suspend fun run(r: Request, http: OkHttpClient = this.http): String = withContext(Dispatchers.IO) {
         try {
             http.newCall(r).await().use { res ->
-                if (res.isSuccessful) res.body.string() else throw MemException.of(res.code, res.elsewhere(base))
+                if (res.isSuccessful) res.body.string() else throw MemException.of(res.code, res.sentOn(base))
             }
         } catch (e: MemException) { throw e
         } catch (e: IOException) { throw MemException(MemException.Kind.Unreachable, "Cannot reach Mem.", lost = !(e is ConnectException || e is UnknownHostException || e is NoRouteToHostException || e.message.orEmpty().startsWith("failed to connect", true)))

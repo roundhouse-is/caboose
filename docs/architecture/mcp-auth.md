@@ -94,7 +94,7 @@ The iPhone app follows the same rules in `ios/Caboose/Net/OAuth.swift` (protocol
 | Key of a record | The server's own id and not its address, so two entries with one address have a sign-in each |
 | After deleting the app | iOS keeps Keychain items. The first start after an install clears them |
 | `invalid_client` | The registration is dropped too, and the next sign-in registers again |
-| Redirects | A request with a key or token follows a redirect only to the same host, and one with a key in a custom header follows none. After a 301 or 302 a POST is sent again as it was when only `http` became `https`, and else not at all: the fault names the address. After a 307 or 308 what has a body, such as a conversation, goes on only inside its host, and a POST only once for the whole chain. This is `SameHost`, for every request of both apps |
+| Redirects | A request with a key or token follows a redirect only to the same host, and one with a key in a custom header follows none. After a 301 or 302 a POST is sent again as it was when only `http` became `https`, and else not at all: the fault names the address. After a 307 or 308 what has a body, such as a conversation, goes on only inside its host, and a POST only once for the whole chain. A request that stops there names the address: a new one to enter, one that is not encrypted, or one of the same server that gives no answer. This is `SameHost`, for every request of both apps |
 
 ## Limits
 

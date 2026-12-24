@@ -120,6 +120,8 @@ class SameHostTest {
         assertEquals("$e", 307, (e as? MemException)?.code)
         assertEquals(2, home.requestCount)
         home.takeRequest(); assertEquals("/one", home.takeRequest().path)
+        sent("/one", 307); sent("/two", 307)
+        assertEquals("The server sends Caboose on to $base/two and gives no answer. Its settings need a look.", runBlocking { Rh(app.caboose.data.ModelServer("x", base)).test("m") })
     }
 
     /** Red while OkHttp's own rule stood, which drops the key when the scheme changes. */

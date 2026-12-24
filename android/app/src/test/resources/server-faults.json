@@ -70,12 +70,20 @@
     {"answer": "<html><body>Blocked. Key 12.</body></html>", "key": false},
     {"answer": "", "key": false}
   ],
+  "stopped": [
+    {"base": "https://search.example", "asked": "https://search.example/search?q=tides", "to": "https://www.search.example/search?q=tides", "says": "https://www.search.example. If that is its address now, enter it in Settings"},
+    {"base": "https://search.example", "asked": "https://search.example/search?q=tides", "to": "http://alex:pw@search.example/search?q=tides", "says": "http://search.example/search, which is not encrypted, so Caboose does not go there"},
+    {"base": "http://search.example", "asked": "http://search.example/one", "to": "/two?q=tides", "says": "http://search.example/two and gives no answer. Its settings need a look"},
+    {"base": "http://search.example/sx", "asked": "http://search.example/sx/search", "to": "/sx/search", "says": "http://search.example/sx/search and gives no answer. Its settings need a look"},
+    {"base": "http://search.example", "asked": "http://search.example/search", "to": "", "says": ""}
+  ],
   "moved": [
     {"base": "https://search.example", "asked": "https://search.example/search?q=tides", "to": "https://www.search.example/search?q=tides", "enter": "https://www.search.example"},
     {"base": "http://search.example/sx/", "asked": "http://search.example/sx/search", "to": "https://find.example/new/search", "enter": "https://find.example/new"},
     {"base": "https://search.example", "asked": "https://search.example/search", "to": "https://alex:pw@door.example:8443/login?next=x#top", "enter": "https://door.example:8443"},
     {"base": "https://search.example", "asked": "https://search.example/search", "to": "http://www.search.example/search", "enter": ""},
     {"base": "https://search.example", "asked": "https://search.example/search", "to": "/login", "enter": ""},
+    {"base": "https://search.example/sx", "asked": "https://search.example/one", "to": "/two", "enter": ""},
     {"base": "https://search.example", "asked": "https://search.example/search", "to": "", "enter": ""}
   ],
   "mem": [

@@ -16,7 +16,7 @@ import app.caboose.net.McpClient
 import app.caboose.net.NeedsSignInException
 import app.caboose.net.RhException
 import app.caboose.net.SpikeRowState
-import app.caboose.net.elsewhere
+import app.caboose.net.sentOn
 import app.caboose.net.sameHost
 import app.caboose.net.whole
 import kotlinx.coroutines.CancellationException
@@ -291,7 +291,7 @@ class SearchProvider(
                 val body = withContext(Dispatchers.IO) { r.body.string() }
                 val hasKey = key.isNotEmpty()
                 // The other services have one address, which nobody enters.
-                if (kind == SearchKind.Searxng) r.elsewhere(baseText)?.let { throw SearchFault("it sends Caboose on to $it. If that is its address now, enter it in Settings", kind = SearchFaultKind.Fault) }
+                if (kind == SearchKind.Searxng) r.sentOn(baseText)?.let { throw SearchFault("it sends Caboose on to $it", kind = SearchFaultKind.Fault) }
                 statusFault(kind, r.code, r.headers, body, hasKey)?.let { throw it }
                 if (kind == SearchKind.Tavily && !hasKey && keylessLimit(body)) throw SearchFault("it reached its keyless limit", kind = SearchFaultKind.RateLimited)
                 parse(kind, body)

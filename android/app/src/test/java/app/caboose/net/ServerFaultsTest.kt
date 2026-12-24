@@ -90,6 +90,13 @@ class ServerFaultsTest {
         assertEquals("$r", r.s("enter"), a.elsewhere(r.s("base")).orEmpty())
     }
 
+    /** Red while a way that was not followed at the same address was only "Server error 307". */
+    @Test fun aWayThatStoppedNamesTheAddress() = rows("stopped").forEach { r ->
+        val rq = okhttp3.Request.Builder().url(r.s("asked")).build()
+        val a = okhttp3.Response.Builder().request(rq).protocol(okhttp3.Protocol.HTTP_1_1).message("").code(307).apply { r.s("to").takeIf { it.isNotEmpty() }?.let { header("Location", it) } }.build()
+        assertEquals("$r", r.s("says"), a.sentOn(r.s("base")).orEmpty())
+    }
+
     @Test fun mem() = rows("mem").forEach { r ->
         val e = fault(r.code) { MemClient(it, "nmem_testkey").search("x") } as MemException
         assertEquals("$r", r.s("line") to r.b("auth"), e.message to (e.kind == MemException.Kind.KeyRefused))
