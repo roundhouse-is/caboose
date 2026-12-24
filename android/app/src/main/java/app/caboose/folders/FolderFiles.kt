@@ -468,12 +468,10 @@ object FolderFiles {
         if (paperId !in t.covered) dao.setTold(folderId, FolderTold.write(t.copy(covered = t.covered + paperId)))
     }
 
-    /** The paper has new words, so the health values are read from them once more, see [HealthAgain]. True when it had been read for them. */
-    private suspend fun forgetValues(dao: FolderDao, folderId: Long, paperId: Long): Boolean {
-        val told = FolderTold.of(dao.one(folderId) ?: return false)
-        if (paperId !in told.health) return false
-        dao.setTold(folderId, FolderTold.write(told.copy(health = told.health - paperId)))
-        return true
+    /** The paper has new words, so the health values are read from them once more, see [HealthAgain]. */
+    private suspend fun forgetValues(dao: FolderDao, folderId: Long, paperId: Long) {
+        val told = FolderTold.of(dao.one(folderId) ?: return)
+        if (paperId in told.health) dao.setTold(folderId, FolderTold.write(told.copy(health = told.health - paperId)))
     }
 
     suspend fun again(ctx: Context, paper: FolderMail): String? {
@@ -494,7 +492,8 @@ object FolderFiles {
             val all = dao.mailsOnce(paper.folderId)
             val fresh = all.firstOrNull { it.id == voice.id && it.isPaper && it.place == FolderMail.IN && it.file == f.id } ?: return@withLock null
             dao.setLook(fresh.id, w.text, now, w.by, w.kind, w.shows)
-            values = fresh.text != w.text && forgetValues(dao, paper.folderId, fresh.id)
+            values = isHealth && fresh.text != w.text
+            if (values) forgetValues(dao, paper.folderId, fresh.id)
             if (said.covered) markCovered(dao, paper.folderId, fresh.id)
             val ids = all.filter { it.isPaper && it.file == f.id }.map { it.id }.toSet()
             val changed = PaperRead.recheck(dao.entriesOnce(paper.folderId), ids, w.text)
@@ -549,9 +548,11 @@ object FolderFiles {
         val src = file(ctx, f); if (!src.isFile) return 0L
         val dao = FolderDesk.dao(ctx)
         val row = f.copy(id = 0, folderId = folderId, mailId = mailId)
-        val id = dao.insertFile(row)
-        try { dir(ctx).mkdirs(); src.copyTo(file(ctx, row.copy(id = id)), overwrite = true) } catch (e: IOException) { dao.dropFiles(listOf(id)); return 0L }
-        return id
+        // [tidy] drops a row without its file and a file without its row.
+        return one.withLock {
+            val id = dao.insertFile(row)
+            try { dir(ctx).mkdirs(); src.copyTo(file(ctx, row.copy(id = id)), overwrite = true); id } catch (e: IOException) { dao.dropFiles(listOf(id)); 0L }
+        }
     }
 
     /** A paper that has only words, such as the card of a bill that came without a file. */

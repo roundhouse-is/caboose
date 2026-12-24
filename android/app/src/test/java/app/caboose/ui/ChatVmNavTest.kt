@@ -8,10 +8,14 @@ import androidx.lifecycle.ViewModelStore
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.caboose.MockWebServer
 import app.caboose.TestKeyStore
 import app.caboose.audio.Listen
 import app.caboose.data.AppDb
 import app.caboose.data.Conversation
+import app.caboose.data.JobPick
+import app.caboose.data.ModelJob
+import app.caboose.data.ModelServer
 import app.caboose.data.Prefs
 import app.caboose.turns.Away
 import kotlinx.coroutines.launch
@@ -88,6 +92,28 @@ class ChatVmNavTest {
         chat.open("saved"); until { chat.convId.value == "saved" }
         assertFalse(chat.temporary.value)
         assertEquals("saved", chat.convId.value)
+    }
+
+    /** Its message would wait for the server, but a chat that is gone has no queue. */
+    @Test fun aChatDeletedWhileItsAnswerRunsEndsItsTurnWithoutAServer() {
+        val db = AppDb.get(app); val saved = Prefs.get(app).value
+        // Nobody listens there any more.
+        val url = MockWebServer().use { it.url("/").toString().trimEnd('/') }
+        Prefs.get(app).update { it.copy(servers = listOf(ModelServer(ModelServer.FIRST, url, key = "stand-in")), jobs = mapOf(ModelJob.Chat to JobPick("", "chat-a")), onboarded = true) }
+        // The chat goes at the moment its message is in the thread.
+        db.openHelper.writableDatabase.execSQL("CREATE TEMP TRIGGER gone AFTER INSERT ON messages BEGIN DELETE FROM conversations; END")
+        try {
+            val chat = vm()
+            chat.send("How long is the trip?", emptyList(), "Text")
+            until { chat.convId.value != null && !chat.busy }
+            assertTrue("the chat is still there", runBlocking { db.dao().allConversations().isEmpty() })
+            assertTrue("the server was not looked for", GatewayLink.of(ModelServer.FIRST) == Link.Down)
+            assertNull("the turn did not end", chat.live.value)
+            assertTrue(runBlocking { db.queue().allOnce().isEmpty() && db.dao().messagesOnce(chat.convId.value!!).isEmpty() })
+        } finally {
+            db.openHelper.writableDatabase.execSQL("DROP TRIGGER gone")
+            Prefs.get(app).update { saved }; GatewayLink.forget(ModelServer.FIRST)
+        }
     }
 
     /** The app has a model for the chat and one for the questions of a folder page. */

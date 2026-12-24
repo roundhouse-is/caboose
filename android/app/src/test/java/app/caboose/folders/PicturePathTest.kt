@@ -303,6 +303,35 @@ class PicturePathTest {
         assertEquals("the first values stay once", 1, dao.entriesOnce(id).count { it.kind == "diagnosis" })
     }
 
+    @Test fun aHealthPaperWithoutValuesGetsThemFromItsNewWords() = runBlocking {
+        val id = folder("Health", Folder.HEALTH)
+        val (paperId, _) = addPicture(id)
+        val page = "Praxis Dr. Beispiel\nKöln, 03.11.2026\nDiagnosen:\nArterielle Hypertonie I10.90 G (Dauerdiagnose)"
+        healthBody = """{"letter_date":"2026-11-03","date_quote":"Köln, 03.11.2026","diagnoses":[{"words":"Arterielle Hypertonie","translation":"High blood pressure","code":"I10.90","certainty":"G","chronic_quote":"Arterielle Hypertonie I10.90 G (Dauerdiagnose)","quote":"Arterielle Hypertonie I10.90 G"}]}"""
+        val row = dao.mailsOnce(id).first { it.id == paperId }.copy(text = "Prxs Dr", reader = Reader.PHONE, filesAt = 5, readAt = 5, photoKind = PictureLook.PAPER, lookedAt = 5)
+        dao.updateMails(listOf(row, dao.mailsOnce(id).first { it.id == row.part }.copy(text = "")))
+        assertFalse(paperId in FolderTold.of(dao.one(id)!!).health)
+        answer = page
+        FolderFiles.again(ctx, row)
+        FolderDesk.idle()
+        assertEquals(page, dao.mailsOnce(id).first { it.id == paperId }.text)
+        assertEquals("the values of the new words", 1, dao.entriesOnce(id).count { it.kind == "diagnosis" })
+    }
+
+    /** Leaving a page tidies the files. An order that is copied in that moment has a row before it has a file. */
+    @Test fun aCopiedPaperKeepsItsRowAndFileWhileTheFilesAreTidied() = runBlocking {
+        val id = folder(); val fileId = addPicture(id).second; val old = dao.allFiles().first { it.id == fileId }
+        val copying = async(Dispatchers.IO) {
+            (1..150).map { n ->
+                val mail = dao.insertMail(FolderPapers.added(id, FolderMail.CAMERA, "Copy $n", 1))
+                FolderFiles.duplicate(ctx, old, id, mail).also { dao.setPaper(mail, it) }
+            }
+        }
+        while (copying.isActive) FolderFiles.tidy(ctx)
+        val rows = dao.allFiles().associateBy { it.id }
+        assertEquals("copies without their row or file", emptyList<Long>(), copying.await().filter { c -> rows[c]?.let { FolderFiles.file(ctx, it).isFile } != true })
+    }
+
     /** The cases of health-again.json: Read it again brings better words, and what the person did with a value stays. */
     @Test fun aSecondReadingOfAHealthPaperNeitherDoublesNorBringsBack() = runBlocking {
         val doc = Json.parseToJsonElement(javaClass.getResource("/health-again.json")!!.readText()).jsonObject

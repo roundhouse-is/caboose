@@ -782,7 +782,8 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
             withContext(NonCancellable) {
                 if (back) s.db.withTransaction {
                     mine.forEach { dao.deleteMessage(it) }
-                    s.db.queue().insert(from ?: QueuedMessage(conversationId = id, content = t, photos = paths.joinToString("\n"), ref = tag, typedAt = System.currentTimeMillis()))
+                    // A chat that was deleted meanwhile has nothing left to wait for.
+                    if (dao.conversation(id) != null) s.db.queue().insert(from ?: QueuedMessage(conversationId = id, content = t, photos = paths.joinToString("\n"), ref = tag, typedAt = System.currentTimeMillis()))
                 } else {
                     c.store(added = tagged, fault = fault)
                     if (tagged != null && !(fault == null && c.cut == null)) AskAnother.end(id, tagged, fault, c.cut, some = !c.nothingYet, failed = c.failed, first = false) { true }?.let { dao.insert(it) }
