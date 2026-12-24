@@ -18,8 +18,14 @@ final class DrawnPage {
         /// view room on a slow phone. Bounds of each call add up, and a chat should not wait longer for one page when it can read another.
         var cap = Duration.seconds(40)
     }
+    /// The time that `limit`, `step`, `settled` and `unsure` are measured in. A test moves one by hand. A call that hangs is bounded in real time.
+    struct Time {
+        var now: @MainActor () -> ContinuousClock.Instant = { .now }
+        var sleep: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    }
 
     let pace: Pace
+    private let time: Time
     private let inBackground: @MainActor () -> Bool
     private let make: @MainActor (Trail, Double) async throws -> any PageView
     /// Views that wait for the next page. A new store in memory and a new view for each page started a process of WebKit and ended that of
@@ -29,8 +35,9 @@ final class DrawnPage {
     private let kept = 2
     private var watched = false
 
-    init(pace: Pace = Pace(), inBackground: @escaping @MainActor () -> Bool = { UIApplication.shared.applicationState == .background }, make: @escaping @MainActor (Trail, Double) async throws -> any PageView = WebKitView.make) {
+    init(pace: Pace = Pace(), time: Time = Time(), inBackground: @escaping @MainActor () -> Bool = { UIApplication.shared.applicationState == .background }, make: @escaping @MainActor (Trail, Double) async throws -> any PageView = WebKitView.make) {
         self.pace = pace
+        self.time = time
         self.inBackground = inBackground
         self.make = make
     }
@@ -88,7 +95,7 @@ final class DrawnPage {
                 try Task.checkCancellation()
             }
         }
-        let p = DrawnView(try await make(trail, pace.answers), trail, pace, inBackground)
+        let p = DrawnView(try await make(trail, pace.answers), trail, pace, time, inBackground)
         p.show()
         trail.saw("view")
         return p
@@ -145,7 +152,7 @@ final class DrawnView {
 
     let view: any PageView
     var trail: Trail
-    private let pace: DrawnPage.Pace
+    private let pace: DrawnPage.Pace, time: DrawnPage.Time
     private let inBackground: @MainActor () -> Bool
     private(set) var blank = false, shown = false
     var reused = false
@@ -155,8 +162,8 @@ final class DrawnView {
     private(set) var end: End = .didNotRun
     var gone: Bool { why != nil }
 
-    init(_ view: any PageView, _ trail: Trail, _ pace: DrawnPage.Pace, _ inBackground: @escaping @MainActor () -> Bool) {
-        self.view = view; self.trail = trail; self.pace = pace; self.inBackground = inBackground
+    init(_ view: any PageView, _ trail: Trail, _ pace: DrawnPage.Pace, _ time: DrawnPage.Time, _ inBackground: @escaping @MainActor () -> Bool) {
+        self.view = view; self.trail = trail; self.pace = pace; self.time = time; self.inBackground = inBackground
         view.page = self
     }
 
@@ -180,36 +187,36 @@ final class DrawnView {
         leaving = false; shown = false; loadedAt = nil; movedOn = false; end = .didNotRun
         guard view.load(url) else { why = "WebKit did not start the load"; return nil }
         trail.saw("load")
-        let clock = ContinuousClock(), limit = clock.now + pace.limit
-        var last = -1, since = clock.now, ready = false, failedLook = false
-        while !gone, clock.now < limit {
-            try await Task.sleep(for: pace.step)
+        let limit = time.now() + pace.limit
+        var last = -1, since = time.now(), ready = false, failedLook = false
+        while !gone, time.now() < limit {
+            try await time.sleep(pace.step)
             let now = try await trail.bounded(pace.answers) { await self.view.letters() }
             trail.saw("look")
             if inBackground() { why = "the app is in the background"; return nil }
             guard let now else { if loadedAt != nil { failedLook = true }; continue }
             if !shown {
-                last = -1; ready = false; since = clock.now
+                last = -1; ready = false; since = time.now()
                 continue
             }
-            if now.count != last || now.ready != ready { last = now.count; since = clock.now }
+            if now.count != last || now.ready != ready { last = now.count; since = time.now() }
             ready = now.ready
             if now.ready {
                 if now.count >= Self.enough {
-                    if clock.now - since > pace.settled { break }
+                    if time.now() - since > pace.settled { break }
                 } else if now.count > 0 {
-                    if clock.now - since > pace.unsure { break }
-                } else if let loadedAt, clock.now - max(since, loadedAt) > pace.unsure {
+                    if time.now() - since > pace.unsure { break }
+                } else if let loadedAt, time.now() - max(since, loadedAt) > pace.unsure {
                     break
                 }
-            } else if now.count >= Self.enough, clock.now - since > pace.unsure {
+            } else if now.count >= Self.enough, time.now() - since > pace.unsure {
                 break
             }
         }
         if gone { return nil }
         if !shown { why = "the page did not come in time"; return nil }
         guard let at = view.url, Self.schemes.contains(at.scheme?.lowercased() ?? "") else { why = "it ended at \(view.url?.scheme ?? "no address")"; return nil }
-        let looked = clock.now
+        let looked = time.now()
         guard let html = try await trail.bounded(pace.answers, { await self.view.markup(most) }) else { why = "its markup could not be read"; return nil }
         trail.saw("read")
         let page = await Web.read(html: html, at: at, cut: html.utf16.count > most)
@@ -265,7 +272,7 @@ final class DrawnView {
     func finished() {
         trail.saw("finished")
         if leaving, view.url?.absoluteString == "about:blank" { blank = true }
-        if !leaving { loadedAt = ContinuousClock.now }
+        if !leaving { loadedAt = time.now() }
     }
     /// A page that moves on cancels the load before it. That is no failure as long as the next one comes.
     func failed(_ domain: String, _ code: Int) {

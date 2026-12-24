@@ -226,8 +226,8 @@ import Testing
     @Test func aSlowMarkupDoesNotTurnATooShortWaitIntoNothing() async throws {
         var pace = Stage.short
         pace.limit = .milliseconds(800); pace.step = .milliseconds(10); pace.unsure = .milliseconds(600); pace.answers = 2.0
-        let s = Stage([.lateEmpty(40)], pace: pace)
-        s.markupDelay = .milliseconds(400)
+        let hand = HandTime(), s = Stage([.lateEmpty(40)], pace: pace, time: hand.time)
+        s.duringMarkup = { hand.passes(.milliseconds(400)) }
         let got = try await s.reader.read(url, most: 10_000)
         #expect(got.page == nil && got.isDidNotRun && got.why.contains("no words in"), "\(got.why)")
     }
@@ -316,6 +316,13 @@ import Testing
 /// What the views of one test did, in order, such as `load 1`.
 @Observable @MainActor final class Doings { var all: [String] = [] }
 
+/// A time that passes only as far as the reader waits, so a busy machine changes nothing.
+@MainActor final class HandTime {
+    private var now = ContinuousClock.now
+    func passes(_ by: Duration) { now += by }
+    var time: DrawnPage.Time { .init(now: { self.now }, sleep: { self.passes($0); await Task.yield() }) }
+}
+
 /// Whether the app is in the background now; a test may turn it on mid-read.
 @MainActor final class Background { var on: Bool; init(_ on: Bool) { self.on = on } }
 
@@ -323,7 +330,8 @@ import Testing
 @MainActor final class Stage {
     let doings = Doings(), stuck = Stuck()
     var views: [FakeView] = [], stuckLook = false
-    var markupDelay: Duration?
+    /// What happens while the markup is read.
+    var duringMarkup: (() -> Void)?
     let bg: Background
     var flipToBackground = false
     private(set) var reader: DrawnPage!
@@ -331,12 +339,11 @@ import Testing
     static let fast = DrawnPage.Pace(limit: .seconds(3), step: .milliseconds(10), settled: .milliseconds(50), unsure: .milliseconds(200), answers: 0.3, cap: .seconds(5))
     /// For ends that run out the time, so a row of the table takes a fraction of a second.
     static let short = DrawnPage.Pace(limit: .milliseconds(400), step: .milliseconds(10), settled: .milliseconds(50), unsure: .milliseconds(150), answers: 0.3, cap: .seconds(5))
-    init(_ hows: [FakeView.How], pace: DrawnPage.Pace = Stage.fast, background: Bool = false) {
+    init(_ hows: [FakeView.How], pace: DrawnPage.Pace = Stage.fast, time: DrawnPage.Time = .init(), background: Bool = false) {
         bg = Background(background)
         let bg = self.bg
-        reader = DrawnPage(pace: pace, inBackground: { bg.on }) { [unowned self] _, _ in
+        reader = DrawnPage(pace: pace, time: time, inBackground: { bg.on }) { [unowned self] _, _ in
             let v = FakeView(self.views.count + 1, hows[self.views.count], self)
-            v.markupDelay = self.markupDelay
             self.views.append(v)
             self.doings.all.append("new \(v.n)")
             return v
@@ -351,7 +358,6 @@ import Testing
     var url: URL?
     let n: Int
     var how: How, staysOnPage = false, stuckWipe = false
-    var markupDelay: Duration?
     /// Weak: a reading can still call the view after its test has ended and its stage is gone.
     private weak var stage: Stage?
     private var count = 0, looks = 0, failedOnce = false
@@ -444,7 +450,7 @@ import Testing
         return (count, true)
     }
     func markup(_ most: Int) async -> String? {
-        if let markupDelay { try? await Task.sleep(for: markupDelay) }
+        stage?.duringMarkup?()
         if case .markup(let html) = how { return html }
         if case .markupBlank(let html) = how { return html }
         if case .markupFails = how { return nil }
