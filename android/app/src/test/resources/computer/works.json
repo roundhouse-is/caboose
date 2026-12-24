@@ -1,5 +1,5 @@
 {
-  "about": "What comes of a work at the computer, to what the phone may offer. Written here, not in the desktop project. 'from' are paths in one folder, 'goOn', 'again' and 'without' the files of the next work, missing when nothing is offered. 'next' is the whole next work after a stop, 'undo' what can be taken back, 'puts' are files put there, files there already, and the words, and 'takenUp' the bytes that each try of a kept answer brings.",
+  "about": "What comes of a work at the computer, to what the phone may offer. Written here, not in the desktop project. 'from' are paths in one folder, 'goOn', 'again' and 'without' the files of the next work, missing when nothing is offered. 'next' is the whole next work after a stop, 'undo' what can be taken back, 'puts' are files put there, files there already, and the words, 'takenUp' the bytes that each try of a kept answer brings, and 'anew' an end of which a and b are here with the mark 'old', 3 did not work, and each look is a new start of the app.",
   "works": [
     {"name": "stopped after one that worked and one that did not", "job": {"type": "smallerPhotos", "content": {"side": 1600}}, "from": ["a", "b", "c", "d", "e"], "state": {"type": "stopped", "content": {"there": false, "done": [], "count": 1, "open": 3}}, "tried": {"asked": 5, "worked": 1, "failed": 1, "files": [["b", "damaged"]]}, "over": true, "goOn": ["c", "d", "e"]},
     {"name": "the last file is being finished", "job": {"type": "smallerPhotos", "content": {"side": 1600}}, "from": ["a", "b", "c", "d", "e"], "state": {"type": "stopped", "content": {"there": false, "done": [], "count": 1, "open": 4, "ending": true}}, "tried": {"asked": 5, "worked": 1, "failed": 0, "files": []}, "over": false},
@@ -96,5 +96,13 @@
     {"name": "a try without anything new ends it", "here": 20, "tries": [[10, "brokeOff"], [0, "brokeOff"]], "asked": [20, 30], "end": "brokeOff"},
     {"name": "everything was here", "here": 20, "tries": [[0, "whole"]], "asked": [20], "end": "whole"},
     {"name": "the computer gives a reason", "here": 20, "tries": [[10, "brokeOff"], [0, "expired"]], "asked": [20, 30], "end": "expired"}
+  ],
+  "anew": [
+    {"name": "gone before the first new page", "looks": [["changed", "notFound"]], "asked": ["old", null], "files": ["a", "b"], "whole": true, "restIsGone": true},
+    {"name": "the app ends before the first new page, then it is gone", "looks": [["changed", "paused"], ["notFound"]], "asked": ["old", null, "old"], "files": ["a", "b"], "whole": true, "restIsGone": true},
+    {"name": "the app ends, and the mark is refused again before it is gone", "looks": [["changed", "paused"], ["changed", "notFound"]], "asked": ["old", null, "old", null], "files": ["a", "b"], "whole": true, "restIsGone": true},
+    {"name": "no answer yet", "looks": [["changed", "paused"]], "asked": ["old", null], "files": ["a", "b"], "whole": false, "restIsGone": false},
+    {"name": "gone after the first new page and a restart", "looks": [["changed", {"files": ["b", "c"], "more": "new"}, "paused"], ["notFound"]], "asked": ["old", null, "new", "new"], "files": ["b", "c"], "whole": true, "restIsGone": true},
+    {"name": "all of it anew", "looks": [["changed", {"files": ["b", "c"], "more": "new"}, {"files": ["a"], "more": null}]], "asked": ["old", null, "new"], "files": ["b", "c", "a"], "whole": true, "restIsGone": false}
   ]
 }

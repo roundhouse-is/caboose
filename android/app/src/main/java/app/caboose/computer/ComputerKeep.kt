@@ -19,12 +19,14 @@ data class KeptWork(
     val shown: ComputerWork? = null,
     /** All pages so far. `more` is where the next one begins. */
     val tried: ComputerTried? = null,
-    /** Everything that the computer has is here. With `more` the rest was gone there. */
+    /** Everything that the computer has is here, see [restIsGone]. */
     val whole: Boolean = false,
     val cards: List<AnsweredCard> = emptyList(),
 ) {
     /** The work as it ended, with all pages. */
     val end: ComputerWork? get() = shown?.copy(tried = tried)
+    /** The computer had no more of the list before all of it was here, so it is not a whole one. */
+    val restIsGone: Boolean get() = whole && tried?.more != null
     /** How many more did not work than the list names, for "and 300 more". */
     val unnamed: Int get() = tried?.let { maxOf(0, it.failed - it.files.size) } ?: 0
 }

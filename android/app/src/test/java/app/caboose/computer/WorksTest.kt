@@ -268,6 +268,32 @@ class WorksTest {
         assertEquals(EndOf.NotYet, never.fetch("w-2", work(failed, page(null)))); assertEquals(3, count)
     }
 
+    /** The pages of before are no list without failed files, whatever comes between them and the new ones. */
+    @Test fun oldPagesStayUntilANewOneIsHere() = runBlocking {
+        for ((n, c) in cases("anew", 6).map { it.jsonObject }.withIndex()) {
+            val id = "w-$n"; val name = c.text("name"); val marks = mutableListOf<String?>()
+            fun page(files: List<String>, more: String?) = tried(3, files.map { it to ComputerWhy.Locked }, more, 3)
+            ComputerKeep(store).change("c-1", id, now) { it.copy(shown = work(failed, id = id), tried = page(listOf("a", "b"), "old")) }
+            var came: EndOf? = null
+            for (look in c["looks"]!!.jsonArray) {
+                val answers = look.jsonArray.iterator()
+                came = ends(ComputerKeep(store)) { _, after ->
+                    marks += after
+                    when (val a = answers.next()) {
+                        is JsonObject -> ComputerCallResult.Tried(page(a["files"]!!.jsonArray.map { it.jsonPrimitive.content }, a.text("more")))
+                        else -> ComputerCallResult.Fault(ComputerFault(ComputerWhy.entries.first { it.string == a.jsonPrimitive.content }))
+                    }
+                }.fetch(id, null)
+            }
+            val kept = onDisk(id)!!
+            assertEquals(name, c["asked"]!!.jsonArray.map { it.jsonPrimitive.contentOrNull }, marks)
+            assertEquals(name, c["files"]!!.jsonArray.map { it.jsonPrimitive.content }, kept.tried?.files?.map { it.file.path })
+            assertEquals(name, listOf(c["whole"]!!.jsonPrimitive.boolean, c["restIsGone"]!!.jsonPrimitive.boolean), listOf(kept.whole, kept.restIsGone))
+            assertEquals(name, if (kept.whole) EndOf.Here else EndOf.NotYet, came)
+            assertEquals(name, 3 - kept.tried!!.files.size, kept.unnamed)
+        }
+    }
+
     /** With contract 3 a list that is not there means that the work is gone, and an empty one that every file worked. */
     @Test fun anEmptyListIsAWholeEnd() = runBlocking {
         assertEquals(EndOf.Here, ends(ComputerKeep(store)) { _, _ -> ComputerCallResult.Tried(tried(5, emptyList())) }.fetch("w-1", null))

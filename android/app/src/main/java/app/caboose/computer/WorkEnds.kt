@@ -31,20 +31,23 @@ class WorkEnds(
             kept = works.change(work, now()) { k -> k.copy(shown = end.copy(tried = null), tried = end.tried, whole = end.tried?.let { it.more == null || it.files.size >= minOf(it.failed, MOST) } != false) }
         val asked = mutableSetOf<String?>()
         var anew = false
+        // The mark that the computer refused. The pages of before stay until the first new one is here: it may have none any more.
+        var old: String? = null
         while (kept?.whole != true) {
-            val after = kept?.tried?.more
+            val after = if (old == null) kept?.tried?.more else null
             // The rest comes with the next look.
             if (asked.size == PAGES) return EndOf.NotYet
             asked += after
             kept = when (val said = showList(work, after)) {
-                is ComputerCallResult.Tried -> works.change(work, now()) { it.with(said.content, after, asked) }
+                is ComputerCallResult.Tried -> works.change(work, now()) { if (old != null && !it.whole && it.tried?.more == old) it.copy(tried = null).with(said.content, null, asked) else it.with(said.content, after, asked) }.also { old = null }
                 is ComputerCallResult.Fault -> when (said.content.why) {
                     // The mark is of another list. That one cannot go on, so all of it is fetched once more.
                     ComputerWhy.Changed -> {
                         if (after == null || anew) return EndOf.NotYet
                         anew = true
                         asked.clear()
-                        works.change(work, now()) { it.copy(tried = null) }
+                        old = after
+                        kept
                     }
                     // The computer does not have it any more: what is here is all. Before contract 3 it has no such list.
                     ComputerWhy.NotFound, ComputerWhy.Expired, ComputerWhy.CallNotKnown ->
