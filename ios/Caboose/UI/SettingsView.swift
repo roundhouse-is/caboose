@@ -2,6 +2,7 @@ import SwiftUI
 
 enum SettingsPage: Hashable {
     case server, connections, search, mayDo, instructions, voice, look, backup, more, skills, suggestions, browser, lock, about, shopping, runTimes, whatsNew
+    case computer(ComputerAt)
 }
 
 /// The top of Settings: the same eight rows on both phones. Each row opens a page.
@@ -58,6 +59,7 @@ struct SettingsView: View {
             backup = f.string(from: last.at)
         } else { backup = "Not backed up" }
         let look: String = switch s.look { case .system: "System"; case .light: "Light"; case .dark: "Dark" }
+        let computer = ComputerSwitch.on ? ComputerShelf.shared.setting(network: true) : nil
         return SettingsRows.Input(
             platform: "iphone", hasServer: !s.servers.isEmpty, server: server,
             connectionsNeed: connectionsNeed(app), tools: app.caps.tools, autoMode: s.autoMode,
@@ -66,7 +68,7 @@ struct SettingsView: View {
             healthFolder: health, lockState: lockState, skills: app.skilled(), suggestions: true,
             browser: app.caps.tools, bank: false, replyHelp: false, calls: false, callsNeed: false,
             screenControl: false, python: false, about: true,
-            version: WhatsNew.row(WhatsNew.here)
+            version: WhatsNew.row(WhatsNew.here), computer: computer?.value, computerAmber: computer?.amber
         )
     }
 
@@ -82,6 +84,7 @@ struct SettingsView: View {
                     Group {
                         switch e.id {
                         case "server": NavigationLink(value: SettingsPage.server) { settingsRow(e) }
+                        case "computer": NavigationLink(value: SettingsPage.computer(.home)) { settingsRow(e) }
                         case "connections": NavigationLink(value: SettingsPage.connections) { settingsRow(e) }
                         case "may-do": NavigationLink(value: SettingsPage.mayDo) { settingsRow(e) }
                         case "instructions": NavigationLink(value: SettingsPage.instructions) { settingsRow(e) }
@@ -121,6 +124,7 @@ struct SettingsView: View {
                     case .shopping: ShoppingSettingsPage()
                     case .runTimes: RunTimesPage()
                     case .whatsNew: WhatsNewPage()
+                    case .computer(let place): ComputerPages(place: place, path: $path)
                     }
                 }
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.tint(Ink.text) } }
@@ -154,6 +158,11 @@ struct SettingsView: View {
                 case .whatsNew: path = [.more, .whatsNew]
                 }
             }
+        }
+        .task {
+            guard ComputerSwitch.on else { return }
+            ComputerShelf.shared.load()
+            if let all = ComputerShelf.shared.computers, all.count == 1 { await ComputerShelf.shared.desk(all[0].id).refresh() }
         }
         .task {
             #if DEBUG

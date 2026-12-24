@@ -127,6 +127,7 @@ Entries from December 2026.
 - [Open health pages close when the lock shuts](23-health-pages-close.md)
 - [On the ball step 2: two notices, and Picked up](23-two-notices-and-picked-up.md)
 - [Your computer: the phone's part](24-your-computer.md)
+- [Your computer: the first pages](24-your-computer-first-pages.md)
 - [Steps in words, papers that move and bills read two ways](23-steps-in-words.md)
 - [Live and half-typed words behind the health lock](23-live-behind-the-lock.md)
 - [Mail keeps a password that works, and finds Müller](24-mail-that-keeps-its-password.md)

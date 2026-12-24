@@ -1,0 +1,428 @@
+import Network
+import SwiftUI
+
+/// One step into a folder. The path goes back to the computer as it came, and only the name is for the eye.
+nonisolated struct ComputerStep: Hashable, Sendable { let name: String, path: String }
+
+/// Where a person is on the pages of a computer.
+nonisolated enum ComputerAt: Hashable, Sendable {
+    /// Connecting when there is none, the computer when there is one, else all of them.
+    case home
+    case connect
+    case one(ComputerId), folders(ComputerId), leave(ComputerId)
+    case folder(ComputerId, ComputerId, [ComputerStep])
+}
+
+private var seconds: Int { Int(Date().timeIntervalSince1970) }
+
+/// Connecting a computer, and its folders. No release has a way here, see `ComputerSwitch`.
+struct ComputerPages: View {
+    let place: ComputerAt
+    @Binding var path: [SettingsPage]
+    @State private var shelf = ComputerShelf.shared
+
+    var body: some View {
+        if ComputerSwitch.on {
+            Group {
+                switch place {
+                case .home: home
+                case .connect: ConnectPage(shelf: shelf, onLater: back, onDone: start)
+                case .one(let id): OnePage(shelf: shelf, id: id, open: open, start: start)
+                case .folders(let id): FoldersOfComputer(shelf: shelf, id: id, open: open)
+                case .leave(let id): LeavePage(shelf: shelf, id: id, onStay: back, onLeft: start)
+                case .folder(let id, let folder, let steps): ComputerFolderPage(shelf: shelf, id: id, folder: folder, steps: steps, open: open, onGone: back)
+                }
+            }
+        }
+    }
+
+    private func open(_ place: ComputerAt) { shelf.note = ""; path.append(.computer(place)) }
+    private func back() { if !path.isEmpty { path.removeLast() } }
+    /// To the first page of this part, which looks anew what there is.
+    private func start() { shelf.load(); path = [.computer(.home)]; shelf.round += 1 }
+
+    @ViewBuilder private var home: some View {
+        if shelf.failed {
+            ComputerFrame(title: ComputerPageWords.title) { SaidPanel(.init(title: ComputerPageWords.unread, rest: ComputerPageWords.unreadHow)) }
+        } else if let all = shelf.computers {
+            Group {
+                if all.isEmpty { ConnectPage(shelf: shelf, onLater: back, onDone: start) }
+                else if all.count == 1 { OnePage(shelf: shelf, id: all[0].id, open: open, start: start) }
+                else { AllPage(shelf: shelf, all: all, open: open) }
+            }
+            .id(shelf.round)
+        } else { ComputerFrame(title: ComputerPageWords.title) {}.onAppear { shelf.load() } }
+    }
+}
+
+/// A page of this part. The buttons stand at the thumb, and at the end of the words when large text needs the room.
+private struct ComputerFrame<Content: View, Buttons: View>: View {
+    let title: String
+    @ViewBuilder let content: Content
+    @ViewBuilder let buttons: Buttons
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        let big = type.isAccessibilitySize
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) { content; if big { buttons } }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .safeAreaInset(edge: .bottom, spacing: 0) { if !big, Buttons.self != EmptyView.self { VStack(spacing: 0) { buttons }.padding(16).background(Ink.ground) } }
+        .grounded().navigationTitle(title).toolbarTitleDisplayMode(.inline)
+    }
+}
+extension ComputerFrame where Buttons == EmptyView {
+    init(title: String, @ViewBuilder content: () -> Content) { self.init(title: title, content: content) { EmptyView() } }
+}
+
+/// The one that leaves stands left and the main one right. With large text the main one stands on top.
+private struct TwoButtons<Leave: View, Main: View>: View {
+    @ViewBuilder let leave: Leave
+    @ViewBuilder let main: Main
+    @Environment(\.dynamicTypeSize) private var type
+    var body: some View {
+        if type.isAccessibilitySize { VStack(spacing: 10) { main; leave } } else { HStack(spacing: 10) { leave; main }.fixedSize(horizontal: false, vertical: true) }
+    }
+}
+
+private struct SaidPanel<Button: View>: View {
+    let line: ComputerPageWords.Line
+    @ViewBuilder let button: Button
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) { Text(line.title).voice(.strong); if !line.rest.isEmpty { Text(line.rest).voice(.small) } }.accessibilityElement(children: .combine)
+            button
+        }
+        .fixedSize(horizontal: false, vertical: true).padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.amber, fill: Ink.amberFill)
+        // VoiceOver says it when it comes, wherever it stands.
+        .onAppear { AccessibilityNotification.Announcement("\(line.title) \(line.rest)").post() }
+    }
+}
+extension SaidPanel where Button == EmptyView { init(_ line: ComputerPageWords.Line) { self.init(line: line) { EmptyView() } } }
+
+/// What is being done right now.
+private struct GoingLine: View {
+    let words: String
+    init(_ words: String) { self.words = words }
+    var body: some View { HStack(spacing: 10) { Lamp(color: Ink.amber, pulse: true, size: 10); Text(words).voice(.body) }.accessibilityElement(children: .combine).accessibilityAddTraits(.updatesFrequently) }
+}
+
+/// A line that leads on.
+private struct RowInto: View {
+    let title: String
+    var detail = "", dim = false
+    let act: () -> Void
+    var body: some View {
+        Button(action: act) {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) { Text(title).voice(.strong, dim ? Ink.soft : Ink.text); if !detail.isEmpty { Text(detail).voice(.small, Ink.soft) } }
+                    .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(Ink.faint).accessibilityHidden(true)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 10).frame(minHeight: 56).contentShape(.rect)
+        }
+        .buttonStyle(.plain).accessibilityElement(children: .combine)
+    }
+}
+
+/// The heading that says how it ended, with a lamp for the colour.
+private struct Ended: View {
+    let words: String, color: Color
+    var body: some View { HStack(spacing: 12) { Lamp(color: color, size: 14); Display(words, 32) }.onAppear { AccessibilityNotification.Announcement(words).post() } }
+}
+
+// MARK: Connecting
+
+private nonisolated struct NoMeeting: ComputerMeeting { func meet(_ code: String) async throws -> ComputerMet { .not(.other) } }
+
+private struct ConnectPage: View {
+    let shelf: ComputerShelf, onLater: () -> Void, onDone: () -> Void
+    @State private var pairing: ComputerPairing
+    @State private var run: Task<Void, Never>?
+    init(shelf: ComputerShelf, onLater: @escaping () -> Void, onDone: @escaping () -> Void) {
+        self.shelf = shelf; self.onLater = onLater; self.onDone = onDone
+        _pairing = State(initialValue: ComputerPairing(shelf.store, ComputerBuild.meeting ?? NoMeeting(), line: { ComputerBuild.line($0, $1) }, now: { seconds }))
+    }
+    private func scanned(_ code: String) { guard case .hold = pairing.step else { return }; run = Task { await pairing.run(code) } }
+
+    var body: some View {
+        ComputerFrame(title: ComputerPageWords.connect) { content } buttons: { buttons }
+            // Left: it is over here, and the computer hears of it.
+            .onDisappear { run?.cancel() }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch pairing.step {
+        case .hold(let other):
+            if !shelf.note.isEmpty || shelf.lostOne { SaidPanel(.init(title: shelf.note.isEmpty ? ComputerPageWords.lost : shelf.note)).onAppear { shelf.toldLost() } }
+            Display(ComputerPageWords.hold, 28)
+            Text(ComputerPageWords.holdHow).voice(.body)
+            if other { SaidPanel(.init(title: ComputerPageWords.otherCode)) }
+            ComputerCamera(ComputerBuild.standIn, onCode: scanned)
+            Text(ComputerPageWords.holdCamera).voice(.small, Ink.soft)
+        case .asking: GoingLine(ComputerPageWords.asking)
+        case .words(let name, let words, let replaces):
+            Display(ComputerPageWords.compare, 28)
+            let box = VStack(alignment: .leading, spacing: 8) { ForEach(words, id: \.self) { Text($0).voice(.display(34)).minimumScaleFactor(0.5).lineLimit(1) } }.padding(18).frame(maxWidth: .infinity, alignment: .leading).card(Ink.text)
+            if let standIn = ComputerBuild.standIn { Button { standIn.yes() } label: { box }.buttonStyle(.plain) } else { box.accessibilityElement(children: .combine) }
+            Text(ComputerPageWords.compareHow).voice(.body)
+            if let replaces { Text(ComputerPageWords.replaces(replaces)).voice(.body) }
+            GoingLine(ComputerPageWords.waiting(ComputerWords.name(name)))
+        case .connected(_, let name):
+            Ended(words: ComputerPageWords.connected, color: Ink.green)
+            Text(ComputerPageWords.connected(ComputerWords.name(name))).voice(.body)
+        case .not(let why):
+            let line = ComputerPageWords.not(why)
+            Ended(words: ComputerPageWords.notConnected, color: Ink.red)
+            VStack(alignment: .leading, spacing: 6) { Text(line.title).voice(.strong); Text(line.rest).voice(.body) }.accessibilityElement(children: .combine)
+        }
+    }
+
+    @ViewBuilder private var buttons: some View {
+        switch pairing.step {
+        case .hold: Button(ComputerPageWords.later, action: onLater).buttonStyle(OutlineButton())
+        case .asking, .words: Button(ComputerPageWords.stop, action: onLater).buttonStyle(OutlineButton())
+        case .connected: Button(ComputerPageWords.done, action: onDone).buttonStyle(MainButton())
+        case .not: TwoButtons { Button(ComputerPageWords.later, action: onLater).buttonStyle(OutlineButton()) } main: { Button(ComputerPageWords.scanNew) { pairing.again() }.buttonStyle(MainButton()) }
+        }
+    }
+}
+
+// MARK: The computers
+
+/// Whether this phone has a network at all.
+private struct Online: ViewModifier {
+    @Binding var on: Bool
+    func body(content: Content) -> some View { content.task { for await p in NWPathMonitor() { on = p.status != .unsatisfied } } }
+}
+
+private struct AllPage: View {
+    let shelf: ComputerShelf, all: [KnownComputer], open: (ComputerAt) -> Void
+    @State private var network = true
+    var body: some View {
+        ComputerFrame(title: ComputerPageWords.all) {
+            if !shelf.note.isEmpty { SaidPanel(.init(title: shelf.note)) }
+            VStack(spacing: 0) {
+                ForEach(all, id: \.id) { c in
+                    let view = shelf.desk(c.id).view, stands = view.standing(network: network, now: seconds)?.worker
+                    if c.id != all[0].id { Rule() }
+                    RowInto(title: shelf.name(c.id), detail: view.reach == .asking ? "" : stands.map { ComputerWords.setting([$0]).value } ?? "") { open(.one(c.id)) }
+                        .task { await shelf.desk(c.id).watch() }
+                }
+            }
+            .card()
+            Button(ComputerPageWords.addComputer) { open(.connect) }.buttonStyle(OutlineButton())
+        }
+        .modifier(Online(on: $network))
+    }
+}
+
+/// How it stands, above everything else on a page of this computer. Nothing when all is well.
+private struct TopLine: View {
+    let view: ComputerDesk.View, stands: Standing?, name: String, again: () -> Void
+    var body: some View {
+        switch view.reach {
+        case .asking: GoingLine(ComputerPageWords.asking(name))
+        case .updatePhone: SaidPanel(ComputerPageWords.not(.updatePhone))
+        case .updateComputer: SaidPanel(ComputerPageWords.not(.updateComputer))
+        case .notChecked: SaidPanel(line: ComputerPageWords.notChecked(name)) { Button(ComputerPageWords.tryAgain, action: again).buttonStyle(OutlineButton(inline: true)) }
+        case .later:
+            if let line = ComputerPageWords.said(.later(seconds: nil), name, now: seconds) { SaidPanel(line: line) { Button(ComputerPageWords.tryAgain, action: again).buttonStyle(OutlineButton(inline: true)) } }
+        case .here, .notHere:
+            if let stands, let line = ComputerPageWords.top(stands, name, last: view.folders == nil ? 0 : view.computer?.contact ?? 0, now: seconds) {
+                SaidPanel(line: line) {
+                    switch stands { case .paused, .waiting, .connectAgain: EmptyView(); default: Button(ComputerPageWords.tryAgain, action: again).buttonStyle(OutlineButton(inline: true)) }
+                }
+            }
+        }
+    }
+}
+
+private struct OnePage: View {
+    let shelf: ComputerShelf, id: ComputerId, open: (ComputerAt) -> Void, start: () -> Void
+    @State private var network = true
+    @State private var fault = false
+    var body: some View {
+        let desk = shelf.desk(id), view = desk.view, name = shelf.name(id), stands = view.standing(network: network, now: seconds)?.worker
+        Group {
+            if let stands, let gone = ComputerPageWords.gone(stands, name) {
+                ComputerFrame(title: ComputerPageWords.title) {
+                    Display(ComputerPageWords.notConnected, 32)
+                    Text(gone.title).voice(.body)
+                    if !gone.rest.isEmpty { Text(gone.rest).voice(.body) }
+                    if fault { SaidPanel(.init(title: "That did not work.")) }
+                } buttons: {
+                    TwoButtons { Button(ComputerPageWords.deleteNow) { Task { do { _ = try await desk.disconnect(); start() } catch { fault = true } } }.buttonStyle(RedOutline()) }
+                        main: { Button(ComputerPageWords.connectAgain) { open(.connect) }.buttonStyle(MainButton()) }
+                }
+            } else {
+                ComputerFrame(title: name) {
+                    if !shelf.note.isEmpty { SaidPanel(.init(title: shelf.note)) }
+                    TopLine(view: view, stands: stands, name: name) { Task { await desk.refresh() } }
+                    if view.reach == .here, stands == .ready { HStack(spacing: 10) { Lamp(color: Ink.green, size: 10); Text(ComputerPageWords.ready).voice(.strong) }.accessibilityElement(children: .combine) }
+                    if stands == .connectAgain { Button(ComputerPageWords.connectAgain) { open(.connect) }.buttonStyle(MainButton()) }
+                    if let folders = view.folders, view.can.contains(.folders) {
+                        RowInto(title: ComputerPageWords.folders, detail: ComputerPageWords.foldersRow(own: view.computer?.state?.ownFolder != nil, folders: folders.count)) { open(.folders(id)) }.card()
+                    }
+                    if let others = view.computer?.state?.others, !others.isEmpty { Text(ComputerPageWords.also(others.map { ComputerText.clean($0.name, ComputerText.name) })).voice(.small, Ink.soft) }
+                    VStack(spacing: 10) {
+                        Button(ComputerPageWords.addComputer) { open(.connect) }.buttonStyle(OutlineButton())
+                        Button(ComputerPageWords.disconnect) { open(.leave(id)) }.buttonStyle(RedOutline())
+                    }
+                }
+            }
+        }
+        .task(id: id) { await desk.watch() }.modifier(Online(on: $network))
+    }
+}
+
+/// Takes something away, so it is red, and it is not the main button of a page.
+private struct RedOutline: ButtonStyle {
+    @Environment(\.isEnabled) private var on
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.voice(.strong, on ? Ink.redText : Ink.faint).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 20).padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: 50).overlay { RoundedRectangle(cornerRadius: 20, style: .circular).strokeBorder(on ? Ink.redText : Ink.edge, lineWidth: 2) }
+            .contentShape(.rect(cornerRadius: 20)).opacity(configuration.isPressed ? 0.6 : 1)
+    }
+}
+
+private struct LeavePage: View {
+    let shelf: ComputerShelf, id: ComputerId, onStay: () -> Void, onLeft: () -> Void
+    @State private var going = false
+    @State private var fault = false
+    var body: some View {
+        let desk = shelf.desk(id), name = shelf.name(id)
+        ComputerFrame(title: ComputerPageWords.disconnect) {
+            Display(ComputerPageWords.disconnect(name), 28)
+            Text(ComputerPageWords.disconnectHow(reached: desk.view.reached)).voice(.body)
+            if fault { SaidPanel(.init(title: "That did not work.")) }
+        } buttons: {
+            TwoButtons { Button(ComputerPageWords.stay, action: onStay).buttonStyle(OutlineButton()) } main: {
+                Button(ComputerPageWords.disconnect) {
+                    going = true
+                    Task {
+                        do { let told = try await desk.disconnect(); shelf.note = told ? "" : ComputerPageWords.notTold(name); onLeft() } catch { fault = true; going = false }
+                    }
+                }
+                .buttonStyle(MainButton())
+            }
+            .disabled(going)
+        }
+        .task(id: id) { await desk.watch() }
+    }
+}
+
+// MARK: Its folders
+
+private struct FoldersOfComputer: View {
+    let shelf: ComputerShelf, id: ComputerId, open: (ComputerAt) -> Void
+    @State private var network = true
+    @State private var going = false
+    @State private var said: ComputerPageWords.Line?
+    var body: some View {
+        let desk = shelf.desk(id), view = desk.view, name = shelf.name(id), stands = view.standing(network: network, now: seconds)?.worker, here = view.reach == .here
+        ComputerFrame(title: ComputerPageWords.folders) {
+            TopLine(view: view, stands: stands, name: name) { Task { await desk.refresh() } }
+            if let stands, let gone = ComputerPageWords.gone(stands, name) { SaidPanel(gone) }
+            else {
+                if let said { SaidPanel(said).id(said.title) }
+                if let folders = view.folders {
+                    if let own = view.computer?.state?.ownFolder { RowInto(title: ComputerPageWords.own, detail: ComputerPageWords.own(own.things), dim: !here) { open(.folder(id, "own", [])) }.card() }
+                    if folders.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) { Text(ComputerPageWords.noFolders).voice(.strong); Text(ComputerPageWords.noFoldersHow).voice(.small, Ink.soft) }
+                            .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
+                    } else {
+                        VStack(spacing: 0) {
+                            ForEach(folders) { f in
+                                if f.id != folders[0].id { Rule() }
+                                RowInto(title: f.name, detail: ComputerPageWords.detail(f, now: seconds), dim: !here || f.away != nil) { open(.folder(id, f.id, [])) }
+                            }
+                        }
+                        .card()
+                    }
+                    Button(ComputerPageWords.addFolder) {
+                        going = true
+                        Task { said = ComputerPageWords.said(await desk.addFolder(), name, now: seconds); going = false }
+                    }
+                    .buttonStyle(MayBeOff()).disabled(!here || going)
+                    Text(ComputerPageWords.asks).voice(.small, Ink.soft)
+                }
+            }
+        }
+        // A new folder has come, so the words that ask for one are over.
+        .onChange(of: view.folders?.count) { said = nil }
+        .task(id: id) { await desk.watch() }.modifier(Online(on: $network))
+    }
+}
+
+/// An outline that looks as if it does nothing while it does nothing.
+private struct MayBeOff: ButtonStyle {
+    @Environment(\.isEnabled) private var on
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.voice(.strong, on ? Ink.text : Ink.faint).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 20).padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: 50).overlay { RoundedRectangle(cornerRadius: 20, style: .circular).strokeBorder(on ? Ink.text : Ink.edge, lineWidth: 2) }
+            .contentShape(.rect(cornerRadius: 20)).opacity(configuration.isPressed ? 0.6 : 1)
+    }
+}
+
+/// What lies in a folder, or below it after `steps`.
+private struct ComputerFolderPage: View {
+    let shelf: ComputerShelf, id: ComputerId, folder: ComputerId, steps: [ComputerStep], open: (ComputerAt) -> Void, onGone: () -> Void
+    private struct Ask: Equatable { let find: String, round: Int, away: Bool }
+    @State private var find = ""
+    @State private var round = 0
+    @State private var network = true
+    @State private var asks = false
+    @State private var going = false
+    @State private var items: [ComputerItem]?
+    @State private var more: String?
+    @State private var said: ComputerDesk.Said?
+
+    private func take(_ answer: ComputerDesk.Said, after before: [ComputerItem]) {
+        said = answer
+        if case .page(let new, let next) = answer { items = before + new; more = next } else if before.isEmpty { items = nil }
+    }
+
+    var body: some View {
+        let desk = shelf.desk(id), view = desk.view, name = shelf.name(id), shared = view.folders?.first { $0.id == folder }, own = folder == "own", path = steps.last?.path ?? ""
+        ComputerFrame(title: steps.last?.name ?? (own ? ComputerPageWords.own : shared?.name ?? ComputerPageWords.folders)) {
+            if view.reached, let line = ComputerPageWords.top(view.standing(network: network, now: seconds)?.worker ?? .ready, name, last: 0, now: seconds) { SaidPanel(line) }
+            let many = (own ? view.computer?.state?.ownFolder?.things ?? 0 : shared?.files ?? 0) >= ComputerPageWords.findFrom && items?.isEmpty != true && said?.again != false
+            if shared?.away == nil, many || !find.isEmpty { SearchBox(label: ComputerPageWords.find, words: $find) }
+            if let said, let line = ComputerPageWords.said(said, name, now: seconds) {
+                SaidPanel(line: line) { if said.again { Button(ComputerPageWords.tryAgain) { round += 1; Task { await desk.refresh() } }.buttonStyle(OutlineButton(inline: true)) } }.id(line.title)
+            } else if items == nil { GoingLine(ComputerPageWords.asking(name)) }
+            if let items {
+                if items.isEmpty { Text(find.isEmpty ? ComputerPageWords.empty : ComputerPageWords.nothingFound).voice(.body) } else {
+                    LazyVStack(spacing: 0) { ForEach(items, id: \.path) { i in if i.path != items[0].path { Rule() }; row(i) } }.card()
+                }
+            }
+            if let next = more {
+                Button(ComputerPageWords.more) { going = true; Task { take(await desk.list(folder, path, find: find, after: next), after: items ?? []); going = false } }.buttonStyle(MayBeOff()).disabled(going)
+            }
+            // One that this phone may not see any more is not in the list, so there is nothing to stop.
+            if steps.isEmpty, shared != nil { Button(ComputerPageWords.stopShowing) { asks = true }.buttonStyle(RedOutline()).disabled(going || view.reach != .here) }
+        }
+        .choices($asks, "\(ComputerPageWords.stopShowing)?", note: ComputerPageWords.stopShowingHow) {
+            [Choice(label: ComputerPageWords.stopIt, red: true) {
+                going = true
+                Task { let answer = await desk.remove(folder); if answer == .done { onGone() } else { said = answer }; going = false }
+            }]
+        }
+        .task(id: Ask(find: find, round: round, away: shared?.away != nil)) {
+            items = nil; more = nil; said = nil
+            let answer = await desk.list(folder, path, find: find)
+            if !Task.isCancelled { take(answer, after: []) }
+        }
+        .task(id: id) { await desk.watch() }.modifier(Online(on: $network))
+    }
+
+    @ViewBuilder private func row(_ i: ComputerItem) -> some View {
+        let name = ComputerText.clean(i.name, ComputerText.file)
+        if let inside = i.files { RowInto(title: name, detail: ComputerPageWords.files(inside)) { open(.folder(id, folder, steps + [ComputerStep(name: name, path: i.path)])) } } else {
+            VStack(alignment: .leading, spacing: 2) { Text(name).voice(.body); Text(ComputerPageWords.size(i.bytes)).voice(.small, Ink.faint) }
+                .padding(.horizontal, 14).padding(.vertical, 10).frame(maxWidth: .infinity, minHeight: 56, alignment: .leading).accessibilityElement(children: .combine)
+        }
+    }
+}

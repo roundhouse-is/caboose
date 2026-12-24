@@ -55,7 +55,23 @@ Debug builds read these `am start` extras. Release builds ignore them. They are 
 
 | Extra | Type | Effect |
 |---|---|---|
-| `computer_door` | string | The address of a pretend computer, such as `http://127.0.0.1:5185`, for [Your computer](../design/your-computer.md). It switches this part on, which has no pages yet. Kept until it is set to blank or the app's data is cleared. An emulator needs `adb reverse` for the port. |
+| `computer_door` | string | The address of a pretend computer, such as `http://127.0.0.1:5185`, for [Your computer](../design/your-computer.md). It switches this part on. With `pretend` or `pretend:` and [words](#words-for-a-pretend-computer), the computers are inside of the app, and only with them the pages can connect. Kept until it is set to blank or the app's data is cleared. An emulator needs `adb reverse` for the port. |
+
+#### Words for a pretend computer
+
+The same on both phones, with a `+` between them, such as `pretend:others+folderaway`. In place of the camera there is a drawn square, and a tap on it reads it. A tap on the three words is the yes at the computer. What stands after `then:` goes on once the computer is connected, such as `pretend:then:paused`.
+
+| Words | What goes on |
+|---|---|
+| `used`, `over`, `nobody`, `tries`, `failed` | The pairing fails: used by somebody else, code too old, no such computer, too many tries, another reason |
+| `no`, `notin`, `lost`, `old`, `new` | After the yes: the computer said no, it did not let the phone in, the line broke, the computer or the phone needs an update |
+| `stranger` | The one that answers calls itself something else, also once connected |
+| `asking`, `othercode` | The computer does not answer to the code, or the code is that of something else |
+| `camera`, `nocamera` | The real camera, or one that may not be used |
+| `second`, `named`, `others` | A second computer, its name, other phones that are connected there |
+| `quiet`, `off`, `away`, `paused`, `later`, `deaf` | It does not answer, is off, goes off after its first answer, is paused, answers later, or does not hear a disconnect |
+| `removed`, `unknown`, `revoked`, `clock`, `full` | This phone was removed there and can be put back, the computer does not know it, or the connection ended for good. The computer could not be checked, also while connecting. Too much was sent at once |
+| `empty`, `folderaway`, `notallowed`, `moved` | No folders, one that is not there now, one that this phone may not see any more, a folder inside of one that is gone |
 
 ### Folder work
 
@@ -194,7 +210,7 @@ Debug builds read these from the launch environment. Release builds do not have 
 
 | Variable | Effect |
 |---|---|
-| `CABOOSE_COMPUTER_DOOR` | The address of a pretend computer, such as `http://127.0.0.1:5185`, for [Your computer](../design/your-computer.md). It switches this part on, which has no pages yet. Not kept: each launch needs it |
+| `CABOOSE_COMPUTER_DOOR` | The address of a pretend computer, such as `http://127.0.0.1:5185`, for [Your computer](../design/your-computer.md). It switches this part on. With `pretend` or `pretend:` and [words](#words-for-a-pretend-computer), the computers are inside of the app, and only with them the pages can connect. Not kept: each launch needs it |
 
 ### Health
 

@@ -181,6 +181,9 @@ nonisolated struct ComputerBook: Sendable {
         }
     }
 
+    /// The computer took this folder away from the phone. Its next state says so too.
+    mutating func removed(_ id: String, folder: ComputerId) { change(id) { c in c.state = c.state.map { s in s.with(folders: s.folders.filter { $0.folder != folder }) } } }
+
     private static func sees(_ ends: inout [Int: OpenEnd], _ works: [ComputerWork]) {
         for (n, end) in ends where works.contains(where: { $0.work == end.work }) { ends[n]?.unknown = nil }
     }
@@ -191,7 +194,8 @@ nonisolated struct ComputerBook: Sendable {
 }
 
 nonisolated extension ComputerState {
-    func with(works: [ComputerWork]) -> ComputerState {
-        .init(news: news, computer: computer, you: you, others: others, ai: ai, can: can, services: services, folders: folders, ownFolder: ownFolder, works: works, asks: asks)
+    func with(works: [ComputerWork]? = nil, folders: [ComputerFolder]? = nil) -> ComputerState {
+        let works = works ?? self.works, folders = folders ?? self.folders
+        return .init(news: news, computer: computer, you: you, others: others, ai: ai, can: can, services: services, folders: folders, ownFolder: ownFolder, works: works, asks: asks)
     }
 }

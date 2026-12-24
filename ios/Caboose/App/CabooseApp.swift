@@ -506,6 +506,12 @@ private struct TestHost: App {
 #endif
 
 struct CabooseApp: App {
+    /// iOS keeps the keys of an app that was deleted, so the first start after a new install clears them. A computer can be connected before
+    /// there are settings. Its file goes with the app, so where it is, the keys are those of now.
+    static func clearOldKeys(_ defaults: UserDefaults, _ computers: ComputerStore, clear: () -> Void) {
+        if defaults.object(forKey: "settings") == nil, !computers.written { clear() }
+    }
+
     @State private var app: AppModel
     @State private var router: Router
     @State private var meanings: MeaningWatch
@@ -515,7 +521,7 @@ struct CabooseApp: App {
         // Before the first unlock the settings read as empty, and nobody may save them like that. iOS starts Caboose again when it is opened.
         if Store.shut { RunWake.ask(.now + BackupPlan.hour); BackupPhone.ask(.now + BackupPlan.hour); exit(0) }
         Store.sweep(); BackupFolder.clear(); Keyboard.watch()
-        if UserDefaults.standard.object(forKey: "settings") == nil { Keychain.clear() }
+        Self.clearOldKeys(.standard, .shared) { Keychain.clear() }
         AppChrome.solidBars()
         #if DEBUG
         if Debug.fresh { Debug.reset() }

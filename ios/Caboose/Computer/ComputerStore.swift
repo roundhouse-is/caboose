@@ -11,6 +11,7 @@ nonisolated struct ComputerKeys: Sendable {
 
 /// Disconnected, or connected anew: what still comes over the line of before changes nothing.
 nonisolated struct PairingIsOver: Error {}
+nonisolated struct CodeIsOnlyScanned: Error {}
 
 /// The computers of this phone over a restart: the `book`, the key of each one and what is kept of its works. What was shown and which ends
 /// are open lie in one file, so none is ever without the other. A state is not kept, because it is old by then. Every change is on the disk
@@ -45,6 +46,9 @@ nonisolated final class ComputerStore: @unchecked Sendable {
         file = folder.appending(path: "known.json"); self.keys = keys
         keep = ComputerKeep(folder.appending(path: "works.json")) { [unowned self] in try write(saved, lost: lost, lostWorks: true) }
     }
+
+    /// Whether a computer was connected since the app was installed, also when the file cannot be read now.
+    var written: Bool { FileManager.default.fileExists(atPath: file.path) }
 
     /// A file that cannot be read is an error: written over, every connection would be lost, and no key is removed.
     var book: ComputerBook {
@@ -88,6 +92,13 @@ nonisolated final class ComputerStore: @unchecked Sendable {
     /// At each start. A file that cannot be read now waits for the next one.
     func tidy(now: Int) throws { try lock.withLock { _ = try book; try? keep.tidy(now: now) } }
 
+    /// The line said that the connection has ended for good, see `ComputerRevoked`. Only that and a `disconnect` take the key: a phone that was
+    /// removed can be put back, and the clock here can be wrong about until when.
+    func revoked(_ id: ComputerId, _ pairing: String, now: Int) throws {
+        try change(id, pairing) { _ = $0.hears(id, .standing(.unknown), now: now) }
+        keys.remove(pairing)
+    }
+
     /// The key of a connected computer, and only of one: so nothing but the pairing can go to another.
     func key(_ id: ComputerId) throws -> Keychain.Found { try lock.withLock { try book[id].map { keys.look($0.pairing) } ?? .gone } }
     func keyIs(_ id: ComputerId) throws -> KeyIs { switch try key(id) { case .text: .there; case .gone: .gone; case .notNow: .notNow } }
@@ -112,9 +123,11 @@ nonisolated final class ComputerStore: @unchecked Sendable {
 
     private func check(_ id: ComputerId, _ pairing: String) throws { if try book[id]?.pairing != pairing { throw PairingIsOver() } }
 
-    /// The mark of this pairing. Each has its own, so that an answer to an earlier one counts for nothing.
+    /// The mark of this pairing. Each has its own, so that an answer to an earlier one counts for nothing. No page takes a `typed` code, so a
+    /// release refuses one.
     func meets(_ id: ComputerId, key: String, typed: Bool) throws -> String {
-        try lock.withLock {
+        guard !typed || ComputerBuild.typedCodes else { throw CodeIsOnlyScanned() }
+        return try lock.withLock {
             var new = try book
             let pairing = RequestId.new()
             new.meets(id, pairing, typed: typed, sameKey: try self.key(id) == .text(key))

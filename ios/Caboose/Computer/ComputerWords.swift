@@ -93,7 +93,7 @@ nonisolated enum ComputerWords {
     }
 
     /// With its day when that is not today.
-    private static func clock(_ at: Int, _ now: Int, _ zone: TimeZone) -> String {
+    static func clock(_ at: Int, _ now: Int, _ zone: TimeZone) -> String {
         var days = Calendar(identifier: .gregorian)
         days.timeZone = zone
         let then = Date(timeIntervalSince1970: Double(at)), f = DateFormatter()
@@ -103,7 +103,15 @@ nonisolated enum ComputerWords {
         return f.string(from: then)
     }
 
-    private static func about(_ seconds: Int) -> String {
+    static func day(_ at: Int, _ zone: TimeZone) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = zone
+        f.dateFormat = "EEE d MMM"
+        return f.string(from: Date(timeIntervalSince1970: Double(at)))
+    }
+
+    static func about(_ seconds: Int) -> String {
         let minutes = (seconds + 59) / 60
         return seconds < 60 ? "less than a minute" : minutes == 1 ? "about 1 minute" : "about \(minutes) minutes"
     }

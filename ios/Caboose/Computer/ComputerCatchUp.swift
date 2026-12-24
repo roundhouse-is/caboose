@@ -25,6 +25,7 @@ nonisolated enum ComputerCatchUp {
         for known in try store.book.computers where (!known.ends.isEmpty || known.seen > known.confirmed) && known.access == .in {
             guard case .text(let key) = try store.key(known.id), let line = line(known.id, key) else { continue }
             do { try await of(known, store, now, line) } catch is URLError {} catch is PairingIsOver {}
+            catch is ComputerNotVerified {} catch is ComputerRevoked {} catch is ComputerTooMuch {}
         }
     }
 

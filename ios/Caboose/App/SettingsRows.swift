@@ -46,6 +46,8 @@ struct SettingsRows {
         let about: Bool
         /// The version of the app, nil when it cannot say what is new in it.
         var version: String?
+        /// "Your computer". Nil where this app does not have it, see `ComputerSwitch`.
+        var computer: String?, computerAmber: Bool?
     }
 
     private static func connectionValue(_ n: Int) -> String {
@@ -81,6 +83,7 @@ struct SettingsRows {
         else { moreValue = "\(more[0].title), \(more[1].title) and \(more.count - 2)\u{00A0}more" }
         var top: [SettingsEntry] = []
         top.append(SettingsEntry("server", "Server", i.hasServer ? i.server : "Not set up"))
+        if let computer = i.computer { top.append(SettingsEntry("computer", ComputerPageWords.title, computer, amber: i.computerAmber == true)) }
         top.append(SettingsEntry("connections", "Connections", connectionValue(i.connectionsNeed), amber: i.connectionsNeed > 0))
         if i.tools { top.append(SettingsEntry("may-do", "What Caboose may do", i.autoMode ? "Auto mode on" : "Asks first", amber: i.autoMode)) }
         if i.healthFolder { top.append(SettingsEntry("lock", "Lock", i.lockState)) }

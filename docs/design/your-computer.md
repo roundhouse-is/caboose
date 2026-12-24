@@ -1,14 +1,14 @@
 ---
 type: Design
 title: Your computer
-description: "What the phone does with Caboose on a computer at home: who owns what, how the two connect, the contract in short, the order of the work, what never happens and what is still open. Not built yet."
+description: "What the phone does with Caboose on a computer at home: who owns what, how the two connect, the contract in short, the order of the work, what never happens and what is still open. Its first pages are built and hidden."
 status: draft
 tags: [design, desktop, contract, privacy, android, ios]
 ---
 
 # Your computer
 
-**Nothing on this page is built in the phone apps yet.** It is the approved design for both phones, and it is written in the present tense only to be short. While it is being built, a released version shows nothing of it: no row in Settings, no link and no call. It stays hidden until it is ready.
+**A released version shows nothing of this yet:** no row in Settings, no link and no call. It stays hidden until it is ready. This is the approved design for both phones, written in the present tense only to be short. A debug build has the pages to [connect a computer](#connect-and-end) and to [see its folders](#its-folders), with a pretend computer behind them, see [debug flags](../reference/debug-flags.md#computer). The rest is not built.
 
 Caboose on a computer at home helps the phone. It answers with an AI that runs there, looks things up on websites, works with files, and does planned tasks while the phone sleeps. The phone stays the place where everything is kept and decided. The program for the computer is a project of its own, not part of this repository. This page describes the phone's part.
 
@@ -33,13 +33,34 @@ A person who already has an AI on the phone keeps it after connecting. The compu
 
 ## Connect and end
 
-1. The computer shows a square. The person holds the phone's camera to it, or types a code of 12 letters and numbers.
-2. Both screens show the same three words. The person compares them and says yes at the computer. After a typed code they say yes on the phone too, because a typed code does not carry the computer's key.
-3. A code works once, and for at most 15 minutes.
+1. The computer shows a square. The person holds the phone's camera to it. There is no code to type: a typed one would not carry the computer's key, so the phone could not know which computer it talks to.
+2. Both screens show the same three words. The person compares them and says yes at the computer.
+3. The phone says **Connected**, or **Not connected** with the reason: somebody else used the code, it is too old, there is no such computer in this network, the computer could not be checked, somebody there said no, or one of the two has to be updated. Only a no that the computer reports is shown as one. What this phone itself refuses is a fault, with a new try.
+4. A code works once, and for at most 15 minutes. Trying again needs a new one.
+
+Without the camera there is no way to connect. The page says so and leads to the settings of the phone. A second computer is added in the same way. A computer that this phone has already is replaced, and the page says that before the yes.
 
 A person can disconnect on the phone at any time. A phone can also be removed at the computer, which works at once, and can be put back there within 7 days. Disconnecting deletes the phone's website sign-ins, tasks and copies at the computer. Files in Caboose's folder stay. If the computer cannot be reached, that happens when it is next online.
 
 The phone always opens the line. A computer never reaches a phone that has not called it. So a result can wait at the computer until the phone calls, and a notice can come late, above all on an iPhone, where iOS decides when a closed app may run.
+
+## Its folders
+
+The page of a computer says whether it is there, and leads to its folders. It says nothing about the AI of the computer.
+
+| What is so | What the phone shows |
+|---|---|
+| Folders are shared | Caboose's own folder first, then each shared one with its number of files. A tap looks into it |
+| None is shared | That Caboose sees nothing of the computer but what is added |
+| A person wants to add one | It is chosen at the computer, and shows up here then |
+| A folder is not there now, such as one on a disk that was pulled out | It keeps its place and says since when, without a number of files. It can still be taken off the list |
+| This phone may not see a folder any more | The page of the folder says so |
+| The computer cannot be reached | What it said last, with the time of it. Nothing can be changed |
+| The computer could not be checked: a clock is wrong by more than 5 minutes, or a stranger answered | One sentence for both, because the line cannot tell which, and that the phone keeps trying. It is never shown as removed |
+| This phone was removed there | That, and until when somebody can put it back. The phone looks each time the line opens, and is connected again by itself. After that date it says to connect it again. The clock of the phone can be wrong, so the phone forgets its key only when the line says that the connection has ended for good, or when the person disconnects |
+| The computer is paused, or answers later | Until when, or for how long about |
+
+All names come from the computer and are a stranger's words, so they are shortened and lose their control signs.
 
 ## Who owns what
 
