@@ -285,6 +285,8 @@ nonisolated struct SearchProvider: Sendable {
         let http = resp as? HTTPURLResponse
         let code = http?.statusCode ?? 0
         let text = String(decoding: data, as: UTF8.self)
+        // The other services have one address, which nobody enters.
+        if kind == .searxng, let to = SameHost.elsewhere(resp, base: url) { throw SearchFault(why: "it sends Caboose on to \(to). If that is its address now, enter it in Settings", kind: .fault) }
         if let f = Self.statusFault(kind, code, retryHeader: http?.value(forHTTPHeaderField: "Retry-After"), body: text, hasKey: !key.isEmpty) { throw f }
         if kind == .tavily && key.isEmpty && Self.keylessLimit(text) { throw SearchFault(why: "it reached its keyless limit", kind: .rateLimited) }
         return try Self.parseText(kind, text)
@@ -393,7 +395,7 @@ nonisolated struct SearchProvider: Sendable {
         let lower = body.lowercased(), retry = retryAfter(retryHeader)
         if code == 429 { return SearchFault(why: "there were too many searches at once", kind: .rateLimited, retryAfter: retry) }
         if code == 401 || code == 403 {
-            if code == 403 && (hasKey || kind == .searxng) { return SearchFault(why: reason(kind, code), kind: .fault) }
+            if code == 403 && (kind == .searxng || hasKey && !KeyReason.named(body)) { return SearchFault(why: reason(kind, code), kind: .fault) }
             if hasKey { return SearchFault(why: "it did not accept the key", refused: true, kind: .keyRefused) }
             return SearchFault(why: "it turned the phone away", kind: .turnedAway)
         }

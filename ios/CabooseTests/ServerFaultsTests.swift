@@ -76,6 +76,47 @@ private final class ServerFaultsBundle {}
         }
     }
 
+    @Test func aRefusalThatNamesTheKey() throws {
+        for r in try rows("key_reasons") {
+            let answer = r["answer"]?.text ?? "", key = r["key"]?.flag == true
+            #expect(KeyReason.named(answer) == key, "\(r.encoded)")
+            let e = try #require(SearchProvider.statusFault(.brave, 403, retryHeader: nil, body: answer, hasKey: true))
+            #expect((e.refused && e.kind == .keyRefused) == key, "\(r.encoded)")
+            #expect(SearchProvider.statusFault(.tavily, 403, retryHeader: nil, body: answer, hasKey: false)?.kind == .turnedAway)
+        }
+    }
+
+    @Test func anAddressThatMoved() throws {
+        for r in try rows("moved") {
+            let asked = try #require(URL(string: r["asked"]?.text ?? "")), to = r["to"]?.text ?? ""
+            let a = try #require(HTTPURLResponse(url: asked, statusCode: 301, httpVersion: nil, headerFields: to.isEmpty ? [:] : ["Location": to]))
+            #expect(SameHost.elsewhere(a, base: r["base"]?.text ?? "") ?? "" == r["enter"]?.text, "\(r.encoded)")
+        }
+    }
+
+    @Test func memAndASearchServerSayWhereTheySendUs() async throws {
+        let other = try StandIn(), away = other.url.replacingOccurrences(of: "127.0.0.1", with: "localhost")
+        for p in ["/health", "/search"] { web.on(p) { _ in var r = StandIn.Reply.json(301, ""); r.headers["Location"] = away + p; return r } }
+        let mem = await #expect(throws: MemFault.self) { try await MemClient(url: web.url, key: "k", space: "").check() }
+        #expect(mem?.words.contains(away + ".") == true)
+        let search = await #expect(throws: SearchFault.self) { _ = try await SearchProvider(.searxng, url: web.url, key: "k").hits("tides") }
+        #expect(search?.why.contains(away + ".") == true && search?.refused == false)
+        #expect(other.requests.isEmpty)
+    }
+
+    @Test func aKeyGoesFromHttpToHttpsOfItsHostAndNeverBack() throws {
+        func ask(_ s: String) throws -> URLRequest { URLRequest(url: try #require(URL(string: s))) }
+        var was = try ask("http://search.example/search"); was.setValue("Bearer k", forHTTPHeaderField: "Authorization")
+        #expect(SameHost.next(was, try ask("https://search.example/search"))?.value(forHTTPHeaderField: "Authorization") == "Bearer k")
+        #expect(SameHost.next(was, try ask("https://www.search.example/search")) == nil)
+        was.url = URL(string: "https://search.example/search")
+        #expect(SameHost.next(was, try ask("http://search.example/search")) == nil)
+    }
+
+    @Test func aFaultOfMemIsNotCalledSilence() {
+        #expect(MemFault.of(403).shown == "Mem does not allow this." && MemFault.of(500).shown == "Mem has a fault (500)." && MemFault.away.shown == "Mem did not answer." && MemFault.of(401).shown == "Mem refused the key.")
+    }
+
     @Test func memSaysWhatItAnswered() async throws {
         let app = AppModel(store: try .temporary(), defaults: try #require(UserDefaults(suiteName: UUID().uuidString)), secrets: Secrets(saved: false))
         app.settings.mem = MemSettings(on: true, url: web.url)

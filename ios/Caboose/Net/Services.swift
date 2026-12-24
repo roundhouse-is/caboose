@@ -152,7 +152,7 @@ nonisolated enum OpenRouter {
         r.httpBody = Data(JSON.obj(("code", .string(code)), ("code_verifier", .string(verifier)), ("code_challenge_method", .string("S256"))).encoded.utf8)
         let data: Data, status: Int
         do {
-            let (d, resp) = try await http.data(for: r)
+            let (d, resp) = try await http.data(for: r, delegate: SameHost())
             data = d; status = (resp as? HTTPURLResponse)?.statusCode ?? 0
         } catch { throw OAuthFault("Cannot reach OpenRouter. Check the connection and start again.", .network) }
         if (400..<500).contains(status) { throw OAuthFault("OpenRouter did not take the code. It works once and for ten minutes. Start again.", .grant) }

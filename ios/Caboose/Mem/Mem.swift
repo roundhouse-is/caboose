@@ -229,7 +229,7 @@ enum MemTools {
 
     private static func told(_ e: Error) -> Error {
         guard let e = e as? MemFault else { return e }
-        return ToolFault(e.kind == .refused ? "Mem refused the key." : "Mem did not answer.")
+        return ToolFault(e.shown)
     }
     static let all = [
         Tool(name: search, label: "Search Nowledge Mem", icon: "text.magnifyingglass", description: "Search the user's Nowledge Mem for memories, decisions and notes.", usual: .auto, parameters: [("query", "What to look for", true)],

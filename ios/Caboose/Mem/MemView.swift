@@ -218,7 +218,7 @@ struct DecisionView: View {
     private func run(_ work: @escaping () async throws -> Void, then words: @escaping () -> String) {
         busy = true; fault = ""
         Task {
-            do { try await work(); AccessibilityNotification.Announcement(words()).post() } catch { fault = (error as? MemFault)?.kind == .refused ? "Mem refused the key." : "Mem did not answer." }
+            do { try await work(); AccessibilityNotification.Announcement(words()).post() } catch { fault = (error as? MemFault)?.shown ?? "Mem did not answer." }
             busy = false
         }
     }

@@ -12,6 +12,37 @@ extension Error {
     nonisolated func told(_ other: String) -> String { (self as? Told)?.errorDescription.flatMap { $0.isEmpty ? nil : $0 } ?? other }
 }
 
+/// Whether a server that said 403 means the key: some answer so, and not with 401, when they do not know it. What the answer has for a
+/// program decides, and its words only when that names nothing. Android has the same in `KeyReason`, the cases are in server-faults.json.
+nonisolated enum KeyReason {
+    private static let key: Set = ["key", "apikey", "token", "credential", "credentials", "authentication", "unauthenticated"]
+    /// Then the key is known, and something else is not allowed.
+    private static let other: Set = ["quota", "limit", "credit", "credits", "rate", "plan", "billing", "budget", "model", "models", "scope", "scopes", "permission", "permissions", "role", "region", "country"]
+    /// A code made of these alone says no more than 403 does.
+    private static let empty: Set = ["error", "response", "forbidden", "unauthorized", "permission", "access", "denied", "not", "allowed", "request", "invalid", "api", "http", "failed", "fail"]
+
+    private static func parts(_ s: String) -> [String] {
+        s.replacingOccurrences(of: "([a-z])([A-Z])", with: "$1 $2", options: .regularExpression).lowercased()
+            .split { !("a"..."z").contains($0) }.map(String.init)
+    }
+    private static func about(_ p: [String]) -> Bool { p.contains(where: key.contains) && !p.contains(where: other.contains) }
+
+    static func named(_ body: String) -> Bool {
+        let root = JSON.parse(body)
+        guard let whole = root?.items?.first ?? root, whole.fields != nil else {
+            return body.count <= 300 && body.first(where: { !$0.isWhitespace }) != "<" && about(parts(body))
+        }
+        let why = whole["error"] ?? whole["detail"]
+        let all = [whole, why].compactMap { $0 }.filter { $0.fields != nil }.flatMap { [$0] + ($0["details"]?.items ?? []) }
+        func texts(_ names: String...) -> [String] { all.flatMap { o in names.compactMap { n in if case .string(let s)? = o[n] { s } else { nil } } } }
+        let told = texts("error", "code", "type", "status", "reason"), codes = told.filter { !$0.contains(where: \.isWhitespace) }
+        let telling = codes.map(parts).filter { $0.contains { !empty.contains($0) } }
+        if !telling.isEmpty { return telling.contains(where: about) }
+        let words = told.filter { $0.contains(where: \.isWhitespace) } + texts("message", "msg", "detail", "description", "error_description")
+        return about(parts(String(words.joined(separator: " ").prefix(600))))
+    }
+}
+
 /// The reason a server gave, for a line on the screen.
 nonisolated enum Reason {
     /// " It said: No capacity." or nothing. A page, JSON, the text of an exception and the names of fields are for a developer.

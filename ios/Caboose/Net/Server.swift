@@ -169,6 +169,7 @@ nonisolated struct Server: ChatBackend, Sendable {
             case 403 where key.isEmpty && data.allSatisfy { [0x20, 0x0A, 0x0D].contains($0) }: return .shut
             case 401, 403 where key.isEmpty: return .needsKey
             case 401: return .refused
+            case 403 where KeyReason.named(String(decoding: data, as: UTF8.self)): return .refused
             case 403: return .notAllowed(Reason.quote(ServerError.refused(403, body: data).said))
             case 404, 405: return .noList
             case 200..<300:
@@ -321,6 +322,7 @@ nonisolated struct Server: ChatBackend, Sendable {
             guard (200..<300).contains(http.statusCode) || http.statusCode == 403 else { return http.statusCode == 401 ? .refused : .trouble(http.statusCode) }
             var body = Data()
             for try await b in bytes { body.append(b) }
+            if http.statusCode == 403, KeyReason.named(String(decoding: body, as: UTF8.self)) { return .refused }
             if http.statusCode == 403 { return .notAllowed(Reason.quote(ServerError.refused(403, body: body).said)) }
             guard let l = ChatGpt.list(String(decoding: body, as: UTF8.self), url: url) else { return .notAServer }
             return l.models.isEmpty ? .empty : .listed(l)
