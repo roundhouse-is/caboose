@@ -259,11 +259,29 @@ When the same file comes with several mails, as a photo that each reply carries 
 - **What it says**: the words that were read. Those of a photo can be wrong.
 - **Read it again**: reads the paper with the best reader there is now, and keeps the new words if that worked. Entries that were made from the old words and whose sentence is not in the new ones are marked to compare, and none is taken out. If the new read fails, the old words stay, and a line says so.
 - **Take it again**, on a paper that was read poorly: opens the camera, and the new picture takes its place. The poor one leaves the folder, and **Undo** brings it back for a few seconds.
+- **Make private**: the paper opens only with your screen lock from now on, see [Private papers](#private-papers).
 - **Not this**: takes out the paper and all it says, from all its mails. **Undo** is there for a few seconds.
 
 A file may have up to 25 MB, and the papers of one folder up to 500 MB. When a limit is reached, the page says so. A file of a mail then stays in its mail.
 
 Google's document scanner runs on the phone and never sends pictures to Google, but it sends Google non-image usage data (device model, app version, an installation ID, timings and errors). Switch off **Scan papers with Google's scanner** under Settings, **More**, **Scanning** to use the plain camera with no Google call.
+
+### Private papers
+
+Tap **Make private** in the menu of a paper, of a photo or file in a chat, or in Library. This works on Android and iPhone. The paper then shows its name, a lock and "Private", and opens only with your screen lock: your fingerprint, your face or your code. The same menu has **Not private any more**.
+
+| You may ask | Answer |
+|---|---|
+| Where does it hold? | Everywhere: in every folder, chat, card and list, in search, and for the same file in another mail, also when it comes in later. A photo that you turn stays private. A new photo of the same page is another file and is not |
+| What stays visible? | Its name, the dates and amounts that Caboose took from it, reminders, and your chats about it |
+| How often do I unlock? | Once for Your health and all private papers. They stay open for five minutes after you leave them |
+| What asks? | Opening it, **What it says**, **Share**, and a folder as PDF. Moving and deleting do not |
+| May the chat use it? | Yes, as before, also in Live and without an unlock. It never shows the page. Who holds your open phone can ask it too |
+| And medical bills? | In **Your bills** their papers and mails are private by themselves. Tap **Not private any more** if you do not want that |
+| My phone has no screen lock | Caboose asks you to set one first. If you remove the lock later, private papers open freely until there is one again |
+| A new phone? | A [backup](backup-and-restore.md) carries it along, also between Android and iPhone |
+
+A copy in your Drive, and what you shared before, stays readable there. There is no **Make private** in a temporary chat, in Your health, which is locked as a whole, and for documents that Caboose wrote and boarding passes.
 
 ## Share as PDF
 

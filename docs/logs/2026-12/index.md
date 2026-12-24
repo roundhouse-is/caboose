@@ -143,3 +143,4 @@ Entries from December 2026.
 - [Your bills finds the bills in the mail](24-your-bills-finds-them.md)
 - [Android checks on GitHub, one machine for each flavor](24-android-checks-per-flavor.md)
 - [A gift idea opens its own page](24-gift-idea-page.md)
+- [Make a paper private](23-private-papers.md)

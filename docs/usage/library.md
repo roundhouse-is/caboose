@@ -22,6 +22,7 @@ This page is about Android, and [On iPhone](#on-iphone) says what is different t
 | Send it to another app | **Share** |
 | Turn a photo | Open it and tap **Turn**. Each tap is a quarter to the right. Photos added before 12 December 2026 may lie on their side, and nothing in them says so |
 | Read a scan or a photo | Open an attached PDF that has scanned pages, or a photo that you attached, and tap **Read it** or **Read it again**. The server reads first if it has a model for pictures, else the phone does. Pages that read better replace the old words, the rest stay, and a line says who read it. The original is kept on your phone until you delete the chat or the file |
+| Keep it behind your screen lock | **Make private**, in the menu of a photo or an attached file, or where it is open. It then shows its name, a lock and "Private", and is found by its name and not by its words. See [Private papers](folders.md#private-papers) |
 | Delete it | **Delete**, in the same places. **Undo** is there for a few seconds |
 | Choose several | Tap **Select**, or press one for a moment. Then **Share** or **Delete** them together |
 

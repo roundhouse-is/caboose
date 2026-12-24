@@ -1061,8 +1061,9 @@ There is no lock per folder any more. Android deletes the `folder_lock` preferen
 | A reply opened from **Your turn** | Behind the lock. On Android the page says "Your reply waits. Unlock Your health to go on." |
 | **Live** in a health chat | It goes on hearing and speaking. One line, "The words of this talk are hidden.", with **Unlock** stands in place of what was said, the steps and the name of the chat, and it says so when an OK is needed. Mute, camera and End work without the unlock, and a fault of the server shows. After it all words are there, also those from the time in between, and a question that waits is asked again. (decided) |
 | An answer that ends in a health chat | It is not read aloud, and TalkBack does not announce it. The notice of a question in it, also one of the browser, has neither the name of the chat nor what would be done, and nobody can allow it there. It is answered in the app |
-| The paper or the mail of a medical bill in **Your bills**, from the bill, the lists of papers and mails, or **Share as PDF** | Closed, or behind the lock. The bill itself stays open, and its papers and mails ask for the lock. From an ordinary paper a swipe goes past them. The same paper in another mail counts too, with that mail. The paper of a bill of another section never asks, also when it came in the same mail |
-| The rows of those papers and mails in **Your bills** | No picture, only the sign of a file, and the name of the bill. The app switcher does not show them either |
+| The paper or the mail of a medical bill in **Your bills**, from the bill, the lists of papers and mails, or **Share as PDF** | Closed, or behind the lock. The bill itself stays open, and its papers and mails ask for the lock. From an ordinary paper a swipe goes past them. The same paper in another mail counts too, with that mail. The paper of a bill of another section does not ask, also when it came in the same mail. What the person made private, or not private any more, comes before this, see [Private papers](private-papers.md) |
+| The rows of those papers and mails in **Your bills** | No picture, only a lock, the name of the bill and "Private". The app switcher does not show them either |
+| A paper that the person made private, in any folder, chat, card or list | Closed, as a paper of Your health |
 
 **The code screen.** Where the system's prompt cannot start, Android opens the phone's code screen in its place. Only its right code opens the lock; Back and all else leave it shut.
 
@@ -1080,7 +1081,7 @@ There is no lock per folder any more. Android deletes the `folder_lock` preferen
 |---|---|
 | Section state | "On", "Off", or "No screen lock" |
 | Switch | **Ask for the screen lock** |
-| Under it | "For Your health. It stays open for 5 minutes after you leave it." When People lands it becomes "For Your health and your notes and talks about people. It stays open for 5 minutes after you leave them." |
+| Under it | "For Your health and private papers. They stay open for 5 minutes after you leave them." When People lands it also names the notes and talks about people |
 | No screen lock | The switch is shown on and cannot be changed; under it "Set a screen lock on this phone first" with **Open settings** (`ACTION_SECURITY_SETTINGS`; on iPhone `UIApplication.openSettingsURLString`, as iOS has no link to Face ID settings) |
 | Turning it off | Asks for the screen lock first, with the reason "Turn off the lock". A refused or cancelled prompt leaves it on |
 
@@ -1137,7 +1138,7 @@ New strings, in `HealthWords` (both phones; the lock's own words move with it to
 |---|---|
 | Settings section | "Lock" |
 | Switch | "Ask for the screen lock" |
-| Under it | "For Your health. It stays open for 5 minutes after you leave it." |
+| Under it | "For Your health and private papers. They stay open for 5 minutes after you leave them." |
 | Start card | "Your health asks for your screen lock. Change it in Settings, Lock." |
 | Start card, no screen lock | "Set a screen lock on this phone to lock Your health." |
 | Tool | "The folder is locked. Tell the user to open it in Library and ask in the box on its page." |

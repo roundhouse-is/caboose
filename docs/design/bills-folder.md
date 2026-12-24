@@ -160,7 +160,7 @@ A mail or paper that gave no bill says so on its row, "No bill found in it.", an
 
 Medical bills are grouped twice: each case by its numbers as above, and cases of one treatment together under a visit line, "Dr. Muster, treatment 14 October", by the treatment days and the doctor's name as printed. A lab bill that names the same doctor as sender of the sample and the same day sits under the same line. Nothing is grouped by what the treatment was.
 
-The papers of a medical bill open only after the lock of Your health, and so does the picture beside a missing amount. The invoice lines of a medical bill (fee codes, a diagnosis) are shown only on the paper, never in a row or a notice. Whether the medical section follows the lock of Your health is an [open question](#open-questions).
+The invoice lines of a medical bill (fee codes, a diagnosis) are shown only on the paper, never in a row or a notice. The rows stay outside the lock of Your health. The papers and mails of a medical bill, and the picture beside a missing amount, ask for it by themselves, until the person says **Not private any more** in the menu of a paper. That is the one rule of [Private papers](private-papers.md#the-rule).
 
 ## Sections
 
@@ -347,7 +347,7 @@ The owner, 20 December 2026: build Your bills and the generated folders, all sli
 
 | Question | Decision |
 |---|---|
-| Does the medical section of Your bills sit under the lock of Your health? | The rows stay outside the lock, showing name, amount and pay-by day only; the papers of a medical case open only after the lock, as health papers do |
+| Does the medical section of Your bills sit under the lock of Your health? | The rows stay outside the lock, showing name, amount and pay-by day only; the papers of a medical case open only after the lock, as health papers do, until the person [takes it off](private-papers.md) |
 | May Caboose read a bank statement the person shares, to mark bills paid and find subscriptions? | Yes, only when shared, read once and not kept. Never a bank sign-in |
 | Should a private health insurer's refund be part of a medical case? | Later, as a state the person sets. Not in the first slices |
 
@@ -355,6 +355,6 @@ The owner, 20 December 2026: build Your bills and the generated folders, all sli
 
 | Question | Recommended answer |
 |---|---|
-| Does the medical section of Your bills sit under the lock of Your health? | The rows stay outside the lock, showing name, amount and pay-by day only, and a mail of a medical bill under "Are these bills?" shows no subject; the papers of a medical case open only after the lock, as health papers do |
+| Does the medical section of Your bills sit under the lock of Your health? | The rows stay outside the lock, showing name, amount and pay-by day only, and a mail of a medical bill under "Are these bills?" shows no subject; the papers of a medical case open only after the lock, as health papers do, until the person [takes it off](private-papers.md) |
 | May Caboose read a bank statement the person shares, to mark bills paid and find subscriptions? | Yes, only when shared, read once and not kept. Never a bank sign-in |
 | Should a private health insurer's refund be part of a medical case ("sent to insurer", "refunded 80%")? | Later, as a state the person sets. Not in the first slices |
