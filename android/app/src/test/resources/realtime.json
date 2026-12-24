@@ -12051,7 +12051,20 @@
   { "name": "just after it, over the loudspeaker", "before": [{ "since_ms": 300 }, { "sounding": true }], "word": "Yes.", "runs": true },
   { "name": "long after it", "before": [{ "since_ms": 21000 }], "word": "Yes.", "runs": false },
   { "name": "the question's own last word, heard back", "before": [{ "since_ms": 300 }, { "sounding": true }], "word": "up", "runs": false },
-  { "name": "two words long after it", "before": [{ "since_ms": 21000 }], "word": "Yes please", "runs": true }
+  { "name": "two words long after it", "before": [{ "since_ms": 21000 }], "word": "Yes please", "runs": true },
+  { "name": "the question's last word written down with a letter wrong, just after it", "before": [{ "since_ms": 300 }, { "sounding": true }], "word": "Ub.", "runs": false },
+  { "name": "the same word when a person had the time to say it", "before": [{ "since_ms": 900 }, { "sounding": true }], "word": "Ub.", "runs": true },
+  { "name": "a real answer as soon as an echo", "before": [{ "since_ms": 300 }, { "sounding": true }], "word": "No.", "runs": true }
+ ],
+ "repeats": [
+  { "name": "a letter wrong, just after it", "said": "Shall I do it now?", "heard": "Nou.", "after_ms": 300, "repeats": true },
+  { "name": "no and now just after it cannot be told apart: no call runs", "said": "Shall I do it now?", "heard": "No.", "after_ms": 300, "repeats": true },
+  { "name": "no is an answer when a person had the time to say it", "said": "Shall I do it now?", "heard": "No.", "after_ms": 700, "repeats": false },
+  { "name": "yes is an answer at any time", "said": "Shall I do it now?", "heard": "Yes.", "after_ms": 100, "repeats": false },
+  { "name": "a word like one before the last is an answer", "said": "Is it so late?", "heard": "No.", "after_ms": 300, "repeats": false },
+  { "name": "one letter is like every short word", "said": "Shall I look it up?", "heard": "A", "after_ms": 100, "repeats": false },
+  { "name": "the same last word counts later too", "said": "Shall I look it up?", "heard": "Up.", "after_ms": 1500, "repeats": true },
+  { "name": "nothing said", "said": "", "heard": "Up.", "after_ms": 100, "repeats": false }
  ],
  "probe": {
   "endpoint": [

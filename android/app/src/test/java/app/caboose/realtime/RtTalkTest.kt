@@ -87,7 +87,7 @@ class RtTalkTest {
      */
     @Test fun aWordAnswersAQuestionOnlySoonAndNotWithItsOwnWords() {
         val case = each("talks").single { it.s("name") == "one word after a question of the answer runs its call" }
-        assertEquals(5, each("answers").size)
+        assertEquals(8, each("answers").size)
         fun run(before: List<JsonObject>, word: String, over: Boolean): Boolean {
             val talk = RtTalk(config(case["config"]!!.jsonObject)); var ran = false
             for (e in case["events"]!!.jsonArray.map { it.jsonObject }) {
@@ -101,6 +101,12 @@ class RtTalkTest {
         }
         for (c in each("answers")) assertEquals(c.s("name"), c["runs"]!!.jsonPrimitive.boolean, run(c["before"]!!.jsonArray.map { it.jsonObject }, c.s("word"), false))
         assertEquals("a word that began while the question still sounded", false, run(listOf(buildJsonObject { put("sounding", true) }), "Yes.", true))
+    }
+
+    /** Red while only the same letters were an echo, and while a letter off counted at any time. */
+    @Test fun aWordLikeTheQuestionsLastIsItsEchoOnlyJustAfterIt() {
+        assertEquals(8, each("repeats").size)
+        for (c in each("repeats")) assertEquals(c.s("name"), c["repeats"]!!.jsonPrimitive.boolean, RtWire.repeats(c.s("heard"), c.s("said"), c["after_ms"]!!.jsonPrimitive.long))
     }
 
     @Test fun theProbeRulesMatchTheirSharedCases() {

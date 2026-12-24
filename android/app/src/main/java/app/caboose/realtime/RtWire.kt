@@ -96,11 +96,19 @@ object RtWire {
     private const val CLOSING = "\"'”’»)」』*_"
     /** How long a question of the answer waits for one word. */
     const val ANSWER_MS = 20_000L
-    /** Whether [heard] is one of the last words of [said]: too short for [echo], "up" may still be the sound of "Shall I look it up?". */
-    fun repeats(heard: String, said: String): Boolean {
-        val end = said.substring((said.length - ECHO_BACK).coerceAtLeast(0))
-        return letters(heard).let { w -> w.isNotEmpty() && end.split(Regex("[^\\p{L}\\p{N}]+")).any { letters(it) == w } }
+    /**
+     * Whether [heard] is one of the last words of [said]: too short for [echo], "up" may still be the sound of "Shall I look it up?". The
+     * server may write such a sound down with a letter wrong. So the last word counts also when one letter is off, but only when the word
+     * began within [ECHO_MS] after the answer, [after] ms: later "no" is an answer to "Shall I do it now?" and not its "now".
+     */
+    fun repeats(heard: String, said: String, after: Long): Boolean {
+        val w = letters(heard)
+        val end = said.substring((said.length - ECHO_BACK).coerceAtLeast(0)).split(Regex("[^\\p{L}\\p{N}]+")).map { letters(it) }.filter { it.isNotEmpty() }
+        if (w.isEmpty() || end.isEmpty()) return false
+        return w in end || after <= ECHO_MS && minOf(w.length, end.last().length) >= 2 && distance(w, end.last()) <= 1
     }
+    /** The sound of the last word is back in the microphone within this, with the server's detection of speech. A person takes longer to answer. */
+    const val ECHO_MS = 500L
     /** More calls than this in one turn are not run. */
     const val MOST_CALLS = 2
 
