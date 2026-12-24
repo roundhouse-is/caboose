@@ -91,6 +91,16 @@ object Mime {
         return sb.toString()
     }
 
+    private val people = setOf("from", "to", "cc", "bcc", "reply-to", "sender", "resent-from")
+
+    /** A header in words. One of addresses is split first: a name that was encoded can hold a comma, so it goes into quotes and stays one with its address. */
+    private fun decoded(name: String, v: String): String = if (name !in people || "=?" !in v) decodeWords(v) else splitList(v).joinToString(", ") { one ->
+        val at = one.lastIndexOf('<')
+        if (at < 0 || "=?" !in one) return@joinToString decodeWords(one)
+        val who = decodeWords(one.substring(0, at).trim().trim('"'))
+        (if (who.any { it in ",;<>\"" }) "\"" + who.filter { it !in "<>\"" } + "\"" else who) + " " + one.substring(at)
+    }
+
     private val anchor = Regex("(?is)<a\\b[^>]*?href\\s*=\\s*[\"']([^\"']+)[\"'][^>]*>(.*?)(?=</a\\s*>|<a\\b|$)")
     private val tags = Regex("<[^>]*>")
     private fun host(url: String) = runCatching { java.net.URI(url).host?.lowercase() }.getOrNull()
@@ -111,7 +121,7 @@ object Mime {
         val links = anchors.filter { host(it.first) !in relay }.map { it.first }
         val theirs = anchors.filter { host(it.first) in relay }.map { it.second }.filter { it.isNotEmpty() }.toSet()
         val text = (own.text.lines().let { l -> l.dropLastWhile { it.isBlank() || it.trim() in theirs } }.joinToString("\n") + fwd).let { if (it.length <= MailText.MOST) it else it.take(MailText.MOST).substringBeforeLast('\n') + "\n" + MailText.CUT }
-        val hs = root.headers.mapValues { decodeWords(it.value) }
+        val hs = root.headers.mapValues { decoded(it.key, it.value) }
         val look = if (html.isBlank()) "" else MailLook.encode(MailLook.of(html.toString(), root.headers["list-unsubscribe"].orEmpty()))
         return Parsed(hs, MailText.clean(text), (links + Regex("https?://[^\\s<>\"')\\]]+").findAll(text).map { it.value.trimEnd('.', ',', ';') }).distinct(), atts, MailData.of((html.toString() + fwdHtml).take(MailText.MOST_HTML)), look)
     }
@@ -140,7 +150,7 @@ object Mime {
             val p = StringBuilder(); val h = StringBuilder(); val x = StringBuilder()
             walk(inner, p, h, atts, depth + 1, fwd, fwdHtml, x)
             if (h.isBlank()) h.append(x)
-            val head = listOf("from" to "From", "date" to "Date", "subject" to "Subject", "to" to "To").mapNotNull { (k, l) -> inner.headers[k]?.let { "$l: ${decodeWords(it)}" } }
+            val head = listOf("from" to "From", "date" to "Date", "subject" to "Subject", "to" to "To").mapNotNull { (k, l) -> inner.headers[k]?.let { "$l: ${decoded(k, it)}" } }
             fwd.append("\n---------- Forwarded message ---------\n").append(head.joinToString("\n")).append("\n\n")
                 .append(if (p.isNotBlank()) p.toString() else MailText.htmlToText(h.toString())).append('\n')
             fwdHtml.append(h)

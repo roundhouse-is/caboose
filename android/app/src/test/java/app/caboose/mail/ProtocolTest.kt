@@ -47,6 +47,18 @@ class MimeTest {
         assertEquals("Müller Grüße", Mime.decodeWords("Müller =?UTF-8?Q?Gr=C3=BC=C3=9Fe?="))
     }
 
+    /** The family name first, with an umlaut: the comma is inside the encoded word. */
+    @Test fun aCommaInAnEncodedNameIsPartOfTheName() {
+        fun full(from: String) = MailParse.full(Fetched(1, "", 0, raw("From: $from\nTo: =?UTF-8?Q?M=C3=BCller=2C_Anna?= <anna@example.org>, b@y.example\nSubject: x\n\nx")))
+        fun of(from: String) = full(from).header
+        val anna = full("=?UTF-8?Q?M=C3=BCller=2C_Anna?= <Anna@example.org>"); val h = anna.header
+        assertEquals("Müller, Anna" to "anna@example.org", h.fromName to h.from); assertEquals("example.org", h.domain)
+        assertEquals(listOf("\"Müller, Anna\" <anna@example.org>", "b@y.example"), Mime.splitList(anna.to))
+        assertEquals("the mark in quotes, as some programs write it", "Müller, Anna" to "anna@example.org", of("\"=?UTF-8?Q?M=C3=BCller=2C_Anna?=\" <anna@example.org>").let { it.fromName to it.from })
+        assertEquals("Miller, Anna" to "anna@example.org", of("\"Miller, Anna\" <anna@example.org>").let { it.fromName to it.from })
+        assertEquals("a name cannot pass for the address", "real@example.org", of("=?UTF-8?Q?Boss_=3Cboss=40work.example=3E=2C?= <real@example.org>").from)
+    }
+
     @Test fun rfc1123Dates() {
         assertEquals(1_796_983_200_000L, Mime.dateMs("Fri, 11 Dec 2026 10:00:00 +0000"))
         assertEquals(0L, Mime.dateMs("not a date"))
