@@ -407,24 +407,18 @@ private struct SearchSaid { let words: String, lines: [UUID: String] }
 private struct SearchReader: ViewModifier {
     let typed: String, open: Bool, store: Store
     @Binding var said: SearchSaid?
-    @State private var texts: Task<SearchTexts, Never>?
+    @State private var texts = SearchReads()
 
     func body(content: Content) -> some View {
         content
-            .onChange(of: open) { if open { _ = reading() } else { texts = nil } }
+            .onChange(of: open) { if open { texts.open(store.container) } else { texts.drop() } }
             // A text was written, so the next search reads again.
-            .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave, object: store.context)) { _ in if texts != nil { texts = nil } }
+            .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave, object: store.context)) { _ in texts.drop() }
             .task(id: typed) {
                 guard !typed.isEmpty else { said = nil; return }
-                let lines = await reading().value.find(typed)
-                if !Task.isCancelled { said = SearchSaid(words: typed, lines: lines) }
+                guard let lines = await texts.find(typed, in: store.container), !Task.isCancelled else { return }
+                said = SearchSaid(words: typed, lines: lines)
             }
-    }
-    private func reading() -> Task<SearchTexts, Never> {
-        if let texts { return texts }
-        let container = store.container, task = Task { await SearchTexts.read(container) }
-        texts = task
-        return task
     }
 }
 

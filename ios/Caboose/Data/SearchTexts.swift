@@ -12,8 +12,9 @@ nonisolated struct SearchTexts: Sendable {
     init(_ context: ModelContext) {
         var all = FetchDescriptor<Entry>(sortBy: [SortDescriptor(\.order)])
         all.relationshipKeyPathsForPrefetching = [\.chat]
-        texts = ((try? context.fetch(all)) ?? []).compactMap { e in
-            guard e.kind != .fault, let chat = e.chat?.id else { return nil }
+        // What a reading that was ended has is not all, see `SearchReads`.
+        texts = (Task.isCancelled ? [] : (try? context.fetch(all)) ?? []).compactMap { e in
+            guard !Task.isCancelled, e.kind != .fault, let chat = e.chat?.id else { return nil }
             let words = [.card, .document, .research, .bill, .folder, .letter, .audio].contains(e.kind) ? e.words : e.text
             return Text(chat: chat, words: words, folded: Self.fold(words))
         }
@@ -49,5 +50,29 @@ nonisolated struct SearchTexts: Sendable {
             guard let from = t.baseAddress, let hit = memmem(from, t.count, q.baseAddress!, q.count) else { return nil }
             return from.distance(to: UnsafeRawPointer(hit))
         } }
+    }
+}
+
+/// The one reading of the texts. It is kept while the search is open, and a new one ends the one before it.
+final class SearchReads {
+    private var texts: Task<SearchTexts, Never>?
+    private let read: @Sendable (ModelContainer) async -> SearchTexts
+    init(read: @escaping @Sendable (ModelContainer) async -> SearchTexts = { await SearchTexts.read($0) }) { self.read = read }
+
+    @discardableResult func open(_ container: ModelContainer) -> Task<SearchTexts, Never> {
+        if let texts { return texts }
+        let task = Task { [read] in await read(container) }
+        texts = task
+        return task
+    }
+    /// The search closed or a text was written. A search that waits goes on with a new reading.
+    func drop() { texts?.cancel(); texts = nil }
+    /// Nil when the search was ended meanwhile.
+    func find(_ typed: String, in container: ModelContainer) async -> [UUID: String]? {
+        while !Task.isCancelled {
+            let task = open(container), all = await task.value
+            if !task.isCancelled { return await all.find(typed) }
+        }
+        return nil
     }
 }

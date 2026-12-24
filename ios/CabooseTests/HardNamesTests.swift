@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Testing
 @testable import Caboose
 
@@ -64,6 +65,33 @@ import Testing
         let later = await SearchTexts.read(store.container)
         for typed in ["lange strasse", "LANGE STRAßE", "ße 3"] { #expect(Set(later.lines(typed).values) == ["Lange Straße 3", "LANGE STRASSE 3"], "\(typed)") }
         #expect(later.lines("Caf?").isEmpty && later.lines("\u{301}").isEmpty)
+    }
+
+    /// Red while the old reading went on beside the new one.
+    @Test func oneReadingAtATimeAndASearchThatWaitsGoesOnWithTheNewOne() async throws {
+        let store = try Store.temporary(), c = Chat(title: "Chat", system: ""), e = Entry(order: 0, role: .assistant, text: "Zum Café.")
+        defer { store.discard() }
+        store.context.insert(c); store.context.insert(e); e.chat = c; try store.context.save()
+        let steps = AsyncStream<String>.makeStream(); var step = steps.stream.makeAsyncIterator()
+        let first = OSAllocatedUnfairLock(initialState: true)
+        let reads = SearchReads { container in
+            steps.continuation.yield("starts")
+            // The first one waits until it is ended.
+            if first.withLock({ let was = $0; $0 = false; return was }) { try? await Task.sleep(for: .seconds(30)) }
+            let ended = Task.isCancelled, all = await SearchTexts.read(container)
+            steps.continuation.yield(ended ? "ended, \(all.lines("cafe").count)" : "read, \(all.lines("cafe").count)")
+            return all
+        }
+        let search = Task { await reads.find("cafe", in: store.container) }
+        #expect(await step.next() == "starts")
+        reads.drop()
+        #expect(await step.next() == "ended, 0", "the cancel ends the reading and what it reads")
+        #expect(await step.next() == "starts")
+        #expect(await step.next() == "read, 1")
+        #expect(await search.value?.values.first == "Zum Café.")
+        #expect(await reads.find("zum", in: store.container)?.count == 1)
+        steps.continuation.finish()
+        #expect(await step.next() == nil, "nothing is read again")
     }
 
     /// No bound on the time, which is the machine's: it is printed.
