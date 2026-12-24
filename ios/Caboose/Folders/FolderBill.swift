@@ -172,11 +172,12 @@ nonisolated enum FolderBill {
         guard let sum = BillTotals.cents(sum) else { return "" }
         let paper = BillRead.sums(text), coded = codes.compactMap { BillCode.read($0)?.amount.flatMap(BillTotals.cents) }
         if let own = rule.amount.value.flatMap(BillTotals.cents) {
-            // Of several totals with the same words the server may read another one than the rules.
-            if own != sum, !coded.isEmpty || !paper.totals.contains(sum) { return readings }
+            // Of several totals with the same words the server may read a larger one than the rules. A smaller one can be a sum before tax.
+            if own != sum, !coded.isEmpty || !paper.totals.contains(sum) || sum < own { return readings }
             // A sign such as € or a short form such as Fr. is not a code, so it is no other currency.
             if coin.count == 3, coin.allSatisfy(\.isLetter), !rule.currency.isEmpty, coin.uppercased() != rule.currency, BillRead.coined(text) || !codes.isEmpty { return currency }
         }
+        if paper.net(sum) { return readings }
         if paper.before(sum) { return sums }
         if server != true, rule.differs.contains(where: { $0.field == amount }) { return totals }
         // A code for the total of the paper is a second reading of it.
