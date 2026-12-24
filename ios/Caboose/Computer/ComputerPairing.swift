@@ -34,6 +34,9 @@ nonisolated enum NotConnected: String, CaseIterable, Sendable {
     case updatePhone = "UpdatePhone", updateComputer = "UpdateComputer", lost = "Lost", notKept = "NotKept", other = "Other"
     /// After the words and without a clear answer: somebody else may have been faster.
     case brokeOff = "BrokeOff"
+
+    /// No code helps before one of the two is updated.
+    var newCodeHelps: Bool { self != .updatePhone && self != .updateComputer }
 }
 
 /// The way from a scanned code to a computer. It takes the key of the computer from the code and breaks off by itself at any other, so nobody
@@ -51,6 +54,8 @@ nonisolated enum ComputerMet: Sendable {
         /// That of this phone, for this computer alone.
         let key: String
         let name: String?, words: [String]
+        /// The computer's own public key, from the code.
+        var computerKey: String?
         /// Returns once somebody there has said yes or no, and nil when that cannot be read.
         let said: @Sendable () async throws -> ComputerHello?
     }
@@ -71,9 +76,10 @@ protocol ComputerStandIn {
         /// `other`: the camera saw a code, and it is not that of a computer.
         case hold(other: Bool)
         case asking
-        /// `replaces` is the name of the computer that this phone has under the same id.
+        /// `replaces` is the name of this same computer when the phone is connected to it already.
         case words(name: String?, [String], replaces: String?)
-        case connected(ComputerId, name: String?)
+        /// `old` is the one that the person wanted to connect again, when this is another one. It is still there, and only the person takes it away.
+        case connected(ComputerId, name: String?, old: ComputerId? = nil)
         case not(NotConnected)
     }
 
@@ -82,8 +88,13 @@ protocol ComputerStandIn {
     /// The longest word that is shown.
     static let word = 24
 
-    init(_ store: ComputerStore, _ meeting: any ComputerMeeting, line: @escaping (ComputerId, String) -> (any ComputerLine)?, now: @escaping () -> Int) {
-        self.store = store; self.meeting = meeting; self.line = line; self.now = now
+    /// The computer that the person connects again.
+    @ObservationIgnored private let before: ComputerId?
+    /// Told as soon as a computer is connected, whatever the person does then.
+    @ObservationIgnored private let joined: (ComputerId) -> Void
+
+    init(_ store: ComputerStore, _ meeting: any ComputerMeeting, line: @escaping (ComputerId, String) -> (any ComputerLine)?, now: @escaping () -> Int, again before: ComputerId? = nil, joined: @escaping (ComputerId) -> Void = { _ in }) {
+        self.store = store; self.meeting = meeting; self.line = line; self.now = now; self.before = before; self.joined = joined
     }
 
     /// A code works once, so there is no way back to an old one.
@@ -119,7 +130,8 @@ protocol ComputerStandIn {
         try Task.checkCancellation()
         let words = met.words.map { ComputerText.clean($0, Self.word) }.filter { !$0.isEmpty }
         guard words.count == 3, RequestId.fits(met.id) else { return not(.other) }
-        guard let pairing = try? store.meets(met.id, key: met.key, typed: false), let book = try? store.book else { return not(.notKept) }
+        let pairing: String, book: ComputerBook
+        do { pairing = try store.meets(met.id, key: met.key, typed: false, computerKey: met.computerKey); book = try store.book } catch { return not(error is AnotherComputer ? .other : .notKept) }
         let old = book.met.contains { $0.pairing == pairing && $0.replaces } ? book[met.id] : nil
         step = .words(name: met.name.map { ComputerText.clean($0, ComputerText.name) }, words, replaces: old.map { ComputerWords.name($0.name) })
         let hello = try await met.said()
@@ -133,7 +145,8 @@ protocol ComputerStandIn {
             step = .not(.saidNo)
             return true
         }
-        step = .connected(new.id, name: new.name)
+        step = .connected(new.id, name: new.name, old: before.flatMap { $0 != new.id && (try? store.book[$0]) != nil ? $0 : nil })
+        joined(new.id)
         return true
     }
 

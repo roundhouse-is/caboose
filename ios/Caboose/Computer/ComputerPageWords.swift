@@ -14,7 +14,11 @@ nonisolated enum ComputerPageWords {
     static let openSettings = "Open settings"
     static let asking = "Asking the computer"
     static let compare = "Compare with the words on the computer"
-    static let compareHow = "Are they the same? Then say yes on the computer. If not, stop here."
+    static let compareHow = "Are they the same? Then say yes on the computer. If not, say no on the computer."
+    /// The value in Settings before there is a computer.
+    static let needs = "Needs Caboose on your computer"
+    static let needsHow = "For this, Caboose has to be on your computer too."
+    static let finished = "Done", removeOld = "Remove the old one", keepBoth = "Keep both", failed = "That did not work.", disconnecting = "Disconnecting"
     static let later = "Later", stop = "Stop", done = "Continue", connected = "Connected", notConnected = "Not connected", scanNew = "Scan a new code"
     static let lost = "The connection to a computer was damaged on this phone and is gone. Connect it again."
     static let unread = "Your computers cannot be read right now."
@@ -35,7 +39,9 @@ nonisolated enum ComputerPageWords {
     struct Line: Equatable, Sendable { let title: String; var rest = "" }
 
     static func waiting(_ name: String) -> String { "Waiting for the yes at \(name)" }
-    static func replaces(_ old: String) -> String { "It replaces the \(old) that you have here." }
+    static func replaces(_ known: String) -> String { "You have \(known) here already. It stays one computer." }
+    /// After connecting again brought another computer than the one of before.
+    static func old(_ name: String) -> Line { Line(title: "Remove the old one?", rest: "\(name) is still on this phone from before. If it is a computer that you still use, keep both.") }
     static func connected(_ name: String) -> String { "This phone is connected to \(name)." }
     static func also(_ names: [String]) -> String {
         switch names.count {
@@ -123,8 +129,14 @@ nonisolated enum ComputerPageWords {
         case .later(let seconds): Line(title: "\(given) answers later.", rest: seconds.map { "It is busy, for \(ComputerWords.about($0))." } ?? "It is busy right now.")
         case .notReached: Line(title: "\(given) cannot be reached.", rest: "It may be asleep or off.")
         case .notChecked: notChecked(given)
-        case .failed: Line(title: "That did not work.")
+        case .failed: Line(title: failed)
         }
+    }
+
+    /// The value of one computer in Settings and in the list of all. Blank until it was asked.
+    @MainActor static func setting(_ view: ComputerDesk.View, network: Bool, now: Int) -> ComputerWords.Setting {
+        guard view.reach != .asking, let stands = view.standing(network: network, now: now)?.worker else { return .init(value: "") }
+        return view.reach == .failed && stands == .ready ? .init(value: "Something went wrong") : ComputerWords.setting([stands])
     }
 
     static func disconnect(_ name: String) -> String { "Disconnect from \(name)?" }

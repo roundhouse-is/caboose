@@ -27,12 +27,13 @@ import Foundation
 
     var withCamera: Bool { going.contains("camera") }
     var camera: ComputerCamera.May? { going.contains("nocamera") ? .no : nil }
-    /// The same id twice means that it replaces the one before.
+    /// The same id with the same key again is the same computer.
     var code: String { going.contains("othercode") ? "https://caboose.example/menu" : "https://caboose.example/connect#v=1&host=\(going.contains("second") ? Self.second : Self.first)" }
 
     func set(_ words: String) { going = Self.words(words); turned() }
+    private var turn = 0
     private func turned() {
-        states = 0
+        states = 0; turn += 1
         let all = changes
         changes = []
         all.forEach { $0.yield(); $0.finish() }
@@ -55,7 +56,7 @@ import Foundation
         let id = code.hasSuffix(Self.second) ? Self.second : Self.first
         let (stream, go) = AsyncStream.makeStream(of: Void.self)
         asked = go
-        return .met(.init(id: id, key: RequestId.new(), name: name(id), words: ["maple", "river", "lantern"]) {
+        return .met(.init(id: id, key: RequestId.new(), name: name(id), words: ["maple", "river", "lantern"], computerKey: going.contains("otherkey") ? "key-of-a-stranger" : "key-of-\(id)") {
             for await _ in stream { return try await self.said(id) }
             throw CancellationError()
         })
@@ -77,26 +78,43 @@ import Foundation
         return ComputerHello(contract: speaks, app: "0.4.0", computer: going.contains("stranger") ? "somebody-else" : id, name: name(id), language: "en", standing: standing, can: ["folders", "jobs"])
     }
 
-    nonisolated func line(_ id: ComputerId) -> any ComputerLine { Line(all: self, id: id) }
+    nonisolated func line(_ id: ComputerId) -> any ComputerLine { Line(all: self, id: id, seen: Seen()) }
 
     private struct Line: ComputerLine, ComputerFolderNews {
         let all: PretendComputers, id: ComputerId
-        func hello() async throws -> ComputerHello? { try await all.greet(id) }
+        func hello() async throws -> ComputerHello? { try await all.greet(id, seen) }
         func state(_ contract: Int) async throws -> ComputerState? { try await all.state(id) }
         func call(_ contract: Int, _ call: ComputerCall, id: String) async throws -> ComputerCallResult? { try await all.answer(call) }
         func away() async throws -> [ComputerId: SharedFolder.Gone] { await all.gone }
-        func changed() async throws { try await all.change() }
+        func live(_ contract: Int, after: Int, heard: @escaping @MainActor (ComputerLive) async throws -> Void) async throws { try await all.live(id, seen, heard) }
+        func changed() async throws { try await all.change(seen) }
+        let seen: Seen
     }
-    private func change() async throws { try await wait { changes.append($0) } }
+    /// What was set when a line was asked last, so that nothing set since then is missed.
+    private final class Seen { var turn: Int?; nonisolated init() {} }
+    private func live(_ id: ComputerId, _ seen: Seen, _ heard: @MainActor (ComputerLive) async throws -> Void) async throws {
+        while true {
+            guard let hello = try await greet(id, seen) else { return }
+            guard hello.standing == .in else { return try await heard(.standing(hello.standing)) }
+            try await heard(.state(state(id)))
+            try await change(seen)
+        }
+    }
+    private func change(_ seen: Seen) async throws {
+        let was = seen.turn ?? turn
+        while turn == was { try await wait { changes.append($0) } }
+        seen.turn = turn
+    }
 
     private func here() throws { if going.contains("clock") { throw ComputerNotVerified() }; if going.contains("revoked") { throw ComputerRevoked() }; if going.contains("full") { throw ComputerTooMuch() }; if going.contains("off") || going.contains("away") && states > 0 { throw URLError(.cannotConnectToHost) } }
     private var hour: Int { Int(Date().timeIntervalSince1970) / 3600 * 3600 }
     private var gone: [ComputerId: SharedFolder.Gone] { going.contains("folderaway") ? ["f-2": .init(since: hour - 3600)] : [:] }
 
-    private func greet(_ id: ComputerId) async throws -> ComputerHello {
+    private func greet(_ id: ComputerId, _ seen: Seen) async throws -> ComputerHello? {
+        seen.turn = turn
         if going.contains("quiet") { try await wait { changes.append($0) } }
         try here()
-        return hello(id, going.contains("removed") ? .removed(.init(until: Int64(hour + 6 * 24 * 3600))) : going.contains("unknown") ? .unknown : .in)
+        return going.contains("garbled") ? nil : hello(id, going.contains("removed") ? .removed(.init(until: Int64(hour + 6 * 24 * 3600))) : going.contains("unknown") ? .unknown : .in)
     }
 
     private func state(_ id: ComputerId) throws -> ComputerState {

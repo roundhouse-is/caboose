@@ -57,6 +57,17 @@ private final class Here {}
         for c in cases { #expect(try ComputerPageWords.not(#require(c["why"]?.text.flatMap(NotConnected.init))) == line(c)) }
     }
 
+    @Test func anotherCodeIsOfferedOnlyWhereItHelps() throws {
+        #expect(try of("newCodeDoesNotHelp").compactMap(\.text) == NotConnected.allCases.filter { !$0.newCodeHelps }.map(\.rawValue))
+    }
+
+    @Test func bothPhonesSayTheSameAroundConnecting() throws {
+        let all = try #require(pages()["words"]), old = ComputerPageWords.old("Studio")
+        for (key, words) in ["compareHow": ComputerPageWords.compareHow, "needs": ComputerPageWords.needs, "needsHow": ComputerPageWords.needsHow, "replaces": ComputerPageWords.replaces("Studio"), "old": old.title, "oldHow": old.rest] {
+            #expect(all[key]?.text == words)
+        }
+    }
+
     @Test func noTwoComputersLookTheSame() throws {
         for c in try of("names") {
             let given = (c["computers"]?.items ?? []).map { (name: $0["name"]?.text, system: $0["system"]?.text.flatMap(ComputerSystem.init)) }
@@ -407,6 +418,175 @@ private final class Here {}
         await scan(pretend); pretend.set("off")
         let desk = desk(pretend)
         #expect(try await !desk.disconnect()); #expect(desk.view.computer == nil); #expect(try saved.isEmpty)
+    }
+
+    // MARK: What goes wrong
+
+    /// The line of `real`, but for what a test wants otherwise.
+    private struct Odd: ComputerLine, ComputerFolderNews {
+        let real: any ComputerLine & ComputerFolderNews
+        var greets: (@Sendable () async throws -> ComputerHello?)?, stands: (@Sendable () async throws -> ComputerState?)?, answers: (@Sendable (ComputerCall) async throws -> ComputerCallResult?)?
+        func hello() async throws -> ComputerHello? { if let greets { try await greets() } else { try await real.hello() } }
+        func state(_ contract: Int) async throws -> ComputerState? { if let stands { try await stands() } else { try await real.state(contract) } }
+        func call(_ contract: Int, _ call: ComputerCall, id: String) async throws -> ComputerCallResult? { if let answers { try await answers(call) } else { try await real.call(contract, call, id: id) } }
+        func away() async throws -> [ComputerId: SharedFolder.Gone] { try await real.away() }
+        func live(_ contract: Int, after: Int, heard: @escaping @MainActor (ComputerLive) async throws -> Void) async throws { try await real.live(contract, after: after, heard: heard) }
+        func changed() async throws { try await real.changed() }
+    }
+    private func odd(_ pretend: PretendComputers, bound: Duration = .seconds(30), _ change: @escaping (inout Odd) -> Void = { _ in }, now: @escaping () -> Int = { 1_798_100_000 }) throws -> ComputerDesk {
+        let real = try #require(pretend.line(PretendComputers.first) as? any ComputerLine & ComputerFolderNews)
+        return ComputerDesk(store, PretendComputers.first, line: { _, _ in var line = Odd(real: real); change(&line); return line }, bound: bound, now: now)
+    }
+    private nonisolated final class Gate: Sendable {
+        private let ends: (AsyncStream<Void>, AsyncStream<Void>.Continuation) = AsyncStream.makeStream(of: Void.self)
+        func open() { ends.1.finish() }
+        func wait() async { for await _ in ends.0 {} }
+    }
+
+    /// A folder in the place of the file is a disk that takes nothing.
+    private func fullDisk() throws -> URL {
+        let file = folder.appending(path: "known.json"), kept = folder.appending(path: "kept.json")
+        try FileManager.default.moveItem(at: file, to: kept)
+        try FileManager.default.createDirectory(at: file.appending(path: "x"), withIntermediateDirectories: true)
+        return kept
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aFullDiskIsSaidAndTakesNothingAway() async throws {
+        let pretend = PretendComputers(""); await scan(pretend); let desk = desk(pretend); await desk.refresh(); _ = try fullDisk()
+        await #expect(throws: (any Error).self) { try await desk.disconnect() }
+        #expect(desk.view.computer != nil); #expect(try store.keyIs(PretendComputers.first) == .there)
+        pretend.set("revoked"); await desk.refresh()
+        #expect(desk.view.reach == .failed && ComputerPageWords.setting(desk.view, network: true, now: now).value == "Something went wrong")
+    }
+
+    /// Connected and then back instead of Continue: the row in Settings and the list have it.
+    @Test(.timeLimit(.minutes(1))) func aComputerIsInTheListAsSoonAsItIsConnected() async throws {
+        let pretend = PretendComputers(""), shelf = ComputerShelf(store, line: { id, _ in pretend.line(id) })
+        shelf.load(); #expect(shelf.setting(network: true).value == "Needs Caboose on your computer")
+        await scan(pretend, shelf.pairing(pretend)); #expect(shelf.computers?.map(\.id) == [PretendComputers.first])
+        while shelf.desk(PretendComputers.first).view.reach == .asking { await Task.yield() }
+        #expect(shelf.setting(network: true).value == "Ready")
+        pretend.set("second"); await scan(pretend, shelf.pairing(pretend)); #expect(shelf.computers?.count == 2)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func leavingWhileItDisconnectsFinishesIt() async throws {
+        let pretend = PretendComputers(""); await scan(pretend); let asked = Gate(), go = Gate()
+        let desk = try odd(pretend) { $0.answers = { _ in asked.open(); await go.wait(); return .done } }
+        let run = Task { _ = try await desk.disconnect() }
+        await asked.wait(); run.cancel(); go.open(); _ = await run.result
+        #expect(try saved.isEmpty); #expect(desk.view.computer == nil)
+    }
+
+    /// The page moved on before the answer came.
+    @Test(.timeLimit(.minutes(1))) func anAnswerToAnEarlierLookIsDropped() async throws {
+        let slow = Gate(), find = Gate(), begun = Gate(), sought = Gate()
+        func page(_ name: String, _ more: String? = nil) -> ComputerDesk.Said { .page([ComputerItem(name: name, path: name, files: nil, bytes: 1, changed: 1)], more: more) }
+        let listing = ComputerListing { path, words, after in
+            if words == "x" { sought.open(); await find.wait(); return page("x") }
+            if words == "xy" { return page("xy") }
+            if path == "sub" { return page("s") }
+            if path == "broken" { return after == nil ? page("k", "50") : .notReached }
+            if after != nil { begun.open(); await slow.wait(); return page("b") }
+            return page("a", "50")
+        }
+        var shows: [String]? { listing.shown.items?.map(\.name) }
+        await listing.look("", ""); #expect(shows == ["a"])
+        let more = Task { await listing.more() }; await begun.wait(); #expect(listing.shown.going)
+        await listing.look("sub", ""); slow.open(); await more.value; #expect(shows == ["s"] && !listing.shown.going)
+        let first = Task { await listing.look("", "x") }; await sought.wait()
+        await listing.look("", "xy"); find.open(); await first.value; #expect(shows == ["xy"])
+        // A page more that fails takes nothing away, and it can be asked for again.
+        await listing.look("broken", ""); await listing.more(); #expect(shows == ["k"] && listing.shown.more == "50" && listing.shown.said == .notReached)
+        await listing.look("", ""); await listing.more(); #expect(shows == ["a", "b"])
+    }
+
+    @Test func onlyAFolderOfThisPhoneCanBeStopped() {
+        #expect(!ComputerListing.Shown(said: .notAllowed).mayStop); #expect(ComputerListing.Shown(said: .notReached).mayStop)
+    }
+
+    /// A greeting is no look at the folders.
+    @Test(.timeLimit(.minutes(1))) func howItWasHasTheTimeOfThatLook() async throws {
+        let pretend = PretendComputers(""); await scan(pretend); var at = now, cut = false
+        let desk = try odd(pretend, { if cut { $0.stands = { throw URLError(.networkConnectionLost) } } }, now: { at })
+        await desk.refresh(); at += 700; cut = true; await desk.refresh()
+        #expect(desk.view.computer?.contact == now + 700 && desk.view.computer?.stateAt == now)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func anAnswerThatCannotBeReadIsNoComputerThatIsAway() async throws {
+        let pretend = PretendComputers(""); await scan(pretend); let desk = desk(pretend); await desk.refresh(); pretend.set("garbled"); await desk.refresh()
+        #expect(desk.view.reach == .failed && desk.view.folders?.count == 3)
+        pretend.set(""); let half = try odd(pretend) { $0.stands = { nil } }; await half.refresh(); #expect(half.view.reach == .failed)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aFolderThatTheComputerDoesNotLetGoStays() async throws {
+        let pretend = PretendComputers(""); await scan(pretend); var why = ComputerWhy.notAllowed
+        let desk = try odd(pretend) { let fault = ComputerFault(why: why, seconds: nil, until: nil); $0.answers = { _ in .fault(fault) } }
+        await desk.refresh(); #expect(await desk.remove("f-1") == .notAllowed); #expect(desk.view.folders?.count == 3)
+        why = .notFound; #expect(await desk.remove("f-1") == .done); #expect(desk.view.folders?.count == 2)
+    }
+
+    /// A slow look that fails never writes over a newer one that was good.
+    @Test(.timeLimit(.minutes(1))) func looksAreInARow() async throws {
+        let pretend = PretendComputers(""); await scan(pretend); let began = Gate(), go = Gate(); var looks = 0
+        let desk = try odd(pretend) { looks += 1; if looks == 1 { $0.greets = { began.open(); await go.wait(); throw URLError(.timedOut) } } }
+        let slow = Task { await desk.refresh() }; await began.wait()
+        let new = Task { await desk.refresh() }; await Task.yield(); go.open(); await slow.value; await new.value
+        #expect(desk.view.reach == .here)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func threeQuickTapsAreOneTry() async throws {
+        let pretend = PretendComputers(""); await scan(pretend); let asked = Count(), began = Gate(), go = Gate()
+        let desk = try odd(pretend) { $0.greets = { asked.add(); began.open(); await go.wait(); throw ComputerNotVerified() } }
+        let taps = (0..<3).map { _ in Task { await desk.refresh(byHand: true) } }
+        await began.wait(); #expect(desk.trying)
+        go.open(); for t in taps { await t.value }
+        #expect(asked.n == 1 && !desk.trying); #expect(!desk.view.anew, "one try is not three")
+    }
+
+    /// An id is only a name. Nothing that this phone has goes for one that uses the same.
+    @Test(.timeLimit(.minutes(1))) func theSameIdWithAnotherKeyIsRefusedAndChangesNothing() async throws {
+        let pretend = PretendComputers(""); await scan(pretend)
+        let file = folder.appending(path: "known.json"), before = try Data(contentsOf: file), keys = drawer.keys.withLock { $0 }
+        pretend.set("otherkey"); let (words, end) = await scan(pretend)
+        #expect(words == .not(.other) && end == .not(.other)); #expect(try Data(contentsOf: file) == before); #expect(drawer.keys.withLock { $0 } == keys)
+        pretend.set(""); await scan(pretend); #expect(try saved == [PretendComputers.first])
+        #expect(throws: AnotherComputer.self) { try ComputerStore(self.folder, keys: self.drawer.box).meets(PretendComputers.first, key: "k", typed: false, computerKey: "key-of-a-stranger") }
+    }
+
+    /// It came back with a new key, so it is another one. The old one stays until the person says otherwise.
+    @Test(.timeLimit(.minutes(1))) func connectingAgainAsksAboutTheOldOneOnlyWhenItIsAnother() async throws {
+        let pretend = PretendComputers(""), shelf = ComputerShelf(store, line: { id, _ in pretend.line(id) }); await scan(pretend); let key = try store.key(PretendComputers.first)
+        #expect(await scan(pretend, shelf.pairing(pretend, again: PretendComputers.first)).end == .connected(PretendComputers.first, name: nil))
+        let new = try store.key(PretendComputers.first); #expect(new != key)
+        pretend.set("second"); #expect(await scan(pretend, shelf.pairing(pretend, again: PretendComputers.first)).end == .connected(PretendComputers.second, name: nil, old: PretendComputers.first))
+        #expect(try store.key(PretendComputers.first) == new && saved.count == 2)
+    }
+
+    /// A greeting that never comes holds nothing up.
+    @Test(.timeLimit(.minutes(1))) func aComputerThatNeverAnswersDoesNotKeepThePhoneFromDisconnecting() async throws {
+        let pretend = PretendComputers(""); await scan(pretend); pretend.set("quiet"); let desk = try odd(pretend, bound: .milliseconds(50))
+        await desk.refresh(); #expect(desk.view.reach == .notHere)
+        #expect(await desk.list("f-1", "") == .notReached); #expect(try await !desk.disconnect()); #expect(try saved.isEmpty)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func nothingIsAskedOfOneThatGoesByAnotherName() async throws {
+        let pretend = PretendComputers(""); await scan(pretend); pretend.set("stranger"); let asked = Count()
+        let desk = try odd(pretend) { $0.answers = { _ in asked.add(); return .done } }
+        #expect(await desk.list("f-1", "") == .notChecked); #expect(asked.n == 0)
+    }
+
+    /// The live line begins with the whole state, so none is taken before it, and nothing falls in between.
+    @Test(.timeLimit(.minutes(1))) func aPageThatIsOpenShowsWhatHappensThere() async throws {
+        let pretend = PretendComputers(""); await scan(pretend); let looks = Count()
+        let desk = try odd(pretend) { $0.stands = { looks.add(); return nil } }, page = Task { await desk.watch() }
+        func until(_ what: (ComputerDesk.View) -> Bool) async {
+            while !what(desk.view) { await withCheckedContinuation { (go: CheckedContinuation<Void, Never>) in withObservationTracking { _ = desk.view } onChange: { go.resume() } }; await Task.yield() }
+        }
+        await until { $0.folders?.count == 3 }; pretend.set("empty"); await until { $0.folders?.isEmpty == true }
+        pretend.set("off"); await until { $0.reach == .notHere }; pretend.set("folderaway"); await until { $0.folders?.contains { $0.away != nil } == true }
+        pretend.set("removed"); await until { if case .removed = $0.computer?.access { true } else { false } }; pretend.set(""); await until { $0.standing(network: true, now: self.now)?.worker == .ready }
+        pretend.set("revoked"); await until { $0.key == .gone }
+        page.cancel(); await page.value; #expect(looks.n == 0)
     }
 
     // MARK: Hidden

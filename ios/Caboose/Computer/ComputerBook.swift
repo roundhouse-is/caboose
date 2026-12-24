@@ -26,6 +26,8 @@ nonisolated struct KnownComputer: Sendable {
     var goodbye: Goodbye?
     /// Since when it could not be checked, see `ComputerNotVerified`. Nil when it was at the last look.
     var unchecked: Int?
+    /// When it said its `state`. A greeting moves `contact` alone.
+    var stateAt = 0
 
     /// The live line goes on after it, and it is the only number that the computer may get as `seen`: with it the computer forgets the files that
     /// did not work, so it stays before each end that is not whole here, until that is given up. It is sent at each connection until it is
@@ -76,9 +78,8 @@ nonisolated struct MetComputer: Equatable, Sendable {
     var yesHere: Bool
     var yesThere = false
     var name: String?
-    /// This phone knows a computer with this id already, under another key of its own. The page may say that it replaces that one, and never
-    /// that it is a stranger: each pairing brings a new key, so this is true for the same computer too, until the lock hands over the
-    /// computer's own key.
+    /// This phone is connected to this computer already, under another key of the phone: each pairing brings a new one, and the entry stays one.
+    /// A stranger under the same id never gets this far, see `ComputerStore.meets`.
     var replaces = false
 }
 
@@ -145,7 +146,7 @@ nonisolated struct ComputerBook: Sendable {
             c.contact = now
             switch live {
             // Only a phone that is in gets a state, so this also puts it back.
-            case .state(let s): c.name = s.computer.name; c.access = .in; c.state = s; c.goodbye = nil; Self.sees(&c.ends, s.works)
+            case .state(let s): c.name = s.computer.name; c.access = .in; c.state = s; c.stateAt = now; c.goodbye = nil; Self.sees(&c.ends, s.works)
             case .standing(let s): c.access = s
             case .goodbye(let g): c.goodbye = g.removed ? .uninstalled : .closed
             // A work that got further comes alone, without a new state.

@@ -12,6 +12,8 @@ nonisolated struct ComputerKeys: Sendable {
 /// Disconnected, or connected anew: what still comes over the line of before changes nothing.
 nonisolated struct PairingIsOver: Error {}
 nonisolated struct CodeIsOnlyScanned: Error {}
+/// It goes by the id of a computer that this phone has, and its key is another one.
+nonisolated struct AnotherComputer: Error {}
 
 /// The computers of this phone over a restart: the `book`, the key of each one and what is kept of its works. What was shown and which ends
 /// are open lie in one file, so none is ever without the other. A state is not kept, because it is old by then. Every change is on the disk
@@ -21,6 +23,8 @@ nonisolated final class ComputerStore: @unchecked Sendable {
         let id: ComputerId, pairing: String, name: String?, access: ComputerStanding, shown: Int, ends: [Int: OpenEnd], gaveUp: [Int: GivenUp], confirmed: Int
         let goodbye: KnownComputer.Goodbye?
         var contact: Int, unchecked: Int?
+        /// The computer's own public key, see `ComputerMet.Met`.
+        var computerKey: String?
     }
     private struct Known: Codable {
         /// One that is damaged is nil, and costs only itself.
@@ -40,7 +44,7 @@ nonisolated final class ComputerStore: @unchecked Sendable {
     private var keep: ComputerKeep!
     private var saved: [Saved] = [], lost = false, worksLost = false, open: ComputerBook?
     /// Of those that are not connected yet. They are never written down, so a pairing that broke off begins anew.
-    private var met: [ComputerId: String] = [:]
+    private var met: [ComputerId: (own: String, computer: String?)] = [:]
 
     init(_ folder: URL, keys: ComputerKeys = ComputerKeys()) {
         file = folder.appending(path: "known.json"); self.keys = keys
@@ -124,14 +128,16 @@ nonisolated final class ComputerStore: @unchecked Sendable {
     private func check(_ id: ComputerId, _ pairing: String) throws { if try book[id]?.pairing != pairing { throw PairingIsOver() } }
 
     /// The mark of this pairing. Each has its own, so that an answer to an earlier one counts for nothing. No page takes a `typed` code, so a
-    /// release refuses one.
-    func meets(_ id: ComputerId, key: String, typed: Bool) throws -> String {
+    /// release refuses one. `key` is that of this phone. Connecting never puts one computer in the place of another, so it throws
+    /// `AnotherComputer` when the id is known under another `computerKey`. Only a `disconnect` takes a computer away.
+    func meets(_ id: ComputerId, key: String, typed: Bool, computerKey: String? = nil) throws -> String {
         guard !typed || ComputerBuild.typedCodes else { throw CodeIsOnlyScanned() }
         return try lock.withLock {
             var new = try book
+            if saved.contains(where: { $0.id == id && $0.computerKey != computerKey }) { throw AnotherComputer() }
             let pairing = RequestId.new()
             new.meets(id, pairing, typed: typed, sameKey: try self.key(id) == .text(key))
-            if new.met.contains(where: { $0.pairing == pairing }) { met[id] = key }
+            if new.met.contains(where: { $0.pairing == pairing }) { met[id] = (key, computerKey) }
             open = new
             return pairing
         }
@@ -149,7 +155,7 @@ nonisolated final class ComputerStore: @unchecked Sendable {
                 let old = try book[id]?.pairing
                 try keep.without(id)
                 // The file decides which key counts, so an app that ends in between leaves the pairing of before with its own.
-                try keys.save(key, pairing)
+                try keys.save(key.own, pairing)
                 try save(new)
                 if let old { keys.remove(old) }
             } else { open = new }
@@ -174,7 +180,9 @@ nonisolated final class ComputerStore: @unchecked Sendable {
         let next = new.computers.map { c in
             var s = Saved(id: c.id, pairing: c.pairing, name: c.name, access: c.access, shown: c.shown, ends: c.ends, gaveUp: c.gaveUp, confirmed: c.confirmed, goodbye: c.goodbye, contact: c.contact, unchecked: c.unchecked)
             // Every message moves the time of the last one, and that alone is written now and then.
-            if let was = saved.first(where: { $0.id == c.id && $0.pairing == c.pairing }), (0..<600).contains(c.contact - was.contact) { s.contact = was.contact }
+            let was = saved.first { $0.id == c.id && $0.pairing == c.pairing }
+            if let was, (0..<600).contains(c.contact - was.contact) { s.contact = was.contact }
+            s.computerKey = was == nil ? met[c.id]?.computer : was?.computerKey
             return s
         }
         if next != saved { try write(next, lost: lost) }

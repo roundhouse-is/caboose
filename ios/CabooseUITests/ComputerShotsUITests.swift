@@ -38,11 +38,13 @@ final class ComputerShotsUITests: ScreenTest {
     private func back() { app.navigationBars.buttons["BackButton"].firstMatch.tap() }
 
     private func connect() {
-        start(""); shots("01-settings"); tap("Your computer"); seen("Hold this phone"); shots("02-hold")
+        start(""); seen("Needs Caboose on your computer"); shots("01-settings"); tap("Your computer"); seen("Caboose has to be on your computer too"); seen("Hold this phone"); shots("02-hold")
         connecting("nocamera"); seen("may not use the camera"); shots("04-camera-off")
         connecting("othercode"); scan(); seen("That is another code"); shots("05-other-code")
         connecting("asking"); scan(); seen("Asking the computer"); shots("06-asking")
         connecting(""); scan(); seen("maple"); shots("07-words"); yes(); seen("This phone is connected to"); shots("08-connected")
+        // Back instead of Continue: it is connected all the same.
+        back(); seen("Ready"); XCTAssertFalse(app.staticTexts["Needs Caboose on your computer"].exists)
     }
     private func broken() {
         for (n, (word, words)) in [("used", "Somebody else used this code."), ("over", "This code no longer works."), ("nobody", "There is no such computer"), ("clock", "The computer could not be checked."), ("no", "Somebody at the computer said no."),
@@ -50,13 +52,17 @@ final class ComputerShotsUITests: ScreenTest {
             connecting(word); scan()
             if ["no", "notin", "lost", "new", "old"].contains(word) { yes() }
             seen(words); shots("\(10 + n)-not-\(word)")
+            XCTAssertEqual(button("Scan a new code").exists, !["new", "old"].contains(word))
         }
         tap("Scan a new code"); seen("Hold this phone")
     }
     private func computer() {
         connected("others"); seen("Ready"); seen("Anna and Ben"); shots("30-computer")
-        tap("Add another computer"); scan(); seen("It replaces"); shots("31-replaces"); tap("Stop"); seen("Ready")
+        tap("Add another computer"); scan(); seen("It stays one computer"); shots("31-replaces"); tap("Stop"); seen("Ready")
         connected("quiet"); seen("Asking Home computer"); shots("32-computer-asking")
+        tap("Disconnect"); seen("Disconnect from Home computer?"); tap("Disconnect"); seen("Disconnecting"); shots("48-disconnecting"); seen("could not be told")
+        connected("garbled"); seen("That did not work."); shots("46-computer-failed")
+        connected("removed+second"); tap("Connect again"); scan(); yes(); seen("Remove the old one?"); shots("45-remove-old"); tap("Remove the old one"); seen("This phone was removed")
         connected("paused"); seen("is paused until"); shots("33-computer-paused")
         connected("off"); seen("cannot be reached"); shots("34-computer-away")
         tap("Disconnect"); seen("It cannot be reached right now"); shots("35-disconnect-away"); tap("Stay")

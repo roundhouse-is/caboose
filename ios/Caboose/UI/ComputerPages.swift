@@ -8,9 +8,19 @@ nonisolated struct ComputerStep: Hashable, Sendable { let name: String, path: St
 nonisolated enum ComputerAt: Hashable, Sendable {
     /// Connecting when there is none, the computer when there is one, else all of them.
     case home
-    case connect
+    /// `again` is the one that the person connects again.
+    case connect(again: ComputerId? = nil)
     case one(ComputerId), folders(ComputerId), leave(ComputerId)
     case folder(ComputerId, ComputerId, [ComputerStep])
+
+    /// The computer that the page is about.
+    var id: ComputerId? {
+        switch self {
+        case .home: nil
+        case .connect(let again): again
+        case .one(let id), .folders(let id), .leave(let id), .folder(let id, _, _): id
+        }
+    }
 }
 
 private var seconds: Int { Int(Date().timeIntervalSince1970) }
@@ -20,34 +30,46 @@ struct ComputerPages: View {
     let place: ComputerAt
     @Binding var path: [SettingsPage]
     @State private var shelf = ComputerShelf.shared
+    /// The first page connects one. It stays until the person has read how that ended, also when there is a computer by then.
+    @State private var connecting = false
 
     var body: some View {
         if ComputerSwitch.on {
             Group {
                 switch place {
                 case .home: home
-                case .connect: ConnectPage(shelf: shelf, onLater: back, onDone: start)
-                case .one(let id): OnePage(shelf: shelf, id: id, open: open, start: start)
+                case .connect(let again): ConnectPage(shelf: shelf, again: again, onLater: back, onRemove: { leave($0, told: false) }, onDone: start)
+                case .one(let id): OnePage(shelf: shelf, id: id, open: open) { leave(id, told: false) }
                 case .folders(let id): FoldersOfComputer(shelf: shelf, id: id, open: open)
-                case .leave(let id): LeavePage(shelf: shelf, id: id, onStay: back, onLeft: start)
+                case .leave(let id): LeavePage(shelf: shelf, id: id, onStay: back) { leave(id, told: true) }
                 case .folder(let id, let folder, let steps): ComputerFolderPage(shelf: shelf, id: id, folder: folder, steps: steps, open: open, onGone: back)
                 }
             }
         }
     }
 
-    private func open(_ place: ComputerAt) { shelf.note = ""; path.append(.computer(place)) }
+    private func open(_ place: ComputerAt) { shelf.note = ""; shelf.fault = false; path.append(.computer(place)) }
     private func back() { if !path.isEmpty { path.removeLast() } }
     /// To the first page of this part, which looks anew what there is.
-    private func start() { shelf.load(); path = [.computer(.home)]; shelf.round += 1 }
+    private func start() { shelf.load(); connecting = false; path = [.computer(.home)]; shelf.round += 1 }
+
+    /// Takes this computer off the phone, and says it when the computer could not be `told`. Whoever is somewhere else by then stays there.
+    private func leave(_ id: ComputerId, told: Bool) {
+        let name = shelf.name(id)
+        Task {
+            guard let knows = await shelf.leave(id) else { return }
+            if told, !knows { shelf.note = ComputerPageWords.notTold(name) }
+            if path.contains(where: { if case .computer(let at) = $0 { at.id == id } else { false } }) { start() } else { shelf.load(); shelf.round += 1 }
+        }
+    }
 
     @ViewBuilder private var home: some View {
         if shelf.failed {
             ComputerFrame(title: ComputerPageWords.title) { SaidPanel(.init(title: ComputerPageWords.unread, rest: ComputerPageWords.unreadHow)) }
         } else if let all = shelf.computers {
             Group {
-                if all.isEmpty { ConnectPage(shelf: shelf, onLater: back, onDone: start) }
-                else if all.count == 1 { OnePage(shelf: shelf, id: all[0].id, open: open, start: start) }
+                if all.isEmpty || connecting { ConnectPage(shelf: shelf, again: nil, onLater: back, onRemove: { _ in }, onDone: start).onAppear { connecting = true } }
+                else if all.count == 1 { OnePage(shelf: shelf, id: all[0].id, open: open) { leave(all[0].id, told: false) } }
                 else { AllPage(shelf: shelf, all: all, open: open) }
             }
             .id(shelf.round)
@@ -132,17 +154,23 @@ private struct Ended: View {
     var body: some View { HStack(spacing: 12) { Lamp(color: color, size: 14); Display(words, 32) }.onAppear { AccessibilityNotification.Announcement(words).post() } }
 }
 
+/// How far taking a computer off this phone is.
+private struct Leaving: View {
+    let shelf: ComputerShelf
+    var body: some View { if shelf.leaving { GoingLine(ComputerPageWords.disconnecting) } else if shelf.fault { SaidPanel(.init(title: ComputerPageWords.failed)) } }
+}
+
 // MARK: Connecting
 
 private nonisolated struct NoMeeting: ComputerMeeting { func meet(_ code: String) async throws -> ComputerMet { .not(.other) } }
 
 private struct ConnectPage: View {
-    let shelf: ComputerShelf, onLater: () -> Void, onDone: () -> Void
+    let shelf: ComputerShelf, onLater: () -> Void, onRemove: (ComputerId) -> Void, onDone: () -> Void
     @State private var pairing: ComputerPairing
     @State private var run: Task<Void, Never>?
-    init(shelf: ComputerShelf, onLater: @escaping () -> Void, onDone: @escaping () -> Void) {
-        self.shelf = shelf; self.onLater = onLater; self.onDone = onDone
-        _pairing = State(initialValue: ComputerPairing(shelf.store, ComputerBuild.meeting ?? NoMeeting(), line: { ComputerBuild.line($0, $1) }, now: { seconds }))
+    init(shelf: ComputerShelf, again: ComputerId?, onLater: @escaping () -> Void, onRemove: @escaping (ComputerId) -> Void, onDone: @escaping () -> Void) {
+        self.shelf = shelf; self.onLater = onLater; self.onRemove = onRemove; self.onDone = onDone
+        _pairing = State(initialValue: shelf.pairing(ComputerBuild.meeting ?? NoMeeting(), again: again))
     }
     private func scanned(_ code: String) { guard case .hold = pairing.step else { return }; run = Task { await pairing.run(code) } }
 
@@ -157,7 +185,7 @@ private struct ConnectPage: View {
         case .hold(let other):
             if !shelf.note.isEmpty || shelf.lostOne { SaidPanel(.init(title: shelf.note.isEmpty ? ComputerPageWords.lost : shelf.note)).onAppear { shelf.toldLost() } }
             Display(ComputerPageWords.hold, 28)
-            Text(ComputerPageWords.holdHow).voice(.body)
+            Text(shelf.computers?.isEmpty == true ? "\(ComputerPageWords.needsHow) \(ComputerPageWords.holdHow)" : ComputerPageWords.holdHow).voice(.body)
             if other { SaidPanel(.init(title: ComputerPageWords.otherCode)) }
             ComputerCamera(ComputerBuild.standIn, onCode: scanned)
             Text(ComputerPageWords.holdCamera).voice(.small, Ink.soft)
@@ -169,9 +197,14 @@ private struct ConnectPage: View {
             Text(ComputerPageWords.compareHow).voice(.body)
             if let replaces { Text(ComputerPageWords.replaces(replaces)).voice(.body) }
             GoingLine(ComputerPageWords.waiting(ComputerWords.name(name)))
-        case .connected(_, let name):
+        case .connected(_, let name, let old):
             Ended(words: ComputerPageWords.connected, color: Ink.green)
             Text(ComputerPageWords.connected(ComputerWords.name(name))).voice(.body)
+            if let old {
+                let asks = ComputerPageWords.old(shelf.name(old))
+                VStack(alignment: .leading, spacing: 6) { Text(asks.title).voice(.strong); Text(asks.rest).voice(.body) }.accessibilityElement(children: .combine)
+            }
+            Leaving(shelf: shelf)
         case .not(let why):
             let line = ComputerPageWords.not(why)
             Ended(words: ComputerPageWords.notConnected, color: Ink.red)
@@ -183,7 +216,10 @@ private struct ConnectPage: View {
         switch pairing.step {
         case .hold: Button(ComputerPageWords.later, action: onLater).buttonStyle(OutlineButton())
         case .asking, .words: Button(ComputerPageWords.stop, action: onLater).buttonStyle(OutlineButton())
+        case .connected(_, _, let old?):
+            TwoButtons { Button(ComputerPageWords.keepBoth, action: onDone).buttonStyle(OutlineButton()) } main: { Button(ComputerPageWords.removeOld) { onRemove(old) }.buttonStyle(MainButton()) }.disabled(shelf.leaving)
         case .connected: Button(ComputerPageWords.done, action: onDone).buttonStyle(MainButton())
+        case .not(let why) where !why.newCodeHelps: Button(ComputerPageWords.finished, action: onLater).buttonStyle(MainButton())
         case .not: TwoButtons { Button(ComputerPageWords.later, action: onLater).buttonStyle(OutlineButton()) } main: { Button(ComputerPageWords.scanNew) { pairing.again() }.buttonStyle(MainButton()) }
         }
     }
@@ -205,14 +241,13 @@ private struct AllPage: View {
             if !shelf.note.isEmpty { SaidPanel(.init(title: shelf.note)) }
             VStack(spacing: 0) {
                 ForEach(all, id: \.id) { c in
-                    let view = shelf.desk(c.id).view, stands = view.standing(network: network, now: seconds)?.worker
                     if c.id != all[0].id { Rule() }
-                    RowInto(title: shelf.name(c.id), detail: view.reach == .asking ? "" : stands.map { ComputerWords.setting([$0]).value } ?? "") { open(.one(c.id)) }
+                    RowInto(title: shelf.name(c.id), detail: ComputerPageWords.setting(shelf.desk(c.id).view, network: network, now: seconds).value) { open(.one(c.id)) }
                         .task { await shelf.desk(c.id).watch() }
                 }
             }
             .card()
-            Button(ComputerPageWords.addComputer) { open(.connect) }.buttonStyle(OutlineButton())
+            Button(ComputerPageWords.addComputer) { open(.connect()) }.buttonStyle(OutlineButton())
         }
         .modifier(Online(on: $network))
     }
@@ -220,10 +255,13 @@ private struct AllPage: View {
 
 /// How it stands, above everything else on a page of this computer. Nothing when all is well. `new` leads to a new code.
 private struct TopLine: View {
-    let view: ComputerDesk.View, stands: Standing?, name: String
+    let desk: ComputerDesk, stands: Standing?, name: String
     var new: (() -> Void)?
-    let again: () -> Void
-    var body: some View {
+    private func again() { Task { await desk.refresh(byHand: true) } }
+    var body: some View { if desk.trying { GoingLine(ComputerPageWords.asking(name)) } else { said } }
+
+    @ViewBuilder private var said: some View {
+        let view = desk.view
         switch view.reach {
         case .asking: GoingLine(ComputerPageWords.asking(name))
         case .updatePhone: SaidPanel(ComputerPageWords.not(.updatePhone))
@@ -237,10 +275,10 @@ private struct TopLine: View {
                 .buttonStyle(OutlineButton(inline: true))
                 ViewThatFits(in: .horizontal) { HStack(spacing: 10) { buttons }; VStack(alignment: .leading, spacing: 8) { buttons } }
             }
-        case .later:
-            if let line = ComputerPageWords.said(.later(seconds: nil), name, now: seconds) { SaidPanel(line: line) { Button(ComputerPageWords.tryAgain, action: again).buttonStyle(OutlineButton(inline: true)) } }
+        case .later, .failed:
+            if let line = ComputerPageWords.said(view.reach == .failed ? .failed : .later(seconds: nil), name, now: seconds) { SaidPanel(line: line) { Button(ComputerPageWords.tryAgain, action: again).buttonStyle(OutlineButton(inline: true)) } }
         case .here, .notHere:
-            if let stands, let line = ComputerPageWords.top(stands, name, last: view.folders == nil ? 0 : view.computer?.contact ?? 0, now: seconds) {
+            if let stands, let line = ComputerPageWords.top(stands, name, last: view.computer?.stateAt ?? 0, now: seconds) {
                 SaidPanel(line: line) {
                     switch stands { case .paused, .waiting, .connectAgain: EmptyView(); default: Button(ComputerPageWords.tryAgain, action: again).buttonStyle(OutlineButton(inline: true)) }
                 }
@@ -250,9 +288,8 @@ private struct TopLine: View {
 }
 
 private struct OnePage: View {
-    let shelf: ComputerShelf, id: ComputerId, open: (ComputerAt) -> Void, start: () -> Void
+    let shelf: ComputerShelf, id: ComputerId, open: (ComputerAt) -> Void, onDelete: () -> Void
     @State private var network = true
-    @State private var fault = false
     var body: some View {
         let desk = shelf.desk(id), view = desk.view, name = shelf.name(id), stands = view.standing(network: network, now: seconds)?.worker
         Group {
@@ -261,23 +298,23 @@ private struct OnePage: View {
                     Display(ComputerPageWords.notConnected, 32)
                     Text(gone.title).voice(.body)
                     if !gone.rest.isEmpty { Text(gone.rest).voice(.body) }
-                    if fault { SaidPanel(.init(title: "That did not work.")) }
+                    Leaving(shelf: shelf)
                 } buttons: {
-                    TwoButtons { Button(ComputerPageWords.deleteNow) { Task { do { _ = try await desk.disconnect(); start() } catch { fault = true } } }.buttonStyle(RedOutline()) }
-                        main: { Button(ComputerPageWords.connectAgain) { open(.connect) }.buttonStyle(MainButton()) }
+                    TwoButtons { Button(ComputerPageWords.deleteNow) { onDelete() }.buttonStyle(RedOutline()) }
+                        main: { Button(ComputerPageWords.connectAgain) { open(.connect(again: id)) }.buttonStyle(MainButton()) }.disabled(shelf.leaving)
                 }
             } else {
                 ComputerFrame(title: name) {
                     if !shelf.note.isEmpty { SaidPanel(.init(title: shelf.note)) }
-                    TopLine(view: view, stands: stands, name: name, new: { open(.connect) }) { Task { await desk.refresh(byHand: true) } }
+                    TopLine(desk: desk, stands: stands, name: name) { open(.connect(again: id)) }
                     if view.reach == .here, stands == .ready { HStack(spacing: 10) { Lamp(color: Ink.green, size: 10); Text(ComputerPageWords.ready).voice(.strong) }.accessibilityElement(children: .combine) }
-                    if stands == .connectAgain { Button(ComputerPageWords.connectAgain) { open(.connect) }.buttonStyle(MainButton()) }
+                    if stands == .connectAgain { Button(ComputerPageWords.connectAgain) { open(.connect(again: id)) }.buttonStyle(MainButton()) }
                     if let folders = view.folders, view.can.contains(.folders) {
                         RowInto(title: ComputerPageWords.folders, detail: ComputerPageWords.foldersRow(own: view.computer?.state?.ownFolder != nil, folders: folders.count)) { open(.folders(id)) }.card()
                     }
                     if let others = view.computer?.state?.others, !others.isEmpty { Text(ComputerPageWords.also(others.map { ComputerText.clean($0.name, ComputerText.name) })).voice(.small, Ink.soft) }
                     VStack(spacing: 10) {
-                        Button(ComputerPageWords.addComputer) { open(.connect) }.buttonStyle(OutlineButton())
+                        Button(ComputerPageWords.addComputer) { open(.connect()) }.buttonStyle(OutlineButton())
                         Button(ComputerPageWords.disconnect) { open(.leave(id)) }.buttonStyle(RedOutline())
                     }
                 }
@@ -298,26 +335,18 @@ private struct RedOutline: ButtonStyle {
 }
 
 private struct LeavePage: View {
-    let shelf: ComputerShelf, id: ComputerId, onStay: () -> Void, onLeft: () -> Void
-    @State private var going = false
-    @State private var fault = false
+    let shelf: ComputerShelf, id: ComputerId, onStay: () -> Void, onLeave: () -> Void
     var body: some View {
         let desk = shelf.desk(id), name = shelf.name(id)
         ComputerFrame(title: ComputerPageWords.disconnect) {
             Display(ComputerPageWords.disconnect(name), 28)
             Text(ComputerPageWords.disconnectHow(reached: desk.view.reached)).voice(.body)
-            if fault { SaidPanel(.init(title: "That did not work.")) }
+            Leaving(shelf: shelf)
         } buttons: {
             TwoButtons { Button(ComputerPageWords.stay, action: onStay).buttonStyle(OutlineButton()) } main: {
-                Button(ComputerPageWords.disconnect) {
-                    going = true
-                    Task {
-                        do { let told = try await desk.disconnect(); shelf.note = told ? "" : ComputerPageWords.notTold(name); onLeft() } catch { fault = true; going = false }
-                    }
-                }
-                .buttonStyle(MainButton())
+                Button(ComputerPageWords.disconnect, action: onLeave).buttonStyle(MainButton())
             }
-            .disabled(going)
+            .disabled(shelf.leaving)
         }
         .task(id: id) { await desk.watch() }
     }
@@ -333,7 +362,7 @@ private struct FoldersOfComputer: View {
     var body: some View {
         let desk = shelf.desk(id), view = desk.view, name = shelf.name(id), stands = view.standing(network: network, now: seconds)?.worker, here = view.reach == .here
         ComputerFrame(title: ComputerPageWords.folders) {
-            TopLine(view: view, stands: stands, name: name) { Task { await desk.refresh(byHand: true) } }
+            TopLine(desk: desk, stands: stands, name: name)
             if let stands, let gone = ComputerPageWords.gone(stands, name) { SaidPanel(gone) }
             else {
                 if let said { SaidPanel(said).id(said.title) }
@@ -385,22 +414,21 @@ private struct ComputerFolderPage: View {
     @State private var network = true
     @State private var asks = false
     @State private var going = false
-    @State private var items: [ComputerItem]?
-    @State private var more: String?
-    @State private var said: ComputerDesk.Said?
-
-    private func take(_ answer: ComputerDesk.Said, after before: [ComputerItem]) {
-        said = answer
-        if case .page(let new, let next) = answer { items = before + new; more = next } else if before.isEmpty { items = nil }
+    @State private var listing: ComputerListing
+    init(shelf: ComputerShelf, id: ComputerId, folder: ComputerId, steps: [ComputerStep], open: @escaping (ComputerAt) -> Void, onGone: @escaping () -> Void) {
+        self.shelf = shelf; self.id = id; self.folder = folder; self.steps = steps; self.open = open; self.onGone = onGone
+        let desk = shelf.desk(id)
+        _listing = State(initialValue: ComputerListing { await desk.list(folder, $0, find: $1, after: $2) })
     }
 
     var body: some View {
         let desk = shelf.desk(id), view = desk.view, name = shelf.name(id), shared = view.folders?.first { $0.id == folder }, own = folder == "own", path = steps.last?.path ?? ""
+        let items = listing.shown.items, said = listing.shown.said
         ComputerFrame(title: steps.last?.name ?? (own ? ComputerPageWords.own : shared?.name ?? ComputerPageWords.folders)) {
             if view.reached, let line = ComputerPageWords.top(view.standing(network: network, now: seconds)?.worker ?? .ready, name, last: 0, now: seconds) { SaidPanel(line) }
             let many = (own ? view.computer?.state?.ownFolder?.things ?? 0 : shared?.files ?? 0) >= ComputerPageWords.findFrom && items?.isEmpty != true && said?.again != false
             if shared?.away == nil, many || !find.isEmpty { SearchBox(label: ComputerPageWords.find, words: $find) }
-            if let said, let line = ComputerPageWords.said(said, name, now: seconds) {
+            if desk.trying { GoingLine(ComputerPageWords.asking(name)) } else if let said, let line = ComputerPageWords.said(said, name, now: seconds) {
                 SaidPanel(line: line) { if said.again { Button(ComputerPageWords.tryAgain) { round += 1; Task { await desk.refresh(byHand: true) } }.buttonStyle(OutlineButton(inline: true)) } }.id(line.title)
             } else if items == nil { GoingLine(ComputerPageWords.asking(name)) }
             if let items {
@@ -408,22 +436,17 @@ private struct ComputerFolderPage: View {
                     LazyVStack(spacing: 0) { ForEach(items, id: \.path) { i in if i.path != items[0].path { Rule() }; row(i) } }.card()
                 }
             }
-            if let next = more {
-                Button(ComputerPageWords.more) { going = true; Task { take(await desk.list(folder, path, find: find, after: next), after: items ?? []); going = false } }.buttonStyle(MayBeOff()).disabled(going)
-            }
-            // One that this phone may not see any more is not in the list, so there is nothing to stop.
-            if steps.isEmpty, shared != nil { Button(ComputerPageWords.stopShowing) { asks = true }.buttonStyle(RedOutline()).disabled(going || view.reach != .here) }
+            if listing.shown.more != nil { Button(ComputerPageWords.more) { Task { await listing.more() } }.buttonStyle(MayBeOff()).disabled(listing.shown.going) }
+            if steps.isEmpty, shared != nil, listing.shown.mayStop { Button(ComputerPageWords.stopShowing) { asks = true }.buttonStyle(RedOutline()).disabled(going || view.reach != .here) }
         }
         .choices($asks, "\(ComputerPageWords.stopShowing)?", note: ComputerPageWords.stopShowingHow) {
             [Choice(label: ComputerPageWords.stopIt, red: true) {
                 going = true
-                Task { let answer = await desk.remove(folder); if answer == .done { onGone() } else { said = answer }; going = false }
+                Task { let answer = await desk.remove(folder); if answer == .done { onGone() } else { listing.says(answer) }; going = false }
             }]
         }
         .task(id: Ask(find: find, round: round, away: shared?.away != nil)) {
-            items = nil; more = nil; said = nil
-            let answer = await desk.list(folder, path, find: find)
-            if !Task.isCancelled { take(answer, after: []) }
+            await listing.look(path, find)
         }
         .task(id: id) { await desk.watch() }.modifier(Online(on: $network))
     }

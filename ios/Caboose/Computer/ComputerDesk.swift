@@ -13,7 +13,11 @@ nonisolated struct SharedFolder: Equatable, Sendable, Identifiable {
 /// here. Once the types have it, it is read from the state and this goes.
 nonisolated protocol ComputerFolderNews: Sendable {
     func away() async throws -> [ComputerId: SharedFolder.Gone]
-    /// Returns when the state of the computer is another one, and when the line opens or breaks. A line that is not open goes on dialing.
+    /// The live line. `heard` gets the whole state first and then everything that happens, so nothing falls between a look and the wait. It
+    /// returns when the computer ends it, and throws when the line breaks. `after` is the last number of news that was seen.
+    func live(_ contract: Int, after: Int, heard: @escaping @MainActor (ComputerLive) async throws -> Void) async throws
+    /// Returns when the computer may stand otherwise than at the last answer of this line, such as when a line that broke is open again. It goes
+    /// on dialing.
     func changed() async throws
 }
 
@@ -28,6 +32,10 @@ nonisolated protocol ComputerFolderNews: Sendable {
     var note = ""
     /// Another one each time the first page starts anew.
     var round = 0
+    /// One is being taken off this phone.
+    private(set) var leaving = false
+    /// That did not work.
+    var fault = false
     @ObservationIgnored let store: ComputerStore
     @ObservationIgnored private var desks: [ComputerId: ComputerDesk] = [:]
 
@@ -47,6 +55,23 @@ nonisolated protocol ComputerFolderNews: Sendable {
     /// A page has said that one was damaged.
     func toldLost() { try? store.toldLost() }
 
+    /// `again` is the one that the person connects again. The list has the new one as soon as it is connected, however the page is left then.
+    func pairing(_ meeting: any ComputerMeeting, again: ComputerId? = nil) -> ComputerPairing {
+        ComputerPairing(store, meeting, line: line, now: { Int(Date().timeIntervalSince1970) }, again: again) { [weak self] id in
+            guard let self else { return }
+            load()
+            Task { await self.desk(id).refresh() }
+        }
+    }
+
+    /// Takes it off this phone. False when the computer does not know that yet, and nil when it did not work.
+    func leave(_ id: ComputerId) async -> Bool? {
+        guard !leaving else { return nil }
+        leaving = true; fault = false
+        defer { leaving = false }
+        do { return try await desk(id).disconnect() } catch { fault = true; return nil }
+    }
+
     /// One for each computer, so that every page shows the same.
     func desk(_ id: ComputerId) -> ComputerDesk {
         if let desk = desks[id] { return desk }
@@ -62,10 +87,9 @@ nonisolated protocol ComputerFolderNews: Sendable {
     /// The row in Settings. Blank until the computer was asked.
     func setting(network: Bool) -> ComputerWords.Setting {
         guard let computers, !failed else { return .init(value: "") }
+        if computers.isEmpty { return .init(value: ComputerPageWords.needs) }
         guard computers.count == 1 else { return ComputerWords.setting(computers.map { _ in .ready }) }
-        let view = desk(computers[0].id).view
-        guard view.reach != .asking, let stands = view.standing(network: network, now: Int(Date().timeIntervalSince1970)) else { return .init(value: "") }
-        return ComputerWords.setting([stands.worker])
+        return ComputerPageWords.setting(desk(computers[0].id).view, network: network, now: Int(Date().timeIntervalSince1970))
     }
 }
 
@@ -79,6 +103,8 @@ nonisolated protocol ComputerFolderNews: Sendable {
         case notChecked
         /// See `ComputerTooMuch`.
         case later
+        /// It answers, and the answer cannot be read or could not be written down here.
+        case failed
     }
 
     struct View {
@@ -114,63 +140,116 @@ nonisolated protocol ComputerFolderNews: Sendable {
     }
 
     private(set) var view: View
-    private let store: ComputerStore, id: ComputerId, line: (ComputerId, String) -> (any ComputerLine)?, now: () -> Int
+    /// The person asked for a try, and it is under way.
+    private(set) var trying = false
+    private let store: ComputerStore, id: ComputerId, line: (ComputerId, String) -> (any ComputerLine)?, bound: Duration, now: () -> Int
 
-    init(_ store: ComputerStore, _ id: ComputerId, line: @escaping (ComputerId, String) -> (any ComputerLine)?, now: @escaping () -> Int) {
-        self.store = store; self.id = id; self.line = line; self.now = now
+    /// `bound` is the longest that one answer may take. Only a failure needs it, so that one that never comes holds nothing up.
+    init(_ store: ComputerStore, _ id: ComputerId, line: @escaping (ComputerId, String) -> (any ComputerLine)?, bound: Duration = .seconds(30), now: @escaping () -> Int) {
+        self.store = store; self.id = id; self.line = line; self.bound = bound; self.now = now
         view = View(computer: try? store.book[id], key: (try? store.keyIs(id)) ?? .notNow)
     }
 
+    @ObservationIgnored private var last: Task<Void, Never>?
     @ObservationIgnored private var asking = 0
-    @ObservationIgnored private var waking: Task<Void, Never>?
+    /// One look at a time, in the order in which they were asked for, so that a slow one never writes over a newer one.
+    private func inRow<T: Sendable>(_ work: @escaping () async -> T) async -> T {
+        let before = last
+        let mine = Task { await before?.value; return await work() }
+        last = Task { _ = await mine.value }
+        asking += 1
+        defer { asking -= 1 }
+        return await withTaskCancellationHandler { await mine.value } onCancel: { mine.cancel() }
+    }
 
     /// The app came to the front. A computer cannot call a phone, so one that was put back there hears of it only by asking. A computer that is
     /// connected is not asked, and one that is being asked is not asked twice.
-    func wake() async {
-        guard waking == nil, asking == 0, view.reach != .here || view.computer?.access != .in else { return }
-        let going = Task { await refresh() }
-        waking = going
-        await going.value
-        waking = nil
-    }
+    func wake() async { if asking == 0, view.reach != .here || view.computer?.access != .in { await refresh() } }
 
     /// The tries by hand that could not check it, since it was checked last.
     @ObservationIgnored private var tries = 0
 
-    /// Asks the computer anew. `byHand`: the person wants that.
+    /// Asks the computer anew. `byHand`: the person wants that. More taps while such a try is under way are the same try.
     func refresh(byHand: Bool = false) async {
-        asking += 1
-        defer { asking -= 1 }
+        if byHand { if trying { return }; trying = true }
+        defer { if byHand { trying = false } }
+        await inRow { await self.ask(byHand) }
+    }
+
+    private func ask(_ byHand: Bool) async {
         guard let known = try? store.book[id] else { view = View(); return }
         let line = open()
-        var reach = Reach.notHere, away = view.away
-        do {
-            if let line {
-                reach = try await hear(line, known.pairing)
-                if reach == .here { away = try await (line as? any ComputerFolderNews)?.away() ?? [:] }
+        var reach = Reach.notHere
+        if let line {
+            let heard = await hear(known.pairing) {
+                let hello = try await self.greet(line, known.pairing)
+                guard let contract = hello.contract else { return hello }
+                guard let state = try await self.bounded({ try await line.state(contract) }) else { return Greeting(reach: .failed) }
+                try self.write(known.pairing) { _ = $0.hears(self.id, .state(state), now: self.now()) }
+                return hello
             }
-        } catch is ComputerRevoked {
-            // Disconnected or connected anew in between: then it was about the pairing of before.
-            reach = (try? store.revoked(id, known.pairing, now: now())) == nil ? .notHere : .here
-        } catch { if Task.isCancelled { return } else if !(error is CancellationError), reach != .here { reach = error is ComputerNotVerified ? .notChecked : error is ComputerTooMuch ? .later : .notHere } }
+            guard let heard else { return }
+            reach = heard.reach
+        }
+        await show(reach, known.pairing, line as? any ComputerFolderNews, byHand: byHand)
+    }
+
+    /// Goes on until the page is closed, and shows each thing that happens there. An answer that is awaited already will do.
+    func watch() async {
+        if asking > 0 { await last?.value } else if !(open() is any ComputerFolderNews) { await refresh() }
+        while !Task.isCancelled, let line = open(), let news = line as? any ComputerFolderNews {
+            await follow(line, news)
+            do { try await news.changed() } catch { return }
+        }
+    }
+
+    private final class Once { var came = false }
+    /// Greets it, and then stays on the live line until that ends.
+    private func follow(_ line: any ComputerLine, _ news: any ComputerFolderNews) async {
+        guard let known = try? store.book[id] else { return }
+        let hello = await inRow {
+            let hello = await self.hear(known.pairing) { try await self.greet(line, known.pairing) }
+            if let hello, hello.contract == nil { await self.show(hello.reach, known.pairing) }
+            return hello
+        }
+        guard let contract = hello?.contract else { return }
+        let after = (try? store.book[id])??.seen ?? 0, once = Once()
+        let end = await hear(known.pairing) {
+            let work = Task {
+                try await news.live(contract, after: after) { message in
+                    once.came = true
+                    try await self.inRow { await self.took(message, known.pairing, news) }.get()
+                }
+            }
+            let late = Task { try await Task.sleep(for: self.bound); if !once.came { work.cancel() } }
+            defer { late.cancel() }
+            try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
+            return Greeting(reach: .here)
+        }
+        guard let end else { return }
+        if end.reach != .here || (try? store.keyIs(id)) == .gone { await inRow { await self.show(end.reach, known.pairing) } }
+    }
+    private func took(_ message: ComputerLive, _ pairing: String, _ news: any ComputerFolderNews) async -> Result<Void, any Error> {
+        do { try write(pairing) { _ = $0.hears(self.id, message, now: self.now()) } } catch { return .failure(error) }
+        var whole = false
+        if case .state = message { whole = true }
+        await show(.here, pairing, whole ? news : nil)
+        return .success(())
+    }
+
+    /// `news` is asked which folders are away. Without it that stays as it was.
+    private func show(_ reach: Reach, _ pairing: String, _ news: (any ComputerFolderNews)? = nil, byHand: Bool = false) async {
+        var away = view.away
+        if reach == .here, let news, let new = try? await bounded({ try await news.away() }) { away = new }
         let at = now()
         if reach == .notChecked {
             if byHand { tries += 1 }
             // Disconnected in between, or the disk is full: the next look counts then.
-            try? store.change(id, known.pairing) { $0.notChecked(id, now: at) }
+            try? store.change(id, pairing) { $0.notChecked(id, now: at) }
         } else if reach != .notHere, reach != .later { tries = 0 }
         // Disconnected or connected anew in between.
         let computer = try? store.book[id], long = computer?.unchecked.map { at - $0 > Since.day } ?? false
         view = View(computer: computer, key: (try? store.keyIs(id)) ?? .notNow, reach: reach, away: away, anew: reach == .notChecked && (tries >= 3 || long))
-    }
-
-    /// Goes on until the page is closed, and asks anew each time something is different there. An answer that is awaited already will do.
-    func watch() async {
-        if let waking { await waking.value } else { await refresh() }
-        while !Task.isCancelled, let news = open() as? any ComputerFolderNews {
-            do { try await news.changed() } catch { return }
-            await refresh()
-        }
     }
 
     private func open() -> (any ComputerLine)? {
@@ -178,31 +257,61 @@ nonisolated protocol ComputerFolderNews: Sendable {
         return line(id, key)
     }
 
-    private func hear(_ line: any ComputerLine, _ pairing: String) async throws -> Reach {
-        guard let hello = try await line.hello() else { return .notHere }
-        guard hello.computer == id else { return .notChecked }
-        let at = now()
-        try store.change(id, pairing) { $0.hears(id, hello, now: at) }
-        guard hello.standing == .in else { return .here }
-        switch ContractRules.common(phone: ContractRules.speaks, computer: hello.contract) {
-        case .update(let who): return who == .updatePhone ? .updatePhone : .updateComputer
-        case .use(let number):
-            guard let state = try await line.state(number) else { return .notHere }
-            _ = try store.change(id, pairing) { $0.hears(id, .state(state), now: at) }
-            return .here
+    private struct NotWritten: Error {}
+    /// A full disk says nothing about the computer.
+    private func write(_ pairing: String, _ f: (inout ComputerBook) -> Void) throws {
+        do { try store.change(id, pairing, f) } catch let e as PairingIsOver { throw e } catch { throw NotWritten() }
+    }
+
+    /// `contract` is nil when it does not go on after the greeting.
+    private struct Greeting: Sendable { let reach: Reach; var contract: Int? }
+
+    /// Nil when nobody waits for it any more.
+    private func hear(_ pairing: String, _ hear: () async throws -> Greeting) async -> Greeting? {
+        do { return try await hear() } catch {
+            if Task.isCancelled { return nil }
+            switch error {
+            case is ComputerNotVerified: return Greeting(reach: .notChecked)
+            case is ComputerTooMuch: return Greeting(reach: .later)
+            case is NotWritten: return Greeting(reach: .failed)
+            case is ComputerRevoked:
+                // Disconnected or connected anew in between: then it was about the pairing of before.
+                do { try store.revoked(id, pairing, now: now()); return Greeting(reach: .here) } catch { return Greeting(reach: error is PairingIsOver ? .notHere : .failed) }
+            default: return Greeting(reach: .notHere)
+            }
         }
+    }
+
+    private func greet(_ line: any ComputerLine, _ pairing: String) async throws -> Greeting {
+        guard let hello = try await bounded({ try await line.hello() }) else { return Greeting(reach: .failed) }
+        guard hello.computer == id else { return Greeting(reach: .notChecked) }
+        try write(pairing) { $0.hears(id, hello, now: now()) }
+        guard hello.standing == .in else { return Greeting(reach: .here) }
+        switch ContractRules.common(phone: ContractRules.speaks, computer: hello.contract) {
+        case .update(let who): return Greeting(reach: who == .updatePhone ? .updatePhone : .updateComputer)
+        case .use(let number): return Greeting(reach: .here, contract: number)
+        }
+    }
+
+    /// An answer that is late is a `CancellationError` in a task that is not cancelled.
+    private func bounded<T: Sendable>(within: Duration? = nil, _ ask: @escaping () async throws -> T) async throws -> T {
+        let work = Task { try await ask() }
+        let late = Task { try await Task.sleep(for: within ?? bound); work.cancel() }
+        defer { late.cancel() }
+        return try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
     }
 
     func addFolder() async -> Said { await call(.addFolder) }
 
-    /// The folder goes from the list only when the computer said so. One that was not seen any more is gone as well.
+    /// The folder goes from the list only when the computer took it off, or does not have it any more.
     func remove(_ folder: ComputerId) async -> Said {
         let pairing = try? store.book[id]?.pairing
-        var said = await call(.removeFolder(.init(folder: folder)), folder)
-        if said == .notAllowed { said = .done }
+        let said = await call(.removeFolder(.init(folder: folder)), folder) { if case .fault(let f) = $0, f.why == .notFound { .done } else { nil } }
         if said == .done, let pairing {
-            _ = try? store.change(id, pairing) { $0.removed(id, folder: folder) }
-            view.computer = try? store.book[id]
+            await inRow {
+                _ = try? self.store.change(self.id, pairing) { $0.removed(self.id, folder: folder) }
+                self.view.computer = try? self.store.book[self.id]
+            }
         }
         return said
     }
@@ -213,22 +322,31 @@ nonisolated protocol ComputerFolderNews: Sendable {
     }
 
     /// Everything of it goes from this phone. False when the computer does not know that yet, so somebody has to take the phone out there. It
-    /// throws when this phone cannot take it away.
+    /// goes on when the page is left, because the computer may have forgotten this phone by then. It throws when this phone cannot take it away.
     func disconnect() async throws -> Bool {
-        let told = await call(.disconnect) == .done
-        try store.disconnect(id)
-        view = View()
-        return told
+        try await Task {
+            // A person waits for it, and the page says what to do when the computer was not told.
+            let told = await call(.disconnect, within: min(bound, .seconds(10))) == .done
+            try store.disconnect(id)
+            view = View()
+            return told
+        }.value
     }
 
-    private func call(_ call: ComputerCall, _ folder: ComputerId? = nil, inside: Bool = false) async -> Said {
+    /// `but` is for a result that means something else to this call.
+    private func call(_ call: ComputerCall, _ folder: ComputerId? = nil, inside: Bool = false, within: Duration? = nil, but: @escaping (ComputerCallResult?) -> Said? = { _ in nil }) async -> Said {
         guard let line = open() else { return .notReached }
         do {
-            guard let hello = try await line.hello(), case .use(let number) = ContractRules.common(phone: ContractRules.speaks, computer: hello.contract) else { return .failed }
-            let result = try await line.call(number, call)
-            var away: SharedFolder.Gone?
-            if case .fault = result, let folder { away = try await (line as? any ComputerFolderNews)?.away()[folder] }
-            return Self.said(result, inside: inside, away: away)
+            return try await bounded(within: within) {
+                guard let hello = try await line.hello() else { return .failed }
+                guard hello.computer == self.id else { return .notChecked }
+                guard case .use(let number) = ContractRules.common(phone: ContractRules.speaks, computer: hello.contract) else { return .failed }
+                let result = try await line.call(number, call)
+                if let said = but(result) { return said }
+                var away: SharedFolder.Gone?
+                if case .fault = result, let folder { away = try await (line as? any ComputerFolderNews)?.away()[folder] }
+                return Self.said(result, inside: inside, away: away)
+            }
         } catch { return error is ComputerNotVerified ? .notChecked : error is ComputerTooMuch ? .later(seconds: nil) : .notReached }
     }
 
@@ -249,4 +367,46 @@ nonisolated protocol ComputerFolderNews: Sendable {
         default: .failed
         }
     }
+}
+
+/// What a page shows of one folder: one look at a time, and an answer to an earlier one counts for nothing.
+@Observable final class ComputerListing {
+    struct Shown: Equatable {
+        /// Nil until there is a list, which is not the same as an empty one.
+        var items: [ComputerItem]?, more: String?, said: ComputerDesk.Said?
+        /// More of it is on its way.
+        var going = false
+        /// One that this phone may not see any more is off the list already.
+        var mayStop: Bool { said != .notAllowed }
+    }
+    private(set) var shown = Shown()
+    @ObservationIgnored private var turn = 0
+    @ObservationIgnored private var asked = (path: "", find: "")
+    @ObservationIgnored private let ask: (_ path: String, _ find: String, _ after: String?) async -> ComputerDesk.Said
+
+    init(_ ask: @escaping (_ path: String, _ find: String, _ after: String?) async -> ComputerDesk.Said) { self.ask = ask }
+
+    func look(_ path: String, _ find: String) async {
+        turn += 1
+        let mine = turn
+        asked = (path, find)
+        shown = Shown()
+        let said = await ask(path, find, nil)
+        if mine == turn, !Task.isCancelled { shown = Self.taken(said, nil) }
+    }
+
+    func more() async {
+        let before = shown, mine = turn
+        guard let after = before.more, !before.going else { return }
+        shown.going = true
+        let said = await ask(asked.path, asked.find, after)
+        if mine == turn { shown = Self.taken(said, before) }
+    }
+
+    private static func taken(_ said: ComputerDesk.Said, _ before: Shown?) -> Shown {
+        if case .page(let new, let next) = said { Shown(items: (before?.items ?? []) + new, more: next, said: said) } else { Shown(items: before?.items, more: before?.more, said: said) }
+    }
+
+    /// Something else of this folder did not work, and the list stays.
+    func says(_ said: ComputerDesk.Said) { shown.said = said }
 }
