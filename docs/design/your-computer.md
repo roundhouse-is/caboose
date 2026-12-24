@@ -57,7 +57,7 @@ The page of a computer says whether it is there, and leads to its folders. It sa
 | This phone may not see a folder any more | The page of the folder says so |
 | The computer cannot be reached | What it said last, with the time of it. Nothing can be changed |
 | The computer could not be checked: a clock is wrong by more than 5 minutes, or a stranger answered | One sentence for both, because the line cannot tell which, and that the phone keeps trying. It is never shown as removed |
-| This phone was removed there | That, and until when somebody can put it back. The phone looks each time the line opens, and is connected again by itself. After that date it says to connect it again. The clock of the phone can be wrong, so the phone forgets its key only when the line says that the connection has ended for good, or when the person disconnects |
+| This phone was removed there | That, and until when somebody can put it back. The phone looks each time the line opens, when the app comes to the front and when the page opens, and is connected again by itself. After that date it says to connect it again. The clock of the phone can be wrong, so the phone forgets its key only when the line says that the connection has ended for good, or when the person disconnects |
 | The computer is paused, or answers later | Until when, or for how long about |
 
 All names come from the computer and are a stranger's words, so they are shortened and lose their control signs.

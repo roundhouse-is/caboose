@@ -31,7 +31,15 @@ nonisolated protocol ComputerFolderNews: Sendable {
     @ObservationIgnored let store: ComputerStore
     @ObservationIgnored private var desks: [ComputerId: ComputerDesk] = [:]
 
-    init(_ store: ComputerStore) { self.store = store }
+    @ObservationIgnored private let line: (ComputerId, String) -> (any ComputerLine)?
+
+    init(_ store: ComputerStore, line: @escaping (ComputerId, String) -> (any ComputerLine)? = { ComputerBuild.line($0, $1) }) { self.store = store; self.line = line }
+
+    /// Each time the app comes to the front, see `ComputerDesk.wake`. A file that cannot be read now waits for the next time.
+    func wake() async {
+        let going = ((try? store.book.computers) ?? []).map { c in Task { await desk(c.id).wake() } }
+        for t in going { await t.value }
+    }
 
     func load() {
         do { computers = try store.book.computers; lostOne = try store.lostOne; failed = false } catch { computers = []; failed = true }
@@ -42,7 +50,7 @@ nonisolated protocol ComputerFolderNews: Sendable {
     /// One for each computer, so that every page shows the same.
     func desk(_ id: ComputerId) -> ComputerDesk {
         if let desk = desks[id] { return desk }
-        let desk = ComputerDesk(store, id, line: { ComputerBuild.line($0, $1) }, now: { Int(Date().timeIntervalSince1970) })
+        let desk = ComputerDesk(store, id, line: line, now: { Int(Date().timeIntervalSince1970) })
         desks[id] = desk
         return desk
     }
@@ -111,8 +119,23 @@ nonisolated protocol ComputerFolderNews: Sendable {
         view = View(computer: try? store.book[id], key: (try? store.keyIs(id)) ?? .notNow)
     }
 
+    @ObservationIgnored private var asking = 0
+    @ObservationIgnored private var waking: Task<Void, Never>?
+
+    /// The app came to the front. A computer cannot call a phone, so one that was put back there hears of it only by asking. A computer that is
+    /// connected is not asked, and one that is being asked is not asked twice.
+    func wake() async {
+        guard waking == nil, asking == 0, view.reach != .here || view.computer?.access != .in else { return }
+        let going = Task { await refresh() }
+        waking = going
+        await going.value
+        waking = nil
+    }
+
     /// Asks the computer anew.
     func refresh() async {
+        asking += 1
+        defer { asking -= 1 }
         guard let known = try? store.book[id] else { view = View(); return }
         let line = open()
         var reach = Reach.notHere, away = view.away
@@ -129,9 +152,9 @@ nonisolated protocol ComputerFolderNews: Sendable {
         view = View(computer: try? store.book[id], key: (try? store.keyIs(id)) ?? .notNow, reach: reach, away: away)
     }
 
-    /// Goes on until the page is closed, and asks anew each time something is different there.
+    /// Goes on until the page is closed, and asks anew each time something is different there. An answer that is awaited already will do.
     func watch() async {
-        await refresh()
+        if let waking { await waking.value } else { await refresh() }
         while !Task.isCancelled, let news = open() as? any ComputerFolderNews {
             do { try await news.changed() } catch { return }
             await refresh()

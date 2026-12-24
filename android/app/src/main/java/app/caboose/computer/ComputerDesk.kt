@@ -1,10 +1,13 @@
 package app.caboose.computer
 
 import android.content.Context
+import app.caboose.agent.ContextEngine
 import app.caboose.data.Opened
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -66,9 +69,16 @@ class ComputerDesk(private val store: ComputerStore, private val id: ComputerId,
     /** Asks the computer anew. */
     suspend fun refresh() = withContext(Dispatchers.IO) { one.withLock { ask() } }
 
-    /** Goes on until the page is closed, and asks anew each time something is different there. */
+    /**
+     * The app came to the front. A computer cannot call a phone, so one that was put back there hears of it only by asking. A computer that is
+     * connected is not asked, and one that is being asked is not asked twice.
+     */
+    suspend fun wake() { if (!one.isLocked && !connected) refresh() }
+    private val connected get() = views.value.let { it.reach == Reach.Here && it.computer?.access == ComputerStanding.In }
+
+    /** Goes on until the page is closed, and asks anew each time something is different there. An answer that is awaited already will do. */
     suspend fun watch() {
-        refresh()
+        if (one.isLocked) one.withLock { } else refresh()
         while (true) { (open() as? ComputerFolderNews ?: return).changed(); refresh() }
     }
 
@@ -149,6 +159,13 @@ class ComputerDesk(private val store: ComputerStore, private val id: ComputerId,
             }
             else -> Said.Failed
         }
+
+        /** Each time the app comes to the front, see [ComputerDesk.wake]. A file that cannot be read now waits for the next time. */
+        fun wake(ctx: Context) {
+            if (!ComputerSwitch.on) return
+            ContextEngine.scope.launch(Dispatchers.IO) { runCatching { wake(ComputerStore.get(ctx)) { of(ctx, it) } } }
+        }
+        suspend fun wake(store: ComputerStore, desk: (ComputerId) -> ComputerDesk) = coroutineScope { for (c in store.book.computers) launch { desk(c.id).wake() } }
 
         private val desks = mutableMapOf<ComputerId, ComputerDesk>()
         /** One for each computer, so that every page shows the same. */

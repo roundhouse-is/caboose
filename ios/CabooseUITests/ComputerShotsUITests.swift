@@ -81,8 +81,10 @@ final class ComputerShotsUITests: ScreenTest {
     }
     private func inside() {
         folders("moved"); tap("Photos 2026"); seen("Lake in summer"); shots("61-folder"); tap("Lake in summer"); seen("This is gone or was moved."); shots("64-folder-gone")
-        folders(""); tap("Photos 2026"); tap("Lake in summer"); seen("Picture 1.jpg"); tap("Show more")
-        // A row further down is made only when the list gets there, and at the largest text that is several screens.
+        folders(""); tap("Photos 2026"); tap("Lake in summer"); seen("Picture 1.jpg")
+        // A row further down is made only when the list gets there, and 50 rows are more screens at the largest text than `tap` goes through.
+        for _ in 0..<20 where !(button("Show more").exists && button("Show more").isHittable) { app.swipeUp() }
+        tap("Show more")
         for _ in 0..<8 where !app.staticTexts["Picture 60.jpg"].exists { app.swipeUp() }
         seen("Picture 60.jpg"); shot("62-folder-more"); back()
         tap("Old scans"); seen("Nothing in here"); shots("63-folder-empty"); back()

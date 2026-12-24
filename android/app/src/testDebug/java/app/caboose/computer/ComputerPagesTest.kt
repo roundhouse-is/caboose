@@ -12,9 +12,12 @@ import app.caboose.ui.CabooseTheme
 import app.caboose.ui.ComputerPages
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -156,6 +159,32 @@ class ComputerPagesTest {
             assertTrue(ComputerPageWords.gone(desk.view.value.standing(true, NOW)!!, "Studio", NOW)!!.title.startsWith("This phone was removed at Studio."))
             pretend.set(""); desk.refresh(); assertEquals(Standing.Ready, desk.view.value.standing(true, NOW)!!.worker)
         }
+    }
+
+    /** The computer cannot call a phone, so the phone looks when it comes to the front: put back there, it is connected without a code. */
+    @Test fun aPhoneThatWasPutBackIsConnectedWhenTheAppComesToTheFront() = runBlocking {
+        val pretend = PretendComputers(""); scan(pretend); pretend.set("second"); scan(pretend)
+        val desks = store.book.computers.associate { it.id to desk(pretend, it.id) }; assertEquals(2, desks.size)
+        pretend.set("removed"); ComputerDesk.wake(store, desks::getValue)
+        for (d in desks.values) assertTrue(d.view.value.standing(true, NOW) is Standing.Removed)
+        val key = store.key(PretendComputers.FIRST)
+        pretend.set(""); ComputerDesk.wake(store, desks::getValue)
+        for (d in desks.values) assertEquals(Standing.Ready, d.view.value.standing(true, NOW)!!.worker)
+        assertEquals(key, store.key(PretendComputers.FIRST)); assertTrue(store.book.met.isEmpty())
+    }
+
+    /** One occasion asks once: not while an answer is awaited, also not from a page that opens meanwhile, and not when it is connected. */
+    @Test fun comingToTheFrontAsksOnce() = runBlocking {
+        val pretend = PretendComputers(""); scan(pretend); val real = pretend.line(PretendComputers.FIRST)
+        val asked = MutableStateFlow(0); val go = CompletableDeferred<Unit>()
+        val slow = object : ComputerLine by real { override suspend fun hello(): ComputerHello? { asked.update { it + 1 }; go.await(); return real.hello() } }
+        val desk = ComputerDesk(store, PretendComputers.FIRST, { _, _ -> slow }) { NOW }
+        val first = launch { desk.wake() }
+        withTimeout(10_000) { asked.first { it == 1 } }
+        desk.wake(); val page = launch(start = CoroutineStart.UNDISPATCHED) { desk.watch() }
+        go.complete(Unit); first.join(); page.join()
+        assertEquals(1, asked.value); assertEquals(Standing.Ready, desk.view.value.standing(true, NOW)!!.worker)
+        desk.wake(); assertEquals(1, asked.value)
     }
 
     /** The clock of this phone can be wrong, so neither a date that is over nor an `unknown` takes the key. */

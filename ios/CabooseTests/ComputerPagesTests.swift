@@ -231,6 +231,40 @@ private final class Here {}
         }
     }
 
+    /// The computer cannot call a phone, so the phone looks when it comes to the front: put back there, it is connected without a code.
+    @Test(.timeLimit(.minutes(1))) func aPhoneThatWasPutBackIsConnectedWhenTheAppComesToTheFront() async throws {
+        let pretend = PretendComputers(""); await scan(pretend); pretend.set("second"); await scan(pretend)
+        let shelf = ComputerShelf(store, line: { id, _ in pretend.line(id) }), ids = try store.book.computers.map(\.id), key = try store.key(PretendComputers.first)
+        #expect(ids.count == 2)
+        pretend.set("removed"); await shelf.wake()
+        for id in ids { guard case .removed = shelf.desk(id).view.standing(network: true, now: now) else { Issue.record("\(id) is not removed"); continue } }
+        pretend.set(""); await shelf.wake()
+        for id in ids { #expect(shelf.desk(id).view.standing(network: true, now: now)?.worker == .ready) }
+        #expect(try store.key(PretendComputers.first) == key && store.book.met.isEmpty)
+    }
+
+    /// One occasion asks once: not while an answer is awaited, also not from a page that opens meanwhile, and not when it is connected.
+    @Test(.timeLimit(.minutes(1))) func comingToTheFrontAsksOnce() async throws {
+        struct Slow: ComputerLine {
+            let real: any ComputerLine, asked: Count, began: AsyncStream<Void>.Continuation, go: AsyncStream<Void>
+            func hello() async throws -> ComputerHello? { asked.add(); began.yield(); for await _ in go { break }; return try await real.hello() }
+            func state(_ contract: Int) async throws -> ComputerState? { try await real.state(contract) }
+            func call(_ contract: Int, _ call: ComputerCall, id: String) async throws -> ComputerCallResult? { try await real.call(contract, call, id: id) }
+        }
+        let pretend = PretendComputers(""); await scan(pretend)
+        let asked = Count(), (begun, began) = AsyncStream.makeStream(of: Void.self), (gate, go) = AsyncStream.makeStream(of: Void.self)
+        let slow = Slow(real: pretend.line(PretendComputers.first), asked: asked, began: began, go: gate)
+        let desk = ComputerDesk(store, PretendComputers.first, line: { _, _ in slow }, now: { 1_798_100_000 })
+        let first = Task { await desk.wake() }
+        for await _ in begun { break }
+        await desk.wake()
+        let page = Task { await desk.watch() }
+        await Task.yield()
+        go.finish(); await first.value; await page.value
+        #expect(asked.n == 1 && desk.view.standing(network: true, now: now)?.worker == .ready)
+        await desk.wake(); #expect(asked.n == 1)
+    }
+
     /// The clock of this phone can be wrong, so neither a date that is over nor an `unknown` takes the key.
     @Test(.timeLimit(.minutes(1))) func aRemovalNeverTakesTheKey() async throws {
         let pretend = PretendComputers(""); await scan(pretend); pretend.set("removed"); await desk(pretend).refresh()
