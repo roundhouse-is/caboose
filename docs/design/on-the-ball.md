@@ -1,14 +1,14 @@
 ---
 type: Design
 title: On the ball
-description: The next booking first in a trip folder, with its number, opening hours, what to bring, deposit, Call and Directions; which moment is next comes from the trip; passed deadlines in grey; folders with something today first on Chats; the notice of the evening before and the one when it is time to go, with what a locked phone shows; closing a booking with Picked up, Returned and so on; the steps not built yet.
+description: The next booking first in a trip folder, with its number, opening hours, what to bring, deposit, Call and Directions; which moment is next comes from the trip; passed deadlines in grey; folders with something today first on Chats; the notice of the evening before and the one when it is time to go, with what a locked phone shows; closing a booking with Picked up, Returned and so on; when to leave, from which start and whose travel time, with the limits of the travel service; the steps not built yet.
 status: draft
 tags: [design, folder, trips, terms, moments, android, ios]
 ---
 
 # On the ball
 
-The approved design of 23 December 2026 (issues #133 and #134). All names, places, numbers and dates are invented. Mockups are in `design/on-the-ball/index.html`, built from the review page with invented data only.
+The approved design of 23 December 2026 (issues #133, #134 and #135). All names, places, numbers and dates are invented. Mockups are in `design/on-the-ball/index.html`, built from the review page with invented data only.
 
 ## Why
 
@@ -104,6 +104,70 @@ Android shows the short text while its lock screen hides sensitive content, and 
 
 Android rings at the exact minute where alarms are allowed, else it asks to ring 30 minutes earlier.
 
+## When to leave
+
+The card and the notice of the time to go say "Leave by 10:53", with the travel time and the start: "24 min by public transport from Hotel Brygga". It moves the one notice and changes its words. It adds no notice.
+
+`Leave` is pure and the same on both phones. Leave by is the start of the booking, less a margin, less the way.
+
+| Booking | Be there before |
+|---|---|
+| Flight | 2 hours, or 45 minutes before the gate closes when that is sooner |
+| Ferry, return of a car | 30 minutes |
+| Train, bus, pick-up of a car, visit, anything else | 10 minutes |
+| Table | 5 minutes |
+| Check-in and check-out | No time to leave: nobody has to hurry |
+
+A return can be done before its time. When something else is booked within 3 hours after it, the time to leave also leaves 15 minutes at the desk and the way to the next place. The notice then has a line such as "Then 17:40: Train R 41 to Selvhaven." A booking at a fixed time never moves for the next one.
+
+### The start
+
+The start is always named. A wrong start is worse than none, so the first of these that is known counts:
+
+| Start | When | Words |
+|---|---|---|
+| A position | Read that day with the page open, and no other booking between. Up to 30 minutes old | "from where you are" |
+| How far that position was | After that, up to 4 hours | "from where you were at 09:12" |
+| The booking before | It ended at most 4 hours before, and its place is known. A journey ends at its arrival. When its place is not known, there is no start at all | "from Kestrel Cars" |
+| The stay of that night | Its days hold the booking, and no journey began since on that day | "from Hotel Brygga" |
+
+Without a start, or with a way of more than 4 hours, nothing is said of leaving, and the notice is the one of [Two notices](#two-notices) at its time. A start within 300 m of the place, by a position of the last 30 minutes, says "You are there".
+
+| Rule for the notice | Why |
+|---|---|
+| It comes 10 minutes before leaving, or at the time it had without a way when that is sooner | It is never later than before |
+| Once it came, a new travel time changes its words without a sound | It does not ring twice |
+| A locked phone shows what it showed before: "Pick-up at 11:30", "Unlock to see where" | The start and the place are not for others |
+| From a health folder with the lock on, the way moves the time and nothing says so | The place never shows while it is locked |
+
+### The travel time
+
+| | Android | iPhone |
+|---|---|---|
+| Who gives it | [Transitous](https://transitous.org/api/), run by volunteers, named on the card with its sources and OpenStreetMap | Apple Maps, the time only |
+| How to go | By car while the rental is the person's, else the way they chose last, else on foot up to 1.5 km and public transport beyond. A tap on the travel time changes it | The same |
+| Asked by itself | Once for each booking: 3 hours before it, or 1 hour before the estimated time to leave, at a minute that differs from phone to phone | Once when the app runs in the 30 hours before, and once more in the last 3 hours |
+| Asked again | When the time or place of the booking changed, or the person taps the travel time. Not twice in 10 minutes for one booking | The same |
+| No answer | "About 25 min", worked out from the distance and always on the long side. No error is shown | The same |
+
+The limits for Transitous are kept in a file that is written before a request is sent, so they hold when the app is killed, starts again or is updated: at most ten requests a day for the phone, one at a time, 8 seconds each, no repeat after an error, and no request while the service asks for a pause. When it names no length the pause is an hour, and doubles to a day. A file that cannot be read counts as a full day. A request holds two points rounded to about 100 m, the time and how the person goes.
+
+| What | Where it is |
+|---|---|
+| The position | In memory. It goes to the travel service, rounded to about 100 m, and nowhere else: no server of the person, model, prompt, log, backup or file |
+| Kept for a booking until 3 days after it | The travel time, when the position was read, and how far it was in steps of 100 m |
+| Where an address is | Looked up once by the phone, and kept |
+
+A position less sharp than 500 m is not sent, and makes the estimate longer.
+
+### The location
+
+The first card that needs a start asks for the location, once: "Tell you when to leave?" with **Allow location** and **Not now**. It asks only when no other start is known, and only for while the app is in use. **Not now** is final; on Android the Tools tab has the switch. The position is read only with the page of the folder open, on the day of the booking, at most every 10 minutes.
+
+### Directions and arrival
+
+**Directions** opens the maps app for the way the person goes. After that the phone says "You are there" once. On Android that needs the location and goes on while the app follows the way, begun from the card. On the iPhone iOS watches the place, 200 m around it, also with the app closed, and needs the precise location. It ends when the booking is closed or past. Arrival never marks a booking as done.
+
 ## Closing a booking
 
 | Booking | Button |
@@ -133,4 +197,4 @@ A question in the chat of the folder finds the bookings with time, place and tel
 
 ## Not built yet
 
-The later steps of the approved design remain open: time to leave and the map (step 3, #135), cards for every kind such as parcels, bills, tables and appointments (step 4, #136), one list by day in Timetable, widget and Live (step 5, #137), and looking ahead with one question (step 6). The widget still shows only the next run; no map is drawn on the card yet.
+The later steps of the approved design remain open: a map on the card (step 3, #135), cards for every kind such as parcels, bills, tables and appointments (step 4, #136), one list by day in Timetable, widget and Live (step 5, #137), and looking ahead with one question (step 6). The widget still shows only the next run; no map is drawn on the card yet.
