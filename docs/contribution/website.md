@@ -95,8 +95,8 @@ The phones are drawn in HTML and CSS, apart from [the paperwork](#the-paperwork-
 
 | What | How |
 |---|---|
-| Phone | An emulator of its own with the `play` debug build, 800 x 1800 at 320 dpi, the demo mode of the status bar |
-| Content | The seeds of the debug build: `seed_bill=yours`, `seed_shop=food`, `seed_trip=frame` scrolled to **Next**, `seed_health=page`, `seed_bill=test`, each with its `_theme`, see [Debug launch flags](../reference/debug-flags.md). Invented names, the example IBAN `DE89 3704 0044 0532 0130 00`, no logo |
+| Phone | An emulator of its own with the `play` debug build, 800 x 1800 at 320 dpi, the camera cutout `emu01` for a status bar of full height, the demo mode of the status bar |
+| Content | The seeds of the debug build: `seed_bill=yours`, `seed_shop=food`, `seed_trip=ticketday` with the clock of the emulator at 10:14 on 9 February 2027, `seed_health=page`, `seed_bill=test`, each with its `_theme`, see [Debug launch flags](../reference/debug-flags.md). Invented names, the example IBAN `DE89 3704 0044 0532 0130 00`, no logo |
 | File | Lossless WebP, so that the ground has the colour of the page, no metadata, 800 x 1800 |
 
 ## Text size and contrast
@@ -113,7 +113,7 @@ Look at 360, 400, 700 and 1280 px, light and dark, and at 360 px with a text siz
 
 ## The message
 
-The headline is "Gets it done. With your AI." The page, the share card, the README and the repository lead with what Caboose does: documents, pictures, mail, calendar, research, voice, timers and your services, with the AI the person chooses.
+The headline is "Gets it done. With your AI." The lines under it name what Caboose does before a person asks: it finds the bills in the mail, says when to leave and has the ticket ready. What a person can ask for comes after it. The page, the share card, the README and the repository lead with what Caboose does: documents, pictures, mail, calendar, research, voice, timers and your services, with the AI the person chooses.
 
 - The first demo opens on a result people want. A question for permission may be one of its later steps.
 - That Caboose asks before it acts is a fact, not the message. The page says it once as text, beside what leaves the phone, and says there that it can be turned off.
@@ -132,7 +132,7 @@ The share card is `site/assets/img/share-card.png`. Chat apps keep a picture by 
 - The choices of a server have the words of [the first page](../design/hosted-providers.md#the-first-page) of the app. Roundhouse is marked as recommended and stands beside the person's own computer, in a card of the same size.
 - It says server for what answers and service for what gives more tools, as [the app does](../design/plain-words.md).
 - Nothing that is not built or not released is shown. The download is the `play` flavor, so what only the `full` one does, such as missed calls, reply help and screen control, is not on the landing page.
-- Mail names only the app password, which is how a new Gmail account is added. Google Drive backup is named beside the folder: its Google project is in production since 13 December 2026, so every account can sign in.
+- Mail names the app password, which is how a new Gmail account is added, and the Microsoft sign-in for Outlook.com. Google Drive backup is named beside the folder: its Google project is in production since 13 December 2026, so every account can sign in.
 - The iPhone app is named as a test version, with the link to TestFlight and the oldest iOS it runs on. The demos are the Android app, so the page says which of the parts it shows are not on the iPhone yet. A line that holds for one phone names that phone. Shorten the list when one arrives, see [Still missing](../design/iphone.md#still-missing).
 
 ## Fonts

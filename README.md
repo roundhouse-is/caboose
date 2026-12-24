@@ -21,11 +21,11 @@ Ask in a chat, or tap Live and talk. These three are the demos of the [website](
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="site/assets/img/folder-trip-dark.webp">
-    <img src="site/assets/img/folder-trip-light.webp" width="250" alt="A trip folder in Caboose: the next flight on top, a gap that is not booked yet, then the plan day by day.">
+    <img src="site/assets/img/folder-trip-light.webp" width="250" alt="A trip folder in Caboose: the next train on top, with its time, the booking number and the code of the ticket to scan.">
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="site/assets/img/folder-bills-dark.webp">
-    <img src="site/assets/img/folder-bills-light.webp" width="250" alt="The folder Your bills: what to pay next with its last day, and what the month adds up to.">
+    <img src="site/assets/img/folder-bills-light.webp" width="250" alt="The folder Your bills: what to pay next on a large card with Pay, the bills after it, and those that need a look.">
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="site/assets/img/folder-shopping-dark.webp">
