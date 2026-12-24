@@ -39,6 +39,13 @@ final class MailboxShotsUITests: ScreenTest {
         lightAndDark { shot("once-\($0)-\(size)") }
         app.terminate()
 
+        server.refuse("LOGIN", nil)
+        page("silent", server, size: size)
+        seen("Gmail has not answered since")
+        XCTAssert(button("Try again").exists && button("Replace password").exists)
+        lightAndDark { shot("silent-\($0)-\(size)") }
+        app.terminate()
+
         page("gone", server, size: size)
         seen("The password is missing. Enter it again.")
         lightAndDark { shot("gone-\($0)-\(size)") }

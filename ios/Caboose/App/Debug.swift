@@ -3467,7 +3467,7 @@ enum Debug {
 
     /// A test put the mailboxes there and they have no server.
     static var staged: Bool { mail == nil && env.keys.contains { $0.hasPrefix("CABOOSE_") } }
-    /// A mailbox in one state, for the pictures of its page (`CABOOSE_SEED_CONNECTIONS=mail-refused|mail-once|mail-gone|mail-old`).
+    /// A mailbox in one state, for the pictures of its page (`CABOOSE_SEED_CONNECTIONS=mail-refused|mail-once|mail-silent|mail-gone|mail-old`).
     @MainActor private static func seedMailbox(_ app: AppModel, _ kind: String) {
         guard let id = try? app.mail.keep(Mailbox("alex@gmail.com", Providers.gmail), kind == "mail-gone" ? "" : "abcdefghijklmnop") else { return }
         app.mail.change(id) {
@@ -3475,6 +3475,7 @@ enum Debug {
             switch kind {
             case "mail-refused": $0.state = .failed(.passwordRefused); $0.refusals = 2
             case "mail-once": $0.state = .failed(.refusedOnce); $0.refusals = 1; $0.refusedAt = .now
+            case "mail-silent": $0.state = .failed(.other); $0.silentSince = .now.addingTimeInterval(-9 * 3_600); $0.checked = .now
             case "mail-old": $0.state = .failed(.passwordRefused); $0.checked = .now.addingTimeInterval(-86_400)
             default: break
             }

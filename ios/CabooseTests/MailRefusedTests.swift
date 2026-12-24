@@ -134,7 +134,69 @@ import Testing
         let m = try marked(["passwordRefused"], secrets: Secrets(saved: false))
         server.refuse("LOGIN", refused)
         for _ in 0..<6 { await m.recheck(m.all); now += 10 * minute }
-        #expect(m[1]!.state == .failed(.passwordRefused) && logins == 2, "in one hour, with six starts of the app")
+        #expect(m[1]!.state == .failed(.passwordRefused) && logins == 1, "six starts of the app")
+    }
+    @Test func aWrongPasswordIsNotTriedAtAnyLaterStart() async throws {
+        let m = open(), id = try keep(m)
+        server.refuse("LOGIN", refused); await look(m, id); now += 31 * minute; await look(m, id)
+        for _ in 0..<12 { now += 40 * minute; await m.recheck(m.all) }
+        #expect(logins == 2 && m[id]!.state == .failed(.passwordRefused), "it waits for the person")
+    }
+    @Test func aMailboxThatIsOffIsNotTriedAtTheStart() async throws {
+        let m = try marked(["passwordRefused", "other", "other"], secrets: Secrets(saved: false))
+        for i in 1...2 { m.change(i) { $0.read = false; $0.send = false } }
+        await m.recheck(m.all)
+        #expect(logins == 1 && m[1]!.state == .failed(.passwordRefused) && m[3]!.state == .ready)
+    }
+    /// The page asks as a job does, so opening it does not use up the tries of a good password.
+    @Test func openingThePageDoesNotAskWithinTheHalfHour() async throws {
+        let m = open(), id = try keep(m)
+        server.refuse("LOGIN", refused); await look(m, id)
+        for _ in 0..<10 { now += 2 * minute; await m.visit(id) }
+        #expect(logins == 1 && m[id]!.state == .failed(.refusedOnce))
+        now += 15 * minute; await m.visit(id)
+        #expect(logins == 2 && m[id]!.state == .failed(.passwordRefused))
+        now += 30; await m.visit(id)
+        #expect(logins == 2, "less than a minute ago")
+        now += minute; await m.visit(id)
+        #expect(logins == 3)
+    }
+    /// What the person does while a try is on its way stands, whatever comes of the try.
+    @Test func aTryWritesNothingOverWhatThePersonDidMeanwhile() async throws {
+        for answer in [nil, refused] {
+            let m = open(), port = server.imapPort
+            server.heal(); if let answer { server.refuse("LOGIN", answer) }
+            func during(_ id: Int, _ act: @escaping @MainActor () -> Void) async { m.connect = { _ in let w = try await MailSocket.plain(port); await act(); return w }; await m.check(m[id]!, tap: false) }
+            let a = try keep(m, "a@example.test"); m.change(a) { $0.refusals = 1; $0.state = .failed(.refusedOnce) }
+            await during(a) { _ = try? m.keep(Mailbox("a@example.test", Providers.gmail), "new") }
+            #expect(m[a]!.state == .ready && m[a]!.refusals == 0 && m.password(m[a]!) == "new", "a new password, \(answer ?? "let in")")
+            let b = try keep(m, "b@example.test")
+            await during(b) { m.remove(m[b]!) }
+            #expect(m[b] == nil)
+            let c = try keep(m, "c@example.test")
+            await during(c) { m.change(c) { $0.read = false; $0.send = false } }
+            #expect(!m[c]!.read && !m[c]!.send)
+        }
+    }
+    @Test func theListOfTheStartIsLookedAtAgainBeforeEachOne() async throws {
+        let m = try marked(["other", "other"], secrets: Secrets(saved: false)), port = server.imapPort
+        m.connect = { _ in let w = try await MailSocket.plain(port); await MainActor.run { m.change(2) { $0.read = false; $0.send = false } }; return w }
+        await m.recheck(m.all)
+        #expect(m[1]!.state == .ready && m[2]!.state == .failed(.other) && logins == 1)
+    }
+    /// Some servers never say that a password is wrong.
+    @Test func aServerThatNeverAnswersOffersBothWaysAfterSomeHours() async throws {
+        for (i, answer) in [nil, "NO [UNAVAILABLE] x", "NO [CONTACTADMIN] x"].enumerated() {
+            let m = open(), id = try keep(m, "box\(i)@example.test"), began = now
+            server.heal(); server.refuse("LOGIN", answer)
+            while now.timeIntervalSince(began) < 180 * minute { await look(m, id); #expect(MailShown(m[id]!, m).act == .again); now += 31 * minute }
+            now += 60 * minute; await look(m, id)
+            let s = MailShown(m[id]!, m)
+            #expect(s.light == .amber && s.act == .password && s.again && s.line.hasPrefix("Gmail has not answered since ") && !s.line.contains("refused"), "\(s.line)")
+            #expect(m.works(m[id]!), "it is still tried")
+            server.heal(); server.refuse("EXAMINE", "NO [SERVERBUG] x"); now += 31 * minute; await look(m, id)
+            #expect(MailShown(m[id]!, m).act == .again, "it let Caboose in")
+        }
     }
     @Test func anOldMarkStaysInDoubtUntilThereIsAnAnswer() async throws {
         let secrets = Secrets(saved: false), m = try marked(["passwordRefused"], secrets: secrets)

@@ -8,7 +8,10 @@ nonisolated struct MailShown: Equatable {
     enum Act: String { case password = "Replace password", signIn = "Sign in", again = "Try again" }
     var light = Light.red, line: String, act: Act?
     /// What is stored may still be good, so it can also be tried again.
-    var again: Bool { light == .red && act == .password }
+    var again: Bool { silent || light == .red && act == .password }
+    private var silent = false
+    private static let clock = words("HH:mm"), dayClock = words("EEE d MMM HH:mm")
+    private static func words(_ format: String) -> DateFormatter { let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = format; return f }
 
     init(_ b: Mailbox, hasPassword: Bool, checking: Bool) {
         let name = b.provider == "Other" ? "The mail server" : b.provider
@@ -22,6 +25,12 @@ nonisolated struct MailShown: Equatable {
             return
         }
         if b.shutSince != nil { (light, line, act) = (.amber, "This iPhone cannot open the saved password just now. Caboose tries again.", .again); return }
+        if let since = b.silent {
+            // Some servers never say that a password is wrong, so nobody knows whether it is.
+            let hint = b.kind == .oauth ? "sign in again" : "try a new password", at = (Calendar.current.isDateInToday(since) ? Self.clock : Self.dayClock).string(from: since)
+            (light, line, act, silent) = (.amber, "\(name) has not answered since \(at). Caboose tries again. If this lasts, \(hint).", b.kind == .oauth ? .signIn : .password, true)
+            return
+        }
         switch b.state {
         case .ready: (light, line) = (.green, "Connected")
         case .failed(.refusedOnce): (light, line, act) = (.amber, "\(name) did not let Caboose in just now. Caboose tries again soon.", .again)
@@ -771,7 +780,7 @@ struct MailboxView: View {
                     #if DEBUG
                     if Debug.calendarSeed != nil { return }
                     #endif
-                    if b.state == .ready || app.mail.away(b, 60) { await app.mail.check(b) }
+                    await app.mail.visit(id)
                     #if DEBUG
                     // A seeded mailbox has no calendar server, and a look for one would go to the real one of its provider.
                     if Debug.connSeed != nil { return }
