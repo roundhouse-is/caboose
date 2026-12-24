@@ -80,6 +80,8 @@ struct FolderWork {
     var follows: (_ cases: [BillJoin.Group], _ info: FolderBill.Info) async -> [String: Double]? = { _, _ in nil }
     /// The chances that a mail belongs in Your bills as a bill, a payment confirmation, or neither. Nil when the model gave none.
     var billMail: (_ facts: BillMail.MailFacts) async -> [String: Double]? = { _ in nil }
+    /// The chances of each ticket that a mail may cancel, see `TicketCancel.question`. Nil when the model gave none.
+    var cancelled: (_ ask: TicketCancel.Ask, _ text: String) async -> [String: Double]? = { _, _ in nil }
     /// How sure the decision model is that a number of the kind other is needed on the day of its booking, see `TripNumbers.need`. Nil when it has no answer.
     var needed: (_ state: JSON) async -> Double? = { _ in nil }
     /// How the server reads the picture of a page, or nil when it has no model that can or nobody is set up: then the phone reads.
@@ -869,6 +871,7 @@ struct FolderWork {
         let keys = Dictionary(uniqueKeysWithValues: fromTold.moved.filter { k, _ in k.split(separator: ":").contains { Int($0).map(movedIds.contains) == true } })
         fromTold.moved = fromTold.moved.filter { !keys.keys.contains($0.key) }
         for (k, v) in keys { toTold.moved[k] = v }
+        for c in CancelTold.along(fromTold.cancels, { idMap[$0] ?? paperMap[$0] }) where !toTold.cancels.contains(c) { toTold.cancels.append(c) }
         if FolderState(fromMails, fromEntries, zone: zone).trip != nil {
             let keys = explicitMails.compactMap { byId[$0] }.flatMap { m in [FolderExpenses.receiptKey(m), m.messageId].filter { !$0.isEmpty } }
             var seen = Set(fromTold.notReceipts)
@@ -998,6 +1001,8 @@ struct FolderWork {
         var seenNot = Set<String>()
         told.notReceipts = (kt.notReceipts + ot.notReceipts).filter { seenNot.insert($0).inserted }
         told.health = Array(Set(kt.health + ot.health.compactMap { mailMap[$0] })).sorted()
+        told.cancels = kt.cancels
+        for c in CancelTold.along(ot.cancels, { mailMap[$0] }) where !told.cancels.contains(where: { $0.mail == c.mail && $0.not == c.not && (!c.not || $0.ticket == c.ticket) }) { told.cancels.append(c) }
         var seenApart = Set<String>()
         told.apart = (kt.apart + ot.apart).filter { seenApart.insert($0).inserted }
         let finalName = name.map(FolderName.normalized).flatMap { $0.isEmpty ? nil : $0 } ?? FolderJoin.name(keep, other)
@@ -1224,6 +1229,7 @@ struct FolderWork {
         f.mails = f.mails.map { m in var m = m; if m.id == mailId { m.termsAt = .distantPast; m.termsWhy = "" }; return m }
         save()
         await termsRead(id, onlyIds: [mailId])
+        await cancelRead(id)
         await hintRead(id)
     }
 
@@ -1382,12 +1388,61 @@ struct FolderWork {
             let st = FolderState(cur.mails, cur.entries, zone: zone)
             if cur.kindName == Folder.tripKind || !st.plans.isEmpty || st.trip != nil || st.dayTrip != nil {
                 await termsRead(id)
+                await cancelRead(id)
                 await hintRead(id)
             }
         }
         if open(id)?.said == "" { progress(0, 0); try await say(id) }
         if open(id)?.isHealth == true { try await readHealth(id) }
     }
+
+    private func terms(_ f: Folder, _ told: [CancelTold]) -> AgreementTerms.Result {
+        AgreementTerms.of(FolderPapers.counted(f.mails, f.entries), mails: f.mails, zone: zone, told: told)
+    }
+    /// Asks the decision model once which ticket a mail cancels that does not say so. Where it is not sure, the page asks the person.
+    func cancelRead(_ id: UUID) async {
+        guard let f = open(id) else { return }
+        for a in terms(f, f.told.cancels).cancels where a.fresh {
+            guard let odds = await cancelled(a, open(id)?.mails.first { $0.id == a.mail.id }?.text ?? "") else { continue }
+            guard let cur = open(id) else { return }
+            // The person may have answered meanwhile.
+            guard !cur.told.cancels.contains(where: { $0.mail == a.mail.id }) else { continue }
+            let hit = TicketCancel.pick(a, odds)
+            setCancels(cur, cur.told.cancels + [CancelTold(mail: a.mail.id, ticket: hit?.paper ?? 0, order: hit?.order ?? "", by: hit == nil ? CancelTold.ask : CancelTold.model)])
+        }
+    }
+    private func setCancels(_ f: Folder, _ l: [CancelTold]) {
+        guard l != f.told.cancels else { return }
+        f.told.cancels = l; f.said = ""
+        save()
+    }
+    /// The person says which `ticket` a `mail` cancels, or none of them. Gives what was settled before, for `undoCancels`.
+    @discardableResult func cancels(_ f: Folder, mail: Int, _ ticket: TicketCancel.Ticket?) -> [CancelTold] {
+        let old = f.told.cancels
+        setCancels(f, old.filter { $0.mail != mail || $0.not } + [CancelTold(mail: mail, ticket: ticket?.paper ?? 0, order: ticket?.order ?? "")])
+        return old
+    }
+    /// Undo on a ticket marked as cancelled. What was chosen by the model or the person is open again, as a question. What the mail says itself
+    /// does not hold for this ticket, whatever a later mail says. Gives what was settled before, for `undoCancels`.
+    @discardableResult func stands(_ f: Folder, _ key: String) -> [CancelTold] {
+        let old = f.told.cancels
+        var l = old, mark = terms(f, l).agreements.first { $0.key == key }?.mark
+        if let m = mark, !m.by.isEmpty {
+            l = l.filter { $0.mail != m.mail.id || $0.not } + [CancelTold(mail: m.mail.id, by: CancelTold.ask)]
+        } else {
+            // Each mail that marks it, one after the other, until none is left.
+            while let m = mark {
+                let x = CancelTold(mail: m.mail.id, ticket: m.ticket, order: m.order, not: true)
+                if l.contains(x) { break }
+                l.append(x)
+                mark = terms(f, l).agreements.first { $0.key == key }?.mark
+            }
+        }
+        setCancels(f, l)
+        return old
+    }
+    /// Puts back what was settled before the person's last word about a cancelled ticket.
+    func undoCancels(_ f: Folder, _ old: [CancelTold]) { setCancels(f, old) }
 
     /// When a ticket's terms name a departure day and time no booking of the folder has, reads that paper once more for its bookings with
     /// that day and time as the hint. Code only finds the missing time and compares it with the bookings; the model reads the booking from

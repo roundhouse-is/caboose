@@ -12,6 +12,7 @@ struct TermsCardView: View {
     let card: TermsView.Card
     let onRow: (TermsView.Row) -> Void, onAll: () -> Void
     var onAsk: (() -> Void)?
+    var onStands: (() -> Void)?
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
@@ -26,6 +27,13 @@ struct TermsCardView: View {
                     Stencil(card.title, Ink.soft).dynamicTypeSize(...DynamicTypeSize.accessibility1)
                     Spacer(minLength: 0)
                     if !card.id.isEmpty { Text(card.id).font(Face.mono(15, 600)).foregroundStyle(Ink.soft).fixedSize() }
+                }
+            }
+            if let m = card.agreement.mark {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Cancelled").voice(.strong, Ink.amberText)
+                    Text(TicketCancel.why(m)).voice(.small, Ink.soft)
+                    if let onStands { Button("Undo", action: onStands).buttonStyle(WordButton()).accessibilityLabel("Undo, \(card.title) \(card.id) is not cancelled") }
                 }
             }
             if card.ended {
@@ -55,6 +63,36 @@ struct TermsCardView: View {
             }
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
+    }
+}
+
+/// The mails that cancel a ticket without saying which: the tickets are the answers. Each is asked once.
+struct CancelAsks: View {
+    let asks: [TicketCancel.Ask], open: (TicketCancel.Ask) -> Void, pick: (TicketCancel.Ask, TicketCancel.Ticket?) -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Stencil("You decide", Ink.soft)
+            VStack(alignment: .leading, spacing: 14) {
+                ForEach(Array(asks.enumerated()), id: \.element.mail.id) { i, a in
+                    if i > 0 { Rule() }
+                    Button { open(a) } label: {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(TicketCancel.from(a.mail)).voice(.small, Ink.soft)
+                            Text(TicketCancel.which).voice(.strong)
+                        }
+                        .multilineTextAlignment(.leading).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityHint("Opens its mail")
+                    VStack(spacing: 8) {
+                        ForEach(a.tickets, id: \.key) { t in
+                            Button(t.label) { pick(a, t) }.buttonStyle(OutlineButton()).accessibilityLabel("It cancels: \(t.label)")
+                        }
+                        Button(TicketCancel.noneOfThese) { pick(a, nil) }.buttonStyle(OutlineButton()).accessibilityLabel("It cancels none of these")
+                    }
+                }
+            }
+            .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
+        }
     }
 }
 

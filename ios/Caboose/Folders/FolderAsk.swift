@@ -64,7 +64,7 @@ enum FolderAsk {
     }
 
     /// The merged terms of `w`, checked against their papers.
-    static func terms(_ w: FolderWhole) -> AgreementTerms.Result { AgreementTerms.of(w.entries, mails: w.folder.mails, zone: w.state.zone) }
+    static func terms(_ w: FolderWhole) -> AgreementTerms.Result { AgreementTerms.of(w.entries, mails: w.folder.mails, zone: w.state.zone, told: w.folder.told.cancels) }
 
     static func termCardLines(_ w: FolderWhole) -> [String] {
         let res = terms(w)

@@ -853,7 +853,7 @@ enum Debug {
     /// Towns the geocoder is said to know, for UI tests with invented places (`CABOOSE_SEED_PLACES=Selvhaven,Tindvik`).
     static var places: Set<String>? { env["CABOOSE_SEED_PLACES"].map { Set($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }) } }
     /// The nav seeds of trips: the page of one, step 1, 2 or 3 of a new one, a trip that asks When?, and one whose days a booking gave.
-    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "triptickets", "tripreceipts", "tripnomail", "tripfailmail", "tripcalendarasks", "tripboarding1", "tripboarding2", "tripboardingcutout", "trippass", "triprental", "terms", "termschat", "tripnumbers", "tripbybooking", "onball", "onballchats", "onballtrains", "onballafter", "onballreturn", "onballhealth", "onballsoon", "onballmerged", "onballflight", "onballvisits", "onballappointment", "onballcancelled", "onballmoved", "onballoneway", "onballhotel", "onballpaper", "onballearlier", "onballnotice", "onballnoticehealth", "onballnoticetoday", "onballeve", "onballstay"]
+    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "triptickets", "tripcancelask", "tripcancelled", "tripreceipts", "tripnomail", "tripfailmail", "tripcalendarasks", "tripboarding1", "tripboarding2", "tripboardingcutout", "trippass", "triprental", "terms", "termschat", "tripnumbers", "tripbybooking", "onball", "onballchats", "onballtrains", "onballafter", "onballreturn", "onballhealth", "onballsoon", "onballmerged", "onballflight", "onballvisits", "onballappointment", "onballcancelled", "onballmoved", "onballoneway", "onballhotel", "onballpaper", "onballearlier", "onballnotice", "onballnoticehealth", "onballnoticetoday", "onballeve", "onballstay"]
     static var navSeed: String? { env["CABOOSE_SEED_NAV"].flatMap { $0.isEmpty ? nil : $0 } }
     static var foldersSeed: String? { env["CABOOSE_SEED_FOLDERS"].flatMap { $0.isEmpty ? nil : $0 } }
     /// Invented data shared by the shell redesign screenshots on both phones (`home18`, `settings17`, `folders19`, `chat4`).
@@ -1541,6 +1541,46 @@ enum Debug {
                 term(back.id, 7, "rights.changes", "Train binding", "Fixed to ICE 9598", "Zugbindung ICE 9598, 11:03 Uhr am 14.02.2027", detail: ["departs": "2027-02-14T11:03", "leaves_from": "Kornmark Hbf"]),
                 term(back.id, 8, "bring", "What to bring", "Photo ID", "Ihre Fahrkarte ist nur gültig mit einem amtlichen Lichtbildausweis."),
             ]
+            try? ctx.save()
+            router.path = [.folder(f.id)]
+            return
+        }
+        // A rail trip whose mail cancels the return trip, with tickets that do not print which way they are. The page asks which one, or shows
+        // the ticket that the decision model chose. As seed_trip=cancel_ask and cancelled on Android.
+        if navSeed == "tripcancelask" || navSeed == "tripcancelled" {
+            let ctx = app.store.context
+            for f in app.store.everyFolder where f.name == "Nordhafen by rail" { ctx.delete(f) }
+            let f = Folder(name: "Nordhafen by rail", at: .now)
+            f.given = "Nordhafen by rail"; f.state = .kept; f.said = Folder.none; f.kindName = Folder.tripKind
+            ctx.insert(f); app.store.number(f)
+            func mail(_ uid: Int, _ subject: String, _ iso: String, _ text: String) -> FolderMail {
+                let at = When.date(iso) ?? .now
+                var m = FolderMail(id: f.numbered(), box: 1, uid: uid, messageId: "<seed-cancel-\(uid)@rail.example>", sender: "tickets@nordbahn.example", name: "Nordbahn", subject: subject, at: at, text: text)
+                m.fits = .yes; m.place = .inside; m.read = true; m.readAt = at; m.termsAt = at; m.hintAt = at
+                return m
+            }
+            func term(_ m: FolderMail, _ n: Int, _ topic: String, _ label: String, _ summary: String, _ quote: String, effect: String = TermFact.base, detail: [String: String] = [:]) -> FolderEntry {
+                var e = FolderEntry(id: f.numbered(), kind: .term, label: topic, words: label, value: summary, quote: quote, mail: m.id, at: m.at.addingTimeInterval(Double(n)))
+                e.plan = TermFact(agreementKind: "train", agreementId: "700100200300", parties: "Nordbahn", topic: topic, effect: effect, scope: TermFact.agreement, leg: "", item: "", label: label, summary: summary, detail: detail, quote: quote, termsLink: "").text
+                return e
+            }
+            func train(_ m: FolderMail, _ start: String, _ end: String, _ a: String, _ b: String, _ number: String, _ quote: String) -> FolderEntry {
+                var e = FolderEntry(id: f.numbered(), kind: .plan, words: "Train to \(b)", value: start, quote: quote, mail: m.id, at: m.at)
+                e.plan = Leg(type: Leg.train, number: number, name: "Nordbahn", booking: "700100200300", from: TripSpot(name: a), to: TripSpot(name: b), end: end).text
+                return e
+            }
+            let out = mail(1, "Your ticket for 9 Feb", "2026-12-20T09:00:00Z", "Ammerfeld Hbf 13:14, Nordhafen Hbf 17:52, ICE 9001, 9 Feb 2027. Super saver. No refund.")
+            let back = mail(2, "Your ticket for 14 Feb", "2026-12-20T09:05:00Z", "Nordhafen Hbf 11:03, Ammerfeld Hbf 15:40, ICE 9002, 14 Feb 2027. Saver. Refund with a fee of 10.00 EUR.")
+            let cancel = mail(3, "Your return trip is cancelled", "2027-01-05T10:00:00Z", "Order 700100200300. Your return trip is cancelled. You get your money back in 14 days.")
+            f.mails = [out, back, cancel]
+            f.entries = [
+                train(out, "2027-02-09T13:14", "2027-02-09T17:52", "Ammerfeld Hbf", "Nordhafen Hbf", "ICE 9001", "Ammerfeld Hbf 13:14, Nordhafen Hbf 17:52, ICE 9001, 9 Feb 2027."),
+                term(out, 1, "plan_tier", "Fare", "Super saver", "Super saver."), term(out, 2, "rights.refunds", "Refunds", "No refund", "No refund."),
+                train(back, "2027-02-14T11:03", "2027-02-14T15:40", "Nordhafen Hbf", "Ammerfeld Hbf", "ICE 9002", "Nordhafen Hbf 11:03, Ammerfeld Hbf 15:40, ICE 9002, 14 Feb 2027."),
+                term(back, 1, "plan_tier", "Fare", "Saver", "Saver."), term(back, 2, "rights.refunds", "Refunds", "Refund with a fee of 10.00 EUR", "Refund with a fee of 10.00 EUR."),
+                term(cancel, 1, "agreement", "Cancellation", "Your return trip is cancelled", "Your return trip is cancelled.", effect: TermFact.cancels, detail: ["direction": "back"]),
+            ]
+            f.told.cancels = [navSeed == "tripcancelled" ? CancelTold(mail: cancel.id, ticket: back.id, order: "train:700100200300", by: CancelTold.model) : CancelTold(mail: cancel.id, by: CancelTold.ask)]
             try? ctx.save()
             router.path = [.folder(f.id)]
             return

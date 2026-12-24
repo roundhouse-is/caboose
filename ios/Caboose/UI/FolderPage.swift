@@ -1116,6 +1116,11 @@ struct FolderPage: View {
         let old = desk.word(folder) { $0.decide(folder, Set(l.map(\.id)), belongs: false) }
         back = Back(said: "Taken out of this folder") { Task { await desk.act(folder) { await $0.undo(folder, mails: old) } } }
     }
+    /// Keeps a word about a cancelled ticket, with Undo.
+    private func settle(_ f: Folder, _ said: String, _ act: (FolderWork) -> [CancelTold]) {
+        let old = desk.word(f, act)
+        back = Back(said: said) { desk.word(f) { $0.undoCancels(f, old) } }
+    }
     private func takeOut(_ e: FolderEntry, _ said: String) {
         guard let folder else { return }
         Task {
@@ -1631,7 +1636,7 @@ struct FolderPage: View {
                     }
                 }
             }
-            let terms = AgreementTerms.of(state.given, mails: f.mails, zone: state.zone)
+            let terms = AgreementTerms.of(state.given, mails: f.mails, zone: state.zone, told: f.told.cancels)
             if trip(f) != nil || !terms.agreements.isEmpty {
                 let today = Day(.now, state.zone)
                 ForEach(Array(terms.agreements.enumerated()), id: \.offset) { _, a in
@@ -1643,8 +1648,14 @@ struct FolderPage: View {
                                 else { termSource = TermSourceTarget(row: row, kind: a.kind) }
                             },
                             onAll: { termAll = TermAllTarget(agreement: a) },
-                            onAsk: f.state == .kept ? { ask(f) } : nil)
+                            onAsk: f.state == .kept ? { ask(f) } : nil,
+                            onStands: f.state == .kept ? { settle(f, "Not cancelled") { $0.stands(f, a.key) } } : nil)
                     }
+                }
+            }
+            if f.state == .kept, !terms.cancels.isEmpty {
+                CancelAsks(asks: terms.cancels, open: { a in if let m = f.mails.first(where: { $0.id == a.mail.id }) { ticket = m } }) { a, t in
+                    settle(f, t == nil ? "None of these" : "Marked as cancelled") { $0.cancels(f, mail: a.mail.id, t) }
                 }
             }
             if let trip = trip(f) { TimelineView(.periodic(from: .now, by: 30)) { TripTop(trip: trip, now: tripNow($0.date) ?? $0.date, acts: tripActs(f.state == .kept), showNext: false) } } else if !f.isHealth {
