@@ -64,6 +64,11 @@ class RtTalkTest {
         }
     }
 
+    @Test fun aRefusalCountsAsLongAsItsCauseLasts() {
+        assertTrue(each("refusals").isNotEmpty())
+        for (c in each("refusals")) assertEquals(c.s("name"), c.s("lasts"), RtProbe.no(c["status"]!!.jsonPrimitive.int, c.s("code")).name.lowercase())
+    }
+
     @Test fun theProbeRulesMatchTheirSharedCases() {
         val probe = cases["probe"]!!.jsonObject
         for (c in probe["endpoint"]!!.jsonArray.map { it.jsonObject }) {
@@ -72,7 +77,7 @@ class RtTalkTest {
             assertEquals(c.s("name"), c.s("answer"), got.name.lowercase())
         }
         for (c in probe["model"]!!.jsonArray.map { it.jsonObject }) {
-            val got = RtProbe.modelAnswer(c["session_created"]?.jsonPrimitive?.boolean ?: false, c["status"]?.jsonPrimitive?.int ?: 0, c["timed_out"]?.jsonPrimitive?.boolean ?: false)
+            val got = RtProbe.modelAnswer(c["session_created"]?.jsonPrimitive?.boolean ?: false, c["status"]?.jsonPrimitive?.int ?: 0, c["timed_out"]?.jsonPrimitive?.boolean ?: false, c["code"]?.jsonPrimitive?.content.orEmpty())
             assertEquals(c.s("name"), c.s("answer"), got.name.lowercase())
         }
         for (c in probe["order"]!!.jsonArray.map { it.jsonObject }) {

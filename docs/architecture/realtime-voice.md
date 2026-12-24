@@ -37,10 +37,19 @@ When the list states no realtime model, both phones probe in the background afte
 | Server, once per server and key | A WebSocket upgrade to `{base}/v1/realtime`, with the chat path's prefix rules (`/v1/chat/completions` gives `/v1/realtime`, a bare server `/realtime`). 404 or not upgraded means no; an upgrade, or an error that names the model or the session, means yes. Close at once; never send audio or `session.update` |
 | Model, after a yes and a list that states nothing | Open `{base}/v1/realtime?model=<id>` per candidate, wait for `session.created`, close at once: no audio, `session.update` or response. A session that opens marks the model realtime exactly as a stated one |
 | Candidates | Chat rows plus rows whose stated modalities include audio, never from a name. Audio modalities first, then names order the rest as hints. At most 6 per list, one at a time with a short gap |
-| Kept | Like the refusal memory: 401 or 403 waits until the key changes, anything else a day. A timeout is unknown and the next list asks again. An unchanged list is never probed twice, and a stated fact needs no probe at all |
+| Kept | A yes counts for a day, and a no as the table below says. What passes and a timeout are unknown, and the next list asks again. An unchanged list is never probed twice, and a stated fact needs no probe at all |
 | Live info | The way sheet's small print says "Listed by your server." or "Checked by Caboose." No new setting |
 
-A session that Live opens is also its own check. When it refuses, a 401 or 403 waits until the key changes and anything else a day, so Live does not ask again and again. The refusal memory lives while the app runs; an app restart asks again. The probe results use the same expiry, kept with the list while its rows are unchanged.
+A session that Live opens is also its own check. Only an answer that says it is not possible is remembered. One rule decides for Live and for the probe, `RtProbe.no` and `RealtimeProbeRules.no`, held to the `refusals` cases of `realtime.json`:
+
+| Refusal | Counts |
+|---|---|
+| 401, 403, or the error event `invalid_api_key` | Until the key is another one |
+| 404, 405, 501 and other answers without an upgrade, a session without turn detection, or an error event that says the request or the model is not possible | A day |
+| No answer until the bound of 15 s | Until the model list of the server loads again |
+| 402, 408, 429, other 5xx, any other error event, no network, a dropped connection | Not at all: the next Live tries again |
+
+The memory holds for the key that was refused. It lives while the app runs, and an app restart asks again.
 
 ## The session
 

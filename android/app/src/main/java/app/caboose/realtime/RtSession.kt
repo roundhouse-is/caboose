@@ -101,11 +101,11 @@ class RtSession(
             override fun onMessage(webSocket: WebSocket, text: String) { inbox.trySend(Box.Text(text)) }
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null); inbox.trySend(Box.Gone(0, reason, opened)) }
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { inbox.trySend(Box.Gone(0, reason, opened)) }
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { inbox.trySend(Box.Gone(response?.code ?: 0, t.message.orEmpty(), opened)) }
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { inbox.trySend(Box.Gone(response?.code ?: 0, if (t is java.net.SocketTimeoutException) RtProbe.SILENT else "lost", opened)) }
         })
         var mic: Job? = null
         // Only a bound for a server that never answers: the first event that opens or refuses ends the wait.
-        val bound = launch { delay(openMs); if (!talk.ready) inbox.trySend(Box.Gone(0, "timeout", false)) }
+        val bound = launch { delay(openMs); if (!talk.ready) inbox.trySend(Box.Gone(0, RtProbe.SILENT, false)) }
         try {
             for (box in inbox) {
                 val outs = when (box) {

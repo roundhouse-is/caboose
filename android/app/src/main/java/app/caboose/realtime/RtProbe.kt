@@ -8,8 +8,6 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.jsonObject
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
@@ -20,6 +18,9 @@ import kotlin.coroutines.resume
 
 /** What one realtime probe found. [UNKNOWN] is a timeout or a connection that did not answer: ask again with the next list. */
 enum class RtProbeAnswer { YES, NO, REFUSED, UNKNOWN }
+
+/** How long a refused session counts: not at all, until the list of the server loads again, a day, or until the key is another one. */
+enum class RtNo { PASSES, LIST, DAY, KEY }
 
 /**
  * The rules shared by both phones for finding realtime voice on any OpenAI-compatible server. Stated facts need no probe, names
@@ -36,22 +37,40 @@ object RtProbe {
 
     private val hint = Regex("(realtime|real-time|audio|voice|live|speech|talk|omni)")
 
-    /** A WebSocket upgrade answered 404 or was not upgraded: no. An upgrade, or an error that names the model or the session: yes. */
+    /** A server that says nothing until the bound of the opening. */
+    const val SILENT = "timeout"
+    /** Codes and types of the realtime API's error event that say what the server cannot do. Any other one may pass, as a busy server does. */
+    private val cannot = setOf("invalid_request_error", "not_found_error", "not_implemented", "unsupported_model", "model_not_found", RtTalk.TURNS_OFF)
+
+    /** The one rule for what a refusal is worth. [status] is that of a refused upgrade, 0 without one; [code] is that of an error event. */
+    fun no(status: Int, code: String = ""): RtNo = when {
+        status == 401 || status == 403 || status == 0 && code == "invalid_api_key" -> RtNo.KEY
+        status == 402 || status == 408 || status == 429 || status >= 500 && status != 501 -> RtNo.PASSES
+        status > 0 || code in cannot -> RtNo.DAY
+        code == SILENT -> RtNo.LIST
+        else -> RtNo.PASSES
+    }
+
+    /** The code of an error event, or its type where it has none. */
+    fun code(e: JsonObject): String = e.obj("error").let { x -> x?.str("code")?.ifEmpty { null } ?: x?.str("type")?.ifEmpty { null } ?: "error" }
+
+    private fun kept(no: RtNo) = when (no) { RtNo.KEY -> RtProbeAnswer.REFUSED; RtNo.DAY -> RtProbeAnswer.NO; RtNo.LIST, RtNo.PASSES -> RtProbeAnswer.UNKNOWN }
+
+    /** An upgrade, or an error that names the model or the session: yes. Without one the refusal counts as [no] says. */
     fun endpointAnswer(upgraded: Boolean, status: Int, said: String, timedOut: Boolean = false): RtProbeAnswer = when {
         timedOut -> RtProbeAnswer.UNKNOWN
         upgraded -> RtProbeAnswer.YES
         status == 401 || status == 403 -> RtProbeAnswer.REFUSED
         status == 404 || status == 405 -> RtProbeAnswer.NO
         said.contains("model", ignoreCase = true) || said.contains("session", ignoreCase = true) -> RtProbeAnswer.YES
-        else -> RtProbeAnswer.NO
+        else -> kept(no(status))
     }
 
-    /** A model probe is yes only when the session opened at `session.created`; a timeout is unknown and any refusal is no. */
-    fun modelAnswer(sessionCreated: Boolean, status: Int, timedOut: Boolean = false): RtProbeAnswer = when {
+    /** A model probe is yes only when the session opened at `session.created`; a timeout is unknown and a refusal counts as [no] says. */
+    fun modelAnswer(sessionCreated: Boolean, status: Int, timedOut: Boolean = false, code: String = ""): RtProbeAnswer = when {
         timedOut -> RtProbeAnswer.UNKNOWN
         sessionCreated -> RtProbeAnswer.YES
-        status == 401 || status == 403 -> RtProbeAnswer.REFUSED
-        else -> RtProbeAnswer.NO
+        else -> kept(no(status, code))
     }
 
     /** The chat prefix of a server is the realtime prefix: `/v1/chat/completions` gives `/v1/realtime`, `/chat/completions` gives `/realtime`. */
@@ -99,8 +118,8 @@ internal object RtProbeWire {
             val socket = Http.client.newWebSocket(rq, object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) = finish(RtProbeAnswer.YES)
                 override fun onMessage(webSocket: WebSocket, text: String) = finish(RtProbeAnswer.YES)
-                override fun onClosing(webSocket: WebSocket, code: Int, reason: String) = finish(RtProbeAnswer.NO)
-                override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = finish(RtProbeAnswer.NO)
+                override fun onClosing(webSocket: WebSocket, code: Int, reason: String) = finish(RtProbeAnswer.UNKNOWN)
+                override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = finish(RtProbeAnswer.UNKNOWN)
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                     val status = response?.code ?: 0
                     val body = try { response?.body?.string().orEmpty() } catch (_: Throwable) { "" }
@@ -126,10 +145,10 @@ internal object RtProbeWire {
             val socket = Http.client.newWebSocket(rq, object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) {}
                 override fun onMessage(webSocket: WebSocket, text: String) {
-                    val type = runCatching { (Json.parseToJsonElement(text) as? JsonObject)?.get("type")?.let { (it as? JsonPrimitive)?.content } }.getOrNull()
-                    when (type) {
+                    val e = runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return
+                    when (e.str("type")) {
                         "session.created" -> finish(RtProbeAnswer.YES)
-                        "error" -> finish(RtProbeAnswer.NO)
+                        "error" -> finish(RtProbe.modelAnswer(false, 0, code = RtProbe.code(e)))
                     }
                 }
                 override fun onClosing(webSocket: WebSocket, code: Int, reason: String) = finish(RtProbe.modelAnswer(false, 0))

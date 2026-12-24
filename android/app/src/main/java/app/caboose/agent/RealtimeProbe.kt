@@ -15,7 +15,7 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * The background search for realtime voice on any OpenAI-compatible server. A server is asked once per address and key whether it has
  * a realtime endpoint; when the list states nothing, models are probed a bounded number at a time and a model that opened a session is
- * marked realtime exactly as a stated one is. Results are kept like refusals: 401 and 403 until the key changes, anything else a day.
+ * marked realtime exactly as a stated one is. Results are kept like refusals, see [RtProbe.no]: what passes is asked again with the next list.
  */
 object RealtimeProbe {
     private data class Memo(val answer: RtProbeAnswer, val until: Long, val key: Int)

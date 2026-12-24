@@ -22,9 +22,23 @@ class RtRoutesTest {
 
     @Test fun aRefusalIsNotAskedAgainForADay() {
         val r = RtRoutes.pick(s, lists(talk), now = 0)!!
-        RtRoutes.refuse(r, 0, now = 0)
+        RtRoutes.refuse(r, 404, now = 0)
         assertNull(RtRoutes.pick(s, lists(talk), now = 1_000))
         assertNotNull(RtRoutes.pick(s, lists(talk), now = RtRoutes.DAY_MS))
+    }
+
+    @Test fun aBusyServerOrALostConnectionIsAskedAgainByTheNextLive() {
+        for ((status, code) in listOf(503 to "http_503", 429 to "http_429", 0 to "lost", 0 to "closed")) {
+            RtRoutes.refuse(RtRoutes.pick(s, lists(talk), now = 0)!!, status, code, now = 0)
+            assertNotNull(code, RtRoutes.pick(s, lists(talk), now = 1_000))
+        }
+    }
+
+    @Test fun aServerThatNeverAnswersIsAskedAgainOnceItsListLoads() {
+        fun loaded(at: Long) = lists(talk).mapValues { it.value.copy(at = at) }
+        RtRoutes.refuse(RtRoutes.pick(s, loaded(5), now = 0)!!, 0, app.caboose.realtime.RtProbe.SILENT, now = 0)
+        assertNull(RtRoutes.pick(s, loaded(5), now = RtRoutes.DAY_MS * 30))
+        assertNotNull(RtRoutes.pick(s, loaded(6), now = 1_000))
     }
 
     @Test fun aRefusedKeyIsNotAskedAgainUntilTheKeyChanges() {

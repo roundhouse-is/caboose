@@ -42,7 +42,7 @@ import java.util.Collections
 
 /** The realtime probe on both levels, against fake servers that only answer localhost. */
 class RealtimeProbeTest {
-    private enum class Endpoint { UPGRADE, NOT_FOUND, REFUSED, SILENT, NAMED }
+    private enum class Endpoint { UPGRADE, NOT_FOUND, REFUSED, BUSY, SILENT, NAMED }
 
     private class Fake(models: String, var endpoint: Endpoint = Endpoint.UPGRADE, var realtime: String? = null) : AutoCloseable {
         val server = MockWebServer()
@@ -58,6 +58,7 @@ class RealtimeProbeTest {
                         path.startsWith("/v1/realtime") -> when (endpoint) {
                             Endpoint.NOT_FOUND -> MockResponse().setResponseCode(404)
                             Endpoint.REFUSED -> MockResponse().setResponseCode(401)
+                            Endpoint.BUSY -> MockResponse().setResponseCode(503)
                             Endpoint.SILENT -> MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)
                             Endpoint.NAMED -> MockResponse().setResponseCode(400).setBody("""{"error":{"message":"Missing required parameter: model"}}""")
                             Endpoint.UPGRADE -> {
@@ -154,6 +155,14 @@ class RealtimeProbeTest {
         assertTrue(fake.modelProbes.isEmpty())
         assertTrue(run(sv, l).isEmpty())
         assertEquals("unknown is not remembered", 2, fake.probes.size)
+    }
+
+    @Test fun aBusyServerIsAskedAgainWithTheNextList() = Fake(chat, Endpoint.BUSY).use { fake ->
+        val sv = sv(fake); val l = list(chat, fake.url)
+        assertTrue(run(sv, l).isEmpty())
+        assertEquals(1, fake.probes.size)
+        assertTrue(run(sv, l).isEmpty())
+        assertEquals("a busy server says nothing about realtime", 2, fake.probes.size)
     }
 
     @Test fun whatTheListStatesNeedsNoProbe() = Fake(stated).use { fake ->

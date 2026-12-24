@@ -200,9 +200,8 @@ class RtTalk(private val c: RtConfig) {
         if (rid.isNotEmpty() && rid in dropped) { if (type == "response.done") dropped -= rid; return }
         when (type) {
             "error" -> if (!ready) {
-                val err = e.obj("error")
                 failed = true
-                out += RtOut.Failed(err?.str("code")?.ifEmpty { null } ?: err?.str("type")?.ifEmpty { null } ?: "error", err?.str("message").orEmpty())
+                out += RtOut.Failed(RtProbe.code(e), e.obj("error")?.str("message").orEmpty())
             }
             "session.created" -> if (!updateSent) { updateSent = true; out += RtOut.Send(RtWire.sessionUpdate(c)) }
             "session.updated" -> if (updateSent && !ready) {

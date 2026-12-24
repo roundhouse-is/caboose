@@ -11061,6 +11061,26 @@
    "heard_as": "person"
   }
  ],
+ "refusals": [
+  { "name": "a refused key", "status": 401, "code": "http_401", "lasts": "key" },
+  { "name": "a key that may not", "status": 403, "code": "http_403", "lasts": "key" },
+  { "name": "a key refused in an event", "status": 0, "code": "invalid_api_key", "lasts": "key" },
+  { "name": "no such path", "status": 404, "code": "http_404", "lasts": "day" },
+  { "name": "no such method", "status": 405, "code": "http_405", "lasts": "day" },
+  { "name": "not made", "status": 501, "code": "http_501", "lasts": "day" },
+  { "name": "a session that hears no turns", "status": 0, "code": "turn_detection_off", "lasts": "day" },
+  { "name": "an event that says it is not made", "status": 0, "code": "not_implemented", "lasts": "day" },
+  { "name": "an event that says the model does not do it", "status": 0, "code": "unsupported_model", "lasts": "day" },
+  { "name": "a server that never answers", "status": 0, "code": "timeout", "lasts": "list" },
+  { "name": "a request that took too long", "status": 408, "code": "http_408", "lasts": "passes" },
+  { "name": "too many requests", "status": 429, "code": "http_429", "lasts": "passes" },
+  { "name": "a fault of the server", "status": 500, "code": "http_500", "lasts": "passes" },
+  { "name": "a busy server", "status": 503, "code": "http_503", "lasts": "passes" },
+  { "name": "an event of a busy server", "status": 0, "code": "server_error", "lasts": "passes" },
+  { "name": "an event of too many requests", "status": 0, "code": "rate_limit_exceeded", "lasts": "passes" },
+  { "name": "no network", "status": 0, "code": "unreachable", "lasts": "passes" },
+  { "name": "a dropped connection", "status": 0, "code": "closed", "lasts": "passes" }
+ ],
  "probe": {
   "endpoint": [
    {
@@ -11119,6 +11139,34 @@
     "status": 0,
     "said": "",
     "answer": "unknown"
+   },
+   {
+    "name": "501 means no",
+    "upgraded": false,
+    "status": 501,
+    "said": "",
+    "answer": "no"
+   },
+   {
+    "name": "a busy server is unknown",
+    "upgraded": false,
+    "status": 503,
+    "said": "<html>Service Unavailable</html>",
+    "answer": "unknown"
+   },
+   {
+    "name": "too many requests is unknown",
+    "upgraded": false,
+    "status": 429,
+    "said": "",
+    "answer": "unknown"
+   },
+   {
+    "name": "a lost connection is unknown",
+    "upgraded": false,
+    "status": 0,
+    "said": "",
+    "answer": "unknown"
    }
   ],
   "model": [
@@ -11132,6 +11180,32 @@
     "name": "an error before the session means no",
     "session_created": false,
     "status": 0,
+    "code": "unsupported_model",
+    "answer": "no"
+   },
+   {
+    "name": "an error of a busy server is unknown",
+    "session_created": false,
+    "status": 0,
+    "code": "server_error",
+    "answer": "unknown"
+   },
+   {
+    "name": "a lost connection is unknown",
+    "session_created": false,
+    "status": 0,
+    "answer": "unknown"
+   },
+   {
+    "name": "a busy server is unknown",
+    "session_created": false,
+    "status": 503,
+    "answer": "unknown"
+   },
+   {
+    "name": "404 means no",
+    "session_created": false,
+    "status": 404,
     "answer": "no"
    },
    {
