@@ -18,7 +18,7 @@ import UIKit
         let doc: JSON, c: JSON, store: Store, here: Folder, other: Folder
         var asked = 0, clock = 5_000.0
         var whileAsked: (() async throws -> Void)?, whileLooked: (() async throws -> Void)?
-        var old: [FolderMail] = [], mails: [Int: Int] = [:], papers: [Int: Int] = [:], file: PaperFile?
+        var old: [FolderMail] = [], mails: [Int: Int] = [:], papers: [Int: Int] = [:], file: PaperFile?, moved: FolderMoveReceipt?
         let zone = TimeZone(identifier: "UTC")!
 
         /// A file that is no picture is not looked at.
@@ -101,7 +101,9 @@ import UIKit
             case _ where s.hasPrefix("paper out"): old = work.decide(here, try #require(papers[n]), belongs: false)
             case _ where s.hasPrefix("out"): old = work.decide(here, try #require(mails[n]), belongs: false)
             case _ where s.hasPrefix("keep"): work.decide(here, try #require(mails[n]), belongs: true)
-            case _ where s.hasPrefix("move"): #expect(work.move(from: here, mails: [try #require(mails[n])], to: other) != nil)
+            case _ where s.hasPrefix("move"): moved = try #require(work.move(from: here, mails: [try #require(mails[n])], to: other))
+            case "undo move": work.undoMove(try #require(moved))
+            case "delete elsewhere": store.context.delete(other); try store.context.save(); FolderFiles.tidy(store)
             case "undo": await work.undo(here, mails: old)
             case "leave": work.leftPapers(here)
             case "copy": copy(try #require(file))
@@ -113,12 +115,18 @@ import UIKit
             let name = c["name"]?.text ?? ""
             func want(_ key: String) -> [String] { (c[key]?.items ?? []).compactMap(\.text).sorted() }
             func shown(_ f: Folder) -> [String] { FolderState(f.mails, f.entries, zone: zone).given.filter { !$0.gone }.map(\.words).sorted() }
-            #expect(shown(here) == want("facts"), "\(name)"); #expect(shown(other) == want("elsewhere"), "\(name): elsewhere")
+            let deleted = c["do"]?.items?.contains { $0.text == "delete elsewhere" } == true
+            #expect(shown(here) == want("facts"), "\(name)"); #expect(deleted || shown(other) == want("elsewhere"), "\(name): elsewhere")
             #expect(asked == c["asked"]?.count, "\(name): read for facts")
-            for f in [here, other] {
+            if let n = c["files"]?.count {
+                FolderFiles.tidy(store)
+                #expect((try? FileManager.default.contentsOfDirectory(atPath: FolderFiles.folder(store).path))?.count == n, "\(name): files on the phone")
+            }
+            for f in deleted ? [here] : [here, other] {
                 #expect(!FolderState(f.mails, f.entries, zone: zone).given.contains { $0.doubt == .compare }, "\(name): every sentence is in the paper")
                 let inside = FolderState(f.mails, [], zone: zone).papers
                 #expect(inside.allSatisfy { FolderPapers.words($0, f.mails).hasPrefix("Dear customer") }, "\(name): the paper has its words")
+                #expect(inside.allSatisfy { p in p.file.map { FileManager.default.fileExists(atPath: FolderFiles.url(store, $0).path) } == true }, "\(name): the paper can be opened")
                 #expect(inside.count { !$0.text.isBlank } <= 1, "\(name): one row has them")
                 #expect(!f.mails.contains { $0.place == .inside && !$0.read }, "\(name): nothing is left to read")
             }
