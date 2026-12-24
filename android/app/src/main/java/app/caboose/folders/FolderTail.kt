@@ -105,4 +105,6 @@ object FolderChats {
     fun of(ctx: Context, chat: String?): String = chat?.let { sp(ctx).getString(it, null) }.orEmpty()
     fun mark(ctx: Context, chat: String, card: String) = sp(ctx).edit().putString(chat, card).apply()
     fun forget(ctx: Context, chat: String) = sp(ctx).edit().remove(chat).apply()
+    fun all(ctx: Context): Map<String, String> = sp(ctx).all.mapNotNull { (k, v) -> (v as? String)?.let { k to it } }.toMap()
+    fun replace(ctx: Context, cards: Map<String, String>) = sp(ctx).edit().clear().apply { cards.forEach { (k, v) -> putString(k, v) } }.apply()
 }

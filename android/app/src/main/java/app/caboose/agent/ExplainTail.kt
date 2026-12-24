@@ -70,6 +70,9 @@ object ExplainChats {
         write(ctx, read(ctx) + (chat to info))
     }
 
+    fun all(ctx: Context): Map<String, ExplainInfo> = read(ctx)
+    fun replace(ctx: Context, all: Map<String, ExplainInfo>) = write(ctx, all)
+
     fun of(ctx: Context, chat: String?): ExplainInfo? = chat?.let { read(ctx)[it] }
 
     fun forget(ctx: Context, chat: String) {

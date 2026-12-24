@@ -1,0 +1,37 @@
+{
+  "note": "Which chats of a backup are about which folder after a restore. sent are the rows of the file, null for one from before there were any. held is what the phone knew before. there are the folders after the restore, and in_file says whether they came with the file. kept is chat to folder.",
+  "chats": {
+    "ask": {"title": "Ferritin value", "first": "What does the value mean?"},
+    "explain": {"title": "Explain: Lab report", "first": "Explain this report.\n\n[attached: Lab report.pdf | The page is read | doc-1a2b.txt]\nAll of it"},
+    "explain_mum": {"title": "Explain: Letter", "first": "Explain this report. It is about Anna Beispiel, not me."},
+    "renamed": {"title": "My blood", "first": "Explain this report.\n\n[attached: Lab report.pdf | The page is read | doc-1a2b.txt]\nAll of it"},
+    "typed": {"title": "Explain: the budget", "first": "Explain this report. Then make a table of it."},
+    "boiler": {"title": "Boiler quote", "first": "Is this a fair price?"}
+  },
+  "health": {"id": 4, "createdAt": 1000, "health": true},
+  "other": {"id": 5, "createdAt": 2000, "health": false},
+  "cases": [
+    {"name": "the links of the file come back", "in_file": true, "there": ["health", "other"], "held": [],
+      "sent": [{"chat": "ask", "folder": 4, "createdAt": 1000, "health": true}, {"chat": "explain", "folder": 4, "createdAt": 1000, "explains": true, "paper": 9, "health": true}, {"chat": "boiler", "folder": 5, "createdAt": 2000}],
+      "kept": {"ask": 4, "explain": 4, "boiler": 5}, "papers": {"explain": 9}, "lost": 0},
+    {"name": "a link of the phone that the file does not have goes", "in_file": true, "there": ["health"],
+      "held": [{"chat": "boiler", "folder": 4, "createdAt": 1000, "health": true}], "sent": [], "kept": {}, "lost": 0},
+    {"name": "a file without folders on the phone that has them", "in_file": false, "there": ["health"],
+      "held": [{"chat": "explain", "folder": 4, "createdAt": 1000, "explains": true, "paper": 7, "health": true}],
+      "sent": [{"chat": "ask", "folder": 4, "createdAt": 1000, "health": true}, {"chat": "explain", "folder": 4, "createdAt": 1000, "explains": true, "paper": 0, "health": true}],
+      "kept": {"ask": 4, "explain": 4}, "papers": {"explain": 7}, "lost": 0},
+    {"name": "a file without folders on another phone says so", "in_file": false, "there": [], "held": [],
+      "sent": [{"chat": "ask", "folder": 4, "createdAt": 1000, "health": true}, {"chat": "explain", "folder": 4, "createdAt": 1000, "explains": true, "health": true}, {"chat": "boiler", "folder": 5, "createdAt": 2000}],
+      "kept": {}, "lost": 2},
+    {"name": "the same number is another folder on this phone", "in_file": false, "there": ["other"], "held": [],
+      "sent": [{"chat": "ask", "folder": 5, "createdAt": 1000, "health": true}], "kept": {}, "lost": 1},
+    {"name": "a row of a chat that is not in the file", "in_file": true, "there": ["health"], "held": [],
+      "sent": [{"chat": "gone", "folder": 4, "createdAt": 1000, "health": true}], "kept": {}, "lost": 0},
+    {"name": "an older file: only what the app itself wrote is sure", "in_file": true, "there": ["health", "other"], "held": [], "sent": null,
+      "kept": {"explain": 4, "explain_mum": 4}, "lost": 0},
+    {"name": "an older file on the phone that still knows", "in_file": true, "there": ["health", "other"],
+      "held": [{"chat": "ask", "folder": 4, "createdAt": 1000, "health": true}, {"chat": "gone", "folder": 4, "createdAt": 1000, "health": true}], "sent": null,
+      "kept": {"ask": 4, "explain": 4, "explain_mum": 4}, "lost": 0},
+    {"name": "an older file without folders", "in_file": false, "there": [], "held": [], "sent": null, "kept": {}, "lost": 2}
+  ]
+}
