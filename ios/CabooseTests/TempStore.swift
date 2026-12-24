@@ -67,6 +67,7 @@ public nonisolated func CabooseTestStoresPrepare() {
 
     private static var tracked: [(folder: URL, box: Box)] = []
     nonisolated(unsafe) private static var folders: [URL] = []
+    private static var faults: [URL: String] = [:]
     private static var installed = false
     private static var started = false
 
@@ -100,7 +101,16 @@ public nonisolated func CabooseTestStoresPrepare() {
             }
         }
         tracked = keep
-        for folder in dead { try? FileManager.default.removeItem(at: folder) }
+        for folder in dead {
+            do { try FileManager.default.removeItem(at: folder) } catch { faults[folder] = "\(error)" }
+        }
+    }
+
+    /// Why `folder` is still there after a clean: its container is held, or the removal failed. A test says it when it fails.
+    static func why(_ folder: URL) -> String {
+        let held = tracked.contains { $0.folder == folder && $0.box.container != nil }
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        return "\(folder.lastPathComponent): \(held ? "store still held" : faults[folder] ?? "no fault"), holds \(files.sorted())"
     }
 
     static func clean() { sweep() }

@@ -40,6 +40,6 @@ import Testing
         stores.removeAll()
         TempStore.clean()
         let remaining = folders.filter { fm.fileExists(atPath: $0.path) }
-        #expect(remaining.isEmpty, "clean left test store folders: \(remaining.map(\.lastPathComponent))")
+        #expect(remaining.isEmpty, "clean left test store folders: \(remaining.map(TempStore.why))")
     }
 }
