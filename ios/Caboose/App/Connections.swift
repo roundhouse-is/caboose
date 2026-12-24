@@ -6,6 +6,9 @@ nonisolated struct Connection: Codable, Identifiable, Equatable, Hashable {
     var name: String, url: String, on = true
     /// The MCP version it last spoke, so the app need not ask again after a restart.
     var speaks: String?
+    /// Whether a key or a sign-in was ever kept for it. One that never had any is used without asking the Keychain. Nil in an entry of an
+    /// older version, until the Keychain has said.
+    var sealed: Bool?
 
     /// The front of its tools' names.
     var prefix: String {
@@ -30,17 +33,36 @@ nonisolated struct Secret: Codable, Equatable { var key = "", signIn: SignIn? = 
 /// Where the secrets are. Reading the Keychain takes time and fails while the phone is locked, so what was read is remembered.
 final class Secrets {
     private var known: [UUID: Secret] = [:]
-    private let saved: Bool, keychain: (UUID) -> Keychain.Found
+    /// Those that never had a secret, so that what the Keychain says about them does not matter.
+    private var none: Set<UUID> = []
+    /// Told before the first secret of one of those is kept.
+    var first: ((UUID) -> Void)?
+    let saved: Bool
+    private let keychain: (UUID) -> Keychain.Found
     /// How the drawers that hold no more than names are read.
     let drawer: (String, Keychain.Drawer) -> Keychain.Found
-    init(saved: Bool = true, keychain: @escaping (UUID) -> Keychain.Found = { Keychain.look($0.uuidString, in: .connection) }, drawer: @escaping (String, Keychain.Drawer) -> Keychain.Found = { Keychain.look($0, in: $1) }) { self.saved = saved; self.keychain = keychain; self.drawer = drawer }
+    init(saved: Bool = true, keychain: @escaping (UUID) -> Keychain.Found = { Keychain.look($0.uuidString, in: .connection) }, drawer: @escaping (String, Keychain.Drawer) -> Keychain.Found = { Keychain.look($0, in: $1) }) {
+        self.saved = saved; self.keychain = keychain
+        let shelf = shelf
+        self.drawer = saved ? drawer : { shelf.texts["\($1.rawValue)/\($0)"].map { .text($0) } ?? .gone }
+    }
+    /// What the drawers hold when nothing is saved.
+    private final class Shelf { var texts: [String: String] = [:] }
+    private let shelf = Shelf()
+    /// Writes what `drawer` reads. An empty text takes the entry away.
+    func keep(_ text: String, for account: String, in d: Keychain.Drawer) throws {
+        if saved { try Keychain.save(text, for: account, in: d) } else { shelf.texts["\(d.rawValue)/\(account)"] = text.isEmpty ? nil : text }
+    }
+    func drop(_ account: String, in d: Keychain.Drawer) {
+        if saved { Keychain.remove(account, in: d) } else { shelf.texts["\(d.rawValue)/\(account)"] = nil }
+    }
 
     subscript(_ id: UUID) -> Secret { if case .there(let s) = look(id) { s } else { Secret() } }
     /// Whether a secret is there, is gone for good, or only cannot be opened just now.
     enum Look { case there(Secret), gone, notNow }
     func look(_ id: UUID) -> Look {
         if let s = known[id] { return .there(s) }
-        guard saved else { return .gone }
+        guard saved, !none.contains(id) else { return .gone }
         switch keychain(id) {
         case .notNow: return .notNow
         case .gone: return .gone
@@ -51,7 +73,9 @@ final class Secrets {
         }
     }
     func shut(_ id: UUID) -> Bool { if case .notNow = look(id) { true } else { false } }
+    func never(_ id: UUID) { none.insert(id) }
     func put(_ id: UUID, _ s: Secret) throws {
+        if none.remove(id) != nil { first?(id) }
         known[id] = s
         if saved { try Keychain.save(String(decoding: JSONEncoder().encode(s), as: UTF8.self), for: id.uuidString, in: .connection) }
     }
@@ -247,14 +271,42 @@ final class Secrets {
         file = folder.appending(path: "connections.json"); self.secrets = secrets
         let list = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode([Connection].self, from: $0) } ?? []
         all = list
+        for c in list where c.sealed == false { secrets.never(c.id) }
         let signIns = SignIns(secrets, list.map(\.id))
         self.signIns = signIns
         let heard = Heard()
-        tools = ServerTools(connect: { c in MCPClient(url: c.url, key: secrets[c.id].key, bearer: signIns.bearer(c.id), speaks: c.speaks, heard: { heard.to?(c.id, $0) }) }, report: { signIns.report($0.id, $1) }, keeps: { !secrets.shut($0.id) })
+        tools = ServerTools(connect: { c in
+            var key = ""
+            heard.shut.remove(c.id)
+            switch secrets.look(c.id) {
+            case .there(let s): key = s.key
+            case .gone: break
+            case .notNow: heard.shut.insert(c.id)
+            }
+            // Of one look: without its key the service would say that nobody is signed in, also when the Keychain opens a moment later.
+            let bearer = heard.shut.contains(c.id) ? Bearer(token: { _ in throw KeyShut("sign-in") }, refused: {}) : signIns.bearer(c.id)
+            return MCPClient(url: c.url, key: key, bearer: bearer, speaks: c.speaks, heard: { heard.to?(c.id, $0) })
+        }, report: { signIns.report($0.id, $1) }, keeps: { !heard.shut.contains($0.id) })
         heard.to = { [weak self] id, v in self?.speaks(id, v) }
+        secrets.first = { [weak self] id in self?.seal(id, true) }
+        for c in list where c.sealed == nil {
+            switch secrets.look(c.id) {
+            case .there: seal(c.id, true)
+            case .gone: secrets.never(c.id); seal(c.id, false)
+            case .notNow: break
+            }
+        }
     }
     /// Lets the clients reach the list, which does not exist yet while they are made.
-    private final class Heard { var to: ((UUID, String) -> Void)? }
+    private final class Heard {
+        var to: ((UUID, String) -> Void)?
+        /// Those whose client was made while their secret did not open.
+        var shut: Set<UUID> = []
+    }
+    private func seal(_ id: UUID, _ has: Bool) {
+        guard let i = all.firstIndex(where: { $0.id == id }), all[i].sealed != has else { return }
+        all[i].sealed = has; save()
+    }
     private func speaks(_ id: UUID, _ version: String) {
         guard let i = all.firstIndex(where: { $0.id == id }), all[i].speaks != version else { return }
         all[i].speaks = version; save()
@@ -267,7 +319,8 @@ final class Secrets {
         let first = given.isEmpty ? Address.host(at) : String(given.prefix(40))
         var c = Connection(name: first, url: at), n = 2
         while all.contains(where: { $0.prefix == c.prefix || $0.name.caseInsensitiveCompare(c.name) == .orderedSame }) { c.name = "\(first) \(n)"; n += 1 }
-        if !key.isEmpty { try secrets.put(c.id, Secret(key: key)) }
+        c.sealed = !key.isEmpty
+        if key.isEmpty { secrets.never(c.id) } else { try secrets.put(c.id, Secret(key: key)) }
         all.append(c); save()
         return c
     }
@@ -290,6 +343,15 @@ final class Secrets {
 
     /// The first server in use whose sign-in ended by itself.
     var ended: Connection? { all.first { $0.on && signIns.lost.contains($0.id) } }
+
+    /// Said to the model when a service that is on could not be asked for this message of `chat`, because its key or its sign-in does not
+    /// open now. `only` are the tools of a run: it hears of no other service.
+    func shutTail(_ chat: String, only: [String]? = nil) -> String {
+        let shut = tools.closed(chat), names = all.filter { c in c.on && shut.contains(c.id) && only?.contains { $0.hasPrefix("\(c.prefix)__") } != false }.map(\.name)
+        guard !names.isEmpty else { return "" }
+        let one = names.count == 1
+        return "\n\n[\(names.joined(separator: ", ")) cannot be used in this answer: \(one ? KeyShut.why : KeyShut.whys). If the question needs \(one ? "it" : "them"), say so, and that nothing is lost and Caboose tries again with the next message.]"
+    }
 
     /// The tools of every server that is on, for one message of `chat`.
     func offered(_ chat: String) async throws -> [Tool] {

@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 import Security
 
 /// What the app keeps secret. It can be read only on this phone and is in no backup.
@@ -31,13 +32,26 @@ nonisolated enum Keychain {
         #endif
         var q = query(account, drawer)
         q[kSecReturnData] = true
-        var out: CFTypeRef?
-        switch SecItemCopyMatching(q as CFDictionary, &out) {
-        case errSecSuccess: return (out as? Data).map { .text(String(decoding: $0, as: UTF8.self)) } ?? .notNow
-        case errSecItemNotFound: return .gone
-        default: return .notNow
+        return found {
+            var out: CFTypeRef?
+            let status = SecItemCopyMatching(q as CFDictionary, &out)
+            return (status, out as? Data)
         }
     }
+    /// Any other answer than there and not there says nothing about the entry, so it is asked for once more at once.
+    static func found(_ ask: () -> (OSStatus, Data?)) -> Found {
+        var last = errSecSuccess
+        for _ in 0..<2 {
+            let (status, data) = ask()
+            if status == errSecSuccess, let data { return .text(String(decoding: data, as: UTF8.self)) }
+            if status == errSecItemNotFound { return .gone }
+            last = status
+        }
+        // The number only: it says why, and nothing of what is kept.
+        log.error("The Keychain did not open an entry: \(last, privacy: .public)")
+        return .notNow
+    }
+    private static let log = Logger(subsystem: "is.roundhouse.caboose", category: "keychain")
     static func read(_ account: String, in drawer: Drawer = .server) -> String? { if case .text(let s) = look(account, in: drawer) { s } else { nil } }
 
     /// Keys that an older version kept for an unlocked phone only.

@@ -349,6 +349,7 @@ class ToolRegistry(private val ctx: Context, private val db: AppDb = AppDb.get(c
     /** See [ServerTools.sent] and [ServerTools.offline]. */
     fun sent(chat: String) = servers.sent(chat)
     fun offline() = servers.offline()
+    fun shutTail(chat: String, only: Set<String>?) = servers.shutTail(chat, only)
 
     /** Every tool on offer. [chat] keeps the server tools it has, see [ServerTools]. */
     suspend fun all(chat: String = ""): List<ToolDef> {

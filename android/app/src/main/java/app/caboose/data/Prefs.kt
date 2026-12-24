@@ -42,7 +42,9 @@ class Sealer(private val key: () -> SecretKey) {
         if (sealed.isEmpty()) return ""
         return (read(sealed) as? Opened.Text)?.plain.orEmpty()
     }
-    fun read(sealed: String): Opened {
+    /** The Keystore of some phones fails once and then answers, so it is asked once more at once. */
+    fun read(sealed: String): Opened = once(sealed).let { if (it == Opened.NotNow) once(sealed) else it }
+    private fun once(sealed: String): Opened {
         return try {
             val raw = Base64.getDecoder().decode(sealed)
             val c = Cipher.getInstance("AES/GCM/NoPadding")

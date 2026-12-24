@@ -315,10 +315,12 @@ class KeptSecretsTest {
         got(v, "three", now + 3)
         assertEquals("nothing is written over what does not open", before, file.disk)
         assertEquals("what comes meanwhile is there to read", listOf("three"), texts(v))
+        v.load(now + 4).let { words(Opened.NotNow, it.olderWords); assertTrue(it.olderWords!!.endsWith("Older messages are missing here.")) }
         ChatKeep.view(shut, sam, MsgApp.WhatsApp, RangeKind.SevenDays, now + 2).let { words(Opened.NotNow, it.emptyBody) }
         words(Opened.NotNow, ChatKeep.summaries(shut, listOf(sam), now + 2).single().text)
         box.fault = null
         assertEquals(listOf("one", "two", "three"), texts(v))
+        assertNull(v.load(now + 5).olderWords)
         assertEquals("and it is on the disk", listOf("one", "two", "three"), texts(ChatVault(file, box)))
         // One that never opens again holds nothing back.
         box.fault = Opened.Gone; assertEquals(emptyList<String>(), texts(ChatVault(file, box)))

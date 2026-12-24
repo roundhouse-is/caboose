@@ -48,8 +48,9 @@ import Testing
         let home = try ToolServer("lights_set"); home.takes = ["Bearer token-1", "Bearer key-1"]
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let first = Connections(folder: folder, secrets: Secrets(saved: false))
+        let before = Secrets(saved: false), first = Connections(folder: folder, secrets: before)
         let signed = try first.add(name: "Home", url: home.url, key: ""), keyed = try first.add(name: "Garden", url: home.url, key: "")
+        for c in [signed, keyed] { try before.put(c.id, Secret(key: "key-1")) }
         defer { for c in [signed, keyed] { Keychain.remove(c.id.uuidString, in: .connection) } }
         try phone.put(Secret(signIn: SignIn(resource: home.url, issuer: "i", authorize: "a", token: "t", access: "token-1", refresh: "r-1")), signed.id.uuidString, .connection)
         try phone.put(Secret(key: "key-1"), keyed.id.uuidString, .connection)
@@ -70,6 +71,75 @@ import Testing
         let again = Connections(folder: folder, secrets: phone.secrets)
         again.signOut(signed)
         #expect(!again.shut(signed) && again.signIns.needsSignIn(signed.id), "signing out wins")
+    }
+    @Test func anOddAnswerIsAskedForOnceMore() {
+        var said: [(OSStatus, Data?)] = [], asked = 0
+        func look(_ answers: (OSStatus, Data?)...) -> Keychain.Found { said = answers; asked = 0; return Keychain.found { asked += 1; return said.removeFirst() } }
+        #expect(look((errSecNotAvailable, nil), (errSecSuccess, Data("a".utf8))) == .text("a") && asked == 2)
+        #expect(look((errSecNotAvailable, nil), (errSecItemNotFound, nil)) == .gone && asked == 2)
+        #expect(look((errSecSuccess, nil), (errSecInteractionNotAllowed, nil)) == .notNow && asked == 2, "twice and no more")
+        #expect(look((errSecItemNotFound, nil)) == .gone && asked == 1)
+        #expect(look((errSecSuccess, Data("a".utf8))) == .text("a") && asked == 1)
+    }
+    @Test func aServiceThatNeverHadASecretDoesNotAskTheKeychain() async throws {
+        let home = try ToolServer("lights_set"), folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let first = Connections(folder: folder, secrets: phone.secrets)
+        phone.shut = true
+        let c = try first.add(name: "Home", url: home.url, key: "")
+        #expect(try await first.tools.list(c).count == 1 && !first.shut(c))
+        let next = Connections(folder: folder, secrets: phone.secrets)
+        #expect(next.all.first?.sealed == false && next.signIns.status(c.id).state == .added)
+        #expect(try await next.tools.list(next.all[0]).count == 1)
+        // The entry of an older version does not say it. It is written down as soon as the Keychain has.
+        let file = folder.appending(path: "connections.json")
+        try String(decoding: Data(contentsOf: file), as: UTF8.self).replacingOccurrences(of: #","sealed":false"#, with: "").replacingOccurrences(of: #""sealed":false,"#, with: "").write(to: file, atomically: true, encoding: .utf8)
+        #expect(Connections(folder: folder, secrets: phone.secrets).all.first?.sealed == nil)
+        phone.shut = false
+        #expect(Connections(folder: folder, secrets: phone.secrets).all.first?.sealed == false)
+        phone.shut = true
+        #expect(Connections(folder: folder, secrets: phone.secrets).shut(c) == false)
+    }
+    @Test func aFirstSignInIsWrittenDownBeforeItIsKept() throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString), secrets = Secrets(saved: false)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let k = Connections(folder: folder, secrets: secrets), c = try k.add(name: "Home", url: "https://home.example.org", key: "")
+        #expect(k.all[0].sealed == false)
+        try secrets.put(c.id, Secret(signIn: SignIn(resource: c.url, issuer: "i", authorize: "a", token: "t", access: "token-1")))
+        #expect(k.all[0].sealed == true)
+        phone.shut = true
+        #expect(Connections(folder: folder, secrets: phone.secrets).shut(c), "after a restart it waits for the Keychain")
+    }
+    /// One message that the Keychain is shut for costs that message the tools, and it is said.
+    @Test func aServiceThatDoesNotOpenIsNamedAndComesBack() async throws {
+        let web = try StandIn(), home = try ToolServer("lights_set"), store = try tempStore()
+        home.takes = ["Bearer key-1"]
+        let c = try Connections(folder: store.home, secrets: Secrets(saved: false)).add(name: "Home", url: home.url, key: "key-1")
+        try phone.put(Secret(key: "key-1"), c.id.uuidString, .connection)
+        phone.shut = true
+        let app = AppModel(store: store, defaults: defaults, secrets: phone.secrets)
+        try app.connect(url: web.url, key: "", list: ModelList.parse(Data(StandIn.models.utf8), url: web.url), chatModel: "auto")
+        web.add(.words("One.")); web.add(.words("Two.")); web.add(.words("Three."))
+        let chat = ChatModel(app)
+        chat.submit("Good morning"); await chat.wait()
+        #expect(web.chats[0].body.contains("Home cannot be used in this answer: \(KeyShut.why)."))
+        #expect(!web.chats[0].body.contains("home__lights_set") && home.web.requests.isEmpty, "nothing was asked without the key")
+        phone.shut = false
+        chat.submit("And now"); await chat.wait()
+        chat.submit("Again"); await chat.wait()
+        let tools = web.chats.map { JSON.parse($0.body)?["tools"]?.encoded ?? "" }, last = JSON.parse(web.chats[2].body)?["messages"]?.items?.last?.encoded ?? ""
+        #expect(tools[1].contains("home__lights_set") && tools[1] == tools[2] && last.contains("Again") && !last.contains("cannot be used"))
+    }
+    @Test func aRunHearsOnlyOfTheServicesItMayUse() async throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let first = Connections(folder: folder, secrets: Secrets(saved: false))
+        for n in ["Home", "Garden"] { _ = try first.add(name: n, url: "https://\(n).example.org", key: "key-1") }
+        phone.shut = true
+        let k = Connections(folder: folder, secrets: phone.secrets)
+        #expect(try await k.offered("a").isEmpty)
+        #expect(k.shutTail("a").contains("Home, Garden cannot be used in this answer: \(KeyShut.whys). If the question needs them"))
+        #expect(k.shutTail("a", only: ["garden__water"]).contains("[Garden cannot be used") && k.shutTail("a", only: ["web_search"]).isEmpty && k.shutTail("b").isEmpty)
     }
     @Test func googleDriveIsNotSignedOut() async throws {
         try phone.put(DriveAccount(email: "sam@example.com", client: "1-a", access: "token-1", refresh: "refresh-1", expires: .distantFuture, scope: Drive.scope), "drive", .drive)
@@ -165,10 +235,12 @@ import Testing
         phone.shut = false
         let made = try #require(await b.forFiles())
         #expect(try await BackupFile.look(made.url).locked)
-        let c = try app.connections.add(name: "Home", url: "https://mcp.example.com", key: "")
+        let store = try tempStore(), c = try Connections(folder: store.home, secrets: Secrets(saved: false)).add(name: "Home", url: "https://mcp.example.com", key: "key-1")
+        try phone.put(Secret(key: "key-1"), c.id.uuidString, .connection)
         phone.shut = true
-        let service = KeyShut.words("key of a service"), other = Backups(app, secrets: { let s = Secrets(saved: false); try? s.put("a good passphrase", in: .backup); return s }(), drive: Drive(Secrets(saved: false), client: ""))
+        let next = AppModel(store: store, defaults: defaults, secrets: phone.secrets)
+        let service = KeyShut.words("key of a service"), other = Backups(next, secrets: { let s = Secrets(saved: false); try? s.put("a good passphrase", in: .backup); return s }(), drive: Drive(Secrets(saved: false), client: ""))
         #expect(await other.forFiles() == nil && other.wrong == service, "\(other.wrong ?? "a file")")
-        app.connections.remove(c); BackupFolder.clear()
+        BackupFolder.clear()
     }
 }

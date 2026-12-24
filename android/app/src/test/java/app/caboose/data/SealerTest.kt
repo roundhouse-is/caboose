@@ -45,6 +45,13 @@ class SealerTest {
         assertEquals(Opened.Gone, Sealer(newKey().let { n -> { n } }).read(sealed)); assertEquals(Opened.Gone, Sealer { k }.read("not base64!"))
     }
 
+    @Test fun aKeystoreThatFailsOnceIsAskedOnceMore() {
+        val k = newKey(); val sealed = Sealer { k }.seal("secret"); var asked = 0; var odd = 1
+        val s = Sealer { asked++; if (odd-- > 0) throw java.security.ProviderException("Keystore operation failed") else k }
+        assertEquals(Opened.Text("secret"), s.read(sealed)); assertEquals(2, asked)
+        odd = 9; asked = 0; assertEquals(Opened.NotNow, s.read(sealed)); assertEquals("twice and no more", 2, asked)
+    }
+
     @Test fun emptyStaysEmpty() {
         val s = Sealer(newKey().let { k -> { k } })
         assertEquals("", s.seal("")); assertEquals("", s.open(""))

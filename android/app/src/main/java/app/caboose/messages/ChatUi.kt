@@ -113,6 +113,11 @@ internal fun ChatPage(
     } else {
         Spacer(Modifier.height(12.dp))
         val v = shown ?: view
+        kept.olderWords?.let {
+            Panel(Modifier.padding(bottom = 10.dp), border = C.amber, fill = C.amberBg) {
+                Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) { Lamp(C.amber); Text(it, style = T.small, color = C.text) }
+            }
+        }
         if (running) {
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Lamp(C.amber, pulse = true); Text("Summarising.", style = T.body, color = C.text)

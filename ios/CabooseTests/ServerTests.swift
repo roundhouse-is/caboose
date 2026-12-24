@@ -330,10 +330,10 @@ struct LookTests {
         try Keychain.save("rh_test", for: at)
         #expect(Keychain.read(at) == "rh_test")
         let name = UUID().uuidString, d = UserDefaults(suiteName: name)!
-        let a = AppModel(store: try .temporary(), defaults: d)
+        let a = AppModel(store: try .temporary(), defaults: d, secrets: Secrets())
         try a.connect(url: at, key: "rh_test", list: nil, chatModel: "auto")
         #expect(!String(describing: d.dictionaryRepresentation()).contains("rh_test"))
-        #expect(AppModel(store: try .temporary(), defaults: d).key == "rh_test")
+        #expect(AppModel(store: try .temporary(), defaults: d, secrets: Secrets()).key == "rh_test")
         a.signOut()
         #expect(Keychain.read(at) == nil && !a.ready)
     }

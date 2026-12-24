@@ -16,6 +16,9 @@ import Foundation
     private struct Place: Hashable { let chat: String, server: UUID }
     @ObservationIgnored private var carried: [Place: (act: Int, list: [MCPTool])] = [:]
 
+    /// The servers that a chat could not be given just now, because their key or sign-in does not open.
+    @ObservationIgnored private var shut = Set<Place>()
+
     private let connect: (Connection) -> MCPClient
     /// Told of each listing: nil when it worked.
     private let report: (Connection, Error?) -> Void
@@ -41,6 +44,7 @@ import Foundation
         asking[id]?.cancel(); asking[id] = nil
         clients[id] = nil; lists[id] = nil; failed[id] = nil
     }
+    func closed(_ chat: String) -> Set<UUID> { Set(shut.filter { $0.chat == chat }.map(\.server)) }
     func sent(_ chat: String) { sentChats.insert(chat) }
     /// The phone was offline, which is not the servers' fault, so they are asked again with the next message.
     func offline() { failed = [:] }
@@ -63,7 +67,7 @@ import Foundation
                 if acts[c.id, default: 0] == act { lists[c.id] = l; failed[c.id] = nil; asking[c.id] = nil; report(c, nil) }
                 return l
             } catch {
-                if acts[c.id, default: 0] == act { failed[c.id] = now(); asking[c.id] = nil; report(c, error) }
+                if acts[c.id, default: 0] == act { if !(error is KeyShut) { failed[c.id] = now() }; asking[c.id] = nil; report(c, error) }
                 throw error
             }
         }
@@ -81,13 +85,15 @@ import Foundation
 
     private func one(_ chat: String, _ c: Connection, _ signedOut: (Connection) -> Bool) async -> [MCPTool] {
         let act = acts[c.id, default: 0], place = Place(chat: chat, server: c.id)
+        shut.remove(place)
         // A sign-in that ran out does not take the tools from an open chat: a call then says to sign in.
         if let had = carried[place], had.act == act, !had.list.isEmpty || sentChats.contains(chat) { return had.list }
         // Not kept for the chat, so that signing in brings the tools.
         if signedOut(c) { return [] }
         var l = lists[c.id]
         if l == nil, failed[c.id].map({ now().timeIntervalSince($0) < rest }) != true {
-            l = try? await list(c, wait: most)
+            // Neither kept for the chat nor left alone for a while: the next message can open what this one could not.
+            do { l = try await list(c, wait: most) } catch is KeyShut { shut.insert(place); return [] } catch {}
             if l == nil, signedOut(c) { return [] }
         }
         carried[place] = (act, l ?? [])

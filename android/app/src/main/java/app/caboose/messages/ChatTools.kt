@@ -46,7 +46,7 @@ object ChatTools {
         val data = ChatStore.get(env.ctx).data(now)
         val view = ChatKeep.view(data, hit, app, kind, now, zone)
         if (view.lines.isEmpty()) return "${view.emptyTitle}. ${view.emptyBody}"
-        val shut = data.shutWords?.let { "$it Older messages are missing here.\n" }.orEmpty()
+        val shut = data.olderWords?.let { "$it\n" }.orEmpty()
         return buildString {
             append("Chat: ${hit.name}${if (hit.group) " (group)" else ""}, ${Say.app(app)}\n")
             append("Range: ${view.title}\n")

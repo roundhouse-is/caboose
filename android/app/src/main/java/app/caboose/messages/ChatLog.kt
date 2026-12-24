@@ -88,6 +88,8 @@ data class ChatData(
     @Transient val shut: Opened? = null,
 ) {
     val shutWords: String? get() = shut.words("messages", "New ones are kept from now on.")
+    /** The same over messages that came meanwhile. */
+    val olderWords: String? get() = shutWords?.let { "$it Older messages are missing here." }
 }
 
 /** One new message parsed from a notification, before it is stored. */

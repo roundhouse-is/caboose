@@ -65,6 +65,21 @@ class ServerToolsTest {
         assertEquals(listOf("a1", "b1", "c1"), names("three"))
     }
 
+    /** One look at a key that does not open costs that message the service, and it is said. It is not a fault of the service. */
+    @Test fun aServiceWhoseKeyDoesNotOpenIsNamedAndIsBackWithTheNextMessage() = runBlocking {
+        var opens = false; val why = "This phone cannot open the saved key right now."
+        t = ServerTools({ if (it.id == 2L && !opens) throw app.caboose.data.KeyShut(why); McpClient(it.url, "") }, { u, e -> reports += u to e }, waitMs = 600, restMs = 1_000, now = { clock })
+        assertEquals(listOf("a1", "c1"), names("chat"))
+        t.sent("chat")
+        assertEquals("\n\n[s2 cannot be used in this answer. $why If the question needs it, tell the user so.]", t.shutTail("chat"))
+        assertEquals("", t.shutTail("other")); assertEquals("a run hears only of what it may use", "", t.shutTail("chat", setOf("web_search", "s1__a1")))
+        assertTrue(t.shutTail("chat", setOf("s2__b1")).isNotEmpty()); assertEquals(0, b.listed.get())
+        opens = true
+        assertEquals(listOf("a1", "b1", "c1"), names("chat")); assertEquals("", t.shutTail("chat"))
+        opens = false
+        assertEquals("the chat keeps what it has", listOf("a1", "b1", "c1"), names("chat")); assertEquals("", t.shutTail("chat"))
+    }
+
     @Test(timeout = 20_000) fun aStopEndsTheWaitAndIsNoFault() = runBlocking {
         a.delayMs = 3_000; rows = rows.take(1)
         val slow = ServerTools({ McpClient(it.url, "") }, { u, e -> reports += u to e })

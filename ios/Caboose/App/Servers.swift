@@ -8,10 +8,10 @@ import Foundation
     /// One look at a time for each address.
     @ObservationIgnored fileprivate var looking: [String: Task<Void, Never>] = [:]
 
-    private let keychain: (String) -> Keychain.Found
+    private let secrets: Secrets
 
-    init(_ defaults: UserDefaults, _ urls: [String], keychain: @escaping (String) -> Keychain.Found = { Keychain.look($0) }) {
-        self.defaults = defaults; self.keychain = keychain
+    init(_ defaults: UserDefaults, _ urls: [String], _ secrets: Secrets = Secrets()) {
+        self.defaults = defaults; self.secrets = secrets
         func load<T: Decodable>(_ name: String) -> T? { defaults.data(forKey: name).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
         let lists: [String: ModelList] = load("lists") ?? [:]
         // An older version kept the list of its one server.
@@ -35,7 +35,7 @@ import Foundation
     }
     subscript(_ url: String) -> State { all[url] ?? State() }
     private func open(_ url: String) {
-        switch keychain(url) {
+        switch secrets.drawer(url, .server) {
         case .text(let k): all[url]?.key = k; all[url]?.shut = false
         case .gone: all[url]?.shut = false
         case .notNow: all[url]?.shut = true
@@ -71,11 +71,11 @@ import Foundation
     func keep(_ key: String, for url: String) throws {
         // Blank says that nobody typed one, and the one that does not open now is kept.
         if key.isEmpty, self[url].shut { return }
-        try Keychain.save(key, for: url)
+        try secrets.keep(key, for: url, in: .server)
         all[url, default: State()].key = key; all[url]?.shut = false
     }
     func forget(_ url: String) {
-        Keychain.remove(url)
+        secrets.drop(url, in: .server)
         all[url] = nil; save()
     }
     private func save() {

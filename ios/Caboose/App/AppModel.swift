@@ -240,13 +240,13 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         SelfHelpFaults.use(store.home.appending(path: "selfhelp.json"))
         self.store = store; self.defaults = defaults; links = FolderLinks(store.home, moving: defaults); self.secrets = secrets; connections = Connections(folder: store.home, secrets: secrets)
         lock = customLock ?? AppLock()
-        let mail = Mailboxes(folder: store.home, secrets: secrets), proton = ProtonCalendars(folder: store.home)
+        let mail = Mailboxes(folder: store.home, secrets: secrets), proton = ProtonCalendars(folder: store.home, saved: secrets.saved)
         self.mail = mail; self.proton = proton
         calendars = CalendarDesk(mail: mail, proton: proton)
         func load<T: Decodable>(_ name: String) -> T? { defaults.data(forKey: name).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
         let kept = load("settings") ?? Settings()
         settings = kept
-        states = ServerStates(defaults, kept.servers.map(\.url), keychain: { secrets.drawer($0, .server) })
+        states = ServerStates(defaults, kept.servers.map(\.url), secrets)
         chatGpt = ChatGptAccounts(secrets)
         blind = load("blind") ?? [:]; takesTools = load("tools") ?? [:]; strictTools = load("strict") ?? [:]; inWords = load("inWords") ?? [:]; nameless = load("nameless") ?? []; learned = load("learned") ?? [:]; edits = load("edits") ?? [:]
         chatGpt.lost = { [weak self] in self?.lostPlan($0) }
@@ -620,13 +620,13 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     func useSearch(_ p: SearchProvider) throws {
         // Blank says that nobody typed one, and the one that does not open now is kept.
         if p.key.isEmpty, keyShut(p.kind) { throw KeyShut() }
-        try Keychain.save(p.key, for: p.kind.rawValue, in: .search)
+        try secrets.keep(p.key, for: p.kind.rawValue, in: .search)
         settings.searchURLs[p.kind.rawValue] = p.url.isEmpty ? nil : p.url
         settings.searchBy = p.kind.rawValue
         resetSearchStatus()
     }
     func removeSearch(_ k: SearchKind) {
-        Keychain.remove(k.rawValue, in: .search)
+        secrets.drop(k.rawValue, in: .search)
         settings.searchURLs[k.rawValue] = nil
         if settings.search == k { settings.searchBy = "" }
         resetSearchStatus()

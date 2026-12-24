@@ -34,10 +34,10 @@ import Testing
         d.set(try JSONEncoder().encode(list(url, ServerModel(id: "a"))), forKey: "models")
         try Keychain.save("k1", for: url)
         let store = try Store.temporary()
-        for _ in 0..<2 { let a = AppModel(store: store, defaults: d); #expect(a.settings.url == url && a.key == "k1" && a.model(.images) == "draw" && a.list?.models.map(\.id) == ["a"]) }
-        let a = AppModel(store: store, defaults: d)
+        for _ in 0..<2 { let a = AppModel(store: store, defaults: d, secrets: Secrets()); #expect(a.settings.url == url && a.key == "k1" && a.model(.images) == "draw" && a.list?.models.map(\.id) == ["a"]) }
+        let a = AppModel(store: store, defaults: d, secrets: Secrets())
         a.settings.readAnswers = true
-        let b = AppModel(store: store, defaults: d)
+        let b = AppModel(store: store, defaults: d, secrets: Secrets())
         #expect(b.settings == a.settings && b.settings.servers.count == 1 && b.key == "k1" && b.list?.models.map(\.id) == ["a"])
     }
 
@@ -100,7 +100,7 @@ import Testing
         if s == nil { d.modelServers = nil; d.jobs = nil; d.chatModel = chat; d.imageModel = image }
         return d
     }
-    private func fresh() throws -> AppModel { AppModel(store: try .temporary(), defaults: UserDefaults(suiteName: "servers-\(UUID().uuidString)")!, secrets: Secrets(saved: false)) }
+    private func fresh(_ secrets: Secrets = Secrets(saved: false)) throws -> AppModel { AppModel(store: try .temporary(), defaults: UserDefaults(suiteName: "servers-\(UUID().uuidString)")!, secrets: secrets) }
     private var here: Settings { one().putting(ModelServer(id: "s", url: Self.studio, name: "Studio")) }
     private func joined(_ here: Settings, _ d: BackupDoc, _ list: ModelList? = nil) -> JoinedServers { JoinedServers(here, d, list: { $0 == list?.url ? list : nil }) { "n" } }
 
@@ -158,8 +158,8 @@ import Testing
     // MARK: What is sent where
 
     /// One server that chats and one that does the rest, each with its key.
-    private func two(_ replies: StandIn.Reply...) throws -> (app: AppModel, s1: StandIn, s2: StandIn) {
-        let s1 = try StandIn(), s2 = try StandIn(), a = try fresh()
+    private func two(_ replies: StandIn.Reply..., secrets: Secrets = Secrets(saved: false)) throws -> (app: AppModel, s1: StandIn, s2: StandIn) {
+        let s1 = try StandIn(), s2 = try StandIn(), a = try fresh(secrets)
         replies.forEach { s1.add($0) }
         for s in [s1, s2] {
             s.on("/v1/images/generations") { _ in .json(200, #"{"data":[{"b64_json":"aGk="}]}"#) }
@@ -235,7 +235,7 @@ import Testing
         #expect(s2.requests.count == had && !s1.requests.isEmpty && a.status(far).words == "Not used")
     }
     @Test func aServerThatGoesMovesItsJobsAndDeletesItsKeyOnly() async throws {
-        let (a, s1, s2) = try two()
+        let (a, s1, s2) = try two(secrets: Secrets())
         let s = try studio(a)
         #expect(a.moves(from: s).map(\.job) == [.images, .hear, .speak] && a.moves(from: s).allSatisfy { $0.to == nil })
         // The other way round: the chats can go to the second one, and a person picks the model where nothing says which.
@@ -254,7 +254,7 @@ import Testing
         #expect(a.now(.images) == "Now: image on Studio")
     }
     @Test func aNewAddressKeepsTheOtherServer() throws {
-        let (a, s1, s2) = try two()
+        let (a, s1, s2) = try two(secrets: Secrets())
         try a.connect(Reached(url: "http://new.example", key: "key-new", list: nil, chat: "x"), to: "first")
         #expect(a.settings.servers.map(\.url) == ["http://new.example", s2.url] && a.model(.images) == "image" && a.key == "key-new" && Keychain.read(s1.url) == nil)
         Keychain.remove("http://new.example"); Keychain.remove(s2.url)
