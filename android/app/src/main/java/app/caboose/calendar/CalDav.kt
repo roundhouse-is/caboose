@@ -4,6 +4,8 @@ import app.caboose.net.Http
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Credentials
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -37,27 +39,35 @@ data class CalDavItem(val href: String, val etag: String = "", val ics: String)
 /** What became of a write: the object's address and its new ETag, when the server gives one. */
 data class CalDavWritten(val href: String, val etag: String = "", val id: String = "")
 
-/** A CalDAV failure in words the screen can show, with whether the password was refused and whether the phone was offline. */
-class CalDavFault(message: String, val refused: Boolean = false, val offline: Boolean = false) : Exception(message)
+/**
+ * A CalDAV failure in words the screen can show, with whether the password was refused and whether the phone was offline. [ask] is the
+ * place that may get the login only when the person says so.
+ */
+class CalDavFault(message: String, val refused: Boolean = false, val offline: Boolean = false, val ask: String = "") : Exception(message)
 
 /**
  * A small CalDAV (WebDAV) client: RFC 6764 discovery through /.well-known/caldav, the principal and the calendar home,
- * a calendar-query REPORT for events in a range, PUT for adding or changing one, and DELETE for Undo.
+ * a calendar-query REPORT for events in a range, PUT for adding or changing one, and DELETE for Undo. Each request with a login asks
+ * [LoginHosts.may] first, also after a redirect and for an address that the server named.
  */
 class CalDav(private val http: OkHttpClient = Http.client) {
     private val client: OkHttpClient by lazy {
         http.newBuilder().callTimeout(25, TimeUnit.SECONDS).readTimeout(25, TimeUnit.SECONDS).writeTimeout(25, TimeUnit.SECONDS).build()
     }
 
+    /** OkHttp would follow a redirect without asking [LoginHosts.may]. */
+    private val still: OkHttpClient by lazy { client.newBuilder().followRedirects(false).followSslRedirects(false).build() }
+
     private val mediaCal = "text/calendar; charset=utf-8".toMediaType()
     private val mediaXml = "application/xml; charset=utf-8".toMediaType()
 
     private fun auth(user: String, password: String) = Credentials.basic(user, password, Charsets.UTF_8)
 
-    private fun request(url: String, user: String, password: String, method: String, body: String? = null, depth: String? = null, headers: Map<String, String> = emptyMap()): Request =
-        Request.Builder().url(url).header("Authorization", auth(user, password)).header("User-Agent", Http.agent)
+    private fun request(url: HttpUrl, login: String?, method: String, body: String? = null, depth: String? = null, headers: Map<String, String> = emptyMap()): Request =
+        Request.Builder().url(url).header("User-Agent", Http.agent)
             .header("Accept", "application/xml, text/calendar;q=0.9, */*;q=0.1")
             .apply {
+                if (login != null) header("Authorization", login)
                 if (depth != null) header("Depth", depth)
                 headers.forEach { (k, v) -> header(k, v) }
             }
@@ -79,51 +89,73 @@ class CalDav(private val http: OkHttpClient = Http.client) {
         else -> CalDavFault("$what did not answer as a calendar server (${if (code > 0) code else "no code"}).")
     }
 
-    private var lastLocation: String? = null
+    /** [login]: whether the request carried one. */
+    private data class Answer(val code: Int, val body: String, val url: String, val etag: String, val location: String?, val dav: String, val challenge: String, val login: Boolean) {
+        val ok get() = code in 200..299
+        val calendars get() = dav.contains("calendar-access", true)
+    }
 
-    private suspend fun send(req: Request, what: String): Pair<Int, String> = withContext(Dispatchers.IO) {
+    private suspend fun send(req: Request, by: OkHttpClient = still): Answer = withContext(Dispatchers.IO) {
         try {
-            client.newCall(req).execute().use { r ->
-                lastLocation = r.header("Location")
-                lastEtag = r.header("ETag").orEmpty()
-                val body = r.body.string()
-                r.code to body
+            by.newCall(req).execute().use { r ->
+                Answer(r.code, r.body.string(), req.url.toString(), r.header("ETag").orEmpty(), r.header("Location"),
+                    r.headers("DAV").joinToString(","), r.headers("WWW-Authenticate").joinToString(","), req.header("Authorization") != null)
             }
         } catch (e: IOException) {
             throw CalDavFault("Cannot reach the calendar server. Check the connection.", offline = true)
         }
     }
 
-    /** Discovery in three steps: well-known, principal, calendar home. */
-    suspend fun discover(base: String, user: String, password: String): List<RemoteCalendar> {
+    /**
+     * Discovery in three steps: well-known, principal, calendar home. A place that may not get the login is asked without it: a website there
+     * gives no calendars, and a calendar server that wants a login ends in a fault with [CalDavFault.ask].
+     */
+    suspend fun discover(base: String, user: String, password: String, hosts: LoginHosts = LoginHosts()): List<RemoteCalendar> {
         val first = if (base.contains("/.well-known/caldav")) base else base.trimEnd('/') + "/.well-known/caldav"
         val principalXml = propfindBody("current-user-principal")
-        val (principalStatus, principalBody, principalAt) = following(first, user, password, "PROPFIND", principalXml, "0", "Calendar discovery")
-        if (principalStatus !in 200..299) fail(principalStatus, principalBody, "Calendar discovery")
+        suspend fun look(url: String, body: String, depth: String, what: String) = following(url, user, password, hosts, "PROPFIND", body, depth, what, search = true)
+        val found = look(first, principalXml, "0", "Calendar discovery")
+        if (!found.ok) return nothing(found, "Calendar discovery")
+        val principalBody = found.body; val principalAt = found.url
         val principalHref = parseHref(principalBody, "current-user-principal") ?: parseResponseHrefs(principalBody).firstOrNull()
         var principal = principalHref?.let { resolve(principalAt, it) } ?: principalAt
         // Some servers give the home directly at the well-known address.
         val homeFromWellKnown = parseHref(principalBody, "calendar-home-set")
         val home: String = if (homeFromWellKnown != null) resolve(principalAt, homeFromWellKnown) else {
-            val (status, body, at) = following(principal, user, password, "PROPFIND", propfindBody("calendar-home-set"), "0", "Calendar home")
-            if (status !in 200..299) fail(status, body, "Calendar discovery")
-            val href = parseHref(body, "calendar-home-set") ?: throw CalDavFault("This server has no calendar home for this account.")
-            resolve(at, href)
+            val a = look(principal, propfindBody("calendar-home-set"), "0", "Calendar home")
+            if (!a.ok) return nothing(a, "Calendar discovery")
+            val href = parseHref(a.body, "calendar-home-set") ?: if (a.login) throw CalDavFault("This server has no calendar home for this account.") else return emptyList()
+            resolve(a.url, href)
         }
-        val (status, body, at) = following(home, user, password, "PROPFIND", homeXml, "1", "Calendar list")
-        if (status !in 200..299) fail(status, body, "Calendar list")
+        val list = look(home, homeXml, "1", "Calendar list")
+        if (!list.ok) return nothing(list, "Calendar list")
         val homePath = java.net.URI(home).path?.trimEnd('/').orEmpty()
-        return parseCalendars(body, home, homePath)
+        return parseCalendars(list.body, home, homePath)
     }
 
-    private suspend fun following(urlIn: String, user: String, password: String, method: String, body: String?, depth: String?, what: String): Triple<Int, String, String> {
+    /** Without a login an answer that is no calendar server's is no fault: there are no calendars at that place. */
+    private fun nothing(a: Answer, what: String): List<RemoteCalendar> = if (a.login) fail(a.code, a.body, what) else emptyList()
+
+    private fun unasked(place: String) = CalDavFault("Your mail password goes to $place only when you say so. Open this mailbox in Connections to answer.", ask = place)
+
+    /** A 401 is a calendar server's when it says so itself, there or to OPTIONS. Any website can have a login. */
+    private suspend fun wantsLogin(a: Answer, url: HttpUrl): Boolean = a.code == 401 && a.challenge.contains("Basic", true) &&
+        (a.calendars || parseDocument(a.body)?.namespaceURI == "DAV:" || send(request(url, null, "OPTIONS")).calendars)
+
+    /** [search]: a place that may not get the login is asked without one. Else nothing goes there, because an event would go with it. */
+    private suspend fun following(urlIn: String, user: String, password: String, hosts: LoginHosts, method: String, body: String?, depth: String?, what: String, headers: Map<String, String> = emptyMap(), search: Boolean = false): Answer {
         var url = urlIn
         repeat(6) {
-            val (status, text) = send(request(url, user, password, method, body, depth), what)
-            if (status in listOf(301, 302, 303, 307, 308)) {
-                val loc = lastLocation ?: throw CalDavFault("$what redirected without an address.")
+            val at = url.toHttpUrlOrNull() ?: throw CalDavFault("The calendar address is not valid.")
+            val may = hosts.may(at)
+            if (!may && !at.isHttps) throw CalDavFault("The calendar server sent a plain http address. Caboose will not use it.")
+            if (!may && !search) throw unasked(LoginHosts.place(at))
+            val a = send(request(at, if (may) auth(user, password) else null, method, body, depth, headers))
+            if (a.code in listOf(301, 302, 303, 307, 308)) {
+                val loc = a.location ?: throw CalDavFault("$what redirected without an address.")
                 url = nextUrl(url, loc)
-            } else return Triple(status, text, url)
+            } else if (!may && wantsLogin(a, at)) throw unasked(LoginHosts.place(at))
+            else return a
         }
         throw CalDavFault("$what redirected too often.")
     }
@@ -131,18 +163,18 @@ class CalDav(private val http: OkHttpClient = Http.client) {
     private fun resolve(base: String, href: String): String = java.net.URI(base).resolve(href.trim()).toString()
 
     /** The events in [from, to) from one calendar, expanded by the iCalendar reader. */
-    suspend fun events(calendar: RemoteCalendar, from: Instant, to: Instant, user: String, password: String, zone: ZoneId = ZoneId.systemDefault()): List<Occurrence> =
-        items(calendar, from, to, user, password).flatMap { Ical.occurrences(it.ics, from, to, calendar.name, zone) }
+    suspend fun events(calendar: RemoteCalendar, from: Instant, to: Instant, user: String, password: String, zone: ZoneId = ZoneId.systemDefault(), hosts: LoginHosts = LoginHosts()): List<Occurrence> =
+        items(calendar, from, to, user, password, hosts).flatMap { Ical.occurrences(it.ics, from, to, calendar.name, zone) }
 
-    suspend fun items(calendar: RemoteCalendar, from: Instant, to: Instant, user: String, password: String): List<CalDavItem> {
+    suspend fun items(calendar: RemoteCalendar, from: Instant, to: Instant, user: String, password: String, hosts: LoginHosts = LoginHosts()): List<CalDavItem> {
         val body = reportXml(from, to)
-        val (status, text) = send(request(calendar.href, user, password, "REPORT", body, "1"), "Calendar events")
-        if (status !in 200..299) fail(status, text, "Calendar events")
-        return parseItems(text, calendar.href)
+        val a = following(calendar.href, user, password, hosts, "REPORT", body, "1", "Calendar events")
+        if (!a.ok) fail(a.code, a.body, "Calendar events")
+        return parseItems(a.body, a.url)
     }
 
     /** Finds the calendar object with this UID, for a change or a delete. */
-    suspend fun find(calendar: RemoteCalendar, uid: String, user: String, password: String): CalDavItem? {
+    suspend fun find(calendar: RemoteCalendar, uid: String, user: String, password: String, hosts: LoginHosts = LoginHosts()): CalDavItem? {
         val body = """<?xml version="1.0" encoding="utf-8" ?>
 <c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
   <d:prop><d:getetag/><c:calendar-data/></d:prop>
@@ -150,38 +182,36 @@ class CalDav(private val http: OkHttpClient = Http.client) {
     <c:prop-filter name="UID"><c:text-match collation="i;octet">${xmlEscape(uid)}</c:text-match></c:prop-filter>
   </c:comp-filter></c:comp-filter></c:filter>
 </c:calendar-query>"""
-        val (status, text) = send(request(calendar.href, user, password, "REPORT", body, "1"), "Calendar event")
-        if (status !in 200..299) fail(status, text, "Calendar event")
-        return parseItems(text, calendar.href).firstOrNull { Ical.uidOf(it.ics) == uid } ?: parseItems(text, calendar.href).firstOrNull()
+        val a = following(calendar.href, user, password, hosts, "REPORT", body, "1", "Calendar event")
+        if (!a.ok) fail(a.code, a.body, "Calendar event")
+        return parseItems(a.body, a.url).firstOrNull { Ical.uidOf(it.ics) == uid } ?: parseItems(a.body, a.url).firstOrNull()
     }
 
     /** Adds an event, or changes one when [href] is given. */
-    suspend fun put(calendar: RemoteCalendar, uid: String, ics: String, user: String, password: String, href: String? = null, etag: String? = null): CalDavWritten {
+    suspend fun put(calendar: RemoteCalendar, uid: String, ics: String, user: String, password: String, href: String? = null, etag: String? = null, hosts: LoginHosts = LoginHosts()): CalDavWritten {
         val target = href ?: (calendar.href.trimEnd('/') + "/" + uid.replace(Regex("[^A-Za-z0-9._-]"), "_") + ".ics")
         val headers = HashMap<String, String>()
         if (etag != null) headers["If-Match"] = etag else if (href == null) headers["If-None-Match"] = "*"
-        val (status, text) = send(request(target, user, password, "PUT", ics, headers = headers), "Calendar write")
-        if (status !in 200..299) {
-            if (status == 412) throw CalDavFault("This event changed in the calendar. Ask again.")
-            fail(status, text, "Calendar write")
+        val a = following(target, user, password, hosts, "PUT", ics, null, "Calendar write", headers)
+        if (!a.ok) {
+            if (a.code == 412) throw CalDavFault("This event changed in the calendar. Ask again.")
+            fail(a.code, a.body, "Calendar write")
         }
-        return CalDavWritten(target, lastEtag, uid)
+        return CalDavWritten(target, a.etag, uid)
     }
 
-    suspend fun delete(href: String, etag: String?, user: String, password: String) {
+    suspend fun delete(href: String, etag: String?, user: String, password: String, hosts: LoginHosts = LoginHosts()) {
         val headers = if (etag != null) mapOf("If-Match" to etag) else emptyMap()
-        val (status, text) = send(request(href, user, password, "DELETE", headers = headers), "Calendar delete")
-        if (status !in 200..299 && status != 404) fail(status, text, "Calendar delete")
+        val a = following(href, user, password, hosts, "DELETE", null, null, "Calendar delete", headers)
+        if (!a.ok && a.code != 404) fail(a.code, a.body, "Calendar delete")
     }
-
-    private var lastEtag: String = ""
 
     /** The raw bytes of a Proton share link, or any plain iCalendar address. */
     suspend fun fetchIcs(url: String): String {
-        val (status, text) = send(Request.Builder().url(url).header("User-Agent", Http.agent).header("Accept", "text/calendar, */*;q=0.8").get().build(), "Calendar link")
-        if (status == 401 || status == 403 || status == 404 || status == 410) throw CalDavFault("Proton no longer shares this calendar.", refused = true)
-        if (status !in 200..299) throw CalDavFault("The calendar link did not answer.")
-        return text
+        val a = send(Request.Builder().url(url).header("User-Agent", Http.agent).header("Accept", "text/calendar, */*;q=0.8").get().build(), client)
+        if (a.code in listOf(401, 403, 404, 410)) throw CalDavFault("Proton no longer shares this calendar.", refused = true)
+        if (!a.ok) throw CalDavFault("The calendar link did not answer.")
+        return a.body
     }
 
     private fun propfindBody(vararg props: String): String {

@@ -1,0 +1,32 @@
+{
+  "about": "Whether the login of a mailbox may go to an address. `list` marks the cases that only a phone with a public suffix list can allow: without one the answer is no.",
+  "may": [
+    { "name": "the mail server itself", "mail": "imap.post.example", "url": "https://imap.post.example/dav/", "may": true },
+    { "name": "capital letters are the same host", "mail": "IMAP.Post.example", "url": "https://imap.post.EXAMPLE/", "may": true },
+    { "name": "iCloud", "mail": "imap.mail.me.com", "url": "https://caldav.icloud.com/.well-known/caldav", "may": true },
+    { "name": "iCloud sends on to a numbered host", "mail": "imap.mail.me.com", "url": "https://p42-caldav.icloud.com/123/calendars/", "may": true },
+    { "name": "Fastmail", "mail": "imap.fastmail.com", "url": "https://caldav.fastmail.com/dav/calendars/", "may": true },
+    { "name": "Yahoo", "mail": "imap.mail.yahoo.com", "url": "https://caldav.calendar.yahoo.com/", "may": true },
+    { "name": "Kagi Mail", "mail": "mail.kagimail.com", "url": "https://mail.kagimail.com/.well-known/caldav", "may": true },
+    { "name": "a provider of the table is not another one", "mail": "imap.fastmail.com", "url": "https://caldav.icloud.com/", "may": false },
+    { "name": "the same registered domain", "mail": "imap.post.example.com", "url": "https://dav.example.com/", "may": true, "list": true },
+    { "name": "the same registered domain under co.uk", "mail": "imap.example.co.uk", "url": "https://dav.example.co.uk/", "may": true, "list": true },
+    { "name": "only co.uk is the same", "mail": "imap.example.co.uk", "url": "https://other.co.uk/", "may": false },
+    { "name": "two pages at github.io belong to two people", "mail": "alex.github.io", "url": "https://sam.github.io/", "may": false },
+    { "name": "the website of an own domain", "mail": "imap.example.com", "url": "https://example.org/.well-known/caldav", "may": false },
+    { "name": "the name only ends alike", "mail": "imap.fastmail.com", "url": "https://notfastmail.com/", "may": false },
+    { "name": "the name is only in front", "mail": "imap.fastmail.com", "url": "https://imap.fastmail.com.example.org/", "may": false },
+    { "name": "the name stands as a user before the host", "mail": "imap.fastmail.com", "url": "https://imap.fastmail.com@example.org/", "may": false },
+    { "name": "plain http", "mail": "imap.fastmail.com", "url": "http://caldav.fastmail.com/", "may": false },
+    { "name": "plain http to the mail server", "mail": "imap.post.example", "url": "http://imap.post.example/", "may": false },
+    { "name": "another port", "mail": "imap.post.example", "url": "https://imap.post.example:8443/", "may": false },
+    { "name": "two addresses made of numbers", "mail": "192.0.2.10", "url": "https://192.0.2.11/", "may": false },
+    { "name": "no mail server known", "mail": "", "url": "https://dav.example.org/", "may": false },
+    { "name": "agreed to", "mail": "imap.post.example", "agreed": ["dav.example.org"], "url": "https://dav.example.org/cal/", "may": true },
+    { "name": "agreed to with its port", "mail": "imap.post.example", "agreed": ["dav.example.org:8443"], "url": "https://dav.example.org:8443/cal/", "may": true },
+    { "name": "agreed to at another port only", "mail": "imap.post.example", "agreed": ["dav.example.org"], "url": "https://dav.example.org:8443/cal/", "may": false },
+    { "name": "agreed to, but over plain http", "mail": "imap.post.example", "agreed": ["dav.example.org", "dav.example.org:80"], "url": "http://dav.example.org/cal/", "may": false },
+    { "name": "agreed to one host, not to the next", "mail": "imap.post.example", "agreed": ["dav.example.org"], "url": "https://www.example.org/", "may": false }
+  ],
+  "google": { "imap.gmail.com": true, "imap.googlemail.com": true, "IMAP.gmail.com": true, "imap.fastmail.com": false, "imap.notgmail.com": false }
+}

@@ -30,6 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.agent.ToolGroups
 import app.caboose.calendar.CalDav
 import app.caboose.calendar.CalDavFault
+import app.caboose.calendar.CalendarAsk
 import app.caboose.calendar.CalendarHub
 import app.caboose.calendar.CalendarSeed
 import app.caboose.calendar.Ical
@@ -413,6 +414,7 @@ fun MailDetailScreen(app: AppVm, account: String, onBack: () -> Unit, onSignIn: 
     val p by core.store.flow.collectAsStateWithLifecycle()
     val s by app.settings.collectAsStateWithLifecycle()
     var confirm by remember { mutableStateOf(false) }
+    var lookingAt by remember { mutableStateOf("") }
     val state = core.state() ?: run { LaunchedEffect(Unit) { onBack() }; return }
     val a = core.auth.who()
     val v = MailLogic.rowView(core, System.currentTimeMillis())
@@ -421,7 +423,7 @@ fun MailDetailScreen(app: AppVm, account: String, onBack: () -> Unit, onSignIn: 
     LaunchedEffect(Unit) {
         if (CalendarSeed.active) return@LaunchedEffect
         if (state == MailState.Connected || state != MailState.Checking && core.away(60_000)) runCatching { MailHub.check(core, tap = false) { if (state != MailState.Connected) MailHub.sync(ctx) } }
-        if (p.calendarState.isEmpty() || p.caldavCalendars.isEmpty()) runCatching { CalendarHub.syncAccount(ctx, core) }
+        if (CalendarHub.due(p, System.currentTimeMillis())) runCatching { CalendarHub.syncAccount(ctx, core) }
     }
 
     Column(Modifier.fillMaxSize().background(C.bg)) {
@@ -450,7 +452,12 @@ fun MailDetailScreen(app: AppVm, account: String, onBack: () -> Unit, onSignIn: 
             Rule()
             MailPermissions(core, ctx, detail = true)
 
-            AccountCalendarsSection(core.id, p.caldavCalendars, p.calendarNote, s.remoteCalendarsOff) { off ->
+            AccountCalendarsSection(core.id, p.caldavCalendars, p.calendarNote, s.remoteCalendarsOff, a?.let { CalendarHub.ask(it, p) }, lookingAt, onAnswer = { ask, yes ->
+                scope.launch {
+                    if (yes) lookingAt = ask.place
+                    try { CalendarHub.answer(ctx, core, ask.place, yes) } finally { lookingAt = "" }
+                }
+            }) { off ->
                 app.prefs.update { st -> st.copy(remoteCalendarsOff = off) }
             }
 
@@ -515,12 +522,25 @@ fun MailDetailScreen(app: AppVm, account: String, onBack: () -> Unit, onSignIn: 
         dismissButton = { TextAction("Cancel", C.text2) { confirm = false } })
 }
 
-/** The calendars found with a mail account, each with a switch. Also shown on its own for screenshots and tests. */
+/**
+ * The calendars found with a mail account, each with a switch, and before them the question whether its login may go to another host.
+ * [lookingAt] is the host that is being looked at after a yes. Also shown on its own for screenshots and tests.
+ */
 @Composable
-fun AccountCalendarsSection(accountId: String, calendars: List<app.caboose.calendar.RemoteCalendar>, note: String, off: Set<String>, onChange: (Set<String>) -> Unit) {
-    if (calendars.isEmpty() && note.isBlank()) return
+fun AccountCalendarsSection(accountId: String, calendars: List<app.caboose.calendar.RemoteCalendar>, note: String, off: Set<String>, ask: CalendarAsk? = null, lookingAt: String = "", onAnswer: (CalendarAsk, Boolean) -> Unit = { _, _ -> }, onChange: (Set<String>) -> Unit) {
+    if (calendars.isEmpty() && note.isBlank() && ask == null && lookingAt.isBlank()) return
     Section("Calendar", modifier = Modifier.padding(top = 12.dp))
-    if (calendars.isEmpty() && note.isNotBlank()) Text(note, style = T.small, color = C.accentText, modifier = Modifier.padding(bottom = 4.dp))
+    if (lookingAt.isNotBlank()) TaskLine("Looking for calendars at $lookingAt")
+    else if (ask != null) Panel(Modifier.padding(vertical = 6.dp)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(ask.title, style = T.bold, color = C.text)
+            Text(ask.line, style = T.small, color = C.text2)
+            ButtonPair {
+                OutlineButton("No", Modifier.heightIn(min = 52.dp)) { onAnswer(ask, false) }
+                PrimaryButton("Send password") { onAnswer(ask, true) }
+            }
+        }
+    } else if (calendars.isEmpty() && note.isNotBlank()) Text(note, style = T.small, color = C.accentText, modifier = Modifier.padding(bottom = 4.dp))
     calendars.forEach { c ->
         val key = CalendarHub.calendarKey(accountId, c.id)
         SwitchRow(c.name, key !in off, if (c.writable) "Through this account" else "Shared with you, read only") { v ->

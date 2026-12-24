@@ -16,11 +16,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import app.caboose.calendar.CalDav
+import app.caboose.calendar.CalendarAsk
 import app.caboose.calendar.CalendarHub
 import app.caboose.calendar.ProtonLinks
 import app.caboose.calendar.RemoteCalendar
@@ -32,6 +36,7 @@ import app.caboose.mail.MailHub
 import app.caboose.mail.MailState
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -121,6 +126,41 @@ class CalendarUiTest {
         screen.value = 2; page.waitForIdle(); shot("caldav-timetable-$tag")
         screen.value = 3; page.waitForIdle(); shot("caldav-proton-$tag")
     }
+
+    /** The question before a login goes to another host, about a new place and about stored calendars, and the wait after a yes. */
+    private fun question(theme: String, scale: Float, tag: String) {
+        val screen = mutableStateOf(0); val said = ArrayList<Pair<String, Boolean>>()
+        val fresh = CalendarAsk("calendar.example.org", "alex@example.com", "imap.example.com")
+        page.setContent {
+            val d = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(d.density, scale)) {
+                CabooseTheme(theme) {
+                    Column(Modifier.fillMaxSize().background(C.bg).safeDrawingPadding().verticalScroll(rememberScrollState())) {
+                        ScreenBar("Mail") {}
+                        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                            when (screen.value) {
+                                0 -> AccountCalendarsSection("1", emptyList(), "", emptySet(), fresh, onAnswer = { a, yes -> said += a.place to yes }) {}
+                                1 -> AccountCalendarsSection("1", calendars, "", emptySet(), fresh.copy(place = "caldav.example.test", names = calendars.map { it.name })) {}
+                                else -> AccountCalendarsSection("1", emptyList(), "", emptySet(), lookingAt = fresh.place) {}
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        page.waitForIdle(); shot("calendar-login-new-$tag")
+        page.onNodeWithText("Send your mail password to calendar.example.org?").assertExists()
+        page.onNodeWithText("No").performScrollTo().performClick()
+        page.onNodeWithText("Send password").performScrollTo().performClick()
+        assertEquals(listOf("calendar.example.org" to false, "calendar.example.org" to true), said)
+        screen.value = 1; page.waitForIdle(); shot("calendar-login-stored-$tag")
+        screen.value = 2; page.waitForIdle(); shot("calendar-login-looking-$tag")
+    }
+
+    @Test fun questionLight() = question("light", 1f, "light")
+    @Test fun questionDark() = question("dark", 1f, "dark")
+    @Test fun questionLightLargest() = question("light", 2f, "light-large")
+    @Test fun questionDarkLargest() = question("dark", 2f, "dark-large")
 
     @Test fun lightNormal() = tour("light", 1f, "light")
     @Test fun darkNormal() = tour("dark", 1f, "dark")

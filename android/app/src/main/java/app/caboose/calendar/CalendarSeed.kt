@@ -29,7 +29,7 @@ object CalendarSeed {
 
     fun read(ctx: Context, intent: Intent) {
         val mode = intent.getStringExtra("seed_calendars")?.trim()?.lowercase() ?: return
-        if (mode != "demo") return
+        if (mode !in setOf("demo", "ask", "ask-stored")) return
         active = true
         val theme = intent.getStringExtra("seed_calendar_theme")?.trim()?.lowercase()
         runBlocking(Dispatchers.IO) {
@@ -74,11 +74,14 @@ object CalendarSeed {
                     send = false,
                     inbox = 3,
                     checkedAt = now,
-                    caldavCalendars = listOf(
+                    caldavCalendars = if (mode == "ask") emptyList() else listOf(
                         RemoteCalendar("work", "Work", "https://caldav.example.test/calendars/alex/work/", writable = true, account = "alex@example.com"),
                         RemoteCalendar("family", "Family", "https://caldav.example.test/calendars/alex/family/", writable = false, account = "alex@example.com"),
                     ),
-                    calendarState = "found",
+                    calendarYes = if (mode == "demo") setOf("caldav.example.test") else emptySet(),
+                    calendarNo = emptySet(),
+                    calendarAsk = if (mode == "ask") "calendar.example.org" else "",
+                    calendarState = if (mode == "ask") "ask" else "found",
                     calendarNote = "",
                 )
             }

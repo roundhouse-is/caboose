@@ -56,10 +56,17 @@ data class MailPrefs(
     val signInNote: String = "",
     /** The CalDAV calendars found with this account's app password. */
     val caldavCalendars: List<app.caboose.calendar.RemoteCalendar> = emptyList(),
-    /** Blank until discovery was tried, else found, none, refused, offline or error. */
+    /** Blank until discovery was tried, else found, none, ask, refused, offline or error. */
     val calendarState: String = "",
     /** Plain words for a calendar discovery fault. */
     val calendarNote: String = "",
+    /** When calendars were last looked for. */
+    val calendarAt: Long = 0,
+    /** A calendar server that wants the login and is not of the mail provider, see [app.caboose.calendar.LoginHosts]. Blank for none. */
+    val calendarAsk: String = "",
+    /** The person's answers: where the login may go, and where not. */
+    val calendarYes: Set<String> = emptySet(),
+    val calendarNo: Set<String> = emptySet(),
     /** How often in a row the server refused the stored sign-in, at times that lie apart, and when it did first. Two mark the mailbox, see [MailDoor]. */
     val refusals: Int = 0,
     val refusedAt: Long = 0,

@@ -237,6 +237,10 @@ object MailLookup {
         return parseDnsSrv(pkt)
     }
 
+    /** Where a domain says its calendars are (RFC 6764, `_caldavs`), as an https address. Blank when it says nothing. */
+    suspend fun calendarServer(domain: String): String = querySrv("_caldavs._tcp.$domain").firstOrNull { validHost(it.host) }
+        ?.let { "https://${it.host}" + if (it.port == 443) "" else ":${it.port}" }.orEmpty()
+
     private suspend fun rawDnsQuery(name: String, type: Int): ByteArray? = withTimeoutOrNull(DNS_TIMEOUT_MS) {
         suspendCancellableCoroutine { cont ->
             val signal = CancellationSignal()

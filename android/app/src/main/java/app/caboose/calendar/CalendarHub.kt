@@ -6,10 +6,13 @@ import app.caboose.mail.AccountKind
 import app.caboose.mail.MailAccount
 import app.caboose.mail.MailCore
 import app.caboose.mail.MailHub
+import app.caboose.mail.MailLookup
 import app.caboose.mail.MailName
+import app.caboose.mail.MailPrefs
 import app.caboose.mail.Providers
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.time.Instant
 import java.time.ZoneId
 
@@ -23,6 +26,9 @@ data class RemoteEntry(
 
 /** One Proton share link calendar. Read only. */
 data class ProtonEntry(val link: ProtonLink, val url: String, val key: String)
+
+/** The login of a mailbox and where it may go. */
+class CalendarCredential(val user: String, val password: String, val hosts: LoginHosts)
 
 /** Display labels for calendar sources. Never returns an email address. */
 object CalendarLabels {
@@ -83,33 +89,77 @@ object CalendarHub {
     }
 
     /** Uses the account's app password, with the same user name as mail. iCloud also accepts the short name when the full one is refused. */
-    suspend fun discover(account: MailAccount, base: String = providerBase(account.provider), client: CalDav = http): List<RemoteCalendar> {
+    suspend fun discover(account: MailAccount, base: String = providerBase(account.provider), client: CalDav = http, hosts: LoginHosts = LoginHosts(account.imapHost)): List<RemoteCalendar> {
         val where = base.ifBlank { discoveryBase(account) }
         if (where.isBlank()) return emptyList()
         val user = account.username.ifBlank { account.address }
         return try {
-            client.discover(where, user, account.secret)
+            client.discover(where, user, account.secret, hosts)
         } catch (e: CalDavFault) {
             if (e.refused && '@' in user && account.provider == "iCloud") {
-                client.discover(where, user.substringBefore('@'), account.secret)
+                client.discover(where, user.substringBefore('@'), account.secret, hosts)
             } else throw e
         }.map { it.copy(account = account.address) }
     }
 
-    /** Looks for calendars with the account's saved password and records what it found. Never throws: a calendar fault does not stop mail. */
-    suspend fun syncAccount(ctx: Context, core: MailCore, client: CalDav = http) {
+    /**
+     * Looks for calendars with the account's saved password and records what it found. Never throws: a calendar fault does not stop mail.
+     * [named] gives the address that a domain names for its calendars.
+     */
+    suspend fun syncAccount(ctx: Context, core: MailCore, client: CalDav = http, now: Long = System.currentTimeMillis(), named: suspend (String) -> String = MailLookup::calendarServer) {
         val account = runCatching { core.account() }.getOrNull() ?: return
         if (account.kind != AccountKind.imap_password) return
+        if (LoginHosts.google(account.imapHost)) {
+            core.store.update { it.copy(calendarState = "none", calendarNote = "", calendarAsk = "", calendarAt = now) }
+            return
+        }
         try {
-            val found = discover(account, providerBase(account.provider), client)
-            core.store.update { it.copy(caldavCalendars = found, calendarState = if (found.isEmpty()) "none" else "found", calendarNote = "") }
+            val base = providerBase(account.provider).ifBlank { named(Providers.domain(account.address)) }
+            val found = discover(account, base, client, LoginHosts(account.imapHost, core.store.value.calendarYes))
+            core.store.update { p ->
+                val kept = found.filter { LoginHosts.place(it.href) !in p.calendarNo }
+                p.copy(caldavCalendars = kept, calendarState = if (kept.isEmpty()) "none" else "found", calendarNote = "", calendarAsk = "", calendarAt = now)
+            }
         } catch (e: CalDavFault) {
-            val state = when { e.refused -> "refused"; e.offline -> "offline"; else -> "error" }
-            core.store.update { it.copy(calendarState = state, calendarNote = e.message.orEmpty()) }
+            val state = when { e.ask.isNotEmpty() -> "ask"; e.refused -> "refused"; e.offline -> "offline"; else -> "error" }
+            core.store.update { p ->
+                if (e.ask.isEmpty()) p.copy(calendarState = state, calendarNote = e.message.orEmpty(), calendarAt = now)
+                else if (e.ask in p.calendarNo) p.copy(calendarState = "none", calendarNote = "", calendarAsk = "", calendarAt = now)
+                else p.copy(calendarState = state, calendarNote = "", calendarAsk = e.ask, calendarAt = now)
+            }
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
-            core.store.update { it.copy(calendarState = "error", calendarNote = e.message.orEmpty()) }
+            core.store.update { it.copy(calendarState = "error", calendarNote = e.message.orEmpty(), calendarAt = now) }
         }
+    }
+
+    private const val AGAIN_MS = 24 * 3_600_000L
+
+    /** Whether opening the mailbox looks for calendars: the first time, after no connection, and once a day while there are none. */
+    fun due(p: MailPrefs, now: Long): Boolean = p.caldavCalendars.isEmpty() && p.calendarAsk.isEmpty() &&
+        (p.calendarState.isEmpty() || p.calendarState == "offline" || now - p.calendarAt !in 0 until AGAIN_MS)
+
+    /** What the person has to be asked for this account: first about calendars that were found the old way, with the login, at a place that is not the provider's. */
+    fun ask(account: MailAccount, p: MailPrefs): CalendarAsk? {
+        if (account.kind != AccountKind.imap_password) return null
+        val hosts = LoginHosts(account.imapHost, p.calendarYes)
+        fun open(url: String) = url.toHttpUrlOrNull()?.let { it.isHttps && !hosts.may(it) } == true
+        val place = p.caldavCalendars.firstOrNull { open(it.href) }?.let { LoginHosts.place(it.href) } ?: p.calendarAsk.ifEmpty { return null }
+        return CalendarAsk(place, account.address, account.imapHost, p.caldavCalendars.filter { LoginHosts.place(it.href) == place }.map { it.name })
+    }
+
+    /** Keeps the person's answer about [place]. A yes looks for calendars there at once, a no takes the ones there off the list. */
+    suspend fun answer(ctx: Context, core: MailCore, place: String, yes: Boolean, client: CalDav = http, now: Long = System.currentTimeMillis(), named: suspend (String) -> String = MailLookup::calendarServer) {
+        core.store.update { p ->
+            // The blank state makes the next opening look again when this search is cut off.
+            if (yes) p.copy(calendarYes = p.calendarYes + place, calendarNo = p.calendarNo - place, calendarAsk = "", calendarState = if (p.caldavCalendars.isEmpty()) "" else p.calendarState)
+            else p.caldavCalendars.filter { LoginHosts.place(it.href) != place }.let { left ->
+                p.copy(calendarNo = p.calendarNo + place, calendarAsk = "", caldavCalendars = left, calendarState = if (left.isEmpty()) "none" else p.calendarState, calendarAt = now)
+            }
+        }
+        if (!yes || core.store.value.caldavCalendars.isNotEmpty()) return
+        syncAccount(ctx, core, client, now, named)
+        core.store.update { if (it.calendarState == "none") it.copy(calendarNote = "No calendars were found at $place.") else it }
     }
 
     /** Every CalDAV calendar of the mail accounts, including those of accounts that are switched off. */
@@ -133,12 +183,12 @@ object CalendarHub {
         return all(ctx).filter { it.key !in off && it.calendar.writable && credential(ctx, it.accountId) != null }
     }
 
-    fun credential(ctx: Context, accountId: String): Pair<String, String>? {
+    fun credential(ctx: Context, accountId: String): CalendarCredential? {
         val core = MailHub.accounts(ctx).get(accountId) ?: return null
         if (!core.ready()) return null
         val a = core.account() ?: return null
         if (a.kind != AccountKind.imap_password || a.secret.isBlank()) return null
-        return (a.imapUser.ifBlank { a.username.ifBlank { a.address } }) to a.secret
+        return CalendarCredential(a.imapUser.ifBlank { a.username.ifBlank { a.address } }, a.secret, LoginHosts(a.imapHost, core.store.value.calendarYes))
     }
 
     fun protonLinks(ctx: Context): List<ProtonEntry> {
@@ -195,7 +245,7 @@ object CalendarHub {
                 continue
             }
             try {
-                out += client.events(entry.calendar, from, to, cred.first, cred.second, zone)
+                out += client.events(entry.calendar, from, to, cred.user, cred.password, zone, cred.hosts)
             } catch (e: CalDavFault) {
                 missed += "$label was not read: ${e.message}"
             } catch (e: Exception) {

@@ -327,15 +327,15 @@ object CalendarAdd {
             for (e in new) {
                 val changing = e.uid.isNotBlank()
                 val uid = if (changing) e.uid else java.util.UUID.randomUUID().toString() + "@caboose"
-                val item = if (changing) client.find(entry.calendar, uid, cred.first, cred.second) ?: throw RhException("That event is no longer in the calendar.")
+                val item = if (changing) client.find(entry.calendar, uid, cred.user, cred.password, cred.hosts) ?: throw RhException("That event is no longer in the calendar.")
                     else null
                 val ics = IcalWrite.event(uid, e.title, e.begin, e.end, e.allDay, e.place, e.notes, if (e.allDay) ZoneId.systemDefault() else e.zone)
-                val done = client.put(entry.calendar, uid, ics, cred.first, cred.second, href = item?.href, etag = item?.etag)
+                val done = client.put(entry.calendar, uid, ics, cred.user, cred.password, href = item?.href, etag = item?.etag, hosts = cred.hosts)
                 made += Written(0, e.title, e.begin, call, remoteHref = done.href, remoteEtag = done.etag, remoteAccount = entry.accountId, remoteCalendar = entry.calendar.id, uid = uid)
             }
         } catch (e: CalDavFault) {
             // Best effort: take back what this call added, and never what it changed.
-            for (w in made) if (new.none { it.uid == w.uid }) runCatching { client.delete(w.remoteHref, w.remoteEtag, cred.first, cred.second) }
+            for (w in made) if (new.none { it.uid == w.uid }) runCatching { client.delete(w.remoteHref, w.remoteEtag, cred.user, cred.password, cred.hosts) }
             throw RhException(if (e.refused) "The calendar server refused the account's password." else e.message ?: "The calendar did not take it. Nothing was added.")
         }
         return made
@@ -373,7 +373,7 @@ object CalendarAdd {
         val client = CalDav()
         for (w in all.filter { it.remoteHref.isNotEmpty() }) {
             val cred = CalendarHub.credential(ctx, w.remoteAccount) ?: continue
-            val gone = try { client.delete(w.remoteHref, w.remoteEtag.ifBlank { null }, cred.first, cred.second); true } catch (e: CalDavFault) { false }
+            val gone = try { client.delete(w.remoteHref, w.remoteEtag.ifBlank { null }, cred.user, cred.password, cred.hosts); true } catch (e: CalDavFault) { false }
             if (gone) out += w
         }
         out
