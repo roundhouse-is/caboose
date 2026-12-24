@@ -49,7 +49,7 @@ struct RealtimeTests {
     }
 
     @Test func everyTalkSendsAndSavesAsWritten() throws {
-        #expect(each("talks").count == 47)
+        #expect(each("talks").count == 50)
         for c in each("talks") {
             let name = c["name"]?.text ?? ""
             var talk = RealtimeTalk(Self.config(try #require(c["config"])))
@@ -128,6 +128,10 @@ struct RealtimeTests {
         #expect(EchoGuard.db(Data(count: 1_920)) == -100)
         let half = Data((0..<1_920).map { i in i % 2 == 0 ? 0 : (i / 2 % 2 == 0 ? 0x40 : 0xC0) })
         #expect(abs(EchoGuard.db(half) + 6.02) < 0.01)
+    }
+    @Test func aCallRunsOnARequestOrOnAWordAfterAQuestion() {
+        #expect(each("acts").count == 16)
+        for c in each("acts") { #expect(Realtime.acts(c["heard"]?.text ?? "", before: c["before"]?.text ?? "") == c["acts"]?.flag, "\(c["name"]?.text ?? "")") }
     }
     @Test func aRefusalCountsAsLongAsItsCauseLasts() {
         #expect(!each("refusals").isEmpty)

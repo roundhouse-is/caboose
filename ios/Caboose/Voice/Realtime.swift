@@ -152,8 +152,20 @@ nonisolated extension Realtime {
     static let onlyAsk = "Error: that tool is not here. Call ask with the whole question, and the chat model does it."
     /// The output of a call on words too few to act on.
     static let fragment = "Not run: the user said only a fragment. Call no tool now. Answer in a few words, or ask the user to say more."
-    /// Fewer words than this are a fragment: a filler or a sound, never a request to act on.
+    /// Fewer words than this are a fragment: a filler or a sound, never a request to act on, but see `acts`.
     static let leastWords = 2
+    /// As many letters as this are a request in a script that puts no space between words. Fillers there have up to three.
+    static let leastUnspaced = 4
+    private static let unspaced = Pattern(#"[[\p{Han}\p{Hiragana}\p{Katakana}\p{Thai}\p{Lao}\p{Khmer}\p{Myanmar}]&&[\p{L}]]"#)
+
+    /// Whether a call may run on what the person said: a request has `leastWords` words, or `leastUnspaced` letters where words stand without
+    /// spaces. One word is enough when `before`, the last answer, ended with a question. By counts and marks alone, never by what the words are.
+    static func acts(_ heard: String, before: String) -> Bool {
+        let words = words(heard)
+        if words >= leastWords { return true }
+        if words > 0, let last = before.last(where: { !$0.isWhitespace && !"\"'”’»)」』*_".contains($0) }), "?？؟".contains(last) { return true }
+        return unspaced.each(heard).count >= leastUnspaced
+    }
 
     static func append(_ pcm: Data) -> JSON { .obj(("type", .string("input_audio_buffer.append")), ("audio", .string(pcm.base64EncodedString()))) }
 
@@ -547,13 +559,12 @@ nonisolated struct RealtimeTalk {
     /// The server writes down what the person said, and some of the turn's words are not written yet.
     private var unheard: Bool { config.transcribe != nil && turn.map { t in t.items.contains { !t.written.contains($0) } } == true }
 
-    /// Runs the calls, unless the person's words are a fragment, such as one filler word: a reply in speech may answer that, a tool may not. By
-    /// the number of words alone. Without a transcript there is nothing to count, and the calls run.
+    /// Runs the calls, unless the person's words are a fragment, such as one filler word: a reply in speech may answer that, a tool may not,
+    /// see `Realtime.acts`. Without a transcript there is nothing to count, and the calls run.
     private mutating func release(_ calls: [Call]) -> [Effect] {
         held = nil
-        let words = (turn?.user ?? "").split(whereSeparator: \.isWhitespace).filter { $0.contains { $0.isLetter || $0.isNumber } }.count
-        guard config.transcribe != nil, turn != nil, words < Realtime.leastWords else { return [.calls(calls)] }
-        turn?.calls.removeAll { c in calls.contains { $0.id == c.id } }
+        guard config.transcribe != nil, let turn, !Realtime.acts(turn.user ?? "", before: lastSaid) else { return [.calls(calls)] }
+        self.turn?.calls.removeAll { c in calls.contains { $0.id == c.id } }
         asking = false
         return refuse(calls, Realtime.fragment)
     }
