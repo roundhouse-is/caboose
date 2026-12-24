@@ -12016,7 +12016,7 @@
  ],
  "refusals": [
   { "name": "a refused key", "status": 401, "code": "http_401", "lasts": "key" },
-  { "name": "a key that may not", "status": 403, "code": "http_403", "lasts": "key" },
+  { "name": "a 403 that says nothing of the key", "status": 403, "code": "http_403", "lasts": "day" },
   { "name": "a key refused in an event", "status": 0, "code": "invalid_api_key", "lasts": "key" },
   { "name": "no such path", "status": 404, "code": "http_404", "lasts": "day" },
   { "name": "no such method", "status": 405, "code": "http_405", "lasts": "day" },
@@ -12033,6 +12033,25 @@
   { "name": "an event of too many requests", "status": 0, "code": "rate_limit_exceeded", "lasts": "passes" },
   { "name": "no network", "status": 0, "code": "unreachable", "lasts": "passes" },
   { "name": "a dropped connection", "status": 0, "code": "closed", "lasts": "passes" }
+ ],
+ "errors": [
+  { "name": "a code that only its type tells to last", "error": { "type": "invalid_request_error", "code": "invalid_value" }, "lasts": "day" },
+  { "name": "a model it does not take, with its type", "error": { "type": "invalid_request_error", "code": "invalid_model" }, "lasts": "day" },
+  { "name": "nothing found, with a code of its own", "error": { "type": "not_found_error", "code": "no_such_deployment" }, "lasts": "day" },
+  { "name": "a type alone", "error": { "type": "invalid_request_error" }, "lasts": "day" },
+  { "name": "a refused key, though the request is called invalid", "error": { "type": "invalid_request_error", "code": "invalid_api_key" }, "lasts": "key" },
+  { "name": "a refused key by its type", "error": { "type": "authentication_error", "code": "bad_token" }, "lasts": "key" },
+  { "name": "too many requests, though the request is called invalid", "error": { "type": "invalid_request_error", "code": "rate_limit_exceeded" }, "lasts": "passes" },
+  { "name": "nothing left to spend", "error": { "type": "invalid_request_error", "code": "insufficient_quota" }, "lasts": "passes" },
+  { "name": "a fault of the server with a code of its own", "error": { "type": "server_error", "code": "worker_gone" }, "lasts": "passes" },
+  { "name": "nothing said", "error": {}, "lasts": "passes" }
+ ],
+ "answers": [
+  { "name": "soon after the question", "before": [{ "since_ms": 5000 }], "word": "Yes.", "runs": true },
+  { "name": "just after it, over the loudspeaker", "before": [{ "since_ms": 300 }, { "sounding": true }], "word": "Yes.", "runs": true },
+  { "name": "long after it", "before": [{ "since_ms": 21000 }], "word": "Yes.", "runs": false },
+  { "name": "the question's own last word, heard back", "before": [{ "since_ms": 300 }, { "sounding": true }], "word": "up", "runs": false },
+  { "name": "two words long after it", "before": [{ "since_ms": 21000 }], "word": "Yes please", "runs": true }
  ],
  "probe": {
   "endpoint": [
@@ -12079,11 +12098,11 @@
     "answer": "refused"
    },
    {
-    "name": "403 is refused",
+    "name": "403 says nothing of the key",
     "upgraded": false,
     "status": 403,
     "said": "",
-    "answer": "refused"
+    "answer": "no"
    },
    {
     "name": "a timeout is unknown",

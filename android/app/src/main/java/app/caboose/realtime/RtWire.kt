@@ -83,7 +83,8 @@ object RtWire {
     /**
      * Whether a call may run on what the person said: a request has [LEAST_WORDS] words, or [LEAST_UNSPACED] letters where words stand
      * without spaces. One word is enough when [before], the last answer, ended with a question. By counts and marks alone, never by what
-     * the words are.
+     * the words are. A word that began while the answer played, that repeats the question's end just after it ([repeats]), or that came more
+     * than [ANSWER_MS] later answers no question: [before] is empty then.
      */
     fun acts(heard: String, before: String): Boolean {
         val words = words(heard)
@@ -93,6 +94,13 @@ object RtWire {
     }
     private val QUESTION = setOf<Char?>('?', '？', '؟')
     private const val CLOSING = "\"'”’»)」』*_"
+    /** How long a question of the answer waits for one word. */
+    const val ANSWER_MS = 20_000L
+    /** Whether [heard] is one of the last words of [said]: too short for [echo], "up" may still be the sound of "Shall I look it up?". */
+    fun repeats(heard: String, said: String): Boolean {
+        val end = said.substring((said.length - ECHO_BACK).coerceAtLeast(0))
+        return letters(heard).let { w -> w.isNotEmpty() && end.split(Regex("[^\\p{L}\\p{N}]+")).any { letters(it) == w } }
+    }
     /** More calls than this in one turn are not run. */
     const val MOST_CALLS = 2
 

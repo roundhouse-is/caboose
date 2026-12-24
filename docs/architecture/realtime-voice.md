@@ -44,12 +44,13 @@ A session that Live opens is also its own check. Only an answer that says it is 
 
 | Refusal | Counts |
 |---|---|
-| 401, 403, or the error event `invalid_api_key` | Until the key is another one |
-| 404, 405, 501 and other answers without an upgrade, a session without turn detection, or an error event that says the request or the model is not possible | A day |
+| 401, or an error event with the code `invalid_api_key` or the type `authentication_error` | Until the key is another one |
+| 403, 404, 405, 501 and other answers without an upgrade, a session without turn detection, or an error event that says the request or the model is not possible | A day |
 | No answer until the bound of 15 s | Until the model list of the server loads again |
-| 402, 408, 429, other 5xx, any other error event, no network, a dropped connection | Not at all: the next Live tries again |
+| 402, 408, 429, other 5xx, any other error event, no network | Not at all: the next Live tries again |
+| The server takes the socket and closes it before the session opens | Not at all, but from the third in a row on an hour. A session that opens starts the count again |
 
-The memory holds for the key that was refused. It lives while the app runs, and an app restart asks again.
+An error event is judged by its code and its type (`errors` cases): the key and what passes, such as `rate_limit_exceeded`, first, then the types `invalid_request_error` and `not_found_error`, which count a day whatever the code. The memory holds for the key that was refused. It lives while the app runs, and an app restart asks again.
 
 ## The session
 
@@ -113,7 +114,7 @@ The voice model talks, the chat model acts. Every session has one tool, `ask`, w
 
 | Guard | Rule |
 |---|---|
-| A fragment | Calls wait until the person's words are written down, where the server writes them down. Fewer than two words, or a transcript that failed, is a fragment: a reply in speech may answer it, a call does not run, and nothing leaves the phone. One word is enough when the last answer ended with a question mark (`?`, `？` or `؟`), so "Yes" to "Shall I look it up?" is acted on. In scripts without spaces between words (Chinese, Japanese, Thai, Lao, Khmer, Burmese) four letters are enough. By counts and marks, never a word list, held to the `acts` cases of `realtime.json`. The echo rule keeps its own limits |
+| A fragment | Calls wait until the person's words are written down, where the server writes them down. Fewer than two words, or a transcript that failed, is a fragment: a reply in speech may answer it, a call does not run, and nothing leaves the phone. One word is enough when the last answer ended with a question mark (`?`, `？` or `؟`), so "Yes" to "Shall I look it up?" is acted on. The question waits 20 s for it, and a word that began while the answer still played, or that repeats one of the question's last words just after it, does not count: it may be the question's own sound. In scripts without spaces between words (Chinese, Japanese, Thai, Lao, Khmer, Burmese) four letters are enough. By counts and marks, never a word list, held to the `acts` and `answers` cases of `realtime.json`. The echo rule keeps its own limits |
 | Runaway calls | A second call with no spoken words since the one before, or a third call in a turn, does not run. By counts alone |
 | What the model hears | Each call that does not run gets a `function_call_output` that says so and asks for no tool, then one `response.create` with `tool_choice: none`, so the model answers in words: a short question about what the person meant. A call after that ends the turn |
 

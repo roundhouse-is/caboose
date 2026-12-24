@@ -142,6 +142,7 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
     }
 
     private fun show(talk: RtTalk, playing: Boolean) {
+        if (talk.ready) RtRoutes.opened(route)
         // The last words stay on the screen until the next turn has some.
         val question = talk.question
         if (question.isNotEmpty() && question != vm.heard.value) { vm.heard.value = question; if (talk.said.isEmpty()) { vm.said.value = ""; vm.saying.value = ""; vm.steps.value = emptyList() } }

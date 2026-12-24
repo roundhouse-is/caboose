@@ -39,20 +39,33 @@ object RtProbe {
 
     /** A server that says nothing until the bound of the opening. */
     const val SILENT = "timeout"
-    /** Codes and types of the realtime API's error event that say what the server cannot do. Any other one may pass, as a busy server does. */
+    /** A server that took the socket and closed it before the session opened, see [app.caboose.agent.RtRoutes.refuse]. */
+    const val CLOSED = "closed"
+    /** Codes and types of the realtime API's error event: a refused key, what passes though the request is called invalid, and what the server cannot do. Any other one may pass. */
+    private val keys = setOf("invalid_api_key", "authentication_error")
+    private val passing = setOf("rate_limit_exceeded", "rate_limit_error", "insufficient_quota")
     private val cannot = setOf("invalid_request_error", "not_found_error", "not_implemented", "unsupported_model", "model_not_found", RtTalk.TURNS_OFF)
 
-    /** The one rule for what a refusal is worth. [status] is that of a refused upgrade, 0 without one; [code] is that of an error event. */
+    /**
+     * The one rule for what a refusal is worth. [status] is that of a refused upgrade, 0 without one; [code] is that of an error event, see
+     * [code]. A 403 says nothing of the key: it may be the model's, or that of something between.
+     */
     fun no(status: Int, code: String = ""): RtNo = when {
-        status == 401 || status == 403 || status == 0 && code == "invalid_api_key" -> RtNo.KEY
+        status == 401 || status == 0 && code in keys -> RtNo.KEY
         status == 402 || status == 408 || status == 429 || status >= 500 && status != 501 -> RtNo.PASSES
         status > 0 || code in cannot -> RtNo.DAY
         code == SILENT -> RtNo.LIST
         else -> RtNo.PASSES
     }
 
-    /** The code of an error event, or its type where it has none. */
-    fun code(e: JsonObject): String = e.obj("error").let { x -> x?.str("code")?.ifEmpty { null } ?: x?.str("type")?.ifEmpty { null } ?: "error" }
+    /**
+     * What an error event is judged by: its code or its type, whichever [no] knows, the key and what passes first. Servers send many codes
+     * with the type `invalid_request_error`, such as `invalid_value`, which only the type tells to last.
+     */
+    fun code(e: JsonObject): String {
+        val said = listOf("code", "type").mapNotNull { e.obj("error")?.str(it)?.ifEmpty { null } }
+        return said.firstOrNull { it in keys || it in passing } ?: said.firstOrNull { it in cannot } ?: said.firstOrNull() ?: "error"
+    }
 
     private fun kept(no: RtNo) = when (no) { RtNo.KEY -> RtProbeAnswer.REFUSED; RtNo.DAY -> RtProbeAnswer.NO; RtNo.LIST, RtNo.PASSES -> RtProbeAnswer.UNKNOWN }
 
@@ -60,7 +73,7 @@ object RtProbe {
     fun endpointAnswer(upgraded: Boolean, status: Int, said: String, timedOut: Boolean = false): RtProbeAnswer = when {
         timedOut -> RtProbeAnswer.UNKNOWN
         upgraded -> RtProbeAnswer.YES
-        status == 401 || status == 403 -> RtProbeAnswer.REFUSED
+        status == 401 -> RtProbeAnswer.REFUSED
         status == 404 || status == 405 -> RtProbeAnswer.NO
         said.contains("model", ignoreCase = true) || said.contains("session", ignoreCase = true) -> RtProbeAnswer.YES
         else -> kept(no(status))

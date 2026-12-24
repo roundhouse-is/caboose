@@ -43,17 +43,26 @@ object RtRoutes {
     fun pick(s: Settings, lists: Map<String, SavedList> = Catalog.lists.value, now: Long = System.currentTimeMillis()): RtRoute? =
         route(s, lists, now)?.let { (sv, res) -> res.model?.let { RtRoute(sv, it, lists[sv.id]?.at ?: 0) } }
 
+    /** How often in a row a server took the socket and closed it, by model and key. One such may pass; from [MOST_CLOSES] on it rests for [HOUR_MS]. */
+    private val closes = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    const val MOST_CLOSES = 3
+    const val HOUR_MS = 3_600_000L
+    private fun row(r: RtRoute) = id(r.server, r.model.id) + "|" + r.server.key.hashCode()
+
+    /** A session opened: what closed before it was no lasting fault. */
+    fun opened(r: RtRoute) { closes.remove(row(r)) }
+
     fun refuse(r: RtRoute, status: Int, code: String = "", now: Long = System.currentTimeMillis()) {
         val key = r.server.key.hashCode()
         refused[id(r.server, r.model.id)] = when (RtProbe.no(status, code)) {
-            RtNo.PASSES -> return
+            RtNo.PASSES -> if (status == 0 && code == RtProbe.CLOSED && closes.merge(row(r), 1, Int::plus)!! >= MOST_CLOSES) No(now + HOUR_MS, key) else return
             RtNo.LIST -> No(Long.MAX_VALUE, key, r.listed)
             RtNo.DAY -> No(now + DAY_MS, key)
             RtNo.KEY -> No(Long.MAX_VALUE, key)
         }
     }
 
-    internal fun forget() = refused.clear()
+    internal fun forget() { refused.clear(); closes.clear() }
 }
 
 /** A chat made ready for a realtime session: what it sends once. Its one tool is [RtWire.askTool]. */

@@ -47,6 +47,8 @@ sealed interface RtIn {
      * loudspeaker. Words that start then may be the answer heard back, see [RtWire.echo].
      */
     data class Sounding(val on: Boolean) : RtIn
+    /** Told just before `speech_started`: how long ago the last answer ended. */
+    data class Since(val ms: Long) : RtIn
     /** The guard let the microphone through over the answer: the answer is turned down, not stopped, until it is known whose sound it is. */
     data object Loud : RtIn
     /** The guard heard a voice clearly louder than the echo for long enough: the person speaks over the answer, which stops. */
@@ -129,6 +131,9 @@ class RtTalk(private val c: RtConfig) {
     private var waiting = emptyList<RtCall>()
     private var rounds = 0
     private var sounding = false
+    private var since = 0L
+    /** Input items that do not answer the last question, see [RtWire.acts]: they came late, or may be the question's own words. */
+    private val apart = HashSet<String>()
     /** The newest answer the person heard, as saved: what words heard just after it may echo. */
     private var lastSaid = ""
     /**
@@ -136,8 +141,11 @@ class RtTalk(private val c: RtConfig) {
      * are not the person's until they are known not to be its echo: they show nowhere, and nothing is asked or played for them.
      */
     private val suspects = HashMap<String, Suspect>()
-    /** [over]: the guard let sound through over the answer before the item started, so short or weakly close words may be its echo. */
-    private data class Suspect(val said: String, val at: Int, val over: Boolean)
+    /**
+     * [over]: the guard let sound through over the answer before the item started, so short or weakly close words may be its echo. [during]:
+     * the answer still played then.
+     */
+    private data class Suspect(val said: String, val at: Int, val over: Boolean, val during: Boolean)
     /** The answer is turned down. */
     private var ducked = false
     /** The guard is open and has not decided. */
@@ -186,6 +194,7 @@ class RtTalk(private val c: RtConfig) {
             }
             RtIn.Interrupt -> if (waiting.isEmpty()) cut(out)
             is RtIn.Sounding -> sounding = input.on
+            is RtIn.Since -> since = input.ms
             RtIn.Loud -> { heardOver = true; guardOpen = true; if (audioItem != null && !ducked) { ducked = true; out += RtOut.Duck(true) } }
             RtIn.Confirmed -> { guardOpen = false; personOver = true; suspects.replaceAll { _, v -> v.copy(over = false) }; if (waiting.isEmpty()) cut(out); relax(out) }
             RtIn.Quiet -> { guardOpen = false; relax(out) }
@@ -229,6 +238,7 @@ class RtTalk(private val c: RtConfig) {
                     val v = RtWire.heard(words, s.said, s.at, s.over)
                     noted += "heard close=%.2f letters=%d words=%d over=%b %s".format(java.util.Locale.ROOT, RtWire.closeness(words, s.said, s.at), RtWire.letters(words).length, RtWire.words(words), s.over, v.name.lowercase())
                     if (v != RtWire.Heard.PERSON) { echoed(id, out); relax(out); return }
+                    if (s.during || RtWire.repeats(words, s.said)) apart += id
                 }
                 val old = savedItems[id]
                 if (old == null) (holder(id) ?: turn ?: Turn().also { turn = it }).let { it.words[id] = words; it.written += id }
@@ -293,12 +303,14 @@ class RtTalk(private val c: RtConfig) {
 
     private fun speechStarted(id: String, out: MutableList<RtOut>) {
         val t = turn
+        if (since > RtWire.ANSWER_MS) apart += id
+        since = 0
         if (sounding && c.transcribe != null && id.isNotEmpty()) {
             val playing = t?.takeIf { audioItem != null }?.let { TextCalls.lift(it.said.substring(minOf(it.from, it.said.length))).text }
             val receivedMs = receivedBytes * 1000 / (c.rate * 2L)
             val said = playing ?: lastSaid
             val at = if (playing == null) said.length else if (receivedMs <= 0) 0 else (said.length * minOf(playedMs, receivedMs) / receivedMs).toInt()
-            if (said.isNotBlank()) suspects[id] = Suspect(said, at, heardOver && !personOver)
+            if (said.isNotBlank()) suspects[id] = Suspect(said, at, heardOver && !personOver, playing != null)
         }
         sounding = false
         // Words that may be an echo of the answer that plays do not stop it: their transcript does, or the guard, see [RtIn.Confirmed].
@@ -429,7 +441,8 @@ class RtTalk(private val c: RtConfig) {
     private fun release(out: MutableList<RtOut>, calls: List<RtCall> = held.orEmpty()) {
         held = null
         val t = turn
-        if (t == null || c.transcribe == null || RtWire.acts(t.heard, lastSaid)) { out += RtOut.Calls(calls); return }
+        val asked = if (t?.words?.any { (id, w) -> id in apart && w.isNotBlank() } == true) "" else lastSaid
+        if (t == null || c.transcribe == null || RtWire.acts(t.heard, asked)) { out += RtOut.Calls(calls); return }
         waiting = emptyList()
         refuse(t, calls, RtWire.FRAGMENT, out)
     }

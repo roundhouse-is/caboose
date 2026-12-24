@@ -66,6 +66,7 @@ class RtSession(
     private val url: String, private val key: String, private val model: String, private val config: RtConfig,
     private val source: RtSource, private val sink: RtSink, private val host: RtHost,
     private val client: OkHttpClient = CLIENT, private val openMs: Long = OPEN_MS, private val path: String = RtWire.PATH,
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
     private sealed interface Box {
         data class In(val input: RtIn) : Box
@@ -79,6 +80,8 @@ class RtSession(
     @Volatile private var opened = false
     /** Turns saved in this session. */
     @Volatile var turns = 0; private set
+    /** When the last answer ended, by [clock]. */
+    private var answered = clock()
 
     private val guard = EchoGuard()
     private val log = AnswerLog(guard)
@@ -98,10 +101,15 @@ class RtSession(
             .apply { if (key.isNotBlank()) header("Authorization", "Bearer $key") }.build()
         sink.drained = { inbox.trySend(Box.In(RtIn.PlayedAll)) }
         socket = client.newWebSocket(rq, object : WebSocketListener() {
+            @Volatile private var taken = false
+            override fun onOpen(webSocket: WebSocket, response: Response) { taken = true }
             override fun onMessage(webSocket: WebSocket, text: String) { inbox.trySend(Box.Text(text)) }
-            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null); inbox.trySend(Box.Gone(0, reason, opened)) }
-            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { inbox.trySend(Box.Gone(0, reason, opened)) }
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { inbox.trySend(Box.Gone(response?.code ?: 0, if (t is java.net.SocketTimeoutException) RtProbe.SILENT else "lost", opened)) }
+            // The server's own words for closing are no code of ours: they are not read.
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null); inbox.trySend(Box.Gone(0, RtProbe.CLOSED, opened)) }
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { inbox.trySend(Box.Gone(0, RtProbe.CLOSED, opened)) }
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                inbox.trySend(Box.Gone(response?.code ?: 0, if (t is java.net.SocketTimeoutException) RtProbe.SILENT else if (taken) RtProbe.CLOSED else "lost", opened))
+            }
         })
         var mic: Job? = null
         // Only a bound for a server that never answers: the first event that opens or refuses ends the wait.
@@ -109,8 +117,8 @@ class RtSession(
         try {
             for (box in inbox) {
                 val outs = when (box) {
-                    is Box.Gone -> return@coroutineScope if (box.opened) RtEnd.Dropped else RtEnd.Refused(if (box.status > 0) "http_${box.status}" else box.reason.ifBlank { "closed" }, box.status)
-                    is Box.In -> talk.step(box.input)
+                    is Box.Gone -> return@coroutineScope if (box.opened) RtEnd.Dropped else RtEnd.Refused(if (box.status > 0) "http_${box.status}" else box.reason, box.status)
+                    is Box.In -> { if (box.input == RtIn.PlayedAll) answered = clock(); talk.step(box.input) }
                     Box.Tap -> { talk.step(RtIn.Played(sink.playedMs())); talk.step(RtIn.Interrupt).also { log.event("tap") } }
                     is Box.Guard -> when (box.sig) {
                         EchoGuard.Sig.OPEN -> talk.step(RtIn.Loud)
@@ -121,7 +129,7 @@ class RtSession(
                         val e = runCatching { Json.parseToJsonElement(box.text) as? JsonObject }.getOrNull() ?: continue
                         val type = (e["type"] as? kotlinx.serialization.json.JsonPrimitive)?.content
                         // The ms heard are only needed when the person speaks over the answer.
-                        if (type == "input_audio_buffer.speech_started") { talk.step(RtIn.Played(sink.playedMs())); talk.step(RtIn.Sounding(guard.sounding)) }
+                        if (type == "input_audio_buffer.speech_started") { talk.step(RtIn.Played(sink.playedMs())); talk.step(RtIn.Since(clock() - answered)); talk.step(RtIn.Sounding(guard.sounding)) }
                         if (type == "response.output_item.added") { log.end(talk); sink.mark(); log.begin() }
                         talk.step(RtIn.Server(e))
                     }
@@ -148,7 +156,7 @@ class RtSession(
                     RtOut.Stop -> { sink.stop(); log.event("stop") }
                     is RtOut.Duck -> { sink.duck(o.on); log.event(if (o.on) "duck" else "restore") }
                     is RtOut.Calls -> launch { inbox.send(Box.In(RtIn.Results(host.run(o.calls)))) }
-                    is RtOut.Saved -> { turns++; log.end(talk); host.saved(o.turn) }
+                    is RtOut.Saved -> { answered = clock(); turns++; log.end(talk); host.saved(o.turn) }
                     is RtOut.Reheard -> host.reheard(o.key, o.user)
                     is RtOut.Failed -> { socket?.close(1000, null); return@coroutineScope RtEnd.Refused(o.code, 0) }
                 }

@@ -25,6 +25,7 @@ class RtTalkTest {
         "played_ms" in e -> RtIn.Played(e["played_ms"]!!.jsonPrimitive.long)
         "played_all" in e -> RtIn.PlayedAll
         "interrupt" in e -> RtIn.Interrupt
+        "since_ms" in e -> RtIn.Since(e["since_ms"]!!.jsonPrimitive.long)
         "sounding" in e -> RtIn.Sounding(e["sounding"]!!.jsonPrimitive.boolean)
         "guard" in e -> when (e.s("guard")) { "open" -> RtIn.Loud; "confirm" -> RtIn.Confirmed; else -> RtIn.Quiet }
         "results" in e -> RtIn.Results(e["results"]!!.jsonArray.map { it.jsonObject.let { r -> r.s("call_id") to r.s("output") } })
@@ -72,6 +73,34 @@ class RtTalkTest {
     @Test fun aRefusalCountsAsLongAsItsCauseLasts() {
         assertTrue(each("refusals").isNotEmpty())
         for (c in each("refusals")) assertEquals(c.s("name"), c.s("lasts"), RtProbe.no(c["status"]!!.jsonPrimitive.int, c.s("code")).name.lowercase())
+    }
+
+    /** Red while only the code of an error counted. */
+    @Test fun anErrorIsJudgedByItsCodeAndItsType() {
+        assertEquals(10, each("errors").size)
+        for (c in each("errors")) assertEquals(c.s("name"), c.s("lasts"), RtProbe.no(0, RtProbe.code(buildJsonObject { put("error", c["error"]!!) })).name.lowercase())
+    }
+
+    /**
+     * The talk "one word after a question of the answer runs its call", with what the phone tells before the word is heard and with another
+     * word. Red while a question waited for ever, and while "up" after "look it up?" was an answer.
+     */
+    @Test fun aWordAnswersAQuestionOnlySoonAndNotWithItsOwnWords() {
+        val case = each("talks").single { it.s("name") == "one word after a question of the answer runs its call" }
+        assertEquals(5, each("answers").size)
+        fun run(before: List<JsonObject>, word: String, over: Boolean): Boolean {
+            val talk = RtTalk(config(case["config"]!!.jsonObject)); var ran = false
+            for (e in case["events"]!!.jsonArray.map { it.jsonObject }) {
+                val s = e["server"]?.jsonObject
+                if (over && "played_all" in e) continue
+                val now = if (s?.get("transcript") != null && s.s("item_id") == "u1") JsonObject(mapOf("server" to JsonObject(s + ("transcript" to JsonPrimitive(word))))) else e
+                if (s?.str("type") == "input_audio_buffer.speech_started" && s.s("item_id") == "u1") before.forEach { talk.step(input(it)) }
+                if (talk.step(input(now)).any { it is RtOut.Calls }) ran = true
+            }
+            return ran
+        }
+        for (c in each("answers")) assertEquals(c.s("name"), c["runs"]!!.jsonPrimitive.boolean, run(c["before"]!!.jsonArray.map { it.jsonObject }, c.s("word"), false))
+        assertEquals("a word that began while the question still sounded", false, run(listOf(buildJsonObject { put("sounding", true) }), "Yes.", true))
     }
 
     @Test fun theProbeRulesMatchTheirSharedCases() {
