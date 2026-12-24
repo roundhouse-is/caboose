@@ -25,17 +25,25 @@ object ContractReading {
      */
     private fun known(e: JsonElement): JsonElement = when (e) {
         is JsonObject -> JsonObject(e.mapValues { (key, value) ->
-            if (key == "why" && "service" !in e && value is JsonPrimitive && value.isString && value.content !in whys) JsonPrimitive(ComputerWhy.Failed.string) else known(value)
+            if (key == "content" && value is JsonObject && e.type() == "looked") looked(value)
+            else if (key == "why" && "service" !in e && value is JsonPrimitive && value.isString && value.content !in whys) JsonPrimitive(ComputerWhy.Failed.string) else known(value)
         })
         is JsonArray -> JsonArray(e.map(::known))
         else -> e
     }
+
+    private val looks = setOf("willLose", "inTheWay", "notLookedAt")
+    private fun JsonElement.type() = ((this as? JsonObject)?.get("type") as? JsonPrimitive)?.content
+
+    /** A look of a kind that this app does not know says nothing about its file, and the others still count. */
+    private fun looked(e: JsonObject) = JsonObject(e.mapValues { (key, value) ->
+        if (key == "files" && value is JsonArray) JsonArray(value.map { if (it.type() in looks) known(it) else JsonObject(mapOf("type" to JsonPrimitive("notLookedAt"))) }) else value
+    })
 }
 
 /** What a phone may ask this computer for. A word that this app does not know is left out. */
 enum class ComputerCan(val word: String) {
-    Chat("chat"), Services("services"), Folders("folders"), Fetch("fetch"), Jobs("jobs"), Sort("sort");
-    // `lookInto`, the look into PDFs before a job, gets its place here once the desktop project has it.
+    Chat("chat"), Services("services"), Folders("folders"), Fetch("fetch"), Jobs("jobs"), Sort("sort"), LookInto("lookInto");
 
     companion object { fun read(words: List<String>): Set<ComputerCan> = entries.filterTo(mutableSetOf()) { it.word in words } }
 }

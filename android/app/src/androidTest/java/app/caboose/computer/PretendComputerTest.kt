@@ -39,7 +39,7 @@ class PretendComputerTest {
         val hello = waits.now()
         expect("hello after the yes", ComputerStanding.In, hello.standing)
         expect("the common contract", CommonContract.Use(3), ContractRules.common(ContractRules.SPEAKS, hello.contract))
-        expect("what it can", setOf(ComputerCan.Chat, ComputerCan.Folders, ComputerCan.Fetch, ComputerCan.Jobs, ComputerCan.Sort), ComputerCan.read(hello.can))
+        expect("what it can", setOf(ComputerCan.Chat, ComputerCan.Folders, ComputerCan.Fetch, ComputerCan.Jobs, ComputerCan.Sort, ComputerCan.LookInto), ComputerCan.read(hello.can))
         book = book.connected(hello, now)
         expect("introduce, with what the phone lacks", done, introduces())
         expect("who answers", ComputerDoer.Computer, state().ai.answers)
@@ -231,7 +231,7 @@ class PretendComputerTest {
         }
         expect("cards of the same work until the person is asked", listOf(4, listOf(5, 6, 7, 8), 1), listOf(cards.size, cards.map { it.count }, state().works.size))
         expect("the same yes to the card before", done, allow("w-1", cards[2].ok, yes = true, rule = true))
-        // The contract has no word for this. The computer of 4b60e0d knows only the newest answer and says `changed`.
+        // The contract has no word for this. The computer of c780ae5 knows only the newest answer and says `changed`.
         expect("the same yes to the first card", done, allow("w-1", cards[0].ok, yes = true, rule = true))
         expect("a no to the first card", ComputerWhy.Changed, why(allow("w-1", cards[0].ok, yes = false, rule = false)))
         expect("the yes of the person", done, allow("w-1", card.ok, yes = true, rule = false))
@@ -322,7 +322,7 @@ class PretendComputerTest {
         expect("now it may", newest, known().seen)
         expect("seen", done, seen(known().seen))
         expect("the state has no such work any more", 0, state().works.size)
-        // The live line should say every change. The one of 4b60e0d says nothing here.
+        // The live line should say every change. The one of c780ae5 says nothing here.
         expect("the live line says so too", true, runCatching { live.until("a new state") { Unit.takeIf { work("w-1") == null } } }.isSuccess)
         expect("the list is gone there", ComputerWhy.NotFound, why(list("w-1")))
         expect("the same work again", ComputerWhy.Expired, why(start("w-1", smaller(photos(1, 450)))))
@@ -351,6 +351,61 @@ class PretendComputerTest {
         expect("one PDF twice", 2, live.over("w-3").tried?.asked)
         breaks("Three.pdf", "hiddenLayers"); start("w-4", join("One.pdf", "Three.pdf"))
         expect("switched off layers", ComputerWhy.HiddenLayers, (live.over("w-4").state as? ComputerWorkState.Failed)?.content?.why)
+    }
+
+    @Test fun looking() = talk("looks") {
+        hasPhotos(1)
+        val join = ComputerJob.JoinPdfs(ComputerJobJoinPdfsInner("All"))
+        val answers = mutableListOf<ComputerCallResult>()
+        val ahead = LookAhead { call -> call(call).also { synchronized(answers) { answers += it } } }
+        fun look(vararg paths: String, job: ComputerJob = join) = runBlocking { ahead.into(ComputerWhatJobInner(job, picks(*paths)), state().can) }
+        fun has(path: String, vararg parts: String) = folders("fileHas", "folder" to "f-1", "path" to path, "parts" to parts.toList())
+        for (path in listOf("Plain.pdf", "Usual.pdf", "Signed.pdf", "Locked.pdf")) adds(path)
+        has("Plain.pdf"); has("Signed.pdf", "signatures"); breaks("Locked.pdf", "locked")
+        val usual = BeforeStart.WillLose(setOf(LeftBehind.Chapters, LeftBehind.FormFields)); val signed = BeforeStart.WillLose(setOf(LeftBehind.Signatures))
+        expect("three PDFs that can be read", listOf(usual, BeforeStart.NothingIsLost, signed), look("Usual.pdf", "Plain.pdf", "Signed.pdf"))
+        expect("three in the way", listOf(ComputerWhy.Locked, ComputerWhy.NotThisKind, ComputerWhy.Changed).map { BeforeStart.InTheWay(it) }, look("Locked.pdf", "IMG_0001.jpg", "Gone.pdf"))
+        folders("fileIsAdded", "folder" to "f-1", "path" to "Large.pdf", "bytes" to 2_000_000_000)
+        expect("no time for a large one and those behind it", listOf(usual, BeforeStart.NotKnown, BeforeStart.NotKnown), look("Usual.pdf", "Large.pdf", "Locked.pdf"))
+        expect("the same PDF twice, to split", listOf(usual, usual), look("Usual.pdf", "Usual.pdf", job = ComputerJob.SplitPdf(ComputerJobSplitPdfInner(listOf("1")))))
+        expect("a look changes and keeps nothing", listOf(0, 0), listOf(state().works.size, own().size))
+        fun raw(folder: String, count: Int) = call(ComputerCall.LookInto(ComputerCallLookIntoInner(join, List(count) { ComputerPick(folder, "Plain.pdf") })))
+        expect("a folder that is not there", ComputerWhy.NotFound, why(raw("f-99", 1)))
+        expect("501 files", ComputerWhy.TooMany, why(raw("f-1", 501)))
+
+        // A second look while the first one runs.
+        pace(holds = true)
+        answers.clear()
+        val first = later { look("Usual.pdf") }; atAFile()
+        val second = later { look("Signed.pdf") }
+        expect("the first of two looks", null, first.now())
+        expect("what the computer said to it", ComputerWhy.Expired, why(synchronized(answers) { answers[0] }))
+        pace(holds = false)
+        expect("the second of two looks", listOf(signed), second.now())
+
+        // A slow look, and a start that does not wait for it.
+        pace(holds = true)
+        val slow = later { look("Plain.pdf") }; atAFile()
+        val live = Live()
+        expect("a start beside a look", true, start("w-1", ComputerWhatJobInner(join, picks("Signed.pdf"))) is ComputerCallResult.Work)
+        expect("the slow look is still open", false, slow.isDone)
+        pace(holds = false)
+        expect("a slow look", listOf(BeforeStart.NothingIsLost), slow.now())
+        expect("the work says the same as the look", setOf(LeftBehind.Signatures), LeftBehind.read((live.over("w-1").state as? ComputerWorkState.Ended)?.content?.leftBehind))
+        pace(holds = true)
+        val paused = later { look("Plain.pdf") }; atAFile(); intends("pause", "length" to "hour")
+        expect("a pause during a look", listOf(BeforeStart.NotKnown), paused.now())
+        intends("goOn"); pace(holds = false)
+
+        // The new reasons, in a work.
+        adds("Empty.zip"); adds("Full.zip"); breaks("Empty.zip", "nothingInside"); breaks("Full.zip", "tooMany")
+        start("w-2", ComputerWhatJobInner(ComputerJob.Unzip, picks("Empty.zip", "Full.zip")))
+        val work = live.over("w-2")
+        expect("two zips that give nothing", listOf("There is no file in it.", "There are too many files in it."), work.tried?.files?.map { ComputerWords.notDone(it.why) })
+        breaks("Plain.pdf", "noSuchPages"); start("w-3", ComputerWhatJobInner(ComputerJob.SplitPdf(ComputerJobSplitPdfInner(listOf("9"))), picks("Plain.pdf")))
+        val split = live.over("w-3")
+        expect("pages that are not there", listOf("It does not have all of these pages."), split.tried?.files?.map { ComputerWords.notDone(it.why) })
+        expect("Try these again", emptyList<ComputerPick>(), WorkRules.toTryAgain(work) + WorkRules.toTryAgain(split))
     }
 
     @Test fun stopping() = talk("stops") {
@@ -453,6 +508,8 @@ class PretendComputerTest {
         anOlderComputer(2)
         pace(holds = false); folders("folderIsAdded", "name" to "Holiday", "photos" to 5)
         val live = Live(); val job = smaller(photos(1, 5))
+        val looks = runBlocking { LookAhead { error("asked") }.into(ComputerWhatJobInner(ComputerJob.JoinPdfs(ComputerJobJoinPdfsInner("All")), picks("One.pdf")), state().can) }
+        expect("a look, without asking", listOf(BeforeStart.NotKnown), looks)
         start("w-1", job)
         expect("five photos", listOf(5, null), live.over("w-1").let { listOf((it.state as? ComputerWorkState.Ended)?.content?.count, it.tried) })
         pace(holds = true); start("w-2", job); live.until("the work") { work("w-2")?.takeIf { it.state == ComputerWorkState.Going } }; stop("w-2"); pace(holds = false)

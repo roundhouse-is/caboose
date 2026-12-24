@@ -61,7 +61,7 @@ class PretendTalk(private val name: String, /** The contract in the path. */ var
     private fun view(path: String) = Json.parseToJsonElement(send(Request.Builder().url("$window/api/$path"), null, false).text())
     private fun does(path: String, kind: String, more: Map<String, Any?>) = atTheWindow(path, buildJsonObject {
         put("kind", kind)
-        for ((k, v) in more) when (v) { is Boolean -> put(k, v); is Number -> put(k, v); null -> put(k, JsonNull); else -> put(k, v.toString()) }
+        for ((k, v) in more) when (v) { is Boolean -> put(k, v); is Number -> put(k, v); null -> put(k, JsonNull); is List<*> -> put(k, JsonArray(v.map { JsonPrimitive(it.toString()) })); else -> put(k, v.toString()) }
     }.toString())
     fun intends(kind: String, vararg more: Pair<String, Any?>) = does("intent", kind, more.toMap())
     fun happens(kind: String, vararg more: Pair<String, Any?>) = does("happen", kind, more.toMap())

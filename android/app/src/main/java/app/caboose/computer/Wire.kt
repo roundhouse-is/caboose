@@ -127,6 +127,10 @@ sealed class ComputerCallResult {
 	@Serializable
 	@SerialName("tried")
 	data class Tried(val content: ComputerTried): ComputerCallResult()
+	/// Since contract 3.
+	@Serializable
+	@SerialName("looked")
+	data class Looked(val content: ComputerLooked): ComputerCallResult()
 	@Serializable
 	@SerialName("fault")
 	data class Fault(val content: ComputerFault): ComputerCallResult()
@@ -215,6 +219,13 @@ data class ComputerCallOpenInner (
 	val path: String
 )
 
+/// Generated type representing the anonymous struct variant `LookInto` of the `Call` Rust enum
+@Serializable
+data class ComputerCallLookIntoInner (
+	val job: ComputerJob,
+	val from: List<ComputerPick>
+)
+
 /// Generated type representing the anonymous struct variant `Stop` of the `Call` Rust enum
 @Serializable
 data class ComputerCallStopInner (
@@ -294,6 +305,15 @@ sealed class ComputerCall {
 	@Serializable
 	@SerialName("take")
 	data class Take(val content: ComputerTake): ComputerCall()
+	/// What `Start` with this job would lose, asked before it. For `Job.JoinPdfs` and `Job.SplitPdf`,
+	/// of any other job nothing is known. Answered with `Looked`, or refused like `Start`. At most
+	/// 500 files, otherwise `tooMany`. Only for a computer with "lookInto" in `Hello.can`.
+	/// Since contract 3.
+	/// It changes and keeps nothing. A phone has one at a time: a new one ends the old one, which is
+	/// `expired`. It also ends when the phone hangs up. The phone may start without waiting for it.
+	@Serializable
+	@SerialName("lookInto")
+	data class LookInto(val content: ComputerCallLookIntoInner): ComputerCall()
 	/// Answered with the `Work`.
 	@Serializable
 	@SerialName("start")
@@ -398,6 +418,7 @@ enum class ComputerWhy(val string: String) {
 	ServiceEnded("serviceEnded"),
 	@SerialName("tooLong")
 	TooLong("tooLong"),
+	/// For one file of a work: this zip has too many files in it.
 	@SerialName("tooMany")
 	TooMany("tooMany"),
 	/// The question with this id is still open. The first one goes on, and this one is not asked.
@@ -423,7 +444,7 @@ enum class ComputerWhy(val string: String) {
 	UpdatePhone("updatePhone"),
 	@SerialName("updateComputer")
 	UpdateComputer("updateComputer"),
-	/// Such as HEIC for now, or a film. For one file of a work, like the next four. Since
+	/// Such as HEIC for now, or a film. For one file of a work, like the next six. Since
 	/// contract 3.
 	@SerialName("notThisKind")
 	NotThisKind("notThisKind"),
@@ -436,7 +457,13 @@ enum class ComputerWhy(val string: String) {
 	/// A PDF with layers that are switched off. The new file would show them.
 	@SerialName("hiddenLayers")
 	HiddenLayers("hiddenLayers"),
-	/// The only one of these five that is worth a second try.
+	/// A zip without a file in it.
+	@SerialName("nothingInside")
+	NothingInside("nothingInside"),
+	/// The PDF has fewer pages than asked for.
+	@SerialName("noSuchPages")
+	NoSuchPages("noSuchPages"),
+	/// The only one of these seven that is worth a second try.
 	@SerialName("tookTooLong")
 	TookTooLong("tookTooLong"),
 	/// A work that was stopped is not done with these files: see `WorkState.Stopped.ending`. The same
@@ -538,8 +565,9 @@ data class ComputerHello (
 	/// The language of the three words, such as "en" or "de".
 	val language: String,
 	val standing: ComputerStanding,
-	/// What a phone may ask for today: "chat", "services", "folders", "fetch", "jobs", "sort". An
-	/// unknown word is ignored. Which job of the AI somebody does here stands in `Ai` alone.
+	/// What a phone may ask for today: "chat", "services", "folders", "fetch", "jobs", "sort",
+	/// "lookInto". An unknown word is ignored. Which job of the AI somebody does here stands in `Ai`
+	/// alone.
 	val can: List<String>
 )
 
@@ -581,6 +609,47 @@ data class ComputerList (
 	val find: String? = null,
 	/// `more` of the page before.
 	val after: String? = null
+)
+
+/// Generated type representing the anonymous struct variant `WillLose` of the `Look` Rust enum
+@Serializable
+data class ComputerLookWillLoseInner (
+	/// The words of `Outcome.leftBehind`. Empty when nothing is lost.
+	val leftBehind: List<String>
+)
+
+/// Generated type representing the anonymous struct variant `InTheWay` of the `Look` Rust enum
+@Serializable
+data class ComputerLookInTheWayInner (
+	val why: ComputerWhy
+)
+
+/// A file can still fail later, or change before the start. What really happened stands in `Tried`
+/// and in `Outcome.leftBehind`.
+@Serializable
+sealed class ComputerLook {
+	/// It can be read, and the new files will not have these things of it.
+	@Serializable
+	@SerialName("willLose")
+	data class WillLose(val content: ComputerLookWillLoseInner): ComputerLook()
+	/// Nothing can be made of it, for this reason.
+	@Serializable
+	@SerialName("inTheWay")
+	data class InTheWay(val content: ComputerLookInTheWayInner): ComputerLook()
+	/// The 30 seconds for all files were over, or nothing is known for this job. Nobody knows what
+	/// will be lost. The phone takes an unknown case for this one.
+	@Serializable
+	@SerialName("notLookedAt")
+	object NotLookedAt: ComputerLook()
+}
+
+/// The answer to `LookInto`. A missing entry counts as `NotLookedAt`, which never means that nothing
+/// is lost. The same holds for every file when no answer or a fault comes, and for a computer without
+/// "lookInto" in `Hello.can`.
+@Serializable
+data class ComputerLooked (
+	/// One entry for each file, in the order of `from`.
+	val files: List<ComputerLook>
 )
 
 @Serializable

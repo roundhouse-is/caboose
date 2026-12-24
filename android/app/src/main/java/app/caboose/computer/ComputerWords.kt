@@ -54,12 +54,18 @@ object ComputerWords {
         else -> Setting("${standings.size} computers")
     }
 
+    /** Before PDFs are joined or split, unless a look says for each of them what will be lost. */
+    const val BEFORE_A_PDF = "A digital signature does not stay valid in the new PDF, and forms can no longer be filled in. Your PDFs stay as they are."
+
     /** Why one file of a work did not work. */
     fun notDone(why: ComputerWhy): String = when (why) {
         ComputerWhy.NotThisKind -> "This kind of file does not work yet."
         ComputerWhy.Damaged -> "The file is damaged."
         ComputerWhy.Locked -> "It needs a password."
         ComputerWhy.HiddenLayers -> "It has layers that are switched off."
+        ComputerWhy.NothingInside -> "There is no file in it."
+        ComputerWhy.NoSuchPages -> "It does not have all of these pages."
+        ComputerWhy.TooMany -> "There are too many files in it."
         ComputerWhy.TookTooLong -> "It took too long."
         ComputerWhy.Changed -> "It was changed or is gone."
         ComputerWhy.DiskFull -> "There is no room at the computer."

@@ -44,7 +44,7 @@ class ContractTest {
     @Test fun everyExampleIsReadAndWrittenWithTheSameMeaning() {
         val all = vector("wire").jsonObject
         assertEquals(types.keys, all.keys)
-        assertTrue(all.values.sumOf { it.jsonArray.size } >= 116)
+        assertTrue(all.values.sumOf { it.jsonArray.size } >= 121)
         for ((name, list) in all) list.jsonArray.forEachIndexed { i, e -> assertEquals("$name $i", meaning(e), meaning(written(types.getValue(name), e))) }
     }
 
@@ -74,10 +74,10 @@ class ContractTest {
     /** What the computer promises to keep to. The phone asks for no more, and the examples have no more. */
     @Test fun noListIsLongerThanItsLimit() {
         val doc = vector("limits").jsonObject
-        assertEquals(listOf("deleteOwn 500 null", "deleteOwn 501 tooMany", "start 500 null", "start 501 tooMany"),
+        assertEquals(listOf("deleteOwn 500 null", "deleteOwn 501 tooMany", "start 500 null", "start 501 tooMany", "lookInto 500 null", "lookInto 501 tooMany"),
             doc["calls"]!!.jsonArray.map { c -> listOf("call", "files", "why").joinToString(" ") { c.jsonObject[it]!!.jsonPrimitive.content } })
         val limits = doc["lists"]!!.jsonObject.mapValues { it.value.jsonPrimitive.int }
-        assertEquals(9, limits.size)
+        assertEquals(10, limits.size)
         val works = vector("wire").jsonObject["State"]!!.jsonArray.map { json.decodeFromJsonElement<ComputerState>(it).works.size }
         assertTrue(works.max() in 1..limits.getValue("State.works"))
     }
