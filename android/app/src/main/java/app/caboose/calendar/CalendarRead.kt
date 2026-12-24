@@ -158,9 +158,9 @@ object CalendarRead {
             return DayLookup.text(span, cal, folders, first, last, words, mail, from, to, today)
         }
         val lockedChat: suspend (String) -> Boolean = { chat ->
-            val id = HealthChats.folderId(ctx, chat); val f = scan?.folderAny(id)
-            if (f != null) DaySources.hides(f, locked)
-            // A chat or a folder that is not found may have been one of a health folder.
+            val read = scan; val id = HealthChats.folderId(ctx, chat)
+            // A folder that was deleted locks nothing. One that could not be read may be a health folder, and so may that of a chat that is not found.
+            if (id > 0L && read != null) read.folderAny(id)?.let { DaySources.hides(it, locked) } == true
             else on && canLock && (id > 0L || env.db.dao().conversation(chat) == null)
         }
         val extra = DaySources.extra(env.db, zone, locked, now, scan, lockedChat, w.from.toInstant().toEpochMilli(), w.to.toInstant().toEpochMilli(), beforeRead)

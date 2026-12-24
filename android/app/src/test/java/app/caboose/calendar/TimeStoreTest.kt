@@ -263,13 +263,24 @@ class TimeStoreTest {
             chatOn("on-health", health); chatOn("on-trip", trip); chatOn("on-gone", 999); chatOn("on-none", 0)
             visit("Surgeon", "10:00", "on-health"); visit("Vaccination", "11:00", "on-trip"); visit("Cardiology", "12:00", "on-gone")
             visit("Haircut", "13:00", "on-none"); visit("Scan", "14:00", "no-such-chat")
-            val block = "- Tue 15 Dec 2026 at 10:00: An appointment [private]\n- Tue 15 Dec 2026 at 11:00: Vaccination [letter:Harbour Clinic]\n- Tue 15 Dec 2026 at 12:00: An appointment [private]\n" +
+            val block = "- Tue 15 Dec 2026 at 10:00: An appointment [private]\n- Tue 15 Dec 2026 at 11:00: Vaccination [letter:Harbour Clinic]\n- Tue 15 Dec 2026 at 12:00: Cardiology [letter:Harbour Clinic]\n" +
                 "- Tue 15 Dec 2026 at 13:00: Haircut [letter:Harbour Clinic]\n- Tue 15 Dec 2026 at 14:00: An appointment [private]\n"
             val got = run(); assertTrue(got, got.contains(block))
-            for (leak in listOf("Surgeon", "Cardiology", "Scan")) assertFalse("leaked $leak: $got", got.contains(leak))
+            for (leak in listOf("Surgeon", "Scan")) assertFalse("leaked $leak: $got", got.contains(leak))
             prefs.update { it.copy(lockOn = false) }
             val open = run(); for (word in listOf("Surgeon", "Cardiology", "Scan")) assertTrue("$word is not told with the lock off: $open", open.contains(word))
         } finally { for (c in listOf("on-health", "on-trip", "on-gone")) app.caboose.folders.FolderChats.forget(ctx, c) }
+    }
+
+    /** A folder that is not found locks nothing, see above. One that cannot be read may be a health folder. */
+    @Test fun aLetterIsNotToldWhenItsFolderCannotBeRead() = runBlocking {
+        lockPhone(open = false)
+        val health = folder("Your health", Folder.HEALTH, emptyList())
+        try {
+            chatOn("on-health", health); visit("Surgeon", "10:00", "on-health")
+            db.openHelper.writableDatabase.execSQL("DROP TABLE folder_entries")
+            val got = run(); assertFalse("leaked: $got", got.contains("Surgeon")); assertTrue(got, got.contains("Not read: letters: Letters not read."))
+        } finally { app.caboose.folders.FolderChats.forget(ctx, "on-health") }
     }
 
     @Test fun foldersCannotBeReadCalendarCan() = runBlocking {
