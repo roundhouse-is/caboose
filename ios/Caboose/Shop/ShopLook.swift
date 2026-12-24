@@ -30,8 +30,7 @@ nonisolated enum ShopLook {
 
     /// A kept order as a piece of `OrderGroup`, by its folder id: the shop and item of its name, its number, first mail and parcel.
     static func piece(_ f: Folder, _ p: ShopPage) -> OrderGroup.Piece {
-        let name = f.shown
-        let shop = name.split(separator: ":", maxSplits: 1).first.map { String($0).trimmingCharacters(in: .whitespaces) } ?? name
+        let name = f.name, shop = ShopName.inName(name)
         let item = name.contains(": ") ? String(name[name.range(of: ": ")!.upperBound...]).trimmingCharacters(in: .whitespaces) : ""
         let parcel = FolderPapers.counted(f.mails, f.entries).last { $0.kind == .number && $0.label == "tracking" && !$0.gone }?.value ?? ""
         return OrderGroup.Piece(id: f.id.uuidString, shop: shop, number: p.number, item: item, day: Day(f.mails.map(\.at).min() ?? f.created, .current).iso, parcel: parcel)

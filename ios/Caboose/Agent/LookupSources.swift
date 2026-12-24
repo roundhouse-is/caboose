@@ -65,7 +65,7 @@ nonisolated enum LookupSources {
             let kept = all.filter { $0.state == .kept }, closed = all.filter { $0.state == .closed }
             folders = .read((kept + closed).map { f in
                 LookupFolder(id: f.id, shown: f.shown, isHealth: f.isHealth, created: f.created,
-                             state: FolderState(f.mails, f.entries, zone: zone))
+                             state: FolderState(f.mails, f.entries, zone: zone), name: f.name)
             })
         } catch is CancellationError {
             throw CancellationError()
@@ -152,11 +152,12 @@ nonisolated enum LookupSources {
             let stages = state.timeline.filter { $0.kind == .stage && $0.current }
             let delivered = page.receivedAt != nil || stages.contains { $0.value == "delivered" }
             let live = state.timeline.filter { [.expect, .act, .returns].contains($0.kind) && ($0.current || !$0.sure) }
-            let name = MailText.header(w.shown)
-            let prefix = name.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
-            let shop = (prefix == ShopName.unknown || prefix.contains("@") || prefix.isEmpty) ? (page.shop.isEmpty ? "" : ShopName.of(page.shop)) : prefix
-            let parts = name.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
-            let after = parts.count > 1 ? parts[1].trimmingCharacters(in: .whitespaces) : ""
+            // The shop stands only in the app's own name; a name the person gave is the order's title.
+            let name = MailText.header(w.shown), own = MailText.header(w.name)
+            let named = ShopName.inName(own)
+            let shop = named.isEmpty ? (page.shop.isEmpty ? "" : ShopName.of(page.shop)) : named
+            let parts = own.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+            let after = name != own ? name : parts.count > 1 ? parts[1].trimmingCharacters(in: .whitespaces) : ""
             let item = after.isEmpty || after == page.number ? "" : after
             let base = item.isEmpty ? (shop.isEmpty ? "Order" : shop) : item
             let rowName = shop.isEmpty ? name : shop

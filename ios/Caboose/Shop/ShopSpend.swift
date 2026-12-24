@@ -26,9 +26,9 @@ nonisolated struct SpendSummary: Sendable {
     var paper: FolderMail?
 
     static func shopOf(_ folder: Folder) -> String {
-        guard let colon = folder.shown.firstIndex(of: ":") else { return folder.shown == ShopName.unknown ? "" : folder.shown }
-        let prefix = String(folder.shown[..<colon]).trimmingCharacters(in: .whitespaces)
-        return prefix == ShopName.unknown || prefix.contains("@") ? "" : prefix
+        // A receipt that names no item is kept under its shop alone.
+        guard folder.name.contains(":") else { return folder.name == ShopName.unknown ? "" : folder.name }
+        return ShopName.inName(folder.name)
     }
 
     static func currency(_ amount: String) -> String {

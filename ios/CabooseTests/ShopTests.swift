@@ -464,6 +464,32 @@ import Testing
         }
     }
 
+    @Test func theShopOfAnOrderIsNeverThePersonsNameForIt() throws {
+        let cases = try #require(try vectors("shopping")["orderName"]?["cases"]?.items)
+        #expect(cases.count == 6)
+        let at = try localDate("2026-12-15T10:00"), today = try #require(Day("2026-12-24"))
+        for c in cases {
+            let name = c["name"]?.text ?? "", item = c["item"]?.text ?? "", e = c["expect"], note = Comment(rawValue: name)
+            let (app, _) = try makeApp()
+            let shopping = app.shop.openOrCreateShopping()
+            let entries: [FolderEntry] = [
+                FolderEntry(id: 1, kind: .stage, value: "ordered", quote: "Ordered", mail: 0, at: at),
+                FolderEntry(id: 2, kind: .item, words: item, quote: item, mail: 0, at: at),
+                FolderEntry(id: 3, kind: .returns, label: "none", value: "0", quote: "cannot be returned", mail: 0, at: at),
+            ]
+            let folder = app.shop.createOrderFolder(shoppingId: shopping.id, shopName: "Any", shopDomain: "", orderNumber: "", firstItem: item, mails: [], entries: entries, foundAt: nil)
+            folder.name = c["folder"]?.text ?? ""; folder.given = c["given"]?.text ?? ""
+            let page = try #require(app.store.shopPage(for: folder.id))
+            let s = OrderSummary.build(folder: folder, page: page, state: FolderState(folder.mails, folder.entries))
+            #expect(s.named == e?["shop"]?.text, note)
+            #expect(s.rowTitle == e?["title"]?.text, note)
+            #expect(OrderSummary.rowLine(shop: s.named, step: s.rowStep, title: s.rowTitle) == e?["line"]?.text, note)
+            let ret = ReturnDay.of(shop: s.named, returns: ReturnDay.Spec.from(s.returnsEntry), ordered: s.orderedDay, arrived: s.arrivedDay, region: "DE", today: today, keeping: false)
+            #expect(ret.line == e?["returns"]?.text, note)
+            #expect(ShopLook.piece(folder, page).shop == e?["shop"]?.text, "a new mail joins it by the app's name")
+        }
+    }
+
     @Test func mailsAboutOneOrderAreOneOrderAndAParcelOnlyJoins() throws {
         let cases = try #require(try vectors("shopping")["orderGroups"]?["cases"]?.items)
         #expect(cases.count >= 10)

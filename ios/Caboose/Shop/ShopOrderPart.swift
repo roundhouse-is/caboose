@@ -50,6 +50,8 @@ nonisolated struct OrderSummary: Sendable {
     /// A receipt the person added whose reading has not written its entries yet.
     var waiting = false
     var waitingAt: Date? = nil
+    /// The name the person gave the order, or empty.
+    var given = ""
 
     /// True for a receipt the person added whose reading has not written its entries yet.
     static func waitsToBeRead(_ mails: [FolderMail], _ entries: [FolderEntry]) -> Bool {
@@ -78,9 +80,10 @@ nonisolated struct OrderSummary: Sendable {
         return day.map { "Order of \(ActionRules.dayText($0))" } ?? "Order"
     }
 
-    /// The row's title, see `title(item:number:shop:day:)`.
+    /// The row's title: the person's name for the order, else see `title(item:number:shop:day:)`.
     var rowTitle: String {
         if waiting, let waitingAt { return Self.receiptTitle(at: waitingAt) }
+        if !given.isEmpty { return given }
         return Self.title(item: firstItemName, number: orderNumber, shop: named, day: orderedDay)
     }
 
@@ -116,11 +119,7 @@ nonisolated struct OrderSummary: Sendable {
         let hasAsk = allEntries.contains { $0.doubt == .new }
 
         let shopDomain = page.shop
-        let namedShop: String = {
-            guard let colon = folder.shown.firstIndex(of: ":") else { return "" }
-            let prefix = String(folder.shown[..<colon]).trimmingCharacters(in: .whitespaces)
-            return prefix == ShopName.unknown || prefix.contains("@") ? "" : prefix
-        }()
+        let namedShop = ShopName.inName(folder.name)
         let shopName = namedShop.isEmpty ? OrderWords.seller : namedShop
 
         let orderNumber = [page.number, sureEntries.first { $0.kind == .number && $0.label == "order" }?.value ?? ""]
@@ -129,8 +128,8 @@ nonisolated struct OrderSummary: Sendable {
         let items = sureEntries.filter { $0.kind == .item }
         let firstItemName = items.first?.words ?? {
             // A page kept before titles were fixed may carry its order number as the item: that is no item.
-            guard let colon = folder.shown.firstIndex(of: ":") else { return "" }
-            let named = String(folder.shown[folder.shown.index(after: colon)...]).trimmingCharacters(in: .whitespaces)
+            guard let colon = folder.name.firstIndex(of: ":") else { return "" }
+            let named = String(folder.name[folder.name.index(after: colon)...]).trimmingCharacters(in: .whitespaces)
             return named == orderNumber || named == page.number ? "" : named
         }()
 
@@ -284,7 +283,8 @@ nonisolated struct OrderSummary: Sendable {
             timeline: newLines(state.timeline),
             asked: page.lateAt != nil,
             waiting: waiting,
-            waitingAt: waiting ? waitingAt : nil
+            waitingAt: waiting ? waitingAt : nil,
+            given: folder.given.trimmingCharacters(in: .whitespacesAndNewlines)
         )
     }
 }

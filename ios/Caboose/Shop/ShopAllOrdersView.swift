@@ -16,9 +16,12 @@ struct ShopAllOrdersView: View {
     private var filtered: [(Folder, ShopPage)] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return allOrders }
-        return allOrders.filter { f, p in
-            f.shown.localizedStandardContains(q) || p.number.localizedStandardContains(q) || p.shop.localizedStandardContains(q)
-        }
+        return allOrders.filter { Self.finds($0.0, $0.1, q) }
+    }
+    /// Whether the search finds an order. Shared cases: `orderSearch`.
+    static func finds(_ f: Folder, _ p: ShopPage, _ words: String) -> Bool {
+        let q = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        return q.isEmpty || [f.shown, f.name, p.number, p.shop].contains { $0.localizedStandardContains(q) }
     }
 
     private var months: [(String, [(Folder, ShopPage)])] {

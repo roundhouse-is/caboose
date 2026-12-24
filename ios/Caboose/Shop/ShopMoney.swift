@@ -88,6 +88,13 @@ nonisolated enum ShopMoney {
 nonisolated enum ShopName {
     /// The name part of an order folder whose shop is not known: a row shows no shop then, never an address or a payment service.
     static let unknown = "Order"
+    /// The shop in the app's own name of an order folder, "<shop>: <item>", or empty when that name holds none. Never give it the person's
+    /// name for the folder. Shared cases: `orderName`.
+    static func inName(_ name: String) -> String {
+        guard let colon = name.firstIndex(of: ":") else { return "" }
+        let shop = String(name[..<colon]).trimmingCharacters(in: .whitespaces)
+        return shop == unknown || shop.contains("@") ? "" : shop
+    }
     static func of(_ host: String) -> String {
         var parts = host.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().split(separator: ".").map(String.init)
         if parts.first == "www", parts.count > 1 { parts.removeFirst() }

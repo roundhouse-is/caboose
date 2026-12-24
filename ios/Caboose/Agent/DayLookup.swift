@@ -3,6 +3,8 @@ import Foundation
 /// One kept or closed folder with its state built once for a lookup call.
 nonisolated struct LookupFolder: Sendable {
     let id: UUID, shown: String, isHealth: Bool, created: Date, state: FolderState
+    /// The app's own name, for an order "<shop>: <item>". `shown` is the person's name when they gave one.
+    var name = ""
     var entries: [FolderEntry] { state.given }
 }
 
