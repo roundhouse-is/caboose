@@ -167,6 +167,7 @@ final class FolderLinks {
     var explained: [(UUID, ExplainRef)] { held.explains.compactMap { k, v in UUID(uuidString: k).map { ($0, v) } } }
     /// For a restore, which replaces the chats too.
     func replace(begun: [UUID: UUID], explained: [UUID: ExplainRef]) {
+        if begun.isEmpty, explained.isEmpty, held.chats.isEmpty, held.explains.isEmpty { return }
         held.chats = Dictionary(uniqueKeysWithValues: begun.map { ($0.key.uuidString, $0.value.uuidString) })
         held.explains = Dictionary(uniqueKeysWithValues: explained.map { ($0.key.uuidString, $0.value) })
         write()

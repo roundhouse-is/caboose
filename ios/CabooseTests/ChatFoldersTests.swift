@@ -35,7 +35,7 @@ import Testing
     private func locked(_ a: AppModel) throws -> Set<String> {
         Set(try a.store.context.fetch(FetchDescriptor<Chat>()).filter { a.lock.isLocked(chatId: $0.id, store: a.store, links: a.links) }.map(\.title))
     }
-    private let lost = "3 chats belonged to a folder that is not on this iPhone."
+    private let lost = "3 chats belonged to a folder that is not on this iPhone. They open like any other chat."
 
     @Test func theLockIsThereAgainAfterARestore() async throws {
         let (a, _, explain, _) = try full(), b = try phone()
@@ -87,6 +87,7 @@ import Testing
         for c in try #require(doc["cases"]?.items) {
             let there = (c["there"]?.items ?? []).compactMap { $0.text.flatMap { doc[$0] } }.map { j in
                 let f = Folder(name: "", at: Date(milliseconds: j["createdAt"]?.count ?? 0)); f.code = j["id"]?.count ?? 0; f.kindName = j["health"]?.flag == true ? Folder.healthKind : ""
+                f.mails = (c["mails"]?.items ?? []).enumerated().filter { $0.element["folder"]?.count == f.code }.map { paper($0.offset + 1, $0.element["subject"]?.text ?? "") }
                 return f
             }
             var d = BackupDoc(createdAt: 1, conversations: texts.map { .init(id: $0.key, title: $0.value["title"]?.text ?? "", createdAt: 1, updatedAt: 1, pinned: nil, summary: nil, summaryUpTo: nil) },

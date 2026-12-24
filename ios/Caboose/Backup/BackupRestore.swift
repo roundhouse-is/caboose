@@ -336,7 +336,7 @@ struct BackupRestore {
             search.map { "The key for \($0.label). Enter it in Settings, Web search. Until then Caboose searches as it did here." },
             services > 0 ? "The sign-in to \(plural(services, "service")). Open Settings, Services to sign in or to enter a key." : nil,
             // A file without a password has no folders, and it does not say which chats were locked.
-            lost == 0 ? nil : doc.folders == nil ? "\(plural(lost, "chat")) belonged to a folder that is not on this iPhone." : "The lock on \(plural(lost, "chat")) about \(HealthWords.yourHealth). That folder is not in this backup.",
+            lost == 0 ? nil : doc.folders == nil && doc.chatFolders != nil ? "\(plural(lost, "chat")) belonged to a folder that is not on this iPhone. \(lost == 1 ? "It opens" : "They open") like any other chat." : "The lock on \(plural(lost, "chat")) about \(HealthWords.yourHealth). The folder is not in this backup, or the backup does not say which one it was.",
             pictures ? nil : "Pictures and files. This backup was made without them.",
         ].compactMap(\.self)
     }
