@@ -13,6 +13,10 @@ import java.net.URI
  * line cannot tell which, and it says nothing about a removal.
  */
 class ComputerNotVerified : IOException("The computer is not verified.")
+/** The computer has ended the connection for good, so the key of this phone opens nothing any more. */
+class ComputerRevoked : IOException("The connection has ended for good.")
+/** Too much was sent at once. The line waits and tries again. It says nothing about a removal. */
+class ComputerTooMuch : IOException("Too much was sent.")
 
 /** What the square on a computer says. Everything after the # is for the [ComputerMeeting] and is not looked into here, but for its number. */
 object ConnectCode {
@@ -104,7 +108,11 @@ class ComputerPairing(
                 return not(if (it.who == ComputerWhy.UpdatePhone) NotConnected.UpdatePhone else NotConnected.UpdateComputer)
             }
             val book = kept { store.connected(met.id, pairing, hello, now()) } ?: return not(NotConnected.NotKept)
-            val new = book[met.id]?.takeIf { it.pairing == pairing } ?: run { open = null; return not(NotConnected.SaidNo) }
+            val new = book[met.id]?.takeIf { it.pairing == pairing } ?: run {
+                // Only the computer can say no. An answer that this phone does not take, such as one under another name, is a fault.
+                if (hello.computer != met.id || hello.standing != ComputerStanding.Unknown) return not(NotConnected.Other)
+                open = null; return not(NotConnected.SaidNo)
+            }
             open = null
             steps.value = Step.Connected(new.id, new.name)
         } catch (e: CancellationException) {

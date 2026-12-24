@@ -45,7 +45,7 @@
   "last": 1766601600,
   "now": 1766602800,
   "gone": [
-    { "standing": "Removed", "until": 1767121200, "title": "This phone was removed at Studio. Your chats are all here.", "rest": "Somebody there can put it back until Tue 30 Dec." },
+    { "standing": "Removed", "until": 1767121200, "title": "This phone was removed at Studio. Your chats are all here.", "rest": "Somebody there can put it back until Tue 30 Dec. It is connected again by itself then." },
     { "standing": "Removed", "title": "This phone was removed at Studio. Your chats are all here.", "rest": "" },
     { "standing": "VisitOver", "title": "Studio no longer answers this phone. Your chats are all here.", "rest": "" },
     { "standing": "Uninstalled", "title": "Caboose was removed from Studio. Your chats are all here.", "rest": "" },

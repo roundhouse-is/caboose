@@ -98,7 +98,7 @@ object ComputerPageWords {
 
     /** For a computer that does not know this phone any more. Null for every other. */
     fun gone(standing: Standing, given: String, now: Long, zone: ZoneId = ZoneId.systemDefault()): Line? = when (standing) {
-        is Standing.Removed -> Line("This phone was removed at $given. Your chats are all here.", standing.until?.let { "Somebody there can put it back until ${ComputerWords.day(it, zone)}." }.orEmpty())
+        is Standing.Removed -> Line("This phone was removed at $given. Your chats are all here.", standing.until?.let { "Somebody there can put it back until ${ComputerWords.day(it, zone)}. It is connected again by itself then." }.orEmpty())
         Standing.VisitOver -> Line("$given no longer answers this phone. Your chats are all here.")
         is Standing.Off -> if (standing.uninstalled) Line("Caboose was removed from $given. Your chats are all here.") else null
         else -> null

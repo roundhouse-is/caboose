@@ -120,6 +120,7 @@ class ComputerShotsTest {
         open("paused"); wait("is paused until"); shot("33-computer-paused")
         open("old"); wait("Update Caboose on the computer first."); shot("36-computer-update")
         open("clock"); wait("could not be checked."); shot("41-computer-not-checked")
+        open("full"); wait("answers later."); shot("42-computer-later")
         open("removed"); wait(ComputerPageWords.DELETE_NOW); shot("37-removed")
         open("second"); wait(ComputerPageWords.ADD_COMPUTER); tap(ComputerPageWords.ADD_COMPUTER); scan(); yes(); wait(ComputerPageWords.DONE); tap(ComputerPageWords.DONE)
         wait(ComputerPageWords.ALL); wait("Home computer, Linux"); wait(ComputerPageWords.READY); shot("38-two-computers")

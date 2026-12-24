@@ -51,7 +51,7 @@ class PretendComputers(words: String) : ComputerMeeting, ComputerStandIn {
     fun line(id: ComputerId): ComputerLine = Line(id)
 
     private inner class Line(private val id: ComputerId) : ComputerLine, ComputerFolderNews {
-        private fun here() { if ("clock" in going) throw ComputerNotVerified(); if ("off" in going || "away" in going && states > 0) throw IOException("It is away.") }
+        private fun here() { if ("clock" in going) throw ComputerNotVerified(); if ("revoked" in going) throw ComputerRevoked(); if ("full" in going) throw ComputerTooMuch(); if ("off" in going || "away" in going && states > 0) throw IOException("It is away.") }
 
         override suspend fun hello(): ComputerHello {
             if ("quiet" in going) CompletableDeferred<Unit>().await()

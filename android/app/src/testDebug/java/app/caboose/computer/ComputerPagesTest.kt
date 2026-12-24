@@ -158,6 +158,36 @@ class ComputerPagesTest {
         }
     }
 
+    /** The key stays as long as somebody there can put the phone back, and goes after that. */
+    @Test fun theKeyIsKeptUntilTheDateOfARemoval() = runBlocking {
+        val pretend = PretendComputers(""); scan(pretend); pretend.set("removed"); desk(pretend).refresh()
+        assertEquals(KeyIs.There, ComputerStore(dir.root, PlainBox()).keyIs(PretendComputers.FIRST))
+        val later = ComputerDesk(store, PretendComputers.FIRST, line(pretend)) { NOW + 7 * 24 * 3600 }; pretend.set("off"); later.refresh()
+        assertEquals(KeyIs.Gone, ComputerStore(dir.root, PlainBox()).keyIs(PretendComputers.FIRST))
+        assertEquals(Standing.Removed(null), later.view.value.standing(true, NOW + 7 * 24 * 3600))
+    }
+
+    @Test fun aRevokedKeyIsForgottenAndTooMuchIsNoRemoval() = runBlocking {
+        val pretend = PretendComputers(""); scan(pretend); val desk = desk(pretend); desk.refresh()
+        pretend.set("full"); desk.refresh()
+        assertEquals(ComputerDesk.Reach.Later, desk.view.value.reach); assertEquals(KeyIs.There, desk.view.value.key)
+        assertEquals(ComputerDesk.Said.Later(null), desk.list("f-1", ""))
+        assertNull(ComputerPageWords.gone(desk.view.value.standing(true, NOW)!!, "Studio", NOW))
+        pretend.set("revoked"); desk.refresh()
+        assertEquals(Standing.Removed(null), desk.view.value.standing(true, NOW)); assertEquals(KeyIs.Gone, store.keyIs(PretendComputers.FIRST))
+    }
+
+    /** Only the computer can say no. When this phone does not take its answer, that is a fault of its own. */
+    @Test fun whatThisPhoneRefusesIsNobodysNo() = runBlocking {
+        for (answer in listOf<(ComputerHello) -> ComputerHello>({ it.copy(computer = "somebody-else") }, { it.copy(standing = ComputerStanding.Waiting) })) {
+            val real = PretendComputers("")
+            val odd = object : ComputerMeeting { override suspend fun meet(code: String) = (real.meet(code) as ComputerMeeting.Answer.Met).let { m -> ComputerMeeting.Answer.Met(m.id, m.key, m.name, m.words) { m.said()?.let(answer) } } }
+            val p = ComputerPairing(store, odd, line(real), { NOW }) { f -> runBlocking { f() } }
+            assertEquals(NotConnected.Other, (scan(real, p).second as ComputerPairing.Step.Not).why)
+            assertTrue(store.book.met.isEmpty() && store.book.computers.isEmpty()); assertEquals(ComputerCall.Disconnect, told.last())
+        }
+    }
+
     @Test fun aLookIntoAFolderGoesOnPageByPage() = runBlocking {
         val pretend = PretendComputers(""); scan(pretend); val desk = desk(pretend)
         val top = desk.list("f-1", "") as ComputerDesk.Said.Page

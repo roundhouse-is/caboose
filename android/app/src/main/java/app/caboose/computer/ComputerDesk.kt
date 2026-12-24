@@ -28,14 +28,14 @@ interface ComputerFolderNews {
 
 /** What the pages know of one connected computer, and what they do there. What it said last stays when it is not reached. */
 class ComputerDesk(private val store: ComputerStore, private val id: ComputerId, private val line: (ComputerId, String) -> ComputerLine?, private val now: () -> Long) {
-    enum class Reach { /** Not heard since the app started. */ Asking, Here, NotHere, /** See [ComputerNotVerified]. */ NotChecked, UpdatePhone, UpdateComputer }
+    enum class Reach { /** Not heard since the app started. */ Asking, Here, NotHere, /** See [ComputerNotVerified]. */ NotChecked, /** See [ComputerTooMuch]. */ Later, UpdatePhone, UpdateComputer }
 
     /** [computer] is null when it is not connected any more. */
     data class View(val computer: KnownComputer?, val key: KeyIs, val reach: Reach = Reach.Asking, val away: Map<ComputerId, SharedFolder.Gone> = emptyMap()) {
         val can get() = ComputerCan.read(computer?.state?.can.orEmpty())
         /** Null as long as the computer has not said them, which is not the same as none. */
         val folders get() = computer?.state?.folders?.map { SharedFolder(it.folder, ComputerText.clean(it.name, ComputerText.NAME), it.files, away[it.folder]) }
-        val reached get() = reach != Reach.NotHere && reach != Reach.NotChecked
+        val reached get() = reach != Reach.NotHere && reach != Reach.NotChecked && reach != Reach.Later
         fun standing(network: Boolean, now: Long) = computer?.let { Standing.of(it, network, reached, null, key, now) }
     }
 
@@ -76,7 +76,12 @@ class ComputerDesk(private val store: ComputerStore, private val id: ComputerId,
 
     private suspend fun ask() {
         val known = store.book[id]
-        val reach = if (known == null) Reach.NotHere else try { hear(known.pairing) } catch (_: ComputerNotVerified) { Reach.NotChecked } catch (_: IOException) { Reach.NotHere }
+        store.forgetOver(now())
+        val reach = if (known == null) Reach.NotHere else try { hear(known.pairing) } catch (_: ComputerNotVerified) { Reach.NotChecked } catch (_: ComputerTooMuch) { Reach.Later } catch (_: ComputerRevoked) {
+            // Disconnected or connected anew in between: then it was about the pairing of before.
+            try { store.change(id, known.pairing) { it.hears(id, ComputerLive.Standing(ComputerStanding.Unknown), now()).book }; Reach.Here } catch (_: PairingIsOver) { Reach.NotHere }
+        } catch (_: IOException) { Reach.NotHere }
+        store.forgetOver(now())
         val away = if (reach == Reach.Here) try { (open() as? ComputerFolderNews)?.away().orEmpty() } catch (_: IOException) { views.value.away } else views.value.away
         views.value = View(store.book[id], store.keyIs(id), reach, away)
     }
@@ -127,7 +132,7 @@ class ComputerDesk(private val store: ComputerStore, private val id: ComputerId,
             val result = line.call(number, call)
             val away = if (result is ComputerCallResult.Fault && folder != null) (line as? ComputerFolderNews)?.away()?.get(folder) else null
             said(result, inside, away)
-        } catch (_: ComputerNotVerified) { Said.NotChecked } catch (_: IOException) { Said.NotReached }
+        } catch (_: ComputerNotVerified) { Said.NotChecked } catch (_: ComputerTooMuch) { Said.Later(null) } catch (_: IOException) { Said.NotReached }
     }
 
     companion object {

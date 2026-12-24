@@ -255,6 +255,7 @@ private fun Top(view: ComputerDesk.View, standing: Standing?, name: String, onAg
     val update = when (view.reach) { ComputerDesk.Reach.UpdatePhone -> NotConnected.UpdatePhone; ComputerDesk.Reach.UpdateComputer -> NotConnected.UpdateComputer; else -> null }
     if (update != null) { Said(ComputerPageWords.not(update)); return }
     if (view.reach == ComputerDesk.Reach.NotChecked) { Said(ComputerPageWords.notChecked(name), button = ComputerPageWords.TRY_AGAIN, onClick = onAgain); return }
+    if (view.reach == ComputerDesk.Reach.Later) { ComputerPageWords.said(ComputerDesk.Said.Later(null), name, seconds())?.let { Said(it, button = ComputerPageWords.TRY_AGAIN, onClick = onAgain) }; return }
     val last = if (view.folders != null) view.computer?.contact ?: 0 else 0
     ComputerPageWords.top(standing ?: return, name, last, seconds())?.let { line ->
         Said(line, button = if (standing is Standing.Paused || standing == Standing.Waiting || standing == Standing.ConnectAgain) null else ComputerPageWords.TRY_AGAIN, onClick = onAgain)
