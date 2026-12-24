@@ -113,6 +113,11 @@ nonisolated enum CalendarLabels {
     /// Looks for calendars with the account's saved password and records what it found. Never throws: a calendar fault does not stop mail.
     func discover(_ id: Int, now: Date = .now) async {
         guard let box = mail[id], box.kind == .password else { return }
+        // The mail server did not take this login. Until it is clear whether it is still good, no other server is tried with it.
+        guard mail.works(box), box.state != .failed(.refusedOnce) else { return }
+        // A search that began before a new sign-in, or before the mailbox was removed, writes nothing.
+        let began = mail.signedIn(id)
+        var stands: Bool { mail[id] != nil && mail.signedIn(id) == began }
         if LoginHosts.google(box.imap) { return mail.setCalendars(id, box.caldavCalendars, state: "none", at: now) }
         let pw = mail.password(box)
         guard !pw.isEmpty else { return }
@@ -128,12 +133,14 @@ nonisolated enum CalendarLabels {
             } catch let e as CalDavFault where e.refused && user.contains("@") && box.provider == "iCloud" {
                 found = try await client.discover(base: whereBase, user: String(user.prefix { $0 != "@" }), password: pw, hosts: hosts)
             }
+            guard stands else { return }
             // Stored calendars that wait for an answer stay until it comes.
             let no = mail[id]?.calendarNo ?? [], ids = Set(found.map(\.id))
             let open = (mail[id]?.caldavCalendars ?? []).filter { Self.waits($0, hosts) && !ids.contains($0.id) }
             found = (found + open).filter { !no.contains(LoginHosts.place($0.href)) }.map { var c = $0; c.account = box.address; return c }
             mail.setCalendars(id, found, state: found.isEmpty ? "none" : "found", at: now)
         } catch let e as CalDavFault {
+            guard stands else { return }
             let there = mail[id]?.caldavCalendars ?? []
             if e.none || mail[id]?.calendarNo.contains(e.ask) == true {
                 return mail.setCalendars(id, there, state: there.isEmpty ? "none" : mail[id]?.calendarState ?? "", at: now)
@@ -141,6 +148,7 @@ nonisolated enum CalendarLabels {
             if !e.ask.isEmpty { return mail.setCalendars(id, there, state: "ask", ask: e.ask, at: now) }
             mail.setCalendars(id, there, state: e.refused ? "refused" : e.offline ? "offline" : "error", note: e.message, at: now)
         } catch {
+            guard stands else { return }
             mail.setCalendars(id, mail[id]?.caldavCalendars ?? [], state: "error", note: error.told(""), at: now)
         }
     }

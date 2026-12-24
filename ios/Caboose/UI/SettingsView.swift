@@ -20,7 +20,10 @@ struct SettingsView: View {
 
     static func connectionsNeed(_ app: AppModel) -> Int {
         var n = 0
-        for box in app.mail.all where box.read || box.send {
+        for box in app.mail.all {
+            // A calendar that waits for an answer counts once, with whatever the mail needs.
+            if CalendarDesk.ask(box) != nil { n += 1; continue }
+            guard box.read || box.send else { continue }
             if !app.mail.hasCredential(box) { n += 1; continue }
             switch box.state {
             case .failed(.signInAgain), .failed(.needsAppPassword), .failed(.appPasswordsOff): n += 1

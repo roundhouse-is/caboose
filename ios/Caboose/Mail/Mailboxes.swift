@@ -400,6 +400,9 @@ nonisolated struct MailServer: MailBackend {
         return MailFault(.signInAgain, line)
     }
 
+    /// Another number after each new sign-in, so that a try which began before it can tell.
+    func signedIn(_ id: Int) -> Int { door(id).epoch }
+
     // MARK: The way in
 
     private func door(_ id: Int) -> MailDoor {

@@ -269,6 +269,45 @@ private nonisolated final class CalendarWeb: URLProtocol, @unchecked Sendable {
         }
     }
 
+    @Test func aSearchFromBeforeANewSignInWritesNothing() async throws {
+        web.calendars("studio.example")
+        let id = try add(), other = Mailbox(user, Provider(name: "Other", imap: "imap.other.example", smtp: "smtp.post.example"))
+        await CalendarDesk(mail: mail, proton: ProtonCalendars(folder: folder, saved: false), client: client, named: { [mail] _ in _ = try? mail.keep(other, "new-pass"); return "" }).discover(id, now: start)
+        let b = try box(id)
+        #expect(b.imap == "imap.other.example" && b.calendarState.isEmpty && b.calendarAsk.isEmpty && b.calendarAt == nil, "the new sign-in is looked at afresh")
+        await CalendarDesk(mail: mail, proton: ProtonCalendars(folder: folder, saved: false), client: client, named: { [mail] _ in mail.remove(b); return "" }).discover(id, now: start)
+        #expect(mail[id] == nil, "a removed mailbox stays away")
+    }
+
+    @Test func aLoginThatTheMailServerDidNotTakeIsNotTriedElsewhere() async throws {
+        web.calendars("imap.post.example")
+        for k in [MailFault.Kind.refusedOnce, .passwordRefused] {
+            let id = try add(); mail.change(id) { $0.state = .failed(k) }
+            await desk(named: "https://imap.post.example").discover(id, now: start)
+            #expect(web.seen.isEmpty, "\(k)")
+            #expect(CalendarDesk.due(try box(id), now: start), "looked for once mail works")
+        }
+    }
+
+    @Test func mailAndCalendarBothNeedThePerson() throws {
+        let id = try stored("studio.example")
+        func row() throws -> ConnRow { ConnectionsSection.mailRow(try box(id), mail, network: true) }
+        mail.change(id) { $0.state = .failed(.passwordRefused) }
+        #expect(try row().action == "Sign in again" && row().tag == "Needs you", "the sign-in first")
+        mail.change(id) { $0.state = .failed(.refusedOnce) }
+        #expect(try row().action == nil && row().line == "A calendar needs your answer.", "mail needs nothing yet, the calendar does")
+    }
+
+    @Test func settingsCountsAMailboxWithAWaitingCalendarOnce() throws {
+        let app = AppModel(store: try Store.temporary(), defaults: try #require(UserDefaults(suiteName: "calendar-login-\(UUID().uuidString)")), secrets: Secrets(saved: false))
+        let before = SettingsView.connectionsNeed(app)
+        let id = try app.mail.keep(Mailbox(user, Provider(name: "Other", imap: "imap.post.example", smtp: "smtp.post.example")), password)
+        app.mail.change(id) { $0.caldavCalendars = [RemoteCalendar(id: "work", name: "Work", href: "https://studio.example/home/work/")] }
+        #expect(SettingsView.connectionsNeed(app) == before + 1)
+        app.mail.change(id) { $0.state = .failed(.signInAgain) }
+        #expect(SettingsView.connectionsNeed(app) == before + 1)
+    }
+
     @Test func anotherMailServerEndsTheAnswers() throws {
         let id = try stored("studio.example")
         mail.change(id) { $0.calendarYes = ["studio.example"]; $0.calendarNo = ["dav.example.org"] }

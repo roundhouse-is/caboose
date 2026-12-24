@@ -822,7 +822,7 @@ struct MailboxView: View {
                     // A seeded mailbox has no calendar server, and a look for one would go to the real one of its provider.
                     if Debug.connSeed != nil { return }
                     #endif
-                    if CalendarDesk.due(b, now: .now) { await app.calendars.discover(id) }
+                    if let b = app.mail[id], CalendarDesk.due(b, now: .now) { await app.calendars.discover(id) }
                 }
             }
         }
