@@ -47,6 +47,8 @@ data class KnownComputer(
     val contact: Long = 0,
     /** Set when its last word was a goodbye. */
     val goodbye: Goodbye? = null,
+    /** Since when it could not be checked, see [ComputerNotVerified]. Null when it was at the last look. */
+    val unchecked: Long? = null,
 ) {
     /**
      * The live line goes on after it, and it is the only number that the computer may get as `seen`: with it the computer forgets the files that
@@ -121,8 +123,11 @@ data class ComputerBook(val computers: List<KnownComputer> = emptyList(), val me
 
     /** It answers, so it is not closed any more. One that calls itself something else than the computer of this line is not listened to. */
     fun hears(line: ComputerId, hello: ComputerHello, now: Long) = if (hello.computer != line) this else change(line) {
-        it.copy(name = hello.name, access = hello.standing, contact = now, goodbye = null)
+        it.copy(name = hello.name, access = hello.standing, contact = now, goodbye = null, unchecked = null)
     }
+
+    /** The time of the first look stays, unless the clock went back behind it. */
+    fun notChecked(id: ComputerId, now: Long) = change(id) { it.copy(unchecked = minOf(it.unchecked ?: now, now)) }
 
     fun hears(id: String, live: ComputerLive, now: Long): Heard {
         val book = change(id) { known ->

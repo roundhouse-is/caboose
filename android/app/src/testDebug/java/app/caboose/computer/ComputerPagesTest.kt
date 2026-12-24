@@ -73,11 +73,23 @@ class ComputerPagesTest {
 
     @Test fun eachReasonIsSaidAndNothingIsKept() = runBlocking {
         for ((word, why) in mapOf("used" to NotConnected.UsedByAnother, "over" to NotConnected.CodeOver, "nobody" to NotConnected.NoSuchComputer, "clock" to NotConnected.NotChecked,
-            "tries" to NotConnected.TooManyTries, "failed" to NotConnected.Other, "notin" to NotConnected.NotLetIn, "stranger" to NotConnected.Other, "no" to NotConnected.SaidNo, "lost" to NotConnected.Lost, "old" to NotConnected.UpdateComputer, "new" to NotConnected.UpdatePhone)) {
+            "tries" to NotConnected.TooManyTries, "failed" to NotConnected.Other, "notin" to NotConnected.NotLetIn, "stranger" to NotConnected.Other, "no" to NotConnected.SaidNo, "lost" to NotConnected.BrokeOff, "early" to NotConnected.Lost, "old" to NotConnected.UpdateComputer, "new" to NotConnected.UpdatePhone)) {
             val pretend = PretendComputers(word); val p = pairing(pretend)
             assertEquals(word, why, (scan(pretend, p).second as ComputerPairing.Step.Not).why)
             assertTrue(word, store.book.computers.isEmpty() && store.book.met.isEmpty())
             p.again(); assertEquals(ComputerPairing.Step.Hold(), p.step.value)
+        }
+    }
+
+    /** Somebody else may have been faster, so whatever is no clear answer after the words sends the person to the computer. */
+    @Test fun whatBreaksOffAfterTheWordsSendsThePersonToTheComputer() = runBlocking {
+        val ends = listOf<suspend () -> ComputerHello?>({ null }, { throw java.io.IOException("cut") }, { throw ComputerTooMuch() }, { throw ComputerNotVerified() })
+        for (end in ends) {
+            val real = PretendComputers("")
+            val odd = object : ComputerMeeting { override suspend fun meet(code: String) = (real.meet(code) as ComputerMeeting.Answer.Met).let { m -> ComputerMeeting.Answer.Met(m.id, m.key, m.name, m.words) { m.said(); end() } } }
+            val p = ComputerPairing(store, odd, line(real), { NOW }) { f -> runBlocking { f() } }
+            assertEquals(NotConnected.BrokeOff, (scan(real, p).second as ComputerPairing.Step.Not).why)
+            assertTrue(store.book.met.isEmpty() && store.book.computers.isEmpty()); assertEquals(ComputerCall.Disconnect, told.last())
         }
     }
 
@@ -149,6 +161,34 @@ class ComputerPagesTest {
         assertEquals(ComputerPageWords.Line("Studio could not be checked.", "A clock may be wrong, or another computer answered. Check that the time is right on both. This phone keeps trying."),
             ComputerPageWords.said(desk.list("f-1", ""), "Studio", NOW))
         pretend.set(""); desk.refresh(); assertEquals(Standing.Ready, desk.view.value.standing(true, NOW)!!.worker)
+    }
+
+    /** It may have a new key. Then only a new code helps, and that is offered when trying does not. */
+    @Test fun aNewCodeIsOfferedAfterTheThirdTryByHand() = runBlocking {
+        val pretend = PretendComputers(""); scan(pretend); val desk = desk(pretend); desk.refresh()
+        pretend.set("clock"); repeat(5) { desk.refresh() }; repeat(2) { desk.refresh(byHand = true) }
+        assertFalse("before the third try", desk.view.value.anew)
+        desk.refresh(byHand = true); assertTrue(desk.view.value.anew)
+        pretend.set("off"); desk.refresh(); assertFalse(desk.view.value.anew)
+        pretend.set(""); desk.refresh(); pretend.set("clock"); desk.refresh(byHand = true); assertFalse("it was well in between", desk.view.value.anew)
+    }
+
+    @Test fun aNewCodeIsOfferedWhenItGoesOnForMoreThanADay() = runBlocking {
+        val pretend = PretendComputers(""); scan(pretend); pretend.set("clock"); var now = NOW
+        fun desk() = ComputerDesk(ComputerStore(dir.root, PlainBox()), PretendComputers.FIRST, line(pretend)) { now }
+        desk().let { it.refresh(); assertFalse(it.view.value.anew) }
+        now += Since.DAY; desk().let { it.refresh(); assertFalse(it.view.value.anew) }
+        now += 1; desk().let { it.refresh(); assertTrue("also after the app was closed", it.view.value.anew) }
+        pretend.set(""); desk().let { it.refresh(); assertFalse(it.view.value.anew) }
+        pretend.set("clock"); desk().let { it.refresh(); assertFalse("it counts anew", it.view.value.anew) }
+    }
+
+    @Test fun theOldKeyGoesOnlyWhenTheNewConnectionStands() = runBlocking {
+        val pretend = PretendComputers(""); scan(pretend); val old = store.key(PretendComputers.FIRST)
+        pretend.set("clock"); val desk = desk(pretend); repeat(3) { desk.refresh(byHand = true) }; assertEquals(old, store.key(PretendComputers.FIRST))
+        for (word in listOf("no", "lost", "notin")) { pretend.set(word); scan(pretend); assertEquals(word, old, store.key(PretendComputers.FIRST)); assertEquals(1, store.book.computers.size) }
+        pretend.set(""); scan(pretend); assertNotEquals(old, store.key(PretendComputers.FIRST)); assertEquals(1, store.book.computers.size)
+        desk.refresh(); assertFalse(desk.view.value.anew); assertEquals(Standing.Ready, desk.view.value.standing(true, NOW)!!.worker)
     }
 
     /** The line opens again after a removal, and the greeting is looked at each time. */

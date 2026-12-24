@@ -25,6 +25,7 @@ class ComputerStore(private val dir: File, private val box: SecretBox = VaultBox
     private data class Saved(
         val id: ComputerId, val pairing: String, val name: String?, val access: ComputerStanding, val shown: Long, val ends: Map<Long, OpenEnd>,
         val gaveUp: Map<Long, GivenUp>, val confirmed: Long, val contact: Long, val goodbye: KnownComputer.Goodbye?, /** Sealed as the key of a server is. */ val key: String,
+        val unchecked: Long? = null,
     )
     @Serializable
     private data class Known(val computers: List<JsonElement> = emptyList(), val lost: Boolean = false, val lostWorks: Boolean = false)
@@ -52,7 +53,7 @@ class ComputerStore(private val dir: File, private val box: SecretBox = VaultBox
         worksLost = known?.lostWorks == true
         if (known == null || read.size < known.computers.size) write(read, true) else { saved = read; lost = known.lost }
         runCatching { keep.only(read.map { it.id }.toSet()) }
-        return ComputerBook(read.map { KnownComputer(it.id, it.pairing, it.name, it.access, null, it.shown, it.ends, it.gaveUp, it.confirmed, it.contact, it.goodbye) })
+        return ComputerBook(read.map { KnownComputer(it.id, it.pairing, it.name, it.access, null, it.shown, it.ends, it.gaveUp, it.confirmed, it.contact, it.goodbye, it.unchecked) })
     }
 
     /** What was known of a computer was damaged and is gone. A page says so once, and then [toldLost]. */
@@ -120,7 +121,7 @@ class ComputerStore(private val dir: File, private val box: SecretBox = VaultBox
             val key = was?.key ?: checkNotNull(joined?.takeIf { it.first == c.id }) { "Only a pairing connects a computer." }.second
             // Every message moves the time of the last one, and that alone is written now and then.
             val contact = was?.contact?.takeIf { c.contact - it in 0 until TEN_MINUTES } ?: c.contact
-            Saved(c.id, c.pairing, c.name, c.access, c.shown, c.ends, c.gaveUp, c.confirmed, contact, c.goodbye, key)
+            Saved(c.id, c.pairing, c.name, c.access, c.shown, c.ends, c.gaveUp, c.confirmed, contact, c.goodbye, key, c.unchecked)
         }
         if (next != saved) write(next, lost)
         open = new

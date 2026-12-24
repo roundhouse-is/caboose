@@ -35,7 +35,7 @@ A person who already has an AI on the phone keeps it after connecting. The compu
 
 1. The computer shows a square. The person holds the phone's camera to it. There is no code to type: a typed one would not carry the computer's key, so the phone could not know which computer it talks to.
 2. Both screens show the same three words. The person compares them and says yes at the computer.
-3. The phone says **Connected**, or **Not connected** with the reason: somebody else used the code, it is too old, there is no such computer in this network, the computer could not be checked, somebody there said no, or one of the two has to be updated. Only a no that the computer reports is shown as one. What this phone itself refuses is a fault, with a new try.
+3. The phone says **Connected**, or **Not connected** with the reason: somebody else used the code, it is too old, there is no such computer in this network, the computer could not be checked, somebody there said no, or one of the two has to be updated. Only a no that the computer reports is shown as one. What this phone itself refuses is a fault, with a new try. When the connection breaks off after the words and before a clear answer, somebody else may have been faster: then the phone says to look at the computer, and to say no if it asks about a phone.
 4. A code works once, and for at most 15 minutes. Trying again needs a new one.
 
 Without the camera there is no way to connect. The page says so and leads to the settings of the phone. A second computer is added in the same way. A computer that this phone has already is replaced, and the page says that before the yes.
@@ -56,7 +56,7 @@ The page of a computer says whether it is there, and leads to its folders. It sa
 | A folder is not there now, such as one on a disk that was pulled out | It keeps its place and says since when, without a number of files. It can still be taken off the list |
 | This phone may not see a folder any more | The page of the folder says so |
 | The computer cannot be reached | What it said last, with the time of it. Nothing can be changed |
-| The computer could not be checked: a clock is wrong by more than 5 minutes, or a stranger answered | One sentence for both, because the line cannot tell which, and that the phone keeps trying. It is never shown as removed |
+| The computer could not be checked: a clock is wrong by more than 5 minutes, a stranger answered, or the computer has a new key | One sentence for all, because the line cannot tell which, and that the phone keeps trying. It is never shown as removed. After more than a day, or after the third try by hand, the page also offers to connect again with a new code. The old key is forgotten only when the new connection stands |
 | This phone was removed there | That, and until when somebody can put it back. The phone looks each time the line opens, when the app comes to the front and when the page opens, and is connected again by itself. After that date it says to connect it again. The clock of the phone can be wrong, so the phone forgets its key only when the line says that the connection has ended for good, or when the person disconnects |
 | The computer is paused, or answers later | Until when, or for how long about |
 

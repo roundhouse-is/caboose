@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -143,14 +144,14 @@ private fun ComputerPage(title: String, onBack: () -> Unit, buttons: (@Composabl
 }
 
 @Composable
-private fun Said(line: ComputerPageWords.Line, amber: Boolean = true, button: String? = null, onClick: () -> Unit = {}) =
+private fun Said(line: ComputerPageWords.Line, amber: Boolean = true, button: String? = null, second: (@Composable () -> Unit)? = null, onClick: () -> Unit = {}) =
     Panel(border = if (amber) C.amber else C.line, fill = if (amber) C.amberBg else C.surface) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Column(Told, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(line.title, style = T.bold, color = C.text)
                 if (line.rest.isNotEmpty()) Text(line.rest, style = T.small, color = C.text)
             }
-            if (button != null) OutlineButton(button, onClick = onClick)
+            if (button != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { OutlineButton(button, onClick = onClick); second?.invoke() }
         }
     }
 
@@ -248,13 +249,16 @@ private fun desk(desk: ComputerDesk): ComputerDesk.View {
     return desk.view.collectAsStateWithLifecycle().value
 }
 
-/** How it stands, above everything else on a page of this computer. Nothing when all is well. */
+/** How it stands, above everything else on a page of this computer. Nothing when all is well. [onNew] leads to a new code. */
 @Composable
-private fun Top(view: ComputerDesk.View, standing: Standing?, name: String, onAgain: () -> Unit) {
+private fun Top(view: ComputerDesk.View, standing: Standing?, name: String, onNew: (() -> Unit)? = null, onAgain: () -> Unit) {
     if (view.reach == ComputerDesk.Reach.Asking) { TaskLine(ComputerPageWords.asking(name)); return }
     val update = when (view.reach) { ComputerDesk.Reach.UpdatePhone -> NotConnected.UpdatePhone; ComputerDesk.Reach.UpdateComputer -> NotConnected.UpdateComputer; else -> null }
     if (update != null) { Said(ComputerPageWords.not(update)); return }
-    if (view.reach == ComputerDesk.Reach.NotChecked) { Said(ComputerPageWords.notChecked(name), button = ComputerPageWords.TRY_AGAIN, onClick = onAgain); return }
+    if (view.reach == ComputerDesk.Reach.NotChecked) {
+        Said(ComputerPageWords.notChecked(name), button = ComputerPageWords.TRY_AGAIN, second = onNew?.takeIf { view.anew }?.let { new -> { OutlineButton(ComputerPageWords.CONNECT_AGAIN, onClick = new) } }, onClick = onAgain)
+        return
+    }
     if (view.reach == ComputerDesk.Reach.Later) { ComputerPageWords.said(ComputerDesk.Said.Later(null), name, seconds())?.let { Said(it, button = ComputerPageWords.TRY_AGAIN, onClick = onAgain) }; return }
     val last = if (view.folders != null) view.computer?.contact ?: 0 else 0
     ComputerPageWords.top(standing ?: return, name, last, seconds())?.let { line ->
@@ -280,7 +284,7 @@ private fun OnePage(id: String, name: String, note: String, onBack: () -> Unit, 
     }
     ComputerPage(name, onBack) {
         if (note.isNotEmpty()) Said(ComputerPageWords.Line(note))
-        Top(view, standing, name) { scope.launch { desk.refresh() } }
+        Top(view, standing, name, onNew = onAdd) { scope.launch { desk.refresh(byHand = true) } }
         if (view.reach == ComputerDesk.Reach.Here && standing == Standing.Ready) Row(Told, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { Lamp(C.green, 10.dp); Text(ComputerPageWords.READY, style = T.bold, color = C.text) }
         if (standing == Standing.ConnectAgain) PrimaryButton(ComputerPageWords.CONNECT_AGAIN, Modifier.fillMaxWidth(), onClick = onAdd)
         val folders = view.folders
@@ -326,7 +330,7 @@ private fun FoldersPage(id: String, name: String, onBack: () -> Unit, onOpen: (S
     // A new folder has come, so the words that ask for one are over.
     LaunchedEffect(folders?.size) { said = null }
     ComputerPage(ComputerPageWords.FOLDERS, onBack) {
-        Top(view, standing, name) { scope.launch { desk.refresh() } }
+        Top(view, standing, name) { scope.launch { desk.refresh(byHand = true) } }
         val gone = standing?.let { ComputerPageWords.gone(it, name, seconds()) }
         if (gone != null) { Said(ComputerPageWords.Line(gone.title, gone.rest)); return@ComputerPage }
         said?.let { Said(it) }
@@ -376,7 +380,7 @@ private fun FolderPage(id: String, folder: String, name: String, onBack: () -> U
         val many = (if (own) view.computer?.state?.ownFolder?.things else shared?.files) ?: 0
         val list = items; val line = said?.let { ComputerPageWords.said(it, name, seconds()) }
         if (shared?.away == null && (many >= ComputerPageWords.FIND_FROM && list?.isEmpty() != true && said?.again != false || find.isNotEmpty())) FindBox(find) { find = it }
-        line?.let { Said(it, button = if (said?.again == true) ComputerPageWords.TRY_AGAIN else null) { round++; scope.launch { desk.refresh() } } }
+        line?.let { Said(it, button = if (said?.again == true) ComputerPageWords.TRY_AGAIN else null) { round++; scope.launch { desk.refresh(byHand = true) } } }
         if (list == null && line == null) TaskLine(ComputerPageWords.asking(name))
         if (list != null && list.isEmpty()) Text(if (find.isBlank()) ComputerPageWords.EMPTY else ComputerPageWords.NOTHING_FOUND, style = T.body, color = C.text)
         if (!list.isNullOrEmpty()) Panel {

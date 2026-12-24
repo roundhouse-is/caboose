@@ -31,6 +31,7 @@ class PretendComputers(words: String) : ComputerMeeting, ComputerStandIn {
         val not = mapOf("used" to NotConnected.UsedByAnother, "over" to NotConnected.CodeOver, "nobody" to NotConnected.NoSuchComputer, "tries" to NotConnected.TooManyTries, "failed" to NotConnected.Other)
         not.entries.firstOrNull { it.key in going }?.let { return ComputerMeeting.Answer.Not(it.value) }
         if ("clock" in going) throw ComputerNotVerified()
+        if ("early" in going) throw IOException("The line broke off.")
         if ("asking" in going) CompletableDeferred<Unit>().await()
         val id = code.substringAfter("host=").takeIf { it == SECOND } ?: FIRST
         val yes = CompletableDeferred<Boolean>().also { asked = it }

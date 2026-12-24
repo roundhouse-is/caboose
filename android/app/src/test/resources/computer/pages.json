@@ -22,6 +22,7 @@
     { "why": "UpdatePhone", "title": "Update Caboose on this phone first.", "rest": "The computer has a newer one." },
     { "why": "UpdateComputer", "title": "Update Caboose on the computer first.", "rest": "This phone has a newer one." },
     { "why": "Lost", "title": "The computer stopped answering.", "rest": "Nothing was connected." },
+    { "why": "BrokeOff", "title": "The connection broke off.", "rest": "Look at the computer. If it asks about a phone, say no." },
     { "why": "NotKept", "title": "This phone could not store the connection.", "rest": "Nothing was connected. Is there room on this phone?" },
     { "why": "Other", "title": "Something went wrong.", "rest": "Nothing was connected. Try again." }
   ],

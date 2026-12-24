@@ -31,7 +31,7 @@ object ConnectCode {
 }
 
 /** Why a pairing came to nothing. */
-enum class NotConnected { UsedByAnother, CodeOver, NoSuchComputer, /** See [ComputerNotVerified]. */ NotChecked, SaidNo, /** See [ComputerRevoked]. */ NotLetIn,TooManyTries, UpdatePhone, UpdateComputer, Lost, NotKept, Other }
+enum class NotConnected { UsedByAnother, CodeOver, NoSuchComputer, /** See [ComputerNotVerified]. */ NotChecked, SaidNo, /** See [ComputerRevoked]. */ NotLetIn, TooManyTries, UpdatePhone, UpdateComputer, Lost, /** After the words and without a clear answer: somebody else may have been faster. */ BrokeOff, NotKept, Other }
 
 /**
  * The way from a scanned code to a computer. It takes the key of the computer from the code and breaks off by itself at any other, so nobody
@@ -103,7 +103,7 @@ class ComputerPairing(
             val pairing = kept { store.meets(met.id, met.key, typed = false) } ?: return not(NotConnected.NotKept)
             val old = store.book[met.id]?.takeIf { store.book.met.any { m -> m.pairing == pairing && m.replaces } }
             steps.value = Step.Words(name, words, old?.let { ComputerWords.name(it.name) })
-            val hello = met.said() ?: return not(NotConnected.Other)
+            val hello = met.said() ?: return not(NotConnected.BrokeOff)
             (ContractRules.common(ContractRules.SPEAKS, hello.contract) as? CommonContract.Update)?.let {
                 return not(if (it.who == ComputerWhy.UpdatePhone) NotConnected.UpdatePhone else NotConnected.UpdateComputer)
             }
@@ -118,7 +118,13 @@ class ComputerPairing(
         } catch (e: CancellationException) {
             throw e
         } catch (e: IOException) {
-            val why = when (e) { is ComputerNotVerified -> NotConnected.NotChecked; is ComputerRevoked -> NotConnected.NotLetIn; is ComputerTooMuch -> NotConnected.Other; else -> NotConnected.Lost }
+            val why = when {
+                e is ComputerRevoked -> NotConnected.NotLetIn
+                steps.value is Step.Words -> NotConnected.BrokeOff
+                e is ComputerNotVerified -> NotConnected.NotChecked
+                e is ComputerTooMuch -> NotConnected.Other
+                else -> NotConnected.Lost
+            }
             steps.value = Step.Not(why, open?.name?.let { ComputerText.clean(it, ComputerText.NAME) })
         } finally {
             open?.let(::giveUp)

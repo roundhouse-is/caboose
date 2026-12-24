@@ -34,7 +34,8 @@ class ComputerDesk(private val store: ComputerStore, private val id: ComputerId,
     enum class Reach { /** Not heard since the app started. */ Asking, Here, NotHere, /** See [ComputerNotVerified]. */ NotChecked, /** See [ComputerTooMuch]. */ Later, UpdatePhone, UpdateComputer }
 
     /** [computer] is null when it is not connected any more. */
-    data class View(val computer: KnownComputer?, val key: KeyIs, val reach: Reach = Reach.Asking, val away: Map<ComputerId, SharedFolder.Gone> = emptyMap()) {
+    data class View(val computer: KnownComputer?, val key: KeyIs, val reach: Reach = Reach.Asking, val away: Map<ComputerId, SharedFolder.Gone> = emptyMap(),
+        /** It may have a new key, and then only a new code helps: it could not be checked for more than a day, or at the third try by hand. */ val anew: Boolean = false) {
         val can get() = ComputerCan.read(computer?.state?.can.orEmpty())
         /** Null as long as the computer has not said them, which is not the same as none. */
         val folders get() = computer?.state?.folders?.map { SharedFolder(it.folder, ComputerText.clean(it.name, ComputerText.NAME), it.files, away[it.folder]) }
@@ -66,8 +67,11 @@ class ComputerDesk(private val store: ComputerStore, private val id: ComputerId,
     val view: StateFlow<View> = views
     private val one = Mutex()
 
-    /** Asks the computer anew. */
-    suspend fun refresh() = withContext(Dispatchers.IO) { one.withLock { ask() } }
+    /** The tries by hand that could not check it, since it was checked last. */
+    private var tries = 0
+
+    /** Asks the computer anew. [byHand]: the person wants that. */
+    suspend fun refresh(byHand: Boolean = false) = withContext(Dispatchers.IO) { one.withLock { ask(byHand) } }
 
     /**
      * The app came to the front. A computer cannot call a phone, so one that was put back there hears of it only by asking. A computer that is
@@ -84,14 +88,21 @@ class ComputerDesk(private val store: ComputerStore, private val id: ComputerId,
 
     private fun open() = (store.key(id) as? Opened.Text)?.plain?.let { line(id, it) }
 
-    private suspend fun ask() {
+    private suspend fun ask(byHand: Boolean) {
         val known = store.book[id]
         val reach = if (known == null) Reach.NotHere else try { hear(known.pairing) } catch (_: ComputerNotVerified) { Reach.NotChecked } catch (_: ComputerTooMuch) { Reach.Later } catch (_: ComputerRevoked) {
             // Disconnected or connected anew in between: then it was about the pairing of before.
             try { store.revoked(id, known.pairing, now()); Reach.Here } catch (_: PairingIsOver) { Reach.NotHere }
         } catch (_: IOException) { Reach.NotHere }
         val away = if (reach == Reach.Here) try { (open() as? ComputerFolderNews)?.away().orEmpty() } catch (_: IOException) { views.value.away } else views.value.away
-        views.value = View(store.book[id], store.keyIs(id), reach, away)
+        if (known != null && reach == Reach.NotChecked) {
+            if (byHand) tries++
+            // Disconnected in between, or the disk is full: the next look counts then.
+            try { store.change(id, known.pairing) { it.notChecked(id, now()) } } catch (_: IOException) {}
+        } else if (reach != Reach.NotHere && reach != Reach.Later) tries = 0
+        val computer = store.book[id]
+        val anew = reach == Reach.NotChecked && (tries >= TRIES || computer?.unchecked?.let { now() - it > Since.DAY } == true)
+        views.value = View(computer, store.keyIs(id), reach, away, anew)
     }
 
     private suspend fun hear(pairing: String): Reach {
@@ -145,6 +156,8 @@ class ComputerDesk(private val store: ComputerStore, private val id: ComputerId,
     }
 
     companion object {
+        private const val TRIES = 3
+
         /** [inside]: it was asked about something below the folder. [away]: the computer says that this folder is not there now. */
         fun said(result: ComputerCallResult?, inside: Boolean, away: SharedFolder.Gone?): Said = when (result) {
             ComputerCallResult.Done -> Said.Done

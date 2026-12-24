@@ -78,6 +78,7 @@ object ComputerPageWords {
         NotConnected.UpdatePhone -> Line("Update Caboose on this phone first.", "The computer has a newer one.")
         NotConnected.UpdateComputer -> Line("Update Caboose on the computer first.", "This phone has a newer one.")
         NotConnected.Lost -> Line("The computer stopped answering.", "Nothing was connected.")
+        NotConnected.BrokeOff -> Line("The connection broke off.", "Look at the computer. If it asks about a phone, say no.")
         NotConnected.NotKept -> Line("This phone could not store the connection.", "Nothing was connected. Is there room on this phone?")
         NotConnected.Other -> Line("Something went wrong.", "Nothing was connected. Try again.")
     }

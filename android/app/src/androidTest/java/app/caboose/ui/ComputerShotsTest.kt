@@ -99,7 +99,7 @@ class ComputerShotsTest {
         assertEquals(1, store.book.computers.size)
         page.runOnIdle { forget() }
         for ((i, word) in listOf("used" to "Somebody else used this code.", "over" to "This code no longer works.", "nobody" to "There is no such computer", "clock" to "The computer could not be checked.", "no" to "Somebody at the computer said no.",
-            "lost" to "The computer stopped answering.", "tries" to "Too many tries.", "new" to "Update Caboose on this phone first.", "old" to "Update Caboose on the computer first.", "failed" to "Something went wrong.", "notin" to "The computer did not let this phone in.").withIndex()) {
+            "lost" to "The connection broke off.", "tries" to "Too many tries.", "new" to "Update Caboose on this phone first.", "old" to "Update Caboose on the computer first.", "failed" to "Something went wrong.", "notin" to "The computer did not let this phone in.", "early" to "The computer stopped answering.").withIndex()) {
             open(word.first); scan()
             if (word.first in setOf("no", "notin", "lost", "new", "old")) yes()
             wait(word.second); shot("%02d-not-%s".format(10 + i, word.first)); assertTrue(store.book.computers.isEmpty())
@@ -120,6 +120,8 @@ class ComputerShotsTest {
         open("paused"); wait("is paused until"); shot("33-computer-paused")
         open("old"); wait("Update Caboose on the computer first."); shot("36-computer-update")
         open("clock"); wait("could not be checked."); shot("41-computer-not-checked")
+        repeat(3) { tap(ComputerPageWords.TRY_AGAIN); page.waitForIdle() }; wait(ComputerPageWords.CONNECT_AGAIN); shot("44-computer-new-code")
+        tap(ComputerPageWords.CONNECT_AGAIN); wait(ComputerPageWords.HOLD_HOW); assertEquals(1, store.book.computers.size)
         open("full"); wait("answers later."); shot("42-computer-later")
         open("removed"); wait(ComputerPageWords.DELETE_NOW); shot("37-removed")
         open("second"); wait(ComputerPageWords.ADD_COMPUTER); tap(ComputerPageWords.ADD_COMPUTER); scan(); yes(); wait(ComputerPageWords.DONE); tap(ComputerPageWords.DONE)

@@ -64,9 +64,9 @@ The same on both phones, with a `+` between them, such as `pretend:others+folder
 | Words | What goes on |
 |---|---|
 | `used`, `over`, `nobody`, `tries`, `failed` | The pairing fails: used by somebody else, code too old, no such computer, too many tries, another reason |
-| `no`, `notin`, `lost`, `old`, `new` | After the yes: the computer said no, it did not let the phone in, the line broke, the computer or the phone needs an update |
+| `no`, `notin`, `lost`, `old`, `new` | After the yes: the computer said no, it did not let the phone in, the line broke off, the computer or the phone needs an update |
 | `stranger` | The one that answers calls itself something else, also once connected |
-| `asking`, `othercode` | The computer does not answer to the code, or the code is that of something else |
+| `early`, `asking`, `othercode` | The line breaks before the words, the computer does not answer to the code, or the code is that of something else |
 | `camera`, `nocamera` | The real camera, or one that may not be used |
 | `second`, `named`, `others` | A second computer, its name, other phones that are connected there |
 | `quiet`, `off`, `away`, `paused`, `later`, `deaf` | It does not answer, is off, goes off after its first answer, is paused, answers later, or does not hear a disconnect |
