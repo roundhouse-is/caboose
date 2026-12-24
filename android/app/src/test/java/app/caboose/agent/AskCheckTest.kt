@@ -190,6 +190,22 @@ class AskCheckTest {
         assertEquals(listOf("calendar_add"), planTools(all, b, p2.extra).map { it.name })
     }
 
+    /** Red while a message without a decision, and without a word that the rules know, went out with no tools at all. */
+    @Test fun aGatedMessageWithoutADecisionGetsWhatChangesNothing() = runTest {
+        val memo = MemMemo(); val all = Fixtures.builtins; val b = Budget.forCtx(131_072).copy(emptyBase = true)
+        suspend fun plan(texts: List<String>, gated: Boolean = true, m: Sensor.Memo = memo, v: Verdict? = null) =
+            Sensor.planWithMail(m, Settings(), Fixtures.models(), "c", all, texts, texts.size > 1, b, gated = gated) { _, _, _, _ -> v }
+        val p1 = plan(listOf("Wer ist gerade vorne?"))
+        assertEquals(Sensor.undecided, p1.extra.toList())
+        assertEquals(Sensor.undecided.toSet(), planTools(all, b, p1.extra).map { it.name }.toSet())
+        // The next message has a decision, and what the chat has stays in its place.
+        val p2 = plan(listOf("Wer ist gerade vorne?", "Zahnarzt morgen"), v = Verdict(0.95, listOf("calendar_add")))
+        assertEquals(Sensor.undecided + "calendar_add", p2.extra.toList())
+        // A readable no adds nothing, and a chat with its usual tools gets none of this.
+        assertTrue(plan(listOf("Wer ist gerade vorne?"), m = MemMemo(), v = Verdict(0.02, emptyList())).extra.isEmpty())
+        assertTrue(plan(listOf("Wer ist gerade vorne?"), gated = false, m = MemMemo()).extra.isEmpty())
+    }
+
     @Test fun minimalAndFullPromptsSayGreetingNeedsNoTool() {
         assertTrue(ContextEngine.template(Tier.Minimal).contains("greeting"))
         assertTrue(ContextEngine.template(Tier.Full).contains("greeting"))

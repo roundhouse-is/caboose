@@ -49,6 +49,8 @@ object Sensor {
     const val WAIT_MS = 3_000L
     const val MISSING_MAIL = "missing:mail"
     const val PLACES = "places"
+    /** What a chat that starts with no tools gets for a message without a decision. None of them changes anything. */
+    val undecided = listOf("web_search", WebPages.NAME, "memory_search")
     private const val MIN_CHARS = 4
     private val preferred = listOf("decision", "decision-small")
 
@@ -215,7 +217,10 @@ object Sensor {
                 // Order by decision-model score: a named service's picked tools, then other picks, then the rest of a small named service.
                 v.add.also { by = SensorPlan.DECISION }
             } else if (cands.isNotEmpty()) {
-                ruleHits(all, text).also { by = SensorPlan.WORDS }
+                val hits = ruleHits(all, text)
+                if (hits.isNotEmpty()) by = SensorPlan.WORDS
+                // A chat that starts with no tools has nothing else to look things up with.
+                if (gated) hits + undecided.filter { n -> cands.any { it.name == n } } else hits
             } else emptyList()
         }
         val pickedNow = withPartners(add).filter { it !in known }

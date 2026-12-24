@@ -34,7 +34,7 @@ sealed interface Scored {
     }
     /** No decision model, or the server does not have the API: the small chat model may be asked instead, with [Decide.word]. */
     data object Missing : Scored
-    /** Late, busy or broken. It says nothing about the API: the feature does its own last fallback for this one question. */
+    /** Late, busy, broken, or an answer that cannot be read. It says nothing about the API: the feature does its own last fallback for this one question. */
     data object Silent : Scored
 }
 
@@ -93,8 +93,8 @@ class Decide(private val address: String, private val key: String, private val m
             if (r.code in GONE) return Scored.Missing
             if (!r.isSuccessful) return Scored.Silent
             val text = withContext(Dispatchers.IO) { r.body.string() }
-            val answers = runCatching { Json.parseToJsonElement(text).jsonObject["answers"] as? JsonObject }.getOrNull() ?: return Scored.Missing
-            Scored.Of(answers).takeIf { a -> questions.keys.any { a.p(it) != null || a.odds(it) != null } } ?: Scored.Missing
+            val answers = runCatching { Json.parseToJsonElement(text).jsonObject["answers"] as? JsonObject }.getOrNull() ?: return Scored.Silent
+            Scored.Of(answers).takeIf { a -> questions.keys.any { a.p(it) != null || a.odds(it) != null } } ?: Scored.Silent
         }
     }
 

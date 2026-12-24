@@ -117,15 +117,15 @@ The requests to one model wait for each other, also when they come from two chat
 | What came back | Meaning | Next |
 |---|---|---|
 | A chance from 0 to 1 | The decision API (`/v1/systemone`) answered | The feature applies its own limit |
-| No decision model in the list, or a 404, 405 or 501. On Android also an answer that cannot be read | The server does not have the API. The second case is remembered per server and model, then tried once more: on Android after 24 hours, on iPhone after 10 minutes or with the next list of models | The small chat model gets the same question and must answer `yes`, `no` or `unsure`. The sensor skips this step and uses its last fallback, and research lets it decide while it writes its questions |
-| A timeout, 429, 5xx or no connection. On iPhone also an answer that cannot be read | Nothing is known about the API, and nothing is remembered | The feature's own last fallback, for this one question |
+| No decision model in the list, or a 404, 405 or 501 | The server does not have the API. The second case is remembered per server and model, then tried once more: on Android after 24 hours, on iPhone after 10 minutes or with the next list of models | The small chat model gets the same question and must answer `yes`, `no` or `unsure`. The sensor skips this step and uses its last fallback, and research lets it decide while it writes its questions |
+| A timeout, 429, 5xx, no connection, or an answer that cannot be read | Nothing is known about the API, and nothing is remembered | The feature's own last fallback, for this one question |
 
 | Feature | Last fallback |
 |---|---|
 | Research question | Straight to the plan |
 | Mail rule | No match now, tried again for 24 hours. With no model at all the rule does not run |
 | Folder step owner | The reading's `who` stands |
-| Sensor | On Android intent words and word overlap pick the tools for this message. On iPhone it goes out with the tools the chat has |
+| Sensor | On Android intent words and word overlap pick the tools for this message. On iPhone it goes out with the tools the chat has. On both, a chat that starts with no tools gets `web_search`, `web_fetch` and `memory_search`, which change nothing, added like any other tool |
 | Approval check (`AskCheck`) | Shows the approval card (fails open). Only a model measured as calling tools unasked falls back to a one-word chat check |
 
 Before showing an approval card for a change-making tool (default permission `ask`) in an interactive chat with a non-blank user message, `AskCheck` quietly asks the decision model whether the user asked for or agreed to the action, quoting the newest user message, the previous assistant reply when present, the tool label and the approval summary. It drops the call only on a clear no (`p < 0.1`, or `no` from the one-word fallback when a model failed the restraint check and no decision model is listed), removes the step from the trail, and tells the model to reply in words without calling tools. Any missing, silent or unsure answer keeps the approval card (invariant 4).

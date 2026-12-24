@@ -50,7 +50,7 @@ class DecideTest {
     @Test fun theOddsOfAChoiceAreRead() {
         fun odds(v: String) { api = { MockResponse().setBody("""{"answers":{"answer":{"type":"choice","choice":"a","probabilities":$v}}}""") } }
         odds("""{"a":0.7,"b":0.3}"""); assertEquals(mapOf("a" to 0.7, "b" to 0.3), (ask() as Scored.Of).odds())
-        odds("""{"a":7}"""); assertEquals(Scored.Missing, ask())
+        odds("""{"a":7}"""); assertEquals(Scored.Silent, ask())
     }
     @Test fun aServerWithoutAKeyGetsNoAuthorizationHeader() { ask(client(key = "")); assertNull(last!!.getHeader("Authorization")) }
     @Test fun noDecisionModelSendsNothing() { assertEquals(Scored.Missing, ask(client(model = null))); assertEquals(0, asked.get()) }
@@ -63,10 +63,12 @@ class DecideTest {
             assertTrue(ask() is Scored.Of); assertEquals(2, asked.get())
         }
     }
-    @Test fun anAnswerThatCannotBeReadCountsAsMissing() {
+    /** Red while one such answer switched the decision model off for a day. */
+    @Test fun anAnswerThatCannotBeReadCostsOnlyItsOwnQuestion() {
         for (b in listOf("<html>", "{}", """{"answers":{}}""", """{"answers":{"answer":{"noul":7}}}""", """{"answers":{"answer":{"noul":"NaN"}}}""")) {
             Decide.memory = Decide.InMemory(); api = { MockResponse().setBody(b) }
-            assertEquals(b, Scored.Missing, ask())
+            assertEquals(b, Scored.Silent, ask())
+            api = { answer(0.8) }; assertTrue(b, ask() is Scored.Of); assertFalse(b, client().failed())
         }
     }
     @Test fun aBusyOrFailingServerSaysNothingAboutTheApi() {
