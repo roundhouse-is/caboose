@@ -55,6 +55,29 @@ struct OnBallStoreTests {
         #expect(TermsView.card(a, kind: "car", today: today) { _, _ in true }.rows.filter { $0.line.fact.topic == "bring" }.map(\.value) == ["Photo ID and a card"])
     }
 
+    @Test func aLineToBringShowsItsConflictUntilTheModelComparedTheTwo() {
+        let entries = [term(4, "bring", "What to bring", "Driving licence and credit card", Date(timeIntervalSince1970: 1300)),
+                       term(5, "bring", "What to bring", "Photo ID and a card", Date(timeIntervalSince1970: 1400))]
+        let a = AgreementTerms.of(entries, mails: [mail(1, Date(timeIntervalSince1970: 1000))], zone: zone).agreements[0]
+        func marked(_ same: Bool?) -> [Bool] {
+            TermsView.card(a, kind: "car", today: today) { _, _ in same }.rows.filter { $0.line.fact.topic == "bring" }.map { $0.conflict != nil }
+        }
+        #expect(marked(nil) == [true], "open between the two")
+        #expect(marked(true) == [false], "joined"); #expect(marked(false) == [false, false], "both stand")
+    }
+
+    @Test func closingOneOfTwoVisitsOfAMailLeavesTheOther() throws {
+        let at = Date(timeIntervalSince1970: 1000)
+        func visit(_ id: Int, _ words: String) -> FolderEntry {
+            FolderEntry(id: id, kind: .plan, words: words, value: "2026-03-17T14:00", quote: words, mail: 1, at: at,
+                        plan: Leg(type: Leg.other, name: "Selvhaven Visits", booking: "T-55", from: TripSpot(name: "Castle Square")).text)
+        }
+        let museum = visit(1, "Harbour museum"), tour = visit(2, "Fortress tour"), leg = try #require(Leg.of(museum))
+        let done = FolderEntry(id: 3, kind: .closed, words: museum.words, value: museum.value, quote: "", mail: 0, at: at + 1000, plan: Closing(role: "start", leg: leg, entries: [1]).text)
+        let trip = try #require(FolderTrip.of(FolderState([mail(1, at)], [museum, tour, done], zone: zone), zone, least: 1, doubts: true))
+        #expect(trip.lines(now).map(\.stop.entry.id) == [2])
+    }
+
     @Test func yesterdayTrainIsNotOnTheTopCardNorTermsOnThePage() {
         let t = now.addingTimeInterval(-100_000), mails = [mail(1, t)]
         let train = Leg(type: Leg.train, number: "R 41", booking: "RT-0912", from: TripSpot(name: "Selvhaven"), to: TripSpot(name: "Kornmark"), end: "2026-03-16T09:20")

@@ -61,7 +61,9 @@ nonisolated struct FolderState: Sendable {
         terms = visibleSorted.filter { $0.kind == .term }
         closings = visibleSorted.compactMap { e in
             guard let c = Closing.of(e), let d = FolderCheck.date(e.value) else { return nil }
-            return .init(closing: c, words: e.words, day: d, time: FolderCheck.time(e.value).map(Leg.clock), on: Day(e.at, zone))
+            let own = entries.filter { c.entries.contains($0.id) }
+            let others = own.isEmpty ? [] : Set(entries.filter { o in own.contains { BookingTerms.apart($0, o) } }.map(\.id)).subtracting(c.entries)
+            return .init(closing: c, words: e.words, day: d, time: FolderCheck.time(e.value).map(Leg.clock), on: Day(e.at, zone), others: others)
         }
         patient = visibleSorted.first { $0.kind == .person && $0.label == "patient" }?.value.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         timeline = all.filter { !known($0) && $0.kind != .subscription && $0.doubt != .asks }

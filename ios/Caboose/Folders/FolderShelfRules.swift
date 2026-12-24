@@ -222,7 +222,7 @@ enum FolderShelfRules {
             let ends = (l.moves || l.type == Leg.stay || l.type == Leg.car) && FolderCheck.date(l.end) == today
             // What the person closed is no thing of today any more.
             guard start == today && !closed(s, e, l, false, start) || ends && !closed(s, e, l, true, today) else { continue }
-            if !plans.contains(where: { p, pl, day in BookingTerms.sameMoment(pl, day, time(p), p.words, l, start, time(e), e.words) }) { plans.append((e, l, start)) }
+            if !plans.contains(where: { p, pl, day in !BookingTerms.apart(p, e) && BookingTerms.sameMoment(pl, day, time(p), p.words, l, start, time(e), e.words) }) { plans.append((e, l, start)) }
         }
         let others = current.filter { e in
             switch e.kind {

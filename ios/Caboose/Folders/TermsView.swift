@@ -125,6 +125,10 @@ nonisolated enum TermsView {
         let dl = deadline(a, kind: kind, today: today)
         var conflictsById: [Int: AgreementTerms.TermConflict] = [:]
         for c in a.conflicts { conflictsById[c.second.entry.id] = c }
+        // Two lines of things to bring that the model compared stand joined or as two rows, so nothing is open between them.
+        func joined(_ c: AgreementTerms.TermConflict) -> Bool {
+            sameBring(c.first.fact.summary.trimmingCharacters(in: .whitespacesAndNewlines), c.second.fact.summary.trimmingCharacters(in: .whitespacesAndNewlines)) != nil
+        }
         var rows: [Row] = []
         for topic in keyTopics(kind) {
             if rows.count >= 4 { break }
@@ -142,7 +146,7 @@ nonisolated enum TermsView {
             for line in picked {
                 if rows.count >= 4 { break }
                 if let dl, line.entry.id == dl.line.entry.id { continue }
-                rows.append(Row(label: line.fact.plainLabel, value: factValue(line.fact), line: line, conflict: bringTopic ? nil : conflictsById[line.entry.id]))
+                rows.append(Row(label: line.fact.plainLabel, value: factValue(line.fact), line: line, conflict: bringTopic && conflictsById[line.entry.id].map(joined) == true ? nil : conflictsById[line.entry.id]))
             }
         }
         if rows.isEmpty, !a.effective.isEmpty {

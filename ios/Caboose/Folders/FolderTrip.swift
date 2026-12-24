@@ -149,7 +149,7 @@ nonisolated final class FolderTrip: @unchecked Sendable {
             (!a.address.isEmpty && !b.address.isEmpty && Leg.plain(a.address) == Leg.plain(b.address)) ||
             (!a.name.isEmpty && !b.name.isEmpty && Leg.plain(a.name) == Leg.plain(b.name))
         }
-        func same(_ m: TripMoment, _ o: TripMoment) -> Bool { m.day == o.day && m.at == o.at && (samePlace(placeOf(m), placeOf(o)) || samePlace(m.stop.leg.to, o.stop.leg.to)) }
+        func same(_ m: TripMoment, _ o: TripMoment) -> Bool { m.day == o.day && m.at == o.at && !BookingTerms.apart(m.stop.entry, o.stop.entry) && (samePlace(placeOf(m), placeOf(o)) || samePlace(m.stop.leg.to, o.stop.leg.to)) }
         return sorted.enumerated().filter { i, m in !sorted[..<i].contains { same($0, m) } }.map(\.element)
     }
 

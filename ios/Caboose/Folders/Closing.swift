@@ -11,10 +11,12 @@ nonisolated struct Closing: Equatable, Sendable {
     /// One that the store has, with the start of its moment and the day `on` which the person said it.
     struct Kept: Sendable {
         let closing: Closing, words: String, day: Day, time: String?, on: Day
+        /// The entries that its mail tells of beside it, see `BookingTerms.apart`.
+        var others: Set<Int> = []
         /// True for the moment that the person closed, however a later mail words it. A mail that names a day after the word of the person
         /// speaks of another visit, which is still to come. Two visits of one day can have the same words, so theirs must have the same time.
         func holds(_ role: String, _ leg: Leg, _ day: Day, _ time: String?, _ words: String, _ ids: [Int]) -> Bool {
-            role == closing.role && leg.type == closing.leg.type &&
+            role == closing.role && leg.type == closing.leg.type && (!ids.contains(where: others.contains) || ids.contains(where: closing.entries.contains)) &&
                 ((leg.type != Closing.appointment || time == self.time) && BookingTerms.sameMoment(closing.leg, self.day, self.time, self.words, leg, day, time, words) || day <= on && ids.contains(where: closing.entries.contains))
         }
     }
