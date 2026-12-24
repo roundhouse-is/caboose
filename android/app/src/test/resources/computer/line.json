@@ -79,6 +79,13 @@
     { "status": 500, "body": "no JSON", "said": "Failed" },
     { "status": 404, "body": { "why": "notFound" }, "said": "NotThere" }
   ],
+  "most": {
+    "hello": 65536,
+    "state": 4194304,
+    "call": 65536,
+    "list": 8388608,
+    "short": ["introduce", "seen", "disconnect", "pauseForMe", "answer", "useService", "addFolder", "removeFolder", "open", "take"]
+  },
   "answers": [
     { "status": 200, "body": { "id": "k-1", "result": { "type": "done" } }, "is": { "type": "done" } },
     { "status": 200, "body": { "id": "k-2", "result": { "type": "done" } }, "is": null },

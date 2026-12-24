@@ -276,14 +276,15 @@ actor ComputerPart {
             step = .going(here, of: p.bytes)
             try await part.open()
             if here < p.bytes {
-                var fault: (any Error)?
+                var fault: (any Error)?, tooMuch = false
                 let said = await bytes(p.parcel, here) { [part] piece in
-                    // More than it said is not the file that it named. What is written already does not fit then, and the sum says so.
-                    let fits = piece.prefix(Int(min(Int64(piece.count), p.bytes - here + 1)))
-                    do { try await part.add(fits) } catch { fault = error; throw error }
-                    here += Int64(fits.count)
-                    self.step = .going(min(here, p.bytes), of: p.bytes)
+                    // More than it said is not the file that it named, and nothing of the rest is waited for.
+                    if Int64(piece.count) > p.bytes - here { tooMuch = true; throw CocoaError(.fileReadTooLarge) }
+                    do { try await part.add(piece) } catch { fault = error; throw error }
+                    here += Int64(piece.count)
+                    self.step = .going(here, of: p.bytes)
                 }
+                if tooMuch { return await damaged() }
                 if let fault { throw fault }
                 if said == .notThere, anew { anew = false; parcel = nil; continue }
                 if said != .done { return await not(said, p.bytes) }
@@ -294,10 +295,13 @@ actor ComputerPart {
                 let (file, kind) = try await part.done(name)
                 return .here(file, kind, bytes: p.bytes)
             }
-            await part.drop()
-            parcel = nil; sum = ""
-            return .not(.damaged)
+            return await damaged()
         }
+    }
+    private func damaged() async -> Step {
+        await part.drop()
+        parcel = nil; sum = ""
+        return .not(.damaged)
     }
 
     private func not(_ said: ComputerDesk.Said, _ total: Int64) async -> Step {

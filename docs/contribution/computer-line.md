@@ -30,7 +30,7 @@ Only a build that makes an app compiles the Rust part. Unit tests and lint of th
 |---|---|
 | `make line/check` | Compares the copied files with their checksums, then lints and tests |
 | `make line/android` | Builds for the four processors of the release, with pages of 16 KB. A debug build takes only `arm64-v8a` and `x86_64` |
-| `make line/ios` | Builds for a real iPhone and for a simulator. `make ios/generate` does it by itself |
+| `make line/ios` | Builds for a real iPhone and for a simulator, where it also calls `127.0.0.1`. `make ios/generate` does it by itself |
 | `make line/bindings` | Writes the calls for Kotlin and Swift anew, after a change in `line/phone/src` |
 | `make line/licences` | Writes the licences anew, after a change of `line/Cargo.lock`. Needs `cargo install --locked cargo-about@0.8.4` |
 
@@ -69,8 +69,11 @@ The first command copies the files that `line/layer/SHA256SUMS` lists out of tha
 ## Rules
 
 - A key never goes into a log, an error or a text that an object prints of itself. That is why what a pairing gives is an object and not a record: Kotlin prints every field of a record.
-- The phone calls only addresses of the home network. The desktop project has a way over a relay outside, and the phones do not use it, because nobody has decided who runs it.
+- The phone calls only addresses of private networks, and never itself: at `127.0.0.1` any app of the phone may listen. The tests and the simulator need that address, so they are built with the feature `loopback`. The desktop project has a way over a relay outside, and the phones do not use it, because nobody has decided who runs it.
 - The app pairs, asks and keeps lines in one file on each phone, `RealLines`. What it decides without a line stands in `LineRules`, and both phones test it with the cases in `android/app/src/test/resources/computer/line.json`.
 - A phone says which model it is with the first question of each line, and not again: it cannot change while the app runs.
+- A key of the line goes only into the line. `PlainLine`, which has no lock, takes the keys of the pretend program and no other.
+- Each question has its own limit for the answer: a greeting and a call that names one thing 64 KB, the state 4 MB, a list 8 MB. A file ends at the first byte beyond the size that the computer named.
+- A fault in the library ends one try. The line then waits and tries again.
 - The phone listens on no port. A request goes straight into the line.
 - Whoever cancels in the app calls `stop()` on the `Stop` that the call was given. Swift does not tell Rust that a task was cancelled, so a chat that was stopped would go on at the computer.

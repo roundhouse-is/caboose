@@ -69,6 +69,13 @@ class RealLinesTest {
         val said = LineRules.answer(c.getValue("status").jsonPrimitive.int == 200, c.getValue("body").toString(), "k-1")
         assertEquals("$c", c.getValue("is").takeIf { it != JsonNull }?.let { ContractReading.read<ComputerCallResult>(it.toString()) }, said)
     }
+    @Test fun anAnswerIsOnlyAsLongAsThatQuestionNeeds() {
+        val most = all.getValue("most").jsonObject
+        assertEquals(listOf("hello", "state", "call", "list").map { most.getValue(it).jsonPrimitive.int }, listOf(LineRules.HELLO, LineRules.STATE, LineRules.CALL, LineRules.LIST))
+        val calls = Json.parseToJsonElement(javaClass.getResource("/computer/wire.json")!!.readText()).jsonObject.getValue("Called").jsonArray.map { it.jsonObject.getValue("call").jsonObject }
+        assertEquals(20, calls.map { it.word("type") }.toSet().size)
+        for (c in calls) assertEquals("$c", if (c.word("type") in most.words("short")) LineRules.CALL else LineRules.LIST, LineRules.most(ContractReading.read<ComputerCall>(c.toString())!!))
+    }
     @Test fun theAiOfTheComputerIsOfferedOnlyOnceThePersonTurnedItOn() = of("can").forEach { c ->
         assertEquals("$c", c.words("offers").toSet(), ComputerCan.offered(c.words("words"), aiTurnedOn = c["aiTurnedOn"]?.jsonPrimitive?.boolean ?: false).map { it.word }.toSet())
     }
@@ -93,6 +100,8 @@ class RealLinesTest {
         val calls = MutableStateFlow(0)
         @Volatile var dials = 0
         @Volatile var opens = true
+        /** What happens at the very moment in which it is dialed. */
+        @Volatile var meanwhile: () -> Unit = {}
         @Volatile var standing: ComputerStanding = ComputerStanding.In
         @Volatile var calledItself = id
         @Volatile var can = listOf("folders")
@@ -107,7 +116,7 @@ class RealLinesTest {
         fun loses(why: WhyNot) { lives.forEach { it.breaks() }; goes(LineIs.WAITING, why) }
         override fun computer() = id
         override fun state() = now.value
-        override fun connect() { dials++; if (now.value.line != LineIs.OPEN && opens) goes(LineIs.OPEN) }
+        override fun connect() { dials++; meanwhile(); if (now.value.line != LineIs.OPEN && opens) goes(LineIs.OPEN) }
         override fun rest() { goes(LineIs.RESTING) }
         override fun networkChanged() { goes(LineIs.OPEN) }
         override suspend fun request(method: String, path: String, headers: List<Header>, body: ByteArray?, boundMs: ULong, stop: Stop?): Reply {
@@ -281,6 +290,31 @@ class RealLinesTest {
         lines.front(); assertEquals(LineIs.OPEN, computer.state().line)
         line.close(); lines.away(); val dials = computer.dials; lines.front(); assertEquals(dials, computer.dials)
         assertTrue(runCatching { line.hello() }.exceptionOrNull() is IOException)
+    }
+
+    /** The app went away between the look and the dial. Nobody would end that line. */
+    @Test fun aLineThatOpensAsTheAppGoesAwayRests() = soon {
+        val lines = lines(); val line = lines.line(ID, "key-1")!!; val computer = computers.getValue("key-1")
+        computer.meanwhile = { computer.meanwhile = {}; lines.away() }
+        val asks = async(Dispatchers.Default) { line.hello() }
+        while (computer.dials == 0) kotlinx.coroutines.yield()
+        withTimeout(2_000) { computer.now.first { it.line == LineIs.RESTING && it.lines > 0u } }
+        assertTrue(computer.asked.size <= 1)
+        lines.front(); assertNotNull(asks.await())
+        computer.meanwhile = { computer.meanwhile = {}; lines.away() }
+        lines.away(); lines.front(); assertEquals(LineIs.RESTING, computer.state().line)
+    }
+
+    @Test fun anAnswerThatIsTooLongIsNotTakenIn() = soon {
+        val lines = lines(); val line = lines.line(ID, "key-1")!!; val computer = computers.getValue("key-1")
+        val hello = computer.hello().toString()
+        computer.more["hello"] = { Said(200, hello, " ".repeat(LineRules.HELLO - hello.length)).ends() }; assertNotNull(line.hello())
+        val asks = mapOf<String, Pair<Int, suspend () -> Any?>>("hello" to (LineRules.HELLO to { line.hello() }), "state" to (LineRules.STATE to { line.state(3) }), "call" to (LineRules.CALL to { line.call(3, ComputerCall.AddFolder, "k-1") }))
+        for ((what, ask) in asks) {
+            computer.more.clear(); line.hello()
+            val said = Said(200, " ".repeat(ask.first), " ", "never asked for"); computer.more[what] = { said }
+            assertTrue(what, runCatching { ask.second() }.exceptionOrNull() is ComputerUnreadable); assertTrue(what, said.closed)
+        }
     }
 
     @Test fun theLiveLineTellsEachThingAndTakesTheStateWhenItCannotReadOne() = soon {

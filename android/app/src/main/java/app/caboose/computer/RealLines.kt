@@ -109,7 +109,9 @@ class RealLines(
 
         override fun changed(state: LineState) = now.update { it.copy(line = state.line, why = state.why, lines = state.lines, lost = it.lost + if (state.line == LineIs.WAITING) 1 else 0) }
 
-        fun goesOn() { if (wanted && !now.value.closed) raw.connect() }
+        fun goesOn() { if (wanted && !now.value.closed) dial() }
+        /** The app may have gone away since somebody looked, and then nobody else ends this line. */
+        private fun dial() { raw.connect(); if (!inFront.value) raw.rest() }
         fun rests() = raw.rest()
         fun moves() { if (wanted && !now.value.closed) raw.networkChanged() }
 
@@ -129,7 +131,7 @@ class RealLines(
             val since = now.value
             trouble(since)?.let { throw it }
             wanted = true
-            raw.connect()
+            dial()
             val reply = try {
                 coroutineScope {
                     val watch = launch { throw checkNotNull(trouble(since, now.first { trouble(since, it) != null })) }
@@ -142,9 +144,9 @@ class RealLines(
 
         private suspend fun Reply.next() = next(ComputerBound.ANSWER.inWholeMilliseconds.toULong())
         private val Reply.ok get() = status().toInt() in 200..299
-        private suspend fun Reply.text(): String {
+        private suspend fun Reply.text(most: Int): String {
             val all = ByteArrayOutputStream()
-            while (true) { all.write(next() ?: break); if (all.size() > LineRules.MOST) throw IOException("The answer is too long.") }
+            while (true) { all.write(next() ?: break); if (all.size() > most) throw ComputerUnreadable() }
             return all.toString(Charsets.UTF_8.name())
         }
 
@@ -152,7 +154,7 @@ class RealLines(
         suspend fun hello(wait: Boolean = false, on: (UInt) -> Unit = {}): ComputerHello? {
             var line = 0u
             val knows = raw.state().let { it.line == LineIs.OPEN && it.lines == named }
-            val text = ask("GET", LineRules.hello(wait, if (knows) "" else model), bound = ComputerBound.ANSWER * if (wait) 2 else 1) { line = raw.state().lines; if (!knows) named = line; on(line); it.text() }
+            val text = ask("GET", LineRules.hello(wait, if (knows) "" else model), bound = ComputerBound.ANSWER * if (wait) 2 else 1) { line = raw.state().lines; if (!knows) named = line; on(line); it.text(LineRules.HELLO) }
             val hello = ContractReading.read<ComputerHello>(text) ?: return null
             // The line has the key of this computer. One that calls itself something else is not listened to.
             if (hello.computer != computer) throw ComputerNotVerified()
@@ -165,11 +167,11 @@ class RealLines(
             if (state.line != LineIs.OPEN || state.lines != greeted) hello() ?: throw ComputerUnreadable()
         }
 
-        suspend fun state(contract: Int): ComputerState? { greet(); return ask("GET", "/caboose/$contract/state") { ContractReading.read<ComputerState>(it.text()) } }
+        suspend fun state(contract: Int): ComputerState? { greet(); return ask("GET", "/caboose/$contract/state") { ContractReading.read<ComputerState>(it.text(LineRules.STATE)) } }
 
         suspend fun call(contract: Int, call: ComputerCall, id: String): ComputerCallResult? {
             greet()
-            return ask("POST", "/caboose/$contract/call", listOf(Header("content-type", "application/json")), Json.encodeToString(ComputerCalled(id, call))) { LineRules.answer(it.ok, it.text(), id) }
+            return ask("POST", "/caboose/$contract/call", listOf(Header("content-type", "application/json")), Json.encodeToString(ComputerCalled(id, call))) { LineRules.answer(it.ok, it.text(LineRules.most(call)), id) }
         }
 
         suspend fun parcel(contract: Int, parcel: ComputerId, from: Long, take: suspend (ByteArray) -> Unit): Boolean? {
@@ -179,7 +181,7 @@ class RealLines(
                 when (reply.status().toInt()) {
                     if (from > 0) 206 else 200 -> { while (true) take(reply.next() ?: break); true }
                     404, 410 -> false
-                    else -> { Refusal.read(reply.text())?.let { throw ComputerRefused(it) }; null }
+                    else -> { Refusal.read(reply.text(LineRules.CALL))?.let { throw ComputerRefused(it) }; null }
                 }
             }
         }

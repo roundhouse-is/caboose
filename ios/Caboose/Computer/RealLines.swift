@@ -140,7 +140,9 @@ nonisolated final class RealLines: ComputerMeeting {
         }
 
         private var goes: Bool { its.withLock { $0.wanted } && !now.value.closed }
-        func goesOn() { if goes { raw.connect() } }
+        func goesOn() { if goes { dial() } }
+        /// The app may have gone away since somebody looked, and then nobody else ends this line.
+        private func dial() { raw.connect(); if app.value.at == .away { raw.rest() } }
         func rests() { raw.rest() }
         func moves() { if goes { raw.networkChanged() } }
         func close() {
@@ -159,7 +161,7 @@ nonisolated final class RealLines: ComputerMeeting {
             if let trouble = Self.trouble(since, since) { throw trouble.fault }
             guard !since.closed else { throw URLError(.cancelled) }
             its.withLock { $0.wanted = true }
-            raw.connect()
+            dial()
             // Swift does not tell the library that nobody waits any more.
             let stop = LineStop(), found = Mutex<LineRules.Trouble?>(nil)
             func fault(_ e: any Error) -> any Error {
@@ -185,9 +187,9 @@ nonisolated final class RealLines: ComputerMeeting {
         }
         private static func next(_ reply: Reply) async throws -> Data? { try await reply.next(boundMs: ComputerBound.answer.milliseconds) }
         private static func ok(_ reply: Reply) -> Bool { (200..<300).contains(reply.status()) }
-        private static func text(_ reply: Reply) async throws -> String {
+        private static func text(_ reply: Reply, _ most: Int) async throws -> String {
             var all = Data()
-            while let piece = try await next(reply) { all += piece; if all.count > LineRules.most { throw URLError(.dataLengthExceedsMaximum) } }
+            while let piece = try await next(reply) { all += piece; if all.count > most { throw ComputerUnreadable() } }
             return String(decoding: all, as: UTF8.self)
         }
 
@@ -198,7 +200,7 @@ nonisolated final class RealLines: ComputerMeeting {
                 let line = raw.state().lines
                 if !knows { its.withLock { $0.named = line } }
                 on(line)
-                return (line, try await Self.text(reply))
+                return (line, try await Self.text(reply, LineRules.hello))
             }
             guard let hello = ContractReading.read(ComputerHello.self, text) else { return nil }
             // The line has the key of this computer. One that calls itself something else is not listened to.
@@ -214,12 +216,12 @@ nonisolated final class RealLines: ComputerMeeting {
 
         func state(_ contract: Int) async throws -> ComputerState? {
             try await greet()
-            return try await ask("GET", "/caboose/\(contract)/state") { ContractReading.read(ComputerState.self, try await Self.text($0)) }
+            return try await ask("GET", "/caboose/\(contract)/state") { ContractReading.read(ComputerState.self, try await Self.text($0, LineRules.state)) }
         }
         func call(_ contract: Int, _ call: ComputerCall, id: String) async throws -> ComputerCallResult? {
             try await greet()
             let body = try JSONEncoder().encode(ComputerCalled(id: id, call: call))
-            return try await ask("POST", "/caboose/\(contract)/call", [Header(name: "content-type", value: "application/json")], body) { LineRules.answer(ok: Self.ok($0), try await Self.text($0), id: id) }
+            return try await ask("POST", "/caboose/\(contract)/call", [Header(name: "content-type", value: "application/json")], body) { LineRules.answer(ok: Self.ok($0), try await Self.text($0, LineRules.most(call)), id: id) }
         }
         func parcel(_ contract: Int, _ parcel: ComputerId, from: Int64, take: @escaping @MainActor (Data) async throws -> Void) async throws -> Bool? {
             guard let path = ContractRules.parcelPath(parcel) else { return false }
@@ -228,7 +230,7 @@ nonisolated final class RealLines: ComputerMeeting {
                 switch reply.status() {
                 case from > 0 ? 206 : 200: while let piece = try await Self.next(reply) { try await take(piece) }; return true
                 case 404, 410: return false
-                default: if let refusal = Refusal.read(try await Self.text(reply)) { throw ComputerRefused(refusal: refusal) }; return nil
+                default: if let refusal = Refusal.read(try await Self.text(reply, LineRules.call)) { throw ComputerRefused(refusal: refusal) }; return nil
                 }
             }
         }

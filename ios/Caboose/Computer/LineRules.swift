@@ -91,15 +91,29 @@ nonisolated enum LineRules {
     }
 
     struct TooLong: Error {}
-    /// The longest answer that the phone takes into its memory. Files go another way.
-    static let most = 8 << 20
+    // The longest answers that the phone takes into its memory, in bytes. Files go another way.
+
+    /// A greeting has less than 1 KB.
+    static let hello = 64 << 10
+    /// One message of the live line too. With 100 folders it has 30 KB, and with 25 works that each name 200 files 1 to 3 MB.
+    static let state = 4 << 20
+    /// An answer that names one thing at most. The longest has 0.5 KB.
+    static let call = 64 << 10
+    /// One that names files. A page of 200 has 80 to 250 KB, and a list may name 500.
+    static let list = 8 << 20
+    static func most(_ call: ComputerCall) -> Int {
+        switch call {
+        case .introduce, .seen, .disconnect, .pauseForMe, .answer, .useService, .addFolder, .removeFolder, .open, .take: self.call
+        default: list
+        }
+    }
 
     /// The messages in what comes piece by piece. Each stands on one line.
     struct Events {
         /// A line without an end does not fill the memory.
-        var most = LineRules.most
+        var most = LineRules.state
         private var line = Data()
-        init(most: Int = LineRules.most) { self.most = most }
+        init(most: Int = LineRules.state) { self.most = most }
 
         mutating func take(_ piece: Data) throws -> [String] {
             var said: [String] = []

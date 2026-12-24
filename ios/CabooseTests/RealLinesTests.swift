@@ -58,6 +58,13 @@ private final class Here {}
             #expect(LineRules.answer(ok: c["status"]?.count == 200, body.encoded, id: "k-1") == ContractReading.read(ComputerCallResult.self, known.encoded), "\(c)")
         }
     }
+    @Test func anAnswerIsOnlyAsLongAsThatQuestionNeeds() throws {
+        let most = try #require(Self.vector("line")["most"]), short = try #require(most["short"]?.items).compactMap(\.text)
+        #expect(["hello", "state", "call", "list"].map { most[$0]?.count } == [LineRules.hello, LineRules.state, LineRules.call, LineRules.list])
+        let calls = try #require(Self.vector("wire")["Called"]?.items).compactMap { $0["call"] }
+        #expect(Set(calls.compactMap { $0["type"]?.text }).count == 20)
+        for c in calls { #expect(LineRules.most(try #require(ContractReading.read(ComputerCall.self, c.encoded))) == (short.contains(c["type"]?.text ?? "") ? LineRules.call : LineRules.list), "\(c)") }
+    }
     @Test func theAiOfTheComputerIsOfferedOnlyOnceThePersonTurnedItOn() throws {
         for c in try of("can") {
             let words = try #require(c["words"]?.items).compactMap(\.text), offers = try #require(c["offers"]?.items).compactMap(\.text)
@@ -100,6 +107,8 @@ private final class Here {}
             /// What it says to a call, or nil to go on with "done".
             var says: @Sendable (String) -> JSON? = { _ in nil }
             var pause = JSON.null
+            /// What happens at the very moment in which it is dialed.
+            var meanwhile: (@Sendable () -> Void)?
             var more: [String: @Sendable (Computer) throws -> Said] = [:], lives: [Said] = []
         }
         let its: Watched<Is>
@@ -120,7 +129,7 @@ private final class Here {}
         func loses(_ why: WhyNot) { for l in its.value.lives { l.breaks() }; goes(.waiting, why) }
         override func computer() -> String { RealLinesTests.id }
         override func state() -> LineState { its.value.line }
-        override func connect() { its.change { $0.dials += 1 }; if its.value.line.line != .open, its.value.opens { goes(.open) } }
+        override func connect() { let now = its.value.meanwhile; its.change { $0.dials += 1; $0.meanwhile = nil }; now?(); if its.value.line.line != .open, its.value.opens { goes(.open) } }
         override func rest() { for l in its.value.lives { l.breaks() }; goes(.resting) }
         override func networkChanged() { goes(.open) }
         override func request(method: String, path: String, headers: [Header], body: Data?, boundMs: UInt64, stop: LineStop?) async throws -> Reply {
@@ -145,7 +154,7 @@ private final class Here {}
             return .object(old.filter { o in !new.contains { $0.key == o.key } } + new)
         }
         private var can: JSON.Field { .init("can", .array(its.value.can.map { .string($0) })) }
-        private func hello() throws -> JSON {
+        func hello() throws -> JSON {
             let standing = try JSONEncoder().encode(its.value.standing)
             return with(base["hello"], [.init("computer", .string(its.value.calledItself)), .init("standing", JSON.parse(String(decoding: standing, as: UTF8.self)) ?? .null), can])
         }
@@ -357,6 +366,31 @@ private final class Here {}
         rig.lines.front(); #expect(computer.state().line == .open)
         line.close(); rig.lines.away(); let dials = computer.its.value.dials; rig.lines.front(); #expect(computer.its.value.dials == dials)
         await #expect(throws: URLError.self) { try await line.hello() }
+    }
+
+    /// The app went away between the look and the dial. Nobody would end that line.
+    @Test func aLineThatOpensAsTheAppGoesAwayRests() async throws {
+        let rig = try Rig(), line = try rig.line(), computer = try rig.computer(), away: @Sendable () -> Void = { [lines = rig.lines] in lines.away() }
+        computer.its.change { $0.meanwhile = away }
+        let asks = Task { try await line.hello() }
+        try await until { computer.its.value.dials > 0 && computer.state().line == .resting && computer.state().lines > 0 }
+        #expect(computer.its.value.asked.count <= 1)
+        rig.lines.front(); #expect(try await asks.value != nil)
+        rig.lines.away(); computer.its.change { $0.meanwhile = away }; rig.lines.front(); #expect(computer.state().line == .resting)
+    }
+
+    @Test func anAnswerThatIsTooLongIsNotTakenIn() async throws {
+        let rig = try Rig(), line = try rig.line(), computer = try rig.computer()
+        func says(_ what: String, _ pieces: String...) { let all = pieces; computer.its.change { $0.more = [what: { _ in let s = Said(200); for p in all { s.says(p) }; return s.ends() }] } }
+        let hello = try computer.hello().encoded
+        says("hello", hello, String(repeating: " ", count: LineRules.hello - hello.utf8.count)); #expect(try await line.hello() != nil)
+        for (what, most) in [("hello", LineRules.hello), ("state", LineRules.state), ("call", LineRules.call)] {
+            computer.its.change { $0.more = [:] }; _ = try await line.hello()
+            says(what, String(repeating: " ", count: most), " ")
+            await #expect(throws: ComputerUnreadable.self, "\(what)") {
+                switch what { case "hello": _ = try await line.hello(); case "state": _ = try await line.state(3); default: _ = try await line.call(3, .addFolder, id: "k-1") }
+            }
+        }
     }
 
     /// An app that comes back does not say that the computer cannot be reached before it has tried.

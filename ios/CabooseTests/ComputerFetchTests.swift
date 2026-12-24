@@ -225,8 +225,9 @@ private final class Here {}
         #expect(f.step == .not(.damaged)); #expect(try FileManager.default.contentsOfDirectory(atPath: here.path).isEmpty)
         pretend.set(""); await f.go(); #expect(try text(f) == PretendComputers.notes)
         // More than it said is not the file either.
-        line.after = { try await $0(Data(count: 5000)) }
-        let more = fetch("Notes.txt", line, in: home.appending(path: "x")); await more.go(); #expect(more.step == .not(.damaged))
+        var beyond = 0
+        line.after = { try await $0(Data(count: 5000)); beyond += 1; try await $0(Data(count: 5000)) }
+        let more = fetch("Notes.txt", line, in: home.appending(path: "x")); await more.go(); #expect(more.step == .not(.damaged)); #expect(beyond == 0, "it went on")
     }
 
     /// A size that no file has is an answer that cannot be read, and no crash.

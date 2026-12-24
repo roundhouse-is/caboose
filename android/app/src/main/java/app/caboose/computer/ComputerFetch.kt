@@ -160,6 +160,8 @@ class ComputerFetch(
 
     /** The disk of this phone, and never the line. */
     private class NotKept : RuntimeException()
+    /** The computer sends more than it said. */
+    private class TooMuch : RuntimeException()
     private inline fun <T> disk(f: () -> T): T = try { f() } catch (_: IOException) { throw NotKept() }
 
     private suspend fun fetch(): Step {
@@ -181,23 +183,26 @@ class ComputerFetch(
                 val out = disk { FileOutputStream(part, true) }
                 val said = try {
                     bytes(p.parcel, here) { b ->
-                        // More than it said is not the file that it named. What is written already does not fit then, and the sum says so.
-                        val fits = minOf(b.size.toLong(), p.bytes - here + 1).toInt()
-                        disk { out.write(b, 0, fits) }
-                        here += fits
-                        steps.value = Step.Going(minOf(here, p.bytes), p.bytes)
+                        // More than it said is not the file that it named, and nothing of the rest is waited for.
+                        if (b.size > p.bytes - here) throw TooMuch()
+                        disk { out.write(b) }
+                        here += b.size
+                        steps.value = Step.Going(here, p.bytes)
                     }
-                } finally { runCatching { out.close() } }
+                } catch (_: TooMuch) { null } finally { runCatching { out.close() } }
+                if (said == null) return damaged()
                 if (said == ComputerDesk.Said.NotThere && anew) { anew = false; parcel = null; continue }
                 if (said != ComputerDesk.Said.Done) return not(said, p.bytes)
                 if (here < p.bytes) return not(ComputerDesk.Said.NotReached, p.bytes)
             }
-            if (part.length() != p.bytes || !sum(part).equals(p.sha256, ignoreCase = true)) { part.delete(); parcel = null; sum = ""; return Step.Not(Why.Damaged) }
+            if (part.length() != p.bytes || !sum(part).equals(p.sha256, ignoreCase = true)) return damaged()
             val file = disk { val own = File(dir, "file"); ComputerFileRules.place(name, own).also { own.mkdirs(); if (!part.renameTo(it)) throw IOException("not moved") } }
             val kind = ComputerFileRules.kind(disk { head(file, 4096) })
             return Step.Here(file, if (kind == ComputerFileRules.Kind.Picture && !opens(file)) ComputerFileRules.Kind.Other else kind, p.bytes)
         }
     }
+
+    private fun damaged(): Step { part.delete(); parcel = null; sum = ""; return Step.Not(Why.Damaged) }
 
     private suspend fun not(said: ComputerDesk.Said, total: Long): Step {
         val cut = said == ComputerDesk.Said.NotReached && part.length() > 0

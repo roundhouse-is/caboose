@@ -66,7 +66,7 @@ object LineRules {
         else Refusal.read(text)?.let { ComputerCallResult.Fault(ComputerFault(it.why, it.seconds, it.until)) }
 
     /** The messages in what comes piece by piece. Each stands on one line. */
-    class Events(/** A line without an end does not fill the memory. */ private val most: Int = MOST) {
+    class Events(/** A line without an end does not fill the memory. */ private val most: Int = STATE) {
         private val line = ByteArrayOutputStream()
         fun take(piece: ByteArray): List<String> {
             val said = mutableListOf<String>()
@@ -79,6 +79,19 @@ object LineRules {
         }
     }
 
-    /** The longest answer that the phone takes into its memory. Files go another way. */
-    const val MOST = 8 shl 20
+    // The longest answers that the phone takes into its memory, in bytes. Files go another way.
+
+    /** A greeting has less than 1 KB. */
+    const val HELLO = 64 shl 10
+    /** One message of the live line too. With 100 folders it has 30 KB, and with 25 works that each name 200 files 1 to 3 MB. */
+    const val STATE = 4 shl 20
+    /** An answer that names one thing at most. The longest has 0.5 KB. */
+    const val CALL = 64 shl 10
+    /** One that names files. A page of 200 has 80 to 250 KB, and a list may name 500. */
+    const val LIST = 8 shl 20
+    fun most(call: ComputerCall): Int = when (call) {
+        is ComputerCall.Introduce, is ComputerCall.Seen, is ComputerCall.Disconnect, is ComputerCall.PauseForMe, is ComputerCall.Answer, is ComputerCall.UseService, is ComputerCall.AddFolder,
+        is ComputerCall.RemoveFolder, is ComputerCall.Open, is ComputerCall.Take -> CALL
+        else -> LIST
+    }
 }

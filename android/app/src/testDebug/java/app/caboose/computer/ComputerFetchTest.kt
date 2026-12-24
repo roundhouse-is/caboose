@@ -153,11 +153,12 @@ class ComputerFetchTest {
     }
 
     @Test fun aDamagedFileIsNeverShown() = runBlocking {
+        var beyond = 0
         connect(); pretend.set("damaged"); val f = fetch("Notes.txt"); f.go(); assertEquals(ComputerFetch.Why.Damaged, f.why); assertEquals(0, here.walk().count { it.isFile })
         pretend.set(""); f.go(); assertEquals(PretendComputers.NOTES, f.here.file.readText())
         // More than it said is not the file either.
-        val more = fetch("Notes.txt", desk { real -> object : ComputerLine by real { override suspend fun parcel(contract: Int, parcel: ComputerId, from: Long, take: suspend (ByteArray) -> Unit): Boolean? { real.parcel(contract, parcel, from, take); take(ByteArray(5000)); return true } } }, dir = File(dir.newFolder(), "x"))
-        more.go(); assertEquals(ComputerFetch.Why.Damaged, more.why)
+        val more = fetch("Notes.txt", desk { real -> object : ComputerLine by real { override suspend fun parcel(contract: Int, parcel: ComputerId, from: Long, take: suspend (ByteArray) -> Unit): Boolean? { real.parcel(contract, parcel, from, take); take(ByteArray(5000)); beyond++; take(ByteArray(5000)); return true } } }, dir = File(dir.newFolder(), "x"))
+        more.go(); assertEquals(ComputerFetch.Why.Damaged, more.why); assertEquals("it went on", 0, beyond)
     }
 
     @Test fun anEmptyFileIsAFile() = runBlocking {
