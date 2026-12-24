@@ -81,6 +81,8 @@ data class FolderTold(
     val closeSkip: String = "",
     /** How long each picture file rests after its server refused the look, by the file name. */
     val pictureRests: Map<String, app.caboose.scan.PictureRest> = emptyMap(),
+    /** Which ticket a mail cancels, as the decision model or the person said, so it is asked once and no later mail undoes it. */
+    val cancels: List<CancelTold> = emptyList(),
 ) {
     fun say(keys: Collection<String>, day: LocalDate) = copy(said = (said - keys.toSet() + keys.map { it to (said[it] ?: "$day") }).entries.toList().takeLast(MOST).associate { it.key to it.value })
     fun move(about: String, to: LocalDate) = copy(moved = (moved - about + (about to "$to")).entries.toList().takeLast(MOST).associate { it.key to it.value }, out = emptyList())

@@ -62,6 +62,10 @@ object TripBuild {
     /** A Brightwater trip with a rental whose mail names only the town, and the branch that the lookup found on the company's site. */
     const val RENTAL = "rental"
     const val TICKETS = "tickets"
+    /** A rail trip whose mail cancels the return trip, with tickets that do not print which way they are: the page asks which one. */
+    const val CANCEL_ASK = "cancel_ask"
+    /** The same after the decision model chose the way back. */
+    const val CANCELLED = "cancelled"
     const val ONBALL = "onball"
     const val ONBALL_TRAINS = "onballtrains"
     const val ONBALL_AFTER = "onballafter"
@@ -496,6 +500,34 @@ object TripBuild {
     }
 
     /** The invented flight BX412 with its terms, for the terms summary, All terms, source sheet and chat answer shots. */
+    private suspend fun cancelled(ctx: Context, now: Long, chosen: Boolean): Long {
+        val fdao = AppDb.get(ctx).folders()
+        fdao.allOnce().filter { it.name == CANCEL_TRIP }.forEach { fdao.drop(it.id) }
+        val id = fdao.insert(Folder(name = CANCEL_TRIP, state = Folder.KEPT, createdAt = now, checkedAt = now, seenAt = now, said = Folder.NONE, kind = Folder.TRIP))
+        suspend fun mail(uid: Long, subject: String, iso: String, text: String) = Instant.parse(iso).toEpochMilli().let { at -> fdao.insertMail(FolderMail(folderId = id, account = "1", box = "all", uid = uid, messageId = "<seed-cancel-$uid@rail.example>", sender = "tickets@nordbahn.example",
+            senderName = "Nordbahn", subject = subject, at = at, text = text, fits = "yes", place = FolderMail.IN, readAt = at, filesAt = at, termsAt = at, hintAt = at)) to at }
+        fun term(from: Pair<Long, Long>, n: Int, topic: String, label: String, summary: String, quote: String, effect: String = TermFact.BASE, detail: Map<String, String> = emptyMap()) =
+            FolderEntry(folderId = id, kind = TermFact.KIND, label = topic, words = label, value = summary, quote = quote, sourceId = from.first, at = from.second + n,
+                plan = TermFact(agreement_kind = "train", agreement_id = "700100200300", parties = "Nordbahn", topic = topic, effect = effect, label = label, summary = summary, detail = detail, quote = quote).text())
+        fun train(from: Pair<Long, Long>, start: String, end: String, a: String, b: String, number: String, quote: String) =
+            FolderEntry(folderId = id, kind = Leg.KIND, words = "Train to $b", value = start, quote = quote, sourceId = from.first, at = from.second,
+                plan = Leg(type = Leg.TRAIN, number = number, name = "Nordbahn", booking = "700100200300", from = Spot(a), to = Spot(b), end = end).text)
+        val out = mail(1, "Your ticket for 9 Feb", "2026-12-20T09:00:00Z", "Ammerfeld Hbf 13:14, Nordhafen Hbf 17:52, ICE 9001, 9 Feb 2027. Super saver. No refund.")
+        val back = mail(2, "Your ticket for 14 Feb", "2026-12-20T09:05:00Z", "Nordhafen Hbf 11:03, Ammerfeld Hbf 15:40, ICE 9002, 14 Feb 2027. Saver. Refund with a fee of 10.00 EUR.")
+        val cancel = mail(3, "Your return trip is cancelled", "2027-01-05T10:00:00Z", "Order 700100200300. Your return trip is cancelled. You get your money back in 14 days.")
+        fdao.insertEntries(listOf(
+            train(out, "2027-02-09T13:14", "2027-02-09T17:52", "Ammerfeld Hbf", "Nordhafen Hbf", "ICE 9001", "Ammerfeld Hbf 13:14, Nordhafen Hbf 17:52, ICE 9001, 9 Feb 2027."),
+            term(out, 1, "plan_tier", "Fare", "Super saver", "Super saver."), term(out, 2, "rights.refunds", "Refunds", "No refund", "No refund."),
+            train(back, "2027-02-14T11:03", "2027-02-14T15:40", "Nordhafen Hbf", "Ammerfeld Hbf", "ICE 9002", "Nordhafen Hbf 11:03, Ammerfeld Hbf 15:40, ICE 9002, 14 Feb 2027."),
+            term(back, 1, "plan_tier", "Fare", "Saver", "Saver."), term(back, 2, "rights.refunds", "Refunds", "Refund with a fee of 10.00 EUR", "Refund with a fee of 10.00 EUR."),
+            term(cancel, 1, "agreement", "Cancellation", "Your return trip is cancelled", "Your return trip is cancelled.", TermFact.CANCELS, mapOf("direction" to "back")),
+        ))
+        val said = if (chosen) app.caboose.folders.CancelTold(cancel.first, back.first, "train:700100200300", by = app.caboose.folders.CancelTold.MODEL) else app.caboose.folders.CancelTold(cancel.first, by = app.caboose.folders.CancelTold.ASK)
+        fdao.setTold(id, FolderTold.write(FolderTold(cancels = listOf(said))))
+        return id
+    }
+    private const val CANCEL_TRIP = "Nordhafen by rail"
+
     private suspend fun terms(ctx: Context, now: Long, withChat: Boolean): Long {
         val db = AppDb.get(ctx); val fdao = db.folders(); val dao = db.dao()
         fun at(iso: String) = Instant.parse(iso).toEpochMilli()
@@ -759,7 +791,7 @@ object TripBuild {
             todayOverride = runCatching { LocalDate.parse(raw) }.getOrNull()
         }
         val mode = intent.getStringExtra("seed_trip")?.trim()?.lowercase() ?: return null
-        val allowed = setOf("before", "after", "frame", "start", "calendar", "where", "when", "known", OUTSIDE, BOARDING_ONE, BOARDING_TWO, BOARDING_CUTOUT, NOMAIL, FAILMAIL, PASS, RENTAL, "terms", "terms_chat", NUMBERS, TICKETS, ONBALL, ONBALL_TRAINS, ONBALL_AFTER, ONBALL_RETURN, ONBALL_HEALTH, ONBALL_FLIGHT, ONBALL_VISITS, ONBALL_ONE_WAY, ONBALL_HOTEL, ONBALL_PAPER, ONBALL_EARLIER, ONBALL_EVE, ONBALL_STAY)
+        val allowed = setOf("before", "after", "frame", "start", "calendar", "where", "when", "known", OUTSIDE, BOARDING_ONE, BOARDING_TWO, BOARDING_CUTOUT, NOMAIL, FAILMAIL, PASS, RENTAL, "terms", "terms_chat", NUMBERS, TICKETS, CANCEL_ASK, CANCELLED, ONBALL, ONBALL_TRAINS, ONBALL_AFTER, ONBALL_RETURN, ONBALL_HEALTH, ONBALL_FLIGHT, ONBALL_VISITS, ONBALL_ONE_WAY, ONBALL_HOTEL, ONBALL_PAPER, ONBALL_EARLIER, ONBALL_EVE, ONBALL_STAY)
         return mode.takeIf { it in allowed }?.let { it to intent.getStringExtra("seed_trip_theme")?.trim()?.lowercase() }
     }
 
@@ -779,6 +811,7 @@ object TripBuild {
         if (mode in setOf(ONBALL_TRAINS, ONBALL_AFTER, ONBALL_RETURN, ONBALL_HEALTH, ONBALL_FLIGHT, ONBALL_VISITS, ONBALL_ONE_WAY, ONBALL_HOTEL, ONBALL_PAPER, ONBALL_EARLIER, ONBALL_EVE, ONBALL_STAY)) return@runBlocking onballExtra(ctx, mode)
         if (mode == ONBALL) return@runBlocking onball(ctx, now)
         if (mode == TICKETS) return@runBlocking tickets(ctx, now)
+        if (mode == CANCEL_ASK || mode == CANCELLED) return@runBlocking cancelled(ctx, now, chosen = mode == CANCELLED)
         if (mode == NOMAIL) return@runBlocking paperTrip(ctx, now, withMail = false)
         if (mode == FAILMAIL) return@runBlocking paperTrip(ctx, now, withMail = true)
         if (mode == PASS) return@runBlocking passTrip(ctx, now)

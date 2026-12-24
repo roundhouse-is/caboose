@@ -26,6 +26,7 @@ import app.caboose.folders.AgreementTerms
 import app.caboose.folders.SourceLabel
 import app.caboose.folders.TermFact
 import app.caboose.folders.TermsView
+import app.caboose.folders.TicketCancel
 import java.time.LocalDate
 
 @Composable
@@ -36,7 +37,7 @@ private fun TermStencil(text: String, color: Color) {
 
 /** The compact terms summary of one agreement: title, identifier, deadline strip, key rows and the two footer actions. */
 @Composable
-internal fun TermsCardView(card: TermsView.Card, onRow: (TermsView.Row) -> Unit, onAll: () -> Unit, onAsk: (() -> Unit)?) {
+internal fun TermsCardView(card: TermsView.Card, onRow: (TermsView.Row) -> Unit, onAll: () -> Unit, onAsk: (() -> Unit)?, onStands: (() -> Unit)? = null) {
     if (card.count == 0) return
     Panel {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -46,6 +47,13 @@ internal fun TermsCardView(card: TermsView.Card, onRow: (TermsView.Row) -> Unit,
             } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
                 TermStencil(card.title, C.text2)
                 if (card.id.isNotBlank()) Text(card.id, style = T.mono, color = C.text2)
+            }
+            card.agreement.mark?.let { m ->
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Cancelled", style = T.bold, color = C.amberText)
+                    Text(TicketCancel.why(m), style = T.small, color = C.text2)
+                    if (onStands != null) Box(Modifier.offset(x = (-8).dp)) { TextAction("Undo", C.text, "Undo, ${card.title} ${card.id} is not cancelled", onStands) }
+                }
             }
             if (card.ended) {
                 OutlineButton("All terms (${card.count})", Modifier.fillMaxWidth()) { onAll() }

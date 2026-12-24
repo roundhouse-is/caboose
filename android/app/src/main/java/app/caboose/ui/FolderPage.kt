@@ -234,7 +234,8 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     }
     val allRead = entriesRead != null && filesRead != null && read.let { it != null && it.createdAt >= 0 }
     LaunchedEffect(mails.size, allRead) { if (allRead) FolderDesk.openPaper.value?.takeIf { p -> mails.any { it.id == p } }?.let { FolderDesk.openPaper.value = null; see(it) } }
-    val termsResult = remember(mails, entries) { AgreementTerms.of(entries, mails) }
+    val settledCancels = remember(read?.told) { read?.let { FolderTold.of(it).cancels }.orEmpty() }
+    val termsResult = remember(mails, entries, settledCancels) { AgreementTerms.of(entries, mails, told = settledCancels) }
     // Your health, for the visit of a medical bill in Your bills.
     val healthLink by produceState<HealthLink?>(null, read?.kind, entries) {
         value = if (read?.kind != Folder.BILLS) null else dao.keptOnce().firstOrNull { it.kind == Folder.HEALTH }?.let { h ->
@@ -560,7 +561,12 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                 framing = false
                 scope.launch { val old = FolderDesk.setTrip(ctx, id, next); if (snack.offerUndo(ctx, "Your trip is changed.")) FolderDesk.setTrip(ctx, id, old) }
             }
-            if (trip != null) TripTermsCards(trip, termsResult, today, next.same, asks, onRow = { row -> if (row.conflict != null) termCompare = row.conflict else termSource = row }, onAll = { a -> termAll = a }, onAsk = { ask(null) })
+            if (trip != null) TripTermsCards(trip, termsResult, today, next.same, asks, onRow = { row -> if (row.conflict != null) termCompare = row.conflict else termSource = row }, onAll = { a -> termAll = a }, onAsk = { ask(null) },
+                onStands = if (closed) null else ({ a -> away("Not cancelled") { w -> val old = w.stands(id, a.key); { it.undoCancels(id, old) } } }))
+            if (!closed && trip != null && termsResult.cancels.isNotEmpty()) Part("You decide") { termsResult.cancels.forEachIndexed { i, a ->
+                if (i > 0) Rule()
+                CancelAskRow(a, { see(a.mail.id) }) { t -> away(if (t == null) "None of these" else "Marked as cancelled") { w -> val old = w.cancels(id, a.mail.id, t); { it.undoCancels(id, old) } } }
+            } }
             if (trip != null && clock != null) TripTop(trip, clock, files, acts, showNext = false)
             if (plan != null && phase != null) TripNotBooked(id, f, plan, phase, today, !closed, tripData, termsResult, state, snack)
             state.stepCards.forEachIndexed { i, e ->
@@ -1179,6 +1185,19 @@ private fun AskRow(state: FolderState, e: FolderEntry, onOpen: () -> Unit, onMin
     ButtonPair(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp)) {
         OutlineButton(if (mine != null) "Keep mine" else "Leave it out", spoken = (if (mine != null) "Keep mine: " else "Leave it out: ") + said(mine ?: e), onClick = onMine)
         OutlineButton(if (mine != null) "Take theirs" else "Take it", spoken = (if (mine != null) "Take theirs: " else "Take it: ") + said(e), onClick = onTheirs)
+    }
+}
+
+/** A mail that cancels a ticket without saying which: the tickets are the answers. It is asked once. */
+@Composable
+internal fun CancelAskRow(a: TicketCancel.Ask, onOpen: () -> Unit, onPick: (TicketCancel.Ticket?) -> Unit) {
+    Column(Modifier.opens("open its mail", onOpen), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(TicketCancel.from(a.mail), style = T.small, color = C.text2)
+        Text(TicketCancel.WHICH, style = T.bold, color = C.text)
+    }
+    Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        a.tickets.forEach { t -> OutlineButton(t.label, Modifier.fillMaxWidth(), spoken = "It cancels: ${t.label}") { onPick(t) } }
+        OutlineButton(TicketCancel.NONE_OF_THESE, Modifier.fillMaxWidth(), spoken = "It cancels none of these") { onPick(null) }
     }
 }
 

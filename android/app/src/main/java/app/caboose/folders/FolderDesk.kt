@@ -113,6 +113,7 @@ object FolderDesk {
             personal = { st -> (Decide.of(prefs()).score(FolderRead.PERSONAL, st, WAIT_MS, "background") as? Scored.Of)?.p()?.let { it >= FolderRead.PERSONAL_ENOUGH } },
             belongs = { q, st -> when (val s = note(Decide.of(prefs()).score(q, st, WAIT_MS, "background"))) { is Scored.Of -> s.p()?.let { it >= FolderRead.TIDY_ENOUGH }; else -> null } },
             sameMatter = { q, st -> when (val s = note(Decide.of(prefs()).score(q, st, WAIT_MS, "background"))) { is Scored.Of -> s.p()?.let { it >= FolderRead.TIDY_ENOUGH }; else -> null } },
+            cancelled = { a, text -> (Decide.of(prefs()).scores(buildJsonObject { put(Decide.ONE, Decide.choice(TicketCancel.QUESTION, TicketCancel.options(a))) }, TicketCancel.state(a, text), WAIT_MS, "background") as? Scored.Of)?.odds() },
             isOrder = { fid -> AppDb.get(ctx).shop().page(fid)?.role == app.caboose.shop.ShopPage.ORDER },
             isShopping = { fid -> AppDb.get(ctx).shop().page(fid)?.role == app.caboose.shop.ShopPage.SHOPPING },
             orderRead = { fid -> app.caboose.shop.ShopSpend.settle(ctx, fid) },

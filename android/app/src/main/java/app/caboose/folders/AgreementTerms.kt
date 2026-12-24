@@ -35,6 +35,8 @@ object AgreementTerms {
         val asks: List<TermLine>, val removed: List<TermLine>, val cancelled: Boolean,
         val termsLink: String, val sources: List<SourceRef>, val failedReads: List<FailedRead>,
         val name: String = "",
+        /** The mail that cancels this ticket, and why it is this one. Null for one that stands. */
+        val mark: TicketCancel.Mark? = null,
     )
 
     private data class Validity(val start: String = "", val end: String = "")
@@ -45,6 +47,10 @@ object AgreementTerms {
     private data class Sig(val validity: Validity = Validity(), val journey: Journey = Journey(), val direction: String = "", val startDay: String = "")
     private enum class Match { SAME, DIFFERENT, UNKNOWN }
     private val tickets = setOf("flight", "train", "bus", "boat")
+    /** A line that says that the ticket is cancelled. */
+    private fun cancels(l: TermLine) = l.fact.effect == TermFact.CANCELS && (l.fact.topic == "agreement" || l.fact.topic == "notice_cancel.cancel")
+    /** A line that a ticket has of its own, so that its paper is the ticket and not a word about it. */
+    private fun ofTicket(l: TermLine) = !cancels(l) && l.entry.fix != FolderEntry.GONE
     private fun earlyDay(v: String): String {
         val s = v.trim()
         return if (s.length >= 16 && s.substring(11, 16) == "00:00") s.take(10) else s
@@ -185,6 +191,8 @@ object AgreementTerms {
         val unlinked: List<TermLine>,
         val failedReads: List<FailedRead>,
         val checkedSources: List<SourceRef>,
+        /** The mails that cancel a ticket without saying which, for the decision model and then for the person. */
+        val cancels: List<TicketCancel.Ask> = emptyList(),
     )
 
     private data class GroupKey(val scope: String, val ref: String, val topic: String)
@@ -207,6 +215,8 @@ object AgreementTerms {
         entries: List<FolderEntry>,
         mails: List<FolderMail> = emptyList(),
         zone: ZoneId = ZoneId.systemDefault(),
+        /** What the decision model or the person said about the mails that cancel, see [FolderTold.cancels]. */
+        told: List<CancelTold> = emptyList(),
         link: (TermFact, List<String>) -> Boolean? = { _, _ -> null },
     ): Result {
         val mailById = mails.associateBy { it.id }
@@ -304,7 +314,8 @@ object AgreementTerms {
             val key = hit ?: (if (keys.isEmpty()) base else "$base#${keys.size + 1}").also {
                 groupBase[it] = base; groupSig[it] = sig; groupKind[it] = kind; groupId[it] = id
             }
-            if (hit != null) groupSig[hit] = merged(groupSig[hit] ?: Sig(), sig, replaces)
+            // "Your return trip is cancelled" does not say of a ticket that it is the way back.
+            if (hit != null) groupSig[hit] = merged(groupSig[hit] ?: Sig(), if (cancels(line) && groupSig[hit]?.direction.isNullOrEmpty()) sig.copy(direction = "") else sig, replaces)
             sourceGroup.getOrPut(line.entry.sourceId) { HashMap() }[base] = key
             groups.getOrPut(key) { ArrayList() }.add(line)
             if (line.fact.parties.isNotBlank()) groupParties.putIfAbsent(key, line.fact.parties)
@@ -356,15 +367,17 @@ object AgreementTerms {
             val srcs = groups[k].orEmpty().map { it.entry.sourceId }.toSet()
             bookingsByKey[k] = legs.mapNotNull { e -> Leg.of(e)?.let { e to it } }.filter { it.first.sourceId in srcs }
         }
-        val cancelSources = groups.values.flatten().filter { l ->
-            val f = l.fact
-            f.effect == TermFact.CANCELS && (f.topic == "agreement" || f.topic == "notice_cancel.cancel") &&
-                l.entry.fix != FolderEntry.GONE && l.entry.fix != FolderEntry.MINE
-        }.map { it.entry.sourceId }.toSet()
+        val cancelLines = groups.values.flatten().filter(::cancels)
+        val orderOf = groups.flatMap { (k, l) -> l.map { it.entry.id to (groupBase[k] ?: k) } }.toMap()
+        /** The person took the line out or corrected it. */
+        fun settled(l: TermLine) = l.entry.fix == FolderEntry.GONE || l.entry.fix == FolderEntry.MINE
+        val cancelSources = cancelLines.filter { !settled(it) }.map { it.entry.sourceId }.toSet()
         fun cardsOf(base: String) = groups.keys.filter { (groupBase[it] ?: it) == base }.sorted()
-        fun meant(base: String, days: Set<String>, leg: Set<String>): Set<String> {
+        /** The cards of [base] that a ticket stands on, not only a mail that cancels. */
+        fun ticketsOf(base: String) = cardsOf(base).filter { groups[it].orEmpty().any(::ofTicket) }
+        /** The cards of [base] that have one of [days] and one of the numbers [leg], or as much of it as any card has. Empty when none has any. */
+        fun fitting(base: String, days: Set<String>, leg: Set<String>): Set<String> {
             val cards = cardsOf(base)
-            if (cards.isEmpty()) return emptySet()
             val wantedDays = days.filter { it.isNotBlank() }.toSet()
             val numbers = leg.filter { it.isNotBlank() }.map { Leg.plain(it) }.toSet()
             val evidence = cards.associateWith { k ->
@@ -380,40 +393,66 @@ object AgreementTerms {
                 evidence.getValue(k).any { (_, l) -> Leg.plain(l.number) in numbers }
             }.toSet()
             val both = dayFits.intersect(legFits)
-            val fits = when {
-                wantedDays.isNotEmpty() && numbers.isNotEmpty() && both.isNotEmpty() -> both
-                else -> dayFits + legFits
-            }
-            return if (fits.isNotEmpty() && fits.size < cards.size) fits else cards.toSet()
+            return if (both.isNotEmpty()) both else dayFits + legFits
         }
+        fun meant(base: String, days: Set<String>, leg: Set<String>): Set<String> = fitting(base, days, leg).ifEmpty { cardsOf(base).toSet() }
+        /** The mails that cancel without saying which ticket, with the cards that may be meant. */
+        val unclear = HashMap<Long, Set<String>>()
+        fun ask(source: Long, cards: Collection<String>) { unclear[source] = unclear[source].orEmpty() + cards }
+        /** The cancelling lines that mark nothing by themselves. */
+        val silent = HashSet<Long>()
         val cancelFits = HashMap<Long, Set<String>>()
         val moves = ArrayList<Triple<String, String, TermLine>>()
         val decided = HashSet<Pair<Long, String>>()
         for ((key, rawLines) in groups.entries.toList()) {
             for (line in rawLines.toList()) {
                 val f = line.fact
-                if (f.effect != TermFact.CANCELS || !(f.topic == "agreement" || f.topic == "notice_cancel.cancel")) continue
-                if (line.entry.fix == FolderEntry.GONE || line.entry.fix == FolderEntry.MINE) continue
+                if (!cancels(line) || settled(line)) continue
+                val base = groupBase[key] ?: key
+                // The person took out or corrected an earlier cancellation of this order, and no later mail undoes that.
+                if (f.agreement_kind in tickets && cancelLines.any { o -> settled(o) && o.entry.sourceId != line.entry.sourceId && orderOf[o.entry.id] == base &&
+                        (o.entry.at < line.entry.at || o.entry.at == line.entry.at && o.entry.id < line.entry.id) }) {
+                    decided += line.entry.sourceId to base; silent += line.entry.id; ask(line.entry.sourceId, ticketsOf(base))
+                    continue
+                }
                 val s = sigBySource[line.entry.sourceId] ?: Sig()
-                if (s.validity.start.isNotEmpty() || s.validity.end.isNotEmpty() || !s.journey.isEmpty || s.direction.isNotEmpty()) continue
-                decided += line.entry.sourceId to (groupBase[key] ?: key)
+                if (s.validity.start.isNotEmpty() || s.validity.end.isNotEmpty() || !s.journey.isEmpty) continue
+                if (s.direction.isNotEmpty() && ticketsOf(base).isEmpty()) continue
+                decided += line.entry.sourceId to base
+                val cards = cardsOf(base)
+                val own = legs.filter { it.sourceId == line.entry.sourceId }.mapNotNull { e -> Leg.of(e)?.takeIf { it.cancelled }?.let { e to it } }
                 var days = cancelDays(f.detail)
                 var legNumbers = if (f.leg.isNotBlank()) setOf(f.leg) else emptySet()
-                if (days.isEmpty() && legNumbers.isEmpty()) {
-                    val own = legs.filter { it.sourceId == line.entry.sourceId }
-                        .mapNotNull { e -> Leg.of(e)?.takeIf { it.cancelled }?.let { e to it } }
+                val fromBooking = days.isEmpty() && legNumbers.isEmpty()
+                if (fromBooking) {
                     days = own.mapNotNull { (e, _) -> FolderCheck.date(e.value)?.toString() }.toSet()
                     legNumbers = own.mapNotNull { (_, l) -> l.number.takeIf { it.isNotBlank() } }.toSet()
                 }
-                if (days.isEmpty() && legNumbers.isEmpty()) continue
-                val base = groupBase[key] ?: key
-                val cards = cardsOf(base)
-                val fits = meant(base, days, legNumbers)
-                if (fits.isNotEmpty() && fits.size < cards.size) {
-                    cancelFits[line.entry.id] = fits
-                    val first = cards.first { it in fits }
-                    if (first != key) moves += Triple(key, first, line)
+                val named = days.isNotEmpty() || legNumbers.isNotEmpty()
+                var fits = if (named) fitting(base, days, legNumbers) else emptySet()
+                if (fits.isEmpty() && s.direction.isNotEmpty()) {
+                    // Only what a ticket itself prints says which way it is.
+                    val ways = ticketsOf(base).associateWith { k -> groups[k].orEmpty().filter(::ofTicket).map { sigBySource[it.entry.sourceId]?.direction.orEmpty() }.filter { it.isNotEmpty() }.toSet() }
+                    val open = ways.filterValues { it.isEmpty() || s.direction in it }.keys
+                    fits = ways.filterValues { s.direction in it }.keys.ifEmpty { if (open.size == 1 && ways.size > 1) open else emptySet() }
+                    if (fits.isEmpty()) { silent += line.entry.id; ask(line.entry.sourceId, open); continue }
                 }
+                if (fits.isEmpty() && ticketsOf(base).size > 1 && (legNumbers.isNotEmpty() || fromBooking && named)) {
+                    // It names a train or a day that no ticket of the order has.
+                    silent += line.entry.id; ask(line.entry.sourceId, ticketsOf(base)); continue
+                }
+                // The line names one train, and the mail lists more cancelled ones.
+                var more = false
+                if (f.leg.isNotBlank() && fits.isNotEmpty()) for ((e, l) in own) {
+                    if (l.number.isBlank() || Leg.plain(l.number) == Leg.plain(f.leg)) continue
+                    val day = FolderCheck.date(e.value)?.toString()
+                    val also = fitting(base, setOfNotNull(day), setOf(l.number))
+                    if (also.isNotEmpty()) { fits = fits + also; more = true } else if (day == null) ask(line.entry.sourceId, ticketsOf(base))
+                }
+                if (fits.isEmpty() || fits.size == cards.size && !more) continue
+                cancelFits[line.entry.id] = fits
+                val first = cards.first { it in fits }
+                if (first != key) moves += Triple(key, first, line)
             }
         }
         for ((from, to, line) in moves) {
@@ -421,20 +460,31 @@ object AgreementTerms {
             groups.getOrPut(to) { ArrayList() }.add(line)
         }
         for (k in groups.filterValues { it.isEmpty() }.keys) groups.remove(k)
-        val bookingCancelledKeys = HashSet<String>()
+        /** The cards that are cancelled, each with the mails that say so. */
+        val marks = HashMap<String, LinkedHashSet<Long>>()
+        fun mark(key: String, source: Long) { marks.getOrPut(key) { LinkedHashSet() } += source }
         for (base in groups.keys.map { groupBase[it] ?: it }.distinct()) {
             val cards = cardsOf(base)
             val cardIds = cards.mapNotNull { groupId[it] }.toSet()
             for (e in legs) {
                 val l = Leg.of(e) ?: continue
-                if (!l.cancelled || (e.sourceId to base) in decided) continue
+                if (!l.cancelled || e.fix == FolderEntry.GONE || (e.sourceId to base) in decided) continue
                 val idBelongs = (l.booking.isNotBlank() && l.booking in cardIds) ||
                     (l.number.isNotBlank() && cardIds.any { Leg.plain(l.number) == Leg.plain(it) })
                 if (!idBelongs) continue
                 val day = FolderCheck.date(e.value)?.toString().orEmpty()
                 val days = if (day.isNotEmpty()) setOf(day) else emptySet()
                 val numbers = if (l.number.isNotBlank()) setOf(l.number) else emptySet()
-                bookingCancelledKeys += meant(base, days, numbers)
+                val fits = fitting(base, days, numbers)
+                // The booking of a ticket itself was changed to cancelled, and no other ticket has that train on that day.
+                val own = if (e.sourceId in cancelSources) emptyList() else cards.filter { k -> groups[k].orEmpty().any { it.entry.sourceId == e.sourceId && ofTicket(it) } }
+                val live = own.isNotEmpty() && (cards - own.toSet()).any { k -> bookingsByKey[k].orEmpty().any { (o, x) -> !x.cancelled && (day.isEmpty() || FolderCheck.date(o.value)?.toString() == day) && (l.number.isBlank() || Leg.plain(x.number) == Leg.plain(l.number)) } }
+                val named = days.isNotEmpty() || numbers.isNotEmpty()
+                when {
+                    own.isNotEmpty() && !(live && named) -> own.forEach { mark(it, e.sourceId) }
+                    fits.isEmpty() && named && ticketsOf(base).size > 1 -> ask(e.sourceId, ticketsOf(base))
+                    else -> meant(base, days, numbers).forEach { mark(it, e.sourceId) }
+                }
             }
         }
 
@@ -445,21 +495,20 @@ object AgreementTerms {
             FailedRead(m.id, SourceLabel.name(m), SourceLabel.date(m.at, zone), SourceLabel.date(m.at, zone, year = true), m.termsWhy)
         }
 
-        val wholeCancels = ArrayList<Triple<String, Long, Long>>()
-        val ruleCancelled = HashSet<String>()
+        val wholeCancels = ArrayList<Pair<String, TermLine>>()
         val built = groups.entries.sortedBy { it.key }.map { (key, rawLines) ->
             val kind = groupKind[key] ?: "other"
             val id = groupId[key] ?: key.substringAfter(':')
             val sorted = rawLines.sortedWith(compareBy({ it.entry.at }, { it.entry.id }))
             val personalKeys = sorted.filter { it.fact.effect != TermFact.WEB }.map { groupKey(it.fact) }.toSet()
             val states = LinkedHashMap<GroupKey, State>()
-            var cancelled = false
             val sig = groupSig[key] ?: Sig()
             fun state(k: GroupKey) = states.getOrPut(k) { State() }
             for (line in sorted) {
                 val f = line.fact
                 val k = groupKey(f)
                 val st = state(k)
+                if (line.entry.id in silent) { st.removed += line; continue }
                 if (line.entry.fix == FolderEntry.GONE) {
                     st.main?.let { st.history += it }; st.main = null; st.conflict = null; st.adds.clear(); st.before.clear(); st.mineGone = line.entry
                     continue
@@ -478,15 +527,15 @@ object AgreementTerms {
                 when (f.effect) {
                     TermFact.ADDS -> st.adds += line
                     TermFact.CANCELS -> {
-                        if (f.topic == "agreement" || f.topic == "notice_cancel.cancel") {
-                            cancelled = true; st.removed += line
+                        if (cancels(line)) {
+                            mark(key, line.entry.sourceId); st.removed += line
                             val fits = cancelFits[line.entry.id]
                             if (fits != null) {
-                                ruleCancelled += fits
+                                fits.forEach { mark(it, line.entry.sourceId) }
                             } else {
                                 val s = sigBySource[line.entry.sourceId] ?: Sig()
                                 if (s.validity.start.isEmpty() && s.validity.end.isEmpty() && s.journey.isEmpty && s.direction.isEmpty()) {
-                                    wholeCancels += Triple(groupBase[key] ?: key, line.entry.at, line.entry.id)
+                                    wholeCancels += (groupBase[key] ?: key) to line
                                 }
                             }
                         } else {
@@ -538,17 +587,17 @@ object AgreementTerms {
             val lineSources = (rawLines + asks + removed).map { it.source }.distinctBy { it.id }.sortedWith(compareBy({ it.at }, { it.id }))
             val termsLink = effective.firstOrNull { it.fact.terms_link.isNotBlank() }?.fact?.terms_link.orEmpty()
             val parties = groupParties[key].orEmpty().ifBlank { rawLines.firstNotNullOfOrNull { it.fact.parties.takeIf { p -> p.isNotBlank() } }.orEmpty() }
-            Aggregate(key, kind, id, parties, effective, history, conflicts, asks, removed, cancelled || key in bookingCancelledKeys, termsLink, lineSources,
+            Aggregate(key, kind, id, parties, effective, history, conflicts, asks, removed, termsLink, lineSources,
                 groupBase[key] ?: key, sig.direction, sig.startDay)
         }
-        val wholeCancelled = HashSet<String>()
-        for ((base, cancelAt, cancelId) in wholeCancels) {
+        for ((base, line) in wholeCancels) {
+            val cancelAt = line.entry.at; val cancelId = line.entry.id
             for (a in built) {
                 if (a.base != base) continue
                 val older = groups[a.key].orEmpty().any { l ->
                     l.entry.at < cancelAt || (l.entry.at == cancelAt && l.entry.id <= cancelId)
                 }
-                if (older) wholeCancelled += a.key
+                if (older) mark(a.key, line.entry.sourceId)
             }
         }
         val ticketKinds = setOf("flight", "train", "bus", "boat")
@@ -562,20 +611,85 @@ object AgreementTerms {
                 nameOf[a.key] = listOf(word, day).filter { it.isNotEmpty() }.joinToString(", ")
             }
         }
+        val by = HashMap<Pair<String, Long>, String>()
+        val sayers = (lines.map { it.entry } + legs).groupBy { it.sourceId }
+        fun other(key: String, source: Long) = groups[key].orEmpty().any { it.entry.sourceId != source && ofTicket(it) }
+        for (t in told) {
+            val key = sourceGroup[t.ticket]?.get(t.order)
+            when {
+                t.not -> if (key != null) marks[key]?.remove(t.mail)
+                t.answers && t.ticket == 0L -> marks.forEach { (k, l) -> if (other(k, t.mail)) l.remove(t.mail) }
+                t.answers && key != null && t.mail in sayers -> { mark(key, t.mail); by[key to t.mail] = t.by }
+            }
+        }
+        // The person said of a ticket that it stands, so a later mail only asks.
+        for (t in told) if (t.not) {
+            val key = sourceGroup[t.ticket]?.get(t.order) ?: continue
+            for (s in marks[key].orEmpty().toList()) if (by[key to s] != CancelTold.YOU) { marks[key]?.remove(s); ask(s, listOf(key)) }
+        }
+        val cancelAsks = ArrayList<TicketCancel.Ask>()
+        val taken = cancelLines.filter(::settled).map { it.entry.sourceId }.toSet()
+        val wantKinds = HashMap<Long, MutableSet<String>>()
+        for (l in cancelLines) if (l.entry.sourceId in cancelSources && l.fact.agreement_kind in tickets) wantKinds.getOrPut(l.entry.sourceId) { HashSet() } += l.fact.agreement_kind
+        for (e in legs) if (e.fix != FolderEntry.GONE) Leg.of(e)?.takeIf { it.cancelled && it.type in tickets && it.booking.isNotBlank() }?.let { wantKinds.getOrPut(e.sourceId) { HashSet() } += it.type }
+        /** What mail [s] says of the cancelled trip: its days and the numbers of its trains. */
+        fun said(s: Long): Triple<Set<String>, Set<String>, Set<String>> {
+            val ls = cancelLines.filter { it.entry.sourceId == s }; val own = legs.filter { it.sourceId == s }.mapNotNull { e -> Leg.of(e)?.takeIf { it.cancelled }?.let { e to it } }
+            return Triple((ls.map { it.fact.agreement_id } + own.map { it.second.booking }).filter { it.isNotBlank() }.map(::plain).toSet(), ls.flatMap { cancelDays(it.fact.detail) }.toSet() + own.mapNotNull { (e, _) -> FolderCheck.date(e.value)?.toString() },
+                (ls.map { it.fact.leg } + own.map { it.second.number }).filter { it.isNotBlank() }.map(Leg::plain).toSet())
+        }
+        fun booking(e: FolderEntry, l: Leg) = listOf(l.type, l.number, e.value, listOf(l.from.name.ifEmpty { l.from.code }, l.to.name.ifEmpty { l.to.code }).filter { it.isNotEmpty() }.joinToString(" to "), l.booking.let { if (it.isEmpty()) "" else "code $it" }, l.people.joinToString(", ") { it.name }.let { if (it.isEmpty()) "" else "for $it" }).filter { it.isNotEmpty() }.joinToString(", ")
+        fun ticket(a: Aggregate): TicketCancel.Ticket {
+            val papers = groups[a.key].orEmpty().filter(::ofTicket).map { it.entry.sourceId }.distinct()
+            val trips = legs.filter { it.sourceId in papers && it.fix != FolderEntry.GONE }.mapNotNull { e -> Leg.of(e)?.let { e to it } }.sortedBy { it.first.value }
+            val from = trips.firstOrNull()?.second?.from?.let { it.name.ifEmpty { it.code } }.orEmpty(); val to = trips.lastOrNull()?.second?.to?.let { it.name.ifEmpty { it.code } }.orEmpty()
+            val way = if (from.isNotEmpty() && to.isNotEmpty()) "$from to $to" else groups[a.key].orEmpty().filter(::ofTicket).firstNotNullOfOrNull { it.fact.detail["journey"]?.trim()?.takeIf { j -> j.isNotEmpty() } }.orEmpty()
+            val word = when (a.direction) { "out" -> "Way out"; "back" -> "Way back"; else -> "" }
+            val day = FolderCheck.date(a.startDay)?.format(shortDay).orEmpty(); val first = papers.minWith(compareBy({ sayers.getValue(it).minOf { e -> e.at } }, { it }))
+            return TicketCancel.Ticket(first, a.base, a.key, listOf(way.ifEmpty { word }, day, a.id).filter { it.isNotEmpty() }.joinToString(", "),
+                (listOf(if (a.id.isEmpty()) "" else "booking code ${a.id}", word, a.parties) + a.effective.take(MOST_FACTS).map { "${it.fact.plainLabel}: ${it.fact.summary}" } + trips.map { (e, l) -> booking(e, l) } +
+                    "its mail came on ${sourceFor(sayers.getValue(first).first()).fullDate}").filter { it.isNotEmpty() })
+        }
+        for ((s, kinds) in wantKinds) {
+            val at = sayers.getValue(s).minOf { it.at }; val open = unclear[s]
+            if (s in taken && open == null || told.any { it.mail == s && it.answers } || open == null && told.any { it.mail == s && it.not }) continue
+            // A mail that marked a ticket of another paper, or the booking of a ticket itself that was changed, is no question.
+            if (open == null && marks.any { (k, l) -> s in l && (other(k, s) || s !in cancelSources) }) continue
+            val may = built.filter { a ->
+                a.kind in tickets && marks[a.key].isNullOrEmpty() && other(a.key, s) &&
+                    if (open != null) a.key in open else a.kind in kinds && groups[a.key].orEmpty().any { it.entry.sourceId != s && ofTicket(it) && it.entry.at <= at }
+            }.sortedWith(compareBy({ it.startDay }, { it.key }))
+            if (may.isEmpty()) continue
+            val facts = cancelLines.filter { it.entry.sourceId == s }.map { l -> listOf(l.fact.summary, l.fact.agreement_id, l.fact.leg, l.fact.quote).filter { it.isNotBlank() }.joinToString(", ") } +
+                legs.filter { it.sourceId == s }.mapNotNull { e -> Leg.of(e)?.takeIf { it.cancelled }?.let { "cancelled: " + booking(e, it) } }
+            cancelAsks += TicketCancel.Ask(sourceFor(sayers.getValue(s).first()), facts, may.map(::ticket), fresh = told.none { it.mail == s })
+        }
+        fun markOf(a: Aggregate): TicketCancel.Mark? {
+            val s = marks[a.key]?.minWithOrNull(compareBy({ if (by[a.key to it] == CancelTold.YOU) 0 else 1 }, { sayers.getValue(it).minOf { e -> e.at } }, { it })) ?: return null
+            val t = if (groups[a.key].orEmpty().any(::ofTicket)) ticket(a) else null
+            val (codes, days, numbers) = said(s); val trips = bookingsByKey[a.key].orEmpty().filter { it.first.sourceId != s }
+            val v = span(groupSig[a.key]?.validity ?: Validity())
+            val agrees = listOfNotNull("booking code".takeIf { plain(a.id) in codes }, "day".takeIf { days.any { d -> v != null && d >= v.from && d <= v.to || trips.any { (e, _) -> FolderCheck.date(e.value)?.toString() == d } } },
+                (if (a.kind == "flight") "flight number" else "number").takeIf { trips.any { (_, l) -> l.number.isNotBlank() && Leg.plain(l.number) in numbers } })
+            return TicketCancel.Mark(sourceFor(sayers.getValue(s).first()), t?.paper ?: 0L, a.base, by[a.key to s] ?: "", agrees)
+        }
         val agreements = built.map { a ->
             val single = built.size == 1
             val sources = if (single) checkedSources.ifEmpty { a.sources } else a.sources.ifEmpty { checkedSources }
             val fails = if (single) failedReads else failedReads.filter { f -> a.sources.any { it.id == f.id } }
             Agreement(a.key, a.kind, a.id, a.parties, a.effective, a.history, a.conflicts, a.asks, a.removed,
-                a.cancelled || a.key in wholeCancelled || a.key in ruleCancelled, a.termsLink, sources, fails, nameOf[a.key].orEmpty())
+                !marks[a.key].isNullOrEmpty(), a.termsLink, sources, fails, nameOf[a.key].orEmpty(), markOf(a))
         }
-        return Result(agreements, unlinked.sortedWith(compareBy({ it.entry.at }, { it.entry.id })), failedReads, checkedSources)
+        return Result(agreements, unlinked.sortedWith(compareBy({ it.entry.at }, { it.entry.id })), failedReads, checkedSources, cancelAsks.sortedWith(compareBy({ it.mail.at }, { it.mail.id })))
     }
+
+    /** The most terms of a ticket that the decision model compares. */
+    private const val MOST_FACTS = 12
 
     private class Aggregate(
         val key: String, val kind: String, val id: String, val parties: String,
         val effective: List<TermLine>, val history: List<TermLine>, val conflicts: List<TermConflict>,
-        val asks: List<TermLine>, val removed: List<TermLine>, val cancelled: Boolean,
+        val asks: List<TermLine>, val removed: List<TermLine>,
         val termsLink: String, val sources: List<SourceRef>,
         val base: String = key, val direction: String = "", val startDay: String = "",
     )

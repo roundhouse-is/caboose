@@ -1,0 +1,293 @@
+{
+ "about": "Which ticket a mail cancels. Each case has the terms and bookings of a folder by paper, what was said before (told), the cards that are cancelled and the mails that ask, with the papers of the tickets that are the answers. Read by both phones.",
+ "cases": [
+  {
+   "id": "anotherCodeAndOtherSpelledStationsAsk",
+   "why": "the mail has another booking code and spells the stations differently, so it is not clear that it means a ticket of this folder: the mail asks",
+   "entries": [
+    {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "K-1", "topic": "dates_term", "summary": "Valid 2027-02-09", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00"}},
+    {"id": 2, "source": 1, "at": 1100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9001", "booking": "K-1"},
+    {"id": 3, "source": 2, "at": 2000, "kind": "train", "agreement": "K-1", "topic": "dates_term", "summary": "Valid 2027-02-14", "detail": {"start": "2027-02-14", "end": "2027-02-15T10:00"}},
+    {"id": 4, "source": 2, "at": 2100, "kind": "plan", "start": "2027-02-14T11:03", "from": "Nordhafen Hbf", "to": "Ammerfeld Hbf", "number": "ICE 9002", "booking": "K-1"},
+    {"id": 5, "source": 3, "at": 3000, "kind": "train", "agreement": "X-77", "topic": "agreement", "effect": "cancels", "summary": "Cancelled"},
+    {"id": 6, "source": 3, "at": 3100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld", "to": "Nordhafen", "number": "ICE 9001", "booking": "X-77", "cancelled": true}
+   ],
+   "cancelledKeys": ["train:X-77"],
+   "asks": [{"mail": 3, "tickets": [1, 2]}]
+  },
+  {
+   "id": "anotherCodeAndAnotherDayAsk",
+   "why": "the mail has another booking code and another day: it asks and marks no ticket",
+   "entries": [
+    {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "K-1", "topic": "dates_term", "summary": "Valid 2027-02-09", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00"}},
+    {"id": 2, "source": 1, "at": 1100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9001", "booking": "K-1"},
+    {"id": 3, "source": 2, "at": 2000, "kind": "train", "agreement": "K-1", "topic": "dates_term", "summary": "Valid 2027-02-14", "detail": {"start": "2027-02-14", "end": "2027-02-15T10:00"}},
+    {"id": 4, "source": 2, "at": 2100, "kind": "plan", "start": "2027-02-14T11:03", "from": "Nordhafen Hbf", "to": "Ammerfeld Hbf", "number": "ICE 9002", "booking": "K-1"},
+    {"id": 5, "source": 3, "at": 3000, "kind": "train", "agreement": "X-77", "topic": "agreement", "effect": "cancels", "summary": "Cancelled"},
+    {"id": 6, "source": 3, "at": 3100, "kind": "plan", "start": "2027-02-10T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9001", "booking": "X-77", "cancelled": true}
+   ],
+   "cancelledKeys": ["train:X-77"],
+   "asks": [{"mail": 3, "tickets": [1, 2]}]
+  },
+  {
+   "id": "anotherCodeInABookingOnlyAsks",
+   "why": "the same with a cancelled booking and no line about the ticket: it asks",
+   "entries": [
+    {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "K-1", "topic": "dates_term", "summary": "Valid 2027-02-09", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00"}},
+    {"id": 2, "source": 1, "at": 1100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9001", "booking": "K-1"},
+    {"id": 3, "source": 2, "at": 2000, "kind": "train", "agreement": "K-1", "topic": "dates_term", "summary": "Valid 2027-02-14", "detail": {"start": "2027-02-14", "end": "2027-02-15T10:00"}},
+    {"id": 4, "source": 2, "at": 2100, "kind": "plan", "start": "2027-02-14T11:03", "from": "Nordhafen Hbf", "to": "Ammerfeld Hbf", "number": "ICE 9002", "booking": "K-1"},
+    {"id": 6, "source": 3, "at": 3100, "kind": "plan", "start": "2027-02-10T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9001", "booking": "X-77", "cancelled": true}
+   ],
+   "cancelledKeys": [],
+   "asks": [{"mail": 3, "tickets": [1, 2]}]
+  },
+  {
+   "id": "aTicketThatCameLaterIsNoAnswer",
+   "why": "a ticket whose paper came after the mail that cancels is not one that it can mean",
+   "entries": [
+    {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "K-1", "topic": "dates_term", "summary": "Valid 2027-02-09", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00"}},
+    {"id": 2, "source": 1, "at": 1100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9001", "booking": "K-1"},
+    {"id": 5, "source": 3, "at": 1500, "kind": "train", "agreement": "X-77", "topic": "agreement", "effect": "cancels", "summary": "Cancelled"},
+    {"id": 3, "source": 2, "at": 2000, "kind": "train", "agreement": "K-1", "topic": "dates_term", "summary": "Valid 2027-02-14", "detail": {"start": "2027-02-14", "end": "2027-02-15T10:00"}},
+    {"id": 4, "source": 2, "at": 2100, "kind": "plan", "start": "2027-02-14T11:03", "from": "Nordhafen Hbf", "to": "Ammerfeld Hbf", "number": "ICE 9002", "booking": "K-1"}
+   ],
+   "cancelledKeys": ["train:X-77"],
+   "asks": [{"mail": 3, "tickets": [1]}]
+  },
+  {
+   "id": "oneLineAndTwoCancelledTrainsMarkBoth",
+   "why": "one line names one train, and the mail lists two cancelled trains without stations: both tickets are cancelled",
+   "entries": [
+    {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "K-2", "topic": "dates_term", "summary": "Valid 2027-02-09", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00"}},
+    {"id": 2, "source": 1, "at": 1100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9001", "booking": "K-2"},
+    {"id": 3, "source": 2, "at": 2000, "kind": "train", "agreement": "K-2", "topic": "dates_term", "summary": "Valid 2027-02-14", "detail": {"start": "2027-02-14", "end": "2027-02-15T10:00"}},
+    {"id": 4, "source": 2, "at": 2100, "kind": "plan", "start": "2027-02-14T11:03", "from": "Nordhafen Hbf", "to": "Ammerfeld Hbf", "number": "ICE 9002", "booking": "K-2"},
+    {"id": 5, "source": 3, "at": 3000, "kind": "train", "agreement": "K-2", "topic": "agreement", "effect": "cancels", "summary": "Cancelled", "leg": "ICE 9001", "scope": "leg"},
+    {"id": 6, "source": 3, "at": 3100, "kind": "plan", "start": "2027-02-09", "from": "", "to": "", "number": "ICE 9001", "booking": "K-2", "cancelled": true},
+    {"id": 7, "source": 3, "at": 3200, "kind": "plan", "start": "2027-02-14", "from": "", "to": "", "number": "ICE 9002", "booking": "K-2", "cancelled": true}
+   ],
+   "cancelledKeys": ["train:K-2", "train:K-2#2"],
+   "asks": []
+  },
+  {
+   "id": "aSecondTrainOnNoTicketIsNoQuestionWithADay",
+   "why": "the second cancelled train is on a day that no ticket has: only the first is marked",
+   "entries": [
+    {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "K-2", "topic": "dates_term", "summary": "Valid 2027-02-09", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00"}},
+    {"id": 2, "source": 1, "at": 1100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9001", "booking": "K-2"},
+    {"id": 3, "source": 2, "at": 2000, "kind": "train", "agreement": "K-2", "topic": "dates_term", "summary": "Valid 2027-02-14", "detail": {"start": "2027-02-14", "end": "2027-02-15T10:00"}},
+    {"id": 4, "source": 2, "at": 2100, "kind": "plan", "start": "2027-02-14T11:03", "from": "Nordhafen Hbf", "to": "Ammerfeld Hbf", "number": "ICE 9002", "booking": "K-2"},
+    {"id": 5, "source": 3, "at": 3000, "kind": "train", "agreement": "K-2", "topic": "agreement", "effect": "cancels", "summary": "Cancelled", "leg": "ICE 9001", "scope": "leg"},
+    {"id": 7, "source": 3, "at": 3200, "kind": "plan", "start": "2027-03-20", "from": "", "to": "", "number": "ICE 9777", "booking": "K-2", "cancelled": true}
+   ],
+   "cancelledKeys": ["train:K-2"],
+   "asks": []
+  },
+  {
+   "id": "aSecondCancellationAfterTheFirstWasTakenOutAsks",
+   "why": "the person took out the first cancellation, so a second mail asks and marks nothing",
+   "entries": [
+    {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "K-3", "topic": "dates_term", "summary": "Valid 2027-02-09", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00"}},
+    {"id": 2, "source": 1, "at": 1100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9001", "booking": "K-3"},
+    {"id": 3, "source": 2, "at": 2000, "kind": "train", "agreement": "K-3", "topic": "dates_term", "summary": "Valid 2027-02-14", "detail": {"start": "2027-02-14", "end": "2027-02-15T10:00"}},
+    {"id": 4, "source": 2, "at": 2100, "kind": "plan", "start": "2027-02-14T11:03", "from": "Nordhafen Hbf", "to": "Ammerfeld Hbf", "number": "ICE 9002", "booking": "K-3"},
+    {"id": 5, "source": 3, "at": 3000, "kind": "train", "agreement": "K-3", "topic": "agreement", "effect": "cancels", "summary": "Cancelled", "fix": "gone"},
+    {"id": 6, "source": 4, "at": 4000, "kind": "train", "agreement": "K-3", "topic": "agreement", "effect": "cancels", "summary": "Cancelled"}
+   ],
+   "cancelledKeys": [],
+   "asks": [{"mail": 4, "tickets": [1, 2]}]
+  },
+  {
+   "id": "aSecondCancellationWithADayAfterTheFirstWasTakenOutAsks",
+   "why": "also when the second mail names the day of a ticket: what the person said is not undone by a later mail",
+   "entries": [
+    {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "K-3", "topic": "dates_term", "summary": "Valid 2027-02-09", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00"}},
+    {"id": 2, "source": 1, "at": 1100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9001", "booking": "K-3"},
+    {"id": 3, "source": 2, "at": 2000, "kind": "train", "agreement": "K-3", "topic": "dates_term", "summary": "Valid 2027-02-14", "detail": {"start": "2027-02-14", "end": "2027-02-15T10:00"}},
+    {"id": 4, "source": 2, "at": 2100, "kind": "plan", "start": "2027-02-14T11:03", "from": "Nordhafen Hbf", "to": "Ammerfeld Hbf", "number": "ICE 9002", "booking": "K-3"},
+    {"id": 5, "source": 3, "at": 3000, "kind": "train", "agreement": "K-3", "topic": "agreement", "effect": "cancels", "summary": "Cancelled", "fix": "gone"},
+    {"id": 6, "source": 4, "at": 4000, "kind": "train", "agreement": "K-3", "topic": "agreement", "effect": "cancels", "summary": "Cancelled", "detail": {"start": "2027-02-14"}}
+   ],
+   "cancelledKeys": [],
+   "asks": [{"mail": 4, "tickets": [1, 2]}]
+  },
+  {
+   "id": "theReturnTripWithoutPrintedWaysAsks",
+   "why": "the mail says that the return trip is cancelled, and no ticket prints which way it is: it asks",
+   "entries": [
+    {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "K-4", "topic": "dates_term", "summary": "Valid 2027-02-09", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00"}},
+    {"id": 2, "source": 1, "at": 1100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9001", "booking": "K-4"},
+    {"id": 3, "source": 2, "at": 2000, "kind": "train", "agreement": "K-4", "topic": "dates_term", "summary": "Valid 2027-02-14", "detail": {"start": "2027-02-14", "end": "2027-02-15T10:00"}},
+    {"id": 4, "source": 2, "at": 2100, "kind": "plan", "start": "2027-02-14T11:03", "from": "Nordhafen Hbf", "to": "Ammerfeld Hbf", "number": "ICE 9002", "booking": "K-4"},
+    {"id": 5, "source": 3, "at": 3000, "kind": "train", "agreement": "K-4", "topic": "agreement", "effect": "cancels", "summary": "Cancelled", "detail": {"direction": "back"}}
+   ],
+   "cancelledKeys": [],
+   "asks": [{"mail": 3, "tickets": [1, 2]}]
+  },
+  {
+   "id": "theReturnTripWithPrintedWaysMarksTheWayBack",
+   "why": "with the way printed on the tickets the way back is marked",
+   "entries": [
+    {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "K-4", "topic": "dates_term", "summary": "Valid 2027-02-09", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "direction": "out"}},
+    {"id": 2, "source": 1, "at": 1100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9001", "booking": "K-4"},
+    {"id": 3, "source": 2, "at": 2000, "kind": "train", "agreement": "K-4", "topic": "dates_term", "summary": "Valid 2027-02-14", "detail": {"start": "2027-02-14", "end": "2027-02-15T10:00", "direction": "back"}},
+    {"id": 4, "source": 2, "at": 2100, "kind": "plan", "start": "2027-02-14T11:03", "from": "Nordhafen Hbf", "to": "Ammerfeld Hbf", "number": "ICE 9002", "booking": "K-4"},
+    {"id": 5, "source": 3, "at": 3000, "kind": "train", "agreement": "K-4", "topic": "agreement", "effect": "cancels", "summary": "Cancelled", "detail": {"direction": "back"}}
+   ],
+   "cancelledKeys": ["train:K-4#2"],
+   "asks": []
+  },
+  {
+   "id": "theReturnTripIsTheOneThatIsNotTheWayOut",
+   "why": "one ticket prints that it is the way out, so the other one is the way back",
+   "entries": [
+    {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "K-4", "topic": "dates_term", "summary": "Valid 2027-02-09", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "direction": "out"}},
+    {"id": 2, "source": 1, "at": 1100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9001", "booking": "K-4"},
+    {"id": 3, "source": 2, "at": 2000, "kind": "train", "agreement": "K-4", "topic": "dates_term", "summary": "Valid 2027-02-14", "detail": {"start": "2027-02-14", "end": "2027-02-15T10:00"}},
+    {"id": 4, "source": 2, "at": 2100, "kind": "plan", "start": "2027-02-14T11:03", "from": "Nordhafen Hbf", "to": "Ammerfeld Hbf", "number": "ICE 9002", "booking": "K-4"},
+    {"id": 5, "source": 3, "at": 3000, "kind": "train", "agreement": "K-4", "topic": "agreement", "effect": "cancels", "summary": "Cancelled", "detail": {"direction": "back"}}
+   ],
+   "cancelledKeys": ["train:K-4#2"],
+   "asks": []
+  },
+  {
+   "id": "theReturnTripWithItsDayMarksThatTicket",
+   "why": "the day in the mail says which ticket is the return trip",
+   "entries": [
+    {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "K-4", "topic": "dates_term", "summary": "Valid 2027-02-09", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00"}},
+    {"id": 2, "source": 1, "at": 1100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9001", "booking": "K-4"},
+    {"id": 3, "source": 2, "at": 2000, "kind": "train", "agreement": "K-4", "topic": "dates_term", "summary": "Valid 2027-02-14", "detail": {"start": "2027-02-14", "end": "2027-02-15T10:00"}},
+    {"id": 4, "source": 2, "at": 2100, "kind": "plan", "start": "2027-02-14T11:03", "from": "Nordhafen Hbf", "to": "Ammerfeld Hbf", "number": "ICE 9002", "booking": "K-4"},
+    {"id": 5, "source": 3, "at": 3000, "kind": "train", "agreement": "K-4", "topic": "agreement", "effect": "cancels", "summary": "Cancelled", "detail": {"direction": "back", "start": "2027-02-14"}}
+   ],
+   "cancelledKeys": ["train:K-4#2"],
+   "asks": []
+  },
+  {
+   "id": "theBookingOfOneTicketChangedToCancelledMarksOnlyThatTicket",
+   "why": "two tickets without validity, and the booking of one is changed to cancelled: only that one is marked",
+   "entries": [
+    {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "K-5", "topic": "plan_tier", "summary": "Sparpreis"},
+    {"id": 2, "source": 1, "at": 1100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9001", "booking": "K-5"},
+    {"id": 3, "source": 2, "at": 2000, "kind": "train", "agreement": "K-5", "topic": "plan_tier", "summary": "Sparpreis"},
+    {"id": 4, "source": 2, "at": 2100, "kind": "plan", "start": "2027-02-14T11:03", "from": "Nordhafen Hbf", "to": "Ammerfeld Hbf", "number": "ICE 9002", "booking": "K-5", "cancelled": true}
+   ],
+   "cancelledKeys": ["train:K-5#2"],
+   "asks": []
+  },
+  {
+   "id": "aTrainOnNoTicketOfTheOrderAsks",
+   "why": "a line names a train that no ticket of the order has: it asks",
+   "entries": [
+    {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "K-6", "topic": "dates_term", "summary": "Valid 2027-02-09", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00"}},
+    {"id": 2, "source": 1, "at": 1100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9001", "booking": "K-6"},
+    {"id": 3, "source": 2, "at": 2000, "kind": "train", "agreement": "K-6", "topic": "dates_term", "summary": "Valid 2027-02-14", "detail": {"start": "2027-02-14", "end": "2027-02-15T10:00"}},
+    {"id": 4, "source": 2, "at": 2100, "kind": "plan", "start": "2027-02-14T11:03", "from": "Nordhafen Hbf", "to": "Ammerfeld Hbf", "number": "ICE 9002", "booking": "K-6"},
+    {"id": 5, "source": 3, "at": 3000, "kind": "train", "agreement": "K-6", "topic": "agreement", "effect": "cancels", "summary": "Cancelled", "leg": "ICE 9555", "scope": "leg"}
+   ],
+   "cancelledKeys": [],
+   "asks": [{"mail": 3, "tickets": [1, 2]}]
+  },
+  {
+   "id": "theModelsChoiceMarksOneTicket",
+   "why": "the decision model chose the second ticket: it is marked and nothing is asked",
+   "entries": [
+    {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "K-1", "topic": "dates_term", "summary": "Valid 2027-02-09", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00"}},
+    {"id": 2, "source": 1, "at": 1100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9001", "booking": "K-1"},
+    {"id": 3, "source": 2, "at": 2000, "kind": "train", "agreement": "K-1", "topic": "dates_term", "summary": "Valid 2027-02-14", "detail": {"start": "2027-02-14", "end": "2027-02-15T10:00"}},
+    {"id": 4, "source": 2, "at": 2100, "kind": "plan", "start": "2027-02-14T11:03", "from": "Nordhafen Hbf", "to": "Ammerfeld Hbf", "number": "ICE 9002", "booking": "K-1"},
+    {"id": 5, "source": 3, "at": 3000, "kind": "train", "agreement": "X-77", "topic": "agreement", "effect": "cancels", "summary": "Cancelled"},
+    {"id": 6, "source": 3, "at": 3100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld", "to": "Nordhafen", "number": "ICE 9001", "booking": "X-77", "cancelled": true}
+   ],
+   "told": [{"mail": 3, "ticket": 2, "order": "train:K-1", "by": "model"}],
+   "cancelledKeys": ["train:K-1#2", "train:X-77"],
+   "asks": []
+  },
+  {
+   "id": "anUnsureModelLeavesTheQuestion",
+   "why": "the model was not sure: the question stays",
+   "entries": [
+    {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "K-1", "topic": "dates_term", "summary": "Valid 2027-02-09", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00"}},
+    {"id": 2, "source": 1, "at": 1100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9001", "booking": "K-1"},
+    {"id": 3, "source": 2, "at": 2000, "kind": "train", "agreement": "K-1", "topic": "dates_term", "summary": "Valid 2027-02-14", "detail": {"start": "2027-02-14", "end": "2027-02-15T10:00"}},
+    {"id": 4, "source": 2, "at": 2100, "kind": "plan", "start": "2027-02-14T11:03", "from": "Nordhafen Hbf", "to": "Ammerfeld Hbf", "number": "ICE 9002", "booking": "K-1"},
+    {"id": 5, "source": 3, "at": 3000, "kind": "train", "agreement": "X-77", "topic": "agreement", "effect": "cancels", "summary": "Cancelled"},
+    {"id": 6, "source": 3, "at": 3100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld", "to": "Nordhafen", "number": "ICE 9001", "booking": "X-77", "cancelled": true}
+   ],
+   "told": [{"mail": 3, "by": "ask"}],
+   "cancelledKeys": ["train:X-77"],
+   "asks": [{"mail": 3, "tickets": [1, 2]}]
+  },
+  {
+   "id": "noneOfTheseMarksNothing",
+   "why": "the person said none of these: no ticket is marked and nothing is asked again",
+   "entries": [
+    {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "K-4", "topic": "dates_term", "summary": "Valid 2027-02-09", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00"}},
+    {"id": 2, "source": 1, "at": 1100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9001", "booking": "K-4"},
+    {"id": 3, "source": 2, "at": 2000, "kind": "train", "agreement": "K-4", "topic": "dates_term", "summary": "Valid 2027-02-14", "detail": {"start": "2027-02-14", "end": "2027-02-15T10:00"}},
+    {"id": 4, "source": 2, "at": 2100, "kind": "plan", "start": "2027-02-14T11:03", "from": "Nordhafen Hbf", "to": "Ammerfeld Hbf", "number": "ICE 9002", "booking": "K-4"},
+    {"id": 5, "source": 3, "at": 3000, "kind": "train", "agreement": "K-4", "topic": "agreement", "effect": "cancels", "summary": "Cancelled", "detail": {"direction": "back"}}
+   ],
+   "told": [{"mail": 3}],
+   "cancelledKeys": [],
+   "asks": []
+  },
+  {
+   "id": "thePersonsChoiceStaysWhenAnotherMailComes",
+   "why": "the person chose the first ticket, and a later clear mail about the second one marks that too",
+   "entries": [
+    {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "K-4", "topic": "dates_term", "summary": "Valid 2027-02-09", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00"}},
+    {"id": 2, "source": 1, "at": 1100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9001", "booking": "K-4"},
+    {"id": 3, "source": 2, "at": 2000, "kind": "train", "agreement": "K-4", "topic": "dates_term", "summary": "Valid 2027-02-14", "detail": {"start": "2027-02-14", "end": "2027-02-15T10:00"}},
+    {"id": 4, "source": 2, "at": 2100, "kind": "plan", "start": "2027-02-14T11:03", "from": "Nordhafen Hbf", "to": "Ammerfeld Hbf", "number": "ICE 9002", "booking": "K-4"},
+    {"id": 5, "source": 3, "at": 3000, "kind": "train", "agreement": "K-4", "topic": "agreement", "effect": "cancels", "summary": "Cancelled", "detail": {"direction": "back"}},
+    {"id": 6, "source": 4, "at": 4000, "kind": "train", "agreement": "K-4", "topic": "agreement", "effect": "cancels", "summary": "Cancelled", "detail": {"start": "2027-02-14"}}
+   ],
+   "told": [{"mail": 3, "ticket": 1, "order": "train:K-4"}],
+   "cancelledKeys": ["train:K-4", "train:K-4#2"],
+   "asks": []
+  },
+  {
+   "id": "aTicketThatThePersonSaidStandsIsNotMarkedByALaterMail",
+   "why": "the person took back the mark of the second ticket, and a later mail that names it only asks",
+   "entries": [
+    {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "K-7", "topic": "dates_term", "summary": "Valid 2027-02-09", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00"}},
+    {"id": 2, "source": 1, "at": 1100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9001", "booking": "K-7"},
+    {"id": 3, "source": 2, "at": 2000, "kind": "train", "agreement": "K-7", "topic": "dates_term", "summary": "Valid 2027-02-14", "detail": {"start": "2027-02-14", "end": "2027-02-15T10:00"}},
+    {"id": 4, "source": 2, "at": 2100, "kind": "plan", "start": "2027-02-14T11:03", "from": "Nordhafen Hbf", "to": "Ammerfeld Hbf", "number": "ICE 9002", "booking": "K-7"},
+    {"id": 5, "source": 3, "at": 3000, "kind": "train", "agreement": "K-7", "topic": "agreement", "effect": "cancels", "summary": "Cancelled", "detail": {"start": "2027-02-14"}},
+    {"id": 6, "source": 4, "at": 4000, "kind": "train", "agreement": "K-7", "topic": "agreement", "effect": "cancels", "summary": "Cancelled", "detail": {"start": "2027-02-14"}}
+   ],
+   "told": [{"mail": 3, "ticket": 2, "order": "train:K-7", "not": true}],
+   "cancelledKeys": [],
+   "asks": [{"mail": 4, "tickets": [2]}]
+  },
+  {
+   "id": "aMailThatWasTakenOutMarksNothing",
+   "why": "the choice stays kept, but the mail that cancels is not in the folder any more",
+   "entries": [
+    {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "K-1", "topic": "dates_term", "summary": "Valid 2027-02-09", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00"}},
+    {"id": 2, "source": 1, "at": 1100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9001", "booking": "K-1"},
+    {"id": 3, "source": 2, "at": 2000, "kind": "train", "agreement": "K-1", "topic": "dates_term", "summary": "Valid 2027-02-14", "detail": {"start": "2027-02-14", "end": "2027-02-15T10:00"}},
+    {"id": 4, "source": 2, "at": 2100, "kind": "plan", "start": "2027-02-14T11:03", "from": "Nordhafen Hbf", "to": "Ammerfeld Hbf", "number": "ICE 9002", "booking": "K-1"}
+   ],
+   "told": [{"mail": 3, "ticket": 2, "order": "train:K-1", "by": "model"}],
+   "cancelledKeys": [],
+   "asks": []
+  },
+  {
+   "id": "aCancelledHotelAsksAboutNoTicket",
+   "why": "a mail that cancels a room is no question about a train",
+   "entries": [
+    {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "K-8", "topic": "dates_term", "summary": "Valid 2027-02-09", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00"}},
+    {"id": 2, "source": 1, "at": 1100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9001", "booking": "K-8"},
+    {"id": 3, "source": 2, "at": 2000, "kind": "train", "agreement": "K-8", "topic": "dates_term", "summary": "Valid 2027-02-14", "detail": {"start": "2027-02-14", "end": "2027-02-15T10:00"}},
+    {"id": 4, "source": 2, "at": 2100, "kind": "plan", "start": "2027-02-14T11:03", "from": "Nordhafen Hbf", "to": "Ammerfeld Hbf", "number": "ICE 9002", "booking": "K-8"},
+    {"id": 5, "source": 3, "at": 3000, "kind": "stay", "agreement": "H-1", "topic": "agreement", "effect": "cancels", "summary": "Cancelled"}
+   ],
+   "cancelledKeys": ["stay:H-1"],
+   "asks": []
+  }
+ ]
+}

@@ -66,7 +66,7 @@ object FolderAsk {
     }
 
     /** The merged terms of [w], checked against their papers. */
-    fun terms(w: FolderWhole): AgreementTerms.Result = AgreementTerms.of(w.entries, w.mails, w.zone)
+    fun terms(w: FolderWhole): AgreementTerms.Result = AgreementTerms.of(w.entries, w.mails, w.zone, FolderTold.of(w.folder).cancels)
 
     private fun termCardLines(w: FolderWhole): List<String> {
         val res = terms(w)

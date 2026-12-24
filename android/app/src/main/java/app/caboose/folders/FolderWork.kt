@@ -96,6 +96,8 @@ class FolderWork(
     internal val follows: suspend (List<BillJoin.Group>, FolderBill.Info) -> Map<String, Double>? = { _, _ -> null },
     /** The chances that a mail belongs in Your bills as a bill, a payment confirmation, or neither. Null when the model gave none. */
     internal val billMail: suspend (BillMail.MailFacts) -> Map<String, Double>? = { null },
+    /** The chances of each ticket that a mail may cancel, see [TicketCancel.QUESTION]. Null when the model gave none. */
+    internal val cancelled: suspend (TicketCancel.Ask, text: String) -> Map<String, Double>? = { _, _ -> null },
     /** Whether a paper is one that every customer gets alike, such as general terms, by the decision model, see [FolderRead.GENERIC]. Null when it has no answer. */
     internal val generic: suspend (kotlinx.serialization.json.JsonObject) -> Boolean? = { null },
     /** Whether a number is about the person's own matter, by the decision model, see [FolderRead.PERSONAL]. Null when it has no answer. */
@@ -1280,6 +1282,7 @@ class FolderWork(
             val stateNow = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone)
             if (folderNow.kind == Folder.TRIP || stateNow.plans.isNotEmpty() || stateNow.trip != null || stateNow.dayTrip != null) {
                 termsRead(id)
+                cancelRead(id)
                 hintRead(id)
             }
         }
@@ -1411,6 +1414,58 @@ class FolderWork(
             }
         }
     }
+
+    private suspend fun terms(id: Long): AgreementTerms.Result {
+        val mails = dao.mailsOnce(id)
+        return AgreementTerms.of(FolderPapers.counted(mails, dao.entriesOnce(id)), mails, zone, dao.one(id)?.let { FolderTold.of(it).cancels }.orEmpty())
+    }
+
+    /** Asks the decision model once which ticket a mail cancels that does not say so. Where it is not sure, the page asks the person. */
+    internal suspend fun cancelRead(id: Long) {
+        for (a in terms(id).cancels) {
+            if (!a.fresh) continue
+            val odds = cancelled(a, dao.mailsOnce(id).firstOrNull { it.id == a.mail.id }?.text.orEmpty()) ?: continue
+            val hit = TicketCancel.pick(a, odds)
+            writing.withLock {
+                val f = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return
+                val t = FolderTold.of(f)
+                // The person may have answered meanwhile.
+                if (t.cancels.none { it.mail == a.mail.id }) setCancels(id, t, t.cancels + CancelTold(a.mail.id, hit?.paper ?: 0L, hit?.order.orEmpty(), by = if (hit == null) CancelTold.ASK else CancelTold.MODEL))
+            }
+        }
+    }
+    private suspend fun setCancels(id: Long, t: FolderTold, l: List<CancelTold>) { if (l != t.cancels) { dao.setTold(id, FolderTold.write(t.copy(cancels = l))); dao.setSaid(id, "") } }
+
+    /** The person says which [ticket] a [mail] cancels, or none of them. Gives what was settled before, for [undoCancels]. */
+    suspend fun cancels(id: Long, mail: Long, ticket: TicketCancel.Ticket?): List<CancelTold> = writing.withLock {
+        val t = FolderTold.of(dao.one(id) ?: return@withLock emptyList())
+        setCancels(id, t, t.cancels.filter { it.mail != mail || it.not } + CancelTold(mail, ticket?.paper ?: 0L, ticket?.order.orEmpty()))
+        t.cancels
+    }
+
+    /**
+     * Undo on a ticket marked as cancelled. What was chosen by the model or the person is open again, as a question. What the mail says
+     * itself does not hold for this ticket, whatever a later mail says. Gives what was settled before, for [undoCancels].
+     */
+    suspend fun stands(id: Long, key: String): List<CancelTold> = writing.withLock {
+        val t = FolderTold.of(dao.one(id) ?: return@withLock emptyList()); val now = terms(id)
+        val m = now.agreements.firstOrNull { it.key == key }?.mark ?: return@withLock t.cancels
+        var l = t.cancels
+        if (m.by.isNotEmpty()) l = l.filter { it.mail != m.mail.id || it.not } + CancelTold(m.mail.id, by = CancelTold.ASK)
+        else {
+            // Each mail that marks it, one after the other, until none is left.
+            val mails = dao.mailsOnce(id); val entries = FolderPapers.counted(mails, dao.entriesOnce(id)); var mark: TicketCancel.Mark? = m
+            while (mark != null) {
+                val x = CancelTold(mark.mail.id, mark.ticket, mark.order, not = true); if (x in l) break
+                l = l + x
+                mark = AgreementTerms.of(entries, mails, zone, l).agreements.firstOrNull { it.key == key }?.mark
+            }
+        }
+        setCancels(id, t, l)
+        t.cancels
+    }
+    /** Puts back what was settled before the person's last word about a cancelled ticket. */
+    suspend fun undoCancels(id: Long, old: List<CancelTold>) = writing.withLock { dao.one(id)?.let { setCancels(id, FolderTold.of(it), old) }; Unit }
 
     /**
      * When a ticket's terms name a departure day and time no booking of the folder has, reads that paper once more for its bookings with
@@ -1859,6 +1914,7 @@ class FolderWork(
         for ((a, b) in handed) {
             if (a in t.health != b in x.health) x = x.copy(health = if (a in t.health) x.health + b else x.health - b)
             if (a in t.covered && b !in x.covered) x = x.copy(covered = (x.covered + b).distinct())
+            if (x.cancels.any { it.mail == a || it.ticket == a }) x = x.copy(cancels = x.cancels.map { it.copy(mail = if (it.mail == a) b else it.mail, ticket = if (it.ticket == a) b else it.ticket) })
         }
         return x
     }
@@ -1867,6 +1923,7 @@ class FolderWork(
     suspend fun retryTerms(id: Long, mailId: Long) {
         writing.withLock { dao.updateMails(dao.mailsOnce(id).filter { it.id == mailId }.map { it.copy(termsAt = 0, termsWhy = "") }) }
         termsRead(id, setOf(mailId))
+        cancelRead(id)
         hintRead(id)
     }
 
@@ -2185,7 +2242,10 @@ class FolderWork(
         } else emptyList()
         val newFromTold = handedTold(fromTold.copy(moved = fromTold.moved - keysToMove.keys,
             notReceipts = (fromTold.notReceipts + movedReceiptKeys).distinct().takeLast(60)), outHand.handed)
-        val newToTold = toTold.copy(moved = toTold.moved + keysToMove)
+        // What was settled about a cancelled ticket goes along when the mail and the ticket both do.
+        fun newRow(row: Long) = idMap[row] ?: movedPaperIdMap[row]
+        val cancels = fromTold.cancels.mapNotNull { c -> newRow(c.mail)?.let { m -> (if (c.ticket == 0L) 0L else newRow(c.ticket))?.let { c.copy(mail = m, ticket = it) } } }
+        val newToTold = toTold.copy(moved = toTold.moved + keysToMove, cancels = (toTold.cancels + cancels).distinct())
         // A file belongs to one folder. It goes with its papers, and when one of the same file stays, the other folder gets a copy of its own.
         val goes = newCopies.filter { it.isPaper && it.file != 0L }; val going = goes.map { it.id }.toSet()
         val stay = outRows.filter { it.isPaper && it.file != 0L && it.id !in going }.groupBy { it.file }
@@ -2351,6 +2411,7 @@ class FolderWork(
             notReceipts = (kt.notReceipts + ot.notReceipts).distinct(),
             health = (kt.health + ot.health.mapNotNull { mailMap[it] }).distinct(),
             apart = (kt.apart + ot.apart).distinct(),
+            cancels = (kt.cancels + ot.cancels.map { c -> c.copy(mail = mailMap[c.mail] ?: c.mail, ticket = mailMap[c.ticket] ?: c.ticket) }).distinctBy { Triple(it.mail, it.not, it.ticket.takeIf { _ -> it.not }) },
         )
         val finalName = name?.let(FolderName::normalized)?.takeIf { it.isNotEmpty() } ?: FolderJoin.name(k, o)
         val given = if (finalName == k.name) "" else finalName

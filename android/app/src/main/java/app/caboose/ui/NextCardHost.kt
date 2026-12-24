@@ -61,10 +61,10 @@ internal fun rememberTripNext(f: Folder, trip: FolderTrip?, state: FolderState, 
 
 /** The terms cards of a trip folder, with the bring answers of one page visit. */
 @Composable
-internal fun TripTermsCards(trip: FolderTrip, terms: AgreementTerms.Result, today: LocalDate, same: Map<String, Boolean?>, asks: Boolean, onRow: (TermsView.Row) -> Unit, onAll: (AgreementTerms.Agreement) -> Unit, onAsk: () -> Unit) {
+internal fun TripTermsCards(trip: FolderTrip, terms: AgreementTerms.Result, today: LocalDate, same: Map<String, Boolean?>, asks: Boolean, onRow: (TermsView.Row) -> Unit, onAll: (AgreementTerms.Agreement) -> Unit, onAsk: () -> Unit, onStands: ((AgreementTerms.Agreement) -> Unit)? = null) {
     terms.agreements.forEach { a ->
         val card = TermsView.card(a, a.kind, today, trip) { x, y -> same[BringLines.key(x, y)] }
-        if (card.count > 0) TermsCardView(card, onRow = onRow, onAll = { onAll(a) }, onAsk = if (!asks) null else onAsk)
+        if (card.count > 0) TermsCardView(card, onRow = onRow, onAll = { onAll(a) }, onAsk = if (!asks) null else onAsk, onStands = onStands?.let { { it(a) } })
     }
 }
 
