@@ -419,14 +419,23 @@ object AgreementTerms {
         fun ticketsOf(base: String) = cardsOf(base).filter { groups[it].orEmpty().any(::ofTicket) }
         /** Bookings of the ticket [k] that no mail cancels. */
         fun trips(k: String) = bookingsByKey[k].orEmpty().filter { (e, l) -> !l.cancelled && e.sourceId !in cancelSources }
+        /** The tickets of one of [days]. */
+        fun ofDays(base: String, days: Set<String>) = ticketsOf(base).filter { k ->
+            val v = span(groupSig[k]?.validity ?: Validity())
+            days.any { d -> v != null && d >= v.from && d <= v.to || trips(k).any { (e, _) -> FolderCheck.date(e.value)?.toString() == d } }
+        }
+        /** The tickets with a train of [named], which are plain numbers. */
+        fun ofTrains(base: String, named: List<String>) = ticketsOf(base).filter { k -> trips(k).any { (_, l) -> Leg.plain(l.number).let { n -> n.isNotEmpty() && named.any { it.endsWith(n) || n.endsWith(it) } } } }
+        /** The tickets of a mail whose day is that of one and whose train is that of another, also when nothing more is known of either. */
+        fun apart(base: String, days: Set<String>, leg: Set<String>): Set<String> {
+            val day = ofDays(base, days).toSet(); val train = ofTrains(base, leg.map(Leg::plain).filter { it.isNotEmpty() }).toSet()
+            return if (day.isEmpty() || train.isEmpty() || day.any { it in train }) emptySet() else day + train
+        }
         /** The tickets of [days] when their trains are known and the mail names another one, in [leg]. After a rebooking such a ticket is the new one. */
         fun otherTrain(base: String, days: Set<String>, leg: Set<String>): Set<String> {
             val named = leg.map(Leg::plain).filter { it.isNotEmpty() }
             if (days.isEmpty() || named.isEmpty()) return emptySet()
-            val there = ticketsOf(base).filter { k ->
-                val v = span(groupSig[k]?.validity ?: Validity())
-                days.any { d -> v != null && d >= v.from && d <= v.to || trips(k).any { (e, _) -> FolderCheck.date(e.value)?.toString() == d } }
-            }
+            val there = ofDays(base, days)
             val numbers = there.flatMap { k -> trips(k).map { (_, l) -> Leg.plain(l.number) } }.filter { it.isNotEmpty() }
             // A mail may write "9001" for "ICE 9001".
             return if (numbers.isEmpty() || named.any { n -> numbers.any { it.endsWith(n) || n.endsWith(it) } }) emptySet() else there.toSet()
@@ -435,7 +444,7 @@ object AgreementTerms {
         fun otherDay(base: String, days: Set<String>, leg: Set<String>): Set<String> {
             val named = leg.map(Leg::plain).filter { it.isNotEmpty() }
             if (days.isEmpty() || named.isEmpty()) return emptySet()
-            val there = ticketsOf(base).filter { k -> trips(k).any { (_, l) -> Leg.plain(l.number).let { n -> n.isNotEmpty() && named.any { it.endsWith(n) || n.endsWith(it) } } } }
+            val there = ofTrains(base, named)
             val open = there.any { k ->
                 val v = span(groupSig[k]?.validity ?: Validity()); val own = trips(k).mapNotNull { (e, _) -> FolderCheck.date(e.value)?.toString() }
                 v == null && own.isEmpty() || days.any { d -> d in own || v != null && d >= v.from && d <= v.to }
@@ -443,7 +452,7 @@ object AgreementTerms {
             return if (open) emptySet() else there.toSet()
         }
         /** The tickets that have only the day or only the train that a mail names. [starts] are the [days] without those of a refund. */
-        fun halfway(base: String, days: Set<String>, leg: Set<String>, starts: Set<String> = days) = otherTrain(base, days, leg) + otherDay(base, starts, leg)
+        fun halfway(base: String, days: Set<String>, leg: Set<String>, starts: Set<String> = days) = otherTrain(base, days, leg) + otherDay(base, starts, leg) + apart(base, days, leg)
         /** The cards of [base] that have one of [days] and one of the numbers [leg], or as much of it as any card has. Empty when none has any, or when a ticket has only one of the two, see [halfway]. */
         fun fitting(base: String, days: Set<String>, leg: Set<String>, starts: Set<String> = days): Set<String> {
             val cards = cardsOf(base)

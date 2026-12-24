@@ -461,6 +461,19 @@
    "told": [{"mail": 3, "ticket": 2, "order": "train:K-1", "not": true}, {"mail": 4, "ticket": 2, "order": "train:K-1", "by": "model"}],
    "cancelledKeys": [],
    "asks": [{"mail": 4, "tickets": [1, 2]}]
+  },
+  {
+   "id": "theDayOfOneTicketAndTheTrainOfAnotherAsk",
+   "why": "one ticket has only its day and the other only its train: the mail fits half of each, so it marks none",
+   "entries": [
+    {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "K-1", "topic": "dates_term", "summary": "Valid 2027-02-09", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00"}},
+    {"id": 2, "source": 1, "at": 1100, "kind": "plan", "start": "2027-02-09", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "booking": "K-1"},
+    {"id": 3, "source": 2, "at": 2000, "kind": "train", "agreement": "K-1", "topic": "agreement", "summary": "One ticket"},
+    {"id": 4, "source": 2, "at": 2100, "kind": "plan", "from": "Nordhafen Hbf", "to": "Ammerfeld Hbf", "number": "ICE 9002", "booking": "K-1"},
+    {"id": 5, "source": 3, "at": 3000, "kind": "train", "agreement": "K-1", "topic": "agreement", "effect": "cancels", "summary": "Cancelled", "leg": "ICE 9002", "scope": "leg", "detail": {"start": "2027-02-09"}}
+   ],
+   "cancelledKeys": [],
+   "asks": [{"mail": 3, "tickets": [2, 1]}]
   }
  ]
 }
