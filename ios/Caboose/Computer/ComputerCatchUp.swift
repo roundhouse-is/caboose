@@ -6,10 +6,17 @@ nonisolated protocol ComputerLine: Sendable {
     func state(_ contract: Int) async throws -> ComputerState?
     /// The same `id` again is the same call.
     func call(_ contract: Int, _ call: ComputerCall, id: String) async throws -> ComputerCallResult?
+    /// The bytes of a parcel, beginning at `from`, each piece as it comes. It throws when the line breaks in the middle, and what `take` throws.
+    /// False when the computer does not have the parcel any more, and nil when it cannot be read or this line has no files.
+    func parcel(_ contract: Int, _ parcel: ComputerId, from: Int64, take: @escaping @MainActor (Data) async throws -> Void) async throws -> Bool?
+    /// The phone has the parcel, so the computer may let it go.
+    func have(_ contract: Int, _ parcel: ComputerId) async throws
 }
 
 nonisolated extension ComputerLine {
     func call(_ contract: Int, _ call: ComputerCall) async throws -> ComputerCallResult? { try await self.call(contract, call, id: RequestId.new()) }
+    func parcel(_ contract: Int, _ parcel: ComputerId, from: Int64, take: @escaping @MainActor (Data) async throws -> Void) async throws -> Bool? { nil }
+    func have(_ contract: Int, _ parcel: ComputerId) async throws {}
 }
 
 /// What was left open at the end of the last connection: the ends of works that are not whole on the phone, and a `seen` that the computer has
@@ -17,6 +24,7 @@ nonisolated extension ComputerLine {
 nonisolated enum ComputerCatchUp {
     static func start() {
         guard ComputerSwitch.on else { return }
+        ComputerPart.clear()
         Task { try? await run(.shared, now: { Int(Date().timeIntervalSince1970) }, line: { ComputerBuild.line($0, $1) }) }
     }
 

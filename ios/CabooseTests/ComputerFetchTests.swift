@@ -1,0 +1,273 @@
+import Foundation
+import Synchronization
+import Testing
+import UIKit
+@testable import Caboose
+
+private final class Here {}
+
+/// A file of a folder, from the computer in the real store to the file that is shown, with the pretend computer of a debug build. The Android app
+/// has the same tests.
+@MainActor final class ComputerFetchTests {
+    private let home = URL.temporaryDirectory.appending(path: "fetch-\(UUID().uuidString)")
+    deinit { try? FileManager.default.removeItem(at: home) }
+    private nonisolated final class Drawer: Sendable {
+        let keys = Mutex<[String: String]>([:])
+        var box: ComputerKeys {
+            ComputerKeys(save: { key, id in self.keys.withLock { $0[id] = key } }, look: { id in self.keys.withLock { $0[id] }.map { .text($0) } ?? .gone },
+                         all: { self.keys.withLock { Array($0.keys) } }, remove: { id in self.keys.withLock { $0[id] = nil } })
+        }
+    }
+    private let pretend = PretendComputers(""), film = "Film of the wedding.mov", MB: Int64 = 1 << 20
+    private lazy var store = ComputerStore(home.appending(path: "computer"), keys: Drawer().box)
+    private lazy var here = home.appending(path: "one")
+    private var mobile = false, free = Int64.max / 2
+
+    // MARK: The rules, as on Android
+
+    private func files() throws -> JSON {
+        let at = try #require(Bundle(for: Here.self).url(forResource: "files", withExtension: "json", subdirectory: "computer"))
+        return try #require(JSON.parse(String(contentsOf: at, encoding: .utf8)))
+    }
+    private func of(_ key: String) throws -> [JSON] { let all = try #require(files()[key]?.items); #expect(!all.isEmpty); return all }
+    private func bytes(_ hex: String?) throws -> Data {
+        let h = Array(try #require(hex))
+        return Data(stride(from: 0, to: h.count, by: 2).compactMap { UInt8(String(h[$0...$0 + 1]), radix: 16) })
+    }
+
+    @Test func aNameLeadsNowhereAndHidesNothing() throws { for c in try of("names") { #expect(ComputerFileRules.name(c["given"]?.text ?? "none") == c["name"]?.text, "\(c)") } }
+
+    @Test func aLongNameKeepsItsEndAndFitsOnTheDisk() throws {
+        for c in try of("longNames") {
+            let letter = try #require(c["letter"]?.text), times = try #require(c["times"]?.count), left = try #require(c["left"]?.count), end = try #require(c["end"]?.text)
+            let name = ComputerFileRules.name(String(repeating: letter, count: times) + end)
+            #expect(name == String(repeating: letter, count: left) + (left < times ? "\u{2026}" : "") + end && name.utf8.count <= 200, "\(c)")
+        }
+    }
+
+    @Test func whatIsInsideSaysWhatShowsIt() throws { for c in try of("kinds") { #expect(try ComputerFileRules.kind(bytes(c["head"]?.text)).rawValue == c["kind"]?.text, "\(c)") } }
+
+    @Test func wordsAreReadHoweverTheyWereSaved() throws { for c in try of("texts") { #expect(try ComputerFileRules.text(bytes(c["bytes"]?.text), cut: c["cut"]?.flag == true) == c["text"]?.text, "\(c)") } }
+
+    @Test func bothPhonesSayTheSame() throws {
+        let done = 12 * MB, total = 48 * MB
+        func line(_ l: ComputerPageWords.Line) -> String { "\(l.title) \(l.rest)" }
+        func not(_ why: ComputerFetch.Why) -> String { line(ComputerPageWords.not(why, "Studio", now: 0)) }
+        func words(_ j: JSON?) -> [String: String] { Dictionary(uniqueKeysWithValues: (j?.fields ?? []).map { ($0.key, $0.value.text ?? "") }) }
+        // Keeping is the one thing that the two do in different ways, see docs/design/your-computer.md.
+        let own = words(try files()["iphoneWords"]), without = Set(try of("androidOnly").compactMap(\.text))
+        #expect(own.count == 3 && without.count == 2)
+        #expect(words(try files()["words"]).filter { !without.contains($0.key) }.merging(own) { $1 } == [
+            "fetching": ComputerPageWords.fetching("Studio"), "from": ComputerPageWords.from("Studio"), "far": ComputerPageWords.far(done, total), "keepOpen": ComputerPageWords.keepOpen,
+            "mobile": line(ComputerPageWords.mobile(total)), "mobileYes": ComputerPageWords.mobileYes, "notNow": ComputerPageWords.notNow, "empty": ComputerPageWords.emptyFile, "noView": ComputerPageWords.noView,
+            "textCut": ComputerPageWords.textCut, "keep": ComputerPageWords.keep, "kept": ComputerPageWords.kept("Notes.txt"), "share": ComputerPageWords.share, "ask": ComputerPageWords.askAbout,
+            "brokeOff": not(.brokeOff(done, of: total)), "noSpaceHere": not(.noSpaceHere(total)), "damaged": not(.damaged), "notWritten": not(.notWritten),
+            "noSpaceThere": not(.there(.noSpaceThere)), "removed": not(.there(.removed)),
+        ])
+    }
+
+    /// The reader of attached files goes by the ending, and the ending is a stranger's word.
+    @Test func aFileIsAskedAboutUnderANameThatFitsWhatIsInside() {
+        for (name, kind, asked) in [("a.txt", ComputerFileRules.Kind.text, "a.txt"), ("a", .text, "a"), ("a.html", .text, "a.html"), ("a.mov", .text, "a.mov.txt"), ("a.pdf", .text, "a.pdf.txt"), ("a.pdf", .pdf, "a.pdf"), ("a", .pdf, "a.pdf"),
+                                    ("a.docx", .other, "a.docx"), ("a.mov", .other, nil), ("a.txt", .other, nil), ("a.jpg", .picture, "a.jpg")] as [(String, ComputerFileRules.Kind, String?)] {
+            #expect(ComputerFileRules.asked(name, kind) == asked, "\(name) \(kind)")
+        }
+    }
+
+    // MARK: On its way
+
+    /// The line of the pretend computer. It writes down what was asked, and a test can put its own parcel in the place.
+    @MainActor private final class Watched: ComputerLine, ComputerFolderNews {
+        typealias Take = @MainActor (Data) async throws -> Void
+        let real: any ComputerLine & ComputerFolderNews
+        var opened: [String] = [], from: [Int64] = []
+        var instead: (@MainActor (@escaping Take) async throws -> Bool?)?, after: (@MainActor (@escaping Take) async throws -> Void)?
+        init(_ real: any ComputerLine & ComputerFolderNews) { self.real = real }
+        func hello() async throws -> ComputerHello? { try await real.hello() }
+        func state(_ contract: Int) async throws -> ComputerState? { try await real.state(contract) }
+        @MainActor func call(_ contract: Int, _ call: ComputerCall, id: String) async throws -> ComputerCallResult? { if case .open(let o) = call { opened.append(o.path) }; return try await real.call(contract, call, id: id) }
+        @MainActor func parcel(_ contract: Int, _ parcel: ComputerId, from: Int64, take: @escaping Take) async throws -> Bool? {
+            if let instead { return try await instead(take) }
+            self.from.append(from)
+            let whole = try await real.parcel(contract, parcel, from: from, take: take)
+            try await after?(take)
+            return whole
+        }
+        func have(_ contract: Int, _ parcel: ComputerId) async throws { try await real.have(contract, parcel) }
+        func away() async throws -> [ComputerId: SharedFolder.Gone] { try await real.away() }
+        func live(_ contract: Int, after: Int, heard: @escaping @MainActor (ComputerLive) async throws -> Void) async throws { try await real.live(contract, after: after, heard: heard) }
+        func changed() async throws { try await real.changed() }
+    }
+
+    private func connect() async throws -> Watched {
+        let p = ComputerPairing(store, pretend, line: { [pretend] id, _ in pretend.line(id) }, now: { 1_798_100_000 }), run = Task { await p.run(pretend.code) }
+        while true { if case .words = p.step { break }; await Task.yield() }
+        pretend.yes(); await run.value
+        #expect(try store.book.computers.count == 1)
+        return Watched(try #require(pretend.line(PretendComputers.first) as? any ComputerLine & ComputerFolderNews))
+    }
+    private func fetch(_ name: String, _ line: Watched, folder: String = "f-1", in dir: URL? = nil, bound: Duration = .seconds(30)) -> ComputerFetch {
+        let desk = ComputerDesk(store, PretendComputers.first, line: { _, _ in line }, bound: bound, now: { 1_798_100_000 })
+        return ComputerFetch(ComputerItem(name: name, path: name, files: nil, bytes: 100, changed: 1), ask: { await desk.open(folder, name) }, bytes: { await desk.bytes($0, from: $1, take: $2) }, have: { await desk.have($0) },
+                             part: ComputerPart(dir ?? here), free: { self.free }, mobile: { self.mobile })
+    }
+    private func shown(_ f: ComputerFetch) throws -> (file: URL, kind: ComputerFileRules.Kind, bytes: Int64) {
+        guard case .here(let file, let kind, let bytes) = f.step else { Issue.record("\(f.step)"); throw CancellationError() }
+        return (file, kind, bytes)
+    }
+    private func text(_ f: ComputerFetch) throws -> String { try String(contentsOf: shown(f).file, encoding: .utf8) }
+    private func half(_ f: ComputerFetch) async { while f.step != .going(24 * MB, of: 48 * MB) { await Task.yield() } }
+    private func exists(_ u: URL) -> Bool { FileManager.default.fileExists(atPath: u.path(percentEncoded: false)) }
+
+    @Test(.timeLimit(.minutes(1))) func aTapBringsTheFileAndLeavingTakesItAway() async throws {
+        let line = try await connect(), f = fetch("Notes.txt", line); #expect(line.opened.isEmpty)
+        await f.go()
+        let got = try shown(f); #expect(try text(f) == PretendComputers.notes && got.file.lastPathComponent == "Notes.txt" && got.kind == .text)
+        #expect(pretend.waiting == 0, "the computer still keeps it")
+        await f.go(); #expect(line.opened == ["Notes.txt"])
+        await f.close(); #expect(!exists(here))
+    }
+
+    @Test(.timeLimit(.minutes(1))) func itGoesOnWhereItBrokeOff() async throws {
+        let line = try await connect(); pretend.set("cut"); let f = fetch(film, line)
+        await f.go(); #expect(f.step == .not(.brokeOff(24 * MB, of: 48 * MB)))
+        pretend.set(""); await f.back()
+        let got = try shown(f); #expect(got.bytes == 48 * MB && got.kind == .other && line.from == [0, 24 * MB] && line.opened == [film])
+    }
+
+    /// iOS stops the app in the background, so it can be in front again before it hears that the line broke.
+    @Test(.timeLimit(.minutes(1))) func aBreakThatIsHeardAfterComingBackGoesOnToo() async throws {
+        let line = try await connect(); pretend.set("slow"); let f = fetch(film, line), run = Task { await f.go() }
+        await half(f); await f.back(); pretend.set(""); await run.value
+        #expect(try shown(f).bytes == 48 * MB); #expect(line.from == [0, 24 * MB])
+    }
+
+    /// The computer let the parcel go in the meantime. The part counts when the file there is still the same.
+    @Test(.timeLimit(.minutes(1))) func aPartOfTheSameFileCountsUnderANewParcel() async throws {
+        let line = try await connect(), f = fetch(film, line); pretend.set("cut"); await f.go(); pretend.set("")
+        line.instead = { _ in line.instead = nil; return false }
+        await f.go(); #expect(try shown(f).bytes == 48 * MB); #expect(line.from == [0, 24 * MB] && line.opened.count == 2)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aFileThatWasReplacedThereIsNeverJoined() async throws {
+        let line = try await connect(); pretend.set("cut"); let f = fetch("Notes.txt", line); await f.go()
+        guard case .not(.brokeOff) = f.step else { Issue.record("\(f.step)"); return }
+        pretend.set("changed"); await f.go()
+        #expect(try text(f) == "The newer one.\n" + PretendComputers.notes); #expect(line.from.last == 0)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aSecondTapIsTheSameFetch() async throws {
+        let line = try await connect(); pretend.set("slow"); let f = fetch(film, line), run = Task { await f.go() }
+        await half(f); await f.go()
+        #expect(line.opened.count == 1 && f.step == .going(24 * MB, of: 48 * MB))
+        pretend.set(""); await run.value; #expect(f.step == .not(.brokeOff(24 * MB, of: 48 * MB)))
+    }
+
+    @Test(.timeLimit(.minutes(1))) func leavingInTheMiddleLeavesNothing() async throws {
+        let line = try await connect(); pretend.set("slow"); let f = fetch(film, line), run = Task { await f.go() }
+        await half(f); #expect(exists(here))
+        await f.close(); await run.value; #expect(!exists(here))
+        await f.go(); #expect(!exists(here) && line.opened.count == 1)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func eachReasonIsSaidAndAFileThatDidNotComeIsNeverEmpty() async throws {
+        let line = try await connect()
+        for (word, said) in [("gone", ComputerDesk.Said.notThere), ("notallowed", .notAllowed), ("later", .later(seconds: 240)), ("nospace", .noSpaceThere), ("off", .notReached), ("garbled", .failed), ("clock", .notChecked), ("stranger", .notChecked), ("revoked", .removed)] {
+            pretend.set(word); let f = fetch("Notes.txt", line); await f.go()
+            #expect(f.step == .not(.there(said)), "\(word)")
+            if case .not(let why) = f.step { #expect(why.again == ![.notThere, .notAllowed, .removed].contains(said), "\(word)") }
+        }
+        pretend.set("paused"); let paused = fetch("Notes.txt", line); await paused.go()
+        guard case .not(.there(.paused)) = paused.step else { Issue.record("\(paused.step)"); return }
+        pretend.set("folderaway"); let away = fetch("Notes.txt", line, folder: "f-2"); await away.go()
+        guard case .not(.there(.folderAway)) = away.step else { Issue.record("\(away.step)"); return }
+        #expect(!exists(here))
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aPhoneThatIsTakenOutInTheMiddleHearsIt() async throws {
+        let line = try await connect(); pretend.set("slow"); let f = fetch(film, line), run = Task { await f.go() }
+        await half(f); pretend.set("revoked"); await run.value; #expect(f.step == .not(.there(.removed)))
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aLargeFileOnMobileDataIsAskedAboutOnce() async throws {
+        let line = try await connect(); mobile = true
+        let small = fetch("Notes.txt", line, in: home.appending(path: "x")); await small.go(); _ = try shown(small)
+        line.from = []; let f = fetch(film, line); await f.go(); #expect(f.step == .mobile(48 * MB) && line.from.isEmpty)
+        pretend.set("cut"); await f.go(mobileToo: true); #expect(f.step == .not(.brokeOff(24 * MB, of: 48 * MB)))
+        pretend.set(""); await f.go(); _ = try shown(f)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aFullPhoneIsSaidBeforeAByteComes() async throws {
+        let line = try await connect(); free = 48 * MB; let f = fetch(film, line); await f.go()
+        #expect(f.step == .not(.noSpaceHere(48 * MB)) && line.from.isEmpty)
+        free = 100 * MB; await f.go(); _ = try shown(f)
+        // The place of the part is taken, so nothing can be written.
+        let taken = home.appending(path: "taken"); try Data().write(to: taken)
+        let none = fetch("Notes.txt", line, in: taken); await none.go(); #expect(none.step == .not(.notWritten))
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aDamagedFileIsNeverShown() async throws {
+        let line = try await connect(); pretend.set("damaged"); let f = fetch("Notes.txt", line); await f.go()
+        #expect(f.step == .not(.damaged)); #expect(try FileManager.default.contentsOfDirectory(atPath: here.path).isEmpty)
+        pretend.set(""); await f.go(); #expect(try text(f) == PretendComputers.notes)
+        // More than it said is not the file either.
+        line.after = { try await $0(Data(count: 5000)) }
+        let more = fetch("Notes.txt", line, in: home.appending(path: "x")); await more.go(); #expect(more.step == .not(.damaged))
+    }
+
+    /// A size that no file has is an answer that cannot be read, and no crash.
+    @Test(.timeLimit(.minutes(1))) func aSizeThatCannotBeIsNoCrash() async throws {
+        for (size, step) in [(Int64.min, ComputerFetch.Step.not(.there(.failed))), (.max, .not(.noSpaceHere(.max)))] {
+            let f = ComputerFetch(ComputerItem(name: "x", path: "x", files: nil, bytes: size, changed: 1), ask: { .ready(.init(parcel: "p", name: "x", bytes: size, sha256: "", until: 0)) }, bytes: { _, _, _ in .done }, have: { _ in },
+                                  part: ComputerPart(here), free: { self.free }, mobile: { false })
+            await f.go(); #expect(f.step == step)
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1))) func anEmptyFileIsAFile() async throws {
+        let line = try await connect(), f = fetch("Empty list.txt", line); await f.go()
+        let got = try shown(f); #expect(got.bytes == 0 && exists(got.file) && line.from.isEmpty)
+    }
+
+    /// Only the wait for the next piece ends it.
+    @Test(.timeLimit(.minutes(1))) func aLineThatFallsSilentBreaksOff() async throws {
+        let line = try await connect()
+        line.instead = { take in try await take(Data(count: 1000)); try await Task.sleep(for: .seconds(3600)); return true }
+        let f = fetch(film, line, bound: .milliseconds(200)); await f.go(); #expect(f.step == .not(.brokeOff(1000, of: 48 * MB)))
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aBrokenPictureIsNoPicture() async throws {
+        let line = try await connect()
+        for (name, kind) in [("Beach at sunset.jpg", ComputerFileRules.Kind.picture), ("A letter.pdf", .pdf)] { let f = fetch(name, line, in: home.appending(path: name)); await f.go(); #expect(try shown(f).kind == kind) }
+        for (n, head) in [Data([0xFF, 0xD8, 0xFF, 0xE0]), Data("%PDF-1.4 and nothing more".utf8)].enumerated() {
+            let dir = home.appending(path: "broken\(n)"), part = ComputerPart(dir); try await part.open(); try await part.add(head)
+            #expect(try await part.done("x").1 == .other)
+        }
+    }
+
+    // MARK: What the person does with it
+
+    /// It waits in the box of a new chat, and no server hears of it.
+    @Test(.timeLimit(.minutes(1))) func askingPutsItIntoANewChatAndSendsNothing() async throws {
+        let line = try await connect(), notes = fetch("../Notes.txt", line), beach = fetch("Beach at sunset.jpg", line, in: home.appending(path: "x")); await notes.go(); await beach.go()
+        let s = try StandIn(), (a, _) = try saved(s), r = Router(a), file = try shown(notes)
+        r.setTemporary(true)
+        let inbox = try #require(await ComputerFileAsk.parcel(file.file, .text, as: "Notes.txt")); r.receive(inbox)
+        let c = try #require(r.now); #expect(!c.temporary && c.draft.isEmpty)
+        while c.files.isEmpty { await Task.yield() }
+        #expect(c.files.all.map(\.name) == ["Notes.txt"] && c.files.all[0].text.parts.joined().contains("Water the plants."))
+        // The page is left, and the chat has its own.
+        await notes.close(); #expect(c.files.all.count == 1 && s.chats.isEmpty)
+        r.new(); r.receive(try #require(await ComputerFileAsk.parcel(try shown(beach).file, .picture, as: "x.jpg")))
+        #expect(r.now?.photos.count == 1 && r.now?.files.isEmpty == true && s.chats.isEmpty)
+    }
+
+    /// The system takes the file that it gets, so the page keeps its own.
+    @Test(.timeLimit(.minutes(1))) func whatGoesToFilesIsACopyThatGoesWithThePage() async throws {
+        let line = try await connect(), f = fetch("Notes.txt", line); await f.go()
+        let file = try shown(f).file, copy = ComputerPart.forFiles(file)
+        for _ in 1...2 { try await ComputerPart.copyForFiles(file); #expect(try String(contentsOf: copy, encoding: .utf8) == PretendComputers.notes && copy != file && copy.lastPathComponent == "Notes.txt") }
+        try FileManager.default.removeItem(at: copy); #expect(try text(f) == PretendComputers.notes)
+        try await ComputerPart.copyForFiles(file); await f.close(); #expect(!exists(copy) && !exists(here))
+    }
+}

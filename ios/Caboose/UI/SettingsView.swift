@@ -124,7 +124,7 @@ struct SettingsView: View {
                     case .shopping: ShoppingSettingsPage()
                     case .runTimes: RunTimesPage()
                     case .whatsNew: WhatsNewPage()
-                    case .computer(let place): ComputerPages(place: place, path: $path)
+                    case .computer(let place): ComputerPages(place: place, path: $path) { dismiss() }
                     }
                 }
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.tint(Ink.text) } }

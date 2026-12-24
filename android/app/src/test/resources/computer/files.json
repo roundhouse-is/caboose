@@ -76,5 +76,11 @@
     "notWritten": "This phone could not store the file. Try again.",
     "noSpaceThere": "Studio has no space for this. Make room on its disk and try again.",
     "removed": "This phone was removed at Studio. Connect it again."
-  }
+  },
+  "iphoneWords": {
+    "textCut": "This is only the beginning. Save or share the file to have all of it.",
+    "keep": "Save to Files",
+    "kept": "Kept as Notes.txt"
+  },
+  "androidOnly": ["keeping", "notKept"]
 }

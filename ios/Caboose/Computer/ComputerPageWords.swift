@@ -38,7 +38,31 @@ nonisolated enum ComputerPageWords {
     /// From this many files on a folder can be searched.
     static let findFrom = 200
 
+    static let keepOpen = "Keep Caboose open until the file is here."
+    static let mobileYes = "Use mobile data", notNow = "Not now"
+    static let emptyFile = "This file is empty.", noView = "Caboose cannot show this kind of file."
+    /// The person picks the place, as for every file that leaves an app of the iPhone. Android keeps it in Files of the app.
+    static let keep = "Save to Files", textCut = "This is only the beginning. Save or share the file to have all of it."
+    static let share = "Share", askAbout = "Ask about it"
+
     struct Line: Equatable, Sendable { let title: String; var rest = "" }
+
+    static func fetching(_ name: String) -> String { "Fetching it from \(name)" }
+    static func from(_ name: String) -> String { "From \(name)" }
+    static func kept(_ name: String) -> String { "Kept as \(name)" }
+    static func far(_ done: Int64, _ total: Int64) -> String { "\(size(done)) of \(size(total))" }
+    static func mobile(_ bytes: Int64) -> Line { Line(title: "You are on mobile data.", rest: "Fetching this takes \(size(bytes)).") }
+
+    /// Why a file is not here.
+    static func not(_ why: ComputerFetch.Why, _ given: String, now: Int, zone: TimeZone = .current) -> Line {
+        switch why {
+        case .there(let s): said(s, given, now: now, zone: zone) ?? Line(title: failed)
+        case .brokeOff(let done, let total): Line(title: "The connection broke off.", rest: "\(far(done, total)) is here. It goes on from there.")
+        case .noSpaceHere(let bytes): Line(title: "This phone has no space for this.", rest: "The file has \(size(bytes)). Make room and try again.")
+        case .damaged: Line(title: "The file arrived damaged.", rest: "Nothing of it was kept. Try again.")
+        case .notWritten: Line(title: "This phone could not store the file.", rest: "Try again.")
+        }
+    }
 
     static func waiting(_ name: String) -> String { "Waiting for the yes at \(name)" }
     static func replaces(_ known: String) -> String { "You have \(known) here already. It stays one computer." }
@@ -122,7 +146,9 @@ nonisolated enum ComputerPageWords {
     /// Nil when there is nothing to say.
     static func said(_ said: ComputerDesk.Said, _ given: String, now: Int, zone: TimeZone = .current) -> Line? {
         switch said {
-        case .done, .page: nil
+        case .done, .page, .ready: nil
+        case .removed: Line(title: "This phone was removed at \(given).", rest: "Connect it again.")
+        case .noSpaceThere: Line(title: "\(given) has no space for this.", rest: "Make room on its disk and try again.")
         case .atTheComputer: Line(title: chooseThere(given))
         case .notAllowed: Line(title: "This phone may not see this folder any more.", rest: "To show it again, choose it at \(given).")
         case .folderAway(let since): Line(title: "This folder is not there now.", rest: (since.map { "Not there since \(ComputerWords.clock($0, now, zone)). " } ?? "") + "It may be on a disk that is not plugged in. It shows up again by itself.")

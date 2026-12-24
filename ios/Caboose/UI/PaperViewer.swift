@@ -232,7 +232,7 @@ private struct PaperPage: View {
 }
 
 /// The pages of a PDF on this phone, one under the other.
-private struct PdfSheets: UIViewRepresentable {
+struct PdfSheets: UIViewRepresentable {
     let url: URL
     func makeUIView(context: Context) -> PDFView {
         let v = PDFView()

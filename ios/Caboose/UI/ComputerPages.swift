@@ -12,13 +12,14 @@ nonisolated enum ComputerAt: Hashable, Sendable {
     case connect(again: ComputerId? = nil)
     case one(ComputerId), folders(ComputerId), leave(ComputerId)
     case folder(ComputerId, ComputerId, [ComputerStep])
+    case file(ComputerId, ComputerId, ComputerItem)
 
     /// The computer that the page is about.
     var id: ComputerId? {
         switch self {
         case .home: nil
         case .connect(let again): again
-        case .one(let id), .folders(let id), .leave(let id), .folder(let id, _, _): id
+        case .one(let id), .folders(let id), .leave(let id), .folder(let id, _, _), .file(let id, _, _): id
         }
     }
 }
@@ -29,6 +30,8 @@ private var seconds: Int { Int(Date().timeIntervalSince1970) }
 struct ComputerPages: View {
     let place: ComputerAt
     @Binding var path: [SettingsPage]
+    /// A file went to a chat, so these pages get out of its way.
+    var onAsked: () -> Void = {}
     @State private var shelf = ComputerShelf.shared
     /// The first page connects one. It stays until the person has read how that ended, also when there is a computer by then.
     @State private var connecting = false
@@ -43,12 +46,14 @@ struct ComputerPages: View {
                 case .folders(let id): FoldersOfComputer(shelf: shelf, id: id, open: open)
                 case .leave(let id): LeavePage(shelf: shelf, id: id, onStay: back) { leave(id, told: true) }
                 case .folder(let id, let folder, let steps): ComputerFolderPage(shelf: shelf, id: id, folder: folder, steps: steps, open: open, onGone: back)
+                case .file(let id, let folder, let item): ComputerFilePage(ComputerFetch(shelf.desk(id), folder, item), computer: shelf.name(id), onBack: back, onAsked: onAsked)
                 }
             }
         }
     }
 
-    private func open(_ place: ComputerAt) { shelf.note = ""; shelf.fault = false; path.append(.computer(place)) }
+    /// Two quick taps on a row are one.
+    private func open(_ place: ComputerAt) { shelf.note = ""; shelf.fault = false; if path.last != .computer(place) { path.append(.computer(place)) } }
     private func back() { if !path.isEmpty { path.removeLast() } }
     /// To the first page of this part, which looks anew what there is.
     private func start() { shelf.load(); connecting = false; path = [.computer(.home)]; shelf.round += 1 }
@@ -78,7 +83,7 @@ struct ComputerPages: View {
 }
 
 /// A page of this part. The buttons stand at the thumb, and at the end of the words when large text needs the room.
-private struct ComputerFrame<Content: View, Buttons: View>: View {
+struct ComputerFrame<Content: View, Buttons: View>: View {
     let title: String
     @ViewBuilder let content: Content
     @ViewBuilder let buttons: Buttons
@@ -99,7 +104,7 @@ extension ComputerFrame where Buttons == EmptyView {
 }
 
 /// The one that leaves stands left and the main one right. With large text the main one stands on top.
-private struct TwoButtons<Leave: View, Main: View>: View {
+struct TwoButtons<Leave: View, Main: View>: View {
     @ViewBuilder let leave: Leave
     @ViewBuilder let main: Main
     @Environment(\.dynamicTypeSize) private var type
@@ -108,7 +113,7 @@ private struct TwoButtons<Leave: View, Main: View>: View {
     }
 }
 
-private struct SaidPanel<Button: View>: View {
+struct SaidPanel<Button: View>: View {
     let line: ComputerPageWords.Line
     @ViewBuilder let button: Button
     var body: some View {
@@ -124,7 +129,7 @@ private struct SaidPanel<Button: View>: View {
 extension SaidPanel where Button == EmptyView { init(_ line: ComputerPageWords.Line) { self.init(line: line) { EmptyView() } } }
 
 /// What is being done right now.
-private struct GoingLine: View {
+struct GoingLine: View {
     let words: String
     init(_ words: String) { self.words = words }
     var body: some View { HStack(spacing: 10) { Lamp(color: Ink.amber, pulse: true, size: 10); Text(words).voice(.body) }.accessibilityElement(children: .combine).accessibilityAddTraits(.updatesFrequently) }
@@ -415,6 +420,8 @@ private struct ComputerFolderPage: View {
     @State private var asks = false
     @State private var going = false
     @State private var listing: ComputerListing
+    /// The list that stands here while one of its files is open. Coming back shows it as it was.
+    @State private var stays: Ask?
     init(shelf: ComputerShelf, id: ComputerId, folder: ComputerId, steps: [ComputerStep], open: @escaping (ComputerAt) -> Void, onGone: @escaping () -> Void) {
         self.shelf = shelf; self.id = id; self.folder = folder; self.steps = steps; self.open = open; self.onGone = onGone
         let desk = shelf.desk(id)
@@ -445,17 +452,20 @@ private struct ComputerFolderPage: View {
                 Task { let answer = await desk.remove(folder); if answer == .done { onGone() } else { listing.says(answer) }; going = false }
             }]
         }
-        .task(id: Ask(find: find, round: round, away: shared?.away != nil)) {
-            await listing.look(path, find)
+        .task(id: ask) {
+            let same = stays == ask
+            stays = nil
+            if !same { await listing.look(path, find) }
         }
         .task(id: id) { await desk.watch() }.modifier(Online(on: $network))
     }
 
-    @ViewBuilder private func row(_ i: ComputerItem) -> some View {
+    private var ask: Ask { Ask(find: find, round: round, away: shelf.desk(id).view.folders?.first { $0.id == folder }?.away != nil) }
+
+    private func row(_ i: ComputerItem) -> some View {
         let name = ComputerText.clean(i.name, ComputerText.file)
-        if let inside = i.files { RowInto(title: name, detail: ComputerPageWords.files(inside)) { open(.folder(id, folder, steps + [ComputerStep(name: name, path: i.path)])) } } else {
-            VStack(alignment: .leading, spacing: 2) { Text(name).voice(.body); Text(ComputerPageWords.size(i.bytes)).voice(.small, Ink.faint) }
-                .padding(.horizontal, 14).padding(.vertical, 10).frame(maxWidth: .infinity, minHeight: 56, alignment: .leading).accessibilityElement(children: .combine)
+        return RowInto(title: name, detail: i.files.map(ComputerPageWords.files) ?? ComputerPageWords.size(i.bytes)) {
+            if i.files != nil { open(.folder(id, folder, steps + [ComputerStep(name: name, path: i.path)])) } else { stays = ask; open(.file(id, folder, i)) }
         }
     }
 }

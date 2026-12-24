@@ -124,6 +124,12 @@ nonisolated protocol ComputerFolderNews: Sendable {
     /// What came of something that the person asked for.
     enum Said: Equatable, Sendable {
         case done, atTheComputer
+        /// The computer has a file ready, and its bytes come next.
+        case ready(ComputerParcel)
+        /// This phone was taken out there.
+        case removed
+        /// The disk of the computer is full.
+        case noSpaceThere
         /// `more` asks for the next page.
         case page([ComputerItem], more: String?)
         /// This phone may not see the folder any more.
@@ -136,7 +142,7 @@ nonisolated protocol ComputerFolderNews: Sendable {
         case notReached, notChecked, failed
 
         /// Whether the same may come to something else in a moment.
-        var again: Bool { self != .notAllowed && self != .notThere }
+        var again: Bool { self != .notAllowed && self != .notThere && self != .removed }
     }
 
     private(set) var view: View
@@ -321,6 +327,37 @@ nonisolated protocol ComputerFolderNews: Sendable {
         return await call(.list(.init(folder: folder, path: path, find: find.isEmpty ? nil : find, after: after)), folder, inside: !path.isEmpty)
     }
 
+    /// Asks for a file of a folder as it is now. `.ready` when its bytes can come.
+    func open(_ folder: ComputerId, _ path: String) async -> Said { await call(.open(.init(folder: folder, path: path)), folder, inside: true) }
+
+    /// Rings when the next piece of a file does not come.
+    private final class Bell {
+        private let bound: Duration
+        private var late: Task<Void, Never>?
+        var ring = {}
+        init(_ bound: Duration) { self.bound = bound }
+        func wait() { stop(); late = Task { try? await Task.sleep(for: bound); if !Task.isCancelled { ring() } } }
+        func stop() { late?.cancel() }
+    }
+
+    /// The bytes of a parcel from `from` on. `.done` when the computer sent all that it has, `.notThere` when it does not have the parcel any
+    /// more. Only the wait for the next piece has a bound, because a large file takes its time. When `take` throws, it ends as if the line broke,
+    /// so whoever takes them remembers why.
+    func bytes(_ parcel: ComputerId, from: Int64, take: @escaping @MainActor (Data) async throws -> Void) async -> Said {
+        await withLine { line, number in
+            let bell = Bell(self.bound)
+            let work = Task { try await line.parcel(number, parcel, from: from) { bell.stop(); try await take($0); bell.wait() } }
+            bell.ring = { work.cancel() }
+            bell.wait()
+            defer { bell.stop() }
+            let whole = try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
+            return switch whole { case true?: .done; case false?: .notThere; case nil: .failed }
+        }
+    }
+
+    /// The parcel is on this phone. When the computer does not hear of it, it lets it go by itself after a while.
+    func have(_ parcel: ComputerId) async { _ = await withLine { line, number in try await self.bounded { try await line.have(number, parcel) }; return .done } }
+
     /// Everything of it goes from this phone. False when the computer does not know that yet, so somebody has to take the phone out there. It
     /// goes on when the page is left, because the computer may have forgotten this phone by then. It throws when this phone cannot take it away.
     func disconnect() async throws -> Bool {
@@ -335,19 +372,28 @@ nonisolated protocol ComputerFolderNews: Sendable {
 
     /// `but` is for a result that means something else to this call.
     private func call(_ call: ComputerCall, _ folder: ComputerId? = nil, inside: Bool = false, within: Duration? = nil, but: @escaping (ComputerCallResult?) -> Said? = { _ in nil }) async -> Said {
-        guard let line = open() else { return .notReached }
-        do {
-            return try await bounded(within: within) {
-                guard let hello = try await line.hello() else { return .failed }
-                guard hello.computer == self.id else { return .notChecked }
-                guard case .use(let number) = ContractRules.common(phone: ContractRules.speaks, computer: hello.contract) else { return .failed }
+        await withLine(within: within) { line, number in
+            try await self.bounded(within: within) {
                 let result = try await line.call(number, call)
                 if let said = but(result) { return said }
                 var away: SharedFolder.Gone?
                 if case .fault = result, let folder { away = try await (line as? any ComputerFolderNews)?.away()[folder] }
                 return Self.said(result, inside: inside, away: away)
             }
-        } catch { return error is ComputerNotVerified ? .notChecked : error is ComputerTooMuch ? .later(seconds: nil) : .notReached }
+        }
+    }
+
+    /// Checks first that it is this computer, and which contract both speak.
+    private func withLine(within: Duration? = nil, _ go: (any ComputerLine, Int) async throws -> Said) async -> Said {
+        guard let line = open() else { return .notReached }
+        do {
+            guard let hello = try await bounded(within: within, { try await line.hello() }) else { return .failed }
+            guard hello.computer == id else { return .notChecked }
+            guard case .use(let number) = ContractRules.common(phone: ContractRules.speaks, computer: hello.contract) else { return .failed }
+            return try await go(line, number)
+        } catch {
+            return switch error { case is ComputerNotVerified: .notChecked; case is ComputerTooMuch: .later(seconds: nil); case is ComputerRevoked: .removed; default: .notReached }
+        }
     }
 
     /// `inside`: it was asked about something below the folder. `away`: the computer says that this folder is not there now.
@@ -356,8 +402,11 @@ nonisolated protocol ComputerFolderNews: Sendable {
         case .done: .done
         case .atTheComputer: .atTheComputer
         case .page(let p): .page(p.items, more: p.more)
+        case .parcel(let p): .ready(p)
         case .fault(let f):
             switch f.why {
+            case .removed, .phoneNotKnown: .removed
+            case .diskFull: .noSpaceThere
             case .paused: .paused(until: f.until.map { Int($0) })
             case .gettingReady, .noRoom, .busy: .later(seconds: f.seconds)
             case .notAllowed: .notAllowed

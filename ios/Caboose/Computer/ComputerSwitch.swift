@@ -23,6 +23,10 @@ nonisolated enum ComputerBuild {
     /// Nil at an address: the line there connects without a square.
     static var meeting: (any ComputerMeeting)? { pretend }
     @MainActor static var standIn: (any ComputerStandIn)? { pretend.flatMap { $0.withCamera ? nil : $0 } }
+    /// Nil when the phone itself says whether it is on mobile data.
+    @MainActor static var mobile: Bool? { pretend?.mobile }
+    /// What is free on this phone, in the place of the real number.
+    @MainActor static var free: Int64? { pretend?.free }
 
     static func address(_ given: String?) -> String? {
         var s = (given ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -35,6 +39,8 @@ nonisolated enum ComputerBuild {
     static let typedCodes = false
     static var meeting: (any ComputerMeeting)? { nil }
     @MainActor static var standIn: (any ComputerStandIn)? { nil }
+    @MainActor static var mobile: Bool? { nil }
+    @MainActor static var free: Int64? { nil }
     static func line(_ id: ComputerId, _ key: String) -> (any ComputerLine)? { nil }
     #endif
 }

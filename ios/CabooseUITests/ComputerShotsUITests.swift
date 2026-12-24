@@ -102,6 +102,36 @@ final class ComputerShotsUITests: ScreenTest {
         folders("notallowed"); tap("Photos 2026"); seen("This phone may not see this folder any more."); shots("65-folder-not-allowed")
     }
 
+    private let film = "Film of the wedding.mov"
+    /// Connects and opens a file of the first folder.
+    private func file(_ then: String, _ name: String) { folders(then); tap("Photos 2026"); tap(name) }
+    /// A tap on a file, and what the person can do with it.
+    private func aFile() {
+        file("", "Notes.txt"); seen("Water the plants."); shots("70-file-text")
+        // The person can close the place chooser, and nothing is said then.
+        tap("Save to Files"); let save = app.buttons["Save"].firstMatch, cancel = app.buttons["Cancel"].firstMatch
+        // The chooser is another program of the system, which the first time takes a while to start.
+        XCTAssert(save.waitForExistence(timeout: slowPatience)); cancel.tap(); XCTAssert(save.waitForNonExistence(timeout: patience))
+        XCTAssert(button("Save to Files").exists); XCTAssertFalse(button("Kept as").exists)
+        tap("Save to Files"); XCTAssert(save.waitForExistence(timeout: slowPatience)); XCTAssert(save.wait(for: \.isHittable, toEqual: true, timeout: slowPatience)); save.tap()
+        // One of an earlier run is there already. Both stay then, and the page says the new name, which has a number.
+        let both = app.buttons["Keep Both"].waitForExistence(timeout: 2); if both { app.buttons["Keep Both"].tap() }
+        seen(both ? "Kept as Notes " : "Kept as Notes.txt"); XCTAssertFalse(button("Save to Files").exists); shots("71-file-kept"); back()
+        tap("Beach at sunset.jpg"); XCTAssert(app.images["Beach at sunset.jpg"].waitForExistence(timeout: patience)); shot("72-file-picture"); back()
+        tap("A letter to the insurance"); seen("The pages of A letter"); shot("73-file-pdf"); back()
+        tap("Empty list.txt"); seen("This file is empty."); shot("74-file-empty"); XCTAssertFalse(button("Share").exists); back()
+        tap("Notes.txt"); tap("Ask about it"); XCTAssert(app.buttons["Send"].waitForExistence(timeout: patience)); seen("Notes.txt"); shot("79-file-asked"); XCTAssert(server.chats.isEmpty)
+        file("mobile+slow", film); seen("You are on mobile data."); shots("75-file-mobile")
+        tap("Use mobile data"); seen("24.0 MB of 48.0 MB"); seen("Keep Caboose open"); shots("76-file-fetching"); tap("Stop"); XCTAssert(button("Empty list.txt").waitForExistence(timeout: patience))
+        file("cut", film); seen("The connection broke off."); shots("77-file-broke-off")
+        tap("Try again"); seen("Caboose cannot show this kind of file."); shots("78-file-no-view"); XCTAssertFalse(button("Ask about it").exists)
+    }
+    private func noFile() {
+        for (n, (word, words)) in [("gone", "This is gone or was moved."), ("nospace", "has no space for this."), ("phonefull", "This phone has no space for this."), ("damaged", "The file arrived damaged."), ("paused", "is paused until"), ("later", "answers later."), ("off", "cannot be reached.")].enumerated() {
+            file("x+file:\(word)", "Notes.txt"); seen(words); shots("\(80 + n)-file-\(word)")
+        }
+    }
+
     private func dark() { theme = "dark"; large = true }
     func testConnectLight() { connect() }
     func testConnectDarkLargest() { dark(); connect() }
@@ -113,6 +143,11 @@ final class ComputerShotsUITests: ScreenTest {
     func testFoldersDarkLargest() { dark(); theFolders() }
     func testInsideLight() { inside() }
     func testInsideDarkLargest() { dark(); inside() }
+
+    func testFileLight() { aFile() }
+    func testFileDarkLargest() { dark(); aFile() }
+    func testNoFileLight() { noFile() }
+    func testNoFileDarkLargest() { dark(); noFile() }
 
     /// Without the switch, which is all that a release has, there is no row.
     func testNoRowWithoutTheSwitch() { start(nil); XCTAssert(button("Connections").waitForExistence(timeout: patience)); XCTAssertFalse(button("Your computer").exists) }
