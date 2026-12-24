@@ -31,7 +31,7 @@ object ConnectCode {
 }
 
 /** Why a pairing came to nothing. */
-enum class NotConnected { UsedByAnother, CodeOver, NoSuchComputer, /** See [ComputerNotVerified]. */ NotChecked, SaidNo, TooManyTries, UpdatePhone, UpdateComputer, Lost, NotKept, Other }
+enum class NotConnected { UsedByAnother, CodeOver, NoSuchComputer, /** See [ComputerNotVerified]. */ NotChecked, SaidNo, /** See [ComputerRevoked]. */ NotLetIn,TooManyTries, UpdatePhone, UpdateComputer, Lost, NotKept, Other }
 
 /**
  * The way from a scanned code to a computer. It takes the key of the computer from the code and breaks off by itself at any other, so nobody
@@ -118,7 +118,8 @@ class ComputerPairing(
         } catch (e: CancellationException) {
             throw e
         } catch (e: IOException) {
-            steps.value = Step.Not(if (e is ComputerNotVerified) NotConnected.NotChecked else NotConnected.Lost, open?.name?.let { ComputerText.clean(it, ComputerText.NAME) })
+            val why = when (e) { is ComputerNotVerified -> NotConnected.NotChecked; is ComputerRevoked -> NotConnected.NotLetIn; is ComputerTooMuch -> NotConnected.Other; else -> NotConnected.Lost }
+            steps.value = Step.Not(why, open?.name?.let { ComputerText.clean(it, ComputerText.NAME) })
         } finally {
             open?.let(::giveUp)
         }

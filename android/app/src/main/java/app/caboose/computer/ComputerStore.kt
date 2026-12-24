@@ -64,16 +64,15 @@ class ComputerStore(private val dir: File, private val box: SecretBox = VaultBox
     @Synchronized fun toldLostWorks() { book; if (worksLost) write(saved, lost, lostWorks = false) }
 
     /** At each start. A file that cannot be read now waits for the next one. */
-    @Synchronized fun tidy(now: Long) { book; runCatching { keep.tidy(now) }; forgetOver(now) }
+    @Synchronized fun tidy(now: Long) { book; runCatching { keep.tidy(now) } }
 
-    /** The key of a phone that was removed there stays as long as somebody can put it back. After that, or when it has ended for good, it goes. */
-    @Synchronized fun forgetOver(now: Long) {
-        book
-        val next = saved.map { s ->
-            val over = when (val a = s.access) { is ComputerStanding.Removed -> a.content.until <= now; ComputerStanding.Unknown -> true; else -> false }
-            if (over) s.copy(key = "") else s
-        }
-        if (next != saved) write(next, lost)
+    /**
+     * The line said that the connection has ended for good, see [ComputerRevoked]. Only that and a [disconnect] take the key: a phone that was
+     * removed can be put back, and the clock here can be wrong about until when.
+     */
+    @Synchronized fun revoked(id: ComputerId, pairing: String, now: Long) {
+        change(id, pairing) { it.hears(id, ComputerLive.Standing(ComputerStanding.Unknown), now).book }
+        write(saved.map { if (it.id == id) it.copy(key = "") else it }, lost)
     }
 
     /** The key of a connected computer, and only of one: so nothing but the pairing can go to another. */

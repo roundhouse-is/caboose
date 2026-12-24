@@ -98,10 +98,10 @@ class ComputerShotsTest {
         tap("maple"); wait(ComputerPageWords.DONE); shot("08-connected")
         assertEquals(1, store.book.computers.size)
         page.runOnIdle { forget() }
-        for ((i, word) in listOf("used" to "Somebody else used this code.", "over" to "This code no longer works.", "nobody" to "There is no such computer", "clock" to "The computer could not be checked.", "no" to "The computer said no.",
-            "lost" to "The computer stopped answering.", "tries" to "Too many tries.", "new" to "Update Caboose on this phone first.", "old" to "Update Caboose on the computer first.", "failed" to "That did not work.").withIndex()) {
+        for ((i, word) in listOf("used" to "Somebody else used this code.", "over" to "This code no longer works.", "nobody" to "There is no such computer", "clock" to "The computer could not be checked.", "no" to "Somebody at the computer said no.",
+            "lost" to "The computer stopped answering.", "tries" to "Too many tries.", "new" to "Update Caboose on this phone first.", "old" to "Update Caboose on the computer first.", "failed" to "Something went wrong.", "notin" to "The computer did not let this phone in.").withIndex()) {
             open(word.first); scan()
-            if (word.first in setOf("no", "lost", "new", "old")) yes()
+            if (word.first in setOf("no", "notin", "lost", "new", "old")) yes()
             wait(word.second); shot("%02d-not-%s".format(10 + i, word.first)); assertTrue(store.book.computers.isEmpty())
         }
         tap(ComputerPageWords.SCAN_NEW); wait(ComputerPageWords.HOLD_HOW)
@@ -128,6 +128,7 @@ class ComputerShotsTest {
         page.runOnIdle { ComputerBuild.pretend!!.set("off") }
         page.onAllNodesWithText(ComputerPageWords.DISCONNECT).let { all -> all[all.fetchSemanticsNodes().lastIndex].performClick() }
         wait("could not be told"); assertEquals(1, store.book.computers.size); shot("40-not-told")
+        open("revoked"); wait("Connect it again."); shot("43-connect-again")
     }
 
     @Test fun a3_itsFolders() {

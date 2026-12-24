@@ -72,13 +72,14 @@ object ComputerPageWords {
         NotConnected.CodeOver -> Line("This code no longer works.", "The computer shows a new one.")
         NotConnected.NoSuchComputer -> Line("There is no such computer in this network.", "Is it on, and is this phone in the same network?")
         NotConnected.NotChecked -> Line("The computer could not be checked.", TIME)
-        NotConnected.SaidNo -> Line("The computer said no.", "Nothing was connected.")
+        NotConnected.SaidNo -> Line("Somebody at the computer said no.", "Nothing was connected.")
+        NotConnected.NotLetIn -> Line("The computer did not let this phone in.", "Nothing was connected.")
         NotConnected.TooManyTries -> Line("Too many tries.", "Ask for a new code at the computer.")
         NotConnected.UpdatePhone -> Line("Update Caboose on this phone first.", "The computer has a newer one.")
         NotConnected.UpdateComputer -> Line("Update Caboose on the computer first.", "This phone has a newer one.")
         NotConnected.Lost -> Line("The computer stopped answering.", "Nothing was connected.")
         NotConnected.NotKept -> Line("This phone could not store the connection.", "Nothing was connected. Is there room on this phone?")
-        NotConnected.Other -> Line("That did not work.", "Nothing was connected.")
+        NotConnected.Other -> Line("Something went wrong.", "Nothing was connected. Try again.")
     }
 
     /** Null when all is well. Nothing here is about the AI of the computer. */
@@ -98,7 +99,7 @@ object ComputerPageWords {
 
     /** For a computer that does not know this phone any more. Null for every other. */
     fun gone(standing: Standing, given: String, now: Long, zone: ZoneId = ZoneId.systemDefault()): Line? = when (standing) {
-        is Standing.Removed -> Line("This phone was removed at $given. Your chats are all here.", standing.until?.let { "Somebody there can put it back until ${ComputerWords.day(it, zone)}. It is connected again by itself then." }.orEmpty())
+        is Standing.Removed -> Line("This phone was removed at $given. Your chats are all here.", standing.until?.let { "Somebody there can put it back until ${ComputerWords.day(it, zone)}. It is connected again by itself then." } ?: "Connect it again.")
         Standing.VisitOver -> Line("$given no longer answers this phone. Your chats are all here.")
         is Standing.Off -> if (standing.uninstalled) Line("Caboose was removed from $given. Your chats are all here.") else null
         else -> null

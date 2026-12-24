@@ -16,13 +16,14 @@
     { "why": "CodeOver", "title": "This code no longer works.", "rest": "The computer shows a new one." },
     { "why": "NoSuchComputer", "title": "There is no such computer in this network.", "rest": "Is it on, and is this phone in the same network?" },
     { "why": "NotChecked", "title": "The computer could not be checked.", "rest": "A clock may be wrong, or another computer answered. Check that the time is right on both." },
-    { "why": "SaidNo", "title": "The computer said no.", "rest": "Nothing was connected." },
+    { "why": "SaidNo", "title": "Somebody at the computer said no.", "rest": "Nothing was connected." },
+    { "why": "NotLetIn", "title": "The computer did not let this phone in.", "rest": "Nothing was connected." },
     { "why": "TooManyTries", "title": "Too many tries.", "rest": "Ask for a new code at the computer." },
     { "why": "UpdatePhone", "title": "Update Caboose on this phone first.", "rest": "The computer has a newer one." },
     { "why": "UpdateComputer", "title": "Update Caboose on the computer first.", "rest": "This phone has a newer one." },
     { "why": "Lost", "title": "The computer stopped answering.", "rest": "Nothing was connected." },
     { "why": "NotKept", "title": "This phone could not store the connection.", "rest": "Nothing was connected. Is there room on this phone?" },
-    { "why": "Other", "title": "That did not work.", "rest": "Nothing was connected." }
+    { "why": "Other", "title": "Something went wrong.", "rest": "Nothing was connected. Try again." }
   ],
   "names": [
     { "computers": [{}], "shown": ["Home computer"] },
@@ -46,7 +47,7 @@
   "now": 1766602800,
   "gone": [
     { "standing": "Removed", "until": 1767121200, "title": "This phone was removed at Studio. Your chats are all here.", "rest": "Somebody there can put it back until Tue 30 Dec. It is connected again by itself then." },
-    { "standing": "Removed", "title": "This phone was removed at Studio. Your chats are all here.", "rest": "" },
+    { "standing": "Removed", "title": "This phone was removed at Studio. Your chats are all here.", "rest": "Connect it again." },
     { "standing": "VisitOver", "title": "Studio no longer answers this phone. Your chats are all here.", "rest": "" },
     { "standing": "Uninstalled", "title": "Caboose was removed from Studio. Your chats are all here.", "rest": "" },
     { "standing": "Closed", "title": null },

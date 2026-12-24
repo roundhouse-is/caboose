@@ -76,19 +76,18 @@ class ComputerDesk(private val store: ComputerStore, private val id: ComputerId,
 
     private suspend fun ask() {
         val known = store.book[id]
-        store.forgetOver(now())
         val reach = if (known == null) Reach.NotHere else try { hear(known.pairing) } catch (_: ComputerNotVerified) { Reach.NotChecked } catch (_: ComputerTooMuch) { Reach.Later } catch (_: ComputerRevoked) {
             // Disconnected or connected anew in between: then it was about the pairing of before.
-            try { store.change(id, known.pairing) { it.hears(id, ComputerLive.Standing(ComputerStanding.Unknown), now()).book }; Reach.Here } catch (_: PairingIsOver) { Reach.NotHere }
+            try { store.revoked(id, known.pairing, now()); Reach.Here } catch (_: PairingIsOver) { Reach.NotHere }
         } catch (_: IOException) { Reach.NotHere }
-        store.forgetOver(now())
         val away = if (reach == Reach.Here) try { (open() as? ComputerFolderNews)?.away().orEmpty() } catch (_: IOException) { views.value.away } else views.value.away
         views.value = View(store.book[id], store.keyIs(id), reach, away)
     }
 
     private suspend fun hear(pairing: String): Reach {
         val line = open() ?: return Reach.NotHere
-        val hello = line.hello()?.takeIf { it.computer == id } ?: return Reach.NotHere
+        val hello = line.hello() ?: return Reach.NotHere
+        if (hello.computer != id) return Reach.NotChecked
         store.change(id, pairing) { it.hears(id, hello, now()) }
         if (hello.standing != ComputerStanding.In) return Reach.Here
         val number = when (val c = ContractRules.common(ContractRules.SPEAKS, hello.contract)) {

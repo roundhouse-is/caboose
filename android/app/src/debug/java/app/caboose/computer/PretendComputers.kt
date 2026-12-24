@@ -37,6 +37,7 @@ class PretendComputers(words: String) : ComputerMeeting, ComputerStandIn {
         return ComputerMeeting.Answer.Met(id, RequestId.new(), name(id), listOf("maple", "river", "lantern")) {
             val said = yes.await()
             if ("lost" in going) throw IOException("The line broke off.")
+            if ("notin" in going) throw ComputerRevoked()
             hello(id, if (said && "no" !in going) ComputerStanding.In else ComputerStanding.Unknown).also { if (it.standing == ComputerStanding.In) then?.let { next -> going = next; then = null; states = 0 } }
         }
     }
@@ -46,7 +47,7 @@ class PretendComputers(words: String) : ComputerMeeting, ComputerStandIn {
 
     private fun name(id: ComputerId) = if (id == SECOND && "named" in going) "Studio" else null
     private fun hello(id: ComputerId, standing: ComputerStanding) =
-        ComputerHello(if ("old" in going) ComputerVersions(0, 0) else if ("new" in going) ComputerVersions(9, 9) else ComputerVersions(1, 3), "0.4.0", id, name(id), "en", standing, listOf("folders", "jobs"))
+        ComputerHello(if ("old" in going) ComputerVersions(0, 0) else if ("new" in going) ComputerVersions(9, 9) else ComputerVersions(1, 3), "0.4.0", if ("stranger" in going) "somebody-else" else id, name(id), "en", standing, listOf("folders", "jobs"))
 
     fun line(id: ComputerId): ComputerLine = Line(id)
 
@@ -56,7 +57,7 @@ class PretendComputers(words: String) : ComputerMeeting, ComputerStandIn {
         override suspend fun hello(): ComputerHello {
             if ("quiet" in going) CompletableDeferred<Unit>().await()
             here()
-            return hello(id, if ("removed" in going) ComputerStanding.Removed(ComputerStandingRemovedInner(NOW + 6 * 24 * 3600)) else ComputerStanding.In)
+            return hello(id, if ("removed" in going) ComputerStanding.Removed(ComputerStandingRemovedInner(NOW + 6 * 24 * 3600)) else if ("unknown" in going) ComputerStanding.Unknown else ComputerStanding.In)
         }
 
         override suspend fun state(contract: Int): ComputerState {

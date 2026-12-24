@@ -70,7 +70,7 @@ class ComputerPagesTest {
 
     @Test fun eachReasonIsSaidAndNothingIsKept() = runBlocking {
         for ((word, why) in mapOf("used" to NotConnected.UsedByAnother, "over" to NotConnected.CodeOver, "nobody" to NotConnected.NoSuchComputer, "clock" to NotConnected.NotChecked,
-            "tries" to NotConnected.TooManyTries, "failed" to NotConnected.Other, "no" to NotConnected.SaidNo, "lost" to NotConnected.Lost, "old" to NotConnected.UpdateComputer, "new" to NotConnected.UpdatePhone)) {
+            "tries" to NotConnected.TooManyTries, "failed" to NotConnected.Other, "notin" to NotConnected.NotLetIn, "stranger" to NotConnected.Other, "no" to NotConnected.SaidNo, "lost" to NotConnected.Lost, "old" to NotConnected.UpdateComputer, "new" to NotConnected.UpdatePhone)) {
             val pretend = PretendComputers(word); val p = pairing(pretend)
             assertEquals(word, why, (scan(pretend, p).second as ComputerPairing.Step.Not).why)
             assertTrue(word, store.book.computers.isEmpty() && store.book.met.isEmpty())
@@ -158,13 +158,22 @@ class ComputerPagesTest {
         }
     }
 
-    /** The key stays as long as somebody there can put the phone back, and goes after that. */
-    @Test fun theKeyIsKeptUntilTheDateOfARemoval() = runBlocking {
+    /** The clock of this phone can be wrong, so neither a date that is over nor an `unknown` takes the key. */
+    @Test fun aRemovalNeverTakesTheKey() = runBlocking {
         val pretend = PretendComputers(""); scan(pretend); pretend.set("removed"); desk(pretend).refresh()
-        assertEquals(KeyIs.There, ComputerStore(dir.root, PlainBox()).keyIs(PretendComputers.FIRST))
-        val later = ComputerDesk(store, PretendComputers.FIRST, line(pretend)) { NOW + 7 * 24 * 3600 }; pretend.set("off"); later.refresh()
-        assertEquals(KeyIs.Gone, ComputerStore(dir.root, PlainBox()).keyIs(PretendComputers.FIRST))
-        assertEquals(Standing.Removed(null), later.view.value.standing(true, NOW + 7 * 24 * 3600))
+        val after = NOW + 7 * 24 * 3600; val later = ComputerDesk(store, PretendComputers.FIRST, line(pretend)) { after }
+        for (word in listOf("off", "unknown")) {
+            pretend.set(word); later.refresh(); ComputerStore(dir.root, PlainBox()).tidy(after)
+            assertEquals(word, KeyIs.There, ComputerStore(dir.root, PlainBox()).keyIs(PretendComputers.FIRST))
+            assertEquals(word, Standing.Removed(null), later.view.value.standing(true, after))
+        }
+        pretend.set(""); later.refresh(); assertEquals(Standing.Ready, later.view.value.standing(true, after)!!.worker)
+    }
+
+    /** One that answers under another name is not the computer, and the page says that it could not be checked. */
+    @Test fun anAnswerUnderAnotherNameIsSaid() = runBlocking {
+        val pretend = PretendComputers(""); scan(pretend); pretend.set("stranger"); val desk = desk(pretend); desk.refresh()
+        assertEquals(ComputerDesk.Reach.NotChecked, desk.view.value.reach); assertEquals(KeyIs.There, desk.view.value.key)
     }
 
     @Test fun aRevokedKeyIsForgottenAndTooMuchIsNoRemoval() = runBlocking {
