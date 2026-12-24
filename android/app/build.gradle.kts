@@ -97,6 +97,15 @@ abstract class CopyTessdata : DefaultTask() {
 val copyTessdata = tasks.register<CopyTessdata>("copyTessdata") { from.from(tessdata) }
 androidComponents { onVariants { it.sources.assets?.addGeneratedSourceDirectory(copyTessdata, CopyTessdata::out) } }
 
+/** What changed in each version, from the root of the repository, where the iPhone app and the release take it from too. */
+abstract class CopyNews : DefaultTask() {
+    @get:InputFile abstract val from: RegularFileProperty
+    @get:OutputDirectory abstract val out: DirectoryProperty
+    @TaskAction fun copy() { from.get().asFile.let { it.copyTo(out.get().file(it.name).asFile, overwrite = true) } }
+}
+val copyNews = tasks.register<CopyNews>("copyNews") { from = rootDir.resolve("../WHATS-NEW.md") }
+androidComponents { onVariants { it.sources.assets?.addGeneratedSourceDirectory(copyNews, CopyNews::out) } }
+
 /**
  * A test that waits for ever fails instead of holding the build. Both tasks run at once and take about
  * 3 min 15 s here; on GitHub's slower runner the green runs took close to 5 minutes, and on 23 Dec 2026 they

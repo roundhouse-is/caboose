@@ -1,0 +1,66 @@
+{
+  "text": "# What's new\n\n## 2.10.0 (3 March 2031)\n\n### New\n\n- A kite flies on its own.\n- iPhone: The string is blue.\n\n### Fixed\n\n- Android: The tail no longer falls off.\n\n## 2.9.1 (1 March 2031)\n\nSmall repairs. Nothing works differently.\n\n## 2.9.0 (28 February 2031)\n\n### New\n\n- Android: A kite has a name.\n\n### Fixed\n\n- Note: a colon in a line is no phone.\n\n## 2.8.0 (1 February 2031)\n\n### New\n\n- The first kite.\n",
+  "reads": [
+    {
+      "id": "android_newest", "phone": "Android", "app": "2.10.0",
+      "shown": [
+        { "version": "2.10.0", "date": "3 March 2031", "new": ["A kite flies on its own."], "fixed": ["The tail no longer falls off."] },
+        { "version": "2.9.1", "date": "1 March 2031", "new": [], "fixed": [] },
+        { "version": "2.9.0", "date": "28 February 2031", "new": ["A kite has a name."], "fixed": ["Note: a colon in a line is no phone."] },
+        { "version": "2.8.0", "date": "1 February 2031", "new": ["The first kite."], "fixed": [] }
+      ]
+    },
+    {
+      "id": "iphone_newest", "phone": "iPhone", "app": "2.10.0",
+      "shown": [
+        { "version": "2.10.0", "date": "3 March 2031", "new": ["A kite flies on its own.", "The string is blue."], "fixed": [] },
+        { "version": "2.9.1", "date": "1 March 2031", "new": [], "fixed": [] },
+        { "version": "2.9.0", "date": "28 February 2031", "new": [], "fixed": ["Note: a colon in a line is no phone."] },
+        { "version": "2.8.0", "date": "1 February 2031", "new": ["The first kite."], "fixed": [] }
+      ]
+    },
+    {
+      "id": "a_version_to_come_is_not_shown", "phone": "Android", "app": "2.9.0",
+      "shown": [
+        { "version": "2.9.0", "date": "28 February 2031", "new": ["A kite has a name."], "fixed": ["Note: a colon in a line is no phone."] },
+        { "version": "2.8.0", "date": "1 February 2031", "new": ["The first kite."], "fixed": [] }
+      ]
+    }
+  ],
+  "lines": [
+    { "id": "updated_with_new", "phone": "Android", "app": "2.10.0", "had": "2.9.1", "line": true, "above": "2.9.1", "words": "You had 2.9.1 before" },
+    { "id": "ten_is_after_nine", "phone": "iPhone", "app": "2.10.0", "had": "2.9.0", "line": true, "above": "2.9.0", "words": "You had 2.9.0 before" },
+    { "id": "seen", "phone": "Android", "app": "2.10.0", "had": "2.10.0", "line": false, "above": null, "words": null },
+    { "id": "only_repairs", "phone": "Android", "app": "2.9.1", "had": "2.9.0", "line": false, "above": "2.9.0", "words": "You had 2.9.0 before" },
+    { "id": "two_versions_at_once", "phone": "Android", "app": "2.9.1", "had": "2.8.0", "line": true, "above": "2.8.0", "words": "You had 2.8.0 before" },
+    { "id": "new_on_the_other_phone_only", "phone": "iPhone", "app": "2.9.1", "had": "2.8.0", "line": false, "above": "2.8.0", "words": "You had 2.8.0 before" },
+    { "id": "had_one_without_an_entry", "phone": "Android", "app": "2.10.0", "had": "2.9.5", "line": true, "above": "2.9.1", "words": "You had 2.9.5 before" },
+    { "id": "had_one_before_the_first_entry", "phone": "Android", "app": "2.10.0", "had": "2.7.0", "line": true, "above": null, "words": null },
+    { "id": "went_back_to_an_older_app", "phone": "Android", "app": "2.9.0", "had": "2.10.0", "line": false, "above": null, "words": null }
+  ],
+  "silent": {
+    "text": "# What's new\n\n## 0.19.0 (3 March 2031)\n\n### New\n\n- A kite flies on its own.\n\n## 0.18.1 (1 March 2031)\n\n### Fixed\n\n- The tail no longer falls off.\n\n## 0.18.0 (28 February 2031)\n\n### New\n\n- The first kite.\n",
+    "lines": [
+      { "id": "kept_nothing_and_updated", "phone": "Android", "app": "0.19.0", "had": "", "line": true, "above": null, "words": null },
+      { "id": "kept_nothing_before_the_first_that_keeps", "phone": "Android", "app": "0.18.1", "had": "", "line": false, "above": null, "words": null }
+    ]
+  },
+  "headings": {
+    "text": "# What's new\n\n## 2.10.0 (3 March 2031)\n\n### New\n\n- A kite flies on its own.\n\n## 2.9.1\n\n### Fixed\n\n- A line under a heading without a date.\n\n## Notes\n\n- A line under a heading that is no version.\n\n## 2.9.0 (28 February 2031)\n\n### Fixed\n\n- The tail no longer falls off.\n",
+    "shown": [
+      { "version": "2.10.0", "date": "3 March 2031", "new": ["A kite flies on its own."], "fixed": [] },
+      { "version": "2.9.0", "date": "28 February 2031", "new": [], "fixed": ["The tail no longer falls off."] }
+    ]
+  },
+  "starts": [
+    { "id": "the_one_that_ran_not_the_one_seen", "starts": [{ "app": "2.9.0", "does": "opens" }, { "app": "2.9.1" }, { "app": "2.10.0" }], "line": true, "above": "2.9.1", "words": "You had 2.9.1 before" },
+    { "id": "the_cross_leaves_the_rule", "starts": [{ "app": "2.9.0", "does": "opens" }, { "app": "2.10.0", "does": "closes" }, { "app": "2.10.0" }], "line": false, "above": "2.9.0", "words": "You had 2.9.0 before" },
+    { "id": "the_page_ends_both", "starts": [{ "app": "2.9.0", "does": "opens" }, { "app": "2.10.0", "does": "opens" }, { "app": "2.10.0" }], "line": false, "above": null, "words": null },
+    { "id": "starting_again_changes_nothing", "starts": [{ "app": "2.9.0", "does": "opens" }, { "app": "2.10.0" }, { "app": "2.10.0" }], "line": true, "above": "2.9.0", "words": "You had 2.9.0 before" },
+    { "id": "going_back_reopens_no_line", "starts": [{ "app": "2.10.0", "does": "closes" }, { "app": "2.9.0", "does": "opens" }, { "app": "2.10.0" }], "line": false, "above": "2.9.0", "words": "You had 2.9.0 before" },
+    { "id": "in_the_older_app_nothing_is_new", "starts": [{ "app": "2.10.0" }, { "app": "2.9.0" }], "line": true, "above": null, "words": null },
+    { "id": "not_known_what_ran", "starts": [{ "app": "2.10.0" }], "line": true, "above": null, "words": null },
+    { "id": "just_installed", "starts": [{ "app": "2.9.0", "fresh": true }, { "app": "2.10.0", "fresh": true }], "line": false, "above": null, "words": null },
+    { "id": "set_up_then_updated", "starts": [{ "app": "2.9.0", "fresh": true, "does": "sets_up" }, { "app": "2.10.0" }], "line": true, "above": "2.9.0", "words": "You had 2.9.0 before" }
+  ]
+}

@@ -35,7 +35,7 @@ import kotlinx.coroutines.launch
 
 /** Destinations and the conversation list. At Expanded this is History, so Library leaves its own History tab out. */
 @Composable
-fun NavSidebar(current: String, live: Boolean, openId: String?, timetableCount: Int = 0, timetableOverdue: Int = 0, onGo: (Dest) -> Unit, onPalette: () -> Unit, onNewChat: () -> Unit, onOpen: (String) -> Unit, /** Null when no folder can be made. */ onTrack: ((String) -> Unit)?, onDelete: (String) -> Unit) {
+fun NavSidebar(current: String, live: Boolean, openId: String?, timetableCount: Int = 0, timetableOverdue: Int = 0, onGo: (Dest) -> Unit, onPalette: () -> Unit, onNewChat: () -> Unit, onOpen: (String) -> Unit, /** Null when no folder can be made. */ onTrack: ((String) -> Unit)?, onDelete: (String) -> Unit, onNews: () -> Unit = {}) {
     val ctx = LocalContext.current
     val dao = remember { AppDb.get(ctx).dao() }
     val documents = remember { AppDb.get(ctx).documents() }
@@ -87,6 +87,8 @@ fun NavSidebar(current: String, live: Boolean, openId: String?, timetableCount: 
                     }
                 }
             }
+            // Under the list: nothing in it moves when the line goes, and it is seen wherever the list stands.
+            NewsLine(inset = 16.dp, keepsRoom = false, onOpen = onNews)
             // The keyboard of the chat beside it reaches under here, and would hide Undo.
             PassingMessage(snack, Modifier.imePadding().padding(8.dp))
         }

@@ -43,6 +43,7 @@ import app.caboose.browser.BrowserApprovalBuild
 import app.caboose.browser.BrowserPanelHost
 import app.caboose.browser.BrowserPrivateBuild
 import app.caboose.data.AppDb
+import app.caboose.data.News
 import app.caboose.data.Prefs
 import app.caboose.documents.DocWrite
 import app.caboose.folders.Exchanges
@@ -267,6 +268,7 @@ class MainActivity : ComponentActivity() {
             val u = i.getStringExtra("rh_url"); val k = i.getStringExtra("rh_key")
             i.getStringExtra("rh_drop")?.let { app.caboose.ui.DebugDrop.modalities = it.split(',').toSet() }
             if (!u.isNullOrBlank() && !k.isNullOrBlank()) Prefs.get(this).update { it.at(u, k).copy(onboarded = true) }
+            i.getStringExtra("news_had")?.let { had -> Prefs.get(this).run { update { it.copy(newsSeen = had) }; keep(ran.copy(before = had)) } }
             ActionsBuild.read(this, i)
             researchSeed = i.getStringExtra("rh_research_seed")?.takeIf { it.isNotBlank() }
             if (researchSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
@@ -500,7 +502,7 @@ class MainActivity : ComponentActivity() {
                     KeyHost(win, route, caps, chat, live, panel, palette, nav, newChat, goChat, goDest) { shortcuts = it }
                     if (chrome && (win.nav == NavKind.Rail || sidebar && beside)) NavRail(route, caps.live, actions.count, actions.overdueCount, goDest)
                     if (chrome && sidebar && !beside) NavSidebar(route, caps.live, convId, actions.count, actions.overdueCount, goDest,
-                        onPalette = { palette.value = true }, onNewChat = newChat, onOpen = { id -> chat.open(id); goChat() }, onTrack = if (remember { chat.tracks() }) ({ id -> chat.open(id); goChat(); chat.keepTrack() }) else null, onDelete = { chat.deleteChat(it) })
+                        onPalette = { palette.value = true }, onNewChat = newChat, onOpen = { id -> chat.open(id); goChat() }, onTrack = if (remember { chat.tracks() }) ({ id -> chat.open(id); goChat(); chat.keepTrack() }) else null, onDelete = { chat.deleteChat(it) }, onNews = { goSettings(News.TITLE) })
                     // The bar carries the gesture inset on a phone. Beside a rail or sidebar nothing does, so the screens get it here.
                     Column(Modifier.weight(1f).fillMaxHeight().semantics { isTraversalGroup = true }.then(if (route != "live" && win.nav != NavKind.Bar) Modifier.navigationBarsPadding() else Modifier)) {
                     if (researchSeed != null) LaunchedEffect(researchSeed) { ResearchSeed.apply(this@MainActivity, researchSeed!!, chat) }
@@ -651,6 +653,7 @@ class MainActivity : ComponentActivity() {
                                 onDocument = { d -> chat.open(d.chat); chat.papers.open(d.chat, d.id); goChat() },
                                 onOpenMemory = { nav.navigate("memory") { launchSingleTop = true } },
                                 onOpenFiles = { nav.navigate("files") { launchSingleTop = true } },
+                                onNews = { goSettings(News.TITLE) },
                                 onSettings = { watchSelfHelp(null); goSettings("") }) }
                         }
                         composable(ChatNav.CHAT) { ThreadWithPanel(win, chat, panel, page, canAsk, onModels = { watchSelfHelp(listOf("models")); goSettings("Models") }) { ChatScreen(chat, app, onSkills = { watchSelfHelp(listOf("tools")); nav.navigate("skills") }, onSettings = { watchSelfHelp(null); goSettings("") }, onModels = { watchSelfHelp(listOf("models")); goSettings("Models") }, onConnections = { t -> watchSelfHelp(when { t == "search" -> listOf("search"); t == "mem" -> listOf("memory"); t.startsWith("mail") -> listOf("mail"); else -> SelfHelp.PARTS }); goConnections(t) }, onPage = { id -> watchSelfHelp(listOf("server")); nav.navigate("server/$id") { launchSingleTop = true } }, onTalk = talk, onLibrary = if (win.nav != NavKind.Bar) null else backFromChat, actions = actions, onYourTurn = { watchSelfHelp(listOf("runs")); goDest(Dest.Timetable) }, onSelfHelp = { screen -> watchSelfHelp(SelfHelpTail.partsForScreen(screen)); openSelfHelp(screen) }) } }
@@ -680,7 +683,7 @@ class MainActivity : ComponentActivity() {
                         composable("settings/more") { SettingsPanes(win, app, start = "More", onBack = { if (!nav.popBackStack()) goChatsList(false); Unit }, onServer = { nav.navigate("server/$it") { launchSingleTop = true } }) }
                         composable("folders") { Constrained(win) { FoldersPage { if (!nav.popBackStack()) goChatsList(false); Unit } } }
                         composable("skills") { Constrained(win) { SkillsScreen(onBack = { nav.popBackStack() }) } }
-                        composable("settings") { SettingsPanes(win, app, start = settingsAt, onBack = { nav.popBackStack() }, onServer = { nav.navigate("server/$it") { launchSingleTop = true } }, onConnections = { goConnections("") }); LaunchedEffect(Unit) { settingsAt = "" } }
+                        composable("settings") { SettingsPanes(win, app, start = settingsAt, onBack = { nav.popBackStack() }, onServer = { nav.navigate("server/$it") { launchSingleTop = true } }, onConnections = { goConnections("") }); LaunchedEffect(settingsAt) { settingsAt = "" } }
                         composable(SERVER_ROUTE) { e ->
                             val id = e.arguments?.getString("id").orEmpty()
                             val back = { nav.popBackStack(); Unit }

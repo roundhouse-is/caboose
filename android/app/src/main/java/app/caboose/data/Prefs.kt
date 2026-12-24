@@ -224,6 +224,8 @@ data class Settings(
     val rxAppName: String = "",
     /** Server name last acknowledged in the Bring in papers notice. Phone-local, not in backups. */
     val bringServer: String = "",
+    /** The last version whose news was seen, or whose line about it was closed. Empty after an update from a version that did not keep it, see [News]. Not in a backup. */
+    val newsSeen: String = "",
 ) {
     val searchKind: app.caboose.agent.SearchKind get() = app.caboose.agent.SearchKind.of(searchBy)
     fun searchLogin(k: app.caboose.agent.SearchKind): SearchLogin = searchLogins[k.id] ?: SearchLogin()
@@ -327,7 +329,7 @@ data class Settings(
     override fun toString() = "Settings(servers=$servers, backupPass=${if (backupPass.isEmpty()) "" else "***"}, chatModel=${named(ModelJob.Chat)})"
 }
 
-class Prefs(private val sp: SharedPreferences, private val box: SecretBox = VaultBox) {
+class Prefs(private val sp: SharedPreferences, private val box: SecretBox = VaultBox, private val version: String = app.caboose.BuildConfig.VERSION_NAME) {
     constructor(ctx: Context) : this(ctx.getSharedPreferences("caboose", Context.MODE_PRIVATE))
 
     private val store = ServerStore(sp, box).apply { migrate() }
@@ -336,6 +338,14 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
     val flow: StateFlow<Settings> = _s
     init { follow(_s.value) }
     val value: Settings get() = _s.value
+
+    /** The versions that ran on this phone, for the rule on What's new. Apart from `newsSeen`, which says whether the line is closed. Not in a backup. */
+    var ran = News.Ran(sp.getString("newsRan", "").orEmpty(), sp.getString("newsBefore", "").orEmpty()); private set
+    /** Once for each start of the app. */
+    fun started() = apply { keep(News.start(ran, version, fresh = fresh())) }
+    fun keep(r: News.Ran) { if (r != ran) { ran = r; sp.edit().putString("newsRan", r.last).putString("newsBefore", r.before).apply() } }
+    /** An app that was set up without keeping what was seen was updated. One without a server was just installed, and nothing in it is news. */
+    private fun fresh() = !sp.contains("newsSeen") && !sp.getBoolean("onboarded", false) && store.servers().isEmpty()
 
     private fun follow(s: Settings) { Catalog.chat.value = s.of(ModelJob.Chat).id.ifEmpty { ModelServer.FIRST } }
 
@@ -421,6 +431,7 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
         rxApp = sp.getString("rxApp", "") ?: "",
         rxAppName = sp.getString("rxAppName", "") ?: "",
         bringServer = sp.getString("bringServer", "") ?: "",
+        newsSeen = if (fresh()) version else sp.getString("newsSeen", "").orEmpty(),
     )
 
     /** [update] for a change of a key, a login or the passphrase. Null when it is saved, else what to say: the Keystore did not take it, and nothing was changed. */
@@ -441,7 +452,7 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
             .putString("chatSeen", Json.encodeToString(n.chatSeen)).putLong("seenFloor", n.seenFloor).putString("chatUsed", Json.encodeToString(n.chatUsed)).putString("shopNoticeDay", n.shopNoticeDay)
             .putBoolean("shop.gifts", n.shopGifts).putString("shop.giftCalendars", n.giftCalendars.joinToString(","))
             .putString("rxApp", n.rxApp).putString("rxAppName", n.rxAppName)
-            .putString("bringServer", n.bringServer)
+            .putString("bringServer", n.bringServer).putString("newsSeen", n.newsSeen)
             .putString("ttsVoice", n.ttsVoice).putFloat("ttsSpeed", n.ttsSpeed).putString("theme", n.theme)
             .putBoolean("phoneSpeaks", n.phoneSpeaks).putBoolean("phoneSpeaksTold", n.phoneSpeaksTold).putBoolean("phoneHears", n.phoneHears).putBoolean("phoneHearsTold", n.phoneHearsTold).putString("phoneVoices", Json.encodeToString(n.phoneVoices)).putString("liveWays", Json.encodeToString(n.liveWays))
             .putString("instructions", n.instructions).putString("language", n.language).putString("saidIn", n.saidIn).putBoolean("speakReplies", n.speakReplies).putBoolean("autoMode", n.autoMode)
@@ -477,6 +488,6 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
 
     companion object {
         @Volatile private var inst: Prefs? = null
-        fun get(ctx: Context): Prefs = inst ?: synchronized(this) { inst ?: Prefs(ctx.applicationContext).also { inst = it; app.caboose.net.Decide.memory = app.caboose.net.Decide.PrefsMemory(ctx); app.caboose.mem.MemHub.keep = it::update } }
+        fun get(ctx: Context): Prefs = inst ?: synchronized(this) { inst ?: Prefs(ctx.applicationContext).started().also { inst = it; app.caboose.net.Decide.memory = app.caboose.net.Decide.PrefsMemory(ctx); app.caboose.mem.MemHub.keep = it::update } }
     }
 }

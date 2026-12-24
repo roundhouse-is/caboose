@@ -24,6 +24,7 @@ class SettingsRowsTest {
                 look = s("look"), backup = s("backup"), healthFolder = b("healthFolder"), lockState = s("lockState"), skills = b("skills"),
                 suggestions = b("suggestions"), browser = b("browser"), bank = b("bank"), replyHelp = b("replyHelp"), calls = b("calls"),
                 callsNeed = b("callsNeed"), screenControl = b("screenControl"), python = b("python"), about = b("about"),
+                version = i["version"]?.jsonPrimitive?.content.orEmpty(),
             )
             val got = SettingsRows.result(input)
             val exp = c.getValue("expect").jsonObject

@@ -58,6 +58,7 @@ private fun startPage(start: String): String = when (start) {
     "Scanning", ScanWords.SECTION -> "section:${ScanWords.SECTION}"
     "Suggestions" -> "section:Suggestions"
     "Skills" -> "skills"
+    News.TITLE -> "whats-new"
     "Your instructions" -> "section:Your instructions"
     "Voice" -> "section:Voice"
     "Look" -> "section:Look"
@@ -208,6 +209,7 @@ fun SettingsHomePanes(win: Win, app: AppVm, start: String, onBack: () -> Unit, o
         healthFolder = health, lockState = lockState, skills = caps.skills, suggestions = true, browser = caps.research,
         bank = true, replyHelp = caps.drafting && canListen(ctx), calls = CallLane.available,
         callsNeed = callState == "Needs access", screenControl = caps.research && ScreenLane.available, python = true, about = true,
+        version = remember { News.row(News.of(ctx)) },
     )
     val rawResult = remember(input) { SettingsRows.result(input) }
     val result = remember(rawResult) {
@@ -223,6 +225,9 @@ fun SettingsHomePanes(win: Win, app: AppVm, start: String, onBack: () -> Unit, o
     val page = stack.value.lastOrNull() ?: rootStart
     fun push(p: String) { stack.value = stack.value + p }
     fun pop() { if (stack.value.isNotEmpty()) stack.value = stack.value.dropLast(1) else onBack() }
+    // Beside the side list these pages stay open while it leads to another one of them.
+    var asked by rememberSaveable { mutableStateOf(start) }
+    LaunchedEffect(start) { if (start != asked) { asked = start; val to = startPage(start); if (to.isNotEmpty() && to != page) push(to) } }
     BackHandler(enabled = page.isNotEmpty()) { pop() }
 
     val content: @Composable () -> Unit = {
@@ -236,6 +241,7 @@ fun SettingsHomePanes(win: Win, app: AppVm, start: String, onBack: () -> Unit, o
             page == "may-do" -> ToolsScreen(app, win, onSettings = { onBack() }, onServer = onServer, onBack = { pop() }, part = "may-do")
             page == "server" -> ServerSettingsPage(app, { pop() }, onServer)
             page == "more" -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) { MoreSettingsPage(result, s.googleScanner) { p -> push(p) } }
+            page == "whats-new" -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding()) { WhatsNewPage() }
             page == "skills" -> SkillsScreen(onBack = { pop() }, onSettings = { push("section:Skills") })
             page.startsWith("section:") -> LegacySection(page.removePrefix("section:"), app, { pop() }, onServer)
             else -> Column(Modifier.fillMaxWidth().padding(16.dp)) { Text("Unknown page", style = T.body, color = C.text2) }
@@ -259,6 +265,7 @@ fun SettingsHomePanes(win: Win, app: AppVm, start: String, onBack: () -> Unit, o
                             page == "may-do" -> "What Caboose may do"
                             page == "server" -> "Server"
                             page == "more" -> "More settings"
+                            page == "whats-new" -> News.TITLE
                             page == "skills" -> "Skills"
                             page.startsWith("section:") -> page.removePrefix("section:")
                             else -> "Settings"
@@ -278,6 +285,7 @@ fun SettingsHomePanes(win: Win, app: AppVm, start: String, onBack: () -> Unit, o
                 page == "may-do" -> "What Caboose may do"
                 page == "server" -> "Server"
                 page == "more" -> "More settings"
+                page == "whats-new" -> News.TITLE
                 page == "skills" -> "Skills"
                 page.startsWith("section:") -> page.removePrefix("section:")
                 else -> "Settings"

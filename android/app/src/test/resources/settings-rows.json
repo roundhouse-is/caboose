@@ -185,6 +185,33 @@
         "moreValue": "Skills, Suggestions and 4\u00a0more",
         "moreAmber": false
       }
+    },
+    {
+      "id": "whats_new_stands_above_about",
+      "input": {
+        "platform": "iphone", "hasServer": true, "server": "Roundhouse, connected", "connectionsNeed": 0,
+        "tools": true, "autoMode": false, "instructionsSet": false,
+        "voice": true, "voiceLine": "Heart", "look": "System", "backup": "19 Dec",
+        "healthFolder": false, "lockState": "On",
+        "skills": true, "suggestions": true, "browser": true, "bank": true,
+        "replyHelp": false, "calls": false, "callsNeed": false, "screenControl": false,
+        "python": true, "about": true, "version": "2.10.0"
+      },
+      "expect": {
+        "top": [
+          { "id": "server", "title": "Server", "value": "Roundhouse, connected", "amber": false },
+          { "id": "connections", "title": "Connections", "value": "All on", "amber": false },
+          { "id": "may-do", "title": "What Caboose may do", "value": "Asks first", "amber": false },
+          { "id": "instructions", "title": "Your instructions", "value": "None", "amber": false },
+          { "id": "voice", "title": "Voice", "value": "Heart", "amber": false },
+          { "id": "look", "title": "Look", "value": "System", "amber": false },
+          { "id": "backup", "title": "Backup", "value": "19 Dec", "amber": false },
+          { "id": "more", "title": "More", "value": "Skills, Suggestions and 5\u00a0more", "amber": false }
+        ],
+        "more": ["Skills", "Suggestions", "Your shopping", "Browser", "Lock", "What's new", "About"],
+        "moreValue": "Skills, Suggestions and 5\u00a0more",
+        "moreAmber": false
+      }
     }
   ]
 }

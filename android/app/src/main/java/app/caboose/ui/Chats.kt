@@ -199,6 +199,7 @@ fun ChatsScreen(
     onDocument: (DocItem) -> Unit,
     onOpenMemory: () -> Unit = {},
     onOpenFiles: () -> Unit = {},
+    onNews: () -> Unit = {},
     onSettings: () -> Unit = {},
     /** What comes closest in meaning, null when only words can be compared. */
     closest: suspend (Context, String) -> Meaning.Near? = { c, words -> Meaning.near(AppDb.get(c).meanings(), Prefs.get(c).value, words) },
@@ -400,6 +401,7 @@ fun ChatsScreen(
             } else Box(Modifier.weight(1f)) { LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 32.dp)) {
                 item("ways") {
                     Column(Modifier.padding(bottom = 8.dp)) {
+                        NewsLine(onOpen = onNews)
                         WayRow("Memory", if (mems.isEmpty()) "None yet" else "${mems.size} saved", onOpenMemory)
                         Rule()
                         WayRow("Files", entries.count { it.chat !in lockedChats }.let { if (it > 0) "$it kept" else if (entries.isEmpty()) "None yet" else "Locked" }, onOpenFiles)

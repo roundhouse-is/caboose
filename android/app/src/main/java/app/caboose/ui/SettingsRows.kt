@@ -29,6 +29,8 @@ data class SettingsInput(
     val screenControl: Boolean = false,
     val python: Boolean = true,
     val about: Boolean = true,
+    /** The version of the app, empty when it cannot say what is new in it. */
+    val version: String = "",
 )
 
 object SettingsRows {
@@ -48,6 +50,7 @@ object SettingsRows {
             if (android && i.screenControl) add(SettingsEntry("screenControl", "Control this screen"))
             if (android && i.python) add(SettingsEntry("python", "Run code"))
             if (!i.healthFolder) add(SettingsEntry("lock", "Lock", i.lockState))
+            if (i.version.isNotEmpty()) add(SettingsEntry("whats-new", "What's new", i.version))
             if (i.about) add(SettingsEntry("about", "About"))
         }
         val moreNeeds = if (android && i.calls && i.callsNeed) 1 else 0
