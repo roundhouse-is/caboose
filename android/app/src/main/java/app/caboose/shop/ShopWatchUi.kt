@@ -192,8 +192,7 @@ private fun AddWatchSheet(sheet: ShopDesk.WatchSheet, onClose: () -> Unit) {
                                     picks = picks,
                                     pieces = if (d.orderId > 0) parsedPieces else d.pieces,
                                 )
-                                val made = ShopWatchDraft.create(ctx, folder, finalDraft)
-                                if (sheet.giftId > 0L) made.firstOrNull()?.let { wid -> GiftDesk.setWatch(ctx, sheet.giftId, wid) }
+                                ShopWatchDraft.create(ctx, folder, finalDraft)
                                 onClose()
                             }
                             Unit

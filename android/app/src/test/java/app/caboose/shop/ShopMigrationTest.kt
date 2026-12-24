@@ -57,6 +57,8 @@ class ShopMigrationTest {
                 sql.replace(", `receiptKey` TEXT NOT NULL DEFAULT ''", "")
             } else if (sql.contains("CREATE TABLE IF NOT EXISTS `folder_mails`")) {
                 sql.replace(", `hintAt` INTEGER NOT NULL DEFAULT 0", "").replace(", `photoKind` TEXT NOT NULL DEFAULT '', `shows` TEXT NOT NULL DEFAULT '', `lookedAt` INTEGER NOT NULL DEFAULT 0, `photoBy` TEXT NOT NULL DEFAULT '', `codes` TEXT NOT NULL DEFAULT ''", "")
+            } else if (sql.contains("CREATE TABLE IF NOT EXISTS `shop_gifts`")) {
+                sql.replace(", `look` TEXT NOT NULL DEFAULT ''", "")
             } else sql
             raw.execSQL(v40)
         }
@@ -90,6 +92,11 @@ class ShopMigrationTest {
                 object : Migration(44, 45) {
                     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                         MIGRATION_44_45.forEach { db.execSQL(it) }
+                    }
+                },
+                object : Migration(45, 46) {
+                    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                        MIGRATION_SHOP_GIFT_LOOK.forEach { db.execSQL(it) }
                     }
                 },
             )

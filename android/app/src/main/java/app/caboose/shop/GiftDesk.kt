@@ -19,6 +19,10 @@ import java.time.LocalDate
 object GiftDesk {
     val calendarSheet = MutableStateFlow(false)
     val startIdea = MutableStateFlow<GiftTarget?>(null)
+    /** The idea whose own page is open. */
+    val giftOpen = MutableStateFlow<Long?>(null)
+    /** An idea just taken out on its page, for the Undo in Your shopping. */
+    val takenOut = MutableStateFlow<GiftLooks.Did?>(null)
 
     fun dao(ctx: Context) = ShopDesk.dao(ctx)
 
@@ -45,7 +49,7 @@ object GiftDesk {
         val match = if (who.isNotEmpty()) rows.firstOrNull { it.title.equals(who, true) || it.person.equals(who, true) || (it.occasion == ShopGift.CHRISTMAS && endOfYear) } else null
         if (match != null) return GiftTarget(match.occasion, match.title, match.day, match.eventKey, match.person)
         if (endOfYear) return GiftTarget(ShopGift.CHRISTMAS, GiftDays.END_TITLE, "", GiftDays.END_KEY, "")
-        val title = who.ifBlank { "Gift list" }
+        val title = who.ifBlank { GiftPage.LIST }
         return GiftTarget(ShopGift.OTHER, title, "", "", title)
     }
 
@@ -59,20 +63,6 @@ object GiftDesk {
     }
 
     suspend fun addByHand(ctx: Context, who: String, idea: String, price: String, link: String): Long = addIdea(ctx, GiftTarget(), who, idea, price, link)
-
-    suspend fun delete(ctx: Context, id: Long): ShopGift? {
-        val old = dao(ctx).allGiftsOnce().firstOrNull { it.id == id } ?: return null
-        dao(ctx).deleteGift(id)
-        return old
-    }
-
-    suspend fun restore(ctx: Context, old: ShopGift) {
-        dao(ctx).insertGift(old)
-    }
-
-    suspend fun setState(ctx: Context, id: Long, state: String) {
-        dao(ctx).setGiftState(id, state)
-    }
 
     suspend fun skip(ctx: Context, target: GiftTarget): Long? {
         val folder = ShopOrders.ensureShopping(ctx)
@@ -96,8 +86,6 @@ object GiftDesk {
     fun stopped(ctx: Context) = dao(ctx).allGiftsFlow().map { all -> all.filter { it.state == ShopGift.STOP }.sortedBy { GiftStop.of(it.occasion, it.title).listed.lowercase() } }
 
     suspend fun remindAgain(ctx: Context, id: Long) { dao(ctx).deleteGift(id) }
-
-    suspend fun setWatch(ctx: Context, giftId: Long, watchId: Long) { dao(ctx).setGiftWatch(giftId, watchId) }
 
     suspend fun tailFor(ctx: Context, target: GiftTarget): String {
         val folder = ShopDesk.shopping(ctx)?.id ?: return GiftIdeas.tail(target, emptyList())

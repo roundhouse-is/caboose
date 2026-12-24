@@ -162,6 +162,8 @@ data class ShopGift(
     val state: String = IDEA,
     @ColumnInfo(defaultValue = "0") val watchId: Long = 0,
     val createdAt: Long,
+    /** What a look in shops found and which product was bought: a [GiftLook] as JSON, the same on both phones, so a locked backup carries it. */
+    @ColumnInfo(defaultValue = "") val look: String = "",
 ) {
     companion object {
         const val BIRTHDAY = "birthday"
@@ -242,6 +244,7 @@ interface ShopDao {
     @Query("UPDATE shop_watches SET stillAt = :at WHERE id = :id") suspend fun setStillAt(id: Long, at: Long)
     @Query("UPDATE shop_watches SET stillAt = :at WHERE id = :groupId OR groupId = :groupId") suspend fun setStillGroup(groupId: Long, at: Long)
     @Query("UPDATE shop_watches SET state = :state WHERE id = :groupId OR groupId = :groupId") suspend fun setGroupState(groupId: Long, state: String)
+    @Query("DELETE FROM shop_watches WHERE id = :id") suspend fun deleteWatch(id: Long)
     @Query("UPDATE shop_watches SET orderId = :orderId WHERE id = :id") suspend fun setWatchOrder(id: Long, orderId: Long)
     @Query("UPDATE shop_watches SET pieces = :pieces, unit = :unit WHERE id = :id") suspend fun setWatchPieces(id: Long, pieces: Int, unit: String)
     @Query("SELECT * FROM shop_watches WHERE folderId = :folderId ORDER BY createdAt DESC") fun allFolderWatchesFlow(folderId: Long): Flow<List<ShopWatch>>
@@ -278,6 +281,7 @@ interface ShopDao {
     @Query("UPDATE shop_deals SET lookedAt = :at WHERE id = :id") suspend fun setDealLooked(id: Long, at: Long)
     @Query("UPDATE shop_deals SET laterUntil = :day WHERE id = :id") suspend fun setDealLater(id: Long, day: Long)
     @Query("UPDATE shop_deals SET gone = 1 WHERE watchId = :watchId AND cents < :cents AND gone = 0") suspend fun goneBelow(watchId: Long, cents: Long)
+    @Query("UPDATE shop_deals SET gone = 0 WHERE id IN (:ids)") suspend fun dealsBack(ids: List<Long>)
     @Query("UPDATE shop_deals SET gone = 1 WHERE watchId = :watchId") suspend fun goneAll(watchId: Long)
 
     @Insert suspend fun insertAlert(a: ShopAlert): Long
@@ -298,6 +302,10 @@ interface ShopDao {
     @Query("DELETE FROM shop_gifts WHERE id = :id") suspend fun deleteGift(id: Long)
     @Query("UPDATE shop_gifts SET state = :state WHERE id = :id") suspend fun setGiftState(id: Long, state: String)
     @Query("UPDATE shop_gifts SET watchId = :watchId WHERE id = :id") suspend fun setGiftWatch(id: Long, watchId: Long)
+    @Query("SELECT * FROM shop_gifts WHERE id = :id") suspend fun gift(id: Long): ShopGift?
+    @Query("SELECT * FROM shop_gifts WHERE id = :id") fun giftFlow(id: Long): Flow<ShopGift?>
+    @Query("UPDATE shop_gifts SET look = :look WHERE id = :id") suspend fun setGiftLook(id: Long, look: String)
+    @Query("UPDATE shop_gifts SET link = :link WHERE id = :id") suspend fun setGiftLink(id: Long, link: String)
     @Query("DELETE FROM shop_gifts") suspend fun clearGifts()
     @Query("SELECT * FROM shop_gifts") suspend fun allGifts(): List<ShopGift>
 
@@ -390,3 +398,6 @@ internal val MIGRATION_WAITING = listOf(
     "CREATE TABLE IF NOT EXISTS `waiting` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `kind` TEXT NOT NULL, `ref` INTEGER NOT NULL, `key` TEXT NOT NULL, `since` INTEGER NOT NULL, `failures` INTEGER NOT NULL, `nextAt` INTEGER NOT NULL, `lastAt` INTEGER NOT NULL)",
     "ALTER TABLE `shop_pages` ADD COLUMN `receiptKey` TEXT NOT NULL DEFAULT ''",
 )
+
+/** The look in shops of a gift idea. */
+internal val MIGRATION_SHOP_GIFT_LOOK = listOf("ALTER TABLE `shop_gifts` ADD COLUMN `look` TEXT NOT NULL DEFAULT ''")

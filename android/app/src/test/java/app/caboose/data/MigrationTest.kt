@@ -70,6 +70,7 @@ class MigrationTest {
         applyAlters(made, app.caboose.shop.MIGRATION_SHOP_1B)
         applyAlters(made, app.caboose.shop.MIGRATION_SHOP_SPEND)
         applyAlters(made, app.caboose.shop.MIGRATION_WAITING)
+        applyAlters(made, app.caboose.shop.MIGRATION_SHOP_GIFT_LOOK)
         assertEquals(want, made.toSet())
     }
     @Test fun theShop1AColumnsAreTheOnesRoomExpects() {
@@ -106,7 +107,8 @@ class MigrationTest {
         assertTrue(Regex("""Migration\(42, 43\)\s*\{\s*override fun migrate\([^)]*\)\s*\{\s*app\.caboose\.folders\.MIGRATION_42_43""").containsMatchIn(src))
         assertTrue(Regex("""Migration\(43, 44\)\s*\{\s*override fun migrate\([^)]*\)\s*\{\s*app\.caboose\.folders\.MIGRATION_43_44""").containsMatchIn(src))
         assertTrue(Regex("""Migration\(44, 45\)\s*\{\s*override fun migrate\([^)]*\)\s*\{\s*app\.caboose\.folders\.MIGRATION_44_45""").containsMatchIn(src))
-        assertTrue(src.contains("version = 45,"))
+        assertTrue(Regex("""Migration\(45, 46\)\s*\{\s*override fun migrate\([^)]*\)\s*\{\s*app\.caboose\.shop\.MIGRATION_SHOP_GIFT_LOOK""").containsMatchIn(src))
+        assertTrue(src.contains("version = 46,"))
     }
     @Test fun theTablesOfTheBillsLookAreTheOnesRoomExpects() {
         val want = created().filter { s -> listOf("`mail_spans`", "`mail_heads`", "`mail_senders`").any { it in s } }.toSet()
@@ -141,7 +143,7 @@ class MigrationTest {
         val at25 = at23.toMutableList().also { applyAlters(it, app.caboose.shop.MIGRATION_SHOP_1A) }
         val at30 = (at25 + app.caboose.shop.MIGRATION_SHOP_1B.filter { it.startsWith("CREATE") }).toMutableList().also { applyAlters(it, app.caboose.shop.MIGRATION_SHOP_1B) }
         val at40 = (at30 + app.caboose.shop.MIGRATION_SHOP_GIFTS).toMutableList().also { applyAlters(it, app.caboose.shop.MIGRATION_SHOP_SPEND) }
-        val at41 = at40.toMutableList().also { applyAlters(it, app.caboose.shop.MIGRATION_WAITING) }
+        val at41 = at40.toMutableList().also { applyAlters(it, app.caboose.shop.MIGRATION_WAITING + app.caboose.shop.MIGRATION_SHOP_GIFT_LOOK) }
         val at26 = at24.toMutableList().also { applyAlters(it, app.caboose.folders.MIGRATION_25_26) }
         val at27 = at26.toMutableList().also { applyAlters(it, app.caboose.folders.MIGRATION_PAPER_READER + app.caboose.folders.MIGRATION_28_29 + app.caboose.folders.MIGRATION_30_31 + app.caboose.folders.MIGRATION_RECIPE + app.caboose.folders.MIGRATION_32_33 + app.caboose.folders.MIGRATION_33_34 + app.caboose.folders.MIGRATION_34_35 + app.caboose.folders.MIGRATION_41_42 + app.caboose.folders.MIGRATION_42_43 + app.caboose.folders.MIGRATION_43_44 + app.caboose.folders.MIGRATION_44_45) }
         val folders = created().filter { ("`folders`" in it || "`folder_" in it) && "`shop_" !in it && "`mail_" !in it }.toSet()
@@ -197,7 +199,7 @@ class MigrationTest {
     @Test fun runsGoWithTheirSchedule() = assertTrue("REFERENCES `automations`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE" in MIGRATION_5_6.first())
     @Test fun theShopGiftsTableIsTheOneRoomExpects() {
         val gifts = created().single { it.startsWith("CREATE TABLE IF NOT EXISTS `shop_gifts`") }
-        assertEquals("CREATE TABLE IF NOT EXISTS `shop_gifts` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `folderId` INTEGER NOT NULL, `occasion` TEXT NOT NULL, `title` TEXT NOT NULL, `day` TEXT NOT NULL, `eventKey` TEXT NOT NULL, `person` TEXT NOT NULL, `idea` TEXT NOT NULL, `price` TEXT NOT NULL, `link` TEXT NOT NULL, `state` TEXT NOT NULL, `watchId` INTEGER NOT NULL DEFAULT 0, `createdAt` INTEGER NOT NULL, FOREIGN KEY(`folderId`) REFERENCES `folders`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )", gifts)
+        assertEquals("CREATE TABLE IF NOT EXISTS `shop_gifts` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `folderId` INTEGER NOT NULL, `occasion` TEXT NOT NULL, `title` TEXT NOT NULL, `day` TEXT NOT NULL, `eventKey` TEXT NOT NULL, `person` TEXT NOT NULL, `idea` TEXT NOT NULL, `price` TEXT NOT NULL, `link` TEXT NOT NULL, `state` TEXT NOT NULL, `watchId` INTEGER NOT NULL DEFAULT 0, `createdAt` INTEGER NOT NULL, `look` TEXT NOT NULL DEFAULT '', FOREIGN KEY(`folderId`) REFERENCES `folders`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )", gifts)
         assertTrue(app.caboose.shop.MIGRATION_SHOP_GIFTS.contains("CREATE INDEX IF NOT EXISTS `index_shop_gifts_folderId` ON `shop_gifts` (`folderId`)"))
         val src = java.io.File("src/main/java/app/caboose/data/Db.kt").readText()
         assertTrue(Regex("""Migration\(35, 36\)\s*\{\s*override fun migrate\([^)]*\)\s*\{\s*app\.caboose\.shop\.MIGRATION_SHOP_GIFTS""").containsMatchIn(src))

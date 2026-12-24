@@ -131,24 +131,25 @@ object ShopWatchDraft {
         }
     }
 
-    private suspend fun insertWatch(ctx: Context, folderId: Long, pick: WatchPick, markCents: Long, now: Long, groupId: Long = 0, orderId: Long = 0, pieces: Int = 1, unit: String = ""): Long {
+    private suspend fun insertWatch(ctx: Context, folderId: Long, pick: WatchPick, markCents: Long, now: Long, groupId: Long = 0, orderId: Long = 0, pieces: Int = 1, unit: String = "", readAt: Long = now): Long {
         val dao = ShopDesk.dao(ctx)
         val id = dao.insertWatch(ShopWatch(folderId = folderId, url = pick.url, host = pick.host, title = pick.title, currency = pick.price.currency.ifBlank { "EUR" },
-            markCents = markCents, state = ShopWatch.ON, createdAt = now, checkedAt = now, etag = pick.etag, modified = pick.modified,
+            markCents = markCents, state = ShopWatch.ON, createdAt = now, checkedAt = readAt, etag = pick.etag, modified = pick.modified,
             groupId = groupId, orderId = orderId, pieces = pieces, unit = unit))
-        dao.insertPrice(ShopPrice(watchId = id, at = now, cents = pick.price.cents, deliveryCents = pick.price.deliveryCents, listCents = pick.price.listCents,
+        dao.insertPrice(ShopPrice(watchId = id, at = readAt, cents = pick.price.cents, deliveryCents = pick.price.deliveryCents, listCents = pick.price.listCents,
             currency = pick.price.currency.ifBlank { "EUR" }, source = pick.source, stated30Cents = pick.stated30Cents))
         return id
     }
 
-    suspend fun create(ctx: Context, folderId: Long, draft: WatchDraft): List<Long> {
+    /** Watches the pages of [draft]. [readAt] is when their prices were read, so that one of an earlier day is checked soon. */
+    suspend fun create(ctx: Context, folderId: Long, draft: WatchDraft, readAt: Long = 0): List<Long> {
         val now = System.currentTimeMillis()
         val dao = ShopDesk.dao(ctx)
         val picks = draft.allPicks.filter { it.ticked && !it.doubt }.ifEmpty { draft.allPicks.take(1) }
         val ids = ArrayList<Long>()
         for (p in picks) {
             val pick = p.copy(title = when { draft.title.isNotBlank() -> draft.title; p.title.isNotBlank() -> p.title; else -> p.host })
-            ids += insertWatch(ctx, folderId, pick, draft.markCents, now, orderId = draft.orderId, pieces = draft.pieces, unit = draft.unit)
+            ids += insertWatch(ctx, folderId, pick, draft.markCents, now, orderId = draft.orderId, pieces = draft.pieces, unit = draft.unit, readAt = if (readAt in 1..now) readAt else now)
         }
         val first = ids.firstOrNull() ?: return emptyList()
         if (ids.size > 1) {

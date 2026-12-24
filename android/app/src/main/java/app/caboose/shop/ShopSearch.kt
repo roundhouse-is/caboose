@@ -77,6 +77,7 @@ object ShopNameSearch {
         search: suspend (String) -> List<Builtins.Hit>,
         read: suspend (String) -> ShopWatchDraft.ReadResult,
         score: suspend (String) -> Double?,
+        onPage: (read: Int, of: Int) -> Unit = { _, _ -> },
     ): Outcome = coroutineScope {
         val lists = listOf(name.trim(), shopQuery(name, language)).map { q ->
             async { try { search(q) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null } }
@@ -85,7 +86,7 @@ object ShopNameSearch {
         val answered = lists.any { it != null && it.none { h -> h.wikipediaOnly } }
         val hits = lists.filterNotNull().flatten().filter { !it.wikipediaOnly }
         if (hits.isEmpty()) return@coroutineScope if (answered) Outcome.Nothing(0) else Outcome.Refused
-        val d = run(name, hits, read, score, home)
+        val d = run(name, hits, read, score, home, onPage)
         if (d.all.isEmpty()) Outcome.Nothing(d.read) else Outcome.Found(d)
     }
 
@@ -93,7 +94,7 @@ object ShopNameSearch {
      * Reads one page for each of at most [MAX_PAGES] shops among the first [MAX_RESULTS] links, side by side, then judges each against
      * the product name with the decision model's score. A shop that does not price in the person's currency, or says it does not
      * deliver to their country, is left out. When the model gave no score, a page with a price is kept as a doubt for the person to
-     * tick, unless its name is the same.
+     * tick, unless its name is the same. [onPage] hears how many pages are done of how many, for a person who waits.
      */
     suspend fun run(
         name: String,
@@ -101,13 +102,16 @@ object ShopNameSearch {
         read: suspend (String) -> ShopWatchDraft.ReadResult,
         score: suspend (String) -> Double?,
         home: Home = Home(),
+        onPage: (read: Int, of: Int) -> Unit = { _, _ -> },
     ): Draft = coroutineScope {
         val links = hits.map { it.url.trim() }.filter { it.startsWith("http://") || it.startsWith("https://") }
             .distinctBy { it.substringBefore('#') }
             .take(MAX_RESULTS)
             .distinctBy { ShopWatchDraft.hostOf(it) }
             .take(MAX_PAGES)
-        val pages = links.map { url -> async { (read(url) as? ShopWatchDraft.ReadResult.Ok)?.page } }.awaitAll().filterNotNull()
+        val done = java.util.concurrent.atomic.AtomicInteger()
+        onPage(0, links.size)
+        val pages = links.map { url -> async { (read(url) as? ShopWatchDraft.ReadResult.Ok)?.page.also { onPage(done.incrementAndGet(), links.size) } } }.awaitAll().filterNotNull()
         val fit = pages.distinctBy { it.host }.filter { !it.price.gone && home.fits(it.price) }
         val scores = fit.map { p -> async { score(p.title.ifBlank { name }) } }.awaitAll()
         val picks = fit.zip(scores).mapNotNull { (page, pct) ->

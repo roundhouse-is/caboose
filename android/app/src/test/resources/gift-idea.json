@@ -1,0 +1,114 @@
+{
+  "about": "A gift idea's row and page, the same on both phones. All people, shops and products are invented. Today is Thu 24 Dec 2026. Prices are in cents, -1 when not stated.",
+  "today": "2026-12-24",
+  "words": [
+    {"name": "only the idea", "idea": "glass teapot with a warmer", "names": ["Mia"], "expect": "glass teapot with a warmer"},
+    {"name": "the person's name in front", "idea": "Mia's glass teapot", "names": ["Mia"], "expect": "glass teapot"},
+    {"name": "a curly apostrophe", "idea": "Mia’s glass teapot", "names": ["Mia"], "expect": "glass teapot"},
+    {"name": "a German genitive", "idea": "Mias Teekanne aus Glas", "names": ["Mia"], "expect": "Teekanne aus Glas"},
+    {"name": "small letters", "idea": "teapot for mia", "names": ["Mia"], "expect": "teapot for"},
+    {"name": "a name inside a word stays", "idea": "miami beach towel", "names": ["Mia"], "expect": "miami beach towel"},
+    {"name": "one part of a long name", "idea": "Scarf for Noah, dark green", "names": ["Noah Lindqvist"], "expect": "Scarf for , dark green"},
+    {"name": "a small word of a list's name stays", "idea": "my first cookbook", "names": ["my aunt Vera"], "expect": "my first cookbook"},
+    {"name": "umlaut and sharp s", "idea": "Müllers Straßenkarte Café 48", "names": ["Müller"], "expect": "Straßenkarte Café 48"},
+    {"name": "a name without spaces around it", "idea": "美亜の茶壺 東京", "names": ["美亜"], "expect": "の茶壺 東京"},
+    {"name": "a vowel sign at the end stays", "idea": "लाल केतली Mia", "names": ["Mia"], "expect": "लाल केतली"},
+    {"name": "emoji stays", "idea": "Mug with 🦊", "names": ["Mia"], "expect": "Mug with 🦊"},
+    {"name": "nothing but the name", "idea": "Mia!", "names": ["Mia"], "expect": ""},
+    {"name": "control and direction signs go", "idea": "tea‮pot\u0000 blue", "names": [], "expect": "teapot blue"}
+  ],
+  "asked": [
+    {"name": "a German title of an event", "occasion": "birthday", "title": "Geburtstag von Mia", "idea": "Teekanne für Mia", "expect": "Teekanne für"},
+    {"name": "an English title that turns the name round", "occasion": "birthday", "title": "Birthday of Mia", "idea": "Teapot for Mia", "expect": "Teapot for"},
+    {"name": "a German genitive in the title", "occasion": "birthday", "title": "Mias Geburtstag", "idea": "Teekanne für Mia", "expect": "Teekanne für"},
+    {"name": "a title in small letters", "occasion": "birthday", "title": "geburtstag mia", "idea": "teekanne für mia", "expect": "teekanne für"},
+    {"name": "a name in small letters in the idea only", "occasion": "birthday", "title": "Birthday of Mia", "idea": "Teapot for mia", "expect": "Teapot for"},
+    {"name": "a name in small letters in the title only", "occasion": "birthday", "title": "Birthday of mia", "idea": "Teapot for Mia", "expect": "Teapot for"},
+    {"name": "a name that begins the title and the idea", "occasion": "birthday", "title": "Mia turns 40", "idea": "Mia mug", "expect": "mug"},
+    {"name": "a word of the title that is no name goes too", "occasion": "birthday", "title": "Birthday tea with Mia", "idea": "Tea pot", "expect": "pot"},
+    {"name": "a French apostrophe", "occasion": "birthday", "title": "Anniversaire d'Émile", "idea": "Théière pour Émile", "expect": "Théière pour"},
+    {"name": "signs around the name", "occasion": "birthday", "title": "🎂 Mia: 40", "idea": "Teapot for Mia with 40 candles", "expect": "Teapot for with 40 candles"},
+    {"name": "a known name leaves the other words of the title alone", "occasion": "birthday", "title": "Mia's birthday", "idea": "Birthday candles for Mia", "expect": "Birthday candles for"},
+    {"name": "a list typed in small letters", "title": "mia schmidt", "person": "mia schmidt", "idea": "Teapot for mia", "expect": "Teapot for"},
+    {"name": "a list with an apostrophe", "title": "Mia's wishes", "person": "Mia's wishes", "idea": "Teapot for Mia", "expect": "Teapot for"},
+    {"name": "Korean, a particle on the name", "title": "미아", "person": "미아", "idea": "미아의 찻주전자", "expect": "의 찻주전자"},
+    {"name": "Arabic, a letter before the name", "title": "مريم", "person": "مريم", "idea": "إبريق لمريم", "expect": "إبريق ل"},
+    {"name": "Arabic, a title of an event", "occasion": "birthday", "title": "عيد ميلاد مريم", "idea": "إبريق لمريم", "expect": "إبريق ل"},
+    {"name": "Hebrew, a letter before the name", "title": "מרים", "person": "מרים", "idea": "קומקום למרים", "expect": "קומקום ל"},
+    {"name": "the app's own title is no name", "title": "Gift list", "person": "Gift list", "idea": "Gift list notebook", "expect": "Gift list notebook"},
+    {"name": "the end of the year is no name", "occasion": "christmas", "title": "Christmas", "idea": "Christmas tea", "expect": "Christmas tea"}
+  ],
+  "clean": [
+    {"name": "a line break", "text": "Teapot\n\nAlma", "max": 120, "expect": "Teapot Alma"},
+    {"name": "direction signs", "text": "⁦Teapot⁩ ‮Alma​", "max": 120, "expect": "Teapot Alma"},
+    {"name": "cut", "text": "Teapot Alma, glass", "max": 11, "expect": "Teapot Alma"},
+    {"name": "an emoji is not cut in half", "text": "Teapot 🦊🦊", "max": 8, "expect": "Teapot"}
+  ],
+  "rows": [
+    {"name": "nothing known", "price": "", "expect": "", "lamp": "none"},
+    {"name": "an estimate", "price": "40 EUR", "expect": "About 40 EUR", "lamp": "none"},
+    {"name": "an estimate without a number says nothing", "price": "not cheap", "expect": "", "lamp": "none"},
+    {"name": "found today", "price": "30 to 70 EUR", "look": {"at": "2026-12-24T14:30", "found": [
+        {"name": "Teapot Alma", "host": "teehaus-nord.example", "cents": 3690, "delivery": 0}, {"name": "Teapot Fjord", "host": "kanneundkrug.example", "cents": 3950, "delivery": 490}]},
+      "expect": "From 36.90 € at Teehaus-nord", "lamp": "none"},
+    {"name": "found on another day", "price": "50 EUR", "look": {"at": "2026-12-19T09:10", "found": [{"name": "Rain cape", "host": "birchlane.example", "cents": 4800, "delivery": 0}]},
+      "expect": "From 48 € at Birchlane, Sat 19 Dec", "lamp": "none"},
+    {"name": "only products in doubt", "price": "30 EUR", "look": {"at": "2026-12-24T14:30", "found": [{"name": "Tea warmer", "host": "copperlane.example", "cents": 1990, "delivery": 390, "doubt": true}]},
+      "expect": "About 30 EUR", "lamp": "none"},
+    {"name": "the cheapest counts with its delivery", "price": "", "look": {"at": "2026-12-24T14:30", "found": [
+        {"name": "A", "host": "a-shop.example", "cents": 3500, "delivery": 900}, {"name": "B", "host": "b-shop.example", "cents": 4000, "delivery": 0}]},
+      "expect": "From 40 € at B-shop", "lamp": "none"},
+    {"name": "watched", "price": "45 EUR", "watched": {"name": "Bread knife", "host": "millstreet.example", "cents": 4400, "delivery": -1}, "expect": "Watched, 44 € at Millstreet", "lamp": "amber"},
+    {"name": "bought says no price", "price": "55 EUR", "state": "bought", "expect": "Bought", "lamp": "green"},
+    {"name": "given", "price": "", "state": "given", "expect": "Given", "lamp": "green"}
+  ],
+  "views": [
+    {"name": "never opened", "expect": {"kind": "new", "first": "none"}},
+    {"name": "never opened, web search off", "searchOn": false, "expect": {"kind": "off", "first": "none"}},
+    {"name": "broad", "look": {"fault": "broad"}, "expect": {"kind": "broad", "first": "none"}},
+    {"name": "broad, then web search off", "searchOn": false, "look": {"fault": "broad"}, "expect": {"kind": "off", "first": "none"}},
+    {"name": "nothing", "look": {"fault": "nothing", "read": 8}, "expect": {"kind": "nothing", "first": "none"}},
+    {"name": "silent", "look": {"fault": "silent"}, "expect": {"kind": "silent", "first": "none"}},
+    {"name": "cut short", "look": {"fault": "stopped"}, "expect": {"kind": "stopped", "first": "none"}},
+    {"name": "found, cheapest with delivery first", "look": {"at": "2026-12-24T14:30", "found": [
+        {"name": "Fjord", "host": "kanneundkrug.example", "cents": 3950, "delivery": 490}, {"name": "Alma", "host": "teehaus-nord.example", "cents": 3690, "delivery": 0},
+        {"name": "Warmer", "host": "copperlane.example", "cents": 1990, "delivery": 390, "doubt": true}]},
+      "expect": {"kind": "products", "first": "cheapest", "card": "Alma", "others": ["Fjord"], "doubts": ["Warmer"]}},
+    {"name": "only in doubt has no card", "look": {"at": "2026-12-24T14:30", "found": [{"name": "Warmer", "host": "copperlane.example", "cents": 1990, "delivery": 390, "doubt": true}]},
+      "expect": {"kind": "products", "first": "none", "others": [], "doubts": ["Warmer"]}},
+    {"name": "the kept page stands first, also when dearer", "link": "https://millstreet.example/lumi", "look": {"at": "2026-12-24T14:30", "kept": {"name": "Lumi", "host": "millstreet.example", "url": "https://millstreet.example/lumi", "cents": 4800, "delivery": -1}, "found": [
+        {"name": "Alma", "host": "teehaus-nord.example", "cents": 3690, "delivery": 0}, {"name": "Lumi", "host": "millstreet.example", "url": "https://millstreet.example/lumi", "cents": 4800, "delivery": -1}]},
+      "expect": {"kind": "products", "first": "kept", "card": "Lumi", "others": ["Alma"], "doubts": []}},
+    {"name": "a kept page without a price still opens", "link": "https://millstreet.example/lumi", "look": {"fault": "silent", "keptFault": "noprice"},
+      "expect": {"kind": "products", "first": "kept", "card": "glass teapot", "others": [], "doubts": []}},
+    {"name": "the kept page shows with web search off", "searchOn": false, "link": "https://millstreet.example/lumi", "look": {"at": "2026-12-24T14:30", "kept": {"name": "Lumi", "host": "millstreet.example", "url": "https://millstreet.example/lumi", "cents": 4800, "delivery": -1}},
+      "expect": {"kind": "products", "first": "kept", "card": "Lumi", "others": [], "doubts": []}},
+    {"name": "the watched product stands before the kept page", "link": "https://millstreet.example/lumi", "watched": {"name": "Fjord", "host": "kanneundkrug.example", "cents": 3950, "delivery": 490},
+      "look": {"at": "2026-12-24T14:30", "kept": {"name": "Lumi", "host": "millstreet.example", "url": "https://millstreet.example/lumi", "cents": 4800, "delivery": -1}, "found": [
+        {"name": "Fjord", "host": "kanneundkrug.example", "cents": 3950, "delivery": 490}, {"name": "Alma", "host": "teehaus-nord.example", "cents": 3690, "delivery": 0}]},
+      "expect": {"kind": "products", "first": "watched", "card": "Fjord", "others": ["Alma", "Lumi"], "doubts": []}},
+    {"name": "bought is quiet", "state": "bought", "look": {"at": "2026-12-24T14:30", "found": [{"name": "Alma", "host": "teehaus-nord.example", "cents": 3690, "delivery": 0}]}, "expect": {"kind": "done", "first": "none"}},
+    {"name": "a link that is no web page is left out", "look": {"at": "2026-12-24T14:30", "found": [{"name": "Trick", "host": "x.example", "url": "javascript:alert(1)", "cents": 100, "delivery": 0}, {"name": "Alma", "host": "teehaus-nord.example", "cents": 3690, "delivery": 0}]},
+      "expect": {"kind": "products", "first": "cheapest", "card": "Alma", "others": [], "doubts": []}}
+  ],
+  "lookedUp": [
+    {"name": "today", "look": {"at": "2026-12-24T14:30"}, "expect": "Looked up today, 14:30"},
+    {"name": "another day", "look": {"at": "2026-12-19T09:10"}, "expect": "Looked up Sat 19 Dec, 09:10"},
+    {"name": "the search did not answer", "look": {"at": "2026-12-19T09:10", "tried": "2026-12-24T14:32", "fault": "silent"}, "expect": "The web search did not answer today, 14:32. These prices are from Sat 19 Dec, 09:10."},
+    {"name": "nothing with other words", "look": {"at": "2026-12-19T09:10", "tried": "2026-12-24T14:32", "fault": "nothing"}, "expect": "No other shop with a price found today, 14:32. These prices are from Sat 19 Dec, 09:10."},
+    {"name": "cut short", "look": {"at": "2026-12-19T09:10", "tried": "2026-12-24T14:32", "fault": "stopped"}, "expect": "The last look was cut short. These prices are from Sat 19 Dec, 09:10."}
+  ],
+  "ownDay": [
+    {"name": "older than the page says", "at": "2026-12-19T09:10", "said": "2026-12-24T14:30", "expect": "Price from Sat 19 Dec, 09:10"},
+    {"name": "newer than the page says", "at": "2026-12-24T14:30", "said": "2026-12-19T09:10", "expect": "Price from today, 14:30"},
+    {"name": "the same day", "at": "2026-12-19T07:00", "said": "2026-12-19T09:10", "expect": ""},
+    {"name": "the page says nothing, an older price", "at": "2026-12-19T09:10", "said": "", "expect": "Price from Sat 19 Dec, 09:10"},
+    {"name": "the page says nothing, a price of today", "at": "2026-12-24T07:00", "said": "", "expect": ""},
+    {"name": "a price without a day", "at": "", "said": "2026-12-24T14:30", "expect": ""}
+  ],
+  "heads": [
+    {"name": "a birthday", "occasion": "birthday", "title": "Mia's birthday", "day": "2027-01-16", "expect": "For Mia's birthday, Sat 16 Jan"},
+    {"name": "a list by hand", "occasion": "other", "title": "Jonas", "day": "", "expect": "For Jonas"},
+    {"name": "the end of the year", "occasion": "christmas", "title": "Christmas", "day": "2026-12-25", "expect": "For the end of the year, Fri 25 Dec"}
+  ]
+}

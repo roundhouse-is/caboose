@@ -143,18 +143,23 @@ object ShopTool {
     /** One slow shop must not hold up the others: what is not read by then is left out. */
     private const val READ_MS = 45_000L
 
+    /** The one search for shops by a product's name or a person's words, for a watch and for a gift idea. Only [name] leaves the phone. */
+    suspend fun findByName(ctx: Context, name: String, onPage: (Int, Int) -> Unit = { _, _ -> },
+        read: suspend (String) -> ShopWatchDraft.ReadResult = { ShopWatchDraft.fetchPage(ctx, it, search = true) }): ShopNameSearch.Outcome {
+        val settings = Prefs.get(ctx).value
+        val searching = Searching.of(settings)
+        val language = app.caboose.agent.WebSearch.wikiLanguage(settings.language)
+        val home = ShopNameSearch.Home.of(app.caboose.agent.SearchWhere.phone(settings.language).country)
+        return ShopNameSearch.find(name, language, home, search = { searching.hits(it) },
+            read = { kotlinx.coroutines.withTimeoutOrNull(READ_MS) { read(it) } ?: ShopWatchDraft.ReadResult.Fail("noanswer") }, score = { scoreName(ctx, name, it) }, onPage = onPage)
+    }
+
     /** Faults: nosearch (no web search set up), search (no web search answered), noprice (searched, no shop with a price matched). */
     suspend fun nameDraft(ctx: Context, name: String, markCents: Long, progress: suspend (String) -> Unit = {}): WatchRead {
         if (name.isBlank()) return WatchRead.Fault("noanswer")
         if (!searchOn(ctx)) return WatchRead.Fault("nosearch")
         progress("Searching the web")
-        val settings = Prefs.get(ctx).value
-        val searching = Searching.of(settings)
-        val language = app.caboose.agent.WebSearch.wikiLanguage(settings.language)
-        val home = ShopNameSearch.Home.of(app.caboose.agent.SearchWhere.phone(settings.language).country)
-        val got = ShopNameSearch.find(name, language, home, search = { searching.hits(it) },
-            read = { progress("Reading the shops"); kotlinx.coroutines.withTimeoutOrNull(READ_MS) { ShopWatchDraft.fetchPage(ctx, it, search = true) } ?: ShopWatchDraft.ReadResult.Fail("noanswer") }, score = { scoreName(ctx, name, it) })
-        val draft = when (got) {
+        val draft = when (val got = findByName(ctx, name, read = { progress("Reading the shops"); ShopWatchDraft.fetchPage(ctx, it, search = true) })) {
             ShopNameSearch.Outcome.Refused -> return WatchRead.Fault("search")
             is ShopNameSearch.Outcome.Nothing -> return WatchRead.Fault("noprice")
             is ShopNameSearch.Outcome.Found -> got.draft

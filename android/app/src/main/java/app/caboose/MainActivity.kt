@@ -54,6 +54,7 @@ import app.caboose.shop.ShopBuild
 import app.caboose.shop.ShopDesk
 import app.caboose.shop.GiftDesk
 import app.caboose.shop.GiftCalendarHost
+import app.caboose.shop.GiftPageHost
 import app.caboose.shop.ShopDealHost
 import app.caboose.shop.ShopWatchHost
 import app.caboose.shop.OrderParcelHost
@@ -722,6 +723,7 @@ class MainActivity : ComponentActivity() {
                     OrderParcelHost()
                     ShopDealHost()
                     GiftCalendarHost()
+                    GiftPageHost()
                 }
             }
         }

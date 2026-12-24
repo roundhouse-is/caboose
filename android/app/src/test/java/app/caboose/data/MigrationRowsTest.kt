@@ -52,6 +52,7 @@ class MigrationRowsTest {
                 if (version < 43) sql = sql.replace(", `photoKind` TEXT NOT NULL DEFAULT '', `shows` TEXT NOT NULL DEFAULT '', `lookedAt` INTEGER NOT NULL DEFAULT 0", "")
                 if (version < 42) sql = sql.replace(", `hintAt` INTEGER NOT NULL DEFAULT 0", "")
             }
+            if (version < 46 && sql.startsWith("CREATE TABLE IF NOT EXISTS `shop_gifts`")) sql = sql.replace(", `look` TEXT NOT NULL DEFAULT ''", "")
             if (version < 41 && sql.contains("CREATE TABLE IF NOT EXISTS `waiting`")) {
                 continue
             } else if (version < 41 && sql.contains("CREATE TABLE IF NOT EXISTS `shop_pages`")) {
@@ -68,6 +69,54 @@ class MigrationRowsTest {
             "INSERT INTO folder_mails (id, folderId, account, box, uid, messageId, refs, sender, senderName, subject, at, text, hosts, own, newsletter, failed, fits, number, place, why, byPerson, readAt, foundAt, data, filesAt, paper, part, file, auto, reader, look, title, termsAt, termsWhy) " +
                 "VALUES (1, 1, '1', 'all', 1, '', '', 'rail@example', 'Rail', 'Ticket', 100, '$text', '', 0, 0, 0, '', '', 'in', '', 0, 90, 0, '', 0, '', 0, 0, 0, '', '', '', 0, '')",
         )
+    }
+
+    private val giftLook = object : Migration(45, 46) {
+        override fun migrate(db: SupportSQLiteDatabase) { app.caboose.shop.MIGRATION_SHOP_GIFT_LOOK.forEach { db.execSQL(it) } }
+    }
+    private val billsLook = object : Migration(44, 45) {
+        override fun migrate(db: SupportSQLiteDatabase) { MIGRATION_44_45.forEach { db.execSQL(it) } }
+    }
+
+    /** Version 44 is the one of release 0.18.1. */
+    @Test fun theGiftIdeasOfAVersion44DatabaseStayAndHaveNoLookYet() = giftIdeasStay(44, billsLook, giftLook)
+
+    @Test fun theGiftIdeasAndTheBillsLookOfAVersion45DatabaseStay() = giftIdeasStay(45, giftLook)
+
+    private fun giftIdeasStay(version: Int, vararg migrations: Migration) {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val file = File(ctx.cacheDir, "migration-rows-$version-${System.nanoTime()}.db")
+        val old = SQLiteDatabase.openOrCreateDatabase(file, null)
+        for (sql in schema(version)) old.execSQL(sql)
+        for ((id, name) in listOf(1 to "Your bills", 3 to "Your shopping")) old.execSQL("INSERT INTO folders (id, name, state, createdAt, checkedAt, said, seenAt, told, filed, given, kind, boxes, trip, recipe) VALUES ($id, '$name', 'kept', 10, 10, '', 0, '', '', '', '', '', '', '')")
+        insertMail(old, "A bill kept from version $version")
+        old.execSQL("INSERT INTO bills (id, payee, account, amount, currency, reference, due, paidOn, at, chat) VALUES (7, 'Millstreet Power', 'account 1', '42.00', 'EUR', 'R-1', '2027-01-04', '', 100, 'c1')")
+        if (version >= 45) {
+            old.execSQL("UPDATE folder_mails SET codes = 'kept'")
+            old.execSQL("INSERT INTO mail_spans (folderId, boxId, uidValidity, doneAt, open, `left`, moved) VALUES (1, 'box', 11, 200, 1, 4, 2)")
+            old.execSQL("INSERT INTO mail_heads (folderId, boxId, uid, sender, name, subject, at, listed, done, asked) VALUES (1, 'box', 5, 'power@millstreet.example', 'Millstreet Power', 'Your bill', 150, 1, 0, 1)")
+            old.execSQL("INSERT INTO mail_senders (folderId, sender, chance) VALUES (1, 'power@millstreet.example', 0.75)")
+        }
+        assertTrue(old.rawQuery("PRAGMA table_info(shop_gifts)", null).use { c -> generateSequence { if (c.moveToNext()) c.getString(1) else null }.toList() }.let { "watchId" in it && "look" !in it })
+        for ((id, state) in listOf(1 to "idea", 2 to "bought")) old.execSQL("INSERT INTO shop_gifts (id, folderId, occasion, title, day, eventKey, person, idea, price, link, state, watchId, createdAt) VALUES ($id, 3, 'birthday', 'Mia''s birthday', '2027-01-16', 'cal1:mia', 'Mia', 'Glass teapot', '30 to 70 EUR', 'https://millstreet.example/lumi', '$state', 9, 100)")
+        old.version = version
+        old.close()
+        val db = Room.databaseBuilder(ctx, AppDb::class.java, file.absolutePath).addMigrations(*migrations).allowMainThreadQueries().build()
+        try {
+            val idea = app.caboose.shop.ShopGift(1, 3, "birthday", "Mia's birthday", "2027-01-16", "cal1:mia", "Mia", "Glass teapot", "30 to 70 EUR", "https://millstreet.example/lumi", "idea", 9, 100)
+            assertEquals(listOf(idea, idea.copy(id = 2, state = "bought")), runBlocking { db.shop().giftsOnce(3) })
+            runBlocking { db.shop().setGiftLook(1, app.caboose.shop.GiftLook(words = "teapot", tried = 5).encode()) }
+            assertEquals("teapot", app.caboose.shop.GiftLook.of(runBlocking { db.shop().gift(1) }!!.look).words)
+            val was45 = version >= 45
+            assertEquals(listOf("A bill kept from version $version" to if (was45) "kept" else ""), runBlocking { db.folders().mailsOnce(1) }.map { it.text to it.codes })
+            assertEquals(listOf("Millstreet Power" to "42.00"), runBlocking { db.bills().allOnce() }.map { it.payee to it.amount })
+            assertEquals(if (was45) listOf(app.caboose.folders.MailBoxSpan(1, "box", 11, 200, true, 4, 2)) else emptyList(), runBlocking { db.mailHeads().spans(1) })
+            assertEquals(if (was45) listOf(app.caboose.folders.MailHead(1, "box", 5, "power@millstreet.example", "Millstreet Power", "Your bill", 150, true, false, true)) else emptyList(), runBlocking { db.mailHeads().heads(1) })
+            assertEquals(if (was45) listOf(app.caboose.folders.MailSenderSaid(1, "power@millstreet.example", 0.75)) else emptyList(), runBlocking { db.mailHeads().senders(1) })
+        } finally {
+            db.close()
+            file.delete()
+        }
     }
 
     @Test fun aVersion41DatabaseWithWaitingAndMailMigratesAndReadsBack() {
@@ -95,6 +144,7 @@ class MigrationRowsTest {
             object : Migration(44, 45) {
                 override fun migrate(db: SupportSQLiteDatabase) { MIGRATION_44_45.forEach { db.execSQL(it) } }
             },
+            giftLook,
         )
         val db = Room.databaseBuilder(ctx, AppDb::class.java, file.absolutePath).addMigrations(*migrations).allowMainThreadQueries().build()
         try {
@@ -149,6 +199,7 @@ class MigrationRowsTest {
             object : Migration(44, 45) {
                 override fun migrate(db: SupportSQLiteDatabase) { MIGRATION_44_45.forEach { db.execSQL(it) } }
             },
+            giftLook,
         )
         val db = Room.databaseBuilder(ctx, AppDb::class.java, file.absolutePath).addMigrations(*migrations).allowMainThreadQueries().build()
         try {
@@ -189,6 +240,7 @@ class MigrationRowsTest {
             object : Migration(44, 45) {
                 override fun migrate(db: SupportSQLiteDatabase) { MIGRATION_44_45.forEach { db.execSQL(it) } }
             },
+            giftLook,
         )
         val db = Room.databaseBuilder(ctx, AppDb::class.java, file.absolutePath).addMigrations(*migrations).allowMainThreadQueries().build()
         try {

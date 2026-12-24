@@ -34,6 +34,7 @@ import app.caboose.data.Prefs
 import app.caboose.folders.FolderWatch
 import app.caboose.ui.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 
 /** The sheet of calendars for birthdays, from the gift offer or Settings. */
@@ -105,7 +106,17 @@ internal fun ShopGiftsPart(id: Long, closed: Boolean, gifts: List<ShopGift>, sna
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var adding by rememberSaveable { mutableStateOf(false) }
+    var buying by rememberSaveable { mutableStateOf<Long?>(null) }
     val blocks = remember(gifts) { GiftListRules.blocks(gifts) }
+    val watches by remember { ShopDesk.dao(ctx).allWatchesFlow() }.collectAsStateWithLifecycle(emptyList())
+    val watched by produceState(emptyMap<Long, GiftProduct>(), gifts, watches) { value = gifts.mapNotNull { g -> GiftLooks.watched(ctx, g)?.let { g.id to it } }.toMap() }
+    val today = java.time.LocalDate.now().toString()
+    LaunchedEffect(Unit) {
+        GiftDesk.takenOut.filterNotNull().collect { did ->
+            GiftDesk.takenOut.value = null
+            scope.launch { if (snack.offerUndo(ctx, did.said)) did.undo() }
+        }
+    }
     Part("Gift lists") {
         Column {
             if (blocks.isEmpty()) {
@@ -117,34 +128,16 @@ internal fun ShopGiftsPart(id: Long, closed: Boolean, gifts: List<ShopGift>, sna
                     Text(block.heading, style = T.bold, color = C.text)
                     block.rows.forEach { gift ->
                         val menu = remember(gift.id) { mutableStateOf(false) }
+                        val line = GiftPage.row(gift, watched[gift.id], today)
                         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Column(Modifier.weight(1f).padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Column(Modifier.weight(1f).heightIn(min = 48.dp).then(if (closed) Modifier else Modifier.focusRing(CardShape).clickable(onClickLabel = "open", role = Role.Button) { GiftDesk.giftOpen.value = gift.id }).padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
                                 Text(gift.idea, style = T.body, color = C.text)
-                                val price = gift.price.trim()
-                                val state = GiftListRules.stateLabel(gift.state)
-                                if (price.isNotEmpty() || state.isNotBlank()) {
-                                    if (bigText()) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        if (price.isNotEmpty()) Text(price, style = T.small, color = C.text2)
-                                        Text(state, style = T.small, color = C.text2)
-                                    } else Text(if (price.isEmpty()) state else "$price\u00A0· $state", style = T.small, color = C.text2)
-                                }
+                                if (line.line.isNotEmpty()) GiftLampLine(line.line, line.lamp)
                             }
-                            if (!closed) MoreMenu(listOf(
-                                MsgAction("Watch its price") { menu.value = false; ShopDesk.watchSheet.value = ShopDesk.WatchSheet(id, link = gift.link, giftId = gift.id) },
-                                MsgAction("Bought it") { menu.value = false; scope.launch(Dispatchers.IO) {
-                                    val old = gift.state
-                                    GiftDesk.setState(ctx, gift.id, ShopGift.BOUGHT)
-                                    if (snack.offerUndo(ctx, "Marked bought")) GiftDesk.setState(ctx, gift.id, old)
-                                } },
-                                MsgAction("Given") { menu.value = false; scope.launch(Dispatchers.IO) {
-                                    val old = gift.state
-                                    GiftDesk.setState(ctx, gift.id, ShopGift.GIVEN)
-                                    if (snack.offerUndo(ctx, "Marked given")) GiftDesk.setState(ctx, gift.id, old)
-                                } },
-                                MsgAction("Take it out", danger = true) { menu.value = false; scope.launch(Dispatchers.IO) {
-                                    val old = GiftDesk.delete(ctx, gift.id)
-                                    if (old != null && snack.offerUndo(ctx, "Idea taken out")) GiftDesk.restore(ctx, old)
-                                } },
+                            if (!closed) MoreMenu(listOfNotNull(
+                                if (gift.state == ShopGift.IDEA) MsgAction("Bought it") { menu.value = false; buying = gift.id } else null,
+                                if (gift.state != ShopGift.GIVEN) MsgAction("Given") { menu.value = false; scope.launch { giftGiven(ctx, gift.id, snack) } } else null,
+                                MsgAction("Take it out", danger = true) { menu.value = false; scope.launch(Dispatchers.IO) { GiftLooks.takeOut(ctx, gift.id)?.let { GiftDesk.takenOut.value = it } } },
                             ), C.text2, "More for ${gift.idea}", menu)
                         }
                     }
@@ -159,6 +152,7 @@ internal fun ShopGiftsPart(id: Long, closed: Boolean, gifts: List<ShopGift>, sna
         }
     }
     if (adding) GiftAddSheet(id, onClose = { adding = false }, snack = snack)
+    gifts.firstOrNull { it.id == buying }?.let { g -> GiftWhichOne(g, watched[g.id], snack, scope) { buying = null } }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -199,7 +193,7 @@ private fun GiftAddSheet(folderId: Long, onClose: () -> Unit, snack: SnackbarHos
 private suspend fun addByHand(ctx: android.content.Context, folderId: Long, who: String, idea: String, price: String, link: String, onClose: () -> Unit, snack: SnackbarHostState) {
     val id = GiftDesk.addByHand(ctx, who, idea, price, link)
     onClose()
-    if (snack.offerUndo(ctx, "Idea added")) GiftDesk.delete(ctx, id)
+    if (snack.offerUndo(ctx, "Idea added")) GiftLooks.takeOut(ctx, id)
 }
 
 /** The gift ideas card under an answer: model prices from a web search, labelled as such, and Keep. */
@@ -226,7 +220,7 @@ internal fun ShopIdeasCardRow(m: Message) {
         val it = note.ideas.getOrNull(index) ?: return
         val id = it.giftId.toLongOrNull() ?: return
         scope.launch(Dispatchers.IO) {
-            GiftDesk.delete(ctx, id)
+            GiftLooks.takeOut(ctx, id)
             val next = note.copy(ideas = note.ideas.mapIndexed { i, x -> if (i == index) x.copy(kept = false, giftId = "") else x })
             withContextMain { save(next) }
         }
