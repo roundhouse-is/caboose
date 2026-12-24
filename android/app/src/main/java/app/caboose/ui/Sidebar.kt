@@ -49,7 +49,7 @@ fun NavSidebar(current: String, live: Boolean, openId: String?, timetableCount: 
         going = going + c.id
         if (open) onNewChat()
         var undo = false
-        try { undo = snack.offerUndo(ctx, DocWords.deleted(c.title, documents.count(c.id))) }
+        try { undo = snack.offerUndo(ctx, DocWords.deleted(chatShownTitle(ctx, c), documents.count(c.id))) }
         finally { if (undo) { going = going - c.id; if (open) onOpen(c.id) } else onDelete(c.id) }
     }
     // At a large font the words need the room more than the hints do.

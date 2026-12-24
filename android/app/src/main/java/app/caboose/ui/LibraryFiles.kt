@@ -72,6 +72,7 @@ internal class LibraryEntry(val doc: DocItem?, val media: MediaItem?, val title:
     val key = doc?.let { "p${it.id}" } ?: media!!.key
     val at = doc?.updatedAt ?: media!!.createdAt
     val name = doc?.name ?: media!!.label
+    val chat = doc?.chat ?: media!!.chat
     val picture get() = media?.isImage == true
     val place = if (title.isEmpty()) null else doc?.let { Place(it.chat, doc = it.id, at = it.createdAt) } ?: media?.takeIf { it.message > 0 }?.let { Place(it.chat, it.message) }
     val from get() = libraryFrom(title, name, doc?.about.orEmpty(), dateLabel(at))

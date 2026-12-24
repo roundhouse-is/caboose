@@ -57,9 +57,10 @@ object PaletteLogic {
             PaletteItem(TEMPORARY, "New temporary chat", ACTIONS)
 
     /** With no words: the commands, then the newest chats. With words: the best match first, whatever kind it is. */
-    fun find(query: String, commands: List<PaletteItem>, chats: List<Conversation>): List<PaletteItem> {
-        val rows = chats.map { PaletteItem(CHAT_PREFIX + it.id, it.title, CHATS) }
+    fun find(query: String, commands: List<PaletteItem>, chats: List<Conversation>, locked: Set<String> = emptySet(), title: (Conversation) -> String = { it.title }): List<PaletteItem> {
         val q = query.trim()
+        // As in Chats: a locked chat stands in the list and no search finds it.
+        val rows = chats.filter { q.isEmpty() || it.id !in locked }.map { PaletteItem(CHAT_PREFIX + it.id, title(it), CHATS) }
         if (q.isEmpty()) return commands + rows.take(RECENT)
         return (commands + rows).map { it to matchScore(it.label, q) }.filter { it.second > 0 }.sortedByDescending { it.second }.map { it.first }.take(MAX)
     }
@@ -80,7 +81,8 @@ fun Palette(live: Boolean, skills: Boolean, onRun: (String) -> Unit, onClose: ()
     val convs by remember { AppDb.get(ctx).dao().conversations() }.collectAsStateWithLifecycle(emptyList())
     var q by rememberSaveable { mutableStateOf("") }
     var at by rememberSaveable { mutableIntStateOf(0) }
-    val rows = remember(q, convs, live, skills) { PaletteLogic.find(q, PaletteLogic.commands(live, skills), convs) }
+    val locked = AppLockUi.hiddenChats(convs)
+    val rows = remember(q, convs, live, skills, locked) { PaletteLogic.find(q, PaletteLogic.commands(live, skills), convs, locked) { chatShownTitle(ctx, it) } }
     val sel = at.coerceIn(0, maxOf(rows.lastIndex, 0))
     val list = rememberLazyListState()
     val field = remember { FocusRequester() }

@@ -52,9 +52,10 @@ fun FilesPage(chat: ChatVm, onBack: () -> Unit, onDocument: (DocItem) -> Unit, o
         val l = withFiles ?: return@LaunchedEffect
         stored = withContext(Dispatchers.IO) { mediaItems(l, files, File(ctx.filesDir, "media").path) { File(it).length() }.filter { it.size > 0 } }
     }
-    val entries = remember(allPapers, stored, leaving, titles) {
+    val locked = AppLockUi.hiddenChats(saved)
+    val entries = remember(allPapers, stored, leaving, titles, locked) {
         (allPapers.orEmpty().map { LibraryEntry(it, null, it.title) }.filter { it.doc!!.chat in titles } +
-            stored.orEmpty().filter { it.chat.isEmpty() || it.chat in titles }.map { LibraryEntry(null, it, titles[it.chat].orEmpty()) }).filter { it.key !in leaving }
+            stored.orEmpty().filter { it.chat.isEmpty() || it.chat in titles }.map { LibraryEntry(null, it, titles[it.chat].orEmpty()) }).filter { it.key !in leaving && it.chat !in locked }
     }
     val pictures = remember(entries) { entries.filter { it.picture }.sortedByDescending { it.at } }
     fun go(p: Place) { chosen = null; view = null; chat.openAt(p); onOpenChat() }

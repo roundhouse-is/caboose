@@ -2,6 +2,7 @@ package app.caboose.agent
 
 import app.caboose.docs.DocSearch
 import app.caboose.docs.DocText
+import app.caboose.folders.HealthChats
 import app.caboose.net.RhException
 import app.caboose.ui.LINK
 import app.caboose.ui.splitDocs
@@ -67,10 +68,11 @@ object PastChats {
         val dao = env.db.dao(); val here = env.chat.removeSuffix(".think")
         return withContext(Dispatchers.IO) {
             // Those of this chat the model knows by name and can read whole, so they come after every summary.
+            val chats = dao.pastChats(); val locked = HealthChats.shut(env.ctx, chats.map { it.id })
             val papers = env.db.documents().past(span.from, span.to).groupBy({ it.chat }) { PastLine(Long.MAX_VALUE, PAPER, it.name + "\n" + it.words, it.updatedAt) }
             // A model often gives a single word. What the user asked says more about what it should be.
             val like = if (s("words").isEmpty()) null else Meaning.of(env.db.meanings(), env.prefs.value, splitDocs(dao.askedBefore(here, Long.MAX_VALUE).orEmpty()).first.trim().take(500) + "\n" + s("words"))
-            search(dao.pastChats(), here, s("words"), span, now, minOf(Budget.forCtx(env.window).toolResultChars, MOST), like) { dao.pastLines(it, span.from, span.to) + papers[it].orEmpty() }
+            search(chats.filter { it.id !in locked }, here, s("words"), span, now, minOf(Budget.forCtx(env.window).toolResultChars, MOST), like) { dao.pastLines(it, span.from, span.to) + papers[it].orEmpty() }
         }
     }
 

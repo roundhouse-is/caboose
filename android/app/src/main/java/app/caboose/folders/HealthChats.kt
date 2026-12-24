@@ -21,6 +21,9 @@ object HealthChats {
     /** True while the chat stands behind the shut lock: nothing of it is spoken then. */
     suspend fun shut(ctx: Context, chat: String?): Boolean = AppLock.applies(ctx) && AppLock.shut(ctx) && healthFolder(ctx, chat) != null
 
+    /** Those of [chats] that stand behind the shut lock. No list, search or tool gives anything of them then but the title that Chats shows. */
+    suspend fun shut(ctx: Context, chats: Collection<String>): Set<String> = if (!AppLock.applies(ctx) || !AppLock.shut(ctx)) emptySet() else chats.filter { healthFolder(ctx, it) != null }.toSet()
+
     suspend fun healthFolder(ctx: Context, chat: String?): Folder? {
         val id = folderId(ctx, chat)
         if (id <= 0L) return null

@@ -467,7 +467,7 @@ object FolderTool {
             FolderFiles.add(ctx, f.id, FolderMail.SHARED, listOf(Uri.fromFile(matchingFile.second)), matchingFile.first)
         } else {
             val docs = AppDb.get(ctx).documents()
-            val allDocs = docs.allOnce()
+            val allDocs = docs.allOnce().let { l -> HealthChats.shut(ctx, l.map { it.conversationId }.distinct()).let { locked -> l.filter { it.conversationId !in locked } } }
             val doc = allDocs.firstOrNull { it.name.nfc().equals(paperArg.trim().nfc(), true) } ?: allDocs.firstOrNull { query.nfc() in it.name.nfc().lowercase() }
                 ?: return "No file or Library document named \"$paperArg\" was found."
             val ver = docs.newest(doc.id) ?: return "The document \"${doc.name}\" has no text."

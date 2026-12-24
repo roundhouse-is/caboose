@@ -200,6 +200,8 @@ fun ChatsScreen(
     onOpenMemory: () -> Unit = {},
     onOpenFiles: () -> Unit = {},
     onSettings: () -> Unit = {},
+    /** What comes closest in meaning, null when only words can be compared. */
+    closest: suspend (Context, String) -> Meaning.Near? = { c, words -> Meaning.near(AppDb.get(c).meanings(), Prefs.get(c).value, words) },
 ) {
     val ctx = LocalContext.current
     val dao = remember { AppDb.get(ctx).dao() }
@@ -214,9 +216,10 @@ fun ChatsScreen(
     val s by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
     val lockRevision = AppLock.revision
     val running by Turns.running.collectAsStateWithLifecycle()
+    val lockedChats = AppLockUi.hiddenChats(convs, folders)
     val writingIds = remember(running) { running.mapNotNull { it.chat }.toSet() }
     val answerById = remember(answers) { answers.associate { it.conversationId to it.answerId } }
-    val answerText = remember(answers) { answers.associate { it.conversationId to answerLine(it.content) } }
+    val answerText = remember(answers, lockedChats) { answers.filter { it.conversationId !in lockedChats }.associate { it.conversationId to answerLine(it.content) } }
     val folderNames = remember(convs, folders) { convs.associate { it.id to folderLabel(ctx, it.id, folders) } }
     val temporary by chat.temporary.collectAsStateWithLifecycle()
     val tempConvId by chat.convId.collectAsStateWithLifecycle()
@@ -253,17 +256,16 @@ fun ChatsScreen(
     LaunchedEffect(finding || q.isNotEmpty()) { if (finding || q.isNotEmpty()) texts.open() else texts.close() }
     LaunchedEffect(q, allPapers) { if (searching) texts.find(q, allPapers.orEmpty()).collect { said = it } else said = null }
     var near by remember { mutableStateOf<Meaning.Near?>(null) }
-    LaunchedEffect(q) { near = null; if (searching) { delay(SEARCH_PAUSE_MS); near = Meaning.near(AppDb.get(ctx).meanings(), Prefs.get(ctx).value, q.trim()) } }
+    LaunchedEffect(q) { near = null; if (searching) { delay(SEARCH_PAUSE_MS); near = closest(ctx, q.trim()) } }
     val foundPapers = remember(allPapers, said) { searchDocuments(asked, allPapers.orEmpty(), said?.papers.orEmpty()) }
     val found = remember(said, convs, mems, media, folderNames) { search(asked, convs, said?.lines.orEmpty().keys, mems, media, folderNames) }
     val storedLocked = remember(q, folders, lockRevision) {
         val shut = AppLock.applies(ctx) && AppLock.shut(ctx)
         if (!shut) emptySet() else folders.filter { it.kind == Folder.HEALTH }.map { it.id }.toSet()
     }
-    val lockedChats = remember(convs, storedLocked) { if (storedLocked.isEmpty()) emptySet() else convs.filter { HealthChats.folderId(ctx, it.id) in storedLocked }.map { it.id }.toSet() }
-    val alikeChats = remember(near, convs, found) { val by = convs.associateBy { it.id }; similar(near?.chats.orEmpty(), by.keys, found.chats.map { it.id }).map(by::getValue) }
+    val alikeChats = remember(near, convs, found, lockedChats) { val by = convs.filter { it.id !in lockedChats }.associateBy { it.id }; similar(near?.chats.orEmpty(), by.keys, found.chats.map { it.id }).map(by::getValue) }
     val alikeMems = remember(near, mems, found) { val by = mems.associateBy { "m${it.id}" }; similar(near?.memories.orEmpty(), by.keys, found.memories.map { "m${it.id}" }).map(by::getValue) }
-    val alikeEntries = remember(near, entries, found, foundPapers) { val by = entries.associateBy { it.key }; similar(near?.entries.orEmpty(), by.keys, found.media.map { it.key } + foundPapers.map { "p${it.first.id}" }).map(by::getValue) }
+    val alikeEntries = remember(near, entries, found, foundPapers, lockedChats) { val by = entries.filter { it.chat !in lockedChats }.associateBy { it.key }; similar(near?.entries.orEmpty(), by.keys, found.media.map { it.key } + foundPapers.map { "p${it.first.id}" }).map(by::getValue) }
     val foundHits = remember(said, convs, folders, mems, media, entries, folderNames, lockedChats, storedLocked, foundPapers, alikeChats, alikeMems, alikeEntries) {
         val texts = said
         if (texts == null) FoundHits() else {
@@ -400,7 +402,7 @@ fun ChatsScreen(
                     Column(Modifier.padding(bottom = 8.dp)) {
                         WayRow("Memory", if (mems.isEmpty()) "None yet" else "${mems.size} saved", onOpenMemory)
                         Rule()
-                        WayRow("Files", if (entries.isEmpty()) "None yet" else "${entries.size} kept", onOpenFiles)
+                        WayRow("Files", entries.count { it.chat !in lockedChats }.let { if (it == 0) "None yet" else "$it kept" }, onOpenFiles)
                     }
                 }
                 item("folders") { if (convs.isNotEmpty() || tempActive || folders.isNotEmpty()) FolderShelf(home = true, modifier = Modifier.padding(bottom = 8.dp), snack = snack) }

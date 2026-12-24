@@ -18,10 +18,16 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.caboose.data.AppLock
+import app.caboose.data.Conversation
+import app.caboose.folders.HealthChats
 import app.caboose.folders.HealthWords
 import kotlinx.coroutines.delay
 
@@ -138,17 +144,42 @@ object AppLockUi {
         else keep.SaveableStateProvider("open") { content() }
     }
 
+    /** Looks again when the five minutes end, for a page that is [open]. They can also have ended since the page looked. */
+    @Composable
+    private fun LooksAtTheEnd(open: Boolean) {
+        val ctx = LocalContext.current; val turn = AppLock.revision
+        LaunchedEffect(open, turn) {
+            if (!open) return@LaunchedEffect
+            val left = AppLock.left()
+            if (left != null) delay(left)
+            if (left != null || AppLock.shut(ctx)) AppLock.look()
+        }
+    }
+
     /**
      * True while the lock is shut, for what is [covered] and has a row on an open page, such as a paper of a medical bill. The row then shows no
      * picture and no words of it. While it does show them the page stays out of the app switcher.
      */
     @Composable
     fun hides(covered: Boolean): Boolean {
-        val ctx = LocalContext.current; val turn = AppLock.revision
-        val applies = covered && AppLock.applies(ctx); val shut = applies && AppLock.shut(ctx)
+        val ctx = LocalContext.current
+        val applies = AppLock.revision.let { covered && AppLock.applies(ctx) }; val shut = applies && AppLock.shut(ctx)
         ProtectRecents(applies && !shut)
-        LaunchedEffect(applies, shut, turn) { if (applies && !shut) AppLock.left()?.let { delay(it); AppLock.look() } }
+        LooksAtTheEnd(applies && !shut)
         return shut
+    }
+
+    /** Of [chats], those behind the shut lock, also once it shuts while the page is open. [folders]: looks again when they change. */
+    @Composable
+    fun hiddenChats(chats: List<Conversation>, folders: Any? = null): Set<String> {
+        val ctx = LocalContext.current
+        val applies = AppLock.revision.let { AppLock.applies(ctx) }; val shut = applies && AppLock.shut(ctx)
+        LooksAtTheEnd(applies && !shut)
+        val about = remember(chats, shut) { if (shut) chats.map { it.id }.filter { HealthChats.folderId(ctx, it) > 0L }.toSet() else emptySet() }
+        var health by remember(about) { mutableStateOf<Set<String>?>(null) }
+        LaunchedEffect(about, shut, folders) { health = if (shut) HealthChats.shut(ctx, about) else null }
+        // Until the kind of their folder is known, none of them is shown.
+        return if (shut) health ?: about else emptySet()
     }
 
     /** How many screens under the lock each activity shows, such as the pages of a letter over their chat. */

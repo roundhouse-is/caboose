@@ -19,6 +19,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import app.caboose.R
 import app.caboose.surfaces.Links
+import app.caboose.turns.Away
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -58,7 +59,7 @@ class ListenService : Service() {
         }
         ContextCompat.registerReceiver(this, noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), ContextCompat.RECEIVER_NOT_EXPORTED)
         scope.launch {
-            Listen.now.map { it?.let(::shown) }.distinctUntilChanged().collect { show(it) }
+            Listen.now.map { n -> n?.chat.let { if (it != asked) { quiet = it != null && Away.underLock(this@ListenService, it); asked = it } }; n?.let(::shown) }.distinctUntilChanged().collect { show(it) }
         }
     }
 
@@ -75,11 +76,14 @@ class ListenService : Service() {
 
     /** The place in it is told when it plays, pauses or jumps. In between the lock screen counts on by itself. */
     private data class Shown(val title: String, val playing: Boolean, val length: Long, val paused: Long, val making: Boolean, val jumps: Int)
-    private fun shown(n: Listen.Now) = Shown(n.title, n.playing, n.length / SECOND, if (n.playing) -1 else n.at, n.making, n.jumps)
+    /** Whether the chat [asked] is under the lock. The controls stand on the lock screen, so they do not name what is read from it. */
+    private var quiet = false
+    private var asked: String? = null
+    private fun shown(n: Listen.Now) = Shown(if (n.chat == null || n.chat == asked && !quiet) n.title else "", n.playing, n.length / SECOND, if (n.playing) -1 else n.at, n.making, n.jumps)
 
     private fun show(s: Shown?) {
         if (s == null) { stop(); return }
-        session.setMetadata(MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, s.title).putString(MediaMetadata.METADATA_KEY_ARTIST, "Caboose")
+        session.setMetadata(MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, s.title.ifBlank { "Caboose" }).putString(MediaMetadata.METADATA_KEY_ARTIST, "Caboose")
             .putLong(MediaMetadata.METADATA_KEY_DURATION, s.length * SECOND).build())
         session.setPlaybackState(PlaybackState.Builder()
             .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP or PlaybackState.ACTION_SEEK_TO or PlaybackState.ACTION_FAST_FORWARD or PlaybackState.ACTION_REWIND)
