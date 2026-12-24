@@ -146,7 +146,10 @@ struct BackupMake {
             talks.append(.init(id: id, title: c.title, createdAt: c.created.milliseconds, updatedAt: c.changed.milliseconds, pinned: c.pinned, summary: c.summary, summaryUpTo: summed,
                                folder: keys ? c.folder.flatMap(store.folder)?.code : nil, closedAt: c.closed?.milliseconds))
         }
-        let folders = FolderCopy.of(store.shelf, said)
+        let folders = FolderCopy.of(store.shelf, said), papered = Dictionary(grouping: folders.copy.mails, by: \.folderId), saved = Set(talks.map(\.id)), shelf = Set(folders.copy.folders.map(\.id))
+        // A paper has its number in the file only where the folders go along. The rows of a folder stand there in its own order.
+        let about = ChatFolders.held(store, app.links) { f, n in keys ? f.mails.firstIndex { $0.id == n }.flatMap { i in papered[f.code].flatMap { i < $0.count ? $0[i].id : nil } } ?? 0 : 0 }
+            .filter { saved.contains($0.chat) && shelf.contains($0.folder) }
         for (at, card) in slips { messages[at].content = card.saved(store.folder(card.folder), folders.entries[card.folder] ?? [:]) }
         // The papers that the person put into folders are nowhere else. They go where the folders go.
         if keys { for p in folders.papers { media.append(.init(name: p.saved, source: .file(FolderFiles.url(store, p.file)))) } }
@@ -191,7 +194,7 @@ struct BackupMake {
                 .init(skillId: k.key, v: v.number, description: t.about, body: t.body, allowedTools: JSON.array(t.tools.map { .string($0) }).encoded, extra: JSON.object(t.extra.map { .init($0.key, .string($0.value)) }).encoded, contentHash: v.mark, origin: v.originName, rationale: v.why, createdAt: v.created.milliseconds)
             },
             skillFiles: texts.flatMap { k, v, t in t.files.map { .init(skillId: k.key, v: v.number, path: $0.path, kind: $0.kind, text: $0.text, bytes: $0.bytes) } },
-            memSkip: app.mem.sync.skipped.sorted(), runs: runs, runTools: Dictionary(uniqueKeysWithValues: plans.compactMap { a in a.tools.map { ("\(a.number)", $0) } }), runToolsForHelpers: true, reminders: reminders, folders: keys ? folders.copy : nil, shop: keys ? ShopCopy.of(store) : nil, suggestionsOn: s.suggestionsOn, suggestionLedger: s.suggestionLedger, notSuggested: keys ? NotSuggestedStore(context: store.context).copy : nil, app: BackupDoc.iPhone)
+            memSkip: app.mem.sync.skipped.sorted(), runs: runs, runTools: Dictionary(uniqueKeysWithValues: plans.compactMap { a in a.tools.map { ("\(a.number)", $0) } }), runToolsForHelpers: true, reminders: reminders, folders: keys ? folders.copy : nil, shop: keys ? ShopCopy.of(store) : nil, suggestionsOn: s.suggestionsOn, suggestionLedger: s.suggestionLedger, notSuggested: keys ? NotSuggestedStore(context: store.context).copy : nil, chatFolders: about, app: BackupDoc.iPhone)
     }
 }
 

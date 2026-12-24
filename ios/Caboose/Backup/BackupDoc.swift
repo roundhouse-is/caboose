@@ -50,6 +50,9 @@ nonisolated struct BackupDoc: Codable, Sendable {
         var reason: String?
         var at: Int
     }
+    /// The folder that a chat was begun about, by its number and time as on its cards. `explains` is an Explain chat and `paper` its paper, 0 where
+    /// the file has no number for it. `health` says that the chat stood under the lock, for a file without folders.
+    struct TalkFolder: Codable { var chat: String, folder: Int, createdAt: Int, explains: Bool?, paper: Int?, health: Bool? }
 
     var version = 1, createdAt: Int
     var conversations: [Talk], messages: [Message], memories: [Fact], automations: [Plan], servers: [Service]
@@ -75,6 +78,9 @@ nonisolated struct BackupDoc: Codable, Sendable {
     var suggestionLedger: SuggestionLedger?
     /// Places said not for the person, under the same rule as `shop`.
     var notSuggested: [Unsuggested]?
+    /// The folders that chats were begun about, also in a file that is not locked, since that one has the chats too. It holds no words. Nil in a
+    /// file from before.
+    var chatFolders: [TalkFolder]?
     /// The app that made it, since a tool can do more on one phone than on the other. Android writes none.
     var app: String?
     static let iPhone = "iphone"

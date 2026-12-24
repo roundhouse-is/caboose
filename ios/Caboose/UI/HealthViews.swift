@@ -487,7 +487,8 @@ struct ExplainCallCard: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             Button(HealthWords.openTheReport) {
-                router.path.append(.mail(FolderPlace(folder: ref.folder, mail: ref.mail)))
+                // After a restore it can be unknown which paper it was, and then its folder opens.
+                router.path.append(ref.mail == 0 ? .folder(ref.folder) : .mail(FolderPlace(folder: ref.folder, mail: ref.mail)))
             }
             .buttonStyle(OutlineButton())
         }

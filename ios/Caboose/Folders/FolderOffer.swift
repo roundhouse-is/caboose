@@ -163,6 +163,14 @@ final class FolderLinks {
         for (k, v) in held.explains { if let c = UUID(uuidString: k) { all[c, default: []].insert(v.folder) } }
         return all
     }
+    var begun: [(UUID, UUID)] { held.chats.compactMap { k, v in UUID(uuidString: k).flatMap { c in UUID(uuidString: v).map { (c, $0) } } } }
+    var explained: [(UUID, ExplainRef)] { held.explains.compactMap { k, v in UUID(uuidString: k).map { ($0, v) } } }
+    /// For a restore, which replaces the chats too.
+    func replace(begun: [UUID: UUID], explained: [UUID: ExplainRef]) {
+        held.chats = Dictionary(uniqueKeysWithValues: begun.map { ($0.key.uuidString, $0.value.uuidString) })
+        held.explains = Dictionary(uniqueKeysWithValues: explained.map { ($0.key.uuidString, $0.value) })
+        write()
+    }
     func giftChat(_ id: UUID) -> GiftTarget? { held.giftChats[id.uuidString] }
     func set(gift id: UUID, target: GiftTarget?) { held.giftChats[id.uuidString] = target; write() }
     func offer(_ marks: Set<String>, line: String, of id: UUID) { held.offered = Array(offered.union(marks)); held.lines[id.uuidString] = line; write() }

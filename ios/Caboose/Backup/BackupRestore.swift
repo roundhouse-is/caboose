@@ -31,7 +31,7 @@ struct BackupRestore {
     }
 
     private func put(pictures: Bool) throws -> BackupReport {
-        let context = store.context, files = FileManager.default
+        let context = store.context, files = FileManager.default, held = ChatFolders.held(store, app.links)
         var old = Set(try context.fetch(FetchDescriptor<Entry>()).flatMap(named))
         for c in try context.fetch(FetchDescriptor<Chat>()) { old.formUnion(c.waiting.flatMap { $0.photos + $0.files.flatMap(\.shots) }); context.delete(c) }
         for m in try context.fetch(FetchDescriptor<Memory>()) { context.delete(m) }
@@ -67,9 +67,11 @@ struct BackupRestore {
             store.removeMedia(moved)
             throw BackupFile.full(error) ? ToolFault("This iPhone has too little free space to open the backup.") : error
         }
+        // At once after the chats, so that none of them stands in a list without its lock.
+        let lockless = ChatFolders.restore(doc, held: held, chats: chats, store, app.links)
         store.removeMedia(Array(old.subtracting(used)))
         let (services, search) = settings()
-        return BackupReport(counts: doc.header.counts, missing: missing(services: services, search: search, pictures: pictures))
+        return BackupReport(counts: doc.header.counts, missing: missing(services: services, search: search, pictures: pictures, lockless: lockless))
     }
 
     private func named(_ e: Entry) -> [String] { [e.file].compactMap(\.self) + e.files.flatMap(\.shots) + (e.bill?.files ?? []) + (e.letter?.media ?? []) }
@@ -325,7 +327,7 @@ struct BackupRestore {
         return (open, ready ? nil : wanted)
     }
 
-    private func missing(services: Int, search: SearchKind?, pictures: Bool) -> [String] {
+    private func missing(services: Int, search: SearchKind?, pictures: Bool, lockless: Int) -> [String] {
         let others = app.settings.servers.filter { $0.needsKey && (app.ready || $0.id != app.settings.of(.chat).id) }.map(\.name)
         return [
             app.ready ? "The key of your model server is never in a backup. It stays as it is on this iPhone." : "The key of your model server is never in a backup. Enter it when you connect.",
@@ -333,6 +335,7 @@ struct BackupRestore {
             joined.odd.isEmpty ? nil : joined.odd.map { "\($0.job.title) on \($0.server)" }.joined(separator: ", ") + ". It has a path of its own there, which only Caboose on Android can use.",
             search.map { "The key for \($0.label). Enter it in Settings, Web search. Until then Caboose searches as it did here." },
             services > 0 ? "The sign-in to \(plural(services, "service")). Open Settings, Services to sign in or to enter a key." : nil,
+            lockless > 0 ? "The lock on \(plural(lockless, "chat")) about \(HealthWords.yourHealth). That folder is not in this backup." : nil,
             pictures ? nil : "Pictures and files. This backup was made without them.",
         ].compactMap(\.self)
     }
