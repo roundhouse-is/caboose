@@ -1,7 +1,7 @@
 import Foundation
 
 /// Keeps a key with the server it is for: a redirect is followed only to the same host, and never from https to http. Not `strict`, it is
-/// followed anywhere, for what carries no key of its own. Either way a POST stays one.
+/// followed anywhere when nothing but a question goes along, for what carries no key of its own. Either way a POST stays one.
 nonisolated final class SameHost: NSObject, URLSessionTaskDelegate {
     private let strict: Bool
     init(strict: Bool = true) { self.strict = strict }
@@ -9,6 +9,7 @@ nonisolated final class SameHost: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         completionHandler(Self.next(task, response, newRequest, strict: strict))
     }
+    private static let asks: Set = ["GET", "HEAD", "PROPFIND"]
     private nonisolated(unsafe) static let sentAgain = malloc(1)!
     /// The request `task` goes on with after this answer. A chain can have several, and each is measured by the one before it. What saves or
     /// costs something is sent again once for the whole chain, so that no server gets it many times.
@@ -35,7 +36,8 @@ nonisolated final class SameHost: NSObject, URLSessionTaskDelegate {
             r.url = to
             return r
         }
-        guard up || from.host() == to.host() && from.scheme == to.scheme && from.port == to.port else { return strict ? nil : new }
+        // After a 307 or 308 the method and the body stay, and a conversation does not go to another host.
+        guard up || from.host() == to.host() && from.scheme == to.scheme && from.port == to.port else { return strict || !Self.asks.contains(new.httpMethod ?? "GET") ? nil : new }
         var r = new
         // URLSession drops this one by itself.
         r.setValue(was.value(forHTTPHeaderField: "Authorization"), forHTTPHeaderField: "Authorization")

@@ -151,6 +151,24 @@ private final class ServerFaultsBundle {}
         #expect(SameHost.next(try get("http://mem.example/a"), try get("http://mem.example/there"), 301) != nil)
     }
 
+    /// Red while a 307 or 308 took the conversation to the other host.
+    @Test func aConversationDoesNotLeaveItsHost() async throws {
+        let other = try StandIn(), away = other.url.replacingOccurrences(of: "127.0.0.1", with: "localhost"), path = "/v1/chat/completions"
+        other.on(path) { _ in .json(200, "{}") }
+        for code in [307, 308] {
+            web.on(path) { _ in var r = StandIn.Reply.json(code, ""); r.headers["Location"] = away + path; return r }
+            #expect(await Server(url: web.url, key: "").test("m") == "The server sends Caboose on to \(away). If that is its address now, enter it in Settings.")
+        }
+        #expect(other.requests.isEmpty && web.requests.filter { $0.path == path }.count == 2)
+        func post(_ s: String) throws -> URLRequest { var r = URLRequest(url: try #require(URL(string: s))); r.httpMethod = "POST"; r.httpBody = Data("{}".utf8); return r }
+        let was = try post("http://mem.example/memories")
+        for to in ["https://mem.example/memories", "http://mem.example/there"] { #expect(SameHost.next(was, try post(to), 307, strict: false) != nil, "\(to)") }
+        #expect(SameHost.next(was, try post("https://www.mem.example/memories"), 307, strict: false) == nil)
+        #expect(SameHost.next(try post("https://mem.example/memories"), try post("http://mem.example/memories"), 307, strict: false) == nil, "never back to http")
+        let get = URLRequest(url: try #require(URL(string: "https://other.example/")))
+        #expect(SameHost.next(URLRequest(url: try #require(URL(string: "http://mem.example/a"))), get, 307, strict: false) != nil, "a question without a body goes on")
+    }
+
     @Test func aFaultOfMemIsNotCalledSilence() {
         #expect(MemFault.of(403).shown == "Mem does not allow this." && MemFault.of(500).shown == "Mem has a fault (500)." && MemFault.away.shown == "Mem did not answer." && MemFault.of(401).shown == "Mem refused the key.")
     }
