@@ -8,8 +8,10 @@ import app.caboose.documents.DocKind
 import app.caboose.folders.FolderCheck
 import app.caboose.folders.FolderName
 import app.caboose.mail.*
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
@@ -94,6 +96,29 @@ class HardNamesTest {
         assertEquals("all at once, in its place", listOf(TextHits("caf", mapOf("typed" to "At the cafe.", "accent" to "Zum Café."), listOf(DocHit(d, "Das Café.")), emptySet(), true)), next); assertEquals(once, read)
         texts.changed(); texts.find("cafe", items).toList(); assertEquals("a new text is read", once + once, read)
         db.close()
+    }
+
+    /** Red while the old reading went on beside the new one. */
+    @Test fun oneReadingAtATimeAndASearchThatWaitsGoesOnWithTheNewOne(): Unit = runBlocking {
+        val db = androidx.room.Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDb::class.java).allowMainThreadQueries().build()
+        db.dao().upsert(Conversation("a", "Chat", 1, 1)); db.dao().insert(Message(conversationId = "a", role = "assistant", content = "Zum Café.", createdAt = 1))
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>(); val started = kotlinx.coroutines.flow.MutableStateFlow(0); val ended = kotlinx.coroutines.flow.MutableStateFlow(0)
+        val docs = object : DocumentDao by db.documents() {
+            override suspend fun allOnce(): List<Document> { started.update { it + 1 }; try { gate.await() } finally { ended.update { it + 1 } }; return db.documents().allOnce() }
+        }
+        val texts = SearchTexts(db.dao(), docs, this); var last: TextHits? = null
+        val search = launch { texts.find("cafe", emptyList()).collect { last = it } }
+        try {
+            kotlinx.coroutines.withTimeout(10_000) {
+                started.first { it == 1 }
+                db.dao().insert(Message(conversationId = "a", role = "user", content = "Thanks.", createdAt = 2)); texts.changed()
+                started.first { it == 2 }; ended.first { it == 1 }
+                gate.complete(Unit); search.join()
+            }
+        } finally { gate.complete(Unit) }
+        assertEquals("Zum Café.", last?.lines?.get("a")); assertEquals(true, last?.done); assertEquals(2, started.value)
+        texts.open(); assertEquals("nothing is read again", 2, started.value)
+        texts.changed(); texts.open(); texts.close(); db.close()
     }
 
     /** Red while a chat that was found later went between the rows. */

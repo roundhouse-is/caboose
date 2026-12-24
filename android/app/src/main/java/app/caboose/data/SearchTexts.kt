@@ -2,12 +2,16 @@ package app.caboose.data
 
 import app.caboose.documents.DocKind
 import app.caboose.documents.DocWeb
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -25,9 +29,14 @@ class SearchTexts(private val dao: ChatDao, private val docs: DocumentDao, priva
     /** Begins to read. It goes on while more is typed. */
     fun open() { texts() }
     private fun texts(): Deferred<Texts> = kept ?: scope.async(Dispatchers.Default) { read() }.also { kept = it }
-    /** A text was written, so the next search reads again. */
-    fun changed() { kept = null }
+    /** A text was written, so the next search reads again. One that waits goes on with the new reading. */
+    fun changed() = close()
     fun close() { kept?.cancel(); kept = null }
+    private fun Deferred<Texts>.there() = isCompleted && !isCancelled
+    /** The texts, from a new reading when a change ended the one that was waited for. */
+    private suspend fun all(): Texts {
+        while (true) try { return texts().await() } catch (e: CancellationException) { currentCoroutineContext().ensureActive(); if (!scope.isActive) throw e }
+    }
 
     private suspend fun read(): Texts {
         val messages = mutableListOf<Text>(); var before = Long.MAX_VALUE
@@ -53,9 +62,9 @@ class SearchTexts(private val dao: ChatDao, private val docs: DocumentDao, priva
         val q = words.trim(); val w = Folded.words(q); val texts = texts()
         // A lone accent folds to nothing, which stands everywhere.
         if (w.isEmpty()) return@flow emit(TextHits(q, emptyMap(), emptyList(), done = true))
-        val first = (if (texts.isCompleted) null else turn.withLock { typed(q, w, papers) }).takeIf { !texts.isCompleted }
+        val first = (if (texts.there()) null else turn.withLock { typed(q, w, papers) }).takeIf { !texts.there() }
         first?.let { emit(it) }
-        val all = texts.await(); val had = first ?: TextHits(q, emptyMap(), emptyList()); val hadPapers = had.papers.map { it.id }.toSet(); val byId = papers.associateBy { it.id }
+        val all = all(); val had = first ?: TextHits(q, emptyMap(), emptyList()); val hadPapers = had.papers.map { it.id }.toSet(); val byId = papers.associateBy { it.id }
         val found = sift(all.messages) { t -> t.takeIf { it.chat !in had.lines && w in it.words } }.distinctBy { it.chat }
         val lines = matchingLines(found.map { it.id }.chunked(500).flatMap { dao.messageHits(it) }, q)
         val more = sift(all.papers) { t -> if (t.id in hadPapers || w !in t.words) null else byId[t.id]?.let { hit(it, q) } }
