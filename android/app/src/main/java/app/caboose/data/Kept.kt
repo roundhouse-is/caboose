@@ -31,6 +31,20 @@ class NotStored(cause: Throwable) : app.caboose.net.RhException("This phone coul
 fun SecretBox.keep(plain: String): String = try { seal(plain) } catch (e: Exception) { throw NotStored(e) }
 
 /**
+ * What a service renewed and the Keystore did not seal. The service may have dropped the old token already, so the new one counts from memory
+ * and is written again at each look, until it is taken or the app ends. [write] is the way it is kept, and throws [NotStored].
+ */
+class Late<T : Any>(private val write: (key: String, T) -> Unit) {
+    private val waiting = HashMap<String, T>()
+    /** Keeps what a person signed in to. It wins over what waits, and a fault is theirs to see. */
+    @Synchronized fun put(key: String, v: T) { write(key, v); waiting.remove(key) }
+    @Synchronized fun renew(key: String, v: T) { try { put(key, v) } catch (e: NotStored) { waiting[key] = v } }
+    @Synchronized fun get(key: String): T? = waiting[key]?.also { renew(key, it) }
+    @Synchronized fun drop(key: String) { waiting.remove(key) }
+    @Synchronized fun again() { waiting.toMap().forEach(::renew) }
+}
+
+/**
  * The logins of all search services are one sealed text. While it does not open, what the person changes goes into another one on the next
  * line, and the first stays. A login that was removed is an empty one there. Once all open, the later line wins and the next change makes them one again.
  */

@@ -172,6 +172,20 @@ class McpAuthTest {
         assertTrue(sent[1].contains("refresh_token=refresh-1")); assertTrue(sent[2].contains("refresh_token=refresh-2"))
     }
 
+    /** The service has dropped refresh-1 by then, so the next renewal has to send the one that the Keystore did not take. */
+    @Test fun aRenewedTokenThatCannotBeWrittenStillCounts() = runBlocking {
+        var broken = false; val file = FakePrefs(); val plain = app.caboose.mail.PlainBox()
+        val sealed = SealedTokenStore(file, object : SecretBox by plain { override fun seal(plain0: String) = if (broken) error("the Keystore does not answer") else plain.seal(plain0) })
+        val a = McpAuth(sealed, OAuthEngine(http), { launched = it }, { clock }); signIn(a, exp = 10)
+        broken = true; clock += 100_000; tokenReplies += tokens("access-2", "refresh-2", exp = 10)
+        assertEquals("access-2", a.bearer("$base/mcp").token())
+        clock += 100_000; tokenReplies += tokens("access-3", "refresh-3")
+        assertEquals("access-3", a.bearer("$base/mcp").token())
+        assertTrue(bodies[requestsTo("/as/token").last()].contains("refresh_token=refresh-2"))
+        broken = false; a.reopen()
+        assertEquals("refresh-3", SealedTokenStore(file, plain).get(a.key("$base/mcp"))?.refreshToken)
+    }
+
     @Test fun keepsOldRefreshTokenWhenServerDoesNotRotate() = runBlocking {
         val a = auth(); signIn(a, exp = 10)
         clock += 100_000; tokenReplies += tokens("access-2", null)

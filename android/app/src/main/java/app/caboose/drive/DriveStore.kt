@@ -2,6 +2,7 @@ package app.caboose.drive
 
 import android.content.Context
 import app.caboose.data.Held
+import app.caboose.data.Late
 import app.caboose.data.Opened
 import app.caboose.data.SecretBox
 import app.caboose.data.VaultBox
@@ -44,6 +45,7 @@ fun DriveView?.trouble(): String? = when { this == null -> "Sign in again"; notN
 class DriveStore(private val kv: Kv, private val box: SecretBox = VaultBox) {
     constructor(ctx: Context) : this(PrefsKv(ctx, FILE))
     private val json = Json { ignoreUnknownKeys = true }
+    private val late = Late<DriveAccount> { key, a -> seal(key, a) }
     private val _view = MutableStateFlow(read())
     val view: StateFlow<DriveView?> = _view
 
@@ -51,15 +53,17 @@ class DriveStore(private val kv: Kv, private val box: SecretBox = VaultBox) {
     private inline fun <reified T> open(key: String): T? = box.held<T>(kv.get(key), json).value
     private inline fun <reified T> seal(key: String, v: T) = kv.put(key, box.keep(json.encodeToString(v)))
 
-    fun held(): Held<DriveAccount> = box.held(kv.get(ACCOUNT), json)
+    fun held(): Held<DriveAccount> = late.get(ACCOUNT)?.let { Held(it) } ?: box.held(kv.get(ACCOUNT), json)
     fun account(): DriveAccount? = held().value
     /** Looks again at a sign-in that did not open. */
-    @Synchronized fun reopen() { if (_view.value?.email == "") _view.value = read() }
-    @Synchronized fun put(a: DriveAccount) { seal(ACCOUNT, a); kv.remove(ENDED); _view.value = read() }
+    @Synchronized fun reopen() { late.again(); if (_view.value?.email == "") _view.value = read() }
+    @Synchronized fun put(a: DriveAccount) { late.put(ACCOUNT, a); kv.remove(ENDED); _view.value = read() }
+    /** [put] for a token that Google renewed. */
+    @Synchronized fun renew(a: DriveAccount) { late.renew(ACCOUNT, a); kv.remove(ENDED); _view.value = read() }
     /** Google ended the sign-in. The account stays by name, so the user knows which one to sign in with. */
-    @Synchronized fun end(line: String) { account()?.let { seal(ACCOUNT, it.copy(access = "", refresh = "", expiresAt = 0)) }; kv.put(ENDED, line); _view.value = read() }
+    @Synchronized fun end(line: String) { account()?.let { late.renew(ACCOUNT, it.copy(access = "", refresh = "", expiresAt = 0)) }; kv.put(ENDED, line); _view.value = read() }
     /** Forgets the sign-in on this phone. [phone] stays, so the same phone knows its backups after a new sign-in. */
-    @Synchronized fun remove() { listOf(ACCOUNT, ENDED, PENDING, UPLOAD).forEach(kv::remove); _view.value = null }
+    @Synchronized fun remove() { late.drop(ACCOUNT); listOf(ACCOUNT, ENDED, PENDING, UPLOAD).forEach(kv::remove); _view.value = null }
 
     fun putPending(p: DrivePending) = seal(PENDING, p)
     /** The sign-in that [state] belongs to. It works once. */

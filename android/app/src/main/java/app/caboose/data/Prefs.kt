@@ -57,12 +57,16 @@ class Sealer(private val key: () -> SecretKey) {
     }
 }
 
+/** The key that is there, or a new one. A new one replaces the old, so two callers at the same moment must not both make one. */
+internal class OneKey(private val find: () -> SecretKey?, private val make: () -> SecretKey) {
+    @Synchronized fun get(): SecretKey = find() ?: make()
+}
+
 /** The gateway key and the backup passphrase are sealed with a non-exportable key in the Android Keystore. Neither touches disk in clear. */
 object Vault {
     private const val ALIAS = "caboose-vault"
-    private fun key(): SecretKey {
-        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (ks.getKey(ALIAS, null) as? SecretKey)?.let { return it }
+    private fun find(): SecretKey? = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.getKey(ALIAS, null) as? SecretKey
+    private fun make(): SecretKey {
         val g = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
         g.init(
             KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
@@ -72,7 +76,8 @@ object Vault {
         )
         return g.generateKey()
     }
-    private val sealer = Sealer { key() }
+    private val key = OneKey(::find, ::make)
+    private val sealer = Sealer { key.get() }
     fun seal(plain: String): String = sealer.seal(plain)
     fun open(sealed: String): String = sealer.open(sealed)
     fun read(sealed: String): Opened = sealer.read(sealed)

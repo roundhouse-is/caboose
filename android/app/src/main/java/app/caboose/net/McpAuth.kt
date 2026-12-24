@@ -70,7 +70,7 @@ class McpAuth(
     val lost: StateFlow<Set<String>> = _lost
     fun dismiss(serverUrl: String) {
         val k = key(serverUrl)
-        store.get(k)?.let { if (!it.signedIn) store.put(k, it.copy(quiet = true)) }
+        store.get(k)?.let { if (!it.signedIn) store.renew(k, it.copy(quiet = true)) }
         _lost.update { it - k }
     }
     private val locks = ConcurrentHashMap<String, Mutex>()
@@ -92,6 +92,8 @@ class McpAuth(
         val at = if (s.state != McpState.Discovering && s.state != McpState.Added && s.state != McpState.Failed) now() else prev?.checkedAt ?: 0L
         cur + (k to s.copy(checkedAt = at, lastState = last))
     }
+    /** Writes what the Keystore did not take before. */
+    fun reopen() = store.again()
     fun key(serverUrl: String) = runCatching { OAuthUrls.canonical(serverUrl) }.getOrDefault(serverUrl.trim())
 
     fun status(server: McpServer): ServerStatus =
@@ -208,13 +210,13 @@ class McpAuth(
     /** Two refusals can be a bad hour of the service. What renews the sign-in stays, so that a later try needs no new one. */
     private fun hold(k: String, why: String) {
         val r = store.get(k)?.takeIf { it.refreshToken.isNotEmpty() } ?: return lose(k, why)
-        store.put(k, r.copy(accessToken = "", expiresAt = 0))
+        store.renew(k, r.copy(accessToken = "", expiresAt = 0))
         _lost.update { it + k }
         set(k, ServerStatus(McpState.NeedsSignIn, why))
     }
 
     private fun lose(k: String, why: String) {
-        store.get(k)?.let { store.put(k, it.copy(accessToken = "", refreshToken = "", expiresAt = 0)) }
+        store.get(k)?.let { store.renew(k, it.copy(accessToken = "", refreshToken = "", expiresAt = 0)) }
         _lost.update { it + k }
         set(k, ServerStatus(McpState.NeedsSignIn, why))
     }
@@ -232,7 +234,7 @@ class McpAuth(
         try {
             val t = engine.refresh(r, r.refreshToken)
             // A server that rotates sends a new refresh token; one that does not keeps the old one valid.
-            store.put(k, r.copy(accessToken = t.access, refreshToken = t.refresh.ifEmpty { r.refreshToken }, expiresAt = expiry(t)))
+            store.renew(k, r.copy(accessToken = t.access, refreshToken = t.refresh.ifEmpty { r.refreshToken }, expiresAt = expiry(t)))
             if (_states.value[k]?.state == McpState.Degraded) set(k, ServerStatus(McpState.Connected))
             t.access
         } catch (e: OAuthException) {

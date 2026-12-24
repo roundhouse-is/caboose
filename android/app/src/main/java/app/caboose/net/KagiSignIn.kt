@@ -7,6 +7,7 @@ import app.caboose.BuildConfig
 import app.caboose.agent.SearchHub
 import app.caboose.agent.SearchKind
 import app.caboose.data.Held
+import app.caboose.data.Late
 import app.caboose.data.NotStored
 import app.caboose.data.Opened
 import app.caboose.data.Prefs
@@ -72,13 +73,16 @@ class KagiStore(private val kv: Kv, private val box: SecretBox = VaultBox) {
 
     fun get(): KagiSession? = held().value
 
-    fun held(): Held<KagiSession> = box.held(kv.get(SESSION), json)
+    fun held(): Held<KagiSession> = late.get(SESSION)?.let { Held(it) } ?: box.held(kv.get(SESSION), json)
 
-    fun put(s: KagiSession) {
-        kv.put(SESSION, box.keep(json.encodeToString(s)))
-    }
+    private val late = Late<KagiSession> { key, s -> kv.put(key, box.keep(json.encodeToString(s))) }
+    fun put(s: KagiSession) = late.put(SESSION, s)
+    /** [put] for what changed without the person. */
+    fun renew(s: KagiSession) = late.renew(SESSION, s)
+    fun again() = late.again()
 
     fun clear() {
+        late.drop(SESSION)
         kv.remove(SESSION)
     }
 
@@ -156,6 +160,7 @@ class KagiController(
 
     /** Looks again at a session that did not open. */
     fun reopen() {
+        store.again()
         if (_shut.value != Opened.NotNow) return
         val h = store.held()
         _session.value = h.value
@@ -452,7 +457,7 @@ class KagiController(
         store.get()?.let {
             if (!it.signedIn) {
                 val updated = it.copy(quiet = true)
-                store.put(updated)
+                store.renew(updated)
                 show(updated)
             }
         }
@@ -492,7 +497,7 @@ class KagiController(
         val cur = store.get()
         if (cur != null) {
             val cleared = cur.copy(accessToken = "", refreshToken = if (renews) cur.refreshToken else "", expiresAt = 0L, quiet = false)
-            store.put(cleared)
+            store.renew(cleared)
             show(cleared)
         }
         _lost.value = true
@@ -520,7 +525,7 @@ class KagiController(
                 scope = t.scope.ifBlank { s.scope },
                 quiet = false,
             )
-            store.put(updated)
+            store.renew(updated)
             show(updated)
             if (_lost.value) { _lost.value = false; if (_status.value is Status.Failed) _status.value = Status.Idle }
             t.access

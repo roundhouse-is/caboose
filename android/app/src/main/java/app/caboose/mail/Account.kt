@@ -1,6 +1,7 @@
 package app.caboose.mail
 
 import android.content.Context
+import app.caboose.data.Late
 import app.caboose.data.Opened
 import app.caboose.data.SecretBox
 import app.caboose.data.VaultBox
@@ -200,7 +201,7 @@ class MailAuthStore(private val kv: Kv, private val box: SecretBox = VaultBox, i
     /** True when the last look at the record found that this phone can never open it. */
     @Volatile var gone = false; private set
     /** Null when there is no record, and when it does not open: [gone] tells whether for good. */
-    fun get(): MailAccount? = kv.get(key)?.let { sealed ->
+    fun get(): MailAccount? = late.get(key) ?: kv.get(key)?.let { sealed ->
         val read = box.read(sealed)
         val a = (read as? Opened.Text)?.let { runCatching { json.decodeFromString<MailAccount>(it.plain) }.getOrNull() }
         gone = a == null && read != Opened.NotNow
@@ -212,10 +213,12 @@ class MailAuthStore(private val kv: Kv, private val box: SecretBox = VaultBox, i
         val sealed = kv.get(key) ?: return null
         return known?.takeIf { it.first == sealed }?.second ?: get()?.bare()
     }
-    @Synchronized fun put(a: MailAccount) { kv.put(key, box.keep(json.encodeToString(a))) }
+    private val late = Late<MailAccount> { key, a -> kv.put(key, box.keep(json.encodeToString(a))) }
+    @Synchronized fun put(a: MailAccount) = late.put(key, a)
+    fun again() = late.again()
     /** [put] for a renewed token. False when the account was removed meanwhile: it must not come back. */
-    @Synchronized fun replace(a: MailAccount): Boolean { if (!present()) return false; put(a); return true }
-    @Synchronized fun remove() { kv.remove(key); known = null }
+    @Synchronized fun replace(a: MailAccount): Boolean { if (!present()) return false; late.renew(key, a); return true }
+    @Synchronized fun remove() { late.drop(key); kv.remove(key); known = null }
 
     private fun MailAccount.bare() = copy(secret = "", refresh = "")
 

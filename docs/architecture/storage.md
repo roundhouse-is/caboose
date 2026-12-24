@@ -50,6 +50,8 @@ Opening a secret has three answers on both phones (`Opened` on Android, `Keychai
 
 `Kept` in `data/Kept.kt` holds a secret of the settings with its sealed text, so a change of another setting writes the same text back. A key that the person enters or removes always wins. While the logins of the search services do not open, each change, a removal too, is sealed on a line of its own and joined to the others when they open. When the Keystore does not take a new secret on Android, `NotStored` tells the person to try again, and the old one stays. No backup is made while its passphrase, or a key that belongs in it, does not open.
 
+A service may drop the old token when it gives a new one. A renewed sign-in that the key store does not take therefore counts from memory and is written again before each use and when the app comes to the front, until it is taken or the app ends (`Late` on Android, `Secrets.renew` on iPhone). The key behind `Vault` is looked for and made by one caller at a time, because a second new key would replace the first.
+
 An answer that says nothing about the secret is asked for once more at once. A connected service that never had a key or a sign-in does not depend on the key store: its entry says so (`sealed` in `connections.json` on iPhone, no record in `mcp_auth` on Android). When the secret of a service does not open for a message, `ServerTools` keeps no empty list for the chat and does not wait before it asks again. The end of that message tells the model which service it cannot use and why, and the next message looks again.
 
 The kept messages of Reply help on Android follow the same rule: `ChatVault` makes a change that arrives meanwhile again on top of the old ones as soon as they open.

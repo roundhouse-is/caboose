@@ -38,6 +38,9 @@ interface TokenStore {
     /** [get] that says why a record did not open. */
     fun held(key: String): Held<OAuthRecord> = Held(get(key))
     fun put(key: String, rec: OAuthRecord)
+    /** [put] for what changed without the person. One that cannot be written now counts all the same, see [Late]. */
+    fun renew(key: String, rec: OAuthRecord) = put(key, rec)
+    fun again() {}
     fun remove(key: String)
     fun keys(): Set<String>
     fun putPending(p: PendingAuth)
@@ -67,10 +70,13 @@ class SealedTokenStore(private val sp: android.content.SharedPreferences, privat
     private val json = Json { ignoreUnknownKeys = true }
 
     override fun get(key: String): OAuthRecord? = held(key).value
-    override fun held(key: String): Held<OAuthRecord> = box.held(sp.getString("rec:$key", null), json)
+    override fun held(key: String): Held<OAuthRecord> = late.get(key)?.let { Held(it) } ?: box.held(sp.getString("rec:$key", null), json)
 
-    override fun put(key: String, rec: OAuthRecord) { sp.edit().putString("rec:$key", box.keep(json.encodeToString(rec))).apply() }
-    override fun remove(key: String) { sp.edit().remove("rec:$key").apply() }
+    private val late = Late<OAuthRecord> { key, rec -> sp.edit().putString("rec:$key", box.keep(json.encodeToString(rec))).apply() }
+    override fun put(key: String, rec: OAuthRecord) = late.put(key, rec)
+    override fun renew(key: String, rec: OAuthRecord) = late.renew(key, rec)
+    override fun again() = late.again()
+    override fun remove(key: String) { late.drop(key); sp.edit().remove("rec:$key").apply() }
     override fun keys(): Set<String> = sp.all.keys.filter { it.startsWith("rec:") }.map { it.removePrefix("rec:") }.toSet()
 
     override fun putPending(p: PendingAuth) {

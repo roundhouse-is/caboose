@@ -180,7 +180,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         // A Keystore that did not answer at the start of the app may answer now.
-        app.caboose.agent.ContextEngine.scope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { app.caboose.data.Prefs.get(this@MainActivity).reopen(); app.caboose.drive.DriveStore.get(this@MainActivity).reopen(); app.caboose.net.KagiSignIn.controller(this@MainActivity).reopen(); app.caboose.net.ChatGptAccounts.here.reopen() } }
+        app.caboose.agent.ContextEngine.scope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { app.caboose.data.Prefs.get(this@MainActivity).reopen(); app.caboose.drive.DriveStore.get(this@MainActivity).reopen(); app.caboose.net.KagiSignIn.controller(this@MainActivity).reopen(); app.caboose.net.ChatGptAccounts.here.reopen()
+            app.caboose.net.McpAuth.get(this@MainActivity).reopen(); app.caboose.mail.MailHub.accounts(this@MainActivity).all.forEach { it.auth.again() } } }
         app.caboose.agent.ContextEngine.scope.launch { runCatching { app.caboose.shop.WaitingJob.resume(this@MainActivity) } }
     }
 

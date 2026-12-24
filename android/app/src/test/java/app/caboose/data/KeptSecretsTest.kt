@@ -357,6 +357,34 @@ class KeptSecretsTest {
         refused(runCatching { links.add("Family", "https://calendar.example.org/share/x", 1) }.exceptionOrNull()?.message); assertTrue(links.all().isEmpty())
     }
 
+    /** The service has dropped the old token by then, so the new one may not be lost with the write that failed. */
+    @Test fun aRenewedSignInIsWrittenAgainUntilTheKeystoreTakesIt() {
+        var broken = false
+        val moody = object : SecretBox by box { override fun seal(plain: String) = if (broken) error("the Keystore does not answer") else box.seal(plain) }
+        val url = "https://notes.example.net/mcp"; val file = FakePrefs(); val mcp = SealedTokenStore(file, moody)
+        val drive = MapKv(); val mail = MapKv(); val kagi = MapKv()
+        val rec = OAuthRecord(url, url, "https://id.example.net", "", "", "client", accessToken = "t1", refreshToken = "r1")
+        val google = DriveAccount("ada@example.org", "c", "t1", "r1", 5, "s"); val box1 = MailAccount(address = "ada@example.org", imapHost = "i", smtpHost = "s", secret = "t1", refresh = "r1")
+        val session = KagiSession("m", "r", "i", "t", accessToken = "t1", refreshToken = "r1")
+        val d = DriveStore(drive, moody); val m = app.caboose.mail.MailAuthStore(mail, moody); val k = KagiStore(kagi, moody)
+        mcp.put("n", rec); d.put(google); m.put(box1); k.put(session)
+        broken = true
+        mcp.renew("n", rec.copy(refreshToken = "r2")); d.renew(google.copy(refresh = "r2")); assertTrue(m.replace(box1.copy(refresh = "r2"))); k.renew(session.copy(refreshToken = "r2"))
+        fun now() = listOf(mcp.get("n")?.refreshToken, d.account()?.refresh, m.get()?.refresh, k.get()?.refreshToken)
+        fun disk() = listOf(SealedTokenStore(file, box).get("n")?.refreshToken, DriveStore(drive, box).account()?.refresh, app.caboose.mail.MailAuthStore(mail, box).get()?.refresh, KagiStore(kagi, box).get()?.refreshToken)
+        assertEquals("the new one counts", List(4) { "r2" }, now()); assertEquals(List(4) { "r1" }, disk())
+        // A sign-in that the person made and that was not kept is still said, and changes nothing.
+        assertTrue(runCatching { mcp.put("n", rec.copy(refreshToken = "r9")) }.exceptionOrNull() is NotStored); assertEquals("r2", mcp.get("n")?.refreshToken)
+        broken = false
+        mcp.again(); d.reopen(); m.again(); k.again()
+        assertEquals("after a restart too", List(4) { "r2" }, disk())
+        // What was removed or signed in to meanwhile is not written over by one that waits.
+        broken = true; mcp.renew("n", rec.copy(refreshToken = "r3")); d.renew(google.copy(refresh = "r3")); m.replace(box1.copy(refresh = "r3")); k.renew(session.copy(refreshToken = "r3")); broken = false
+        mcp.remove("n"); d.remove(); m.remove(); k.put(session.copy(refreshToken = "r4"))
+        mcp.again(); d.reopen(); m.again(); k.again()
+        assertEquals(listOf(null, null, null, "r4"), now()); assertEquals(listOf(null, null, null, "r4"), disk())
+    }
+
     @Test fun aMailboxKeepsItsPasswordAndItsCalendarsSayWhy() {
         val auth = MapKv(); val state = MapKv(); val a = MailAccount(address = "ada@example.org", imapHost = "i", smtpHost = "s", secret = "old")
         val core = MailAccounts(auth, state, box).save(a, "", 1)

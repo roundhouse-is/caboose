@@ -111,7 +111,7 @@ The rules, the marks in the Drive and the faults are the same. `DriveTest` and `
 | Mobile data | Only for a backup by hand |
 | Weekly | A `BGProcessingTask` with power and network. iOS picks the moment, so one that is two days overdue is made in the open app |
 | By hand | A `BGContinuedProcessingTask`, with "Backing up" in a Live Activity |
-| After a fault | One that passes: again after an hour, and only the card says so. Any other: again after a day, with one notice until a backup has worked |
+| After a fault | One that passes: again after an hour, and only the card says so, unless the Keychain has not opened the passphrase, the sign-in or a key for a day. Then one notice comes too. Any other: again after a day, with one notice until a backup has worked |
 | Fetching | In pieces of 4 MB, so a break costs one of them |
 
 ## Tests

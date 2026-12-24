@@ -52,6 +52,23 @@ class SealerTest {
         odd = 9; asked = 0; assertEquals(Opened.NotNow, s.read(sealed)); assertEquals("twice and no more", 2, asked)
     }
 
+    /** Both callers would find none and each make one, and what was sealed with the first never opens again. */
+    @Test fun twoFirstCallsGetTheSameKey() {
+        val made = java.util.concurrent.atomic.AtomicInteger(); var kept: SecretKey? = null
+        val inside = java.util.concurrent.CountDownLatch(1); val second = java.util.concurrent.atomic.AtomicReference<Thread>()
+        val one = OneKey({ kept }, {
+            // The first one waits here until the other has been let in, or stands before the door.
+            if (made.incrementAndGet() == 1) { inside.countDown(); while (second.get()?.state != Thread.State.BLOCKED && made.get() == 1) Thread.onSpinWait() }
+            newKey().also { kept = it }
+        })
+        val got = java.util.concurrent.ConcurrentLinkedQueue<SecretKey>()
+        val a = Thread { got += one.get() }.apply { start() }
+        inside.await()
+        val b = Thread { got += one.get() }.also { second.set(it); it.start() }
+        a.join(); b.join()
+        assertEquals(1, made.get()); assertEquals(1, got.toSet().size)
+    }
+
     @Test fun emptyStaysEmpty() {
         val s = Sealer(newKey().let { k -> { k } })
         assertEquals("", s.seal("")); assertEquals("", s.open(""))

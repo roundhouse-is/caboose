@@ -2,6 +2,7 @@ package app.caboose.net
 
 import android.annotation.SuppressLint
 import android.content.Context
+import app.caboose.data.Late
 import app.caboose.data.Opened
 import app.caboose.data.SecretBox
 import app.caboose.data.VaultBox
@@ -79,13 +80,18 @@ class ChatGptAccounts(private val kv: Kv, private val box: SecretBox = VaultBox,
     }
     /** Takes the accounts that did not open before. One that was signed in to meanwhile is newer, and so is what a server uses now. */
     @Synchronized fun reopen() {
+        late.again()
         if (!shut) return
         val now = _all.value
         val more = load().filter { o -> now.none { it.client == o.client } }.map { o -> if (now.any { it.server == o.server }) o.copy(server = "") else o }
         _all.value = (now + more).sortedBy { it.client }
     }
-    private fun save(a: ChatGptAccount) { kv.put(ROW + a.client, box.keep(Json.encodeToString(a))); _all.value = (_all.value.filter { it.client != a.client } + a).sortedBy { it.client } }
-    private fun drop(client: String) { kv.remove(ROW + client); _all.value = _all.value.filter { it.client != client } }
+    private val late = Late<ChatGptAccount> { key, a -> kv.put(key, box.keep(Json.encodeToString(a))) }
+    private fun save(a: ChatGptAccount) { late.put(ROW + a.client, a); show(a) }
+    /** [save] for what OpenAI changed. */
+    private fun renew(a: ChatGptAccount) { late.renew(ROW + a.client, a); show(a) }
+    private fun show(a: ChatGptAccount) { _all.value = (_all.value.filter { it.client != a.client } + a).sortedBy { it.client } }
+    private fun drop(client: String) { late.drop(ROW + client); kv.remove(ROW + client); _all.value = _all.value.filter { it.client != client } }
 
     fun of(server: String): ChatGptAccount? = _all.value.firstOrNull { it.server == server && server.isNotEmpty() }
     fun by(client: String): ChatGptAccount? = _all.value.firstOrNull { it.client == client }
@@ -156,7 +162,7 @@ class ChatGptAccounts(private val kv: Kv, private val box: SecretBox = VaultBox,
         val t = try { ChatGpt.refresh(a.client, a.refresh) } catch (e: ChatGpt.Refused) {
             if (e.code in ENDED || e.code == NO_CLIENT || a.refresh.isEmpty()) {
                 // The ID token stays: it only says which account to offer next time.
-                save(a.copy(access = "", refresh = "", scopes = emptySet(), expiresAt = 0, gone = e.code == NO_CLIENT)); lost(server)
+                renew(a.copy(access = "", refresh = "", scopes = emptySet(), expiresAt = 0, gone = e.code == NO_CLIENT)); lost(server)
                 throw ChatGptFault.signedOut(server)
             }
             // Anything else may pass, and says nothing about the sign-in.
@@ -164,7 +170,7 @@ class ChatGptAccounts(private val kv: Kv, private val box: SecretBox = VaultBox,
             throw ChatGptFault.later(server, e.status)
         } catch (e: IOException) { if (!must && now() < a.expiresAt) return a.access; throw Unreachable(e, ChatGpt.NAME, server) }
         val n = a.copy(access = t.access, refresh = t.refresh.ifEmpty { a.refresh }, scopes = t.scopes ?: a.scopes, expiresAt = now() + t.seconds * 1000, refreshFrom = t.refreshFrom, savedAt = now())
-        save(n)
+        renew(n)
         return if (n.mayChat) n.access else throw ChatGptFault.planOff(server)
     }
 

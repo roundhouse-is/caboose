@@ -147,6 +147,16 @@ class ChatGptTest {
         assertTrue(accounts.firstTime()); assertFalse(later.firstTime())
         assertTrue("a key that is gone reads as signed out", ChatGptAccounts(kv, app.caboose.mail.LostBox()).all.value.isEmpty())
     }
+    /** OpenAI takes each refresh token once, so one that is lost is a sign-in that is lost. */
+    @Test fun aRenewedTokenThatCannotBeWrittenStillCounts() = runBlocking {
+        var broken = false; val plain = PlainBox()
+        val a = ChatGptAccounts(kv, object : app.caboose.data.SecretBox by plain { override fun seal(text: String) = if (broken) error("the Keystore does not answer") else plain.seal(text) }, now = { now })
+        a.take(pending(), "code", "app_1"); a.bind("app_1", "s")
+        broken = true; now += 3_600_000
+        val new = a.token("s"); assertEquals(access, new); assertEquals(1, renewals.get())
+        broken = false; a.reopen()
+        assertEquals("after a restart too", access, open().token("s")); assertEquals(1, renewals.get())
+    }
     @Test fun aWaitingSignInIsSealedAndEnds() {
         accounts.pending = pending("app_1", "s"); assertEquals(pending("app_1", "s"), open().pending)
         assertTrue(kv.m.values.none { "verifier" in it && "51423" in it })

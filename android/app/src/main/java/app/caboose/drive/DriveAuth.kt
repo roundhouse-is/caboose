@@ -70,7 +70,7 @@ class DriveTokens(private val store: DriveStore, private val http: OkHttpClient,
             is TokenOutcome.Ok -> {
                 // The user may have signed out, or in with another account, while Google was answering.
                 if (store.account()?.refresh != a.refresh) throw DriveException(DriveFault.SignIn, "The Google account was changed. Try again.")
-                store.put(a.copy(access = o.access, refresh = o.refresh, expiresAt = o.expiresAt, scope = o.scope)); o.access
+                store.renew(a.copy(access = o.access, refresh = o.refresh, expiresAt = o.expiresAt, scope = o.scope)); o.access
             }
             TokenOutcome.SignInAgain, TokenOutcome.NeedsAdmin -> throw ended()
             is TokenOutcome.Config -> throw DriveException(DriveFault.Refused, o.line)
