@@ -129,6 +129,21 @@ class ComputerStoreTest {
         file.writeText("[{"); assertTrue(opened().lostOne); assertEquals(ComputerBook(), opened().book)
     }
 
+    @Test fun damagedWorksAreSaidOnce() {
+        paired().card()
+        assertFalse(opened().lostWorks)
+        File(dir, "works.json").writeText("[{")
+        assertTrue(opened().lostWorks); assertTrue(opened().lostWorks)
+        opened().run { assertFalse(lostOne); assertNull(kept()); toldLostWorks(); assertFalse(lostWorks) }
+        assertFalse(opened().lostWorks); assertEquals(KeyIs.There, opened().keyIs("c-1"))
+    }
+
+    @Test fun theStartTakesAwayWorksThatAreOver() {
+        paired().run { works("c-1", book["c-1"]!!.pairing).change("w-1", 100) { it.copy(whole = true) } }
+        for (day in 7..9L) { assertNotNull(opened().kept()); starts(100 + day * 86_400) { _, _ -> error("asked") } }
+        assertNull(opened().kept())
+    }
+
     @Test fun aDisconnectThatBrokeOffIsFinishedAtTheNextStart() {
         val store = paired().pairs("c-2").apply { card("c-1"); card("c-2") }
         val next = File(dir, "works.json.new").apply { mkdirs() }
@@ -196,10 +211,11 @@ class ComputerStoreTest {
         starts(30 * day) { _, _ -> null }
         looks(40 * day); assertEquals(OpenEnd("w-2", Since(40 * day)), opened().book["c-1"]!!.ends[7])
         looks(48 * day); assertEquals(emptyMap<Long, GivenUp>(), opened().book["c-1"]!!.gaveUp)
-        asked.clear(); looks(49 * day)
+        looks(49 * day); assertEquals(emptyMap<Long, GivenUp>(), opened().book["c-1"]!!.gaveUp)
+        asked.clear(); looks(50 * day)
         assertEquals(listOf("hello", "state 3", "list w-2", "seen 8"), asked)
         opened().book["c-1"]!!.let { assertEquals(emptyMap<Long, OpenEnd>(), it.ends); assertEquals(mapOf(7L to GivenUp("w-2")), it.gaveUp) }
-        starts(50 * day) { _, _ -> error("asked") }
+        starts(51 * day) { _, _ -> error("asked") }
         opened().hear { it.told("c-1", "w-2") }; assertEquals(emptyMap<Long, GivenUp>(), opened().book["c-1"]!!.gaveUp)
     }
 

@@ -133,6 +133,7 @@ class WorksTest {
         // The rest is gone there: what is here stays, and its number says that some are missing.
         assertEquals(EndOf.Here, ends(keep, list = fault(ComputerWhy.NotFound)).fetch("w-1", null))
         onDisk()!!.tried!!.let { assertEquals(200, it.files.size); assertEquals(450, it.failed); assertNotNull(it.more) }
+        assertEquals(250, onDisk()!!.unnamed)
         // The state does not show it any more, but the list is there.
         assertEquals(EndOf.Here, ends(keep, list = answers).fetch("w-2", null))
         assertEquals(names.size, onDisk("w-2")!!.tried!!.files.size)
@@ -181,11 +182,19 @@ class WorksTest {
         asked = 0
         assertEquals(EndOf.Here, list { one(it, "$it", failed = 3) }.fetch("w-4", null)); assertEquals(3, asked)
         assertNull(onDisk("w-4")!!.tried!!.more)
-        // Always something new: a job has at most 500 files.
+        // More than one go takes: the next look goes on from there.
         asked = 0
-        val without = ends(keep) { _, _ -> asked++; ComputerCallResult.Tried(tried(Int.MAX_VALUE, List(150) { "$asked-$it.jpg" to ComputerWhy.Locked }, "$asked", Int.MAX_VALUE)) }
-        assertEquals(EndOf.Here, without.fetch("w-6", null)); assertEquals(4, asked)
-        assertEquals(500, onDisk("w-6")!!.tried!!.files.size)
+        val slow = ends(keep) { _, _ -> asked++; ComputerCallResult.Tried(one(asked, "$asked", failed = 300)) }
+        assertEquals(EndOf.NotYet, slow.fetch("w-7", null)); assertEquals(200, asked)
+        assertEquals(EndOf.Here, slow.fetch("w-7", null)); assertEquals(300, onDisk("w-7")!!.tried!!.files.size)
+        // A sort takes a whole folder. Always something new ends far above that, and says how many are not named.
+        asked = 0
+        val many = ends(keep) { _, _ -> asked++; ComputerCallResult.Tried(tried(900, List(200) { "$asked-$it.jpg" to ComputerWhy.Locked }, "$asked".takeIf { asked < 4 }, failed = 800)) }
+        assertEquals(EndOf.Here, many.fetch("w-8", null)); assertEquals(800 to 0, onDisk("w-8")!!.let { it.tried!!.files.size to it.unnamed })
+        asked = 0
+        val without = ends(keep) { _, _ -> asked++; ComputerCallResult.Tried(tried(Int.MAX_VALUE, List(200) { "$asked-$it.jpg" to ComputerWhy.Locked }, "$asked", 10_300)) }
+        assertEquals(EndOf.Here, without.fetch("w-6", null)); assertEquals(50, asked)
+        assertEquals(10_000 to 300, onDisk("w-6")!!.let { it.tried!!.files.size to it.unnamed })
         asked = 0
         assertEquals(EndOf.Here, list { one(it, "$it") }.fetch("w-5", work(failed, one(0, "0", failed = 1), "w-5"))); assertEquals(0, asked)
     }
@@ -213,8 +222,11 @@ class WorksTest {
         assertNotNull(onDisk())
         keep.change("c-2", "w-2", now + 604_800, whole)
         assertNotNull(onDisk())
-        keep.change("c-2", "w-3", now + 604_800 + 86_400, whole)
-        assertNull(onDisk())
+        // The start of the app looks too, when no other work is written.
+        keep.tidy(now + 604_800 + 86_400)
+        assertNotNull(onDisk())
+        ComputerKeep(store).tidy(now + 604_800 + 2 * 86_400)
+        assertNull(onDisk()); assertNotNull(ComputerKeep(store)["c-2", "w-2"])
         keep.change("c-1", "w-1", now + 604_800, whole)
         keep.without("c-2")
         assertNotNull(onDisk()); assertNull(ComputerKeep(store)["c-2", "w-2"])
@@ -240,7 +252,7 @@ class WorksTest {
         assertNotNull(onDisk("w-3"))
         // What was written while the clock was ahead counts from when it is right.
         keep.change("c-1", "w-7", now + 100) { it.copy(whole = true) }
-        assertEquals(listOf(Since(now), Since(now + 100)), listOf(onDisk("w-4")!!.noted, onDisk("w-6")!!.noted))
+        assertEquals(listOf(Since(now, now + 1_000_000_000), Since(now + 100, now + 1_000_000_000)), listOf(onDisk("w-4")!!.noted, onDisk("w-6")!!.noted))
     }
 
     /** An app that ends after the yes went out must still know the card. */

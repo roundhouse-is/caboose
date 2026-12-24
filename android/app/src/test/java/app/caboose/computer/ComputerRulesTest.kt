@@ -45,7 +45,7 @@ class ComputerRulesTest {
     @Test fun whatTheComputerSaidDecidesHowItStands() {
         val now = base.long("now")!!
         val cases = base["cases"]!!.jsonArray.map { it.jsonObject }
-        assertEquals(43, cases.size)
+        assertEquals(48, cases.size)
         for (c in cases) {
             val name = c.text("name")!!
             var book = ComputerBook().paired(hello(null), now)
@@ -57,6 +57,7 @@ class ComputerRulesTest {
             val stands = Standing.of(known, yes("network"), yes("connected"), c["turn"]?.let { json.decodeFromJsonElement<ComputerTurn>(it) }, key, now)
             assertEquals(name, c["standing"], asJson(stands))
             assertEquals(name, c.text("question"), stands.question.name.replaceFirstChar(Char::lowercaseChar))
+            assertEquals(name, c.text("kept"), stands.kept.name.replaceFirstChar(Char::lowercaseChar))
             val line = (c["line"] as? JsonArray)?.map { it.jsonPrimitive.content }
             assertEquals(name, line, ComputerWords.line(stands, known.name, yes("ownAi"), now, ZoneOffset.UTC)?.let { listOf(it.title, it.rest) })
             assertEquals(name, ComputerWords.Setting(c.text("setting")!!, c["amber"] != null), ComputerWords.setting(listOf(stands)))
@@ -87,7 +88,7 @@ class ComputerRulesTest {
 
     @Test fun theBookKeepsWhatEachMessageChanges() {
         val cases = vector("book")["cases"]!!.jsonArray.map { it.jsonObject }
-        assertEquals(29, cases.size)
+        assertEquals(30, cases.size)
         for (c in cases) {
             var book = ComputerBook()
             c["steps"]!!.jsonArray.map { it.jsonObject }.forEachIndexed { i, s ->

@@ -38,17 +38,26 @@ sealed interface Standing {
         WaitsOrStandIn,
         /** The phone's own AI answers. Without one it waits. */
         OwnAi,
-        /** The phone's own AI answers. Without one nobody does, and the question is not kept: this computer never comes back by itself. */
+        /** The phone's own AI answers. Without one the question is not sent and not kept, because only a person can bring this computer back. */
         OwnAiOrNone,
+    }
+
+    /** What becomes of a question that was kept before it stood like this. */
+    enum class Kept { GoesOut, Stays, /** Before what is typed there, and only then it is kept no longer. The person sends it anew. */ BackInTheBox }
+
+    val kept: Kept get() = when (question) {
+        Question.GoesOut -> Kept.GoesOut
+        Question.Waits, Question.WaitsOrStandIn, Question.OwnAi -> Kept.Stays
+        Question.OwnAiOrNone -> Kept.BackInTheBox
     }
 
     val question: Question get() = when (this) {
         is GettingReady, is Busy, Ready -> Question.GoesOut
         is Off -> if (uninstalled) Question.OwnAiOrNone else Question.Waits
-        ConnectAgain -> Question.OwnAiOrNone
+        is Removed, VisitOver, Waiting, ConnectAgain -> Question.OwnAiOrNone
         NoNetwork, KeyShut, is Paused -> Question.Waits
         is Away -> Question.WaitsOrStandIn
-        is Removed, VisitOver, Waiting, NoAi, NoRoom -> Question.OwnAi
+        NoAi, NoRoom -> Question.OwnAi
     }
 
     companion object {

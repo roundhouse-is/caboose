@@ -25,6 +25,7 @@ object ComputerCatchUp {
     }
 
     suspend fun run(store: ComputerStore, now: () -> Long, line: (ComputerId, String) -> ComputerLine?) {
+        store.tidy(now())
         for (known in store.book.computers.filter { (it.ends.isNotEmpty() || it.seen > it.confirmed) && it.access == ComputerStanding.In }) {
             val key = (store.key(known.id) as? Opened.Text)?.plain ?: continue
             try { of(known, store, now, line(known.id, key) ?: continue) } catch (_: IOException) { }

@@ -4,13 +4,21 @@ import kotlinx.serialization.Serializable
 
 /** Since when something is so, on a clock that may be wrong for a moment. */
 @Serializable
-data class Since(val at: Long, /** When a look found first that the time is over. */ val over: Long? = null) {
-    /** Null when [span] is over. Two looks a day apart have to find that, so one jump of the clock ends nothing. */
+data class Since(
+    val at: Long,
+    /** Where the clock stood before it went back. When it is there again, it was right, and the time counts from here. */
+    val before: Long? = null,
+    /** The last look that found the time over, and how many did, each a day after the one before. */
+    val over: Long? = null,
+    val looks: Int = 0,
+) {
+    /** Null when [span] is over. Three looks on different days have to find that, so one jump of the clock ends nothing. */
     fun look(span: Long, now: Long): Since? = when {
-        at > now -> Since(now)
-        now - at < span -> Since(at)
-        over == null || over > now -> Since(at, now)
+        at > now -> Since(now, maxOf(at, before ?: at))
+        now - (before?.takeIf { it <= now } ?: at) < span -> Since(at, before)
+        over == null || over > now -> copy(over = now, looks = 1)
         now - over < DAY -> this
+        looks < 2 -> copy(over = now, looks = looks + 1)
         else -> null
     }
 
@@ -65,7 +73,11 @@ data class MetComputer(
     val yesHere: Boolean,
     val yesThere: Boolean = false,
     val name: String? = null,
-    /** This phone knows a computer with this id already, under another key. The page says so before the yes. */
+    /**
+     * This phone knows a computer with this id already, under another key of its own. The page may say that it replaces that one, and never
+     * that it is a stranger: each pairing brings a new key, so this is true for the same computer too, until the lock hands over the
+     * computer's own key.
+     */
     val replaces: Boolean = false,
 )
 
@@ -141,7 +153,7 @@ data class ComputerBook(val computers: List<KnownComputer> = emptyList(), val me
     fun stored(id: String, work: ComputerId) = change(id) { c -> c.copy(ends = c.ends.filterValues { it.work != work }) }
 
     /**
-     * The computer answered that it has neither the work nor its list. It keeps an end for 7 days, so 8 days after the first such answer the
+     * The computer answered that it has neither the work nor its list. It keeps an end for 7 days, so from 8 days after the first such answer the
      * phone gives up: the end holds back nothing any more, and a page says that it is not known.
      */
     fun missing(id: String, work: ComputerId, now: Long) = change(id) { c ->

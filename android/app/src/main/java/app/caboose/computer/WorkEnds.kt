@@ -32,6 +32,8 @@ class WorkEnds(
         val asked = mutableSetOf<String?>()
         while (kept?.whole != true) {
             val after = kept?.tried?.more
+            // The rest comes with the next look.
+            if (asked.size == PAGES) return EndOf.NotYet
             asked += after
             kept = when (val said = showList(work, after)) {
                 is ComputerCallResult.Tried -> works.change(work, now()) { it.with(said.content, after, asked) }
@@ -61,7 +63,9 @@ class WorkEnds(
     }
 
     private companion object {
-        /** A job has at most 500 files. */
-        const val MOST = 500
+        /** A job has at most 500 files, a zip 5,000, and a sort as many as lie in its folder. What is over it stays in `failed`. */
+        const val MOST = 10_000
+        /** In one go. Full ones would be 50. */
+        const val PAGES = 200
     }
 }

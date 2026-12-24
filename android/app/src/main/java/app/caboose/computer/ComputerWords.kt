@@ -21,20 +21,21 @@ object ComputerWords {
     /** Null when there is nothing to say, or when the app says it already. [ownAi] is whether this phone has an AI of its own. */
     fun line(standing: Standing, given: String?, ownAi: Boolean, now: Long, zone: ZoneId = ZoneId.systemDefault()): Line? {
         val name = name(given)
+        val instead = if (ownAi) "The AI of this phone answers." else "Your question is not sent."
         return when (standing) {
             Standing.NoNetwork, Standing.NoAi, Standing.Ready -> null
-            is Standing.Removed -> Line("This phone was removed at $name.", "Your chats are all here.")
-            Standing.VisitOver -> Line("$name no longer answers this phone.", "Your chats are all here.")
-            Standing.Waiting -> Line("$name has not let this phone in yet.", "Somebody there has to say yes.")
-            is Standing.Off -> if (standing.uninstalled) Line("Caboose was removed from $name.", "It does not answer any more. Your chats are all here.")
+            is Standing.Removed -> Line("This phone was removed at $name.", "Your chats are all here. $instead")
+            Standing.VisitOver -> Line("$name no longer answers this phone.", "Your chats are all here. $instead")
+            Standing.Waiting -> Line("$name has not let this phone in yet.", "Somebody there has to say yes. $instead")
+            is Standing.Off -> if (standing.uninstalled) Line("Caboose was removed from $name.", "Your chats are all here. $instead")
                 else Line("Caboose is switched off on $name.", "Somebody there closed it. Your question is kept until it is opened again.")
-            Standing.ConnectAgain -> Line("This phone has lost its key for $name.", "Connect it again. Your chats are all here.")
+            Standing.ConnectAgain -> Line("This phone has lost its key for $name.", "Connect it again. $instead")
             Standing.KeyShut -> Line("The key for $name does not open right now.", "Your question is kept.")
             is Standing.Paused -> standing.until?.let { Line("$name is paused until ${clock(it, now, zone)}.", "Your question is kept until then.") }
                 ?: Line("$name is paused.", "Your question is kept.")
             is Standing.Away -> Line("$name cannot be reached.", "It may be asleep or off. Your question is kept and goes out when it is back.")
             is Standing.GettingReady -> Line("$name is getting ready${standing.seconds?.let { ", ${about(it)}" }.orEmpty()}.", "You can ask already.")
-            Standing.NoRoom -> Line("$name has no memory free just now.", if (ownAi) "The AI of this phone answers." else "Your question is kept.")
+            Standing.NoRoom -> Line("$name has no memory free just now.", if (ownAi) instead else "Your question is kept.")
             is Standing.Busy -> Line(
                 "$name is busy. " + if (standing.before <= 1) "You are next." else "${standing.before} questions are before yours.",
                 standing.seconds?.let { about(it).replaceFirstChar(Char::uppercaseChar) + "." }.orEmpty(),

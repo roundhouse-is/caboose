@@ -25,12 +25,13 @@ class ComputerStore(private val dir: File, private val box: SecretBox = VaultBox
         val gaveUp: Map<Long, GivenUp>, val confirmed: Long, val contact: Long, val goodbye: KnownComputer.Goodbye?, /** Sealed as the key of a server is. */ val key: String,
     )
     @Serializable
-    private data class Known(val computers: List<JsonElement> = emptyList(), val lost: Boolean = false)
+    private data class Known(val computers: List<JsonElement> = emptyList(), val lost: Boolean = false, val lostWorks: Boolean = false)
 
     private val file = File(dir, "known.json")
-    private val keep = ComputerKeep(File(dir, "works.json"))
+    private val keep = ComputerKeep(File(dir, "works.json")) { write(saved, lost, lostWorks = true) }
     private var saved = emptyList<Saved>()
     private var lost = false
+    private var worksLost = false
     private var open: ComputerBook? = null
     /** Of those that are not connected yet. They are never written down, so a pairing that broke off begins anew. */
     private val met = mutableMapOf<ComputerId, String>()
@@ -42,6 +43,7 @@ class ComputerStore(private val dir: File, private val box: SecretBox = VaultBox
     private fun read(): ComputerBook {
         val known = if (!file.exists()) Known() else file.readText().let { t -> runCatching { json.decodeFromString<Known>(t) }.getOrNull() }
         val read = known?.computers.orEmpty().mapNotNull { e -> runCatching { json.decodeFromJsonElement(Saved.serializer(), e) }.getOrNull() }
+        worksLost = known?.lostWorks == true
         if (known == null || read.size < known.computers.size) write(read, true) else { saved = read; lost = known.lost }
         runCatching { keep.only(read.map { it.id }.toSet()) }
         return ComputerBook(read.map { KnownComputer(it.id, it.pairing, it.name, it.access, null, it.shown, it.ends, it.gaveUp, it.confirmed, it.contact, it.goodbye) })
@@ -50,6 +52,13 @@ class ComputerStore(private val dir: File, private val box: SecretBox = VaultBox
     /** What was known of a computer was damaged and is gone. A page says so once, and then [toldLost]. */
     val lostOne: Boolean @Synchronized get() { book; return lost }
     @Synchronized fun toldLost() { book; if (lost) write(saved, false) }
+
+    /** What was kept of the works was damaged and is gone. A page says so once too, and then [toldLostWorks]. */
+    val lostWorks: Boolean @Synchronized get() { book; return worksLost }
+    @Synchronized fun toldLostWorks() { book; if (worksLost) write(saved, lost, lostWorks = false) }
+
+    /** At each start. A file that cannot be read now waits for the next one. */
+    @Synchronized fun tidy(now: Long) { book; runCatching { keep.tidy(now) } }
 
     /** The key of a connected computer, and only of one: so nothing but the pairing can go to another. */
     @Synchronized fun key(id: ComputerId): Opened = if (book[id] == null) Opened.Gone else box.read(saved.first { it.id == id }.key)
@@ -101,9 +110,9 @@ class ComputerStore(private val dir: File, private val box: SecretBox = VaultBox
         open = new
     }
 
-    private fun write(new: List<Saved>, lost: Boolean) {
-        file.replaceWith(json.encodeToString(Known(new.map { json.encodeToJsonElement(Saved.serializer(), it) }, lost)))
-        saved = new; this.lost = lost
+    private fun write(new: List<Saved>, lost: Boolean, lostWorks: Boolean = worksLost) {
+        file.replaceWith(json.encodeToString(Known(new.map { json.encodeToJsonElement(Saved.serializer(), it) }, lost, lostWorks)))
+        saved = new; this.lost = lost; worksLost = lostWorks
     }
 
     companion object {
