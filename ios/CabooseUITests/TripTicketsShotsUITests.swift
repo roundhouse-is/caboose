@@ -30,10 +30,12 @@ final class TripTicketsShotsUITests: ScreenTest {
         app.launch()
         let train = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Train ICE 9903")).firstMatch
         XCTAssertTrue(train.waitForExistence(timeout: patience), "Next names today's train")
-        let nextCard = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "After that", "Compare: it does not agree with its paper.")).firstMatch
-        XCTAssertTrue(nextCard.exists, "a doubtful second line in Next shows its Compare text")
-        both("\(size)-top")
         let next = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "After that")).firstMatch
+        XCTAssertTrue(next.exists, "Next names what comes after")
+        // Its own text, right under that line. The days further down have the same words.
+        let under = next.frame.maxY, compare = app.staticTexts.matching(NSPredicate(format: "label == %@", "Compare: it does not agree with its paper.")).allElementsBoundByIndex
+        XCTAssertTrue(compare.contains { $0.frame.minY >= under - 1 && $0.frame.minY < under + 20 }, "a doubtful second line in Next shows its Compare text")
+        both("\(size)-top")
         swipeUntil({ next.exists && next.isHittable })
         XCTAssertTrue(next.exists && next.isHittable, "Next is reachable")
         both("\(size)-next")
