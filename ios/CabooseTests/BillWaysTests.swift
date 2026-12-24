@@ -52,6 +52,42 @@ import UIKit
         }
     }
 
+    @Test func aPaperThatIsPutInAfterItsPayByDayIsALateBillAndWhatIsPaidOrInAnotherFolderIsNot() async throws {
+        let all = try #require(vectors("bills-ways")["late"]?.items), today = Day("2026-12-22")!
+        for c in all {
+            let name = c["name"]?.text ?? "", want = try #require(c["want"]), store = try Store.temporary()
+            var says = ""
+            let w = work(store) { _ in says }, f: Folder
+            if c["other"]?.flag == true { f = Folder(name: "Papers", at: now); f.state = .kept; store.context.insert(f); try store.context.save() } else { f = w.startBills() }
+            for (n, p) in (c["papers"]?.items ?? []).enumerated() {
+                says = answer(p)
+                var m = FolderPapers.added(.camera, "Paper \(n)", nil, now: now.addingTimeInterval(Double(n) - 60), text: p["text"]?.text ?? "")
+                m.id = f.numbered(); f.mails.append(m)
+                try await w.read(f.id)
+            }
+            let state = FolderState(f.mails, f.entries, zone: zone, today: today), l = cases(f), due = BillTotals.cents(want["due"]?.text ?? "")
+            #expect(l.map(\.state) == want["states"]?.items?.compactMap(\.text), "\(name)")
+            #expect(state.openSteps.count == want["turn"]?.count, "\(name), Your turn")
+            #expect(BillTotals.month(l, today: today).due.map(\.cents) == (due.map { [$0] } ?? []), "\(name), the month")
+            let remind = FolderRemind(state, .init(), seen: now, now: Moment(now, zone))
+            #expect(remind.lines(remind.due, looked: true) == want["notices"]?.items?.compactMap(\.text), "\(name), notices")
+        }
+    }
+
+    @Test func aLatePaperThatAnEarlierVersionTurnedAwayIsABillAfterItIsReadAgain() async throws {
+        let c = try #require(vectors("bills-ways")["late"]?.items?[1]["papers"]?.items?.first), store = try Store.temporary(), w = work(store) { _ in answer(c) }, f = w.startBills()
+        // The flag of the one reading after the update is spent, so nothing happens by itself.
+        var told = f.told; told.billsAgain = true; f.told = told
+        var m = FolderPapers.added(.camera, "Paper", nil, now: now.addingTimeInterval(-60), text: c["text"]?.text ?? "")
+        m.id = f.numbered(); m.read = true; m.readAt = now.addingTimeInterval(-50); f.mails = [m]
+        f.entries = [FolderEntry(id: f.numbered(), kind: .event, label: "", words: "Pay Riverside Energy, 84.00 EUR", quote: "Pay by 17 November 2026", mail: m.id, at: m.at)]
+        try await w.read(f.id)
+        #expect(cases(f).isEmpty && BillMail.mailLine(f.mails[0], entries: f.entries, today: Day("2026-12-22")!, papers: f.mails) == BillMail.noBill)
+        w.readAgain(f.id, m.id)
+        try await w.read(f.id)
+        #expect(cases(f).map(\.state) == ["Late, 35 days"] && !f.entries.contains { $0.kind == .event })
+    }
+
     /// A bill of the shared cases, which write only what is set.
     private func info(_ o: JSON?) throws -> FolderBill.Info { try JSONDecoder().decode(FolderBill.Info.self, from: Data(try #require(o).encoded.utf8)) }
 

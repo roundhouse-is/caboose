@@ -44,6 +44,32 @@ class BillWaysTest {
         }
     }
 
+    @Test fun `a paper that is put in after its pay-by day is a late bill, and what is paid or in another folder is not`() = runBlocking {
+        for (c in data["late"]!!.jsonArray.map { it.jsonObject }) {
+            val name = c.s("name"); val want = c["want"]!!.jsonObject; val dao = FakeFolders(); var says = ""; val w = work(dao) { says }
+            val id = if (c.s("other") == "true") dao.insert(Folder(name = "Papers", state = Folder.KEPT, createdAt = now)) else w.bills()
+            c["papers"]!!.jsonArray.forEachIndexed { n, p -> says = answer(p.jsonObject); dao.insertMail(FolderPapers.added(id, FolderMail.CAMERA, "Paper $n", now - 60_000 + n, p.jsonObject.s("text"))); w.read(id) }
+            val state = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone, today); val l = cases(dao, id)
+            assertEquals(name, want.l("states"), l.map { it.state })
+            assertEquals("$name, Your turn", want.s("turn").toInt(), state.openSteps.size)
+            assertEquals("$name, the month", listOfNotNull(BillTotals.cents(want.s("due"))), BillTotals.month(l, today).due.map { it.cents })
+            val remind = FolderRemind(state, FolderTold(), now, java.time.ZonedDateTime.ofInstant(Instant.ofEpochMilli(now), zone))
+            assertEquals("$name, notices", want.l("notices"), remind.lines(remind.due))
+        }
+    }
+
+    @Test fun `a late paper that an earlier version turned away is a bill after it is read again`() = runBlocking {
+        val c = data["late"]!!.jsonArray[1].jsonObject["papers"]!!.jsonArray[0].jsonObject; val dao = FakeFolders(); val w = work(dao) { answer(c) }; val id = w.bills()
+        // The flag of the one reading after the update is spent, so nothing happens by itself.
+        dao.setTold(id, FolderTold.write(FolderTold(billsAgain = true)))
+        val m = dao.insertMail(FolderPapers.added(id, FolderMail.CAMERA, "Paper", now - 60_000, c.s("text")).copy(readAt = now - 50_000))
+        dao.insertEntries(listOf(FolderEntry(folderId = id, kind = "event", words = "Pay Riverside Energy, 84.00 EUR", quote = "Pay by 17 November 2026", source = FolderEntry.MAIL, sourceId = m, at = now - 60_000)))
+        w.read(id); assertEquals(0, cases(dao, id).size)
+        assertEquals(BillMail.NO_BILL, BillMail.mailLine(dao.mailsOnce(id).single(), dao.entriesOnce(id), today, dao.mailsOnce(id)))
+        w.readAgain(id, m); w.read(id)
+        assertEquals("Late, 35 days", cases(dao, id).single().state); assertTrue(dao.entriesOnce(id).none { it.kind == "event" })
+    }
+
     private fun info(o: JsonObject) = Json { ignoreUnknownKeys = true }.decodeFromJsonElement(FolderBill.Info.serializer(), o)
 
     @Test fun `the sum that the person typed is on the page, on the payment card and in what goes to the bank app`() {

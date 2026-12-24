@@ -2325,7 +2325,7 @@ struct FolderWork {
                 }
                 let billed = (m.isPaper || isBills) ? FolderBill.merge(m, checked, siblingPaperBill ? nil : readBill, saidPaper, link: payLink) : checked.filter { $0.kind != .bill }
                 let knownForFit = localReplaced.isEmpty ? known : known.filter { !localReplaced.contains($0.id) }
-                let read = m.isPaper ? FolderPapers.fit(m, billed, mails, knownForFit, zone: zone) : Bookings.join(m, billed)
+                let read = m.isPaper ? FolderPapers.fit(m, billed, mails, knownForFit, zone: zone, bills: isBills) : Bookings.join(m, billed)
                 return read.compactMap { e -> FolderEntry? in
                     let fromPicture = e.mail == m.id && !m.photoKind.isEmpty
                     if fromPicture && !PhotoLook.keeps(m.photoKind, e) { return nil }

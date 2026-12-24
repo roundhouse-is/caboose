@@ -1258,7 +1258,7 @@ class FolderWork(
                     } else emptySet()
                     val billed = if (m.isPaper || isBills) FolderBill.merge(m, checked, if (siblingPaperBill) null else readBill, saidPaper, payLink) else checked.filterNot { it.kind == BillJoin.KIND }
                     val knownForFit = if (replacedIds.isEmpty()) snapKnown else snapKnown.filterNot { it.id in replacedIds }
-                    Bookings.join(m, billed).let { if (m.isPaper) FolderPapers.fit(m, it, papers, knownForFit, zone) else it }
+                    Bookings.join(m, billed).let { if (m.isPaper) FolderPapers.fit(m, it, papers, knownForFit, zone, isBills) else it }
                         .mapNotNull { e ->
                             val fromPicture = e.source == FolderEntry.MAIL && e.sourceId == m.id && m.photoKind.isNotEmpty()
                             if (fromPicture && !app.caboose.scan.PictureLook.keeps(m.photoKind, e)) return@mapNotNull null

@@ -334,7 +334,7 @@ A paper is a row of `folder_mails` with `paper` set to how it came in: with a ma
 | Read | The words come from the file when it has them. A picture is read by the best reader there is, see [Who reads a picture](#who-reads-a-picture). A pass is not read, since its mail has the same |
 | Ask | The words go to the model like those of a mail. A paper that the person put in shares a request with nothing else |
 | Join | What the mail of a paper says already is not noted twice. Another time for a booking that the mail has is marked **Compare** |
-| Old papers | In a paper that the person put in, a step or promise whose day has passed is an event and asks for nothing |
+| Old papers | In a paper that the person put in, a step or promise whose day has passed is an event and asks for nothing. A bill in **Your bills** is the exception: it is still owed after its day, so it is a late bill |
 
 ### Who reads a picture
 
@@ -516,7 +516,7 @@ On Android the rows are in `mail_heads` and `mail_senders`, on the iPhone in `Ma
 
 A code and a link are shown, never opened and never paid by the app. A bill without an account says "No account on the paper." and the best other way. An amount or a day that is not on the paper is missing and never guessed. A bill without an amount needs a payee, and a day or a way to pay.
 
-A bill that is found more than 30 days past its day, with no reminder, has the state "Paid? Not known": it is not late, not under To pay next, not in Your turn, not in the sum of the month, and gives no notice. The month line says how many there are, and the model and the export are told that nobody knows whether it is paid (`FolderState.unknownBills`). A paper that the person puts in is no old mail, so it is late when its day is over. The person can say of such a bill that it is paid (`FolderCare.done`) or that it is not paid yet (`FolderWork.notPaidYet`, kept as `owed` on the bill): then it is an open bill with its day, in Your turn and in the sum. Both have Undo. The cases are in `bills-ways.json`, read by `BillWaysTest`, and by `BillWaysTests` on the iPhone.
+A bill that is found more than 30 days past its day, with no reminder, has the state "Paid? Not known": it is not late, not under To pay next, not in Your turn, not in the sum of the month, and gives no notice. The month line says how many there are, and the model and the export are told that nobody knows whether it is paid (`FolderState.unknownBills`). A paper that the person puts in is no old mail, so it is late when its day is over. When its day passed the day before, the notice "A bill is late" comes as for any bill; for an older day none comes, since the person has the paper in hand. The cases are under `late`. The person can say of such a bill that it is paid (`FolderCare.done`) or that it is not paid yet (`FolderWork.notPaidYet`, kept as `owed` on the bill): then it is an open bill with its day, in Your turn and in the sum. Both have Undo. The cases are in `bills-ways.json`, read by `BillWaysTest`, and by `BillWaysTests` on the iPhone.
 
 #### From a chat
 
