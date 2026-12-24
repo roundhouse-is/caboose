@@ -158,6 +158,7 @@ private final class ServerFaultsBundle {}
         #expect(SignInPage.words(closed) == "Sign-in was cancelled." && SignInPage.words(CancellationError()) == "Sign-in was cancelled.")
         #expect(SignInPage.words(stuck) == SignInPage.shut && SignInPage.words(URLError(.notConnectedToInternet)) == SignInPage.shut)
         let s = try ToolServer("one"), c = Connection(name: "s", url: s.url), a = SignIns(Secrets(saved: false), [c.id])
+        s.takes = []
         #expect(await a.signIn(c) { _ in throw stuck } == .failed(SignInPage.shut))
         #expect(await a.signIn(c) { _ in throw closed } == .failed("Sign-in was cancelled."))
     }
