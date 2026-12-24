@@ -166,7 +166,7 @@ The first card that needs a start asks for the location, once: "Tell you when to
 
 ### Directions and arrival
 
-**Directions** opens the maps app for the way the person goes. After that the phone says "You are there" once. On Android that needs the location and goes on while the app follows the way, begun from the card. On the iPhone iOS watches the place, 200 m around it, also with the app closed, and needs the precise location. It ends when the booking is closed or past. Arrival never marks a booking as done.
+**Directions** opens the maps app for the way the person goes. After that the phone says "You are there" once. On Android that needs the location and goes on while the app follows the way, begun on the card or in the notice. For a health folder with the lock on that notice says "On the way to your appointment" and no place. On the iPhone iOS watches the place, 200 m around it, also with the app closed, and needs the precise location. It ends when the booking is closed or past. Arrival never marks a booking as done.
 
 ## Closing a booking
 

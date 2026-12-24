@@ -102,6 +102,8 @@ class LeaveNoticeTest {
         shadowOf(ctx.packageManager).run { val c = android.content.ComponentName(ctx, "maps.example"); addActivityIfNotPresent(c); addIntentFilterForActivity(c, android.content.IntentFilter(android.content.Intent.ACTION_VIEW).apply { addCategory(android.content.Intent.CATEGORY_DEFAULT); addDataScheme("https") }) }
         run("10:31", again = true); nm.cancelAll(); run("10:32", again = true)
         assertTrue("the maps app opens the same way", "travelmode=transit" in shadowOf(go()!!.actions.single { it.title == "Directions" }.actionIntent).savedIntent.dataString!!)
+        val i = shadowOf(go()!!.actions.single { it.title == "Directions" }.actionIntent).savedIntent; assertEquals("Caboose follows the way on the way there", app.caboose.place.WayActivity::class.java.name, i.component!!.className)
+        assertEquals("the booking of the notice", "Kestrel Cars", LeaveDesk.card(ctx, i.getLongExtra("folder", 0), i.getLongExtra("entry", 0), i.getStringExtra("key")!!, at("10:32"))?.company)
     }
 
     @Test fun aLongWayAnsweredByTheServiceBringsTheNoticeSooner() = runBlocking {
@@ -186,5 +188,7 @@ class LeaveNoticeTest {
         shadowOf(ctx.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(true); Prefs.get(ctx).update { it.copy(lockOn = true) }; LeaveDesk.service = { null }
         run("09:34"); assertNull(go()); run("09:35"); val n = go()!!; assertEquals("the way moves the time and says nothing", listOf("Appointment, 11:20", "Open it to read more."), words(n)); assertTrue(n.actions.isNullOrEmpty())
         assertTrue("${words(n)}${words(n.publicVersion)}".let { s -> listOf("Leave", "Linde", "Elm", "Brygga", "min").none { it in s } })
+        val c = AheadWatch.planned(ctx, at("09:35")).single { it.card.folderId == f }.card; assertEquals("nor does the notice on the way there", "your appointment", LeaveDesk.called(ctx, c))
+        Prefs.get(ctx).update { it.copy(lockOn = false) }; assertEquals("Praxis Linde", LeaveDesk.called(ctx, c))
     }
 }

@@ -12,6 +12,7 @@ import androidx.core.app.NotificationCompat
 import app.caboose.R
 import app.caboose.agent.ContextEngine
 import app.caboose.calendar.MomentCard
+import app.caboose.place.WayActivity
 import app.caboose.data.AppDb
 import app.caboose.data.AppLock
 import app.caboose.data.Prefs
@@ -233,7 +234,7 @@ object AheadWatch {
         b.extras.apply { putInt(MARK, mark(s)); putString("$MARK.keys", keys); if (day != null) putString("$MARK.day", "$day") }
         if (id == GO) {
             if (c.closing.isNotEmpty() && !first.hidden) b.addAction(button(c.closing, act(ctx, ACTION_CLOSE, id) { putExtra(FOLDER, c.folderId); putExtra(ENTRY, c.entryId); putExtra(KEY, first.key) }))
-            if (!first.hidden) way(ctx, c, first.plan?.by)?.let { (label, to) -> b.addAction(button(label, PendingIntent.getActivity(ctx, id, to, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))) }
+            if (!first.hidden) way(ctx, c, first.plan?.by)?.let { (label, to) -> b.addAction(button(label, PendingIntent.getActivity(ctx, id, if (to.action == Intent.ACTION_VIEW) WayActivity.of(ctx, to, first) else to, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))) }
         }
         return Shade.post(ctx, pile(id), id, b, tag = TAG)
     }

@@ -42,8 +42,10 @@ object Leave {
 
     /** So long after it was read a position is where the person is. */
     val FRESH: Duration = Duration.ofMinutes(30)
-    /** And so long the way from there is still the best that is known. */
+    /** And so long the way from there is still the best that is known, "from where you were at 09:12". The same as [FRESH] takes that away. */
     private val HOLDS = Duration.ofHours(4)
+    /** So long after a booking the person is taken to come from there. */
+    private val AFTER = Duration.ofHours(4)
     /** A way that takes longer is a journey of its own, or the start is wrong. */
     private const val MOST = 4 * 60
     /** The notice comes so long before it is time to go. */
@@ -124,7 +126,7 @@ object Leave {
         val c = one.card
         fun at(kind: Kind, name: String, p: Point?) = p?.let { Start(kind, name, it, PlaceText.distance(it, to)) }?.takeIf { it.metres > CLOSE_M }
         val before = timed.lastOrNull { it.card.at < c.at }
-        if (before != null && Duration.between(before.card.over(), c.at) <= HOLDS) {
+        if (before != null && Duration.between(before.card.over(), c.at) <= AFTER) {
             val b = before.card
             if (b.over() > c.at) return null
             val a = b.arrives

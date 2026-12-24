@@ -3,6 +3,7 @@ package app.caboose.folders
 import android.content.Context
 import android.net.ConnectivityManager
 import app.caboose.calendar.MomentCard
+import app.caboose.data.AppLock
 import app.caboose.place.LocationAccess
 import app.caboose.place.PlaceText
 import app.caboose.place.Position
@@ -88,6 +89,11 @@ object LeaveDesk {
         return all.firstOrNull { it.card.folderId == card.folderId && it.card.legType == card.legType && it.card.role == c && it.card.sources.any(card.sources::contains) }?.let { all to it }
     }
 
+    /** The moment that a notice is about. */
+    suspend fun card(ctx: Context, folder: Long, entry: Long, key: String, now: ZonedDateTime = ZonedDateTime.now()): MomentCard.Card? = AheadWatch.planned(ctx, now).firstOrNull { it.key == key && it.card.folderId == folder && it.card.entryId == entry }?.card
+    /** What the notice of the way calls the place of [card]. Of a health folder under the lock no notice says where it is, also while the lock is open. */
+    suspend fun called(ctx: Context, card: MomentCard.Card): String =
+        if (AppLock.applies(ctx) && FolderDesk.dao(ctx).one(card.folderId)?.kind == Folder.HEALTH) "your appointment" else card.company.ifBlank { card.place }.ifBlank { card.title }
     /** Where [card] is, as far as it is known already. */
     fun spot(ctx: Context, card: MomentCard.Card): Point? = Leave.to(card, known(ctx))
 

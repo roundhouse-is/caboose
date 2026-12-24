@@ -116,5 +116,5 @@ internal suspend fun followTo(ctx: Context, card: MomentCard.Card) {
     if (!LocationAccess.precise(ctx) || !Position.on(ctx) || !Notif.canPost(ctx) || !LocationAccess.shown()) return
     val to = LeaveDesk.spot(ctx, card) ?: return
     if (LeaveDesk.here?.let { PlaceText.distance(it.spot, to) <= TripFollow.NEAR_M } == true) return
-    TripFollow.booked(ctx, Target(to, card.company.ifBlank { card.place }.ifBlank { card.title }))
+    TripFollow.booked(ctx, Target(to, LeaveDesk.called(ctx, card)))
 }
