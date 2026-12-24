@@ -2,7 +2,10 @@ import Foundation
 
 /// What is known of each server, by its address: so what was learned of one never speaks for another, and one that moved starts anew.
 @Observable final class ServerStates {
-    struct State { var list: ModelList?, link = AppModel.Link.unknown, voices: [String] = [], key = "", shut = false }
+    struct State { var list: ModelList?, link = AppModel.Link.unknown, voices: [String] = [], key = "", shut = false
+        /// " It said: x" of a server that refuses the key, or blank.
+        var said = ""
+    }
     private var all: [String: State] = [:]
     private let defaults: UserDefaults
     /// One look at a time for each address.
@@ -66,7 +69,10 @@ import Foundation
         guard all[url]?.list != list else { return }
         all[url, default: State()].list = list; save()
     }
-    func set(_ url: String, link: AppModel.Link) { if self[url].link != link { all[url, default: State()].link = link } }
+    func set(_ url: String, link: AppModel.Link, said: String = "") {
+        if self[url].link != link { all[url, default: State()].link = link }
+        if self[url].said != said { all[url, default: State()].said = said }
+    }
     func set(_ url: String, voices: [String]) { all[url, default: State()].voices = voices }
     func keep(_ key: String, for url: String) throws {
         // Blank says that nobody typed one, and the one that does not open now is kept.
@@ -130,7 +136,7 @@ extension AppModel {
         let s = settings.of(.chat), n = settings.label(s)
         if ChatGpt.owns(s.url) { return s.needsKey ? "Sign in to ChatGPT again." : "ChatGPT said no. Open Settings to see why." }
         if states[s.url].shut { return KeyShut.words(n.isEmpty ? "key of your server" : "key of \(n)") }
-        return s.needsKey ? "\(called(s)) needs its key." : n.isEmpty ? "The server refused this key." : "\(n) refused its key."
+        return s.needsKey ? "\(called(s)) needs its key." : (n.isEmpty ? "The server refused this key." : "\(n) refused its key.") + states[s.url].said
     }
     /// Why a button for this job can do nothing now. Nil while its server may answer. With one server a message waits instead.
     func away(_ job: Job) -> String? {
@@ -223,7 +229,7 @@ extension AppModel {
         case .ok: (.ok, states[s.url].list.map { "Connected, \(ServerWords.count($0))" } ?? "Connected")
         case .checking: (.checking, "Checking")
         case .down: (.down, why.isEmpty ? "Not answering" : "Not answering.\(why)")
-        case .refused: (.refused, why.isEmpty ? "Refused its key" : "Refused its key.\(why)")
+        case .refused: (.refused, why.isEmpty && states[s.url].said.isEmpty ? "Refused its key" : "Refused its key.\(states[s.url].said)\(why)")
         case .unknown: (.unknown, "Not checked")
         }
     }
@@ -348,7 +354,7 @@ extension AppModel {
         // The address or the key can be another one by now.
         guard settings.server(s.id)?.url == at, states[at].key == key, ready else { return }
         switch found {
-        case _ where found.keyRefused: states.set(at, link: .refused)
+        case .notAllowed(let said, key: true): states.set(at, link: .refused, said: said)
         case .listed(let new): states.set(at, link: .ok); states.set(at, list: new); Refusals.shared.listed(at); probeRealtime(s, new)
         // An empty list never replaces one with models: the server may only be starting.
         // What it does not allow can be the list alone. A chat says so when it is refused too.

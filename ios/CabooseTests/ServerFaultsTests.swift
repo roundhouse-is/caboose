@@ -68,6 +68,18 @@ private final class ServerFaultsBundle {}
         }
     }
 
+    /// The look that nobody asked for, when the app comes to the front.
+    @Test func aRefusedKeyKeepsTheWordsOfTheServer() async throws {
+        let app = AppModel(store: try .temporary(), defaults: try #require(UserDefaults(suiteName: UUID().uuidString)), secrets: Secrets(saved: false))
+        try app.connect(url: web.url, key: "k", list: nil, chatModel: nil)
+        says(403, #"{"error":{"code":"invalid_api_key","message":"This key ended on Monday."}}"#, at: "/v1/models")
+        await app.refresh(quiet: true)
+        #expect(app.link == .refused && app.keyTrouble.hasSuffix(" It said: This key ended on Monday."), "\(app.keyTrouble)")
+        #expect(app.status(app.settings.main).words.hasPrefix("Refused its key. It said: This key ended on Monday."))
+        says(401, at: "/v1/models"); await app.refresh(quiet: true)
+        #expect(app.link == .refused && !app.keyTrouble.contains("It said"))
+    }
+
     @Test func aSearchService() throws {
         for r in try rows("search") {
             let kind = try #require(SearchKind(rawValue: r["kind"]?.text ?? "")), auth = r["auth"]?.flag == true
