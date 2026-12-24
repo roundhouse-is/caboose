@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Testing
 @testable import Caboose
 
@@ -107,7 +108,7 @@ import Testing
             .words("Skipped."),
             models: Self.withDecider
         )
-        // The gift offer asks after the first answer; a decider that gave no answer to it would be taken as missing from then on.
+        // The gift offer asks after the first answer.
         s.on("/v1/systemone") { r in
             if r.body.contains(#""asked""#) {
                 return .json(200, #"{"answers":{"asked":{"noul":0.91},"search":{"noul":0},"picture":{"noul":0},"report":{"noul":0},"document":{"noul":0}}}"#)
@@ -213,6 +214,77 @@ import Testing
         await c.wait()
         let secondTools = JSON.parse(s.chats[1].body)?["tools"]?.encoded ?? ""
         #expect(secondTools.contains(#""name":"calendar_add""#))
+    }
+
+    /// A chat model that calls tools unasked, so a message has only the tools that the decision model adds. `answer` is what that one says to
+    /// each question about a message, in turn.
+    private func gatedChat(_ answer: @escaping @Sendable (Int) -> StandIn.Reply) throws -> (StandIn, AppModel, ChatModel) {
+        let s = try StandIn(.words("One."), .words("Two."), .words("Three."), models: Self.withDecider), asked = OSAllocatedUnfairLock(initialState: 0)
+        s.on("/v1/systemone") { r in
+            guard r.body.contains("needs_tools") else { return .json(200, #"{"answers":{"gift_idea":{"noul":0}}}"#) }
+            return answer(asked.withLock { $0 += 1; return $0 })
+        }
+        let (a, c) = try deciderChat(s)
+        a.recordCheck("auto", ModelCheck(version: ModelCheck.currentVersion, at: 1, tools: ModelCheck.yes, restraint: ModelCheck.no, json: true, photo: ModelCheck.yes), on: a.settings.of(.chat))
+        return (s, a, c)
+    }
+    private nonisolated static let adds = StandIn.Reply.json(200, #"{"answers":{"needs_tools":{"noul":0.95},"tool:calendar_add":{"noul":0.92},"search":{"noul":0}}}"#)
+    private func sensed(_ s: StandIn) -> Int { s.requests.filter { $0.path == "/v1/systemone" && $0.body.contains("needs_tools") }.count }
+    private func hasCalendar(_ s: StandIn, _ n: Int) throws -> Bool { try #require(s.chats.count > n ? s.chats[n] : nil).body.contains(#""name":"calendar_add""#) }
+
+    /// Red while one such answer took the decision model as missing until the app started again.
+    @Test(arguments: ["Bad gateway", #"{"answers":{}}"#, #"{"answers":{"needs_tools":{"noul":"yes"}}}"#]) func anAnswerThatCannotBeReadCostsOnlyItsOwnQuestion(_ body: String) async throws {
+        let (s, _, c) = try gatedChat { $0 == 1 ? .json(200, body) : Self.adds }
+        c.submit("Add dentist tomorrow"); await c.wait()
+        c.submit("Add dentist on Friday"); await c.wait()
+        #expect(sensed(s) == 2)
+        #expect(try hasCalendar(s, 1))
+    }
+    /// The gift offer asks in the background after an answer, and this server says nothing to it that can be read.
+    @Test func aQuestionInTheBackgroundWithoutAnAnswerCostsNoTools() async throws {
+        let s = try StandIn(.words("Hello!"), .words("Adding it."), models: Self.withDecider)
+        s.on("/v1/systemone") { r in
+            if r.body.contains("gift_idea") { return .json(200, #"{"answers":{"search":{"noul":0}}}"#) }
+            return r.body.contains("Add dentist") ? Self.adds : .json(200, #"{"answers":{"needs_tools":{"noul":0.02},"greeting":{"noul":1}}}"#)
+        }
+        let (a, c) = try deciderChat(s)
+        a.recordCheck("auto", ModelCheck(version: ModelCheck.currentVersion, at: 1, tools: ModelCheck.yes, restraint: ModelCheck.no, json: true, photo: ModelCheck.yes), on: a.settings.of(.chat))
+        c.submit("Hi"); await c.wait()
+        try await until { s.requests.contains { $0.body.contains("gift_idea") } }
+        // One question at a time, so the one before has its answer when this one has.
+        _ = await a.decide([Question(name: "greeting", words: "Is it a greeting?")], .obj(("message", .string("Hi"))), seconds: 5)
+        c.submit("Add dentist tomorrow"); await c.wait()
+        #expect(try hasCalendar(s, 1))
+    }
+    @Test(arguments: [404, 405, 501]) func aServerWithoutTheAPIIsAskedAgainAfterTenMinutes(_ code: Int) async throws {
+        let (s, a, c) = try gatedChat { $0 == 1 ? .json(code, "{}") : Self.adds }
+        var now = Date(timeIntervalSince1970: 1_000); a.decideClock = { now }
+        c.submit("Add dentist tomorrow"); await c.wait()
+        now += 599
+        c.submit("Add dentist on Friday"); await c.wait()
+        #expect(sensed(s) == 1, "not asked while it rests")
+        now += 1
+        c.submit("Add dentist on Monday"); await c.wait()
+        #expect(sensed(s) == 2)
+        #expect(try hasCalendar(s, 2))
+    }
+    @Test func aNewListOfModelsAsksTheDecisionModelAgain() async throws {
+        let (s, a, c) = try gatedChat { $0 == 1 ? .json(404, "{}") : Self.adds }
+        c.submit("Add dentist tomorrow"); await c.wait()
+        await a.refresh()
+        c.submit("Add dentist on Friday"); await c.wait()
+        #expect(sensed(s) == 2)
+        #expect(try hasCalendar(s, 1))
+    }
+    /// The first message waits for its three seconds and goes out. The next one is asked about.
+    @Test func aLateAnswerCostsOnlyItsOwnQuestion() async throws {
+        let (s, _, c) = try gatedChat { _ in Self.adds }
+        s.hold("/v1/systemone")
+        c.submit("Add dentist tomorrow"); await c.wait()
+        #expect(s.chats.count == 1)
+        s.release("/v1/systemone")
+        c.submit("Add dentist on Friday"); await c.wait()
+        #expect(try hasCalendar(s, 1))
     }
 
     @Test func minimalAndFullPromptsSayGreetingNeedsNoTool() {

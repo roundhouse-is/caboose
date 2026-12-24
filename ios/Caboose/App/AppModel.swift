@@ -471,8 +471,15 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     @ObservationIgnored private var plain: [String: Int] = [:]
     func plain(_ model: String, on s: ModelServer? = nil) -> Bool { plain[sight(model, s), default: 0] >= 2 }
     func refusedCalls(_ model: String, _ code: Int, on s: ModelServer? = nil) { plain[sight(model, s), default: 0] += code == 500 ? 1 : 2 }
-    /// Servers that list a decision model and do not have the API, until the app starts again.
-    @ObservationIgnored private var undecided: Set<String> = []
+    /// Decision models whose server did not have the API, and until when they are not asked. A new list of models ends that sooner.
+    @ObservationIgnored private var undecided: [String: Date] = [:]
+    @ObservationIgnored var decideClock: () -> Date = { .now }
+    static let undecidedFor = 600.0
+    /// The server at `url` gave its list of models.
+    func newList(_ url: String) {
+        undecided = undecided.filter { !$0.key.hasPrefix("\(url) ") }
+        Refusals.shared.listed(url)
+    }
     /// The skills of this phone.
     var skills: SkillLibrary { SkillLibrary(context: store.context) }
     /// Whether a chat can use skills. A temporary one uses none.
@@ -480,9 +487,9 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     func decide(_ questions: [Question], _ state: JSON, seconds: Double) async -> Scored {
         // Nobody waits for a server that is known to be away.
         guard link != .down else { return .silent }
-        guard let model = list?.decider, !undecided.contains(sight(model)) else { return .missing }
+        guard let model = list?.decider, undecided[sight(model), default: .distantPast] <= decideClock() else { return .missing }
         let place = sight(model), said = await server.decide(questions, state, model: model, seconds: seconds)
-        if said == .missing { undecided.insert(place) }
+        if said == .missing { undecided[place] = decideClock() + Self.undecidedFor }
         return said
     }
     var budget: Budget { budget(of: model(.chat)) }
