@@ -423,14 +423,13 @@ class RtTalk(private val c: RtConfig) {
     private fun unheard(): Boolean = c.transcribe != null && turn?.let { t -> t.words.keys.any { it !in t.written } } == true
 
     /**
-     * Runs the calls, unless the person's words are a fragment, such as one filler word: a reply in speech may answer that, a tool may not.
-     * By the number of words alone. Without a transcript there is nothing to count, and the calls run.
+     * Runs the calls, unless the person's words are a fragment, such as one filler word: a reply in speech may answer that, a tool may not,
+     * see [RtWire.acts]. Without a transcript there is nothing to count, and the calls run.
      */
     private fun release(out: MutableList<RtOut>, calls: List<RtCall> = held.orEmpty()) {
         held = null
         val t = turn
-        val words = RtWire.words(t?.heard.orEmpty())
-        if (t == null || c.transcribe == null || words >= RtWire.LEAST_WORDS) { out += RtOut.Calls(calls); return }
+        if (t == null || c.transcribe == null || RtWire.acts(t.heard, lastSaid)) { out += RtOut.Calls(calls); return }
         waiting = emptyList()
         refuse(t, calls, RtWire.FRAGMENT, out)
     }

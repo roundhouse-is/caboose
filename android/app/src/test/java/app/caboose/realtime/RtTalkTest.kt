@@ -40,7 +40,7 @@ class RtTalkTest {
     private fun like(want: JsonElement, got: JsonObject) = if ("key" in want.jsonObject) got else JsonObject(got - "key")
 
     @Test fun everyTalkSendsAndSavesWhatItsCaseSays() {
-        assertEquals(47, each("talks").size)
+        assertEquals(50, each("talks").size)
         for (case in each("talks")) {
             val name = case.s("name")
             val talk = RtTalk(config(case["config"]!!.jsonObject))
@@ -62,6 +62,11 @@ class RtTalkTest {
             val want = case["turns"]!!.jsonArray.toList()
             assertEquals(name, want, turns.mapIndexed { i, t -> want.getOrNull(i)?.let { w -> like(w, t.jsonObject) } ?: t })
         }
+    }
+
+    @Test fun aCallRunsOnARequestOrOnAWordAfterAQuestion() {
+        assertEquals(16, each("acts").size)
+        for (c in each("acts")) assertEquals(c.s("name"), c["acts"]!!.jsonPrimitive.boolean, RtWire.acts(c.s("heard"), c.s("before")))
     }
 
     @Test fun aRefusalCountsAsLongAsItsCauseLasts() {

@@ -73,8 +73,26 @@ object RtWire {
     const val NOT_RUN = "Not run: too many calls for one question. Call no tool now. Ask the user in one short sentence what they meant."
     /** The output of a call on words too few to act on. */
     const val FRAGMENT = "Not run: the user said only a fragment. Call no tool now. Answer in a few words, or ask the user to say more."
-    /** Fewer words than this are a fragment: a filler or a sound, never a request to act on. */
+    /** Fewer words than this are a fragment: a filler or a sound, never a request to act on, but see [acts]. */
     const val LEAST_WORDS = 2
+    /** As many letters as this are a request in a script that puts no space between words. Fillers there have up to three. */
+    const val LEAST_UNSPACED = 4
+    private val unspaced = setOf(Character.UnicodeScript.HAN, Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA, Character.UnicodeScript.THAI,
+        Character.UnicodeScript.LAO, Character.UnicodeScript.KHMER, Character.UnicodeScript.MYANMAR)
+
+    /**
+     * Whether a call may run on what the person said: a request has [LEAST_WORDS] words, or [LEAST_UNSPACED] letters where words stand
+     * without spaces. One word is enough when [before], the last answer, ended with a question. By counts and marks alone, never by what
+     * the words are.
+     */
+    fun acts(heard: String, before: String): Boolean {
+        val words = words(heard)
+        if (words >= LEAST_WORDS) return true
+        if (words > 0 && before.trimEnd { it.isWhitespace() || it in CLOSING }.lastOrNull() in QUESTION) return true
+        return heard.codePoints().filter { Character.isLetter(it) && Character.UnicodeScript.of(it) in unspaced }.count() >= LEAST_UNSPACED
+    }
+    private val QUESTION = setOf<Char?>('?', '？', '؟')
+    private const val CLOSING = "\"'”’»)」』*_"
     /** More calls than this in one turn are not run. */
     const val MOST_CALLS = 2
 

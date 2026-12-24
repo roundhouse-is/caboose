@@ -113,7 +113,7 @@ The voice model talks, the chat model acts. Every session has one tool, `ask`, w
 
 | Guard | Rule |
 |---|---|
-| A fragment | Calls wait until the person's words are written down, where the server writes them down. Fewer than two words, or a transcript that failed, is a fragment: a reply in speech may answer it, a call does not run, and nothing leaves the phone. By the count of words, never a word list |
+| A fragment | Calls wait until the person's words are written down, where the server writes them down. Fewer than two words, or a transcript that failed, is a fragment: a reply in speech may answer it, a call does not run, and nothing leaves the phone. One word is enough when the last answer ended with a question mark (`?`, `？` or `؟`), so "Yes" to "Shall I look it up?" is acted on. In scripts without spaces between words (Chinese, Japanese, Thai, Lao, Khmer, Burmese) four letters are enough. By counts and marks, never a word list, held to the `acts` cases of `realtime.json`. The echo rule keeps its own limits |
 | Runaway calls | A second call with no spoken words since the one before, or a third call in a turn, does not run. By counts alone |
 | What the model hears | Each call that does not run gets a `function_call_output` that says so and asks for no tool, then one `response.create` with `tool_choice: none`, so the model answers in words: a short question about what the person meant. A call after that ends the turn |
 
