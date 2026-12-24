@@ -15,7 +15,7 @@ class PretendComputers(words: String) : ComputerMeeting, ComputerStandIn {
     @Volatile private var going = words(words.substringBefore("then:"))
     @Volatile private var then = words.substringAfter("then:", "").takeIf { it.isNotEmpty() }?.let(::words)
     private val turns = MutableStateFlow(0)
-    private val folders = mutableListOf(ComputerFolder("f-1", "Photos 2026", 1204), ComputerFolder("f-2", "Holiday ‮slides\n", 5000), ComputerFolder("f-3", "Tax and insurance papers of the whole family", 38))
+    private val folders = mutableListOf(ComputerFolder("f-1", "Photos 2026", 1204), ComputerFolder("f-2", "Holiday \u202Eslides\n", 5000), ComputerFolder("f-3", "Tax and insurance papers of the whole family", 38))
     private var things = 12
     private var asked: CompletableDeferred<Boolean>? = null
     private var states = 0

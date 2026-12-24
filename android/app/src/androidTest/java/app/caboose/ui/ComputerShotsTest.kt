@@ -52,6 +52,7 @@ class ComputerShotsTest {
     private val store get() = ComputerStore.get(ctx)
     private val round = mutableStateOf(0)
     private val settings = mutableStateOf(false)
+    private lateinit var vmApp: AppVm
     private val left = mutableStateOf(0)
 
     private fun door(words: String) = ComputerBuild.read(ctx, Intent().putExtra("computer_door", if (words == "off") "" else "pretend:$words"))
@@ -77,8 +78,11 @@ class ComputerShotsTest {
         }
     }
 
-    private fun start() = page.setContent {
-        CabooseTheme(look) { Box(Modifier.fillMaxSize()) { key(round.value) { if (settings.value) SettingsHomePanes(rememberWin(), AppVm(app), "", {}, {}, {}) else ComputerPages(onBack = { left.value++ }) } } }
+    private fun start() {
+        page.runOnIdle { vmApp = AppVm(app) }
+        page.setContent {
+            CabooseTheme(look) { Box(Modifier.fillMaxSize()) { key(round.value) { if (settings.value) SettingsHomePanes(rememberWin(), vmApp, "", {}, {}, {}) else ComputerPages(onBack = { left.value++ }) } } }
+        }
     }
     private fun open(words: String) { page.runOnIdle { door(words); round.value++ } }
     private fun scan() { page.waitUntil("no square", 10_000) { page.onAllNodesWithContentDescription("The square on the computer").fetchSemanticsNodes().isNotEmpty() }; page.onNodeWithContentDescription("The square on the computer").apply { runCatching { performScrollTo() } }.performClick() }
