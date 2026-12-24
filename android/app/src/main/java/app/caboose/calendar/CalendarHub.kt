@@ -3,12 +3,14 @@ package app.caboose.calendar
 import android.content.Context
 import app.caboose.data.Prefs
 import app.caboose.mail.AccountKind
+import app.caboose.mail.Fault
 import app.caboose.mail.MailAccount
 import app.caboose.mail.MailCore
 import app.caboose.mail.MailHub
 import app.caboose.mail.MailLookup
 import app.caboose.mail.MailName
 import app.caboose.mail.MailPrefs
+import app.caboose.mail.MailState
 import app.caboose.mail.Providers
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -112,15 +114,19 @@ object CalendarHub {
     suspend fun syncAccount(ctx: Context, core: MailCore, client: CalDav = http, now: Long = System.currentTimeMillis(), named: suspend (String) -> String = MailLookup::calendarServer) {
         val account = runCatching { core.account() }.getOrNull() ?: return
         if (account.kind != AccountKind.imap_password) return
+        // The mail server did not take this login just now. Until it is clear whether it is still good, no other server is tried with it.
+        if (core.state() == MailState.Failed(Fault.RefusedOnce)) return
+        // A search that began before a new sign-in, or before the mailbox was switched off or removed, writes nothing.
+        val began = core.epoch
         if (LoginHosts.google(account.imapHost)) {
-            core.store.update { it.copy(calendarState = "none", calendarNote = "", calendarAsk = "", calendarAt = now) }
+            core.result(began) { it.copy(calendarState = "none", calendarNote = "", calendarAsk = "", calendarAt = now) }
             return
         }
         try {
             val base = providerBase(account.provider).ifBlank { named(Providers.domain(account.address)) }
             val hosts = LoginHosts(account.imapHost, core.store.value.calendarYes)
             val found = discover(account, base, client, hosts)
-            core.store.update { p ->
+            core.result(began) { p ->
                 // Stored calendars that wait for an answer stay until it comes.
                 val open = p.caldavCalendars.filter { c -> waits(c.href, hosts) && found.none { it.id == c.id } }
                 val kept = (found + open).filter { LoginHosts.place(it.href) !in p.calendarNo }
@@ -128,14 +134,14 @@ object CalendarHub {
             }
         } catch (e: CalDavFault) {
             val state = when { e.ask.isNotEmpty() -> "ask"; e.refused -> "refused"; e.offline -> "offline"; else -> "error" }
-            core.store.update { p ->
+            core.result(began) { p ->
                 if (e.none || e.ask in p.calendarNo) p.copy(calendarState = if (p.caldavCalendars.isEmpty()) "none" else p.calendarState, calendarNote = "", calendarAsk = "", calendarAt = now)
                 else if (e.ask.isEmpty()) p.copy(calendarState = state, calendarNote = e.message.orEmpty(), calendarAt = now)
                 else p.copy(calendarState = state, calendarNote = "", calendarAsk = e.ask, calendarAt = now)
             }
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
-            core.store.update { it.copy(calendarState = "error", calendarNote = e.message.orEmpty(), calendarAt = now) }
+            core.result(began) { it.copy(calendarState = "error", calendarNote = e.message.orEmpty(), calendarAt = now) }
         }
     }
 

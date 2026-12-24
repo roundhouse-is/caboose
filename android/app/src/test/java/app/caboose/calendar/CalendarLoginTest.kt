@@ -209,6 +209,35 @@ class CalendarLoginTest {
         }
     }
 
+    @Test fun aSearchFromBeforeANewSignInWritesNothing() = runBlocking {
+        web.calendars("studio.example")
+        val c = core(box())
+        CalendarHub.syncAccount(ctx, c, web.client, day) { c.reauth(box("imap.other.example"), day); "" }
+        assertEquals("the new sign-in is looked at afresh", Triple("", "", 0L), c.store.value.run { Triple(calendarState, calendarAsk, calendarAt) })
+        CalendarHub.syncAccount(ctx, c, web.client, day) { c.setState(MailState.Disabled, day); "" }
+        assertEquals("nothing over a mailbox that is off", "", c.store.value.calendarState)
+        assertEquals(MailState.Disabled, c.state())
+    }
+
+    @Test fun aLoginThatTheMailServerDidNotTakeIsNotTriedElsewhere() = runBlocking {
+        web.calendars("imap.post.example")
+        for (f in listOf(app.caboose.mail.Fault.RefusedOnce, app.caboose.mail.Fault.PasswordRefused)) {
+            val c = core(box()); c.setState(MailState.Failed(f), day); look(c, named = "https://imap.post.example")
+            assertEquals(f.name, 0, web.seen.size)
+            c.setState(MailState.Connected, day); assertTrue("looked for once mail works", CalendarHub.due(c.store.value, day))
+        }
+    }
+
+    @Test fun mailAndCalendarBothNeedThePerson() = runBlocking {
+        fun row(c: MailCore) = app.caboose.connections.ConnSnapshot.rows(ctx, null, app.caboose.data.Settings(), app.caboose.agent.Caps(), emptyMap(), emptyMap(), true,
+            app.caboose.agent.SearchStatus(), app.caboose.mem.MemStatus.NotChecked, app.caboose.mem.MemStatus.NotChecked, 0, listOf(c), emptyList(), emptyMap(), emptyMap()).single { it.id.startsWith("mail:") }.run { state.tag to action }
+        val c = core(box(), stored("studio.example"))
+        c.setState(MailState.Failed(app.caboose.mail.Fault.PasswordRefused), day)
+        assertEquals("the sign-in first", "Needs you" to "Sign in again", row(c))
+        c.setState(MailState.Failed(app.caboose.mail.Fault.RefusedOnce), day)
+        assertEquals("mail needs nothing yet, the calendar does", "Needs you" to null, row(c))
+    }
+
     @Test fun anotherMailServerEndsTheAnswers() = runBlocking {
         val accounts = app.caboose.mail.MailHub.accounts(ctx)
         val c = accounts.save(box(), "", day)

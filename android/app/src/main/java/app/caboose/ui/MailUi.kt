@@ -423,7 +423,7 @@ fun MailDetailScreen(app: AppVm, account: String, onBack: () -> Unit, onSignIn: 
     LaunchedEffect(Unit) {
         if (CalendarSeed.active) return@LaunchedEffect
         if (state == MailState.Connected || state != MailState.Checking && core.away(60_000)) runCatching { MailHub.check(core, tap = false) { if (state != MailState.Connected) MailHub.sync(ctx) } }
-        if (CalendarHub.due(p, System.currentTimeMillis())) runCatching { CalendarHub.syncAccount(ctx, core) }
+        if (CalendarHub.due(core.store.value, System.currentTimeMillis())) runCatching { CalendarHub.syncAccount(ctx, core) }
     }
 
     Column(Modifier.fillMaxSize().background(C.bg)) {
