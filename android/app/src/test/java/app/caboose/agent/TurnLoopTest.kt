@@ -917,8 +917,8 @@ class TurnLoopTest {
         val id = dao.insert(Folder(name = "Harrowmere trip", state = Folder.KEPT, createdAt = now, checkedAt = now))
         serve("schema", SCHEMA)
         suspend fun told(key: String, args: String): String {
-            var got = ""
-            chat = { body, n -> if (n == 0) calls(call("call_1", "folder", args)) else { got = body.messages().last().str("content"); words("Done.") } }
+            var got = ""; val before = chats.size
+            chat = { body, n -> if (n == before) calls(call("call_1", "folder", args)) else { got = body.messages().last().str("content"); words("Done.") } }
             say(key, "They promised Friday.") { e -> if (e is AgentEvent.Gate) e.decide.complete(true) }
             return got
         }
@@ -928,8 +928,8 @@ class TurnLoopTest {
                 assertTrue("$args: $got", "No folder has exactly this name." in got && "look in their mail" !in got)
             }
             // The last folder goes while the answer is made.
-            var got = ""
-            chat = { body, n -> if (n == 0) { runBlocking { dao.drop(id) }; calls(call("call_1", "folder", """{"action":"read","name":"graphics card"}""")) } else { got = body.messages().last().str("content"); words("Done.") } }
+            var got = ""; val before = chats.size
+            chat = { body, n -> if (n == before) { runBlocking { dao.drop(id) }; calls(call("call_1", "folder", """{"action":"read","name":"graphics card"}""")) } else { got = body.messages().last().str("content"); words("Done.") } }
             say("folder-none", "What's the latest update on my graphics card order?") { }
             assertTrue(got, "No folders yet." in got && "look in their mail now" in got)
         } finally { dao.drop(id) }
