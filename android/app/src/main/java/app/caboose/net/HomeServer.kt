@@ -61,7 +61,7 @@ object HomeServer {
             (best.second as? Checked.Listed)?.list?.program ?: if (best.second == Checked.Empty) withTimeoutOrNull(WAIT_MS) { program(ModelServer("", best.first, key = key)) } else null)
     }
 
-    private fun rank(c: Checked, port: Boolean) = when (c) {
+    private fun rank(c: Checked, port: Boolean) = if (c.keyRefused) 2 else when (c) {
         is Checked.Listed -> 0; Checked.Empty -> 1; Checked.NeedsKey, Checked.Refused, Checked.BadKey, Checked.NoPlan -> 2
         Checked.NoList -> if (port) 3 else 5; is Checked.Trouble, is Checked.NotAllowed -> 4
         // A typed port says which program is meant. Without one, a web page beside closed ports says only that the computer is on.

@@ -429,7 +429,7 @@ object SelfHelpApp {
                     Checked.Refused, Checked.NeedsKey -> { GatewayLink.set(sv.id, Link.Refused); book.record("server", sv.id, "refused_key"); "Still not working: $partName refused the key." }
                     Checked.BadKey -> { GatewayLink.set(sv.id, Link.Refused); book.record("server", sv.id, "refused_key"); "Still not working: ${app.caboose.net.ServerKey.BAD}" }
                     Checked.NoPlan -> { GatewayLink.set(sv.id, Link.Refused); book.record("server", sv.id, "no_plan"); "Still not working: $partName says this key has no plan." }
-                    is Checked.NotAllowed -> { GatewayLink.set(sv.id, Link.Ok, "$partName does not allow this." + found.said); book.record("server", sv.id, "not_allowed"); "Still not working: $partName does not allow this." }
+                    is Checked.NotAllowed -> ("$partName " + (if (found.key) "refused the key." else "does not allow this.") + found.said).let { GatewayLink.set(sv.id, if (found.key) Link.Refused else Link.Ok, it); book.record("server", sv.id, if (found.key) "refused_key" else "not_allowed"); "Still not working: $it" }
                     else -> { GatewayLink.set(sv.id, Link.Down, "Cannot reach this address."); book.record("server", sv.id, "not_answering"); "Still not working: $partName did not answer." }
                 }
             }

@@ -245,7 +245,7 @@ fun ColumnScope.PlanKey(app: AppVm, sv: Service, onDone: (String) -> Unit) {
         focus.clearFocus(); f.edited(); f.key = ServerKey.clean(key); f.at = sv.api
         scope.launch { f.busy = true
             try {
-                f.found = Rh(ModelServer("", sv.api, key = f.key)).look().also { if (it is Checked.Refused || it is Checked.NoPlan) f.key = "" }
+                f.found = Rh(ModelServer("", sv.api, key = f.key)).look().also { if (it == Checked.Refused) f.key = "" }
                 if (f.list?.let { ModelProbe.needed(sv.auto.ifEmpty { s.named(ModelJob.Chat) }, was, it) } == true) {
                     f.probe(s, UUID.randomUUID().toString().take(8))?.let { f.chat = it }
                 }
@@ -282,6 +282,7 @@ fun ColumnScope.PlanKey(app: AppVm, sv: Service, onDone: (String) -> Unit) {
     f.fault?.let { CheckCard(it) } ?: f.found?.let { c ->
         CheckCard(when (c) {
             Checked.Refused, Checked.NeedsKey -> ServerLogic.Card(LampTone.Red, "${sv.name} refused this key", "It may be incomplete, or it was deleted there. Make a new one and paste it.")
+            is Checked.NotAllowed -> ServerLogic.card(c).let { if (c.key) it.copy(title = "${sv.name} refused this key") else it }
             Checked.NoPlan -> ServerLogic.Card(LampTone.Red, "This key has no ${sv.name} plan", "Make the key in the workspace that has the plan, then paste it.")
             Checked.NoAnswer, Checked.NoName -> ServerLogic.Card(LampTone.Red, "Cannot reach ${sv.name}", "Check the connection, then try again.")
             is Checked.Listed -> c.list.models.count { m -> ModelJob.entries.any { it.kind == m.modality } }.let { n -> ServerLogic.Card(LampTone.Green, "The key works", if (n == 1) "It opens 1 model." else "It opens $n models.") }
@@ -332,7 +333,7 @@ fun ColumnScope.HomeComputer(f: ServerForm, others: List<String>, onOther: (Stri
     Step(2, "Type its address") {
         Field(f.url, "192.168.1.20", mono = true, label = "Address of the computer") { f.url = it; f.edited() }
         Text("It is in the network settings of that computer. The phone must be on the same Wi-Fi. Caboose tries the usual ports.", style = T.small, color = C.text2)
-        if (f.found == Checked.NeedsKey || f.found == Checked.Refused || f.key.isNotEmpty()) Field(f.key, "Key", secret = true, mono = true, label = "Key") { f.key = it; f.found = null }
+        if (f.found == Checked.NeedsKey || f.found?.keyRefused == true || f.key.isNotEmpty()) Field(f.key, "Key", secret = true, mono = true, label = "Key") { f.key = it; f.found = null }
     }
     if (!above) card()
     others.forEach { o -> TextAction("Use ${o.substringAfter("://")} instead") { onOther(o) } }
@@ -347,7 +348,7 @@ suspend fun ServerForm.findHome(): List<String> {
     return try {
         val r = HomeServer.find(url, ServerKey.clean(key))
         at = r.url; found = r.found; program = r.program
-        if (list != null || found == Checked.NeedsKey || found == Checked.Refused) url = r.url
+        if (list != null || found == Checked.NeedsKey || found?.keyRefused == true) url = r.url
         r.others
     } finally { busy = false }
 }

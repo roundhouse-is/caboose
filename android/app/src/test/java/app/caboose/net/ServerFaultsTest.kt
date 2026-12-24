@@ -66,8 +66,8 @@ class ServerFaultsTest {
 
     @Test fun aLookAtAModelServer() = rows("look").forEach { r ->
         val got = MockWebServer().use { s -> s.enqueue(MockResponse().setResponseCode(r.code).setBody(r.s("answer"))); runBlocking { Rh(ModelServer("x", s.url("/").toString(), key = r.s("key"))).look() } }
-        assertEquals("$r", when (r.s("found")) { "refused" -> Checked.Refused; "not_allowed" -> Checked.NotAllowed(r.s("said")); "needs_key" -> Checked.NeedsKey; "shut" -> Checked.Shut; else -> error("unknown") }, got)
-        if (got is Checked.NotAllowed) ServerLogic.card(got).let { assertEquals("The server does not allow this", it.title); assertTrue(it.body.isNotBlank()) }
+        assertEquals("$r", when (r.s("found")) { "refused" -> Checked.Refused; "not_allowed" -> Checked.NotAllowed(r.s("said"), "names_key" in r); "needs_key" -> Checked.NeedsKey; "shut" -> Checked.Shut; else -> error("unknown") }, got)
+        if (got is Checked.NotAllowed) ServerLogic.card(got).let { assertEquals(if (got.key) "The server refused this key" else "The server does not allow this", it.title); assertTrue(it.body.isNotBlank() && r.s("said").trim() in it.body) }
     }
 
     @Test fun aSearchService() = rows("search").forEach { r ->
@@ -79,6 +79,8 @@ class ServerFaultsTest {
         assertEquals("$r", r.b("key"), KeyReason.named(r.s("answer")))
         val e = SearchProvider.statusFault(SearchKind.Brave, 403, null, r.s("answer"), true)!!
         assertEquals("$r", r.b("key"), e.refused && e.kind == SearchFaultKind.KeyRefused)
+        val said = Reason.of(r.s("answer")).trimEnd('.')
+        if (!Reason.machine(said)) assertTrue("${e.why} has the words of $r", e.why.endsWith(". It said: $said"))
         assertEquals("$r", SearchFaultKind.TurnedAway, SearchProvider.statusFault(SearchKind.Tavily, 403, null, r.s("answer"), false)!!.kind)
     }
 

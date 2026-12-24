@@ -136,7 +136,8 @@ class McpClient(
             // 404 is the rule for a session the server no longer knows. Some servers say it with a 400.
             if (v == LEGACY && session != null && (r.code == 404 || r.code == 400 && r.text.contains("session", true))) throw SessionGone(r.code)
             if (v == MODERN && rpc != null) throw Refused(why ?: "This service answered with an error (${r.code}).", r.code, rpc)
-            throw RhException("This service answered with an error (${r.code}).", r.code)
+            // The words are the app's own.
+            throw RhException("This service answered with an error (${r.code}).", r.code, "")
         }
         val o = r.msg ?: throw RhException("This service sent no reply.")
         if (err != null) {

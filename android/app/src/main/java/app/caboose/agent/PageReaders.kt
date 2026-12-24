@@ -52,7 +52,7 @@ object PageReaders {
             put(field, v)
         }
         val raw = try { client.call(tool, args) } catch (e: CancellationException) { throw e } catch (e: SearchFault) { throw e } catch (e: app.caboose.net.RhException) {
-            throw SearchProvider.statusFault(kind, e.code, null, e.message.orEmpty(), hasKey) ?: SearchFault("its answer could not be read", kind = SearchFaultKind.Fault)
+            throw SearchProvider.statusFault(kind, e.code, null, e.said, hasKey) ?: SearchFault("its answer could not be read", kind = SearchFaultKind.Fault)
         } catch (e: IOException) {
             if (SearchProvider.offline(e)) throw SearchFault("it could not be reached", kind = SearchFaultKind.Offline, offline = true)
             throw SearchFault("it could not be reached", kind = SearchFaultKind.Fault)

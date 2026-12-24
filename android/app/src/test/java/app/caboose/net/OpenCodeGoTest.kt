@@ -66,6 +66,8 @@ class OpenCodeGoTest {
     @Test fun aKeyWithoutGoAndABadKeyAreToldApart() {
         val noGo = MockResponse().setResponseCode(403).setBody("""{"type":"error","error":{"type":"EntitlementError","message":"OpenCode Go subscription required."}}""")
         assertEquals(Checked.NoPlan, withGo({ r -> if (r.path!!.endsWith("/v1/usage")) noGo else MockResponse().setBody(models) }) { _, sv -> Rh(sv).look() })
+        val away = MockResponse().setResponseCode(403).setBody("""{"error":{"message":"Not from this network."}}""")
+        assertEquals("the place is no lack of a plan", Checked.NotAllowed(" It said: Not from this network."), withGo({ r -> if (r.path!!.endsWith("/v1/usage")) away else MockResponse().setBody(models) }) { _, sv -> Rh(sv).look() })
         assertEquals(Checked.Refused, withGo({ MockResponse().setBody(models) }) { _, sv -> Rh(sv.copy(key = "oc_console")).look() })
         assertEquals(Checked.NeedsKey, withGo({ MockResponse().setBody(models) }) { _, sv -> Rh(sv.copy(key = "")).look() })
     }

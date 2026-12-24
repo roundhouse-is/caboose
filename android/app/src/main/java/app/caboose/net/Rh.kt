@@ -67,8 +67,11 @@ sealed interface Checked {
     data object NoList : Checked
     data object Empty : Checked
     data object Refused : Checked
-    /** It knows who asks, and does not allow it: a plan, a place or a network can be why. [said] is its reason in " It said: x", or blank. */
-    data class NotAllowed(val said: String = "") : Checked
+    /**
+     * It said no with a 403: a plan, a place or a network can be why, or the key itself, and then [key] is true. [said] is its reason in
+     * " It said: x", or blank.
+     */
+    data class NotAllowed(val said: String = "", val key: Boolean = false) : Checked
     /** No header can carry the key, so nothing was asked. */
     data object BadKey : Checked
     /** The service knows the key, and it has no plan there. */
@@ -82,6 +85,9 @@ sealed interface Checked {
     data object Shut : Checked
     data object NoName : Checked
     data object BadAddress : Checked
+
+    /** The server does not take the key. */
+    val keyRefused get() = this == Refused || this is NotAllowed && key
 }
 
 sealed interface ChatEvent {
@@ -233,8 +239,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
     private suspend fun fail(r: Response): Nothing {
         if (sv.service == null) r.elsewhere(base)?.let { throw RhException("$The sends Caboose on to $it. If that is its address now, enter it in Settings.", r.code) }
         val body = withContext(Dispatchers.IO) { r.body.string() }
-        val error = runCatching { Json.parseToJsonElement(body).jsonObject.let { it["error"] ?: it["detail"] } }.getOrNull()
-        val said = error?.let(::errorText) ?: body.take(200)
+        val error = Reason.error(body); val said = Reason.of(body)
         throw if (login) ChatGptFault.of(sv.id, r.code, error, said, r.header("x-request-id")) else refused(r.code, error, said)
     }
 
@@ -242,36 +247,15 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
     private suspend fun refused(code: Int, error: JsonElement?, msg: String): RhException =
         sv.service?.let { ServiceFault.of(it, sv.id, code, error, msg) { OpenRouter.account(Http.fresh, sv.url, sv.key) } } ?: refusal(code, msg)
 
-    /** A text, an object with a message, or the list of them that FastAPI servers send. */
-    private fun errorText(e: JsonElement): String = when (e) {
-        is JsonArray -> e.joinToString(" ", transform = ::errorText)
-        is JsonObject -> ((e["message"] ?: e["msg"]) as? JsonPrimitive)?.contentOrNull?.let(::inner) ?: e.toString()
-        is JsonPrimitive -> e.contentOrNull?.let(::inner) ?: e.toString()
-    }
-
-    /** LM Studio wraps the whole answer of its engine in a sentence. What the engine said is the reason. */
-    private fun inner(said: String): String = said.indexOf("{\"error\"").takeIf { it > 0 }
-        ?.let { at -> (runCatching { Json.parseToJsonElement(said.substring(at)) }.getOrNull() as? JsonObject)?.get("error")?.let(::errorText) } ?: said
-
-    /** True for a page or an object that stands where the reason should be. It is kept in [RhException.said]. */
-    private fun machine(msg: String) = msg.isBlank() || Regex("""^\s*([{<]|\[\s*[\[{"])""").containsMatchIn(msg)
-
-    private fun quote(msg: String) = if (machine(msg)) "" else " It said: $msg"
-
-    private suspend fun notAllowed(r: Response): Checked {
-        val body = withContext(Dispatchers.IO) { r.body.string() }
-        if (KeyReason.named(body)) return Checked.Refused
-        val error = runCatching { Json.parseToJsonElement(body).jsonObject.let { it["error"] ?: it["detail"] } }.getOrNull()
-        return Checked.NotAllowed(quote(error?.let(::errorText) ?: body.take(200)))
-    }
+    private suspend fun notAllowed(r: Response): Checked = withContext(Dispatchers.IO) { r.body.string() }.let { Checked.NotAllowed(Reason.quote(Reason.of(it)), KeyReason.named(it)) }
 
     private fun refusal(code: Int, msg: String) = RhException(when (code) {
         401 -> "$The refused this key. Check it in Settings."
-        403 -> "$The does not allow this." + quote(msg)
-        402 -> "You are out of credit on ${if (named) the else "this server"}." + quote(msg)
+        403 -> "$The does not allow this." + Reason.quote(msg)
+        402 -> "You are out of credit on ${if (named) the else "this server"}." + Reason.quote(msg)
         404 -> if (named) "That model or path is not on $the." else "That model or path is not on this server."
         429 -> "Too many requests at once, or a budget is used up. Try again later."
-        else -> msg.takeUnless(::machine) ?: run { if (code > 0) (if (named) "$the error $code" else "Server error $code") else "$The reported an error." }
+        else -> msg.takeUnless(Reason::machine) ?: run { if (code > 0) (if (named) "$the error $code" else "Server error $code") else "$The reported an error." }
     }, code, msg)
 
     suspend fun models(): List<RhModel> {
@@ -387,10 +371,13 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
         val usage = sv.service?.usage.orEmpty()
         val code = when {
             sv.service == Service.OpenRouter -> if (OpenRouter.account(Http.fresh, sv.url, sv.key).signedOut) 401 else 200
-            usage.isNotEmpty() -> Http.fresh.newCall(req(usage).get().build()).await().reading { it.code }
+            usage.isNotEmpty() -> Http.fresh.newCall(req(usage).get().build()).await().reading { r ->
+                if (r.code == 403) return withContext(Dispatchers.IO) { r.body.string() }.let { if (KeyReason.placed(it)) Checked.NotAllowed(Reason.quote(Reason.of(it))) else Checked.NoPlan }
+                r.code
+            }
             else -> Http.fresh.newCall(req(ModelJob.Chat).post("""{"model":"","messages":[]}""".toRequestBody("application/json".toMediaType())).build()).await().reading { it.code }
         }
-        return when { code == 401 -> Checked.Refused; code == 403 && usage.isNotEmpty() -> Checked.NoPlan; else -> null }
+        return if (code == 401) Checked.Refused else null
     }
 
     /**
@@ -493,7 +480,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
     }
 
     private fun broke(e: Broke, where: String, again: Boolean) = Broke("$The failed $where. Try again, or pick another model." +
-        (if (machine(e.said)) "" else " It said: ${e.said.trim().take(300)}"), e.code, e.said, again)
+        (if (Reason.machine(e.said)) "" else " It said: ${e.said.trim().take(300)}"), e.code, e.said, again)
 
     private suspend fun chatOnce(
         model: String,
@@ -551,7 +538,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
                 }
                 // Once the answer has begun, a fault can only come as a chunk of it.
                 o["error"]?.takeIf { it !is JsonNull }?.let { e ->
-                    val why = refused((e as? JsonObject)?.get("code")?.let { it as? JsonPrimitive }?.intOrNull ?: 0, e, errorText(e))
+                    val why = refused((e as? JsonObject)?.get("code")?.let { it as? JsonPrimitive }?.intOrNull ?: 0, e, Reason.text(e))
                     // Only what may pass by itself. A refusal, also of a photo, and a chat that is too long would be the same the second time.
                     throw if (final(why)) why else Broke(why.message!!, why.code, why.said, false)
                 }
@@ -651,7 +638,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
             reader.take(line ?: break).forEach { onEvent(it) }
         }
         when (val end = reader.end) {
-            is ResponsesReader.End.Failed -> (if (login) ChatGptFault.of(sv.id, 0, end.error, end.said, r.header("x-request-id")) else refused(0, end.error, end.said.ifEmpty { end.error?.let(::errorText).orEmpty() }))
+            is ResponsesReader.End.Failed -> (if (login) ChatGptFault.of(sv.id, 0, end.error, end.said, r.header("x-request-id")) else refused(0, end.error, end.said.ifEmpty { end.error?.let(Reason::text).orEmpty() }))
                 .let { throw if (final(it)) it else Broke(it.message!!, it.code, it.said, false) }
             null, is ResponsesReader.End.Broken -> throw CutOff("$The ended the answer before it was complete.")
             else -> {}

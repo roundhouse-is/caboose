@@ -10,6 +10,7 @@ import app.caboose.net.KagiSignIn
 import app.caboose.net.KagiSpike
 import app.caboose.net.KagiSpikeReport
 import app.caboose.net.KeyReason
+import app.caboose.net.Reason
 import app.caboose.net.McpBearer
 import app.caboose.net.McpClient
 import app.caboose.net.NeedsSignInException
@@ -384,7 +385,7 @@ class SearchProvider(
                 )
             }
             KagiSpike.record(KagiSpikeReport.MCP_SEARCH, SpikeRowState.Failed, e.code.takeIf { it > 0 }, "mcp_error")
-            throw statusFault(kind, e.code, null, e.message.orEmpty(), hasKey = true)
+            throw statusFault(kind, e.code, null, e.said, hasKey = true)
                 ?: SearchFault("its answer could not be read", kind = SearchFaultKind.Fault)
         } catch (e: IOException) {
             if (offline(e)) throw SearchFault("it could not be reached", kind = SearchFaultKind.Offline, offline = true)
@@ -413,7 +414,7 @@ class SearchProvider(
         } catch (e: CancellationException) { throw e
         } catch (e: InterruptedIOException) { throw SearchFault("it did not answer in time", kind = SearchFaultKind.Fault)
         } catch (e: RhException) {
-            throw statusFault(kind, e.code, null, e.message.orEmpty(), hasKey) ?: SearchFault("its answer could not be read", kind = SearchFaultKind.Fault)
+            throw statusFault(kind, e.code, null, e.said, hasKey) ?: SearchFault("its answer could not be read", kind = SearchFaultKind.Fault)
         } catch (e: IOException) {
             if (offline(e)) throw SearchFault("it could not be reached", kind = SearchFaultKind.Offline, offline = true)
             throw SearchFault("it could not be reached", kind = SearchFaultKind.Fault)
@@ -501,8 +502,9 @@ class SearchProvider(
             if (code == 429) return SearchFault("there were too many searches at once", kind = SearchFaultKind.RateLimited, retryAfter = retry)
             if (code == 401 || code == 403) {
                 if (code == 403 && kind == SearchKind.Searxng) return SearchFault(reason(kind, code), kind = SearchFaultKind.Fault)
-                if (hasKey) return if (code == 401 || KeyReason.named(body)) SearchFault("it did not accept the key", refused = true, kind = SearchFaultKind.KeyRefused) else SearchFault(reason(kind, code), kind = SearchFaultKind.Fault)
-                return SearchFault("it turned the phone away", kind = SearchFaultKind.TurnedAway)
+                val said = if (code == 403) Reason.quote(Reason.of(body)).trimEnd('.').ifEmpty { null }?.let { ".$it" }.orEmpty() else ""
+                if (hasKey) return if (code == 401 || KeyReason.named(body)) SearchFault("it did not accept the key$said", refused = true, kind = SearchFaultKind.KeyRefused) else SearchFault(reason(kind, code) + said, kind = SearchFaultKind.Fault)
+                return SearchFault("it turned the phone away$said", kind = SearchFaultKind.TurnedAway)
             }
             if (code == 402 || code == 432 || code == 433) return SearchFault("there is no credit left", kind = SearchFaultKind.Quota)
             if (kind == SearchKind.Tavily && !hasKey && (QUOTA_WORDS + LIMIT_WORDS).any { it in lower }) return SearchFault("it reached its keyless limit", kind = SearchFaultKind.RateLimited)
@@ -834,6 +836,8 @@ class Searching(
 
     private fun plain(why: String): String = why.let { w ->
         when {
+            // The service said it in its own words.
+            ". It said: " in w -> w
             w.contains("in time", true) -> "it did not answer in time"
             w.contains("accept the key", true) -> "it did not accept the key"
             w.contains("credit", true) -> "there is no credit left"

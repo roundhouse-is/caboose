@@ -34,7 +34,8 @@
     {"code": 401, "key": "k", "answer": "", "found": "refused"},
     {"code": 403, "key": "k", "answer": "{\"error\":\"Not in your country.\"}", "found": "not_allowed", "said": " It said: Not in your country."},
     {"code": 403, "key": "k", "answer": "<html></html>", "found": "not_allowed", "said": ""},
-    {"code": 403, "key": "k", "answer": "{\"error\":{\"message\":\"Nein.\",\"code\":\"invalid_api_key\"}}", "found": "refused"},
+    {"code": 403, "key": "k", "answer": "{\"error\":{\"message\":\"Nein.\",\"code\":\"invalid_api_key\"}}", "found": "not_allowed", "names_key": true, "said": " It said: Nein."},
+    {"code": 403, "key": "k", "answer": "{\"error\":{\"message\":\"This API key is not allowed from this IP address.\",\"code\":\"invalid_api_key\"}}", "found": "not_allowed", "said": " It said: This API key is not allowed from this IP address."},
     {"code": 401, "key": "", "answer": "", "found": "needs_key"},
     {"code": 403, "key": "", "answer": "", "found": "shut"},
     {"code": 403, "key": "", "answer": "{\"error\":\"key\"}", "found": "needs_key"}
@@ -61,6 +62,11 @@
     {"answer": "{\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Missing scopes: api.model.read. Check that a restricted API key has them.\"}}", "key": false},
     {"answer": "{\"error\":{\"message\":\"This key may not use this model.\"}}", "key": false},
     {"answer": "{\"message\":\"Not from this network.\"}", "key": false},
+    {"answer": "{\"error\":{\"message\":\"Your API key is not allowed from this IP address.\"}}", "key": false},
+    {"answer": "{\"error\":{\"code\":\"invalid_api_key\",\"message\":\"Requests from this referrer are not allowed.\"}}", "key": false},
+    {"answer": "{\"error\":{\"status\":\"PERMISSION_DENIED\",\"message\":\"No.\",\"details\":[{\"reason\":\"API_KEY_SERVICE_BLOCKED\"}]}}", "key": false},
+    {"answer": "{\"error\":{\"status\":\"PERMISSION_DENIED\",\"message\":\"No.\",\"details\":[{\"reason\":\"API_KEY_IP_ADDRESS_BLOCKED\"}]}}", "key": false},
+    {"answer": "This key is restricted.", "key": false},
     {"answer": "<html><body>Blocked. Key 12.</body></html>", "key": false},
     {"answer": "", "key": false}
   ],
