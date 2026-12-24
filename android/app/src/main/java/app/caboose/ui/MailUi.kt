@@ -420,7 +420,7 @@ fun MailDetailScreen(app: AppVm, account: String, onBack: () -> Unit, onSignIn: 
     BackHandler(onBack = onBack)
     LaunchedEffect(Unit) {
         if (CalendarSeed.active) return@LaunchedEffect
-        if (state == MailState.Connected || state == MailState.Offline) runCatching { MailHub.check(core, tap = false) }
+        if (state == MailState.Connected || state != MailState.Checking && core.away(60_000)) runCatching { MailHub.check(core, tap = false) { if (state != MailState.Connected) MailHub.sync(ctx) } }
         if (p.calendarState.isEmpty() || p.caldavCalendars.isEmpty()) runCatching { CalendarHub.syncAccount(ctx, core) }
     }
 

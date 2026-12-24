@@ -16,13 +16,15 @@ import javax.net.ssl.SSLSocketFactory
 /**
  * [SignInAgain] is an OAuth account whose token or refresh was ended: the lamp shows SIGN IN and rules stay. [Unsure] is a mail that may have gone out.
  * [RefusedOnce] is a stored sign-in that was refused and gets a second try, see [MailDoor]. [Locked] is a record this phone cannot open just now, and
- * [NotConnected] one that is gone, off or can never be opened again. The last two are never stored.
+ * [NotConnected] one that is gone, off or can never be opened again. [NoSearch] is a search that the server would not do. The last three are never stored.
  */
 enum class Fault {
-    PasswordRefused, AppPasswordsOff, Cert, Offline, Slow, Other, SignInAgain, NeedsAppPassword, Unsure, RefusedOnce, Locked, NotConnected;
+    PasswordRefused, AppPasswordsOff, Cert, Offline, Slow, Other, SignInAgain, NeedsAppPassword, Unsure, RefusedOnce, Locked, NotConnected, NoSearch;
 
     /** The server said no to the sign-in itself. */
     val refused get() = this == PasswordRefused || this == AppPasswordsOff || this == NeedsAppPassword || this == SignInAgain
+    /** It says nothing about how the mailbox is. */
+    val passing get() = this == Locked || this == NotConnected || this == NoSearch
 }
 
 /** [message] never carries an address, a subject or a secret. */
@@ -51,6 +53,12 @@ object Faults {
     fun no(command: String, text: String): MailException {
         val c = code(text); note(command, c)
         return if (c in busy || c.isEmpty() && throttle.containsMatchIn(text)) slow() else MailException(Fault.Other, "The mail server could not do that just now.")
+    }
+
+    /** A no to a search. It is about this search and not about the mailbox, so it is never stored. [letters]: the server does not take the letters. */
+    fun search(text: String, letters: Boolean): MailException = no("SEARCH", text).let {
+        if (it.fault == Fault.Slow || code(text) in later) it
+        else MailException(Fault.NoSearch, if (letters) "This mailbox cannot search for words with letters such as ü or é." else "The mail search did not work.")
     }
 
     /** A no to a sign-in. Null when the code says that it was not about the password. */

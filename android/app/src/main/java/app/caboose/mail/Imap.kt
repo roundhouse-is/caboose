@@ -8,9 +8,42 @@ data class Mailbox(val exists: Int, val uidValidity: Long, val uidNext: Long)
 data class Folder(val name: String, val flags: String)
 data class Fetched(val uid: Long, val flags: String, val internalMs: Long, val data: ByteArray)
 
+/**
+ * A command as it goes over the line. A quoted string may hold only 7-bit characters (RFC 3501), so one with other letters goes as a literal: its
+ * length in bytes, the word of the server to go on, and then the bytes. The rest of the app writes every string quoted and does not have to know.
+ */
+object ImapLine {
+    /** What is sent at once, each but the first after the server said to go on. */
+    fun parts(command: String): List<String> {
+        val out = ArrayList<String>(); val now = StringBuilder(); var i = 0
+        while (i < command.length) {
+            if (command[i] != '"') { now.append(command[i++]); continue }
+            val plain = StringBuilder(); val from = i++
+            while (i < command.length && command[i] != '"') { if (command[i] == '\\' && i + 1 < command.length) i++; plain.append(command[i++]) }
+            i++
+            if (plain.all { it.code < 128 }) now.append(command, from, minOf(i, command.length))
+            else { out += now.append("{${plain.toString().toByteArray().size}}").toString(); now.clear().append(plain) }
+        }
+        return out + now.toString()
+    }
+
+    /** The name of a folder as a server knows it. LIST gives names in this form already; other letters go in the modified UTF-7 of RFC 3501. */
+    fun folder(name: String): String {
+        if (name.all { it.code < 128 }) return name
+        return Regex("&|[^\\u0020-\\u007e]+").replace(name) {
+            if (it.value == "&") "&-" else "&" + java.util.Base64.getEncoder().withoutPadding().encodeToString(it.value.toByteArray(Charsets.UTF_16BE)).replace('/', ',') + "-"
+        }
+    }
+}
+
 /** IMAP search terms built from the tool's arguments. Strings are quoted and stripped of line breaks, so an argument cannot add a command. */
 object ImapSearch {
     private val day = DateTimeFormatter.ofPattern("dd-MMM-yyyy", Locale.ENGLISH)
+    const val UTF8 = "CHARSET UTF-8 "
+    /** The days of a search, and before them each quoted string, so that words such as "SINCE 2020" in one are left alone. */
+    private val window = Regex("\"(?:[^\"\\\\]|\\\\.)*\"|\\s*\\b(?:SINCE|BEFORE) \\S+")
+    /** Letters that can be written in two ways, as ü, go in the short one that nearly all mails use. */
+    private fun word(s: String) = quote(java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFC))
 
     fun quote(s: String): String {
         val t = s.replace("\r", " ").replace("\n", " ").replace("\u0000", "")
@@ -21,10 +54,10 @@ object ImapSearch {
 
     fun build(from: String = "", to: String = "", subject: String = "", text: String = "", after: String = "", before: String = "", unread: Boolean = false, attachment: Boolean = false): String {
         val parts = ArrayList<String>()
-        if (from.isNotBlank()) parts += "FROM ${quote(from)}"
-        if (to.isNotBlank()) parts += "TO ${quote(to)}"
-        if (subject.isNotBlank()) parts += "SUBJECT ${quote(subject)}"
-        if (text.isNotBlank()) parts += "TEXT ${quote(text)}"
+        if (from.isNotBlank()) parts += "FROM ${word(from)}"
+        if (to.isNotBlank()) parts += "TO ${word(to)}"
+        if (subject.isNotBlank()) parts += "SUBJECT ${word(subject)}"
+        if (text.isNotBlank()) parts += "TEXT ${word(text)}"
         if (after.isNotBlank()) parts += "SINCE ${date(after)}"
         if (before.isNotBlank()) parts += "BEFORE ${date(before)}"
         if (unread) parts += "UNSEEN"
@@ -41,18 +74,18 @@ object ImapSearch {
     fun orCriteria(criteria: List<String>): String {
         val clean = criteria.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         if (clean.size <= 1) return clean.firstOrNull() ?: "ALL"
-        val window = Regex("\\b(SINCE|BEFORE) \\S+").findAll(clean.joinToString(" ")).map { it.value }.distinct().toList()
+        val days = window.findAll(clean.joinToString(" ")).map { it.value.trim() }.filter { !it.startsWith('"') }.distinct().toList()
         val keys = clean.map { c ->
-            c.removePrefix("CHARSET UTF-8 ").replace(Regex("\\s*\\b(?:SINCE|BEFORE) \\S+"), "").trim().ifEmpty { "ALL" }
+            window.replace(c.removePrefix("CHARSET UTF-8 ")) { if (it.value.startsWith('"')) it.value else "" }.trim().ifEmpty { "ALL" }
         }.distinct()
         val head = keys.drop(1).fold(keys[0]) { acc, k -> "OR ($acc) ($k)" }
-        val all = (listOf(head) + window).joinToString(" ")
+        val all = (listOf(head) + days).joinToString(" ")
         return if (all.all { it.code < 128 }) all else "CHARSET UTF-8 $all"
     }
 
     /** Multiple text terms joined by OR, with the window as SINCE. Empty terms fall back to ALL. */
     fun any(terms: List<String>, since: String = ""): String {
-        val clean = terms.map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }.map { "TEXT ${quote(it)}" }
+        val clean = terms.map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }.map { "TEXT ${word(it)}" }
         val window = if (since.isNotBlank()) "SINCE ${date(since)}" else ""
         val head = when {
             clean.isEmpty() -> "ALL"
@@ -100,10 +133,12 @@ class ImapClient(private val wire: Wire) : AutoCloseable {
 
     fun command(cmd: String): Reply {
         val tag = "A${++n}"
-        wire.writeLine("$tag $cmd")
+        val left = ArrayDeque(ImapLine.parts("$tag $cmd"))
+        wire.writeLine(left.removeFirst())
         val lines = ArrayList<Untagged>()
         while (true) {
             val l = wire.readLine()
+            if (l.startsWith("+") && left.isNotEmpty()) { wire.writeLine(left.removeFirst()); continue }
             if (l.startsWith("$tag ")) {
                 val rest = l.substring(tag.length + 1)
                 val status = rest.substringBefore(' ').uppercase()
@@ -172,7 +207,7 @@ class ImapClient(private val wire: Wire) : AutoCloseable {
     fun abort() { runCatching { wire.close() } }
 
     fun examine(folder: String = "INBOX"): Mailbox {
-        val r = need("EXAMINE", command("EXAMINE ${ImapSearch.quote(folder)}"))
+        val r = need("EXAMINE", command("EXAMINE ${ImapSearch.quote(ImapLine.folder(folder))}"))
         var exists = 0; var validity = 0L; var next = 0L
         for (u in r.lines) {
             Regex("^\\* (\\d+) EXISTS").find(u.text)?.let { exists = it.groupValues[1].toInt() }
@@ -183,7 +218,10 @@ class ImapClient(private val wire: Wire) : AutoCloseable {
     }
 
     fun search(criteria: String): List<Long> {
-        val r = need("SEARCH", command("UID SEARCH $criteria"))
+        val letters = criteria.any { it.code >= 128 }
+        val r = command("UID SEARCH ${if (letters && !criteria.startsWith(ImapSearch.UTF8)) ImapSearch.UTF8 else ""}$criteria")
+        // A server need not know UTF-8. When a search without words works, it was the letters. To leave out the charset would search for something else.
+        if (!r.ok) throw Faults.search(r.text, letters && command("UID SEARCH UID 1").ok)
         return r.lines.filter { it.text.startsWith("* SEARCH") }.flatMap { it.text.removePrefix("* SEARCH").trim().split(' ') }.mapNotNull { it.toLongOrNull() }.sorted()
     }
 
@@ -219,8 +257,15 @@ class ImapClient(private val wire: Wire) : AutoCloseable {
         val r = need("LIST", command("LIST \"\" \"*\""))
         return r.lines.mapNotNull { u ->
             val m = Regex("^\\* LIST \\(([^)]*)\\) (?:\"[^\"]*\"|NIL) (.+)$").find(u.text) ?: return@mapNotNull null
-            Folder(m.groupValues[2].trim().trim('"'), m.groupValues[1])
+            Folder(name(m.groupValues[2].trim(), u.literals.lastOrNull()), m.groupValues[1])
         }
+    }
+
+    /** A name in LIST is an atom, a quoted string or a literal. A server that sends UTF-8 as it is comes as one character for each byte. */
+    private fun name(raw: String, literal: ByteArray?): String {
+        val bytes = if (raw == "\u0001" && literal != null) literal
+            else (if (raw.length > 1 && raw.startsWith('"') && raw.endsWith('"')) raw.drop(1).dropLast(1).replace(Regex("\\\\(.)"), "$1") else raw).toByteArray(Charsets.ISO_8859_1)
+        return String(bytes, Charsets.UTF_8)
     }
 
     /** The folder that carries a special-use flag such as `\Drafts`, or [fallback]. */
@@ -228,7 +273,7 @@ class ImapClient(private val wire: Wire) : AutoCloseable {
 
     fun append(folder: String, message: ByteArray, flags: String = "\\Draft") {
         val tag = "A${++n}"
-        wire.writeLine("$tag APPEND ${ImapSearch.quote(folder)} ($flags) {${message.size}}")
+        wire.writeLine("$tag APPEND ${ImapSearch.quote(ImapLine.folder(folder))} ($flags) {${message.size}}")
         val cont = wire.readLine()
         if (!cont.startsWith("+")) throw Faults.no("APPEND", cont)
         wire.write(message); wire.write("\r\n".toByteArray())

@@ -166,13 +166,13 @@ object MailHub {
      */
     suspend fun check(core: MailCore, tap: Boolean = true, works: () -> Unit = {}): Int = withContext(Dispatchers.IO + NonCancellable) {
         val before = core.store.value.state
-        core.setState(MailState.Checking, System.currentTimeMillis())
+        core.setState(MailState.Checking, core.now())
         try {
             val n = try { core.door.open(tap).use { it.examine("INBOX").exists } } catch (e: Exception) { throw Faults.classify(e) }
-            core.store.update { it.copy(state = MailState.write(MailState.Connected), checkedAt = System.currentTimeMillis(), inbox = n, backoffMin = 0, nextAt = 0, faultNotified = "") }
+            core.store.update { it.copy(state = MailState.write(MailState.Connected), checkedAt = core.now(), inbox = n, backoffMin = 0, nextAt = 0, faultNotified = "") }
             works(); n
         } catch (e: MailException) {
-            if (e.fault == Fault.Locked || e.fault == Fault.NotConnected) core.store.update { it.copy(state = before) } else core.setState(MailState.of(e.fault), System.currentTimeMillis())
+            if (e.fault.passing) core.store.update { it.copy(state = before) } else core.setState(MailState.of(e.fault), core.now())
             throw e
         }
     }
@@ -181,19 +181,20 @@ object MailHub {
 
     /**
      * Tries the stored sign-in of each mailbox that an older version marked, one after another. The old mark counts as the first no. It goes away
-     * only with a result, so whatever stops this half way leaves the rest for the next time. True when there was one.
+     * only with a result, so whatever stops this half way leaves the rest for the next time. At the [start] of the app the same goes for every
+     * mailbox that is not connected, before anybody is told to sign in again. True when there was one.
      */
-    internal suspend fun recheck(all: List<MailCore>): Boolean = recheck.withLock {
-        val some = all.filter { it.doubtful() }
+    internal suspend fun recheck(all: List<MailCore>, start: Boolean = false): Boolean = recheck.withLock {
+        val some = all.filter { it.doubtful() || start && it.away(MailDoor.SECOND_MS) }
         for (c in some) {
-            c.store.update { it.copy(refusals = 1, refusedAt = 0) }
+            if (c.doubtful()) c.store.update { it.copy(refusals = 1, refusedAt = 0) }
             runCatching { check(c, tap = false) }
         }
         some.isNotEmpty()
     }
 
-    /** At the start of the app and of the mail job, so that a mailbox works again after an update without a tap. */
-    suspend fun recheck(ctx: Context) { if (recheck(accounts(ctx).all)) sync(ctx) }
+    /** At the [start] of the app and before the mail job, so that a mailbox works again without a tap. */
+    suspend fun recheck(ctx: Context, start: Boolean = false) { if (recheck(accounts(ctx).all, start)) sync(ctx) }
 
     /** Brings the job and the open connections in line with the accounts and their switches. Call after any change to either. */
     fun sync(ctx: Context) {

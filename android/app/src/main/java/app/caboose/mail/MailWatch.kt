@@ -193,7 +193,7 @@ object MailWatch {
 
     internal fun fail(ctx: Context, hub: MailCore, f: MailException, now: Long) {
         if (hub.state() == null) return   // removed meanwhile
-        if (f.fault == Fault.Locked || f.fault == Fault.NotConnected) return   // says nothing about the mailbox
+        if (f.fault.passing) return
         val cause = f.fault.name
         val notify = Sync.shouldNotifyFault(hub.store.value.faultNotified, cause) && f.fault != Fault.Offline && f.fault != Fault.RefusedOnce
         hub.store.update {

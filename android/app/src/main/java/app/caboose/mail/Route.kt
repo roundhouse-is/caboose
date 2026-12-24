@@ -90,7 +90,7 @@ object MailRoute {
 }
 
 /** Asks several accounts at the same time. One that fails or hangs is reported and holds up nobody. */
-class Fan<T>(val got: List<Pair<Linked, T>>, val missed: List<Pair<Linked, String>>) {
+class Fan<T>(val got: List<Pair<Linked, T>>, val missed: List<Pair<Linked, String>>, /** Those that answered and only would not search. */ val noSearch: Set<String> = emptySet()) {
     companion object {
         const val LATE = "did not answer in time"
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -103,18 +103,21 @@ class Fan<T>(val got: List<Pair<Linked, T>>, val missed: List<Pair<Linked, Strin
             accounts.singleOrNull()?.let { return Fan(listOf(it to ask(it)), emptyList()) }
             // Not children of the caller: a socket read cannot be cancelled, so a hung one is left to its own timeout.
             val jobs = accounts.map { l -> l to scope.async { runCatching { ask(l) } } }
-            val got = ArrayList<Pair<Linked, T>>(); val missed = ArrayList<Pair<Linked, String>>()
+            val got = ArrayList<Pair<Linked, T>>(); val missed = ArrayList<Pair<Linked, String>>(); val noSearch = HashSet<String>()
             val end = limitMs?.let { System.nanoTime() + it * 1_000_000 }
             for ((l, j) in jobs) {
                 val r = if (j.isCompleted || end == null) j.await() else withTimeoutOrNull((end - System.nanoTime()) / 1_000_000) { j.await() }
                 when {
                     r == null -> missed += l to LATE
                     r.isSuccess -> got += l to r.getOrThrow()
-                    else -> missed += l to r.exceptionOrNull()!!.let { if (it is MailToolException) it.message.orEmpty() else Faults.classify(it).message.orEmpty() }.trimEnd('.')
+                    else -> missed += l to r.exceptionOrNull()!!.let {
+                        if ((it as? MailException)?.fault == Fault.NoSearch) noSearch += l.id
+                        if (it is MailToolException) it.message.orEmpty() else Faults.classify(it).message.orEmpty()
+                    }.trimEnd('.')
                 }
             }
             if (got.isEmpty()) throw MailToolException(missed.joinToString(". ") { "${it.first.name}: ${it.second}" } + ".")
-            return Fan(got, missed)
+            return Fan(got, missed, noSearch)
         }
     }
 }

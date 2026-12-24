@@ -151,7 +151,7 @@ class FolderWork(
         val pick = MailRoute.readable(allowed, "", "Read and search") { it.read }
         val fan = try { Fan.out(pick.use) { l -> readOne(l, criteria, most, folderId, readListHeaders) } }
             catch (e: CancellationException) { throw e } catch (e: MailToolException) { throw e } catch (e: Exception) { throw Faults.classify(e) }
-        return fan.got.flatMap { it.second.mails } to (pick.out.map { "${it.name} needs you to sign in again." } + fan.missed.map { "${it.first.name} could not be reached." } + fan.got.mapNotNull { it.second.missed })
+        return fan.got.flatMap { it.second.mails } to (pick.out.map { "${it.name} needs you to sign in again." } + fan.missed.map { (l, why) -> if (l.id in fan.noSearch) "${l.name}: $why." else "${l.name} could not be reached." } + fan.got.mapNotNull { it.second.missed })
     }
 
     /** One mailbox's pass through the plan. Every finished step is kept in its cursor, so a timeout keeps what already came. */

@@ -43,7 +43,10 @@ class MailHubTest {
             }
         }
 
+        /** What breaks the rules of a command never gets to [handle]. */
+        private val strict = StrictLines(::enqueueLine) { _, _ -> }
         override fun write(b: ByteArray) {
+            strict.write(b)
             String(b, Charsets.ISO_8859_1).split("\r\n").filter { it.isNotBlank() }.forEach(::handle)
         }
         override fun readLine(): String = queue.removeFirst() as String

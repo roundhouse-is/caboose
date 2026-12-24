@@ -13,7 +13,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.EOFException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
@@ -24,31 +23,6 @@ import kotlin.concurrent.thread
 class MailRefusedTest {
     private val acct = MailAccount(address = "me@example.test", imapHost = "imap.example.test", smtpHost = "smtp.example.test", secret = "app-password", provider = "Gmail")
 
-    /** Answers as a mail server does. [no] holds the commands it refuses, with the rest of the line. A null answer cuts the line. */
-    private inner class Server {
-        val no = HashMap<String, String?>()
-        val said = ArrayList<String>()
-        var logins = 0
-        fun wire() = object : Wire {
-            private val out = ArrayDeque<String?>(listOf(if ("GREETING" in no) no["GREETING"] else "* OK ready"))
-            override fun readLine(): String = out.removeFirstOrNull() ?: throw EOFException("Closed")
-            override fun readBytes(n: Int) = ByteArray(n)
-            override fun write(b: ByteArray) = String(b, Charsets.ISO_8859_1).split("\r\n").filter { it.isNotEmpty() }.forEach(::take)
-            override fun close() {}
-            private fun take(l: String) {
-                val tag = l.substringBefore(' '); val c = l.substringAfter(' ').removePrefix("UID ").substringBefore(' ')
-                said += c; if (c == "LOGIN") logins++
-                if (c in no) { out.addLast(no[c]?.let { "$tag $it" }); return }
-                when (c) {
-                    "EXAMINE" -> { out.addLast("* 3 EXISTS"); out.addLast("* OK [UIDVALIDITY 4] x"); out.addLast("* OK [UIDNEXT 9] y") }
-                    "SEARCH" -> out.addLast("* SEARCH 1")
-                }
-                out.addLast("$tag OK done")
-            }
-        }
-        fun client(a: MailAccount) = ImapClient(wire()).also { it.greeting(); it.login(a.username, a.secret) }
-    }
-
     private class Box : SecretBox {
         var answer: Opened? = null
         override fun seal(plain: String) = plain
@@ -56,7 +30,7 @@ class MailRefusedTest {
         override fun read(sealed: String) = answer ?: Opened.Text(sealed)
     }
 
-    private val server = Server(); private val box = Box(); private val kv = MapKv(); private val state = MapKv()
+    private val server = StrictImap(mapOf(1L to "a", 2L to "b", 3L to "c")); private val box = Box(); private val kv = MapKv(); private val state = MapKv()
     private var now = 1_000_000_000_000L
     private fun open(connect: (MailAccount) -> ImapClient = server::client) = MailCore(MailAuthStore(kv, box), MailStore(state), MailSecrets(), clock = { now }, connect = connect)
     private fun core() = open().also { it.connect(acct) }
@@ -177,6 +151,23 @@ class MailRefusedTest {
         server.no.clear(); assertNull(look(c)); assertEquals(MailState.Connected, c.state())
         val d = marked("2"); d.store.update { it.copy(refusals = 1) }
         assertTrue("stopped before the answer", d.doubtful())
+    }
+
+    /** What the owner did by hand, opening the page, happens at the start of the app: whatever the mailbox was marked with. */
+    @Test fun theStartOfTheAppTriesEveryMailboxThatIsNotConnected(): Unit = runBlocking {
+        val l = listOf("Failed:PasswordRefused", "Failed:Other", "Failed:Cert", "Failed:RefusedOnce", "Offline", "Slow", "NeedsSignIn", "Checking").mapIndexed { i, s ->
+            marked("$i").also { c -> c.store.update { it.copy(state = s, refusals = if ("Refused" in s && "Once" !in s) 2 else 0, checkedAt = now - 40 * minute) } } }
+        val off = marked("off").also { c -> c.store.update { it.copy(state = "Disabled") } }
+        assertFalse("not before each job", MailHub.recheck(l.take(1)))
+        assertTrue(MailHub.recheck(l + off, start = true))
+        for (c in l) assertEquals(MailState.Connected, c.state()); assertEquals(MailState.Disabled, off.state()); assertEquals(l.size, server.logins)
+        assertFalse(MailHub.recheck(l + off, start = true))
+    }
+
+    @Test fun aWrongPasswordIsNotTriedAtEveryStart(): Unit = runBlocking {
+        val c = marked("1"); server.no["LOGIN"] = refused
+        repeat(6) { MailHub.recheck(listOf(c), start = true); now += 10 * minute }
+        assertEquals("in one hour", 2, server.logins); assertEquals(MailState.Failed(Fault.PasswordRefused), c.state())
     }
 
     @Test fun tryAgainAsksAtOnceAndSaysWhatCame(): Unit = runBlocking {

@@ -123,6 +123,13 @@ class MailCore(val auth: MailAuthStore, val store: MailStore, private val secret
         p.refusals < 2 && (s is MailState.Failed && s.fault.refused || s == MailState.NeedsSignIn && p.signInNote.isBlank()) && auth.who() != null
     }
 
+    /** Not connected for whatever reason, and worth a try with what is stored. One that was refused is left alone for [gapMs] after the last try. */
+    fun away(gapMs: Long): Boolean = when (val s = state()) {
+        null, MailState.Connected, MailState.Added, MailState.Disabled -> false
+        else -> !(s == MailState.NeedsSignIn || s is MailState.Failed && s.fault.refused) || now() - store.value.checkedAt !in 0 until gapMs
+    }
+
+    internal fun now() = clock()
     fun ready(): Boolean = state()?.hasCredentials == true
     fun account(): MailAccount? = if (ready()) auth.get() else null
     /** Blank when the record cannot be opened. */
