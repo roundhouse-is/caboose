@@ -454,7 +454,7 @@ nonisolated func spoken(_ text: String) -> String { text.replacingOccurrences(of
         let text = e.text, app = chat.app, voice = app.voice, speaker = speaker
         let question = chat.entries.prefix { $0.id != e.id }.last { $0.role == .user }?.text ?? ""
         let language = PhoneVoices.language(of: Speakable.of(text), question: question, own: app.phone.own)
-        let title = ReadOut.title(ofAnswer: text)
+        let title = app.playing(ReadOut.title(ofAnswer: text), chat.chat?.id, about: chat.about)
         token = Remote.shared.take(.init(play: { [weak self] in self?.speaker.hold(false) { self?.shown(title) }; self?.shown(title) }, pause: { [weak self] in self?.speaker.hold(true); self?.shown(title) },
                                          stop: { [weak self] in self?.stop() }, playing: { [weak self] in self?.speaker.held == false }))
         shown(title)

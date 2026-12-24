@@ -704,7 +704,7 @@ import SwiftData
                         chats: { [app, store] words, from, to in
                             // A model often gives a single word. What the user asked says more about what it should be.
                             let like = words.isBlank ? nil : await app.asked(question.trimmingCharacters(in: .whitespacesAndNewlines).prefix(500) + "\n" + words)
-                            return try await PastChats.run(words, from, to, in: store.container, not: chat.id, room: min(budget.resultChars, 4_000), like: like)
+                            return try await PastChats.run(words, from, to, in: store.container, not: chat.id, hidden: app.lockedChats(), room: min(budget.resultChars, 4_000), like: like)
                         },
                         document: { DocRead.answer(DocRead.sources(chat), file: $0, pages: $1, search: $2, room: budget.pageChars) }, whole: { try DocRead.whole(DocRead.sources(chat), $0) }, calendarsOff: app.settings.calendarsOff,
                         position: app.position, near: app.near, chat: chat.id, elsewhere: { [app] in WhereTool.elsewhere(await app.decide([WhereTool.needed], WhereTool.state(question, before: earlier), seconds: 1.5)) }, skill: { await skill?.answer($0) ?? "error: skills are not available here." }, mail: temporary ? nil : app.mail.desk, calendars: temporary ? nil : app.calendars, bill: { [weak self] in await self?.bill(in: $0) ?? Self.closed }, letter: { [weak self] in try await self?.letter(named: $0) ?? Self.closed }, folder: { [weak self] a, call, acted in guard let self else { return Self.closed }; return try await FolderTool.run(a, .init(lines: FolderTool.lines(entries), keeps: !temporary, room: budget.resultChars, call: call, shown: { self.slips }, show: { self.slips.append($0) }, cards: { self.entries.filter { $0.kind == .folder }.compactMap { FolderSlip($0.text) } + self.slips }, about: self.about, voice: self.talking != nil, addPaper: { [unowned self] f, query in
@@ -712,8 +712,7 @@ import SwiftData
                             if let file = chat.files.last(where: { $0.name.localizedStandardContains(q) }) { return await self.app.folders.bring(f, .file(file)) == nil }
                             if let doc = chat.papers.last(where: { $0.name.localizedStandardContains(q) }) { return await self.app.folders.bring(f, .document(doc)) == nil }
                             if "photo picture receipt image".localizedStandardContains(q.lowercased()), let pic = self.entries.last(where: { $0.role == .user && $0.file != nil }) { return await self.app.folders.bring(f, .picture(pic)) == nil }
-                            let allDocs = (try? self.store.context.fetch(FetchDescriptor<Document>())) ?? []
-                            if let doc = allDocs.first(where: { $0.name.caseInsensitiveCompare(q) == .orderedSame }) ?? allDocs.first(where: { $0.name.localizedStandardContains(q) }) {
+                            if let doc = self.app.paper(q) {
                                 return await self.app.folders.bring(f, .document(doc)) == nil
                             }
                             return false

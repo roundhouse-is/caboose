@@ -197,6 +197,43 @@ import Vision
         }
     }
 
+    /// A chat on a health folder and another one, each with a paper, and the lock open.
+    private func papers(_ stage: Stage) async throws -> (AppModel, Router, [Chat], [Caboose.Document]) {
+        let (app, health) = try await chat(stage), other = Chat(title: "Boiler quote", system: ""), chats = [try #require(health.chat), other]
+        app.store.context.insert(other)
+        let all = zip(chats, ["Laborwerte", "Heizung"]).map { c, name in
+            let d = Caboose.Document(name: name, about: "", kind: .markdown), v = DocVersion(number: 1, text: "Text", whole: true, byUser: false)
+            app.store.context.insert(d); app.store.context.insert(v); d.chat = c; v.document = d
+            return d
+        }
+        try app.store.context.save()
+        return (app, Router(app), chats, all)
+    }
+    @Test func filesOfALockedChatAreNotListed() async throws {
+        let stage = Stage(), (app, router, _, _) = try await papers(stage)
+        let w = try await window(Shown(stage: stage, app: app, router: router, view: NavigationStack { FilesView() })); defer { w.isHidden = true }
+        try await reads(w, "both are there") { $0.contains("Laborwerte") && $0.contains("Heizung") }
+        try await sixMinutes(stage, app.lock)
+        try await reads(w, "the other one stays") { !$0.contains("Laborwerte") && !$0.contains("Befund") && $0.contains("Heizung") }
+    }
+    @Test func whatIsSimilarLeavesWhenTheLockShuts() async throws {
+        let stage = Stage(), (app, router, chats, all) = try await papers(stage)
+        let near = Meanings.Near(chats: chats.map(\.id), files: all.map(\.id))
+        let w = try await window(Shown(stage: stage, app: app, router: router, view: NavigationStack { ChatsView(words: "zebra") { _ in near } })); defer { w.isHidden = true }
+        try await reads(w, "three of the four are there") { $0.contains("Laborwerte") && $0.contains("Befund Knie") }
+        try await sixMinutes(stage, app.lock)
+        try await reads(w, "the others stay") { !$0.contains("Laborwerte") && !$0.contains("Befund") && $0.contains("Heizung") && $0.contains("Boiler quote") }
+    }
+    @Test func neitherToolsNorTheLockScreenNameALockedChat() async throws {
+        let stage = Stage(), (app, _, chats, _) = try await papers(stage)
+        func past() async throws -> String { try await PastChats.run("Befund", "", "", in: app.store.container, not: nil, hidden: app.lockedChats(), room: 4_000) }
+        #expect(try await past().contains("Befund Knie") && app.paper("laborwerte") != nil)
+        #expect(app.playing("Der Befund", chats[0].id) == "Caboose" && app.audio.title("Der Befund", chats[0].id) == "Caboose" && app.playing("Heizung", chats[1].id) == "Heizung")
+        try await sixMinutes(stage, app.lock)
+        #expect(try await !past().contains("Befund Knie") && app.paper("laborwerte") == nil && app.paper("heiz") != nil)
+        #expect(app.lockedChats() == [chats[0].id] && app.locked(chats[0]) && !app.locked(chats[1]))
+    }
+
     /// The rows of the thread hold their sheets and what is typed in them, so the thread itself has to be the same one after the unlock.
     @Test func theThreadOfALockedChatIsUnseenAndTheSameAfterTheUnlock() async throws {
         let stage = Stage(), (app, c) = try await chat(stage)

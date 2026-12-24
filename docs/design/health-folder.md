@@ -1094,7 +1094,10 @@ There is no lock per folder any more. Android deletes the `folder_lock` preferen
 | The tail | Never joins | Joins only in a chat begun on it, as phase 1 |
 | A chat on it | Phase 1's "This chat is locked with Your health." screen with **Unlock**. The bar says "Your health is locked" in place of the name of the chat and has only the way back. A message cannot be sent, and a running answer still ends | As any chat |
 | The notice of a finished answer (`turns/Away.kt`, iPhone `App/Away.swift`) | For a chat under the lock: "Your answer is ready", no text, on every screen | The same: the notice never carries a health chat's words |
-| The Chats list | An Explain chat shows its title "Explain: locked report", without the paper's name, also in the menu of its row. Another chat keeps its name in the list | With the name |
+| The Chats list, and on Android Recent chats, the sidebar and the palette without words | An Explain chat shows its title "Explain: locked report", without the paper's name, also in the menu of its row and in the line after it is deleted. Another chat keeps its name in the list. No row shows words of an answer | With the name, on Android also the start of the last answer |
+| The search of chats with its group **Similar**, the palette, **Files** and its count | Nothing of a chat on it: no name, no line, no document, picture or file. Rows on view leave when the lock shuts | As any chat |
+| The search in past chats and a paper asked for by its name (`chats_search`, `folder`) | Nothing of a chat on it, in any chat | As any chat |
+| The controls of what is read aloud, on the lock screen and in the notice | "Caboose" in place of the title | The same |
 | Share as PDF, Save all papers, Rename | Not offered | As any folder |
 
 With the switch off, or no screen lock, all of the above behaves as "open", except the folder tool and the tail, which keep the rule of phase 1: a health folder by name in another chat is read, as any folder.

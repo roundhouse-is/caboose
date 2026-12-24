@@ -30,7 +30,7 @@ struct FilesView: View {
         .navigationTitle("Files").toolbarTitleDisplayMode(.inline).toolbar { bar(papers + files + drawn) }.navigationBarBackButtonHidden(desk.chosen != nil)
         .safeAreaInset(edge: .bottom, spacing: 0) { together(papers + files + drawn) }
         .undoes().files(desk)
-        .onChange(of: pictures.map(\.persistentModelID), initial: true) { desk.pictures = pictures.filter { router.shows(Filed.picture($0)) } }
+        .onChange(of: drawn.map(\.id), initial: true) { desk.pictures = pictures.filter { router.shows(Filed.picture($0)) } }
     }
 
     /// While files are chosen the bar says how many and has the ways out.

@@ -74,10 +74,10 @@ nonisolated enum PastChats {
     // MARK: Reading
 
     /// Beside the screen, with a context of its own, because a history can be long.
-    @concurrent static func run(_ words: String, _ from: String, _ to: String, in container: ModelContainer, not here: UUID?, room: Int, like: Meanings.Asked? = nil) async throws -> String {
+    @concurrent static func run(_ words: String, _ from: String, _ to: String, in container: ModelContainer, not here: UUID?, hidden: Set<UUID> = [], room: Int, like: Meanings.Asked? = nil) async throws -> String {
         let now = Date.now, span = try span(from, to, now: now)
         let context = ModelContext(container)
-        return search(read(context, span, not: here), words, all: span == Span(), now: now, room: room, like: like.map { Meanings.rate($0, context) })
+        return search(read(context, span, not: here).filter { c in !hidden.contains { $0.uuidString.lowercased() == c.id } }, words, all: span == Span(), now: now, room: room, like: like.map { Meanings.rate($0, context) })
     }
     /// What is compared by meaning of each question with its answers: the title, the question and the start of the answer.
     static func texts(_ context: ModelContext) -> [(about: Subject, words: String)] {

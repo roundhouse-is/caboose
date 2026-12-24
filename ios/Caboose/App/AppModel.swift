@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 
 /// Everything the user chose except the key. Kept in the preferences as one value.
@@ -274,7 +275,19 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         page = { try await PageReading.read($0, pageHost) }
         plainPage = { try await PageReading.read($0, pageHost, judge: false) }
         lock.isOn = { [weak self] in self?.settings.lockOn ?? true }
+        audio.title = { [weak self] in self?.playing($0, $1) ?? $0 }
     }
+
+    /// The chat stands behind the shut lock, so no list, search or tool gives anything of it but the title that Chats shows.
+    func locked(_ c: Chat?) -> Bool { lock.isLocked(chatId: c?.id, store: store, links: links) }
+    func lockedChats() -> Set<UUID> { lock.isShut ? Set(((try? store.context.fetch(FetchDescriptor<Chat>())) ?? []).filter(locked).map(\.id)) : [] }
+    /// The document of any chat with this name, or else one that has it in its name.
+    func paper(_ name: String) -> Document? {
+        let all = ((try? store.context.fetch(FetchDescriptor<Document>())) ?? []).filter { !locked($0.chat) }
+        return all.first { $0.name.caseInsensitiveCompare(name) == .orderedSame } ?? all.first { $0.name.localizedStandardContains(name) }
+    }
+    /// What the controls on the Lock Screen call something that is read from `chat`.
+    func playing(_ title: String, _ chat: UUID?, about: UUID? = nil) -> String { lock.isEnabled && lock.covers(chatId: chat, about: about, store: store, links: links) ? "Caboose" : title }
 
     /// The Settings switch. Turning it off asks for the screen lock first; a refused or cancelled prompt leaves it on.
     func setLockOn(_ on: Bool) async {

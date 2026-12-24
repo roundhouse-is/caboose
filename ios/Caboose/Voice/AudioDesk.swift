@@ -155,13 +155,15 @@ import Foundation
 
     /// The speed of Read aloud until somebody picks another on a card.
     @ObservationIgnored private var sped = false
+    /// What the Lock Screen calls a sound of a chat, see `AppModel.playing`.
+    @ObservationIgnored var title: (String, UUID?) -> String = { t, _ in t }
     func faster(_ s: Double) { sped = true; player.faster(s) }
 
     func play(_ e: Entry, _ store: Store, speed: Double, from: Double? = nil) {
         guard let n = e.audio, let url = Self.url(n, store) else { return }
         let id = e.id
         if !sped { player.faster(speed) }
-        player.play(id, url, title: n.title, from: from) { [weak self] in
+        player.play(id, url, title: title(n.title, e.chat?.id), from: from) { [weak self] in
             if let s = self?.making[id] { return (s, true) }
             return (e.audio?.seconds ?? 0, false)
         }

@@ -71,6 +71,9 @@ struct ChatsView: View {
     @State private var sharing: Folder?
     @State private var tidying = false
     @AccessibilityFocusState private var focusedRow: Router.ReturnMark?
+    private let nearby: ((String) async -> Meanings.Near?)?
+    /// `closest` stands in for what the server finds near to the words in meaning.
+    init(words: String = "", closest: ((String) async -> Meanings.Near?)? = nil) { _words = State(initialValue: words); nearby = closest }
     private struct Back: Identifiable { let id = UUID(), said: String, undo: () -> Void }
     @ScaledMetric(relativeTo: .body) private var scaled = 48
     /// The button grows with the text, up to where it would take the line from the field.
@@ -83,7 +86,7 @@ struct ChatsView: View {
 
     var body: some View {
         let hiddenChats = Set(chats.filter { app.lock.lockedFolder(for: $0.id, store: app.store, links: app.links) != nil }.map(\.id))
-        let typed = words.trimmingCharacters(in: .whitespaces), asked = typed.isEmpty ? "" : said?.words ?? "", files: [Filed] = app.store.files(asked).filter(router.shows).filter { f in f.chat.map { !hiddenChats.contains($0.id) } ?? true }, there = chats.filter { $0 != router.deleted }
+        let typed = words.trimmingCharacters(in: .whitespaces), asked = typed.isEmpty ? "" : said?.words ?? "", files: [Filed] = app.store.files(asked).filter(router.shows), there = chats.filter { $0 != router.deleted }
         let lines: [UUID: String] = said?.lines ?? [:]
         let textHits = Set(there.filter { lines[$0.id] != nil || $0.title.localizedStandardContains(asked) }.map(\.id)).subtracting(hiddenChats)
         let found = ChatListRules.matchingChats(there, textHits: textHits, query: asked, folders: folders, links: app.links, hidden: hiddenChats), known = asked.isEmpty ? [] : memories.filter { $0.text.localizedStandardContains(asked) }
@@ -92,7 +95,7 @@ struct ChatsView: View {
         let matters = keptFolders.filter { typed.isEmpty || $0.shown.localizedStandardContains(typed) || $0.name.localizedStandardContains(typed) }, none = found.isEmpty && files.isEmpty && known.isEmpty && matters.isEmpty
         let closest = asked == typed ? near : nil
         let closeFiles = closest.map { Meanings.similar($0.files, (documents.map(Filed.document) + attached.map(Filed.file)).filter(router.shows), found: files) } ?? []
-        let closeChats = (closest.map { Meanings.similar($0.chats, there, found: found) } ?? []).filter { !hiddenChats.contains($0.id) }, closeMemories = closest.map { Meanings.similar($0.memories, memories, found: known) } ?? []
+        let closeChats = closest.map { Meanings.similar($0.chats, there.filter { !hiddenChats.contains($0.id) }, found: found) } ?? [], closeMemories = closest.map { Meanings.similar($0.memories, memories, found: known) } ?? []
         let close = !closeFiles.isEmpty || !closeChats.isEmpty || !closeMemories.isEmpty
         let hits = searchHits(asked, hiddenChats: hiddenChats, chats: there, files: files, known: known, folders: keptFolders,
             closeChats: closeChats, closeFiles: closeFiles, closeMemories: closeMemories)
@@ -181,7 +184,7 @@ struct ChatsView: View {
         .background { Color.clear.choices($asks, more.map(shownTitle) ?? "") { more.map(actions) ?? [] } }
         .task(id: typed) {
             near = nil
-            if typed.count >= 2, (try? await Task.sleep(for: Self.typing)) != nil, let found = await app.near(typed), !Task.isCancelled { near = found }
+            if typed.count >= 2, (try? await Task.sleep(for: Self.typing)) != nil, let found = await (nearby ?? app.near)(typed), !Task.isCancelled { near = found }
         }
         .onChange(of: router.granted) { settings = false }
         .onChange(of: "\(board.count):\(board.overdueCount)", initial: true) { router.actions.sync(board: board) }
