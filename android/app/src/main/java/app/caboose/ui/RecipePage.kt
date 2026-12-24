@@ -395,8 +395,8 @@ private fun CompareView(cmp: Compare, today: LocalDate, answer: (Boolean) -> Uni
         if (big) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { CompareSide("Earlier", cmp.there, today); CompareSide("This paper", cmp.here, today) }
         else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Box(Modifier.weight(1f)) { CompareSide("Earlier", cmp.there, today) }; Box(Modifier.weight(1f)) { CompareSide("This paper", cmp.here, today) } }
         ButtonPair {
-            PrimaryButton("Same bill", spoken = "These papers are the same bill") { answer(true) }
             OutlineButton("Not the same", spoken = "These papers are not the same bill") { answer(false) }
+            PrimaryButton("Same bill", spoken = "These papers are the same bill") { answer(true) }
         }
     }
 }

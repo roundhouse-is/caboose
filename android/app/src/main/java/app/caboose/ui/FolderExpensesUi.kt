@@ -203,12 +203,12 @@ private fun SamePaymentCard(t: FolderExpenses.Twin, answer: (Boolean) -> Unit) {
             for ((label, item) in listOf(t.typed.sourceLabel to t.typed, (if (t.read.isMail) "From a mail" else "From a receipt") to t.read)) {
                 Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(label, style = T.small, color = C.text2)
-                    Text(item.line, style = T.body, color = C.text)
+                    Text(glue(item.line), style = T.body, color = C.text)
                 }
             }
             ButtonPair {
-                PrimaryButton("Same payment", spoken = "These two are the same payment") { answer(true) }
                 OutlineButton("Not the same", spoken = "These two are not the same payment") { answer(false) }
+                PrimaryButton("Same payment", spoken = "These two are the same payment") { answer(true) }
             }
         }
     }
