@@ -118,7 +118,7 @@ internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) 
         else if (finding.fault.isEmpty()) TaskLine(finding.line.ifBlank { "Searching your mail" })
     }
     LaunchedEffect(id) { ShopCheckRunner.dueOnOpen(ctx); runCatching { ShopOrders.merge(ctx.applicationContext, id) }; runCatching { WaitingJob.resume(ctx.applicationContext) } }
-    LaunchedEffect(id, canAskModel) { if (canAskModel && !closed) runCatching { ShopSpend.sortOnce(ctx.applicationContext, id) } }
+    LaunchedEffect(id, canAskModel) { if (canAskModel && !closed) { runCatching { ShopSpend.sortOnce(ctx.applicationContext, id) }; runCatching { ShopSellers.again(ctx.applicationContext, id) } } }
     val foodRides = rememberFoodRides()
     val foodOpen by ShopSpend.listOpen.collectAsStateWithLifecycle()
     FoodRidesMoved(id)

@@ -7,6 +7,7 @@ import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderEntry
 import app.caboose.folders.FolderMail
+import app.caboose.folders.FolderTold
 import app.caboose.mail.Mime
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.withLock
@@ -71,7 +72,7 @@ object ShopOrders {
         // The name keeps the shop and the item, or the number, for grouping. A row and the page show [title], never the number.
         val name = listOf(shop.ifBlank { UNKNOWN }, item ?: number.ifBlank { "Order" }).joinToString(": ").take(120)
         val folderDao = FolderDesk.dao(ctx)
-        val id = folderDao.insert(Folder(name = name, state = Folder.KEPT, createdAt = now, checkedAt = now))
+        val id = folderDao.insert(Folder(name = name, state = Folder.KEPT, createdAt = now, checkedAt = now, told = FolderTold.write(FolderTold(sellerRead = true))))
         val first = mails.filter { !it.isPaper }.minByOrNull { it.at }
         val sender = first?.let { Mime.domain(ShopGate.view(it.subject, it.sender, it.senderName, it.text).sender).lowercase() }.orEmpty()
         val word = ShopSpend.word(ctx, sender)

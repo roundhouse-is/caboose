@@ -98,6 +98,8 @@ class FolderWork(
     internal val billMail: suspend (BillMail.MailFacts) -> Map<String, Double>? = { null },
     /** The chances of each ticket that a mail may cancel, see [TicketCancel.QUESTION]. Null when the model gave none. */
     internal val cancelled: suspend (TicketCancel.Ask, text: String) -> Map<String, Double>? = { _, _ -> null },
+    /** Numbers that were read before this time were not held to the person's own matter, see [numbersAgain]. 0 when there are none. */
+    private val numbersBefore: Long = 0,
     /** Whether a paper is one that every customer gets alike, such as general terms, by the decision model, see [FolderRead.GENERIC]. Null when it has no answer. */
     internal val generic: suspend (kotlinx.serialization.json.JsonObject) -> Boolean? = { null },
     /** Whether a number is about the person's own matter, by the decision model, see [FolderRead.PERSONAL]. Null when it has no answer. */
@@ -1286,7 +1288,33 @@ class FolderWork(
                 hintRead(id)
             }
         }
+        numbersAgain(id)
         if (dao.one(id)?.said == "") { progress(0, 0); say(id) }
+    }
+
+    /**
+     * Goes once through the numbers that an earlier version read, when register numbers, hotlines and penalties of a terms paper still counted
+     * as the person's. The questions are those of a new reading, see [FolderRead.own]. What the person wrote, corrected or confirmed is not
+     * asked about. One paper after the other is settled and noted, so it goes on where it stopped, and without an answer it waits.
+     */
+    internal suspend fun numbersAgain(id: Long) {
+        if (numbersBefore <= 0 || isOrder(id)) return
+        val f = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return
+        val done = FolderTold.of(f).numbersRead.toSet()
+        fun old(l: List<FolderEntry>) = l.filter { it.kind == "number" && it.source == FolderEntry.MAIL && it.fix.isEmpty() && !it.confirmed }
+        val byMail = old(dao.entriesOnce(id)).groupBy { it.sourceId }
+        for (m in dao.mailsOnce(id).filter { it.id in byMail && it.id !in done && it.readAt in 1 until numbersBefore }) {
+            val all = m.isPaper && (generic(FolderRead.generic(m)) ?: return)
+            val drop = byMail.getValue(m.id).filter { e -> all || !(personal(FolderRead.personal(f.shown, e)) ?: return) }.map { it.id }.toSet()
+            writing.withLock {
+                val now = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return
+                // The person may have changed one meanwhile.
+                val out = old(dao.entriesOnce(id)).map { it.id }.filter { it in drop }
+                if (out.isNotEmpty()) { dao.dropEntries(out); settled(id) }
+                val t = FolderTold.of(dao.one(id) ?: now)
+                dao.setTold(id, FolderTold.write(t.copy(numbersRead = (t.numbersRead + m.id).distinct())))
+            }
+        }
     }
 
     /** Matches verified creditor payment confirmations against open cases and records DONE events with proof. */
@@ -1914,6 +1942,7 @@ class FolderWork(
         for ((a, b) in handed) {
             if (a in t.health != b in x.health) x = x.copy(health = if (a in t.health) x.health + b else x.health - b)
             if (a in t.covered && b !in x.covered) x = x.copy(covered = (x.covered + b).distinct())
+            if (a in t.numbersRead && b !in x.numbersRead) x = x.copy(numbersRead = x.numbersRead + b)
             if (x.cancels.any { it.mail == a || it.ticket == a }) x = x.copy(cancels = x.cancels.map { it.copy(mail = if (it.mail == a) b else it.mail, ticket = if (it.ticket == a) b else it.ticket) })
         }
         return x
@@ -2245,7 +2274,8 @@ class FolderWork(
         // What was settled about a cancelled ticket goes along when the mail and the ticket both do.
         fun newRow(row: Long) = idMap[row] ?: movedPaperIdMap[row]
         val cancels = fromTold.cancels.mapNotNull { c -> newRow(c.mail)?.let { m -> (if (c.ticket == 0L) 0L else newRow(c.ticket))?.let { c.copy(mail = m, ticket = it) } } }
-        val newToTold = toTold.copy(moved = toTold.moved + keysToMove, cancels = (toTold.cancels + cancels).distinct())
+        val newToTold = toTold.copy(moved = toTold.moved + keysToMove, cancels = (toTold.cancels + cancels).distinct(),
+            numbersRead = (toTold.numbersRead + fromTold.numbersRead.mapNotNull(::newRow)).distinct())
         // A file belongs to one folder. It goes with its papers, and when one of the same file stays, the other folder gets a copy of its own.
         val goes = newCopies.filter { it.isPaper && it.file != 0L }; val going = goes.map { it.id }.toSet()
         val stay = outRows.filter { it.isPaper && it.file != 0L && it.id !in going }.groupBy { it.file }
@@ -2411,6 +2441,7 @@ class FolderWork(
             notReceipts = (kt.notReceipts + ot.notReceipts).distinct(),
             health = (kt.health + ot.health.mapNotNull { mailMap[it] }).distinct(),
             apart = (kt.apart + ot.apart).distinct(),
+            numbersRead = (kt.numbersRead + ot.numbersRead.mapNotNull { mailMap[it] }).distinct(), sellerRead = kt.sellerRead,
             cancels = (kt.cancels + ot.cancels.map { c -> c.copy(mail = mailMap[c.mail] ?: c.mail, ticket = mailMap[c.ticket] ?: c.ticket) }).distinctBy { Triple(it.mail, it.not, it.ticket.takeIf { _ -> it.not }) },
         )
         val finalName = name?.let(FolderName::normalized)?.takeIf { it.isNotEmpty() } ?: FolderJoin.name(k, o)

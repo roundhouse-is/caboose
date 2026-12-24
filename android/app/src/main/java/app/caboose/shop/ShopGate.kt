@@ -54,6 +54,12 @@ object ShopGate {
 
     private fun key(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
 
+    /** An earlier version kept who sent the mail as the shop when it read none, also when that was a payment service. */
+    fun stoodIn(shop: String, view: View): Boolean {
+        val domain = Mime.domain(view.sender)
+        return '@' in shop || key(shop).let { s -> s.isNotEmpty() && s in listOf(key(view.seller), key(ShopText.shopName(domain)), key(domain)) }
+    }
+
     /** The sender's domain when the mail comes from [shop] itself, else blank: a payment service's domain is never the shop's. */
     fun shopDomain(view: View, shop: String): String {
         val domain = Mime.domain(view.sender)

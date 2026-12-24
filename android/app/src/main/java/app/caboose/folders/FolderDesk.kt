@@ -113,6 +113,7 @@ object FolderDesk {
             personal = { st -> (Decide.of(prefs()).score(FolderRead.PERSONAL, st, WAIT_MS, "background") as? Scored.Of)?.p()?.let { it >= FolderRead.PERSONAL_ENOUGH } },
             belongs = { q, st -> when (val s = note(Decide.of(prefs()).score(q, st, WAIT_MS, "background"))) { is Scored.Of -> s.p()?.let { it >= FolderRead.TIDY_ENOUGH }; else -> null } },
             sameMatter = { q, st -> when (val s = note(Decide.of(prefs()).score(q, st, WAIT_MS, "background"))) { is Scored.Of -> s.p()?.let { it >= FolderRead.TIDY_ENOUGH }; else -> null } },
+            numbersBefore = oldReads(ctx),
             cancelled = { a, text -> (Decide.of(prefs()).scores(buildJsonObject { put(Decide.ONE, Decide.choice(TicketCancel.QUESTION, TicketCancel.options(a))) }, TicketCancel.state(a, text), WAIT_MS, "background") as? Scored.Of)?.odds() },
             isOrder = { fid -> AppDb.get(ctx).shop().page(fid)?.role == app.caboose.shop.ShopPage.ORDER },
             isShopping = { fid -> AppDb.get(ctx).shop().page(fid)?.role == app.caboose.shop.ShopPage.SHOPPING },
@@ -135,6 +136,12 @@ object FolderDesk {
             copied = { f, folder, mail -> withContext(Dispatchers.IO) { FolderFiles.duplicate(ctx, f, folder, mail) } })
         w.serverUnreachable = { down.get() }
         return w
+    }
+
+    /** When this version first ran. What was read before may have the faults of an earlier version, see [FolderWork.numbersAgain]. */
+    private fun oldReads(ctx: Context): Long {
+        val kv = ctx.getSharedPreferences("old_reads", Context.MODE_PRIVATE)
+        return kv.getLong("before", 0).takeIf { it > 0 } ?: System.currentTimeMillis().also { kv.edit().putLong("before", it).apply() }
     }
 
     /** The running jobs, which end when a restore puts other folders in their place. */
