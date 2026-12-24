@@ -62,29 +62,45 @@ class CancelledTicketShotsUiTest {
         page.waitUntil(10_000) { has(TicketCancel.WHICH) }
         page.onNode(hasText(TicketCancel.NONE_OF_THESE)).performScrollTo()
         shot("cancel-ask-android-$tag")
+        page.onNode(hasText("Mail from Nordbahn, 5 Jan", substring = true)).performScrollTo()
+        shot("cancel-ask-top-android-$tag")
         assertFalse("no ticket is marked", has("Cancelled in:"))
     }
     private fun marked(theme: String, scale: Float, tag: String) {
         page(TripBuild.CANCELLED, theme, scale)
-        page.waitUntil(10_000) { has("Cancelled in: Nordbahn, 5 Jan") }
+        page.waitUntil(10_000) { has("Cancelled in: Mail from Nordbahn, 5 Jan") }
         page.onNode(hasContentDescription("is not cancelled", substring = true)).performScrollTo()
         shot("cancelled-android-$tag")
+        for ((name, way) in listOf("stands" to "Ammerfeld Hbf to Nordhafen Hbf, Tue\u00A09\u00A0Feb", "goes" to "Nordhafen Hbf to Ammerfeld Hbf, Sun\u00A014\u00A0Feb")) {
+            page.onAllNodes(hasText(way))[0].performScrollTo()
+            shot("ticket-$name-android-$tag")
+        }
         assertFalse("nothing is asked", has(TicketCancel.WHICH))
     }
 
     @Test fun questionLight() = question("light", 1f, "light")
     @Test fun questionDark() = question("dark", 1f, "dark")
     @Test fun questionLargest() = question("light", 2f, "largest")
+    @Test fun questionDarkLargest() = question("dark", 2f, "dark-largest")
+    @Test fun markedDarkLargest() = marked("dark", 2f, "dark-largest")
     @Test fun markedLight() = marked("light", 1f, "light")
     @Test fun markedDark() = marked("dark", 1f, "dark")
     @Test fun markedLargest() = marked("light", 2f, "largest")
+
+    /** A tap on the reason opens the mail that cancels. */
+    @Test fun theReasonOpensItsMail() {
+        page(TripBuild.CANCELLED, "light", 1f)
+        page.waitUntil(10_000) { has("Cancelled in: Mail from Nordbahn, 5 Jan") }
+        page.onNode(hasText("Cancelled in: Mail from Nordbahn, 5 Jan", substring = true)).performScrollTo().performClick()
+        page.waitUntil(10_000) { has("You get your money back in 14 days") }
+    }
 
     /** The person picks a ticket, takes it back on the ticket, and is asked again. */
     @Test fun anAnswerMarksTheTicketAndUndoAsksAgain() {
         page(TripBuild.CANCEL_ASK, "light", 1f)
         page.waitUntil(10_000) { has(TicketCancel.WHICH) }
         page.onNode(hasContentDescription("It cancels: Nordhafen Hbf to Ammerfeld Hbf", substring = true)).performScrollTo().performClick()
-        page.waitUntil(10_000) { has("You said so for: Nordbahn, 5 Jan") && !has(TicketCancel.WHICH) }
+        page.waitUntil(10_000) { has("You said so for: Mail from Nordbahn, 5 Jan") && !has(TicketCancel.WHICH) }
         page.onNode(hasContentDescription("is not cancelled", substring = true)).performScrollTo().performClick()
         page.waitUntil(10_000) { has(TicketCancel.WHICH) && !has("You said so for:") }
     }

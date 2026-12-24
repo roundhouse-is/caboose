@@ -33,7 +33,7 @@ data class CancelTold(
 /** Which ticket a mail cancels when code alone cannot tell: the question for the decision model and for the person, and the words. Pure. */
 object TicketCancel {
     /** One ticket that a mail may cancel. */
-    class Ticket(/** The first paper of the ticket. */ val paper: Long, val order: String, val key: String, /** As the person sees it: way, day and code. */ val label: String, /** All that the folder has about it. */ val facts: List<String>)
+    class Ticket(/** The first paper of the ticket. */ val paper: Long, val order: String, val key: String, /** As the person sees it: way, day and code. */ val label: String, /** All that the folder has about it. */ val facts: List<String>, /** Its way and day, as far as they are known. */ val trip: List<String> = emptyList())
     /** A mail that cancels a ticket, and the [tickets] that may be meant. */
     class Ask(val mail: AgreementTerms.SourceRef, val facts: List<String>, val tickets: List<Ticket>, /** The model is asked first, and until then nobody else. False when it was not sure, or when the person said something of these tickets. */ val fresh: Boolean)
     /** Why a ticket is marked: the mail that cancels it, who chose, and what agrees. */
@@ -57,7 +57,8 @@ object TicketCancel {
 
     const val WHICH = "Which ticket does this cancel?"
     const val NONE_OF_THESE = "None of these"
-    fun from(m: AgreementTerms.SourceRef) = "${m.name}, ${m.date}"
+    /** "Mail from Nordbahn, 5 Jan". A paper and a mail of the person have a name that says what they are. */
+    fun from(m: AgreementTerms.SourceRef) = (if (m.paper || m.name == SourceLabel.OWN) "" else "Mail from ") + "${m.name}, ${m.date}"
     /** Why a ticket is marked, in one or two short sentences. */
     fun why(m: Mark): String = when (m.by) {
         CancelTold.YOU -> "You said so for: ${from(m.mail)}."

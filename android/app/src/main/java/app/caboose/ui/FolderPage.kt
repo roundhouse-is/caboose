@@ -562,7 +562,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                 scope.launch { val old = FolderDesk.setTrip(ctx, id, next); if (snack.offerUndo(ctx, "Your trip is changed.")) FolderDesk.setTrip(ctx, id, old) }
             }
             if (trip != null) TripTermsCards(trip, termsResult, today, next.same, asks, onRow = { row -> if (row.conflict != null) termCompare = row.conflict else termSource = row }, onAll = { a -> termAll = a }, onAsk = { ask(null) },
-                onStands = if (closed) null else ({ a -> away("Not cancelled") { w -> val old = w.stands(id, a.key); { it.undoCancels(id, old) } } }))
+                onStands = if (closed) null else ({ a -> away("Not cancelled") { w -> val old = w.stands(id, a.key); { it.undoCancels(id, old) } } }), onSource = { see(it) })
             if (!closed && trip != null && termsResult.questions.isNotEmpty()) Part("You decide") { termsResult.questions.forEachIndexed { i, a ->
                 if (i > 0) Rule()
                 CancelAskRow(a, { see(a.mail.id) }) { t -> away(if (t == null) "None of these" else "Marked as cancelled") { w -> val old = w.cancels(id, a.mail.id, t); { it.undoCancels(id, old) } } }
@@ -1192,7 +1192,7 @@ private fun AskRow(state: FolderState, e: FolderEntry, onOpen: () -> Unit, onMin
 /** A mail that cancels a ticket without saying which: the tickets are the answers. It is asked once. */
 @Composable
 internal fun CancelAskRow(a: TicketCancel.Ask, onOpen: () -> Unit, onPick: (TicketCancel.Ticket?) -> Unit) {
-    Column(Modifier.opens("open its mail", onOpen), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(Modifier.opens(if (a.mail.paper) "open its paper" else "open its mail", onOpen), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(TicketCancel.from(a.mail), style = T.small, color = C.text2)
         Text(TicketCancel.WHICH, style = T.bold, color = C.text)
     }

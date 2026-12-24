@@ -10,6 +10,7 @@ import java.util.Locale
 
 /** One name for a source in every folder page and in chat: a sender name, a paper title or a host, never an email address. */
 object SourceLabel {
+    const val OWN = "Your mail"
     private val short = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
     private val long = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
 
@@ -29,7 +30,7 @@ object SourceLabel {
             if (title.isNotEmpty() && '@' !in title) return MailText.header(title)
             return if (m.added) "Your photo" else "Paper"
         }
-        if (m.own && m.senderName.trim().isEmpty()) return "Your mail"
+        if (m.own && m.senderName.trim().isEmpty()) return OWN
         val raw = if (m.senderName.isNotBlank()) m.senderName else m.sender
         if ('@' in m.senderName) return plain(m.senderName)
         val n = m.senderName.trim()

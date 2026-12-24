@@ -37,22 +37,28 @@ private fun TermStencil(text: String, color: Color) {
 
 /** The compact terms summary of one agreement: title, identifier, deadline strip, key rows and the two footer actions. */
 @Composable
-internal fun TermsCardView(card: TermsView.Card, onRow: (TermsView.Row) -> Unit, onAll: () -> Unit, onAsk: (() -> Unit)?, onStands: (() -> Unit)? = null) {
+internal fun TermsCardView(card: TermsView.Card, onRow: (TermsView.Row) -> Unit, onAll: () -> Unit, onAsk: (() -> Unit)?, onStands: (() -> Unit)? = null, onSource: ((Long) -> Unit)? = null) {
     if (card.count == 0) return
     Panel {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (bigText()) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                TermStencil(card.title, C.text2)
-                if (card.id.isNotBlank()) Text(card.id, style = T.mono, color = C.text2)
-            } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
-                TermStencil(card.title, C.text2)
-                if (card.id.isNotBlank()) Text(card.id, style = T.mono, color = C.text2)
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (bigText()) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    TermStencil(card.title, C.text2)
+                    if (card.id.isNotBlank()) Text(card.id, style = T.mono, color = C.text2)
+                } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+                    TermStencil(card.title, C.text2)
+                    if (card.id.isNotBlank()) Text(card.id, style = T.mono, color = C.text2)
+                }
+                if (card.trip.isNotEmpty()) Text(card.trip, style = T.bold, color = C.text)
             }
             card.agreement.mark?.let { m ->
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Cancelled", style = T.bold, color = C.amberText)
-                    Text(TicketCancel.why(m), style = T.small, color = C.text2)
-                    if (onStands != null) Box(Modifier.offset(x = (-8).dp)) { TextAction("Undo", C.text, "Undo, ${card.title} ${card.id} is not cancelled", onStands) }
+                    val open = if (onSource == null) Modifier else Modifier.clickable(onClickLabel = if (m.mail.paper) "open its paper" else "open its mail", role = Role.Button) { onSource(m.mail.id) }
+                    Column(Modifier.fillMaxWidth().then(open).heightIn(min = 48.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Cancelled", style = T.bold, color = C.amberText)
+                        Text(TicketCancel.why(m), style = T.small, color = C.text2)
+                    }
+                    if (onStands != null) Box(Modifier.offset(x = (-8).dp)) { TextAction("Undo", C.text, "Undo, ${card.trip.ifEmpty { card.title }} ${card.id} is not cancelled", onStands) }
                 }
             }
             if (card.ended) {

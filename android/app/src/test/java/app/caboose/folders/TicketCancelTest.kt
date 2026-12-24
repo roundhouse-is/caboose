@@ -66,7 +66,7 @@ class TicketCancelTest {
         work.read(id)
         val r = now(id)
         assertEquals(listOf("train:K-1#2", "train:X-77"), marked(r)); assertEquals(emptyList<Any>(), r.cancels)
-        assertEquals("Cancelled in: Nordbahn, 1 Jan. It fits this ticket best.", TicketCancel.why(r.agreements.first { it.key == "train:K-1#2" }.mark!!))
+        assertEquals("Cancelled in: Mail from Nordbahn, 1 Jan. It fits this ticket best.", TicketCancel.why(r.agreements.first { it.key == "train:K-1#2" }.mark!!))
         assertTrue("the model gets what the folder knows: ${asked.single().tickets.map { it.facts }}", asked.single().tickets[1].facts.any { "ICE 9002" in it && "Nordhafen Hbf to Ammerfeld Hbf" in it } && asked.single().tickets[1].facts.first() == "booking code K-1")
         val old = work.stands(id, "train:K-1#2")
         assertEquals(listOf("train:X-77"), marked(now(id))); assertEquals(listOf(1L, 2L), asks(now(id)).single().second)
@@ -87,6 +87,21 @@ class TicketCancelTest {
         work.read(id)
         assertTrue("train:K-1" in marked(now(id)))
         work.undoCancels(id, before); assertEquals(listOf("train:X-77"), marked(now(id)))
+    }
+
+    @Test fun `each of two tickets says its way and day, and the person's word is told as theirs`() = runBlocking {
+        val id = folder(unclear); work.read(id)
+        fun trips(r: AgreementTerms.Result) = r.agreements.associate { a -> a.key to TermsView.card(a, a.kind, java.time.LocalDate.of(2027, 1, 10)).trip }
+        val a = now(id).questions.single(); val all = trips(now(id))
+        assertEquals("Mail from Nordbahn, 1 Jan", TicketCancel.from(a.mail))
+        assertEquals("Ammerfeld Hbf to Nordhafen Hbf, Tue\u00A09\u00A0Feb", all["train:K-1"]); assertEquals("Nordhafen Hbf to Ammerfeld Hbf, Sun\u00A014\u00A0Feb", all["train:K-1#2"])
+        work.cancels(id, a.mail.id, a.tickets[0])
+        assertEquals("You said so for: Mail from Nordbahn, 1 Jan.", TicketCancel.why(now(id).agreements.first { it.key == "train:K-1" }.mark!!))
+        // One ticket needs no such line, and a day that the title has is not said twice.
+        val first = unclear.all("entries").filter { it.n("source") == 1L }.map(::entry)
+        assertEquals(listOf(""), trips(AgreementTerms.of(first, emptyList(), zone)).values.toList())
+        val named = AgreementTerms.Agreement("k", "train", "K-1", "", emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), false, "", emptyList(), emptyList(), "Way back, Sun 14 Feb", trip = listOf("Nordhafen Hbf to Ammerfeld Hbf", "Sun\u00A014\u00A0Feb"))
+        assertEquals("Nordhafen Hbf to Ammerfeld Hbf", TermsView.card(named, "train", java.time.LocalDate.of(2027, 1, 10)).trip)
     }
 
     @Test fun `without a model the person is asked, and none of these ends it`() = runBlocking {

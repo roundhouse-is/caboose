@@ -12,7 +12,8 @@ import kotlin.math.abs
  * and `id`, never from read order.
  */
 object AgreementTerms {
-    data class SourceRef(val id: Long, val name: String, val date: String, val fullDate: String, val at: Long, val failed: String = "")
+    data class SourceRef(val id: Long, val name: String, val date: String, val fullDate: String, val at: Long, val failed: String = "",
+        /** False for a mail that somebody sent, so the words can say who it is from. */ val paper: Boolean = true)
     data class FailedRead(val id: Long, val name: String, val date: String, val fullDate: String, val reason: String)
 
     data class TermLine(
@@ -37,6 +38,8 @@ object AgreementTerms {
         val name: String = "",
         /** The mail that cancels this ticket, and why it is this one. Null for one that stands. */
         val mark: TicketCancel.Mark? = null,
+        /** The way and the day of a ticket, as far as they are known, when the folder has more than one. */
+        val trip: List<String> = emptyList(),
     )
 
     private data class Validity(val start: String = "", val end: String = "")
@@ -226,7 +229,7 @@ object AgreementTerms {
     ): Result {
         val mailById = mails.associateBy { it.id }
         fun sourceFor(e: FolderEntry): SourceRef = mailById[e.sourceId]?.let { m ->
-            SourceRef(m.id, SourceLabel.name(m), SourceLabel.date(m.at, zone), SourceLabel.date(m.at, zone, year = true), m.at, m.termsWhy)
+            SourceRef(m.id, SourceLabel.name(m), SourceLabel.date(m.at, zone), SourceLabel.date(m.at, zone, year = true), m.at, m.termsWhy, m.isPaper)
         } ?: SourceRef(e.sourceId, "Paper", SourceLabel.date(e.at, zone), SourceLabel.date(e.at, zone, year = true), e.at)
 
         val lines = entries.filter { it.kind == TermFact.KIND }.mapNotNull { e -> TermFact.of(e)?.let { TermLine(e, it, sourceFor(e)) } }
@@ -553,7 +556,7 @@ object AgreementTerms {
         }
 
         val checkedSources = mails.filter { it.place == FolderMail.IN }.sortedWith(compareBy({ it.at }, { it.id })).map { m ->
-            SourceRef(m.id, SourceLabel.name(m), SourceLabel.date(m.at, zone), SourceLabel.date(m.at, zone, year = true), m.at, m.termsWhy)
+            SourceRef(m.id, SourceLabel.name(m), SourceLabel.date(m.at, zone), SourceLabel.date(m.at, zone, year = true), m.at, m.termsWhy, m.isPaper)
         }
         val failedReads = mails.filter { it.place == FolderMail.IN && it.termsWhy.isNotBlank() }.sortedWith(compareBy({ it.at }, { it.id })).map { m ->
             FailedRead(m.id, SourceLabel.name(m), SourceLabel.date(m.at, zone), SourceLabel.date(m.at, zone, year = true), m.termsWhy)
@@ -732,12 +735,15 @@ object AgreementTerms {
             val papers = groups[a.key].orEmpty().filter(::ofTicket).map { it.entry.sourceId }.distinct()
             val trips = legs.filter { it.sourceId in papers && it.fix != FolderEntry.GONE }.mapNotNull { e -> Leg.of(e)?.let { e to it } }.sortedBy { it.first.value }
             val from = trips.firstOrNull()?.second?.from?.let { it.name.ifEmpty { it.code } }.orEmpty(); val to = trips.lastOrNull()?.second?.to?.let { it.name.ifEmpty { it.code } }.orEmpty()
-            val way = if (from.isNotEmpty() && to.isNotEmpty()) "$from to $to" else groups[a.key].orEmpty().filter(::ofTicket).firstNotNullOfOrNull { it.fact.detail["journey"]?.trim()?.takeIf { j -> j.isNotEmpty() } }.orEmpty()
+            val journey = groups[a.key].orEmpty().filter(::ofTicket).firstNotNullOfOrNull { it.fact.detail["journey"]?.trim()?.takeIf { j -> j.isNotEmpty() } }.orEmpty()
+            // A way that ends where it began says nothing.
+            val way = if (from.isNotEmpty() && to.isNotEmpty() && Leg.plain(from) != Leg.plain(to)) "$from to $to" else journey
             val word = when (a.direction) { "out" -> "Way out"; "back" -> "Way back"; else -> "" }
             val day = FolderCheck.date(a.startDay)?.format(shortDay).orEmpty(); val first = papers.minWith(compareBy({ sayers.getValue(it).minOf { e -> e.at } }, { it }))
-            return TicketCancel.Ticket(first, a.base, a.key, listOf(way.ifEmpty { word }, day.replace(' ', '\u00A0'), if (code) a.id else "").filter { it.isNotEmpty() }.joinToString(", "),
+            val trip = listOf(way.ifEmpty { word }, day.replace(' ', '\u00A0')).filter { it.isNotEmpty() }
+            return TicketCancel.Ticket(first, a.base, a.key, (trip + if (code) a.id else "").filter { it.isNotEmpty() }.joinToString(", "),
                 (listOf(if (a.id.isEmpty()) "" else "booking code ${a.id}", word, a.parties) + a.effective.take(MOST_FACTS).map { "${it.fact.plainLabel}: ${it.fact.summary}" } + trips.map { (e, l) -> booking(e, l) } +
-                    "its mail came on ${sourceFor(sayers.getValue(first).first()).fullDate}").filter { it.isNotEmpty() })
+                    "its mail came on ${sourceFor(sayers.getValue(first).first()).fullDate}").filter { it.isNotEmpty() }, trip)
         }
         for ((s, kinds) in wantKinds) {
             val at = sayers.getValue(s).minOf { it.at }; val open = unclear[s]
@@ -770,12 +776,13 @@ object AgreementTerms {
             return TicketCancel.Mark(sourceFor(sayers.getValue(s).first()), t?.paper ?: 0L, a.base, by[a.key to s] ?: "", agrees,
                 marks.getValue(a.key).filter { m -> carried.none { it.mail == m } }.map { it to by[a.key to it].orEmpty() })
         }
+        val own = built.filter { a -> a.kind in tickets && groups[a.key].orEmpty().any(::ofTicket) }
         val agreements = built.map { a ->
             val single = built.size == 1
             val sources = if (single) checkedSources.ifEmpty { a.sources } else a.sources.ifEmpty { checkedSources }
             val fails = if (single) failedReads else failedReads.filter { f -> a.sources.any { it.id == f.id } }
             Agreement(a.key, a.kind, a.id, a.parties, a.effective, a.history, a.conflicts, a.asks, a.removed,
-                !marks[a.key].isNullOrEmpty(), a.termsLink, sources, fails, nameOf[a.key].orEmpty(), markOf(a))
+                !marks[a.key].isNullOrEmpty(), a.termsLink, sources, fails, nameOf[a.key].orEmpty(), markOf(a), if (own.size > 1 && a in own) ticket(a).trip else emptyList())
         }
         return Result(agreements, unlinked.sortedWith(compareBy({ it.entry.at }, { it.entry.id })), failedReads, checkedSources, cancelAsks)
     }

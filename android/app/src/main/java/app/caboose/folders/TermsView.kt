@@ -11,7 +11,8 @@ object TermsView {
         val before get() = line.before.joinToString(", ") { it.fact.summary }.ifEmpty { "" }
     }
     data class Deadline(val label: String, val main: String, val date: LocalDate, val days: String, val level: String, val line: AgreementTerms.TermLine)
-    data class Card(val title: String, val id: String, val deadline: Deadline?, val rows: List<Row>, val count: Int, val agreement: AgreementTerms.Agreement, val today: LocalDate, val ended: Boolean = false)
+    data class Card(val title: String, val id: String, val deadline: Deadline?, val rows: List<Row>, val count: Int, val agreement: AgreementTerms.Agreement, val today: LocalDate, val ended: Boolean = false,
+        /** Which ticket it is, when the folder has more than one: the way and the day, without what the title says already. */ val trip: String = "")
 
     private val travel = setOf("flight", "train", "bus", "boat", "stay", "car", "event")
     private val full = DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.ENGLISH)
@@ -140,7 +141,7 @@ object TermsView {
         if (rows.isEmpty() && a.effective.isNotEmpty()) {
             a.effective.filter { dl == null || it.entry.id != dl.line.entry.id }.take(4).forEach { rows += Row(it.fact.plainLabel, factValue(it.fact), it, conflictByTopic[it.entry.id]) }
         }
-        return Card(a.name.ifBlank { title(kind) }, a.id, dl, rows, a.effective.size, a, today, ended(a, today, trip))
+        return Card(a.name.ifBlank { title(kind) }, a.id, dl, rows, a.effective.size, a, today, ended(a, today, trip), a.trip.filter { it.replace('\u00A0', ' ') !in a.name }.joinToString(", "))
     }
 
     fun scopeText(fact: TermFact, kind: String): String {
