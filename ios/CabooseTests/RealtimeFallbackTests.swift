@@ -62,6 +62,21 @@ import Testing
         #expect(!refused("silent") && refused("gone") && refused("keyed"))
     }
 
+    /// Red while each such close passed for ever.
+    @Test func aServerThatClosesAtOnceRestsForAnHourAfterThreeInARow() {
+        let r = Refusals(), now = Date(timeIntervalSince1970: 1_000)
+        func close(_ at: TimeInterval) { r.refuse("http://home", "m", key: "k", status: 0, code: RealtimeProbeRules.closed, now: now + at) }
+        func rests(_ at: TimeInterval) -> Bool { r.refused("http://home", "m", key: "k", now: now + at) }
+        close(0); close(1)
+        r.opened("http://home", "m", key: "k")
+        close(3); close(4)
+        #expect(!rests(5), "a session that opened between starts the count again")
+        close(5)
+        #expect(rests(6) && !rests(5 + Refusals.hour))
+        close(5 + Refusals.hour)
+        #expect(rests(6 + Refusals.hour), "the row goes on")
+    }
+
     @Test(.timeLimit(.minutes(1))) func aServerThatRefusesFallsBackToOneAtATime() async throws {
         let s = try StandIn()
         s.on("/v1/realtime") { _ in .json(401, #"{"error":{"message":"unauthorized"}}"#) }

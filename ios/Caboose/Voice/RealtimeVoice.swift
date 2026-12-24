@@ -36,6 +36,9 @@ import os
     private var leaving: String?
     /// The session was closed because the server said nothing until the bound.
     private var silent = false
+    private let clock = ContinuousClock()
+    /// When the last answer ended.
+    private var answered = ContinuousClock.now
     /// What goes to the server, in the order it was written.
     private var outbox: AsyncStream<JSON>.Continuation?
 
@@ -77,7 +80,7 @@ import os
         setup = first; sees = first.sees
         do { try await audio.open() } catch { return .fallback(Self.didNotStart) }
         let stream = audio.gate.open()
-        audio.drained = { [weak self] in self?.apply(self?.talk?.take(.playedAll) ?? []) ; self?.tell() }
+        audio.drained = { [weak self] in if let self { answered = clock.now }; self?.apply(self?.talk?.take(.playedAll) ?? []) ; self?.tell() }
         let sending = Task { [weak self] in for await p in stream { self?.heard(p) } }
         defer { sending.cancel(); audio.gate.close(); audio.close() }
         var reopened = false
@@ -123,7 +126,7 @@ import os
         do {
             for try await e in events {
                 let type = e["type"]?.text
-                if type == "input_audio_buffer.speech_started" { _ = talk?.take(.played(ms: audio.playedMs)); _ = talk?.take(.sounding(guardian.sounding)) }
+                if type == "input_audio_buffer.speech_started" { _ = talk?.take(.played(ms: audio.playedMs)); _ = talk?.take(.since(clock.now - answered)); _ = talk?.take(.sounding(guardian.sounding)) }
                 if type == "response.output_item.added", e["item"]?["type"]?.text == "message" { endLog(); audio.begin(); beginLog() }
                 guard let out = talk?.take(.server(e)) else { break }
                 if let why = out.lazy.compactMap({ if case .failed(let w) = $0 { w } else { nil } }).first { return .refused(RealtimeFault(status: nil, code: why)) }
@@ -137,7 +140,7 @@ import os
             return outcome(RealtimeFault(status: nil, code: "unreachable"))
         }
         if let leaving { return .left(leaving) }
-        return outcome(RealtimeFault(status: nil, code: "closed"))
+        return outcome(RealtimeFault(status: nil, code: RealtimeProbeRules.closed))
     }
     private func outcome(_ f: RealtimeFault) -> Outcome {
         if Task.isCancelled { return .ended }
@@ -149,7 +152,9 @@ import os
         for e in effects {
             switch e {
             case .send(let j): outbox?.yield(j)
-            case .ready: show.phase(.listening)
+            case .ready:
+                if let setup { Refusals.shared.opened(setup.serverURL, model.id, key: setup.key) }
+                show.phase(.listening)
             case .tail: apply(talk?.take(.tail(Realtime.tail())) ?? [])
             case .play(let pcm):
                 audio.play(pcm)
@@ -157,6 +162,7 @@ import os
             case .duck(let on): audio.duck(on); event(on ? "duck" : "restore")
             case .calls(let calls): Task { await run(calls) }
             case .turn(let t):
+                answered = clock.now
                 endLog()
                 if let setup, let e = chat.realtimeKeep(t, steps: steps, setup), !t.key.isEmpty { asked[t.key] = e }
                 steps = []

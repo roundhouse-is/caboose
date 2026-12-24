@@ -19,20 +19,28 @@ nonisolated enum RealtimeProbeRules {
 
     /// A server that says nothing until the bound of the opening.
     static let silent = "timeout"
-    /// Codes and types of the realtime API's error event that say what the server cannot do. Any other one may pass, as a busy server does.
+    /// A server that took the socket and closed it before the session opened, see `Refusals.refuse`.
+    static let closed = "closed"
+    /// Codes and types of the realtime API's error event: a refused key, what passes though the request is called invalid, and what the
+    /// server cannot do. Any other one may pass.
+    private static let keys: Set = ["invalid_api_key", "authentication_error"]
+    private static let passing: Set = ["rate_limit_exceeded", "rate_limit_error", "insufficient_quota"]
     private static let cannot: Set = ["invalid_request_error", "not_found_error", "not_implemented", "unsupported_model", "model_not_found", RealtimeTalk.turnsOff]
 
-    /// The one rule for what a refusal is worth. `status` is that of a refused upgrade, 0 without one; `code` is that of an error event.
+    /// The one rule for what a refusal is worth. `status` is that of a refused upgrade, 0 without one; `code` is that of an error event, see
+    /// `code`. A 403 says nothing of the key: it may be the model's, or that of something between.
     static func no(_ status: Int, _ code: String = "") -> RealtimeNo {
-        if status == 401 || status == 403 || status == 0 && code == "invalid_api_key" { return .key }
+        if status == 401 || status == 0 && keys.contains(code) { return .key }
         if status == 402 || status == 408 || status == 429 || status >= 500 && status != 501 { return .passes }
         if status > 0 || cannot.contains(code) { return .day }
         return code == silent ? .list : .passes
     }
 
-    /// The code of an error event, or its type where it has none.
+    /// What an error event is judged by: its code or its type, whichever `no` knows, the key and what passes first. Servers send many codes
+    /// with the type `invalid_request_error`, such as `invalid_value`, which only the type tells to last.
     static func code(_ e: JSON) -> String {
-        [e["error"]?["code"]?.text, e["error"]?["type"]?.text].compactMap { $0 }.first { !$0.isEmpty } ?? "error"
+        let said = [e["error"]?["code"]?.text, e["error"]?["type"]?.text].compactMap { $0 }.filter { !$0.isEmpty }
+        return said.first { keys.contains($0) || passing.contains($0) } ?? said.first { cannot.contains($0) } ?? said.first ?? "error"
     }
 
     private static func kept(_ no: RealtimeNo) -> ProbeAnswer {
@@ -47,7 +55,7 @@ nonisolated enum RealtimeProbeRules {
     static func endpoint(upgraded: Bool, status: Int, said: String, timedOut: Bool = false) -> ProbeAnswer {
         if timedOut { return .unknown }
         if upgraded { return .yes }
-        if status == 401 || status == 403 { return .refused }
+        if status == 401 { return .refused }
         if status == 404 || status == 405 { return .no }
         return said.lowercased().contains("model") || said.lowercased().contains("session") ? .yes : kept(no(status))
     }
@@ -208,7 +216,7 @@ nonisolated enum RealtimeProbeWire {
             let parts = (lines.first ?? "").split(separator: " ").map(String.init)
             guard parts.count >= 2, let status = Int(parts[1]) else { return final ? .unknown : nil }
             if status == 101 { return .yes }
-            if status == 404 || status == 405 || status == 401 || status == 403 { return RealtimeProbeRules.endpoint(upgraded: false, status: status, said: "") }
+            if status == 404 || status == 405 || status == 401 { return RealtimeProbeRules.endpoint(upgraded: false, status: status, said: "") }
             let bodyData = data[head.upperBound...]
             let body = String(decoding: bodyData, as: UTF8.self)
             var length: Int?

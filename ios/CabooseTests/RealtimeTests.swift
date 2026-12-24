@@ -29,6 +29,7 @@ struct RealtimeTests {
         if let r = e["results"]?.items { return .results(r.map { ($0["call_id"]?.text ?? "", $0["output"]?.text ?? "") }) }
         if let t = e["tail"]?.text { return .tail(t) }
         if e["interrupt"] != nil { return .interrupt }
+        if let ms = e["since_ms"]?.count { return .since(.milliseconds(ms)) }
         if let on = e["sounding"]?.flag { return .sounding(on) }
         if let g = e["guard"]?.text { return g == "open" ? .loud : g == "confirm" ? .confirmed : .quiet }
         return nil
@@ -136,6 +137,35 @@ struct RealtimeTests {
     @Test func aRefusalCountsAsLongAsItsCauseLasts() {
         #expect(!each("refusals").isEmpty)
         for c in each("refusals") { #expect(RealtimeProbeRules.no(c["status"]?.count ?? -1, c["code"]?.text ?? "").rawValue == c["lasts"]?.text, "\(c["name"]?.text ?? "")") }
+    }
+    /// Red while only the code of an error counted.
+    @Test func anErrorIsJudgedByItsCodeAndItsType() {
+        #expect(each("errors").count == 10)
+        for c in each("errors") {
+            #expect(RealtimeProbeRules.no(0, RealtimeProbeRules.code(.obj(("error", c["error"] ?? .null)))).rawValue == c["lasts"]?.text, "\(c["name"]?.text ?? "")")
+        }
+    }
+    /// The talk "one word after a question of the answer runs its call", with what the phone tells before the word is heard and with another
+    /// word. Red while a question waited for ever, and while "up" after "look it up?" was an answer.
+    @Test func aWordAnswersAQuestionOnlySoonAndNotWithItsOwnWords() throws {
+        let talks = each("talks"), all = each("answers")
+        let c = try #require(talks.first { $0["name"]?.text == "one word after a question of the answer runs its call" })
+        #expect(all.count == 5)
+        func run(_ before: [JSON], _ word: String, over: Bool = false) throws -> Bool {
+            var talk = RealtimeTalk(Self.config(try #require(c["config"]))), ran = false
+            for e in c["events"]?.items ?? [] {
+                if over, e["played_all"] != nil { continue }
+                var now = e
+                if let s = e["server"], s["item_id"]?.text == "u1" {
+                    if s["transcript"] != nil { now = .obj(("server", .object((s.fields ?? []).map { $0.key == "transcript" ? JSON.Field($0.key, .string(word)) : $0 }))) }
+                    if s["type"]?.text == "input_audio_buffer.speech_started" { for b in before { _ = talk.take(try #require(Self.input(b))) } }
+                }
+                for out in talk.take(try #require(Self.input(now))) { if case .calls = out { ran = true } }
+            }
+            return ran
+        }
+        for a in all { #expect(try run(a["before"]?.items ?? [], a["word"]?.text ?? "") == a["runs"]?.flag, "\(a["name"]?.text ?? "")") }
+        #expect(try !run([.obj(("sounding", .bool(true)))], "Yes.", over: true), "a word that began while the question still sounded")
     }
     @Test func theProbeRulesMatchTheirSharedCases() throws {
         let probe = try #require(cases["probe"])

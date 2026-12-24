@@ -54,10 +54,10 @@ nonisolated final class RealtimeSocket: NSObject, URLSessionWebSocketDelegate, @
         let c = lock.withLock { let c = events; events = nil; return c }
         if let e { c?.finish(throwing: e) } else { c?.finish() }
     }
-    /// The status of an upgrade that the server refused.
+    /// The status of an upgrade that the server refused, or that it took the socket and it went.
     private func fault(_ t: URLSessionWebSocketTask) -> RealtimeFault? {
-        guard let code = (t.response as? HTTPURLResponse)?.statusCode, code != 101 else { return nil }
-        return RealtimeFault(status: code, code: "http_\(code)")
+        guard let code = (t.response as? HTTPURLResponse)?.statusCode else { return nil }
+        return code == 101 ? RealtimeFault(status: nil, code: RealtimeProbeRules.closed) : RealtimeFault(status: code, code: "http_\(code)")
     }
 
     func send(_ j: JSON) async throws {
@@ -74,7 +74,7 @@ nonisolated final class RealtimeSocket: NSObject, URLSessionWebSocketDelegate, @
     }
 
     func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask, didCloseWith code: URLSessionWebSocketTask.CloseCode, reason: Data?) {
-        end(code == .normalClosure ? nil : RealtimeFault(status: nil, code: "closed_\(code.rawValue)"))
+        end(code == .normalClosure ? nil : RealtimeFault(status: nil, code: RealtimeProbeRules.closed))
     }
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         if let t = task as? URLSessionWebSocketTask, let f = fault(t) { end(f) } else if let error { end(error) }

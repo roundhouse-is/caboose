@@ -9,9 +9,23 @@ import Foundation
     private struct No { var url: String, until: Date, key: String, list = false }
     private var all: [String: No] = [:]
 
+    /// How often in a row a server took the socket and closed it, by model and key. One such may pass; from `mostCloses` on it rests an hour.
+    private var closes: [String: Int] = [:]
+    static let mostCloses = 3, hour: TimeInterval = 3_600
+    private static func row(_ url: String, _ model: String, _ key: String) -> String { "\(url) \(model) \(hash(key))" }
+
+    /// A session opened: what closed before it was no lasting fault.
+    func opened(_ url: String, _ model: String, key: String) { closes[Self.row(url, model, key)] = nil }
+
     func refuse(_ url: String, _ model: String, key: String, status: Int, code: String = "", now: Date = .now) {
         let no = RealtimeProbeRules.no(status, code)
-        if no == .passes { return }
+        if no == .passes {
+            guard status == 0, code == RealtimeProbeRules.closed else { return }
+            let row = Self.row(url, model, key), n = closes[row, default: 0] + 1
+            closes[row] = n
+            if n >= Self.mostCloses { all["\(url) \(model)"] = No(url: url, until: now + Self.hour, key: Self.hash(key)) }
+            return
+        }
         all["\(url) \(model)"] = No(url: url, until: no == .day ? now + RealtimeProbeRules.day : .distantFuture, key: Self.hash(key), list: no == .list)
     }
     func refused(_ url: String, _ model: String, key: String, now: Date = .now) -> Bool {
