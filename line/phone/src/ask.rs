@@ -1,9 +1,11 @@
 //! One request on one stream of the line.
 
+use std::pin::pin;
 use std::sync::Arc;
 use std::time::Duration;
 
 use bytes::Bytes;
+use caboose_line::Ended;
 use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
 use hyper::client::conn::http1;
@@ -15,7 +17,7 @@ use tokio::time::timeout;
 
 use crate::Task;
 use crate::api::{Header, RequestFault, Stop};
-use crate::keeper::Keeper;
+use crate::keeper::{Keeper, LAST_WORD};
 
 /// A body lies in memory, once here and once in the app. No computer takes a longer one.
 const MOST_BODY: usize = 20 * 1024 * 1024;
@@ -42,15 +44,22 @@ pub async fn ask(
         () = stop.stopped() => return Err(RequestFault::Stopped),
         opened = tokio::time::timeout_at(until, keeper.stream()) => opened,
     };
-    let (stream, place) = opened.map_err(|_| RequestFault::NoLine)?;
+    let (stream, line, place) = opened.map_err(|_| RequestFault::NoLine)?;
     let answered = async {
         let (mut send, connection) = http1::handshake(TokioIo::new(stream)).await?;
         let stops = stop.clone();
         // Nothing comes on a stream that is gone, so this also ends whoever waits for the answer.
         let stream = Task(tokio::spawn(async move {
-            tokio::select! {
-                () = stops.stopped() => {}
-                ended = connection => drop(ended),
+            let mut connection = pin!(connection);
+            let end = tokio::select! {
+                () = stops.stopped() => return,
+                _ = &mut connection => return,
+                end = line.wait_end() => end,
+            };
+            // The streams of a line that this side ended hear nothing of it. When the computer ended
+            // it, its last bytes may still be on the way through them.
+            if let Ended::There(_) = end {
+                let _ = timeout(LAST_WORD, connection).await;
             }
         }));
         let answer = send.send_request(request).await?;

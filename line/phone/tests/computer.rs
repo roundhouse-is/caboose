@@ -639,6 +639,32 @@ async fn the_app_rests_and_comes_back() {
     );
 }
 
+type End = fn(&PhoneLine);
+
+/// The live line waits without a bound, so it has to hear that its line is over, whoever ended that.
+#[tokio::test]
+async fn an_answer_that_waits_ends_with_its_line() {
+    let mut one = Computer::new().await;
+    let mut phone = Phone::new(one.meets().await.key());
+    let ends: [(&str, End); 3] = [
+        ("rest", PhoneLine::rest),
+        ("another network", PhoneLine::network_changed),
+        ("away and back at once", |line| {
+            line.rest();
+            line.connect();
+        }),
+    ];
+    for (what, end) in ends {
+        phone.line.connect();
+        let _line = soon("a line", one.takes_a_line()).await;
+        phone.is(LineIs::Open).await;
+        let reply = get(&phone.line, "/half", 60_000).await.unwrap();
+        assert_eq!(reply.next(None).await, Ok(Some(b"half".to_vec())));
+        let ended = async { tokio::join!(reply.next(None), async { end(&phone.line) }).0 };
+        assert_eq!(soon(what, ended).await, Err(RequestFault::Broke), "{what}");
+    }
+}
+
 #[tokio::test]
 async fn what_the_app_stops_ends_at_once_and_the_line_stays() {
     let mut one = Computer::new().await;

@@ -18,7 +18,7 @@ const LONGEST_PAUSE: Duration = Duration::from_secs(15);
 /// A line that ended sooner counts as a failed dial, so that nothing dials without a pause.
 const SOUND: Duration = Duration::from_secs(10);
 /// For what was still being said when the app ends the line.
-const LAST_WORD: Duration = Duration::from_secs(1);
+pub const LAST_WORD: Duration = Duration::from_secs(1);
 /// The computer refuses more requests of one phone at once, so the next one waits here.
 const REQUESTS: usize = 16;
 /// The numbers with which a computer ends a line.
@@ -96,7 +96,7 @@ impl Keeper {
     }
 
     /// Waits for a line and for a place on it. Only the bound of the caller ends this.
-    pub async fn stream(&self) -> (Stream, OwnedSemaphorePermit) {
+    pub async fn stream(&self) -> (Stream, Arc<Line>, OwnedSemaphorePermit) {
         let mut open = self.open.subscribe();
         loop {
             let line = open.wait_for(Option::is_some).await;
@@ -107,7 +107,7 @@ impl Keeper {
                 return std::future::pending().await;
             };
             if let Ok(stream) = line.open().await {
-                return (stream, place);
+                return (stream, line, place);
             }
             drop(place);
             // This line is over. The next one has to come first.
