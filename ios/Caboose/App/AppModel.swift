@@ -234,7 +234,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     @ObservationIgnored private let secrets: Secrets
     /// The ChatGPT accounts of this iPhone.
     let chatGpt: ChatGptAccounts
-    @ObservationIgnored private(set) lazy var kagi: KagiSignIn = KagiSignIn(app: self)
+    @ObservationIgnored private(set) lazy var kagi: KagiSignIn = KagiSignIn(app: self, keychain: secrets.drawer)
 
     init(store: Store, defaults: UserDefaults = .standard, secrets: Secrets = Secrets(), lock customLock: AppLock? = nil) {
         SelfHelpFaults.use(store.home.appending(path: "selfhelp.json"))
@@ -246,7 +246,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         func load<T: Decodable>(_ name: String) -> T? { defaults.data(forKey: name).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
         let kept = load("settings") ?? Settings()
         settings = kept
-        states = ServerStates(defaults, kept.servers.map(\.url))
+        states = ServerStates(defaults, kept.servers.map(\.url), keychain: { secrets.drawer($0, .server) })
         chatGpt = ChatGptAccounts(secrets)
         blind = load("blind") ?? [:]; takesTools = load("tools") ?? [:]; strictTools = load("strict") ?? [:]; inWords = load("inWords") ?? [:]; nameless = load("nameless") ?? []; learned = load("learned") ?? [:]; edits = load("edits") ?? [:]
         chatGpt.lost = { [weak self] in self?.lostPlan($0) }
@@ -294,7 +294,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         let kagiBearer: (@MainActor @Sendable () -> Bearer?)? = { @MainActor @Sendable [weak self] in self?.kagi.bearerIfSignedIn() }
         let engine = SearchEngine(settings: settings, login: { k in
             let l = self.searchLogin(k)
-            return SearchLoginValue(url: l.url, key: l.key)
+            return SearchLoginValue(url: l.url, key: l.key, shut: self.keyShut(k))
         }, kagiBearer: kagiBearer)
         let out = await engine.run(q)
         settings.searchRests = out.rests; settings.searchLast = out.last
@@ -610,9 +610,16 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     // MARK: Search
 
     func searchLogin(_ k: SearchKind) -> (url: String, key: String) {
-        k == .builtIn ? ("", "") : (settings.searchURLs[k.rawValue] ?? "", Keychain.read(k.rawValue, in: .search) ?? "")
+        k == .builtIn ? ("", "") : (settings.searchURLs[k.rawValue] ?? "", keychainKey(k))
     }
+    private func keychainKey(_ k: SearchKind) -> String { if case .text(let s) = secrets.drawer(k.rawValue, .search) { s } else { "" } }
+    /// The key of this service is there and does not open now.
+    func keyShut(_ k: SearchKind) -> Bool { k != .builtIn && secrets.drawer(k.rawValue, .search) == .notNow }
+    /// It cannot be used now, because its key or its sign-in does not open.
+    func searchShut(_ k: SearchKind) -> Bool { keyShut(k) || k == .kagi && kagi.shut && searchLogin(k).key.isEmpty }
     func useSearch(_ p: SearchProvider) throws {
+        // Blank says that nobody typed one, and the one that does not open now is kept.
+        if p.key.isEmpty, keyShut(p.kind) { throw KeyShut() }
         try Keychain.save(p.key, for: p.kind.rawValue, in: .search)
         settings.searchURLs[p.kind.rawValue] = p.url.isEmpty ? nil : p.url
         settings.searchBy = p.kind.rawValue
@@ -642,7 +649,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         let trace = { [weak self] in self?.lastSearchTrace }
         guard k != .builtIn else { return WebSearches(k.label, chosen: nil, usual: search, find: find, readTrace: trace) }
         let kagiBearer: (@MainActor @Sendable () -> Bearer?)? = k == .kagi ? { @MainActor @Sendable [weak self] in self?.kagi.bearerIfSignedIn() } : nil
-        let service = SearchProvider(k, url: login.url, key: login.key, kagiBearer: kagiBearer)
+        let service = SearchProvider(k, url: login.url, key: login.key, kagiBearer: kagiBearer, shut: keyShut(k))
         return WebSearches(k.label, chosen: { try await service.hits($0, language: self.settings.language) }, usual: search, find: find, readTrace: trace, allowFree: { [weak self] in self?.settings.searchFreeFallback ?? true }) { [weak self] s in
             Task { @MainActor in self?.recordSearch(s) }
         }

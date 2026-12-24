@@ -19,17 +19,19 @@ import Foundation
     private let connect: (Connection) -> MCPClient
     /// Told of each listing: nil when it worked.
     private let report: (Connection, Error?) -> Void
+    /// Whether the client of a server is good for the next time too. One that was made while its key did not open is not.
+    private let keeps: (Connection) -> Bool
     /// How long a message waits for the servers, which are asked together, and how long one that failed is left alone.
     private let most: Double, rest: Double, now: () -> Date
 
-    init(wait: Double = 8, rest: Double = 120, now: @escaping () -> Date = { .now }, connect: @escaping (Connection) -> MCPClient, report: @escaping (Connection, Error?) -> Void) {
-        most = wait; self.rest = rest; self.now = now; self.connect = connect; self.report = report
+    init(wait: Double = 8, rest: Double = 120, now: @escaping () -> Date = { .now }, connect: @escaping (Connection) -> MCPClient, report: @escaping (Connection, Error?) -> Void, keeps: @escaping (Connection) -> Bool = { _ in true }) {
+        most = wait; self.rest = rest; self.now = now; self.connect = connect; self.report = report; self.keeps = keeps
     }
 
     func client(_ c: Connection) -> MCPClient {
         if let had = clients[c.id] { return had }
         let new = connect(c)
-        clients[c.id] = new
+        if keeps(c) { clients[c.id] = new }
         return new
     }
 

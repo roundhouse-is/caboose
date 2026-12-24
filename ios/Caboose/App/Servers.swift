@@ -2,14 +2,16 @@ import Foundation
 
 /// What is known of each server, by its address: so what was learned of one never speaks for another, and one that moved starts anew.
 @Observable final class ServerStates {
-    struct State { var list: ModelList?, link = AppModel.Link.unknown, voices: [String] = [], key = "" }
+    struct State { var list: ModelList?, link = AppModel.Link.unknown, voices: [String] = [], key = "", shut = false }
     private var all: [String: State] = [:]
     private let defaults: UserDefaults
     /// One look at a time for each address.
     @ObservationIgnored fileprivate var looking: [String: Task<Void, Never>] = [:]
 
-    init(_ defaults: UserDefaults, _ urls: [String]) {
-        self.defaults = defaults
+    private let keychain: (String) -> Keychain.Found
+
+    init(_ defaults: UserDefaults, _ urls: [String], keychain: @escaping (String) -> Keychain.Found = { Keychain.look($0) }) {
+        self.defaults = defaults; self.keychain = keychain
         func load<T: Decodable>(_ name: String) -> T? { defaults.data(forKey: name).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
         let lists: [String: ModelList] = load("lists") ?? [:]
         // An older version kept the list of its one server.
@@ -26,11 +28,25 @@ import Foundation
                 next.checks = current.isEmpty ? nil : current
                 return next
             }
-            all[u] = State(list: cleaned, key: Keychain.read(u) ?? "")
+            all[u] = State(list: cleaned)
+            open(u)
         }
         if dropped { save() }
     }
     subscript(_ url: String) -> State { all[url] ?? State() }
+    private func open(_ url: String) {
+        switch keychain(url) {
+        case .text(let k): all[url]?.key = k; all[url]?.shut = false
+        case .gone: all[url]?.shut = false
+        case .notNow: all[url]?.shut = true
+        }
+    }
+    /// Looks again at each key that the Keychain did not give. Says which ones are there now.
+    @discardableResult func again() -> [String] {
+        let shut = all.filter(\.value.shut).map(\.key)
+        shut.forEach(open)
+        return shut.filter { !self[$0].shut }
+    }
 
     /// What a service said about models it keeps for its own app stays when a new list comes.
     func set(_ url: String, list: ModelList) {
@@ -53,8 +69,10 @@ import Foundation
     func set(_ url: String, link: AppModel.Link) { if self[url].link != link { all[url, default: State()].link = link } }
     func set(_ url: String, voices: [String]) { all[url, default: State()].voices = voices }
     func keep(_ key: String, for url: String) throws {
+        // Blank says that nobody typed one, and the one that does not open now is kept.
+        if key.isEmpty, self[url].shut { return }
         try Keychain.save(key, for: url)
-        all[url, default: State()].key = key
+        all[url, default: State()].key = key; all[url]?.shut = false
     }
     func forget(_ url: String) {
         Keychain.remove(url)
@@ -72,8 +90,20 @@ struct Reached: Equatable { var url: String, key: String, list: ModelList?, chat
 extension AppModel {
     func list(of job: Job) -> ModelList? { states[settings.of(job).url].list }
     func link(of job: Job) -> Link { link(of: settings.of(job)) }
-    func link(of s: ModelServer) -> Link { s.needsKey ? .refused : states[s.url].link }
-    func client(_ s: ModelServer) -> Server { Server(url: s.url, key: states[s.url].key, roundhouse: states[s.url].list?.roundhouse ?? true, name: settings.label(s), accounts: chatGpt, list: states[s.url].list) }
+    func link(of s: ModelServer) -> Link { s.needsKey || states[s.url].shut ? .refused : states[s.url].link }
+    func client(_ s: ModelServer) -> Server { Server(url: s.url, key: states[s.url].key, roundhouse: states[s.url].list?.roundhouse ?? true, name: settings.label(s), accounts: chatGpt, list: states[s.url].list, shut: states[s.url].shut) }
+    /// The key of a server that a person looks at again without typing one.
+    func savedKey(_ url: String) throws -> String {
+        states.again()
+        if states[url].shut { throw KeyShut() }
+        return states[url].key
+    }
+    /// Looks again at every secret that the Keychain did not give. The others are read each time they are needed.
+    func reopen() {
+        let open = states.again()
+        for s in settings.servers where open.contains(s.url) { Task { await refresh(s) } }
+        chatGpt.reopen(); kagi.reopen(); backups.drive.reopen()
+    }
     func client(_ job: Job) -> Server { client(settings.of(job)) }
 
     /// At the start of a line.
@@ -99,6 +129,7 @@ extension AppModel {
     var keyTrouble: String {
         let s = settings.of(.chat), n = settings.label(s)
         if ChatGpt.owns(s.url) { return s.needsKey ? "Sign in to ChatGPT again." : "ChatGPT said no. Open Settings to see why." }
+        if states[s.url].shut { return KeyShut.words(n.isEmpty ? "key of your server" : "key of \(n)") }
         return s.needsKey ? "\(called(s)) needs its key." : n.isEmpty ? "The server refused this key." : "\(n) refused its key."
     }
     /// Why a button for this job can do nothing now. Nil while its server may answer. With one server a message waits instead.
@@ -185,6 +216,7 @@ extension AppModel {
     func status(_ s: ModelServer) -> (light: Link, words: String) {
         let jobs = jobs(of: s), why = settings.servers.count > 1 && !jobs.isEmpty ? " " + ServerWords.needs(jobs) : "", used = settings.inUse.contains { $0.id == s.id }
         if s.needsKey { return (.refused, ChatGpt.owns(s.url) ? "Signed out.\(why)" : "Needs its key.\(why)") }
+        if states[s.url].shut { return (.refused, "Its key does not open right now.\(why)") }
         if ChatGpt.owns(s.url), states[s.url].link == .refused { return (.refused, "ChatGPT said no.\(why)") }
         if !used { return (.unknown, settings.spares[s.url]?.isEmpty == false ? Spare.role : "Not used") }
         return switch states[s.url].link {
@@ -310,6 +342,8 @@ extension AppModel {
         states.looking[s.url] = nil
     }
     private func look(_ s: ModelServer) async {
+        states.again()
+        guard !states[s.url].shut else { return states.set(s.url, link: .unknown) }
         let at = s.url, key = states[at].key, found = await client(s).look()
         // The address or the key can be another one by now.
         guard settings.server(s.id)?.url == at, states[at].key == key, ready else { return }
@@ -317,7 +351,7 @@ extension AppModel {
         case .listed(let new): states.set(at, link: .ok); states.set(at, list: new); probeRealtime(s, new)
         // An empty list never replaces one with models: the server may only be starting.
         case .noList, .empty, .trouble, .notAServer: states.set(at, link: .ok)
-        case .refused, .needsKey, .noPlan: states.set(at, link: .refused)
+        case .refused, .needsKey, .noPlan, .badKey: states.set(at, link: .refused)
         case .noAnswer, .noName, .shut: states.set(at, link: .down)
         }
         if states[at].link == .ok { await voices(at) }

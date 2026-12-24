@@ -42,7 +42,7 @@ struct ServerView: View {
                     Section {
                         Text(s.url).voice(.mono).textSelection(.enabled)
                         Button(PowerSheet.renews(s)) { power = .again(s) }.voice(.body)
-                    } header: { head("Address and key") } footer: { foot(s.needsKey ? "Its key is not on this iPhone." : keyed ? "Key saved. Paste a new one to replace it." : "It is used without a key.") }
+                    } header: { head("Address and key") } footer: { foot(app.states[s.url].shut ? KeyShut.words("key") : s.needsKey ? "Its key is not on this iPhone." : keyed ? "Key saved. Paste a new one to replace it." : "It is used without a key.") }
                 }
                 Section {
                     if jobs.isEmpty { Text("Nothing. It is not contacted.").voice(.body, Ink.soft) }

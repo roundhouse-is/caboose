@@ -8,6 +8,7 @@ nonisolated enum ChatGptFault {
 
     static let signedOut = fault(.signedOut, "Sign in to ChatGPT again. Your chats are safe.\(kept)", 401)
     static let planOff = fault(.planOff, "You are signed in, but Caboose may not use your plan yet. Continue with ChatGPT and allow it there, or use another server.\(kept)", 403)
+    static let shut = fault(.later, KeyShut.words("sign-in for ChatGPT") + kept, 503)
     static func later(_ code: Int, _ said: String = "") -> ServerError { fault(.later, "You are still signed in. Try again in a moment.\(kept)", code, said) }
 
     /// `status` is 0 for an error inside an answer that had begun. `request` is the id under which OpenAI can find it.

@@ -187,7 +187,7 @@ nonisolated enum HomeServer {
         switch c {
         case .listed: 0
         case .empty: 1
-        case .needsKey, .refused, .noPlan: 2
+        case .needsKey, .refused, .noPlan, .badKey: 2
         case .noList: port ? 3 : 5
         case .trouble: 4
         // A typed port says which program is meant. Without one, a web page beside closed ports says only that the computer is on.

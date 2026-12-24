@@ -748,7 +748,7 @@ struct RootView: View {
         .onChange(of: app.link) { if app.link == .ok { app.research.wake(); app.shop.waiting.kick(); Task { await router.timetable.wake(); await app.backups.wake() } } }
         .onChange(of: phase) { _, now in
             if now == .active { router.receive(); Bell.clear(); Task { await app.phone.look(); await app.near.look(); await router.askNoticesIfDue(); await app.shop.waiting.resume() } }
-            if now == .active { app.shop.waiting.kick() }
+            if now == .active { app.reopen(); app.shop.waiting.kick() }
             if now == .background { app.shop.waiting.schedule() }
             if now == .active { if let c = router.now { router.timetable.opened(c) }; Task { await router.timetable.wake(); await router.askNoticesIfDue() } }
             if now == .active, app.link == .ok { app.research.wake() }

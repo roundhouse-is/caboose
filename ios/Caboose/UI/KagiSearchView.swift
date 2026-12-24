@@ -159,6 +159,7 @@ struct KagiSearchView: View {
             SearchToneCard(tone: "none", title: "Signed out of Kagi", words: "The key Kagi made for you stays at Kagi. You can delete it there: Settings, API.")
         }
 
+        if app.searchShut(.kagi) { SearchShutCard(service: "Kagi") }
         if own && (signedIn || !savedKey.isEmpty) {
             SearchToneCard(
                 tone: "green",
@@ -273,7 +274,7 @@ struct KagiSearchView: View {
             if keyResult.ok {
                 SearchToneCard(tone: "green", title: keyResult.words, words: "Kagi is in use for every web search. About 1.2 cents each.")
             } else {
-                let words = keyResult.words == "That does not look like a key"
+                let words = keyResult.words == "That does not look like a key" || keyResult.words == ServerKey.bad
                     ? "Copy it again at kagi.com/api/keys."
                     : "Make a new key at kagi.com/api/keys and paste it."
                 SearchToneCard(tone: "red", title: keyResult.words, words: words)
@@ -288,7 +289,8 @@ struct KagiSearchView: View {
     }
 
     private func verifyKey(_ raw: String) {
-        let candidate = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let candidate = ServerKey.clean(raw)
+        if let why = ServerKey.problem("", candidate) { keyResult = (false, why); return }
         guard KagiAuth.looksLikeKey(candidate) else {
             keyResult = (false, "That does not look like a key")
             return
@@ -322,6 +324,12 @@ struct KagiSearchView: View {
             busy = false
         }
     }
+}
+
+/// Said where a service for web search has a key or a sign-in that does not open now.
+struct SearchShutCard: View {
+    let service: String
+    var body: some View { SearchToneCard(tone: "red", title: "The saved key did not open", words: KeyShut.words("key for \(service)")) }
 }
 
 private struct KagiCostCard: View {

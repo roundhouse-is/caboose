@@ -123,6 +123,7 @@ struct ChatGptLogin: View {
     static let signOut = "The sign-in is ended at ChatGPT and deleted from this iPhone. Chats and memory stay."
     var body: some View {
         let a = app.account(server), signedIn = a?.signedIn == true && !server.needsKey
+        if a == nil, app.chatGpt.shut { Text(KeyShut.words("sign-in for ChatGPT")).voice(.body, Ink.soft) }
         if let email = a?.email, !email.isEmpty { Text((signedIn ? "Signed in as " : "Last signed in as ") + email + ".").voice(.body, Ink.soft) }
         if signedIn, a?.mayChat == true { ManageUsage().frame(minHeight: 44) } else {
             if signedIn { Text("ChatGPT has not allowed Caboose to use this plan.").voice(.body) }

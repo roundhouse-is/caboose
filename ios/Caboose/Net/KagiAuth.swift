@@ -256,7 +256,7 @@ nonisolated enum KagiAuth {
     }()
 
     static func looksLikeKey(_ raw: String) -> Bool {
-        let k = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let k = ServerKey.clean(raw)
         return k.count >= 8 && !k.contains(where: \.isWhitespace) && k.unicodeScalars.allSatisfy { (33...126).contains($0.value) }
     }
 
@@ -655,7 +655,8 @@ nonisolated enum KagiAuth {
     }
 
     @concurrent static func checkKey(_ key: String, mcp: String = mcpURL) async -> KeyCheck {
-        let clean = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        let clean = ServerKey.clean(key)
+        guard ServerKey.fits(clean) else { return .failed(why: ServerKey.bad, httpStatus: 0) }
         guard looksLikeKey(clean) else { return .failed(why: "That does not look like a key", httpStatus: 0) }
         switch await checkMcpAccess(token: clean, mcp: mcp) {
         case .ok(let initCode, let listCode, _, _): return .accepted(via: "mcp", initStatus: initCode, listStatus: listCode)

@@ -305,7 +305,7 @@ struct BackupRestore {
         }
         s.searchURLs.merge((doc.searchUrls ?? [:]).filter { !$0.value.isEmpty }) { $1 }
         s.searchOff = doc.searchOff ?? []; s.searchRests = [:]; s.searchLast = [:]
-        let wanted = doc.searchBy.flatMap(SearchKind.init) ?? s.search, ready = wanted == .builtIn || wanted.ready(url: s.searchURLs[wanted.rawValue] ?? "", hasKey: !app.searchLogin(wanted).key.isEmpty)
+        let wanted = doc.searchBy.flatMap(SearchKind.init) ?? s.search, ready = wanted == .builtIn || wanted.ready(url: s.searchURLs[wanted.rawValue] ?? "", hasKey: !app.searchLogin(wanted).key.isEmpty || app.keyShut(wanted))
         if ready { s.searchBy = wanted.rawValue }
         s.suggestionsOn = doc.suggestionsOn ?? s.suggestionsOn
         s.suggestionLedger = doc.suggestionLedger ?? s.suggestionLedger

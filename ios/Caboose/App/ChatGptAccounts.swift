@@ -50,9 +50,28 @@ struct ChatGptAttempt { var state = PKCE.word(24), nonce = PKCE.word(24), verifi
     init(_ secrets: Secrets, now: @escaping () -> Date = { .now }, pauses: [Duration] = [.seconds(1), .seconds(4)]) {
         self.secrets = secrets; self.now = now; self.pauses = pauses
         kept = (try? JSONDecoder().decode(Kept.self, from: Data(secrets[.chatgpt].utf8))) ?? Kept()
+        shut = secrets.look(.chatgpt) == .notNow
+    }
+    /// The accounts are there, and the Keychain does not give them now. Nothing is written until it does.
+    private(set) var shut = false
+    /// Takes the accounts as soon as they open, and with them what came meanwhile.
+    func reopen() {
+        guard shut else { return }
+        let found = secrets.look(.chatgpt)
+        guard found != .notNow else { return }
+        shut = false
+        guard case .text(let s) = found, var old = try? JSONDecoder().decode(Kept.self, from: Data(s.utf8)) else { return }
+        for a in kept.accounts {
+            old.accounts.removeAll { $0.client == a.client }
+            if !a.server.isEmpty { for i in old.accounts.indices where old.accounts[i].server == a.server { old.accounts[i].server = "" } }
+            old.accounts.append(a)
+        }
+        if !kept.issued.isEmpty { old.issued = kept.issued }
+        old.welcomed = old.welcomed || kept.welcomed
+        kept = old
     }
     /// What the Keychain does not take stays good until the app ends.
-    private func store() { if let d = try? JSONEncoder().encode(kept) { try? secrets.put(String(decoding: d, as: UTF8.self), in: .chatgpt) } }
+    private func store() { reopen(); if !shut, let d = try? JSONEncoder().encode(kept) { try? secrets.put(String(decoding: d, as: UTF8.self), in: .chatgpt) } }
 
     var all: [ChatGptAccount] { kept.accounts }
     /// Written down when it is first needed.
@@ -118,6 +137,8 @@ struct ChatGptAttempt { var state = PKCE.word(24), nonce = PKCE.word(24), verifi
     }
 
     private func ready(_ server: String) throws -> ChatGptAccount {
+        reopen()
+        if shut, of(server) == nil { throw ChatGptFault.shut }
         guard let a = of(server), a.signedIn else { throw ChatGptFault.signedOut }
         guard a.mayChat else { throw ChatGptFault.planOff }
         return a

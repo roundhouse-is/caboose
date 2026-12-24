@@ -12,7 +12,8 @@ import Foundation
     static func reset() { picks = [:] }
 
     static func read(_ kind: SearchKind, url: String, key: String, target: String) async throws -> String {
-        let text: String
+        let text: String, key = ServerKey.clean(key)
+        guard ServerKey.fits(key) else { throw SearchFault(why: ServerKey.badWhy, refused: true, kind: .keyRefused) }
         switch kind {
         case .parallel, .exa: text = try await mcp(kind, url, key, target)
         case .firecrawl: text = try await firecrawl(url, key, target)

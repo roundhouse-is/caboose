@@ -60,6 +60,8 @@ nonisolated enum Checked: Equatable {
     case noPlan
     /// The computer is there and no program listens, or one answers only its own computer.
     case shut
+    /// The key has a character that no header can carry, so nothing was sent.
+    case badKey
 }
 
 /// Client for one server with OpenAI-compatible paths.
@@ -77,10 +79,12 @@ nonisolated struct Server: ChatBackend, Sendable {
     private let bare: Bool
     /// The models its list says it serves only in the Responses format.
     private let responsesOnly: Set<String>
+    /// There is a key, and it does not open now. Nothing is sent without it.
+    private let shut: Bool
 
     /// `list` is the last one of this address: what it says about paths and formats counts for every request.
-    init(url: String, key: String, roundhouse: Bool = true, name: String = "", accounts: ChatGptAccounts? = nil, list: ModelList? = nil) {
-        self.url = url; self.key = key; self.name = name; self.accounts = accounts
+    init(url: String, key: String, roundhouse: Bool = true, name: String = "", accounts: ChatGptAccounts? = nil, list: ModelList? = nil, shut: Bool = false) {
+        self.url = url; self.key = ServerKey.clean(key); self.shut = shut; self.name = name; self.accounts = accounts
         service = Service.at(url)
         self.roundhouse = roundhouse && service == nil
         let mine = list?.url == url ? list : nil
@@ -110,6 +114,8 @@ nonisolated struct Server: ChatBackend, Sendable {
 
     private func request(_ path: String, intent: String = "interactive", timeout: TimeInterval? = nil) throws -> URLRequest {
         guard let u = URL(string: url + path) else { throw ServerError(kind: .unreachable, message: "The server address is not valid. Check it in Settings.") }
+        if shut { throw ServerError(kind: .refused, code: 401, message: KeyShut.words("key")).by(name) }
+        if !ServerKey.fits(key) { throw ServerError(kind: .refused, code: 401, message: ServerKey.bad).by(name) }
         var r = URLRequest(url: u)
         if let timeout { r.timeoutInterval = timeout }
         if !key.isEmpty { r.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
@@ -150,6 +156,7 @@ nonisolated struct Server: ChatBackend, Sendable {
     }
 
     private func listed() async -> Checked {
+        if !ServerKey.fits(key) { return .badKey }
         do {
             let (data, resp) = try await Self.session.data(for: request(listPath, timeout: 15))
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0

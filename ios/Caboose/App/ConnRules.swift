@@ -197,6 +197,7 @@ nonisolated enum ConnRules {
     static func searchRow(
         kind: SearchKind,
         hasKey: Bool,
+        shut: Bool = false,
         status: SearchStatusKind,
         lastStatus: SearchStatusKind? = nil,
         network: Bool = true,
@@ -210,6 +211,9 @@ nonisolated enum ConnRules {
                 line: "No account needed",
                 state: .on
             )
+        }
+        if shut {
+            return ConnRow(id: "web_search", group: .webSearch, name: kind.label, line: KeyShut.words("key"), state: .notWorking)
         }
         if kind.needsKey && !hasKey {
             return ConnRow(
@@ -265,6 +269,7 @@ nonisolated enum ConnRules {
     static func memoryRow(
         hasUrl: Bool,
         memOn: Bool,
+        shut: Bool = false,
         status: Mem.Status,
         lastStatus: Mem.Status? = nil,
         spaceName: String = "",
@@ -289,6 +294,9 @@ nonisolated enum ConnRules {
                 line: "Off. Chats use this phone's memory.",
                 state: .off
             )
+        }
+        if shut {
+            return ConnRow(id: "memory", group: .memory, name: "Nowledge Mem", line: KeyShut.words("key"), state: .notWorking)
         }
         let checking = status == .checking
         let offline = !network && (status == .unreachable || status == .checking)

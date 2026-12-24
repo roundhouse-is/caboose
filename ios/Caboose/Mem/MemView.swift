@@ -8,7 +8,7 @@ extension Mem {
         return switch status {
         case .connected: (Ink.green, "Connected", false)
         case .refused: (Ink.red, "Mem refused the key.", false)
-        case .unreachable: (Ink.red, "Cannot reach Mem.", false)
+        case .unreachable: (Ink.red, shut ? KeyShut.words("key") : "Cannot reach Mem.", false)
         case .unknown, .checking: (Ink.faint, "Not checked", false)
         }
     }

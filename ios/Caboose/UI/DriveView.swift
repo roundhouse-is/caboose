@@ -25,8 +25,10 @@ struct PlaceSection: View {
                 }
                 toDrive
             case .drive:
-                mail(drive.account?.email ?? "")
-                if !drive.ready { sign("Sign in again") }
+                if drive.shut { Text("Google Drive").voice(.body) } else {
+                    mail(drive.account?.email ?? "")
+                    if !drive.ready { sign("Sign in again") }
+                }
                 Button("Disconnect") { asks = true }.voice(.body, Ink.redText)
                     .choices($asks, "Disconnect Google Drive?", note: "Caboose forgets this sign-in and stops backing up to Drive. The backups already there stay. If you also remove Caboose in your Google account, its sign-ins on your other phones end too.") {
                         [Choice(label: "Disconnect", red: true) { wants = false; backups.disconnect() }, Choice(label: "Cancel")]
@@ -40,7 +42,7 @@ struct PlaceSection: View {
                 SignInState()
                 switch backups.state.place {
                 case .folder where !wants: foot("The newest three from this iPhone are kept.")
-                case .drive: foot(drive.ready ? "In the folder \"\(DriveApi.folder)\". The newest three from this iPhone are kept." : drive.account?.ended ?? "")
+                case .drive: foot(drive.ready ? "In the folder \"\(DriveApi.folder)\". The newest three from this iPhone are kept." : drive.shut ? KeyShut.words("sign-in for Google Drive") : drive.account?.ended ?? "")
                 default: foot(wants ? "Caboose keeps its backups in a folder of your Drive, \"\(DriveApi.folder)\". It can open only files it made itself and nothing else in your Drive." : "Once there is a place, Caboose makes a backup every week by itself.")
                 }
             }
@@ -123,7 +125,7 @@ private struct DriveList: View {
                         if !fault.isEmpty { NoteCard(color: Ink.red, title: fault).id(fault); Button("Try again") { tries += 1 }.buttonStyle(OutlineButton()) }
                         if work == nil { Button("Use another Google account") { sign(another: true) }.buttonStyle(WordButton()) }
                     } else {
-                        Text(drive.account?.ended ?? "Caboose can open only files it made itself and nothing else in your Drive.").voice(.body)
+                        Text(drive.shut ? KeyShut.words("sign-in for Google Drive") : drive.account?.ended ?? "Caboose can open only files it made itself and nothing else in your Drive.").voice(.body)
                         Button(drive.account == nil ? "Sign in with Google" : "Sign in again") { sign() }.buttonStyle(MainButton())
                     }
                     SignInState()

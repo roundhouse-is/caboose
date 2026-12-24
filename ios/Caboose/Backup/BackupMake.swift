@@ -13,6 +13,8 @@ struct BackupMake {
 
     /// Writes the phone as it is now to `url`. An empty `pass` leaves the file open.
     static func write(_ app: AppModel, pass: String, pictures: Bool, to url: URL, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> BackupHeader {
+        // A backup that leaves out a key looks whole, and nobody would know.
+        if !pass.isEmpty, app.connections.all.contains(where: app.connections.shut) { throw BackupFault(KeyShut.words("key of a service"), passes: true) }
         var make = BackupMake(app)
         let doc = make.doc(keys: !pass.isEmpty), media = pictures ? make.media : []
         var h = doc.header
@@ -180,7 +182,7 @@ struct BackupMake {
             toolOn: s.levels.mapValues { $0 != .off }, toolPerm: s.levels.filter { $0.value != .off }.mapValues(\.rawValue),
             modelServers: s.servers.map { m in
                 let plan = ChatGpt.owns(m.url)
-                return .init(id: m.id, name: m.name, url: plan ? Service.chatGpt.real : m.url, keyed: plan || m.needsKey || !app.states[m.url].key.isEmpty, typed: typed(m), login: plan ? ChatGpt.login : nil)
+                return .init(id: m.id, name: m.name, url: plan ? Service.chatGpt.real : m.url, keyed: plan || m.needsKey || !app.states[m.url].key.isEmpty || app.states[m.url].shut, typed: typed(m), login: plan ? ChatGpt.login : nil)
             },
             jobs: Dictionary(uniqueKeysWithValues: Job.allCases.compactMap { j in s.jobs[j.rawValue].map { (j.saved, .init(server: $0.server, model: $0.model)) } }),
             searchBy: s.searchBy, searchUrls: s.searchURLs, searchOff: s.searchOff, phoneSpeaks: s.phoneSpeaks, language: s.language, documents: papers, documentVersions: versions,

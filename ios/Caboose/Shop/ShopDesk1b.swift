@@ -6,7 +6,7 @@ extension ShopDesk {
         let s = app.settings
         if s.search != .builtIn {
             let login = app.searchLogin(s.search)
-            return s.search.ready(url: login.url, hasKey: !login.key.isEmpty)
+            return s.search.ready(url: login.url, hasKey: !login.key.isEmpty) && !app.keyShut(s.search)
         }
         return SearchTable.freeOrder.contains { !s.searchOff.contains($0.id) } || !s.searchOff.contains(SearchKind.wikipedia.id)
     }

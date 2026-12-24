@@ -139,7 +139,8 @@ struct ConnectView: View {
         at = a.url; guessed = a.guessed; busy = true
         Task {
             // The saved key is never shown, so an empty field means the key stays.
-            let was = goal.server(app), k = key.isEmpty && a.url == was?.url ? app.states[a.url].key : key.trimmingCharacters(in: .whitespacesAndNewlines)
+            let was = goal.server(app), k: String
+            do { k = key.isEmpty && a.url == was?.url ? try app.savedKey(a.url) : ServerKey.clean(key) } catch { busy = false; problem = error.told("Something went wrong. Try again."); return }
             let r = await Server(url: a.url, key: k).look()
             found = r; checkedKey = k
             if case .listed(let l) = r, ModelProbe.needed(list: l, asksChat: app.asksChat(at: a.url, r)) {
@@ -216,6 +217,7 @@ struct CheckCard: View {
         case .empty: return (Ink.amber, "Connected, no models", "Add a model on the server, then check again.")
         case .refused: return (Ink.red, "The server refused this key", "")
         case .needsKey: return (Ink.red, "This server needs a key", "")
+        case .badKey: let said = ServerKey.bad.split(separator: ". ", maxSplits: 1); return (Ink.red, String(said[0]), String(said[1]))
         case .noPlan: return (Ink.red, "This key has no plan there", "Make a key in the workspace that has the plan, then paste it.")
         case .notAServer: return (Ink.red, "No model server at this address", "Something answered, but not with a model list.")
         case .trouble(let code): return (Ink.red, "The server has a fault", "It answered with error \(code). Check again in a moment.")

@@ -174,6 +174,7 @@ nonisolated enum OpenRouter {
     struct Asked: Equatable, Sendable { var signedOut = false, account: Account? }
 
     static func account(_ api: String, key: String) async -> Asked {
+        guard ServerKey.fits(key) else { return Asked() }
         var r = URLRequest(url: URL(string: "\(api)/v1/key")!)
         r.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         guard let (data, resp) = try? await http.data(for: r), let status = (resp as? HTTPURLResponse)?.statusCode else { return Asked() }

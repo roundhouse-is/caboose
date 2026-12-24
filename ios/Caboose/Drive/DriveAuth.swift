@@ -45,14 +45,22 @@ nonisolated struct DriveAccount: Codable, Equatable, CustomStringConvertible {
         self.hosts = hosts ?? base.map(DriveHosts.init(standIn:)) ?? DriveHosts()
         self.client = client ?? (base == nil ? Self.built : "stand-in.apps.googleusercontent.com")
         self.secrets = secrets; self.carrier = carrier; self.now = now
-        account = try? JSONDecoder().decode(DriveAccount.self, from: Data(secrets[.drive].utf8))
+        read()
     }
+    /// There is a sign-in, and the Keychain does not give it now.
+    private(set) var shut = false
+    private func read() {
+        let found = secrets.look(.drive)
+        shut = found == .notNow
+        if case .text(let s) = found { account = try? JSONDecoder().decode(DriveAccount.self, from: Data(s.utf8)) }
+    }
+    func reopen() { if shut { read() } }
     private func keep(_ a: DriveAccount?) throws {
         try secrets.put(a.map { String(decoding: try JSONEncoder().encode($0), as: UTF8.self) } ?? "", in: .drive)
-        account = a
+        account = a; shut = false
     }
     /// Without a client nobody can sign in, so Drive is not shown.
-    var offered: Bool { !client.isEmpty || account != nil }
+    var offered: Bool { !client.isEmpty || account != nil || shut }
     var ready: Bool { account.map(\.ended.isEmpty) ?? false }
     var api: DriveApi { DriveApi(hosts: hosts, carrier: carrier, pause: pause) { [weak self] in guard let self else { throw CancellationError() }; return try await token(refused: $0) } }
 
@@ -111,6 +119,8 @@ nonisolated struct DriveAccount: Codable, Equatable, CustomStringConvertible {
     /// A token that works, renewed when it is about to end. `refused` is the one that Google just turned down.
     func token(refused: String = "") async throws -> String {
         if let renewing { return try await renewing.value }
+        reopen()
+        if shut { throw DriveFault(.busy, KeyShut.words("sign-in for Google Drive")) }
         guard let a = account else { throw DriveFault(.signIn, "Google Drive is not connected. Sign in first.") }
         if a.access != refused, a.expires.timeIntervalSince(now()) > 120 { return a.access }
         if a.refresh.isEmpty { throw end(a) }

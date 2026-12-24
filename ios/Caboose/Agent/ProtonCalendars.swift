@@ -20,8 +20,10 @@ nonisolated struct ProtonLink: Codable, Identifiable, Equatable, Hashable, Senda
     private let file: URL
     private let saved: Bool
     private var memory: [UUID: String] = [:]
+    private let look: (String) -> Keychain.Found
 
-    init(folder: URL, saved: Bool = true) {
+    init(folder: URL, saved: Bool = true, keychain: @escaping (String) -> Keychain.Found = { Keychain.look($0, in: .calendar) }) {
+        look = keychain
         self.file = folder.appending(path: "calendar_links.json")
         self.saved = saved
         all = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(Saved.self, from: $0) }?.all ?? []
@@ -32,7 +34,7 @@ nonisolated struct ProtonLink: Codable, Identifiable, Equatable, Hashable, Senda
     }
     func secret(_ id: UUID) -> String {
         if let s = memory[id] { return s }
-        guard saved, let s = Keychain.read(id.uuidString, in: .calendar) else { return "" }
+        guard saved, case .text(let s) = look(id.uuidString) else { return "" }
         memory[id] = s
         return s
     }

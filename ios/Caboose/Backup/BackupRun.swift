@@ -54,7 +54,7 @@ struct BackupPhone {
         self.app = app; self.secrets = secrets; self.drive = drive ?? Drive(secrets)
         file = app.store.home.appending(path: "backups.json"); folder = app.store.home.appending(path: "backup")
         state = (try? JSONDecoder().decode(BackupState.self, from: Data(contentsOf: file))) ?? BackupState()
-        keyed = !secrets[.backup].isEmpty
+        keyed = !secrets[.backup].isEmpty || secrets.look(.backup) == .notNow
         // What was cut off while it was packed.
         if state.upload == nil { try? FileManager.default.removeItem(at: folder) }
     }
@@ -158,8 +158,12 @@ struct BackupPhone {
 
     // MARK: Making one
 
+    /// The passphrase is there, and the Keychain does not give it now.
+    var shut: Bool { secrets.look(.backup) == .notNow }
     private func pass() throws -> String {
         guard state.locked else { return "" }
+        // The backup waits for it. One without the lock would show everything.
+        if shut { throw BackupFault(KeyShut.words("passphrase"), passes: true) }
         let p = secrets[.backup]
         if p.isEmpty { throw BackupFault.noKey }
         return p

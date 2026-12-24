@@ -393,7 +393,7 @@ private struct PlanKeyView: View {
     }
     @ViewBuilder private var field: some View {
         Text("A key works like a password. It stays in the Keychain of this iPhone.").voice(.small, Ink.soft)
-        PasteWords { t in let k = t.trimmingCharacters(in: .whitespacesAndNewlines); if Pasted.looksLikeKey(k) { check(k) } else { found = nil; note = "Copy it again at \(plan.site)." } }.disabled(busy)
+        PasteWords { t in let k = ServerKey.clean(t); if Pasted.looksLikeKey(k) { check(k) } else { found = nil; note = "Copy it again at \(plan.site)." } }.disabled(busy)
         KeyField(text: $key, hint: "Or type it here", label: "Key", short: "Key") { check(key) }
         if !key.isEmpty, found == nil { Button(busy ? "Checking" : "Check this key") { check(key) }.buttonStyle(OutlineButton()).disabled(busy) }
     }
@@ -416,7 +416,7 @@ private struct PlanKeyView: View {
     }
 
     private func check(_ raw: String) {
-        let k = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let k = ServerKey.clean(raw)
         guard !busy, !k.isEmpty else { return }
         busy = true; note = nil; found = nil
         Task {

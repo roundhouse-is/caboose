@@ -313,6 +313,7 @@ final class MCPClient {
         for attempt in 0...1 {
             let signedIn = try await bearer?.token(rejected)
             let key = signedIn.map { ServerKey(header: "Authorization", value: "Bearer \($0)") } ?? self.key
+            if let key, !ServerKey.fits(key.value) { throw MCPFault(ServerKey.bad) }
             var r = URLRequest(url: at)
             r.httpMethod = "POST"; r.httpBody = Data(body.encoded.utf8)
             r.setValue("application/json", forHTTPHeaderField: "Content-Type")

@@ -38,6 +38,8 @@ nonisolated struct MemSkill: Codable, Equatable, Identifiable, Sendable {
 /// names one, so the default one applies. The calls are in docs/architecture/memory-source.md.
 nonisolated struct MemClient: Sendable {
     let url: String, key: String, space: String
+    /// There is a key, and it does not open now. Mem is not asked without it.
+    var shut = false
 
     private static func session(_ seconds: Double, _ guardian: URLSessionDelegate) -> URLSession {
         let c = URLSessionConfiguration.ephemeral
@@ -54,6 +56,8 @@ nonisolated struct MemClient: Sendable {
         c.percentEncodedPath += path
         if !query.isEmpty { c.queryItems = query.map { URLQueryItem(name: $0.0, value: $0.1) }; c.percentEncodedQuery = c.percentEncodedQuery?.replacing("+", with: "%2B") }
         guard let to = c.url else { throw MemFault(kind: .unreachable, words: "Not a valid address.") }
+        if shut { throw MemFault(kind: .unreachable, words: KeyShut.words("key")) }
+        guard ServerKey.fits(key) else { throw MemFault(kind: .refused, words: ServerKey.bad) }
         var r = URLRequest(url: to)
         r.httpMethod = method
         if !key.isEmpty { r.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization"); r.setValue(key, forHTTPHeaderField: "X-NMEM-API-Key") }

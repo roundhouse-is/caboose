@@ -139,7 +139,9 @@ struct HomeView: View {
     private func find() {
         guard !busy, !address.trimmingCharacters(in: .whitespaces).isEmpty else { return }
         typing = false; busy = true; problem = nil; result = nil
-        let typedKey = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        let typedKey = ServerKey.clean(key)
+        // A server that asks for no key would take the bad one in silence.
+        if let why = ServerKey.problem("", typedKey) { busy = false; problem = why; return }
         Task {
             guard let r = await HomeServer.find(address, key: typedKey) else { busy = false; problem = "This is not a valid address."; return }
             var known = false
@@ -162,6 +164,6 @@ struct HomeView: View {
     }
     private func keep() {
         guard let r = result, let list else { return }
-        do { try take(Reached(url: r.url, key: key.trimmingCharacters(in: .whitespacesAndNewlines), list: list, chat: asks ? chatModel : nil)) } catch { problem = error.told("Something went wrong. Try again.") }
+        do { try take(Reached(url: r.url, key: ServerKey.clean(key), list: list, chat: asks ? chatModel : nil)) } catch { problem = error.told("Something went wrong. Try again.") }
     }
 }

@@ -31,7 +31,9 @@ nonisolated struct Secret: Codable, Equatable { var key = "", signIn: SignIn? = 
 final class Secrets {
     private var known: [UUID: Secret] = [:]
     private let saved: Bool, keychain: (UUID) -> Keychain.Found
-    init(saved: Bool = true, keychain: @escaping (UUID) -> Keychain.Found = { Keychain.look($0.uuidString, in: .connection) }) { self.saved = saved; self.keychain = keychain }
+    /// How the drawers that hold no more than names are read.
+    let drawer: (String, Keychain.Drawer) -> Keychain.Found
+    init(saved: Bool = true, keychain: @escaping (UUID) -> Keychain.Found = { Keychain.look($0.uuidString, in: .connection) }, drawer: @escaping (String, Keychain.Drawer) -> Keychain.Found = { Keychain.look($0, in: $1) }) { self.saved = saved; self.keychain = keychain; self.drawer = drawer }
 
     subscript(_ id: UUID) -> Secret { if case .there(let s) = look(id) { s } else { Secret() } }
     /// Whether a secret is there, is gone for good, or only cannot be opened just now.
@@ -48,6 +50,7 @@ final class Secrets {
             return .there(s)
         }
     }
+    func shut(_ id: UUID) -> Bool { if case .notNow = look(id) { true } else { false } }
     func put(_ id: UUID, _ s: Secret) throws {
         known[id] = s
         if saved { try Keychain.save(String(decoding: JSONEncoder().encode(s), as: UTF8.self), for: id.uuidString, in: .connection) }
@@ -56,7 +59,8 @@ final class Secrets {
 
     private var single: [Keychain.Drawer: String] = [:]
     /// The one secret of a drawer that holds no more.
-    subscript(_ d: Keychain.Drawer) -> String { single[d] ?? (saved ? Keychain.read(d.rawValue, in: d) ?? "" : "") }
+    subscript(_ d: Keychain.Drawer) -> String { if case .text(let s) = look(d) { s } else { "" } }
+    func look(_ d: Keychain.Drawer) -> Keychain.Found { single[d].map { .text($0) } ?? (saved ? drawer(d.rawValue, d) : .gone) }
     func put(_ s: String, in d: Keychain.Drawer) throws {
         if saved { try Keychain.save(s, for: d.rawValue, in: d) }
         single[d] = s
@@ -98,6 +102,7 @@ final class Secrets {
     init(_ secrets: Secrets, _ ids: [UUID], oauth: OAuth = OAuth(), now: @escaping () -> Date = { .now }) {
         self.secrets = secrets; self.oauth = oauth; self.now = now
         for id in ids {
+            if secrets.shut(id) { states[id] = Status(state: .fault, detail: KeyShut.words("sign-in")) }
             guard let s = secrets[id].signIn else { continue }
             if !s.valid { states[id] = Status(state: .signIn, detail: s.quiet ? "" : Self.ended); if !s.quiet { lost.insert(id) } }
         }
@@ -110,7 +115,9 @@ final class Secrets {
     func signedIn(_ id: UUID) -> Bool { secrets[id].signIn?.valid == true }
     func dismiss(_ id: UUID) { change(id) { $0?.quiet = true }; lost.remove(id) }
 
-    private func change(_ id: UUID, _ f: (inout SignIn?) -> Void) {
+    /// What did not open is not written over, except by a person who signs in or out.
+    private func change(_ id: UUID, chosen: Bool = false, _ f: (inout SignIn?) -> Void) {
+        if !chosen, secrets.shut(id) { return }
         var s = secrets[id]
         f(&s.signIn)
         // A phone that cannot write the Keychain still has the sign-in until the app ends.
@@ -156,7 +163,7 @@ final class Secrets {
             let g = try await oauth.exchange(s, code: code, verifier: verifier)
             s.access = g.access; s.refresh = g.refresh; s.expires = expiry(g)
             if !g.scope.isEmpty { s.scope = g.scope }
-            change(c.id) { $0 = s }
+            change(c.id, chosen: true) { $0 = s }
             states[c.id] = Status(state: .ready); lost.remove(c.id)
             return .done
         } catch {
@@ -171,7 +178,7 @@ final class Secrets {
     private func expiry(_ g: Grant) -> Date? { g.seconds > 0 ? now().addingTimeInterval(Double(g.seconds)) : nil }
 
     /// The tokens are only forgotten here. The server is not told.
-    func signOut(_ id: UUID) { change(id) { $0 = nil }; states[id] = Status(state: .signIn); lost.remove(id) }
+    func signOut(_ id: UUID) { change(id, chosen: true) { $0 = nil }; states[id] = Status(state: .signIn); lost.remove(id) }
     func forget(_ id: UUID) { states[id] = nil; lost.remove(id) }
 
     func bearer(_ id: UUID) -> Bearer {
@@ -190,6 +197,8 @@ final class Secrets {
 
     private func token(_ id: UUID, rejected: String?) async throws -> String? {
         if let t = renewing[id] { _ = try? await t.value }
+        // Asked without it, the service would say that nobody is signed in.
+        if secrets.shut(id) { throw KeyShut("sign-in") }
         guard let s = secrets[id].signIn else { return nil }
         guard s.valid else { throw MCPFault.signIn }
         func holds(_ early: Double) -> Bool { !s.access.isEmpty && s.access != rejected && (s.expires.map { $0.addingTimeInterval(-early) > now() } ?? true) }
@@ -241,7 +250,7 @@ final class Secrets {
         let signIns = SignIns(secrets, list.map(\.id))
         self.signIns = signIns
         let heard = Heard()
-        tools = ServerTools(connect: { c in MCPClient(url: c.url, key: secrets[c.id].key, bearer: signIns.bearer(c.id), speaks: c.speaks, heard: { heard.to?(c.id, $0) }) }, report: { signIns.report($0.id, $1) })
+        tools = ServerTools(connect: { c in MCPClient(url: c.url, key: secrets[c.id].key, bearer: signIns.bearer(c.id), speaks: c.speaks, heard: { heard.to?(c.id, $0) }) }, report: { signIns.report($0.id, $1) }, keeps: { !secrets.shut($0.id) })
         heard.to = { [weak self] id, v in self?.speaks(id, v) }
     }
     /// Lets the clients reach the list, which does not exist yet while they are made.
@@ -268,6 +277,8 @@ final class Secrets {
     }
     func remove(_ c: Connection) { all.removeAll { $0.id == c.id }; save(); tools.forget(c.id); signIns.forget(c.id); secrets.remove(c.id) }
     func key(_ c: Connection) -> String { secrets[c.id].key }
+    /// Its key or sign-in is there and does not open now.
+    func shut(_ c: Connection) -> Bool { secrets.shut(c.id) }
     func hasKey(_ c: Connection) -> Bool { !key(c).isEmpty }
 
     func signIn(_ c: Connection, client: String = "", clientSecret: String = "", browser: (URL) async throws -> URL) async -> SignIns.Outcome {

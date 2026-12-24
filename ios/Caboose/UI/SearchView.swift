@@ -131,11 +131,12 @@ struct SearchView: View {
                 Stencil("Your own", Ink.soft).padding(.top, 8)
                 let last = app.settings.searchLast[own.id]
                 let hasLogin = !app.searchLogin(own).key.isEmpty || (own == .kagi && app.kagi.isSignedIn)
-                let line: String = own == .kagi && app.kagi.lost ? "Sign in again."
+                let shut = app.searchShut(own)
+                let line: String = shut ? "Its key does not open right now." : own == .kagi && app.kagi.lost ? "Sign in again."
                     : !hasLogin && own.needsKey ? (own == .kagi && KagiAuth.signInEnabled ? "Sign in again" : "\(own.label) needs a key.")
                     : app.searchStatus == .keyRefused ? "Did not accept the key."
                     : last.map { "Answered last, \(searchAgo($0, now))" } ?? "In use, first"
-                let lamp: Color = (own == .kagi && app.kagi.lost) || app.searchStatus == .keyRefused || (own.needsKey && !hasLogin) ? Ink.red : Ink.green
+                let lamp: Color = shut || (own == .kagi && app.kagi.lost) || app.searchStatus == .keyRefused || (own.needsKey && !hasLogin) ? Ink.red : Ink.green
                 Button { openDetail(own) } label: {
                     SearchRowView(lamp: lamp, name: own.label, line: line)
                 }.buttonStyle(.plain)
@@ -184,7 +185,8 @@ struct SearchView: View {
             } else if addKeyFor == k {
                 keyEntry(k)
             } else if own {
-                SearchToneCard(tone: "green", title: "In use, first", words: "Every web search in chats, Live, runs and research goes to \(k.label) first.")
+                if app.searchShut(k) { SearchShutCard(service: k.label); Button("Paste key") { addKeyFor = k; key = ""; said = nil }.buttonStyle(OutlineButton()) }
+                else { SearchToneCard(tone: "green", title: "In use, first", words: "Every web search in chats, Live, runs and research goes to \(k.label) first.") }
                 Toggle(isOn: Binding(get: { app.settings.searchFreeFallback }, set: { app.settings.searchFreeFallback = $0 })) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("When \(k.label) fails, use the free ones").voice(.body)
@@ -214,6 +216,7 @@ struct SearchView: View {
                     Button("Add your address") { addKeyFor = k; key = ""; said = nil }.buttonStyle(MainButton()).padding(.top, 6)
                 }
                 if k.keyed {
+                    if app.searchShut(k) { SearchShutCard(service: k.label) }
                     if !app.searchLogin(k).key.isEmpty {
                         Button("Use \(k.label) first") { app.settings.searchBy = k.id; app.resetSearchStatus() }.buttonStyle(OutlineButton())
                         Button("Remove \(k.label)") { app.removeSearch(k) }.buttonStyle(OutlineButton())
@@ -248,7 +251,7 @@ struct SearchView: View {
 
     private func check(_ k: SearchKind) {
         let saved = app.searchLogin(k)
-        let login = SearchLoginValue(url: url.trimmingCharacters(in: .whitespacesAndNewlines), key: key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? saved.key : key.trimmingCharacters(in: .whitespacesAndNewlines))
+        let typed = ServerKey.clean(key), login = SearchLoginValue(url: url.trimmingCharacters(in: .whitespacesAndNewlines), key: typed.isEmpty ? saved.key : typed)
         let provider = SearchProvider(k, url: login.url, key: login.key)
         typing = false; busy = true
         Task {

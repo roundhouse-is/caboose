@@ -97,7 +97,7 @@ nonisolated struct SearchRest: Codable, Equatable, Sendable {
     var until: Date, reason: String = "fault"
 }
 
-nonisolated struct SearchLoginValue: Sendable { var url = "", key = "" }
+nonisolated struct SearchLoginValue: Sendable { var url = "", key = "", shut = false }
 
 nonisolated struct SearchOutcome: Sendable {
     var hits: [WebHit] = []
@@ -244,6 +244,8 @@ nonisolated enum SearchNormal {
 nonisolated struct SearchProvider: Sendable {
     let kind: SearchKind, url: String, key: String, kagiMcpURL: String
     let kagiBearer: (@MainActor @Sendable () -> Bearer?)?
+    /// There is a key, and it does not open now. The service is not asked without it.
+    let shut: Bool
     private static let most = 6
     private static let session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
@@ -251,10 +253,10 @@ nonisolated struct SearchProvider: Sendable {
         return URLSession(configuration: c, delegate: SameHost(), delegateQueue: nil)
     }()
 
-    init(_ kind: SearchKind, url: String = "", key: String = "", kagiMcpURL: String = "", kagiBearer: (@MainActor @Sendable () -> Bearer?)? = nil) {
-        self.kind = kind
+    init(_ kind: SearchKind, url: String = "", key: String = "", kagiMcpURL: String = "", kagiBearer: (@MainActor @Sendable () -> Bearer?)? = nil, shut: Bool = false) {
+        self.shut = shut; self.kind = kind
         self.url = url.trimmingCharacters(in: .whitespacesAndNewlines)
-        self.key = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.key = ServerKey.clean(key)
         self.kagiMcpURL = kagiMcpURL.trimmingCharacters(in: .whitespacesAndNewlines)
         self.kagiBearer = kagiBearer
     }
@@ -262,9 +264,10 @@ nonisolated struct SearchProvider: Sendable {
     @concurrent func hits(_ query: String, language: String = "") async throws -> [WebHit] {
         // 400 is the shortest limit of the four.
         let q = String(query.trimmingCharacters(in: .whitespacesAndNewlines).prefix(400))
+        if shut { throw SearchFault(why: KeyShut.why, kind: .other) }
         if kind == .kagi, key.isEmpty, let kagiBearer { return try await kagiMcp(q, kagiBearer) }
         if kind.needsKey, key.isEmpty { throw SearchFault(why: "it needs a key", kind: .other) }
-        if key.unicodeScalars.contains(where: { !(33...126).contains($0.value) }) { throw SearchFault(why: "the key has a character that does not belong there", kind: .other) }
+        if key.unicodeScalars.contains(where: { !(33...126).contains($0.value) }) { throw SearchFault(why: ServerKey.badWhy, refused: true, kind: .keyRefused) }
         let w = SearchWhere.now(language)
         if kind == .duckduckgo { return try await duck(q, w) }
         if kind == .wikipedia { return try await wiki(q, language: w.language) }
@@ -507,6 +510,8 @@ nonisolated struct SearchProvider: Sendable {
             throw e
         } catch is CancellationError {
             throw CancellationError()
+        } catch is KeyShut {
+            throw SearchFault(why: KeyShut.why, kind: .other)
         } catch let e as MCPFault {
             if e.code == 401 {
                 #if DEBUG
@@ -690,7 +695,7 @@ nonisolated struct SearchEngine {
          call: ((SearchKind, SearchLoginValue, String, String) async throws -> [WebHit])? = nil) {
         self.settings = settings; self.login = login; self.now = now
         self.call = call ?? { k, l, q, lang in
-            try await SearchProvider(k, url: l.url, key: l.key, kagiMcpURL: kagiMcpURL, kagiBearer: k == .kagi ? kagiBearer : nil).hits(q, language: lang)
+            try await SearchProvider(k, url: l.url, key: l.key, kagiMcpURL: kagiMcpURL, kagiBearer: k == .kagi ? kagiBearer : nil, shut: l.shut).hits(q, language: lang)
         }
     }
 

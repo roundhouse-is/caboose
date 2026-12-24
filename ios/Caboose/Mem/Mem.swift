@@ -68,7 +68,9 @@ nonisolated struct MemSettings: Codable, Equatable {
     private struct Login: Codable { var url: String, key: String }
     private var login: Login? { try? JSONDecoder().decode(Login.self, from: Data(secrets[.mem].utf8)) }
     func key(for url: String) -> String { login.flatMap { $0.url == url ? $0.key : nil } ?? "" }
-    private func client(_ s: MemSettings) -> MemClient { MemClient(url: s.url, key: key(for: s.url), space: s.space) }
+    /// The saved key is there and does not open now.
+    var shut: Bool { secrets.look(.mem) == .notNow }
+    private func client(_ s: MemSettings) -> MemClient { MemClient(url: s.url, key: key(for: s.url), space: s.space, shut: shut) }
     var client: MemClient { client(settings) }
     /// What a chat carries. It follows the switch and the levels and never whether Mem answers.
     var tools: [Tool] { active && app.caps.tools ? MemTools.all.filter { app.settings.level($0) != .off } : [] }
@@ -78,8 +80,9 @@ nonisolated struct MemSettings: Codable, Equatable {
     /// Keeps the address and a new key only when they work, and says why they do not. An empty `key` means the saved one.
     func connect(_ address: String, key typed: String) async -> String? {
         guard let at = Address.clean(address) else { return "That is not an address." }
-        let key = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        let key = ServerKey.clean(typed)
         if let why = ServerKey.problem("", key) { return why }
+        if key.isEmpty, shut { return KeyShut.words("key") }
         let was = status, used = key.isEmpty ? self.key(for: at.url) : key
         status = .checking
         do {

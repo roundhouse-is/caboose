@@ -77,10 +77,12 @@ extension Realtime {
 /// Probes on the wire: a WebSocket upgrade that closes at once, never sending audio or session.update.
 nonisolated enum RealtimeProbeWire {
     static func endpoint(_ url: URL, key: String, timeout: Duration = RealtimeProbeRules.timeout) async -> ProbeAnswer {
-        await race(timeout) { await Handshake(url: url, key: key).run() }
+        guard ServerKey.fits(key) else { return .unknown }
+        return await race(timeout) { await Handshake(url: url, key: key).run() }
     }
 
     static func model(_ url: URL, key: String, timeout: Duration = RealtimeProbeRules.timeout) async -> ProbeAnswer {
+        guard ServerKey.fits(key) else { return .unknown }
         let socket = RealtimeSocket(url, key: key)
         return await race(timeout) {
             await withTaskCancellationHandler {

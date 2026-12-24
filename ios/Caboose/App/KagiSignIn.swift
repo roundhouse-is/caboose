@@ -39,6 +39,8 @@ nonisolated struct KagiSession: Codable, Equatable, CustomStringConvertible, Sen
     private(set) var state: State = .idle
     private(set) var session: KagiSession?
     private(set) var lost: Bool = false
+    /// There is a sign-in, and the Keychain does not give it now.
+    private(set) var shut = false
     private(set) var signOutNote: Bool = false
 
     private weak var app: AppModel?
@@ -50,18 +52,23 @@ nonisolated struct KagiSession: Codable, Equatable, CustomStringConvertible, Sen
     var isSignedIn: Bool { session?.signedIn == true }
     var deviceOffered: Bool { lastDiscovery?.deviceAuthorizationEndpoint != nil }
 
-    init(app: AppModel? = nil, onSearchBy: ((String) -> Void)? = nil) {
+    private let keychain: (String, Keychain.Drawer) -> Keychain.Found
+
+    init(app: AppModel? = nil, onSearchBy: ((String) -> Void)? = nil, keychain: @escaping (String, Keychain.Drawer) -> Keychain.Found = { Keychain.look($0, in: $1) }) {
         self.app = app
         self.onSearchBy = onSearchBy
-        let loaded = Self.loadSession()
-        self.session = loaded
-        self.lost = loaded.map { !$0.signedIn && !$0.quiet } ?? false
+        self.keychain = keychain
+        load()
     }
 
-    private static func loadSession() -> KagiSession? {
-        guard let raw = Keychain.read(keyName, in: .kagi), let data = raw.data(using: .utf8) else { return nil }
-        return try? JSONDecoder().decode(KagiSession.self, from: data)
+    private func load() {
+        let found = keychain(Self.keyName, .kagi)
+        shut = found == .notNow
+        guard case .text(let raw) = found else { return }
+        session = try? JSONDecoder().decode(KagiSession.self, from: Data(raw.utf8))
+        lost = session.map { !$0.signedIn && !$0.quiet } ?? false
     }
+    func reopen() { if shut { load() } }
 
     private static func saveSession(_ s: KagiSession?) {
         guard let s else {
@@ -189,7 +196,7 @@ nonisolated struct KagiSession: Codable, Equatable, CustomStringConvertible, Sen
             )
             Self.saveSession(saved)
             session = saved
-            lost = false
+            lost = false; shut = false
             setSearchBy(SearchKind.kagi.id)
             state = .signedIn
         case .familyMember(let stage, let httpStatus, let safeCode):
@@ -314,7 +321,7 @@ nonisolated struct KagiSession: Codable, Equatable, CustomStringConvertible, Sen
         deviceTask?.cancel(); deviceTask = nil
         let cur = session
         Self.saveSession(nil)
-        session = nil
+        session = nil; shut = false
         lost = false
         if let cur, !cur.refreshToken.isEmpty {
             _ = await KagiAuth.revoke(cur.revocationEndpoint, refreshToken: cur.refreshToken)
@@ -326,7 +333,7 @@ nonisolated struct KagiSession: Codable, Equatable, CustomStringConvertible, Sen
     }
 
     func bearerIfSignedIn() -> Bearer? {
-        guard isSignedIn else { return nil }
+        guard isSignedIn || shut else { return nil }
         return bearer()
     }
 
@@ -358,6 +365,8 @@ nonisolated struct KagiSession: Codable, Equatable, CustomStringConvertible, Sen
     private func accessToken(rejected: String?) async throws -> String? {
         if let t = refreshing { return try await t.value }
         let task = Task<String?, Error> {
+            reopen()
+            if shut { throw KeyShut("sign-in for Kagi") }
             guard let s = session else { return nil }
             guard s.signedIn else { throw MCPFault.signIn }
             let fresh = !s.accessToken.isEmpty && s.accessToken != rejected && (s.expiresAt == nil || s.expiresAt!.addingTimeInterval(-Self.earlySeconds) > .now)

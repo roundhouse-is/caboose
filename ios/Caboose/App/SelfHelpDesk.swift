@@ -113,6 +113,10 @@ extension AppModel {
         let s = settings, kind = s.search, login = searchLogin(kind)
         let kagiSignedIn = kind == .kagi && kagi.isSignedIn
         let hasKey = !kind.needsKey || !login.key.isEmpty || kagiSignedIn
+        if searchShut(kind) {
+            return SelfHelpState(part: "search", title: "Web search", subject: kind.label, status: "Not working", tone: "amber", why: KeyShut.words("key for \(kind.label)"),
+                                 rows: ["Chosen: \(kind.label). Its key does not open right now."], screen: "search", screenTitle: "Web search")
+        }
         let extra = kind != .builtIn && kind.billed ? "Credit is added on the \(kind.label) website." : ""
         if kind.needsKey && !hasKey {
             let why = "\(kind.label) needs a key from your \(kind.label) account." + (kind.billed ? " Each search is billed there." : "")
@@ -220,6 +224,9 @@ extension AppModel {
                                  why: on ? "Off. Chats use this phone's memory." : "Chats use the memory on this phone.",
                                  rows: [on ? "Nowledge Mem: off. Chats use this phone's memory." : "Memory: on this phone. Nowledge Mem is off."], screen: "memory", screenTitle: "Memory")
         }
+        if mem.shut {
+            return SelfHelpState(part: "memory", title: "Memory", subject: "Nowledge Mem", status: "Not working", tone: "red", why: KeyShut.words("key"), rows: ["Nowledge Mem: its key does not open right now. Chats use this phone's memory."], screen: "memory", screenTitle: "Memory")
+        }
         switch mem.status {
         case .connected: return SelfHelpState(part: "memory", title: "Memory", subject: "Nowledge Mem", status: "Working", tone: "green", why: "Nowledge Mem is connected.", rows: ["Nowledge Mem: connected."], screen: "memory", screenTitle: "Memory")
         case .refused: return SelfHelpState(part: "memory", title: "Memory", subject: "Nowledge Mem", status: "Needs you", tone: "amber", why: "Mem refused the key. Chats use this phone's memory.", rows: ["Nowledge Mem: the key was refused. Chats use this phone's memory."], screen: "memory", screenTitle: "Memory")
@@ -314,6 +321,7 @@ extension AppModel {
             }
             let login = searchLogin(kind)
             let kagiBearer: (@MainActor @Sendable () -> Bearer?)? = kind == .kagi && login.key.isEmpty ? { @MainActor @Sendable [weak self] in self?.kagi.bearerIfSignedIn() } : nil
+            if searchShut(kind) { return out("Still not working: \(KeyShut.words("key for \(kind.label)"))") }
             if kind.needsKey && login.key.isEmpty && !kagi.isSignedIn { return out("Error: \(kind.label) needs its key on the Web search screen.") }
             do {
                 let n = try await SearchProvider(kind, url: login.url, key: login.key, kagiBearer: kagiBearer).hits("railway turntable").count

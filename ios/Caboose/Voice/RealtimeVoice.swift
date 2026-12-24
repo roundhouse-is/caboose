@@ -99,6 +99,7 @@ import os
 
     private func session() async -> Outcome {
         guard let setup else { return .ended }
+        guard ServerKey.fits(setup.key) else { return .refused(RealtimeFault(status: 401, code: "bad_key")) }
         let socket = RealtimeSocket(setup.url, key: setup.key)
         var config = setup.config
         config.interrupt = audio.headset

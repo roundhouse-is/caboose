@@ -133,6 +133,7 @@ struct ConnectionsSection: View {
         return ConnRules.searchRow(
             kind: kind,
             hasKey: hasKey,
+            shut: app.searchShut(kind),
             status: app.searchStatus,
             lastStatus: app.searchLastStatus,
             network: app.network,
@@ -146,6 +147,7 @@ struct ConnectionsSection: View {
         return ConnRules.memoryRow(
             hasUrl: !s.url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
             memOn: s.on,
+            shut: app.mem.shut,
             status: app.mem.status,
             lastStatus: app.mem.lastStatus,
             spaceName: space,

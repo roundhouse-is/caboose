@@ -65,7 +65,7 @@ nonisolated struct Pasted: Equatable {
     var url = "", key = ""
     static func of(_ text: String) -> Pasted {
         let ends = CharacterSet(charactersIn: ",;\"'<>()`")
-        let words = text.split(whereSeparator: \.isWhitespace).map { $0.trimmingCharacters(in: ends) }.filter { !$0.isEmpty }
+        let words = text.split(whereSeparator: \.isWhitespace).map { ServerKey.clean(String($0)).trimmingCharacters(in: ends) }.filter { !$0.isEmpty }
         let key = words.first { $0.hasPrefix("rh_") && $0.count > 10 } ?? ""
         if let url = words.first(where: { $0.lowercased().hasPrefix("http://") || $0.lowercased().hasPrefix("https://") }) { return Pasted(url: url, key: key) }
         if words.count == 1, key.isEmpty, words[0].count < 100, words[0].contains(where: { ".:".contains($0) }), Address.clean(words[0]) != nil { return Pasted(url: words[0]) }

@@ -92,10 +92,8 @@ nonisolated enum CalendarLabels {
         }
     }
     var protonEntries: [ProtonEntry] {
-        proton.all.compactMap { l in
-            let url = proton.secret(l.id)
-            return url.isEmpty ? nil : ProtonEntry(link: l, url: url, key: Self.protonKey(l.id))
-        }
+        // One whose link does not open has an empty address. It stays in the list, so that a look can say that it was not read.
+        proton.all.map { ProtonEntry(link: $0, url: proton.secret($0.id), key: Self.protonKey($0.id)) }
     }
     func hasReadable(off: Set<String>) -> Bool {
         entries.contains { !off.contains($0.key) } || protonEntries.contains { !off.contains($0.key) }
@@ -214,6 +212,7 @@ nonisolated enum CalendarLabels {
         }
         for entry in protonEntries where !off.contains(entry.key) {
             let label = entry.link.name
+            if entry.url.isEmpty { missed.append("\(label) was not read: its saved link does not open on this iPhone now."); continue }
             do {
                 let ics = try await client.fetchIcs(url: entry.url)
                 out += Ical.occurrences(ics, from: from, to: to, calendar: label, zone: zone)
