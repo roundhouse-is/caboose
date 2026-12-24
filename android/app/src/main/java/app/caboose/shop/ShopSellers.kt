@@ -17,7 +17,7 @@ import kotlinx.serialization.json.contentOrNull
  * none. A name that the person gave stays.
  */
 object ShopSellers {
-    /** An order that could not be read this often is left as it is. */
+    /** An order whose answer could not be read this often is left as it is. A server that fails is no try of the order. */
     private const val TRIES = 3
 
     suspend fun again(ctx: Context, shoppingId: Long) {
@@ -25,14 +25,17 @@ object ShopSellers {
         val todo = dao.ordersOnce(shoppingId).mapNotNull { p -> folders.one(p.folderId)?.takeIf { it.state != Folder.REMOVED && !FolderTold.of(it).sellerRead } }.sortedBy { FolderTold.of(it).sellerTries }
         if (todo.isEmpty()) return
         val work = FolderDesk.work(ctx); val model = runCatching { work.model() }.getOrNull() ?: return
+        var failed = false
         for (f in todo) {
             val first = folders.mailsOnce(f.id).filter { !it.isPaper && !it.own && it.place == FolderMail.IN }.minByOrNull { it.at }
             val shop = f.name.substringBefore(":").trim()
             if (first == null || !ShopGate.stoodIn(shop, ShopGate.view(first.subject, first.sender, first.senderName, first.text))) { note(ctx, f.id); continue }
             val r = try { ShopReader.read(work, first) { s, u -> model.ask(s, u) } } catch (e: CancellationException) { throw e } catch (e: Exception) {
-                // The server went away, so the rest waits as well. This order goes behind the others, in case it is the reason.
-                missed(ctx, f.id); return
+                // One failure can be about this mail, so the next order has its turn. After two in a row the rest waits for the next time.
+                if (failed) return
+                failed = true; continue
             }
+            failed = false
             if (r == null) { missed(ctx, f.id); continue }
             val paid = (r.answer["paid_with"] as? JsonPrimitive)?.contentOrNull.orEmpty()
             // Who was paid with, a card for example, is not who sent the mail.

@@ -75,14 +75,17 @@ class ShopSellersTest {
         assertEquals("three tries, then it is left", 4, asked)
     }
 
-    @Test fun anOrderAtWhichTheServerFailsGoesBehindTheOthers() = runBlocking {
-        val s = shopping(); val kettle = order(s, "Payfold: Kettle", "You paid Kornhaus for a Kettle"); val lamp = order(s, "Payfold: Lamp", "You paid Webhof for a Lamp")
-        val first = db.shop().ordersOnce(s).first().folderId; val behind = if (first == kettle) lamp else kettle
-        answers = mapOf("a Kettle" to (if (first == kettle) "" else read("Kornhaus", "Payfold")), "a Lamp" to (if (first == lamp) "" else read("Webhof", "Payfold")))
-        ShopSellers.again(app, s); assertEquals("the rest waits when the server fails", 1, asked)
-        ShopSellers.again(app, s); assertEquals(3, asked)
-        assertEquals(if (behind == lamp) "Webhof: Lamp" else "Kornhaus: Kettle", shown(behind).first)
-        repeat(4) { ShopSellers.again(app, s) }; assertEquals(4, asked)
+    /** Many bad moments of a server drop no order, and a mail at which it always fails holds up no other. */
+    @Test fun aServerThatFailsIsNoTryOfTheOrder() = runBlocking {
+        val s = shopping(); val all = listOf("Kettle", "Lamp", "Rug").associateWith { order(s, "Payfold: $it", "You paid Kornhaus for a $it") }
+        answers = all.keys.associate { "a $it" to "" }
+        repeat(5) { ShopSellers.again(app, s) }; assertEquals("after two in a row the rest waits", 10, asked)
+        val first = db.shop().ordersOnce(s).first().folderId; val bad = all.entries.first { it.value == first }.key
+        answers = all.keys.associate { "a $it" to if (it == bad) "" else read("Kornhaus", "Payfold") }
+        ShopSellers.again(app, s)
+        for ((what, id) in all) assertEquals(if (what == bad) "Payfold: $what" else "Kornhaus: $what", shown(id).first)
+        answers = mapOf("a $bad" to read("Kornhaus", "Payfold")); ShopSellers.again(app, s)
+        assertEquals("it is read when the server is well", "Kornhaus: $bad", shown(first).first)
     }
 
     @Test fun withoutAServerItWaitsAndGoesOnWhereItStopped() = runBlocking {
