@@ -56,11 +56,12 @@ final class WeatherUITests: ScreenTest {
         app.launchEnvironment["CABOOSE_MIC_WAV"] = wav.path()
         app.launchEnvironment["CABOOSE_WEATHER_SEED"] = "1"
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
+        app.resetAuthorizationStatus(for: .microphone)
         open()
         tapFirst(app.buttons["Live"], until: app.buttons["End Live"])
-        // The app says why it needs the microphone first, then iOS asks.
-        if app.buttons["Allow"].waitForExistence(timeout: 5) { app.buttons["Allow"].tap() }
-        if question("Allow").waitForExistence(timeout: 5) { allow("Allow") }
+        // iOS asks every time after the reset, and the app says why it needs the microphone first. So both screens come, in this order.
+        tapFirst(app.buttons["Allow"].firstMatch, until: question("Allow"))
+        allow("Allow")
         let card = app.descendants(matching: .any)["weather-card"]
         _ = card.waitForExistence(timeout: patience)
         shot("iphone-live-normal")
