@@ -1,7 +1,26 @@
 import Foundation
 import Network
 
-/// A small IMAP and SMTP server for tests, without TLS. It holds a few mails and keeps what it was sent.
+/// What a mail server that keeps to RFC 3501 takes: no letter outside ASCII, but in a literal.
+nonisolated struct StrictLines {
+    private var line: [UInt8] = [], literal = 0
+    /// Whether it takes `d`, which goes on where the last one ended.
+    mutating func takes(_ d: Data) -> Bool {
+        for b in d {
+            if literal > 0 { literal -= 1; continue }
+            if b > 127 { return false }
+            line.append(b)
+            if b == 10 { literal = Self.literal(String(decoding: line, as: UTF8.self).replacing("\r\n", with: "")) ?? 0; line = [] }
+        }
+        return true
+    }
+    /// The bytes that follow a line which ends with their number.
+    static func literal(_ l: String) -> Int? { l.firstMatch(of: /\{(\d+)\}$/).flatMap { Int($0.1) } }
+    static func quoted(_ s: String) -> String { "\"" + s.replacing("\\", with: "\\\\").replacing("\"", with: "\\\"") + "\"" }
+}
+
+/// A small IMAP and SMTP server for tests, without TLS. It holds a few mails and keeps what it was sent. As a strict server does, it refuses a letter
+/// outside ASCII that is not in a literal, and one in a search without its charset. `commands` has each literal as a quoted string.
 nonisolated final class MailStandIn: @unchecked Sendable {
     let password: String
     let oauthToken: String?
@@ -13,7 +32,11 @@ nonisolated final class MailStandIn: @unchecked Sendable {
     private var held: [String]
     private var imap: NWListener!, smtp: NWListener!
     private let queue = DispatchQueue(label: "mail-stand-in"), lock = NSLock()
-    private var said: [String] = [], mail: [String] = [], put: [String] = []
+    private var said: [String] = [], mail: [String] = [], put: [String] = [], no: [String: String?] = [:]
+    /// From now on every command that begins with `what`, or the `greeting`, gets this answer. Nil hangs up, and an empty one says nothing.
+    func refuse(_ what: String, _ answer: String?) { lock.withLock { no[what] = .some(answer) } }
+    func heal() { lock.withLock { no = [:] } }
+    private func refusal(_ l: String) -> String?? { lock.withLock { no.first { l.hasPrefix($0.key) }.map(\.value) } }
     /// The two ports, as the app is told them.
     var ports: String { "\(imap.port!.rawValue):\(smtp.port!.rawValue)" }
     var imapPort: Int { Int(imap.port!.rawValue) }
@@ -39,14 +62,16 @@ nonisolated final class MailStandIn: @unchecked Sendable {
         func open(_ greeting: String, imap: Bool) throws -> NWListener {
             try .opened({ .loopback() }, on: queue, ports: ports) { [weak self] c in
                 guard let self else { return c.cancel() }
-                c.start(queue: queue); say(c, greeting); listen(Talk(c, imap: imap))
+                c.start(queue: queue)
+                if imap, let no = refusal("greeting") { guard let no else { return c.cancel() }; say(c, no) } else { say(c, greeting) }
+                listen(Talk(c, imap: imap))
             }
         }
         imap = try open("* OK ready", imap: true); smtp = try open("220 ready", imap: false)
     }
     deinit { imap?.cancel(); smtp?.cancel() }
 
-    private final class Talk { let c: NWConnection, imap: Bool; var fresh = true, had = "", data: String?, tag = "", left = 0, oauthPending = false; init(_ c: NWConnection, imap: Bool) { self.c = c; self.imap = imap } }
+    private final class Talk { let c: NWConnection, imap: Bool; var fresh = true, had = Data(), open = "", literal: Int?, data: String?, tag = "", left = 0, oauthPending = false; init(_ c: NWConnection, imap: Bool) { self.c = c; self.imap = imap } }
     private func say(_ c: NWConnection, _ lines: String...) { c.send(content: Data((lines.joined(separator: "\r\n") + "\r\n").utf8), completion: .contentProcessed { _ in }) }
     private func listen(_ t: Talk) {
         t.c.receive(minimumIncompleteLength: 1, maximumLength: 1 << 16) { [weak self] d, _, end, e in
@@ -54,15 +79,38 @@ nonisolated final class MailStandIn: @unchecked Sendable {
             // A TLS hello is not a command, however its random bytes fall. It is hung up on, and nothing of it is kept.
             if t.fresh, d.starts(with: [0x16, 0x03]) { return t.c.cancel() }
             t.fresh = false
-            t.had += String(decoding: d, as: UTF8.self)
-            while let r = t.had.range(of: "\r\n") {
-                let line = String(t.had[..<r.lowerBound])
-                t.had = String(t.had[r.upperBound...])
-                if t.imap, t.left > 0 { keep(line, t) } else if t.imap { read(line, t) } else { take(line, t) }
+            t.had += d
+            while true {
+                if let n = t.literal {
+                    guard t.had.count >= n else { break }
+                    t.open += StrictLines.quoted(String(decoding: t.had.prefix(n), as: UTF8.self))
+                    t.had = Data(t.had.dropFirst(n)); t.literal = nil
+                }
+                guard let r = t.had.range(of: Data("\r\n".utf8)) else { break }
+                let line = Data(t.had[..<r.lowerBound]), words = String(decoding: line, as: UTF8.self)
+                t.had = Data(t.had[r.upperBound...])
+                if t.imap, t.left > 0 { keep(words, t) } else if t.imap, !t.oauthPending { command(words, strict: line.allSatisfy { $0 < 128 }, t) } else if t.imap { read(words, t) } else { take(words, t) }
             }
             if end { t.c.cancel() } else { listen(t) }
         }
     }
+    /// One line of a command, which goes on after each literal.
+    private func command(_ line: String, strict: Bool, _ t: Talk) {
+        t.open += line
+        let whole = t.open, tag = whole.prefix { $0 != " " }, rest = String(whole.dropFirst(tag.count + 1))
+        guard strict else { t.open = ""; return say(t.c, "\(tag) BAD Could not parse command") }
+        // The mail that is put into a folder is the only literal that is not a word.
+        if let n = StrictLines.literal(line), rest.firstMatch(of: /^APPEND .+ \(.*\) \{\d+\}$/) == nil {
+            t.open = String(whole.dropLast("{\(n)}".count)); t.literal = n
+            return say(t.c, "+ go")
+        }
+        t.open = ""
+        let letters = !rest.utf8.allSatisfy { $0 < 128 }
+        if rest.hasPrefix("UID SEARCH"), letters, !rest.contains("CHARSET UTF-8 ") { return say(t.c, "\(tag) BAD Could not parse command") }
+        if !rest.hasPrefix("LOGIN"), !rest.hasPrefix("AUTHENTICATE"), let no = refusal(rest) { note(rest); return answer(no, tag, t) }
+        read(whole, t)
+    }
+    private func answer(_ no: String?, _ tag: Substring, _ t: Talk) { if let no { if !no.isEmpty { say(t.c, "\(tag) \(no)") } } else { t.c.cancel() } }
     private func note(_ l: String) { lock.withLock { said.append(l) } }
 
     private static func packed(_ f: File) -> String { f.data.base64EncodedString(options: [.lineLength76Characters, .endLineWithLineFeed]) }
@@ -88,8 +136,8 @@ nonisolated final class MailStandIn: @unchecked Sendable {
     private static func fits(_ m: String, _ command: Substring) -> Bool {
         let head = (m.components(separatedBy: "\r\n\r\n").first ?? m).components(separatedBy: "\r\n")
         func header(_ n: String) -> String { head.filter { $0.lowercased().hasPrefix(n) }.joined().lowercased() }
-        return command.matches(of: /(FROM|TO|TEXT|SUBJECT) "([^"]*)"/).allSatisfy { k in
-            let w = String(k.2).lowercased()
+        return command.matches(of: /(FROM|TO|TEXT|SUBJECT) "((?:[^"\\]|\\.)*)"/).allSatisfy { k in
+            let w = String(k.2).replacing(/\\(.)/) { $0.1 }.lowercased()
             return switch k.1 { case "FROM": header("from:").contains(w); case "TO": header("to:").contains(w); case "SUBJECT": header("subject:").contains(w); default: m.lowercased().contains(w) }
         }
     }
@@ -109,10 +157,12 @@ nonisolated final class MailStandIn: @unchecked Sendable {
         let tag = l.prefix { $0 != " " }, rest = l.dropFirst(tag.count + 1)
         if rest.hasPrefix("LOGIN") {
             note("LOGIN")
-            return say(t.c, rest.hasSuffix("\"\(password)\"") ? "\(tag) OK in" : "\(tag) NO [AUTHENTICATIONFAILED] Invalid credentials (Failure)")
+            if let no = refusal("LOGIN") { return answer(no, tag, t) }
+            return say(t.c, rest.hasSuffix(StrictLines.quoted(password)) ? "\(tag) OK in" : "\(tag) NO [AUTHENTICATIONFAILED] Invalid credentials (Failure)")
         }
         if rest.hasPrefix("AUTHENTICATE XOAUTH2 ") {
             note("AUTHENTICATE XOAUTH2")
+            if let no = refusal("AUTHENTICATE") { return answer(no, tag, t) }
             let token = oauthToken ?? password
             let payload = String(rest.dropFirst("AUTHENTICATE XOAUTH2 ".count))
             if Self.bearerMatches(payload, expected: token) {

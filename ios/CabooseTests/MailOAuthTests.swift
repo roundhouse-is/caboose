@@ -243,6 +243,7 @@ nonisolated private final class ScriptedWire: MailWire {
         return String(latin: rest[..<i]).replacing("\r", with: "")
     }
     func bytes(_ n: Int) async throws -> Data { defer { rest = Data(rest.dropFirst(n)) }; return Data(rest.prefix(n)) }
-    func write(_ d: Data) async throws { written.append(d) }
+    private var strict = StrictLines()
+    func write(_ d: Data) async throws { let ok = strict.takes(d); #expect(ok, "a letter outside ASCII and outside a literal"); written.append(d) }
     func close() {}
 }

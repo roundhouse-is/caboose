@@ -84,11 +84,11 @@ struct MailDesk {
         }
     }
     /// Asks several at the same time. One that fails or hangs is named and holds up nobody. It is an error only when all fail.
-    private func ask<T: Sendable>(_ l: [Mailbox], _ act: @escaping (MailBackend) async throws -> T) async throws -> (got: [(Mailbox, T)], missed: [(box: Mailbox, why: String)]) {
+    private func ask<T: Sendable>(_ l: [Mailbox], _ act: @escaping (MailBackend) async throws -> T) async throws -> (got: [(Mailbox, T)], missed: [(box: Mailbox, why: String, kind: MailFault.Kind?)]) {
         if l.count == 1 { return ([(l[0], try await ask(l[0], act))], []) }
         let jobs = l.map { b in (b, Task { try await ask(b, act) }) }, deadline = most.map { ContinuousClock.now + .seconds($0) }
         defer { jobs.forEach { $0.1.cancel() } }
-        var got: [(Mailbox, T)] = [], missed: [(Mailbox, String)] = []
+        var got: [(Mailbox, T)] = [], missed: [(Mailbox, String, MailFault.Kind?)] = []
         for (b, job) in jobs {
             do {
                 let value: T
@@ -101,7 +101,7 @@ struct MailDesk {
             } catch {
                 try Task.checkCancellation()
                 let why = error is MailFault || error is ToolFault ? error.told("") : "did not answer in time"
-                missed.append((b, why.hasSuffix(".") ? String(why.dropLast()) : why))
+                missed.append((b, why.hasSuffix(".") ? String(why.dropLast()) : why, (error as? MailFault)?.kind))
             }
         }
         if got.isEmpty { throw ToolFault(missed.map { "\($0.0.address): \($0.1)" }.joined(separator: ". ") + ".") }
@@ -195,7 +195,7 @@ struct MailDesk {
         }
         // One that just refused its password is known by now.
         let refused = boxes().filter { $0.read && !works($0) }, away = missed.filter { m in !refused.contains { $0.id == m.box.id } }
-        return (got.flatMap { b, l in l.map { (b, $0) } }, refused.map { "\($0.address) \(signInLine($0))." } + away.map { "\($0.box.address) could not be reached." })
+        return (got.flatMap { b, l in l.map { (b, $0) } }, refused.map { "\($0.address) \(signInLine($0))." } + away.map { $0.kind == .noSearch ? "\($0.box.address): \($0.why)." : "\($0.box.address) could not be reached." })
     }
     /// The mails that tools named by `ids`, as a search lists them, with the id of each. What is gone or may not be read is left out.
     func listed(_ ids: [String]) async throws -> [(id: String, box: Mailbox, mail: Mail)] {

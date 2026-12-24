@@ -30,14 +30,23 @@ nonisolated struct Secret: Codable, Equatable { var key = "", signIn: SignIn? = 
 /// Where the secrets are. Reading the Keychain takes time and fails while the phone is locked, so what was read is remembered.
 final class Secrets {
     private var known: [UUID: Secret] = [:]
-    private let saved: Bool
-    init(saved: Bool = true) { self.saved = saved }
+    private let saved: Bool, keychain: (UUID) -> Keychain.Found
+    init(saved: Bool = true, keychain: @escaping (UUID) -> Keychain.Found = { Keychain.look($0.uuidString, in: .connection) }) { self.saved = saved; self.keychain = keychain }
 
-    subscript(_ id: UUID) -> Secret {
-        if let s = known[id] { return s }
-        guard saved, let raw = Keychain.read(id.uuidString, in: .connection), let s = try? JSONDecoder().decode(Secret.self, from: Data(raw.utf8)) else { return Secret() }
-        known[id] = s
-        return s
+    subscript(_ id: UUID) -> Secret { if case .there(let s) = look(id) { s } else { Secret() } }
+    /// Whether a secret is there, is gone for good, or only cannot be opened just now.
+    enum Look { case there(Secret), gone, notNow }
+    func look(_ id: UUID) -> Look {
+        if let s = known[id] { return .there(s) }
+        guard saved else { return .gone }
+        switch keychain(id) {
+        case .notNow: return .notNow
+        case .gone: return .gone
+        case .text(let raw):
+            guard let s = try? JSONDecoder().decode(Secret.self, from: Data(raw.utf8)) else { return .gone }
+            known[id] = s
+            return .there(s)
+        }
     }
     func put(_ id: UUID, _ s: Secret) throws {
         known[id] = s

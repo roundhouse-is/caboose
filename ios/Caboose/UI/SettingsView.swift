@@ -21,7 +21,7 @@ struct SettingsView: View {
     static func connectionsNeed(_ app: AppModel) -> Int {
         var n = 0
         for box in app.mail.all where box.read || box.send {
-            if box.kind == .oauth && !app.mail.hasCredential(box) { n += 1; continue }
+            if !app.mail.hasCredential(box) { n += 1; continue }
             switch box.state {
             case .failed(.signInAgain), .failed(.needsAppPassword), .failed(.appPasswordsOff): n += 1
             default: break

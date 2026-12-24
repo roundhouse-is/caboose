@@ -23,13 +23,19 @@ nonisolated enum Keychain {
         guard status == errSecSuccess else { throw ToolFault("This iPhone did not keep the key. Try again.") }
     }
 
-    static func read(_ account: String, in drawer: Drawer = .server) -> String? {
+    /// What came of a look: the text, nothing for good, or nothing just now, as when the Keychain of a phone that has just started is still shut.
+    enum Found: Equatable { case text(String), gone, notNow }
+    static func look(_ account: String, in drawer: Drawer = .server) -> Found {
         var q = query(account, drawer)
         q[kSecReturnData] = true
         var out: CFTypeRef?
-        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
-        return String(decoding: d, as: UTF8.self)
+        switch SecItemCopyMatching(q as CFDictionary, &out) {
+        case errSecSuccess: return (out as? Data).map { .text(String(decoding: $0, as: UTF8.self)) } ?? .notNow
+        case errSecItemNotFound: return .gone
+        default: return .notNow
+        }
     }
+    static func read(_ account: String, in drawer: Drawer = .server) -> String? { if case .text(let s) = look(account, in: drawer) { s } else { nil } }
 
     /// Keys that an older version kept for an unlocked phone only.
     static func reopen() { for d in Drawer.allCases { SecItemUpdate(query(nil, d) as CFDictionary, [kSecAttrAccessible: open] as CFDictionary) } }

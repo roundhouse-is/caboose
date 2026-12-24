@@ -167,8 +167,15 @@ struct ConnectionsSection: View {
         } else if box.kind == .oauth && !app.mail.hasCredential(box) {
             state = .needsSignIn
             detail = ""
+        } else if !app.mail.hasCredential(box) {
+            state = .failed(.passwordRefused)
+            detail = MailShown(box, app.mail).line
         } else {
             switch box.state {
+            case .ready where box.shutSince != nil, .failed(.refusedOnce):
+                // Nothing for the person to do yet: Caboose tries again by itself, see MailDoor.
+                state = .connected
+                detail = MailShown(box, app.mail).line
             case .ready:
                 state = .connected
                 if !box.caldavCalendars.isEmpty { detail = "Mail and \(box.caldavCalendars.count == 1 ? "calendar" : "calendars")" }

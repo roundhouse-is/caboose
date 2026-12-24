@@ -9,13 +9,15 @@ nonisolated private final class ScriptedWire: MailWire {
     private(set) var written = Data()
     var text: String { String(latin: written) }
     init(_ script: String) { rest = Data(script.utf8) }
+    init(_ script: Data) { rest = script }
     func line() async throws -> String {
         guard let i = rest.firstIndex(of: 10) else { throw MailFault.offline }
         defer { rest = Data(rest[(i + 1)...]) }
         return String(latin: rest[..<i]).replacing("\r", with: "")
     }
     func bytes(_ n: Int) async throws -> Data { defer { rest = Data(rest.dropFirst(n)) }; return Data(rest.prefix(n)) }
-    func write(_ d: Data) async throws { written.append(d) }
+    private var strict = StrictLines()
+    func write(_ d: Data) async throws { let ok = strict.takes(d); #expect(ok, "a letter outside ASCII and outside a literal"); written.append(d) }
     func close() {}
 }
 
@@ -90,6 +92,17 @@ nonisolated private final class ScriptedWire: MailWire {
         #expect(f.uid == 105 && f.flags == "\\Seen" && f.arrived?.timeIntervalSince1970 == 1_796_983_200 && String(latin: f.data) == msg && !Mail(f).unread)
         #expect(w.text.contains("A1 LOGIN \"me@example.test\" \"p\\\"w\\\\d\"") && w.text.contains("A2 EXAMINE \"INBOX\""))
         #expect(w.text.contains("BODY.PEEK[]<0.1000>") && !w.text.contains("BODY[]<") && !w.text.contains("STORE"), "reads must not change flags")
+    }
+    @Test func aFolderNameIsReadHoweverItIsWritten() async throws {
+        func opened(_ line: Data) async throws -> String {
+            let w = ScriptedWire(line + Data("\r\nA1 OK done\r\nA2 OK done\r\n".utf8)), c = ImapClient(w)
+            try await c.examine(try await c.special("\\All", or: "INBOX"))
+            return w.text.components(separatedBy: "\r\n")[1]
+        }
+        #expect(try await opened(Data(#"* LIST (\All) "/" "Entw&APw-rfe""#.utf8)) == #"A2 EXAMINE "Entw&APw-rfe""#)
+        #expect(try await opened(Data(#"* LIST (\All) "/" "Entwürfe""#.utf8)) == #"A2 EXAMINE "Entw&APw-rfe""#, "a server that sends the letters as they are")
+        #expect(try await opened(Data(#"* LIST (\All) "/" "a \"b\" \\c""#.utf8)) == #"A2 EXAMINE "a \"b\" \\c""#)
+        #expect(try await opened(Data("* LIST (\\All) \"/\" {7}\r\nGelesen".utf8)) == #"A2 EXAMINE "Gelesen""#)
     }
     @Test func aRefusalSaysWhatHelpsAndNothingElse() async {
         func login(_ said: String) async -> MailFault.Kind? { await kind { try await ImapClient(ScriptedWire("A1 NO \(said)\r\n")).login("a@b.example", "x") } }

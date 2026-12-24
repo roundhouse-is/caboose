@@ -7,6 +7,8 @@ nonisolated struct MailShown: Equatable {
     enum Light { case green, amber, red }
     enum Act: String { case password = "Replace password", signIn = "Sign in", again = "Try again" }
     var light = Light.red, line: String, act: Act?
+    /// What is stored may still be good, so it can also be tried again.
+    var again: Bool { light == .red && act == .password }
 
     init(_ b: Mailbox, hasPassword: Bool, checking: Bool) {
         let name = b.provider == "Other" ? "The mail server" : b.provider
@@ -19,8 +21,10 @@ nonisolated struct MailShown: Equatable {
             }
             return
         }
+        if b.shutSince != nil { (light, line, act) = (.amber, "This iPhone cannot open the saved password just now. Caboose tries again.", .again); return }
         switch b.state {
         case .ready: (light, line) = (.green, "Connected")
+        case .failed(.refusedOnce): (light, line, act) = (.amber, "\(name) did not let Caboose in just now. Caboose tries again soon.", .again)
         case .failed(.offline): (light, line, act) = (.amber, "No connection.", .again)
         case .failed(.slow): (light, line, act) = (.amber, "\(name) asked Caboose to slow down.", .again)
         case .failed(.signInAgain):
@@ -29,7 +33,8 @@ nonisolated struct MailShown: Equatable {
         case .failed(.needsAppPassword): (line, act) = ("\(name) wants an app password, not your normal one.", .password)
         case .failed(.appPasswordsOff): (line, act) = ("This account does not let mail apps in with an app password. In an organisation, an administrator can allow it.", .password)
         case .failed(.cert): (line, act) = ("The server's certificate did not check out. Caboose will not connect.", .again)
-        case .failed(.other), .failed(.unsure): (line, act) = ("The mail connection failed.", .again)
+        case .failed(.other), .failed(.unsure), .failed(.locked), .failed(.notConnected), .failed(.noSearch):
+            (light, line, act) = (.amber, "The mail server did not do what Caboose asked. Caboose tries again.", .again)
         }
     }
     /// What a mail does before it goes out.
@@ -698,9 +703,11 @@ struct MailboxView: View {
                     Section {
                         HStack(spacing: 12) {
                             Lamp(color: s.color, pulse: app.mail.checking.contains(id), size: 10)
-                            VStack(alignment: .leading, spacing: 2) { mailAddress(b.address).voice(.mono); Text(s.line).voice(.small, Ink.soft) }
+                            VStack(alignment: .leading, spacing: 2) { mailAddress(b.address).voice(.mono); Text(s.line).voice(.small, Ink.soft)
+                                if s.again, let at = b.checked { Text("Last tried \(Date.now.timeIntervalSince(at) < 60 ? "just now" : app.shAt(at))").voice(.small, Ink.soft) } }
                         }
                         .accessibilityElement(children: .combine)
+                        if s.again { Button("Try again") { Task { await app.mail.check(b) } }.voice(.strong, Ink.redText) }
                         if let a = s.act {
                             Button(a.rawValue) {
                                 if a == .password || a == .signIn {
@@ -764,7 +771,11 @@ struct MailboxView: View {
                     #if DEBUG
                     if Debug.calendarSeed != nil { return }
                     #endif
-                    await app.mail.check(b)
+                    if b.state == .ready || app.mail.away(b, 60) { await app.mail.check(b) }
+                    #if DEBUG
+                    // A seeded mailbox has no calendar server, and a look for one would go to the real one of its provider.
+                    if Debug.connSeed != nil { return }
+                    #endif
                     if b.calendarState.isEmpty || b.caldavCalendars.isEmpty { await app.calendars.discover(id) }
                 }
             }

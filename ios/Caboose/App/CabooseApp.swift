@@ -712,6 +712,12 @@ struct RootView: View {
         .modifier(SignOutUnsure())
         .modifier(BrowserPanelHost())
         .task { app.tidyPlans(); await app.chatGpt.sweep() }
+        .task {
+            #if DEBUG
+            if Debug.staged { return }
+            #endif
+            await app.mail.recheck(app.mail.all)
+        }
         .modifier(CoverOverLock(under: app.ready && !app.greeting && screenUnderLock, look: app.settings.look, lock: app.lock))
         .sheet(isPresented: $router.tellsBackups) { NavigationStack { BackupView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { router.tellsBackups = false }.tint(Ink.button) } } } }
         .sheet(isPresented: Binding(get: { app.shop.showGiftCalendars }, set: { if !$0 { app.shop.showGiftCalendars = false } })) { GiftCalendarSheet() }

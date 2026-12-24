@@ -1,10 +1,15 @@
 import Foundation
 import Network
+import os
 
 /// Why a mail connection failed. The words never carry an address, a subject or a password.
 nonisolated struct MailFault: Told, Equatable {
-    enum Kind: String, Codable { case passwordRefused, appPasswordsOff, needsAppPassword, signInAgain, cert, offline, slow, other, unsure }
+    /// `refusedOnce` is a stored sign-in that was refused and gets a second try, see `MailDoor`. `locked` is a password this iPhone cannot open just now,
+    /// `notConnected` one that is not there, and `noSearch` a search that the server would not do.
+    enum Kind: String, Codable { case passwordRefused, appPasswordsOff, needsAppPassword, signInAgain, cert, offline, slow, other, unsure, refusedOnce, locked, notConnected, noSearch }
     let kind: Kind, errorDescription: String?
+    /// The server for sending said it. A mailbox can still be read then.
+    var sending = false
     init(_ kind: Kind, _ words: String) { self.kind = kind; errorDescription = words }
     static let offline = MailFault(.offline, "No connection.")
     /// The text of a mail was on its way and the server never said what became of it.
@@ -12,15 +17,51 @@ nonisolated struct MailFault: Told, Equatable {
     static let slow = MailFault(.slow, "The mail server asked Caboose to slow down.")
     /// The password or sign-in was refused, so reading or sending cannot continue until fixed.
     var refused: Bool { [.passwordRefused, .appPasswordsOff, .needsAppPassword, .signInAgain].contains(kind) }
+    /// It says nothing about how the mailbox is, so it is never kept.
+    var passing: Bool { sending || [.unsure, .locked, .notConnected, .noSearch].contains(kind) }
 
     private static let throttle = Finder(#"(?i)(\[LIMIT\]|too many|throttl|rate.?limit|try again later|\[UNAVAILABLE\]|temporar)"#)
     /// What Google says to the normal password of an account that could use an app password.
     private static let normalPassword = Finder("(?i)(application-specific password|app password)")
     private static let closed = Finder(#"(?i)(less secure|\[WEBALERT|web login required|not enabled for imap)"#)
 
-    /// What a refusal by IMAP or SMTP means. `text` is the server's words and is not kept.
-    static func refusal(_ text: String) -> MailFault {
-        if throttle.hit(text) { return slow }
+    /// RFC 5530 and what the large services add. The code of an answer says more than its words, which can be in any language.
+    private static let code = Finder(#"\[([A-Za-z]+)[\] ]"#)
+    private static let busy: Set = ["LIMIT", "INUSE", "THROTTLED", "OVERQUOTA"], later: Set = ["UNAVAILABLE", "SERVERBUG", "CONTACTADMIN", "PRIVACYREQUIRED"]
+    private static let denied: Set = ["AUTHENTICATIONFAILED", "AUTHORIZATIONFAILED", "EXPIRED"]
+    private static func code(_ text: String) -> String { (code.groups(text).first?[1] ?? "").uppercased() }
+    /// Debug builds only. A code that is not known may be anything the server wrote, so it is not kept.
+    private static func note(_ command: String, _ c: String) {
+        #if DEBUG
+        let known = busy.union(later).union(denied).union(["ALERT", "BADCHARSET"]).contains(c) ? c : c.isEmpty ? "none" : "other"
+        Logger(subsystem: "is.roundhouse.caboose", category: "mail").debug("\(command, privacy: .public) no, code \(known, privacy: .public)")
+        #endif
+    }
+
+    /// A no to a `command` of somebody who is signed in, or to the greeting. It says nothing about the password.
+    static func no(_ command: String, _ text: String) -> MailFault {
+        let c = code(text)
+        note(command, c)
+        return busy.contains(c) || c.isEmpty && throttle.hit(text) ? slow : MailFault(.other, "The mail server could not do that just now.")
+    }
+    /// A no to a search. It is about this search and not about the mailbox. `letters`: the server does not take the letters.
+    static func search(_ text: String, letters: Bool) -> MailFault {
+        let f = no("SEARCH", text)
+        if f.kind == .slow || later.contains(code(text)) { return f }
+        return MailFault(.noSearch, letters ? "This mailbox cannot search for words with letters such as ü or é." : "The mail search did not work.")
+    }
+    /// A no to a sign-in. Nil when the code says that it was not about the password.
+    private static func notNow(_ text: String) -> MailFault? {
+        let c = code(text)
+        note("sign-in", c)
+        return busy.contains(c) ? slow : later.contains(c) ? MailFault(.other, "The mail server does not let Caboose in just now.") : nil
+    }
+    static func login(_ text: String) -> MailFault { notNow(text) ?? (denied.contains(code(text)) ? denial(text) : refusal(text)) }
+    static func oauthLogin(_ text: String) -> MailFault { notNow(text) ?? oauthRefusal(denied.contains(code(text)) ? "" : text) }
+
+    /// What the words of a refused sign-in mean, over IMAP without a code or over SMTP. `text` is not kept.
+    static func refusal(_ text: String) -> MailFault { throttle.hit(text) ? slow : denial(text) }
+    private static func denial(_ text: String) -> MailFault {
         if normalPassword.hit(text) { return MailFault(.needsAppPassword, "That is your normal password. This account needs an app password, made for Caboose only.") }
         if closed.hit(text) { return MailFault(.appPasswordsOff, "This account does not let mail apps in with an app password. In an organisation, an administrator can allow it.") }
         return MailFault(.passwordRefused, "The mail server refused the password. It may have been revoked.")
@@ -72,6 +113,10 @@ nonisolated final class MailSocket: MailWire {
         if startTLS { how.defaultProtocolStack.applicationProtocols.append(NWProtocolFramer.Options(definition: StartTLS.definition)) }
         return try await connected(NWConnection(host: NWEndpoint.Host(host), port: at, using: how))
     }
+    #if DEBUG
+    /// A server of a test on this machine, in the clear.
+    static func plain(_ port: Int) async throws -> MailSocket { try await connected(NWConnection(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: UInt16(port))!, using: .tcp)) }
+    #endif
     private static func connected(_ c: NWConnection) async throws -> MailSocket {
         let s = MailSocket(c)
         try await s.start()

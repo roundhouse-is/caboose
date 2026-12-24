@@ -3220,6 +3220,9 @@ enum Debug {
             if let s3 = try? app.connections.add(name: "My notes", url: "https://notes.example.org/mcp", key: "") {
                 app.connections.turn(s3, on: false)
             }
+        } else if kind.hasPrefix("mail-") {
+            seedMailbox(app, kind)
+            if let look = env["CABOOSE_SEED_THEME"].flatMap({ Settings.Look(rawValue: $0) }) { app.settings.look = look }
         } else if kind == "offer" {
             app.removeSearch(app.settings.search)
             let ctx = app.store.context
@@ -3460,6 +3463,22 @@ enum Debug {
     static func search(_ app: AppModel) {
         guard let k = env["CABOOSE_SEARCH"].flatMap(SearchKind.init(rawValue:)), k != .builtIn else { return }
         try? app.useSearch(SearchProvider(k, url: env["CABOOSE_SEARCH_URL"] ?? "", key: env["CABOOSE_SEARCH_KEY"] ?? ""))
+    }
+
+    /// A test put the mailboxes there and they have no server.
+    static var staged: Bool { mail == nil && env.keys.contains { $0.hasPrefix("CABOOSE_") } }
+    /// A mailbox in one state, for the pictures of its page (`CABOOSE_SEED_CONNECTIONS=mail-refused|mail-once|mail-gone|mail-old`).
+    @MainActor private static func seedMailbox(_ app: AppModel, _ kind: String) {
+        guard let id = try? app.mail.keep(Mailbox("alex@gmail.com", Providers.gmail), kind == "mail-gone" ? "" : "abcdefghijklmnop") else { return }
+        app.mail.change(id) {
+            $0.calendarState = "none"
+            switch kind {
+            case "mail-refused": $0.state = .failed(.passwordRefused); $0.refusals = 2
+            case "mail-once": $0.state = .failed(.refusedOnce); $0.refusals = 1; $0.refusedAt = .now
+            case "mail-old": $0.state = .failed(.passwordRefused); $0.checked = .now.addingTimeInterval(-86_400)
+            default: break
+            }
+        }
     }
 
     /// Every mail server is a stand-in on this Mac, at these ports for IMAP and SMTP and without TLS.

@@ -113,11 +113,11 @@ nonisolated struct ReadLine: Equatable, Sendable {
         if server { return .server }
         guard let fault else { return .other }
         switch fault {
-        case .passwordRefused, .appPasswordsOff, .needsAppPassword, .signInAgain: return .signedOut
+        case .passwordRefused, .appPasswordsOff, .needsAppPassword, .signInAgain, .notConnected: return .signedOut
         case .cert: return .cert
         case .slow: return .askedToSlowDown
         case .offline: return noNetwork ? .noInternet : .unreachable
-        case .other, .unsure: return .other
+        case .other, .unsure, .refusedOnce, .locked, .noSearch: return .other
         }
     }
 }
