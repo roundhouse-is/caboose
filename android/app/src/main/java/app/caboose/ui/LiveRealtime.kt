@@ -52,7 +52,7 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
             val end = session(p, chat)
             when (end) {
                 null -> return RtSwitch.Looks
-                is RtEnd.Refused -> if (!again) { RtRoutes.refuse(route, end.status, end.code);return RtSwitch.NotStarted } else return RtSwitch.Dropped
+                is RtEnd.Refused -> if (!again) { RtRoutes.refuse(route, end.status, end.code); return RtSwitch.NotStarted } else return RtSwitch.Dropped
                 RtEnd.Dropped, RtEnd.Closed -> if (again) return RtSwitch.Dropped
             }
             // One new session goes on with what was said so far. A second fault is the end of realtime for this Live.

@@ -128,7 +128,7 @@ fun OkHttpClient.Builder.sameHost(): OkHttpClient.Builder = addNetworkIntercepto
     else r.newBuilder().removeHeader("Location").build()
 }
 
-suspend fun Call.await(): Response =suspendCancellableCoroutine { c ->
+suspend fun Call.await(): Response = suspendCancellableCoroutine { c ->
     c.invokeOnCancellation { cancel() }
     enqueue(object : Callback {
         override fun onFailure(call: Call, e: IOException) { if (!c.isCancelled) c.resumeWithException(e) }

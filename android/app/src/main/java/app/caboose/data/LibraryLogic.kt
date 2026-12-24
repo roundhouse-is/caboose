@@ -64,7 +64,8 @@ fun matchRanges(text: String, query: String): List<IntRange> {
     val q = query.trim()
     if (q.isEmpty()) return emptyList()
     val folded = Folded.of(text)
-    fun all(needle: String) = Folded.of(needle).let { n -> generateSequence(folded.find(n)) { folded.find(n, it.last + 1) }.toList() }
+    // A lone accent folds to nothing, which stands everywhere.
+    fun all(needle: String) = Folded.of(needle).let { n -> if (n.words.isEmpty()) emptyList() else generateSequence(folded.find(n)) { folded.find(n, it.last + 1) }.toList() }
     val whole = all(q)
     if (whole.isNotEmpty()) return whole
     val found = q.split(Regex("\\s+")).filter { it.isNotBlank() }.flatMap(::all).sortedBy { it.first }

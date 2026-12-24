@@ -54,6 +54,7 @@ class HardNamesTest {
             assertEquals(typed, "The $text here", matchingLine("First\nThe $text here", typed))
         }
         assertEquals(0, matchScore("Mull", "Müller"))
+        assertEquals("a lone accent", emptyList<IntRange>(), matchRanges("Müller", "́"))
     }
 
     @Test fun aSentenceIsFoundWhicheverWayItsAccentsAreWritten() {
