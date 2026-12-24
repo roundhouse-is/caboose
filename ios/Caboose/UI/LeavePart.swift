@@ -21,7 +21,7 @@ struct LeaveLines: View {
         } else if state.asks {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Tell you when to leave?").voice(.strong).fixedSize(horizontal: false, vertical: true)
-                Text("Caboose needs to know where you start. It looks only while it is open.").voice(.body).fixedSize(horizontal: false, vertical: true)
+                Text("Caboose looks where you are when you open this page. Apple Maps gets the place to about 100 metres. After Directions, iOS tells you when you are there.").voice(.body).fixedSize(horizontal: false, vertical: true)
                 Wrap(gap: 8) {
                     Button("Allow location") { Task { await app.leave.allow(folder, card) } }.buttonStyle(OutlineButton())
                     Button("Not now") { app.leave.answered() }.buttonStyle(WordButton(color: Ink.text))

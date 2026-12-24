@@ -36,7 +36,7 @@ import kotlinx.coroutines.withContext
 
 /** What can stand between a question and the position, each with its own words and its own way out. */
 enum class Need(val title: String, val why: String, val blockedTitle: String, val blocked: String, val permissions: List<String>) {
-    Position("See where you are?", "Caboose needs this to answer with your location. It looks only when you ask, while Caboose is on the screen or follows a trip you started, and sends the position to your server for the answer, and for the weather, to about a kilometre, to MET Norway.",
+    Position("See where you are?", "Caboose needs this to answer with your location, and to say when to leave for a booking. It looks while Caboose is on the screen, while it follows a trip you started, and on the way to a booking after Directions. For an answer the position goes to your server. For the time to leave it goes to Transitous, to about 100 metres. For the weather it goes to MET Norway, to about a kilometre.",
         "Turn on Location", "Android did not allow it. In the app settings open Permissions, then Location, and allow it while you use the app.",
         listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)),
     Precise("Use your exact location?", "Android gives Caboose only the approximate area now. Streets, distances on foot and following a trip need the exact position.",

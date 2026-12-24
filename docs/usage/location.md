@@ -47,17 +47,22 @@ The address comes from Android's own lookup, which needs the internet. Without i
 
 It ends when you are there, when you tap **Stop**, when you ask Caboose to stop, or after two hours. It needs the exact position and leave to show notifications. It knows the straight line only, not streets or turns: for those, open the maps app.
 
+## The way to a booking
+
+After **Directions** for a booking of today, the phone also looks whether you are there, if you allowed the exact position. On Android, Caboose looks every few minutes, with a notice. It ends when you are there, 30 minutes after the booking began, when the booking is closed or cancelled, or after two hours. On iPhone, iOS watches until you are there or until you next open Caboose after that time. That can be days.
+
 ## Where your position goes
 
 | To | What |
 |---|---|
 | Your server | The position and the address, as part of the answer to your question |
+| The travel service, for when to leave for a booking | Where you start and where the booking is, rounded to about 100 m, the time to be there and how you go. Transitous on Android, Apple Maps on iPhone. You start from your position, from the booking before or from the place you stay at. The place of a booking or a stay is sent also when the folder is closed and without the location allowed. With **Reminders** of the folder off, only when you tap the travel time |
 | The address lookup of your phone | The coordinates or the place you asked about. On most phones Google runs this service |
 | Web searches and pages | The town or area. The assistant is told not to send coordinates unless your question needs them |
 | The maps app | The place you want to go to, not where you are |
 | Logs | Nothing |
 
-What Caboose says about the position stays in the chat like any other answer. The reading itself is not kept, so a later question reads it again. It goes to memory only when you ask for that. In a [temporary chat](temporary-chat.md) nothing is kept. A followed trip is compared on the phone, kept nowhere and sent nowhere.
+What Caboose says about the position stays in the chat like any other answer. The reading itself is not kept, so a later question reads it again. It goes to memory only when you ask for that. In a [temporary chat](temporary-chat.md) nothing is kept. A followed trip, and the way to a booking after **Directions**, is compared on the phone, kept nowhere and sent nowhere. For the time to leave, Caboose keeps when it read your position, how far away you were in steps of 100 m, the travel time, and where your bookings and stays are, but not the position.
 
 ## In a scheduled run
 

@@ -63,7 +63,7 @@ targets:
         NSCalendarsFullAccessUsageDescription: Caboose reads your events when you ask about them and sends them to your server for the answer. It adds an event only when you approve it.
         NSContactsUsageDescription: Caboose looks up the contacts you ask about on this iPhone and sends only the matching entries to your server for the answer. It changes nothing.
         NSRemindersFullAccessUsageDescription: Caboose adds the reminders you approve.
-        NSLocationWhenInUseUsageDescription: Caboose looks up where you are when a question needs it, and sends it to your server for the answer. The approximate place is enough for most questions. When you ask to be told near a place, iOS watches for it on this iPhone, and that needs the precise one.
+        NSLocationWhenInUseUsageDescription: Caboose looks up where you are when a question needs it, and sends it to your server for the answer. To say when to leave for a booking, it sends your place to Apple Maps, rounded to about 100 metres, and not to your server. The approximate place is enough for most questions. To tell you when you are near a place, or there after Directions, iOS watches for it on this iPhone, and that needs the precise one.
         NSAlarmKitUsageDescription: Caboose sets the alarms and timers you approve.
         NSFaceIDUsageDescription: Caboose uses Face ID to unlock your health folder.
         LSApplicationQueriesSchemes: [mailto, tel, maps]

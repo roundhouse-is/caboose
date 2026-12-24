@@ -81,7 +81,7 @@ internal fun LeaveLines(card: MomentCard.Card, s: LeaveState, now: Instant) {
         val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { over() }
         Column(Modifier.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Tell you when to leave?", style = T.bold, color = C.text)
-            Text("Caboose needs to know where you start. It looks only while it is open.", style = T.body, color = C.text)
+            Text("Caboose looks where you are when you open this page. Transitous, a travel service, gets the place to about 100 metres. After Directions, Caboose also looks whether you are there, for two hours at most.", style = T.body, color = C.text)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlineButton("Allow location") { ask.launch(PLACES.toTypedArray()) }
                 TextAction("Not now", C.text) { over() }
