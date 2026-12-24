@@ -5,7 +5,11 @@ import Foundation
 /// explicit contradictions become Compare, web terms fill gaps only, and unlinked facts wait as such. Order comes from source time `at`
 /// and `id`, never from read order.
 nonisolated enum AgreementTerms {
-    struct SourceRef: Equatable, Sendable { var id: Int, name: String, date: String, fullDate: String, at: Date, failed: String = "" }
+    struct SourceRef: Equatable, Sendable {
+        var id: Int, name: String, date: String, fullDate: String, at: Date, failed: String = ""
+        /// False for a mail that somebody sent, so the words can say who it is from.
+        var paper = true
+    }
     struct FailedRead: Equatable, Sendable { var id: Int, name: String, date: String, fullDate: String, reason: String }
 
     struct TermLine: Equatable, Sendable {
@@ -26,6 +30,8 @@ nonisolated enum AgreementTerms {
         var name = ""
         /// The mail that cancels this ticket, and why it is this one. Nil for one that stands.
         var mark: TicketCancel.Mark?
+        /// The way and the day of a ticket, as far as they are known, when the folder has more than one.
+        var trip: [String] = []
     }
     private struct Validity: Equatable { var start = "", end = "" }
     private struct Route: Hashable { var from: String, to: String }
@@ -217,7 +223,7 @@ nonisolated enum AgreementTerms {
         let mailById = Dictionary(mails.map { ($0.id, $0) }) { a, _ in a }
         func sourceFor(_ e: FolderEntry) -> SourceRef {
             if let m = mailById[e.mail] {
-                return SourceRef(id: m.id, name: SourceLabel.name(m), date: SourceLabel.date(m.at, zone), fullDate: SourceLabel.date(m.at, zone, year: true), at: m.at, failed: m.termsWhy)
+                return SourceRef(id: m.id, name: SourceLabel.name(m), date: SourceLabel.date(m.at, zone), fullDate: SourceLabel.date(m.at, zone, year: true), at: m.at, failed: m.termsWhy, paper: m.isPaper)
             }
             return SourceRef(id: e.mail, name: "Paper", date: SourceLabel.date(e.at, zone), fullDate: SourceLabel.date(e.at, zone, year: true), at: e.at)
         }
@@ -574,7 +580,7 @@ nonisolated enum AgreementTerms {
             }
         }
         let checkedSources = mails.filter { $0.place == .inside }.sorted { ($0.at, $0.id) < ($1.at, $1.id) }.map { m in
-            SourceRef(id: m.id, name: SourceLabel.name(m), date: SourceLabel.date(m.at, zone), fullDate: SourceLabel.date(m.at, zone, year: true), at: m.at, failed: m.termsWhy)
+            SourceRef(id: m.id, name: SourceLabel.name(m), date: SourceLabel.date(m.at, zone), fullDate: SourceLabel.date(m.at, zone, year: true), at: m.at, failed: m.termsWhy, paper: m.isPaper)
         }
         let failedReads = mails.filter { $0.place == .inside && !$0.termsWhy.isBlank }.sorted { ($0.at, $0.id) < ($1.at, $1.id) }.map { m in
             FailedRead(id: m.id, name: SourceLabel.name(m), date: SourceLabel.date(m.at, zone), fullDate: SourceLabel.date(m.at, zone, year: true), reason: m.termsWhy)
@@ -774,14 +780,16 @@ nonisolated enum AgreementTerms {
             let trips = legs.filter { papers.contains($0.mail) && $0.fix != .gone }.compactMap { e in Leg.of(e).map { (e, $0) } }.sorted { ($0.0.value, $0.0.id) < ($1.0.value, $1.0.id) }
             let from = trips.first.map { place($0.1.from) } ?? "", to = trips.last.map { place($0.1.to) } ?? ""
             let journey = own.lazy.compactMap { $0.fact.detail["journey"]?.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty } ?? ""
-            let way = !from.isEmpty && !to.isEmpty ? "\(from) to \(to)" : journey
+            // A way that ends where it began says nothing.
+            let way = !from.isEmpty && !to.isEmpty && Leg.plain(from) != Leg.plain(to) ? "\(from) to \(to)" : journey
             let direction = meta[a.key]?.direction ?? "", word = direction == "out" ? "Way out" : direction == "back" ? "Way back" : ""
             var facts = [a.id.isEmpty ? "" : "booking code \(a.id)", word, a.parties]
             facts += a.effective.prefix(mostFacts).map { "\($0.fact.plainLabel): \($0.fact.summary)" }
             facts += trips.map { booking($0.0, $0.1) }
             facts.append("its mail came on \(ref(paper)?.fullDate ?? "")")
+            let trip = [way.isEmpty ? word : way, dayWords(meta[a.key]?.startDay ?? "").replacingOccurrences(of: " ", with: "\u{A0}")].filter { !$0.isEmpty }
             return TicketCancel.Ticket(paper: paper, order: meta[a.key]?.base ?? a.key, key: a.key,
-                                       label: [way.isEmpty ? word : way, dayWords(meta[a.key]?.startDay ?? "").replacingOccurrences(of: " ", with: "\u{A0}"), code ? a.id : ""].filter { !$0.isEmpty }.joined(separator: ", "), facts: facts.filter { !$0.isEmpty })
+                                       label: (trip + [code ? a.id : ""]).filter { !$0.isEmpty }.joined(separator: ", "), facts: facts.filter { !$0.isEmpty }, trip: trip)
         }
         var cancelAsks: [TicketCancel.Ask] = []
         for (s, kinds) in wantKinds {
@@ -824,6 +832,7 @@ nonisolated enum AgreementTerms {
             return TicketCancel.Mark(mail: mail, ticket: ticket(a)?.paper ?? 0, order: meta[a.key]?.base ?? a.key, by: said(a.key, s), agrees: agrees,
                                      all: (marks[a.key] ?? []).sorted().filter { m in !carried.contains { $0.mail == m } }.map { .init(mail: $0, by: said(a.key, $0)) })
         }
+        let own = Set(built.filter { a in tickets.contains(a.kind) && (groups[a.key] ?? []).contains(where: ofTicket) }.map(\.key))
         let agreements = built.map { a -> Agreement in
             var a = a
             let single = built.count == 1
@@ -832,6 +841,7 @@ nonisolated enum AgreementTerms {
             a.cancelled = !(marks[a.key] ?? []).isEmpty
             a.mark = markOf(a)
             a.name = nameOf[a.key] ?? ""
+            if own.count > 1, own.contains(a.key) { a.trip = ticket(a)?.trip ?? [] }
             return a
         }
         return Result(agreements: agreements, unlinked: unlinked.sorted { ($0.entry.at, $0.entry.id) < ($1.entry.at, $1.entry.id) }, failedReads: failedReads, checkedSources: checkedSources, cancels: cancelAsks)

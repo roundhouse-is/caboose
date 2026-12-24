@@ -90,7 +90,7 @@ import Testing
         try await w.read(f.id)
         #expect(marked(now(f)) == ["train:K-1#2", "train:X-77"]); #expect(now(f).cancels.isEmpty)
         let mark = try #require(now(f).agreements.first { $0.key == "train:K-1#2" }?.mark)
-        #expect(TicketCancel.why(mark) == "Cancelled in: Nordbahn, 1 Jan. It fits this ticket best.")
+        #expect(TicketCancel.why(mark) == "Cancelled in: Mail from Nordbahn, 1 Jan. It fits this ticket best.")
         let facts = try #require(model.asked.first?.tickets.last?.facts)
         #expect(facts.first == "booking code K-1" && facts.contains { $0.contains("ICE 9002") && $0.contains("Nordhafen Hbf to Ammerfeld Hbf") }, "the model gets what the folder knows: \(facts)")
         let old = w.stands(f, "train:K-1#2")
@@ -148,6 +148,23 @@ import Testing
         #expect(marked(now(third)) == ["train:K-1#2", "train:X-77"]); #expect(now(third).cancels.isEmpty)
         // A copy of the folder with other numbers keeps it too, and an old folder reads without it.
         #expect(FolderTold(third.told.text).cancels == third.told.cancels); #expect(FolderTold("{}").cancels.isEmpty)
+    }
+
+    @Test func eachOfTwoTicketsSaysItsWayAndDayAndTheWordOfThePersonIsToldAsTheirs() async throws {
+        let store = try Store.temporary(), f = folder(store, try unclear()), w = work(store, Model()), today = try #require(Day("2027-01-10"))
+        try await w.read(f.id)
+        func trips(_ r: AgreementTerms.Result) -> [String: String] { Dictionary(uniqueKeysWithValues: r.agreements.map { ($0.key, TermsView.card($0, kind: $0.kind, today: today).trip) }) }
+        let a = try #require(now(f).questions.first), all = trips(now(f))
+        #expect(TicketCancel.from(a.mail) == "Mail from Nordbahn, 1 Jan")
+        #expect(all["train:K-1"] == "Ammerfeld Hbf to Nordhafen Hbf, Tue\u{A0}9\u{A0}Feb"); #expect(all["train:K-1#2"] == "Nordhafen Hbf to Ammerfeld Hbf, Sun\u{A0}14\u{A0}Feb")
+        w.cancels(f, mail: a.mail.id, a.tickets[0])
+        let mark = try #require(now(f).agreements.first { $0.key == "train:K-1" }?.mark)
+        #expect(TicketCancel.why(mark) == "You said so for: Mail from Nordbahn, 1 Jan.")
+        // One ticket needs no such line, and a day that the title has is not said twice.
+        let first = list(try unclear(), "entries").filter { n($0, "source") == 1 }.map(entry), one = AgreementTerms.of(first, zone: zone)
+        #expect(Array(trips(one).values) == [""])
+        var named = try #require(one.agreements.first); named.name = "Way back, Sun 14 Feb"; named.trip = ["Nordhafen Hbf to Ammerfeld Hbf", "Sun\u{A0}14\u{A0}Feb"]
+        #expect(TermsView.card(named, kind: "train", today: today).trip == "Nordhafen Hbf to Ammerfeld Hbf")
     }
 
     /// Every row of the table with a sure model, a wrong one and none, through the store as the app does it.

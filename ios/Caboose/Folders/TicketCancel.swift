@@ -37,8 +37,9 @@ nonisolated struct CancelTold: Codable, Hashable, Sendable {
 
 /// Which ticket a mail cancels when code alone cannot tell: the question for the decision model and for the person, and the words. Pure.
 nonisolated enum TicketCancel {
-    /// One ticket that a mail may cancel: its first `paper`, the `label` as the person sees it, and all `facts` that the folder has about it.
-    struct Ticket: Equatable, Sendable { var paper: Int, order: String, key: String, label: String, facts: [String] }
+    /// One ticket that a mail may cancel: its first `paper`, the `label` as the person sees it, all `facts` that the folder has about it, and its
+    /// way and day in `trip`, as far as they are known.
+    struct Ticket: Equatable, Sendable { var paper: Int, order: String, key: String, label: String, facts: [String], trip: [String] = [] }
     /// A mail that cancels a ticket, and the `tickets` that may be meant. `fresh`: the model is asked first, and until then nobody else. False when
     /// it was not sure, or when the person said something of these tickets.
     struct Ask: Equatable, Sendable { var mail: AgreementTerms.SourceRef, facts: [String], tickets: [Ticket], fresh: Bool }
@@ -65,7 +66,8 @@ nonisolated enum TicketCancel {
     static func pick(_ a: Ask, _ odds: [String: Double]) -> Ticket? { a.tickets.enumerated().first { (odds["ticket_\($0.offset + 1)"] ?? 0) >= enough }?.element }
 
     static let which = "Which ticket does this cancel?", noneOfThese = "None of these"
-    static func from(_ m: AgreementTerms.SourceRef) -> String { "\(m.name), \(m.date)" }
+    /// "Mail from Nordbahn, 5 Jan". A paper and a mail of the person have a name that says what they are.
+    static func from(_ m: AgreementTerms.SourceRef) -> String { (m.paper || m.name == SourceLabel.own ? "" : "Mail from ") + "\(m.name), \(m.date)" }
     /// Why a ticket is marked, in one or two short sentences.
     static func why(_ m: Mark) -> String {
         if m.by == CancelTold.you { return "You said so for: \(from(m.mail))." }

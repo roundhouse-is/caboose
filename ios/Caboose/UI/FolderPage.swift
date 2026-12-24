@@ -1650,7 +1650,8 @@ struct FolderPage: View {
                             },
                             onAll: { termAll = TermAllTarget(agreement: a) },
                             onAsk: f.state == .kept ? { ask(f) } : nil,
-                            onStands: f.state == .kept ? { settle(f, "Not cancelled") { $0.stands(f, a.key) } } : nil)
+                            onStands: f.state == .kept ? { settle(f, "Not cancelled") { $0.stands(f, a.key) } } : nil,
+                            onSource: { id in if let m = f.mails.first(where: { $0.id == id }) { ticket = m } })
                     }
                 }
             }

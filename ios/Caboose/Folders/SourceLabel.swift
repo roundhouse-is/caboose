@@ -2,6 +2,7 @@ import Foundation
 
 /// One name for a source in every folder page and in chat: a sender name, a paper title or a host, never an email address.
 nonisolated enum SourceLabel {
+    static let own = "Your mail"
     private static let short: DateFormatter = {
         let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = .gmt; f.dateFormat = "d MMM"; return f
     }()
@@ -29,7 +30,7 @@ nonisolated enum SourceLabel {
             if !title.isEmpty, !title.contains("@") { return MailText.header(title) }
             return m.added ? "Your photo" : "Paper"
         }
-        if m.own, m.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "Your mail" }
+        if m.own, m.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return own }
         if m.name.contains("@") { return plain(m.name) }
         let n = m.name.trimmingCharacters(in: .whitespacesAndNewlines)
         if !n.isEmpty { return MailText.header(n) }

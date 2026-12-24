@@ -13,27 +13,37 @@ struct TermsCardView: View {
     let onRow: (TermsView.Row) -> Void, onAll: () -> Void
     var onAsk: (() -> Void)?
     var onStands: (() -> Void)?
+    var onSource: ((Int) -> Void)?
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if type.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: 2) {
-                    Stencil(card.title, Ink.soft).dynamicTypeSize(...DynamicTypeSize.accessibility1)
-                    if !card.id.isEmpty { Text(card.id).font(Face.mono(15, 600)).foregroundStyle(Ink.soft) }
+            VStack(alignment: .leading, spacing: 4) {
+                if type.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Stencil(card.title, Ink.soft).dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                        if !card.id.isEmpty { Text(card.id).font(Face.mono(15, 600)).foregroundStyle(Ink.soft) }
+                    }
+                } else {
+                    HStack(alignment: .lastTextBaseline, spacing: 8) {
+                        Stencil(card.title, Ink.soft).dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                        Spacer(minLength: 0)
+                        if !card.id.isEmpty { Text(card.id).font(Face.mono(15, 600)).foregroundStyle(Ink.soft).fixedSize() }
+                    }
                 }
-            } else {
-                HStack(alignment: .lastTextBaseline, spacing: 8) {
-                    Stencil(card.title, Ink.soft).dynamicTypeSize(...DynamicTypeSize.accessibility1)
-                    Spacer(minLength: 0)
-                    if !card.id.isEmpty { Text(card.id).font(Face.mono(15, 600)).foregroundStyle(Ink.soft).fixedSize() }
-                }
+                if !card.trip.isEmpty { Text(card.trip).voice(.strong).fixedSize(horizontal: false, vertical: true) }
             }
             if let m = card.agreement.mark {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Cancelled").voice(.strong, Ink.amberText)
-                    Text(TicketCancel.why(m)).voice(.small, Ink.soft)
-                    if let onStands { Button("Undo", action: onStands).buttonStyle(WordButton()).accessibilityLabel("Undo, \(card.title) \(card.id) is not cancelled") }
+                    Button { onSource?(m.mail.id) } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Cancelled").voice(.strong, Ink.amberText)
+                            Text(TicketCancel.why(m)).voice(.small, Ink.soft)
+                        }
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityHint(m.mail.paper ? "Opens its paper" : "Opens its mail")
+                    if let onStands { Button("Undo", action: onStands).buttonStyle(WordButton()).accessibilityLabel("Undo, \(card.trip.isEmpty ? card.title : card.trip) \(card.id) is not cancelled") }
                 }
             }
             if card.ended {
@@ -82,7 +92,7 @@ struct CancelAsks: View {
                         }
                         .multilineTextAlignment(.leading).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect)
                     }
-                    .buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityHint("Opens its mail")
+                    .buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityHint(a.mail.paper ? "Opens its paper" : "Opens its mail")
                     VStack(spacing: 8) {
                         ForEach(a.tickets, id: \.key) { t in
                             Button(t.label) { pick(a, t) }.buttonStyle(OutlineButton()).accessibilityLabel("It cancels: \(t.label)")

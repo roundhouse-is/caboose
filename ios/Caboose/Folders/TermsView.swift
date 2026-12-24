@@ -12,6 +12,8 @@ nonisolated enum TermsView {
     struct Card: Equatable, Sendable {
         var title: String, id: String, deadline: Deadline?, rows: [Row], count: Int, agreement: AgreementTerms.Agreement, today: Day
         var ended = false
+        /// Which ticket it is, when the folder has more than one: the way and the day, without what the title says already.
+        var trip = ""
     }
 
     private static let travel: Set = ["flight", "train", "bus", "boat", "stay", "car", "event"]
@@ -154,7 +156,8 @@ nonisolated enum TermsView {
                 rows.append(Row(label: line.fact.plainLabel, value: factValue(line.fact), line: line, conflict: conflictsById[line.entry.id]))
             }
         }
-        return Card(title: a.name.isEmpty ? title(kind) : a.name, id: a.id, deadline: dl, rows: rows, count: a.effective.count, agreement: a, today: today, ended: ended(a, today, trip: trip))
+        return Card(title: a.name.isEmpty ? title(kind) : a.name, id: a.id, deadline: dl, rows: rows, count: a.effective.count, agreement: a, today: today, ended: ended(a, today, trip: trip),
+                    trip: a.trip.filter { !a.name.contains($0.replacingOccurrences(of: "\u{A0}", with: " ")) }.joined(separator: ", "))
     }
 
     static func scopeText(_ fact: TermFact, kind: String) -> String {
