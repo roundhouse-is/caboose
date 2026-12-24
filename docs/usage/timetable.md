@@ -18,7 +18,7 @@ Rows point at the source that raised them (a chat or run approval, a folder's op
 
 | Group | What lands here | Main button |
 |---|---|---|
-| Waiting for your OK | Live chat approvals and runs waiting for you | Inline **Allow once** / **Not now** / **Always for this tool**, or **Go on** for a stopped run |
+| Waiting for your OK | Live chat approvals and runs waiting for you | Inline **Allow once** / **Not now** / **Always for this tool**, **Go on** for a stopped run, or **Reply** for one that [asked you something](#what-a-run-is-told) |
 | Overdue | Dated items from earlier days, longest overdue first | **Done**, **Open**, **Check the mail** or **Write the mail** |
 | Today | Items due today, timed before untimed | **Done**, **Open**, **Check the mail** or **Write the mail** |
 | Tomorrow | Steps, bills and letters due tomorrow | **Done** or **Open** |
@@ -40,8 +40,9 @@ After the answer, a decision model is asked whether the answer did the task or o
 | The answer | What happens |
 |---|---|
 | Did the task, also when it ends with a question such as "Shall I look further?" | Done |
-| Only asks, and the run has changed, sent and paid nothing | One more try in the same run, never a second one |
-| Only asks again, or asks after the run did something | The run **needs you**. The notice is titled "Morning reading needs you" and shows what is asked; Reply answers it. Your next message in that chat settles it |
+| Stands under something the run made to look at: a document, a picture, the weather, entries in the calendar | Done, and the model is not asked. A question there is an offer |
+| Only asks, and the run has changed, sent and paid nothing | One more try in the same run, never a second one. When the server fails in it, the first question stands |
+| Only asks again, or asks after the run did something | The run **needs you**. The notice is titled "Morning reading needs you" and shows what is asked. Reply on it answers, and **Reply** in **Your turn** opens the chat to write in. Your next message in that chat settles it; opening it or a later run does not |
 | Not sure, no answer in 10 seconds, or no decision model | Done, as the answer stands |
 
 ## Draft card
@@ -141,6 +142,6 @@ Only the newest time that has passed is run, late. Earlier ones are not made up 
 | RUNNING | The answer is being written |
 | NEEDS YOU | It stopped for your OK, or iOS ended it. Open it and it goes on from there. What it did is not done again. Or [its answer only asks](#what-a-run-is-told), and then it waits for your words |
 
-The others are those of the board above. When the next time comes first, a run that still needs you ends as failed.
+The others are those of the board above. When the next run begins first, one that waits for your OK or that iOS ended ends as failed. One that asked you something keeps its question.
 
 A run on iPhone asks first as a chat does, and there is nothing to approve in the notification itself. Its result notification shows the text without the marks of markdown, bullets as "•", and ends with "…" between two words when it is long. **Reply** on it opens the chat of the run and sends what you typed there, as on Android. It also cannot use Apple Maps or write a mail. On Android, a new run asks for notices when it is saved, inside the run sheet, with "A run tells you what it did with a notice.", not on **Describe a new run**. Without them nothing comes at the time, and a run starts when you open Caboose or with Shortcuts. Snooze 1h and Preview are not there.
