@@ -105,7 +105,8 @@ private final class Here {}
         let shown = work(failed, page(nil))
         func opened() -> ComputerBook {
             var book = ComputerBook()
-            book.connected(hello, now: 100)
+            book.meets("c-1", typed: false)
+            book.connected("c-1", hello, now: 100)
             _ = book.hears("c-1", .news(.init(n: 5, at: 100, news: .workEnded(.init(work: "w-1")))), now: 100)
             book.shown("c-1", news: 5)
             return book

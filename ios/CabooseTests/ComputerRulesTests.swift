@@ -28,12 +28,20 @@ private final class Here {}
         try decoded(ComputerLive.self, j["type"]?.text == "state" ? .obj(("type", .string("state")), ("content", laid(#require(base["state"]), state))) : j)
     }
 
+    /// The phone read the code from the screen, and somebody there said yes.
+    private func paired(_ book: inout ComputerBook, _ hello: ComputerHello, _ now: Int) {
+        book.meets(hello.computer, typed: false)
+        let joined = book.connected(hello.computer, hello, now: now)
+        #expect(joined)
+    }
+
     private func standing(_ j: JSON?) throws -> Standing {
         let until = j?["until"]?.count, seconds = j?["seconds"]?.count
         switch j?["type"]?.text {
         case "noNetwork": return .noNetwork
         case "removed": return .removed(until: until)
         case "visitOver": return .visitOver
+        case "waiting": return .waiting
         case "off": return try .off(uninstalled: #require(j?["uninstalled"]?.flag))
         case "paused": return .paused(until: until)
         case "away": return try .away(since: #require(j?["since"]?.count))
@@ -47,11 +55,11 @@ private final class Here {}
 
     @Test func whatTheComputerSaidDecidesHowItStands() throws {
         let base = try vector("standing"), now = try #require(base["now"]?.count), cases = try #require(base["cases"]?.items)
-        #expect(cases.count == 38)
+        #expect(cases.count == 39)
         for c in cases {
             let name = Comment(rawValue: c["name"]?.text ?? "")
             var book = ComputerBook()
-            try book.connected(hello(base, nil), now: now)
+            try paired(&book, hello(base, nil), now)
             let heard = (c["noState"] == nil ? [JSON.obj(("type", .string("state")))] : []) + (c["heard"]?.items ?? [])
             for h in heard { _ = try book.hears(id, live(base, h, c["state"]), now: now) }
             let known = try #require(book[id])
@@ -85,22 +93,28 @@ private final class Here {}
 
     @Test func theBookKeepsWhatEachMessageChanges() throws {
         let base = try vector("standing"), cases = try #require(vector("book")["cases"]?.items)
-        #expect(cases.count == 12)
+        #expect(cases.count == 21)
         for c in cases {
             var book = ComputerBook()
             for (i, s) in (c["steps"]?.items ?? []).enumerated() {
                 let name = Comment(rawValue: "\(c["name"]?.text ?? ""), step \(i + 1)"), at = s["at"]?.count ?? 0
                 var news: Int?
-                if let h = s["connected"] { try book.connected(hello(base, h), now: at) }
-                else if let h = s["hello"] { try book.hears(hello(base, h), now: at) }
+                let line = s["line"]?.text ?? id
+                if let h = s["in"] { try paired(&book, hello(base, h), at) }
+                else if let how = s["meets"]?.text { book.meets(line, typed: how == "typed") }
+                else if s["theyMatch"] != nil { book.theyMatch(id, now: at) }
+                else if s["unmet"] != nil { book.unmet(id) }
+                else if let h = s["connected"] { try book.connected(line, hello(base, h), now: at) }
+                else if let h = s["hello"] { let h = try hello(base, h); book.hears(s["line"]?.text ?? h.computer, h, now: at) }
                 else if let l = s["live"] { news = try book.hears(id, live(base, l, s["state"]), now: at).map { Int($0.n) } }
                 else if let n = s["shown"]?.count { book.shown(id, news: n) }
                 else if let w = s["stored"]?.text { book.stored(id, work: w) }
                 else { #expect(s["without"] != nil, name); book.remove(id) }
                 if let want = s["news"] { #expect(news == want.count, name) }
                 if let want = s["computers"]?.count { #expect(book.computers.count == want, name) }
+                if let want = s["met"]?.count { #expect(book.met.count == want, name) }
                 for f in s["computer"]?.fields ?? [] {
-                    let known = try #require(book[id], name)
+                    let known = try #require(book[s["of"]?.text ?? id], name)
                     let got: String? = switch f.key {
                     case "name": known.name
                     case "seen": "\(known.seen)"

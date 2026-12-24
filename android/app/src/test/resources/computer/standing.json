@@ -82,6 +82,8 @@
       "standing": {"type": "busy", "before": 2, "seconds": 180}, "question": "goesOut", "line": ["Home computer is busy. 2 questions are before yours.", "About 3 minutes."], "setting": "Ready"},
     {"name": "in the queue, and nobody measured the time", "turn": {"request": "q-9", "place": 1, "seconds": null},
       "standing": {"type": "busy", "before": 1}, "question": "goesOut", "line": ["Home computer is busy. You are next.", ""], "setting": "Ready"},
+    {"name": "nobody there has said yes", "heard": [{"type": "standing", "content": {"type": "waiting"}}],
+      "standing": {"type": "waiting"}, "question": "ownAi", "line": ["Home computer has not let this phone in yet.", "Somebody there has to say yes."], "setting": "Not let in yet"},
     {"name": "a computer without a name", "connected": false, "state": {"computer": {"name": null}},
       "standing": {"type": "away", "since": 1798051320}, "question": "waitsOrStandIn", "line": ["Home computer cannot be reached.", "It may be asleep or off. Your question is kept and goes out when it is back."], "setting": "Cannot be reached"},
     {"name": "a computer with a name of its own", "state": {"computer": {"name": "Workshop", "paused": {"until": null}}},

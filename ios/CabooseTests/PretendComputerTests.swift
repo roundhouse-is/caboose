@@ -22,7 +22,7 @@ import Testing
         t.expect("the code once more", .lookForNew, await t.meet(code))
         t.known = met
         t.expect("hello before the yes", .waiting, try await t.hello().standing)
-        try await t.book.connected(t.hello(), now: t.now)
+        t.book.meets(met.computer, typed: true); t.book.connected(met.computer, try await t.hello(), now: t.now)
         t.expect("computers before the yes", 0, t.book.computers.count)
         async let waits = t.hello(wait: 30)
         try await t.intends("yes")
@@ -30,7 +30,10 @@ import Testing
         t.expect("hello after the yes", .in, hello.standing)
         t.expect("the common contract", .use(3), ContractRules.common(phone: ContractRules.speaks, computer: hello.contract))
         t.expect("what it can", [.chat, .folders, .fetch, .jobs, .sort, .lookInto], ComputerCan.read(hello.can))
-        t.book.connected(hello, now: t.now)
+        t.book.connected(met.computer, hello, now: t.now)
+        t.expect("computers before the words were compared", 0, t.book.computers.count)
+        t.book.theyMatch(met.computer, now: t.now)
+        t.expect("computers after both", 1, t.book.computers.count)
         t.expect("introduce, with what the phone lacks", .done, try await t.introduces())
         t.expect("who answers", .computer, try await t.state().ai.answers)
         let live = try await t.live()
@@ -56,7 +59,7 @@ import Testing
         t.expect("a broken line", true, { if case .away = try? t.stands(connected: false) { true } else { false } }())
         t.expect("hello without a line", false, await (try? t.hello()) != nil)
         try await t.happens("lineIsBack")
-        t.book.hears(try await t.soon("the line") { try? await t.hello() }, now: t.now)
+        t.book.hears(met.computer, try await t.soon("the line") { try? await t.hello() }, now: t.now)
         let again = try await t.live(); try await again.until(.ready)
 
         try await t.intends("removePhone", ["phone": t.met.phone]); try await t.intends("yes"); try await again.untilItEnds()
@@ -325,7 +328,7 @@ import Testing
 
         // The app starts again.
         t.book = ComputerBook()
-        try await t.book.connected(t.hello(), now: t.now)
+        try await t.paired(t.hello())
         live = try await t.live()
         try await live.workEnded()
         t.book.shown(me, news: newest)

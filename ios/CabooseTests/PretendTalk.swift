@@ -114,7 +114,12 @@ import Testing
     @discardableResult func introduces(pickKey: String? = nil) async throws -> ComputerCallResult {
         try await call(.introduce(.init(contract: ContractRules.speaks, pickKey: pickKey, lacks: ["photos"], ownVoice: true)))
     }
-    func comesIn() async throws { expect("connect", nil, await meet(try await code())); try await intends("yes"); try await book.connected(hello(wait: 30), now: now) }
+    /// The computer's answer, then the person compares the words on the phone.
+    func paired(_ hello: ComputerHello) throws {
+        let id = try met.computer
+        book.meets(id, typed: true); book.connected(id, hello, now: now); book.theyMatch(id, now: now)
+    }
+    func comesIn() async throws { expect("connect", nil, await meet(try await code())); try await intends("yes"); try await paired(hello(wait: 30)) }
     func getsAnAi() async throws { try await happens("timePasses", ["seconds": 7200]); try await intends("no") }
 
     /// In, and with an AI: the download begins only once a phone is there.

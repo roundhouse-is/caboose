@@ -20,6 +20,7 @@ nonisolated enum ComputerWords {
         case .noNetwork, .noAi, .ready: return nil
         case .removed: return Line(title: "This phone was removed at \(name).", rest: "Your chats are all here.")
         case .visitOver: return Line(title: "\(name) no longer answers this phone.", rest: "Your chats are all here.")
+        case .waiting: return Line(title: "\(name) has not let this phone in yet.", rest: "Somebody there has to say yes.")
         case .off(uninstalled: true): return Line(title: "Caboose was removed from \(name).", rest: "Your chats are all here.")
         case .off(uninstalled: false): return Line(title: "Caboose is switched off on \(name).", rest: "Somebody there closed it. Your question is kept until it is opened again.")
         case .paused(until: let until?): return Line(title: "\(name) is paused until \(clock(until, now, zone)).", rest: "Your question is kept until then.")
@@ -40,6 +41,7 @@ nonisolated enum ComputerWords {
         return switch only {
         case .removed: Setting(value: "Not connected any more", amber: true)
         case .visitOver: Setting(value: "Not connected any more")
+        case .waiting: Setting(value: "Not let in yet")
         case .off: Setting(value: "Switched off")
         case .paused: Setting(value: "Paused")
         case .noNetwork, .away: Setting(value: "Cannot be reached")

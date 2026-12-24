@@ -7,6 +7,8 @@ nonisolated enum Standing: Equatable, Sendable {
     /// `until` is the last moment at which somebody at the computer can put this phone back, nil when that is over.
     case removed(until: Int?)
     case visitOver
+    /// Nobody at the computer has said yes to this phone.
+    case waiting
     /// Caboose was closed there, or taken off the computer for good.
     case off(uninstalled: Bool)
     /// Without `until` nobody knows when it goes on.
@@ -34,7 +36,7 @@ nonisolated enum Standing: Equatable, Sendable {
         case .gettingReady, .busy, .ready: .goesOut
         case .noNetwork, .off, .paused: .waits
         case .away: .waitsOrStandIn
-        case .removed, .visitOver, .noAi, .noRoom: .ownAi
+        case .removed, .visitOver, .waiting, .noAi, .noRoom: .ownAi
         }
     }
 
@@ -45,7 +47,8 @@ nonisolated enum Standing: Equatable, Sendable {
         case .removed(let r): return .removed(until: ahead(Int(r.until), now))
         case .unknown: return .removed(until: nil)
         case .visitOver: return .visitOver
-        case .in, .waiting: break
+        case .waiting: return .waiting
+        case .in: break
         }
         let forAll = computer.state?.computer.paused, forMe = computer.state?.you.paused == true
         let ends = forAll?.until.flatMap { ahead(Int($0), now) }

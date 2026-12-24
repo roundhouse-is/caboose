@@ -2,7 +2,7 @@ import Foundation
 
 /// What the phone remembers of one computer. Never print it: the state names files, folders and people. Times are seconds since 1970.
 nonisolated struct KnownComputer: Sendable {
-    enum Goodbye: String, Sendable { case closed, uninstalled }
+    enum Goodbye: String, Codable, Sendable { case closed, uninstalled }
 
     let id: String
     /// Nil until somebody there gave it one.
@@ -24,25 +24,65 @@ nonisolated struct KnownComputer: Sendable {
     var seen: Int { ends.keys.min().map { min(shown, $0 - 1) } ?? shown }
 }
 
+/// A computer that this phone has met and that is not connected yet. Nothing may be sent to it but the pairing.
+nonisolated struct MetComputer: Equatable, Sendable {
+    let id: String
+    /// The person said on this phone that the words match, or the phone read the key from the screen.
+    var yesHere: Bool
+    var yesThere = false
+    var name: String?
+}
+
 /// The computers of this phone, and what each message of theirs changes. It keeps nothing by itself. The Android app has the same rules,
-/// held by `computer/book.json`. A computer that is not in the book was disconnected: a late message does not bring it back.
+/// held by `computer/book.json`. The line that a message came over says which computer it is, never the message. A computer that is not in the book was disconnected: a late message does not bring it back.
 nonisolated struct ComputerBook: Sendable {
     private(set) var computers: [KnownComputer] = []
+    private(set) var met: [MetComputer] = []
+
+    init(_ computers: [KnownComputer] = []) { self.computers = computers }
 
     subscript(id: String) -> KnownComputer? { computers.first { $0.id == id } }
 
-    /// After the yes at the computer, and only then. Connected again means a new phone to the computer, so nothing of before counts.
-    mutating func connected(_ hello: ComputerHello, now: Int) {
-        guard case .in = hello.standing else { return }
-        remove(hello.computer)
-        computers.append(KnownComputer(id: hello.computer, name: hello.name, contact: now))
+    /// The computer took the code. After a `typed` one the phone does not know whose key it got, so the person has to compare the words.
+    mutating func meets(_ id: ComputerId, typed: Bool) {
+        guard RequestId.fits(id) else { return }
+        unmet(id)
+        met.append(MetComputer(id: id, yesHere: !typed))
     }
 
-    mutating func remove(_ id: String) { computers.removeAll { $0.id == id } }
+    /// "They match" on this phone. True when that connects it.
+    @discardableResult mutating func theyMatch(_ id: ComputerId, now: Int) -> Bool { joined(id, now) { $0.yesHere = true } }
 
-    /// It answers, so it is not closed any more.
-    mutating func hears(_ hello: ComputerHello, now: Int) {
-        change(hello.computer) { $0.name = hello.name; $0.access = hello.standing; $0.contact = now; $0.goodbye = nil }
+    /// The answer to the pairing. Anything but a yes or a wait there ends it. True when it is connected now.
+    @discardableResult mutating func connected(_ line: ComputerId, _ hello: ComputerHello, now: Int) -> Bool {
+        guard hello.computer == line else { return false }
+        switch hello.standing {
+        case .in: return joined(line, now) { $0.yesThere = true; $0.name = hello.name }
+        case .waiting: return false
+        case .removed, .visitOver, .unknown: unmet(line); return false
+        }
+    }
+
+    /// The words do not match, or the person gave up. One that was connected before stays.
+    mutating func unmet(_ id: ComputerId) { met.removeAll { $0.id == id } }
+
+    /// Both sides have to say yes, in any order. Connected again means a new phone to the computer, so nothing of before counts.
+    private mutating func joined(_ id: ComputerId, _ now: Int, _ f: (inout MetComputer) -> Void) -> Bool {
+        guard let i = met.firstIndex(where: { $0.id == id }) else { return false }
+        f(&met[i])
+        let new = met[i]
+        guard new.yesHere, new.yesThere else { return false }
+        remove(id)
+        computers.append(KnownComputer(id: id, name: new.name, contact: now))
+        return true
+    }
+
+    mutating func remove(_ id: String) { unmet(id); computers.removeAll { $0.id == id } }
+
+    /// It answers, so it is not closed any more. One that calls itself something else than the computer of this line is not listened to.
+    mutating func hears(_ line: ComputerId, _ hello: ComputerHello, now: Int) {
+        guard hello.computer == line else { return }
+        change(line) { $0.name = hello.name; $0.access = hello.standing; $0.contact = now; $0.goodbye = nil }
     }
 
     /// Returns the news that the person has not seen yet.

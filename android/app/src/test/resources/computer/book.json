@@ -1,13 +1,64 @@
 {
-  "about": "What the phone remembers after each message, in order. Written here, not in the desktop project. 'hello' and 'state' are laid over those of standing.json. 'news' is what the person has not seen yet, 'computers' how many are in the book.",
+  "about": "What the phone remembers after each message, in order. Written here, not in the desktop project. 'hello' and 'state' are laid over those of standing.json. 'line' is the computer that the key belongs to. 'in' is a whole pairing at once. 'news' is what the person has not seen yet, 'computers' how many are in the book, 'met' how many are not connected yet, and 'computer' is of 'of'.",
   "cases": [
-    {"name": "only a yes at the computer connects", "steps": [
-      {"connected": {"standing": {"type": "waiting"}}, "computers": 0},
-      {"connected": {"standing": {"type": "unknown"}}, "computers": 0},
-      {"connected": {}, "at": 100, "computers": 1, "computer": {"name": "Home computer", "seen": 0, "contact": 100, "access": "in", "state": false}}
+    {"name": "a typed code needs the yes of both sides", "steps": [
+      {"meets": "typed", "computers": 0, "met": 1},
+      {"connected": {"standing": {"type": "waiting"}}, "at": 90, "computers": 0, "met": 1},
+      {"connected": {}, "at": 95, "computers": 0, "met": 1},
+      {"theyMatch": true, "at": 100, "computers": 1, "met": 0, "computer": {"name": "Home computer", "seen": 0, "contact": 100, "access": "in", "state": false}}
+    ]},
+    {"name": "the yes on the phone may come first", "steps": [
+      {"meets": "typed"},
+      {"theyMatch": true, "at": 90, "computers": 0, "met": 1},
+      {"connected": {"standing": {"type": "waiting"}}, "at": 95, "computers": 0, "met": 1},
+      {"connected": {}, "at": 100, "computers": 1, "met": 0, "computer": {"contact": 100}}
+    ]},
+    {"name": "a code read from the screen brings the key, so the yes there is enough", "steps": [
+      {"meets": "read", "computers": 0, "met": 1},
+      {"connected": {}, "at": 100, "computers": 1, "met": 0}
+    ]},
+    {"name": "a no there ends the pairing", "steps": [
+      {"meets": "typed"},
+      {"connected": {"standing": {"type": "unknown"}}, "at": 90, "met": 0},
+      {"theyMatch": true, "at": 95, "computers": 0, "met": 0},
+      {"connected": {}, "at": 100, "computers": 0, "met": 0}
+    ]},
+    {"name": "words that do not match end the pairing", "steps": [
+      {"meets": "typed"},
+      {"connected": {}, "at": 90, "met": 1},
+      {"unmet": true, "computers": 0, "met": 0},
+      {"theyMatch": true, "at": 100, "computers": 0, "met": 0}
+    ]},
+    {"name": "without a pairing nothing connects", "steps": [
+      {"connected": {}, "at": 100, "computers": 0},
+      {"theyMatch": true, "at": 100, "computers": 0},
+      {"hello": {}, "at": 100, "computers": 0}
+    ]},
+    {"name": "who answers the pairing under another id is refused", "steps": [
+      {"meets": "typed"},
+      {"theyMatch": true, "at": 90},
+      {"connected": {"computer": "c-0b11"}, "at": 95, "computers": 0, "met": 1},
+      {"connected": {}, "at": 100, "computers": 1, "met": 0}
+    ]},
+    {"name": "a computer cannot speak for another one", "steps": [
+      {"in": {"computer": "c-0b11", "name": "Study"}, "at": 90},
+      {"in": {}, "at": 100},
+      {"hello": {"computer": "c-0b11", "name": "Attic", "standing": {"type": "visitOver"}}, "line": "c-7f3a", "at": 120, "computers": 2, "computer": {"name": "Home computer", "contact": 100, "access": "in"}},
+      {"hello": {"computer": "c-0b11", "name": "Attic", "standing": {"type": "visitOver"}}, "line": "c-7f3a", "at": 130, "of": "c-0b11", "computer": {"name": "Study", "contact": 90, "access": "in"}}
+    ]},
+    {"name": "a pairing that is not finished does not touch the connection of before", "steps": [
+      {"in": {}, "at": 100},
+      {"shown": 12},
+      {"meets": "typed", "computers": 1, "met": 1},
+      {"connected": {}, "at": 200, "computers": 1, "met": 1, "computer": {"seen": 12, "contact": 100}},
+      {"unmet": true, "computers": 1, "met": 0, "computer": {"seen": 12}}
+    ]},
+    {"name": "an id of another form is not met", "steps": [
+      {"meets": "read", "line": "../c-7f3a", "computers": 0, "met": 0},
+      {"meets": "read", "line": "C-7F3A", "computers": 0, "met": 0}
     ]},
     {"name": "news come once", "steps": [
-      {"connected": {}, "at": 100},
+      {"in": {}, "at": 100},
       {"live": {"type": "news", "content": {"n": 1798000000000, "at": 100, "news": {"type": "phoneJoined", "content": {"name": "Jonas"}}}}, "at": 110, "news": 1798000000000, "computer": {"seen": 0, "contact": 110}},
       {"live": {"type": "news", "content": {"n": 1798000000000, "at": 100, "news": {"type": "phoneJoined", "content": {"name": "Jonas"}}}}, "at": 120, "news": 1798000000000},
       {"shown": 1798000000000, "computer": {"seen": 1798000000000}},
@@ -15,33 +66,33 @@
       {"live": {"type": "news", "content": {"n": 1798000000004, "at": 140, "news": {"type": "putBack"}}}, "at": 140, "news": 1798000000004}
     ]},
     {"name": "a lower number of news does not count back", "steps": [
-      {"connected": {}, "at": 100},
+      {"in": {}, "at": 100},
       {"shown": 1798000000000},
       {"live": {"type": "state"}, "state": {"news": 0}, "at": 110, "computer": {"seen": 1798000000000, "state": true}},
       {"shown": 5, "computer": {"seen": 1798000000000}}
     ]},
     {"name": "a goodbye lasts until it answers again", "steps": [
-      {"connected": {}, "at": 100},
+      {"in": {}, "at": 100},
       {"live": {"type": "goodbye", "content": {"removed": false}}, "at": 110, "computer": {"goodbye": "closed", "contact": 110}},
       {"hello": {}, "at": 200, "computer": {"goodbye": null, "contact": 200}},
       {"live": {"type": "goodbye", "content": {"removed": true}}, "at": 210, "computer": {"goodbye": "uninstalled"}},
       {"live": {"type": "state"}, "at": 220, "computer": {"goodbye": null}}
     ]},
     {"name": "a removed phone keeps the last state, and a state puts it back", "steps": [
-      {"connected": {}, "at": 100},
+      {"in": {}, "at": 100},
       {"live": {"type": "state"}, "at": 110, "computer": {"state": true}},
       {"hello": {"standing": {"type": "removed", "content": {"until": 900}}}, "at": 120, "computer": {"access": "removed", "state": true}},
       {"live": {"type": "state"}, "at": 130, "computer": {"access": "in"}},
       {"live": {"type": "standing", "content": {"type": "visitOver"}}, "at": 140, "computer": {"access": "visitOver", "state": true}}
     ]},
     {"name": "the name is the one it said last", "steps": [
-      {"connected": {"name": null}, "at": 100, "computer": {"name": null}},
+      {"in": {"name": null}, "at": 100, "computer": {"name": null}},
       {"live": {"type": "state"}, "state": {"computer": {"name": "Workshop"}}, "at": 110, "computer": {"name": "Workshop"}},
       {"hello": {"name": "Study"}, "at": 120, "computer": {"name": "Study"}},
       {"live": {"type": "state"}, "state": {"computer": {"name": null}}, "at": 130, "computer": {"name": null}}
     ]},
     {"name": "a late word does not bring a disconnected computer back", "steps": [
-      {"connected": {}, "at": 100},
+      {"in": {}, "at": 100},
       {"without": true, "computers": 0},
       {"live": {"type": "state"}, "at": 110, "computers": 0},
       {"hello": {}, "at": 120, "computers": 0},
@@ -49,26 +100,26 @@
       {"live": {"type": "news", "content": {"n": 9, "at": 130, "news": {"type": "putBack"}}}, "at": 130, "news": null, "computers": 0}
     ]},
     {"name": "connected again starts anew, and only once in the book", "steps": [
-      {"connected": {}, "at": 100},
+      {"in": {}, "at": 100},
       {"live": {"type": "state"}, "at": 110},
       {"shown": 12},
-      {"connected": {}, "at": 200, "computers": 1, "computer": {"seen": 0, "state": false, "contact": 200}}
+      {"in": {}, "at": 200, "computers": 1, "computer": {"seen": 0, "state": false, "contact": 200}}
     ]},
     {"name": "two computers do not mix", "steps": [
-      {"connected": {"computer": "c-0b11", "name": "Study"}, "at": 90, "computers": 1},
-      {"connected": {}, "at": 100, "computers": 2},
+      {"in": {"computer": "c-0b11", "name": "Study"}, "at": 90, "computers": 1},
+      {"in": {}, "at": 100, "computers": 2},
       {"live": {"type": "goodbye", "content": {"removed": false}}, "at": 110, "computer": {"goodbye": "closed"}},
       {"hello": {"computer": "c-0b11", "name": "Attic"}, "at": 120, "computers": 2, "computer": {"name": "Home computer", "goodbye": "closed", "contact": 110}}
     ]},
     {"name": "a work that got further comes alone", "steps": [
-      {"connected": {}, "at": 100},
+      {"in": {}, "at": 100},
       {"live": {"type": "work", "content": {"work": "w-1", "kind": "job", "place": "Holiday", "started": 90, "doing": null, "state": {"type": "failed", "content": {"why": "locked", "seconds": null, "until": null}}, "tried": null}}, "at": 105, "computer": {"state": false, "contact": 105}},
       {"live": {"type": "state"}, "state": {"works": [{"work": "w-2", "kind": "job", "place": "Holiday", "started": 90, "doing": null, "state": {"type": "going"}, "tried": null}, {"work": "w-1", "kind": "job", "place": "Holiday", "started": 90, "doing": null, "state": {"type": "going"}, "tried": null}]}, "at": 110, "computer": {"works": "w-2 going, w-1 going"}},
       {"live": {"type": "work", "content": {"work": "w-1", "kind": "job", "place": "Holiday", "started": 90, "doing": null, "state": {"type": "failed", "content": {"why": "locked", "seconds": null, "until": null}}, "tried": null}}, "at": 120, "computer": {"works": "w-2 going, w-1 failed", "contact": 120}},
       {"live": {"type": "work", "content": {"work": "w-9", "kind": "job", "place": "Holiday", "started": 90, "doing": null, "state": {"type": "going"}, "tried": null}}, "at": 130, "computer": {"works": "w-2 going, w-1 failed"}}
     ]},
     {"name": "the end of a work is not seen before its files are here", "steps": [
-      {"connected": {}, "at": 100},
+      {"in": {}, "at": 100},
       {"live": {"type": "news", "content": {"n": 5, "at": 100, "news": {"type": "workEnded", "content": {"work": "w-1"}}}}, "at": 110, "news": 5, "computer": {"seen": 0}},
       {"live": {"type": "news", "content": {"n": 6, "at": 100, "news": {"type": "putBack"}}}, "at": 110, "news": 6},
       {"shown": 6, "computer": {"seen": 4}},
@@ -79,7 +130,7 @@
       {"live": {"type": "news", "content": {"n": 5, "at": 100, "news": {"type": "workEnded", "content": {"work": "w-1"}}}}, "at": 110, "news": null, "computer": {"seen": 6}}
     ]},
     {"name": "the first of two ends holds back what was seen", "steps": [
-      {"connected": {}, "at": 100},
+      {"in": {}, "at": 100},
       {"live": {"type": "news", "content": {"n": 5, "at": 100, "news": {"type": "workEnded", "content": {"work": "w-1"}}}}, "at": 110, "news": 5},
       {"live": {"type": "news", "content": {"n": 7, "at": 100, "news": {"type": "workEnded", "content": {"work": "w-2"}}}}, "at": 110, "news": 7},
       {"stored": "w-2", "computer": {"seen": 0}},
