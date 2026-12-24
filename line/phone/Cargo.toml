@@ -16,7 +16,18 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 name = "bindings"
 required-features = ["bindings"]
 
+# Both need a computer at 127.0.0.1.
+[[test]]
+name = "computer"
+required-features = ["loopback"]
+
+[[test]]
+name = "live"
+required-features = ["loopback"]
+
 [features]
+# Also calls this phone itself. For tests and the simulator, never for a phone.
+loopback = []
 bindings = ["uniffi/cargo-metadata", "uniffi/cli"]
 
 [dependencies]

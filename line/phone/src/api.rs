@@ -215,7 +215,7 @@ impl PhoneLine {
         let known = Known::read(&key).ok_or(PairingFault::Failed)?;
         let runtime = runtime().ok_or(PairingFault::Failed)?;
         let computer = known.name();
-        let keeper = Keeper::start(runtime.handle(), known, events);
+        let keeper = Keeper::start(runtime.handle(), known.dial(), events);
         Ok(Arc::new(Self { keeper, computer }))
     }
 

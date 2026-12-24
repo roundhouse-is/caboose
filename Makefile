@@ -140,6 +140,8 @@ RUSTUP := $(or $(shell command -v rustup),$(HOME)/.cargo/bin/rustup)
 LINE_BUILT := android/app/build/line
 LINE_SWIFT := ios/ComputerLine
 LINE_IOS := aarch64-apple-ios aarch64-apple-ios-sim
+# Only the simulator reaches a computer at 127.0.0.1, where the talks of the tests have it.
+LINE_FOR_aarch64-apple-ios-sim := --features loopback
 LINE_IOS_BUILT := ios/build/line
 # Where a build ran is nobody's business, so no path of this machine gets into the library.
 LINE_FLAGS := --remap-path-prefix=$(or $(CARGO_HOME),$(HOME)/.cargo)=cargo --remap-path-prefix=$(CURDIR)=caboose
@@ -149,15 +151,16 @@ line/check: ## Check the copied files, and lint and test the line
 	cd line && $(CARGO) fmt --check -p caboose-phone-line
 	cd line && $(CARGO) clippy --locked --workspace --all-targets --all-features -- -D warnings
 	cd line && $(CARGO) test --locked --workspace
+	cd line && $(CARGO) test --locked -p caboose-phone-line --features loopback
 
 line/android: ## Build the line for every processor of the release
 	$(GRADLE) :app:lineRelease
 
 line/ios: ## Build the line for a real iPhone and for a simulator (on a Mac)
 	cd line && $(RUSTUP) target add $(LINE_IOS)
-	cd line && for target in $(LINE_IOS); do \
+	cd line && $(foreach target,$(LINE_IOS),\
 		CARGO_TARGET_DIR="$(CURDIR)/$(LINE_IOS_BUILT)" IPHONEOS_DEPLOYMENT_TARGET=26.1 RUSTFLAGS="$(LINE_FLAGS)" \
-		$(CARGO) build --locked --release --lib -p caboose-phone-line --target $$target || exit 1; done
+		$(CARGO) build --locked --release --lib -p caboose-phone-line --target $(target) $(LINE_FOR_$(target)) && ) true
 	rm -rf ios/build/ComputerLine.xcframework
 	xcodebuild -create-xcframework -output ios/build/ComputerLine.xcframework $(foreach target,$(LINE_IOS),\
 		-library $(LINE_IOS_BUILT)/$(target)/release/libcaboose_phone_line.a -headers $(LINE_SWIFT)/include)

@@ -25,6 +25,7 @@ use tokio::task::JoinSet;
 use tokio::time::timeout;
 
 use crate::api::{Paired, PairingFault, PhoneKind, WhyNot};
+use crate::keeper::Dial;
 use crate::square::{Language, Square};
 use crate::{is_at_home, now};
 
@@ -231,7 +232,16 @@ impl Known {
         name(&self.key)
     }
 
-    pub async fn session(&self) -> Result<Session, NoSession> {
+    /// Each call is one try.
+    pub fn dial(self) -> Dial {
+        let known = Arc::new(self);
+        Box::new(move || {
+            let known = known.clone();
+            Box::pin(async move { known.session().await })
+        })
+    }
+
+    async fn session(&self) -> Result<Session, NoSession> {
         let mut last = WhyNot::NotReached;
         let mut paths = Paths::dial(&self.at);
         while let Some(path) = paths.next().await {

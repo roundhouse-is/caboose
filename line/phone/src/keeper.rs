@@ -1,17 +1,18 @@
 //! Keeps one line open while the app wants it: dials, waits longer after each failure, and dials at
 //! once when the system names a new network.
 
+use std::pin::Pin;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
-use caboose_line::{Ended, Line, Pulse, Stream};
+use caboose_line::{Ended, Line, Pulse, Session, Stream};
 use tokio::runtime::Handle;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
 use tokio::time::{Instant, timeout};
 
 use crate::api::{LineEvents, LineIs, LineState, WhyNot};
-use crate::lock;
-use crate::pairing::{Known, NoSession};
+use crate::pairing::NoSession;
+use crate::{Task, lock};
 
 const FIRST_PAUSE: Duration = Duration::from_millis(500);
 const LONGEST_PAUSE: Duration = Duration::from_secs(15);
@@ -33,8 +34,12 @@ struct Wish {
     turn: u64,
 }
 
+type Dialed = Pin<Box<dyn Future<Output = Result<Session, NoSession>> + Send>>;
+/// One try to reach the computer.
+pub type Dial = Box<dyn Fn() -> Dialed + Send + Sync>;
+
 pub struct Keeper {
-    known: Known,
+    dial: Dial,
     wish: watch::Sender<Wish>,
     open: watch::Sender<Option<Arc<Line>>>,
     places: Arc<Semaphore>,
@@ -43,7 +48,7 @@ pub struct Keeper {
 }
 
 impl Keeper {
-    pub fn start(runtime: &Handle, known: Known, events: Arc<dyn LineEvents>) -> Arc<Self> {
+    pub fn start(runtime: &Handle, dial: Dial, events: Arc<dyn LineEvents>) -> Arc<Self> {
         // The app may take its time, so it gets a thread of its own. It ends with the keeper.
         let (tell, heard) = mpsc::channel::<LineState>();
         std::thread::spawn(move || heard.into_iter().for_each(|state| events.changed(state)));
@@ -58,7 +63,7 @@ impl Keeper {
             lines: 0,
         };
         let keeper = Arc::new(Self {
-            known,
+            dial,
             wish: watch::channel(wish).0,
             open: watch::channel(None).0,
             places: Arc::new(Semaphore::new(REQUESTS)),
@@ -139,7 +144,9 @@ impl Keeper {
             }
             self.set(LineIs::Dialing, WhyNot::Nothing);
             let session = tokio::select! {
-                session = self.known.session() => session,
+                session = dialed(&self.dial) => {
+                    session.unwrap_or(Err(NoSession::Not(WhyNot::Broke)))
+                }
                 _ = wish.changed() => { pause = FIRST_PAUSE; continue }
             };
             let (why, sound) = match session {
@@ -186,6 +193,11 @@ impl Keeper {
     }
 }
 
+/// Nothing when the library broke down. It has a task of its own, so that this ends the try alone.
+async fn dialed(dial: &Dial) -> Option<Result<Session, NoSession>> {
+    Task(tokio::spawn(dial())).ended().await
+}
+
 /// Every end means dial again, also a removal: the next line says in `hello` what became of this phone.
 fn why(ended: Ended) -> WhyNot {
     match ended {
@@ -195,5 +207,46 @@ fn why(ended: Ended) -> WhyNot {
         Ended::Silent => WhyNot::Silent,
         Ended::Here | Ended::Removed => WhyNot::ClosedHere,
         Ended::Path | Ended::Fault(_) => WhyNot::Broke,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Tells(mpsc::Sender<LineState>);
+
+    impl LineEvents for Tells {
+        fn changed(&self, state: LineState) {
+            let _ = self.0.send(state);
+        }
+    }
+
+    /// A fault in the library is a line that did not come. The app then says so and tries again.
+    #[tokio::test]
+    async fn a_dial_that_breaks_down_is_tried_again() {
+        let (tell, heard) = mpsc::channel();
+        let dial = || -> Dialed { Box::pin(async { panic!("a fault that this test plays") }) };
+        let events = Arc::new(Tells(tell));
+        let keeper = Keeper::start(&Handle::current(), Box::new(dial), events);
+        keeper.connect();
+        let states = tokio::task::spawn_blocking(move || {
+            let mut states = vec![];
+            // Only a test that fails waits so long.
+            while states.len() < 4
+                && let Ok(state) = heard.recv_timeout(Duration::from_secs(10))
+            {
+                // It may have rested before it was told to connect.
+                if state.line != LineIs::Resting {
+                    states.push((state.line, state.why));
+                }
+            }
+            states
+        });
+        let dialing = (LineIs::Dialing, WhyNot::Nothing);
+        let waiting = (LineIs::Waiting, WhyNot::Broke);
+        let states = states.await.unwrap();
+        assert_eq!(states, [dialing, waiting, dialing, waiting]);
+        keeper.stop();
     }
 }

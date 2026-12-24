@@ -34,6 +34,13 @@ fn runtime() -> Option<&'static Runtime> {
 /// Ends its task when it is dropped, such as when the app cancels a call.
 struct Task<T>(JoinHandle<T>);
 
+impl<T> Task<T> {
+    /// Nothing when the work broke.
+    async fn ended(mut self) -> Option<T> {
+        (&mut self.0).await.ok()
+    }
+}
+
 impl<T> Drop for Task<T> {
     fn drop(&mut self) {
         self.0.abort();
@@ -42,8 +49,7 @@ impl<T> Drop for Task<T> {
 
 /// Runs the work on our own threads. Nothing when there are none or the work broke.
 async fn on_ours<T: Send + 'static>(work: impl Future<Output = T> + Send + 'static) -> Option<T> {
-    let mut task = Task(runtime()?.spawn(work));
-    (&mut task.0).await.ok()
+    Task(runtime()?.spawn(work)).ended().await
 }
 
 /// Seconds since 1970.
@@ -53,15 +59,51 @@ fn now() -> u64 {
 }
 
 /// Addresses that no router brings to the internet. The computer takes phones only from these, and
-/// the phone dials no other one, whatever stands in a square.
+/// the phone dials no other one, whatever stands in a square. At a loopback address any app of this
+/// phone may listen.
 fn is_at_home(address: IpAddr) -> bool {
     match address.to_canonical() {
-        IpAddr::V4(v4) => v4.is_private() || v4.is_loopback() || v4.is_link_local(),
-        IpAddr::V6(v6) => v6.is_loopback() || v6.is_unique_local() || v6.is_unicast_link_local(),
+        own if own.is_loopback() => cfg!(feature = "loopback"),
+        IpAddr::V4(v4) => v4.is_private() || v4.is_link_local(),
+        IpAddr::V6(v6) => v6.is_unique_local() || v6.is_unicast_link_local(),
     }
 }
 
 /// What these locks guard is whole after every step.
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_addresses_of_a_home_network_are_called() {
+        for home in [
+            "10.0.2.2",
+            "172.16.4.1",
+            "192.168.1.7",
+            "169.254.3.4",
+            "fd12::1",
+            "fe80::1",
+        ] {
+            assert!(is_at_home(home.parse().unwrap()), "{home}");
+        }
+        for out in [
+            "8.8.8.8",
+            "100.64.0.1",
+            "0.0.0.0",
+            "172.32.0.1",
+            "::",
+            "2001:db8::1",
+        ] {
+            assert!(!is_at_home(out.parse().unwrap()), "{out}");
+        }
+        // This phone itself. Another app may listen there.
+        for own in ["127.0.0.1", "127.8.9.1", "::1", "::ffff:127.0.0.1"] {
+            let called = is_at_home(own.parse().unwrap());
+            assert_eq!(called, cfg!(feature = "loopback"), "{own}");
+        }
+    }
 }
