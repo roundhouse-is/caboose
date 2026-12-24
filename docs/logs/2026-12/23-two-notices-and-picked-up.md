@@ -18,6 +18,8 @@ This is the second step of [On the ball](../../design/on-the-ball.md) (issue #13
 | Always right | Worked out from the folders each time a mail, the clock, the time zone or the app changes |
 | Closing | **Picked up**, **Returned**, **On board**, **Checked in**, **Checked out**, **Done** on the card and in the notice, with **Undo**. A booking of today that nobody closed is a grey row under **Earlier today** |
 | Return of a car | It has the first card from the day before it. Until then it is a quiet row on its day, and a tap has the time, the place and **Call** |
+| Check-out of a stay | The same rule as the return of a car. A stay of one night has it on the card at once |
+| Locked health notice | The title is "Tomorrow: appointment", so the day comes first when the largest text cuts it |
 | Gone | The notice of each folder about a booking or an appointment of tomorrow, and the one about a trip that begins, goes on or ends tomorrow |
 
 Shared cases for both phones are in `ahead.json`.

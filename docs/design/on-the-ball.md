@@ -68,7 +68,7 @@ Everything booked has two notices, in every folder that is open and has its remi
 | The evening before | 18:00, one for the phone and all of tomorrow | "Tomorrow 11:30: pick up the car", then the place, what to bring and the next moments in the order of the day | The same first line, "Unlock to see where" |
 | Time to go | 60 minutes before, a flight 3 hours before. Two within 30 minutes are one notice with two lines | "Pick up the car, 11:30", the place, the booking number, the closing button and **Directions** | "Pick-up at 11:30", "Unlock to see where" |
 | Today, only for what neither of the two can say: it has no time, or it was read when both were over, and no evening named it | 07:00, or when it is read, until 22:00 | "Today: check out", then the place | "Today: check out", "Unlock to see where" |
-| Any of them, from a health folder | As above | The details as well, unless the lock on health folders is on | "Appointment tomorrow" or "Appointment, 09:20", "Unlock to see more" |
+| Any of them, from a health folder | As above | The details as well, unless the lock on health folders is on | "Tomorrow: appointment" or "Appointment, 09:20", "Unlock to see more" |
 
 `Ahead` is pure and works both out from the moments of the trip and `MomentCard`, so a notice names the time, place and mail that the card names. Check-out and the return of a car count like every other moment. Only entries that are sure count. A door code is never in a notice. A booking without a time has no time to go.
 
@@ -118,9 +118,9 @@ The button is on the card and in the notice, with **Undo** after it. The word of
 
 When nobody taps, a booking of today that is over is a grey row under **Earlier today**, never red, with the same button.
 
-### The return of a car
+### The return of a car and the check-out of a stay
 
-The return is something one goes and looks for, so it does not take the card for days.
+Both are something one goes and looks for, so they do not take the card for days. The table says it for the car. The check-out has the same rules with "11:00 Check out", and a stay of one night has it on the card at once.
 
 | When | What the person sees |
 |---|---|
@@ -129,7 +129,7 @@ The return is something one goes and looks for, so it does not take the card for
 | From the day before it, by the clock of its place | The return is the card |
 | A rental of at most a day | The return is the card at once |
 
-A question in the chat of the folder finds the bookings with time, place and telephone in what the folder adds to the newest message, so the start of the prompt does not change. The check-out of a stay has the card as soon as nothing else comes before it.
+A question in the chat of the folder finds the bookings with time, place and telephone in what the folder adds to the newest message, so the start of the prompt does not change.
 
 ## Not built yet
 

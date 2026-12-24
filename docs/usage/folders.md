@@ -171,7 +171,7 @@ The page, the addresses and the tickets open without a connection. The map app m
 
 The [reminders](#reminders) tell you of each booking the evening before and when it is time to go, and when one was moved or cancelled.
 
-Tap **Picked up**, **Returned**, **On board**, **Checked in**, **Checked out** or **Done** on the first card, or in the notice, when you are through with a booking. The next booking takes its place. The return of a car comes up on the day before it. Until then it is a row on its own day, **Return the car**: tap it for the time, the place, the fuel and **Call**, for example to keep the car longer, or ask in the chat of the folder. **Undo** is there for a few seconds. You need not tap: a booking of today that is over moves to **Earlier today** in grey.
+Tap **Picked up**, **Returned**, **On board**, **Checked in**, **Checked out** or **Done** on the first card, or in the notice, when you are through with a booking. The next booking takes its place. The return of a car comes up on the day before it. Until then it is a row on its own day, **Return the car**: tap it for the time, the place, the fuel and **Call**, for example to keep the car longer, or ask in the chat of the folder. The check-out of a stay does the same with **Check out**, and a stay of one night has it on the card at once. **Undo** is there for a few seconds. You need not tap: a booking of today that is over moves to **Earlier today** in grey.
 
 From the day after the last one, the page offers **Close folder**. It does not close by itself, since a refund may still come.
 
