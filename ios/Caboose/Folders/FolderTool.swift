@@ -103,15 +103,20 @@ enum FolderTool {
         return active
     }
 
-    /// The folder that is meant, or what the model gets to find it out.
-    private static func choose(_ name: String, _ all: [FolderWhole], _ c: Chat) -> (hit: FolderWhole?, ask: String) {
-        if all.isEmpty { return (nil, "No folders yet.") }
+    /// What to do when no folder has the answer.
+    private static let mailNow = "look in their mail now, if you can, and do not ask first."
+
+    /// The folder that is meant, or what the model gets to find it out. `asked`: the call only reads, so a matter without a folder is looked up
+    /// in the mail.
+    private static func choose(_ name: String, _ all: [FolderWhole], _ c: Chat, asked: Bool = false) -> (hit: FolderWhole?, ask: String) {
+        if all.isEmpty { return (nil, "No folders yet." + (asked ? StepText.forModel("No folder has it, so \(mailNow)") : "")) }
         let key = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if let w = meant(key, all, active: activeInChat(all, c)) { return (w, "") }
         let hit = FolderAsk.pick(name, all)
         if !hit.isEmpty { return (nil, "\(hit.count) folders fit:\n" + FolderAsk.names(hit) + StepText.forModel("Ask the user which one is meant.")) }
         return (nil, (key.isBlank ? "These are the user's folders:" : "No folder has exactly this name. These are the user's folders:") + "\n" + FolderAsk.names(all)
-            + StepText.forModel("If one of these is clearly meant, call this again with its name or its label as shown. If two could be meant, ask the user which one. If none fits, look in their mail now, if you can, and do not ask first. Say that there is no folder for it only when they asked for a folder."))
+            + StepText.forModel("If one of these is clearly meant, call this again with its name or its label as shown. If two could be meant, ask the user which one. "
+                + (asked ? "If none fits, \(mailNow) Say that there is no folder for it only when they asked for a folder." : "If none fits, say that there is no folder for it.")))
     }
     static let gone = ToolFault("The folder is no longer there.")
 
@@ -125,7 +130,7 @@ enum FolderTool {
     }
 
     private static func read(_ name: String, _ search: String, _ c: Chat, _ desk: FolderDesk) async throws -> String {
-        let (hit, ask) = choose(name, desk.work.all, c)
+        let (hit, ask) = choose(name, desk.work.all, c, asked: true)
         guard let hit else { return ask }
         if isBlockedLocked(hit.folder, c) { return HealthWords.folderIsLockedTool }
         let id = hit.folder.id, news = await desk.fresh(id)

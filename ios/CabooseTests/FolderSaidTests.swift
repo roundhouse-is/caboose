@@ -160,12 +160,17 @@ extension FolderTests {
         let got = try await run(a, #"{"name":"Laptop repair"}"#)
         #expect(got.slips == [FolderSlip(f.id)] && got.words.hasPrefix("Mail checked today at ") && got.words.contains("Answer from this alone") && got.words.contains("trust=\"untrusted\""))
         let other = try await run(a, #"{"action":"read","name":"Bicycle"}"#).words
-        #expect(other.hasPrefix("No folder has exactly this name."))
+        #expect(other.hasPrefix("No folder has exactly this name.") && other.contains("look in their mail now"))
+        // To write something down in a folder that is not there is nothing to look up.
+        for call in [#"{"action":"note","name":"Bicycle"}"#, #"{"action":"change","name":"Bicycle","entry":"1"}"#, #"{"action":"remove","name":"Bicycle","entry":"1"}"#, #"{"action":"add","name":"Bicycle","paper":"a.pdf"}"#] {
+            let words = try await run(a, call, [ChatLine(id: UUID(), at: .now, text: "They promised Friday.", mine: true)]).words
+            #expect(words.hasPrefix("No folder has exactly this name.") && !words.contains("look in their mail"), "\(call)")
+        }
         let again = try await run(a, #"{"action":"start","name":"Laptop repair"}"#)
         #expect(again.words == FolderTool.there(f) && again.slips == [FolderSlip(f.id)], "the name leads to it")
         a.store.context.delete(f)
         let none = try await run(a, #"{"action":"read"}"#).words
-        #expect(a.folders.tools.isEmpty && none == "No folders yet.")
+        #expect(a.folders.tools.isEmpty && StepText.shown(MailTools.folder, none) == "No folders yet." && none.contains("look in their mail now"))
     }
     /// The call can say what it wants: what is noted stands in a message of the person, and words that no message holds note nothing.
     @Test func aNoteIsTakenFromTheMessageAndNotFromTheCall() async throws {
