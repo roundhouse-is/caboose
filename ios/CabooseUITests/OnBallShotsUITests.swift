@@ -314,6 +314,12 @@ final class OnBallShotsUITests: ScreenTest {
             try notices("onballleavenotice", ["leave": "Pick-up at 11:30"], open: "Leave by 11:00", hides, hides ? "Pick-up at 11:30" : "Unlock to see where", secret: ["Brygga", "Harbour"])
         }
     }
+    /// A train with a ticket whose code is kept. A long press for the buttons does nothing on the lock screen of the simulator, see `TicketNoticeTests` for them.
+    func testNoticeWithTheTicket() throws {
+        try locks { hides in
+            try notices("ticketdaygo", ["ticket": "Train at 13:14"], open: "700100200300", hides, hides ? "Train at 13:14" : "Unlock to see where")
+        }
+    }
     /// The same for an appointment of Your health, with the lock on health folders off.
     func testNoticeOfTheTimeToLeaveForAVisit() throws {
         try locks { hides in

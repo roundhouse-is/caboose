@@ -53,6 +53,17 @@ nonisolated struct FolderPlace: Hashable {
     var locked = false
 }
 
+/// The last value that was worked out, for as long as its `Key` is the same. No view watches it, so filling it draws nothing.
+private final class Once<Key: Equatable, Value> {
+    private var last: (key: Key, value: Value)?
+    func of(_ key: Key, _ make: () -> Value) -> Value {
+        if let last, last.key == key { return last.value }
+        let value = make()
+        last = (key, value)
+        return value
+    }
+}
+
 /// Where one matter stands. Everything on it but the sentences on top is made by the app from the checked entries.
 struct FolderPage: View {
     let id: UUID
@@ -63,6 +74,15 @@ struct FolderPage: View {
     @Query private var found: [Folder]
     @Query(sort: [SortDescriptor(\NotSuggested.at, order: .reverse), SortDescriptor(\NotSuggested.number, order: .reverse)]) private var notSuggested: [NotSuggested]
     @State private var state = FolderState([], [])
+    /// Which `state` it is. What follows from it is worked out once for each, and not at each draw.
+    @State private var turn = 0
+    @State private var termsOnce = Once<Int, AgreementTerms.Result>()
+    @State private var toldOnce = Once<ToldKey, AgreementTerms.Result>()
+    @State private var ticketsOnce = Once<TicketsKey, TicketDesk>()
+    private struct ToldKey: Equatable { let turn: Int, told: [CancelTold] }
+    private struct TicketsKey: Equatable {
+        let turn: Int, told: [CancelTold], kind: String, shown: String, trip: TripData, events: [TripEvent], codes: [Int: [DetectedCode]], lost: Set<Int>, now: Date, today: Day, same: [String: Bool]
+    }
     /// The mails and papers of `state` that are under the lock though the folder is not, each with the name of its medical bill.
     @State private var medical: [Int: String] = [:]
     @State private var more = false
@@ -94,9 +114,15 @@ struct FolderPage: View {
     @State private var receipts: [(key: String, words: String)] = []
     @State private var ticket: FolderMail?
     @State private var paperCodes: [Int: [DetectedCode]] = [:]
+    /// The papers that `paperCodes` was read from, see `boardingKey`.
+    @State private var codesOf = ""
+    /// The papers whose file is not there any more. Their codes may still be kept.
+    @State private var paperLost: Set<Int> = []
     @State private var openPass: OpenPass?
     @State private var walletPass: WalletTarget?
-    private struct OpenPass: Identifiable { let id = UUID(); let index: Int }
+    /// The ticket that the full screen opens at, by its id: the list behind it can change. Each tap is one of its own, so a second tap on the
+    /// notice goes back to its ticket when the person swiped to another.
+    struct OpenPass: Identifiable { let id = UUID(); let ticket: String }
     private struct WalletTarget: Identifiable { let id = UUID(); let pass: PKPass }
     /// What was taken away last, and the way back.
     @State private var back: Back?
@@ -229,8 +255,8 @@ struct FolderPage: View {
     private static let top = "top"
     /// The bring summaries of the folder, for the one decision question that joins lines with one meaning.
     private var bringLines: [String] {
-        guard let f = folder else { return [] }
-        let lines = AgreementTerms.of(state.given, mails: f.mails, zone: state.zone).agreements.flatMap { a in
+        guard folder != nil else { return [] }
+        let lines = terms.agreements.flatMap { a in
             a.effective.filter { $0.fact.topic == "bring" }.map { $0.fact.summary.trimmingCharacters(in: .whitespacesAndNewlines) }
         }.filter { !$0.isEmpty }
         var seen = Set<String>()
@@ -239,7 +265,13 @@ struct FolderPage: View {
     /// The part that a notice leads to, when it is on the page.
     private var goal: FolderSpot.Part? {
         guard let s = router.spot, s.folder == id, remind != nil else { return nil }
-        return switch s.part { case .next: .next; case .quiet: quiet == nil ? nil : .quiet; case .news: state.news(since ?? nil).none ? nil : .news; case .entry, .card: s.part }
+        return switch s.part { case .next: .next; case .quiet: quiet == nil ? nil : .quiet; case .news: state.news(since ?? nil).none ? nil : .news; case .entry, .card: s.part; case .ticket: nil }
+    }
+    /// The ticket that a notice leads to, once the codes of the papers are read. The full screen opens at it.
+    private var askedTicket: String? {
+        guard let s = router.spot, s.folder == id, case .ticket(let asked) = s.part, let folder, remind != nil, !isHealthLocked else { return nil }
+        let key = boardingKey(folder)
+        return key.isEmpty || key == codesOf ? asked : nil
     }
     /// Follows a notice's entry id through the replacement chain to the entry the page shows now, and to the next card when it folds it.
     private func resolveGoal(_ part: FolderSpot.Part) -> FolderSpot.Part {
@@ -291,9 +323,14 @@ struct FolderPage: View {
         .background { Color.clear.choices($stopAsks, stop.map { $0.leg.title($0.entry.words) } ?? "") { stop.map(choices) ?? [] } }
         .sheetUnderLock(item: $adding) { TripCalendar(stops: $0.stops) }
         .sheetUnderLock(item: $returning, onDismiss: { let next = returned; returned = nil; next?() }) { e in returnSheet(e) }
+        .onChange(of: askedTicket, initial: true) { _, asked in
+            guard let asked, let folder else { return }
+            router.spot = nil
+            if ticketDesk(folder).deck.passes.contains(where: { $0.id == asked }) { ticket = nil; openPass = OpenPass(ticket: asked) }
+        }
         .viewerUnderLock(item: $openPass) { target in
-            if let folder, let deck = boardingDeck(folder), !deck.passes.isEmpty {
-                BoardingPassFullView(passes: deck.passes, start: target.index) { paperId in
+            if let folder {
+                BoardingPassFullView(passes: ticketDesk(folder).deck.passes, start: target.ticket) { paperId in
                     if let p = folder.mails.first(where: { $0.id == paperId }) { ticket = p }
                 }
             }
@@ -406,7 +443,7 @@ struct FolderPage: View {
             .onChange(of: folder?.turns, initial: true) { show() }
             .onChange(of: isHealthLocked) { _, locked in
                 // The sheets stay with what was typed, under the lock. A question of iOS cannot be hidden.
-                if locked { instead = nil }
+                if locked { instead = nil; openPass = nil }
             }
             .onChange(of: phase, initial: true) {
                 if phase == .active {
@@ -830,7 +867,7 @@ struct FolderPage: View {
     private func show() {
         guard let folder else { return }
         let mails = folder.mails
-        state = FolderState(mails, folder.entries)
+        state = FolderState(mails, folder.entries); turn += 1
         medical = folder.medical
         if since == nil { since = .some(folder.seen) }
         look()
@@ -841,7 +878,7 @@ struct FolderPage: View {
             ToolbarItem(placement: .principal) {
                 Text(pageTitle(folder)).voice(.strong).lineLimit(1)
             }
-        } else if !(type.isAccessibilitySize && folder.flatMap(boardingDeck)?.visible == true) {
+        } else if !(type.isAccessibilitySize && folder.map(ticketDesk)?.deck.visible == true) {
             ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) }
         }
         ToolbarItem(placement: .topBarTrailing) {
@@ -1000,7 +1037,7 @@ struct FolderPage: View {
     }
     /// What the card on the day before says about the return or the check-out, opened from its row.
     @ViewBuilder private func returnSheet(_ e: FolderEntry) -> some View {
-        if let f = folder, let t = trip(f), let c = MomentCard.returns(t, AgreementTerms.of(state.given, mails: f.mails, zone: state.zone), entry: e.id) {
+        if let f = folder, let t = trip(f), let c = MomentCard.returns(t, terms, entry: e.id) {
             let acts = tripActs(f.state == .kept), then = { (run: @escaping () -> Void) in returned = run; returning = nil }
             SheetPage(title: c.title) {
                 NextMomentCardView(folder: f, card: c, state: state, onRead: { e in then { read(e) } }, onPaper: { p in then { ticket = p } }, openChat: { id in then { acts.openChat?(id) } }, next: false)
@@ -1266,7 +1303,7 @@ struct FolderPage: View {
     @ViewBuilder private func general(_ f: Folder) -> some View {
         let open = f.state == .kept, acts = acts(open), threads = Conversations.of(state.inside)
         let sp = shopPage
-        let compactTitle = type.isAccessibilitySize && boardingDeck(f)?.visible == true
+        let compactTitle = type.isAccessibilitySize && ticketDesk(f).deck.visible
         if !picking && !compactTitle { title(f) }
         readLine(f)
         if let sp, sp.isShopping {
@@ -1497,7 +1534,7 @@ struct FolderPage: View {
     private var tripToday: Day { let now = desk.now(); return Day(tripNow(now) ?? now, .current) }
     private func tripNow(_ d: Date) -> Date? {
         #if DEBUG
-        if Debug.clock == nil, let day = Debug.today { return Moment(day, 9 * 60).date(.current) }
+        if Debug.clock == nil, let day = Debug.today { return Moment(day, Debug.minute).date(.current) }
         #endif
         return nil
     }
@@ -1567,46 +1604,58 @@ struct FolderPage: View {
             app.folders.setTrip(f, d)
         }
     }
-    private func boardingDeck(_ f: Folder) -> BoardingPassDeck? {
-        guard (trip(f) != nil || f.kindName == Folder.tripKind || f.tripData != nil), !f.trip.not else { return nil }
-        return BoardingPasses.of(trip: trip(f), frame: tripFrame(f), state: state, codesByPaper: paperCodes, today: tripToday)
+    /// The tickets of the trip and which of them belongs to the next booking.
+    private func ticketDesk(_ f: Folder) -> TicketDesk {
+        guard !paperCodes.isEmpty, !isHealthLocked, (trip(f) != nil || f.kindName == Folder.tripKind || f.tripData != nil), !f.trip.not else { return .none }
+        let key = TicketsKey(turn: turn, told: f.told.cancels, kind: f.kindName, shown: f.shown, trip: f.trip, events: tripEvents, codes: paperCodes, lost: paperLost, now: tripNow(cardNow) ?? cardNow, today: tripToday, same: bringAnswers)
+        return ticketsOnce.of(key) {
+            TicketDesk(state, codes: paperCodes, trip: trip(f), frame: tripFrame(f), terms: settled(f), now: key.now, today: key.today, lost: paperLost) { a, b in key.same[BringLines.key(a, b)] }
+        }
+    }
+    /// The terms of the folder without what the person said about a cancellation.
+    private var terms: AgreementTerms.Result { termsOnce.of(turn) { AgreementTerms.of(state.given, mails: state.mails, zone: state.zone) } }
+    /// The terms with what was said about which ticket a mail cancels.
+    private func settled(_ f: Folder) -> AgreementTerms.Result {
+        let cancels = f.told.cancels
+        return toldOnce.of(ToldKey(turn: turn, told: cancels)) { AgreementTerms.of(state.given, mails: state.mails, zone: state.zone, told: cancels) }
     }
     private func boardingKey(_ f: Folder) -> String {
         guard (trip(f) != nil || f.kindName == Folder.tripKind || f.tripData != nil), !f.trip.not else { return "" }
         return state.papers.compactMap { p in p.file.map { "\(p.id):\($0.name)" } }.sorted().joined(separator: ",")
     }
+    private func openPaper(_ f: Folder, _ id: Int) { if let p = f.mails.first(where: { $0.id == id }) { ticket = p } }
     /// The next booking of a trip, from main's folded trip and the bring answers the decision model gave.
     private func nextCard(_ f: Folder, now: Date) -> MomentCard.Card? {
         guard let trip = trip(f), !isHealthLocked else { return nil }
-        let terms = AgreementTerms.of(state.given, mails: f.mails, zone: state.zone)
         let clock = tripNow(now) ?? now
         return MomentCard.of(trip, terms, now: clock, today: tripToday) { a, b in bringAnswers[BringLines.key(a, b)] }
     }
     /// What of today is past and nobody closed.
     private func earlier(_ f: Folder, now: Date) -> [MomentCard.Card] {
         guard !isHealthLocked else { return [] }
-        let booked = trip(f).map { MomentCard.earlier($0, AgreementTerms.of(state.given, mails: f.mails, zone: state.zone), now: tripNow(now) ?? now, today: tripToday) } ?? []
+        let booked = trip(f).map { MomentCard.earlier($0, terms, now: tripNow(now) ?? now, today: tripToday) } ?? []
         return booked + Ahead.missed(remind?.moments ?? [], now, .current)
     }
     private func top(_ f: Folder, _ threads: [Conversation]) -> some View {
         let next = nextCard(f, now: cardNow), past = earlier(f, now: cardNow), kept = f.state == .kept
-        let wakes = MomentCard.wakes(cardNow, trip(f).flatMap { MomentCard.changes($0, cardNow) })
+        let tickets = ticketDesk(f), shown = tickets.on(next), below = tickets.without(shown)
+        // The first ticket is another one as soon as one is over.
+        let wakes = MomentCard.wakes(cardNow, ([trip(f).flatMap { MomentCard.changes($0, cardNow) }] + tickets.deck.passes.map(\.over)).compactMap(\.self).filter { $0 > cardNow }.min())
         return VStack(alignment: .leading, spacing: 14) {
             if f.state == .closed { closed(f) } else if let b = desk.busy[f.id] { if b.runs { busy(b) } else if FolderReadStatus.shared.byFolder[f.id] == nil && ReadLine.showFault(hasMail: hasMail, busyMail: b.mail, busyFault: b.fault) { fault(f, b) } }
             if let next {
                 NextMomentCardView(folder: f, card: next, state: state, onRead: { read($0) }, onPaper: { ticket = $0 }, openChat: tripActs(kept).openChat,
-                                   onClose: kept && next.closable(tripNow(cardNow) ?? cardNow, tripToday) ? { close(f, next) } : nil)
+                                   onClose: kept && next.closable(tripNow(cardNow) ?? cardNow, tripToday) ? { close(f, next) } : nil,
+                                   tickets: shown.isEmpty ? nil : CardTickets(items: shown, open: { openPass = OpenPass(ticket: $0) }, openPaper: { openPaper(f, $0) }, wallet: { walletPass = WalletTarget(pass: $0) }))
                     .id(FolderSpot.Part.card(next.entryId))
             }
             if !past.isEmpty { EarlierToday(cards: past, close: kept ? { close(f, $0) } : nil) }
-            if let deck = boardingDeck(f), deck.visible {
+            if below.visible {
                 BoardingPassCard(
-                    deck: deck,
-                    onOpenFull: { openPass = OpenPass(index: $0) },
+                    deck: below,
+                    onOpenFull: { openPass = OpenPass(ticket: $0) },
                     onAddToWallet: { walletPass = WalletTarget(pass: $0) },
-                    onOpenPaper: { paperId in
-                        if let p = f.mails.first(where: { $0.id == paperId }) { ticket = p }
-                    }
+                    onOpenPaper: { openPaper(f, $0) }
                 )
             }
             if let card = setupCard(f, tripFrame(f)) {
@@ -1640,7 +1689,7 @@ struct FolderPage: View {
                     }
                 }
             }
-            let terms = AgreementTerms.of(state.given, mails: f.mails, zone: state.zone, told: f.told.cancels)
+            let terms = settled(f)
             if trip(f) != nil || !terms.agreements.isEmpty {
                 let today = Day(.now, state.zone)
                 ForEach(Array(terms.agreements.enumerated()), id: \.offset) { _, a in
@@ -1670,8 +1719,7 @@ struct FolderPage: View {
             if let p = tripPlan(f), f.state == .kept {
                 // Before the trip every gap is said once; during it, those of today; after it, none.
                 let gaps = p.phase.name == TripPhase.during ? p.plan.gaps.filter { $0.day == tripToday } : p.phase.name == TripPhase.after ? [] : p.plan.gaps
-                let terms = AgreementTerms.of(state.given, mails: f.mails, zone: state.zone)
-                let missing = p.phase.name == TripPhase.after ? [] : TripTickets.missing(terms, state)
+                let missing = p.phase.name == TripPhase.after ? [] : TripTickets.missing(self.terms, state)
                 if !gaps.isEmpty || !missing.isEmpty {
                     TripGapsPanel(gaps: gaps, open: true, hide: { hide($0, f) }, missing: missing, addMissing: { m in addRequest = AddRequest(choice: .event, day: m.day, missing: m) })
                 }
@@ -1687,7 +1735,7 @@ struct FolderPage: View {
                         if e.label == FolderBill.pay {
                             Button("I paid it") { did(f, step: e) }.buttonStyle(MainButton()).accessibilityLabel("I paid it: \(e.words)")
                         } else {
-                            Button("Done") { did(f, step: e) }.buttonStyle(OutlineButton()).accessibilityLabel("Done: \(e.words)")
+                            Button(CoverPart.button(e)) { did(f, step: e) }.buttonStyle(OutlineButton()).accessibilityLabel("\(CoverPart.button(e)): \(e.words)")
                         }
                     }
                     if let turn = remind?.openTurn(e.id) {
@@ -1708,10 +1756,15 @@ struct FolderPage: View {
             cardNow = desk.now()
         }
         .task(id: boardingKey(f)) {
-            guard !boardingKey(f).isEmpty else { return }
+            let key = boardingKey(f)
+            guard !key.isEmpty else { return }
             let folderURL = FolderFiles.folder(app.store)
             let papers = state.papers
-            paperCodes = await TravelCodeStore.forPapers(storeFolder: folderURL, papers: papers)
+            paperLost = Set(papers.filter { p in p.file.map { !FileManager.default.fileExists(atPath: folderURL.appending(path: $0.name).path) } ?? true }.map(\.id))
+            await TicketKept.read(papers, app.store) { found in
+                paperCodes = found
+                if !Task.isCancelled { codesOf = key }
+            }
         }
     }
     private func nearestMedicineTurn(_ f: Folder) -> (entry: FolderEntry, plan: HealthOrders.OrderPlan)? {

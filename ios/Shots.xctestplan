@@ -65,6 +65,7 @@
         "Slice18ShotsUITests",
         "Slice19ShotsUITests",
         "TermsShotsUITests",
+        "TicketDayShotsUITests",
         "TripFrameShotsUITests",
         "TripKindShotsUITests",
         "TripOutsideShotsUITests",

@@ -77,6 +77,8 @@ enum Debug {
 
     /// The day that a trip page takes for today (`CABOOSE_SEED_TODAY=2026-12-26`), so a screenshot can show the trip on a hop day.
     static var today: Day? { env["CABOOSE_SEED_TODAY"].flatMap { Day($0) } }
+    /// The minute of that day (`CABOOSE_SEED_TIME=15:00`), 9:00 without it.
+    static var minute: Int { env["CABOOSE_SEED_TIME"].flatMap(FolderTrip.clock) ?? 9 * 60 }
     /// The clock of the folder pages (`CABOOSE_SEED_CLOCK=2027-03-18T12:00`), of which a day lasts a minute, so a page left open sees days go by.
     static var clock: Date? { env["CABOOSE_SEED_CLOCK"].flatMap { When.date($0, zone: .current) } }
     static func runClock(_ desk: FolderDesk) {
@@ -858,7 +860,7 @@ enum Debug {
     /// Towns the geocoder is said to know, for UI tests with invented places (`CABOOSE_SEED_PLACES=Selvhaven,Tindvik`).
     static var places: Set<String>? { env["CABOOSE_SEED_PLACES"].map { Set($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }) } }
     /// The nav seeds of trips: the page of one, step 1, 2 or 3 of a new one, a trip that asks When?, and one whose days a booking gave.
-    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "triptickets", "tripcancelask", "tripcancelled", "tripreceipts", "tripnomail", "tripfailmail", "tripcalendarasks", "tripboarding1", "tripboarding2", "tripboardingcutout", "trippass", "triprental", "terms", "termschat", "tripnumbers", "tripbybooking", "onball", "onballchats", "onballtrains", "onballafter", "onballreturn", "onballhealth", "onballsoon", "onballmerged", "onballflight", "onballvisits", "onballappointment", "onballcancelled", "onballmoved", "onballoneway", "onballhotel", "onballpaper", "onballearlier", "onballnotice", "onballnoticehealth", "onballnoticetoday", "onballeve", "onballstay", "onballleave", "onballleaveask", "onballleavevisit", "onballleavenotice", "onballleavenoticehealth"]
+    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "triptickets", "ticketday", "ticketdaylost", "ticketdaynotice", "ticketdaylink", "ticketdaygo", "ticketdaystands", "tripcancelask", "tripcancelled", "tripreceipts", "tripnomail", "tripfailmail", "tripcalendarasks", "tripboarding1", "tripboarding2", "tripboardingcutout", "trippass", "triprental", "terms", "termschat", "tripnumbers", "tripbybooking", "onball", "onballchats", "onballtrains", "onballafter", "onballreturn", "onballhealth", "onballsoon", "onballmerged", "onballflight", "onballvisits", "onballappointment", "onballcancelled", "onballmoved", "onballoneway", "onballhotel", "onballpaper", "onballearlier", "onballnotice", "onballnoticehealth", "onballnoticetoday", "onballeve", "onballstay", "onballleave", "onballleaveask", "onballleavevisit", "onballleavenotice", "onballleavenoticehealth"]
     static var navSeed: String? { env["CABOOSE_SEED_NAV"].flatMap { $0.isEmpty ? nil : $0 } }
     static var foldersSeed: String? { env["CABOOSE_SEED_FOLDERS"].flatMap { $0.isEmpty ? nil : $0 } }
     /// Invented data shared by the shell redesign screenshots on both phones (`home18`, `settings17`, `folders19`, `chat4`).
@@ -1520,6 +1522,81 @@ enum Debug {
             router.path = [.folder(f.id)]
             return
         }
+        // Two rail tickets with an invented code each, for two people, and trains that the tickets do not cover. As seed_trip=ticketday on Android.
+        // With `ticketdaylost` the file of the way out is gone, with `ticketdaynotice` the page opens from the notice about the way back.
+        // `ticketdaylink` prints a web link beside the code of the way out, and `ticketdaygo` plans the notices once the codes are kept.
+        // With `ticketdaystands` a mail cancels the tickets, and the person said that the way out stands.
+        if navSeed == "ticketday" || navSeed == "ticketdaylost" || ["ticketdaynotice", "ticketdaylink", "ticketdaygo", "ticketdaystands"].contains(navSeed) {
+            let ctx = app.store.context, name = "Ammerfeld to Tindvik"
+            for old in app.store.everyFolder where old.name == name { ctx.delete(old) }
+            let f = Folder(name: name, at: .now)
+            f.given = name; f.state = .kept; f.said = Folder.none; f.kindName = Folder.tripKind
+            f.trip = TripData(stops: [TripStated(place: "Tindvik", from: "2027-02-09", to: "2027-02-14", source: TripStated.mine)], from: "2027-02-09", to: "2027-02-14", seen: ["Tindvik"])
+            ctx.insert(f); app.store.number(f)
+            let pAt = When.date("2026-12-22T09:00:00Z") ?? .now, order = "700100200300", cover = "The ticket is not valid on this section."
+            var papers: [FolderMail] = []
+            func paper(_ name: String, _ title: String, _ lines: [String], _ payload: String) -> Int {
+                let file = makeTicketPdf(header: "Nordbahn online ticket", lines: lines, payload: payload, aztec: false, link: navSeed == "ticketdaylink" && name == "way-out.pdf" ? webLinkCode() : nil).flatMap { try? FolderFiles.put(app.store, $0, PaperFile.pdf) }
+                var p = FolderPapers.added(.shared, name, file, now: pAt, text: (lines + ["Order \(order)", cover]).joined(separator: "\n"))
+                p.id = f.numbered(); p.place = .inside; p.read = true; p.readAt = pAt; p.termsAt = pAt; p.title = title
+                papers.append(p); return p.id
+            }
+            let out = paper("way-out.pdf", "Ticket, way out", ["Ammerfeld to Nordhafen, 9 Feb 2027, 13:14", "ICE 9903, 2 people, coach 23"], "INVENTED-WAY-OUT-0902")
+            let back = paper("way-back.pdf", "Ticket, way back", ["Kornmark to Ammerfeld, 14 Feb 2027, 11:03", "ICE 9598, 2 people"], "INVENTED-WAY-BACK-1402")
+            func rail(_ number: String, _ from: String, _ to: String, _ end: String, _ people: [Rider] = []) -> Leg {
+                Leg(type: Leg.train, number: number, booking: order, from: TripSpot(name: from, zone: "Europe/Berlin"), to: TripSpot(name: to, zone: "Europe/Berlin"), end: end, people: people)
+            }
+            func train(_ source: Int, _ start: String, _ leg: Leg) -> FolderEntry {
+                FolderEntry(id: f.numbered(), kind: .plan, words: "Train to \(leg.to.name)", value: start, quote: leg.number, mail: source, at: pAt + 1, plan: leg.text)
+            }
+            func step(_ source: Int, _ n: Int, _ leg: Leg, _ start: String) -> FolderEntry {
+                var e = FolderEntry(id: f.numbered(), kind: .step, label: CoverPart.label, words: leg.coverStep(start), quote: cover, mail: source, at: pAt + Double(20 + n))
+                e.yours = true; e.plan = CoverPart(start: start, from: leg.from.name, to: leg.to.name).text; return e
+            }
+            func term(_ source: Int, _ n: Int, _ topic: String, _ label: String, _ summary: String, _ detail: [String: String] = [:]) -> FolderEntry {
+                FolderEntry(id: f.numbered(), kind: .term, label: label, words: label, value: summary, quote: summary, mail: source, at: pAt + Double(10 + n),
+                            plan: TermFact(agreementKind: "train", agreementId: order, parties: "Nordbahn", topic: topic, label: label, summary: summary, detail: detail, quote: summary).text)
+            }
+            var lateOut = rail("RE96", "Nordhafen Hbf", "Tindvik", "2027-02-09T20:47"); lateOut.notCovered = true; lateOut.coverQuote = cover
+            var earlyBack = rail("RE95", "Tindvik", "Kornmark Hbf", "2027-02-14T10:43"); earlyBack.notCovered = true; earlyBack.coverQuote = cover
+            f.mails = papers
+            f.entries = [
+                train(out, "2027-02-09T13:14", rail("ICE 9903", "Ammerfeld Hbf", "Nordhafen Hbf", "2027-02-09T17:52", [Rider(name: "Mara Beispiel", seat: "23/51"), Rider(name: "", seat: "23/53")])),
+                train(out, "2027-02-09T18:09", lateOut), step(out, 1, lateOut, "2027-02-09T18:09"),
+                train(back, "2027-02-14T09:33", earlyBack), step(back, 2, earlyBack, "2027-02-14T09:33"),
+                train(back, "2027-02-14T11:03", rail("ICE 9598", "Kornmark Hbf", "Ammerfeld Hbf", "2027-02-14T15:42", [Rider(name: "Mara Beispiel"), Rider(name: "")])),
+                term(out, 1, "plan_tier", "Fare", "Saver, way out", ["direction": "out"]),
+                term(out, 2, "dates_term", "Valid", "9 Feb 2027 to 10 Feb 2027, 10:00", ["start": "2027-02-09T00:00", "end": "2027-02-10T10:00", "direction": "out"]),
+                term(out, 3, "bring", "What to bring", "Photo ID"),
+                term(back, 4, "plan_tier", "Fare", "Saver, way back", ["direction": "back"]),
+                term(back, 5, "dates_term", "Valid", "14 Feb 2027 to 15 Feb 2027, 10:00", ["start": "2027-02-14T00:00", "end": "2027-02-15T10:00", "direction": "back"]),
+            ]
+            if navSeed == "ticketdaystands" {
+                let at = When.date("2027-01-05T10:00:00Z") ?? .now, words = "Your ticket is cancelled."
+                var m = FolderMail(id: f.numbered(), box: 1, uid: 3, sender: "tickets@nordbahn.example", name: "Nordbahn", subject: "Your ticket is cancelled", at: at, text: "Order \(order). \(words)")
+                m.fits = .yes; m.place = .inside; m.read = true; m.readAt = at; m.termsAt = at; m.hintAt = at
+                f.mails.append(m)
+                f.entries.append(FolderEntry(id: f.numbered(), kind: .term, label: "agreement", words: "Cancellation", value: words, quote: words, mail: m.id, at: at + 1,
+                                             plan: TermFact(agreementKind: "train", agreementId: order, parties: "Nordbahn", topic: "agreement", effect: TermFact.cancels, label: "Cancellation", summary: words, quote: words).text))
+                f.told.cancels = [CancelTold(mail: m.id, ticket: out, order: "train:\(order)", not: true)]
+            }
+            try? ctx.save()
+            if navSeed == "ticketdaylost", let file = papers.first?.file { try? FileManager.default.removeItem(at: FolderFiles.url(app.store, file)) }
+            if navSeed == "ticketdaygo" {
+                // The notices read only what is kept, so the bookings come after the scan. Only the first train, as more notices would lie in one stack.
+                let entries = f.entries.filter { $0.kind == .term || $0.value == "2027-02-09T13:14" }, folder = FolderFiles.folder(app.store); f.entries = []; try? ctx.save()
+                Task {
+                    _ = await TravelCodeStore.forPapers(storeFolder: folder, papers: papers)
+                    f.entries = entries; try? ctx.save()
+                    await PlannedNotices.fit()
+                }
+                return
+            }
+            // As Show ticket of the notice about the way back does it.
+            if navSeed == "ticketdaynotice" { router.spot = FolderSpot(folder: f.id, about: "\(FolderSpot.ticket)\(back):0:0") }
+            router.path = [.folder(f.id)]
+            return
+        }
         // The invented Ammerfeld to Tindvik pair of tickets on the day of the way out, with Next, both cards and Not booked yet.
         if navSeed == "triptickets" {
             let ctx = app.store.context
@@ -2095,7 +2172,7 @@ enum Debug {
         return UIImage(cgImage: out).pngData()
     }
 
-    private static func makeTicketPdf(header: String, lines: [String], payload: String, aztec: Bool) -> Data? {
+    private static func makeTicketPdf(header: String, lines: [String], payload: String, aztec: Bool, link: CGImage? = nil) -> Data? {
         let data = Data(payload.utf8)
         let ci: CIImage?
         if aztec {
@@ -2126,7 +2203,15 @@ enum Debug {
             let box = CGRect(x: (page.width - side) / 2, y: 260, width: side, height: side)
             ctx.cgContext.interpolationQuality = .none
             ctx.cgContext.draw(codeCG, in: box)
+            if let link { ctx.cgContext.draw(link, in: CGRect(x: (page.width - 160) / 2, y: 590, width: 160, height: 160)) }
         }
+    }
+    /// The web link that some papers print beside the code of the ticket.
+    private static func webLinkCode() -> CGImage? {
+        let filter = CIFilter(name: "CIQRCodeGenerator")
+        filter?.setValue(Data("https://nordbahn.example/app".utf8), forKey: "inputMessage")
+        guard let big = filter?.outputImage?.transformed(by: CGAffineTransform(scaleX: 20, y: 20)) else { return nil }
+        return CIContext().createCGImage(big, from: big.extent)
     }
 
     @MainActor

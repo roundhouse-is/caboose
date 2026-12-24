@@ -40,14 +40,19 @@ struct NextMomentCardView: View {
     var onClose: (() -> Void)? = nil
     /// The card on top. Else it is what a row opens.
     var next = true
+    /// The codes of this booking, which the card then shows itself.
+    var tickets: CardTickets? = nil
     @Environment(\.openURL) private var open
     @Environment(\.dynamicTypeSize) private var type
     @Environment(AppModel.self) private var app
     @State private var leaving = LeaveState()
     private var primary: FolderEntry? { state.given.first { $0.id == card.entryId } }
     private var mail: FolderMail? { primary.flatMap { state.mail($0) } }
-    private var papers: [FolderMail] { card.papers.prefix(3).compactMap { id in state.papers.first { $0.id == id } } }
+    /// The papers of the codes on the card. The full screen of a ticket has Open paper.
+    private var shown: Set<Int> { Set((tickets?.items ?? []).map(\.paperId)) }
+    private var papers: [FolderMail] { card.papers.filter { !shown.contains($0) }.prefix(3).compactMap { id in state.papers.first { $0.id == id } } }
     private var source: String {
+        if let mail, shown.contains(mail.id) { return "" }
         if primary?.message != nil, openChat != nil { return "Open the chat" }
         guard let primary, !primary.said, !primary.added, let mail else { return "" }
         return mail.isPaper ? "Open the paper" : "Open the mail"
@@ -68,14 +73,16 @@ struct NextMomentCardView: View {
         let time = card.conflict ? card.times.joined(separator: " or ") : (card.time ?? "")
         let hasWay = !card.directions.isEmpty
         let hasCall = !card.phone.isEmpty
-        let primarySource = !hasWay && !hasCall
+        let primarySource = !hasWay && !hasCall && tickets == nil
         VStack(alignment: .leading, spacing: 6) {
             Stencil((next ? "Next: " : "") + dayLabel, Ink.text).dynamicTypeSize(...DynamicTypeSize.accessibility1)
             if !time.isEmpty { Text(time).font(.largeTitle).fontWeight(.heavy).fixedSize(horizontal: false, vertical: true) }
             if !time.isEmpty { Text(card.zone).voice(.small).fixedSize(horizontal: false, vertical: true) }
             Text(card.title).voice(.title).fixedSize(horizontal: false, vertical: true)
-            if next, !leaving.isEmpty { LeaveLines(folder: folder, card: card, state: leaving) }
             if card.doubtful { Text("Compare: it does not agree with its paper.").voice(.small, Ink.amberText).fontWeight(.bold).fixedSize(horizontal: false, vertical: true) }
+            if next, !leaving.isEmpty { LeaveLines(folder: folder, card: card, state: leaving) }
+            // At the largest text the code and its button come before the details.
+            if let tickets, type.isAccessibilitySize { CardTicket(card: card, tickets: tickets) }
             if !card.way.isEmpty { Text(card.way).voice(.body).fixedSize(horizontal: false, vertical: true) }
             if !card.gateLine.isEmpty { Text(card.gateLine).voice(.body).fixedSize(horizontal: false, vertical: true) }
             if !card.coverLine.isEmpty { Text(card.coverLine).voice(.body).fixedSize(horizontal: false, vertical: true) }
@@ -113,16 +120,22 @@ struct NextMomentCardView: View {
                 Text("After that\(card.after)").voice(.body).fixedSize(horizontal: false, vertical: true)
                 if card.afterDoubtful { Text("Compare: it does not agree with its paper.").voice(.small, Ink.amberText).fontWeight(.bold).fixedSize(horizontal: false, vertical: true) }
             }
+            if let tickets, !type.isAccessibilitySize { CardTicket(card: card, tickets: tickets) }
             let phone = URL(string: "tel:" + card.phone.filter { $0.isASCII && ($0.isNumber || $0 == "+") })
             if hasWay || hasCall || !source.isEmpty || !card.map.isEmpty || !papers.isEmpty || onClose != nil {
                 Wrap(gap: 8) {
-                    if hasWay, let u = MapLink.directions(card.directions, leaving.plan?.by.maps ?? "drive") {
-                        Button("Directions") { Task { await app.leave.follow(folder, card); open(u) } }.buttonStyle(MainButton()).accessibilityLabel("Directions to \(card.placeLine)")
+                    let lead: ((URL) -> Void) = { u in Task { await app.leave.follow(folder, card); open(u) } }
+                    let way = hasWay ? MapLink.directions(card.directions, leaving.plan?.by.maps ?? "drive") : nil
+                    if tickets == nil, let way {
+                        Button("Directions") { lead(way) }.buttonStyle(MainButton()).accessibilityLabel("Directions to \(card.placeLine)")
                     }
-                    if hasCall, !hasWay, let phone { Button("Call") { open(phone) }.buttonStyle(MainButton()).accessibilityLabel("Call \(card.phone)") }
+                    if hasCall, !hasWay, tickets == nil, let phone { Button("Call") { open(phone) }.buttonStyle(MainButton()).accessibilityLabel("Call \(card.phone)") }
                     if primarySource, !source.isEmpty { Button(source, action: openSource).buttonStyle(MainButton()) }
                     if let onClose { Button(card.closing, action: onClose).buttonStyle(OutlineButton()).accessibilityLabel("\(card.closing): \(card.title)") }
-                    if hasCall, hasWay, let phone { Button("Call") { open(phone) }.buttonStyle(OutlineButton()).accessibilityLabel("Call \(card.phone)") }
+                    if tickets != nil, let way {
+                        Button("Directions") { lead(way) }.buttonStyle(OutlineButton()).accessibilityLabel("Directions to \(card.placeLine)")
+                    }
+                    if hasCall, hasWay || tickets != nil, let phone { Button("Call") { open(phone) }.buttonStyle(OutlineButton()).accessibilityLabel("Call \(card.phone)") }
                     if !card.map.isEmpty, let u = MapLink.search(card.map) { Button("Map") { open(u) }.buttonStyle(OutlineButton()).accessibilityLabel("Map of \(card.map)") }
                     ForEach(papers) { p in
                         let short = PaperWords.button(p)

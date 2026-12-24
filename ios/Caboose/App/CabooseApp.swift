@@ -287,8 +287,9 @@ extension ChatModel: Hashable {
         // The card on the page says when to leave also without notices.
         a.leave.learn(moments)
         guard leave.may else { return [] }
-        await AheadBell.stand(a, moments, now: now)
-        return moments
+        let ready = await TicketKept.filled(moments, a, now)
+        await AheadBell.stand(a, ready, now: now)
+        return ready
     }
     /// A tap on a notice about a booking, a button of it, or its end.
     static func did(_ act: String, booking i: AheadBell.Info) async {
@@ -300,6 +301,9 @@ extension ChatModel: Hashable {
             await AheadBell.did(act, i, r.app)
             if let o = AheadBell.one(i, r.app) { await r.app.leave.follow(o.folder.flatMap(r.app.store.folder), o.card) }
             if let u = URL(string: i.to) { await UIApplication.shared.open(u) }
+        case AheadBell.ticket:
+            await AheadBell.did(act, i, r.app)
+            if let f = i.folder, r.open(folder: f, at: FolderSpot.ticket + i.ticket) { r.granted += 1 }
         default:
             await AheadBell.did(act, i, r.app)
             await PlannedNotices.fit()

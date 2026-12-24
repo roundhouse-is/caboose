@@ -2,10 +2,13 @@ import UserNotifications
 
 /// The part of a folder's page that a notice leads to, by what it was about.
 nonisolated struct FolderSpot: Equatable {
-    enum Part: Hashable { case next, quiet, news, entry(Int), card(Int) }
+    enum Part: Hashable { case next, quiet, news, entry(Int), card(Int), ticket(String) }
+    /// What the about of a ticket begins with. Its id follows.
+    static let ticket = "ticket:"
     let folder: UUID, part: Part
     init(folder: UUID, about: String) {
         self.folder = folder
+        if about.hasPrefix(Self.ticket) { part = .ticket(String(about.dropFirst(Self.ticket.count))); return }
         if let id = Self.entry(about) { part = .entry(id); return }
         part = about.hasPrefix("silence:") ? .quiet : about.hasPrefix("change:") ? .news : .next
     }
