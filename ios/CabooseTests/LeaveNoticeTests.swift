@@ -215,6 +215,11 @@ import UserNotifications
         flag.value = false; await app.leave.follow(f, hidden.card); #expect(kept.waiting.last { $0.identifier.hasPrefix(AheadBell.arrived) }?.content.body.contains("Praxis Linde") == true)
         flag.value = true; await goes(to: "10:21"); let there = kept.waiting.filter { $0.identifier.hasPrefix(AheadBell.arrived) }
         #expect(there.count == 1 && there[0].content.body == "" && there[0].trigger is UNLocationNotificationTrigger)
+        // Once iOS showed it, only one that names the practice goes.
+        let shown = kept.waiting.filter { $0.identifier.hasPrefix(AheadBell.arrived) }.map(\.identifier) + ["arrived:there:" + hidden.key]
+        for id in shown { _ = await kept.add(UNNotificationRequest(identifier: id, content: UNNotificationContent(), trigger: nil)) }
+        await goes(to: "10:22"); #expect(kept.showing.filter { $0.hasPrefix(AheadBell.arrived) } == [shown[0]])
+        _ = app.folders.closed(f, hidden.card); await goes(to: "10:23"); #expect(!kept.showing.contains { $0.hasPrefix(AheadBell.arrived) })
     }
 
     @Test func iosSaysWhenThePersonIsThereAndNothingIsMarkedDone() async throws {

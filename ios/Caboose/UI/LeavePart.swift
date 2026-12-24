@@ -2,8 +2,8 @@ import SwiftUI
 
 /// When to leave for a card, or the question for the location that it needs.
 struct LeaveState: Equatable {
-    var plan: Leave.Plan?, asks = false
-    var isEmpty: Bool { plan == nil && !asks }
+    var plan: Leave.Plan?, stuck: Leave.Stuck?, asks = false
+    var isEmpty: Bool { plan == nil && stuck == nil && !asks }
 }
 
 struct LeaveLines: View {
@@ -14,16 +14,10 @@ struct LeaveLines: View {
         if let p = state.plan {
             if p.there { Text(Leave.way(p, .current)).voice(.strong).fixedSize(horizontal: false, vertical: true) } else {
                 Text(Leave.leave(p, .current)).voice(.title).fixedSize(horizontal: false, vertical: true)
-                Menu {
-                    ForEach(Leave.ways(card), id: \.self) { by in
-                        Button { Task { await app.leave.choose(folder, card, by) } } label: { if by == p.by { Label(by.label, systemImage: "checkmark") } else { Text(by.label) } }
-                    }
-                } label: {
-                    Text(Leave.way(p, .current, app.folders.now())).underline().voice(.body).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect)
-                }
-                .accessibilityHint("Choose how you go")
+                ways(p.by, Leave.way(p, .current, app.folders.now()))
             }
+        } else if let s = state.stuck {
+            ways(s.by, s.words)
         } else if state.asks {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Tell you when to leave?").voice(.strong).fixedSize(horizontal: false, vertical: true)
@@ -34,6 +28,18 @@ struct LeaveLines: View {
                 }
             }
         }
+    }
+    /// How the person goes, in `words`. A tap gives the other ways.
+    private func ways(_ by: Leave.By, _ words: String) -> some View {
+        Menu {
+            ForEach(Leave.ways(card), id: \.self) { w in
+                Button { Task { await app.leave.choose(folder, card, w) } } label: { if w == by { Label(w.label, systemImage: "checkmark") } else { Text(w.label) } }
+            }
+        } label: {
+            Text(words).underline().voice(.body).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect)
+        }
+        .accessibilityHint("Choose how you go")
     }
 }
 
@@ -60,7 +66,7 @@ private struct Leaving: ViewModifier {
         }
     }
     private func show(_ f: Folder) {
-        let now = app.folders.now(), plan = app.leave.plan(f, card, now), new = LeaveState(plan: plan, asks: plan == nil && app.leave.wants(f, card, now))
+        let now = app.folders.now(), plan = app.leave.plan(f, card, now), new = LeaveState(plan: plan, stuck: plan == nil ? app.leave.stuck(f, card, now) : nil, asks: plan == nil && app.leave.wants(f, card, now))
         if new != state { state = new }
     }
 }

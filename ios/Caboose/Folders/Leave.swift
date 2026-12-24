@@ -191,6 +191,21 @@ nonisolated enum Leave {
         return Plan(start: start, by: by, minutes: minutes, about: said == nil || !isFresh(start, now), leave: min(leave, sooner ?? leave), then: then, answered: said != nil, zone: c.zoneId, far: changes(one, all, now))
     }
 
+    /// A way to go that takes too long to say when to leave, or whose last bus goes too long before. `words` are for the card, where another
+    /// one can be chosen.
+    struct Stuck: Equatable, Sendable { let by: By, words: String }
+    /// Nil when there is a plan, or when nobody chose the way and no answer is there: then the place is far off, and the card says nothing of it.
+    static func stuck(_ one: Ahead.One, _ all: [Ahead.One], _ k: Known, _ now: Date, _ zone: TimeZone) -> Stuck? {
+        let c = one.card
+        guard !c.closed, c.timed, c.at > now, c.at <= now + near, due(c, zone) != nil, plan(one, all, k, now, zone) == nil, let to = to(c, k) else { return nil }
+        let id = id(one, to), kept = k.kept[id]
+        guard let start = start(one, all, to, k, kept, now, zone) else { return nil }
+        let by = by(c, all, start.metres, k, kept?.by)
+        let said = kept?.answer.flatMap { a in a.by == by && a.before >= 0 && fits(a, start, k.asked[id]) ? a : nil }
+        if let said, said.minutes <= most { return Stuck(by: by, words: "No good connection \(by.words)") }
+        return said != nil || kept?.by == by ? Stuck(by: by, words: "Over \(most / 60) h \(by.words)") : nil
+    }
+
     /// Each moment with its plan. `near`: how far ahead it is worked out. `later`: for notices, which iOS shows without Caboose. By then a
     /// position can be too old, so what is said at that time is worked out for that time.
     static func fill(_ all: [Ahead.One], _ k: Known, _ now: Date, _ zone: TimeZone, near: TimeInterval = near, later: Bool = false) -> [Ahead.One] {

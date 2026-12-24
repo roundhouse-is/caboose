@@ -65,6 +65,8 @@ import UserNotifications
         return all.first { $0.folder == f.id && $0.card.legType == c.legType && $0.card.role == role && $0.card.sources.contains(where: c.sources.contains) }
     }
     func plan(_ f: Folder, _ c: MomentCard.Card, _ now: Date) -> Leave.Plan? { one(f, c, now)?.plan }
+    /// The way of `c` that leads to no plan, so that another one can be chosen.
+    func stuck(_ f: Folder, _ c: MomentCard.Card, _ now: Date) -> Leave.Stuck? { let all = all(f, now); return one(f, c, all).flatMap { Leave.stuck($0, all, known(), now, .current) } }
 
     // MARK: The position
 

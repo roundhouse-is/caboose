@@ -8,7 +8,7 @@ struct LeaveTests {
 
     @Test func eachLookSaysWhenToLeave() throws {
         let cases = try #require(try vectors("leave")["cases"]?.items)
-        #expect(cases.count == 42)
+        #expect(cases.count == 44)
         for c in cases {
             let zone = try #require(TimeZone(identifier: s(c, "zone")))
             func at(_ t: String) throws -> Date { try #require(When.date(t, zone: zone)) }
@@ -31,6 +31,7 @@ struct LeaveTests {
                 let now = try at(s(l, "now")), all = Leave.fill(ones, k, now, zone), o = try one(all, s(l, "of")), name = "\(s(c, "id")) \(s(l, "now"))"
                 #expect(o.plan.map { Leave.leave($0, zone) } == l["leave"]?.text, "\(name): \(o.plan.debugDescription)")
                 #expect(o.plan.map { Leave.way($0, zone, now) } == l["way"]?.text, "\(name)")
+                #expect(Leave.stuck(o, all, k, now, zone)?.words == l["stuck"]?.text, "\(name)")
                 #expect(Moment(o.alert, zone).iso == s(l, "alert"), "\(name)")
                 #expect(o.alert <= o.card.at - o.card.lead, "\(name): never later than without a way")
                 #expect(Ahead.go(all, now, zone).map { [$0.title, $0.text, $0.locked, $0.leave].joined(separator: " | ") } == l["go"]?.text, "\(name): \(Ahead.go(all, now, zone)?.title ?? "none") | \(Ahead.go(all, now, zone)?.text ?? "")")
