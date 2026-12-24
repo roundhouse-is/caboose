@@ -129,3 +129,4 @@ Entries from December 2026.
 - [Your computer: the phone's part](24-your-computer.md)
 - [Steps in words, papers that move and bills read two ways](23-steps-in-words.md)
 - [Live and half-typed words behind the health lock](23-live-behind-the-lock.md)
+- [Mail keeps a password that works, and finds Müller](24-mail-that-keeps-its-password.md)

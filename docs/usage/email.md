@@ -159,9 +159,12 @@ A rule never sends mail. After an outage Caboose catches up on up to 3 days, new
 |---|---|
 | CONNECTED | Checked a few minutes ago. |
 | SIGN IN | The credentials are gone, for example after a restore, or Google or Microsoft ended the sign-in. Replace the password or sign in again. Rules and reminders stay. |
-| FAULT | The password was refused, the account forbids app passwords, or the certificate did not check out. A certificate fault has no bypass. |
+| FAULT | The password was refused twice, at least half an hour apart, the account forbids app passwords, or the certificate did not check out. **Try again** uses the saved password once more. A certificate fault has no bypass. |
+| WAITING | The mail server did not let Caboose in just now, or did not do what it asked. Caboose tries again by itself. |
 | OFFLINE, SLOW | Waits and retries. A fault raises one notification per cause. |
 | OFF | Switched off. No tools, no polling. |
+
+When Caboose starts, it tries each mailbox that is not connected once with the saved password, before it asks you to sign in again. A few mail servers cannot search for words with letters such as ü or é; Caboose says so for that mailbox.
 
 When the connection ends while a mail is being sent, nobody can say whether it went out. Caboose says so and does not send it again by itself. Look in Sent first, or the other person may get it twice.
 

@@ -163,17 +163,21 @@ Debug logs carry a hash and a length. Exception text is scrubbed of addresses an
 
 ## 9. States and failure
 
-The lamp is a colour plus a text tag. A fault shows one line of reason and one action.
+The lamp is a colour plus a text tag. A fault shows one line of reason and the action that helps. Beside a new password stands **Try again**, since the old one may still be good, and the time of the last try. Red is only for what the person has to repair; what Caboose tries again by itself is amber.
 
 | State | Lamp and tag | Line | Action |
 |---|---|---|---|
 | Connected | Green, CONNECTED | "Checked 4 min ago" | None |
 | Checking | Amber, CHECKING | | None |
 | Needs sign-in | Amber, SIGN IN | "Microsoft needs you to sign in again" | Sign in |
-| Password refused | Red, FAULT | "Gmail refused the app password. It may have been revoked." | Replace password |
-| App passwords off | Red, FAULT | "This account does not let mail apps in with an app password. In an organisation, an administrator can allow it." | Learn more |
-| Normal password used | Red, FAULT | "Gmail wants an app password, not your normal one." | Replace password |
-| Unreachable | Amber, OFFLINE | "No connection. Rules resume when it returns." | Retry |
+| Password refused | Red, FAULT | "Gmail refused the app password. It may have been revoked." | Try again, Replace password |
+| Refused once | Amber, WAITING | "Gmail did not let Caboose in just now. Caboose tries again soon." | Try again |
+| Another fault of the server | Amber, WAITING | "The mail server did not do what Caboose asked. Caboose tries again." | Try again |
+| Password does not open now | Amber, WAITING | "This phone cannot open the saved password just now. Caboose tries again." | Try again |
+| Password gone from the phone | Amber, SIGN IN | "This phone can no longer open the saved password or sign-in. Add it again." On iPhone: "The password is missing. Enter it again." | Sign in |
+| App passwords off | Red, FAULT | "This account does not let mail apps in with an app password. In an organisation, an administrator can allow it." | Try again, Learn more |
+| Normal password used | Red, FAULT | "Gmail wants an app password, not your normal one." | Try again, Replace password |
+| Unreachable | Amber, OFFLINE | "No connection. Rules resume when it returns." | Try again |
 | Certificate problem | Red, FAULT | "The server's certificate did not check out. Caboose will not connect." | None. There is no bypass |
 | Provider limit | Amber, SLOW | "Gmail asked Caboose to slow down." | Waits, backs off |
 | Paused | Grey, OFF | Switched off | Switch on |

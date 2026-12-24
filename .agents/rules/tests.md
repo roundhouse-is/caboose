@@ -35,4 +35,5 @@ Both phones. A test is the cheapest one that can fail for the reason it exists.
 
 - Invented data only: names, places, addresses, accounts, mails. Never real people, places from the owner's life, or copied pages.
 - No real web searches, real mail, real servers or real phones in tests.
+- Whatever is sent to a server is tested with the shared words: Müller, Café, Straße, 東京 and an emoji (`WORDS` on Android, `serverWords` on iPhone). A test server refuses what the standard forbids, such as letters outside ASCII in a quoted IMAP string, for every test that uses it: a lenient one hid a search that strict mail servers refuse.
 - No test-only backdoor in release code; debug-only extras are listed in `docs/reference/debug-flags.md`.

@@ -18,7 +18,7 @@ User-facing design and the comparison of routes: [Email design](../design/email.
 | Server | Host, port, security. IMAP 993 over TLS, SMTP 465 over TLS or 587 with STARTTLS required. Plain text is refused, and a certificate error is a fault with no bypass |
 | User name | The address, or what was typed by hand. iCloud wants [the part before the @ for IMAP and the full address for SMTP](https://support.apple.com/en-us/102525) and says that the full one may work for IMAP too. So both apps try the full address first. When iCloud refuses it, they try the short name once and keep what worked, for IMAP only |
 | Provider table | Built in for Gmail, iCloud, Fastmail, Yahoo and Kagi Mail (`mail.kagimail.com`, IMAP 993 TLS, SMTP 465 implicit TLS). Outlook.com and Microsoft 365 addresses are offered OAuth (`outlook.office365.com` 993, `smtp.office365.com` 587 STARTTLS). Proton, Tuta and HEY show an honest line on the address step with no action. Unknown domains are looked up via `MX`, `SRV` (`_imaps`, `_submissions`, `_submission`) and Thunderbird autoconfig XML over `https` only (never sending the address, and refusing plain sockets). Anything else falls back to `imap.`/`smtp.` or manual entry |
-| Secret | The app password, or for OAuth the access token, the refresh token, its expiry and the granted scope, in the preferences file `mail_auth`, sealed by the `Vault` key. A record that cannot be opened reads as signed out (`NeedsSignIn`) |
+| Secret | The app password, or for OAuth the access token, the refresh token, its expiry and the granted scope, in the preferences file `mail_auth`, sealed by the `Vault` key. `SecretBox.read` tells a record that cannot be opened now (`Opened.NotNow`) from one whose key is gone (`Opened.Gone`), see [refused sign-ins](#refused-sign-ins) |
 | Backup | `mail_auth` and `mail_state` are excluded in `backup_rules.xml` and `data_extraction_rules.xml`, and the app's own backup never reads them. Removing an account deletes its records in both files, its code handles and its code card. The recipient taint set goes with the last account |
 | XOAUTH2 | IMAP `AUTHENTICATE XOAUTH2` with `user=<address>^Aauth=Bearer <token>^A^A`, and SMTP `AUTH XOAUTH2` with the same string. A refusal arrives as a continuation holding a base64 error, answered with an empty line, and ends as `Fault.SignInAgain` |
 
@@ -64,6 +64,34 @@ The app has a public OAuth client for each provider (`MailOAuth.GOOGLE_CLIENT`, 
 
 State `MailState`: `Added`, `Checking`, `Connected`, `NeedsSignIn`, `Failed(fault)`, `Offline`, `Slow`, `Disabled`, matching the lamp table in the design. A refused password, an app-password refusal, `NeedsSignIn` and `Disabled` contribute no tools. `Offline`, `Slow` and a certificate fault keep them, so a flaky network never rewrites the tool block.
 
+## Refused sign-ins
+
+Only a refused sign-in says that the password is refused, and only after a second try. Both phones keep these rules, in `MailDoor` and in the fault types (`Faults`, `MailFault`).
+
+| Topic | Rule |
+|---|---|
+| Which "no" counts | One to `LOGIN` or `AUTHENTICATE`. A "no" to any other command, or to the greeting, is a fault of its own and says nothing about the password |
+| Response code | Read before the words ([RFC 5530](https://www.rfc-editor.org/rfc/rfc5530)). `LIMIT`, `INUSE`, `THROTTLED` and `OVERQUOTA` are `Slow`. `UNAVAILABLE`, `SERVERBUG`, `CONTACTADMIN` and `PRIVACYREQUIRED` are "not just now". `AUTHENTICATIONFAILED`, `AUTHORIZATIONFAILED`, `EXPIRED` and no code are a refusal |
+| Cut line | A connection that ends during the sign-in is no answer |
+| Two tries | The first refusal of a stored password is `RefusedOnce`: the tools stay, and no job tries again for 30 minutes. The second one marks the mailbox. What was just typed is not stored yet and is said to be wrong at once |
+| One way in | Every job goes through the door of its mailbox: one sign-in at a time, and who waited gets the same answer. After `Slow` or an unknown fault the next try waits 1 minute, then 2, 4, 8 and 15 |
+| How many | The jobs make two sign-ins with a wrong password, then none. The start of the app makes one more when the last one is 30 minutes ago. So at most two in an hour without the person. Opening the page tries too when the last try is a minute ago, and **Try again** always does |
+| Start of the app | Each mailbox that is not connected is tried once with the stored password, one after another. The mark of a version before these rules counts as the first refusal and goes only with an answer, so it holds when the app is stopped in between |
+| Password not open | A record that does not open just now is tried again and stores no fault. After a day, or at once when its key is gone, the page asks for the password |
+| Log | Debug builds keep the kind of command and a known response code. Never the words of the server, the address or the password |
+
+## What is sent to the server
+
+`ImapLine` turns a command into bytes at the one place where it is sent, so the rest of the code writes every string quoted.
+
+| Topic | Rule |
+|---|---|
+| Letters outside ASCII | A quoted string may hold only 7-bit characters. One with other letters goes as a literal, `{n}` and then the bytes, after the server said to go on. Always the form that waits, which every server takes |
+| Search | `CHARSET UTF-8` when a word has such letters, and the letters in their composed form (NFC) |
+| A server that takes no such letters | A second search without words tells whether it was the letters. The line is "This mailbox cannot search for words with letters such as ü or é.", else "The mail search did not work.". It is never tried without the charset, which would search for something else, and it leaves the state of the mailbox alone |
+| Folder names | As `LIST` gave them. A name with raw letters goes in modified UTF-7 |
+| Headers | A header of addresses is split first and decoded then, so the comma in an encoded "Müller, Anna" stays in the name. UTF-8 that was not encoded is read as it is |
+
 ## Sync
 
 | Topic | Rule |
@@ -74,7 +102,7 @@ State `MailState`: `Added`, `Checking`, `Connected`, `NeedsSignIn`, `Failed(faul
 | Watermark | Per folder: `UIDVALIDITY` and the highest UID seen. A changed `UIDVALIDITY` resets the watermark to "now" and does not replay old mail |
 | Catch-up | After an outage, the job reads up to 3 days back, newest 50 messages, then moves the watermark |
 | Session | Reads open `EXAMINE` (read-only) and fetch with `BODY.PEEK`, so no flag changes. A connection lives for one job or one tool call. One pass at a time for each account (`MailCore.turn`), so the job and an open connection do not read past the same watermark twice. Gmail ends sessions at about 24 hours, and OAuth sessions at about the token life, so nothing relies on a long session |
-| Backoff | A throttle or an unknown failure doubles the wait from 15 minutes to 4 hours (`nextAt`). A refused password stops polling until the user replaces it. A fault raises one notification per cause |
+| Backoff | A throttle or an unknown failure doubles the wait from 15 minutes to 4 hours (`nextAt`). A password that was refused twice stops polling, see [refused sign-ins](#refused-sign-ins). A fault raises one notification per cause |
 | IDLE | Optional `watchContinuously` (default off), below |
 
 One job serves all accounts and asks them at the same time (`MailWatch.each`), each with its own watermark, backoff and fault notice. A pass that cannot connect to any of them is not "nothing new": the position stays, and the job keeps trying to connect for as long as a [scheduled run](scheduling.md#waiting-for-the-gateway) does, then as a later try. When one server answers, the network is fine: an account that was not reached is tried once more and then waits for the next job.
@@ -89,7 +117,7 @@ One job serves all accounts and asks them at the same time (`MailWatch.each`), e
 |---|---|
 | Network lost | The socket is aborted and the service waits for the network, then reconnects |
 | Transient failure | Waits 5 s, 10 s, 20 s and so on up to 5 minutes, then connects again. A good connection resets it |
-| Sign-in ended, refused login or certificate fault | Stops and records the fault like the poller does. The periodic job still runs |
+| Sign-in ended, a login refused twice or certificate fault | Stops and records the fault like the poller does. The periodic job still runs |
 | No `IDLE` capability | Stops. Polling carries on |
 | Switch off, Watch off, account removed, mail switched off | That line stops. The service stops with the last line |
 | "Turn off" in the notification | The switch goes off for every account and the service stops |
@@ -275,6 +303,8 @@ Every row is a unit test in `app/src/test/java/app/caboose/mail/` (`CodesTest`, 
 | Administrator | Redirects and token replies with AADSTS codes | 90094, 90093 and 65001 need one, 65004 (declined) does not (`AdminApprovalTest`) |
 | App password | The 16 letters with spaces, no-break spaces and line breaks; other text | The letters alone; nothing (`AppPasswordTest`) |
 | Refusal texts | "Application-specific password required", "web login required", "Invalid credentials" | `NeedsAppPassword`, `AppPasswordsOff`, `PasswordRefused` |
+| What marks a mailbox | A "no" to each command, a busy server, a cut line, a login refused once and twice, a mark of an old version | `MailRefusedTest`, `MailRefusedTests` |
+| Letters | Müller, Café, Straße, 東京 and an emoji, against a server that refuses them outside a literal | Each finds its mail (`MailLettersTest`, `MailLettersTests`) |
 | invalid_grant | Refresh answered 400 `invalid_grant` | `SignInAgain`, rules and reminders kept, Testing mode note for Google |
 | Server error | Refresh answered 503 | `Offline`, no note, nothing changed |
 | XOAUTH2 refused | Continuation then `NO` | Empty line sent, `SignInAgain` |
@@ -300,7 +330,7 @@ The code is in `ios/Caboose/Mail/`. Tool names, results, the untrusted wrapper a
 | Tools | `email_search`, `email_read`, `email_draft`, `email_send`, at the end of the tool list. A mailbox that is offline keeps its tools. A refused password or ended sign-in (`signInAgain`) takes them away |
 | Before the question | The tool settles who the mail is from, so the From on the card is the one that is used. A mail to an address found only in mail text asks in auto mode too |
 | Reading | `MailText.seen`, `Mime.parse` and `Forwarded` keep the rules of Cleaning, Bounds and Relayed mail above, and `RelayMailsTests` runs `relay-mails.json`. An error that ends the app cannot be caught in Swift, so there the mark `reading` alone keeps a mail from being read again, see [folders](folders.md#in-the-background) |
-| State | Each connection of a tool or of the mailbox page sets the lamp. Nothing runs in the background |
+| State | Each connection of a tool, of a folder, of the mailbox page and of the start of the app sets the lamp, by the rules of [refused sign-ins](#refused-sign-ins). A refusal of the server for sending leaves it alone |
 | Storage | App passwords and Microsoft OAuth tokens (`MailOAuthToken` inside `Secret`) are in the Keychain (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, this device only). `mail.json` beside the database, which is in no backup, holds metadata, state and the next mailbox number |
 
 ### Attachments on iPhone
