@@ -55,19 +55,18 @@ fun MessageDraftCardRow(m: Message, temporary: Boolean) {
                         val at = System.currentTimeMillis()
                         if (sent) {
                             MsgStore.get(ctx).add(LogEntry(at, n.name, n.app, Event.SentByYou))
-                            ChatStore.get(ctx).update({ ChatKeep.removeDraft(it, n.draftId, at) }, at)
+                            ChatStore.get(ctx).update { d, now -> ChatKeep.removeDraft(d, n.draftId, now) }
                             setNote(n.copy(status = "Sent to ${n.name}."))
                         } else {
                             MsgStore.get(ctx).add(LogEntry(at, n.name, n.app, Event.Expired, note = "reply gone, draft copied"))
-                            ChatStore.get(ctx).update({ ChatKeep.removeDraft(it, n.draftId, at) }, at)
+                            ChatStore.get(ctx).update { d, now -> ChatKeep.removeDraft(d, n.draftId, now) }
                             setNote(n.copy(status = "Copied. Open ${Say.app(n.app)} and paste it."))
                         }
                     }
                 }
                 TextAction("Copy", C.text) { Replier.copy(ctx, n.draft) }
                 TextAction("Dismiss", C.text2) {
-                    val at = System.currentTimeMillis()
-                    ChatStore.get(ctx).update({ ChatKeep.removeDraft(it, n.draftId, at) }, at)
+                    ChatStore.get(ctx).update { d, now -> ChatKeep.removeDraft(d, n.draftId, now) }
                     setNote(n.copy(status = "Dismissed."))
                 }
             }

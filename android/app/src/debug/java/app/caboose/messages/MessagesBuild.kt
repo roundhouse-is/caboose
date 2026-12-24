@@ -84,6 +84,6 @@ object MessagesBuild {
         }
     }
 
-    private fun data(ctx: Context, d: ChatData) { ChatStore.get(ctx).update({ d }, System.currentTimeMillis()) }
+    private fun data(ctx: Context, d: ChatData) { ChatStore.get(ctx).update { _, _ -> d } }
     private fun contacts(ctx: Context, c: List<Contact>) { MsgStore.get(ctx).update { it.copy(on = true, consented = true, contacts = c) } }
 }

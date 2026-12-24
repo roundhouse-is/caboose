@@ -69,7 +69,7 @@ class SealedTokenStore(private val sp: android.content.SharedPreferences, privat
     override fun get(key: String): OAuthRecord? = held(key).value
     override fun held(key: String): Held<OAuthRecord> = box.held(sp.getString("rec:$key", null), json)
 
-    override fun put(key: String, rec: OAuthRecord) { sp.edit().putString("rec:$key", box.seal(json.encodeToString(rec))).apply() }
+    override fun put(key: String, rec: OAuthRecord) { sp.edit().putString("rec:$key", box.keep(json.encodeToString(rec))).apply() }
     override fun remove(key: String) { sp.edit().remove("rec:$key").apply() }
     override fun keys(): Set<String> = sp.all.keys.filter { it.startsWith("rec:") }.map { it.removePrefix("rec:") }.toSet()
 
@@ -79,7 +79,7 @@ class SealedTokenStore(private val sp: android.content.SharedPreferences, privat
             val old = box.held<PendingAuth>(sp.getString(k, null), json)
             if (old.shut != Opened.NotNow && (old.value == null || p.createdAt - old.value.createdAt > PENDING_MS)) ed.remove(k)
         }
-        ed.putString("pending:${p.state}", box.seal(json.encodeToString(p))).apply()
+        ed.putString("pending:${p.state}", box.keep(json.encodeToString(p))).apply()
     }
 
     override fun takePending(state: String): PendingAuth? {

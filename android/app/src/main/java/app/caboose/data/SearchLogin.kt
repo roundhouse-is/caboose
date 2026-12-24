@@ -20,8 +20,10 @@ data class SearchLogin(val url: String = "", val key: String = "") {
         fun write(m: Map<String, SearchLogin>): String = if (m.isEmpty()) "" else json.encodeToString(map, m)
         fun read(s: String): Map<String, SearchLogin> = if (s.isBlank()) emptyMap() else runCatching { json.decodeFromString(map, s) }.getOrDefault(emptyMap())
         /** [new] on top of [old]. One without a key at the same address does not take away the key that is there, and a wholly empty one was removed. */
-        fun over(old: Map<String, SearchLogin>, new: Map<String, SearchLogin>): Map<String, SearchLogin> =
-            (old + new.mapValues { (k, n) -> old[k]?.takeIf { n.key.isEmpty() && n.url.isNotEmpty() && it.url == n.url } ?: n }).filterValues { it != SearchLogin() }
+        fun over(old: Map<String, SearchLogin>, new: Map<String, SearchLogin>): Map<String, SearchLogin> = laid(old, new).filterValues { it != SearchLogin() }
+        /** [over], with the removed ones still in it. */
+        fun laid(old: Map<String, SearchLogin>, new: Map<String, SearchLogin>): Map<String, SearchLogin> =
+            old + new.mapValues { (k, n) -> old[k]?.takeIf { n.key.isEmpty() && n.url.isNotEmpty() && it.url == n.url } ?: n }
         /** After a restore: the service and address from the file, with the key this phone has for the same address. Keys are never in a file. */
         fun restored(urls: Map<String, String>, here: Map<String, SearchLogin>, shut: Opened? = null): Map<String, SearchLogin> =
             // While the keys of this phone do not open, an empty login would read as one that the person removed.

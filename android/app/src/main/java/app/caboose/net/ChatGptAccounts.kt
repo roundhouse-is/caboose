@@ -6,6 +6,7 @@ import app.caboose.data.Opened
 import app.caboose.data.SecretBox
 import app.caboose.data.VaultBox
 import app.caboose.data.held
+import app.caboose.data.keep
 import app.caboose.mail.Kv
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -83,7 +84,7 @@ class ChatGptAccounts(private val kv: Kv, private val box: SecretBox = VaultBox,
         val more = load().filter { o -> now.none { it.client == o.client } }.map { o -> if (now.any { it.server == o.server }) o.copy(server = "") else o }
         _all.value = (now + more).sortedBy { it.client }
     }
-    private fun save(a: ChatGptAccount) { kv.put(ROW + a.client, box.seal(Json.encodeToString(a))); _all.value = (_all.value.filter { it.client != a.client } + a).sortedBy { it.client } }
+    private fun save(a: ChatGptAccount) { kv.put(ROW + a.client, box.keep(Json.encodeToString(a))); _all.value = (_all.value.filter { it.client != a.client } + a).sortedBy { it.client } }
     private fun drop(client: String) { kv.remove(ROW + client); _all.value = _all.value.filter { it.client != client } }
 
     fun of(server: String): ChatGptAccount? = _all.value.firstOrNull { it.server == server && server.isNotEmpty() }
@@ -94,12 +95,12 @@ class ChatGptAccounts(private val kv: Kv, private val box: SecretBox = VaultBox,
 
     var pending: PendingChatGpt?
         get() = kv.get(PENDING)?.let { runCatching { Json.decodeFromString<PendingChatGpt>(box.open(it)) }.getOrNull() }?.takeIf { now() - it.at in 0..PendingStore.TTL_MS }
-        set(v) = if (v == null) kv.remove(PENDING) else kv.put(PENDING, box.seal(Json.encodeToString(v)))
+        set(v) = if (v == null) kv.remove(PENDING) else kv.put(PENDING, box.keep(Json.encodeToString(v)))
 
     /** The id of a first registration whose code was not taken. The next attempt goes on with it. */
     var issued: String
         get() = kv.get(ISSUED)?.let { runCatching { box.open(it) }.getOrNull() }.orEmpty()
-        set(v) = if (v.isEmpty()) kv.remove(ISSUED) else kv.put(ISSUED, box.seal(v))
+        set(v) = if (v.isEmpty()) kv.remove(ISSUED) else kv.put(ISSUED, box.keep(v))
 
     /** True once, for the first account that may use its plan. */
     @Synchronized fun firstTime(): Boolean = (kv.get(WELCOMED) == null).also { if (it) kv.put(WELCOMED, "1") }

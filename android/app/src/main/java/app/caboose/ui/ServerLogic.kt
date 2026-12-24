@@ -24,6 +24,10 @@ import app.caboose.speech.megabytes
 
 /** The words and rules of the server screens, apart from how they are drawn. */
 object ServerLogic {
+    const val KEY_SHUT = "Its key does not open right now."
+    /** For a check with an empty key field while the saved key does not open: the answer would be about no key. */
+    val notAsked get() = Card(LampTone.Red, "Not checked", "The saved key does not open right now, so the server was not asked. Try again, or paste the key.")
+    fun notSaved(why: String) = Card(LampTone.Red, "Not saved", why)
     data class Card(val tone: LampTone, val title: String, val body: String = "", /** For whoever has to find the cause. */ val fine: String = "")
 
     private fun count(n: Int) = if (n == 1) "1 model" else "$n models"
@@ -112,6 +116,7 @@ object ServerLogic {
         val jobs = jobsOf(s, sv.id, lists); val list = lists[sv.id]
         val why = if (s.servers.size > 1 && jobs.isNotEmpty()) " " + needs(jobs) else ""
         return when {
+            sv.notNow -> LampTone.Red to "$KEY_SHUT$why"
             (sv.needsKey || link?.link == Link.Refused) && sv.service == Service.OpenRouter -> LampTone.Red to "Signed out.$why"
             sv.login.isNotEmpty() && sv.needsKey -> LampTone.Red to "Signed out.$why"
             sv.login.isNotEmpty() && link?.link == Link.Refused -> LampTone.Red to "ChatGPT said no.$why"

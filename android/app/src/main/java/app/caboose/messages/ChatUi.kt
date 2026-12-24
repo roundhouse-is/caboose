@@ -90,7 +90,7 @@ internal fun ChatPage(
     var draftNote by remember { mutableStateOf("") }
     var draftId by remember { mutableStateOf("") }
     var askedDraft by remember { mutableStateOf(false) }
-    var clearAsk by remember { mutableStateOf(false) }
+    var clearAsk by remember { mutableStateOf(false) }; var clearFault by remember { mutableStateOf(false) }
 
     Note("${Say.app(app)}${if (c.group) " group" else ""}. Caboose stays quiet when messages arrive here.", Modifier.padding(top = 8.dp))
     TextAction("Settings for ${c.name}") { onPerson() }
@@ -181,7 +181,7 @@ internal fun ChatPage(
                             draft = v.draft; draftNote = ""; askedDraft = true
                             draftId = UUID.randomUUID().toString().take(8)
                             val rd = RequestedDraft(draftId, c.id, c.name, app, conv, c.group, draft, nowAsk)
-                            val next = ChatStore.get(ctx).update({ ChatKeep.addDraft(it, rd, nowAsk) }, nowAsk)
+                            val next = ChatStore.get(ctx).update { d, at -> ChatKeep.addDraft(d, rd, at) }
                             onKept(next)
                         }
                     }
@@ -208,13 +208,13 @@ internal fun ChatPage(
                                             MsgStore.get(ctx).add(LogEntry(at, c.name, app, Event.Expired, note = "reply gone, draft copied"))
                                             draftNote = "Copied. Open ${Say.app(app)} and paste it."
                                         }
-                                        val next = ChatStore.get(ctx).update({ ChatKeep.removeDraft(it, draftId, at) }, at)
+                                        val left = draftId; val next = ChatStore.get(ctx).update { d, now -> ChatKeep.removeDraft(d, left, now) }
                                         onKept(next); draft = ""; draftId = ""
                                     }
                                 }
                                 OutlineButton(if (drafting) "Copy" else "Copy") { Replier.copy(ctx, draft); draftNote = "Copied." }
                                 TextAction("Dismiss", C.text2) {
-                                    if (draftId.isNotBlank()) { val at = System.currentTimeMillis(); onKept(ChatStore.get(ctx).update({ ChatKeep.removeDraft(it, draftId, at) }, at)) }
+                                    if (draftId.isNotBlank()) { val left = draftId; onKept(ChatStore.get(ctx).update { d, now -> ChatKeep.removeDraft(d, left, now) }) }
                                     draft = ""; draftId = ""; draftNote = ""
                                 }
                             }
@@ -225,11 +225,12 @@ internal fun ChatPage(
         }
     }
 
-    Group("This chat") {
-        OutlineButton("Clear this chat", Modifier.fillMaxWidth().padding(top = 4.dp), C.accentText) { clearAsk = true }
+    // What does not open cannot be deleted either, and a promise to do it later would be lost with the app.
+    if (kept.shut == null) Group("This chat") {
+        OutlineButton("Clear this chat", Modifier.fillMaxWidth().padding(top = 4.dp), C.accentText) { clearFault = false; clearAsk = true }
     }
     if (clearAsk) AlertDialog(onDismissRequest = { clearAsk = false }, containerColor = C.surface, title = { Text("Clear ${c.name}?", style = T.bold, color = C.text) },
-        text = { Text("Caboose deletes the kept messages and gaps for this chat. This cannot be undone.", style = T.small, color = C.text2) },
-        confirmButton = { TextAction("Clear", C.accentText) { val at = System.currentTimeMillis(); onKept(ChatStore.get(ctx).update({ ChatKeep.clearChat(it, app, conv, at) }, at)); clearAsk = false; done() } },
+        text = { Text("Caboose deletes the kept messages and gaps for this chat. This cannot be undone." + if (clearFault) "\n\nThis phone could not delete them now. Nothing was changed. Try again." else "", style = T.small, color = if (clearFault) C.accentText else C.text2) },
+        confirmButton = { TextAction("Clear", C.accentText) { ChatStore.get(ctx).delete { d, at -> ChatKeep.clearChat(d, app, conv, at) }?.let { onKept(it); clearAsk = false; done() } ?: run { clearFault = true } } },
         dismissButton = { TextAction("Cancel", C.text2) { clearAsk = false } })
 }

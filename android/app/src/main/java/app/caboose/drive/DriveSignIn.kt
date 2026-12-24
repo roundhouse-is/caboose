@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
+import app.caboose.data.NotStored
 import app.caboose.data.Prefs
 import app.caboose.mail.MailOAuth
 import app.caboose.mail.TokenOutcome
@@ -36,7 +37,7 @@ object DriveSignIn {
     fun begin(ctx: Context, hint: String = "") {
         val client = DriveAuth.client(DriveStore.get(ctx).account())
         val verifier = Pkce.verifier(); val state = Pkce.state()
-        DriveStore.get(ctx).putPending(DrivePending(state, verifier, client, System.currentTimeMillis()))
+        try { DriveStore.get(ctx).putPending(DrivePending(state, verifier, client, System.currentTimeMillis())) } catch (e: NotStored) { _status.value = Status.Failed(e.message.orEmpty()); return }
         _status.value = Status.Waiting
         try {
             val i = CustomTabsIntent.Builder().build()
@@ -74,7 +75,7 @@ object DriveSignIn {
         val email = try { DriveApi(Http.client, hosts, { refused -> if (refused.isEmpty()) ok.access else throw DriveException(DriveFault.SignIn) }).email() } catch (e: DriveException) { return Status.Failed(e.message.orEmpty()) }
         val store = DriveStore.get(ctx)
         if (store.account()?.email != email) store.putUpload(null)
-        store.put(DriveAccount(email, p.client, ok.access, ok.refresh, ok.expiresAt, ok.scope))
+        try { store.put(DriveAccount(email, p.client, ok.access, ok.refresh, ok.expiresAt, ok.scope)) } catch (e: NotStored) { return Status.Failed(e.message.orEmpty()) }
         DriveBackup.clearStatus()
         Prefs.get(ctx).update { it.copy(backupDrive = true, backupFailedAt = 0, backupFault = "") }
         Scheduler.scheduleBackup(ctx, soon = true)

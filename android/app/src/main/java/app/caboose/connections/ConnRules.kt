@@ -100,6 +100,8 @@ object ConnRules {
         modelCount: Int = 0,
         hasList: Boolean = true,
         needsKey: Boolean = false,
+        /** Why its key did not open now, else blank. There is nothing for the person to do. */
+        shutLine: String = "",
         oauth: Boolean = false,
         network: Boolean = true,
         checkedAtText: String = "",
@@ -112,6 +114,7 @@ object ConnRules {
             else -> link
         }
         return when {
+            shutLine.isNotEmpty() -> ConnRow(id = id, group = ConnGroup.Server, name = name, line = shutLine, state = ConnState.NotWorking, checking = checking)
             needsKey || eff == Link.Refused -> ConnRow(
                 id = id,
                 group = ConnGroup.Server,

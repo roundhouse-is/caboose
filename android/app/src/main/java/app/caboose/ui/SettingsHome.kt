@@ -31,6 +31,7 @@ import app.caboose.connections.ConnRules
 import app.caboose.connections.ConnSnapshot
 import app.caboose.data.*
 import app.caboose.drive.DriveStore
+import app.caboose.drive.trouble
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
 import app.caboose.folders.HealthWords
@@ -187,8 +188,8 @@ fun SettingsHomePanes(win: Win, app: AppVm, start: String, onBack: () -> Unit, o
     }
     val lockState = when { !hasScreenLock -> HealthWords.LOCK_STATE_NO_SCREEN; s.lockOn -> HealthWords.LOCK_STATE_ON; else -> HealthWords.LOCK_STATE_OFF }
     val drive by remember { DriveStore.get(ctx) }.view.collectAsStateWithLifecycle()
-    val driveEnded = s.backupDrive && drive?.ended != ""
-    val backupValue = if (driveEnded) "Sign in again" else BackupPlan.state(s) ?: if (s.lastBackup > 0) SimpleDateFormat("d MMM", Locale.ENGLISH).format(Date(s.lastBackup)) else "Not backed up"
+    val driveTrouble = if (s.backupDrive) drive.trouble() else null
+    val backupValue = driveTrouble ?: BackupPlan.state(s) ?: if (s.lastBackup > 0) SimpleDateFormat("d MMM", Locale.ENGLISH).format(Date(s.lastBackup)) else "Not backed up"
     val serverValue = when {
         s.servers.isEmpty() -> "Not set up"
         s.servers.size > 1 -> "${s.servers.size} servers"

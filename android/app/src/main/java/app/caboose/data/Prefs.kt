@@ -264,11 +264,15 @@ data class Settings(
         else -> copy(jobs = jobs + (job to JobPick(if (server == main.id) "" else server, model)))
     }
     fun put(s: ModelServer) = copy(servers = if (server(s.id) == null) servers + s else servers.map { if (it.id == s.id) s else it })
-    /** Sets the address and key of server [id], by default the main one, and makes it when there is none. What was said about its models and paths belongs to the old address. */
+    /**
+     * Sets the address and key of server [id], by default the main one, and makes it when there is none. What was said about its models and paths
+     * belongs to the old address. No [key] takes the one away that is there, unless it only does not open now: nobody was shown that it is there.
+     */
     fun at(url: String, key: String = "", id: String = main.id): Settings {
         val was = server(id) ?: return put(ModelServer(id.ifEmpty { ModelServer.FIRST }, url, key = key))
         val same = was.url == url && was.login.isEmpty()
-        return put(was.copy(url = url, key = key, needsKey = false, sealed = "", name = if (was.name == Address.host(was.url)) Address.host(url) else was.name, typed = if (same) was.typed else emptyList(), paths = if (same) was.paths else emptyMap(), login = ""))
+        val keep = key.isEmpty() && was.notNow
+        return put(was.copy(url = url, key = key, needsKey = keep, sealed = if (keep) was.sealed else "", name = if (was.name == Address.host(was.url)) Address.host(url) else was.name, typed = if (same) was.typed else emptyList(), paths = if (same) was.paths else emptyMap(), login = ""))
     }
     /**
      * Keeps [key] for the service at [url]. A server that is there already only gets its new key, and a new one gets no job: the person gives it some.
@@ -412,7 +416,10 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
         bringServer = sp.getString("bringServer", "") ?: "",
     )
 
-    /** One change at a time: workers write here too, and one that started from older settings must not undo a new key. */
+    /** [update] for a change of a key, a login or the passphrase. Null when it is saved, else what to say: the Keystore did not take it, and nothing was changed. */
+    fun save(f: (Settings) -> Settings): String? = try { update(f); null } catch (e: NotStored) { e.message }
+
+    /** One change at a time: workers write here too, and one that started from older settings must not undo a new key. Throws [NotStored] when [f] brings a new secret, see [save]. */
     @Synchronized fun update(f: (Settings) -> Settings) {
         reopen()
         val n = f(_s.value).let { x -> x.copy(servers = x.servers.map { it.copy(url = it.url.trim().trimEnd('/'), key = ServerKey.clean(it.key)) }, memUrl = x.memUrl.trim().trimEnd('/'), memKey = ServerKey.clean(x.memKey)) }

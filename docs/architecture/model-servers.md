@@ -38,7 +38,7 @@ A server at the address of a known service behaves a little differently: [servic
 | Rule | How |
 |---|---|
 | One sealed key per server | `ServerStore` writes two preference entries, `servers` and `jobs`. Each key is sealed on its own inside `servers` |
-| A key that cannot be opened | The server reads as "Needs its key". Its sealed text is kept and written back, so a Keystore fault that passes does not cost the key. While it does not open now, no request is sent and the server says so, see [Sealed secrets](storage.md#sealed-secrets) |
+| A key that cannot be opened | Its sealed text is kept and written back, so a Keystore fault that passes does not cost the key. While it does not open now, the server reads as "Its key does not open right now", no request is sent, and Save and check with an empty field asks and changes nothing. One that never opens again reads as "Needs its key", see [Sealed secrets](storage.md#sealed-secrets) |
 | A key with a character that no header can carry | It is refused in the field, before anything is sent, with the same sentence for every service. Spaces and invisible characters around a key are taken off. One that is already stored ends each request with that sentence. Both apps test the list `copied-keys.json` |
 | A key that did not change | Its sealed text is written back as it is |
 | Writers do not undo each other | `Prefs.update` is synchronized, because workers write settings too |

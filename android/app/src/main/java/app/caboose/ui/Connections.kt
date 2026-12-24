@@ -342,7 +342,8 @@ fun AddServerScreen(registry: ToolRegistry, model: ConnModel, onClose: () -> Uni
             val trimmed = u.trim()
             // Tapped before, and perhaps left at the sign-in.
             dao.servers().first().firstOrNull { n.isNotBlank() && it.url == trimmed && it.name == n && t.isBlank() }?.let { finish(it); return@launch }
-            val sv = McpServer(name = n.trim().ifBlank { ConnectionsLogic.host(trimmed) }, url = trimmed, token = app.caboose.data.ServerSecret().seal(t.trim()))
+            val token = try { app.caboose.data.ServerSecret().seal(t.trim()) } catch (e: app.caboose.data.NotStored) { stage = AddStage.Done(e.message.orEmpty()); return@launch }
+            val sv = McpServer(name = n.trim().ifBlank { ConnectionsLogic.host(trimmed) }, url = trimmed, token = token)
             val id = dao.insert(sv)
             val saved = sv.copy(id = id)
             stage = AddStage.Working("Checking the address")

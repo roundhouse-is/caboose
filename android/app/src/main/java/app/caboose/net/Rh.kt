@@ -6,9 +6,11 @@ import app.caboose.agent.ListState
 import app.caboose.agent.Overflow
 import app.caboose.agent.PhotoRefusal
 import app.caboose.agent.SavedList
+import app.caboose.data.KeyShut
 import app.caboose.data.ModelJob
 import app.caboose.data.ModelServer
 import app.caboose.data.Settings
+import app.caboose.data.keyWords
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -146,6 +148,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
 
     private val base get() = sv.url.trimEnd('/')
     private val named = label.isNotBlank()
+    private val shut = sv.keyWords(label)
     private val the = label.ifBlank { "the server" }
     private val The = label.ifBlank { "The server" }
     private fun unreachable(e: IOException) = Unreachable(e, the, sv.id)
@@ -156,6 +159,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
     private suspend fun req(job: ModelJob) = req(sv.path(job))
     private suspend fun req(path: String, token: String? = null) = Request.Builder().also { b ->
         if (sv.needsKey && login) throw ChatGptFault.signedOut(sv.id)
+        shut?.let { throw KeyShut(it) }
         if (sv.needsKey) throw sv.service?.let { ServiceFault(ServiceFault.Why.SignedOut, sv.id, if (it == Service.OpenRouter) "Sign in to ${it.name} again. Your chats are safe, and your message is kept." else "${it.name} needs its key again. Your message is kept.", 401, "") } ?: RhException((if (named) The else "Your server") + " needs its key. Enter it in Settings.", 401)
         try { b.url("$base$path") } catch (e: IllegalArgumentException) { throw RhException(if (named) "The address of $the is not valid. Check it in Settings." else "The server address is not valid. Check it in Settings.") }
         val key = if (login) token ?: ChatGptAccounts.here.token(sv.id) else sv.key

@@ -54,6 +54,7 @@ import app.caboose.net.KagiController
 import app.caboose.net.KagiSignIn
 import app.caboose.net.KagiSpike
 import app.caboose.net.SpikeRowState
+import app.caboose.share.ShareFiles
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -328,7 +329,7 @@ internal fun KagiSearchPage(
             }
         } else {
             OutlineButton("Remove Kagi", Modifier.fillMaxWidth()) {
-                prefs.update { it.withoutSearch(SearchKind.Kagi.id).copy(searchBy = "") }
+                prefs.save { it.withoutSearch(SearchKind.Kagi.id).copy(searchBy = "") }?.let { ShareFiles.tell(ctx, it); return@OutlineButton }
                 SearchHub.reset()
                 onBack()
             }
@@ -363,7 +364,7 @@ internal fun KagiSearchPage(
             }
         } else {
             OutlineButton("Remove Kagi", Modifier.fillMaxWidth()) {
-                prefs.update { it.withoutSearch(SearchKind.Kagi.id) }
+                prefs.save { it.withoutSearch(SearchKind.Kagi.id) }?.let { ShareFiles.tell(ctx, it); return@OutlineButton }
                 SearchHub.reset()
             }
         }
@@ -438,9 +439,9 @@ private fun KagiGuidedKeyView(
         result = when (val r = KagiAuth.checkKey(candidate)) {
             is KagiAuth.KeyCheck.Accepted -> {
                 val login = SearchLogin(key = candidate)
-                prefs.update { it.copy(searchBy = SearchKind.Kagi.id, searchLogins = it.searchLogins + (SearchKind.Kagi.id to login)) }
-                SearchHub.record(SearchStatusKind.Ok)
-                true to "Kagi took the key"
+                val why = prefs.save { it.copy(searchBy = SearchKind.Kagi.id, searchLogins = it.searchLogins + (SearchKind.Kagi.id to login)) }
+                if (why == null) SearchHub.record(SearchStatusKind.Ok) else SearchHub.reset()
+                if (why == null) true to "Kagi took the key" else false to why
             }
             is KagiAuth.KeyCheck.Refused -> {
                 SearchHub.record(SearchStatusKind.KeyRefused)

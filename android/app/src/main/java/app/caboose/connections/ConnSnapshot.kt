@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import app.caboose.data.keyWords
 import app.caboose.data.searchWords
 import app.caboose.data.memWords
 import app.caboose.agent.Caps
@@ -67,6 +68,7 @@ object ConnSnapshot {
                     modelCount = svList?.models?.size ?: 0,
                     hasList = hasList,
                     needsKey = sv.needsKey,
+                    shutLine = sv.keyWords("").orEmpty(),
                     oauth = sv.login.isNotEmpty() || sv.service == app.caboose.net.Service.OpenRouter,
                     network = network,
                     checkedAtText = ConnRules.formatTime(note?.checkedAt ?: 0L),

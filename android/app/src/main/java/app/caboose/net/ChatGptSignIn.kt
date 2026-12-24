@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
 import app.caboose.agent.Catalog
 import app.caboose.data.ModelServer
+import app.caboose.data.NotStored
 import app.caboose.data.Prefs
 import app.caboose.ui.GatewayLink
 import app.caboose.ui.Link
@@ -61,7 +62,7 @@ object ChatGptSignIn {
         val id = known?.client ?: accounts.issued.takeIf { client.isEmpty() }.orEmpty()
         val l = (if (ServiceBuild.listens) Loopback.open(path = ChatGpt.PATH) else null) ?: run { _status.value = Status.Failed("This phone did not let Caboose wait for the answer of the browser. Restart the phone and try again."); return }
         val p = PendingChatGpt(Pkce.state(), Pkce.state(), Pkce.verifier(), l.port, id, server, System.currentTimeMillis())
-        accounts.pending = p
+        try { accounts.pending = p } catch (e: NotStored) { l.close(); _status.value = Status.Failed(e.message.orEmpty()); return }
         _status.value = Status.Waiting(client, server)
         SignInService.start(ctx, ChatGpt.NAME); listen(ctx.applicationContext, l, p)
         val page = ChatGpt.page(ChatGptAccounts.callback(l.port), accounts.host(), p.state, p.nonce, Pkce.challenge(p.verifier), id.ifEmpty { null }, known?.idToken.orEmpty(), known?.email.orEmpty(), consent)
@@ -124,7 +125,7 @@ object ChatGptSignIn {
             (Rh(sv).look() as? Checked.Listed)?.let { Catalog.put(id, it.list.copy(url = sv.url, at = System.currentTimeMillis())); GatewayLink.set(id, Link.Ok, "${it.list.models.size} models") }
             Status.Done(id, accounts.firstTime())
         }
-    } catch (e: OAuthException) { Status.Failed(e.message.orEmpty(), e.fine) }
+    } catch (e: OAuthException) { Status.Failed(e.message.orEmpty(), e.fine) } catch (e: NotStored) { Status.Failed(e.message.orEmpty()) }
 
     /** Signs the server [id] out, at OpenAI too. With [forget] its registration goes as well, because the server was removed. The settings are changed by who calls. */
     fun leave(id: String, forget: Boolean) {

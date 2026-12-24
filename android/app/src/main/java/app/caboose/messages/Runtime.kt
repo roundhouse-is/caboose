@@ -257,12 +257,11 @@ class MessageListener : NotificationListenerService() {
         connected.value = this
         val now = System.currentTimeMillis()
         store.prune(now)
-        ChatStore.get(this).update({ ChatKeep.stopListening(it, now) }, now)
+        ChatStore.get(this).update { d, at -> ChatKeep.stopListening(d, at) }
     }
     override fun onListenerDisconnected() {
         connected.value = null
-        val now = System.currentTimeMillis()
-        ChatStore.get(this).update({ ChatKeep.startListening(it, now) }, now)
+        ChatStore.get(this).update { d, at -> ChatKeep.startListening(d, at) }
     }
     override fun onDestroy() { connected.value = null; super.onDestroy() }
 
@@ -281,10 +280,10 @@ class MessageListener : NotificationListenerService() {
         override fun countHidden(now: Long) = store.countHidden(now)
         override fun offer(w: Writer) { MsgNotif.channels(this@MessageListener); MsgNotif.offer(this@MessageListener, w, Drafts.nextId()) }
         override fun keep(contact: Contact, app: MsgApp, convId: String, group: Boolean, notes: List<NoteLine>, said: Int, now: Long) {
-            ChatStore.get(this@MessageListener).update({ ChatKeep.record(it, contact, app, convId, group, notes, said, now) }, now)
+            ChatStore.get(this@MessageListener).update { d, t -> ChatKeep.record(d, contact, app, convId, group, notes, said, t) }
         }
         override fun hidden(contact: Contact, app: MsgApp, convId: String, at: Long, now: Long) {
-            ChatStore.get(this@MessageListener).update({ ChatKeep.addGap(it, contact.id, app, convId, Gap(app, convId, GapKind.Hidden, at = at), now) }, now)
+            ChatStore.get(this@MessageListener).update { d, t -> ChatKeep.addGap(d, contact.id, app, convId, Gap(app, convId, GapKind.Hidden, at = at), t) }
         }
     }
 
@@ -307,7 +306,7 @@ class MessageListener : NotificationListenerService() {
         if (parsed.own) {
             if (!Drafts.wasOurs(sbn.key, parsed.text)) answered(sbn.key)
             // The owner answered in the app: requested drafts for that chat leave Your turn.
-            ChatStore.get(this).update({ d -> d.copy(drafts = d.drafts.filterNot { it.app == app && it.convId == parsed.conv }) }, now)
+            ChatStore.get(this).update { d, _ -> d.copy(drafts = d.drafts.filterNot { it.app == app && it.convId == parsed.conv }) }
         }
     }
 
@@ -323,7 +322,7 @@ class MessageListener : NotificationListenerService() {
         if (reason == REASON_APP_CANCEL) {
             val app = Apps.of(sbn.packageName)
             val conv = sbn.notification.shortcutId.orEmpty()
-            if (app != null && conv.isNotBlank()) ChatStore.get(this).update({ ChatKeep.markRead(it, app, conv, System.currentTimeMillis()) })
+            if (app != null && conv.isNotBlank()) ChatStore.get(this).update { d, at -> ChatKeep.markRead(d, app, conv, at) }
         }
     }
 

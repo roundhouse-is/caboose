@@ -254,7 +254,8 @@ fun ColumnScope.PlanKey(app: AppVm, sv: Service, onDone: (String) -> Unit) {
     }
     fun keep() {
         val list = f.list ?: return
-        app.prefs.update { it.signedIn(sv.api, f.key, sv.name, UUID.randomUUID().toString().take(8), f.chat.ifBlank { if (sv.auto.isNotEmpty() && list.models.any { m -> m.id == sv.auto }) sv.auto else "" }) }
+        val why = app.prefs.save { it.signedIn(sv.api, f.key, sv.name, UUID.randomUUID().toString().take(8), f.chat.ifBlank { if (sv.auto.isNotEmpty() && list.models.any { m -> m.id == sv.auto }) sv.auto else "" }) }
+        if (why != null) { f.fault = ServerLogic.notSaved(why); return }
         val id = app.prefs.value.servers.first { it.isAt(sv.api) }.id
         // After a restore the model that came back stays, unless another one had to be picked.
         if (s.restored && f.chat.isNotBlank()) app.prefs.update { it.choose(ModelJob.Chat, f.chat, id) }
@@ -278,7 +279,7 @@ fun ColumnScope.PlanKey(app: AppVm, sv: Service, onDone: (String) -> Unit) {
         if (holds) OutlineButton("Check this key", Modifier.fillMaxWidth()) { check(f.key) }
     }
     if (f.test == NO_KEY) CheckCard(ServerLogic.Card(LampTone.Red, "That does not look like a key", "Copy it again at ${plan.site}."))
-    f.found?.let { c ->
+    f.fault?.let { CheckCard(it) } ?: f.found?.let { c ->
         CheckCard(when (c) {
             Checked.Refused, Checked.NeedsKey -> ServerLogic.Card(LampTone.Red, "${sv.name} refused this key", "It may be incomplete, or it was deleted there. Make a new one and paste it.")
             Checked.NoPlan -> ServerLogic.Card(LampTone.Red, "This key has no ${sv.name} plan", "Make the key in the workspace that has the plan, then paste it.")
@@ -317,7 +318,7 @@ fun ColumnScope.HomeComputer(f: ServerForm, others: List<String>, onOther: (Stri
     val voices by PhoneVoice.voices.collectAsStateWithLifecycle()
     val ear by PhoneEar.state.collectAsStateWithLifecycle()
     val system by SystemEar.availableFlow.collectAsStateWithLifecycle()
-    val card = @Composable { f.found?.let { CheckCard(HomeWords.card(it, f.url, f.program, voices.isNotEmpty(), ear.can, system)) } }
+    val card = @Composable { f.fault?.let { CheckCard(it) } ?: f.found?.let { CheckCard(HomeWords.card(it, f.url, f.program, voices.isNotEmpty(), ear.can, system)) } }
     // Who tapped up there would not see it at the end of the page.
     val above = f.list == null && tapped.isNotEmpty() && tapped == f.url
     if (above) card()

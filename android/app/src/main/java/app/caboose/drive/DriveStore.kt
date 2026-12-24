@@ -2,9 +2,11 @@ package app.caboose.drive
 
 import android.content.Context
 import app.caboose.data.Held
+import app.caboose.data.Opened
 import app.caboose.data.SecretBox
 import app.caboose.data.VaultBox
 import app.caboose.data.held
+import app.caboose.data.keep
 import app.caboose.data.words
 import app.caboose.mail.Kv
 import app.caboose.mail.PrefsKv
@@ -32,8 +34,11 @@ data class DriveUpload(val session: String = "", val name: String, val size: Lon
     override fun toString() = "DriveUpload(size=$size)"
 }
 
-/** What the screens may know. [ended]: why Google ended the sign-in, or blank. */
-data class DriveView(val email: String, val ended: String = "")
+/** What the screens may know. [ended]: why Google ended the sign-in, or blank. [notNow]: it did not end, it only does not open now, and [ended] says so. */
+data class DriveView(val email: String, val ended: String = "", val notNow: Boolean = false)
+
+/** What the head of Backup says about the sign-in that backups need, null when nothing is wrong with it. */
+fun DriveView?.trouble(): String? = when { this == null -> "Sign in again"; notNow -> "Not working"; ended != "" -> "Sign in again"; else -> null }
 
 /** Sealed with the Keystore key behind Vault in its own preferences file, so the backup rules can exclude it by name. A record that cannot be opened reads as not signed in, and stays: the view says why. */
 class DriveStore(private val kv: Kv, private val box: SecretBox = VaultBox) {
@@ -42,9 +47,9 @@ class DriveStore(private val kv: Kv, private val box: SecretBox = VaultBox) {
     private val _view = MutableStateFlow(read())
     val view: StateFlow<DriveView?> = _view
 
-    private fun read() = held().let { h -> h.value?.let { DriveView(it.email, kv.get(ENDED).orEmpty()) } ?: words(h)?.let { DriveView("", it) } }
+    private fun read() = held().let { h -> h.value?.let { DriveView(it.email, kv.get(ENDED).orEmpty()) } ?: words(h)?.let { DriveView("", it, h.shut == Opened.NotNow) } }
     private inline fun <reified T> open(key: String): T? = box.held<T>(kv.get(key), json).value
-    private inline fun <reified T> seal(key: String, v: T) = kv.put(key, box.seal(json.encodeToString(v)))
+    private inline fun <reified T> seal(key: String, v: T) = kv.put(key, box.keep(json.encodeToString(v)))
 
     fun held(): Held<DriveAccount> = box.held(kv.get(ACCOUNT), json)
     fun account(): DriveAccount? = held().value

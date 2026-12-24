@@ -14,9 +14,11 @@ import app.caboose.MainActivity
 import app.caboose.R
 import app.caboose.agent.Catalog
 import app.caboose.data.Address
+import app.caboose.data.NotStored
 import app.caboose.data.Prefs
 import app.caboose.data.SecretBox
 import app.caboose.data.VaultBox
+import app.caboose.data.keep
 import app.caboose.mail.Kv
 import app.caboose.mail.PrefsKv
 import app.caboose.ui.GatewayLink
@@ -42,7 +44,7 @@ data class PendingModelSignIn(val state: String, val verifier: String, val port:
 
 /** Kept sealed, so that a sign-in still ends well when Android closed the app behind the browser. It holds no key. */
 class PendingStore(private val kv: Kv, private val box: SecretBox = VaultBox) {
-    fun put(p: PendingModelSignIn) = kv.put(KEY, box.seal(Json.encodeToString(p)))
+    fun put(p: PendingModelSignIn) = kv.put(KEY, box.keep(Json.encodeToString(p)))
     fun get(now: Long): PendingModelSignIn? = kv.get(KEY)?.let { runCatching { Json.decodeFromString<PendingModelSignIn>(box.open(it)) }.getOrNull() }?.takeIf { now - it.at in 0..TTL_MS }
     fun clear() = kv.remove(KEY)
 
@@ -86,7 +88,7 @@ object ModelSignIn {
         val verifier = Pkce.verifier(); val state = Pkce.state()
         val l = if (code || !ServiceBuild.listens) null else Loopback.open()
         val p = PendingModelSignIn(state, verifier, l?.port ?: 0, limit, System.currentTimeMillis())
-        store(ctx).put(p)
+        try { store(ctx).put(p) } catch (e: NotStored) { l?.close(); _status.value = Status.Failed(NOT_SIGNED_IN, e.message.orEmpty()); return }
         _status.value = Status.Waiting(code = l == null, limit)
         if (l != null) { SignInService.start(ctx); listen(ctx.applicationContext, l, p) }
         try { CustomTabsIntent.Builder().build().launchUrl(ctx, Uri.parse(OpenRouter.page(Pkce.challenge(verifier), limit, l?.callback, state))) }
@@ -145,7 +147,7 @@ object ModelSignIn {
             account.value = OpenRouter.account(Http.client, api, key).account
             (Rh(sv).look() as? Checked.Listed)?.let { Catalog.forget(sv.id); Catalog.put(sv.id, it.list.copy(url = sv.url, at = System.currentTimeMillis())); GatewayLink.set(sv.id, Link.Ok, "${it.list.models.size} models") }
             Status.Done(sv.id)
-        } catch (e: OAuthException) { Status.Failed(NOT_SIGNED_IN, e.message.orEmpty()) }
+        } catch (e: OAuthException) { Status.Failed(NOT_SIGNED_IN, e.message.orEmpty()) } catch (e: NotStored) { Status.Failed(NOT_SIGNED_IN, e.message.orEmpty()) }
         store(app).clear()
     }
 

@@ -2,6 +2,7 @@ package app.caboose.calendar
 
 import app.caboose.data.SecretBox
 import app.caboose.data.VaultBox
+import app.caboose.data.keep
 import app.caboose.mail.Kv
 import app.caboose.mail.PrefsKv
 import android.content.Context
@@ -36,18 +37,20 @@ class ProtonLinks(private val kv: Kv, private val box: SecretBox = VaultBox) {
     fun secret(id: String): String = kv.get("secret.$id")?.let { box.open(it) }.orEmpty()
 
     fun add(name: String, url: String, now: Long): ProtonLink {
+        val sealed = box.keep(url.trim())
         val id = (kv.get(keyNext)?.toIntOrNull() ?: 1).coerceAtLeast((all().maxOfOrNull { it.id.toIntOrNull() ?: 0 } ?: 0) + 1).toString()
         kv.put(keyNext, (id.toInt() + 1).toString())
         val link = ProtonLink(id = id, name = name.trim().ifEmpty { "Proton calendar" }.take(80), addedAt = now, checkedAt = now)
         kv.put("link.$id", json.encodeToString(link))
-        kv.put("secret.$id", box.seal(url.trim()))
+        kv.put("secret.$id", sealed)
         return link
     }
 
     fun replace(id: String, url: String, now: Long) {
         val old = get(id) ?: return
+        val sealed = box.keep(url.trim())
         kv.put("link.$id", json.encodeToString(old.copy(fault = "", checkedAt = now)))
-        kv.put("secret.$id", box.seal(url.trim()))
+        kv.put("secret.$id", sealed)
     }
 
     fun update(id: String, f: (ProtonLink) -> ProtonLink) {

@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caboose.data.keyWords
 import app.caboose.net.ServerKey
 import app.caboose.agent.Catalog
 import app.caboose.agent.ListState
@@ -58,7 +59,9 @@ import app.caboose.speech.EarCan
 import app.caboose.speech.PhoneEar
 import app.caboose.speech.PhoneVoice
 import app.caboose.speech.SystemEar
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 /** The page of one server. The id [ADD_SERVER] is the form for a new one, with the job it is for after it, and [JOB_PAGE] with a job is the page of that job. */
@@ -87,6 +90,8 @@ class ServerForm(was: ModelServer?) {
     /** The id of the server that has this address already. */
     var twin by mutableStateOf("")
     var saved by mutableStateOf(false)
+    /** Why nothing was asked or saved, until something is edited again. */
+    var fault by mutableStateOf<ServerLogic.Card?>(null)
     /** The model for chats, when the server does not list the one in use. */
     var chat by mutableStateOf("")
     var test by mutableStateOf<String?>(null)
@@ -101,7 +106,7 @@ class ServerForm(was: ModelServer?) {
     /** Where the server has its endpoints, when the check found that they differ from the usual ones. */
     val foundPaths: Map<String, String> get() = (found as? Checked.Listed)?.paths.orEmpty()
     val list: SavedList? get() = when (val f = found) { is Checked.Listed -> f.list; Checked.NoList -> SavedList(state = ListState.None); Checked.Empty -> SavedList(); else -> null }
-    fun edited() { found = null; program = null; twin = ""; saved = false; chat = ""; test = null; probeCard = null; probeRefused = false; probeNone = false; trying.clear(); picks.clear(); paths.clear() }
+    fun edited() { found = null; fault = null; program = null; twin = ""; saved = false; chat = ""; test = null; probeCard = null; probeRefused = false; probeNone = false; trying.clear(); picks.clear(); paths.clear() }
 
     /** Looks at the typed address. Nothing is saved. */
     suspend fun check(s: Settings, id: String?, savedKey: String = "") {
@@ -139,6 +144,7 @@ fun serverCard(
     ear: EarCan = PhoneEar.can,
     system: Boolean = SystemEar.available,
 ): ServerLogic.Card? {
+    f.fault?.let { return it }
     val c = f.found ?: return null
     f.probeCard?.let { return it }
     if (c is Checked.Listed && c.list.state == ListState.Names) {
@@ -177,12 +183,12 @@ fun CheckCard(c: ServerLogic.Card) {
 
 /** Address and key, the check button's result and what may follow from it. */
 @Composable
-private fun Login(f: ServerForm, keyHint: String, onHttp: () -> Unit, onOpen: (String) -> Unit) {
+private fun Login(f: ServerForm, keyHint: String, onHttp: () -> Unit, onOpen: (String) -> Unit, shut: String? = null) {
     Stencil("Address", C.text2)
     Field(f.url, "http://studio.example.net:8080", mono = true, label = "Address") { f.url = it; f.edited() }
     Stencil("Key", C.text2)
     Field(f.key, keyHint, secret = true, mono = true, label = "Key. $keyHint") { f.key = it; f.edited() }
-    Text("Only if the server asks for one", style = T.small, color = C.text2)
+    Text(shut ?: "Only if the server asks for one", style = T.small, color = if (shut != null) C.accentText else C.text2)
     if (f.twin.isNotEmpty()) {
         CheckCard(ServerLogic.Card(LampTone.Amber, "You already have this server"))
         TextAction("Open") { onOpen(f.twin) }
@@ -232,12 +238,19 @@ fun chatReady(f: ServerForm, s: Settings, id: String = s.main.id): Boolean {
     return f.chat.isNotBlank() && (list.models.isNotEmpty() || f.test == "")
 }
 
-/** Saves the address and key in [f], and the model for chats when one was asked for. Setup saves the main server. */
-fun AppVm.saveServer(f: ServerForm, key: String, id: String = prefs.value.main.id.ifEmpty { ModelServer.FIRST }) {
-    val list = f.list ?: return
+/**
+ * Saves the address and key in [f], and the model for chats when one was asked for. Setup saves the main server. Null as [key] keeps the one the
+ * server has, and so does an empty field while that one does not open. False when it could not be saved: then [ServerForm.fault] says why.
+ */
+fun AppVm.saveServer(f: ServerForm, key: String?, id: String = prefs.value.main.id.ifEmpty { ModelServer.FIRST }): Boolean {
+    val list = f.list ?: return false
     val model = f.chat.trim()
-    prefs.update { was ->
-        var n = was.at(f.at, key, id)
+    f.fault = null
+    val keeps = key == null || key.isEmpty() && prefs.value.server(id)?.notNow == true
+    if (keeps) prefs.reopen()
+    if (keeps && prefs.value.server(id)?.notNow == true) { f.fault = ServerLogic.notAsked; return false }
+    prefs.save { was ->
+        var n = was.at(f.at, if (keeps) was.server(id)?.key.orEmpty() else key.orEmpty(), id)
         if (f.foundPaths.isNotEmpty()) n.server(id)?.let { n = n.put(it.copy(paths = f.foundPaths + it.paths)) }
         if (model.isNotEmpty()) {
             if (list.models.isEmpty()) n = n.put(n.server(id)!!.type(model, ModelJob.Chat))
@@ -246,8 +259,9 @@ fun AppVm.saveServer(f: ServerForm, key: String, id: String = prefs.value.main.i
         // A program has a better name than a number. One that somebody typed stays.
         list.program?.let { p -> n.server(id)?.takeIf { it.name == Address.host(it.url) && n.servers.none { o -> o.name == p.label } }?.let { n = n.put(it.copy(name = p.label)) } }
         n
-    }
+    }?.let { f.fault = ServerLogic.notSaved(it); return false }
     learned(id, f.at, list)
+    return true
 }
 
 /** Keeps what a check just found, so nothing has to be asked twice. */
@@ -329,8 +343,8 @@ fun AddServerScreen(app: AppVm, page: String, onBack: () -> Unit, onOpen: (Strin
                 val server = picks.entries.fold(temp.copy(id = id)) { sv, (job, m) -> if (m in listed) sv else sv.type(m, job) }
                 // The list first: the moment the server has a job, the screens ask what it can do.
                 app.learned(id, f.at, l)
-                app.prefs.update { picks.entries.fold(it.put(server)) { n, (job, m) -> n.choose(job, m, id) } }
-                leave()
+                val why = app.prefs.save { picks.entries.fold(it.put(server)) { n, (job, m) -> n.choose(job, m, id) } }
+                if (why == null) leave() else { Catalog.forget(id); f.fault = ServerLogic.notSaved(why) }
             }
         }
     }
@@ -482,8 +496,7 @@ fun ServerScreen(app: AppVm, id: String, onBack: () -> Unit, onOpen: (String) ->
 
     fun keep() {
         if (f.list == null) return
-        val key = typedKey.ifEmpty { sv.key }
-        app.saveServer(f, key, id)
+        if (!app.saveServer(f, typedKey.ifEmpty { null }, id)) return
         if (f.name.isNotBlank() && problem == null && f.name.trim() != sv.name) app.prefs.update { w -> w.server(id)?.let { w.put(it.copy(name = f.name.trim())) } ?: w }
         f.key = ""; f.saved = true
     }
@@ -492,7 +505,9 @@ fun ServerScreen(app: AppVm, id: String, onBack: () -> Unit, onOpen: (String) ->
         focus.clearFocus()
         scope.launch {
             if (problem == null) app.prefs.update { w -> w.server(id)?.let { w.put(it.copy(name = f.name.trim())) } ?: w }
-            f.check(s, id, sv.key)
+            val has = withContext(Dispatchers.IO) { app.prefs.reopen(); app.prefs.value.server(id) }
+            if (typedKey.isEmpty() && has?.notNow == true) { f.edited(); f.fault = ServerLogic.notAsked; return@launch }
+            f.check(s, id, has?.key.orEmpty())
             if (chats && f.list?.let { ModelProbe.needed(s.named(ModelJob.Chat), sv.takeIf { it.url == f.at }, it) } == true) {
                 f.probe(s, id)?.let { f.chat = it } ?: run { f.test = "None of the models answered." }
             }
@@ -514,7 +529,7 @@ fun ServerScreen(app: AppVm, id: String, onBack: () -> Unit, onOpen: (String) ->
         else if (service != null) ServiceLogin(sv, service, onOpen)
         if (service != null && s.servers.size > 1 && problem == null && f.name.trim() != sv.name) PrimaryButton("Save name", Modifier.fillMaxWidth()) { focus.clearFocus(); app.prefs.update { w -> w.server(id)?.let { w.put(it.copy(name = f.name.trim())) } ?: w } }
         // Its address is fixed and its key comes from its own page.
-        if (service == null) Login(f, if (sv.key.isNotEmpty()) "Key saved. Paste a new one to replace it." else if (sv.needsKey) "Enter its key" else "No key", onHttp = { f.url = Address.http(f.at); save() }, onOpen = { app.forms.close(id); onOpen(it) })
+        if (service == null) Login(f, if (sv.key.isNotEmpty()) "Key saved. Paste a new one to replace it." else if (sv.notNow) "Key saved" else if (sv.needsKey) "Enter its key" else "No key", onHttp = { f.url = Address.http(f.at); save() }, onOpen = { app.forms.close(id); onOpen(it) }, shut = sv.keyWords(""))
         if (f.test != null && f.list?.state == ListState.Names) CheckCard(ServerLogic.Card(LampTone.Red, "No model answered", f.test.orEmpty()))
         if (asks) {
             AskChatModel(f, typedKey.ifEmpty { sv.key })
@@ -548,6 +563,7 @@ fun ServerScreen(app: AppVm, id: String, onBack: () -> Unit, onOpen: (String) ->
 @Composable
 private fun ServiceLogin(sv: ModelServer, service: Service, onOpen: (String) -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    sv.keyWords("")?.let { Text(it, style = T.body, color = C.text2) }
     var account by remember(sv.key) { mutableStateOf<OpenRouter.Account?>(null) }
     LaunchedEffect(sv.key) { if (service == Service.OpenRouter && sv.key.isNotEmpty()) account = OpenRouter.account(Http.client, sv.url, sv.key).account }
     account?.let { a ->

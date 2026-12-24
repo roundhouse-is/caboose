@@ -11,7 +11,7 @@ internal class Kept private constructor(val sealed: String, val plain: String, v
     fun next(now: String, shut: Opened?, box: SecretBox): Kept = when {
         now.isEmpty() -> if (shut == null) None else this
         now == plain -> this
-        else -> Kept(box.seal(now), now, null)
+        else -> Kept(box.keep(now), now, null)
     }
     fun again(box: SecretBox): Kept = if (shut == Opened.NotNow) open(sealed, box) else this
 
@@ -25,9 +25,14 @@ internal class Kept private constructor(val sealed: String, val plain: String, v
     }
 }
 
+/** The Keystore did not take a new secret. Nothing was written, so the old one is still there. */
+class NotStored(cause: Throwable) : app.caboose.net.RhException("This phone could not store this now. What was saved before is unchanged. Try again.") { init { initCause(cause) } }
+/** [SecretBox.seal] for what a person entered or signed in to: a fault of the Keystore has words for the page. */
+fun SecretBox.keep(plain: String): String = try { seal(plain) } catch (e: Exception) { throw NotStored(e) }
+
 /**
- * The logins of all search services are one sealed text. While it does not open, a login that the person enters goes into a second one on the
- * next line, and the first stays. Once both open, the later line wins and the next change makes them one again.
+ * The logins of all search services are one sealed text. While it does not open, what the person changes goes into another one on the next
+ * line, and the first stays. A login that was removed is an empty one there. Once all open, the later line wins and the next change makes them one again.
  */
 internal class KeptLogins private constructor(private val parts: List<Kept>) {
     val sealed: String = parts.joinToString("\n") { it.sealed }
@@ -36,8 +41,11 @@ internal class KeptLogins private constructor(private val parts: List<Kept>) {
 
     fun next(now: Map<String, SearchLogin>, shut: Opened?, box: SecretBox): KeptLogins {
         if (now == logins && shut == this.shut) return this
-        val wait = if (shut == null) emptyList() else parts.filter { it.shut == Opened.NotNow }
-        return KeptLogins(wait + listOf(Kept.None.next(SearchLogin.write(now), null, box)).filter { it.sealed.isNotEmpty() })
+        val wait = if (shut == null) emptyList() else parts.dropLastWhile { it.shut != Opened.NotNow }
+        // On top of a text that does not open go only the changes, with the removals: what is not named there comes back with it.
+        val on = if (wait.isEmpty()) now else SearchLogin.laid(parts.drop(wait.size).map { SearchLogin.read(it.plain) }.fold(emptyMap(), SearchLogin::laid),
+            now.filter { (k, l) -> l != logins[k] } + (logins.keys - now.keys).associateWith { SearchLogin() })
+        return KeptLogins(wait + listOf(Kept.None.next(SearchLogin.write(on), null, box)).filter { it.sealed.isNotEmpty() })
     }
     fun again(box: SecretBox): KeptLogins = if (shut == Opened.NotNow) KeptLogins(parts.map { it.again(box) }) else this
 
@@ -51,6 +59,8 @@ fun Opened?.words(what: String, then: String): String? = when (this) {
     else -> null
 }
 
+/** What to say about the key of this server while it does not open now. [name]: its name, blank for the only one. */
+fun ModelServer.keyWords(name: String): String? = if (notNow) shut.words(if (name.isBlank()) "key of your server" else "key of $name", "") else null
 fun Settings.passWords(): String? = passShut.words("passphrase", "Set a new one. Older backups still open with the old one.")
 fun Settings.memWords(): String? = memShut.words("key for Nowledge Mem", "Paste it again.")
 fun Settings.searchWords(): String? = searchShut.words("keys for web search", "Enter them again.")

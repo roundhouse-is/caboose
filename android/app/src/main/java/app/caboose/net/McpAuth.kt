@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
 import app.caboose.data.*
+import app.caboose.data.NotStored
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
@@ -147,6 +148,9 @@ class McpAuth(
         } catch (e: OAuthException) {
             set(k, prev?.takeIf { it.state == McpState.NeedsSignIn } ?: ServerStatus(McpState.Failed, e.unreached()))
             return BeginResult.Failed(e.unreached())
+        } catch (e: NotStored) {
+            set(k, prev ?: ServerStatus(McpState.Failed, e.message.orEmpty()))
+            return BeginResult.Failed(e.message.orEmpty())
         } catch (e: IllegalArgumentException) {
             set(k, ServerStatus(McpState.Failed, "Not a valid address"))
             return BeginResult.Failed("Not a valid address")
@@ -174,7 +178,7 @@ class McpAuth(
             store.put(k, p.record.copy(accessToken = t.access, refreshToken = t.refresh, expiresAt = expiry(t), scope = t.scope.ifEmpty { p.record.scope }))
             set(k, ServerStatus(McpState.Connected)); _lost.update { it - k }
             CompleteResult.SignedIn(p.record.serverUrl)
-        } catch (e: OAuthException) { fail(k, e.message.orEmpty()) }
+        } catch (e: OAuthException) { fail(k, e.message.orEmpty()) } catch (e: NotStored) { fail(k, e.message.orEmpty()) }
     }
 
     /** For the redirect activity, which cannot wait on the network. */

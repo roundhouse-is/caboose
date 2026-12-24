@@ -59,6 +59,7 @@ object AskAnother {
         val failed = Fault.asked(o.answer)?.let { f -> AnswerTag.added(f)?.let { JobPick(AnswerTag.server(f) ?: s.pick(ModelJob.Chat).server, it) } }
         val why = when {
             p in o.by || p in o.wrote || p == failed -> "${p.model} was asked this already."
+            sv.notNow -> "The key of ${sv.name} does not open right now."
             !sv.ready -> "${sv.name} needs its key."
             p.server in away -> "${on.ifBlank { "Your server" }} is not answering."
             Jobs.use(s, ModelJob.Second, lists)?.gone?.isNotEmpty() == true -> "${on.ifBlank { "Your server" }} does not list ${p.model} any more."

@@ -34,6 +34,7 @@ import app.caboose.data.Prefs
 import app.caboose.data.SearchLogin
 import app.caboose.data.SearchRest
 import app.caboose.data.Settings
+import app.caboose.share.ShareFiles
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -399,7 +400,7 @@ private fun ServicePage(k: SearchKind, s: Settings, prefs: Prefs, scope: kotlinx
         }
         Text("Never another paid service. The key stays sealed on this phone and is never in a backup.", style = T.small, color = C.text3)
         OutlineButton("Remove ${k.label}", Modifier.fillMaxWidth()) {
-            prefs.update { it.withoutSearch(k.id).copy(searchBy = if (it.searchBy == k.id) "" else it.searchBy) }
+            prefs.save { it.withoutSearch(k.id).copy(searchBy = if (it.searchBy == k.id) "" else it.searchBy) }?.let { ShareFiles.tell(ctx, it); return@OutlineButton }
             SearchHub.reset(); onRemove()
         }
         return
@@ -427,7 +428,7 @@ private fun ServicePage(k: SearchKind, s: Settings, prefs: Prefs, scope: kotlinx
                 prefs.update { it.copy(searchBy = k.id) }; SearchHub.reset()
             }
             OutlineButton("Remove ${k.label}", Modifier.fillMaxWidth()) {
-                prefs.update { it.withoutSearch(k.id).copy(searchBy = if (it.searchBy == k.id) "" else it.searchBy) }
+                prefs.save { it.withoutSearch(k.id).copy(searchBy = if (it.searchBy == k.id) "" else it.searchBy) }?.let { ShareFiles.tell(ctx, it); return@OutlineButton }
                 SearchHub.reset()
             }
         } else {
@@ -465,9 +466,9 @@ private fun KeyEntry(k: SearchKind, s: Settings, prefs: Prefs, onBack: () -> Uni
         scope.launch {
             said = try {
                 val n = SearchProvider(k, login).hits("railway turntable").size
-                prefs.update { it.copy(searchBy = k.id, searchLogins = it.searchLogins + (k.id to login)) }
-                SearchHub.record(SearchStatusKind.Ok)
-                true to if (n == 0) "It answers, with no results for the test" else "In use, it answers"
+                val why = prefs.save { it.copy(searchBy = k.id, searchLogins = it.searchLogins + (k.id to login)) }
+                if (why == null) SearchHub.record(SearchStatusKind.Ok) else SearchHub.reset()
+                if (why != null) false to why else true to if (n == 0) "It answers, with no results for the test" else "In use, it answers"
             } catch (e: CancellationException) { throw e
             } catch (e: Exception) {
                 val sf = e as? SearchFault

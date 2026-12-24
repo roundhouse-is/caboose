@@ -72,7 +72,7 @@ object ChatTools {
         if (v.sensitive || v.draft.isBlank()) throw RhException("The draft was held back and nothing is shown. Open ${Say.app(app)} to read the chat.")
         val id = UUID.randomUUID().toString().take(8)
         val note = MessageDraftNote(id, hit.id, hit.name, app, hit.conv(app), hit.group, v.draft, now)
-        ChatStore.get(env.ctx).update({ ChatKeep.addDraft(it, RequestedDraft(id, hit.id, hit.name, app, hit.conv(app), hit.group, v.draft, now, env.chat), now) }, now)
+        ChatStore.get(env.ctx).update { d, at -> ChatKeep.addDraft(d, RequestedDraft(id, hit.id, hit.name, app, hit.conv(app), hit.group, v.draft, now, env.chat), at) }
         if (env.chat.isNotBlank()) env.db.dao().insert(Message(conversationId = env.chat, role = "system", content = note.encode(), createdAt = now, kind = MessageDraftNote.KIND))
         return DRAFT_SHOWN
     }

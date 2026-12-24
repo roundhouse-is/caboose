@@ -1,5 +1,6 @@
 package app.caboose.ui
 
+import app.caboose.drive.trouble
 import app.caboose.net.Voices
 import app.caboose.net.told
 import app.caboose.agent.PyRuntime
@@ -236,9 +237,9 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
             Section("Look", s.theme.replaceFirstChar { it.uppercase() }) { Segmented(listOf("System", "Dark", "Light"), s.theme.replaceFirstChar { it.uppercase() }) { v -> app.prefs.update { it.copy(theme = v.lowercase()) } } }
 
             val drive by remember { DriveStore.get(ctx) }.view.collectAsStateWithLifecycle()
-            val driveEnded = s.backupDrive && drive?.ended != ""
+            val driveTrouble = if (s.backupDrive) drive.trouble() else null
             val trouble = BackupPlan.trouble(s)
-            Section("Backup", SettingsQuiet.state(if (driveEnded) "Sign in again" else BackupPlan.state(s) ?: if (s.lastBackup > 0) SimpleDateFormat("d MMM", Locale.ENGLISH).format(Date(s.lastBackup)) else "Not backed up"), alert = driveEnded || trouble != null) {
+            Section("Backup", SettingsQuiet.state(driveTrouble ?: BackupPlan.state(s) ?: if (s.lastBackup > 0) SimpleDateFormat("d MMM", Locale.ENGLISH).format(Date(s.lastBackup)) else "Not backed up"), alert = driveTrouble != null || trouble != null) {
                 val sending by DriveBackup.status.collectAsStateWithLifecycle()
                 var pickDrive by remember(s.backupDrive) { mutableStateOf(s.backupDrive) }
                 val offerDrive = DriveAuth.offered(drive != null); val toDrive = pickDrive && offerDrive
@@ -252,17 +253,17 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
                         }
                         Text(if (s.lastBackup > 0) "Last backup ${SimpleDateFormat("d MMM yyyy, HH:mm", Locale.ENGLISH).format(Date(s.lastBackup))}" + (if (s.lastBackupSize > 0) " · ${humanSize(s.lastBackupSize)}" else "") + (if (s.lastBackupTo.isNotBlank()) " · ${s.lastBackupTo}" else "") else "Chats, memory, the timetable and settings live only on this phone.", style = T.small, color = C.text2)
                         if (s.lastBackup > 0 && s.lastBackupCounts.isNotBlank()) Text(s.lastBackupCounts, style = T.small, color = C.text2)
-                        if (!driveEnded && trouble != null) Text(trouble, style = T.small, color = C.accentText)
+                        if (driveTrouble == null && trouble != null) Text(trouble, style = T.small, color = C.accentText)
                         if (msg.isNotBlank()) Text(msg, style = T.small, color = C.text)
                         if (toDrive && drive?.ended == "") (sending as? DriveBackup.Status.Failed)?.let { Text(it.line, style = T.small, color = C.accentText) }
                     }
                     Rule()
                     Row(Modifier.fillMaxWidth().clickable(enabled = doing.isBlank(), role = Role.Button) {
                         if (ready && BackupPlan.needsKey(s)) passDialog = true
-                        else if (toDrive) { if (ready) { msg = ""; DriveBackup.now(ctx) } else DriveSignIn.begin(ctx, drive?.email.orEmpty()) }
+                        else if (toDrive) { if (ready) { msg = ""; DriveBackup.now(ctx) } else if (drive?.notNow == true) scope.launch(Dispatchers.IO) { DriveStore.get(ctx).reopen() } else DriveSignIn.begin(ctx, drive?.email.orEmpty()) }
                         else if (ready) backupNow() else folder.launch(null)
                     }.padding(horizontal = 14.dp, vertical = 16.dp), horizontalArrangement = Arrangement.Center) {
-                        Text(if (doing.isNotBlank()) "Backing up" else if (ready && BackupPlan.needsKey(s)) "Set a passphrase" else if (ready) "Back up now" else if (!toDrive) "Choose a backup folder" else if (drive == null) "Sign in with Google" else "Sign in again", style = T.bold.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold), color = C.accentText)
+                        Text(if (doing.isNotBlank()) "Backing up" else if (ready && BackupPlan.needsKey(s)) "Set a passphrase" else if (ready) "Back up now" else if (!toDrive) "Choose a backup folder" else if (drive == null) "Sign in with Google" else if (drive?.notNow == true) "Try again" else "Sign in again", style = T.bold.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold), color = C.accentText)
                     }
                 }
                 Section("Save to", modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
@@ -293,7 +294,7 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
         dismissButton = { TextAction("Cancel", C.text2) { driveRestore = false } },
         text = { Column { DriveRestore { driveRestore = false; restoreFile = it } } })
     if (picking) LanguageDialog(s.language, { code -> app.prefs.update { it.copy(language = code) }; picking = false }) { picking = false }
-    if (passDialog) PassphraseDialog(s.backupPass.isNotEmpty() || s.passShut != null, onSave = { app.prefs.update { st -> st.copy(backupPass = it, backupEncrypt = true, backupFailedAt = 0, backupFault = "") }; Scheduler.scheduleBackup(ctx, soon = BackupPlan.needsKey(s) || s.backupFailedAt > 0); DriveBackup.clearStatus(); passDialog = false }, onClose = { passDialog = false })
+    if (passDialog) PassphraseDialog(s.backupPass.isNotEmpty() || s.passShut != null, onSave = { app.prefs.save { st -> st.copy(backupPass = it, backupEncrypt = true, backupFailedAt = 0, backupFault = "") } ?: run { Scheduler.scheduleBackup(ctx, soon = BackupPlan.needsKey(s) || s.backupFailedAt > 0); DriveBackup.clearStatus(); passDialog = false; null } }, onClose = { passDialog = false })
 }
 
 @Composable
@@ -369,7 +370,7 @@ private fun LanguageDialog(now: String, onPick: (String) -> Unit, onClose: () ->
 
 /** Set the backup passphrase: type one, or generate a 64-character key. A generated key is shown here once, with a copy button. */
 @Composable
-private fun PassphraseDialog(set: Boolean, onSave: (String) -> Unit, onClose: () -> Unit) {
+private fun PassphraseDialog(set: Boolean, /** Why it was not saved, else null. */ onSave: (String) -> String?, onClose: () -> Unit) {
     val ctx = LocalContext.current
     var mode by remember { mutableStateOf("Passphrase") }
     var p1 by remember { mutableStateOf("") }
@@ -377,7 +378,7 @@ private fun PassphraseDialog(set: Boolean, onSave: (String) -> Unit, onClose: ()
     val gen = remember { BackupKey.generate() }
     var copied by remember { mutableStateOf(false) }
     val problem = BackupKey.saveProblem(p1, p2)
-    var tried by remember { mutableStateOf(false) }
+    var tried by remember { mutableStateOf(false) }; var fault by remember { mutableStateOf<String?>(null) }
     AlertDialog(onDismissRequest = onClose, containerColor = C.surface, title = { Text(if (set) "Change passphrase" else "Set a passphrase", style = T.bold, color = C.text) },
         text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Segmented(listOf("Passphrase", "Generated key"), mode) { mode = it }
@@ -397,9 +398,10 @@ private fun PassphraseDialog(set: Boolean, onSave: (String) -> Unit, onClose: ()
                 }
                 Text("This key is shown once. Save it in a password manager now. Without it nobody can restore the backup, including us.", style = T.small, color = C.text3)
             }
+            fault?.let { Text(it, style = T.small, color = C.accentText) }
         } },
         confirmButton = { TextAction(if (mode == "Passphrase") "Save passphrase" else "I saved the key") {
-            if (mode != "Passphrase") onSave(gen) else if (problem == null) onSave(p1) else tried = true
+            if (mode != "Passphrase") fault = onSave(gen) else if (problem == null) fault = onSave(p1) else tried = true
         } },
         dismissButton = { TextAction("Cancel", C.text2, onClose) })
 }

@@ -12,6 +12,7 @@ import app.caboose.drive.DriveFault
 import app.caboose.drive.DriveHosts
 import app.caboose.drive.DriveStore
 import app.caboose.drive.DriveTokens
+import app.caboose.drive.trouble
 import app.caboose.mail.MapKv
 import app.caboose.mail.PlainBox
 import app.caboose.mem.MemException
@@ -31,6 +32,9 @@ import app.caboose.net.McpAuth
 import app.caboose.net.McpClient
 import app.caboose.net.McpState
 import app.caboose.net.OAuthEngine
+import app.caboose.net.Rh
+import app.caboose.ui.Link
+import app.caboose.ui.ServerLogic
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -201,19 +205,104 @@ class KeptSecretsTest {
         for ((why, fault) in listOf(Opened.NotNow to DriveFault.Busy, Opened.Gone to DriveFault.SignIn)) {
             box.fault = why
             val store = DriveStore(kv, box)
-            words(why, store.view.value?.ended)
+            words(why, store.view.value?.ended); assertEquals(if (why == Opened.NotNow) "Not working" else "Sign in again", store.view.value.trouble())
             val e = runCatching { DriveTokens(store, OkHttpClient(), DriveHosts("", "", "", ""), { 1 }).get() }.exceptionOrNull() as DriveException
             assertEquals(fault, e.fault); words(why, e.message)
             box.fault = null
-            store.reopen(); assertEquals("ada@example.org", store.view.value?.email); assertEquals("", store.view.value?.ended)
+            store.reopen(); assertEquals("ada@example.org", store.view.value?.email); assertEquals("", store.view.value?.ended); assertNull(store.view.value.trouble())
             assertEquals("t1", DriveTokens(store, OkHttpClient(), DriveHosts("", "", "", ""), { 1 }).get())
+        }
+    }
+
+    /** The Keystore needs a moment. What the person read meanwhile is read, and does not come from the future. */
+    @Test fun aChatThatWasReadStaysRead() {
+        val file = FakePrefs(); var clock = 1_700_000_000_000; val sam = Contact("c1", "Sam", convId = "w1")
+        val slow = object : SecretBox by box { override fun read(sealed: String) = box.read(sealed).also { clock += 40 } }
+        val v = ChatVault(file, slow)
+        val came = clock; v.update(came) { d, now -> ChatKeep.record(d, sam, MsgApp.WhatsApp, "w1", false, listOf(NoteLine("Sam", false, came, "one")), 0, now) }
+        clock += 1000; val read = clock
+        val d = v.update(read) { d, now -> ChatKeep.markRead(d, MsgApp.WhatsApp, "w1", now) }
+        assertEquals(read, d.chats.single().lastReadAt); assertEquals(read, ChatVault(file, box).load(clock).chats.single().lastReadAt)
+        // A look that began before and waited for the Keystore does not take it away either.
+        assertEquals(read, v.load(read - 1).chats.single().lastReadAt)
+        // Read while the store was shut, and written an hour later: it was read then, not now.
+        box.fault = Opened.NotNow; clock += 1000; val again = clock
+        v.update(again) { d, now -> ChatKeep.markRead(ChatKeep.record(d, sam, MsgApp.WhatsApp, "w1", false, listOf(NoteLine("Sam", false, again, "two")), 0, now), MsgApp.WhatsApp, "w1", now) }
+        box.fault = null; clock += 3_600_000
+        assertEquals(again, v.load(clock).chats.single().lastReadAt); assertEquals(again, ChatVault(file, box).load(clock).chats.single().lastReadAt)
+    }
+
+    /** Clear this chat says that it cannot be undone. So it is done, or it is not and nothing else happens later. */
+    @Test fun aChatIsClearedNowOrNotAtAll() {
+        val file = FakePrefs(); val now = 1_700_000_000_000; val sam = Contact("c1", "Sam", convId = "w1"); var broken = false
+        val v = ChatVault(file, object : SecretBox by box { override fun seal(plain: String) = if (broken) error("the Keystore does not answer") else box.seal(plain) })
+        fun clear() = v.delete(now + 1) { d, at -> ChatKeep.clearChat(d, MsgApp.WhatsApp, "w1", at) }
+        fun texts() = ChatVault(file, box).load(now + 1).chats.flatMap { c -> c.lines.map { it.text } }
+        v.update(now) { d, at -> ChatKeep.record(d, sam, MsgApp.WhatsApp, "w1", false, listOf(NoteLine("Sam", false, now, "one")), 0, at) }
+        box.fault = Opened.NotNow; assertNull(clear()); box.fault = null
+        broken = true; assertNull(clear()); broken = false
+        v.load(now + 1); assertEquals("not later, behind the back of the person", listOf("one"), texts())
+        assertEquals(emptyList<Any>(), clear()!!.chats); assertEquals(emptyList<String>(), texts())
+    }
+
+    @Test fun aServerWithAShutKeySaysSoAndIsNotAsked() = runBlocking {
+        MockWebServer().let { srv ->
+            srv.start()
+            try {
+                start().update { it.at(srv.url("/").toString(), "sk-main") }
+                box.fault = Opened.NotNow
+                val p = start(); val sv = p.value.main
+                assertEquals("Its key does not open right now.", ServerLogic.status(p.value, sv, null, true, emptyMap()).second)
+                val e = runCatching { Rh(p.value, ModelJob.Chat).look() }.exceptionOrNull() ?: runCatching { Rh(p.value, ModelJob.Chat).speech("hi", "m", "v") }.exceptionOrNull()
+                assertTrue("$e", e is KeyShut); words(Opened.NotNow, e?.message); assertEquals(0, srv.requestCount)
+                ConnRules.serverRow("s", "Home", Link.Refused, needsKey = sv.needsKey, shutLine = sv.keyWords("").orEmpty()).let { assertEquals(ConnState.NotWorking, it.state); words(Opened.NotNow, it.line); assertNull(it.action) }
+                // One that never opens again is one to enter.
+                box.fault = Opened.Gone; p.reopen()
+                assertEquals("Needs its key.", ServerLogic.status(p.value, p.value.main, null, true, emptyMap()).second); assertNull(p.value.main.keyWords(""))
+                box.fault = null
+            } finally { srv.shutdown() }
+        }
+    }
+
+    /** "Save and check" with an empty field, while the key is there and does not open. */
+    @Test fun anEmptyFieldKeepsTheKeyOfAServer() {
+        box.fault = Opened.NotNow
+        val p = start()
+        p.update { it.at("https://models.example.net", "") }
+        box.fault = null
+        assertEquals("sk-main", start().value.key)
+        // Taking it out on purpose still works, open or not.
+        for (why in listOf(null, Opened.NotNow)) {
+            start().update { it.at("https://models.example.net", "sk-main") }
+            box.fault = why; start().update { it.signedOut() }; box.fault = null
+            assertEquals("", start().value.key); assertTrue(start().value.main.needsKey)
+        }
+        start().update { it.at("https://models.example.net", "sk-main") }; start().update { it.at("https://models.example.net", "") }
+        assertEquals("", start().value.key); assertFalse(start().value.main.needsKey)
+    }
+
+    @Test fun aServiceThatWasRemovedDoesNotComeBackWithALaterChange() {
+        // With and without a new start of the app between the changes.
+        for (again in listOf(false, true)) {
+            box.fault = Opened.NotNow
+            var p = start(); fun change(f: (Settings) -> Settings) { if (again) p = start(); p.update(f) }
+            change { it.withoutSearch("brave") }
+            change { it.copy(searchLogins = it.searchLogins + ("tavily" to SearchLogin(key = "tavily-key"))) }
+            change { it.copy(searchLogins = it.searchLogins + ("exa" to SearchLogin(key = "exa-key"))) }
+            change { it.withoutSearch("exa") }
+            box.fault = null
+            assertEquals(mapOf("searxng" to logins["searxng"], "tavily" to SearchLogin(key = "tavily-key")), start().value.searchLogins)
+            start().update { it.withoutSearch("tavily") }
+            assertEquals("one text again", 1, sp.disk["searchLogins"].toString().lines().size)
+            assertEquals(logins - "brave", start().value.searchLogins)
+            start().update { it.copy(searchLogins = logins) }
         }
     }
 
     /** The kept messages of the chats in Reply help are one sealed text, and each new message writes all of it again. */
     @Test fun keptMessagesAreNotWrittenOver() {
         val file = FakePrefs(); val now = 1_700_000_000_000; val sam = Contact("c1", "Sam", convId = "w1")
-        fun got(v: ChatVault, text: String, at: Long) = v.update(at) { ChatKeep.record(it, sam, MsgApp.WhatsApp, "w1", false, listOf(NoteLine("Sam", false, at, text)), 0, at) }
+        fun got(v: ChatVault, text: String, at: Long) = v.update(at) { d, now -> ChatKeep.record(d, sam, MsgApp.WhatsApp, "w1", false, listOf(NoteLine("Sam", false, at, text)), 0, now) }
         fun texts(v: ChatVault) = v.load(now + 9).chats.flatMap { c -> c.lines.map { it.text } }
         val first = ChatVault(file, box); got(first, "one", now); got(first, "two", now + 1)
         box.fault = Opened.NotNow
@@ -238,10 +327,30 @@ class KeptSecretsTest {
         val moody = object : SecretBox by box { override fun seal(plain: String) = if (broken) error("the Keystore does not answer") else box.seal(plain) }
         val v = ChatVault(file, moody)
         broken = true
-        v.update(5) { it.copy(listeningFrom = 5) }
+        v.update(5) { d, now -> d.copy(listeningFrom = now) }
         assertTrue(file.disk.isEmpty())
         broken = false
         assertEquals(5, v.load(6).listeningFrom); assertEquals(5, ChatVault(file, box).load(6).listeningFrom)
+    }
+
+    @Test fun aNewKeyThatCannotBeStoredChangesNothing() {
+        val no = object : SecretBox by box { override fun seal(plain: String) = error("the Keystore does not answer") }
+        val before = sp.disk; val p = Prefs(sp, no)
+        p.update { it.copy(theme = "dark") }; assertEquals("dark", p.value.theme)
+        fun refused(s: String?) = assertTrue(s, s.orEmpty().contains("could not store") && s.orEmpty().contains("Try again"))
+        refused(p.save { it.copy(theme = "light").at("https://models.example.net", "sk-new") })
+        refused(p.save { it.copy(theme = "light", backupPass = "new pass") })
+        refused(p.save { it.copy(theme = "light", memKey = "nmem_new") })
+        refused(p.save { it.copy(theme = "light", searchLogins = it.searchLogins + ("brave" to SearchLogin(key = "brave-new"))) })
+        refused(p.save { it.copy(theme = "light").withoutSearch("brave") })
+        assertEquals("dark", p.value.theme); allThere(p.value); assertEquals(before + ("theme" to "dark"), sp.disk); allThere(start().value)
+        // The same for what is signed in to or added elsewhere.
+        val kv = MapKv(); DriveStore(kv, box).put(DriveAccount("ada@example.org", "c", "t1", "r1", 5, "s"))
+        refused(runCatching { DriveStore(kv, no).put(DriveAccount("eve@example.org", "c", "t2", "r2", 5, "s")) }.exceptionOrNull()?.message)
+        assertEquals("ada@example.org", DriveStore(kv, box).view.value?.email)
+        refused(runCatching { ServerSecret(no).seal("service-key") }.exceptionOrNull()?.message)
+        val links = app.caboose.calendar.ProtonLinks(MapKv(), no)
+        refused(runCatching { links.add("Family", "https://calendar.example.org/share/x", 1) }.exceptionOrNull()?.message); assertTrue(links.all().isEmpty())
     }
 
     @Test fun aSharedCalendarStaysInTheList() {

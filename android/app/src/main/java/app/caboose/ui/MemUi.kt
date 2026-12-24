@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
 fun MemSection(prefs: Prefs, s: Settings) {
     val scope = rememberCoroutineScope()
     var url by remember(s.memUrl) { mutableStateOf(s.memUrl) }
-    var key by remember { mutableStateOf("") }
+    var key by remember { mutableStateOf("") }; var fault by remember { mutableStateOf<String?>(null) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val spaces by MemHub.spaces.collectAsStateWithLifecycle()
     val choice = MemSpaces.choice(spaces, s)
@@ -36,13 +36,13 @@ fun MemSection(prefs: Prefs, s: Settings) {
             SwitchRow("Use Nowledge Mem", s.memOn, "Memory and context come from your Mem. When off, Caboose uses its own memory.", strong = true) { on -> if (on) MemSync.startFromNow(ctx); prefs.update { it.copy(memOn = on) } }
             Rule()
             Stencil("Address"); Field(url, "https://", mono = true, label = "Address") { url = it }
-            Stencil("API key"); Field(key, if (s.memKey.isNotEmpty()) "Key saved. Paste a new one to replace." else "Key", secret = true, mono = true, label = "API key") { key = it }
+            Stencil("API key"); Field(key, if (s.memKey.isNotEmpty()) "Key saved. Paste a new one to replace." else "Key", secret = true, mono = true, label = "API key") { key = it; fault = null }
             val bad = ServerKey.problem("", key)
-            (bad ?: s.memWords())?.let { Text(it, style = T.small, color = C.accentText) }
+            (bad ?: fault ?: s.memWords())?.let { Text(it, style = T.small, color = C.accentText) }
             if (s.memOn && choice == MemSpaces.Choice.Type) { Stencil("Space"); Field(space, MemSpaces.DEFAULT, label = "Space") { space = it } }
             ButtonWithStatus("Save and check", if (s.memShut != null) "" else line, tone(tone), enabled = bad == null, pulse = status == MemStatus.Checking) {
-                prefs.update { st -> MemSpaces.moved(if (choice == MemSpaces.Choice.Type) MemSpaces.typed(st, space) else st, url).let { it.copy(memKey = ServerKey.clean(key).ifEmpty { it.memKey }) } }; key = ""
-                scope.launch { if (MemHub.check(prefs.value) == MemStatus.Connected) MemSync.kick(ctx) }
+                fault = prefs.save { st -> MemSpaces.moved(if (choice == MemSpaces.Choice.Type) MemSpaces.typed(st, space) else st, url).let { it.copy(memKey = ServerKey.clean(key).ifEmpty { it.memKey }) } }
+                if (fault == null) { key = ""; scope.launch { if (MemHub.check(prefs.value) == MemStatus.Connected) MemSync.kick(ctx) } }
             }
             Text("Works on your tailnet or with an Access Anywhere address. Chats you save go to your own Mem.", style = T.small, color = C.text3)
             if (s.memOn) {

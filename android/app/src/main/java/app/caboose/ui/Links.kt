@@ -9,11 +9,13 @@ import app.caboose.data.ModelJob
 import app.caboose.data.ModelServer
 import app.caboose.data.Prefs
 import app.caboose.data.Settings
+import app.caboose.data.keyWords
 import app.caboose.net.Checked
 import app.caboose.net.Rh
 import app.caboose.net.Unreachable
 import app.caboose.net.Voices
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -86,6 +88,12 @@ class ServerWatch(private val scope: CoroutineScope, private val prefs: Prefs, p
         val sv = prefs.value.server(id)
         if (sv == null || sv.url.isBlank()) { GatewayLink.forget(id); return null }
         if (Catalog.lists.value[id]?.url?.let { it.isNotEmpty() && it != sv.url } == true) Catalog.forget(id)
+        sv.keyWords(prefs.value.label(sv))?.let {
+            GatewayLink.set(id, Link.Refused, it)
+            // Once it opens, the changed settings bring the check.
+            scope.launch(Dispatchers.IO) { prefs.reopen() }
+            return null
+        }
         if (sv.needsKey) { GatewayLink.set(id, Link.Refused, prefs.value.label(sv).ifBlank { "Your server" } + " needs its key. Enter it in Settings."); return null }
         synchronized(checks) {
             val running = checks[id]

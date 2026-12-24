@@ -149,6 +149,8 @@ object Backup {
         val d = opened.doc
         val dao = AppDb.get(ctx).dao()
         val tokens = dao.serversOnce().associate { it.url to it.token }
+        // Sealed before anything is cleared: a Keystore that takes nothing now stops here, and nothing is lost.
+        val services = d.servers.map { it.copy(token = ServerSecret().seal(it.token.ifBlank { tokens[it.url].orEmpty() })) }
         onStage(RestoreStage.Chats)
         // Before the chats, so a sync that runs meanwhile already knows which to leave alone.
         app.caboose.mem.MemSyncStore.get(ctx).update { it.copy(skip = it.skip + d.memSkip) }
@@ -177,7 +179,7 @@ object Backup {
         d.automations.forEach { dao.insert(it); RunTools.get(ctx).set(it.id, it.prompt, d.runTools[it.id]?.let { t -> if (d.runToolsForHelpers) t else RunTools.before(t) }) }
         AppDb.get(ctx).runs().insertAll(RunHistory.restored(d))
         app.caboose.remind.Reminders.replace(ctx, d.reminders)
-        d.servers.forEach { dao.insert(it.copy(token = ServerSecret().seal(it.token.ifBlank { tokens[it.url].orEmpty() }))) }
+        services.forEach { dao.insert(it) }
         val floor = AppDb.get(ctx).dao().lastMessageId().first() ?: 0L
         Prefs.get(ctx).update {
             it.withServersFrom(d).copy(ttsVoice = d.ttsVoice, ttsSpeed = d.ttsSpeed ?: it.ttsSpeed, phoneSpeaks = d.phoneSpeaks ?: it.phoneSpeaks,

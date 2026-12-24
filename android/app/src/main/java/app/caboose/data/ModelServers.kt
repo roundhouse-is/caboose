@@ -40,7 +40,8 @@ enum class ModelJob(val key: String, val label: String, val noun: String, val ki
 
 /**
  * An OpenAI-compatible server. [needsKey] is set when it had a key and the phone no longer has it: after a sign-out, a restore, or a
- * lost Keystore. [sealed] is then the text that could not be opened, kept so that a Keystore fault that passes does not cost the key.
+ * lost Keystore. [sealed] is then the text that could not be opened, kept so that a Keystore fault that passes does not cost the key, and
+ * [shut] says why.
  */
 data class ModelServer(
     val id: String, val url: String, val name: String = Address.host(url), val key: String = "",
@@ -48,8 +49,10 @@ data class ModelServer(
     /** Endpoint paths by job key, or [EDITS], [LIST] and [RESPONSES], only those that are not the standard ones. */
     val paths: Map<String, String> = emptyMap(),
     /** Blank for a server with a key or none. [app.caboose.net.ChatGpt.LOGIN]: it was signed in to, and its tokens are in [app.caboose.net.ChatGptAccounts] and not here. */
-    val login: String = "",
+    val login: String = "", val shut: Opened? = null,
 ) {
+    /** Its key is there and does not open now. That is not a server without one: it is neither asked nor saved as such. */
+    val notNow get() = shut == Opened.NotNow && sealed.isNotEmpty()
     val ready get() = url.isNotBlank() && !needsKey
     fun typedFor(job: ModelJob) = typed.filter { it.job == job.key }.map { it.model }
     fun type(model: String, job: ModelJob) = if (model in typedFor(job)) this else copy(typed = typed + TypedModel(model, job.key))
@@ -150,7 +153,7 @@ internal class ServerStore(private val sp: SharedPreferences, private val box: S
         val opened = mutableMapOf<String, Kept>()
         val out = l.map { r ->
             val key = Kept.open(r.key, box).also { opened[r.id] = it }
-            ModelServer(r.id, r.url, r.name, key.plain, key.plain.isEmpty() && (r.needsKey || key.shut != null), if (key.shut != null) r.key else "", r.typed, r.paths, r.login)
+            ModelServer(r.id, r.url, r.name, key.plain, key.plain.isEmpty() && (r.needsKey || key.shut != null), if (key.shut != null) r.key else "", r.typed, r.paths, r.login, key.shut)
         }
         kept = opened
         return out
@@ -159,7 +162,7 @@ internal class ServerStore(private val sp: SharedPreferences, private val box: S
     /** Tries the keys that did not open once more. One that opens is there again, as after a new start. */
     fun again(servers: List<ModelServer>): List<ModelServer> = servers.map { s ->
         val k = kept[s.id]?.takeIf { s.key.isEmpty() && s.sealed.isNotEmpty() && it.sealed == s.sealed && it.shut == Opened.NotNow }?.again(box)
-        if (k == null || k.plain.isEmpty()) s else { kept = kept + (s.id to k); s.copy(key = k.plain, needsKey = false, sealed = "") }
+        if (k == null) s else { kept = kept + (s.id to k); if (k.shut == null) s.copy(key = k.plain, needsKey = false, sealed = "", shut = null) else s.copy(shut = k.shut) }
     }
 
     fun jobs(): Map<ModelJob, JobPick> =

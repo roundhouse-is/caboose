@@ -342,9 +342,12 @@ class ChatVault(private val sp: SharedPreferences, private val box: SecretBox, p
     private val json = Json
     /** Changes that are not on the disk yet, because the Keystore does not answer. They are made again on top of what it holds. */
     private val waiting = ArrayList<(ChatData) -> ChatData>()
+    /** The latest time seen. Who took an earlier one and then waited for the Keystore must not make what came meanwhile lie in the future. */
+    private var latest = 0L
 
     /** A text that does not open now is left as it is. One that never opens again holds nothing back. */
-    @Synchronized fun load(now: Long): ChatData {
+    @Synchronized fun load(at: Long): ChatData {
+        val now = maxOf(at, latest).also { latest = it }
         val raw = sp.getString(key, null).orEmpty()
         val o = if (raw.isEmpty()) null else runCatching { box.read(raw) }.getOrDefault(Opened.NotNow)
         if (o == Opened.NotNow) return ChatKeep.prune(changed(ChatData()), now).copy(shut = o)
@@ -355,13 +358,21 @@ class ChatVault(private val sp: SharedPreferences, private val box: SecretBox, p
     }
     private fun changed(d: ChatData) = waiting.fold(d) { was, f -> f(was) }
     fun save(d: ChatData) { sp.edit().putString(key, box.seal(json.encodeToString(d))).apply() }
-    @Synchronized fun update(now: Long, f: (ChatData) -> ChatData): ChatData { waiting += f; return load(now) }
+    /** [f] gets the one time of this change, also when it is made again later. */
+    @Synchronized fun update(at: Long, f: (ChatData, Long) -> ChatData): ChatData { val now = maxOf(at, latest); waiting += { f(it, now) }; return load(now) }
+    /** A deletion, for which the person was told that it is done: made and written now, or not at all and null. */
+    @Synchronized fun delete(at: Long, f: (ChatData, Long) -> ChatData): ChatData? {
+        val d = load(at)
+        if (d.shut != null || waiting.isNotEmpty()) return null
+        return ChatKeep.prune(f(d, latest), latest).takeIf { runCatching { save(it) }.isSuccess }
+    }
 }
 
 class ChatStore(ctx: Context) {
     private val vault = ChatVault(ctx.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE), VaultBox)
     fun data(now: Long = System.currentTimeMillis()): ChatData = vault.load(now)
-    fun update(f: (ChatData) -> ChatData, now: Long = System.currentTimeMillis()): ChatData = vault.update(now, f)
+    fun update(f: (ChatData, Long) -> ChatData): ChatData = vault.update(System.currentTimeMillis(), f)
+    fun delete(f: (ChatData, Long) -> ChatData): ChatData? = vault.delete(System.currentTimeMillis(), f)
     fun prune(now: Long = System.currentTimeMillis()) { vault.load(now) }
 
     companion object {

@@ -7,11 +7,13 @@ import app.caboose.BuildConfig
 import app.caboose.agent.SearchHub
 import app.caboose.agent.SearchKind
 import app.caboose.data.Held
+import app.caboose.data.NotStored
 import app.caboose.data.Opened
 import app.caboose.data.Prefs
 import app.caboose.data.SecretBox
 import app.caboose.data.VaultBox
 import app.caboose.data.held
+import app.caboose.data.keep
 import app.caboose.data.words
 import app.caboose.mail.Kv
 import kotlinx.coroutines.CancellationException
@@ -73,7 +75,7 @@ class KagiStore(private val kv: Kv, private val box: SecretBox = VaultBox) {
     fun held(): Held<KagiSession> = box.held(kv.get(SESSION), json)
 
     fun put(s: KagiSession) {
-        kv.put(SESSION, box.seal(json.encodeToString(s)))
+        kv.put(SESSION, box.keep(json.encodeToString(s)))
     }
 
     fun clear() {
@@ -81,7 +83,7 @@ class KagiStore(private val kv: Kv, private val box: SecretBox = VaultBox) {
     }
 
     fun putPending(p: PendingKagiAuth) {
-        kv.put(PENDING, box.seal(json.encodeToString(p)))
+        kv.put(PENDING, box.keep(json.encodeToString(p)))
     }
 
     fun getPending(now: Long): PendingKagiAuth? = kv.get(PENDING)?.let {
@@ -199,7 +201,7 @@ class KagiController(
             val verifier = Pkce.verifier()
             val state = Pkce.state()
             val pending = PendingKagiAuth(state, verifier, l.port, now(), d)
-            store.putPending(pending)
+            try { store.putPending(pending) } catch (e: NotStored) { l.close(); _status.value = Status.Failed("Not signed in", e.message.orEmpty()); return@launch }
             _status.value = Status.Waiting(again = false, deviceOffered = d.deviceAuthorizationEndpoint != null)
             startForeground()
             listen(l, pending, bringToFront, stopForeground)
@@ -322,7 +324,7 @@ class KagiController(
                     extraTools = extra,
                     quiet = false,
                 )
-                store.put(saved)
+                try { store.put(saved) } catch (e: NotStored) { _status.value = Status.Failed("Not signed in", e.message.orEmpty()); return }
                 show(saved)
                 _lost.value = false
                 onSearchBy(SearchKind.Kagi.id)

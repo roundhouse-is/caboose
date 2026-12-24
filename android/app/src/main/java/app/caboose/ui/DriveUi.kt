@@ -90,7 +90,8 @@ fun DriveRestore(onFile: (File) -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (v == null || v.ended.isNotBlank()) {
             if (v != null) Text(v.ended, style = T.small, color = C.accentText)
-            PrimaryButton(if (v == null) "Find it in Google Drive" else "Sign in again", Modifier.fillMaxWidth()) { DriveSignIn.begin(ctx, v?.email.orEmpty()) }
+            if (v?.notNow == true) PrimaryButton("Try again", Modifier.fillMaxWidth()) { scope.launch(Dispatchers.IO) { DriveStore.get(ctx).reopen() } }
+            else PrimaryButton(if (v == null) "Find it in Google Drive" else "Sign in again", Modifier.fillMaxWidth()) { DriveSignIn.begin(ctx, v?.email.orEmpty()) }
         } else {
             val l = list; val p = percent
             if (p != null) TaskLine("Fetching $p%", told = false)

@@ -1074,8 +1074,7 @@ object ActionsStore {
     /** Takes a requested draft off Your turn. */
     fun dismissDraft(ctx: Context, row: ActionRow) {
         val t = row.input.target as? ActionTarget.ReplyDraft ?: return
-        val now = System.currentTimeMillis()
-        app.caboose.messages.ChatStore.get(ctx).update({ app.caboose.messages.ChatKeep.removeDraft(it, t.draftId, now) }, now)
+        app.caboose.messages.ChatStore.get(ctx).update { d, at -> app.caboose.messages.ChatKeep.removeDraft(d, t.draftId, at) }
         bump()
     }
 

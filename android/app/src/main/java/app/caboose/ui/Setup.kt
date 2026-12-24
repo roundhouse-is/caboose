@@ -253,7 +253,7 @@ fun SetupScreen(app: AppVm, onDone: () -> Unit) {
                 val f = app.forms.of(HOME, null)
                 var others by remember { mutableStateOf(emptyList<String>()) }
                 val id = s.placeFor(f.at)
-                fun keep() { s.placeFor(f.at).let { app.saveServer(f, ServerKey.clean(f.key), it); app.forms.close(HOME); connected(it) } }
+                fun keep() { s.placeFor(f.at).let { if (app.saveServer(f, ServerKey.clean(f.key), it)) { app.forms.close(HOME); connected(it) } } }
                 fun find() { focus.clearFocus(); scope.launch {
                     others = f.findHome()
                     if (f.list?.let { ModelProbe.needed(s.named(ModelJob.Chat), s.server(s.placeFor(f.at))?.takeIf { it.url == f.at }, it) } == true) {
@@ -320,7 +320,7 @@ private fun ColumnScope.Connect(app: AppVm, sv: ModelServer, ask: Ask, onBack: (
     var nothing by remember { mutableStateOf(false) }
     var help by rememberSaveable { mutableStateOf(false) }
     val id = s.placeFor(f.at)
-    fun keep() { s.placeFor(f.at).let { app.saveServer(f, ServerKey.clean(f.key), it); app.forms.close(form); onDone(it) } }
+    fun keep() { s.placeFor(f.at).let { if (app.saveServer(f, ServerKey.clean(f.key), it)) { app.forms.close(form); onDone(it) } } }
     fun connect() { focus.clearFocus(); nothing = false; scope.launch {
         f.check(s, Address.clean(f.url)?.url?.let { s.placeFor(it) })
         val pid = s.placeFor(f.at)
@@ -348,7 +348,7 @@ private fun ColumnScope.Connect(app: AppVm, sv: ModelServer, ask: Ask, onBack: (
         val voices by PhoneVoice.voices.collectAsStateWithLifecycle()
         val ear by PhoneEar.state.collectAsStateWithLifecycle()
         val system by SystemEar.availableFlow.collectAsStateWithLifecycle()
-        serverCard(f, voices.isNotEmpty(), ear.can, system)?.let { c -> ProbeOutcome(f, if (f.found == Checked.NoAnswer && HomeServer.isPhone(f.url)) HomeWords.card(f.found!!, f.url) else c) { connect() } }
+        serverCard(f, voices.isNotEmpty(), ear.can, system)?.let { c -> ProbeOutcome(f, if (f.fault == null && f.found == Checked.NoAnswer && HomeServer.isPhone(f.url)) HomeWords.card(f.found!!, f.url) else c) { connect() } }
         if (f.found == Checked.NoAnswer && f.guessed) OutlineButton("Use http instead", Modifier.fillMaxWidth()) { f.url = Address.http(f.at); connect() }
         if (f.list?.let { ServerLogic.asksChat(s.named(ModelJob.Chat), s.server(id)?.takeIf { it.url == f.at }, it) && it.state != ListState.Names } == true) AskChatModel(f, ServerKey.clean(f.key))
         if (f.test != null && f.list?.state == ListState.Names) CheckCard(ServerLogic.Card(LampTone.Red, "No model answered", f.test.orEmpty()))
