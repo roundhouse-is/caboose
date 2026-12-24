@@ -111,7 +111,11 @@ androidComponents { onVariants { it.sources.assets?.addGeneratedSourceDirectory(
  * 3 min 15 s here; on GitHub's slower runner the green runs took close to 5 minutes, and on 23 Dec 2026 they
  * were cut at 5. The job allows 45 minutes, so 15 minutes stops only a hang.
  */
-tasks.withType<Test>().configureEach { timeout = Duration.ofMinutes(15) }
+tasks.withType<Test>().configureEach {
+    timeout = Duration.ofMinutes(15)
+    // Only failed tests are printed. The next run writes over the report, so the log has to say why one was red.
+    testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+}
 
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2026.12.00")
