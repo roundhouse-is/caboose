@@ -5,21 +5,24 @@ import Foundation
 /// nothing planned is kept. The moments are those of `MomentCard`. The Android app has the same rules, and both read ahead.json.
 nonisolated enum Ahead {
     /// A moment that can speak up. `hidden`: it is of Your health and the lock is on, so no notice says what it is. `covered`: the card of a
-    /// letter says it the evening before. `folder` is where it stands.
+    /// letter says it the evening before. `folder` is where it stands. `plan`: when to leave for it, where that is known. `rang`: when its notice
+    /// came, so that a new travel time does not bring it once more.
     struct One: Equatable, Sendable {
         let card: MomentCard.Card
-        var hidden = false, covered = false, folder: UUID?
+        var hidden = false, covered = false, folder: UUID?, plan: Leave.Plan?, rang: Date?
         /// What the phone remembers as said: another time is another notice, and the same booking in two folders is one.
         var key: String { "\(card.legType):\(card.role):\(Int(named.timeIntervalSince1970) / 60)" }
         /// A visit has only the clock of its mail, so the same visit keeps its name when the iPhone lands in another zone.
         private var named: Date { doctor ? Moment(card.day, card.time.flatMap(FolderTrip.clock) ?? 720).date(.gmt) : card.at }
-        var alert: Date { card.at - card.lead }
+        /// The way there can bring the notice sooner and never later.
+        var alert: Date { [card.at - card.lead, plan.flatMap { $0.there ? nil : $0.leave - Leave.ready }, rang].compactMap(\.self).min() ?? card.at }
         var doctor: Bool { card.legType == Closing.appointment }
     }
 
     /// A notice. `locked` and `lockedText` are what a locked phone shows: what and when, and never where, which number or what for. `lead` names
-    /// the thing where `locked` says less than `title`, for a phone whose notice has one title.
-    struct Say: Equatable, Sendable { let of: [One], title: String, text: String, locked: String, lockedText: String, lead: String, until: Date, quiet: Bool }
+    /// the thing where `locked` says less than `title`, for a phone whose notice has one title. `leave`: "Leave by 10:55", which `title` begins with
+    /// already. Blank when it is not known, and for what is hidden.
+    struct Say: Equatable, Sendable { let of: [One], title: String, text: String, locked: String, lockedText: String, lead: String, until: Date, quiet: Bool; var leave = "" }
 
     static let evening = 18 * 60
     static let morning = 7 * 60
@@ -112,11 +115,18 @@ nonisolated enum Ahead {
         guard let first = l.first, let until = l.map(\.card.past).max() else { return nil }
         func rest(_ o: One) -> [String] {
             let c = o.card
-            return o.hidden ? [] : [place(c), c.gateCloses.isEmpty ? "" : "Gate closes \(c.gateCloses).", c.booking.isEmpty ? "" : "Booking \(c.booking).", clocks(c, zone)].filter { !$0.isEmpty }
+            return o.hidden ? [] : [o.plan.map { Leave.way($0, zone) + "." } ?? "", place(c), c.gateCloses.isEmpty ? "" : "Gate closes \(c.gateCloses).", c.booking.isEmpty ? "" : "Booking \(c.booking).", clocks(c, zone)].filter { !$0.isEmpty }
         }
-        let others = l.dropFirst(), text = (rest(first).joined(separator: " ") + others.map { "\n" + ([title($0) + "."] + rest($0)).joined(separator: " ") }.joined()).trimmingCharacters(in: .whitespacesAndNewlines)
-        return Say(of: l, title: title(first), text: text.isEmpty && first.hidden ? open : text, locked: short(first, zone), lockedText: others.map { "\(short($0, zone))\n" }.joined() + (first.doctor ? unlockHealth : unlock),
-                   lead: first.hidden || own(first.card) ? "" : first.card.title + ".", until: until, quiet: FolderRemind.asleep(Moment(now, zone)) && l.allSatisfy { $0.covered || named.contains($0.key) })
+        func leaves(_ o: One) -> String {
+            guard !o.hidden, let line = o.plan.map({ Leave.leave($0, zone) }), !line.isEmpty else { return "" }
+            return line + (here(o.card, zone) == nil ? "" : " on your phone")
+        }
+        let others = l.dropFirst(), more = others.map { o in "\n" + ([title(o) + ".", leaves(o).isEmpty ? "" : leaves(o) + "."].filter { !$0.isEmpty } + rest(o)).joined(separator: " ") }.joined()
+        // The one behind it is named once: as a line of its own in this notice, or here.
+        let then = others.isEmpty && !first.hidden ? first.plan.map { $0.then.isEmpty ? "" : "\n" + $0.then } ?? "" : ""
+        let text = (rest(first).joined(separator: " ") + more + then).trimmingCharacters(in: .whitespacesAndNewlines), leave = leaves(first), c = first.card
+        return Say(of: l, title: leave.isEmpty ? title(first) : "\(leave): \(small(c)), \(by(c))\(hour(c))", text: text.isEmpty && first.hidden ? open : text, locked: short(first, zone), lockedText: others.map { "\(short($0, zone))\n" }.joined() + (first.doctor ? unlockHealth : unlock),
+                   lead: first.hidden || own(first.card) ? "" : first.card.title + ".", until: until, quiet: FolderRemind.asleep(Moment(now, zone)) && l.allSatisfy { $0.covered || named.contains($0.key) }, leave: leave)
     }
 
     /// The times after `now` at which a notice comes: the evenings, the mornings of what no evening before them names, and the times to go. A

@@ -726,10 +726,11 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
             }
         }
     }
-    /// The bookings and appointments of every folder whose reminders are on, for the notices of `Ahead`.
-    func moments() -> [Ahead.One] {
+    /// The bookings and appointments of every folder whose reminders are on, for the notices of `Ahead`. `page`: a folder that is
+    /// open counts too.
+    func moments(page: UUID? = nil) -> [Ahead.One] {
         let locks = app.lock.isEnabled, letters = LetterBook(store: app.store)
-        return app.store.folders.filter { !$0.told.off && app.store.shopPage(for: $0.id)?.isShopping != true }.flatMap { f in
+        return app.store.folders.filter { (!$0.told.off || $0.id == page) && app.store.shopPage(for: $0.id)?.isShopping != true }.flatMap { f in
             Ahead.of(FolderState(f.mails, f.entries), .current, cards: letters.told(f.id), ended: letters.ended(f.id), hidden: locks && f.isHealth, folder: f.id)
         }
     }

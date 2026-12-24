@@ -26,6 +26,8 @@ nonisolated enum BringLines {
 /// about one booking: the fuller entry wins and takes what it lacks from the other. Two times for one moment stay a conflict until the
 /// last of them.
 nonisolated enum MomentCard {
+    nonisolated struct Arrival: Equatable, Sendable { let name: String, address: String, lat: Double, lon: Double, at: Date }
+
     nonisolated struct Card: Equatable, Sendable {
         var day: Day, time: String? = nil, times: [String] = [], conflict = false
         /// `way` is the flight or the train, when the title says only what happens with it. `zone` says whose clocks the time is on.
@@ -48,6 +50,8 @@ nonisolated enum MomentCard {
         var zoneId = "", gateCloses = ""
         /// The person said that it is done.
         var closed = false
+        /// Where and when a journey ends, which is where the person is after it.
+        var arrives: Arrival?
         /// The word that closes it, blank when there is none.
         var closing: String { Closing.word(legType, role) }
         var timed: Bool { time != nil || !times.isEmpty }
@@ -184,7 +188,12 @@ nonisolated enum MomentCard {
             doubtful: g.doubtful, entryId: stop.entry.id, legType: leg.type, sources: stops.map(\.entry.id), papers: papers,
             fuel: leg.type == Leg.car && g.first.ends ? BookingTerms.fuel(stops, trip, terms.agreements) : "",
             role: g.first.role, at: g.begins, past: past(trip, g), zoneId: (g.first.role == "arrival" || g.first.ends ? leg.last : leg.from).zone,
-            gateCloses: g.first.role == "departure" ? FolderTrip.clock(pick(near) { $0.stop.leg.closes }).map(FolderTrip.shown) ?? "" : "", closed: g.moments.contains(where: trip.closed))
+            gateCloses: g.first.role == "departure" ? FolderTrip.clock(pick(near) { $0.stop.leg.closes }).map(FolderTrip.shown) ?? "" : "", closed: g.moments.contains(where: trip.closed), arrives: leg.moves ? arrival(trip, stops) : nil)
+    }
+    private static func arrival(_ trip: FolderTrip, _ stops: [Stop]) -> Arrival? {
+        let ids = Set(stops.map(\.entry.id)), all = trip.allMoments().filter { $0.role == "arrival" && ids.contains($0.stop.entry.id) }
+        func fuller(_ a: TripMoment, _ b: TripMoment) -> Bool { a.at != b.at ? a.at < b.at : a.stop.leg.to.address.isBlank && !b.stop.leg.to.address.isBlank }
+        return all.max(by: fuller).map { m in let to = m.stop.leg.to; return Arrival(name: to.name.isEmpty ? to.code : to.name, address: to.address, lat: to.lat, lon: to.lon, at: m.at) }
     }
 
     /// When a moment is past for one who said nothing about it.

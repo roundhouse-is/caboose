@@ -6,6 +6,8 @@ struct Position {
     struct Got { let at: Fix; var precise = true, late = false }
     /// Whether iOS has said yes before, so that no question comes up.
     var allowed: () -> Bool = { [.authorizedWhenInUse, .authorizedAlways].contains(CLLocationManager().authorizationStatus) }
+    /// Whether iOS would ask the person now.
+    var undecided: () -> Bool = { CLLocationManager().authorizationStatus == .notDetermined }
     var now: () async throws -> Got = { try await Looking().run() }
     /// Nil when iOS could not look the address up.
     var place: (Spot) async -> Place? = { s in await first(within: .seconds(5)) { await Lookup.place(s) } ?? nil }

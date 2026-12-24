@@ -57,6 +57,9 @@ enum Debug {
     /// The version that this iPhone is said to have had before, empty for one that kept nothing (`CABOOSE_NEWS_HAD=0.17.0`).
     static var newsHad: String? { env["CABOOSE_NEWS_HAD"] }
     static var fresh: Bool { env["CABOOSE_FRESH"] != nil }
+    /// A debug build asks Apple Maps for no address and no travel time by itself, so that no test and no invented trip gets there. `CABOOSE_TRAVEL_TIMES=on` turns it on,
+    /// and a number is the answer of the seeds `onballleave`.
+    static var travelTimes: Bool { env["CABOOSE_TRAVEL_TIMES"] == "on" }
     /// The test scheme sets it for the app that holds the unit tests.
     static var hostsTests: Bool { env["CABOOSE_TEST_HOST"] != nil }
     static var undo: Double? { env["CABOOSE_UNDO_SECONDS"].flatMap(Double.init) }
@@ -855,7 +858,7 @@ enum Debug {
     /// Towns the geocoder is said to know, for UI tests with invented places (`CABOOSE_SEED_PLACES=Selvhaven,Tindvik`).
     static var places: Set<String>? { env["CABOOSE_SEED_PLACES"].map { Set($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }) } }
     /// The nav seeds of trips: the page of one, step 1, 2 or 3 of a new one, a trip that asks When?, and one whose days a booking gave.
-    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "triptickets", "tripcancelask", "tripcancelled", "tripreceipts", "tripnomail", "tripfailmail", "tripcalendarasks", "tripboarding1", "tripboarding2", "tripboardingcutout", "trippass", "triprental", "terms", "termschat", "tripnumbers", "tripbybooking", "onball", "onballchats", "onballtrains", "onballafter", "onballreturn", "onballhealth", "onballsoon", "onballmerged", "onballflight", "onballvisits", "onballappointment", "onballcancelled", "onballmoved", "onballoneway", "onballhotel", "onballpaper", "onballearlier", "onballnotice", "onballnoticehealth", "onballnoticetoday", "onballeve", "onballstay"]
+    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "triptickets", "tripcancelask", "tripcancelled", "tripreceipts", "tripnomail", "tripfailmail", "tripcalendarasks", "tripboarding1", "tripboarding2", "tripboardingcutout", "trippass", "triprental", "terms", "termschat", "tripnumbers", "tripbybooking", "onball", "onballchats", "onballtrains", "onballafter", "onballreturn", "onballhealth", "onballsoon", "onballmerged", "onballflight", "onballvisits", "onballappointment", "onballcancelled", "onballmoved", "onballoneway", "onballhotel", "onballpaper", "onballearlier", "onballnotice", "onballnoticehealth", "onballnoticetoday", "onballeve", "onballstay", "onballleave", "onballleaveask", "onballleavevisit", "onballleavenotice"]
     static var navSeed: String? { env["CABOOSE_SEED_NAV"].flatMap { $0.isEmpty ? nil : $0 } }
     static var foldersSeed: String? { env["CABOOSE_SEED_FOLDERS"].flatMap { $0.isEmpty ? nil : $0 } }
     /// Invented data shared by the shell redesign screenshots on both phones (`home18`, `settings17`, `folders19`, `chat4`).
@@ -1245,10 +1248,10 @@ enum Debug {
             return
         }
         // On the ball extra shots: two trains under one booking number, tomorrow after a pick-up, the car return, and a locked health folder.
-        if ["onballtrains", "onballafter", "onballreturn", "onballhealth", "onballsoon", "onballmerged", "onballflight", "onballvisits", "onballappointment", "onballcancelled", "onballmoved", "onballoneway", "onballhotel", "onballpaper", "onballearlier", "onballnotice", "onballnoticehealth", "onballnoticetoday", "onballeve", "onballstay"].contains(navSeed) {
+        if ["onballtrains", "onballafter", "onballreturn", "onballhealth", "onballsoon", "onballmerged", "onballflight", "onballvisits", "onballappointment", "onballcancelled", "onballmoved", "onballoneway", "onballhotel", "onballpaper", "onballearlier", "onballnotice", "onballnoticehealth", "onballnoticetoday", "onballeve", "onballstay", "onballleave", "onballleaveask", "onballleavevisit", "onballleavenotice"].contains(navSeed) {
             // The notices of a day ahead are planned at any time of the day, see `CABOOSE_NOTICE_SECONDS`.
-            let ctx = app.store.context, real = Date.now, today = navSeed == "onballnotice" || navSeed == "onballnoticehealth" ? Day(real, .current).plus(days: 2) : Debug.today ?? Day(real, .current)
-            let names = Set(["Tindvik rail day", "Tindvik soon", "Brightwater pickup", "Brightwater car return", "Oslo flight day", "Selvhaven visits", "Selvhaven stay", "Brightwater one way", "Your health"])
+            let ctx = app.store.context, real = Date.now, today = ["onballnotice", "onballnoticehealth", "onballleavenotice"].contains(navSeed) ? Day(real, .current).plus(days: 2) : Debug.today ?? Day(real, .current)
+            let names = Set(["Tindvik rail day", "Tindvik soon", "Brightwater pickup", "Brightwater car return", "Oslo flight day", "Selvhaven visits", "Selvhaven stay", "Brightwater one way", "Your health", "Selvhaven in March"])
             for f in app.store.everyFolder where names.contains(f.name) { ctx.delete(f) }
             let sent = real.addingTimeInterval(-10 * 86_400)
             func mail(_ f: Folder, _ uid: Int, _ sender: String, _ name: String, _ subject: String, _ text: String) -> FolderMail {
@@ -1283,6 +1286,37 @@ enum Debug {
                 f.trip = TripData(stops: [TripStated(place: "Selvhaven", from: from.iso, to: to.iso, source: TripStated.mine)], from: from.iso, to: to.iso, seen: ["Selvhaven"])
                 ctx.insert(f); app.store.number(f)
                 return f
+            }
+            // When to leave: from the hotel of the night before with the estimate or, with a number in `CABOOSE_TRAVEL_TIMES`, an answer of that
+            // many minutes. `onballleaveask` has no hotel, so the card asks. Nothing reaches Apple Maps.
+            if navSeed?.hasPrefix("onballleave") == true {
+                let f = start("Selvhaven in March", today.plus(days: -1), today.plus(days: 4)), here = TimeZone.current.identifier
+                let m1 = mail(f, 1, "bookings@kestrel-cars.example", "Kestrel Cars", "Your Kestrel Cars booking KC-7719", "Booking number KC-7719. Pick-up at 11:30.")
+                let m2 = mail(f, 2, "desk@brygga.example", "Hotel Brygga", "Your room", "Check in from 15:00.")
+                let car = Leg(type: Leg.car, name: "Kestrel Cars", booking: "KC-7719", from: TripSpot(name: "Kestrel Cars", address: "4 Harbour Road, 7410 Selvhaven", phone: "+49 30 5550 7788", zone: here), end: Moment(today.plus(days: 4), 17 * 60).iso)
+                let hotel = Leg(type: Leg.stay, name: "Hotel Brygga", from: TripSpot(name: "Hotel Brygga", address: "1 Quay Lane, Selvhaven", zone: here), end: Moment(today.plus(days: 2), 11 * 60).iso)
+                f.mails = [m1, m2]
+                f.entries = (navSeed == "onballleavevisit" ? [] : [plan(f, m1, Moment(today, 11 * 60 + 30).iso, "Rental car", "Pick-up at 11:30.", car)])
+                    + (navSeed == "onballleaveask" ? [] : [plan(f, m2, Moment(today.plus(days: navSeed == "onballleavenotice" ? -3 : -1), 15 * 60).iso, "Hotel", "Check in from 15:00.", hotel)])
+                var open = f
+                if navSeed == "onballleavevisit" {
+                    let h = Folder(name: "Your health", at: real), at = Moment(real + 4 * 3_600, .current)
+                    h.given = "Your health"; h.state = .kept; h.said = Folder.none; h.kindName = Folder.healthKind; h.checked = real; h.saw(real)
+                    ctx.insert(h); app.store.number(h)
+                    let m = mail(h, 1, "clinic@lindenhof.example", "Lindenhof practice", "Your appointment", "Your appointment.")
+                    var e = FolderEntry(id: h.numbered(), kind: .appointment, words: "Blood test with Dr. Linde", value: at.iso, quote: "Your appointment.", mail: m.id, at: sent)
+                    e.place = TripPlace(); e.place?.at = "Praxis Linde"; e.place?.address = "7 Elm Street, Selvhaven"
+                    h.mails = [m]; h.entries = [e]; open = h
+                }
+                if let day = Debug.today { app.folders.now = { Moment(day, 9 * 60).date(.current) } }
+                app.position.allowed = { false }; app.position.undecided = { true }
+                app.position.coords = { ["4 Harbour Road, 7410 Selvhaven": Spot(lat: 54.32, lon: 10.14), "1 Quay Lane, Selvhaven": Spot(lat: 54.336, lon: 10.14), "7 Elm Street, Selvhaven": Spot(lat: 54.325, lon: 10.16)][$0] }
+                let minutes = env["CABOOSE_TRAVEL_TIMES"].flatMap { Int($0) }
+                app.leave.eta = { _, _, _, _ in minutes.map { .found(minutes: $0, before: $0) } ?? .nothing }
+                app.leave.live = true
+                try? ctx.save()
+                router.path = [.folder(open.id)]
+                return
             }
             // Booked without a time, and read when the evening before was over. After 22:00 that is the day that comes.
             if navSeed == "onballnoticetoday" {

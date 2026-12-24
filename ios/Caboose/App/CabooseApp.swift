@@ -282,8 +282,11 @@ extension ChatModel: Hashable {
     static var now: Date { current?.app.folders.now() ?? .now }
     /// Puts right what is shown about bookings. Gives the bookings, which `notices` plans from, so that they are read from the folders once.
     static func stand(_ leave: FolderBell.Leave, now: Date) async -> [Ahead.One] {
-        guard let a = current?.app, a.ready, leave.may else { return [] }
-        let moments = a.folders.moments()
+        guard let a = current?.app, a.ready else { return [] }
+        let moments = AheadBell.filled(a, now)
+        // The card on the page says when to leave also without notices.
+        a.leave.learn(moments)
+        guard leave.may else { return [] }
         await AheadBell.stand(a, moments, now: now)
         return moments
     }
@@ -295,6 +298,7 @@ extension ChatModel: Hashable {
         case AheadBell.way:
             // First the notice, because Caboose may not run on behind the map.
             await AheadBell.did(act, i, r.app)
+            if let o = AheadBell.one(i, r.app) { await r.app.leave.follow(o.folder.flatMap(r.app.store.folder), o.card) }
             if let u = URL(string: i.to) { await UIApplication.shared.open(u) }
         default:
             await AheadBell.did(act, i, r.app)
@@ -613,6 +617,9 @@ struct CabooseApp: App {
         if Debug.pictureSeed != nil {
             Debug.seedPictures(app, router: router)
         }
+        if Debug.travelTimes { app.leave.live = true }
+        #else
+        app.leave.live = true
         #endif
         _router = State(initialValue: router)
         Self.wakes()

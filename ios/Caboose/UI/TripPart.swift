@@ -42,6 +42,8 @@ struct NextMomentCardView: View {
     var next = true
     @Environment(\.openURL) private var open
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(AppModel.self) private var app
+    @State private var leaving = LeaveState()
     private var primary: FolderEntry? { state.given.first { $0.id == card.entryId } }
     private var mail: FolderMail? { primary.flatMap { state.mail($0) } }
     private var papers: [FolderMail] { card.papers.prefix(3).compactMap { id in state.papers.first { $0.id == id } } }
@@ -72,6 +74,7 @@ struct NextMomentCardView: View {
             if !time.isEmpty { Text(time).font(.largeTitle).fontWeight(.heavy).fixedSize(horizontal: false, vertical: true) }
             if !time.isEmpty { Text(card.zone).voice(.small).fixedSize(horizontal: false, vertical: true) }
             Text(card.title).voice(.title).fixedSize(horizontal: false, vertical: true)
+            if next, !leaving.isEmpty { LeaveLines(folder: folder, card: card, state: leaving) }
             if card.doubtful { Text("Compare: it does not agree with its paper.").voice(.small, Ink.amberText).fontWeight(.bold).fixedSize(horizontal: false, vertical: true) }
             if !card.way.isEmpty { Text(card.way).voice(.body).fixedSize(horizontal: false, vertical: true) }
             if !card.gateLine.isEmpty { Text(card.gateLine).voice(.body).fixedSize(horizontal: false, vertical: true) }
@@ -113,8 +116,8 @@ struct NextMomentCardView: View {
             let phone = URL(string: "tel:" + card.phone.filter { $0.isASCII && ($0.isNumber || $0 == "+") })
             if hasWay || hasCall || !source.isEmpty || !card.map.isEmpty || !papers.isEmpty || onClose != nil {
                 Wrap(gap: 8) {
-                    if hasWay, let u = MapLink.directions(card.directions, "drive") {
-                        Button("Directions") { open(u) }.buttonStyle(MainButton()).accessibilityLabel("Directions to \(card.placeLine)")
+                    if hasWay, let u = MapLink.directions(card.directions, leaving.plan?.by.maps ?? "drive") {
+                        Button("Directions") { Task { await app.leave.follow(folder, card); open(u) } }.buttonStyle(MainButton()).accessibilityLabel("Directions to \(card.placeLine)")
                     }
                     if hasCall, !hasWay, let phone { Button("Call") { open(phone) }.buttonStyle(MainButton()).accessibilityLabel("Call \(card.phone)") }
                     if primarySource, !source.isEmpty { Button(source, action: openSource).buttonStyle(MainButton()) }
@@ -132,6 +135,7 @@ struct NextMomentCardView: View {
         .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(next ? Ink.amber : Ink.edge, fill: next ? Ink.amberFill : Ink.surface)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .accessibilityElement(children: .contain)
+        .leaving(next ? folder : nil, card, $leaving)
     }
 
     private func named(_ d: Day, _ now: Date) -> String {

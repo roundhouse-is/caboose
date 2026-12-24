@@ -23,12 +23,13 @@ final class OnBallShotsUITests: ScreenTest {
         app.launchArguments = textSize(size)
         app.launch()
     }
-    private func launchExtra(_ nav: String, _ size: String, lock: String? = nil, today: String? = "2027-03-17", clock: String? = nil) {
+    private func launchExtra(_ nav: String, _ size: String, lock: String? = nil, today: String? = "2027-03-17", clock: String? = nil, minutes: String? = nil) {
         app.terminate()
         var env = ["CABOOSE_FRESH": "1", "CABOOSE_SEED_NAV": nav, "CABOOSE_SEED_THEME": "light", "CABOOSE_UNDO_SECONDS": "40"]
         if let today { env["CABOOSE_SEED_TODAY"] = today }
         if let lock { env["CABOOSE_LOCK"] = lock }
         if let clock { env["CABOOSE_SEED_CLOCK"] = clock }
+        if let minutes { env["CABOOSE_TRAVEL_TIMES"] = minutes }
         app.launchEnvironment = env
         app.launchArguments = textSize(size)
         app.launch()
@@ -288,6 +289,40 @@ final class OnBallShotsUITests: ScreenTest {
         XCUIDevice.shared.appearance = .light; app.activate()
     }
     private func shotNow(_ name: String) { let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a) }
+
+    /// When to leave: from an answer, from the estimate, the question for the location, and the card after Not now.
+    func testLeaveFromAnAnswer() { leaves("onballleave", "leave-answer", "Leave by 10:56", minutes: "24") { self.seen("24 min by public transport from Hotel Brygga") } }
+    func testLeaveFromTheEstimate() {
+        leaves("onballleave", "leave-about", "Leave by 11:00") { self.seen("About 20 min by public transport from Hotel Brygga"); XCTAssertFalse(self.app.buttons["Allow location"].firstMatch.exists, "a start is known") }
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "from Hotel Brygga")).firstMatch.tap()
+        XCTAssertTrue(app.buttons["On foot"].firstMatch.waitForExistence(timeout: patience)); XCTAssertFalse(app.buttons["By car"].firstMatch.exists, "nobody drives to the car")
+        shot("iphone-leave-ways-dark-largest")
+        app.buttons["On foot"].firstMatch.tap(); seen("on foot from Hotel Brygga")
+    }
+    func testLeaveAsksOnce() {
+        leaves("onballleaveask", "leave-question", "Tell you when to leave?") { XCTAssertFalse(self.holding("Leave by").firstMatch.exists) }
+        app.buttons["Not now"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Tell you when to leave?"].firstMatch.waitForNonExistence(timeout: patience))
+        XCTAssertTrue(app.staticTexts["Pick up the car"].firstMatch.exists)
+        lightAndDark { shot("iphone-leave-nostart-\($0)-largest") }
+    }
+    func testLeaveForAVisit() { leaves("onballleavevisit", "leave-visit", "Leave by", today: nil, lock: "none") { self.seen("from Hotel Brygga"); XCTAssertTrue(self.holding("Directions to Praxis Linde").firstMatch.exists) } }
+    /// A locked iPhone says neither when to leave nor from where. `testNotices` looks at the words that stand there instead.
+    func testNoticeOfTheTimeToLeave() throws {
+        try locks { hides in
+            try notices("onballleavenotice", ["leave": "Pick-up at 11:30"], open: "Leave by 11:00", hides, hides ? "Pick-up at 11:30" : "Unlock to see where")
+            if hides { let home = XCUIApplication(bundleIdentifier: "com.apple.springboard"); XCTAssertFalse(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "Brygga", "Harbour")).firstMatch.exists) }
+        }
+    }
+    private func leaves(_ nav: String, _ name: String, _ wait: String, minutes: String? = nil, today: String? = "2027-03-17", lock: String? = nil, _ look: () -> Void) {
+        for size in ["normal", "largest"] {
+            launchExtra(nav, size, lock: lock, today: today, minutes: minutes)
+            seen(wait); look()
+            let from = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "from Hotel Brygga")).firstMatch
+            for _ in 0..<4 where from.exists && from.frame.maxY > app.frame.height - 180 { app.swipeUp(velocity: .slow) }
+            lightAndDark { shot("iphone-\(name)-\($0)-\(size)") }
+        }
+    }
 
     func testFolderNormal() { folder("normal") }
     func testFolderLargest() { folder("largest") }

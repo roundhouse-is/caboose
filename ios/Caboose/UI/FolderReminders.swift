@@ -8,15 +8,7 @@ struct FolderOpen: View {
 
     var body: some View {
         // From the evening before. The button comes with the day.
-        ForEach(Ahead.visits(remind.moments, .now, .current), id: \.entryId) { c in
-            let today = c.day == Day(.now, .current)
-            VStack(alignment: .leading, spacing: 8) {
-                Text(c.title + (today ? " today" : " tomorrow") + (c.time.map { " at \($0)" } ?? "")).voice(.strong).fixedSize(horizontal: false, vertical: true)
-                if today { Button(c.closing) { close(c) }.buttonStyle(OutlineButton(inline: true)).accessibilityLabel("\(c.closing): \(c.title)") }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .folderPanel()
-        }
+        ForEach(Ahead.visits(remind.moments, .now, .current), id: \.entryId) { c in VisitCard(folder: folder, card: c, close: close) }
         if let quiet {
             let ready = remind.ready(quiet), to = FolderFollow.answered(folder.mails, folder.entries).flatMap { app.mail[$0.box] }.map(app.mail.works) == true
             VStack(alignment: .leading, spacing: 10) {
@@ -31,6 +23,27 @@ struct FolderOpen: View {
             .folderPanel()
             .onAppear { AccessibilityNotification.Announcement("\(remind.ask). \(remind.newsLine(folder.shown))").post() }
         }
+    }
+}
+
+private struct VisitCard: View {
+    let folder: Folder, card: MomentCard.Card, close: (MomentCard.Card) -> Void
+    @Environment(AppModel.self) private var app
+    @Environment(\.openURL) private var open
+    @State private var leaving = LeaveState()
+    var body: some View {
+        let today = card.day == Day(.now, .current), way = card.directions.isEmpty ? nil : MapLink.directions(card.directions, leaving.plan?.by.maps ?? "drive")
+        VStack(alignment: .leading, spacing: 8) {
+            Text(card.title + (today ? " today" : " tomorrow") + (card.time.map { " at \($0)" } ?? "")).voice(.strong).fixedSize(horizontal: false, vertical: true)
+            if !leaving.isEmpty { LeaveLines(folder: folder, card: card, state: leaving) }
+            Wrap(gap: 8) {
+                if let way { Button("Directions") { Task { await app.leave.follow(folder, card); open(way) } }.buttonStyle(MainButton()).accessibilityLabel("Directions to \(card.placeLine)") }
+                if today { Button(card.closing) { close(card) }.buttonStyle(OutlineButton(inline: way == nil)).accessibilityLabel("\(card.closing): \(card.title)") }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .folderPanel()
+        .leaving(folder, card, $leaving)
     }
 }
 

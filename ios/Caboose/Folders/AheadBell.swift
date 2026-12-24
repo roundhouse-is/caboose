@@ -1,3 +1,4 @@
+import CoreLocation
 import UIKit
 import UserNotifications
 
@@ -6,6 +7,8 @@ import UserNotifications
 /// is shown already, and `planned` gives what is still to come. No mailbox and no server is asked.
 enum AheadBell {
     nonisolated static let front = "ahead:", done = "aheaddone", closed = "ahead closed", undo = "ahead undo", way = "ahead way"
+    /// The notice at the place, which iOS shows by itself. It is not one that is planned for a time.
+    nonisolated static let arrived = "arrived:"
     nonisolated private static let evening = front + "evening:", morning = front + "today:", go = front + "go:", stack = front + "all", told = "ahead"
     private static var center: any NoticeCenter { Notices.center }
 
@@ -18,6 +21,8 @@ enum AheadBell {
         /// What was said: `said` by the time to go, `named` by an evening that rang, on `days`, and `told` by a morning. `gone` is what is not to
         /// be said any more.
         var said: Set<String> = [], gone: Set<String> = [], days: Set<String> = [], named: Set<String> = [], told: Set<String> = [], plan: [Bell] = [], shown: [Bell] = []
+        /// When the time to go was said, in minutes, by its key. Nil from a version before it.
+        var rang: [String: Int]?
 
         /// iOS has shown what was planned until `now`, so it was said.
         mutating func caughtUp(_ now: Date) {
@@ -26,7 +31,11 @@ enum AheadBell {
         }
         /// `aloud`: it rang. An evening notice that is only worded anew names nothing, because nobody heard of it.
         mutating func say(_ b: Bell, aloud: Bool = true) {
-            if b.id.hasPrefix(evening) { days.insert(b.day); if aloud { named.formUnion(b.keys) } } else if b.id.hasPrefix(morning) { told.formUnion(b.keys) } else { said.formUnion(b.keys) }
+            if b.id.hasPrefix(evening) { days.insert(b.day); if aloud { named.formUnion(b.keys) } } else if b.id.hasPrefix(morning) { told.formUnion(b.keys) } else {
+                said.formUnion(b.keys)
+                // The name has the time that the notice was for, and what was said first counts.
+                if let t = Int(b.id.dropFirst(go.count)) { rang = Dictionary(b.keys.map { ($0, t) }) { a, _ in a }.merging(rang ?? [:]) { _, first in first } }
+            }
             shown = shown.filter { $0.id != b.id } + [b]
         }
         /// Forgets what is over for days.
@@ -35,10 +44,24 @@ enum AheadBell {
             func fresh(_ k: String) -> Bool { k.split(separator: ":").last.flatMap { Int($0) }.map { $0 >= first } ?? false }
             said = said.filter(fresh); gone = gone.filter(fresh); named = named.filter(fresh); told = told.filter(fresh); days = days.filter { $0 >= day }
             shown.removeAll { $0.at < now - 3 * 86_400 }
+            rang = rang?.filter { said.contains($0.key) }
         }
     }
     private static func memory(_ app: AppModel) -> Memory { app.defaults.data(forKey: told).flatMap { try? JSONDecoder().decode(Memory.self, from: $0) } ?? Memory() }
     private static func keep(_ m: Memory, _ app: AppModel) { if m != memory(app), let d = try? JSONEncoder().encode(m) { app.defaults.set(d, forKey: told) } }
+
+    /// The bookings with the time to leave. A new travel time does not bring a notice once more.
+    static func filled(_ app: AppModel, _ now: Date) -> [Ahead.One] {
+        var m = memory(app)
+        m.caughtUp(now)
+        return app.leave.filled(app.folders.moments().map { o in
+            var o = o
+            if m.said.contains(o.key), let t = m.rang?[o.key], Double(t * 60) <= now.timeIntervalSince1970 { o.rang = Date(timeIntervalSince1970: Double(t * 60)) }
+            return o
+        }, now)
+    }
+    /// What the notice with `i` is about.
+    static func one(_ i: Info, _ app: AppModel) -> Ahead.One? { app.folders.moments().first { $0.folder == i.folder && $0.key == i.keys.first && $0.card.sources.contains(i.entry) } }
 
     // MARK: What stands now
 
@@ -46,6 +69,9 @@ enum AheadBell {
     /// sound, and one that is due and was never said comes at once.
     static func stand(_ app: AppModel, _ all: [Ahead.One], now: Date) async {
         guard let there = await center.shown()?.filter({ $0.hasPrefix(front) }) else { return }
+        // Who is on the way to what is over or cancelled is told nothing there.
+        let open = Set(all.filter { !$0.card.closed && now < $0.card.past }.map { arrived + $0.key })
+        center.drop(pending: (await center.pending() ?? []).map(\.identifier).filter { $0.hasPrefix(arrived) && !open.contains($0) })
         let zone = TimeZone.current, today = Day(now, zone), tomorrow = today.plus(days: 1)
         var m = memory(app)
         m.caughtUp(now)
@@ -142,18 +168,19 @@ enum AheadBell {
     private static func content(_ say: Ahead.Say, _ b: Memory.Bell) -> UNMutableNotificationContent {
         let c = UNMutableNotificationContent(), first = say.of[0], others = say.lockedText.split(separator: "\n").dropLast().map(String.init)
         c.title = ([say.locked] + others).joined(separator: ", ")
-        c.body = [say.lead, say.text].filter { !$0.isEmpty }.joined(separator: " ")
+        c.body = [say.leave.isEmpty ? "" : say.leave + ".", say.lead, say.text].filter { !$0.isEmpty }.joined(separator: " ")
         c.sound = b.day.isEmpty && say.quiet ? nil : .default
         c.threadIdentifier = stack
-        let to = first.hidden || !b.day.isEmpty ? nil : there(first.card)
+        let to = first.hidden || !b.day.isEmpty ? nil : there(first)
         c.categoryIdentifier = kind(b.day.isEmpty && !first.hidden ? first.card.closing : "", to?.word ?? "", first.doctor)
         // A swipe ends what a morning or a time to go said. After that of an evening the time to go still comes.
         c.userInfo = Info(folder: first.folder, entry: first.card.entryId, keys: b.keys, day: b.id.hasPrefix(evening) ? b.day : "", to: to?.url.absoluteString ?? "").fields
         return c
     }
     /// The way there, else the telephone.
-    private static func there(_ c: MomentCard.Card) -> (word: String, url: URL)? {
-        if !c.directions.isEmpty { return MapLink.directions(c.directions, "drive").map { ("Directions", $0) } }
+    private static func there(_ o: Ahead.One) -> (word: String, url: URL)? {
+        let c = o.card
+        if !c.directions.isEmpty { return MapLink.directions(c.directions, o.plan?.by.maps ?? "drive").map { ("Directions", $0) } }
         return c.phone.isEmpty ? nil : URL(string: "tel:" + c.phone.filter { $0.isASCII && ($0.isNumber || $0 == "+") }).map { ("Call", $0) }
     }
     private static func kind(_ word: String, _ to: String, _ doctor: Bool) -> String { "\(front)\(word):\(to):\(doctor)" }
@@ -181,16 +208,28 @@ enum AheadBell {
         }
     }
 
+    /// iOS shows it at `spot`, once.
+    static func follow(_ o: Ahead.One, _ spot: Spot) async {
+        let c = UNMutableNotificationContent(), id = arrived + o.key
+        c.title = "You are there"
+        if !o.hidden { c.body = [o.card.placeLine, o.card.booking.isEmpty ? "" : "Booking \(o.card.booking)"].filter { !$0.isEmpty }.map { $0 + "." }.joined(separator: " ") }
+        c.interruptionLevel = .active; c.threadIdentifier = stack; c.categoryIdentifier = kind("", "", o.doctor)
+        c.userInfo = Info(folder: o.folder, entry: o.card.entryId, keys: [o.key], day: "arrived").fields
+        let around = CLCircularRegion(center: .init(latitude: spot.lat, longitude: spot.lon), radius: LeaveDesk.there, identifier: id)
+        around.notifyOnEntry = true; around.notifyOnExit = false
+        _ = await center.add(UNNotificationRequest(identifier: id, content: c, trigger: UNLocationNotificationTrigger(region: around, repeats: false)))
+    }
+
     // MARK: The answers
 
-    nonisolated static func mine(_ name: String) -> Bool { name.hasPrefix(front) || name == done }
+    nonisolated static func mine(_ name: String) -> Bool { name.hasPrefix(front) || name == done || name.hasPrefix(arrived) }
 
     /// A button of a notice, or its end. No page has to be open for it.
     static func did(_ act: String, _ i: Info, _ app: AppModel) async {
         let work = app.folders.work, now = app.folders.now()
         switch act {
         case closed:
-            guard let one = app.folders.moments().first(where: { $0.folder == i.folder && $0.key == i.keys.first && $0.card.sources.contains(i.entry) }), let f = one.folder.flatMap(app.store.folder), let id = work.close(f, one.card) else { return }
+            guard let one = one(i, app), let f = one.folder.flatMap(app.store.folder), let id = work.close(f, one.card) else { return }
             let c = UNMutableNotificationContent()
             c.title = "\(one.card.closing) at \(FolderTrip.shown(Moment(now, .current).minute))"; c.categoryIdentifier = done; c.interruptionLevel = .passive; c.userInfo = Info(folder: f.id, entry: id).fields
             _ = await center.add(UNNotificationRequest(identifier: done, content: c, trigger: nil))
@@ -212,7 +251,7 @@ enum AheadBell {
         guard i.day.isEmpty else { return }
         var m = memory(app)
         m.caughtUp(now)
-        guard let say = Ahead.go(app.folders.moments(), now, .current, gone: m.gone, said: m.said.union(i.keys), named: m.named), say.of.allSatisfy({ i.keys.contains($0.key) }) else { return keep(m, app) }
+        guard let say = Ahead.go(filled(app, now), now, .current, gone: m.gone, said: m.said.union(i.keys), named: m.named), say.of.allSatisfy({ i.keys.contains($0.key) }) else { return keep(m, app) }
         await post(bell(say, go, nil, at: now), say, sound: false, &m)
         keep(m, app)
     }

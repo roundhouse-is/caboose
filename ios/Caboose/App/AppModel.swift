@@ -225,6 +225,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     @ObservationIgnored private(set) lazy var research = ResearchDesk(self)
     @ObservationIgnored private(set) lazy var folders = FolderDesk(self)
     @ObservationIgnored private(set) lazy var shop = ShopDesk(self)
+    @ObservationIgnored private(set) lazy var leave = LeaveDesk(self)
     let lock: AppLock
 
     @ObservationIgnored var away = Away()
