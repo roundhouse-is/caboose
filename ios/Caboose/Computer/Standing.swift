@@ -94,7 +94,10 @@ nonisolated enum Standing: Equatable, Sendable {
         if computer.goodbye != nil { return .off(uninstalled: false) }
         if !connected { return ends != nil ? paused : .away(since: computer.contact) }
         if forAll != nil || forMe { return paused }
+        // The one that would answer is the computer's own, and somebody there switched it off.
+        let itsOwnIsOff = computer.state?.ai.computer_switched_off == true && computer.state?.ai.answers == .computer
         switch computer.state?.ai.state {
+        case .ready where itsOwnIsOff, .gettingReady where itsOwnIsOff: return .switchedOff
         case .notTurnedOn, .tooSmall, .nobody: return .noAi
         case .gettingReady(let g): return .gettingReady(seconds: g.seconds)
         case .noRoom: return .noRoom

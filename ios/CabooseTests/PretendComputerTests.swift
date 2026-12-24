@@ -792,6 +792,11 @@ import Testing
         t.expect("a question that names it", all: off, said(try await t.ask("s-4", of: named)))
         try await t.switches(true, service: service); try await live.until(.ready)
         t.expect("which is still news", [true, false], try [own, gone].map { ContractRules.isStillNews($0, try t.computer().state) })
+        // Nothing else in the state changes with it, because the service answers all the time.
+        try await t.switches(true); try await live.until("its own AI is on again") { try t.computer().state?.ai.computer_switched_off == nil ? true : nil }
+        t.expect("is it still news when it is on again beside a service", false, ContractRules.isStillNews(own, try t.computer().state))
+        t.expect("who answers all the time", .service(.init(service: service)), try t.computer().state?.ai.answers)
+        try await t.switches(false); try await live.until("its own AI is off again") { try t.computer().state?.ai.computer_switched_off }
         let number = try #require(Int(service))
         try await t.happens("serviceStops", ["service": number, "why": "noCredit"]); try await live.until(.noAi)
         t.expect("a service that has stopped", all: [502, ComputerWhy.serviceEnded, Refusal.Repeat.tell], said(try await t.ask("s-4", of: named)))

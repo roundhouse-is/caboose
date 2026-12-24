@@ -46,6 +46,7 @@
     ["tookTooLong", "It took too long."],
     ["changed", "It was changed or is gone."],
     ["diskFull", "There is no room at the computer."],
+    ["folderAway", "Its folder is not there now."],
     ["failed", "It did not work."],
     ["paused", "It did not work."],
     ["nothingInside", "There is no file in it."],
@@ -54,7 +55,7 @@
     ["later", "It did not work."]
   ],
   "ended": [["noCredit", true], ["later", false]],
-  "leftBehind": {"words": ["media", "formFields", "moonlight", "otherPictures", "formFields"], "known": ["formFields", "media", "otherPictures", "somethingElse"], "aPhoto": "A photo can hold more than one picture. The new photo has only the main one. The others stay in the old file."},
+  "leftBehind": {"words": ["media", "formFields", "motion", "moonlight", "otherPictures", "formFields"], "known": ["formFields", "media", "otherPictures", "motion", "somethingElse"], "aPhoto": "A photo can hold more than one picture. The new photo has only the main one. The others stay in the old file."},
   "can": {"words": ["jobs", "chat", "lookInto", "later"], "known": ["chat", "jobs", "lookInto"]},
   "looks": [
     {"name": "a kind of look that is not known yet", "job": "joinPdfs", "asks": true, "says": ["notKnown", "nothingIsLost", "formFields signatures"],

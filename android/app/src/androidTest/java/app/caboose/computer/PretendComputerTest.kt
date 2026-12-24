@@ -719,6 +719,11 @@ class PretendComputerTest {
         expect("a question that names it", off, off(ask("s-4", of = named)))
         switches(true, service); live.until(Standing.Ready)
         expect("which is still news", listOf(true, false), listOf(own, gone).map { ContractRules.isStillNews(it, known().state) })
+        // Nothing else in the state changes with it, because the service answers all the time.
+        switches(true); live.until("its own AI is on again") { Unit.takeIf { known().state?.ai?.computer_switched_off == null } }
+        expect("is it still news when it is on again beside a service", false, ContractRules.isStillNews(own, known().state))
+        expect("who answers all the time", ComputerDoer.Service(ComputerDoerServiceInner(service)), known().state?.ai?.answers)
+        switches(false); live.until("its own AI is off again") { known().state?.ai?.computer_switched_off }
         happens("serviceStops", "service" to service.toInt(), "why" to "noCredit"); live.until(Standing.NoAi)
         expect("a service that has stopped", listOf(502, ComputerWhy.ServiceEnded, Refusal.Repeat.Tell), off(ask("s-4", of = named)))
         intends("removeService", "service" to service.toInt()); intends("yes"); live.until("no service") { Unit.takeIf { known().state?.services?.isEmpty() == true } }

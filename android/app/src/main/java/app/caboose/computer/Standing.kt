@@ -85,17 +85,21 @@ sealed interface Standing {
                 !here && ends != null -> paused
                 !here -> Away(computer.contact)
                 forAll != null || forMe -> paused
-                else -> inTheWay(computer.state?.ai?.state) ?: turn?.let { Busy(it.place, it.seconds) } ?: Ready
+                else -> inTheWay(computer.state?.ai) ?: turn?.let { Busy(it.place, it.seconds) } ?: Ready
             }
         }
 
         /** Each kind by its name, so that a new one in the contract does not count as ready. */
-        private fun inTheWay(ai: ComputerAiState?): Standing? = when (ai) {
+        private fun inTheWay(ai: ComputerAi?): Standing? = when (val state = ai?.state) {
             ComputerAiState.NotTurnedOn, ComputerAiState.TooSmall, ComputerAiState.Nobody -> NoAi
-            is ComputerAiState.GettingReady -> GettingReady(ai.content.seconds)
+            is ComputerAiState.GettingReady -> if (ai.itsOwnIsOff) SwitchedOff else GettingReady(state.content.seconds)
             ComputerAiState.NoRoom -> NoRoom
             ComputerAiState.SwitchedOff -> SwitchedOff
-            ComputerAiState.Ready, null -> null
+            ComputerAiState.Ready -> if (ai.itsOwnIsOff) SwitchedOff else null
+            null -> null
         }
+
+        /** The one that would answer is the computer's own, and somebody there switched it off. */
+        private val ComputerAi.itsOwnIsOff get() = computer_switched_off == true && answers == ComputerDoer.Computer
     }
 }

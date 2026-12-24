@@ -45,7 +45,7 @@ class ComputerRulesTest {
     @Test fun whatTheComputerSaidDecidesHowItStands() {
         val now = base.long("now")!!
         val cases = base["cases"]!!.jsonArray.map { it.jsonObject }
-        assertEquals(51, cases.size)
+        assertEquals(53, cases.size)
         for (c in cases) {
             val name = c.text("name")!!
             var book = ComputerBook().paired(hello(null), now)
@@ -66,7 +66,7 @@ class ComputerRulesTest {
 
     @Test fun thatAnAiIsOffIsNewsOnlyAsLongAsItIsOff() {
         val cases = base["news"]!!.jsonArray.map { it.jsonObject }
-        assertEquals(12, cases.size)
+        assertEquals(20, cases.size)
         for (c in cases) {
             val news = ContractReading.read<ComputerNumbered>(buildJsonObject { put("n", c.long("n") ?: 12); put("at", 1); put("news", c["news"]!!) }.toString())!!
             val state = if (c["noState"] == null) ContractReading.read<ComputerState>(laid(base["state"]!!, c["state"]).toString())!! else null
@@ -84,7 +84,7 @@ class ComputerRulesTest {
     @Test fun aQuestionIsSentAgainOnlyWhenItNeverCame() {
         val doc = vector("refusals")
         val cases = doc["refusals"]!!.jsonArray.map { it.jsonObject }
-        assertEquals(24, cases.size)
+        assertEquals(27, cases.size)
         for (c in cases) {
             val got = Refusal.read(c.text("body")!!)
             val want = (c["refusal"] as? JsonObject)?.let { r -> Refusal(ComputerWhy.entries.first { it.string == r.text("why") }, r.long("seconds")?.toInt(), r.long("until")) }

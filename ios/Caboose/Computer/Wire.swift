@@ -181,8 +181,12 @@ nonisolated public struct ComputerAi: Codable, Sendable, Equatable, Hashable {
 	public let voice: ComputerDoer
 	public let aloud: ComputerDoer
 	public let pictures: ComputerDoer
+	/// Somebody at the computer switched its own AI off for this phone, also while a service
+	/// answers. It is true or missing, and missing only means "not switched off for you". It does
+	/// not say that there is an AI, or that it is ready. Since contract 3.
+	public let computer_switched_off: Bool?
 
-	public init(state: ComputerAiState, room: Int, answers: ComputerDoer, photos: ComputerDoer, voice: ComputerDoer, aloud: ComputerDoer, pictures: ComputerDoer) {
+	public init(state: ComputerAiState, room: Int, answers: ComputerDoer, photos: ComputerDoer, voice: ComputerDoer, aloud: ComputerDoer, pictures: ComputerDoer, computer_switched_off: Bool?) {
 		self.state = state
 		self.room = room
 		self.answers = answers
@@ -190,6 +194,7 @@ nonisolated public struct ComputerAi: Codable, Sendable, Equatable, Hashable {
 		self.voice = voice
 		self.aloud = aloud
 		self.pictures = pictures
+		self.computer_switched_off = computer_switched_off
 	}
 }
 
@@ -422,6 +427,16 @@ nonisolated public struct ComputerAsk: Codable, Sendable, Equatable, Hashable {
 		self.ask = ask
 		self.about = about
 		self.until = until
+	}
+}
+
+/// The computer cannot get to it now.
+nonisolated public struct ComputerAway: Codable, Sendable, Equatable, Hashable {
+	/// When the computer noticed it. Nothing when nobody knows, such as after a restart.
+	public let since: ComputerTime?
+
+	public init(since: ComputerTime?) {
+		self.since = since
 	}
 }
 
@@ -871,6 +886,10 @@ nonisolated public enum ComputerWhy: String, Codable, Sendable, Equatable, Hasha
 	case notFound
 	/// The thing is not as the phone saw it: take the state again.
 	case changed
+	/// This phone still has the folder, and the computer cannot get to it now, such as one on a stick
+	/// that is not plugged in. For a call, and for one file of a work. The same call works once it is
+	/// back. Since contract 3.
+	case folderAway
 	/// Such as a code that was used, an old list, or a question that is over and whose answer is
 	/// not there any more. Asking again needs a new id.
 	case expired
@@ -938,12 +957,18 @@ nonisolated public struct ComputerFind: Codable, Sendable, Equatable, Hashable {
 nonisolated public struct ComputerFolder: Codable, Sendable, Equatable, Hashable {
 	public let folder: ComputerId
 	public let name: String
+	/// While it is away the last number that is known, and 0 when none is.
 	public let files: Int
+	/// There while the computer cannot get to the folder, such as one on a stick that is not plugged
+	/// in. A call into it may still work, and one into a folder without it may say `folderAway`. Since
+	/// contract 3: an older phone does not get the folder then.
+	public let away: ComputerAway?
 
-	public init(folder: ComputerId, name: String, files: Int) {
+	public init(folder: ComputerId, name: String, files: Int, away: ComputerAway?) {
 		self.folder = folder
 		self.name = name
 		self.files = files
+		self.away = away
 	}
 }
 
@@ -1675,8 +1700,8 @@ nonisolated public struct ComputerOutcome: Codable, Sendable, Equatable, Hashabl
 	public let undo: ComputerId?
 	/// What at least one of the old files had and the new ones have not: "chapters", "attachments",
 	/// "formFields", "readingMarks", "signatures", "media" for films, sounds and 3D, "otherPictures"
-	/// for more full pictures in one photo. An unknown word says that something is left behind, so
-	/// the phone warns in general. Missing when nothing is lost, and before contract 3.
+	/// for more full pictures in one photo, "motion" for the short film in a moving photo. An unknown
+	/// word says that something is left behind, so the phone warns in general. Missing when nothing is lost, and before contract 3.
 	public let leftBehind: [String]?
 	/// How many files of a `Put` were left out because they lay there already. They are in no other
 	/// number. Missing when there are none, and before contract 3.

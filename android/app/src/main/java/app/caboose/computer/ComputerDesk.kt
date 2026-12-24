@@ -23,12 +23,8 @@ data class SharedFolder(val id: ComputerId, val name: String, val files: Int, /*
     data class Gone(val since: Long?)
 }
 
-/**
- * What the contract has a name for already and the types of this app do not: which folders are not there now. A line that knows it says it here.
- * Once the types have it, it is read from the state and this goes.
- */
-interface ComputerFolderNews {
-    suspend fun away(): Map<ComputerId, SharedFolder.Gone>
+/** A line that notices by itself when something is different at the computer. */
+interface ComputerChanges {
     /**
      * The live line. [heard] gets the whole state first and then everything that happens, so nothing falls between a look and the wait. It returns
      * when the computer ends it, and throws when the line breaks. [after] is the last number of news that was seen.
@@ -53,11 +49,11 @@ class ComputerDesk(
     }
 
     /** [computer] is null when it is not connected any more. */
-    data class View(val computer: KnownComputer?, val key: KeyIs, val reach: Reach = Reach.Asking, val away: Map<ComputerId, SharedFolder.Gone> = emptyMap(),
+    data class View(val computer: KnownComputer?, val key: KeyIs, val reach: Reach = Reach.Asking,
         /** It may have a new key, and then only a new code helps: it could not be checked for more than a day, or at the third try by hand. */ val anew: Boolean = false) {
         val can get() = ComputerCan.read(computer?.state?.can.orEmpty())
         /** Null as long as the computer has not said them, which is not the same as none. */
-        val folders get() = computer?.state?.folders?.map { SharedFolder(it.folder, ComputerText.clean(it.name, ComputerText.NAME), it.files, away[it.folder]) }
+        val folders get() = computer?.state?.folders?.map { SharedFolder(it.folder, ComputerText.clean(it.name, ComputerText.NAME), it.files, it.away?.let { a -> SharedFolder.Gone(a.since) }) }
         val reached get() = reach != Reach.NotHere && reach != Reach.NotChecked && reach != Reach.Later
         fun standing(network: Boolean, now: Long) = computer?.let { Standing.of(it, network, reached, null, key, now) }
     }
@@ -121,10 +117,10 @@ class ComputerDesk(
         val before = looks
         withContext(Dispatchers.IO) {
             if (one.isLocked) one.withLock { }
-            if (open() !is ComputerFolderNews) askUnlessHeard(before)
+            if (open() !is ComputerChanges) askUnlessHeard(before)
             while (true) {
                 val line = open()
-                if (line == null || line !is ComputerFolderNews) break
+                if (line == null || line !is ComputerChanges) break
                 follow(line, line)
                 line.changed()
             }
@@ -132,7 +128,7 @@ class ComputerDesk(
     }
 
     /** Greets it, and then stays on the live line until that ends. */
-    private suspend fun follow(line: ComputerLine, news: ComputerFolderNews) {
+    private suspend fun follow(line: ComputerLine, news: ComputerChanges) {
         val known = store.book[id] ?: return
         val contract = inRow {
             var use: Int? = null
@@ -146,7 +142,7 @@ class ComputerDesk(
                     late.cancel()
                     inRow {
                         write(known.pairing) { it.hears(id, message, now()).book }
-                        show(Reach.Here, known.pairing, if (message is ComputerLive.State) news else null)
+                        show(Reach.Here, known.pairing)
                     }
                 }
                 late.cancel()
@@ -168,12 +164,10 @@ class ComputerDesk(
             write(known.pairing) { it.hears(id, ComputerLive.State(state), now()).book }
             Reach.Here
         }
-        show(reach, known?.pairing, line as? ComputerFolderNews, byHand)
+        show(reach, known?.pairing, byHand)
     }
 
-    /** [news] is asked which folders are away. Without it that stays as it was. */
-    private suspend fun show(reach: Reach, pairing: String?, news: ComputerFolderNews? = null, byHand: Boolean = false) {
-        val away = if (reach == Reach.Here && news != null) try { bounded { news.away() } } catch (_: IOException) { views.value.away } else views.value.away
+    private fun show(reach: Reach, pairing: String?, byHand: Boolean = false) {
         if (pairing != null && reach == Reach.NotChecked) {
             if (byHand) tries++
             // Disconnected in between, or the disk is full: the next look counts then.
@@ -181,7 +175,7 @@ class ComputerDesk(
         } else if (reach != Reach.NotHere && reach != Reach.Later) tries = 0
         val computer = store.book[id]
         val anew = reach == Reach.NotChecked && (tries >= TRIES || computer?.unchecked?.let { now() - it > Since.DAY } == true)
-        views.value = View(computer, store.keyIs(id), reach, away, anew)
+        views.value = View(computer, store.keyIs(id), reach, anew)
     }
 
     private class NotWritten : IOException("It could not be written down.")
@@ -264,8 +258,7 @@ class ComputerDesk(
         bounded(within) {
             val result = line.call(number, call)
             but(result)?.let { return@bounded it }
-            val away = if (result is ComputerCallResult.Fault && folder != null) (line as? ComputerFolderNews)?.away()?.get(folder) else null
-            said(result, inside, away)
+            said(result, inside, views.value.folders?.firstOrNull { it.id == folder }?.away)
         }
     }
 
@@ -283,7 +276,7 @@ class ComputerDesk(
     companion object {
         private const val TRIES = 3
 
-        /** [inside]: it was asked about something below the folder. [away]: the computer says that this folder is not there now. */
+        /** [inside]: it was asked about something below the folder. [away]: what the computer said last of this folder, for the time since when. */
         fun said(result: ComputerCallResult?, inside: Boolean, away: SharedFolder.Gone?): Said = when (result) {
             ComputerCallResult.Done -> Said.Done
             ComputerCallResult.AtTheComputer -> Said.AtTheComputer
@@ -296,7 +289,8 @@ class ComputerDesk(
                 ComputerWhy.GettingReady, ComputerWhy.NoRoom, ComputerWhy.Busy -> Said.Later(result.content.seconds)
                 ComputerWhy.NotAllowed -> Said.NotAllowed
                 ComputerWhy.NotFound -> if (inside) Said.NotThere else Said.NotAllowed
-                else -> if (away != null) Said.FolderAway(away.since) else Said.Failed
+                ComputerWhy.FolderAway -> Said.FolderAway(away?.since)
+                else -> Said.Failed
             }
             else -> Said.Failed
         }

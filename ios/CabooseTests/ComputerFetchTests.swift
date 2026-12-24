@@ -79,12 +79,12 @@ private final class Here {}
     // MARK: On its way
 
     /// The line of the pretend computer. It writes down what was asked, and a test can put its own parcel in the place.
-    @MainActor private final class Watched: ComputerLine, ComputerFolderNews {
+    @MainActor private final class Watched: ComputerLine, ComputerChanges {
         typealias Take = @MainActor (Data) async throws -> Void
-        let real: any ComputerLine & ComputerFolderNews
+        let real: any ComputerLine & ComputerChanges
         var opened: [String] = [], from: [Int64] = []
         var instead: (@MainActor (@escaping Take) async throws -> Bool?)?, after: (@MainActor (@escaping Take) async throws -> Void)?
-        init(_ real: any ComputerLine & ComputerFolderNews) { self.real = real }
+        init(_ real: any ComputerLine & ComputerChanges) { self.real = real }
         func hello() async throws -> ComputerHello? { try await real.hello() }
         func state(_ contract: Int) async throws -> ComputerState? { try await real.state(contract) }
         @MainActor func call(_ contract: Int, _ call: ComputerCall, id: String) async throws -> ComputerCallResult? { if case .open(let o) = call { opened.append(o.path) }; return try await real.call(contract, call, id: id) }
@@ -96,7 +96,6 @@ private final class Here {}
             return whole
         }
         func have(_ contract: Int, _ parcel: ComputerId) async throws { try await real.have(contract, parcel) }
-        func away() async throws -> [ComputerId: SharedFolder.Gone] { try await real.away() }
         func live(_ contract: Int, after: Int, heard: @escaping @MainActor (ComputerLive) async throws -> Void) async throws { try await real.live(contract, after: after, heard: heard) }
         func changed() async throws { try await real.changed() }
     }
@@ -106,7 +105,7 @@ private final class Here {}
         while true { if case .words = p.step { break }; await Task.yield() }
         pretend.yes(); await run.value
         #expect(try store.book.computers.count == 1)
-        return Watched(try #require(pretend.line(PretendComputers.first) as? any ComputerLine & ComputerFolderNews))
+        return Watched(try #require(pretend.line(PretendComputers.first) as? any ComputerLine & ComputerChanges))
     }
     private func fetch(_ name: String, _ line: Watched, folder: String = "f-1", in dir: URL? = nil, bound: Duration = .seconds(30)) -> ComputerFetch {
         let desk = ComputerDesk(store, PretendComputers.first, line: { _, _ in line }, bound: bound, now: { 1_798_100_000 })

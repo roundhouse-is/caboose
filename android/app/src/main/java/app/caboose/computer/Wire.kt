@@ -86,7 +86,11 @@ data class ComputerAi (
 	val photos: ComputerDoer,
 	val voice: ComputerDoer,
 	val aloud: ComputerDoer,
-	val pictures: ComputerDoer
+	val pictures: ComputerDoer,
+	/// Somebody at the computer switched its own AI off for this phone, also while a service
+	/// answers. It is true or missing, and missing only means "not switched off for you". It does
+	/// not say that there is an AI, or that it is ready. Since contract 3.
+	val computer_switched_off: Boolean? = null
 )
 
 /// The answer to a card, `Done` at once. The computer looks at the folder when the work begins. If it
@@ -176,6 +180,13 @@ data class ComputerAsk (
 	val ask: ComputerId,
 	val about: ComputerAskAbout,
 	val until: ComputerTime
+)
+
+/// The computer cannot get to it now.
+@Serializable
+data class ComputerAway (
+	/// When the computer noticed it. Nothing when nobody knows, such as after a restart.
+	val since: ComputerTime? = null
 )
 
 /// Generated type representing the anonymous struct variant `Seen` of the `Call` Rust enum
@@ -440,6 +451,11 @@ enum class ComputerWhy(val string: String) {
 	/// The thing is not as the phone saw it: take the state again.
 	@SerialName("changed")
 	Changed("changed"),
+	/// This phone still has the folder, and the computer cannot get to it now, such as one on a stick
+	/// that is not plugged in. For a call, and for one file of a work. The same call works once it is
+	/// back. Since contract 3.
+	@SerialName("folderAway")
+	FolderAway("folderAway"),
 	/// Such as a code that was used, an old list, or a question that is over and whose answer is
 	/// not there any more. Asking again needs a new id.
 	@SerialName("expired")
@@ -515,7 +531,12 @@ data class ComputerFind (
 data class ComputerFolder (
 	val folder: ComputerId,
 	val name: String,
-	val files: Int
+	/// While it is away the last number that is known, and 0 when none is.
+	val files: Int,
+	/// There while the computer cannot get to the folder, such as one on a stick that is not plugged
+	/// in. A call into it may still work, and one into a folder without it may say `folderAway`. Since
+	/// contract 3: an older phone does not get the folder then.
+	val away: ComputerAway? = null
 )
 
 @Serializable
@@ -907,8 +928,8 @@ data class ComputerOutcome (
 	val undo: ComputerId? = null,
 	/// What at least one of the old files had and the new ones have not: "chapters", "attachments",
 	/// "formFields", "readingMarks", "signatures", "media" for films, sounds and 3D, "otherPictures"
-	/// for more full pictures in one photo. An unknown word says that something is left behind, so
-	/// the phone warns in general. Missing when nothing is lost, and before contract 3.
+	/// for more full pictures in one photo, "motion" for the short film in a moving photo. An unknown
+	/// word says that something is left behind, so the phone warns in general. Missing when nothing is lost, and before contract 3.
 	val leftBehind: List<String>? = null,
 	/// How many files of a `Put` were left out because they lay there already. They are in no other
 	/// number. Missing when there are none, and before contract 3.

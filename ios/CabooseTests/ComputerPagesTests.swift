@@ -251,6 +251,26 @@ private final class Here {}
         #expect(desk.view.folders?.map(\.id) == ["f-1", "f-3"])
     }
 
+    /// It says one thing to every call.
+    private struct Refusing: ComputerLine {
+        let real: any ComputerLine, why: ComputerWhy
+        func hello() async throws -> ComputerHello? { try await real.hello() }
+        func state(_ contract: Int) async throws -> ComputerState? { try await real.state(contract) }
+        func call(_ contract: Int, _ call: ComputerCall, id: String) async throws -> ComputerCallResult? { .fault(.init(why: why, seconds: nil, until: nil)) }
+    }
+
+    /// Pulled out since the last look: the computer says it to the call, and nothing else that fails is taken for it.
+    @Test(.timeLimit(.minutes(1))) func aFolderThatWentAwayIsSaidByTheCall() async throws {
+        let pretend = PretendComputers(""), at = now; await scan(pretend); var why = ComputerWhy.folderAway
+        let desk = ComputerDesk(store, PretendComputers.first, line: { id, _ in Refusing(real: pretend.line(id), why: why) }, now: { at })
+        await desk.refresh(); #expect(desk.view.folders?.map(\.away) == [nil, nil, nil])
+        #expect(await desk.list("f-2", "") == .folderAway(since: nil))
+        pretend.set("folderaway"); await desk.refresh()
+        let since = try #require(desk.view.folders?[1].away?.since)
+        #expect(await desk.list("f-2", "") == .folderAway(since: since))
+        why = .failed; #expect(await desk.list("f-2", "") == .failed)
+    }
+
     @Test(.timeLimit(.minutes(1))) func whatWasSaidLastStaysWhenTheComputerIsAway() async throws {
         let pretend = PretendComputers(""); await scan(pretend)
         let desk = desk(pretend); await desk.refresh()
@@ -451,18 +471,17 @@ private final class Here {}
     // MARK: What goes wrong
 
     /// The line of `real`, but for what a test wants otherwise.
-    private struct Odd: ComputerLine, ComputerFolderNews {
-        let real: any ComputerLine & ComputerFolderNews
+    private struct Odd: ComputerLine, ComputerChanges {
+        let real: any ComputerLine & ComputerChanges
         var greets: (@Sendable () async throws -> ComputerHello?)?, stands: (@Sendable () async throws -> ComputerState?)?, answers: (@Sendable (ComputerCall) async throws -> ComputerCallResult?)?
         func hello() async throws -> ComputerHello? { if let greets { try await greets() } else { try await real.hello() } }
         func state(_ contract: Int) async throws -> ComputerState? { if let stands { try await stands() } else { try await real.state(contract) } }
         func call(_ contract: Int, _ call: ComputerCall, id: String) async throws -> ComputerCallResult? { if let answers { try await answers(call) } else { try await real.call(contract, call, id: id) } }
-        func away() async throws -> [ComputerId: SharedFolder.Gone] { try await real.away() }
         func live(_ contract: Int, after: Int, heard: @escaping @MainActor (ComputerLive) async throws -> Void) async throws { try await real.live(contract, after: after, heard: heard) }
         func changed() async throws { try await real.changed() }
     }
     private func odd(_ pretend: PretendComputers, bound: Duration = .seconds(30), _ change: @escaping (inout Odd) -> Void = { _ in }, now: @escaping () -> Int = { 1_798_100_000 }) throws -> ComputerDesk {
-        let real = try #require(pretend.line(PretendComputers.first) as? any ComputerLine & ComputerFolderNews)
+        let real = try #require(pretend.line(PretendComputers.first) as? any ComputerLine & ComputerChanges)
         return ComputerDesk(store, PretendComputers.first, line: { _, _ in var line = Odd(real: real); change(&line); return line }, bound: bound, now: now)
     }
     private nonisolated final class Gate: Sendable {

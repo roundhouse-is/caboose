@@ -1010,6 +1010,11 @@
     {
       "seconds": null,
       "until": null,
+      "why": "folderAway"
+    },
+    {
+      "seconds": null,
+      "until": null,
       "why": "expired"
     },
     {
@@ -1198,6 +1203,7 @@
           "answers": {
             "type": "computer"
           },
+          "computer_switched_off": true,
           "photos": {
             "content": {
               "service": "4"
@@ -1252,9 +1258,26 @@
         },
         "folders": [
           {
+            "away": null,
             "files": 4120,
             "folder": "f-1",
             "name": "Photos 2026"
+          },
+          {
+            "away": {
+              "since": 1798047600
+            },
+            "files": 5000,
+            "folder": "f-2",
+            "name": "Holiday"
+          },
+          {
+            "away": {
+              "since": null
+            },
+            "files": 0,
+            "folder": "f-3",
+            "name": "Stick"
           }
         ],
         "news": 12,
@@ -1626,7 +1649,8 @@
                   "readingMarks",
                   "signatures",
                   "media",
-                  "otherPictures"
+                  "otherPictures",
+                  "motion"
                 ],
                 "moved": 212,
                 "parcels": [
@@ -3622,6 +3646,7 @@
         "answers": {
           "type": "computer"
         },
+        "computer_switched_off": true,
         "photos": {
           "content": {
             "service": "4"
@@ -3676,9 +3701,26 @@
       },
       "folders": [
         {
+          "away": null,
           "files": 4120,
           "folder": "f-1",
           "name": "Photos 2026"
+        },
+        {
+          "away": {
+            "since": 1798047600
+          },
+          "files": 5000,
+          "folder": "f-2",
+          "name": "Holiday"
+        },
+        {
+          "away": {
+            "since": null
+          },
+          "files": 0,
+          "folder": "f-3",
+          "name": "Stick"
         }
       ],
       "news": 12,
@@ -4050,7 +4092,8 @@
                 "readingMarks",
                 "signatures",
                 "media",
-                "otherPictures"
+                "otherPictures",
+                "motion"
               ],
               "moved": 212,
               "parcels": [
@@ -5747,6 +5790,7 @@
           },
           "type": "service"
         },
+        "computer_switched_off": null,
         "photos": {
           "type": "thisPhone"
         },
@@ -5804,6 +5848,7 @@
         "answers": {
           "type": "thisPhone"
         },
+        "computer_switched_off": null,
         "photos": {
           "type": "nobody"
         },
@@ -5858,6 +5903,7 @@
         "answers": {
           "type": "nobody"
         },
+        "computer_switched_off": null,
         "photos": {
           "type": "computer"
         },
@@ -5909,6 +5955,7 @@
         "answers": {
           "type": "computer"
         },
+        "computer_switched_off": null,
         "photos": {
           "content": {
             "service": "4"
@@ -5971,6 +6018,7 @@
           },
           "type": "service"
         },
+        "computer_switched_off": null,
         "photos": {
           "type": "thisPhone"
         },
@@ -6023,6 +6071,7 @@
         "answers": {
           "type": "thisPhone"
         },
+        "computer_switched_off": true,
         "photos": {
           "type": "nobody"
         },
@@ -6079,6 +6128,7 @@
         "answers": {
           "type": "nobody"
         },
+        "computer_switched_off": null,
         "photos": {
           "type": "computer"
         },

@@ -238,7 +238,7 @@ import Testing
         func hello() async throws -> ComputerHello? { guard let said else { throw URLError(.timedOut) }; add("hello"); try before(); return said }
         func state(_ contract: Int) async throws -> ComputerState? {
             add("state \(contract)")
-            let ai = ComputerAi(state: .nobody, room: 0, answers: .nobody, photos: .nobody, voice: .nobody, aloud: .nobody, pictures: .nobody)
+            let ai = ComputerAi(state: .nobody, room: 0, answers: .nobody, photos: .nobody, voice: .nobody, aloud: .nobody, pictures: .nobody, computer_switched_off: nil)
             return .init(news: 8, computer: .init(name: "Study", system: .linux, paused: nil), you: .init(name: "Priya", may: .onlyAi, leaves: nil, paused: false), others: [], ai: ai,
                          can: [], services: [], folders: [], ownFolder: nil, works: works, asks: [])
         }

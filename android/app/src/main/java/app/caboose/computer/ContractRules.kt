@@ -27,14 +27,14 @@ object ContractRules {
 
     /**
      * False when an AI was switched off, and [state] shows that it is on again. The page asks this for each piece of news that the person has not
-     * seen. An older state cannot say it, and a missing one neither. While a service answers, the state does not say whether the computer's own
-     * AI is on, so that news stays until the computer drops it.
+     * seen. An older state cannot say it, and a missing one neither. For the computer's own AI the state has a word of its own, whoever answers
+     * in the meantime. A service that is on stands among the services.
      */
     fun isStillNews(news: ComputerNumbered, state: ComputerState?): Boolean {
         val off = (news.news as? ComputerNews.SwitchedOff)?.content ?: return true
         if (state == null || state.news < news.n) return true
         if (off.service != null) return state.services.none { it.service == off.service }
-        return state.ai.answers is ComputerDoer.Service || state.ai.state == ComputerAiState.SwitchedOff || state.ai.state == ComputerAiState.Nobody && state.services.isNotEmpty()
+        return state.ai.computer_switched_off == true
     }
 
     /** What the phone signs when the person picked a file. Null when an id has another form: it could move a mark to another place. */

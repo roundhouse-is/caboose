@@ -58,7 +58,7 @@ private final class Here {}
 
     @Test func whatTheComputerSaidDecidesHowItStands() throws {
         let base = try vector("standing"), now = try #require(base["now"]?.count), cases = try #require(base["cases"]?.items)
-        #expect(cases.count == 51)
+        #expect(cases.count == 53)
         for c in cases {
             let name = Comment(rawValue: c["name"]?.text ?? "")
             var book = ComputerBook()
@@ -79,7 +79,7 @@ private final class Here {}
 
     @Test func thatAnAiIsOffIsNewsOnlyAsLongAsItIsOff() throws {
         let base = try vector("standing"), cases = try #require(base["news"]?.items), usual = try #require(base["state"])
-        #expect(cases.count == 12)
+        #expect(cases.count == 20)
         for c in cases {
             let name = Comment(rawValue: c["name"]?.text ?? "")
             let said = JSON.obj(("n", c["n"] ?? .int(12)), ("at", .int(1)), ("news", c["news"] ?? .null))
@@ -102,7 +102,7 @@ private final class Here {}
 
     @Test func aQuestionIsSentAgainOnlyWhenItNeverCame() throws {
         let doc = try vector("refusals"), cases = try #require(doc["refusals"]?.items), ids = try #require(doc["ids"]?.items)
-        #expect(cases.count == 24 && ids.count == 10)
+        #expect(cases.count == 27 && ids.count == 10)
         for c in cases {
             let name = Comment(rawValue: c["name"]?.text ?? ""), got = try Refusal.read(#require(c["body"]?.text))
             #expect(got?.why.rawValue == c["refusal"]?["why"]?.text, name)

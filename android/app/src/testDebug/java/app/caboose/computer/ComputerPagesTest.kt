@@ -53,7 +53,7 @@ class ComputerPagesTest {
 
     private fun line(pretend: PretendComputers) = { id: ComputerId, _: String ->
         val real = pretend.line(id)
-        object : ComputerLine by real, ComputerFolderNews by (real as ComputerFolderNews) {
+        object : ComputerLine by real, ComputerChanges by (real as ComputerChanges) {
             override suspend fun call(contract: Int, call: ComputerCall, id: String): ComputerCallResult? { told += call; return real.call(contract, call, id) }
         }
     }
@@ -170,6 +170,18 @@ class ComputerPagesTest {
         assertTrue(desk.list("f-2", "") is ComputerDesk.Said.FolderAway)
         assertEquals(ComputerDesk.Said.Done, desk.remove("f-2"))
         assertEquals(listOf("f-1", "f-3"), desk.view.value.folders!!.map { it.id })
+    }
+
+    /** Pulled out since the last look: the computer says it to the call, and nothing else that fails is taken for it. */
+    @Test fun aFolderThatWentAwayIsSaidByTheCall() = runBlocking {
+        val pretend = PretendComputers(""); scan(pretend); var why = ComputerWhy.FolderAway
+        val odd = { id: ComputerId, _: String -> object : ComputerLine by pretend.line(id) { override suspend fun call(contract: Int, call: ComputerCall, id: String) = ComputerCallResult.Fault(ComputerFault(why)) } }
+        val desk = ComputerDesk(store, PretendComputers.FIRST, odd) { NOW }
+        desk.refresh(); assertEquals(listOf(null, null, null), desk.view.value.folders!!.map { it.away })
+        assertEquals(ComputerDesk.Said.FolderAway(null), desk.list("f-2", ""))
+        pretend.set("folderaway"); desk.refresh(); val since = desk.view.value.folders!![1].away!!.since; assertNotNull(since)
+        assertEquals(ComputerDesk.Said.FolderAway(since), desk.list("f-2", ""))
+        why = ComputerWhy.Failed; assertEquals(ComputerDesk.Said.Failed, desk.list("f-2", ""))
     }
 
     @Test fun whatWasSaidLastStaysWhenTheComputerIsAway() = runBlocking {
@@ -471,7 +483,7 @@ class ComputerPagesTest {
     /** The live line begins with the whole state, so none is taken before it, and nothing falls in between. */
     @Test fun aPageThatIsOpenShowsWhatHappensThere() = runBlocking {
         val pretend = PretendComputers(""); scan(pretend); var looks = 0
-        val desk = odd(pretend) { real -> object : ComputerLine by real, ComputerFolderNews by (real as ComputerFolderNews) { override suspend fun state(contract: Int): ComputerState? { looks++; return real.state(contract) } } }
+        val desk = odd(pretend) { real -> object : ComputerLine by real, ComputerChanges by (real as ComputerChanges) { override suspend fun state(contract: Int): ComputerState? { looks++; return real.state(contract) } } }
         val page = launch { desk.watch() }
         suspend fun until(what: (ComputerDesk.View) -> Boolean) = withTimeout(10_000) { desk.view.first(what) }
         until { it.folders?.size == 3 }; pretend.set("empty"); until { it.folders?.size == 0 }

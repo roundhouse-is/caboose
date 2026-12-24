@@ -28,13 +28,12 @@ nonisolated enum ContractRules {
     }
 
     /// False when an AI was switched off, and `state` shows that it is on again. The page asks this for each piece of news that the person has
-    /// not seen. An older state cannot say it, and a missing one neither. While a service answers, the state does not say whether the
-    /// computer's own AI is on, so that news stays until the computer drops it.
+    /// not seen. An older state cannot say it, and a missing one neither. For the computer's own AI the state has a word of its own,
+    /// whoever answers in the meantime. A service that is on stands among the services.
     static func isStillNews(_ news: ComputerNumbered, _ state: ComputerState?) -> Bool {
         guard case .switchedOff(let off) = news.news, let state, state.news >= news.n else { return true }
         if let service = off.service { return !state.services.contains { $0.service == service } }
-        if case .service = state.ai.answers { return true }
-        return state.ai.state == .switchedOff || state.ai.state == .nobody && !state.services.isEmpty
+        return state.ai.computer_switched_off == true
     }
 
     /// What the phone signs when the person picked a file. Nil when an id has another form: it could move a mark to another place.

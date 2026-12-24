@@ -88,6 +88,7 @@ nonisolated enum ComputerWords {
         case .tookTooLong: "It took too long."
         case .changed: "It was changed or is gone."
         case .diskFull: "There is no room at the computer."
+        case .folderAway: "Its folder is not there now."
         default: "It did not work."
         }
     }

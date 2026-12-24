@@ -114,7 +114,7 @@ class WorksTest {
 
     @Test fun aWordThatIsNotKnownBreaksNothing() {
         fun answered(why: String) = """{"id":"k-1","result":{"type":"tried","content":{"asked":2,"worked":0,"failed":2,"files":[{"file":{"folder":"f-1","path":"why"},"why":"locked"},{"file":{"folder":"f-1","path":"b"},"why":"$why"}],"more":null}}}"""
-        for ((why, says) in cases("reasons", 13).map(::words)) {
+        for ((why, says) in cases("reasons", 14).map(::words)) {
             val files = (ContractReading.read<ComputerAnswered>(answered(why))!!.result as ComputerCallResult.Tried).content.files
             assertEquals(listOf("why", "b"), files.map { it.file.path })
             assertEquals(ComputerWhy.Locked, files[0].why)

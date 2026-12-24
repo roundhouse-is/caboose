@@ -62,7 +62,7 @@ class ComputerFetchTest {
         assertEquals(1, store.book.computers.size)
     }
 
-    private open inner class Watched(val real: ComputerLine) : ComputerLine by real, ComputerFolderNews by (real as ComputerFolderNews) {
+    private open inner class Watched(val real: ComputerLine) : ComputerLine by real, ComputerChanges by (real as ComputerChanges) {
         override suspend fun call(contract: Int, call: ComputerCall, id: String): ComputerCallResult? { if (call is ComputerCall.Open) opened += call.content.path; return real.call(contract, call, id) }
         override suspend fun parcel(contract: Int, parcel: ComputerId, from: Long, take: suspend (ByteArray) -> Unit): Boolean? { this@ComputerFetchTest.from += from; return real.parcel(contract, parcel, from, take) }
     }

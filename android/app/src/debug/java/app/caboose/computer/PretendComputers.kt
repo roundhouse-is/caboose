@@ -52,7 +52,7 @@ class PretendComputers(words: String) : ComputerMeeting, ComputerStandIn {
 
     fun line(id: ComputerId): ComputerLine = Line(id)
 
-    private inner class Line(private val id: ComputerId) : ComputerLine, ComputerFolderNews {
+    private inner class Line(private val id: ComputerId) : ComputerLine, ComputerChanges {
         private fun here() { if ("clock" in going) throw ComputerNotVerified(); if ("revoked" in going) throw ComputerRevoked(); if ("full" in going) throw ComputerTooMuch(); if ("off" in going || "away" in going && states > 0) throw IOException("It is away.") }
 
         override suspend fun hello(): ComputerHello? {
@@ -68,11 +68,11 @@ class PretendComputers(words: String) : ComputerMeeting, ComputerStandIn {
             return ComputerState(1, ComputerMachine(name(id), if (id == SECOND) ComputerSystem.Linux else ComputerSystem.Mac, paused), ComputerYou("Phone", ComputerMay.OwnThings(ComputerMayOwnThingsInner(false)), null, false),
                 if ("others" in going) listOf(ComputerOther("Anna", false), ComputerOther("Ben", false)) else emptyList(),
                 ComputerAi(ComputerAiState.NotTurnedOn, 0, ComputerDoer.Nobody, ComputerDoer.Nobody, ComputerDoer.Nobody, ComputerDoer.Nobody, ComputerDoer.Nobody),
-                listOf("folders", "jobs"), emptyList(), if (none) emptyList() else folders.toList(),
+                listOf("folders", "jobs"), emptyList(), if (none) emptyList() else folders.map { it.copy(away = gone(it.folder)) },
                 ComputerOwnFolder(if (none) 0 else things, if (none) 0 else 48_000_000, null, false), emptyList(), emptyList())
         }
 
-        override suspend fun away() = if ("folderaway" in going) mapOf("f-2" to SharedFolder.Gone(System.currentTimeMillis() / 1000 / 3600 * 3600 - 3600)) else emptyMap()
+        private fun gone(folder: ComputerId) = if ("folderaway" in going && folder == "f-2") ComputerAway(System.currentTimeMillis() / 1000 / 3600 * 3600 - 3600) else null
         /** What was set when this line was asked last, so that nothing set since then is missed. */
         private var last = turns.value
         override suspend fun live(contract: Int, after: Long, heard: suspend (ComputerLive) -> Unit) {
@@ -95,8 +95,7 @@ class PretendComputers(words: String) : ComputerMeeting, ComputerStandIn {
                 is ComputerCall.RemoveFolder -> { folders.removeAll { it.folder == call.content.folder }; ComputerCallResult.Done }
                 is ComputerCall.List -> when {
                     "notallowed" in going || "moved" in going && call.content.path.isNotEmpty() -> fault(ComputerWhy.NotFound)
-                    // The word for it is not in the types yet, and one that they do not know is read as this.
-                    call.content.folder in away() -> fault(ComputerWhy.Failed)
+                    gone(call.content.folder) != null -> fault(ComputerWhy.FolderAway)
                     else -> page(call.content)
                 }
                 is ComputerCall.Open -> when {
@@ -104,7 +103,7 @@ class PretendComputers(words: String) : ComputerMeeting, ComputerStandIn {
                     "gone" in going -> fault(ComputerWhy.NotFound)
                     "paused" in going -> ComputerCallResult.Fault(ComputerFault(ComputerWhy.Paused, null, System.currentTimeMillis() / 1000 / 3600 * 3600 + 7200))
                     "nospace" in going -> fault(ComputerWhy.DiskFull)
-                    call.content.folder in away() -> fault(ComputerWhy.Failed)
+                    gone(call.content.folder) != null -> fault(ComputerWhy.FolderAway)
                     else -> parcel(call.content.path.substringAfterLast('/'))
                 }
                 else -> fault(ComputerWhy.CallNotKnown)

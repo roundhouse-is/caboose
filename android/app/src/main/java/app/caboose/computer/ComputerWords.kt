@@ -97,6 +97,7 @@ object ComputerWords {
         ComputerWhy.TookTooLong -> "It took too long."
         ComputerWhy.Changed -> "It was changed or is gone."
         ComputerWhy.DiskFull -> "There is no room at the computer."
+        ComputerWhy.FolderAway -> "Its folder is not there now."
         else -> "It did not work."
     }
 

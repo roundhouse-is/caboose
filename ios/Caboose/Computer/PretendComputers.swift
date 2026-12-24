@@ -11,8 +11,8 @@ import UIKit
     private var going: Set<String>, then: Set<String>?
     /// What goes on from the first open of a file on.
     private var atFile: Set<String>?
-    private var folders = [ComputerFolder(folder: "f-1", name: "Photos 2026", files: 1204), ComputerFolder(folder: "f-2", name: "Holiday \u{202E}slides\n", files: 5000),
-                           ComputerFolder(folder: "f-3", name: "Tax and insurance papers of the whole family", files: 38)]
+    private var folders = [ComputerFolder(folder: "f-1", name: "Photos 2026", files: 1204, away: nil), ComputerFolder(folder: "f-2", name: "Holiday \u{202E}slides\n", files: 5000, away: nil),
+                           ComputerFolder(folder: "f-3", name: "Tax and insurance papers of the whole family", files: 38, away: nil)]
     private var states = 0
     private var asked: AsyncStream<Void>.Continuation?
     private var changes: [AsyncStream<Void>.Continuation] = []
@@ -83,14 +83,13 @@ import UIKit
 
     nonisolated func line(_ id: ComputerId) -> any ComputerLine { Line(all: self, id: id, seen: Seen()) }
 
-    private struct Line: ComputerLine, ComputerFolderNews {
+    private struct Line: ComputerLine, ComputerChanges {
         let all: PretendComputers, id: ComputerId
         func hello() async throws -> ComputerHello? { try await all.greet(id, seen) }
         func state(_ contract: Int) async throws -> ComputerState? { try await all.state(id) }
         func call(_ contract: Int, _ call: ComputerCall, id: String) async throws -> ComputerCallResult? { try await all.answer(call) }
         func parcel(_ contract: Int, _ parcel: ComputerId, from: Int64, take: @escaping @MainActor (Data) async throws -> Void) async throws -> Bool? { try await all.bytes(parcel, from, take) }
         func have(_ contract: Int, _ parcel: ComputerId) async throws { await all.has(parcel) }
-        func away() async throws -> [ComputerId: SharedFolder.Gone] { await all.gone }
         func live(_ contract: Int, after: Int, heard: @escaping @MainActor (ComputerLive) async throws -> Void) async throws { try await all.live(id, seen, heard) }
         func changed() async throws { try await all.change(seen) }
         let seen: Seen
@@ -113,7 +112,7 @@ import UIKit
 
     private func here() throws { if going.contains("clock") { throw ComputerNotVerified() }; if going.contains("revoked") { throw ComputerRevoked() }; if going.contains("full") { throw ComputerTooMuch() }; if going.contains("off") || going.contains("away") && states > 0 { throw URLError(.cannotConnectToHost) } }
     private var hour: Int { Int(Date().timeIntervalSince1970) / 3600 * 3600 }
-    private var gone: [ComputerId: SharedFolder.Gone] { going.contains("folderaway") ? ["f-2": .init(since: hour - 3600)] : [:] }
+    private func gone(_ folder: ComputerId) -> ComputerAway? { going.contains("folderaway") && folder == "f-2" ? .init(since: Int64(hour - 3600)) : nil }
 
     private func greet(_ id: ComputerId, _ seen: Seen) async throws -> ComputerHello? {
         seen.turn = turn
@@ -130,8 +129,8 @@ import UIKit
             news: 1, computer: .init(name: name(id), system: id == Self.second ? .linux : .mac, paused: going.contains("paused") ? .init(until: Int64(hour + 7200)) : nil),
             you: .init(name: "Phone", may: .ownThings(.init(fetch: false)), leaves: nil, paused: false),
             others: going.contains("others") ? [.init(name: "Anna", fetch: false), .init(name: "Ben", fetch: false)] : [],
-            ai: .init(state: .notTurnedOn, room: 0, answers: .nobody, photos: .nobody, voice: .nobody, aloud: .nobody, pictures: .nobody),
-            can: ["folders", "jobs"], services: [], folders: none ? [] : folders, ownFolder: .init(things: none ? 0 : 12, bytes: none ? 0 : 48_000_000, largest: nil, short: false), works: [], asks: [])
+            ai: .init(state: .notTurnedOn, room: 0, answers: .nobody, photos: .nobody, voice: .nobody, aloud: .nobody, pictures: .nobody, computer_switched_off: nil),
+            can: ["folders", "jobs"], services: [], folders: none ? [] : folders.map { .init(folder: $0.folder, name: $0.name, files: $0.files, away: gone($0.folder)) }, ownFolder: .init(things: none ? 0 : 12, bytes: none ? 0 : 48_000_000, largest: nil, short: false), works: [], asks: [])
     }
 
     // MARK: Files
@@ -221,15 +220,14 @@ import UIKit
         case .removeFolder(let r): folders.removeAll { $0.folder == r.folder }; return .done
         case .list(let l):
             if going.contains("notallowed") || going.contains("moved") && !l.path.isEmpty { return fault(.notFound) }
-            // The word for it is not in the types yet, and one that they do not know is read as this.
-            if gone[l.folder] != nil { return fault(.failed) }
+            if gone(l.folder) != nil { return fault(.folderAway) }
             return page(l)
         case .open(let o):
             if going.contains("notallowed") { return fault(.notAllowed) }
             if going.contains("gone") { return fault(.notFound) }
             if going.contains("paused") { return .fault(.init(why: .paused, seconds: nil, until: Int64(hour + 7200))) }
             if going.contains("nospace") { return fault(.diskFull) }
-            if gone[o.folder] != nil { return fault(.failed) }
+            if gone(o.folder) != nil { return fault(.folderAway) }
             return parcel(String(o.path.split(separator: "/").last ?? ""))
         default: return fault(.callNotKnown)
         }

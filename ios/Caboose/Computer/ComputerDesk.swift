@@ -9,10 +9,8 @@ nonisolated struct SharedFolder: Equatable, Sendable, Identifiable {
     var away: Gone?
 }
 
-/// What the contract has a name for already and the types of this app do not: which folders are not there now. A line that knows it says it
-/// here. Once the types have it, it is read from the state and this goes.
-nonisolated protocol ComputerFolderNews: Sendable {
-    func away() async throws -> [ComputerId: SharedFolder.Gone]
+/// A line that notices by itself when something is different at the computer.
+nonisolated protocol ComputerChanges: Sendable {
     /// The live line. `heard` gets the whole state first and then everything that happens, so nothing falls between a look and the wait. It
     /// returns when the computer ends it, and throws when the line breaks. `after` is the last number of news that was seen.
     func live(_ contract: Int, after: Int, heard: @escaping @MainActor (ComputerLive) async throws -> Void) async throws
@@ -110,13 +108,13 @@ nonisolated protocol ComputerFolderNews: Sendable {
     struct View {
         /// Nil when it is not connected any more.
         var computer: KnownComputer?
-        var key = KeyIs.gone, reach = Reach.asking, away: [ComputerId: SharedFolder.Gone] = [:]
+        var key = KeyIs.gone, reach = Reach.asking
         /// It may have a new key, and then only a new code helps: it could not be checked for more than a day, or at the third try by hand.
         var anew = false
 
         var can: Set<ComputerCan> { ComputerCan.read(computer?.state?.can ?? []) }
         /// Nil as long as the computer has not said them, which is not the same as none.
-        var folders: [SharedFolder]? { computer?.state?.folders.map { SharedFolder(id: $0.folder, name: ComputerText.clean($0.name, ComputerText.name), files: $0.files, away: away[$0.folder]) } }
+        var folders: [SharedFolder]? { computer?.state?.folders.map { SharedFolder(id: $0.folder, name: ComputerText.clean($0.name, ComputerText.name), files: $0.files, away: $0.away.map { .init(since: $0.since.map { Int($0) }) }) } }
         var reached: Bool { reach != .notHere && reach != .notChecked && reach != .later }
         func standing(network: Bool, now: Int) -> Standing? { computer.map { Standing.of($0, network: network, connected: reached, turn: nil, key: key, now: now) } }
     }
@@ -197,13 +195,13 @@ nonisolated protocol ComputerFolderNews: Sendable {
             guard let heard else { return }
             reach = heard.reach
         }
-        await show(reach, known.pairing, line as? any ComputerFolderNews, byHand: byHand)
+        show(reach, known.pairing, byHand: byHand)
     }
 
     /// Goes on until the page is closed, and shows each thing that happens there. An answer that is awaited already will do.
     func watch() async {
-        if asking > 0 { await last?.value } else if !(open() is any ComputerFolderNews) { await refresh() }
-        while !Task.isCancelled, let line = open(), let news = line as? any ComputerFolderNews {
+        if asking > 0 { await last?.value } else if !(open() is any ComputerChanges) { await refresh() }
+        while !Task.isCancelled, let line = open(), let news = line as? any ComputerChanges {
             await follow(line, news)
             do { try await news.changed() } catch { return }
         }
@@ -211,11 +209,11 @@ nonisolated protocol ComputerFolderNews: Sendable {
 
     private final class Once { var came = false }
     /// Greets it, and then stays on the live line until that ends.
-    private func follow(_ line: any ComputerLine, _ news: any ComputerFolderNews) async {
+    private func follow(_ line: any ComputerLine, _ news: any ComputerChanges) async {
         guard let known = try? store.book[id] else { return }
         let hello = await inRow {
             let hello = await self.hear(known.pairing) { try await self.greet(line, known.pairing) }
-            if let hello, hello.contract == nil { await self.show(hello.reach, known.pairing) }
+            if let hello, hello.contract == nil { self.show(hello.reach, known.pairing) }
             return hello
         }
         guard let contract = hello?.contract else { return }
@@ -224,7 +222,7 @@ nonisolated protocol ComputerFolderNews: Sendable {
             let work = Task {
                 try await news.live(contract, after: after) { message in
                     once.came = true
-                    try await self.inRow { await self.took(message, known.pairing, news) }.get()
+                    try await self.inRow { self.took(message, known.pairing) }.get()
                 }
             }
             let late = Task { try await Task.sleep(for: self.bound); if !once.came { work.cancel() } }
@@ -233,20 +231,15 @@ nonisolated protocol ComputerFolderNews: Sendable {
             return Greeting(reach: .here)
         }
         guard let end else { return }
-        if end.reach != .here || (try? store.keyIs(id)) == .gone { await inRow { await self.show(end.reach, known.pairing) } }
+        if end.reach != .here || (try? store.keyIs(id)) == .gone { await inRow { self.show(end.reach, known.pairing) } }
     }
-    private func took(_ message: ComputerLive, _ pairing: String, _ news: any ComputerFolderNews) async -> Result<Void, any Error> {
+    private func took(_ message: ComputerLive, _ pairing: String) -> Result<Void, any Error> {
         do { try write(pairing) { _ = $0.hears(self.id, message, now: self.now()) } } catch { return .failure(error) }
-        var whole = false
-        if case .state = message { whole = true }
-        await show(.here, pairing, whole ? news : nil)
+        show(.here, pairing)
         return .success(())
     }
 
-    /// `news` is asked which folders are away. Without it that stays as it was.
-    private func show(_ reach: Reach, _ pairing: String, _ news: (any ComputerFolderNews)? = nil, byHand: Bool = false) async {
-        var away = view.away
-        if reach == .here, let news, let new = try? await bounded({ try await news.away() }) { away = new }
+    private func show(_ reach: Reach, _ pairing: String, byHand: Bool = false) {
         let at = now()
         if reach == .notChecked {
             if byHand { tries += 1 }
@@ -255,7 +248,7 @@ nonisolated protocol ComputerFolderNews: Sendable {
         } else if reach != .notHere, reach != .later { tries = 0 }
         // Disconnected or connected anew in between.
         let computer = try? store.book[id], long = computer?.unchecked.map { at - $0 > Since.day } ?? false
-        view = View(computer: computer, key: (try? store.keyIs(id)) ?? .notNow, reach: reach, away: away, anew: reach == .notChecked && (tries >= 3 || long))
+        view = View(computer: computer, key: (try? store.keyIs(id)) ?? .notNow, reach: reach, anew: reach == .notChecked && (tries >= 3 || long))
     }
 
     private func open() -> (any ComputerLine)? {
@@ -370,9 +363,7 @@ nonisolated protocol ComputerFolderNews: Sendable {
             try await self.bounded(within: within) {
                 let result = try await line.call(number, call)
                 if let said = but(result) { return said }
-                var away: SharedFolder.Gone?
-                if case .fault = result, let folder { away = try await (line as? any ComputerFolderNews)?.away()[folder] }
-                return Self.said(result, inside: inside, away: away)
+                return await Self.said(result, inside: inside, away: self.view.folders?.first { $0.id == folder }?.away)
             }
         }
     }
@@ -390,7 +381,7 @@ nonisolated protocol ComputerFolderNews: Sendable {
         }
     }
 
-    /// `inside`: it was asked about something below the folder. `away`: the computer says that this folder is not there now.
+    /// `inside`: it was asked about something below the folder. `away`: what the computer said last of this folder, for the time since when.
     static func said(_ result: ComputerCallResult?, inside: Bool, away: SharedFolder.Gone?) -> Said {
         switch result {
         case .done: .done
@@ -405,7 +396,8 @@ nonisolated protocol ComputerFolderNews: Sendable {
             case .gettingReady, .noRoom, .busy: .later(seconds: f.seconds)
             case .notAllowed: .notAllowed
             case .notFound: inside ? .notThere : .notAllowed
-            default: away.map { .folderAway(since: $0.since) } ?? .failed
+            case .folderAway: .folderAway(since: away?.since)
+            default: .failed
             }
         default: .failed
         }

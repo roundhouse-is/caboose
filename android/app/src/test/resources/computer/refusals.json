@@ -24,6 +24,9 @@
     {"name": "switched off in the middle of a kept answer", "body": "{\"why\":\"switchedOff\",\"seconds\":null,\"until\":null}", "refusal": {"why": "switchedOff"}, "repeat": "tell", "says": "The AI for this question is switched off for this phone at Home computer."},
     {"name": "it names a service that was removed", "body": "{\"error\":{\"type\":\"caboose\",\"code\":\"changed\",\"message\":\"for logs\"}}", "refusal": {"why": "changed"}, "repeat": "takeState"},
     {"name": "it waited for a service that was removed", "body": "{\"error\":{\"type\":\"caboose\",\"code\":\"serviceEnded\",\"message\":\"for logs\"}}", "refusal": {"why": "serviceEnded"}, "repeat": "tell"},
+    {"name": "nobody had it although its AI is switched off", "body": "{\"why\":\"notFound\",\"seconds\":null,\"until\":null}", "refusal": {"why": "notFound"}, "repeat": "sendAgain", "code": "typeAgain"},
+    {"name": "somebody may have had it although its AI is switched off", "body": "{\"why\":\"expired\",\"seconds\":null,\"until\":null}", "refusal": {"why": "expired"}, "repeat": "tell", "code": "lookForNew"},
+    {"name": "a folder on a disk that was pulled out", "body": "{\"why\":\"folderAway\",\"seconds\":null,\"until\":null}", "refusal": {"why": "folderAway"}, "repeat": null},
     {"name": "a question without an id is a fault of the app", "body": "{\"error\":{\"type\":\"caboose\",\"code\":\"idMissing\",\"message\":\"for logs\"}}", "refusal": {"why": "idMissing"}, "repeat": null}
   ],
   "ids": [

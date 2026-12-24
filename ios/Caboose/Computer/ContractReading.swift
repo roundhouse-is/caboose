@@ -13,12 +13,15 @@ nonisolated enum ContractReading {
     ///
     /// The contract may get another reason without another number, and one that this app does not know means `failed`. Otherwise one file
     /// with a new reason would make the whole state unreadable. The end of a service has reasons of its own under the same name.
+    ///
+    /// An AI is switched off only when the computer says `true`. Anything else there is the same as nothing.
     static func known(_ j: JSON) -> JSON {
         switch j {
         case .object(let fields):
             let service = j["service"] != nil
             let looked = j["type"]?.text == "looked"
             return .object(fields.map { f in
+                if f.key == "computer_switched_off" { return .init(f.key, f.value.flag == true ? .bool(true) : .null) }
                 if let n = number(f.key, f.value) { return .init(f.key, .int(n)) }
                 if texts.contains(f.key), let text = cleaned(f.value, most(f.key, j)) { return .init(f.key, text) }
                 if looked, f.key == "content", case .object(let content) = f.value { return .init(f.key, Self.looked(content)) }
@@ -108,6 +111,8 @@ nonisolated enum LeftBehind: String, CaseIterable, Sendable {
     case chapters, attachments, formFields, readingMarks, signatures, media
     /// More full pictures in the file of one photo.
     case otherPictures
+    /// The short film in a moving photo.
+    case motion
     /// Something that this app has no word for. Leaving it out would say that nothing is lost.
     case somethingElse
 

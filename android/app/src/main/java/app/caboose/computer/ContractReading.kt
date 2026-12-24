@@ -4,6 +4,7 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.double
@@ -28,10 +29,13 @@ object ContractReading {
      *
      * The contract may get another reason without another number, and one that this app does not know means `failed`. Otherwise one file
      * with a new reason would make the whole state unreadable. The end of a service has reasons of its own under the same name.
+     *
+     * An AI is switched off only when the computer says `true`. Anything else there is the same as nothing.
      */
     fun known(e: JsonElement): JsonElement = when (e) {
         is JsonObject -> JsonObject(e.mapValues { (key, value) ->
-            if (value is JsonPrimitive && !value.isString && value.doubleOrNull != null) number(key, value)
+            if (key == "computer_switched_off") value.takeIf { it is JsonPrimitive && !it.isString && it.content == "true" } ?: JsonNull
+            else if (value is JsonPrimitive && !value.isString && value.doubleOrNull != null) number(key, value)
             else if (key in TEXTS && value is JsonPrimitive && value.isString) JsonPrimitive(ComputerText.clean(value.content, most(key, e)))
             else if (key in TEXTS && value is JsonArray) JsonArray(value.map { if (it is JsonPrimitive && it.isString) JsonPrimitive(ComputerText.clean(it.content, ComputerText.FILE)) else known(it) })
             else if (key == "content" && value is JsonObject && e.type() == "looked") looked(value)
@@ -104,6 +108,8 @@ enum class LeftBehind(val word: String) {
     Chapters("chapters"), Attachments("attachments"), FormFields("formFields"), ReadingMarks("readingMarks"), Signatures("signatures"), Media("media"),
     /** More full pictures in the file of one photo. */
     OtherPictures("otherPictures"),
+    /** The short film in a moving photo. */
+    Motion("motion"),
     /** Something that this app has no word for. Leaving it out would say that nothing is lost. */
     SomethingElse("somethingElse");
 
