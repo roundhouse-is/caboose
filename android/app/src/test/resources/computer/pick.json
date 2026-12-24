@@ -1,0 +1,45 @@
+{
+  "cases": [
+    {
+      "computer": "c-7f3a",
+      "file": "x-2",
+      "fits": true,
+      "list": "l-1",
+      "proof": "MEQCID1DR1/0SMahMz0so941IsV7lYYPUW5Fh9p2ZlkIoZ7SAiA3CrcZ7VvflIuI/V87PVwcAwjnJK72+UhrrkkcMN8Fug==",
+      "text": "caboose-pick-1|c-7f3a|l-1|x-2"
+    },
+    {
+      "computer": "c-7f3a",
+      "file": "x-3",
+      "fits": false,
+      "list": "l-1",
+      "proof": "MEQCID1DR1/0SMahMz0so941IsV7lYYPUW5Fh9p2ZlkIoZ7SAiA3CrcZ7VvflIuI/V87PVwcAwjnJK72+UhrrkkcMN8Fug==",
+      "text": "caboose-pick-1|c-7f3a|l-1|x-3"
+    },
+    {
+      "computer": "c-7f3a",
+      "file": "x-2",
+      "fits": false,
+      "list": "l-2",
+      "proof": "MEQCID1DR1/0SMahMz0so941IsV7lYYPUW5Fh9p2ZlkIoZ7SAiA3CrcZ7VvflIuI/V87PVwcAwjnJK72+UhrrkkcMN8Fug==",
+      "text": "caboose-pick-1|c-7f3a|l-2|x-2"
+    },
+    {
+      "computer": "c-0000",
+      "file": "x-2",
+      "fits": false,
+      "list": "l-1",
+      "proof": "MEQCID1DR1/0SMahMz0so941IsV7lYYPUW5Fh9p2ZlkIoZ7SAiA3CrcZ7VvflIuI/V87PVwcAwjnJK72+UhrrkkcMN8Fug==",
+      "text": "caboose-pick-1|c-0000|l-1|x-2"
+    },
+    {
+      "computer": "c-7f3a",
+      "file": "x-2",
+      "fits": false,
+      "list": "l-1",
+      "proof": "MEUCIQCCXqvrNi2zcKd5prYeFJUsrqE0TxAj+m1JtF6bF2766wIgf4VXzrxeoOT9WoZ5B/r9r1IjA2Vs8R39Pr7GtJaZw/I=",
+      "text": "caboose-pick-1|c-7f3a|l-1|x-2"
+    }
+  ],
+  "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEHhhTL9R1TALzBB2cdc6zO4P/2BrHzk/ogsyxyYvFiW6kbDEcTi/0DdlqNlPm5FRF0y3+SG7O11x6kMahiIHAow=="
+}

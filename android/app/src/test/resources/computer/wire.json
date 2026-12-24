@@ -1,0 +1,2561 @@
+{
+  "Answered": [
+    {
+      "id": "k-1",
+      "result": {
+        "type": "done"
+      }
+    },
+    {
+      "id": "k-2",
+      "result": {
+        "type": "atTheComputer"
+      }
+    },
+    {
+      "id": "k-3",
+      "result": {
+        "content": {
+          "items": [
+            {
+              "bytes": 48213,
+              "changed": 1798047720,
+              "files": 12,
+              "name": "House",
+              "path": "House"
+            },
+            {
+              "bytes": 48213,
+              "changed": 1798047720,
+              "files": null,
+              "name": "Energy bills 2026.xlsx",
+              "path": "House/Energy bills 2026.xlsx"
+            }
+          ],
+          "more": "200"
+        },
+        "type": "page"
+      }
+    },
+    {
+      "id": "k-4",
+      "result": {
+        "content": {
+          "files": [
+            {
+              "bytes": 3,
+              "changed": 1798047720,
+              "file": "x-2",
+              "name": "Rental contract.pdf",
+              "place": [
+                "Documents",
+                "House"
+              ]
+            }
+          ],
+          "list": "l-1"
+        },
+        "type": "found"
+      }
+    },
+    {
+      "id": "k-5",
+      "result": {
+        "content": {
+          "bytes": 3,
+          "name": "Rental contract.pdf",
+          "parcel": "p-1",
+          "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+          "until": 1798134120
+        },
+        "type": "parcel"
+      }
+    },
+    {
+      "id": "k-6",
+      "result": {
+        "content": {
+          "doing": {
+            "count": 212,
+            "deed": "put",
+            "thing": "photos"
+          },
+          "kind": "job",
+          "place": "Photos 2026",
+          "started": 1798047720,
+          "state": {
+            "content": {
+              "place": 2,
+              "seconds": 40
+            },
+            "type": "waiting"
+          },
+          "work": "w-1"
+        },
+        "type": "work"
+      }
+    },
+    {
+      "id": "k-7",
+      "result": {
+        "content": {
+          "count": 212,
+          "more": "200",
+          "moves": [
+            {
+              "from": "Lake.jpg",
+              "to": "June/Lake.jpg"
+            }
+          ]
+        },
+        "type": "moves"
+      }
+    },
+    {
+      "id": "k-8",
+      "result": {
+        "content": {
+          "seconds": null,
+          "until": null,
+          "why": "notLetInYet"
+        },
+        "type": "fault"
+      }
+    },
+    {
+      "id": "k-9",
+      "result": {
+        "content": {
+          "items": [],
+          "more": null
+        },
+        "type": "page"
+      }
+    },
+    {
+      "id": "k-10",
+      "result": {
+        "content": {
+          "count": 0,
+          "more": null,
+          "moves": []
+        },
+        "type": "moves"
+      }
+    }
+  ],
+  "Called": [
+    {
+      "call": {
+        "content": {
+          "contract": {
+            "newest": 2,
+            "oldest": 1
+          },
+          "pickKey": "MFkwEwYH"
+        },
+        "type": "introduce"
+      },
+      "id": "k-1"
+    },
+    {
+      "call": {
+        "content": {
+          "news": 9007199254740991
+        },
+        "type": "seen"
+      },
+      "id": "k-2"
+    },
+    {
+      "call": {
+        "type": "disconnect"
+      },
+      "id": "k-3"
+    },
+    {
+      "call": {
+        "content": {
+          "on": true
+        },
+        "type": "pauseForMe"
+      },
+      "id": "k-4"
+    },
+    {
+      "call": {
+        "content": {
+          "ask": "a-1",
+          "yes": true
+        },
+        "type": "answer"
+      },
+      "id": "k-5"
+    },
+    {
+      "call": {
+        "content": {
+          "service": "4",
+          "yes": false
+        },
+        "type": "useService"
+      },
+      "id": "k-6"
+    },
+    {
+      "call": {
+        "type": "addFolder"
+      },
+      "id": "k-7"
+    },
+    {
+      "call": {
+        "content": {
+          "folder": "f-1"
+        },
+        "type": "removeFolder"
+      },
+      "id": "k-8"
+    },
+    {
+      "call": {
+        "content": {
+          "after": "200",
+          "find": "bill",
+          "folder": "own",
+          "path": "House"
+        },
+        "type": "list"
+      },
+      "id": "k-9"
+    },
+    {
+      "call": {
+        "content": {
+          "paths": [
+            "House/Old.pdf"
+          ]
+        },
+        "type": "deleteOwn"
+      },
+      "id": "k-10"
+    },
+    {
+      "call": {
+        "type": "emptyOwnFolder"
+      },
+      "id": "k-11"
+    },
+    {
+      "call": {
+        "content": {
+          "folder": "f-1",
+          "path": "June/Lake.jpg"
+        },
+        "type": "open"
+      },
+      "id": "k-12"
+    },
+    {
+      "call": {
+        "content": {
+          "from": 1797961320,
+          "to": 1798047720,
+          "words": [
+            "rental",
+            "contract"
+          ]
+        },
+        "type": "find"
+      },
+      "id": "k-13"
+    },
+    {
+      "call": {
+        "content": {
+          "file": "x-2",
+          "list": "l-1",
+          "proof": "MEQCID1DR1/0SMahMz0so941IsV7lYYPUW5Fh9p2ZlkIoZ7SAiA3CrcZ7VvflIuI/V87PVwcAwjnJK72+UhrrkkcMN8Fug=="
+        },
+        "type": "take"
+      },
+      "id": "k-14"
+    },
+    {
+      "call": {
+        "content": {
+          "what": {
+            "content": {
+              "from": [
+                {
+                  "folder": "f-1",
+                  "path": "June/Lake.jpg"
+                }
+              ],
+              "job": {
+                "type": "unzip"
+              }
+            },
+            "type": "job"
+          },
+          "work": "w-1"
+        },
+        "type": "start"
+      },
+      "id": "k-15"
+    },
+    {
+      "call": {
+        "content": {
+          "work": "w-1"
+        },
+        "type": "stop"
+      },
+      "id": "k-16"
+    },
+    {
+      "call": {
+        "content": {
+          "after": null,
+          "work": "w-3"
+        },
+        "type": "showList"
+      },
+      "id": "k-17"
+    },
+    {
+      "call": {
+        "content": {
+          "ok": "o-1",
+          "rule": false,
+          "work": "w-3",
+          "yes": true
+        },
+        "type": "allow"
+      },
+      "id": "k-18"
+    },
+    {
+      "call": {
+        "content": {
+          "did": "d-1"
+        },
+        "type": "undo"
+      },
+      "id": "k-19"
+    },
+    {
+      "call": {
+        "content": {
+          "contract": {
+            "newest": 2,
+            "oldest": 1
+          },
+          "pickKey": null
+        },
+        "type": "introduce"
+      },
+      "id": "k-20"
+    },
+    {
+      "call": {
+        "content": {
+          "after": null,
+          "find": null,
+          "folder": "own",
+          "path": ""
+        },
+        "type": "list"
+      },
+      "id": "k-21"
+    },
+    {
+      "call": {
+        "content": {
+          "from": null,
+          "to": null,
+          "words": [
+            "rental",
+            "contract"
+          ]
+        },
+        "type": "find"
+      },
+      "id": "k-22"
+    },
+    {
+      "call": {
+        "content": {
+          "after": "200",
+          "work": "w-3"
+        },
+        "type": "showList"
+      },
+      "id": "k-23"
+    },
+    {
+      "call": {
+        "content": {
+          "ok": "o-1",
+          "rule": true,
+          "work": "w-3",
+          "yes": true
+        },
+        "type": "allow"
+      },
+      "id": "k-24"
+    },
+    {
+      "call": {
+        "content": {
+          "ok": "o-1",
+          "rule": false,
+          "work": "w-3",
+          "yes": false
+        },
+        "type": "allow"
+      },
+      "id": "k-25"
+    },
+    {
+      "call": {
+        "content": {
+          "what": {
+            "content": {
+              "folder": "f-1",
+              "inside": "June",
+              "work": "w-1"
+            },
+            "type": "put"
+          },
+          "work": "w-1"
+        },
+        "type": "start"
+      },
+      "id": "k-26"
+    },
+    {
+      "call": {
+        "content": {
+          "what": {
+            "content": {
+              "by": "day",
+              "folder": "f-1"
+            },
+            "type": "sort"
+          },
+          "work": "w-1"
+        },
+        "type": "start"
+      },
+      "id": "k-27"
+    },
+    {
+      "call": {
+        "content": {
+          "what": {
+            "content": {
+              "from": [
+                {
+                  "folder": "f-1",
+                  "path": "June/Lake.jpg"
+                },
+                {
+                  "folder": "f-1",
+                  "path": "June/Lake.jpg"
+                }
+              ],
+              "job": {
+                "content": {
+                  "side": 2048
+                },
+                "type": "smallerPhotos"
+              }
+            },
+            "type": "job"
+          },
+          "work": "w-1"
+        },
+        "type": "start"
+      },
+      "id": "k-28"
+    },
+    {
+      "call": {
+        "content": {
+          "what": {
+            "content": {
+              "from": [
+                {
+                  "folder": "f-1",
+                  "path": "June/Lake.jpg"
+                },
+                {
+                  "folder": "f-1",
+                  "path": "June/Lake.jpg"
+                }
+              ],
+              "job": {
+                "content": {
+                  "degrees": 90
+                },
+                "type": "turnPhotos"
+              }
+            },
+            "type": "job"
+          },
+          "work": "w-1"
+        },
+        "type": "start"
+      },
+      "id": "k-29"
+    },
+    {
+      "call": {
+        "content": {
+          "what": {
+            "content": {
+              "from": [
+                {
+                  "folder": "f-1",
+                  "path": "June/Lake.jpg"
+                },
+                {
+                  "folder": "f-1",
+                  "path": "June/Lake.jpg"
+                }
+              ],
+              "job": {
+                "content": {
+                  "format": "jpeg"
+                },
+                "type": "photosTo"
+              }
+            },
+            "type": "job"
+          },
+          "work": "w-1"
+        },
+        "type": "start"
+      },
+      "id": "k-30"
+    },
+    {
+      "call": {
+        "content": {
+          "what": {
+            "content": {
+              "from": [
+                {
+                  "folder": "f-1",
+                  "path": "June/Lake.jpg"
+                },
+                {
+                  "folder": "f-1",
+                  "path": "June/Lake.jpg"
+                }
+              ],
+              "job": {
+                "content": {
+                  "name": "Contracts"
+                },
+                "type": "joinPdfs"
+              }
+            },
+            "type": "job"
+          },
+          "work": "w-1"
+        },
+        "type": "start"
+      },
+      "id": "k-31"
+    },
+    {
+      "call": {
+        "content": {
+          "what": {
+            "content": {
+              "from": [
+                {
+                  "folder": "f-1",
+                  "path": "June/Lake.jpg"
+                },
+                {
+                  "folder": "f-1",
+                  "path": "June/Lake.jpg"
+                }
+              ],
+              "job": {
+                "content": {
+                  "pages": [
+                    "1-3",
+                    "7"
+                  ]
+                },
+                "type": "splitPdf"
+              }
+            },
+            "type": "job"
+          },
+          "work": "w-1"
+        },
+        "type": "start"
+      },
+      "id": "k-32"
+    },
+    {
+      "call": {
+        "content": {
+          "what": {
+            "content": {
+              "from": [
+                {
+                  "folder": "f-1",
+                  "path": "June/Lake.jpg"
+                },
+                {
+                  "folder": "f-1",
+                  "path": "June/Lake.jpg"
+                }
+              ],
+              "job": {
+                "content": {
+                  "name": "Contracts"
+                },
+                "type": "zip"
+              }
+            },
+            "type": "job"
+          },
+          "work": "w-1"
+        },
+        "type": "start"
+      },
+      "id": "k-33"
+    },
+    {
+      "call": {
+        "content": {
+          "what": {
+            "content": {
+              "from": [
+                {
+                  "folder": "f-1",
+                  "path": "June/Lake.jpg"
+                },
+                {
+                  "folder": "f-1",
+                  "path": "June/Lake.jpg"
+                }
+              ],
+              "job": {
+                "type": "unzip"
+              }
+            },
+            "type": "job"
+          },
+          "work": "w-1"
+        },
+        "type": "start"
+      },
+      "id": "k-34"
+    },
+    {
+      "call": {
+        "content": {
+          "what": {
+            "content": {
+              "by": "day",
+              "folder": "f-1"
+            },
+            "type": "sort"
+          },
+          "work": "w-1"
+        },
+        "type": "start"
+      },
+      "id": "k-35"
+    },
+    {
+      "call": {
+        "content": {
+          "what": {
+            "content": {
+              "by": "month",
+              "folder": "f-1"
+            },
+            "type": "sort"
+          },
+          "work": "w-1"
+        },
+        "type": "start"
+      },
+      "id": "k-36"
+    },
+    {
+      "call": {
+        "content": {
+          "what": {
+            "content": {
+              "by": "year",
+              "folder": "f-1"
+            },
+            "type": "sort"
+          },
+          "work": "w-1"
+        },
+        "type": "start"
+      },
+      "id": "k-37"
+    },
+    {
+      "call": {
+        "content": {
+          "what": {
+            "content": {
+              "by": "kind",
+              "folder": "f-1"
+            },
+            "type": "sort"
+          },
+          "work": "w-1"
+        },
+        "type": "start"
+      },
+      "id": "k-38"
+    }
+  ],
+  "Fault": [
+    {
+      "seconds": null,
+      "until": null,
+      "why": "notLetInYet"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "removed"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "visitOver"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "phoneNotKnown"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "notAllowed"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "paused"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "gettingReady"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "noRoom"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "tooSmall"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "nobody"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "stoppedThere"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "serviceEnded"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "tooLong"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "tooMany"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "alreadyAsked"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "notFound"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "changed"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "expired"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "pickNotProved"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "diskFull"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "callNotKnown"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "updatePhone"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "updateComputer"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "failed"
+    },
+    {
+      "seconds": 3600,
+      "until": 1798051320,
+      "why": "paused"
+    }
+  ],
+  "Hello": [
+    {
+      "app": "0.1.0",
+      "can": [
+        "chat"
+      ],
+      "computer": "c-7f3a",
+      "contract": {
+        "newest": 1,
+        "oldest": 1
+      },
+      "language": "en",
+      "name": null,
+      "standing": {
+        "type": "waiting"
+      }
+    },
+    {
+      "app": "0.1.0",
+      "can": [
+        "chat"
+      ],
+      "computer": "c-7f3a",
+      "contract": {
+        "newest": 1,
+        "oldest": 1
+      },
+      "language": "en",
+      "name": "Attic computer",
+      "standing": {
+        "type": "in"
+      }
+    },
+    {
+      "app": "0.1.0",
+      "can": [
+        "chat"
+      ],
+      "computer": "c-7f3a",
+      "contract": {
+        "newest": 1,
+        "oldest": 1
+      },
+      "language": "en",
+      "name": null,
+      "standing": {
+        "content": {
+          "until": 1798652520
+        },
+        "type": "removed"
+      }
+    },
+    {
+      "app": "0.1.0",
+      "can": [
+        "chat"
+      ],
+      "computer": "c-7f3a",
+      "contract": {
+        "newest": 1,
+        "oldest": 1
+      },
+      "language": "en",
+      "name": null,
+      "standing": {
+        "type": "visitOver"
+      }
+    },
+    {
+      "app": "0.1.0",
+      "can": [
+        "chat"
+      ],
+      "computer": "c-7f3a",
+      "contract": {
+        "newest": 1,
+        "oldest": 1
+      },
+      "language": "en",
+      "name": null,
+      "standing": {
+        "type": "unknown"
+      }
+    }
+  ],
+  "Live": [
+    {
+      "content": {
+        "ai": {
+          "aloud": {
+            "type": "nobody"
+          },
+          "answers": {
+            "type": "computer"
+          },
+          "photos": {
+            "content": {
+              "service": "4"
+            },
+            "type": "service"
+          },
+          "pictures": {
+            "type": "computer"
+          },
+          "room": 8192,
+          "state": {
+            "type": "ready"
+          },
+          "voice": {
+            "type": "thisPhone"
+          }
+        },
+        "asks": [
+          {
+            "about": {
+              "content": {
+                "files": 4120,
+                "name": "Photos 2026"
+              },
+              "type": "addFolder"
+            },
+            "ask": "a-1",
+            "until": 1798134120
+          },
+          {
+            "about": {
+              "content": {
+                "name": "Fernwood AI",
+                "service": "4"
+              },
+              "type": "useService"
+            },
+            "ask": "a-2",
+            "until": 1798134120
+          }
+        ],
+        "can": [
+          "chat",
+          "jobs"
+        ],
+        "computer": {
+          "name": "Attic computer",
+          "paused": {
+            "until": 1798051320
+          },
+          "system": "linux"
+        },
+        "folders": [
+          {
+            "files": 4120,
+            "folder": "f-1",
+            "name": "Photos 2026"
+          }
+        ],
+        "news": 12,
+        "others": [
+          {
+            "fetch": true,
+            "name": "Jonas"
+          }
+        ],
+        "ownFolder": {
+          "bytes": 6442450944,
+          "largest": {
+            "bytes": 48213,
+            "changed": 1798047720,
+            "files": null,
+            "name": "Energy bills 2026.xlsx",
+            "path": "House/Energy bills 2026.xlsx"
+          },
+          "short": true,
+          "things": 3
+        },
+        "services": [
+          {
+            "ended": null,
+            "name": "Fernwood AI",
+            "service": "4",
+            "signedIn": true,
+            "used": true,
+            "whose": {
+              "type": "yours"
+            }
+          },
+          {
+            "ended": "signInAgain",
+            "name": "Fernwood AI",
+            "service": "5",
+            "signedIn": false,
+            "used": false,
+            "whose": {
+              "content": {
+                "by": "Jonas"
+              },
+              "type": "everyone"
+            }
+          },
+          {
+            "ended": "noCredit",
+            "name": "Fernwood AI",
+            "service": "6",
+            "signedIn": false,
+            "used": false,
+            "whose": {
+              "content": {
+                "by": null
+              },
+              "type": "everyone"
+            }
+          },
+          {
+            "ended": "noAnswer",
+            "name": "Fernwood AI",
+            "service": "7",
+            "signedIn": true,
+            "used": false,
+            "whose": {
+              "type": "yours"
+            }
+          },
+          {
+            "ended": "keyRefused",
+            "name": "Fernwood AI",
+            "service": "8",
+            "signedIn": false,
+            "used": false,
+            "whose": {
+              "content": {
+                "by": "Jonas"
+              },
+              "type": "everyone"
+            }
+          }
+        ],
+        "works": [
+          {
+            "doing": {
+              "count": 212,
+              "deed": "put",
+              "thing": "photos"
+            },
+            "kind": "job",
+            "place": "Photos 2026",
+            "started": 1798047720,
+            "state": {
+              "content": {
+                "place": 2,
+                "seconds": 40
+              },
+              "type": "waiting"
+            },
+            "work": "w-1"
+          },
+          {
+            "doing": {
+              "count": 212,
+              "deed": "move",
+              "thing": "photos"
+            },
+            "kind": "put",
+            "place": "Photos 2026",
+            "started": 1798047720,
+            "state": {
+              "type": "going"
+            },
+            "work": "w-2"
+          },
+          {
+            "doing": {
+              "count": 212,
+              "deed": "copy",
+              "thing": "photos"
+            },
+            "kind": "sort",
+            "place": "Photos 2026",
+            "started": 1798047720,
+            "state": {
+              "content": {
+                "count": 212,
+                "deed": "move",
+                "folders": 14,
+                "items": [
+                  {
+                    "note": "to June",
+                    "title": "Lake.jpg"
+                  },
+                  {
+                    "note": null,
+                    "title": "Garden.jpg"
+                  }
+                ],
+                "ok": "o-1",
+                "place": {
+                  "content": {
+                    "folder": "f-1",
+                    "inside": "June",
+                    "name": "Photos 2026"
+                  },
+                  "type": "folder"
+                },
+                "thing": "photos",
+                "until": 1798134120
+              },
+              "type": "needsOk"
+            },
+            "work": "w-3"
+          },
+          {
+            "doing": {
+              "count": 212,
+              "deed": "delete",
+              "thing": "photos"
+            },
+            "kind": "job",
+            "place": "Photos 2026",
+            "started": 1798047720,
+            "state": {
+              "content": {
+                "count": 2,
+                "done": [
+                  {
+                    "note": "to June",
+                    "title": "Lake.jpg"
+                  },
+                  {
+                    "note": null,
+                    "title": "Garden.jpg"
+                  }
+                ],
+                "open": 210,
+                "there": true
+              },
+              "type": "stopped"
+            },
+            "work": "w-4"
+          },
+          {
+            "doing": {
+              "count": 212,
+              "deed": "undo",
+              "thing": "photos"
+            },
+            "kind": "put",
+            "place": "Photos 2026",
+            "started": 1798047720,
+            "state": {
+              "content": {
+                "bytesBefore": 273678336,
+                "count": 5000,
+                "files": [
+                  {
+                    "bytes": 48213,
+                    "changed": 1798047720,
+                    "files": null,
+                    "name": "1.jpg",
+                    "path": "Smaller/1.jpg"
+                  },
+                  {
+                    "bytes": 48213,
+                    "changed": 1798047720,
+                    "files": null,
+                    "name": "2.jpg",
+                    "path": "Smaller/2.jpg"
+                  },
+                  {
+                    "bytes": 48213,
+                    "changed": 1798047720,
+                    "files": null,
+                    "name": "3.jpg",
+                    "path": "Smaller/3.jpg"
+                  },
+                  {
+                    "bytes": 48213,
+                    "changed": 1798047720,
+                    "files": null,
+                    "name": "4.jpg",
+                    "path": "Smaller/4.jpg"
+                  },
+                  {
+                    "bytes": 48213,
+                    "changed": 1798047720,
+                    "files": null,
+                    "name": "5.jpg",
+                    "path": "Smaller/5.jpg"
+                  },
+                  {
+                    "bytes": 48213,
+                    "changed": 1798047720,
+                    "files": null,
+                    "name": "6.jpg",
+                    "path": "Smaller/6.jpg"
+                  },
+                  {
+                    "bytes": 48213,
+                    "changed": 1798047720,
+                    "files": null,
+                    "name": "7.jpg",
+                    "path": "Smaller/7.jpg"
+                  },
+                  {
+                    "bytes": 48213,
+                    "changed": 1798047720,
+                    "files": null,
+                    "name": "8.jpg",
+                    "path": "Smaller/8.jpg"
+                  },
+                  {
+                    "bytes": 48213,
+                    "changed": 1798047720,
+                    "files": null,
+                    "name": "9.jpg",
+                    "path": "Smaller/9.jpg"
+                  },
+                  {
+                    "bytes": 48213,
+                    "changed": 1798047720,
+                    "files": null,
+                    "name": "10.jpg",
+                    "path": "Smaller/10.jpg"
+                  },
+                  {
+                    "bytes": 48213,
+                    "changed": 1798047720,
+                    "files": null,
+                    "name": "11.jpg",
+                    "path": "Smaller/11.jpg"
+                  },
+                  {
+                    "bytes": 48213,
+                    "changed": 1798047720,
+                    "files": null,
+                    "name": "12.jpg",
+                    "path": "Smaller/12.jpg"
+                  },
+                  {
+                    "bytes": 48213,
+                    "changed": 1798047720,
+                    "files": null,
+                    "name": "13.jpg",
+                    "path": "Smaller/13.jpg"
+                  },
+                  {
+                    "bytes": 48213,
+                    "changed": 1798047720,
+                    "files": null,
+                    "name": "14.jpg",
+                    "path": "Smaller/14.jpg"
+                  },
+                  {
+                    "bytes": 48213,
+                    "changed": 1798047720,
+                    "files": null,
+                    "name": "15.jpg",
+                    "path": "Smaller/15.jpg"
+                  },
+                  {
+                    "bytes": 48213,
+                    "changed": 1798047720,
+                    "files": null,
+                    "name": "16.jpg",
+                    "path": "Smaller/16.jpg"
+                  },
+                  {
+                    "bytes": 48213,
+                    "changed": 1798047720,
+                    "files": null,
+                    "name": "17.jpg",
+                    "path": "Smaller/17.jpg"
+                  },
+                  {
+                    "bytes": 48213,
+                    "changed": 1798047720,
+                    "files": null,
+                    "name": "18.jpg",
+                    "path": "Smaller/18.jpg"
+                  },
+                  {
+                    "bytes": 48213,
+                    "changed": 1798047720,
+                    "files": null,
+                    "name": "19.jpg",
+                    "path": "Smaller/19.jpg"
+                  },
+                  {
+                    "bytes": 48213,
+                    "changed": 1798047720,
+                    "files": null,
+                    "name": "20.jpg",
+                    "path": "Smaller/20.jpg"
+                  }
+                ],
+                "folders": 14,
+                "moved": 212,
+                "parcels": [
+                  {
+                    "bytes": 3,
+                    "name": "Rental contract.pdf",
+                    "parcel": "p-1",
+                    "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+                    "until": 1798134120
+                  }
+                ],
+                "undo": "d-1"
+              },
+              "type": "ended"
+            },
+            "work": "w-5"
+          },
+          {
+            "doing": null,
+            "kind": "sort",
+            "place": "Photos 2026",
+            "started": 1798047720,
+            "state": {
+              "content": {
+                "seconds": null,
+                "until": null,
+                "why": "diskFull"
+              },
+              "type": "failed"
+            },
+            "work": "w-6"
+          },
+          {
+            "doing": {
+              "count": 212,
+              "deed": "put",
+              "thing": "photos"
+            },
+            "kind": "job",
+            "place": "Photos 2026",
+            "started": 1798047720,
+            "state": {
+              "content": {
+                "place": 1,
+                "seconds": null
+              },
+              "type": "waiting"
+            },
+            "work": "w-7"
+          },
+          {
+            "doing": {
+              "count": 212,
+              "deed": "move",
+              "thing": "photos"
+            },
+            "kind": "put",
+            "place": "Photos 2026",
+            "started": 1798047720,
+            "state": {
+              "content": {
+                "count": 212,
+                "deed": "put",
+                "folders": null,
+                "items": [
+                  {
+                    "note": "to June",
+                    "title": "Lake.jpg"
+                  },
+                  {
+                    "note": null,
+                    "title": "Garden.jpg"
+                  }
+                ],
+                "ok": "o-1",
+                "place": {
+                  "content": {
+                    "folder": "f-1",
+                    "inside": null,
+                    "name": "Photos 2026"
+                  },
+                  "type": "folder"
+                },
+                "thing": "photos",
+                "until": 1798134120
+              },
+              "type": "needsOk"
+            },
+            "work": "w-8"
+          },
+          {
+            "doing": {
+              "count": 212,
+              "deed": "copy",
+              "thing": "photos"
+            },
+            "kind": "sort",
+            "place": "Photos 2026",
+            "started": 1798047720,
+            "state": {
+              "content": {
+                "bytesBefore": null,
+                "count": 0,
+                "files": [],
+                "folders": null,
+                "moved": null,
+                "parcels": [],
+                "undo": null
+              },
+              "type": "ended"
+            },
+            "work": "w-9"
+          }
+        ],
+        "you": {
+          "leaves": null,
+          "may": {
+            "content": {
+              "fetch": true
+            },
+            "type": "ownThings"
+          },
+          "name": "Priya",
+          "paused": false
+        }
+      },
+      "type": "state"
+    },
+    {
+      "content": {
+        "at": 1798047720,
+        "n": 12,
+        "news": {
+          "content": {
+            "name": "Priya"
+          },
+          "type": "phoneJoined"
+        }
+      },
+      "type": "news"
+    },
+    {
+      "content": {
+        "place": 1,
+        "request": "q-9",
+        "seconds": 40
+      },
+      "type": "turn"
+    },
+    {
+      "content": {
+        "doing": {
+          "count": 212,
+          "deed": "copy",
+          "thing": "photos"
+        },
+        "kind": "sort",
+        "place": "Photos 2026",
+        "started": 1798047720,
+        "state": {
+          "content": {
+            "count": 212,
+            "deed": "move",
+            "folders": 14,
+            "items": [
+              {
+                "note": "to June",
+                "title": "Lake.jpg"
+              },
+              {
+                "note": null,
+                "title": "Garden.jpg"
+              }
+            ],
+            "ok": "o-1",
+            "place": {
+              "content": {
+                "folder": "f-1",
+                "inside": "June",
+                "name": "Photos 2026"
+              },
+              "type": "folder"
+            },
+            "thing": "photos",
+            "until": 1798134120
+          },
+          "type": "needsOk"
+        },
+        "work": "w-3"
+      },
+      "type": "work"
+    },
+    {
+      "content": {
+        "content": {
+          "until": 1798652520
+        },
+        "type": "removed"
+      },
+      "type": "standing"
+    },
+    {
+      "content": {
+        "removed": false
+      },
+      "type": "goodbye"
+    },
+    {
+      "content": {
+        "place": 1,
+        "request": "q-9",
+        "seconds": null
+      },
+      "type": "turn"
+    },
+    {
+      "content": {
+        "removed": true
+      },
+      "type": "goodbye"
+    }
+  ],
+  "Numbered": [
+    {
+      "at": 1798047720,
+      "n": 12,
+      "news": {
+        "content": {
+          "name": "Priya"
+        },
+        "type": "phoneJoined"
+      }
+    },
+    {
+      "at": 1798047720,
+      "n": 13,
+      "news": {
+        "content": {
+          "name": "Priya"
+        },
+        "type": "otherMayFetch"
+      }
+    },
+    {
+      "at": 1798047720,
+      "n": 14,
+      "news": {
+        "content": {
+          "may": {
+            "type": "onlyAi"
+          }
+        },
+        "type": "mayChanged"
+      }
+    },
+    {
+      "at": 1798047720,
+      "n": 15,
+      "news": {
+        "content": {
+          "by": "Jonas",
+          "name": "Fernwood AI",
+          "service": "4"
+        },
+        "type": "serviceForEveryone"
+      }
+    },
+    {
+      "at": 1798047720,
+      "n": 16,
+      "news": {
+        "content": {
+          "name": "Fernwood AI",
+          "service": "4",
+          "why": "noCredit"
+        },
+        "type": "serviceEnded"
+      }
+    },
+    {
+      "at": 1798047720,
+      "n": 17,
+      "news": {
+        "type": "putBack"
+      }
+    },
+    {
+      "at": 1798047720,
+      "n": 18,
+      "news": {
+        "content": {
+          "work": "w-1"
+        },
+        "type": "workNeedsYou"
+      }
+    },
+    {
+      "at": 1798047720,
+      "n": 19,
+      "news": {
+        "content": {
+          "work": "w-1"
+        },
+        "type": "workEnded"
+      }
+    },
+    {
+      "at": 1798047720,
+      "n": 20,
+      "news": {
+        "content": {
+          "afterOk": true,
+          "count": 212,
+          "deed": "put",
+          "did": "d-1",
+          "place": "Photos 2026",
+          "thing": "photos",
+          "undoUntil": null,
+          "work": "w-1"
+        },
+        "type": "did"
+      }
+    },
+    {
+      "at": 1798047720,
+      "n": 21,
+      "news": {
+        "content": {
+          "by": null,
+          "name": "Fernwood AI",
+          "service": "4"
+        },
+        "type": "serviceForEveryone"
+      }
+    },
+    {
+      "at": 1798047720,
+      "n": 22,
+      "news": {
+        "content": {
+          "afterOk": true,
+          "count": 212,
+          "deed": "move",
+          "did": "d-2",
+          "place": "Photos 2026",
+          "thing": "photos",
+          "undoUntil": 1798652520,
+          "work": "w-1"
+        },
+        "type": "did"
+      }
+    },
+    {
+      "at": 1798047720,
+      "n": 23,
+      "news": {
+        "content": {
+          "afterOk": false,
+          "count": 212,
+          "deed": "copy",
+          "did": "d-3",
+          "place": "Photos 2026",
+          "thing": "photos",
+          "undoUntil": null,
+          "work": "w-1"
+        },
+        "type": "did"
+      }
+    },
+    {
+      "at": 1798047720,
+      "n": 24,
+      "news": {
+        "content": {
+          "afterOk": true,
+          "count": 212,
+          "deed": "delete",
+          "did": "d-4",
+          "place": "Photos 2026",
+          "thing": "photos",
+          "undoUntil": null,
+          "work": "w-1"
+        },
+        "type": "did"
+      }
+    },
+    {
+      "at": 1798047720,
+      "n": 25,
+      "news": {
+        "content": {
+          "afterOk": true,
+          "count": 212,
+          "deed": "undo",
+          "did": "d-5",
+          "place": "Photos 2026",
+          "thing": "photos",
+          "undoUntil": null,
+          "work": null
+        },
+        "type": "did"
+      }
+    }
+  ],
+  "State": [
+    {
+      "ai": {
+        "aloud": {
+          "type": "nobody"
+        },
+        "answers": {
+          "type": "computer"
+        },
+        "photos": {
+          "content": {
+            "service": "4"
+          },
+          "type": "service"
+        },
+        "pictures": {
+          "type": "computer"
+        },
+        "room": 8192,
+        "state": {
+          "type": "ready"
+        },
+        "voice": {
+          "type": "thisPhone"
+        }
+      },
+      "asks": [
+        {
+          "about": {
+            "content": {
+              "files": 4120,
+              "name": "Photos 2026"
+            },
+            "type": "addFolder"
+          },
+          "ask": "a-1",
+          "until": 1798134120
+        },
+        {
+          "about": {
+            "content": {
+              "name": "Fernwood AI",
+              "service": "4"
+            },
+            "type": "useService"
+          },
+          "ask": "a-2",
+          "until": 1798134120
+        }
+      ],
+      "can": [
+        "chat",
+        "jobs"
+      ],
+      "computer": {
+        "name": "Attic computer",
+        "paused": {
+          "until": 1798051320
+        },
+        "system": "linux"
+      },
+      "folders": [
+        {
+          "files": 4120,
+          "folder": "f-1",
+          "name": "Photos 2026"
+        }
+      ],
+      "news": 12,
+      "others": [
+        {
+          "fetch": true,
+          "name": "Jonas"
+        }
+      ],
+      "ownFolder": {
+        "bytes": 6442450944,
+        "largest": {
+          "bytes": 48213,
+          "changed": 1798047720,
+          "files": null,
+          "name": "Energy bills 2026.xlsx",
+          "path": "House/Energy bills 2026.xlsx"
+        },
+        "short": true,
+        "things": 3
+      },
+      "services": [
+        {
+          "ended": null,
+          "name": "Fernwood AI",
+          "service": "4",
+          "signedIn": true,
+          "used": true,
+          "whose": {
+            "type": "yours"
+          }
+        },
+        {
+          "ended": "signInAgain",
+          "name": "Fernwood AI",
+          "service": "5",
+          "signedIn": false,
+          "used": false,
+          "whose": {
+            "content": {
+              "by": "Jonas"
+            },
+            "type": "everyone"
+          }
+        },
+        {
+          "ended": "noCredit",
+          "name": "Fernwood AI",
+          "service": "6",
+          "signedIn": false,
+          "used": false,
+          "whose": {
+            "content": {
+              "by": null
+            },
+            "type": "everyone"
+          }
+        },
+        {
+          "ended": "noAnswer",
+          "name": "Fernwood AI",
+          "service": "7",
+          "signedIn": true,
+          "used": false,
+          "whose": {
+            "type": "yours"
+          }
+        },
+        {
+          "ended": "keyRefused",
+          "name": "Fernwood AI",
+          "service": "8",
+          "signedIn": false,
+          "used": false,
+          "whose": {
+            "content": {
+              "by": "Jonas"
+            },
+            "type": "everyone"
+          }
+        }
+      ],
+      "works": [
+        {
+          "doing": {
+            "count": 212,
+            "deed": "put",
+            "thing": "photos"
+          },
+          "kind": "job",
+          "place": "Photos 2026",
+          "started": 1798047720,
+          "state": {
+            "content": {
+              "place": 2,
+              "seconds": 40
+            },
+            "type": "waiting"
+          },
+          "work": "w-1"
+        },
+        {
+          "doing": {
+            "count": 212,
+            "deed": "move",
+            "thing": "photos"
+          },
+          "kind": "put",
+          "place": "Photos 2026",
+          "started": 1798047720,
+          "state": {
+            "type": "going"
+          },
+          "work": "w-2"
+        },
+        {
+          "doing": {
+            "count": 212,
+            "deed": "copy",
+            "thing": "photos"
+          },
+          "kind": "sort",
+          "place": "Photos 2026",
+          "started": 1798047720,
+          "state": {
+            "content": {
+              "count": 212,
+              "deed": "move",
+              "folders": 14,
+              "items": [
+                {
+                  "note": "to June",
+                  "title": "Lake.jpg"
+                },
+                {
+                  "note": null,
+                  "title": "Garden.jpg"
+                }
+              ],
+              "ok": "o-1",
+              "place": {
+                "content": {
+                  "folder": "f-1",
+                  "inside": "June",
+                  "name": "Photos 2026"
+                },
+                "type": "folder"
+              },
+              "thing": "photos",
+              "until": 1798134120
+            },
+            "type": "needsOk"
+          },
+          "work": "w-3"
+        },
+        {
+          "doing": {
+            "count": 212,
+            "deed": "delete",
+            "thing": "photos"
+          },
+          "kind": "job",
+          "place": "Photos 2026",
+          "started": 1798047720,
+          "state": {
+            "content": {
+              "count": 2,
+              "done": [
+                {
+                  "note": "to June",
+                  "title": "Lake.jpg"
+                },
+                {
+                  "note": null,
+                  "title": "Garden.jpg"
+                }
+              ],
+              "open": 210,
+              "there": true
+            },
+            "type": "stopped"
+          },
+          "work": "w-4"
+        },
+        {
+          "doing": {
+            "count": 212,
+            "deed": "undo",
+            "thing": "photos"
+          },
+          "kind": "put",
+          "place": "Photos 2026",
+          "started": 1798047720,
+          "state": {
+            "content": {
+              "bytesBefore": 273678336,
+              "count": 5000,
+              "files": [
+                {
+                  "bytes": 48213,
+                  "changed": 1798047720,
+                  "files": null,
+                  "name": "1.jpg",
+                  "path": "Smaller/1.jpg"
+                },
+                {
+                  "bytes": 48213,
+                  "changed": 1798047720,
+                  "files": null,
+                  "name": "2.jpg",
+                  "path": "Smaller/2.jpg"
+                },
+                {
+                  "bytes": 48213,
+                  "changed": 1798047720,
+                  "files": null,
+                  "name": "3.jpg",
+                  "path": "Smaller/3.jpg"
+                },
+                {
+                  "bytes": 48213,
+                  "changed": 1798047720,
+                  "files": null,
+                  "name": "4.jpg",
+                  "path": "Smaller/4.jpg"
+                },
+                {
+                  "bytes": 48213,
+                  "changed": 1798047720,
+                  "files": null,
+                  "name": "5.jpg",
+                  "path": "Smaller/5.jpg"
+                },
+                {
+                  "bytes": 48213,
+                  "changed": 1798047720,
+                  "files": null,
+                  "name": "6.jpg",
+                  "path": "Smaller/6.jpg"
+                },
+                {
+                  "bytes": 48213,
+                  "changed": 1798047720,
+                  "files": null,
+                  "name": "7.jpg",
+                  "path": "Smaller/7.jpg"
+                },
+                {
+                  "bytes": 48213,
+                  "changed": 1798047720,
+                  "files": null,
+                  "name": "8.jpg",
+                  "path": "Smaller/8.jpg"
+                },
+                {
+                  "bytes": 48213,
+                  "changed": 1798047720,
+                  "files": null,
+                  "name": "9.jpg",
+                  "path": "Smaller/9.jpg"
+                },
+                {
+                  "bytes": 48213,
+                  "changed": 1798047720,
+                  "files": null,
+                  "name": "10.jpg",
+                  "path": "Smaller/10.jpg"
+                },
+                {
+                  "bytes": 48213,
+                  "changed": 1798047720,
+                  "files": null,
+                  "name": "11.jpg",
+                  "path": "Smaller/11.jpg"
+                },
+                {
+                  "bytes": 48213,
+                  "changed": 1798047720,
+                  "files": null,
+                  "name": "12.jpg",
+                  "path": "Smaller/12.jpg"
+                },
+                {
+                  "bytes": 48213,
+                  "changed": 1798047720,
+                  "files": null,
+                  "name": "13.jpg",
+                  "path": "Smaller/13.jpg"
+                },
+                {
+                  "bytes": 48213,
+                  "changed": 1798047720,
+                  "files": null,
+                  "name": "14.jpg",
+                  "path": "Smaller/14.jpg"
+                },
+                {
+                  "bytes": 48213,
+                  "changed": 1798047720,
+                  "files": null,
+                  "name": "15.jpg",
+                  "path": "Smaller/15.jpg"
+                },
+                {
+                  "bytes": 48213,
+                  "changed": 1798047720,
+                  "files": null,
+                  "name": "16.jpg",
+                  "path": "Smaller/16.jpg"
+                },
+                {
+                  "bytes": 48213,
+                  "changed": 1798047720,
+                  "files": null,
+                  "name": "17.jpg",
+                  "path": "Smaller/17.jpg"
+                },
+                {
+                  "bytes": 48213,
+                  "changed": 1798047720,
+                  "files": null,
+                  "name": "18.jpg",
+                  "path": "Smaller/18.jpg"
+                },
+                {
+                  "bytes": 48213,
+                  "changed": 1798047720,
+                  "files": null,
+                  "name": "19.jpg",
+                  "path": "Smaller/19.jpg"
+                },
+                {
+                  "bytes": 48213,
+                  "changed": 1798047720,
+                  "files": null,
+                  "name": "20.jpg",
+                  "path": "Smaller/20.jpg"
+                }
+              ],
+              "folders": 14,
+              "moved": 212,
+              "parcels": [
+                {
+                  "bytes": 3,
+                  "name": "Rental contract.pdf",
+                  "parcel": "p-1",
+                  "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+                  "until": 1798134120
+                }
+              ],
+              "undo": "d-1"
+            },
+            "type": "ended"
+          },
+          "work": "w-5"
+        },
+        {
+          "doing": null,
+          "kind": "sort",
+          "place": "Photos 2026",
+          "started": 1798047720,
+          "state": {
+            "content": {
+              "seconds": null,
+              "until": null,
+              "why": "diskFull"
+            },
+            "type": "failed"
+          },
+          "work": "w-6"
+        },
+        {
+          "doing": {
+            "count": 212,
+            "deed": "put",
+            "thing": "photos"
+          },
+          "kind": "job",
+          "place": "Photos 2026",
+          "started": 1798047720,
+          "state": {
+            "content": {
+              "place": 1,
+              "seconds": null
+            },
+            "type": "waiting"
+          },
+          "work": "w-7"
+        },
+        {
+          "doing": {
+            "count": 212,
+            "deed": "move",
+            "thing": "photos"
+          },
+          "kind": "put",
+          "place": "Photos 2026",
+          "started": 1798047720,
+          "state": {
+            "content": {
+              "count": 212,
+              "deed": "put",
+              "folders": null,
+              "items": [
+                {
+                  "note": "to June",
+                  "title": "Lake.jpg"
+                },
+                {
+                  "note": null,
+                  "title": "Garden.jpg"
+                }
+              ],
+              "ok": "o-1",
+              "place": {
+                "content": {
+                  "folder": "f-1",
+                  "inside": null,
+                  "name": "Photos 2026"
+                },
+                "type": "folder"
+              },
+              "thing": "photos",
+              "until": 1798134120
+            },
+            "type": "needsOk"
+          },
+          "work": "w-8"
+        },
+        {
+          "doing": {
+            "count": 212,
+            "deed": "copy",
+            "thing": "photos"
+          },
+          "kind": "sort",
+          "place": "Photos 2026",
+          "started": 1798047720,
+          "state": {
+            "content": {
+              "bytesBefore": null,
+              "count": 0,
+              "files": [],
+              "folders": null,
+              "moved": null,
+              "parcels": [],
+              "undo": null
+            },
+            "type": "ended"
+          },
+          "work": "w-9"
+        }
+      ],
+      "you": {
+        "leaves": null,
+        "may": {
+          "content": {
+            "fetch": true
+          },
+          "type": "ownThings"
+        },
+        "name": "Priya",
+        "paused": false
+      }
+    },
+    {
+      "ai": {
+        "aloud": {
+          "type": "computer"
+        },
+        "answers": {
+          "content": {
+            "service": "4"
+          },
+          "type": "service"
+        },
+        "photos": {
+          "type": "thisPhone"
+        },
+        "pictures": {
+          "content": {
+            "service": "4"
+          },
+          "type": "service"
+        },
+        "room": 8192,
+        "state": {
+          "content": {
+            "seconds": 240
+          },
+          "type": "gettingReady"
+        },
+        "voice": {
+          "type": "nobody"
+        }
+      },
+      "asks": [],
+      "can": [
+        "chat"
+      ],
+      "computer": {
+        "name": null,
+        "paused": {
+          "until": null
+        },
+        "system": "mac"
+      },
+      "folders": [],
+      "news": 12,
+      "others": [],
+      "ownFolder": null,
+      "services": [],
+      "works": [],
+      "you": {
+        "leaves": 1798652520,
+        "may": {
+          "type": "onlyAi"
+        },
+        "name": null,
+        "paused": true
+      }
+    },
+    {
+      "ai": {
+        "aloud": {
+          "content": {
+            "service": "4"
+          },
+          "type": "service"
+        },
+        "answers": {
+          "type": "thisPhone"
+        },
+        "photos": {
+          "type": "nobody"
+        },
+        "pictures": {
+          "type": "thisPhone"
+        },
+        "room": 8192,
+        "state": {
+          "type": "tooSmall"
+        },
+        "voice": {
+          "type": "computer"
+        }
+      },
+      "asks": [],
+      "can": [
+        "chat"
+      ],
+      "computer": {
+        "name": null,
+        "paused": null,
+        "system": "windows"
+      },
+      "folders": [],
+      "news": 12,
+      "others": [],
+      "ownFolder": {
+        "bytes": 6442450944,
+        "largest": null,
+        "short": false,
+        "things": 3
+      },
+      "services": [],
+      "works": [],
+      "you": {
+        "leaves": null,
+        "may": {
+          "content": {
+            "fetch": true
+          },
+          "type": "ownThings"
+        },
+        "name": null,
+        "paused": false
+      }
+    },
+    {
+      "ai": {
+        "aloud": {
+          "type": "thisPhone"
+        },
+        "answers": {
+          "type": "nobody"
+        },
+        "photos": {
+          "type": "computer"
+        },
+        "pictures": {
+          "type": "nobody"
+        },
+        "room": 8192,
+        "state": {
+          "type": "noRoom"
+        },
+        "voice": {
+          "content": {
+            "service": "4"
+          },
+          "type": "service"
+        }
+      },
+      "asks": [],
+      "can": [
+        "chat"
+      ],
+      "computer": {
+        "name": null,
+        "paused": {
+          "until": 1798051320
+        },
+        "system": "linux"
+      },
+      "folders": [],
+      "news": 12,
+      "others": [],
+      "ownFolder": null,
+      "services": [],
+      "works": [],
+      "you": {
+        "leaves": 1798652520,
+        "may": {
+          "type": "onlyAi"
+        },
+        "name": null,
+        "paused": true
+      }
+    },
+    {
+      "ai": {
+        "aloud": {
+          "type": "nobody"
+        },
+        "answers": {
+          "type": "computer"
+        },
+        "photos": {
+          "content": {
+            "service": "4"
+          },
+          "type": "service"
+        },
+        "pictures": {
+          "type": "computer"
+        },
+        "room": 8192,
+        "state": {
+          "type": "nobody"
+        },
+        "voice": {
+          "type": "thisPhone"
+        }
+      },
+      "asks": [],
+      "can": [
+        "chat"
+      ],
+      "computer": {
+        "name": null,
+        "paused": {
+          "until": null
+        },
+        "system": "mac"
+      },
+      "folders": [],
+      "news": 12,
+      "others": [],
+      "ownFolder": {
+        "bytes": 6442450944,
+        "largest": null,
+        "short": false,
+        "things": 3
+      },
+      "services": [],
+      "works": [],
+      "you": {
+        "leaves": null,
+        "may": {
+          "content": {
+            "fetch": true
+          },
+          "type": "ownThings"
+        },
+        "name": null,
+        "paused": false
+      }
+    },
+    {
+      "ai": {
+        "aloud": {
+          "type": "computer"
+        },
+        "answers": {
+          "content": {
+            "service": "4"
+          },
+          "type": "service"
+        },
+        "photos": {
+          "type": "thisPhone"
+        },
+        "pictures": {
+          "content": {
+            "service": "4"
+          },
+          "type": "service"
+        },
+        "room": 8192,
+        "state": {
+          "content": {
+            "seconds": null
+          },
+          "type": "gettingReady"
+        },
+        "voice": {
+          "type": "nobody"
+        }
+      },
+      "asks": [],
+      "can": [
+        "chat"
+      ],
+      "computer": {
+        "name": null,
+        "paused": null,
+        "system": "windows"
+      },
+      "folders": [],
+      "news": 12,
+      "others": [],
+      "ownFolder": null,
+      "services": [],
+      "works": [],
+      "you": {
+        "leaves": 1798652520,
+        "may": {
+          "type": "onlyAi"
+        },
+        "name": null,
+        "paused": true
+      }
+    }
+  ]
+}

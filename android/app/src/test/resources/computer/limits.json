@@ -1,0 +1,34 @@
+{
+  "calls": [
+    {
+      "call": "deleteOwn",
+      "files": 500,
+      "why": null
+    },
+    {
+      "call": "deleteOwn",
+      "files": 501,
+      "why": "tooMany"
+    },
+    {
+      "call": "start",
+      "files": 500,
+      "why": null
+    },
+    {
+      "call": "start",
+      "files": 501,
+      "why": "tooMany"
+    }
+  ],
+  "lists": {
+    "Found.files": 50,
+    "Moves.moves": 200,
+    "OkCard.items": 20,
+    "Outcome.files": 20,
+    "Outcome.parcels": 20,
+    "Page.items": 200,
+    "State.works": 20,
+    "Stopped.done": 20
+  }
+}

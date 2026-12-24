@@ -1,0 +1,62 @@
+[
+  {
+    "computer": {
+      "newest": 1,
+      "oldest": 1
+    },
+    "contract": 1,
+    "phone": {
+      "newest": 1,
+      "oldest": 1
+    },
+    "update": null
+  },
+  {
+    "computer": {
+      "newest": 1,
+      "oldest": 1
+    },
+    "contract": 1,
+    "phone": {
+      "newest": 2,
+      "oldest": 1
+    },
+    "update": null
+  },
+  {
+    "computer": {
+      "newest": 5,
+      "oldest": 1
+    },
+    "contract": 3,
+    "phone": {
+      "newest": 3,
+      "oldest": 2
+    },
+    "update": null
+  },
+  {
+    "computer": {
+      "newest": 3,
+      "oldest": 2
+    },
+    "contract": null,
+    "phone": {
+      "newest": 1,
+      "oldest": 1
+    },
+    "update": "updatePhone"
+  },
+  {
+    "computer": {
+      "newest": 2,
+      "oldest": 1
+    },
+    "contract": null,
+    "phone": {
+      "newest": 4,
+      "oldest": 3
+    },
+    "update": "updateComputer"
+  }
+]
