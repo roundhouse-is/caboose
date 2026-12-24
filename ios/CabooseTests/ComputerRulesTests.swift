@@ -1,0 +1,157 @@
+import Foundation
+import Testing
+@testable import Caboose
+
+private final class Here {}
+
+/// What a computer says, to what the phone remembers, how it stands and which words it has. The Android app reads the same cases.
+@MainActor struct ComputerRulesTests {
+    private let id = "c-7f3a"
+
+    private func vector(_ name: String) throws -> JSON {
+        let at = try #require(Bundle(for: Here.self).url(forResource: name, withExtension: "json", subdirectory: "computer"))
+        return try #require(JSON.parse(String(contentsOf: at, encoding: .utf8)))
+    }
+
+    private func laid(_ under: JSON, _ over: JSON?) -> JSON {
+        guard let over else { return under }
+        guard case .object(let u) = under, case .object(let o) = over else { return over }
+        return .object(u.map { f in .init(f.key, laid(f.value, over[f.key])) } + o.filter { under[$0.key] == nil })
+    }
+
+    private func decoded<T: Decodable>(_ type: T.Type, _ j: JSON) throws -> T { try JSONDecoder().decode(type, from: Data(j.encoded.utf8)) }
+
+    private func hello(_ base: JSON, _ over: JSON?) throws -> ComputerHello { try decoded(ComputerHello.self, laid(#require(base["hello"]), over)) }
+
+    /// A state is written as its kind alone and gets the contents of the case.
+    private func live(_ base: JSON, _ j: JSON, _ state: JSON?) throws -> ComputerLive {
+        try decoded(ComputerLive.self, j["type"]?.text == "state" ? .obj(("type", .string("state")), ("content", laid(#require(base["state"]), state))) : j)
+    }
+
+    private func standing(_ j: JSON?) throws -> Standing {
+        let until = j?["until"]?.count, seconds = j?["seconds"]?.count
+        switch j?["type"]?.text {
+        case "noNetwork": return .noNetwork
+        case "removed": return .removed(until: until)
+        case "visitOver": return .visitOver
+        case "off": return try .off(uninstalled: #require(j?["uninstalled"]?.flag))
+        case "paused": return .paused(until: until)
+        case "away": return try .away(since: #require(j?["since"]?.count))
+        case "noAi": return .noAi
+        case "gettingReady": return .gettingReady(seconds: seconds)
+        case "noRoom": return .noRoom
+        case "busy": return try .busy(before: #require(j?["before"]?.count), seconds: seconds)
+        default: return try #require(j?["type"]?.text == "ready" ? .ready : nil)
+        }
+    }
+
+    @Test func whatTheComputerSaidDecidesHowItStands() throws {
+        let base = try vector("standing"), now = try #require(base["now"]?.count), cases = try #require(base["cases"]?.items)
+        #expect(cases.count == 37)
+        for c in cases {
+            let name = Comment(rawValue: c["name"]?.text ?? "")
+            var book = ComputerBook()
+            try book.connected(hello(base, nil), now: now)
+            let heard = (c["noState"] == nil ? [JSON.obj(("type", .string("state")))] : []) + (c["heard"]?.items ?? [])
+            for h in heard { _ = try book.hears(id, live(base, h, c["state"]), now: now) }
+            let known = try #require(book[id])
+            let stands = try Standing.of(known, network: c["network"]?.flag ?? true, connected: c["connected"]?.flag ?? true,
+                                         turn: c["turn"].map { try decoded(ComputerTurn.self, $0) }, now: now)
+            #expect(try stands == standing(c["standing"]), name)
+            #expect(stands.question.rawValue == c["question"]?.text, name)
+            let line = ComputerWords.line(stands, name: known.name, now: now, zone: .gmt)
+            #expect(line.map { [$0.title, $0.rest] } == c["line"]?.items?.compactMap(\.text), name)
+            #expect(ComputerWords.setting([stands]) == .init(value: c["setting"]?.text ?? "none", amber: c["amber"] != nil), name)
+        }
+    }
+
+    @Test func aQuestionIsSentAgainOnlyWhenItNeverCame() throws {
+        let doc = try vector("refusals"), cases = try #require(doc["refusals"]?.items), ids = try #require(doc["ids"]?.items)
+        #expect(cases.count == 17 && ids.count == 10)
+        for c in cases {
+            let name = Comment(rawValue: c["name"]?.text ?? ""), got = try Refusal.read(#require(c["body"]?.text))
+            #expect(got?.why.rawValue == c["refusal"]?["why"]?.text, name)
+            #expect(got?.seconds == c["refusal"]?["seconds"]?.count && got?.until == c["refusal"]?["until"]?.count, name)
+            #expect(got?.repeat?.rawValue == c["repeat"]?.text && got?.code?.rawValue == c["code"]?.text, name)
+        }
+        for c in ids { #expect(try RequestId.fits(#require(c["id"]?.text)) == c["fits"]?.flag, "\(c)") }
+        #expect(RequestId.fits(RequestId.new()))
+    }
+
+    @Test func theRowInSettingsCountsTheComputers() {
+        #expect(ComputerWords.setting([]) == .init(value: "Not connected"))
+        #expect(ComputerWords.setting([.ready, .removed(until: nil)]) == .init(value: "2 computers"))
+    }
+
+    @Test func theBookKeepsWhatEachMessageChanges() throws {
+        let base = try vector("standing"), cases = try #require(vector("book")["cases"]?.items)
+        #expect(cases.count == 9)
+        for c in cases {
+            var book = ComputerBook()
+            for (i, s) in (c["steps"]?.items ?? []).enumerated() {
+                let name = Comment(rawValue: "\(c["name"]?.text ?? ""), step \(i + 1)"), at = s["at"]?.count ?? 0
+                var news: Int?
+                if let h = s["connected"] { try book.connected(hello(base, h), now: at) }
+                else if let h = s["hello"] { try book.hears(hello(base, h), now: at) }
+                else if let l = s["live"] { news = try book.hears(id, live(base, l, s["state"]), now: at).map { Int($0.n) } }
+                else if let n = s["shown"]?.count { book.shown(id, news: n) }
+                else { #expect(s["without"] != nil, name); book.remove(id) }
+                if let want = s["news"] { #expect(news == want.count, name) }
+                if let want = s["computers"]?.count { #expect(book.computers.count == want, name) }
+                for f in s["computer"]?.fields ?? [] {
+                    let known = try #require(book[id], name)
+                    let got: String? = switch f.key {
+                    case "name": known.name
+                    case "seen": "\(known.seen)"
+                    case "contact": "\(known.contact)"
+                    case "access": switch known.access { case .in: "in"; case .waiting: "waiting"; case .removed: "removed"; case .visitOver: "visitOver"; case .unknown: "unknown" }
+                    case "goodbye": known.goodbye?.rawValue
+                    case "state": "\(known.state != nil)"
+                    default: "no such field"
+                    }
+                    #expect(got == f.value.word, name)
+                }
+            }
+        }
+    }
+
+    // MARK: The switch
+
+    @Test func itIsOffUntilAnAddressIsGiven() {
+        #expect(!ComputerSwitch.on)
+        #expect(ComputerBuild.address(nil) == nil && ComputerBuild.address(" / ") == nil)
+        #expect(ComputerBuild.address(" http://127.0.0.1:5185/ ") == "http://127.0.0.1:5185")
+    }
+
+    /// The unit tests run on debug builds, so what a release build leaves out is checked in its sources.
+    @Test func aReleaseBuildCannotSwitchItOn() throws {
+        let app = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../Caboose").standardizedFileURL
+        let files = try #require(FileManager.default.enumerator(at: app, includingPropertiesForKeys: nil)).compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
+        #expect(files.count > 100)
+        var asks: [String] = [], debug = 0
+        for f in files {
+            let all = try String(contentsOf: f, encoding: .utf8), shipped = Self.release(all)
+            for word in ["CABOOSE_COMPUTER_DOOR", "PlainLine", "plain/connect", "127.0.0.1:5185"] {
+                #expect(!shipped.contains(word), "\(f.lastPathComponent) names \(word)")
+                if all.contains(word) { debug += 1 }
+            }
+            if shipped.contains("ComputerBuild.door") { asks.append(f.lastPathComponent) }
+        }
+        #expect(debug >= 3)
+        #expect(asks == ["ComputerSwitch.swift"])
+        #expect(try Self.release(String(contentsOf: app.appending(path: "Computer/ComputerSwitch.swift"), encoding: .utf8)).contains("static let door: String? = nil"))
+    }
+
+    /// The lines that a release build compiles, without comments.
+    private static func release(_ source: String) -> String {
+        var open: [Bool?] = [], kept: [Substring] = []
+        for line in source.split(separator: "\n") {
+            let l = line.trimmingCharacters(in: .whitespaces)
+            if l.hasPrefix("#if") { open.append(l == "#if DEBUG" ? false : l == "#if !DEBUG" ? true : nil) }
+            else if l.hasPrefix("#else"), let last = open.popLast() { open.append(last.map { !$0 }) }
+            else if l.hasPrefix("#endif") { _ = open.popLast() }
+            else if !open.contains(false), !l.hasPrefix("//") { kept.append(line) }
+        }
+        return kept.joined(separator: "\n")
+    }
+}

@@ -1,0 +1,34 @@
+{
+  "about": "The body of a refusal, to what it means what becomes of a question that was sent before ('repeat'), and of a code that was typed ('code'). 'refusal' is null when it is not from Caboose. Written here, not in the desktop project.",
+  "refusals": [
+    {"name": "still open there", "body": "{\"error\":{\"type\":\"caboose\",\"code\":\"alreadyAsked\",\"message\":\"for logs\",\"seconds\":null,\"until\":null}}", "refusal": {"why": "alreadyAsked"}, "repeat": "wait"},
+    {"name": "it was there and is over", "body": "{\"error\":{\"type\":\"caboose\",\"code\":\"expired\",\"message\":\"for logs\"}}", "refusal": {"why": "expired"}, "repeat": "tell", "code": "lookForNew"},
+    {"name": "the answer is asked for and still open", "body": "{\"why\":\"alreadyAsked\",\"seconds\":null,\"until\":null}", "refusal": {"why": "alreadyAsked"}, "repeat": "wait"},
+    {"name": "the answer is asked for and gone", "body": "{\"why\":\"expired\",\"seconds\":null,\"until\":null}", "refusal": {"why": "expired"}, "repeat": "tell", "code": "lookForNew"},
+    {"name": "it never came", "body": "{\"why\":\"notFound\"}", "refusal": {"why": "notFound"}, "repeat": "sendAgain", "code": "typeAgain"},
+    {"name": "a pause says nothing about a second time", "body": "{\"error\":{\"type\":\"caboose\",\"code\":\"paused\",\"message\":\"for logs\",\"until\":1798054920}}", "refusal": {"why": "paused", "until": 1798054920}, "repeat": null},
+    {"name": "too many at once", "body": "{\"why\":\"tooMany\",\"seconds\":30}", "refusal": {"why": "tooMany", "seconds": 30}, "repeat": null},
+    {"name": "it failed there", "body": "{\"why\":\"failed\"}", "refusal": {"why": "failed"}, "repeat": null},
+    {"name": "a reason of a later contract", "body": "{\"why\":\"moonIsFull\",\"seconds\":5}", "refusal": {"why": "failed", "seconds": 5}, "repeat": null},
+    {"name": "a reason of a later contract from the AI", "body": "{\"error\":{\"type\":\"caboose\",\"code\":\"moonIsFull\"}}", "refusal": {"why": "failed"}, "repeat": null},
+    {"name": "the fault of a service", "body": "{\"error\":{\"type\":\"insufficient_quota\",\"code\":\"expired\",\"message\":\"No credit\"}}", "refusal": null},
+    {"name": "a service that sends no kind", "body": "{\"error\":{\"message\":\"No credit\",\"code\":402}}", "refusal": null},
+    {"name": "no reason", "body": "{\"seconds\":5}", "refusal": null},
+    {"name": "a reason that is no word", "body": "{\"why\":7}", "refusal": null},
+    {"name": "a list", "body": "[1]", "refusal": null},
+    {"name": "a page of something in between", "body": "<html>Bad gateway</html>", "refusal": null},
+    {"name": "nothing", "body": "", "refusal": null}
+  ],
+  "ids": [
+    {"id": "q", "fits": true},
+    {"id": "0f8fad5b-d9cb-469f-a165-70867728950e", "fits": true},
+    {"id": "0F8FAD5B-D9CB-469F-A165-70867728950E", "fits": false},
+    {"id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "fits": true},
+    {"id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "fits": false},
+    {"id": "", "fits": false},
+    {"id": "q_1", "fits": false},
+    {"id": "q 1", "fits": false},
+    {"id": "q-1\n", "fits": false},
+    {"id": "q-ü", "fits": false}
+  ]
+}

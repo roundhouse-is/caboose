@@ -1,0 +1,66 @@
+import Foundation
+
+/// The words for "Your computer", all in one place. The Android app says the same, held by `computer/standing.json`.
+nonisolated enum ComputerWords {
+    /// The line above the composer: how it stands, then what that means for a question.
+    struct Line: Equatable, Sendable { let title: String; var rest = "" }
+
+    /// The value of the row in Settings.
+    struct Setting: Equatable, Sendable { let value: String; var amber = false }
+
+    static func name(_ given: String?) -> String {
+        let name = (given ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? "Home computer" : name
+    }
+
+    /// Nil when there is nothing to say, or when the app says it already.
+    static func line(_ standing: Standing, name given: String?, now: Int, zone: TimeZone = .current) -> Line? {
+        let name = name(given)
+        switch standing {
+        case .noNetwork, .noAi, .ready: return nil
+        case .removed: return Line(title: "This phone was removed at \(name).", rest: "Your chats are all here.")
+        case .visitOver: return Line(title: "\(name) no longer answers this phone.", rest: "Your chats are all here.")
+        case .off(uninstalled: true): return Line(title: "Caboose was removed from \(name).", rest: "Your chats are all here.")
+        case .off(uninstalled: false): return Line(title: "Caboose is switched off on \(name).", rest: "Somebody there closed it. Your question is kept until it is opened again.")
+        case .paused(until: let until?): return Line(title: "\(name) is paused until \(clock(until, now, zone)).", rest: "Your question is kept until then.")
+        case .paused(until: nil): return Line(title: "\(name) is paused.", rest: "Your question is kept.")
+        case .away: return Line(title: "\(name) cannot be reached.", rest: "It may be asleep or off. Your question is kept and goes out when it is back.")
+        case .gettingReady(let seconds): return Line(title: "\(name) is getting ready\(seconds.map { ", " + about($0) } ?? "").", rest: "You can ask already.")
+        case .noRoom: return Line(title: "\(name) has no memory free just now.", rest: "Your question is kept.")
+        case .busy(let before, let seconds):
+            return Line(title: "\(name) is busy. " + (before <= 1 ? "You are next." : "\(before) questions are before yours."),
+                        rest: seconds.map { let a = about($0); return a.prefix(1).uppercased() + a.dropFirst() + "." } ?? "")
+        }
+    }
+
+    /// One for each computer that is connected.
+    static func setting(_ standings: [Standing]) -> Setting {
+        guard let only = standings.first else { return Setting(value: "Not connected") }
+        if standings.count > 1 { return Setting(value: "\(standings.count) computers") }
+        return switch only {
+        case .removed: Setting(value: "Not connected any more", amber: true)
+        case .visitOver: Setting(value: "Not connected any more")
+        case .off: Setting(value: "Switched off")
+        case .paused: Setting(value: "Paused")
+        case .noNetwork, .away: Setting(value: "Cannot be reached")
+        case .gettingReady: Setting(value: "Getting ready")
+        case .noAi, .noRoom, .busy, .ready: Setting(value: "Ready")
+        }
+    }
+
+    /// With its day when that is not today.
+    private static func clock(_ at: Int, _ now: Int, _ zone: TimeZone) -> String {
+        var days = Calendar(identifier: .gregorian)
+        days.timeZone = zone
+        let then = Date(timeIntervalSince1970: Double(at)), f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = zone
+        f.dateFormat = days.isDate(then, inSameDayAs: Date(timeIntervalSince1970: Double(now))) ? "HH:mm" : "EEE d MMM, HH:mm"
+        return f.string(from: then)
+    }
+
+    private static func about(_ seconds: Int) -> String {
+        let minutes = (seconds + 59) / 60
+        return seconds < 60 ? "less than a minute" : minutes == 1 ? "about 1 minute" : "about \(minutes) minutes"
+    }
+}

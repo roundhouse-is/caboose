@@ -181,6 +181,12 @@ Debug builds read these from the launch environment. Release builds do not have 
 | `CABOOSE_SEED_WORK`, `CABOOSE_SEED_THEME` | Seeds the invented folder "Trip to Lyon" and opens its page for the Work UI tests and screenshots ([questions fold into Work](../design/folder-work.md)). With `empty`, the folder has no question, so the page shows only the **Message** box. With `work`, it has six questions: one answered 40 minutes ago that changed and noted things in the folder and is not opened yet, one from yesterday, one that failed, under **Needs you**, and three older ones behind **Show all**. `receipt` opens the sheet of the first question at its receipts, `reopen` opens it closed, with the **New** line and the closed line, `failed` opens the failed one, `all` opens **Show all**, `working` keeps the first question's answer on its way after its sheet was closed, reading "Reading 3 of 5 hotel pages", under **Working**, and `pasted` opens New job with a pasted plan noted by the folder tool on both days, with the card and Undo. A question that waits for an OK needs a gate from a running tool, so it is not seeded; `CABOOSE_SEED_THEME=light` or `dark` sets the look |
 | `CABOOSE_UNDO_SECONDS` | How long **Undo** stays after something was deleted, 5 seconds when not set |
 
+### Computer
+
+| Variable | Effect |
+|---|---|
+| `CABOOSE_COMPUTER_DOOR` | The address of a pretend computer, such as `http://127.0.0.1:5185`, for [Your computer](../design/your-computer.md). It switches this part on, which has no pages yet. Not kept: each launch needs it |
+
 ### Health
 
 | Variable | Effect |

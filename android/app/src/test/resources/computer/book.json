@@ -1,0 +1,64 @@
+{
+  "about": "What the phone remembers after each message, in order. Written here, not in the desktop project. 'hello' and 'state' are laid over those of standing.json. 'news' is what the person has not seen yet, 'computers' how many are in the book.",
+  "cases": [
+    {"name": "only a yes at the computer connects", "steps": [
+      {"connected": {"standing": {"type": "waiting"}}, "computers": 0},
+      {"connected": {"standing": {"type": "unknown"}}, "computers": 0},
+      {"connected": {}, "at": 100, "computers": 1, "computer": {"name": "Home computer", "seen": 0, "contact": 100, "access": "in", "state": false}}
+    ]},
+    {"name": "news come once", "steps": [
+      {"connected": {}, "at": 100},
+      {"live": {"type": "news", "content": {"n": 1798000000000, "at": 100, "news": {"type": "phoneJoined", "content": {"name": "Jonas"}}}}, "at": 110, "news": 1798000000000, "computer": {"seen": 0, "contact": 110}},
+      {"live": {"type": "news", "content": {"n": 1798000000000, "at": 100, "news": {"type": "phoneJoined", "content": {"name": "Jonas"}}}}, "at": 120, "news": 1798000000000},
+      {"shown": 1798000000000, "computer": {"seen": 1798000000000}},
+      {"live": {"type": "news", "content": {"n": 1798000000000, "at": 100, "news": {"type": "phoneJoined", "content": {"name": "Jonas"}}}}, "at": 130, "news": null},
+      {"live": {"type": "news", "content": {"n": 1798000000004, "at": 140, "news": {"type": "putBack"}}}, "at": 140, "news": 1798000000004}
+    ]},
+    {"name": "a lower number of news does not count back", "steps": [
+      {"connected": {}, "at": 100},
+      {"shown": 1798000000000},
+      {"live": {"type": "state"}, "state": {"news": 0}, "at": 110, "computer": {"seen": 1798000000000, "state": true}},
+      {"shown": 5, "computer": {"seen": 1798000000000}}
+    ]},
+    {"name": "a goodbye lasts until it answers again", "steps": [
+      {"connected": {}, "at": 100},
+      {"live": {"type": "goodbye", "content": {"removed": false}}, "at": 110, "computer": {"goodbye": "closed", "contact": 110}},
+      {"hello": {}, "at": 200, "computer": {"goodbye": null, "contact": 200}},
+      {"live": {"type": "goodbye", "content": {"removed": true}}, "at": 210, "computer": {"goodbye": "uninstalled"}},
+      {"live": {"type": "state"}, "at": 220, "computer": {"goodbye": null}}
+    ]},
+    {"name": "a removed phone keeps the last state, and a state puts it back", "steps": [
+      {"connected": {}, "at": 100},
+      {"live": {"type": "state"}, "at": 110, "computer": {"state": true}},
+      {"hello": {"standing": {"type": "removed", "content": {"until": 900}}}, "at": 120, "computer": {"access": "removed", "state": true}},
+      {"live": {"type": "state"}, "at": 130, "computer": {"access": "in"}},
+      {"live": {"type": "standing", "content": {"type": "visitOver"}}, "at": 140, "computer": {"access": "visitOver", "state": true}}
+    ]},
+    {"name": "the name is the one it said last", "steps": [
+      {"connected": {"name": null}, "at": 100, "computer": {"name": null}},
+      {"live": {"type": "state"}, "state": {"computer": {"name": "Workshop"}}, "at": 110, "computer": {"name": "Workshop"}},
+      {"hello": {"name": "Study"}, "at": 120, "computer": {"name": "Study"}},
+      {"live": {"type": "state"}, "state": {"computer": {"name": null}}, "at": 130, "computer": {"name": null}}
+    ]},
+    {"name": "a late word does not bring a disconnected computer back", "steps": [
+      {"connected": {}, "at": 100},
+      {"without": true, "computers": 0},
+      {"live": {"type": "state"}, "at": 110, "computers": 0},
+      {"hello": {}, "at": 120, "computers": 0},
+      {"shown": 7, "computers": 0},
+      {"live": {"type": "news", "content": {"n": 9, "at": 130, "news": {"type": "putBack"}}}, "at": 130, "news": null, "computers": 0}
+    ]},
+    {"name": "connected again starts anew, and only once in the book", "steps": [
+      {"connected": {}, "at": 100},
+      {"live": {"type": "state"}, "at": 110},
+      {"shown": 12},
+      {"connected": {}, "at": 200, "computers": 1, "computer": {"seen": 0, "state": false, "contact": 200}}
+    ]},
+    {"name": "two computers do not mix", "steps": [
+      {"connected": {"computer": "c-0b11", "name": "Study"}, "at": 90, "computers": 1},
+      {"connected": {}, "at": 100, "computers": 2},
+      {"live": {"type": "goodbye", "content": {"removed": false}}, "at": 110, "computer": {"goodbye": "closed"}},
+      {"hello": {"computer": "c-0b11", "name": "Attic"}, "at": 120, "computers": 2, "computer": {"name": "Home computer", "goodbye": "closed", "contact": 110}}
+    ]}
+  ]
+}

@@ -1,0 +1,22 @@
+import Foundation
+
+/// Whether "Your computer" exists in this app. Everything of it asks here and nowhere else. No release has an address, so there it is off for good.
+nonisolated enum ComputerSwitch {
+    static var on: Bool { ComputerBuild.door != nil }
+}
+
+nonisolated enum ComputerBuild {
+    #if DEBUG
+    /// The pretend computer that a debug build talks to, from `CABOOSE_COMPUTER_DOOR`. Not in `Debug`, so that the two halves stand side by side.
+    static let door = address(ProcessInfo.processInfo.environment["CABOOSE_COMPUTER_DOOR"])
+
+    static func address(_ given: String?) -> String? {
+        var s = (given ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        while s.hasSuffix("/") { s.removeLast() }
+        return s.isEmpty ? nil : s
+    }
+    #else
+    /// A release build, TestFlight too, knows no pretend computer and has no way to be given one.
+    static let door: String? = nil
+    #endif
+}
