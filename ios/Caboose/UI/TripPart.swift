@@ -283,7 +283,7 @@ struct TripGapsPanel: View {
     var addMissing: ((TripTickets.Missing) -> Void)? = nil
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Stencil("Not booked yet", Ink.text)
+            Stencil("Not booked yet", Ink.text).dynamicTypeSize(...DynamicTypeSize.accessibility1)
             ForEach(Array(gaps.enumerated()), id: \.offset) { i, g in
                 if i > 0 { Rule() }
                 VStack(alignment: .leading, spacing: 6) {
