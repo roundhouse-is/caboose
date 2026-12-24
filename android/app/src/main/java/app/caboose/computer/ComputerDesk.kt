@@ -91,6 +91,9 @@ class ComputerDesk(
     private val views = MutableStateFlow(View(store.book[id], store.keyIs(id)))
     val view: StateFlow<View> = views
     private val one = Mutex()
+    /** How many looks have ended, so that one that had to wait sees that the answer came meanwhile. */
+    @Volatile private var looks = 0
+    private suspend fun <T> inRow(look: suspend () -> T): T = one.withLock { look().also { looks++ } }
 
     /** The tries by hand that could not check it, since it was checked last. */
     private var tries = 0
@@ -101,31 +104,37 @@ class ComputerDesk(
     /** Asks the computer anew. [byHand]: the person wants that. More taps while such a try is under way are the same try. */
     suspend fun refresh(byHand: Boolean = false) {
         if (byHand && !hand.compareAndSet(expect = false, update = true)) return
-        try { withContext(Dispatchers.IO) { one.withLock { ask(byHand) } } } finally { if (byHand) hand.value = false }
+        try { withContext(Dispatchers.IO) { inRow { ask(byHand) } } } finally { if (byHand) hand.value = false }
     }
 
     /**
      * The app came to the front. A computer cannot call a phone, so one that was put back there hears of it only by asking. A computer that is
      * connected is not asked, and one that is being asked is not asked twice.
      */
-    suspend fun wake() { if (!one.isLocked && !connected) refresh() }
+    suspend fun wake() { val before = looks; if (!one.isLocked && !connected) askUnlessHeard(before) }
+    /** Asks, unless a look has ended since [before]: the page and [wake] may both have seen that nobody asks. */
+    private suspend fun askUnlessHeard(before: Int) = withContext(Dispatchers.IO) { one.withLock { if (looks == before) { ask(byHand = false); looks++ } } }
     private val connected get() = views.value.let { it.reach == Reach.Here && it.computer?.access == ComputerStanding.In }
 
     /** Goes on until the page is closed, and shows each thing that happens there. An answer that is awaited already will do. */
-    suspend fun watch() = withContext(Dispatchers.IO) {
-        if (one.isLocked) one.withLock { } else if (open() !is ComputerFolderNews) refresh()
-        while (true) {
-            val line = open()
-            if (line == null || line !is ComputerFolderNews) break
-            follow(line, line)
-            line.changed()
+    suspend fun watch() {
+        val before = looks
+        withContext(Dispatchers.IO) {
+            if (one.isLocked) one.withLock { }
+            if (open() !is ComputerFolderNews) askUnlessHeard(before)
+            while (true) {
+                val line = open()
+                if (line == null || line !is ComputerFolderNews) break
+                follow(line, line)
+                line.changed()
+            }
         }
     }
 
     /** Greets it, and then stays on the live line until that ends. */
     private suspend fun follow(line: ComputerLine, news: ComputerFolderNews) {
         val known = store.book[id] ?: return
-        val contract = one.withLock {
+        val contract = inRow {
             var use: Int? = null
             val reach = reach(known.pairing) { greet(line, known.pairing).also { use = it.contract }.reach }
             use.also { if (it == null) show(reach, known.pairing) }
@@ -135,7 +144,7 @@ class ComputerDesk(
                 val late = launch { delay(bound); throw SocketTimeoutException() }
                 news.live(contract, store.book[id]?.seen ?: 0) { message ->
                     late.cancel()
-                    one.withLock {
+                    inRow {
                         write(known.pairing) { it.hears(id, message, now()).book }
                         show(Reach.Here, known.pairing, if (message is ComputerLive.State) news else null)
                     }
@@ -144,7 +153,7 @@ class ComputerDesk(
             }
             Reach.Here
         }
-        if (end != Reach.Here || store.key(id) == Opened.Gone) one.withLock { show(end, known.pairing) }
+        if (end != Reach.Here || store.key(id) == Opened.Gone) inRow { show(end, known.pairing) }
     }
 
     private fun open() = (store.key(id) as? Opened.Text)?.plain?.let { line(id, it) }

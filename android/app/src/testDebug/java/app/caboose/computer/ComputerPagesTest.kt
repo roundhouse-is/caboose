@@ -266,6 +266,18 @@ class ComputerPagesTest {
         desk.wake(); assertEquals(1, asked.value)
     }
 
+    /** The page sees that nobody asks, and before it asks itself, the app at the front has asked. */
+    @Test fun aPageThatOpensAsTheAppComesToTheFrontDoesNotAskAgain() = runBlocking {
+        val pretend = PretendComputers(""); scan(pretend); val real = pretend.line(PretendComputers.FIRST)
+        val asked = MutableStateFlow(0); val opens = CompletableDeferred<Unit>(); val go = CompletableDeferred<Unit>()
+        val counted = object : ComputerLine by real { override suspend fun hello(): ComputerHello? { asked.update { it + 1 }; return real.hello() } }
+        val desk = ComputerDesk(store, PretendComputers.FIRST, { _, _ -> if (opens.complete(Unit)) runBlocking { go.await() }; counted }) { NOW }
+        val page = launch { desk.watch() }
+        try { withTimeout(10_000) { opens.await() }; desk.wake() } finally { go.complete(Unit) }
+        page.join()
+        assertEquals(1, asked.value); assertEquals(Standing.Ready, desk.view.value.standing(true, NOW)!!.worker)
+    }
+
     /** The clock of this phone can be wrong, so neither a date that is over nor an `unknown` takes the key. */
     @Test fun aRemovalNeverTakesTheKey() = runBlocking {
         val pretend = PretendComputers(""); scan(pretend); pretend.set("removed"); desk(pretend).refresh()
