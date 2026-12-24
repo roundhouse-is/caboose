@@ -83,7 +83,8 @@ import SwiftData
         if way == .shortcut, let l = a.last, l.slot != nil, now.timeIntervalSince(l.at) < 120 { return nil }
         let slot = a.due.flatMap { $0 <= now.addingTimeInterval(way == .shortcut ? 300 : 0) ? $0 : nil }
         if way == .time, slot == nil { return nil }
-        for r in a.runs where r.end == .open { r.end = .fault; r.text = "It was not finished when the next run began." }
+        // One that asked something ended, so its question stays.
+        for r in a.runs where r.end == .open && !r.asks { r.end = .fault; r.text = "It was not finished when the next run began." }
         let r = AutomationRun(at: now, .running, slot: slot)
         context.insert(r); r.automation = a
         if let slot { a.due = nil; a.exact = way == .shortcut; a.due = a.next(after: max(now, slot)); phone.drop(name(a, slot), false) }
@@ -132,14 +133,26 @@ import SwiftData
     /// holds its result. False when its entry is gone.
     func reply(_ name: String, _ words: String) -> Bool {
         let p = name.split(separator: ":").compactMap { Int($0) }
-        guard p.count == 2, let a = self[p[0]], let router, let r = a.runs.first(where: { Int($0.key.timeIntervalSince1970) == p[1] }) else { return false }
-        if let id = r.chat, router.open(ref: id.uuidString), let c = router.now { c.submit(words) } else {
-            let c = ChatModel(app)
-            c.holds(a.name, asked: a.prompt, said: r.text)
-            router.open(c)
-            c.submit(words)
-        }
+        guard p.count == 2, let a = self[p[0]], let r = a.runs.first(where: { Int($0.key.timeIntervalSince1970) == p[1] }), let c = goOn(r, a) else { return false }
+        c.submit(words)
         return true
+    }
+    /// **Reply** in Your turn, for a run that asked something: its chat, ready to type. It waits until the person writes there. False when none asks.
+    func reply(to a: Automation) -> Bool {
+        guard let r = a.last, r.end == .open, r.asks, let c = goOn(r, a) else { return false }
+        c.startsTyping = true
+        return true
+    }
+    /// Opens the chat of a run, or a new one that holds its result.
+    private func goOn(_ r: AutomationRun, _ a: Automation) -> ChatModel? {
+        guard let router else { return nil }
+        if let id = r.chat, router.open(ref: id.uuidString), let c = router.now { return c }
+        let c = ChatModel(app)
+        c.holds(a.name, asked: a.prompt, said: r.text)
+        // What the person writes there settles the run.
+        r.chat = c.chat?.id; save()
+        router.open(c)
+        return c
     }
     /// For Shortcuts, which waits for the end while iOS lets it.
     func exact(_ number: Int) async throws {

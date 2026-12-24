@@ -155,15 +155,17 @@ final class ActionsDesk {
                 guard let last = a.last, last.end == .open else { continue }
                 let comp = Calendar.current.dateComponents(in: zone, from: last.at)
                 let minute = (comp.hour ?? 0) * 60 + (comp.minute ?? 0)
+                let name = a.name.isEmpty ? "Scheduled run" : a.name
                 out.append(
                     ActionInput(
                         id: "run:\(a.number)",
                         kind: .run,
-                        title: a.name.isEmpty ? "Scheduled run" : a.name,
+                        title: last.asks ? RunCheck.title(name) : name,
                         fromKind: "Timetable",
                         fromName: "",
                         at: Int64(last.at.timeIntervalSince1970 * 1000),
                         dueMinute: minute,
+                        primaryButton: last.asks ? "Reply" : "",
                         target: .runStop(number: a.number, chatId: last.chat)
                     )
                 )
@@ -805,6 +807,7 @@ final class ActionsDesk {
 
     func goOnRun(_ row: ActionRow, router: Router) {
         guard case .runStop(let number, let chatId) = row.input.target else { return }
+        if let a = router.timetable[number], router.timetable.reply(to: a) { bump(); return }
         if let chatId, router.open(ref: chatId.uuidString) {
             bump()
             return

@@ -347,6 +347,66 @@ import UserNotifications
         await t.serve()
         #expect(a.last?.end == .open && s.chats.count == 2 && r.app.memories.all.count == 1)
     }
+    @Test func aRunThatWroteADocumentAndThenAsksIsDoneAndWritesNoSecondOne() async throws {
+        let write = #"{"name":"List","text":"Two articles"}"#
+        let s = try StandIn(.call("document_write", write), .words(Self.asks), .call("document_write", write), .words("Written."), models: Self.deciding), (r, t, _, a) = try morning(s, tools: ["document_write"])
+        await t.serve()
+        let chat = try #require(r.app.store.chat(a.last?.chat?.uuidString ?? ""))
+        #expect(s.chats.count == 2 && chat.ordered.count { $0.kind == .document } == 1)
+        #expect(a.last?.end == .ok && a.last?.text == Self.asks && judged(s).isEmpty, "a question under something to look at is an offer")
+    }
+    @Test func aRunThatDrewAPictureAndThenAsksIsDone() async throws {
+        let s = try StandIn(.call("image_generate", #"{"prompt":"A slow train"}"#), .words(Self.asks), .words("Again."), models: Self.deciding), (r, t, _, a) = try morning(s, tools: ["image_generate"])
+        s.on("/v1/images/generations") { _ in .json(200, #"{"data":[{"b64_json":"iVBORw0KGgo="}]}"#) }
+        await t.serve()
+        let chat = try #require(r.app.store.chat(a.last?.chat?.uuidString ?? ""))
+        #expect(chat.ordered.contains { $0.kind == .picture } && s.chats.count == 2 && a.last?.end == .ok && judged(s).isEmpty)
+    }
+    @Test func aRunWhoseDocumentFailedIsNotTriedAgain() async throws {
+        let s = try StandIn(.call("document_write", #"{"name":"List","kind":"docx","text":"Two articles"}"#), .words(Self.asks), .words("Again."), models: Self.deciding), (_, t, _, a) = try morning(s, tools: ["document_write"])
+        await t.serve()
+        #expect(a.last?.end == .open && a.last?.asks == true && s.chats.count == 2)
+    }
+    @Test func aSecondTryThatFailsAtTheServerLeavesTheFirstQuestion() async throws {
+        let s = try StandIn(.words(Self.asks), .call("memory_search", #"{"query":"articles"}"#), .json(400, #"{"error":{"message":"broken"}}"#), models: Self.deciding), (r, t, seen, a) = try morning(s, tools: ["memory_search"])
+        await t.serve()
+        #expect(a.last?.end == .open && a.last?.asks == true && a.last?.text == Self.asks && s.chats.count == 3)
+        #expect(seen.posted.map(\.title) == ["Morning needs you"] && seen.posted.first?.text == Self.asks)
+        let chat = try #require(r.app.store.chat(a.last?.chat?.uuidString ?? ""))
+        #expect(chat.ordered.map(\.text) == [Self.morning, Self.asks])
+    }
+    @Test func theQuestionOfARunStaysWhenTheNextOneBegins() async throws {
+        let s = try StandIn(.words(Self.asks), .words("Two articles were saved."), .words("You are welcome."), models: Self.deciding), (r, t, seen, a) = try morning(s)
+        await t.serve()
+        seen.now = at("2026-12-15T07:00"); await t.serve()
+        #expect(a.history.map(\.end) == [.ok, .open] && a.history.last?.text == Self.asks && a.history.last?.asks == true)
+        let old = try #require(a.history.last?.chat)
+        seen.open = true
+        #expect(r.open(ref: old.uuidString))
+        let c = try #require(r.now)
+        c.submit("Yes"); await c.wait()
+        #expect(a.history.map(\.end) == [.ok, .ok])
+    }
+    @Test func yourTurnAndAppStatusSayThatItAskedAndReplyLeadsToItsChat() async throws {
+        let s = try StandIn(.words(Self.asks), .words("Here is the list."), models: Self.deciding), (r, t, seen, a) = try morning(s)
+        await t.serve()
+        seen.open = true
+        func row() -> ActionRow? { r.actionsBoard().rows.first { $0.kind == .run } }
+        let asking = try #require(row())
+        #expect(asking.title == "Morning needs you" && asking.button == "Reply")
+        let status = try #require(await r.app.selfHelpStatus("runs"))
+        #expect(status.contains("needs you. It asked you something and waits for your answer.") && !status.contains("your OK"))
+        r.actions.goOnRun(asking, router: r)
+        #expect(r.now?.chat?.id == a.last?.chat && r.now?.startsTyping == true && s.chats.count == 1 && row() != nil, "opening it settles nothing")
+        // Its chat was deleted: a new one holds the question, and words there settle the run.
+        r.path = []
+        a.last?.chat = UUID()
+        r.actions.goOnRun(asking, router: r)
+        let c = try #require(r.now)
+        #expect(c.entries.map(\.text) == [Self.morning, Self.asks] && s.chats.count == 1 && a.runs.count == 1)
+        c.submit("Yes"); await c.wait()
+        #expect(a.last?.end == .ok && row() == nil && s.chats.count == 2)
+    }
     @Test func aRunThatGoesOnAfterIOSEndedItGetsNoOtherTry() async throws {
         let s = try StandIn(.words(String(repeating: "slow ", count: 100), gap: 0.05), .words(Self.asks), models: Self.deciding), (r, t, seen, a) = try morning(s, tools: ["memory_search"])
         async let ios: Void = t.serve()
@@ -376,7 +436,7 @@ import UserNotifications
     @Test func theWordsAndLimitsAreTheSameOnBothPhones() throws {
         let v = try vectors("run-told")
         #expect(v["line"]?.text == RunCheck.line && v["question"]?.text == RunCheck.question.words && v["again"]?.text == RunCheck.again && v["asksFrom"]?.double == RunCheck.asksFrom)
-        #expect(v["title"]?.text == RunCheck.title(v["name"]?.text ?? ""))
+        #expect(v["title"]?.text == RunCheck.title(v["name"]?.text ?? "") && v["waits"]?.text == RunCheck.waits)
         for c in try #require(v["scores"]?.items) {
             let scored: Scored = c["p"]?.double.map { .of(.obj((RunCheck.name, .obj(("noul", .of($0)))))) } ?? .of(.obj())
             #expect(RunCheck.asks(scored) == c["asks"]?.flag, "\(c.encoded)")

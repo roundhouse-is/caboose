@@ -117,11 +117,11 @@ struct Agent {
         var routing = session, sameSignTried = false
         var round = 0, rounds = budget.rounds
         var net = CardNet(on: tools.contains { $0.name == Cards.name }, question: question)
-        // `touched`: a tool ran that may have changed, sent, paid or shown something.
-        var asks = false, tried = false, touched = false
-        /// Whether the answer of a scheduled run leaves its task undone. A run that was told no keeps its own end.
+        // `touched`: a tool ran that may have changed, sent, paid or shown something. `asked`: the first answer of a run that tries once more.
+        var asks = false, touched = false, asked: (text: String, served: String?, finish: String?)?
+        /// Whether the answer of a scheduled run leaves its task undone. A run that was told no, or that made something to look at, keeps its own end.
         func asksOnly() async throws -> Bool {
-            guard scheduled != nil, !said.text.isBlank, !steps.contains(where: { $0.state == .skipped }) else { return false }
+            guard scheduled != nil, !said.text.isBlank, !steps.contains(where: { $0.state == .skipped || RunCheck.shows($0) }) else { return false }
             let scored = await decide([RunCheck.question], RunCheck.state(question, said.text), RunCheck.seconds)
             try Task.checkCancellation()
             return RunCheck.asks(scored)
@@ -155,6 +155,13 @@ struct Agent {
                 }
                 try Task.checkCancellation()
                 if strictly, !strictTold { strictTold = true; emit(.strict(true)) }
+            } catch where asked != nil && !touched && !Task.isCancelled && !(error is CancellationError) && (sameSignTried || !(error is SameSignFault)) {
+                // The second try failed before it did anything: the first answer stands again, with its question.
+                guard let a = asked else { throw error }
+                emit(.unsay(said.unsay()))
+                said.round(); say(a.text, &said, emit)
+                served = a.served; finish = a.finish; asks = true; answered = true
+                break
             } catch let e as SameSignFault {
                 if sameSignTried { throw e }
                 sameSignTried = true
@@ -243,8 +250,8 @@ struct Agent {
                 }
                 asks = try await asksOnly()
                 // Once, and not when the run did something: a task must not be done twice.
-                if asks, scheduled?.tries == true, !tried, !touched, !spec.isEmpty || inWords, !steps.contains(where: { $0.decision == .once }) {
-                    tried = true
+                if asks, scheduled?.tries == true, asked == nil, !touched, !spec.isEmpty || inWords, !steps.contains(where: { $0.decision == .once }) {
+                    asked = (text, served, finish)
                     emit(.unsay(said.unsay()))
                     messages.append(Prompt.message(.assistant, text)); messages.append(Prompt.message(.user, RunCheck.again))
                     rounds = max(rounds, round + 2)

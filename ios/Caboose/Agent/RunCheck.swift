@@ -17,11 +17,16 @@ nonisolated enum RunCheck {
 
     /// The heading of the notice; what is asked stands under it.
     static func title(_ run: String) -> String { "\(run) needs you" }
+    /// What App status says of it.
+    static let waits = "It asked you something and waits for your answer."
 
     static func state(_ task: String, _ answer: String) -> JSON {
         .obj(("task", .string(String(task.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1_500)))), ("answer", .string(String(answer.trimmingCharacters(in: .whitespacesAndNewlines).prefix(2_500)))))
     }
     static func asks(_ scored: Scored) -> Bool { (scored.chance(name) ?? 0) >= asksFrom }
+
+    /// The step left something to look at besides the words, so a question under it is an offer. A run gets no other tool that shows something, see `RunTools`.
+    static func shows(_ s: Step) -> Bool { s.state == .done && (["image_generate", "document_write"].contains(s.tool) || s.weather != nil || s.events?.isEmpty == false) }
 
     /// Tools that change, send, pay and show nothing. What is not named here may do one of it, so after such a call nothing is tried again.
     private static let reading: Set = ["web_search", "web_fetch", "weather", "calendar_read", "contacts_read", "location_read", "messages_read", "email_search", "email_read",
