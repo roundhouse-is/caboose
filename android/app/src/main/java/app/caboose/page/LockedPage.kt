@@ -12,6 +12,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalDensity
@@ -36,6 +37,7 @@ class PageState {
     var at by mutableIntStateOf(0); internal set
     /** For another try after [PageEnd.Stopped]. */
     fun again() { end = PageEnd.Loading }
+    companion object { val Saver = Saver<PageState, Int>({ it.at }, { at -> PageState().also { it.at = at } }) }
 }
 
 /**

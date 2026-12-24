@@ -4,16 +4,22 @@ import android.app.Application
 import android.app.KeyguardManager
 import android.app.Notification
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.SavedStateHandle
@@ -53,6 +59,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.io.File
 
 /** The places that list, find or name chats and papers, with a chat that was begun on a health folder and one that was not. */
 @RunWith(AndroidJUnit4::class)
@@ -117,6 +124,71 @@ class LockedListsTest {
         vm().let { v -> show { FilesPage(v, onBack = {}, onDocument = {}, onOpenChat = {}) } }; waits("Paper on the Ferritin")
         ending(); waits("Ferritin", false); waits("Paper on the Boiler quote")
     }
+    private fun files() = vm().let { v -> show { FilesPage(v, onBack = {}, onDocument = {}, onOpenChat = {}) } }
+    /** A page that is empty without a word looks as if the files were lost. */
+    @Test fun filesSaysThatSomeAreLocked() {
+        runBlocking { db.documents().deleteOf("b") }
+        files(); waits("Paper on the Ferritin"); assertFalse(there(HealthWords.LOCKED_FILES))
+        shut(); waits(HealthWords.LOCKED_FILES); assertTrue(there(HealthWords.UNLOCK)); assertFalse(there("NO DOCUMENTS OR FILES YET") || there("\u00b7 "))
+        rule.runOnIdle { AppLock.unlock(ctx) }; waits("Paper on the Ferritin"); assertFalse(there(HealthWords.LOCKED_FILES))
+    }
+    @Test fun filesWithNothingLockedStaysAsItIs() {
+        runBlocking { db.documents().deleteOf("h") }
+        files(); waits("Paper on the Boiler quote"); shut(); rule.waitForIdle(); assertFalse(there(HealthWords.LOCKED_FILES))
+        runBlocking { db.documents().deleteOf("b") }; waits("NO DOCUMENTS OR FILES YET"); assertFalse(there(HealthWords.LOCKED_FILES))
+    }
+    @Test fun theMenuOfALockedFileClosesWithTheLock() {
+        files(); waits("Paper on the Ferritin")
+        rule.onNodeWithContentDescription("More for Paper on the Ferritin value", substring = true).performClick(); rule.onNodeWithText("Add to a folder", substring = true).performClick()
+        waits("New folder"); shut(); waits("New folder", false)
+        rule.runOnIdle { AppLock.unlock(ctx) }; waits("Paper on the Ferritin"); assertFalse(there("New folder"))
+    }
+
+    // What is open of a chat on a health folder when the lock shuts
+
+    @Test fun anOpenDocumentWaitsBehindTheLockWithWhatWasTyped() {
+        val long = (1..200).joinToString("\n\n") { "Line $it of the Ferritin value." }
+        runBlocking { db.documents().insert(DocVersion(documentId = papers[0], number = 2, text = long, createdAt = now)) }
+        val v = vm(); rule.runOnIdle { v.open("h"); v.papers.open("h", papers[0]) }
+        show { v.papers.page.collectAsState().value?.let { p -> DocumentOver(v, p, canAsk = true, onChat = {}, onModels = {}) } }
+        waits("Line 1 of"); rule.onNode(hasSetTextAction()).performTextInput("Say it shorter")
+        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(4); val at = seen()
+        shut(); waits("Beispiel is locked"); assertTrue(there(HealthWords.UNLOCK))
+        assertFalse(there("Ferritin") || there("Say it shorter") || there("Line "))
+        rule.runOnIdle { AppLock.unlock(ctx) }; waits("Say it shorter"); assertEquals(at, seen())
+        shut(); waits("Beispiel is locked"); rule.onNodeWithContentDescription("Back").performClick(); waits("is locked", false)
+    }
+    private fun seen() = rule.onAllNodesWithText("Line ", substring = true).fetchSemanticsNodes().flatMap(::words)
+    /** Red while the words that were typed into a pasted text went away with its window. */
+    @Test fun aPastedTextOfALockedChatKeepsWhatWasTyped() {
+        val v = vm(); lateinit var app: AppVm
+        rule.runOnIdle { app = AppVm(ctx); v.open("h"); v.paste("A long letter. ".repeat(400)) }
+        show { ChatScreen(v, app, onLibrary = {}) }
+        waits("It says 14"); rule.onNodeWithText("Pasted", substring = true).performClick(); waits("A long letter")
+        rule.onAllNodes(hasSetTextAction() and hasText("A long letter", substring = true))[0].performTextReplacement("Only this line")
+        shut(); waits("Beispiel is locked"); assertFalse(there("Only this line") || there("It says 14"))
+        rule.runOnIdle { AppLock.unlock(ctx) }; waits("Only this line")
+        rule.onNodeWithText("Done").performClick(); waits("Only this line", false); waits("It says 14")
+    }
+    @Test fun anOpenDocumentOfAnyOtherChatStays() {
+        val v = vm(); rule.runOnIdle { v.open("b"); v.papers.open("b", papers[1]) }
+        show { v.papers.page.collectAsState().value?.let { p -> DocumentOver(v, p, canAsk = true, onChat = {}, onModels = {}) } }
+        waits("All of the Boiler"); shut(); rule.waitForIdle(); assertTrue(there("All of the Boiler"))
+    }
+    @Test fun anOpenPictureWaitsBehindTheLock() {
+        val dir = File(ctx.filesDir, "media").apply { mkdirs() }
+        val all = listOf("b" to "one", "h" to "two", "b" to "three").mapIndexed { i, (chat, name) ->
+            val f = File(dir, "locked_$name.png"); f.outputStream().use { android.graphics.Bitmap.createBitmap(40, 40, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
+            runBlocking { db.dao().insert(Message(conversationId = chat, role = "assistant", content = "Picture $name", createdAt = now - i, kind = "image", mediaPath = f.path)) }; f
+        }
+        try {
+            files(); waits("PICTURES AND FILES")
+            rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions))[1].performClick(); waits("2 of 3")
+            shut(); waits("Beispiel is locked"); assertFalse(there(" of 3")); assertTrue(there(HealthWords.UNLOCK))
+            rule.runOnIdle { AppLock.unlock(ctx) }; waits("2 of 3")
+        } finally { all.forEach { it.delete() } }
+    }
+
     @Test fun thePaletteDoesNotFindALockedChat() {
         show { Palette(live = false, skills = false, onRun = {}, onClose = {}) }
         rule.onNode(hasSetTextAction()).performTextInput("Ferritin"); waits("Ferritin value")

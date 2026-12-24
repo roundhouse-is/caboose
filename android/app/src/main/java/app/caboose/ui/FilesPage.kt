@@ -15,6 +15,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.data.*
+import app.caboose.folders.Folder
+import app.caboose.folders.HealthChats
+import app.caboose.folders.HealthWords
 import app.caboose.share.ShareFiles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.map
@@ -53,10 +56,16 @@ fun FilesPage(chat: ChatVm, onBack: () -> Unit, onDocument: (DocItem) -> Unit, o
         stored = withContext(Dispatchers.IO) { mediaItems(l, files, File(ctx.filesDir, "media").path) { File(it).length() }.filter { it.size > 0 } }
     }
     val locked = AppLockUi.hiddenChats(saved)
-    val entries = remember(allPapers, stored, leaving, titles, locked) {
+    // The chats on a health folder, each with it. What is open of them stays open behind the lock.
+    val health by produceState<Map<String, Folder>?>(null, saved) { value = HealthChats.folders(ctx, saved.map { it.id }) }
+    val everything = remember(allPapers, stored, leaving, titles) {
         (allPapers.orEmpty().map { LibraryEntry(it, null, it.title) }.filter { it.doc!!.chat in titles } +
-            stored.orEmpty().filter { it.chat.isEmpty() || it.chat in titles }.map { LibraryEntry(null, it, titles[it.chat].orEmpty()) }).filter { it.key !in leaving && it.chat !in locked }
+            stored.orEmpty().filter { it.chat.isEmpty() || it.chat in titles }.map { LibraryEntry(null, it, titles[it.chat].orEmpty()) }).filter { it.key !in leaving }
     }
+    val entries = remember(everything, locked) { everything.filter { it.chat !in locked } }
+    val some = everything.any { it.chat in locked && health?.containsKey(it.chat) == true }
+    // A menu that was open when the lock shut closes.
+    LaunchedEffect(locked) { if (filing?.chat in locked) filing = null; if (asked?.first?.any { it.chat in locked } == true) asked = null }
     val pictures = remember(entries) { entries.filter { it.picture }.sortedByDescending { it.at } }
     fun go(p: Place) { chosen = null; view = null; chat.openAt(p); onOpenChat() }
     fun remove(l: List<LibraryEntry>) = scope.launch {
@@ -90,7 +99,7 @@ fun FilesPage(chat: ChatVm, onBack: () -> Unit, onDocument: (DocItem) -> Unit, o
         } },
         choose = { e -> chosen = chosen.orEmpty().let { if (e.key in it) it - e.key else it + e.key } },
         folder = { filing = it })
-    val current by rememberUpdatedState(entries.firstOrNull { it.key == view })
+    val current by rememberUpdatedState(everything.firstOrNull { it.key == view })
     BackHandler(chosen != null) { chosen = null }
     val choosing = chosen?.toSet()
     Box(Modifier.fillMaxSize().background(C.bg)) {
@@ -98,16 +107,28 @@ fun FilesPage(chat: ChatVm, onBack: () -> Unit, onDocument: (DocItem) -> Unit, o
             if (choosing != null) Box(Modifier.statusBarsPadding()) { ChoosingBar(entries, choosing, act, { chosen = entries.map { it.key } }) { chosen = null } }
             else ScreenBar("Files", leading = { IconBtn(Ic.Back, "Back", onClick = { if (chosen != null) chosen = null else onBack() }) })
             if (allPapers == null || stored == null) Spacer(Modifier.weight(1f))
-            else if (entries.isEmpty()) Empty("No documents or files yet", "Documents, pictures and files from your chats are kept here, on this phone.")
-            else LibraryFiles(entries, choosing, act, Modifier.weight(1f)) { chosen = emptyList() }
+            else if (entries.isEmpty() && !some) Empty("No documents or files yet", "Documents, pictures and files from your chats are kept here, on this phone.")
+            else LibraryFiles(entries, choosing, act, Modifier.weight(1f), if (some && choosing == null) ({ LockedFiles() }) else null) { chosen = emptyList() }
         }
         PassingMessage(snack, Modifier.align(Alignment.BottomCenter).padding(16.dp))
     }
-    asked?.let { (l, shown) ->
+    asked?.takeIf { (l) -> l.none { it.chat in locked } }?.let { (l, shown) ->
         AlertDialog(onDismissRequest = { asked = null }, containerColor = C.surface, title = { Text("Delete it?", style = T.bold, color = C.text) },
             text = { Text(LibraryWords.shown(l.count { it.picture }, shown), style = T.body, color = C.text) },
             confirmButton = { TextAction("Delete") { asked = null; remove(l) } }, dismissButton = { TextAction("Keep", C.text2) { asked = null } })
     }
-    filing?.let { e -> AddToFolderSheet(scope, { folderThing(ctx, e) }, { snack.showSnackbar(it) }) { filing = null } }
-    current?.let { e -> LibraryViewer(e, act, pictures) { view = null } }
+    filing?.takeIf { it.chat !in locked }?.let { e -> AddToFolderSheet(scope, { folderThing(ctx, e) }, { snack.showSnackbar(it) }) { filing = null } }
+    current?.let { e -> health?.let { h ->
+        AppLockUi.OpenUnderLock(h[e.chat], { view = null }) { LibraryViewer(e, act, pictures, onShown = { view = it.key }) { view = null } }
+    } }
+}
+
+/** Says that there is more than the page shows, and not how much. */
+@Composable
+private fun LockedFiles() {
+    val ctx = LocalContext.current
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 16.dp)) {
+        Text(HealthWords.LOCKED_FILES, style = T.body, color = C.text)
+        Box(Modifier.offset(x = (-8).dp)) { TextAction(HealthWords.UNLOCK) { AppLockUi.unlocked(ctx, true) {} } }
+    }
 }

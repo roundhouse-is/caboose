@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.caboose.data.AppLock
 import app.caboose.agent.Catalog
 import app.caboose.agent.ExplainChats
 import app.caboose.agent.ExplainInfo
@@ -972,6 +973,14 @@ internal fun LockedFolder(title: String = HealthWords.LOCKED_TITLE, onUnlock: ()
             }
         }
     }
+}
+
+/** [LockedScreen] of the health folder [f], with its Unlock. */
+@Composable
+internal fun LockedFolderScreen(f: Folder, chatLine: String? = null, onBack: (() -> Unit)?, backLabel: String = "Back to chats") {
+    val ctx = LocalContext.current
+    LockedScreen(title = HealthWords.lockedTitle(f.shown), chatLine = chatLine, onUnlock = { AppLockUi.unlocked(ctx, true) {} }, hasScreenLock = AppLock.hasScreenLock(ctx),
+        onSettings = { runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)) } }, onBack = onBack, backLabel = backLabel)
 }
 
 @Composable

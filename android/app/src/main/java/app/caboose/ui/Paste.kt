@@ -46,15 +46,14 @@ object Paste {
 
 /** The pasted text over the whole screen, to read and to change before it is sent. */
 @Composable
-internal fun PasteEditor(d: Attachment.Doc, onDone: (String) -> Unit) {
-    var text by remember(d) { mutableStateOf(Paste.text(d.text)) }
-    FullScreenDialog(C.bg, { onDone(text) }) {
+internal fun PasteEditor(text: String, onText: (String) -> Unit, onDone: () -> Unit) {
+    FullScreenDialog(C.bg, onDone) {
         Column(Modifier.fillMaxSize().background(C.bg).safeDrawingPadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Pasted text", style = T.bold, color = C.text, modifier = Modifier.weight(1f).semantics { heading() })
-                TextAction("Done") { onDone(text) }
+                TextAction("Done", onClick = onDone)
             }
-            BasicTextField(text, { text = it }, textStyle = T.body.copy(color = C.text), cursorBrush = SolidColor(C.accent),
+            BasicTextField(text, onText, textStyle = T.body.copy(color = C.text), cursorBrush = SolidColor(C.accent),
                 modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).semantics { contentDescription = "Pasted text" })
         }
     }

@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.caboose.data.AppLock
 import app.caboose.data.Conversation
+import app.caboose.folders.Folder
 import app.caboose.folders.HealthChats
 import app.caboose.folders.HealthWords
 import kotlinx.coroutines.delay
@@ -142,6 +143,29 @@ object AppLockUi {
         val keep = rememberSaveableStateHolder()
         if (applies && AppLock.shut(ctx)) LaunchedEffect(Unit) { onShut() }
         else keep.SaveableStateProvider("open") { content() }
+    }
+
+    /**
+     * [UnderLock] for a document, a picture or a file of a chat on a health folder that is open over a page. [folder] is null for one of any
+     * other chat. While the lock is shut the page of the locked folder stands in its place, with Unlock, and after that it is there again
+     * where it was. [onBack] closes it.
+     */
+    @Composable
+    fun OpenUnderLock(folder: Folder?, onBack: () -> Unit, content: @Composable () -> Unit) {
+        val ctx = LocalContext.current
+        if (folder != null && AppLock.revision.let { AppLock.applies(ctx) } && AppLock.shut(ctx)) FullScreenDialog(C.bg, onBack) { LockedFolderScreen(folder, onBack = onBack, backLabel = "Back") }
+        UnderLock(folder != null, content = content)
+    }
+
+    /** The health folder of the chat in it, null in it for none. Null until it is known. */
+    class Behind(val folder: Folder?)
+    @Composable
+    fun behind(chat: String?): Behind? {
+        val ctx = LocalContext.current
+        val id = remember(chat) { HealthChats.folderId(ctx, chat) }
+        var known by remember(id) { mutableStateOf(if (id <= 0L) Behind(null) else null) }
+        LaunchedEffect(id) { if (id > 0L) known = Behind(HealthChats.healthFolder(ctx, chat)) }
+        return known
     }
 
     /** Looks again when the five minutes end, for a page that is [open]. They can also have ended since the page looked. */

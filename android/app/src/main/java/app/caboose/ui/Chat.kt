@@ -599,9 +599,9 @@ private fun UserRow(m: Message, vm: ChatVm, onImage: (Viewing) -> Unit) {
         if (m.kind == "image" && m.mediaPath == ChatFiles.DELETED) DeletedLine("Photo deleted")
         else if (m.kind == "image" && m.mediaPath != null) FileImage(m.mediaPath, Modifier.fillMaxWidth(0.6f), 600, desc = "Attached photo") { onImage(Viewing(listOf(m.mediaPath))) }
         val kept = remember(m.content) { app.caboose.docs.DocMessage.refs(m.content) }
-        var open by remember { mutableStateOf<app.caboose.docs.DocRef?>(null) }
-        files.forEach { (name, status) -> DocCard(name, status, Modifier.widthIn(max = 320.dp), kept.firstOrNull { it.name == name }?.let { { open = it } }) }
-        open?.let { SentFile(it.name, vm.filesDir().resolve(it.id)) { open = null } }
+        var open by rememberSaveable { mutableStateOf<String?>(null) }
+        files.forEach { (name, status) -> DocCard(name, status, Modifier.widthIn(max = 320.dp), kept.firstOrNull { it.name == name }?.let { { open = it.id } }) }
+        kept.firstOrNull { it.id == open }?.let { SentFile(it.name, vm.filesDir().resolve(it.id)) { open = null } }
         // The menu sits beside the words, so it adds no height.
         if (typed.isNotBlank()) Row(Modifier.fillMaxWidth().semantics { isTraversalGroup = true }, horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             // Close to the bubble, so it reads as part of it. A screen reader comes to it after the words.
@@ -758,7 +758,8 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     val second = remember(messages, s, lists) { AskAnother.offer(messages, usual)?.takeIf { AskAnother.offered(s, lists, it) } }
     // While somebody else answers, the next message does not go to the usual model.
     val next = if (vm.spare.collectAsStateWithLifecycle().value is Spare.Use) "" else remember(messages, shownModel) { AskAnother.next(messages, shownModel) }
-    var pasted by remember { mutableStateOf<Attachment.Doc?>(null) }
+    /** The pasted text that is open, with its words as they are now. */
+    var pasted by remember { mutableStateOf<Pair<Attachment.Doc, String>?>(null) }
     var asking by remember { mutableStateOf<Pair<AskAnother.Offer, String>?>(null) }
     val reads = { Meter.used(convRow?.sys.orEmpty(), convRow?.summary.orEmpty(), messages, convRow?.summaryUpTo ?: 0, kept) }
     val another = remember(second, s, lists, links) { second?.let { o ->
@@ -926,16 +927,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
         return
     }
     if (chatLocked) {
-        val lockedName = chatFolder?.shown ?: HealthWords.TITLE
-        LockedScreen(
-            title = HealthWords.lockedTitle(lockedName),
-            bar = HealthWords.lockedTitle(lockedName),
-            chatLine = HealthWords.lockedChat(lockedName),
-            onUnlock = { AppLockUi.ask(ctx, HealthWords.LOCK_REASON) { ok -> if (ok) AppLock.unlock(ctx) } },
-            hasScreenLock = AppLock.hasScreenLock(ctx),
-            onSettings = { runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)) } },
-            onBack = onLibrary?.let { go -> { go() } },
-        )
+        chatFolder?.let { f -> LockedFolderScreen(f, HealthWords.lockedChat(f.shown), onLibrary) }
     }
     // What is half typed in a window of the chat is there again after the unlock.
     AppLockUi.UnderLock(chatHealth) {
@@ -1216,7 +1208,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                     attach.forEachIndexed { i, a ->
                         when (a) {
                             is Attachment.Image -> AttachThumb(a.uri)
-                            is Attachment.Doc -> { DocCard(a.name, if (crowded || tight) "" else a.text.status, Modifier.widthIn(max = card), if (a.text.pasted) ({ pasted = a }) else null) { attach = attach - a }; return@forEachIndexed }
+                            is Attachment.Doc -> { DocCard(a.name, if (crowded || tight) "" else a.text.status, Modifier.widthIn(max = card), if (a.text.pasted) ({ pasted = a to Paste.text(a.text) }) else null) { attach = attach - a }; return@forEachIndexed }
                         }
                         IconBtn(Ic.Close, "Remove ${a.name}", C.text2) { attach = attach.filterIndexed { j, _ -> j != i } }
                     }
@@ -1267,7 +1259,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
         askEar = false
         startMic()
     }
-    pasted?.let { d -> PasteEditor(d) { vm.repaste(d, it); pasted = null } }
+    pasted?.let { (d, words) -> PasteEditor(words, { pasted = d to it }) { vm.repaste(d, words); pasted = null } }
     asking?.let { (o, why) -> AskAnotherSheet(app, o, why, reads(), { asking = null }) { vm.askAnother(o, it) } }
     viewImage?.let { ImageViewer(it, canSave = !temporary, onChange = if (caps.image && ImageChange.drew(messages, it.paths.first())) vm::change else null) { viewImage = null } }
     if (readySheet) ReadySheet(app) { readySheet = false }

@@ -100,13 +100,14 @@ private const val FEW = 5
 
 /** Documents first, then pictures and files. Each newest first, and by month when there are many. [chosen] is null while nothing is chosen. */
 @Composable
-internal fun LibraryFiles(all: List<LibraryEntry>, chosen: Set<String>?, act: LibraryActions, modifier: Modifier, onSelect: () -> Unit) {
+internal fun LibraryFiles(all: List<LibraryEntry>, chosen: Set<String>?, act: LibraryActions, modifier: Modifier, top: (@Composable () -> Unit)? = null, onSelect: () -> Unit) {
     val (papers, files) = remember(all) { all.partition { it.doc != null } }
     // A long list of documents would hide that there are pictures below it.
     var whole by rememberSaveable { mutableStateOf(false) }
     val few = !whole && chosen == null && files.isNotEmpty() && papers.size > FEW + 1
     val cols = tiles()
     LazyColumn(modifier, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
+        top?.let { item("top") { it() } }
         section("Documents", papers, chosen, act, onSelect, cols, if (few) FEW else papers.size)
         if (few) item("all") { Box(Modifier.offset(x = (-8).dp)) { TextAction("Show all ${papers.size} documents", C.text) { whole = true } } }
         section("Pictures and files", files, chosen, act, onSelect, cols, first = papers.isEmpty())
@@ -224,7 +225,8 @@ internal fun FileWords(path: String, modifier: Modifier) {
     val tick by app.caboose.scan.LibraryRead.changed.collectAsState()
     LaunchedEffect(path, tick) { read = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { DocText.decode(File(path).readText()) }.getOrNull() }; gone = read == null }
     val text = read
-    LazyColumn(modifier, contentPadding = PaddingValues(16.dp)) {
+    // The list comes with its words, so that it goes on where it was after an unlock.
+    if (text == null && !gone) Spacer(modifier) else LazyColumn(modifier, contentPadding = PaddingValues(16.dp)) {
         if (gone) item { Text("The words of this file are no longer on this phone.", style = T.body, color = C.text2) }
         text?.by?.let { app.caboose.scan.Reader.line(it) }?.let { line -> item { Text(line, style = T.small, color = C.text2, modifier = Modifier.padding(bottom = 4.dp)) } }
         text?.pages?.forEachIndexed { i, p -> item {
@@ -269,9 +271,9 @@ internal fun LibraryFoot(e: LibraryEntry, act: LibraryActions, ink: Color, more:
 
 /** A picture, a clip or a file over the whole screen. A picture goes on to the others of [pictures] with a swipe. */
 @Composable
-internal fun LibraryViewer(e: LibraryEntry, act: LibraryActions, pictures: List<LibraryEntry> = emptyList(), onClose: () -> Unit) {
+internal fun LibraryViewer(e: LibraryEntry, act: LibraryActions, pictures: List<LibraryEntry> = emptyList(), onShown: (LibraryEntry) -> Unit = {}, onClose: () -> Unit) {
     val at = pictures.indexOfFirst { it.key == e.key }
-    if (e.picture && at >= 0) return PicturesViewer(pictures, at, onClose) { LibraryFoot(it, act, C.text) }
+    if (e.picture && at >= 0) return PicturesViewer(pictures, at, onShown, onClose) { LibraryFoot(it, act, C.text) }
     val ground = if (e.picture) Coal950 else C.bg; val ink = if (e.picture) Color.White else C.text
     FullScreenDialog(ground, onClose) {
         Column(Modifier.fillMaxSize().background(ground).safeDrawingPadding()) {

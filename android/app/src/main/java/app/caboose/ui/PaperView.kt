@@ -234,12 +234,14 @@ private fun PaperBar(g: FolderPapers.Group, acts: PaperActs, onClose: () -> Unit
 
 /**
  * Library's pictures over the whole screen, from [start], one after the other with a swipe, on coal. [foot] is what can be done with the
- * one in view.
+ * one in view, which [onShown] gets.
  */
 @Composable
-internal fun PicturesViewer(pictures: List<LibraryEntry>, start: Int, onClose: () -> Unit, foot: @Composable (LibraryEntry) -> Unit) {
+internal fun PicturesViewer(pictures: List<LibraryEntry>, start: Int, onShown: (LibraryEntry) -> Unit, onClose: () -> Unit, foot: @Composable (LibraryEntry) -> Unit) {
     val pager = rememberPagerState(initialPage = start.coerceIn(0, (pictures.size - 1).coerceAtLeast(0))) { pictures.size }
-    val now = pictures.getOrNull(pager.currentPage) ?: return
+    // When pictures before it leave the list, the pager comes to the new place of this one with its next layout.
+    val now = pictures.getOrNull(pager.currentPage) ?: pictures.getOrNull(start) ?: return
+    LaunchedEffect(now.key) { onShown(now) }
     CompositionLocalProvider(LocalC provides DarkC) {
         FullScreenDialog(Coal950, onClose) {
             Column(Modifier.fillMaxSize().background(Coal950).safeDrawingPadding()) {

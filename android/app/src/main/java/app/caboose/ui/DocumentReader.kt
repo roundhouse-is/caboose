@@ -93,13 +93,21 @@ object DocRules {
         history.lastOrNull { it.role == "user" && it.createdAt <= v.createdAt }?.let { Quote.split(splitDocs(it.content).first).second }?.lineSequence()?.firstOrNull { it.isNotBlank() }?.let { app.caboose.agent.shorten(it.trim(), 60) }.orEmpty()
 }
 
+/** The open document over the page it was opened from, behind the lock when its chat is on a health folder. */
+@Composable
+fun DocumentOver(vm: ChatVm, p: DocPage, canAsk: Boolean, onChat: () -> Unit, onModels: () -> Unit) {
+    val chat by vm.convId.collectAsStateWithLifecycle()
+    val behind = AppLockUi.behind(chat) ?: return Box(Modifier.fillMaxSize().background(C.bg))
+    AppLockUi.OpenUnderLock(behind.folder, vm.papers::close) { DocumentReader(vm, p, beside = false, canAsk, onChat, onModels) }
+}
+
 /** The open document of the chat in [vm]. [onChat] brings that chat to the screen when the document was opened elsewhere. [beside] the chat it has no text box of its own, because the chat has one. [canAsk]: the model can change it. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DocumentReader(vm: ChatVm, p: DocPage, beside: Boolean, canAsk: Boolean, onChat: () -> Unit = {}, onModels: () -> Unit = {}) {
     val desk = vm.papers
     val list = rememberLazyListState()
-    val web = remember(p.doc) { PageState() }
+    val web = rememberSaveable(p.doc, saver = PageState.Saver) { PageState() }
     val scrolled by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 120 } }
     val messages by vm.messages.collectAsStateWithLifecycle()
     var versions by rememberSaveable { mutableStateOf(false) }

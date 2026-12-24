@@ -701,7 +701,7 @@ class MainActivity : ComponentActivity() {
                     if (chrome && win.nav == NavKind.Bar && !imeUp && Chrome.tabsVisible(route, win.bigFont)) NavBar(route, live = caps.live, timetableCount = actions.count, timetableOverdue = actions.overdueCount, onRecent = { recentOpen.value = true }) { d -> goDest(d) }
                     }
                     }
-                    over?.let { p -> Box(Modifier.fillMaxSize().pointerInput(Unit) {}) { Constrained(win) { DocumentReader(chat, p, beside = false, canAsk, onChat = { if (route != "chat") goChat() }, onModels = { goSettings("Models") }) } } }
+                    over?.let { p -> Box(Modifier.fillMaxSize().pointerInput(Unit) {}) { Constrained(win) { DocumentOver(chat, p, canAsk, onChat = { if (route != "chat") goChat() }, onModels = { goSettings("Models") }) } } }
                     if (recentOpen.value) RecentChatsSheet(currentId = convId,
                         onDismiss = { recentOpen.value = false },
                         onOpenChat = { id -> chat.open(id); if (route != ChatNav.CHAT) goChat(); recentOpen.value = false },

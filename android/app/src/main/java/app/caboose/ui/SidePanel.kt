@@ -80,17 +80,19 @@ fun ThreadWithPanel(win: Win, chat: ChatVm, state: PanelState, document: DocPage
     val messages by chat.messages.collectAsStateWithLifecycle()
     // A document beside the chat takes the place of the details.
     val page = document?.takeIf { DocRules.beside(win) }
+    // The document and the details of a chat on a health folder go with the chat, whose page has the Unlock.
+    val behind = AppLockUi.behind(chat.convId.collectAsStateWithLifecycle().value); val health = behind?.folder != null
     val docked = page == null && PanelRules.shown(win, state.docked, messages.isNotEmpty())
     val toggle: (() -> Unit)? = if (win.size == SizeClass.Compact || page != null) null else ({ state.toggle(win, messages.isNotEmpty()) })
     Row(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxHeight().then(if (docked || page != null) Modifier.pane("Thread") else Modifier)) {
             CompositionLocalProvider(LocalPanel provides PanelLink(docked || state.sheet, toggle) { state.pick(win, it) }) { Constrained(win) { thread() } }
         }
-        if (page != null) {
+        if (page != null && behind != null) AppLockUi.UnderLock(health) {
             Box(Modifier.width(1.dp).fillMaxHeight().background(C.line))
             Box(Modifier.width(DocRules.widthDp(win).dp).fillMaxHeight()) { DocumentReader(chat, page, beside = true, canAsk, onModels = onModels) }
         }
-        if (docked) {
+        if (docked && behind != null) AppLockUi.UnderLock(health) {
             Box(Modifier.width(1.dp).fillMaxHeight().background(C.line))
             Column(Modifier.width(PanelRules.widthDp(win.size).dp).fillMaxHeight().background(C.bg).statusBarsPadding().pane("Details")) {
                 Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -101,9 +103,9 @@ fun ThreadWithPanel(win: Win, chat: ChatVm, state: PanelState, document: DocPage
             }
         }
     }
-    if (state.sheet && !PanelRules.docks(win)) ModalBottomSheet(onDismissRequest = { state.sheet = false }, containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
+    if (state.sheet && !PanelRules.docks(win) && behind != null) AppLockUi.UnderLock(health) { ModalBottomSheet(onDismissRequest = { state.sheet = false }, containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
         Column(Modifier.fillMaxWidth().closeOnKeys(Shortcut.Escape, Shortcut.Details) { state.sheet = false }.semantics { paneTitle = "Details" }) { PanelBody(chat, state) }
-    }
+    } }
 }
 
 @Composable
@@ -213,7 +215,7 @@ private fun MemoryTab(chat: ChatVm) {
 private fun FilesTab(chat: ChatVm, files: List<PanelLogic.ChatFile>, onDocument: (Long) -> Unit) {
     val ctx = LocalContext.current
     val temporary by chat.temporary.collectAsStateWithLifecycle()
-    var view by remember { mutableStateOf<String?>(null) }
+    var view by rememberSaveable { mutableStateOf<String?>(null) }
     val papers = chat.papers.list.collectAsStateWithLifecycle().value.orEmpty()
     if (files.isEmpty() && papers.isEmpty()) { Note("No files in this chat. Documents, photos, text files, images and clips show here."); return }
     papers.forEach { d -> key("d${d.id}") { DocumentCard(d.name, d.about) { onDocument(d.id) } } }
