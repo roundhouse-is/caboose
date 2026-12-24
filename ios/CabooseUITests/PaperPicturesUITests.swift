@@ -140,7 +140,8 @@ final class PaperPicturesUITests: ScreenTest {
             if last.exists, last.isHittable { break }
             app.swipeUp(velocity: .slow)
         }
-        reach(Self.pipe); shot("rows-more\(end)")
+        reach(Self.pipe); reach(Self.crack); shot("rows-more\(end)")
+        for _ in 0..<4 where !last.isHittable { app.swipeDown(velocity: .slow) }
         app.buttons.matching(NSPredicate(format: "label CONTAINS %@", Self.pipe)).firstMatch.tap()
         seen(" of 5"); shot("viewer\(end)")
         app.swipeLeft(); shot("viewer-next\(end)")

@@ -44,10 +44,11 @@ final class ResearchUITests: ScreenTest {
         if question("Allow").waitForExistence(timeout: 2) { allow("Allow") }
         // Each line of the plan says what it reads now.
         seen("Reading 127.0.0.1")
-        let searches = server.paths.filter { $0.hasPrefix("/search") }
-        XCTAssert(searches.contains { $0.contains("europe") } && !searches.contains { $0.contains("new") }, "the line that was emptied is not searched: \(searches)")
         server.release("/page2")
         seen("2 checked claims · 2 sources")
+        // Both lines that are left were searched, and the one that was emptied was not, now that all searches are over.
+        let searches = server.paths.filter { $0.hasPrefix("/search") }
+        XCTAssert(["europe", "sleeper"].allSatisfy { w in searches.contains { $0.contains(w) } } && !searches.contains { $0.contains("new") }, "the searches: \(searches)")
         tap("Night trains in Europe, ")
         // The sources stand at the end, and the page makes its lines only when it gets there.
         let sources = app.staticTexts["Sources"].firstMatch
