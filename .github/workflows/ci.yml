@@ -46,8 +46,8 @@ jobs:
           changed="$RUNNER_TEMP/changed"
           if [ -n "$BASE" ] && git diff --no-renames --name-only "$BASE...$HEAD" > "$changed"; then
             cat "$changed"
-            all='^(Makefile$|\.github/workflows/ci\.yml$)'
-            # The iPhone app reads its fonts and its test cases from android/.
+            all='^(Makefile$|WHATS-NEW\.md$|\.github/workflows/ci\.yml$)'
+            # Both apps carry WHATS-NEW.md. The iPhone app reads its fonts and its test cases from android/.
             grep -qE "$all|^android/" "$changed" && android=true || android=false
             grep -qE "$all|^ios/|^android/app/src/(test/resources|main/res/font)/" "$changed" && ios=true || ios=false
           else
@@ -157,13 +157,13 @@ jobs:
       - name: Xcode version
         id: xcode
         run: echo "version=$(xcodebuild -version | tr -s ' \n' '--')" >> "$GITHUB_OUTPUT"
-      # What the compiler made. The key holds every file of ios/ and the shared fonts and test cases, and has no restore-keys: a build of
+      # What the compiler made. The key holds every file of ios/, WHATS-NEW.md and the shared fonts and test cases, and has no restore-keys: a build of
       # other sources is never taken, so a stale product cannot hide a break. A run of the same sources again,
       # such as the push to main of a pull request that was up to date, starts from the finished build.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ios/build/Build
-          key: derived-${{ runner.os }}-${{ steps.xcode.outputs.version }}-${{ hashFiles('ios/**', '!ios/build/**', 'android/app/src/test/resources/**', 'android/app/src/main/res/font/**', 'Makefile') }}
+          key: derived-${{ runner.os }}-${{ steps.xcode.outputs.version }}-${{ hashFiles('ios/**', '!ios/build/**', 'android/app/src/test/resources/**', 'android/app/src/main/res/font/**', 'WHATS-NEW.md', 'Makefile') }}
       # Without Reduce Motion a lamp that blinks keeps the app from ever being idle, and the interface tests of
       # FirstRunTests wait a minute or more at each step until the 3 minutes of one test are gone. See
       # docs/contribution/iphone-app.md. The change needs a restart of the simulator, which xcodebuild boots again.

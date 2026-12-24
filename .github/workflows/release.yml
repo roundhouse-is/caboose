@@ -47,6 +47,7 @@ jobs:
       mode: ${{ steps.plan.outputs.mode }}
       version: ${{ steps.plan.outputs.version }}
       bundle_id: ${{ steps.plan.outputs.bundle_id }}
+      news: ${{ steps.plan.outputs.news }}
     steps:
       - id: plan
         env:
@@ -88,6 +89,18 @@ jobs:
           print(bundle_id)
           '
           }
+          # The entry of one version in WHATS-NEW.md, without its heading. A release never fails for want of it.
+          read_news() {
+            local text mark
+            text=$(gh api "repos/$GITHUB_REPOSITORY/contents/WHATS-NEW.md?ref=$1" -H "Accept: application/vnd.github.raw" \
+              | awk -v version="$2" '/^## / { on = ($2 == version); next } on') || text=""
+            if [ -z "${text//[[:space:]]/}" ]; then
+              echo "::warning::WHATS-NEW.md says nothing about $2. The release goes on without a text."
+              return 0
+            fi
+            mark="news-$(openssl rand -hex 16)"
+            printf 'news<<%s\n%s\n%s\n' "$mark" "$text" "$mark" >> "$GITHUB_OUTPUT"
+          }
           if [ -n "$TESTFLIGHT_VERSION" ]; then
             [[ "$TESTFLIGHT_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a version (expected X.Y.Z): $TESTFLIGHT_VERSION" >&2; exit 1; }
             bundle_id=$(read_bundle_id "$GITHUB_SHA")
@@ -96,6 +109,7 @@ jobs:
               echo "version=$TESTFLIGHT_VERSION"
               echo "bundle_id=$bundle_id"
             } >> "$GITHUB_OUTPUT"
+            read_news "$GITHUB_SHA" "$TESTFLIGHT_VERSION"
             exit 0
           fi
           if [ -z "$TAG" ]; then
@@ -127,6 +141,7 @@ jobs:
             echo "version=${TAG#v}"
             echo "bundle_id=$bundle_id"
           } >> "$GITHUB_OUTPUT"
+          read_news "$sha" "${TAG#v}"
 
   build:
     needs: plan
@@ -351,6 +366,7 @@ jobs:
           BUNDLE_ID: ${{ needs.plan.outputs.bundle_id }}
           VERSION: ${{ needs.plan.outputs.version }}
           BETA_GROUP: Friends & Family
+          NEWS: ${{ needs.plan.outputs.news }}
           POLL_INTERVAL_SECONDS: "30"
           POLL_TIMEOUT_SECONDS: "2400"
         run: |
@@ -676,69 +692,57 @@ jobs:
               return matches[0]["id"]
 
 
-          def copy_whats_new_if_empty(
-              client: AscClient,
-              build_id: str,
-              label: str,
-              group_name: str,
-              group_builds: list,
-          ) -> None:
-              current_locs = client.get_all(f"/v1/builds/{build_id}/betaBuildLocalizations", {"limit": "200"})
-              by_locale = {}
-              for loc in current_locs:
-                  attrs = loc.get("attributes") or {}
-                  locale = attrs.get("locale")
-                  if locale:
-                      by_locale[locale] = (loc["id"], attrs.get("whatsNew") or "")
-              if any(text.strip() for _, text in by_locale.values()):
+          ASK = "Tell us what surprised you, what was hard to read, and where you waited too long. Do not put keys or private chats in a report."
+
+
+          def what_to_test(news: str) -> str:
+              """The lines for the iPhone under their headings, then what we ask of everybody."""
+              parts = [["", []]]
+              for raw in news.splitlines():
+                  line = raw.strip()
+                  if line.startswith("### "):
+                      parts.append([line[4:].strip(), []])
+                  elif line and not line.startswith("- Android:"):
+                      parts[-1][1].append(re.sub(r"^- iPhone:\s*", "- ", line))
+              blocks = ["\n".join(([title] if title else []) + lines) for title, lines in parts if lines]
+              return "\n\n".join(blocks + [ASK])
+
+
+          def set_what_to_test(client: AscClient, app_id: str, build_id: str, label: str, news: str) -> None:
+              current = client.get_all(f"/v1/builds/{build_id}/betaBuildLocalizations", {"limit": "200"})
+              if any(((loc.get("attributes") or {}).get("whatsNew") or "").strip() for loc in current):
                   print(f"Build {label} already has What to test text; keeping it.")
                   return
-              for prev in sort_newest_first(group_builds):
-                  prev_id = prev.get("id")
-                  if not prev_id or prev_id == build_id:
-                      continue
-                  prev_locs = client.get_all(f"/v1/builds/{prev_id}/betaBuildLocalizations", {"limit": "200"})
-                  non_empty = []
-                  for loc in prev_locs:
-                      attrs = loc.get("attributes") or {}
-                      locale = attrs.get("locale")
-                      text = attrs.get("whatsNew") or ""
-                      if locale and text.strip():
-                          non_empty.append((locale, text))
-                  if not non_empty:
-                      continue
-                  prev_num = (prev.get("attributes") or {}).get("version") or "?"
-                  for locale, text in non_empty:
-                      if locale in by_locale:
-                          loc_id, _ = by_locale[locale]
-                          client.request(
-                              "PATCH",
-                              f"/v1/betaBuildLocalizations/{loc_id}",
-                              body={
-                                  "data": {
-                                      "type": "betaBuildLocalizations",
-                                      "id": loc_id,
-                                      "attributes": {"whatsNew": text},
-                                  }
+              text = what_to_test(news)
+              for loc in current:
+                  client.request(
+                      "PATCH",
+                      f"/v1/betaBuildLocalizations/{loc['id']}",
+                      body={
+                          "data": {
+                              "type": "betaBuildLocalizations",
+                              "id": loc["id"],
+                              "attributes": {"whatsNew": text},
+                          }
+                      },
+                  )
+              if not current:
+                  app = (client.request("GET", f"/v1/apps/{app_id}") or {}).get("data") or {}
+                  locale = (app.get("attributes") or {}).get("primaryLocale") or "en-US"
+                  client.request(
+                      "POST",
+                      "/v1/betaBuildLocalizations",
+                      body={
+                          "data": {
+                              "type": "betaBuildLocalizations",
+                              "attributes": {"locale": locale, "whatsNew": text},
+                              "relationships": {
+                                  "build": {"data": {"type": "builds", "id": build_id}},
                               },
-                          )
-                      else:
-                          client.request(
-                              "POST",
-                              "/v1/betaBuildLocalizations",
-                              body={
-                                  "data": {
-                                      "type": "betaBuildLocalizations",
-                                      "attributes": {"locale": locale, "whatsNew": text},
-                                      "relationships": {
-                                          "build": {"data": {"type": "builds", "id": build_id}},
-                                      },
-                                  }
-                              },
-                          )
-                      print(f"Copied What to test text for {locale} from previous build ({prev_num}) in '{group_name}'.")
-                  return
-              print(f"No previous build in '{group_name}' had What to test text to copy.")
+                          }
+                      },
+                  )
+              print(f"Wrote the What to test text of build {label}.")
 
 
           def is_already_submitted_error(exc: AscError) -> bool:
@@ -845,7 +849,13 @@ jobs:
                   "/v1/builds",
                   {"filter[app]": app_id, "filter[betaGroups]": group_id, "sort": "-uploadedDate", "limit": "200"},
               )
-              copy_whats_new_if_empty(client, build_id, label, group_name, group_builds)
+              # The build reaches the testers without a text rather than not at all.
+              try:
+                  set_what_to_test(client, app_id, build_id, label, os.environ.get("NEWS", ""))
+              except Exception as exc:
+                  # Only our own errors have words that are safe to print.
+                  why = exc if isinstance(exc, AscError) else type(exc).__name__
+                  print(f"::warning::The What to test text of build {label} is not written: {why}")
 
               if any(b.get("id") == build_id for b in group_builds):
                   print(f"Build {label} is already in '{group_name}'.")
@@ -896,9 +906,16 @@ jobs:
           # What people may have downloaded is never replaced. A draft nobody saw may be.
           [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true ] || { echo "$TAG is published already" >&2; exit 1; }
           gh release upload "$TAG" files/signed/* --clobber
-      - name: Say which file to take, and publish
+      - name: Say what is new and which file to take, and publish
+        env:
+          NEWS: ${{ needs.plan.outputs.news }}
         run: |
           set -euo pipefail
           gh release view "$TAG" --json body --jq .body > notes.md
+          # Above the list of commits, and once, also when the run is started again.
+          if [ -n "$NEWS" ] && ! grep -q '<!-- whats-new -->' notes.md; then
+            printf "<!-- whats-new -->\n## What's new\n%s\n\n" "$NEWS" | cat - notes.md > with-news.md
+            mv with-news.md notes.md
+          fi
           grep -q '<!-- install -->' notes.md || { echo; cat files/unsigned/install.md; } >> notes.md
           gh release edit "$TAG" --notes-file notes.md --draft=false
