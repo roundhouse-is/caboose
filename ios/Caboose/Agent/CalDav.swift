@@ -20,14 +20,15 @@ nonisolated struct CalDavWritten: Equatable, Sendable {
 }
 
 /// A CalDAV failure in words the screen can show, with whether the password was refused and whether the phone was offline. `ask` is the
-/// place that may get the login only when the person says so.
+/// place that may get the login only when the person says so. `none`: no calendar server is there, seen without a login.
 nonisolated struct CalDavFault: Error, LocalizedError, Equatable, Sendable {
     let message: String
     let refused: Bool
     let offline: Bool
     let ask: String
-    init(_ message: String, refused: Bool = false, offline: Bool = false, ask: String = "") {
-        self.message = message; self.refused = refused; self.offline = offline; self.ask = ask
+    let none: Bool
+    init(_ message: String, refused: Bool = false, offline: Bool = false, ask: String = "", none: Bool = false) {
+        self.message = message; self.refused = refused; self.offline = offline; self.ask = ask; self.none = none
     }
     var errorDescription: String? { message }
 }
@@ -187,17 +188,20 @@ nonisolated final class CalDavClient: @unchecked Sendable {
     }
 
     /// Discovery in three steps: well-known, principal, calendar home. A place that may not get the login is asked without it: a website
-    /// there gives no calendars, and a calendar server that wants a login ends in a fault with `CalDavFault.ask`.
+    /// there ends in a fault with `CalDavFault.none`, and a calendar server in one with `CalDavFault.ask`. What such a place says is never a
+    /// result.
     func discover(base: String, user: String, password: String, hosts: LoginHosts = LoginHosts()) async throws -> [RemoteCalendar] {
         let first = base.contains("/.well-known/caldav") ? base : base.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/.well-known/caldav"
         guard let firstUrl = URL(string: first) else { throw CalDavFault("The calendar address is not valid.") }
         func look(_ url: URL, _ body: String, _ depth: String) async throws -> Answer {
             try await follow(url, method: "PROPFIND", user: user, password: password, hosts: hosts, body: body, depth: depth, search: true)
         }
-        // Without a login an answer that is no calendar server's is no fault: there are no calendars at that place.
-        func nothing(_ a: Answer, _ what: String) throws -> [RemoteCalendar] { if a.login { throw fail(a.status, what) }; return [] }
+        // Without a login the answer of a website is no fault of a calendar: there is none at that place. A site that is down is one.
+        func nothing(_ a: Answer, _ what: String) -> CalDavFault {
+            a.login || a.status >= 500 || [408, 429].contains(a.status) ? fail(a.status, what) : CalDavFault("No calendar server answered there.", none: true)
+        }
         let p = try await look(firstUrl, propfindBody(["current-user-principal"]), "0")
-        if !p.ok { return try nothing(p, "Calendar discovery") }
+        if !p.ok { throw nothing(p, "Calendar discovery") }
         let principalHref = hrefNear(p.body, "current-user-principal") ?? responseHrefs(p.body).first
         let principal = principalHref.flatMap { URL(string: $0, relativeTo: p.url)?.absoluteURL } ?? p.url
         let home: URL
@@ -205,9 +209,9 @@ nonisolated final class CalDavClient: @unchecked Sendable {
             home = u
         } else {
             let h = try await look(principal, propfindBody(["calendar-home-set"]), "0")
-            if !h.ok { return try nothing(h, "Calendar discovery") }
+            if !h.ok { throw nothing(h, "Calendar discovery") }
             guard let href = hrefNear(h.body, "calendar-home-set"), let u = URL(string: href, relativeTo: h.url)?.absoluteURL else {
-                if !h.login { return [] }
+                if !h.login { throw nothing(h, "Calendar discovery") }
                 throw CalDavFault("This server has no calendar home for this account.")
             }
             home = u
@@ -222,8 +226,10 @@ nonisolated final class CalDavClient: @unchecked Sendable {
         </d:propfind>
         """#
         let list = try await look(home, homeXml, "1")
-        if !list.ok { return try nothing(list, "Calendar list") }
-        return parseCalendars(list.body, base: list.url, homePath: home.path.trimmingCharacters(in: CharacterSet(charactersIn: "/")))
+        if !list.ok { throw nothing(list, "Calendar list") }
+        let all = parseCalendars(list.body, base: list.url, homePath: home.path.trimmingCharacters(in: CharacterSet(charactersIn: "/")))
+        if list.login { return all }
+        throw all.isEmpty ? nothing(list, "Calendar list") : unasked(LoginHosts.place(list.url))
     }
 
     private func hrefNear(_ xml: String, _ prop: String) -> String? {
@@ -358,9 +364,9 @@ nonisolated final class CalDavClient: @unchecked Sendable {
                     p.children.contains { names.contains($0.name) } || p.descendants("privilege").isEmpty && names.contains(p.name)
                 }
             } else { writable = true }
-            let name = props.first(where: { $0.name == "displayname" })?.allText.trimmingCharacters(in: .whitespacesAndNewlines)
+            let name = props.first(where: { $0.name == "displayname" }).map { CalendarLabels.name($0.allText) }
             let color = props.first(where: { $0.name == "calendar-color" })?.allText.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            let finalName = (name?.isEmpty == false ? name! : abs.lastPathComponent.isEmpty ? "Calendar" : abs.lastPathComponent)
+            let finalName = (name?.isEmpty == false ? name! : abs.lastPathComponent.isEmpty ? "Calendar" : CalendarLabels.name(abs.lastPathComponent))
             out.append(RemoteCalendar(id: abs.absoluteString, name: finalName, href: abs.absoluteString, writable: writable, color: color))
         }
         return out

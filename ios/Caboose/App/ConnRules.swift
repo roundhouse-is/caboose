@@ -343,6 +343,7 @@ nonisolated enum ConnRules {
         )
     }
 
+    /// `asks`: a calendar of the mailbox waits for the person's answer, see `CalendarAsk`.
     static func mailRow(
         id: String,
         address: String,
@@ -350,7 +351,8 @@ nonisolated enum ConnRules {
         lastState: ConnMailInputState = .connected,
         detail: String = "",
         network: Bool = true,
-        checkedAtText: String = ""
+        checkedAtText: String = "",
+        asks: Bool = false
     ) -> ConnRow {
         let checking = state == .checking
         let isFailedOrOffline: (ConnMailInputState) -> Bool = { st in
@@ -367,7 +369,7 @@ nonisolated enum ConnRules {
         }
         let refusedFaults: Set<MailFault.Kind> = [.passwordRefused, .needsAppPassword, .appPasswordsOff]
         switch eff {
-        case .disabled:
+        case .disabled where !asks:
             return ConnRow(
                 id: id,
                 group: .mail,
@@ -408,14 +410,14 @@ nonisolated enum ConnRules {
                 checking: checking,
                 monoName: true
             )
-        case .connected, .checking:
-            let base = detail.isEmpty ? "Connected" : detail
+        case .connected, .checking, .disabled:
+            let base = asks ? "A calendar needs your answer." : detail.isEmpty ? "Connected" : detail
             return ConnRow(
                 id: id,
                 group: .mail,
                 name: address,
                 line: offline ? offlineLine(base, checkedAtText: checkedAtText) : base,
-                state: .on,
+                state: asks ? .needsYou : .on,
                 checking: checking,
                 monoName: true
             )

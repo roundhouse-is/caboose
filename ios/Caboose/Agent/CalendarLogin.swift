@@ -12,8 +12,8 @@ nonisolated struct LoginHosts: Equatable, Sendable {
     ]
 
     /// The one question before each request with a login: may this address get it? In doubt it may not.
-    /// iOS gives apps no public suffix list, so outside the table only the mail server's own name counts, where Android also takes another
-    /// name of the same domain. The cost is one question to a person whose calendars are at `dav.` and mail at `imap.` of one provider.
+    /// Outside the table only the mail server's own name counts: some hosters rent out names below their mail domain, and no list knows
+    /// them all.
     func may(_ url: URL) -> Bool {
         guard let host = Self.host(url) else { return false }
         #if DEBUG
@@ -42,7 +42,8 @@ nonisolated struct LoginHosts: Equatable, Sendable {
     }
 }
 
-/// The question whether the login of a mailbox may go to `place`. `names` are calendars that were read there before.
+/// The question whether the login of a mailbox may go to `place`. `names` are calendars that were read there before, never what a server
+/// says that nobody agreed to.
 nonisolated struct CalendarAsk: Equatable, Sendable {
     let place: String, address: String, mail: String
     var names: [String] = []

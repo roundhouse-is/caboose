@@ -6,6 +6,8 @@ struct TripFrameLine: View {
     let frame: TripFrame, today: Day, open: Bool
     /// Stops that a booking brought in, with their receipt, until the page is left.
     let receipts: [(key: String, words: String)]
+    /// Which calendars were not read, and why.
+    var missed: [String] = []
     /// Where in the trip it is: the line and the stop of today. Blank for a month and without days.
     var phase = TripPhase(name: "", line: "", place: "")
     let undo: (String) -> Void, change: () -> Void, answer: (TripAsk, Bool) -> Void
@@ -61,6 +63,7 @@ struct TripFrameLine: View {
                 .padding(.top, 6)
             }
             ForEach(frame.compare, id: \.self) { c in Text("Compare. \(c.words)").voice(.body, Ink.amberText).fixedSize(horizontal: false, vertical: true).padding(.top, 4) }
+            ForEach(missed, id: \.self) { m in Text(WrapWords.hostBreaks(m)).voice(.body, Ink.amberText).fixedSize(horizontal: false, vertical: true).padding(.top, 4).accessibilityLabel(m) }
             if open {
                 ForEach(frame.asks, id: \.self) { a in
                     Text(a.words).voice(.body).fixedSize(horizontal: false, vertical: true).padding(.top, 4)

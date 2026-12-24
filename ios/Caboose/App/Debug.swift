@@ -853,7 +853,7 @@ enum Debug {
     /// Towns the geocoder is said to know, for UI tests with invented places (`CABOOSE_SEED_PLACES=Selvhaven,Tindvik`).
     static var places: Set<String>? { env["CABOOSE_SEED_PLACES"].map { Set($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }) } }
     /// The nav seeds of trips: the page of one, step 1, 2 or 3 of a new one, a trip that asks When?, and one whose days a booking gave.
-    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "triptickets", "tripreceipts", "tripnomail", "tripfailmail", "tripboarding1", "tripboarding2", "tripboardingcutout", "trippass", "triprental", "terms", "termschat", "tripnumbers", "tripbybooking", "onball", "onballchats", "onballtrains", "onballafter", "onballreturn", "onballhealth", "onballsoon", "onballmerged", "onballflight", "onballvisits", "onballappointment", "onballcancelled", "onballmoved", "onballoneway", "onballhotel", "onballpaper", "onballearlier", "onballnotice", "onballnoticehealth", "onballnoticetoday", "onballeve", "onballstay"]
+    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "triptickets", "tripreceipts", "tripnomail", "tripfailmail", "tripcalendarasks", "tripboarding1", "tripboarding2", "tripboardingcutout", "trippass", "triprental", "terms", "termschat", "tripnumbers", "tripbybooking", "onball", "onballchats", "onballtrains", "onballafter", "onballreturn", "onballhealth", "onballsoon", "onballmerged", "onballflight", "onballvisits", "onballappointment", "onballcancelled", "onballmoved", "onballoneway", "onballhotel", "onballpaper", "onballearlier", "onballnotice", "onballnoticehealth", "onballnoticetoday", "onballeve", "onballstay"]
     static var navSeed: String? { env["CABOOSE_SEED_NAV"].flatMap { $0.isEmpty ? nil : $0 } }
     static var foldersSeed: String? { env["CABOOSE_SEED_FOLDERS"].flatMap { $0.isEmpty ? nil : $0 } }
     /// Invented data shared by the shell redesign screenshots on both phones (`home18`, `settings17`, `folders19`, `chat4`).
@@ -1657,8 +1657,9 @@ enum Debug {
         }
         let ctx = app.store.context, zone = TimeZone(identifier: "Europe/Oslo")!
         // A Bergen trip with one hand-added rail ticket paper and either no mailbox or a failing connected mailbox.
-        if navSeed == "tripnomail" || navSeed == "tripfailmail" {
-            let withMail = navSeed == "tripfailmail"
+        if navSeed == "tripnomail" || navSeed == "tripfailmail" || navSeed == "tripcalendarasks" {
+            // A trip that reads the calendar, with one that waits for an answer.
+            let asks = navSeed == "tripcalendarasks", withMail = asks || navSeed == "tripfailmail"
             for old in app.store.everyFolder where old.name == "Bergen trip" { ctx.delete(old) }
             for b in app.mail.all { app.mail.remove(b) }
             let now = Date.now
@@ -1669,8 +1670,12 @@ enum Debug {
             if withMail {
                 let box = Mailbox("alex@example.com", Provider(name: "Fastmail", imap: "imap.example.com", smtp: "smtp.example.com"), user: "alex@example.com")
                 if let bid = try? app.mail.keep(box, "invented") {
-                    app.mail.change(bid) { $0.read = true; $0.checked = now }
+                    app.mail.change(bid) {
+                        $0.read = true; $0.checked = now
+                        if asks { $0.caldavCalendars = [RemoteCalendar(id: "work", name: "Work", href: "https://caldav.example.test/calendars/alex/work/")]; $0.calendarState = "found" }
+                    }
                     f.setBoxes([bid])
+                    f.trip.calendar = asks
                 }
             }
             ctx.insert(f); app.store.number(f)
@@ -1683,7 +1688,7 @@ enum Debug {
             let order = FolderEntry(id: f.numbered(), kind: .number, label: "order", words: "Order number", value: "914-5521873306(2)", quote: "Order number 914-5521873306(2).", mail: paper.id, at: now)
             f.mails = [paper]; f.entries = [booking, order]
             try? ctx.save()
-            if withMail {
+            if withMail, !asks {
                 app.folders.seedBusy(f.id, FolderDesk.Busy(fault: "Your mailbox could not be reached.", mail: true))
             }
             router.path = [.folder(f.id)]

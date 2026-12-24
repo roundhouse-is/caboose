@@ -88,6 +88,8 @@ struct FolderPage: View {
     @State private var termCompare: TermCompareTarget?
     /// The events of the calendar inside the days of the trip, read only when the person turned Your calendar on for this folder.
     @State private var tripEvents: [TripEvent] = []
+    /// The lines for calendars that were not read for the trip.
+    @State private var tripMissed: [String] = []
     /// Stops that a booking brought in, with their receipt, until the page is left.
     @State private var receipts: [(key: String, words: String)] = []
     @State private var ticket: FolderMail?
@@ -1609,7 +1611,7 @@ struct FolderPage: View {
             }
             if let frame = tripFrame(f) {
                 let actionsOpen = f.state == .kept && tripPlan(f)?.phase.name != TripPhase.after
-                TripFrameLine(frame: frame, today: tripToday, open: actionsOpen, receipts: receipts, phase: tripPlan(f)?.phase ?? TripPhase(name: "", line: "", place: ""),
+                TripFrameLine(frame: frame, today: tripToday, open: actionsOpen, receipts: receipts, missed: tripMissed, phase: tripPlan(f)?.phase ?? TripPhase(name: "", line: "", place: ""),
                     undo: { key in receipts.removeAll { $0.key == key }; var d = f.trip; d.dropped.append(key); app.folders.setTrip(f, d) },
                     change: { framing = true }) { ask, yes in
                     var d = f.trip
@@ -1619,8 +1621,8 @@ struct FolderPage: View {
                 }
                 .task(id: frame.stops.map(\.key)) { note(f, frame) }
                 .task(id: calendarKey(f)) {
-                    guard !calendarKey(f).isEmpty, let b = state.frame(f.trip, line: f.shown, today: Day(.now, .current)), let a = b.first else { tripEvents = []; return }
-                    tripEvents = await CalendarRead.trip(a, b.last ?? a, off: app.settings.calendarsOff, desk: app.calendars)
+                    guard !calendarKey(f).isEmpty, let b = state.frame(f.trip, line: f.shown, today: Day(.now, .current)), let a = b.first else { tripEvents = []; tripMissed = []; return }
+                    (tripEvents, tripMissed) = await CalendarRead.trip(a, b.last ?? a, off: app.settings.calendarsOff, desk: app.calendars)
                 }
                 .sheetUnderLock(isPresented: $framing) {
                     TripFrameSheet(frame: frame, data: f.trip, today: Day(.now, .current)) { d in

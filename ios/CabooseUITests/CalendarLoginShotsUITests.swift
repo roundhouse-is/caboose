@@ -53,6 +53,33 @@ final class CalendarLoginShotsUITests: ScreenTest {
         app.terminate()
     }
 
+    /// The row in Connections and the card of a trip that reads the calendar.
+    private func marks(large: Bool) {
+        XCUIDevice.shared.appearance = .light
+        app.launchEnvironment["CABOOSE_FRESH"] = "1"
+        app.launchEnvironment["CABOOSE_SEED_CALENDARS"] = "ask-stored"
+        app.launchArguments = textSize(large ? "largest" : "normal")
+        app.launch()
+        func find(_ words: String) {
+            let e = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+            XCTAssert(e.waitForExistence(timeout: patience) || { for _ in 0..<8 where !e.exists { app.swipeUp() }; return e.exists }(), "\(words) is not on the screen")
+            for _ in 0..<8 where !e.isHittable { app.swipeUp(velocity: .slow) }
+        }
+        app.buttons["Settings"].firstMatch.tap()
+        tap("Connections")
+        find("A calendar needs your answer.")
+        lightAndDark { shot("row-\($0)\(large ? "-large" : "")") }
+        app.terminate()
+        app.launchEnvironment["CABOOSE_SEED_CALENDARS"] = nil
+        app.launchEnvironment["CABOOSE_SEED_NAV"] = "tripcalendarasks"
+        app.launch()
+        find("Work was not read")
+        lightAndDark { shot("trip-\($0)\(large ? "-large" : "")") }
+        app.terminate()
+    }
+
+    func testMarksNormal() { marks(large: false) }
+    func testMarksLargest() { marks(large: true) }
     func testAddedNormal() { added(large: false) }
     func testAddedLargest() { added(large: true) }
     func testNormal() { run(large: false) }

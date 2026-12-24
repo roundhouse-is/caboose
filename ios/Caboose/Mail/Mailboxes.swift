@@ -84,6 +84,15 @@ nonisolated struct Mailbox: Codable, Identifiable, Equatable, Hashable, Sendable
         silentSince = try c.decodeIfPresent(Date.self, forKey: .silentSince)
     }
 
+    /// The calendars of the mailbox this one replaces. The answers about its login end with its mail server.
+    mutating func takeCalendars(of old: Mailbox) {
+        caldavCalendars = old.caldavCalendars; calendarAt = old.calendarAt
+        func host(_ s: String) -> String { s.trimmingCharacters(in: .whitespaces).lowercased() }
+        guard host(old.imap) == host(imap) else { return }
+        calendarState = old.calendarState; calendarNote = old.calendarNote; calendarAsk = old.calendarAsk
+        calendarYes = old.calendarYes; calendarNo = old.calendarNo
+    }
+
     /// The port where SMTP changes to TLS before anything is said. Every other one is secure from the start.
     var startTLS: Bool { smtpPort == 587 }
 }
@@ -307,8 +316,7 @@ nonisolated struct MailServer: MailBackend {
         b.refusals = 0; b.refusedAt = nil; b.shutSince = nil; b.silentSince = nil
         if let old = find(new.address) {
             b.id = old.id; b.key = old.key; b.read = old.read; b.send = old.send; b.asksFound = old.asksFound
-            b.caldavCalendars = old.caldavCalendars; b.calendarState = old.calendarState; b.calendarNote = old.calendarNote
-            b.calendarAt = old.calendarAt; b.calendarAsk = old.calendarAsk; b.calendarYes = old.calendarYes; b.calendarNo = old.calendarNo
+            b.takeCalendars(of: old)
         } else { b.id = saved.next }
         try secrets.put(b.key, Secret(key: password))
         doors[b.id]?.forget()
@@ -321,8 +329,7 @@ nonisolated struct MailServer: MailBackend {
         b.refusals = 0; b.refusedAt = nil; b.shutSince = nil; b.silentSince = nil
         if let old = find(new.address) {
             b.id = old.id; b.key = old.key; b.read = old.read; b.send = old.send || send; b.asksFound = old.asksFound
-            b.caldavCalendars = old.caldavCalendars; b.calendarState = old.calendarState; b.calendarNote = old.calendarNote
-            b.calendarAt = old.calendarAt; b.calendarAsk = old.calendarAsk; b.calendarYes = old.calendarYes; b.calendarNo = old.calendarNo
+            b.takeCalendars(of: old)
         } else {
             b.id = saved.next; b.send = send
         }

@@ -712,11 +712,11 @@ private struct CalendarQuestion: View {
     @Environment(AppModel.self) private var app
     var body: some View {
         if !lookingAt.isEmpty {
-            HStack(spacing: 12) { Lamp(color: Ink.amber, pulse: true, size: 10); Text("Looking for calendars at \(lookingAt)").voice(.body) }.accessibilityElement(children: .combine)
+            HStack(spacing: 12) { Lamp(color: Ink.amber, pulse: true, size: 10); Text(WrapWords.hostBreaks("Looking for calendars at \(lookingAt)")).voice(.body) }.accessibilityElement(children: .combine)
         } else if let ask {
             VStack(alignment: .leading, spacing: 10) {
-                Text(ask.title).voice(.strong)
-                Text(ask.line).voice(.small, Ink.soft)
+                Text(WrapWords.hostBreaks(ask.title)).voice(.strong).accessibilityLabel(ask.title)
+                Text(WrapWords.hostBreaks(ask.line)).voice(.small, Ink.soft).accessibilityLabel(ask.line)
                 ActionPair {
                     Button("No") { Task { await app.calendars.answer(id, ask.place, yes: false) } }.buttonStyle(OutlineButton())
                 } main: {

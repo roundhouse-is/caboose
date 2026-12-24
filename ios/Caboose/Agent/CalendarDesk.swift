@@ -11,6 +11,9 @@ nonisolated struct ProtonEntry: Equatable, Sendable {
 
 /// Display labels for calendar sources. Never returns an email address.
 nonisolated enum CalendarLabels {
+    /// The name of a calendar as its server gives it, on one short line, so it cannot pass for words of Caboose.
+    static func name(_ raw: String) -> String { CalendarRead.flat(raw, 40) }
+
     static func remote(_ box: MailName.Box, _ all: [MailName.Box]) -> String {
         let name = MailName.of(box, all)
         return name.isEmpty || name.contains("@") ? "Mail account" : name
@@ -125,15 +128,17 @@ nonisolated enum CalendarLabels {
             } catch let e as CalDavFault where e.refused && user.contains("@") && box.provider == "iCloud" {
                 found = try await client.discover(base: whereBase, user: String(user.prefix { $0 != "@" }), password: pw, hosts: hosts)
             }
-            let no = mail[id]?.calendarNo ?? []
-            found = found.filter { !no.contains(LoginHosts.place($0.href)) }.map { var c = $0; c.account = box.address; return c }
+            // Stored calendars that wait for an answer stay until it comes.
+            let no = mail[id]?.calendarNo ?? [], ids = Set(found.map(\.id))
+            let open = (mail[id]?.caldavCalendars ?? []).filter { Self.waits($0, hosts) && !ids.contains($0.id) }
+            found = (found + open).filter { !no.contains(LoginHosts.place($0.href)) }.map { var c = $0; c.account = box.address; return c }
             mail.setCalendars(id, found, state: found.isEmpty ? "none" : "found", at: now)
         } catch let e as CalDavFault {
             let there = mail[id]?.caldavCalendars ?? []
-            if !e.ask.isEmpty {
-                let no = mail[id]?.calendarNo.contains(e.ask) == true
-                return mail.setCalendars(id, there, state: no ? "none" : "ask", ask: no ? "" : e.ask, at: now)
+            if e.none || mail[id]?.calendarNo.contains(e.ask) == true {
+                return mail.setCalendars(id, there, state: there.isEmpty ? "none" : mail[id]?.calendarState ?? "", at: now)
             }
+            if !e.ask.isEmpty { return mail.setCalendars(id, there, state: "ask", ask: e.ask, at: now) }
             mail.setCalendars(id, there, state: e.refused ? "refused" : e.offline ? "offline" : "error", note: e.message, at: now)
         } catch {
             mail.setCalendars(id, mail[id]?.caldavCalendars ?? [], state: "error", note: error.told(""), at: now)
@@ -149,15 +154,17 @@ nonisolated enum CalendarLabels {
         return box.calendarAt.map { !(0..<86_400).contains(now.timeIntervalSince($0)) } ?? true
     }
 
+    private static func waits(_ c: RemoteCalendar, _ hosts: LoginHosts) -> Bool { URL(string: c.href).map { LoginHosts.secure($0) && !hosts.may($0) } == true }
+
     /// What the person has to be asked for this mailbox: first about calendars that were found the old way, with the login, at a place that is
     /// not the provider's.
     static func ask(_ box: Mailbox) -> CalendarAsk? {
         guard box.kind == .password else { return nil }
         let hosts = hosts(box)
-        let old = box.caldavCalendars.first { c in URL(string: c.href).map { LoginHosts.secure($0) && !hosts.may($0) } == true }
+        let old = box.caldavCalendars.first { waits($0, hosts) }
         let place = old.map { LoginHosts.place($0.href) } ?? box.calendarAsk
         if place.isEmpty { return nil }
-        return CalendarAsk(place: place, address: box.address, mail: box.imap, names: box.caldavCalendars.filter { LoginHosts.place($0.href) == place }.map(\.name))
+        return CalendarAsk(place: place, address: box.address, mail: box.imap, names: box.caldavCalendars.filter { LoginHosts.place($0.href) == place }.map { CalendarLabels.name($0.name) })
     }
 
     /// Keeps the person's answer about `place`. A yes looks for calendars there at once, a no takes the ones there off the list.
@@ -184,7 +191,7 @@ nonisolated enum CalendarLabels {
         var out: [Occurrence] = []
         var missed: [String] = []
         for entry in entries where !off.contains(entry.key) {
-            let label = entry.calendar.name.isEmpty ? "Calendar" : entry.calendar.name
+            let name = CalendarLabels.name(entry.calendar.name), label = name.isEmpty ? "Calendar" : name
             guard let box = mail[entry.accountId], let cred = credential(box) else {
                 missed.append("\(label) was not read: its mail account is not connected or needs a sign in.")
                 continue

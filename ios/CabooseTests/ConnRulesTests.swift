@@ -13,6 +13,7 @@ private struct VectorsDoc: Decodable {
             let needsKey: Bool?
             let oauth: Bool?
             let network: Bool?
+            let asks: Bool?
             let checkedAt: String?
             let searchKind: String?
             let hasKey: Bool?
@@ -233,7 +234,8 @@ struct ConnRulesTests {
                     lastState: parseMailState(inp.lastState),
                     detail: inp.detail ?? "",
                     network: inp.network ?? true,
-                    checkedAtText: inp.checkedAt ?? ""
+                    checkedAtText: inp.checkedAt ?? "",
+                    asks: inp.asks ?? false
                 )
             case "service":
                 row = ConnRules.serviceRow(

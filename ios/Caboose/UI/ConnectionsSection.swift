@@ -83,7 +83,7 @@ struct ConnectionsSection: View {
                         Button { onAddMail() } label: { ConnectionRowView(row: ConnRules.mailEmptyRow()) }
                     } else {
                         ForEach(app.mail.all) { box in
-                            NavigationLink { MailboxView(id: box.id) } label: { ConnectionRowView(row: mailRow(box)) }
+                            NavigationLink { MailboxView(id: box.id) } label: { ConnectionRowView(row: Self.mailRow(box, app.mail, network: app.network)) }
                         }
                         Button("Add mail") { onAddMail() }
                             .voice(.body)
@@ -154,8 +154,8 @@ struct ConnectionsSection: View {
         )
     }
 
-    private func mailRow(_ box: Mailbox) -> ConnRow {
-        let checking = app.mail.checking.contains(box.id)
+    static func mailRow(_ box: Mailbox, _ mail: Mailboxes, network: Bool) -> ConnRow {
+        let checking = mail.checking.contains(box.id)
         let state: ConnMailInputState
         let detail: String
         if !box.read && !box.send {
@@ -164,18 +164,18 @@ struct ConnectionsSection: View {
         } else if checking {
             state = .checking
             detail = ""
-        } else if box.kind == .oauth && !app.mail.hasCredential(box) {
+        } else if box.kind == .oauth && !mail.hasCredential(box) {
             state = .needsSignIn
             detail = ""
-        } else if !app.mail.hasCredential(box) {
+        } else if !mail.hasCredential(box) {
             state = .failed(.passwordRefused)
-            detail = MailShown(box, app.mail).line
+            detail = MailShown(box, mail).line
         } else {
             switch box.state {
             case .ready where box.shutSince != nil, .failed(.refusedOnce):
                 // Nothing for the person to do yet: Caboose tries again by itself, see MailDoor.
                 state = .connected
-                detail = MailShown(box, app.mail).line
+                detail = MailShown(box, mail).line
             case .ready:
                 state = .connected
                 if !box.caldavCalendars.isEmpty { detail = "Mail and \(box.caldavCalendars.count == 1 ? "calendar" : "calendars")" }
@@ -206,8 +206,9 @@ struct ConnectionsSection: View {
             state: state,
             lastState: .connected,
             detail: detail,
-            network: app.network,
-            checkedAtText: ConnRules.formatTime(box.checked)
+            network: network,
+            checkedAtText: ConnRules.formatTime(box.checked),
+            asks: CalendarDesk.ask(box) != nil
         )
     }
 
@@ -376,7 +377,7 @@ struct ConnectionsSection: View {
                 if app.mail.all.isEmpty {
                     out.append(ConnRules.mailEmptyRow())
                 } else {
-                    out.append(contentsOf: app.mail.all.map(mailRow))
+                    out.append(contentsOf: app.mail.all.map { Self.mailRow($0, app.mail, network: app.network) })
                 }
             case .otherServices:
                 if ConnRules.servicesDisabledNote(listLoaded: listLoaded, canUseTools: canUseTools) == nil {
