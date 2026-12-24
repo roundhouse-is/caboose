@@ -84,6 +84,32 @@ class ShopTest {
         }
     }
 
+    @Test fun theSearchOfAllOrdersFindsEveryNameOfAnOrder() {
+        for (c in doc.cases("orderSearch")) {
+            val f = app.caboose.folders.Folder(name = c.s("folder"), given = c.s("given"), createdAt = 1)
+            val page = ShopPage(folderId = 1, role = ShopPage.ORDER, number = c.s("number"), shop = c.s("shop"))
+            assertEquals(c.s("name"), c.getValue("expect").jsonPrimitive.boolean, ShopOrders.matches(f, page, c.s("words")))
+        }
+    }
+
+    @Test fun theShopOfAnOrderIsNeverThePersonsNameForIt() {
+        for (c in doc.cases("orderName")) {
+            val name = c.s("name"); val e = c.getValue("expect").jsonObject; val at = 1_781_000_000_000L
+            val f = app.caboose.folders.Folder(name = c.s("folder"), given = c.s("given"), createdAt = at)
+            val entries = listOf(
+                FolderEntry(id = 1, kind = "stage", value = "ordered", quote = "", at = at),
+                FolderEntry(id = 2, kind = "item", words = c.s("item"), quote = "", at = at),
+                FolderEntry(id = 3, kind = "returns", label = "none", value = "0", quote = "", at = at),
+            )
+            val page = ShopPage(folderId = 1, role = ShopPage.ORDER)
+            val row = ShopOrders.row(f, page, emptyList(), entries, waiting = false, region = "DE", today = "2026-12-24")
+            assertEquals("$name title", e.s("title"), row.title)
+            assertEquals("$name line", e.s("line"), row.line)
+            assertEquals("$name returns", e.s("returns"), row.next)
+            assertEquals("$name mail", e.s("shop").ifEmpty { "The seller" }, ShopOrderActions.facts(f.name, page, at, emptyList(), entries) { ShopText.dateMs(it) }.shop)
+        }
+    }
+
     @Test fun eachMailMarksItsPurchase() {
         for (c in doc.cases("spendMarks")) {
             assertEquals(c.s("name"), c.getValue("expect").jsonObject.s("mark"), OrderRead.mark(c.getValue("answer").jsonObject))

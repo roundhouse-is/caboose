@@ -95,8 +95,10 @@ object DaySources {
                 .filter { it.current || !it.sure }
             if (live.isEmpty()) continue
             val name = MailText.header(f.shown)
-            val shop = ShopOrders.named(name.substringBefore(":").trim()).ifBlank { ShopOrders.named(page.shop) }
-            val item = name.substringAfter(": ", "").trim().takeIf { it.isNotBlank() && it != page.number }.orEmpty()
+            // The shop stands only in the app's own name; a name the person gave is the order's title.
+            val own = MailText.header(f.name)
+            val shop = ShopOrders.shopOf(own).ifBlank { ShopOrders.named(page.shop) }
+            val item = (if (f.given.isNotBlank()) name else own.substringAfter(": ", "").trim()).takeIf { it.isNotBlank() && it != page.number }.orEmpty()
             val base = item.ifBlank { shop.ifBlank { "Order" } }
             val rowName = shop.ifBlank { name }
             fun stateOf(e: FolderEntry) = if (e.sure) "sure" else "unchecked"

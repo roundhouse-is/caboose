@@ -61,10 +61,10 @@ internal fun ShopOrderTop(
     }
     val folderDao = remember { FolderDesk.dao(ctx) }
     val tracked by remember(p.trackId) { if (p.trackId > 0L) folderDao.flow(p.trackId) else kotlinx.coroutines.flow.flowOf(null) }.collectAsStateWithLifecycle(null)
-    val shop = f.name.substringBefore(":").trim().ifBlank { f.shown }
     // The shop a mail named, or blank: a payment service or an address is never shown as the seller.
-    val named = ShopOrders.named(shop)
+    val named = ShopOrders.shopOf(f.name)
     val seller = named.ifBlank { "the seller" }
+    val sellerFirst = named.ifBlank { "The seller" }
     val current = remember(entries) { entries.filter { !it.gone } }
     val stages = remember(current, mails) { current.filter { it.kind == "stage" }.sortedBy { it.at } }
     val mailById = remember(mails) { mails.associateBy { it.id } }
@@ -95,10 +95,10 @@ internal fun ShopOrderTop(
     val returns = returnsEntry?.let { ReturnDay.Returns(it.value.toIntOrNull() ?: 0, if (it.label == "order") "order" else "delivery", it.label == "none") }
     val today = java.time.LocalDate.now().toString()
     val region = LocalConfiguration.current.locales[0].country
-    val ret = ReturnDay.of(returns, orderedEntry?.let { ShopText.dateMs(it.at) } ?: ShopText.dateMs(f.createdAt), arrived, region, today, p.keepingAt > 0, ShopOrders.named(shop))
+    val ret = ReturnDay.of(returns, orderedEntry?.let { ShopText.dateMs(it.at) } ?: ShopText.dateMs(f.createdAt), arrived, region, today, p.keepingAt > 0, named)
     val expectedEntry = current.filter { it.kind == "expect" }.maxByOrNull { it.at }
     val expectedWords = expectedEntry?.let { e -> OrderWords.Expected(e.value, e.due, ShopOrders.byName(mailById[e.sourceId], named)) }
-    val late = OrderLate.of(shop, expectedEntry?.value, expectedEntry?.due, stageList, receivedAt, if (p.lateAt > 0) isoOf(p.lateAt) else null, today)
+    val late = OrderLate.of(sellerFirst, expectedEntry?.value, expectedEntry?.due, stageList, receivedAt, if (p.lateAt > 0) isoOf(p.lateAt) else null, today)
     val stepStage = stages.lastOrNull { it.value == step.step }
     val stageAt = when {
         step.step == "received" && p.receivedAt > 0L -> isoOf(p.receivedAt)
@@ -113,7 +113,7 @@ internal fun ShopOrderTop(
         if (!opened) onSnack("Could not open the page.")
     }
     val canCalendar = remember(ctx) { runCatching { CalendarRead.canWrite(ctx) }.getOrDefault(false) }
-    val calStop = remember(expectedEntry?.id, expectedEntry?.value, expectedEntry?.due, shop) { OrderCalendar.stops(shop, expectedEntry) }
+    val calStop = remember(expectedEntry?.id, expectedEntry?.value, expectedEntry?.due, seller) { OrderCalendar.stops(seller, expectedEntry) }
     var showCal by remember { mutableStateOf(false) }
     if (showCal && calStop.isNotEmpty()) TripCalendar(calStop) { showCal = false }
     val invoicePaper = remember(mails, files) {
@@ -169,8 +169,7 @@ internal fun ShopOrderTop(
             if (step.words.isNotEmpty() && step.words != step.line) Text("\"${step.words}\"", style = T.body, color = C.text)
             if (!(isReceipt && stepStage?.value == "received")) stepStage?.let { e ->
                 val m = mailById[e.sourceId]
-                val name = ShopOrders.byName(m, shop)
-                val source = if (e.value == "failed" || step.step == "failed") "$name's mail, ${ShopText.stamp(e.at)}" else "${senderName(m, shop)}'s mail, ${ShopText.stamp(e.at)}"
+                val source = "${senderName(m, sellerFirst)}'s mail, ${ShopText.stamp(e.at)}"
                 Text(source, style = T.small, color = C.text2)
                 if (e.source == FolderEntry.MAIL) TextAction("Open the mail", C.text) { onOpenMail(e.sourceId) }
             }
@@ -277,7 +276,7 @@ internal fun ShopOrderTop(
                 if (!isReceipt) {
                     if (expected != null) {
                         val span = ShopText.rangeTo(expected.value, expected.due).ifEmpty { ShopText.day(expected.value) }
-                        val by = ShopOrders.byName(mailById[expected.sourceId], shop)
+                        val by = ShopOrders.byName(mailById[expected.sourceId], seller)
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             OrderDetail("Expected", "$span, $by's words")
                             if (canCalendar && calStop.isNotEmpty() && p.receivedAt == 0L && !closed) {
@@ -296,8 +295,8 @@ internal fun ShopOrderTop(
                     }
                 } else if (invoiceEntry != null) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        OrderDetail("Invoice", "$shop keeps the invoice in your account")
-                        TextAction("Open $shop's order page", C.text, "Open $shop's order page") { openUrl(invoiceEntry.value) }
+                        OrderDetail("Invoice", "$sellerFirst keeps the invoice in your account")
+                        TextAction("Open $seller's order page", C.text, "Open $seller's order page") { openUrl(invoiceEntry.value) }
                     }
                 }
                 if (isReceipt) {

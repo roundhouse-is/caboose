@@ -18,7 +18,7 @@ object ShopOrderActions {
     }.getOrDefault(false)
 
     fun facts(folderName: String, page: ShopPage, createdAt: Long, mails: List<FolderMail>, entries: List<FolderEntry>, isoDate: (Long) -> String): OrderMailDraft.Facts {
-        val shop = folderName.substringBefore(":").trim().ifBlank { folderName }
+        val shop = ShopOrders.shopOf(folderName).ifBlank { "The seller" }
         val live = entries.filter { !it.gone }
         val number = live.firstOrNull { it.kind == "number" && it.label == "order" }?.value?.ifBlank { null } ?: page.number
         val ordered = live.filter { it.kind == "stage" && it.value == "ordered" }.minByOrNull { it.at }?.let { isoDate(it.at) } ?: isoDate(createdAt)

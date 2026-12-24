@@ -3811,6 +3811,95 @@
    }
   ]
  },
+ "orderSearch": {
+  "about": "What the search of All orders finds: the name the person gave, the app's own name of the folder with its shop, the order number and the shop's site.",
+  "cases": [
+   {"name": "the person's name", "folder": "Voltwerk: Halden Arc 7700 16 GB", "given": "Graphics card for the attic", "number": "VW-4711", "shop": "voltwerk.example", "words": " attic ", "expect": true},
+   {"name": "the app's own name under it", "folder": "Voltwerk: Halden Arc 7700 16 GB", "given": "Graphics card for the attic", "number": "", "shop": "", "words": "halden", "expect": true},
+   {"name": "the shop of a renamed order", "folder": "Käsehaus Straßl: Bergkäse", "given": "Cheese for the party", "number": "", "shop": "orders.example", "words": "käsehaus", "expect": true},
+   {"name": "the order number", "folder": "Voltwerk: Halden Arc 7700 16 GB", "given": "", "number": "VW-4711", "shop": "", "words": "4711", "expect": true},
+   {"name": "the shop's site", "folder": "Halden Arc 7700 16 GB", "given": "", "number": "", "shop": "voltwerk.example", "words": "voltwerk", "expect": true},
+   {"name": "nothing of it", "folder": "Voltwerk: Halden Arc 7700 16 GB", "given": "Graphics card", "number": "VW-4711", "shop": "voltwerk.example", "words": "teapot", "expect": false},
+   {"name": "no words find all", "folder": "Voltwerk: Halden Arc 7700 16 GB", "given": "", "number": "", "shop": "", "words": " ", "expect": true}
+  ]
+ },
+ "orderName": {
+  "about": "Where the shop of an order comes from: the app's own name of its folder, '<shop>: <item>', never the name the person gave it. folder is the app's name, given the person's, or empty; item the item a mail named. Each order was ordered and its mail says it cannot be returned. expect: shop, or empty when the app's name holds none; title, the row's first line, which is the person's name when there is one; line, the row's second line; returns, what stands about returning it.",
+  "cases": [
+   {
+    "name": "renamed without a colon",
+    "folder": "Voltwerk: Halden Arc 7700 16 GB",
+    "given": "Graphics card for the attic",
+    "item": "Halden Arc 7700 16 GB",
+    "expect": {
+     "shop": "Voltwerk",
+     "title": "Graphics card for the attic",
+     "line": "Voltwerk, Ordered",
+     "returns": "Voltwerk says it cannot be returned"
+    }
+   },
+   {
+    "name": "renamed with a colon",
+    "folder": "Voltwerk: Halden Arc 7700 16 GB",
+    "given": "Attic: graphics card",
+    "item": "Halden Arc 7700 16 GB",
+    "expect": {
+     "shop": "Voltwerk",
+     "title": "Attic: graphics card",
+     "line": "Voltwerk, Ordered",
+     "returns": "Voltwerk says it cannot be returned"
+    }
+   },
+   {
+    "name": "not renamed",
+    "folder": "Voltwerk: Halden Arc 7700 16 GB",
+    "given": "",
+    "item": "Halden Arc 7700 16 GB",
+    "expect": {
+     "shop": "Voltwerk",
+     "title": "Halden Arc 7700 16 GB",
+     "line": "Voltwerk, Ordered",
+     "returns": "Voltwerk says it cannot be returned"
+    }
+   },
+   {
+    "name": "the app's name holds no shop",
+    "folder": "Halden Arc 7700 16 GB",
+    "given": "",
+    "item": "Halden Arc 7700 16 GB",
+    "expect": {
+     "shop": "",
+     "title": "Halden Arc 7700 16 GB",
+     "line": "Ordered",
+     "returns": "The mail says it cannot be returned"
+    }
+   },
+   {
+    "name": "the app's name holds no shop and the person's has a colon",
+    "folder": "Halden Arc 7700 16 GB",
+    "given": "Attic: graphics card",
+    "item": "Halden Arc 7700 16 GB",
+    "expect": {
+     "shop": "",
+     "title": "Attic: graphics card",
+     "line": "Ordered",
+     "returns": "The mail says it cannot be returned"
+    }
+   },
+   {
+    "name": "the placeholder is no shop",
+    "folder": "Order: Halden Arc 7700 16 GB",
+    "given": "Graphics card for the attic",
+    "item": "Halden Arc 7700 16 GB",
+    "expect": {
+     "shop": "",
+     "title": "Graphics card for the attic",
+     "line": "Ordered",
+     "returns": "The mail says it cannot be returned"
+    }
+   }
+  ]
+ },
  "orderGate": {
   "about": "The facts that stand before the order question, with invented mails. rejected: the mail is no order (the model says none, or booking is travel or event). sender, forwarded and seller are what the reader judges: a forward is read by its original sender, and a person's name is never the seller. A mail with no original part left in a forward has no seller. shop and shopDomain are the order's seller and the domain kept for it: the model's shop when it is a company, else the sender's name, else the name of its domain; never a raw address. A payment service is never the seller: its receipt names the shop that was paid, and its own domain is not kept for the order. booking also leaves out a subscription (an app store or streaming receipt or renewal) and a mail a person wrote, such as about ending a contract: rejected. booking parcel is a carrier's notice about a parcel: no order of its own but a delivery update, delivery true, which only joins the order it matches and is left out otherwise.",
   "cases": [

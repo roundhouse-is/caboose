@@ -59,6 +59,14 @@ class ShopSellersTest {
         ShopSellers.again(app, s); assertEquals("once", 4, asked)
     }
 
+    /** An order the person renamed still joins its other mails: they are matched by the app's own name. */
+    @Test fun aRenamedOrderIsStillMatchedByItsShop() = runBlocking {
+        val s = shopping(); val id = order(s, "Kornhaus: Kettle", "Kornhaus: your order of a Kettle", given = "Rug: for the hall")
+        val kept = ShopOrders.piece(app, db.shop().page(id)!!)
+        assertEquals("Kornhaus" to "Kettle", kept.shop to kept.item)
+        assertEquals(id, ShopOrders.match(app, s, OrderGroup.Piece("", "Kornhaus", "", "Kettle", kept.day))?.folderId)
+    }
+
     /** A card that the order was paid with did not send the mail. */
     @Test fun aShopStaysWhenTheMailNamesOnlyACard() = runBlocking {
         val id = order(shopping(), "Kornhaus: Tea", "Kornhaus: your order of Tea", "orders@kornhaus.example", "Kornhaus", "kornhaus.example").also { answers = mapOf("of Tea" to read("", "Silverline card")) }

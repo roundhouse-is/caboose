@@ -1,7 +1,5 @@
 package app.caboose.shop
 
-import app.caboose.folders.FolderPapers
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,7 +30,6 @@ import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderEntry
 import app.caboose.folders.FolderMail
-import app.caboose.folders.FolderState
 import app.caboose.mail.Linked
 import app.caboose.mail.MailHub
 import app.caboose.ui.*
@@ -229,47 +226,12 @@ private fun ShopOrderRow(page: ShopPage, onOpenOrder: (Long) -> Unit) {
     val entries by remember(page.folderId) { folderDao.entries(page.folderId) }.collectAsStateWithLifecycle(emptyList())
     val mails by remember(page.folderId) { folderDao.mails(page.folderId) }.collectAsStateWithLifecycle(emptyList())
     val waitingEntry by remember(page.folderId) { ShopDesk.dao(ctx).waitingForFlow(page.folderId) }.collectAsStateWithLifecycle(emptyList())
-    val visibleEntries = remember(mails, entries) { FolderPapers.counted(mails, entries) }
-    val shop = (f?.shown ?: page.number).substringBefore(":").trim().let(ShopOrders::named)
-    val state = remember(mails, entries) { FolderState(mails, entries) }
-    val stages = visibleEntries.filter { it.kind == "stage" && !it.gone }.sortedBy { it.at }.map { OrderStep.Stage(it.value, ShopText.dateMs(it.at), "shop", it.quote) }
-    val tracking = visibleEntries.lastOrNull { it.kind == "number" && it.label == "tracking" && !it.gone }
-    val step = OrderStep.of(stages, if (page.receivedAt > 0) ShopText.dateMs(page.receivedAt) else null, shop, tracking?.who.orEmpty())
-    val expected = visibleEntries.filter { it.kind == "expect" && !it.gone }.maxByOrNull { it.at }
-    val returnsEntry = visibleEntries.filter { it.kind == "returns" && !it.gone }.maxByOrNull { it.at }
-    val returns = returnsEntry?.let { ReturnDay.Returns(it.value.toIntOrNull() ?: 0, if (it.label == "order") "order" else "delivery", it.label == "none") }
-    val orderedEntry = visibleEntries.filter { it.kind == "stage" && it.value == "ordered" && !it.gone }.minByOrNull { it.at }
-    val deliveredEntry = visibleEntries.filter { it.kind == "stage" && it.value == "delivered" && !it.gone }.maxByOrNull { it.at }
-    val arrived = if (page.receivedAt > 0) ShopText.dateMs(page.receivedAt) else deliveredEntry?.let { ShopText.dateMs(it.at) }
     val region = LocalConfiguration.current.locales[0].country
-    val ret = ReturnDay.of(returns, orderedEntry?.let { ShopText.dateMs(it.at) } ?: f?.createdAt?.let { ShopText.dateMs(it) }, arrived, region, java.time.LocalDate.now().toString(), page.keepingAt > 0, shop)
-    val next = when {
-        expected != null -> {
-            val span = ShopText.rangeTo(expected.value, expected.due).ifEmpty { ShopText.day(expected.value) }
-            val by = shop.ifBlank { "The mail" }
-            if (expected.value != expected.due && !expected.value.isNullOrBlank() && !expected.due.isNullOrBlank()) "$by expects delivery $span" else "$by expects it $span"
-        }
-        ret.lastDay.isNotEmpty() -> "Return until ${ShopText.day(ret.lastDay)}"
-        returnsEntry?.label == "none" -> "${shop.ifBlank { "The mail" }} says it cannot be returned"
-        ret.line.isNotEmpty() -> ret.line
-        else -> ""
-    }
-    val waiting = waitingEntry.isNotEmpty()
-    val title = ShopOrders.rowTitle(f, page, mails, entries, waiting)
+    val row = ShopOrders.row(f, page, mails, entries, waitingEntry.isNotEmpty(), region, java.time.LocalDate.now().toString())
     Column(Modifier.fillMaxWidth().clickable(onClickLabel = "open the order", role = Role.Button) { onOpenOrder(page.folderId) }.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(title, style = T.bold, color = C.text)
-        if (waiting) {
-            Text("Waits to be read", style = T.small, color = C.text2)
-        } else {
-            val stepDay = when (step.step) {
-                "received" -> if (page.receivedAt > 0) ShopText.day(ShopText.dateMs(page.receivedAt)) else stages.lastOrNull { it.step == "received" }?.let { ShopText.day(it.at) }.orEmpty()
-                "delivered" -> deliveredEntry?.let { ShopText.day(ShopText.dateMs(it.at)) }.orEmpty()
-                else -> ""
-            }
-            val stepLabel = listOf(step.label.ifEmpty { "Ordered" }, stepDay).filter { it.isNotEmpty() }.joinToString(" ")
-            Text(ShopOrders.rowLine(shop, stepLabel, title), style = T.small, color = C.text2)
-            if (next.isNotBlank()) Text(next, style = T.small, color = C.text2)
-        }
+        Text(row.title, style = T.bold, color = C.text)
+        Text(row.line, style = T.small, color = C.text2)
+        if (row.next.isNotBlank()) Text(row.next, style = T.small, color = C.text2)
     }
 }
 
@@ -288,7 +250,7 @@ private fun ShopAllOrders(rows: List<ShopPage>, onOpenOrder: (Long) -> Unit, sho
             ScreenBar("All orders", calm = true, leading = { IconBtn(Ic.Back, "Back", onClick = onClose) })
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (search) Field(q, "Search orders", label = "Search orders") { q = it }
-                val shown = rows.filter { q.isBlank() || (byId[it.folderId]?.shown.orEmpty().contains(q.trim(), true)) }
+                val shown = rows.filter { ShopOrders.matches(byId[it.folderId], it, q) }
                 var lastMonth = ""
                 shown.forEach { page ->
                     val f = byId[page.folderId]

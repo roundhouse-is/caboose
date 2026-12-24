@@ -371,7 +371,8 @@ object ActionsStore {
             if (page.parentId != 0L && keptFolders[page.parentId]?.state != Folder.KEPT) continue
             val mails = mailsByFolder[page.folderId].orEmpty()
             val entries = FolderPapers.counted(mails, entriesByFolder[page.folderId].orEmpty()).filter { !it.gone }
-            val shop = folder.name.substringBefore(":").trim().ifBlank { folder.name }
+            val shop = app.caboose.shop.ShopOrders.shopOf(folder.name)
+            val seller = shop.ifBlank { "the seller" }
             val mailById = mails.associateBy { it.id }
             fun fromOf(e: app.caboose.folders.FolderEntry): String {
                 val m = mailById[e.sourceId]; val domain = m?.let { app.caboose.mail.Mime.domain(it.sender).lowercase() }.orEmpty()
@@ -397,7 +398,7 @@ object ActionsStore {
                     out += ActionInput(
                         id = "shop:parcel:${folder.id}",
                         kind = ActionKind.PARCEL_TODAY,
-                        title = "Parcel from $shop today",
+                        title = "Parcel from $seller today",
                         fromKind = "Order",
                         fromName = folder.shown,
                         at = expected.at,
@@ -415,7 +416,7 @@ object ActionsStore {
             val delivered = stageEntries.lastOrNull { it.value == "delivered" }
             val arrived = if (page.receivedAt > 0) dateOf(page.receivedAt) else delivered?.let { dateOf(it.at) }
             val region = java.util.Locale.getDefault().country
-            val ret = app.caboose.shop.ReturnDay.of(returns, ordered?.let { dateOf(it.at) } ?: dateOf(folder.createdAt), arrived, region, today.toString(), page.keepingAt > 0, app.caboose.shop.ShopOrders.named(shop))
+            val ret = app.caboose.shop.ReturnDay.of(returns, ordered?.let { dateOf(it.at) } ?: dateOf(folder.createdAt), arrived, region, today.toString(), page.keepingAt > 0, shop)
             if (ret.row) {
                 val item = entries.filter { it.kind == "item" }.minByOrNull { it.id }?.words?.ifBlank { null } ?: folder.name.substringAfter(": ", folder.name)
                 val returnUrl = linksOf(mails).firstOrNull { link ->
@@ -439,7 +440,7 @@ object ActionsStore {
                 out += ActionInput(
                     id = "shop:late:${folder.id}",
                     kind = ActionKind.ORDER_LATE,
-                    title = "Ask $shop about your order",
+                    title = "Ask $seller about your order",
                     fromKind = "Order",
                     fromName = folder.shown,
                     at = expected?.at ?: folder.createdAt,
@@ -453,7 +454,7 @@ object ActionsStore {
                 out += ActionInput(
                     id = "shop:missing:${folder.id}",
                     kind = ActionKind.ORDER_MISSING,
-                    title = "Tell $shop it did not come",
+                    title = "Tell $seller it did not come",
                     fromKind = "Order",
                     fromName = folder.shown,
                     at = page.missingAt,
@@ -666,7 +667,8 @@ object ActionsStore {
             if (page.parentId != 0L && keptFolders[page.parentId]?.state != Folder.KEPT) continue
             val mails = mailsByFolder[page.folderId].orEmpty()
             val entries = FolderPapers.counted(mails, entriesByFolder[page.folderId].orEmpty()).filter { !it.gone }
-            val shop = folder.name.substringBefore(":").trim().ifBlank { folder.name }
+            val shop = app.caboose.shop.ShopOrders.shopOf(folder.name)
+            val seller = shop.ifBlank { "the seller" }
             val stageEntries = entries.filter { it.kind == "stage" }.sortedBy { it.at }
             val returnsEntry = entries.filter { it.kind == "returns" }.maxByOrNull { it.at }
             val returns = returnsEntry?.let { app.caboose.shop.ReturnDay.Returns(it.value.toIntOrNull() ?: 0, if (it.label == "order") "order" else "delivery", it.label == "none") }
@@ -674,7 +676,7 @@ object ActionsStore {
             val delivered = stageEntries.lastOrNull { it.value == "delivered" }
             val arrived = if (page.receivedAt > 0) dateOfMorning(page.receivedAt) else delivered?.let { dateOfMorning(it.at) }
             val region = java.util.Locale.getDefault().country
-            val ret = app.caboose.shop.ReturnDay.of(returns, ordered?.let { dateOfMorning(it.at) } ?: dateOfMorning(folder.createdAt), arrived, region, today.toString(), page.keepingAt > 0, app.caboose.shop.ShopOrders.named(shop))
+            val ret = app.caboose.shop.ReturnDay.of(returns, ordered?.let { dateOfMorning(it.at) } ?: dateOfMorning(folder.createdAt), arrived, region, today.toString(), page.keepingAt > 0, shop)
             if (ret.row) {
                 val item = entries.filter { it.kind == "item" }.minByOrNull { it.id }?.words?.ifBlank { null } ?: folder.name.substringAfter(": ", folder.name)
                 val id = "shop:return:${folder.id}"
@@ -702,7 +704,7 @@ object ActionsStore {
                 val due = LocalDate.parse(late.dueDay)
                 out += MorningCandidate(
                     id = id,
-                    label = "Ask $shop about your order",
+                    label = "Ask $seller about your order",
                     at = Instant.ofEpochMilli(expected?.at ?: folder.createdAt).atZone(zone).toLocalDateTime(),
                     overdue = due < today,
                     ownTime = false,
@@ -714,7 +716,7 @@ object ActionsStore {
                 val id = "shop:missing:${folder.id}"
                 out += MorningCandidate(
                     id = id,
-                    label = "Tell $shop it did not come",
+                    label = "Tell $seller it did not come",
                     at = Instant.ofEpochMilli(page.missingAt).atZone(zone).toLocalDateTime(),
                     overdue = false,
                     ownTime = false,

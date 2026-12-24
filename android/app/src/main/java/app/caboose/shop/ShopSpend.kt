@@ -145,7 +145,7 @@ object ShopSpend {
     /** The title of an order or food or ride page: never the order number. */
     fun title(page: ShopPage, f: Folder, entries: List<FolderEntry>, mails: List<FolderMail>): String {
         if (page.spend) return shown(page, f, entries, mails).title
-        val shop = f.name.substringBefore(":").trim()
+        val shop = ShopOrders.shopOf(f.name)
         val visible = FolderPapers.counted(mails, entries)
         val item = visible.filter { it.kind == "item" && !it.gone }.minByOrNull { it.id }?.words ?: f.name.substringAfter(": ", "").trim()
         val ordered = visible.filter { it.kind == "stage" && it.value == "ordered" && !it.gone }.minOfOrNull { it.at } ?: mails.minOfOrNull { it.at } ?: f.createdAt

@@ -25,6 +25,47 @@ object ShopOrders {
     /** The shop a folder name part stands for, or blank when it is the placeholder or an address. */
     fun named(shop: String): String = shop.takeUnless { it == UNKNOWN || '@' in it }.orEmpty()
 
+    /** The shop in the app's own name of an order folder, "<shop>: <item>", or blank when that name holds none. Never give it the person's name for the folder. Shared cases: `orderName`. */
+    fun shopOf(name: String): String = if (':' in name) named(name.substringBefore(":").trim()) else ""
+
+    /** The words of an order row: its title, its step with the shop, and what comes next. */
+    data class RowWords(val title: String, val line: String, val next: String)
+
+    /** Whether the search of All orders finds an order. Shared cases: `orderSearch`. */
+    fun matches(f: Folder?, page: ShopPage, words: String): Boolean = words.isBlank() || listOf(f?.shown.orEmpty(), f?.name.orEmpty(), page.number, page.shop).any { it.contains(words.trim(), true) }
+
+    fun row(f: Folder?, page: ShopPage, mails: List<FolderMail>, entries: List<FolderEntry>, waiting: Boolean, region: String, today: String): RowWords {
+        val title = rowTitle(f, page, mails, entries, waiting)
+        if (waiting) return RowWords(title, "Waits to be read", "")
+        val visible = FolderPapers.counted(mails, entries).filter { !it.gone }
+        val shop = f?.let { shopOf(it.name) }.orEmpty()
+        val stages = visible.filter { it.kind == "stage" }.sortedBy { it.at }.map { OrderStep.Stage(it.value, ShopText.dateMs(it.at), "shop", it.quote) }
+        val tracking = visible.lastOrNull { it.kind == "number" && it.label == "tracking" }
+        val step = OrderStep.of(stages, if (page.receivedAt > 0) ShopText.dateMs(page.receivedAt) else null, shop, tracking?.who.orEmpty())
+        val expected = visible.filter { it.kind == "expect" }.maxByOrNull { it.at }
+        val returnsEntry = visible.filter { it.kind == "returns" }.maxByOrNull { it.at }
+        val returns = returnsEntry?.let { ReturnDay.Returns(it.value.toIntOrNull() ?: 0, if (it.label == "order") "order" else "delivery", it.label == "none") }
+        val ordered = visible.filter { it.kind == "stage" && it.value == "ordered" }.minByOrNull { it.at }
+        val delivered = visible.filter { it.kind == "stage" && it.value == "delivered" }.maxByOrNull { it.at }
+        val arrived = if (page.receivedAt > 0) ShopText.dateMs(page.receivedAt) else delivered?.let { ShopText.dateMs(it.at) }
+        val ret = ReturnDay.of(returns, ordered?.let { ShopText.dateMs(it.at) } ?: f?.createdAt?.let { ShopText.dateMs(it) }, arrived, region, today, page.keepingAt > 0, shop)
+        val next = when {
+            expected != null -> {
+                val span = ShopText.rangeTo(expected.value, expected.due).ifEmpty { ShopText.day(expected.value) }
+                val by = shop.ifBlank { "The mail" }
+                if (expected.value != expected.due && expected.value.isNotBlank() && expected.due.isNotBlank()) "$by expects delivery $span" else "$by expects it $span"
+            }
+            ret.lastDay.isNotEmpty() -> "Return until ${ShopText.day(ret.lastDay)}"
+            else -> ret.line
+        }
+        val stepDay = when (step.step) {
+            "received" -> if (page.receivedAt > 0) ShopText.day(ShopText.dateMs(page.receivedAt)) else stages.lastOrNull { it.step == "received" }?.let { ShopText.day(it.at) }.orEmpty()
+            "delivered" -> delivered?.let { ShopText.day(ShopText.dateMs(it.at)) }.orEmpty()
+            else -> ""
+        }
+        return RowWords(title, rowLine(shop, listOf(step.label.ifEmpty { "Ordered" }, stepDay).filter { it.isNotEmpty() }.joinToString(" "), title), next)
+    }
+
     /** The second line of an order row: the step, with the shop in front when [title] does not name it. Never how it was paid. Shared cases: `orderRow`. */
     fun rowLine(shop: String, step: String, title: String): String =
         if (shop.isNotEmpty() && !title.contains(shop, ignoreCase = true)) "$shop, $step" else step
@@ -52,8 +93,8 @@ object ShopOrders {
 
     /** The title of an order row and its page, including a waiting receipt whose shop is not known yet. */
     fun rowTitle(f: Folder?, page: ShopPage, mails: List<FolderMail>, entries: List<FolderEntry>, waiting: Boolean): String {
-        val name = f?.shown ?: page.number
-        val shop = name.substringBefore(":").trim().let(::named)
+        val name = f?.name ?: page.number
+        val shop = f?.let { shopOf(it.name) }.orEmpty()
         val item = name.substringAfter(": ", name).trim()
         if (waiting) return receiptTitle(mails.filter { it.isPaper && it.added }.maxOfOrNull { it.at } ?: f?.createdAt ?: 0L)
         val visible = FolderPapers.counted(mails, entries)
@@ -91,14 +132,14 @@ object ShopOrders {
     suspend fun piece(ctx: Context, page: ShopPage): OrderGroup.Piece {
         val dao = FolderDesk.dao(ctx)
         val f = dao.one(page.folderId)
-        val name = f?.shown ?: page.number
+        val name = f?.name.orEmpty()
         val mails = dao.mailsOnce(page.folderId)
         val at = mails.minOfOrNull { it.at } ?: f?.createdAt ?: 0L
         val parcel = FolderPapers.counted(mails, dao.entriesOnce(page.folderId)).filter { it.kind == "number" && it.label == "tracking" && !it.gone }.maxByOrNull { it.at }?.value.orEmpty()
         val day = java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString()
         // The same dish or ride is bought again within days: food and rides join only by their number, never by shop and item.
         val item = if (page.spend) "" else name.substringAfter(": ", "").trim()
-        return OrderGroup.Piece(page.folderId.toString(), name.substringBefore(":").trim(), page.number, item, day, parcel)
+        return OrderGroup.Piece(page.folderId.toString(), shopOf(name), page.number, item, day, parcel)
     }
 
     /** The kept order that [p] is part of, or null. */
