@@ -157,6 +157,32 @@ class CalendarUiTest {
         screen.value = 2; page.waitForIdle(); shot("calendar-login-looking-$tag")
     }
 
+    /** Where a calendar that waits for an answer shows outside its mailbox: the row in Connections and the card of a trip. */
+    private fun marks(theme: String, scale: Float, tag: String) {
+        val row = app.caboose.connections.ConnRules.mailRow("mail:1", "alex@example.com", MailState.Connected, asks = true)
+        val today = java.time.LocalDate.of(2026, 12, 20)
+        val data = app.caboose.folders.TripData(stops = listOf(app.caboose.folders.TripStated("Selvhaven", "2026-12-23", "2026-12-26")), calendar = true)
+        val frame = app.caboose.folders.TripFrame.of(data, emptyList(), "Selvhaven trip December 2026", emptyList(), today)
+        val missed = "Work was not read: Your mail password goes to caldav.example.test only when you say so. Open this mailbox in Connections to answer."
+        page.setContent {
+            val d = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(d.density, scale)) {
+                CabooseTheme(theme) {
+                    Column(Modifier.fillMaxSize().background(C.bg).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp)) {
+                        ConnectionRow(row, onClick = {})
+                        TripFrameLine(frame, app.caboose.folders.TripPhase("", "", ""), true, emptyList(), missed = listOf(missed), onUndo = {}, onChange = {}) { _, _ -> }
+                    }
+                }
+            }
+        }
+        page.waitForIdle(); page.onNodeWithText(missed).performScrollTo(); shot("calendar-login-marks-$tag")
+    }
+
+    @Test fun marksLight() = marks("light", 1f, "light")
+    @Test fun marksDark() = marks("dark", 1f, "dark")
+    @Test fun marksLightLargest() = marks("light", 2f, "light-large")
+    @Test fun marksDarkLargest() = marks("dark", 2f, "dark-large")
+
     @Test fun questionLight() = question("light", 1f, "light")
     @Test fun questionDark() = question("dark", 1f, "dark")
     @Test fun questionLightLargest() = question("light", 2f, "light-large")

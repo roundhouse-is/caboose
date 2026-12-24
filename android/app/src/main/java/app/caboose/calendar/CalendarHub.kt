@@ -32,6 +32,9 @@ class CalendarCredential(val user: String, val password: String, val hosts: Logi
 
 /** Display labels for calendar sources. Never returns an email address. */
 object CalendarLabels {
+    /** The name of a calendar as its server gives it, on one short line, so it cannot pass for words of Caboose. */
+    fun name(raw: String): String = CalendarRead.flat(raw, 40)
+
     fun remote(box: MailName.Box, all: List<MailName.Box>): String =
         MailName.of(box, all).takeIf { it.isNotBlank() && '@' !in it }.orEmpty().ifBlank { "Mail account" }
 
@@ -115,16 +118,19 @@ object CalendarHub {
         }
         try {
             val base = providerBase(account.provider).ifBlank { named(Providers.domain(account.address)) }
-            val found = discover(account, base, client, LoginHosts(account.imapHost, core.store.value.calendarYes))
+            val hosts = LoginHosts(account.imapHost, core.store.value.calendarYes)
+            val found = discover(account, base, client, hosts)
             core.store.update { p ->
-                val kept = found.filter { LoginHosts.place(it.href) !in p.calendarNo }
+                // Stored calendars that wait for an answer stay until it comes.
+                val open = p.caldavCalendars.filter { c -> waits(c.href, hosts) && found.none { it.id == c.id } }
+                val kept = (found + open).filter { LoginHosts.place(it.href) !in p.calendarNo }
                 p.copy(caldavCalendars = kept, calendarState = if (kept.isEmpty()) "none" else "found", calendarNote = "", calendarAsk = "", calendarAt = now)
             }
         } catch (e: CalDavFault) {
             val state = when { e.ask.isNotEmpty() -> "ask"; e.refused -> "refused"; e.offline -> "offline"; else -> "error" }
             core.store.update { p ->
-                if (e.ask.isEmpty()) p.copy(calendarState = state, calendarNote = e.message.orEmpty(), calendarAt = now)
-                else if (e.ask in p.calendarNo) p.copy(calendarState = "none", calendarNote = "", calendarAsk = "", calendarAt = now)
+                if (e.none || e.ask in p.calendarNo) p.copy(calendarState = if (p.caldavCalendars.isEmpty()) "none" else p.calendarState, calendarNote = "", calendarAsk = "", calendarAt = now)
+                else if (e.ask.isEmpty()) p.copy(calendarState = state, calendarNote = e.message.orEmpty(), calendarAt = now)
                 else p.copy(calendarState = state, calendarNote = "", calendarAsk = e.ask, calendarAt = now)
             }
         } catch (e: Exception) {
@@ -139,13 +145,14 @@ object CalendarHub {
     fun due(p: MailPrefs, now: Long): Boolean = p.caldavCalendars.isEmpty() && p.calendarAsk.isEmpty() &&
         (p.calendarState.isEmpty() || p.calendarState == "offline" || now - p.calendarAt !in 0 until AGAIN_MS)
 
+    private fun waits(href: String, hosts: LoginHosts) = href.toHttpUrlOrNull()?.let { it.isHttps && !hosts.may(it) } == true
+
     /** What the person has to be asked for this account: first about calendars that were found the old way, with the login, at a place that is not the provider's. */
     fun ask(account: MailAccount, p: MailPrefs): CalendarAsk? {
         if (account.kind != AccountKind.imap_password) return null
         val hosts = LoginHosts(account.imapHost, p.calendarYes)
-        fun open(url: String) = url.toHttpUrlOrNull()?.let { it.isHttps && !hosts.may(it) } == true
-        val place = p.caldavCalendars.firstOrNull { open(it.href) }?.let { LoginHosts.place(it.href) } ?: p.calendarAsk.ifEmpty { return null }
-        return CalendarAsk(place, account.address, account.imapHost, p.caldavCalendars.filter { LoginHosts.place(it.href) == place }.map { it.name })
+        val place = p.caldavCalendars.firstOrNull { waits(it.href, hosts) }?.let { LoginHosts.place(it.href) } ?: p.calendarAsk.ifEmpty { return null }
+        return CalendarAsk(place, account.address, account.imapHost, p.caldavCalendars.filter { LoginHosts.place(it.href) == place }.map { CalendarLabels.name(it.name) })
     }
 
     /** Keeps the person's answer about [place]. A yes looks for calendars there at once, a no takes the ones there off the list. */
@@ -237,7 +244,7 @@ object CalendarHub {
         val accounts = MailHub.accounts(ctx)
         for (entry in all(ctx)) {
             if (entry.key in off) continue
-            val label = entry.calendar.name.ifBlank { "Calendar" }
+            val label = CalendarLabels.name(entry.calendar.name).ifBlank { "Calendar" }
             val core = accounts.get(entry.accountId)
             val cred = credential(ctx, entry.accountId)
             if (core == null || cred == null) {

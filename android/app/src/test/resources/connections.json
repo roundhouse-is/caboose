@@ -157,6 +157,18 @@
       "expect": { "state": "on", "tag": "On", "name": "alex@example.com", "monoName": true, "line": "Codes and reminders · asks before it sends" }
     },
     {
+      "id": "mail_calendar_asks",
+      "kind": "mail",
+      "input": { "address": "alex@example.com", "state": "connected", "detail": "Mail and calendar", "network": true, "asks": true },
+      "expect": { "state": "needs_you", "tag": "Needs you", "name": "alex@example.com", "monoName": true, "line": "A calendar needs your answer." }
+    },
+    {
+      "id": "mail_signin_before_calendar",
+      "kind": "mail",
+      "input": { "address": "alex@example.com", "state": "needs_signin", "network": true, "asks": true },
+      "expect": { "state": "needs_you", "tag": "Needs you", "name": "alex@example.com", "action": "Sign in again", "line": "Sign-in expired. Sign in again." }
+    },
+    {
       "id": "mail_disabled",
       "kind": "mail",
       "input": { "address": "alex@example.com", "state": "disabled", "network": true },

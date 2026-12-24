@@ -146,6 +146,7 @@ class ConnRulesTest {
                     detail = inp.str("detail").orEmpty(),
                     network = inp.bool("network", true),
                     checkedAtText = inp.str("checkedAt").orEmpty(),
+                    asks = inp.bool("asks", false),
                 )
                 "service" -> ConnRules.serviceRow(
                     id = id,

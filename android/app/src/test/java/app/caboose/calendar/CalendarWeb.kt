@@ -35,16 +35,16 @@ class CalendarWeb(private val user: String, private val password: String) {
     fun moves(host: String, to: String, code: Int = 301) { hosts[host] = { Reply(code, headers = mapOf("Location" to to)) } }
     fun answers(host: String, reply: (Request) -> Reply) { hosts[host] = reply }
 
-    /** A calendar server. [home] and [calendars] may name other hosts. [says] is how it tells that it serves calendars when it wants a login. */
-    fun calendars(host: String, home: String = "/home/", calendar: String = "/home/work/", says: Map<String, String> = mapOf("DAV" to "1, 3, calendar-access"), refusal: String = "") {
+    /** A calendar server, [open] when it asks for no login. [home] and [calendar] may name other hosts. [says] is how it tells that it serves calendars when it wants a login. */
+    fun calendars(host: String, home: String = "/home/", calendar: String = "/home/work/", name: String = "Work", open: Boolean = false, says: Map<String, String> = mapOf("DAV" to "1, 3, calendar-access"), refusal: String = "") {
         hosts[host] = { r ->
             val path = r.url.encodedPath
-            if (r.header("Authorization") != Credentials.basic(user, password, Charsets.UTF_8)) Reply(401, refusal, mapOf("WWW-Authenticate" to "Basic realm=\"calendars\"") + says)
+            if (!open && r.header("Authorization") != Credentials.basic(user, password, Charsets.UTF_8)) Reply(401, refusal, mapOf("WWW-Authenticate" to "Basic realm=\"calendars\"") + says)
             else when (r.method) {
                 "PROPFIND" -> when {
                     path == "/.well-known/caldav" -> xml(prop(path, "<d:current-user-principal><d:href>/principal/</d:href></d:current-user-principal>"))
                     path == "/principal/" -> xml(prop(path, "<c:calendar-home-set><d:href>$home</d:href></c:calendar-home-set>"))
-                    else -> xml(prop(calendar, "<d:resourcetype><d:collection/><c:calendar/></d:resourcetype><d:displayname>Work</d:displayname>"))
+                    else -> xml(prop(calendar, "<d:resourcetype><d:collection/><c:calendar/></d:resourcetype><d:displayname>$name</d:displayname>"))
                 }
                 "REPORT" -> xml("")
                 "PUT" -> Reply(201)

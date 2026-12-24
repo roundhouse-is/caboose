@@ -177,6 +177,9 @@ class MailCore(val auth: MailAuthStore, val store: MailStore, private val secret
 
     /** A new password or token for the same account: rules and reminders stay. */
     fun reauth(a: MailAccount, now: Long) {
+        val same = auth.who()?.imapHost?.trim().equals(a.imapHost.trim(), ignoreCase = true)
+        // The answers were about the login of the old mail server. They end before the new one is there, so it never goes where they allowed.
+        if (!same) store.update { it.copy(calendarYes = emptySet(), calendarNo = emptySet(), calendarAsk = "", calendarState = "", calendarNote = "") }
         auth.put(a)
         store.update { epoch++; it.copy(state = MailState.write(MailState.Connected), checkedAt = now, backoffMin = 0, nextAt = 0, faultNotified = "", signInNote = "", refusals = 0, refusedAt = 0, shutSince = 0, silentSince = 0) }
         door.forget()

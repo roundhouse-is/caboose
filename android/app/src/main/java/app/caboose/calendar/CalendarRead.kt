@@ -49,6 +49,9 @@ data class Occurrence(
 /** From [from], up to but not including [to]. [cut] when more was asked for than is read at once. */
 data class TimeWindow(val from: ZonedDateTime, val to: ZonedDateTime, val cut: Boolean = false)
 
+/** What the calendars say for the days of a trip, and the lines for those that were not read. */
+class TripDays(val events: List<app.caboose.folders.TripEvent> = emptyList(), val missed: List<String> = emptyList())
+
 /** Reads the calendars Android already syncs, whatever account they come from. It writes nothing, that is [CalendarAdd]. */
 object CalendarRead {
     const val NAME = "calendar_read"
@@ -438,7 +441,7 @@ object CalendarRead {
     }
 
     /** Anyone can send an invitation, so its text stays on one line and cannot look like another event. */
-    private fun flat(s: String, max: Int) = MailText.clean(s).replace(Regex("\\s+"), " ").trim().let { if (it.length <= max) it else it.take(max - 1).trimEnd() + "…" }
+    internal fun flat(s: String, max: Int) = MailText.clean(s).replace(Regex("\\s+"), " ").trim().let { if (it.length <= max) it else it.take(max - 1).trimEnd() + "…" }
 
     private val answers = mapOf(
         android.provider.CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED to "the user declined",
@@ -448,19 +451,20 @@ object CalendarRead {
 
     /**
      * The events from [from] to [to] for the frame of a trip, of the calendars that are on for Caboose. Read only when the person turned
-     * Your calendar on for the folder; nothing when no calendar answers.
+     * Your calendar on for the folder. A calendar that could not be read is named in [TripDays.missed].
      */
-    suspend fun trip(ctx: Context, from: LocalDate, to: LocalDate, zone: ZoneId): List<app.caboose.folders.TripEvent> = withContext(Dispatchers.IO) {
+    suspend fun trip(ctx: Context, from: LocalDate, to: LocalDate, zone: ZoneId): TripDays = withContext(Dispatchers.IO) {
         runCatching {
             val off = app.caboose.data.Prefs.get(ctx).value
             val w = TimeWindow(from.atStartOfDay(zone), to.plusDays(1).atStartOfDay(zone))
             val use = if (CalendarAccess.has(ctx)) calendars(ctx).filter { it.id !in off.calendarsOff } else emptyList()
-            val all = (if (use.isEmpty()) emptyList() else occurrences(ctx, w, use)) + CalendarHub.occurrences(ctx, w.from.toInstant(), w.to.toInstant(), off.remoteCalendarsOff, zone).first
-            all.filter { inside(it, w) && !it.free }.map { e ->
+            val (remote, missed) = CalendarHub.occurrences(ctx, w.from.toInstant(), w.to.toInstant(), off.remoteCalendarsOff, zone)
+            val all = (if (use.isEmpty()) emptyList() else occurrences(ctx, w, use)) + remote
+            TripDays(all.filter { inside(it, w) && !it.free }.map { e ->
                 val a = first(e, zone); val b = if (e.allDay) dayAfter(e).minusDays(1) else Instant.ofEpochMilli(e.end).atZone(zone).toLocalDate()
                 app.caboose.folders.TripEvent(e.title, a, maxOf(a, b), e.place, whole = e.allDay || b > a)
-            }
-        }.getOrDefault(emptyList())
+            }, missed)
+        }.getOrDefault(TripDays())
     }
 
     /** The calendars the calendar app shows. One that is hidden there is not read and not offered. */

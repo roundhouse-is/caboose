@@ -529,11 +529,11 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             // Not before the mails and entries are in, or a booking would say "You added this" for a moment.
             val bare = remember(state, f.trip, f.kind, f.shown, today) { if (framed && mailsRead != null && entriesRead != null) state.frame(tripData, f.shown, today) else null }
             // The calendar is read only with the person's switch for this folder, and only inside the days of the frame.
-            val events by produceState(emptyList<app.caboose.folders.TripEvent>(), tripData.calendar, bare?.first, bare?.last) {
+            val calendar by produceState(app.caboose.calendar.TripDays(), tripData.calendar, bare?.first, bare?.last) {
                 val a = bare?.first; val b = bare?.last ?: a
-                value = if (tripData.calendar && a != null && b != null) app.caboose.calendar.CalendarRead.trip(ctx, a, b, java.time.ZoneId.systemDefault()) else emptyList()
+                value = if (tripData.calendar && a != null && b != null) app.caboose.calendar.CalendarRead.trip(ctx, a, b, java.time.ZoneId.systemDefault()) else app.caboose.calendar.TripDays()
             }
-            val frame = remember(bare, events) { if (events.isEmpty() || !framed) bare else state.frame(tripData, f.shown, today, events) }
+            val frame = remember(bare, calendar) { if (calendar.events.isEmpty() || !framed) bare else state.frame(tripData, f.shown, today, calendar.events) }
             val booked = remember(trip) { trip?.booked().orEmpty() }
             val plan = remember(frame, booked, tripData.hidden) { frame?.let { TripPlan.of(it, booked, tripData.hidden) } }
             val phase = remember(frame, plan, today) { if (frame != null && plan != null) TripPlan.phase(frame, plan, today) else null }
@@ -552,7 +552,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             }
             MomentPart(f, next, remind, state, files, acts, spot, ::away)
             BoardingCardHost(boarding, files)
-            if (frame != null && phase != null) TripFrameLine(frame, phase, !closed && phase.name != TripPhase.AFTER, receipts, onUndo = { key -> receipts.removeAll { it.first == key }; scope.launch { FolderDesk.setTrip(ctx, id, TripData.of(f.trip).let { it.copy(dropped = it.dropped + key) }) } }, onChange = { framing = true }) { ask, yes ->
+            if (frame != null && phase != null) TripFrameLine(frame, phase, !closed && phase.name != TripPhase.AFTER, receipts, missed = calendar.missed, onUndo = { key -> receipts.removeAll { it.first == key }; scope.launch { FolderDesk.setTrip(ctx, id, TripData.of(f.trip).let { it.copy(dropped = it.dropped + key) }) } }, onChange = { framing = true }) { ask, yes ->
                 val next = if (!yes) tripData.copy(hidden = tripData.hidden + ask.key) else if (ask.end) tripData.copy(to = ask.day.toString()) else tripData.copy(from = ask.day.toString())
                 scope.launch { val old = FolderDesk.setTrip(ctx, id, next); if (snack.offerUndo(ctx, if (yes) "The trip's days changed." else "Kept your days.")) FolderDesk.setTrip(ctx, id, old) }
             }

@@ -9,7 +9,10 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
  * server, which has the login already. Without both nothing gets it. The shared cases are in `calendar-login.json`.
  */
 data class LoginHosts(val mail: String = "", val agreed: Set<String> = emptySet()) {
-    /** The one question before each request with a login: may this address get it? In doubt it may not. */
+    /**
+     * The one question before each request with a login: may this address get it? In doubt it may not. Outside the table only the mail
+     * server's own name counts: some hosters rent out names below their mail domain, and no list knows them all.
+     */
     fun may(url: HttpUrl): Boolean {
         // The stand-in servers of tests. A released app has no such exception.
         if (BuildConfig.DEBUG && url.host in LOOPBACK) return true
@@ -18,11 +21,7 @@ data class LoginHosts(val mail: String = "", val agreed: Set<String> = emptySet(
         // Another port can be another service of someone else.
         if (url.port != 443) return false
         val own = "https://${mail.trim()}/".toHttpUrlOrNull() ?: return false
-        if (url.host == own.host) return true
-        PROVIDERS[own.host]?.let { if (under(url.host, it)) return true }
-        // By the public suffix list of OkHttp: null for example.co.uk's "co.uk", for github.io and for an address made of numbers.
-        val domain = runCatching { own.topPrivateDomain() }.getOrNull() ?: return false
-        return domain == runCatching { url.topPrivateDomain() }.getOrNull()
+        return url.host == own.host || PROVIDERS[own.host]?.let { under(url.host, it) } == true
     }
 
     companion object {
@@ -44,7 +43,7 @@ data class LoginHosts(val mail: String = "", val agreed: Set<String> = emptySet(
     }
 }
 
-/** The question whether the login of a mailbox may go to [place]. [names] are calendars that were read there before. */
+/** The question whether the login of a mailbox may go to [place]. [names] are calendars that were read there before, never what a server says that nobody agreed to. */
 data class CalendarAsk(val place: String, val address: String, val mail: String, val names: List<String> = emptyList()) {
     private fun few() = names.take(3).joinToString(", ") + if (names.size > 3) " and ${names.size - 3} more" else ""
     val title get() = "Send your mail password to $place?"

@@ -1,5 +1,5 @@
 {
-  "about": "Whether the login of a mailbox may go to an address. `list` marks the cases that only a phone with a public suffix list can allow: without one the answer is no.",
+  "about": "Whether the login of a mailbox may go to an address. Outside the table of providers only the mail server itself counts, so another name of its domain is asked about too.",
   "may": [
     { "name": "the mail server itself", "mail": "imap.post.example", "url": "https://imap.post.example/dav/", "may": true },
     { "name": "capital letters are the same host", "mail": "IMAP.Post.example", "url": "https://imap.post.EXAMPLE/", "may": true },
@@ -9,8 +9,8 @@
     { "name": "Yahoo", "mail": "imap.mail.yahoo.com", "url": "https://caldav.calendar.yahoo.com/", "may": true },
     { "name": "Kagi Mail", "mail": "mail.kagimail.com", "url": "https://mail.kagimail.com/.well-known/caldav", "may": true },
     { "name": "a provider of the table is not another one", "mail": "imap.fastmail.com", "url": "https://caldav.icloud.com/", "may": false },
-    { "name": "the same registered domain", "mail": "imap.post.example.com", "url": "https://dav.example.com/", "may": true, "list": true },
-    { "name": "the same registered domain under co.uk", "mail": "imap.example.co.uk", "url": "https://dav.example.co.uk/", "may": true, "list": true },
+    { "name": "another name of the same domain", "mail": "imap.example.com", "url": "https://dav.example.com/", "may": false },
+    { "name": "a name that the hoster of the mail rents out", "mail": "imap.hoster.example", "url": "https://studio.hoster.example/", "may": false },
     { "name": "only co.uk is the same", "mail": "imap.example.co.uk", "url": "https://other.co.uk/", "may": false },
     { "name": "two pages at github.io belong to two people", "mail": "alex.github.io", "url": "https://sam.github.io/", "may": false },
     { "name": "the website of an own domain", "mail": "imap.example.com", "url": "https://example.org/.well-known/caldav", "may": false },

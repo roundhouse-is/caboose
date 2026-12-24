@@ -123,6 +123,8 @@ object ConnSnapshot {
                         detail = detail,
                         network = network,
                         checkedAtText = ConnRules.formatTime(prefs.checkedAt),
+                        // A mailbox that is off reads no calendars, so nothing waits there.
+                        asks = st != MailState.Disabled && who != null && app.caboose.calendar.CalendarHub.ask(who, prefs) != null,
                     )
                 }
             }

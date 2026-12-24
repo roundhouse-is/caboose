@@ -287,6 +287,7 @@ object ConnRules {
         action = "Add mail",
     )
 
+    /** [asks]: a calendar of the mailbox waits for the person's answer, see [app.caboose.calendar.CalendarAsk]. */
     fun mailRow(
         id: String,
         address: String,
@@ -295,6 +296,7 @@ object ConnRules {
         detail: String = "",
         network: Boolean = true,
         checkedAtText: String = "",
+        asks: Boolean = false,
     ): ConnRow {
         val checking = state == MailState.Checking
         val offline = !network && (state == MailState.Offline || state is MailState.Failed || state == MailState.Checking)
@@ -304,7 +306,7 @@ object ConnRules {
         }
         val refusedFaults = setOf(Fault.PasswordRefused, Fault.NeedsAppPassword, Fault.AppPasswordsOff)
         return when {
-            eff == MailState.Disabled -> ConnRow(
+            eff == MailState.Disabled && !asks -> ConnRow(
                 id = id,
                 group = ConnGroup.Mail,
                 name = address,
@@ -343,13 +345,13 @@ object ConnRules {
                 monoName = true,
             )
             else -> {
-                val base = detail.ifBlank { "Connected" }
+                val base = if (asks) "A calendar needs your answer." else detail.ifBlank { "Connected" }
                 ConnRow(
                     id = id,
                     group = ConnGroup.Mail,
                     name = address,
                     line = if (offline) offlineLine(base, checkedAtText) else base,
-                    state = ConnState.On,
+                    state = if (asks) ConnState.NeedsYou else ConnState.On,
                     checking = checking,
                     monoName = true,
                 )

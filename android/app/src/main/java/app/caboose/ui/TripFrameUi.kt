@@ -33,10 +33,10 @@ private fun days(a: LocalDate?, b: LocalDate?): String = if (a == null) "No days
 
 /**
  * The frame on top of a trip: where, when and who, each with where it comes from. [onChange] opens What is right?, [onAnswer] takes the
- * person's yes or no to a booking outside the days they set. See "Each part of the frame" in docs/design/trip-folder.md.
+ * person's yes or no to a booking outside the days they set. [missed] says which calendars were not read. See "Each part of the frame" in docs/design/trip-folder.md.
  */
 @Composable
-internal fun TripFrameLine(frame: TripFrame, phase: TripPhase, open: Boolean, receipts: List<Pair<String, String>>, onUndo: (String) -> Unit, onChange: () -> Unit, onAnswer: (app.caboose.folders.TripAsk, Boolean) -> Unit) {
+internal fun TripFrameLine(frame: TripFrame, phase: TripPhase, open: Boolean, receipts: List<Pair<String, String>>, missed: List<String> = emptyList(), onUndo: (String) -> Unit, onChange: () -> Unit, onAnswer: (app.caboose.folders.TripAsk, Boolean) -> Unit) {
     val held = frame.stops.filter { !it.cancelled }; val soon = listOf(phase.line, phase.where).filter { it.isNotEmpty() }.joinToString(". ")
     val heard = listOfNotNull("Trip to ${frame.places.ifEmpty { "a place not known yet" }}", frame.heard.ifEmpty { null }, soon.ifEmpty { null }?.replaceFirstChar(Char::lowercase)).joinToString(", ") + "." + frame.days.takeIf { it.isNotEmpty() }?.let { " $it." }.orEmpty()
     Panel {
@@ -71,6 +71,7 @@ internal fun TripFrameLine(frame: TripFrame, phase: TripPhase, open: Boolean, re
                 }
             }
             frame.compare.forEach { c -> Text("Compare. ${c.words}", style = T.body, color = C.amberText, modifier = Modifier.padding(top = 4.dp)) }
+            missed.forEach { Text(it, style = T.body, color = C.amberText, modifier = Modifier.padding(top = 4.dp)) }
             if (open) frame.asks.forEach { a ->
                 Text(a.words, style = T.body, color = C.text, modifier = Modifier.padding(top = 4.dp))
                 ButtonPair {

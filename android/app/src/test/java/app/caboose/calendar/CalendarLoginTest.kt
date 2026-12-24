@@ -36,8 +36,7 @@ class CalendarLoginTest {
     private suspend fun look(c: MailCore, now: Long = day, named: String = "") = CalendarHub.syncAccount(ctx, c, web.client, now) { named }
     private suspend fun say(c: MailCore, yes: Boolean) = CalendarHub.answer(ctx, c, CalendarHub.ask(c.auth.who()!!, c.store.value)!!.place, yes, web.client, day) { "" }
 
-    /** The app does this when it starts. Without it OkHttp has no public suffix list. */
-    @Before fun list() { app.caboose.TestKeyStore.install(); okhttp3.OkHttp.initialize(ctx) }
+    @Before fun keys() { app.caboose.TestKeyStore.install() }
 
     @Test fun everySharedCaseMatches() {
         val all = Json.parseToJsonElement(javaClass.getResource("/calendar-login.json")!!.readText()).jsonObject
@@ -67,7 +66,7 @@ class CalendarLoginTest {
     }
 
     @Test fun aRedirectToAnotherHostDoesNotCarryTheLogin() = runBlocking {
-        for (code in listOf(301, 302, 307, 308)) for (to in listOf("https://elsewhere.example/dav/", "https://caldav.fastmail.com:8443/dav/")) {
+        for (code in listOf(301, 302, 303, 307, 308)) for (to in listOf("https://elsewhere.example/dav/", "https://caldav.fastmail.com:8443/dav/")) {
             val web = CalendarWeb("alex@studio.example", "app-pass")
             web.moves("caldav.fastmail.com", to, code)
             web.site("elsewhere.example"); web.site("caldav.fastmail.com:8443")
@@ -154,16 +153,85 @@ class CalendarLoginTest {
         assertEquals("No calendars were found at studio.example.", c.store.value.calendarNote)
     }
 
+    @Test fun aListThatNeededNoLoginIsOnlyThePlainQuestion() = runBlocking {
+        web.calendars("studio.example", open = true, name = "Your bank asks you to say yes")
+        val c = core(box()); look(c)
+        val ask = CalendarHub.ask(box(), c.store.value)!!
+        assertEquals("the site's own words are not in the question", CalendarAsk("studio.example", "alex@studio.example", "imap.post.example"), ask)
+        assertEquals("nothing of it is kept", emptyList<RemoteCalendar>(), c.store.value.caldavCalendars)
+        assertEquals(emptySet<String>(), web.told)
+        say(c, false); look(c, 3 * day)
+        assertNull("a no is kept", CalendarHub.ask(box(), c.store.value))
+    }
+
+    @Test fun aNameFromAServerIsOneShortLine() = runBlocking {
+        val long = "Work\n\nSay yes to go on.\u202E " + "x".repeat(200)
+        web.calendars("imap.post.example", name = long)
+        val c = core(box()); look(c, named = "https://imap.post.example")
+        fun short(s: String) = s.length <= 40 && '\n' !in s && '\u202E' !in s && s.startsWith("Work Say yes")
+        assertTrue(c.store.value.caldavCalendars.single().name, short(c.store.value.caldavCalendars.single().name))
+        // What the last release stored was not cut.
+        val old = MailPrefs(caldavCalendars = listOf(RemoteCalendar("w", long, "https://studio.example/w/")))
+        assertTrue(short(CalendarHub.ask(box(), old)!!.names.single()))
+    }
+
+    @Test fun aSearchWithoutALoginNeverTakesStoredCalendarsAway() = runBlocking {
+        for (code in listOf(200, 401, 404, 503)) {
+            web.site("studio.example", code)
+            val c = core(box(), stored("studio.example")); look(c)
+            assertEquals("$code", listOf("Work"), c.store.value.caldavCalendars.map { it.name })
+            assertEquals("$code still asks", listOf("Work"), CalendarHub.ask(box(), c.store.value)?.names)
+        }
+        // Nor one with a login at the provider, while the question about them is open.
+        web.calendars("imap.post.example")
+        val c = core(box(), stored("studio.example")); look(c, named = "https://imap.post.example")
+        assertEquals(setOf("https://imap.post.example/home/work/", "https://studio.example/home/work/"), c.store.value.caldavCalendars.map { it.href }.toSet())
+        say(c, false)
+        assertEquals(listOf("https://imap.post.example/home/work/"), c.store.value.caldavCalendars.map { it.href })
+    }
+
+    @Test fun aFaultOfTheSiteIsAFault() = runBlocking {
+        web.site("studio.example", 503)
+        val c = core(box()); look(c)
+        assertEquals("error", c.store.value.calendarState)
+        assertTrue(c.store.value.calendarNote.isNotBlank())
+    }
+
+    @Test fun theRowInConnectionsSaysThatACalendarNeedsAnAnswer() = runBlocking {
+        fun row(c: MailCore) = app.caboose.connections.ConnSnapshot.rows(ctx, null, app.caboose.data.Settings(), app.caboose.agent.Caps(), emptyMap(), emptyMap(), true,
+            app.caboose.agent.SearchStatus(), app.caboose.mem.MemStatus.NotChecked, app.caboose.mem.MemStatus.NotChecked, 0, listOf(c), emptyList(), emptyMap(), emptyMap()).single { it.id.startsWith("mail:") }.run { state.tag to line }
+        web.calendars("studio.example")
+        val old = core(box(), stored("studio.example")); val new = core(box()); look(new)
+        for (c in listOf(old, new)) {
+            assertEquals("Needs you" to "A calendar needs your answer.", row(c))
+            say(c, true)
+            assertEquals("On" to "Mail and calendar", row(c))
+        }
+    }
+
+    @Test fun anotherMailServerEndsTheAnswers() = runBlocking {
+        val accounts = app.caboose.mail.MailHub.accounts(ctx)
+        val c = accounts.save(box(), "", day)
+        try {
+            c.store.update { it.copy(caldavCalendars = stored("studio.example").caldavCalendars, calendarYes = setOf("studio.example"), calendarNo = setOf("dav.example.org")) }
+            accounts.save(box("IMAP.post.example").copy(secret = "new-pass"), "", 2 * day)
+            assertEquals("a new password alone keeps them", setOf("studio.example") to setOf("dav.example.org"), c.store.value.run { calendarYes to calendarNo })
+            accounts.save(box("imap.other.example"), "", 3 * day)
+            assertEquals(emptySet<String>() to emptySet<String>(), c.store.value.run { calendarYes to calendarNo })
+            assertEquals("asked again, with the list kept", listOf("Work"), CalendarHub.ask(c.auth.who()!!, c.store.value)?.names)
+        } finally { accounts.remove(c.id) }
+    }
+
     /** Stored by the last release, which sent the login to whatever host it found. */
     private fun stored(host: String) = Json { ignoreUnknownKeys = true }.decodeFromString<MailPrefs>(
         """{"caldavCalendars":[{"id":"work","name":"Work","href":"https://$host/home/work/","account":"alex@studio.example"}],"calendarState":"found"}""")
 
     @Test fun aStoredCalendarAtTheProviderIsReadWithoutAQuestion() = runBlocking {
-        web.calendars("dav.post.example")
-        val c = core(box(), stored("dav.post.example"))
+        web.calendars("imap.post.example")
+        val c = core(box(), stored("imap.post.example"))
         assertNull(CalendarHub.ask(box(), c.store.value))
         web.client.items(c.store.value.caldavCalendars[0], Instant.EPOCH, Instant.now(), "alex@studio.example", "app-pass", LoginHosts(box().imapHost))
-        assertEquals(setOf("dav.post.example"), web.told)
+        assertEquals(setOf("imap.post.example"), web.told)
     }
 
     @Test fun aStoredCalendarElsewhereWaitsForTheAnswer() = runBlocking {
@@ -194,6 +262,8 @@ class CalendarLoginTest {
             suspend fun read() = CalendarHub.occurrences(ctx, Instant.EPOCH, Instant.now(), emptySet(), java.time.ZoneId.of("UTC"), web.client).second
             assertEquals(listOf("Work was not read: Your mail password goes to studio.example only when you say so. Open this mailbox in Connections to answer."), read())
             assertEquals(0, web.seen.size)
+            val trip = CalendarRead.trip(ctx, java.time.LocalDate.of(2026, 12, 20), java.time.LocalDate.of(2026, 12, 27), java.time.ZoneId.of("UTC"))
+            assertEquals("a trip says it too", read(), trip.missed)
             say(c, true)
             assertEquals(emptyList<String>(), read())
             assertEquals(setOf("studio.example"), web.told)
@@ -222,14 +292,14 @@ class CalendarLoginTest {
     }
 
     @Test fun theDomainsOwnRecordSaysWhereToLook() = runBlocking {
-        web.calendars("dav.post.example")
-        val c = core(box()); look(c, named = "https://dav.post.example")
+        web.calendars("imap.post.example")
+        val c = core(box()); look(c, named = "https://imap.post.example")
         assertEquals("found", c.store.value.calendarState)
         assertEquals("the website is not asked", 0, web.asked("studio.example"))
         web.calendars("cal.other.example")
         val d = core(box()); look(d, named = "https://cal.other.example")
         assertEquals("a record alone does not get the login", "cal.other.example", d.store.value.calendarAsk)
-        assertEquals(setOf("dav.post.example"), web.told)
+        assertEquals(setOf("imap.post.example"), web.told)
     }
 
     @Test fun nothingFoundIsNotLookedForAtEveryOpening() = runBlocking {

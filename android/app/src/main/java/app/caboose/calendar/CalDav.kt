@@ -41,9 +41,9 @@ data class CalDavWritten(val href: String, val etag: String = "", val id: String
 
 /**
  * A CalDAV failure in words the screen can show, with whether the password was refused and whether the phone was offline. [ask] is the
- * place that may get the login only when the person says so.
+ * place that may get the login only when the person says so. [none]: no calendar server is there, seen without a login.
  */
-class CalDavFault(message: String, val refused: Boolean = false, val offline: Boolean = false, val ask: String = "") : Exception(message)
+class CalDavFault(message: String, val refused: Boolean = false, val offline: Boolean = false, val ask: String = "", val none: Boolean = false) : Exception(message)
 
 /**
  * A small CalDAV (WebDAV) client: RFC 6764 discovery through /.well-known/caldav, the principal and the calendar home,
@@ -108,14 +108,14 @@ class CalDav(private val http: OkHttpClient = Http.client) {
 
     /**
      * Discovery in three steps: well-known, principal, calendar home. A place that may not get the login is asked without it: a website there
-     * gives no calendars, and a calendar server that wants a login ends in a fault with [CalDavFault.ask].
+     * ends in a fault with [CalDavFault.none], and a calendar server in one with [CalDavFault.ask]. What such a place says is never a result.
      */
     suspend fun discover(base: String, user: String, password: String, hosts: LoginHosts = LoginHosts()): List<RemoteCalendar> {
         val first = if (base.contains("/.well-known/caldav")) base else base.trimEnd('/') + "/.well-known/caldav"
         val principalXml = propfindBody("current-user-principal")
         suspend fun look(url: String, body: String, depth: String, what: String) = following(url, user, password, hosts, "PROPFIND", body, depth, what, search = true)
         val found = look(first, principalXml, "0", "Calendar discovery")
-        if (!found.ok) return nothing(found, "Calendar discovery")
+        if (!found.ok) nothing(found, "Calendar discovery")
         val principalBody = found.body; val principalAt = found.url
         val principalHref = parseHref(principalBody, "current-user-principal") ?: parseResponseHrefs(principalBody).firstOrNull()
         var principal = principalHref?.let { resolve(principalAt, it) } ?: principalAt
@@ -123,18 +123,22 @@ class CalDav(private val http: OkHttpClient = Http.client) {
         val homeFromWellKnown = parseHref(principalBody, "calendar-home-set")
         val home: String = if (homeFromWellKnown != null) resolve(principalAt, homeFromWellKnown) else {
             val a = look(principal, propfindBody("calendar-home-set"), "0", "Calendar home")
-            if (!a.ok) return nothing(a, "Calendar discovery")
-            val href = parseHref(a.body, "calendar-home-set") ?: if (a.login) throw CalDavFault("This server has no calendar home for this account.") else return emptyList()
+            if (!a.ok) nothing(a, "Calendar discovery")
+            val href = parseHref(a.body, "calendar-home-set") ?: if (a.login) throw CalDavFault("This server has no calendar home for this account.") else nothing(a, "Calendar discovery")
             resolve(a.url, href)
         }
         val list = look(home, homeXml, "1", "Calendar list")
-        if (!list.ok) return nothing(list, "Calendar list")
+        if (!list.ok) nothing(list, "Calendar list")
         val homePath = java.net.URI(home).path?.trimEnd('/').orEmpty()
-        return parseCalendars(list.body, home, homePath)
+        val all = parseCalendars(list.body, home, homePath)
+        if (list.login) return all
+        if (all.isEmpty()) nothing(list, "Calendar list")
+        throw unasked(LoginHosts.place(list.url))
     }
 
-    /** Without a login an answer that is no calendar server's is no fault: there are no calendars at that place. */
-    private fun nothing(a: Answer, what: String): List<RemoteCalendar> = if (a.login) fail(a.code, a.body, what) else emptyList()
+    /** Without a login the answer of a website is no fault of a calendar: there is none at that place. A site that is down is one. */
+    private fun nothing(a: Answer, what: String): Nothing =
+        if (a.login || a.code >= 500 || a.code == 408 || a.code == 429) fail(a.code, a.body, what) else throw CalDavFault("No calendar server answered there.", none = true)
 
     private fun unasked(place: String) = CalDavFault("Your mail password goes to $place only when you say so. Open this mailbox in Connections to answer.", ask = place)
 
@@ -319,8 +323,8 @@ class CalDav(private val http: OkHttpClient = Http.client) {
             val writable = if (privilege == null) true else descendants(privilege, "privilege").any { p ->
                 descendants(p, "write").isNotEmpty() || descendants(p, "write-content").isNotEmpty() || descendants(p, "all").isNotEmpty() || descendants(p, "bind").isNotEmpty()
             }
-            val name = props.firstOrNull { local(it) == "displayname" }?.textContent?.trim()?.takeIf { it.isNotEmpty() }
-                ?: path.substringAfterLast('/').ifEmpty { "Calendar" }
+            val name = props.firstOrNull { local(it) == "displayname" }?.textContent?.let(CalendarLabels::name)?.takeIf { it.isNotEmpty() }
+                ?: path.substringAfterLast('/').let(CalendarLabels::name).ifEmpty { "Calendar" }
             val color = props.firstOrNull { local(it) == "calendar-color" }?.textContent?.trim().orEmpty()
             out += RemoteCalendar(id = abs, name = name, href = abs, writable = writable, color = color)
         }
