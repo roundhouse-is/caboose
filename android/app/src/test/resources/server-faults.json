@@ -34,6 +34,7 @@
     {"code": 401, "key": "k", "answer": "", "found": "refused"},
     {"code": 403, "key": "k", "answer": "{\"error\":\"Not in your country.\"}", "found": "not_allowed", "said": " It said: Not in your country."},
     {"code": 403, "key": "k", "answer": "<html></html>", "found": "not_allowed", "said": ""},
+    {"code": 403, "key": "k", "answer": "{\"error\":{\"message\":\"Nein.\",\"code\":\"invalid_api_key\"}}", "found": "refused"},
     {"code": 401, "key": "", "answer": "", "found": "needs_key"},
     {"code": 403, "key": "", "answer": "", "found": "shut"},
     {"code": 403, "key": "", "answer": "{\"error\":\"key\"}", "found": "needs_key"}
@@ -46,6 +47,30 @@
     {"kind": "brave", "code": 403, "key": true, "auth": false, "why": "it did not allow the search"},
     {"kind": "exa", "code": 403, "key": false, "auth": false, "why": "it turned the phone away"},
     {"kind": "brave", "code": 429, "key": true, "auth": false, "why": "there were too many searches at once"}
+  ],
+  "key_reasons": [
+    {"answer": "{\"error\":{\"code\":\"SUBSCRIPTION_TOKEN_INVALID\",\"detail\":\"Das Abo ist unbekannt.\"},\"type\":\"ErrorResponse\"}", "key": true},
+    {"answer": "{\"error\":{\"status\":\"PERMISSION_DENIED\",\"message\":\"No.\",\"details\":[{\"reason\":\"API_KEY_INVALID\"}]}}", "key": true},
+    {"answer": "{\"error\":\"invalid_token\"}", "key": true},
+    {"answer": "{\"error\":{\"type\":\"AuthenticationError\",\"message\":\"Nein.\"}}", "key": true},
+    {"answer": "{\"error\":{\"type\":\"forbidden\",\"message\":\"Invalid API key\"}}", "key": true},
+    {"answer": "{\"detail\":\"This key is not known.\"}", "key": true},
+    {"answer": "Unknown API key", "key": true},
+    {"answer": "{\"error\":{\"code\":\"country_not_served\",\"message\":\"Your key is fine.\"}}", "key": false},
+    {"answer": "{\"error\":{\"code\":\"key_quota_exceeded\"}}", "key": false},
+    {"answer": "{\"error\":{\"type\":\"invalid_request_error\",\"message\":\"Missing scopes: api.model.read. Check that a restricted API key has them.\"}}", "key": false},
+    {"answer": "{\"error\":{\"message\":\"This key may not use this model.\"}}", "key": false},
+    {"answer": "{\"message\":\"Not from this network.\"}", "key": false},
+    {"answer": "<html><body>Blocked. Key 12.</body></html>", "key": false},
+    {"answer": "", "key": false}
+  ],
+  "moved": [
+    {"base": "https://search.example", "asked": "https://search.example/search?q=tides", "to": "https://www.search.example/search?q=tides", "enter": "https://www.search.example"},
+    {"base": "http://search.example/sx/", "asked": "http://search.example/sx/search", "to": "https://find.example/new/search", "enter": "https://find.example/new"},
+    {"base": "https://search.example", "asked": "https://search.example/search", "to": "https://alex:pw@door.example:8443/login?next=x#top", "enter": "https://door.example:8443"},
+    {"base": "https://search.example", "asked": "https://search.example/search", "to": "http://www.search.example/search", "enter": ""},
+    {"base": "https://search.example", "asked": "https://search.example/search", "to": "/login", "enter": ""},
+    {"base": "https://search.example", "asked": "https://search.example/search", "to": "", "enter": ""}
   ],
   "mem": [
     {"code": 401, "auth": true, "line": "Mem refused the key."},

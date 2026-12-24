@@ -9,11 +9,13 @@ import app.caboose.net.KagiAuth
 import app.caboose.net.KagiSignIn
 import app.caboose.net.KagiSpike
 import app.caboose.net.KagiSpikeReport
+import app.caboose.net.KeyReason
 import app.caboose.net.McpBearer
 import app.caboose.net.McpClient
 import app.caboose.net.NeedsSignInException
 import app.caboose.net.RhException
 import app.caboose.net.SpikeRowState
+import app.caboose.net.elsewhere
 import app.caboose.net.sameHost
 import app.caboose.net.whole
 import kotlinx.coroutines.CancellationException
@@ -287,6 +289,8 @@ class SearchProvider(
             http.newCall(rq).whole { r ->
                 val body = withContext(Dispatchers.IO) { r.body.string() }
                 val hasKey = key.isNotEmpty()
+                // The other services have one address, which nobody enters.
+                if (kind == SearchKind.Searxng) r.elsewhere(baseText)?.let { throw SearchFault("it sends Caboose on to $it. If that is its address now, enter it in Settings", kind = SearchFaultKind.Fault) }
                 statusFault(kind, r.code, r.headers, body, hasKey)?.let { throw it }
                 if (kind == SearchKind.Tavily && !hasKey && keylessLimit(body)) throw SearchFault("it reached its keyless limit", kind = SearchFaultKind.RateLimited)
                 parse(kind, body)
@@ -497,7 +501,7 @@ class SearchProvider(
             if (code == 429) return SearchFault("there were too many searches at once", kind = SearchFaultKind.RateLimited, retryAfter = retry)
             if (code == 401 || code == 403) {
                 if (code == 403 && kind == SearchKind.Searxng) return SearchFault(reason(kind, code), kind = SearchFaultKind.Fault)
-                if (hasKey) return if (code == 401) SearchFault("it did not accept the key", refused = true, kind = SearchFaultKind.KeyRefused) else SearchFault(reason(kind, code), kind = SearchFaultKind.Fault)
+                if (hasKey) return if (code == 401 || KeyReason.named(body)) SearchFault("it did not accept the key", refused = true, kind = SearchFaultKind.KeyRefused) else SearchFault(reason(kind, code), kind = SearchFaultKind.Fault)
                 return SearchFault("it turned the phone away", kind = SearchFaultKind.TurnedAway)
             }
             if (code == 402 || code == 432 || code == 433) return SearchFault("there is no credit left", kind = SearchFaultKind.Quota)

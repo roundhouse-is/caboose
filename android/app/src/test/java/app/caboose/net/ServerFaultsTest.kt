@@ -75,6 +75,19 @@ class ServerFaultsTest {
         assertEquals("$r", r.s("why") to r.b("auth"), e.why to e.refused); assertEquals("$r", r.b("auth"), e.kind == SearchFaultKind.KeyRefused)
     }
 
+    @Test fun aRefusalThatNamesTheKey() = rows("key_reasons").forEach { r ->
+        assertEquals("$r", r.b("key"), KeyReason.named(r.s("answer")))
+        val e = SearchProvider.statusFault(SearchKind.Brave, 403, null, r.s("answer"), true)!!
+        assertEquals("$r", r.b("key"), e.refused && e.kind == SearchFaultKind.KeyRefused)
+        assertEquals("$r", SearchFaultKind.TurnedAway, SearchProvider.statusFault(SearchKind.Tavily, 403, null, r.s("answer"), false)!!.kind)
+    }
+
+    @Test fun anAddressThatMoved() = rows("moved").forEach { r ->
+        val rq = okhttp3.Request.Builder().url(r.s("asked")).build()
+        val a = okhttp3.Response.Builder().request(rq).protocol(okhttp3.Protocol.HTTP_1_1).message("").code(301).apply { r.s("to").takeIf { it.isNotEmpty() }?.let { header("Location", it) } }.build()
+        assertEquals("$r", r.s("enter"), a.elsewhere(r.s("base")).orEmpty())
+    }
+
     @Test fun mem() = rows("mem").forEach { r ->
         val e = fault(r.code) { MemClient(it, "nmem_testkey").search("x") } as MemException
         assertEquals("$r", r.s("line") to r.b("auth"), e.message to (e.kind == MemException.Kind.KeyRefused))

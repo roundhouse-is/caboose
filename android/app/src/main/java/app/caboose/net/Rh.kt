@@ -26,6 +26,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.*
 import okhttp3.*
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
@@ -118,14 +119,37 @@ object Http {
 
 /**
  * For a request with a key that OkHttp does not know as one, in a header of its own or in the body: OkHttp takes both along when a server
- * sends it elsewhere. A redirect is followed only to the same host and never from https to http, else its answer is the answer. The iPhone
- * has the same rule in `SameHost`.
+ * sends it elsewhere. A redirect is followed only to the same host and never from https to http, else its answer is the answer, and
+ * [elsewhere] says where it led. The iPhone has the same rule in `SameHost`.
  */
 fun OkHttpClient.Builder.sameHost(): OkHttpClient.Builder = addNetworkInterceptor { c ->
-    val r = c.proceed(c.request())
-    val from = c.call().request().url; val to = if (r.isRedirect) r.header("Location")?.let(c.request().url::resolve) else null
-    if (to == null || from.host == to.host && (from.scheme == to.scheme && from.port == to.port || !from.isHttps && to.isHttps)) r
-    else r.newBuilder().removeHeader("Location").build()
+    val was = c.call().request(); val r = c.proceed(SameHost.keyed(was, c.request()))
+    val to = if (r.isRedirect) r.header("Location")?.let(c.request().url::resolve) else null
+    val kept = r.newBuilder().removeHeader(SameHost.ELSEWHERE)
+    if (to != null && !SameHost.stays(was.url, to)) kept.removeHeader("Location").header(SameHost.ELSEWHERE, to.toString())
+    kept.build()
+}
+
+object SameHost {
+    /** Set by the app alone, never taken from a server. */
+    const val ELSEWHERE = "X-Caboose-Elsewhere"
+    fun stays(from: HttpUrl, to: HttpUrl) = from.host == to.host && (from.scheme == to.scheme && from.port == to.port || !from.isHttps && to.isHttps)
+    /** OkHttp drops this header on the way from http to https, also of one host. */
+    fun keyed(was: Request, now: Request): Request =
+        was.header("Authorization")?.takeIf { now.header("Authorization") == null && stays(was.url, now.url) }?.let { now.newBuilder().header("Authorization", it).build() } ?: now
+}
+
+/**
+ * Where a server sent a request that was not followed, as the person would enter it in place of [base]. Null for an answer that sends
+ * nowhere, and for one that leads from https to http, which nobody should enter.
+ */
+fun Response.elsewhere(base: String): String? {
+    if (code !in 300..399) return null
+    val asked = request.url; val to = (header(SameHost.ELSEWHERE) ?: header("Location"))?.let(asked::resolve) ?: return null
+    if (asked.isHttps && !to.isHttps) return null
+    val added = asked.encodedPath.removePrefix(base.toHttpUrlOrNull()?.encodedPath.orEmpty().trimEnd('/'))
+    val path = if (to.encodedPath.endsWith(added)) to.encodedPath.removeSuffix(added) else ""
+    return to.newBuilder().username("").password("").encodedPath(path.ifEmpty { "/" }).query(null).fragment(null).build().toString().trimEnd('/').takeIf { it != base.trimEnd('/') }
 }
 
 suspend fun Call.await(): Response = suspendCancellableCoroutine { c ->
@@ -221,8 +245,9 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
 
     private fun quote(msg: String) = if (machine(msg)) "" else " It said: $msg"
 
-    private suspend fun notAllowed(r: Response): Checked.NotAllowed {
+    private suspend fun notAllowed(r: Response): Checked {
         val body = withContext(Dispatchers.IO) { r.body.string() }
+        if (KeyReason.named(body)) return Checked.Refused
         val error = runCatching { Json.parseToJsonElement(body).jsonObject.let { it["error"] ?: it["detail"] } }.getOrNull()
         return Checked.NotAllowed(quote(error?.let(::errorText) ?: body.take(200)))
     }

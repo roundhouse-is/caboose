@@ -7,6 +7,7 @@ import app.caboose.data.Settings
 import app.caboose.mem.MemException
 import app.caboose.mem.MemHub
 import app.caboose.net.Http
+import app.caboose.net.elsewhere
 import app.caboose.net.sameHost
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -31,7 +32,7 @@ class MemSkillsClient(baseUrl: String, private val key: String, http: OkHttpClie
         try {
             val rq = Request.Builder().url(url).apply { if (key.isNotBlank()) { header("Authorization", "Bearer $key"); header("X-NMEM-API-Key", key) } }.get().build()
             http.newCall(rq).execute().use { r ->
-                if (r.isSuccessful) r.body.string() else throw MemException.of(r.code)
+                if (r.isSuccessful) r.body.string() else throw MemException.of(r.code, r.elsewhere(base))
             }
         } catch (e: IOException) { throw MemException(MemException.Kind.Unreachable, "Cannot reach Mem.")
         } catch (e: IllegalArgumentException) { throw MemException(MemException.Kind.KeyRefused, app.caboose.net.ServerKey.BAD) }

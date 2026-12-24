@@ -57,6 +57,32 @@ class SameHostTest {
         assertEquals(0, stranger.requestCount)
     }
 
+    @Test fun memAndASearchServerSayWhereTheySendUs() {
+        val to = away.removeSuffix("/taken")
+        sent("$to/memories/search", 301)
+        val mem = runCatching { runBlocking { MemClient(base, "nmem_testkey").search("tides") } }.exceptionOrNull()
+        assertTrue("$mem", mem is MemException && "to $to." in mem.message.orEmpty())
+        sent("$to/search", 301)
+        val search = runCatching { runBlocking { SearchProvider(SearchKind.Searxng, SearchLogin(base, "k"), http).hits("tides") } }.exceptionOrNull()
+        assertTrue("$search", search is SearchFault && "to $to." in search.why && !search.refused)
+        // A server cannot write this header itself.
+        home.enqueue(MockResponse().setResponseCode(304).setHeader(SameHost.ELSEWHERE, away))
+        val forged = runCatching { runBlocking { MemClient(base, "nmem_testkey").search("tides") } }.exceptionOrNull()
+        assertEquals("Mem answered 304.", forged?.message)
+        assertEquals(0, stranger.requestCount)
+    }
+
+    /** Red while OkHttp's own rule stood, which drops the key when the scheme changes. */
+    @Test fun aKeyGoesFromHttpToHttpsOfItsHostAndNeverBack() {
+        fun ask(url: String, key: String? = null) = okhttp3.Request.Builder().url(url).apply { key?.let { header("Authorization", it) } }.build()
+        val was = ask("http://search.example/search", "Bearer k")
+        fun key(from: okhttp3.Request, to: String) = SameHost.keyed(from, ask(to)).header("Authorization")
+        assertEquals("Bearer k", key(was, "https://search.example/search"))
+        assertNull(key(was, "https://www.search.example/search"))
+        assertNull(key(ask("https://search.example/search", "Bearer k"), "http://search.example/search"))
+        assertNull(key(ask("http://search.example/search"), "https://search.example/search"))
+    }
+
     @Test fun aSearchWithoutAKeyIsFollowedAsBefore() {
         sent(away, 302); stranger.enqueue(MockResponse().setBody("""{"results":[{"title":"Tides","url":"https://example.org/tides","content":"High at noon"}]}"""))
         assertEquals(1, runBlocking { SearchProvider(SearchKind.Searxng, SearchLogin(base), http).hits("tides") }.size)

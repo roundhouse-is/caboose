@@ -159,7 +159,9 @@ flowchart TD
 | 402, 432, 433, a quota or plan message | 15 minutes | "Took no more searches. Rests until 14:35." |
 | 5xx, an unreadable answer, a timeout once the connection works | 15 minutes | "Had a fault. Rests until 14:35." |
 | 403 to a keyless call (Exa over IPv6, a blocked address) | 15 minutes | "Turned the phone away. Rests until 14:35." |
-| 401 or 403 with the person's key | No rest: the key is wrong | "Did not accept the key", with **Paste key** |
+| 401 with the person's key, or a 403 whose reason is the key | No rest: the key is wrong | "Did not accept the key", with **Paste key** |
+| 403 with the person's key for another reason | No rest | "Did not allow the search" |
+| A redirect of the person's own SearXNG to another host | No rest, and the key does not go there | The address it leads to, to enter in Settings |
 | No connection at all | No rest, the chain stops | "No connection. Nothing was searched." |
 
 Rests are kept on the phone with their end time, so they last across a restart, and are shared by chats, Live, runs and research. **Try again now** on the fault card clears them. This replaces `WebSearch.Rest` on Android and gives the iPhone the rest it lacks.
