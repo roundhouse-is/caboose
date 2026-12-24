@@ -465,9 +465,10 @@ struct BillCasePage: View {
             } else {
                 HStack(alignment: .top, spacing: 12) { side("Earlier", cmp.there, today); side("This paper", cmp.here, today) }
             }
-            Pair {
-                Button("Same bill") { join(f, c, true) }.buttonStyle(MainButton()).accessibilityLabel("These papers are the same bill")
+            ActionPair {
                 Button("Not the same") { join(f, c, false) }.buttonStyle(OutlineButton()).accessibilityLabel("These papers are not the same bill")
+            } main: {
+                Button("Same bill") { join(f, c, true) }.buttonStyle(MainButton()).accessibilityLabel("These papers are the same bill")
             }
         }
     }

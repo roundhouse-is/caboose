@@ -79,9 +79,10 @@ struct FolderExpensesView: View {
             Text("Is this the same payment?").voice(.strong).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
             side(t.typed.sourceLabel, t.typed)
             side(t.read.isMail ? "From a mail" : "From a receipt", t.read)
-            Pair {
-                Button("Same payment") { onSame(t, true) }.buttonStyle(MainButton()).accessibilityLabel("These two are the same payment")
+            ActionPair {
                 Button("Not the same") { onSame(t, false) }.buttonStyle(OutlineButton()).accessibilityLabel("These two are not the same payment")
+            } main: {
+                Button("Same payment") { onSame(t, true) }.buttonStyle(MainButton()).accessibilityLabel("These two are the same payment")
             }
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.amber, fill: Ink.amberFill)
@@ -89,7 +90,7 @@ struct FolderExpensesView: View {
     private func side(_ label: String, _ item: FolderExpenses.ExpenseItem) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label).voice(.small, Ink.soft)
-            Text(item.line).voice(.body).fixedSize(horizontal: false, vertical: true)
+            Text(BillCasePage.keep(item.line)).voice(.body).fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
     }
