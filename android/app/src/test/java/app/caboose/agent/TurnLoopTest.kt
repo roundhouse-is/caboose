@@ -887,6 +887,30 @@ class TurnLoopTest {
         } finally { folders.drop(orderId); folders.drop(shoppingId) }
     }
 
+    /** A look for a folder that finds none leads on to the mail in the same turn, not to a question. The stand-in does what the result says. */
+    @Test fun aFolderThatIsNotThereLeadsToTheMailAtOnce() = runBlocking {
+        val dao = FolderDesk.dao(ctx); val now = System.currentTimeMillis()
+        val id = dao.insert(Folder(name = "Harrowmere trip", state = Folder.KEPT, createdAt = now, checkedAt = now))
+        mailAccount = MailHub.accounts(ctx).save(MailAccount(address = "order.none@example.test", imapHost = "127.0.0.1", imapPort = closedPort(), smtpHost = "127.0.0.1", smtpPort = closedPort(), secret = "x"), "", System.currentTimeMillis()).id
+        try {
+            serve("schema", SCHEMA)
+            chat = { body, n ->
+                val last = body.messages().last().str("content")
+                when {
+                    n == 0 -> calls(call("call_1", "folder", """{"action":"read","name":"graphics card"}"""))
+                    n == 1 && "look in their mail now" in last && "do not ask first" in last -> calls(call("call_2", "email_search", """{"from":"shop.example"}"""))
+                    n == 1 -> words("Do you want me to search your emails?")
+                    else -> words("I could not reach your mailbox.")
+                }
+            }
+            val asked = mutableListOf<String>()
+            val t = say("order-none", "What's the latest update on my graphics card order?") { e -> if (e is AgentEvent.Gate) { asked += e.tool; e.decide.complete(false) } }
+            assertEquals(listOf("folder", "email.search"), t.steps.map { it.name })
+            assertTrue("no second ask", asked.isEmpty() && "Do you want me" !in t.text)
+            assertFalse("not attached to the trip", db.dao().messagesOnce("order-none").any { it.kind == FolderTool.KIND })
+        } finally { dao.drop(id) }
+    }
+
     /** Reading mail runs at once with no question, and the prompt head and tool block stay the same bytes. */
     @Test fun mailReadsNeedNoAskAndThePrefixStays() = runBlocking {
         mailAccount = MailHub.accounts(ctx).save(MailAccount(address = "order.loop@example.test", imapHost = "127.0.0.1", imapPort = closedPort(), smtpHost = "127.0.0.1", smtpPort = closedPort(), secret = "x"), "", System.currentTimeMillis()).id
