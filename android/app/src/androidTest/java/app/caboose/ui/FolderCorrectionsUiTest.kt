@@ -100,10 +100,10 @@ class FolderCorrectionsUiTest {
         page.onAllNodesWithText("Customer account").assertCountEquals(0)
         page.onAllNodesWithText("Velo Works").assertCountEquals(0)
         page.onAllNodesWithText("Compare").assertCountEquals(0); page.onAllNodesWithText("New. Check it").assertCountEquals(0)
-        // The complaint ID is corrected from its row menu.
-        page.onNodeWithContentDescription("More for Complaint ID C-30117").performScrollTo().performClick()
-        page.onNodeWithText("Not right").performClick()
-        // The row's sheet runs its action once it has gone down, so the next sheet comes a moment later.
+        // The complaint ID is corrected from the sheet that a hold on its row opens.
+        page.onNodeWithContentDescription("Complaint ID, C-30117, copies").performScrollTo().performTouchInput { longClick() }
+        page.waitUntil(5_000) { page.onAllNodesWithText("Edit").fetchSemanticsNodes().isNotEmpty() }
+        page.onNodeWithText("Edit").performScrollTo().performClick()
         page.waitUntil(5_000) { page.onAllNodesWithText("What is right?", ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
         page.onNodeWithText("What is right?", ignoreCase = true).assertExists(); page.onNodeWithContentDescription("Name").assertExists()
         shot("corr-$tag-2-name")

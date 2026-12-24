@@ -74,7 +74,9 @@ class TripRentalShotsUiTest {
 
     @Test fun rentalLightNormal() {
         open("light", 1f)
-        assertTrue("Next and the day both say where", count("Pick up the car at Kestrel Cars, 4\u00a0Harbour Road") >= 2)
+        // The card says it in lines of their own, the day in one.
+        for (line in listOf("Pick up the car", "Kestrel Cars", "4 Harbour Road, 7410 Brightwater")) assertTrue("Next says $line", page.onAllNodesWithText(line).fetchSemanticsNodes().isNotEmpty())
+        assertTrue("the day says where", count("Pick up the car at Kestrel Cars, 4\u00a0Harbour Road") > 0)
         assertTrue(count("Opening hours: Mon-Sat 08:00-18:00") > 0)
         assertTrue(count("Address found on kestrelcars.example on 21 December, not in the mail. Check before you go.") > 0)
         assertTrue(count("From Kestrel Cars' mail of 21 December.") > 0)
