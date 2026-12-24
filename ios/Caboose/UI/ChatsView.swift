@@ -416,7 +416,7 @@ private struct SearchReader: ViewModifier {
         content
             .onChange(of: open) { if open { texts.open(store.container) } else { texts.drop() } }
             // A text was written, so the next search reads again.
-            .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave, object: store.context)) { _ in texts.drop() }
+            .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave, object: store.context)) { _ in texts.wrote() }
             .task(id: typed) {
                 guard !typed.isEmpty else { said = nil; return }
                 guard let lines = await texts.find(typed, in: store.container), !Task.isCancelled else { return }

@@ -56,21 +56,30 @@ nonisolated struct SearchTexts: Sendable {
 /// The one reading of the texts. It is kept while the search is open, and a new one ends the one before it.
 final class SearchReads {
     private var texts: Task<SearchTexts, Never>?
+    /// A text was written since it began, so it is good only for the search that waits for it.
+    private var old = false
+    private var waits = 0
     private let read: @Sendable (ModelContainer) async -> SearchTexts
     init(read: @escaping @Sendable (ModelContainer) async -> SearchTexts = { await SearchTexts.read($0) }) { self.read = read }
 
     @discardableResult func open(_ container: ModelContainer) -> Task<SearchTexts, Never> {
+        if old { drop() }
         if let texts { return texts }
         let task = Task { [read] in await read(container) }
         texts = task
         return task
     }
-    /// The search closed or a text was written. A search that waits goes on with a new reading.
-    func drop() { texts?.cancel(); texts = nil }
+    /// The search closed. One that still waits goes on with a new reading.
+    func drop() { texts?.cancel(); texts = nil; old = false }
+    /// A text was written. An answer saves every few seconds, so a search that waits gets the reading it began with, and the next one a new one.
+    func wrote() { if waits > 0 { old = true } else { drop() } }
     /// Nil when the search was ended meanwhile.
     func find(_ typed: String, in container: ModelContainer) async -> [UUID: String]? {
         while !Task.isCancelled {
-            let task = open(container), all = await task.value
+            let task = open(container)
+            waits += 1
+            let all = await task.value
+            waits -= 1
             if !task.isCancelled { return await all.find(typed) }
         }
         return nil

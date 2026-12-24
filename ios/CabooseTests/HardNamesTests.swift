@@ -95,6 +95,32 @@ import Testing
         #expect(await step.next() == nil, "nothing is read again")
     }
 
+    /// Red while a save ended the reading, so that a search during an answer, which saves every two seconds, never came to an end.
+    @Test func aSaveDoesNotEndTheReadingThatASearchWaitsFor() async throws {
+        let store = try Store.temporary(), c = Chat(title: "Chat", system: ""), e = Entry(order: 0, role: .assistant, text: "Zum Café.")
+        defer { store.discard() }
+        store.context.insert(c); store.context.insert(e); e.chat = c; try store.context.save()
+        let starts = AsyncStream<Void>.makeStream(), goes = AsyncStream<Void>.makeStream(); var started = starts.stream.makeAsyncIterator()
+        let count = OSAllocatedUnfairLock(initialState: 0)
+        let reads = SearchReads { container in
+            let n = count.withLock { $0 += 1; return $0 }, all = await SearchTexts.read(container)
+            starts.continuation.yield()
+            if n == 1 { for await _ in goes.stream { break } }
+            return all
+        }
+        let search = Task { await reads.find("cafe", in: store.container) }
+        await started.next()
+        for _ in 0..<3 { reads.wrote() }
+        goes.continuation.finish()
+        #expect(await search.value?.count == 1)
+        #expect(count.withLock { $0 } == 1, "it was read again")
+        e.text = "Zum Tee."; try store.context.save()
+        #expect(await reads.find("tee", in: store.container)?.count == 1, "the next search does not know what was written")
+        #expect(count.withLock { $0 } == 2)
+        reads.wrote()
+        #expect(await reads.find("tee", in: store.container)?.count == 1 && count.withLock { $0 } == 3)
+    }
+
     /// No bound on the time, which is the machine's: it is printed.
     @Test func fiveHundredLongChatsAreSearched() async throws {
         let store = try Store.temporary(), long = String(repeating: "Die Küche wird größer, sagt Frau Müller, und das Fenster bleibt.\n", count: 60)
