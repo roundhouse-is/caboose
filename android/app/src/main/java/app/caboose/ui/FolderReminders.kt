@@ -43,7 +43,7 @@ import java.util.Locale
 /** A decision that takes something away, with the words for it and a way back. */
 internal typealias Away = (String, suspend (FolderWork) -> suspend (FolderWork) -> Unit) -> Unit
 
-/** The part of the page that a reminder leads to. It is scrolled to once, when the parts above it have their size. */
+/** The part of the page that a reminder leads to. It is scrolled to once, when the parts above it have their size, also when a mail then puts another booking in its place. */
 class PageSpot(val at: String, private val scroll: ScrollState) {
     internal var y by mutableFloatStateOf(-1f); internal var head = 0f
     internal var cardEntries: Set<Long> = emptySet()
@@ -67,7 +67,7 @@ class PageSpot(val at: String, private val scroll: ScrollState) {
 @Composable
 fun rememberSpot(id: Long, at: String, scroll: ScrollState, read: Boolean, entries: List<FolderEntry>? = null): PageSpot {
     val target = remember(at, entries) { resolveNoticeAt(at, entries) }
-    val spot = remember(id, target) { PageSpot(target, scroll) }; var gone by rememberSaveable(id, target) { mutableStateOf(target.isBlank()) }; val gap = with(LocalDensity.current) { 16.dp.toPx() }
+    val spot = remember(id, target) { PageSpot(target, scroll) }; var gone by rememberSaveable(id, at) { mutableStateOf(at.isBlank()) }; val gap = with(LocalDensity.current) { 16.dp.toPx() }
     // Once all of the page is [read] and laid out, so that nothing above the place moves it on.
     val there = read && spot.y >= 0
     if (!gone) LaunchedEffect(there) { if (there) { composed(); scroll.scrollTo((spot.y - spot.head - gap).toInt().coerceAtLeast(0)); gone = true } }

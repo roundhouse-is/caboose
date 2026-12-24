@@ -42,7 +42,7 @@ class NextCardsTest {
 
     @Test fun theNextCardCases() {
         val cases = doc.getValue("cases").jsonArray.map { it.jsonObject }
-        assertEquals(66, cases.size)
+        assertEquals(74, cases.size)
         for (c in cases) {
             val id = c.s("id").orEmpty()
             val (card, _) = card(c)

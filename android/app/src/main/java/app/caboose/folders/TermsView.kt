@@ -133,7 +133,7 @@ object TermsView {
             for (line in picked) {
                 if (rows.size >= 4) break
                 if (dl != null && line.entry.id == dl.line.entry.id) continue
-                rows += Row(line.fact.plainLabel, factValue(line.fact), line, if (bringTopic) null else conflictByTopic[line.entry.id])
+                rows += Row(line.fact.plainLabel, factValue(line.fact), line, conflictByTopic[line.entry.id]?.takeUnless { bringTopic && sameBring(it.first.fact.summary.trim(), it.second.fact.summary.trim()) != null })
             }
         }
         // Unmatched facts still show in the card if the kind has room, keeping the model's plain labels.

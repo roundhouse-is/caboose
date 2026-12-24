@@ -110,7 +110,7 @@ class FolderTrip private constructor(internal val state: FolderState, val stops:
         fun placeOf(m: Moment): Spot { val l = m.stop.leg; val s = if (l.type == Leg.CAR && !m.ends) l.branch(false) else l.from; return if (s.known) s else s.copy(name = l.name) }
         fun samePlace(a: Spot, b: Spot) = (a.address.isNotEmpty() && b.address.isNotEmpty() && Leg.plain(a.address) == Leg.plain(b.address)) ||
             (a.name.isNotEmpty() && b.name.isNotEmpty() && Leg.plain(a.name) == Leg.plain(b.name))
-        fun same(m: Moment, o: Moment) = m.day == o.day && m.at == o.at && (samePlace(placeOf(m), placeOf(o)) || samePlace(m.stop.leg.to, o.stop.leg.to))
+        fun same(m: Moment, o: Moment) = m.day == o.day && m.at == o.at && !BookingTerms.apart(m.stop.entry, o.stop.entry) && (samePlace(placeOf(m), placeOf(o)) || samePlace(m.stop.leg.to, o.stop.leg.to))
         return sorted.filterIndexed { i, m -> sorted.take(i).none { same(it, m) } }
     }
 

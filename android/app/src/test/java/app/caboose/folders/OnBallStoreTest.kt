@@ -74,6 +74,25 @@ class OnBallStoreTest {
         assertEquals(listOf("Photo ID and a card"), asked.rows.filter { it.line.fact.topic == "bring" }.map { it.value })
     }
 
+    @Test fun aLineToBringShowsItsConflictUntilTheModelComparedTheTwo() {
+        val entries = listOf(term(4, "bring", "What to bring", "Driving licence and credit card", 1300),
+            term(5, "bring", "What to bring", "Photo ID and a card", 1400))
+        val a = AgreementTerms.of(entries, listOf(mail(1, 1000)), zone).agreements.single()
+        fun marked(same: Boolean?) = TermsView.card(a, "car", today) { _, _ -> same }.rows.filter { it.line.fact.topic == "bring" }.map { it.conflict != null }
+        assertEquals("open between the two", listOf(true), marked(null))
+        assertEquals("joined", listOf(false), marked(true)); assertEquals("both stand", listOf(false, false), marked(false))
+    }
+
+    @Test fun closingOneOfTwoVisitsOfAMailLeavesTheOther() {
+        fun visit(id: Long, words: String) = FolderEntry(id = id, folderId = 1, kind = Leg.KIND, words = words, value = "2026-03-17T14:00", quote = words,
+            source = FolderEntry.MAIL, sourceId = 1, at = 1000, plan = Leg(type = Leg.OTHER, name = "Selvhaven Visits", booking = "T-55", from = Spot("Castle Square")).text)
+        val museum = visit(1, "Harbour museum"); val tour = visit(2, "Fortress tour")
+        val done = FolderEntry(id = 3, folderId = 1, kind = Closing.KIND, words = museum.words, value = museum.value, quote = "", source = FolderEntry.SAID, at = 2000,
+            plan = Closing("start", Leg.of(museum)!!, listOf(1)).text)
+        val trip = FolderTrip.of(FolderState(listOf(mail(1, 1000)), listOf(museum, tour, done), zone), zone, least = 1, doubts = true)!!
+        assertEquals(listOf(2L), trip.lines(now.toInstant()).map { it.stop.entry.id })
+    }
+
     @Test fun yesterdayTrainIsNotOnTheTopCardNorTermsOnThePage() {
         val mails = listOf(mail(1, 1000))
         val train = Leg(type = Leg.TRAIN, number = "R 41", booking = "RT-0912", from = Spot("Selvhaven"), to = Spot("Kornmark"),

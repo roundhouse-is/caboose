@@ -36,20 +36,51 @@ object BookingTerms {
      * Selvhaven": branches of one company or in one town have one name. The name counts for an [a] without an address.
      */
     fun onePlace(a: Spot, b: Spot): Boolean {
-        fun parts(s: Spot) = s.address.split(',').map(::plain).filter { it.isNotEmpty() }
-        val x = parts(a); val y = parts(b)
-        if (x.isNotEmpty()) return y.isNotEmpty() && (x.containsAll(y) || y.containsAll(x))
+        val x = parts(a); val y = parts(b); val s = street(a); val t = street(b)
+        fun one(p: String, q: String) = onePart(p, q, town = p.trim() != s && q.trim() != t)
+        if (x.isNotEmpty()) return y.isNotEmpty() && (y.all { q -> x.any { one(it, q) } } || x.all { p -> y.any { one(p, it) } })
         return a.name.isNotBlank() && plain(a.name) == plain(b.name)
     }
 
     /** True when [b] has the address [a], with the street too: "Selvhaven" is only the town of "9 Station Square, Selvhaven". */
-    fun oneDesk(a: Spot, b: Spot): Boolean = b.address.isNotBlank() && onePlace(a, b) && plain(a.street) == plain(b.street)
+    fun oneDesk(a: Spot, b: Spot): Boolean = b.address.isNotBlank() && onePlace(a, b) && onePart(street(a), street(b))
+
+    private fun words(s: String) = s.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+    private fun parts(s: Spot) = s.address.split(',').filter { plain(it).isNotEmpty() }
+    private fun postcode(w: String) = w.length >= 4 && w.all(Char::isDigit)
+    /** The street of [s]. The company can stand in front of it: "Kestrel Cars, 4 Harbour Road". */
+    private fun street(s: Spot): String {
+        val p = parts(s)
+        fun house(i: Int) = p.getOrNull(i)?.let(::words).orEmpty().let { l -> l.none(::postcode) && l.any { it.length >= 3 && it.all(Char::isLetter) } && l.any { it.first().isDigit() } }
+        return if (p.isNotEmpty() && p[0].none(Char::isDigit) && house(1)) p[1].trim() else s.street
+    }
+    /**
+     * One part of an address written two ways, only where that is sure: the same letters, or one word of a street with its number cut short,
+     * "4 Harbour Rd" and "4 Harbour Road" or "Hafenstr. 4" and "Hafenstraße 4". A [town] can stand with its postcode or without.
+     */
+    private fun onePart(a: String, b: String, town: Boolean = false): Boolean {
+        if (plain(a) == plain(b)) return true
+        val x = words(a); val y = words(b)
+        if (town && x.any(::postcode) != y.any(::postcode)) return x.filterNot(::postcode).let { it.isNotEmpty() && it == y.filterNot(::postcode) }
+        val i = x.indices.singleOrNull { x[it] != y.getOrNull(it) } ?: return false
+        if (x.size != y.size || x.none { w -> w.any(Char::isDigit) } || !(x[i] + y[i]).all(Char::isLetter)) return false
+        val (short, long) = listOf(x[i], y[i]).sortedBy { it.length }
+        if (short.length == long.length) return false
+        if (short.length > 4) return short.endsWith("str") && long.startsWith(short)
+        if (i != x.lastIndex || i < 2 || short.length < 2) return false
+        var n = 0; for (c in long) if (n < short.length && c == short[n]) n++
+        return long.startsWith(short) || n == short.length && short.last() == long.last()
+    }
 
     /** One name inside the other is the same name: "Harbour museum" and "Harbour museum, Selvhaven". */
     private fun differ(a: String, b: String): Boolean {
         val x = plain(a); val y = plain(b)
         return x.isNotEmpty() && y.isNotEmpty() && !x.contains(y) && !y.contains(x)
     }
+
+    /** True when one mail tells of two visits in different words. Then they are two, also with one name and at one time. */
+    fun apart(a: FolderEntry, b: FolderEntry): Boolean = a.id != b.id && a.sourceId != 0L && a.sourceId == b.sourceId && a.kind == Leg.KIND && b.kind == Leg.KIND &&
+        listOf(a, b).all { e -> Leg.of(e)?.type.let { it == Leg.TABLE || it == Leg.OTHER } } && differ(a.words, b.words)
 
     /**
      * True when two entries name the same moment: same day and kind with no contradiction; a different kind, number, name, from or to is

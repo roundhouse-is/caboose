@@ -14,13 +14,13 @@ data class Closing(val role: String, val leg: Leg, val entries: List<Long> = emp
     val text: String get() = json.encodeToString(serializer(), this)
 
     /** One that the store has, with the start of its moment and the day on which the person said it. */
-    class Kept(val closing: Closing, val words: String, val day: LocalDate, val time: String?, val on: LocalDate) {
+    class Kept(val closing: Closing, val words: String, val day: LocalDate, val time: String?, val on: LocalDate, /** The entries that its mail tells of beside it, see [BookingTerms.apart]. */ private val others: Set<Long> = emptySet()) {
         /**
          * True for the moment that the person closed, however a later mail words it. A mail that names a day after the word of the person
          * speaks of another visit, which is still to come. Two visits of one day can have the same words, so theirs must have the same time.
          */
         fun holds(role: String, leg: Leg, day: LocalDate, time: String?, words: String, ids: Collection<Long>): Boolean =
-            role == closing.role && leg.type == closing.leg.type &&
+            role == closing.role && leg.type == closing.leg.type && (ids.none { it in others } || ids.any { it in closing.entries }) &&
                 ((leg.type != APPOINTMENT || time == this.time) && BookingTerms.sameMoment(closing.leg, this.day, this.time, this.words, leg, day, time, words) || day <= on && ids.any { it in closing.entries })
     }
 
