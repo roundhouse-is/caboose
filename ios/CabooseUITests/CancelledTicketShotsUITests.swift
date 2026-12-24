@@ -43,6 +43,15 @@ final class CancelledTicketShotsUITests: ScreenTest {
     func testMarkedDark() { marked("dark", large: false) }
     func testMarkedLargest() { marked("light", large: true) }
 
+    /// The words of the button under a night without a stay stay inside it.
+    func testNotBookedYetLargest() {
+        open("tripcancelask", "light", large: true)
+        let place = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "I have a place: ")).firstMatch
+        reach(place)
+        shot("not-booked-ios-light-largest")
+        XCTAssertGreaterThan(place.frame.height, 100, "Two lines of the largest text need more than the smallest button")
+    }
+
     /// The person picks a ticket, takes it back on the ticket, and is asked again.
     func testAnAnswerMarksTheTicketAndUndoAsksAgain() {
         open("tripcancelask", "light", large: false)

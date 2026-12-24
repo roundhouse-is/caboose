@@ -288,7 +288,7 @@ struct TripGapsPanel: View {
                 if i > 0 { Rule() }
                 VStack(alignment: .leading, spacing: 6) {
                     Text(TripFrameLine.nbsp(g.words)).voice(.body).fixedSize(horizontal: false, vertical: true)
-                    if g.canHide, open { Button("I have a place") { hide(g) }.buttonStyle(OutlineButton()).accessibilityLabel("I have a place: \(g.words)") }
+                    if g.canHide, open { Button("I have a place") { hide(g) }.buttonStyle(OutlineButton()).fixedSize(horizontal: false, vertical: true).accessibilityLabel("I have a place: \(g.words)") }
                 }
             }
             ForEach(Array(missing.enumerated()), id: \.offset) { i, m in
