@@ -15,3 +15,7 @@
 
 # The speech runtime reads its settings and results by name from native code, and its package brings no rules.
 -keep class com.k2fsa.sherpa.onnx.** { *; }
+
+# ML Kit sets itself up by making every component registrar named in the manifest by reflection (ComponentDiscovery), and nothing refers to their constructors.
+# The library's own rule keeps these classes but not their constructors, and R8 in full mode takes the constructor out: "Invalid component registrar", and Google's document scanner never starts.
+-keep class * implements com.google.firebase.components.ComponentRegistrar { <init>(); }
