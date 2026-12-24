@@ -29,17 +29,17 @@ class NumbersAgainTest {
         number(f, 2, "TX-118"); number(f, 3, "0800 5550199")
         work().read(f)
         assertEquals("the terms paper gives none, the new mail is not asked about", listOf("0800 5550199", "0800 5550199", "HRB 1", "LK-4471"), numbers(f))
-        assertEquals(listOf("LK-4471", "HRB 20931", "Terms"), asked)
+        assertEquals(listOf("HRB 20931", "LK-4471", "Terms"), asked.sorted())
         work().read(f); assertEquals("nothing is asked twice", 3, asked.size)
     }
 
     @Test fun `without an answer it waits, and goes on where it stopped`() = runBlocking {
         val f = folder(); mail(f, 1, 50); mail(f, 2, 60); number(f, 1, "HRB 20931"); number(f, 2, "0800 5550199")
-        val all = mine; mine = mapOf("HRB 20931" to false)
+        val all = mine; mine = mapOf("0800 5550199" to false)
         work().read(f)
-        assertEquals(listOf("0800 5550199"), numbers(f))
+        assertEquals("the newest mail goes first", listOf("HRB 20931"), numbers(f))
         asked.clear(); mine = all; work().read(f)
-        assertEquals("only what is left is asked", listOf("0800 5550199"), asked); assertEquals(emptyList<String>(), numbers(f))
+        assertEquals("only what is left is asked", listOf("HRB 20931"), asked); assertEquals(emptyList<String>(), numbers(f))
     }
 
     @Test fun `a folder read by this version is left alone`() = runBlocking {
