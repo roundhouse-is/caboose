@@ -218,6 +218,19 @@ class LockKeepsTest {
         rule.waitUntil("the name of the chat", 10_000) { there("Arztbrief") }
         shut(); check(!there("Arztbrief") && there("is locked")) { "the chat is named without the lock" }
     }
+    /** Red while only the name of the chat was hidden. */
+    @Test fun theListOfBrowserTasksSaysNothingOfALockedChat() {
+        health(); runBlocking { AppDb.get(ctx).dao().upsert(Conversation(chat, "Arztbrief", 1, 1)) }
+        val task = BrowserTask(ctx, chat, temporary = false, attended = true); val job = CoroutineScope(Dispatchers.Default).launch { kotlinx.coroutines.awaitCancellation() }
+        try {
+            task.begin(job); val doing = task.ui.value.doing()
+            show { app.caboose.browser.ListedTask(task) }
+            rule.waitUntil("what the task does", 10_000) { there(doing) && there("Arztbrief") }
+            shut(); check(!there(doing) && !there("Arztbrief") && there("is locked")) { "the task is read without the lock" }
+            check(there(HealthWords.UNLOCK) && there("Stop")) { "nothing can be done with it" }
+            unlock(); check(there(doing)) { "the task did not come back" }
+        } finally { job.cancel() }
+    }
     @Test fun nothingOfAHealthChatIsSpokenWhileTheLockIsShut() {
         health(); fun quiet() = runBlocking { HealthChats.shut(ctx, chat) }
         check(!quiet()) { "it is quiet while the chat is on view" }

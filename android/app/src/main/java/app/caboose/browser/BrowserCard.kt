@@ -194,25 +194,43 @@ private fun OtherTasks(others: List<Pair<BrowserTask, Mode>>, alone: Boolean) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Display("Browser tasks", 24)
                 // What needs the person comes first, what waits its turn last.
-                all.orEmpty().sortedBy { (_, m) -> if (m.needsYou) 0 else if (m == Mode.Queued) 2 else 1 }.forEach { (t, _) -> key(t.id) { TaskCard(t, nameOf(t)) { listed = false } } }
+                all.orEmpty().sortedBy { (_, m) -> if (m.needsYou) 0 else if (m == Mode.Queued) 2 else 1 }.forEach { (t, _) -> key(t.id) { ListedTask(t) { listed = false } } }
             }
+        }
+    }
+}
+
+/** One task in the list. While the lock covers its chat it says neither what it does nor what it asks, and the unlock is on it. */
+@Composable
+internal fun ListedTask(t: BrowserTask, onOpen: () -> Unit = {}) {
+    val ctx = LocalContext.current; val of = chatOf(t); val ui by t.ui.collectAsState()
+    if (!of.hidden) return TaskCard(t, nameOf(t, of), onOpen)
+    if (ui.mode.active) Panel(border = if (ui.mode == Mode.Queued) C.edge else C.amber) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(of.title, style = T.bold, color = C.text)
+            Stencil(ui.mode.tag, color = C.text2)
+            ButtonPair { OutlineButton("Stop") { t.stop() }; PrimaryButton(HealthWords.UNLOCK) { AppLockUi.unlocked(ctx, true) {} } }
         }
     }
 }
 
 /** The name of the chat of [t], and of its part of a job. */
 @Composable
-internal fun nameOf(t: BrowserTask): String = listOfNotNull(t.lane?.name, chatOf(t)).joinToString(" · ")
+internal fun nameOf(t: BrowserTask): String = nameOf(t, chatOf(t))
+// The name of a part says what it is about.
+private fun nameOf(t: BrowserTask, of: ChatOf) = listOfNotNull(t.lane?.name.takeIf { !of.hidden }, of.title).joinToString(" · ")
+
+private class ChatOf(val title: String, val hidden: Boolean)
 
 @Composable
-private fun chatOf(t: BrowserTask): String {
+private fun chatOf(t: BrowserTask): ChatOf {
     val ctx = LocalContext.current; val db = AppDb.get(ctx)
-    // The title, and the name of the health folder the chat belongs to.
-    val of by produceState((if (t.temporary) "Temporary chat" else "") to "", t) {
+    // The title, and the name of the health folder the chat belongs to, null until it is looked up.
+    val of by produceState<Pair<String, String?>>(if (t.temporary) "Temporary chat" to "" else "" to if (t.chat.isEmpty()) "" else null, t) {
         if (t.temporary || t.chat.isEmpty()) return@produceState
         val health = HealthChats.healthFolder(ctx, t.chat)?.shown.orEmpty()
         db.dao().conversationFlow(t.chat).collect { value = it?.title.orEmpty() to health }
     }
-    val (title, health) = of
-    return if (AppLockUi.hides(health.isNotEmpty())) HealthWords.lockedTitle(health) else title.ifBlank { "A chat" }
+    val (title, health) = of; val hidden = AppLockUi.hides(health != "")
+    return ChatOf(if (hidden && !health.isNullOrEmpty()) HealthWords.lockedTitle(health) else title.ifBlank { "A chat" }, hidden)
 }
