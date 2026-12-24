@@ -21,6 +21,9 @@ import Testing
         func happens(_ kind: String, _ more: String = "") async throws { _ = try await ask("happen", #"{"kind":"\#(kind)"\#(more)}"#) }
         /// What somebody does with the folders, without the way through the window.
         func files(_ kind: String, _ more: String) async throws { _ = try await ask("door/folders", #"{"kind":"\#(kind)"\#(more)}"#) }
+        /// A file on its way stops after its first piece, or goes on.
+        func holds(_ yes: Bool) async throws { _ = try await ask("door/pace", yes ? #"{"holds":true}"# : "{}") }
+        func isAtAFile() async throws { _ = try await RealLineTalkTests.soon { try await ask("door/folders") == .bool(true) ? true : nil } }
         func more() async throws { _ = try await ask("door/more", "{}") }
         private func step(_ name: String) async throws -> JSON? { try await ask("view")?["flow"]?["step"]?[name] }
         func square() async throws -> String {
@@ -131,27 +134,22 @@ import Testing
 
         // A pause of the computer, and then one for this phone, both with a file on its way. What is listed stays, no half file does, and what
         // was refused comes once after it.
-        try await one.files("folderIsAdded", #","phone":\#(phone),"name":"Garden party","photos":6"#)
-        try await until("a folder with photos") { desk.view.folders?.contains { $0.name == "Garden party" } == true }
-        let photos = try #require(desk.view.folders?.first { $0.name == "Garden party" }?.id)
-        guard case .page(let many, _) = await desk.list(photos, "") else { Issue.record("no list of the photos"); return }
-        let large = try #require(many.max { $0.bytes < $1.bytes })
+        try await one.files("fileIsAdded", #","phone":\#(phone),"folder":"own","path":"Film.mp4","bytes":3000000"#)
+        guard case .page(let own, _) = await desk.list("own", "") else { Issue.record("no list of its own folder"); return }
+        let large = try #require(own.first { $0.name == "Film.mp4" }); #expect(large.bytes == 3_000_000)
         func pauses(_ what: String, _ begins: @escaping () async throws -> Void, _ isOver: () async throws -> Void) async throws {
-            let listing = ComputerListing { await desk.list(photos, $0, find: $1, after: $2) }
+            let listing = ComputerListing { await desk.list("own", $0, find: $1, after: $2) }
             await listing.look("", ""); let shown = listing.shown.items
             let part = ComputerPart(folder.appending(path: "fetch"))
-            var opened = 0, cuts = true
-            let fetch = ComputerFetch(large, ask: { opened += 1; return await desk.open(photos, large.path) }, bytes: { parcel, from, take in
-                await desk.bytes(parcel, from: from) { piece in
-                    try await take(piece)
-                    if cuts { cuts = false; try await begins(); _ = try await Self.soon { desk.view.pause(self.now()) } }
-                }
-            }, have: { await desk.have($0) }, part: part, free: { .max / 2 }, mobile: { false }, paused: { await desk.paused() })
-            await fetch.go()
+            var opened = 0
+            let fetch = ComputerFetch(large, ask: { opened += 1; return await desk.open("own", large.path) }, bytes: { await desk.bytes($0, from: $1, take: $2) }, have: { await desk.have($0) }, part: part, free: { .max / 2 }, mobile: { false }, paused: { await desk.paused() })
+            try await one.holds(true); let going = Task { await fetch.go() }; try await one.isAtAFile()
+            if case .going = fetch.step {} else { Issue.record("\(what): \(fetch.step)") }
+            try await begins(); await going.value; try await one.holds(false)
             guard case .not(.there(.paused)) = fetch.step else { Issue.record("\(what): \(fetch.step)"); return }
             #expect(await part.size == 0, "half a file stays")
             await listing.look("", ""); #expect(listing.shown.said?.isPause == true); #expect(listing.shown.items == shown)
-            #expect(await desk.open(photos, large.path).isPause); #expect(opened == 1)
+            #expect(await desk.open("own", large.path).isPause); #expect(opened == 1)
             try await isOver(); try await until("\(what) is over") { desk.view.pause(self.now()) == nil }
             await fetch.back(); await fetch.back(); await listing.goesOn(); await listing.goesOn()
             guard case .here(_, _, let bytes) = fetch.step, case .page? = listing.shown.said else { Issue.record("\(what): \(fetch.step)"); return }

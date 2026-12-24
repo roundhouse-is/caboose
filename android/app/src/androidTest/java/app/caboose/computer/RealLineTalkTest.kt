@@ -37,6 +37,9 @@ class RealLineTalkTest {
         fun happens(kind: String, more: String = "") { ask("happen", """{"kind":"$kind"$more}""") }
         /** What somebody does with the folders, without the way through the window. */
         fun files(kind: String, more: String) { ask("door/folders", """{"kind":"$kind"$more}""") }
+        /** A file on its way stops after its first piece, or goes on. */
+        fun holds(yes: Boolean) = ask("door/pace", if (yes) """{"holds":true}""" else "{}")
+        suspend fun isAtAFile() { soon { Unit.takeIf { ask("door/folders") == "true" } } }
         fun more() { ask("door/more", "{}") }
         val view get() = Json.parseToJsonElement(ask("view")).jsonObject
         private val step get() = view["flow"]?.let { it as? JsonObject }?.get("step")?.jsonObject
@@ -121,21 +124,19 @@ class RealLineTalkTest {
 
         // A pause of the computer, and then one for this phone, both with a file on its way. What is listed stays, no half file does, and what was
         // refused comes once after it.
-        one.files("folderIsAdded", ""","phone":$phone,"name":"Garden party","photos":6"""); until("a folder with photos") { v -> v.folders?.any { it.name == "Garden party" } == true }
-        val photos = desk.view.value.folders!!.first { it.name == "Garden party" }.id
-        val large = (desk.list(photos, "") as ComputerDesk.Said.Page).items.maxBy { it.bytes }
+        one.files("fileIsAdded", ""","phone":$phone,"folder":"own","path":"Film.mp4","bytes":3000000""")
+        val large = (desk.list("own", "") as ComputerDesk.Said.Page).items.first { it.name == "Film.mp4" }; assertEquals(3_000_000L, large.bytes)
         suspend fun pauses(what: String, begins: suspend () -> Unit, isOver: suspend () -> Unit) {
-            val listing = ComputerListing { path, find, after -> desk.list(photos, path, find, after) }
+            val listing = ComputerListing { path, find, after -> desk.list("own", path, find, after) }
             listing.look("", ""); val shown = listing.shown.value.items
-            val place = File(folder, "fetch"); var opened = 0; var cuts = true
-            val fetch = ComputerFetch(large, { opened++; desk.open(photos, large.path) }, { parcel, from, take ->
-                desk.bytes(parcel, from) { take(it); if (cuts) { cuts = false; begins(); desk.view.first { v -> v.pause(now()) != null } } }
-            }, desk::have, place, { Long.MAX_VALUE / 2 }, { false }, paused = desk::paused)
-            fetch.go()
+            val place = File(folder, "fetch"); var opened = 0
+            val fetch = ComputerFetch(large, { opened++; desk.open("own", large.path) }, desk::bytes, desk::have, place, { Long.MAX_VALUE / 2 }, { false }, paused = desk::paused)
+            one.holds(true); val going = async(Dispatchers.IO) { fetch.go() }; one.isAtAFile(); assertTrue("${fetch.step.value}", fetch.step.value is ComputerFetch.Step.Going)
+            begins(); going.await(); one.holds(false)
             val why = ((fetch.step.value as? ComputerFetch.Step.Not)?.why as? ComputerFetch.Why.There)?.said
             assertTrue("$what: ${fetch.step.value}", why is ComputerDesk.Said.Paused); assertEquals("half a file stays", 0, File(place, "part").length())
             listing.look("", ""); assertTrue("${listing.shown.value.said}", listing.shown.value.said is ComputerDesk.Said.Paused); assertEquals(shown, listing.shown.value.items)
-            assertTrue(desk.open(photos, large.path) is ComputerDesk.Said.Paused)
+            assertTrue(desk.open("own", large.path) is ComputerDesk.Said.Paused)
             assertTrue("$what: the page says it", desk.view.value.standing(true, now()) is Standing.Paused); assertEquals(1, opened)
             isOver(); until("$what is over") { it.pause(now()) == null }
             fetch.back(); fetch.back(); listing.goesOn(); listing.goesOn()
