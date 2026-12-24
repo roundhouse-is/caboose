@@ -53,6 +53,10 @@ nonisolated struct CoverPart: Codable, Hashable, Sendable {
         guard let s, !s.isEmpty, let data = s.data(using: .utf8) else { return nil }
         return try? JSONDecoder().decode(CoverPart.self, from: data)
     }
+    /// The `label` of the step for a train that the ticket does not cover, and the word that closes it.
+    static let label = "cover", have = "I have one"
+    /// The word on the button that closes the step `e`.
+    static func button(_ e: FolderEntry) -> String { e.kind == .step && e.label == label ? have : "Done" }
 }
 
 /// One thing that is booked for a time at a place: a flight, a stay, a table. It stands in `FolderEntry.plan`, and `FolderEntry.value` is when

@@ -196,6 +196,7 @@ final class ActionsDesk {
                         folderId: f.id.uuidString,
                         folderName: f.name,
                         snoozedUntil: snoozed,
+                        primaryButton: reply ? "" : CoverPart.button(entry),
                         target: reply ? .folderReply(folderId: f.id, entryId: entry.id) : .folderStep(folderId: f.id, entryId: entry.id)
                     )
                 )

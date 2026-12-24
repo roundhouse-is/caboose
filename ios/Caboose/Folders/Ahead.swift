@@ -10,6 +10,8 @@ nonisolated enum Ahead {
     struct One: Equatable, Sendable {
         let card: MomentCard.Card
         var hidden = false, covered = false, folder: UUID?, plan: Leave.Plan?, rang: Date?
+        /// The ticket of its card whose code is kept, see `TicketKept`.
+        var ticket: String?
         /// What the phone remembers as said: another time is another notice, and the same booking in two folders is one.
         var key: String { "\(card.legType):\(card.role):\(Int(named.timeIntervalSince1970) / 60)" }
         /// A visit has only the clock of its mail, so the same visit keeps its name when the iPhone lands in another zone.

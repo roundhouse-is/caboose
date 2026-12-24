@@ -21,8 +21,27 @@ nonisolated struct DetectedCode: Codable, Equatable, Sendable {
     var raw: Data = Data()
 }
 
+/// A flight, train, bus or boat that a ticket covers.
+nonisolated struct TicketRide: Equatable, Sendable {
+    /// The booking on the page, see `Stop.entry`.
+    let entry: Int
+    let title: String, whenLine: String, placeLine: String
+    /// "13:14", the time of `whenLine`.
+    let clock: String
+    /// "13:14 train to Nordhafen", for a screen reader.
+    let said: String
+    /// The seats, when the rides of the ticket have different ones.
+    let seats: String
+    let day: Day
+    /// When the ticket is no longer needed for it, see `FolderTrip.ticketOver`.
+    let over: Date
+    /// The page does not agree with the paper of the ticket: a doubtful reading, or a later mail with another time or train.
+    let doubtful: Bool
+}
+
 /// One pass card shown on the trip page and in the full-screen code view.
 nonisolated struct BoardingPassItem: Identifiable, Equatable, Sendable {
+    /// The paper and the place of the code in it. It stays while the list around it changes.
     let id: String
     let paperId: Int
     let fileName: String
@@ -42,6 +61,33 @@ nonisolated struct BoardingPassItem: Identifiable, Equatable, Sendable {
     let raw: Data
     let day: Day?
     let endDay: Day?
+    /// "Way out, today", "Way back, Sun 14 Feb", or only the day.
+    var name = ""
+    /// Every ride that the ticket covers, in time order. Empty when it is not clear which one the code is for.
+    var rides: [TicketRide] = []
+    /// The bookings that the code may be for, also the doubtful ones.
+    var entries: Set<Int> = []
+    /// The sentence for each ride of the paper that the ticket does not cover.
+    var uncovered: [String] = []
+    /// "Mara Beispiel, 2 people, coach 23, seats 51 and 53", as far as the booking has it.
+    var party = ""
+    /// What the terms of this ticket ask the person to have with them.
+    var bring: [String] = []
+    var order = ""
+    /// When it is over, or nil when no ride is known.
+    var over: Date?
+    /// The day that `name` says.
+    var nameDay: Day?
+    /// It is not clear which ride and which person the code is for, see `TicketMatch`.
+    var unsure = false
+    /// Of `entries` of an `unsure` one, those that do not agree with the paper by now.
+    var changed: Set<Int> = []
+    /// The paper has a web link as a code too, which is no ticket of its own.
+    var link = false
+    /// True when the bookings on the page and the paper of the ticket do not agree.
+    var doubtful: Bool { unsure || rides.contains(where: \.doubtful) }
+    /// When `r` leaves, without the day that `name` says already. Empty when nothing is left to say.
+    func time(_ r: TicketRide) -> String { r.day == nameDay ? r.clock : r.whenLine }
 }
 
 /// The ordered set of passes for a trip and whether the card should show today.
@@ -52,6 +98,7 @@ nonisolated struct BoardingPassDeck: Equatable, Sendable {
 
     static let hidden = BoardingPassDeck(visible: false, initialIndex: 0, passes: [])
     static let redrawnNote = "Redrawn from the code because the original was blurry."
+    static let linkNote = "This paper also has a web link code."
 }
 
 /// Filters out known payment QR payloads so bills are never treated as travel tickets.
@@ -61,6 +108,18 @@ nonisolated enum TravelCodeFilter {
         if trimmed.hasPrefix("BCD\n") || trimmed.hasPrefix("BCD\r\n") { return true }
         if trimmed.hasPrefix("SPC\n") || trimmed.hasPrefix("SPC\r\n") { return true }
         return trimmed.lowercased().hasPrefix("upi://")
+    }
+
+    /// True for the address of a web page, which a ticket often prints beside its own code.
+    static func isLink(_ value: String) -> Bool {
+        let v = value.drop { $0 == "\u{FEFF}" || $0.isWhitespace }.lowercased()
+        return v.hasPrefix("https://") || v.hasPrefix("http://")
+    }
+
+    /// `codes` without the web links, as long as another code is there: some tickets are links.
+    static func withoutLinks(_ codes: [DetectedCode]) -> [DetectedCode] {
+        let own = codes.filter { $0.isPass || !isLink($0.value) }
+        return own.isEmpty ? codes : own
     }
 }
 
@@ -158,34 +217,38 @@ nonisolated enum BoardingPasses {
         frame: TripFrame?,
         state: FolderState,
         codesByPaper: [Int: [DetectedCode]],
-        today: Day
+        today: Day,
+        terms: AgreementTerms.Result? = nil,
+        now: Date? = nil,
+        same: (String, String) -> Bool? = { _, _ in nil }
     ) -> BoardingPassDeck {
+        let now = now ?? Moment(today, 0).date(.current)
         var linked: [(item: BoardingPassItem, begins: Date, riderIndex: Int, paperId: Int, page: Int)] = []
         var unlinked: [(item: BoardingPassItem, at: Date, paperId: Int, page: Int)] = []
 
         for paper in state.papers where paper.place == .inside {
             let rawCodes = codesByPaper[paper.id] ?? []
-            let filtered = dedupe(rawCodes.filter { $0.value.isEmpty || !TravelCodeFilter.isPaymentCode($0.value) })
+            let all = dedupe(rawCodes.filter { $0.value.isEmpty || !TravelCodeFilter.isPaymentCode($0.value) })
+            let filtered = TravelCodeFilter.withoutLinks(all), link = filtered.count < all.count
             guard !filtered.isEmpty else { continue }
 
             let directEntries = state.given.filter { !$0.said && !$0.posted && !$0.gone && $0.mail == paper.id }
             let matchedStops = matchStops(paper: paper, trip: trip, state: state)
-            let activeMoving = matchedStops.filter { !$0.leg.cancelled && $0.leg.moves }
-                .sorted { (a, b) in
-                    if let t = trip { return (t.begins(a), a.entry.id) < (t.begins(b), b.entry.id) }
-                    return a.entry.id < b.entry.id
-                }
+            let printed = TicketMatch.printed(paper, state)
+            let stands = trip.map { t in Dictionary(printed.rides.map { ($0.entry.id, place($0, t, state)) }) { a, _ in a } } ?? [:]
 
-            if !activeMoving.isEmpty {
-                let items = expandLinked(paper: paper, codes: filtered, stops: activeMoving, trip: trip)
-                linked.append(contentsOf: items)
+            if stands.values.contains(where: { $0.stop?.leg.cancelled == false }), let trip {
+                for var row in expandLinked(paper: paper, codes: filtered, printed: printed, stands: stands, trip: trip, state: state, codesByPaper: codesByPaper, terms: terms, today: today, now: now, same: same) {
+                    row.item.link = link
+                    linked.append(row)
+                }
             } else if !matchedStops.isEmpty || hasNonTravelEntry(directEntries) {
                 // Linked only to a stay, car, table, cancelled leg, bill or invoice: exclude.
                 continue
             } else {
                 for (i, code) in filtered.enumerated() {
                     let kind = code.pkpassBoarding ? "Boarding pass" : "Ticket"
-                    let item = BoardingPassItem(
+                    var item = BoardingPassItem(
                         id: "\(paper.id):\(code.page):\(i)",
                         paperId: paper.id,
                         fileName: paper.file?.name ?? "",
@@ -206,6 +269,7 @@ nonisolated enum BoardingPasses {
                         day: nil,
                         endDay: nil
                     )
+                    item.link = link
                     unlinked.append((item, paper.at, paper.id, code.page))
                 }
             }
@@ -213,6 +277,7 @@ nonisolated enum BoardingPasses {
 
         let sortedLinked = linked.sorted { a, b in
             if a.begins != b.begins { return a.begins < b.begins }
+            if a.item.doubtful != b.item.doubtful { return b.item.doubtful }
             if a.riderIndex != b.riderIndex { return a.riderIndex < b.riderIndex }
             let aw = a.item.who.lowercased(), bw = b.item.who.lowercased()
             if aw != bw { return aw < bw }
@@ -231,15 +296,14 @@ nonisolated enum BoardingPasses {
 
         let (start, end) = window(frame: frame, trip: trip, linked: sortedLinked)
         guard let start, let end else { return .hidden }
-        let visible = today >= start.plus(days: -1) && today <= end
+        // A train that arrives late at night still needs its ticket after midnight.
+        let visible = today >= start.plus(days: -1) && (today <= end || sortedLinked.contains { $0.over.map { $0 > now } == true })
         guard visible else { return BoardingPassDeck(visible: false, initialIndex: 0, passes: passes) }
-
-        let initial = passes.firstIndex { item in
-            let last = item.endDay ?? item.day
-            return last.map { $0 >= today } ?? false
-        } ?? 0
-        return BoardingPassDeck(visible: true, initialIndex: initial, passes: passes)
+        return BoardingPassDeck(visible: true, initialIndex: first(passes, now), passes: passes)
     }
+
+    /// The first of `passes` that is not over at `now`, by time and not by day.
+    static func first(_ passes: [BoardingPassItem], _ now: Date) -> Int { passes.firstIndex { $0.over.map { $0 > now } ?? true } ?? 0 }
 
     private static func dedupe(_ codes: [DetectedCode]) -> [DetectedCode] {
         var seen = Set<String>()
@@ -276,86 +340,161 @@ nonisolated enum BoardingPasses {
         return false
     }
 
-    private static func expandLinked(
-        paper: FolderMail,
-        codes: [DetectedCode],
-        stops: [Stop],
-        trip: FolderTrip?
-    ) -> [(item: BoardingPassItem, begins: Date, riderIndex: Int, paperId: Int, page: Int)] {
-        var out: [(BoardingPassItem, Date, Int, Int, Int)] = []
-        if stops.count == 1 {
-            let stop = stops[0]
-            let riders = stop.leg.people
-            let begins = trip?.begins(stop) ?? .distantPast
-            for (i, code) in codes.enumerated() {
-                let who: String
-                let seat: String
-                let rIndex: Int
-                if codes.count > 1 && codes.count == riders.count {
-                    who = riders[i].name
-                    seat = riders[i].seat
-                    rIndex = i
-                } else if riders.count == 1 {
-                    who = riders[0].name
-                    seat = riders[0].seat
-                    rIndex = 0
-                } else if codes.count == 1 && !riders.isEmpty {
-                    who = riders.map(\.name).joined(separator: ", ")
-                    seat = ""
-                    rIndex = 0
-                } else {
-                    who = ""
-                    seat = ""
-                    rIndex = i
-                }
-                out.append((makeItem(paper: paper, code: code, stop: stop, who: who, seat: seat, codeIndex: i), begins, rIndex, paper.id, code.page))
-            }
-        } else {
-            for (i, code) in codes.enumerated() {
-                let stop = codes.count == stops.count ? stops[i] : stops[0]
-                let begins = trip?.begins(stop) ?? .distantPast
-                let who = stop.leg.people.count == 1 ? stop.leg.people[0].name : stop.leg.people.map(\.name).joined(separator: ", ")
-                let seat = stop.leg.people.count == 1 ? stop.leg.people[0].seat : ""
-                out.append((makeItem(paper: paper, code: code, stop: stop, who: who, seat: seat, codeIndex: i), begins, 0, paper.id, code.page))
-            }
-        }
-        return out
+    /// Where a ride that the paper prints stands by now: its `stop` on the page, or `gone` when the person took it out. With neither nobody can say.
+    private struct Placed { let stop: Stop?; var gone = false }
+
+    private static func place(_ ride: TicketMatch.Ride, _ trip: FolderTrip, _ state: FolderState) -> Placed {
+        if let s = trip.stops.first(where: { s in state.chain(s.entry).contains { $0.id == ride.entry.id } }) { return Placed(stop: s) }
+        let written = Dictionary(state.writtenBookings.map { ($0.id, $0) }) { a, _ in a }
+        guard var e = written[ride.entry.id] else { return Placed(stop: nil) }
+        var seen = Set<Int>()
+        while !e.gone, seen.insert(e.id).inserted, let n = e.replaced.flatMap({ written[$0] }) { e = n }
+        return Placed(stop: trip.stops.first { $0.entry.id == e.id }, gone: e.gone)
     }
 
-    private static func makeItem(
-        paper: FolderMail,
-        code: DetectedCode,
-        stop: Stop,
-        who: String,
-        seat: String,
-        codeIndex: Int
-    ) -> BoardingPassItem {
-        let leg = stop.leg
-        let kind = (leg.type == Leg.flight || code.pkpassBoarding) ? "Boarding pass" : "Ticket"
-        let title = leg.title(stop.entry.words)
-        let whenLine = TripFrame.short(stop.day) + (stop.time.map { ", \(FolderTrip.shown($0))" } ?? "")
-        let placeLine = place(leg)
-        return BoardingPassItem(
-            id: "\(paper.id):\(code.page):\(codeIndex)",
-            paperId: paper.id,
-            fileName: paper.file?.name ?? "",
-            page: code.page,
-            kindLabel: kind,
-            title: title,
-            whenLine: whenLine,
-            placeLine: placeLine,
-            who: who,
-            seat: seat,
-            format: code.format,
-            value: code.value,
-            cropPath: code.cropPath,
-            blurry: code.blurry,
-            isPass: code.isPass,
-            alt: code.alt,
-            raw: code.raw,
-            day: stop.day,
-            endDay: stop.endDay
-        )
+    /// Who travels on `ride`: those whom the paper itself names, each with the newest seat. When it names nobody and another ticket stands for
+    /// the same ride, nobody, since the names of the booking may be those of the other ticket.
+    private static func riders(_ ride: TicketMatch.Ride, _ stop: Stop, _ paper: FolderMail, _ trip: FolderTrip, _ state: FolderState, _ codes: [Int: [DetectedCode]]) -> [Rider] {
+        let chain = state.chain(stop.entry)
+        if ride.own, !ride.leg.people.isEmpty {
+            return ride.leg.people.map { p in
+                if p.name.isBlank { return p }
+                let seats = chain.compactMap { e -> String? in
+                    let l = (Leg.of(e)?.people ?? []).filter { Leg.plain($0.name) == Leg.plain(p.name) }
+                    return l.count == 1 && !l[0].seat.isEmpty ? l[0].seat : nil
+                }
+                return Rider(name: p.name, seat: seats.last ?? p.seat)
+            }
+        }
+        let told = chain.filter { !$0.said && !$0.posted && !$0.added }
+        let other = state.papers.contains { p in
+            p.id != paper.id && p.place == .inside
+                && (told.contains { $0.mail == p.id } || codes[p.id] != nil && matchStops(paper: p, trip: trip, state: state).contains { $0.entry.id == stop.entry.id })
+        }
+        return other ? [] : stop.leg.people
+    }
+
+    /// True when a later mail, that is no ticket itself, has a seat for `ride` and does not say clearly for whom of `people`.
+    private static func seatOpen(_ ride: TicketMatch.Ride, _ stop: Stop, _ people: [Rider], _ state: FolderState) -> Bool {
+        let tickets = Set(state.papers.map(\.id)), known = people.map(\.seat), nameless = people.contains { $0.name.isBlank }
+        return state.chain(stop.entry).contains { e in
+            e.at > ride.entry.at && !e.said && !e.posted && !e.added && !tickets.contains(e.mail)
+                && (Leg.of(e)?.people ?? []).contains { !$0.seat.isBlank && !known.contains($0.seat) && ($0.name.isBlank || nameless) }
+        }
+    }
+
+    /// True when the page now has another time or another train than the paper of the ticket.
+    private static func moved(_ ride: TicketMatch.Ride, _ stop: Stop) -> Bool {
+        let said = ride.entry
+        if said.id == stop.entry.id { return false }
+        if FolderCheck.date(said.value) != stop.day { return true }
+        if let time = FolderCheck.time(said.value).map({ $0.hour * 60 + $0.minute }), let now = stop.time, time != now { return true }
+        return !ride.leg.number.isEmpty && !stop.leg.number.isEmpty && Leg.plain(ride.leg.number) != Leg.plain(stop.leg.number)
+    }
+
+    private static func seated(_ people: [Rider]) -> [Rider] {
+        var seen = Set<String>()
+        return people.filter { !$0.seat.isBlank && seen.insert($0.seat).inserted }
+    }
+
+    /// "Mara Beispiel, 2 people, coach 23, seats 51 and 53". `seats` is empty when the rides have different ones.
+    private static func party(_ names: [String], _ count: Int, _ seats: [Rider]) -> String {
+        let more = count > 1 && names.count < count
+        var parts = [names.joined(separator: ", "), more ? "\(count) people" : ""].filter { !$0.isEmpty }
+        if !seats.isEmpty {
+            let w = TripNumbers.seatWords(seats)
+            parts.append(parts.isEmpty ? w : w.prefix(1).lowercased() + w.dropFirst())
+        }
+        return parts.joined(separator: ", ")
+    }
+
+    /// The codes of `paper`, matched by `TicketMatch`, and only then with what is known of their rides by now: `stands`.
+    private static func expandLinked(
+        paper: FolderMail, codes: [DetectedCode], printed: TicketMatch.Printed, stands: [Int: Placed], trip: FolderTrip, state: FolderState, codesByPaper: [Int: [DetectedCode]],
+        terms: AgreementTerms.Result?, today: Day, now: Date, same: (String, String) -> Bool?
+    ) -> [(item: BoardingPassItem, begins: Date, riderIndex: Int, paperId: Int, page: Int)] {
+        typealias Now = (ride: TicketMatch.Ride, stop: Stop)
+        func byNow(_ l: [TicketMatch.Ride]) -> [Now] {
+            l.compactMap { r in stands[r.entry.id]?.stop.flatMap { $0.leg.cancelled ? nil : (r, $0) } }
+                .sorted { (trip.begins($0.stop), $0.stop.entry.id) < (trip.begins($1.stop), $1.stop.entry.id) }
+        }
+        let paid = printed.paid, live = byNow(paid), rides = live.map(\.stop)
+        // The paper says that it does not cover them, also when another ticket or the word of the person covers the train by now.
+        let open = byNow(printed.rides.filter { !$0.covered }).map(\.stop)
+        if rides.isEmpty, !paid.isEmpty || open.isEmpty { return [] }
+        let changed = Set(live.filter { r, s in s.doubtful || moved(r, s) || seatOpen(r, s, r.leg.people, state) }.map(\.stop.entry.id))
+        let certain = live.filter { !$0.stop.doubtful }, sure = certain.isEmpty ? live : certain
+        let agreement = agreement(paper, sure.map(\.stop), trip, state, terms)
+        if agreement?.cancelled == true { return [] }
+        let orders = sure.isEmpty ? open.map(\.leg.booking) : sure.map { $0.ride.leg.booking.isBlank ? $0.stop.leg.booking : $0.ride.leg.booking }
+        let order = unique(orders.filter { !$0.isBlank }).joined(separator: ", ")
+        let bring = BringLines.shown((agreement.map { $0.effective + $0.conflicts.flatMap { [$0.first, $0.second] } } ?? []).filter { $0.fact.topic == "bring" }.sorted { $0.entry.at > $1.entry.at }
+            .map(\.fact.summary), same: same)
+        let way = agreement.map { a in lines(a).contains { $0.entry.mail == paper.id } ? a.way : "" } ?? ""
+        let covers = paid.isEmpty ? printed.rides : paid, start = covers.min { $0.entry.value < $1.entry.value }?.entry.id
+        return codes.enumerated().compactMap { i, code in
+            // Nobody knows where one of its rides went: then it names none.
+            let share = TicketMatch.share(i, of: codes.count, printed).flatMap { s in s.rides.allSatisfy { r in stands[r.entry.id].map { $0.stop != nil || $0.gone } ?? false } ? s : nil }
+            let mine = byNow(share?.rides ?? [])
+            // Its rides are cancelled or taken out, so nobody needs it.
+            if mine.isEmpty, share != nil { return nil }
+            let all = mine.map { r, s in
+                let l = riders(r, s, paper, trip, state, codesByPaper)
+                guard let one = share?.rider else { return l }
+                return l.indices.contains(one) ? [l[one]] : []
+            }
+            let seats = all.map(seated), oneSeating = Set(seats.map { $0.map(\.seat) }).count <= 1
+            var known = Set<String>()
+            let names = all.flatMap(\.self).map { $0.name.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && known.insert(Leg.plain($0)).inserted }
+            let list = mine.enumerated().map { n, one in
+                let (r, s) = one, seats = seats[n], l = s.leg, to = l.to.name.isEmpty ? l.to.code : l.to.name, clock = s.time.map(FolderTrip.shown) ?? ""
+                return TicketRide(
+                    entry: s.entry.id, title: l.title(s.entry.words), whenLine: TripFrame.short(s.day) + (clock.isEmpty ? "" : ", \(clock)"), placeLine: place(l), clock: clock,
+                    said: [s.time.map(FolderTrip.shown), l.type, to.isEmpty ? nil : "to \(to)"].compactMap(\.self).joined(separator: " "),
+                    seats: oneSeating || seats.isEmpty ? "" : TripNumbers.seatWords(seats), day: s.day, over: trip.ticketOver(s),
+                    doubtful: s.doubtful || moved(r, s) || seatOpen(r, s, all[n], state))
+            }
+            let about = mine.isEmpty ? (rides.isEmpty ? open : rides) : mine.map(\.stop)
+            // The name counts for the ride that comes next. Where it is not clear which one that is, it has only a day that they all have.
+            let next = list.firstIndex { $0.over > now } ?? list.indices.last, days = Set(about.map(\.day))
+            let day = next.map { list[$0].day } ?? (days.count == 1 ? days.first : nil)
+            // The way is the one that the ticket begins with. On a ticket for both ways it is not that of the ride back, also on one day.
+            let named = next.map { mine[$0].ride.entry.id } ?? (covers.count == 1 ? covers[0].entry.id : nil)
+            let name = [named != nil && named == start ? way : "", day.map { $0 == today ? "today" : TripFrame.short($0) } ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
+            let only = all.first.flatMap { $0.count == 1 ? $0[0] : nil }
+            var item = BoardingPassItem(
+                id: "\(paper.id):\(code.page):\(i)", paperId: paper.id, fileName: paper.file?.name ?? "", page: code.page,
+                kindLabel: about.contains { $0.leg.type == Leg.flight } || code.pkpassBoarding ? "Boarding pass" : "Ticket",
+                title: list.first?.title ?? "", whenLine: list.first?.whenLine ?? "", placeLine: list.first?.placeLine ?? "",
+                who: names.joined(separator: ", "), seat: only?.seat ?? "",
+                format: code.format, value: code.value, cropPath: code.cropPath, blurry: code.blurry, isPass: code.isPass, alt: code.alt, raw: code.raw,
+                day: about.map(\.day).min(), endDay: about.map { $0.endDay ?? $0.day }.max()
+            )
+            item.name = name.prefix(1).uppercased() + name.dropFirst()
+            item.nameDay = day
+            item.rides = list
+            item.entries = Set((rides.isEmpty ? [] : about).map(\.entry.id))
+            item.unsure = mine.isEmpty && !paid.isEmpty
+            item.changed = mine.isEmpty ? changed : []
+            item.uncovered = open.map(\.coverLine).filter { !$0.isEmpty }
+            item.party = party(names, max(all.map(\.count).max() ?? 0, names.count), oneSeating ? seats.first ?? [] : [])
+            item.bring = bring; item.order = order
+            item.over = about.map(trip.ticketOver).max()
+            return (item, about.map(trip.begins).min() ?? .distantPast, share?.rider ?? (mine.isEmpty ? i : 0), paper.id, code.page)
+        }
+    }
+
+    private static func unique(_ l: [String]) -> [String] { var seen = Set<String>(); return l.filter { seen.insert($0).inserted } }
+    private static func lines(_ a: AgreementTerms.Agreement) -> [AgreementTerms.TermLine] { a.effective + a.history + a.conflicts.flatMap { [$0.first, $0.second] } }
+
+    /// The terms of the ticket on `paper`: those that it prints itself, else the only ones of its booking, unless they stand on another ticket.
+    private static func agreement(_ paper: FolderMail, _ rides: [Stop], _ trip: FolderTrip, _ state: FolderState, _ terms: AgreementTerms.Result?) -> AgreementTerms.Agreement? {
+        let all = (terms?.agreements ?? []).filter { Leg.ways.contains($0.kind) }
+        let own = all.filter { lines($0).contains { $0.entry.mail == paper.id } }
+        if !own.isEmpty { return own.count == 1 ? own[0] : nil }
+        let papers = Set(state.papers.map(\.id))
+        let fits = all.filter { a in !rides.isEmpty && rides.allSatisfy { BookingTerms.matches(a, $0, trip) } && !lines(a).contains { papers.contains($0.entry.mail) } }
+        return fits.count == 1 ? fits[0] : nil
     }
 
     private static func place(_ leg: Leg) -> String {

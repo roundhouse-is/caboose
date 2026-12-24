@@ -188,6 +188,11 @@ nonisolated struct TripNumbers: Sendable {
     private static func seatLine(_ s: Stop) -> NumberLine? {
         let riders = s.leg.people.filter { !$0.seat.trimmingCharacters(in: .whitespaces).isEmpty }
         guard !riders.isEmpty, s.leg.moves else { return nil }
+        return NumberLine(label: riders.count == 1 ? "Seat" : "Seats", value: seatWords(riders), look: .see, entry: s.entry, kind: seats, names: riders.map(\.name).filter { !$0.isEmpty }.joined(separator: ", "))
+    }
+
+    /// "Coach 27, seats 64 and 65" for `riders` who all have a seat.
+    static func seatWords(_ riders: [Rider]) -> String {
         let parts: [(String, String)] = riders.map { r in
             let p = r.seat.split(separator: "/", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
             return p.count == 2 && p.allSatisfy { !$0.isEmpty } ? (p[0], p[1]) : ("", r.seat.trimmingCharacters(in: .whitespaces))
@@ -197,10 +202,9 @@ nonisolated struct TripNumbers: Sendable {
         func up(_ t: String) -> String { t.prefix(1).uppercased() + t.dropFirst() }
         var coaches: [String] = []
         for p in parts where !coaches.contains(p.0) { coaches.append(p.0) }
-        let value = coaches.count == 1
+        return coaches.count == 1
             ? up([coaches[0].isEmpty ? nil : "Coach \(coaches[0])", seat(parts.map(\.1))].compactMap { $0 }.joined(separator: ", "))
             : up(coaches.map { c in [c.isEmpty ? nil : "coach \(c)", seat(parts.filter { $0.0 == c }.map(\.1))].compactMap { $0 }.joined(separator: ", ") }.joined(separator: "; "))
-        return NumberLine(label: riders.count == 1 ? "Seat" : "Seats", value: value, look: .see, entry: s.entry, kind: seats, names: riders.map(\.name).filter { !$0.isEmpty }.joined(separator: ", "))
     }
 
     /// The table: before the day the booking number; on its day the seats, the booking number, its first phone and the others the decision

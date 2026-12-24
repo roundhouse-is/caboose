@@ -72,6 +72,17 @@ nonisolated final class FolderTrip: @unchecked Sendable {
         return (legs.filter { $0.leg.moves && $0.endDay == s.day }.compactMap(lands) + [t]).max()!
     }
     private func lands(_ s: Stop) -> Date? { s.endDay.map { at(Moment($0, s.endTime ?? Self.noon), s.leg.last.zone) } }
+    /// How long a ticket is still at hand after the arrival.
+    private static let ticket: TimeInterval = 2 * 3_600
+    /// When the ticket of `s` is over: two hours after it arrives, or without that time at the end of the day at the place.
+    func ticketOver(_ s: Stop) -> Date {
+        let zone = s.leg.last.zone
+        guard let end = s.endTime, s.endDay != nil || s.time != nil else { return at(Moment((s.endDay ?? s.day).plus(days: 1), 0), zone) }
+        if let a = lands(s) { return a + Self.ticket }
+        // An arrival without its day is the first such time after the start.
+        let same = at(Moment(s.day, end), zone)
+        return (same < begins(s) ? at(Moment(s.day.plus(days: 1), end), zone) : same) + Self.ticket
+    }
 
     private func place(_ s: TripSpot, _ way: Bool) -> String {
         [s.terminal.isEmpty ? nil : "terminal \(s.terminal)", s.gate.isEmpty ? nil : way ? "gate \(s.gate)" : "platform \(s.gate)"].compactMap(\.self).map { ", \($0)" }.joined()

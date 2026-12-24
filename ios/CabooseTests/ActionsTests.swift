@@ -398,6 +398,15 @@ import UserNotifications
         }
     }
 
+    @Test func aStepSaysHowItIsClosed() throws {
+        let cases = try #require(vectors("actions")["stepButtons"]?.items)
+        #expect(!cases.isEmpty)
+        for c in cases {
+            let e = FolderEntry(id: 1, kind: try #require(FolderEntry.Kind(rawValue: c["kind"]?.text ?? "")), label: c["label"]?.text ?? "", words: "", quote: "", mail: 1, at: .now)
+            #expect(CoverPart.button(e) == c["button"]?.text, "\(c["id"]?.text ?? "")")
+        }
+    }
+
     @Test func shopTurnCasesButtonsAndLockedMatchSharedVectors() throws {
         let doc = try vectors("actions")
         let today = try #require(day(doc["today"]?.text))

@@ -74,7 +74,7 @@ nonisolated struct TripBooking: Sendable {
 }
 
 /// An event of the person's calendar. `whole`: it lasts a whole day or more.
-nonisolated struct TripEvent: Sendable { let title: String, from: Day, to: Day, place: String; var whole = true }
+nonisolated struct TripEvent: Equatable, Sendable { let title: String, from: Day, to: Day, place: String; var whole = true }
 
 /// A town of the trip with its days: the first night to the morning it is left. `bookings` are ids, those that hold first.
 nonisolated struct TripTown: Hashable, Sendable {

@@ -6,7 +6,7 @@ import UserNotifications
 /// `PlannedNotices` brings iOS in line, which is at every change of a folder, every start and every return to the app. `stand` puts right what
 /// is shown already, and `planned` gives what is still to come. No mailbox and no server is asked.
 enum AheadBell {
-    nonisolated static let front = "ahead:", done = "aheaddone", closed = "ahead closed", undo = "ahead undo", way = "ahead way"
+    nonisolated static let front = "ahead:", done = "aheaddone", closed = "ahead closed", undo = "ahead undo", way = "ahead way", ticket = "ahead ticket"
     /// The notice at the place, which iOS shows by itself. It is not one that is planned for a time.
     nonisolated static let arrived = "arrived:"
     /// One that names the place.
@@ -159,7 +159,7 @@ enum AheadBell {
     private static func bell(_ say: Ahead.Say, _ kind: String, _ day: Day?, at: Date) -> Memory.Bell {
         let alert = say.of.map(\.alert).min() ?? at
         return .init(id: kind + (day?.iso ?? "\(Int(alert.timeIntervalSince1970) / 60)"), at: at, keys: say.of.map(\.key), day: day?.iso ?? "",
-                     mark: ([say.title, say.text, say.locked, say.lockedText] + say.of.map { "\($0.key)/\($0.folder?.uuidString ?? "")/\($0.card.entryId)" }).joined(separator: "\n"))
+                     mark: ([say.title, say.text, say.locked, say.lockedText] + say.of.map { "\($0.key)/\($0.folder?.uuidString ?? "")/\($0.card.entryId)/\($0.ticket ?? "")" }).joined(separator: "\n"))
     }
 
     // MARK: How it looks
@@ -172,10 +172,12 @@ enum AheadBell {
         c.body = [say.leave.isEmpty ? "" : say.leave + ".", say.lead, say.text].filter { !$0.isEmpty }.joined(separator: " ")
         c.sound = b.day.isEmpty && say.quiet ? nil : .default
         c.threadIdentifier = stack
-        let to = first.hidden || !b.day.isEmpty ? nil : there(first)
-        c.categoryIdentifier = kind(b.day.isEmpty && !first.hidden ? first.card.closing : "", to?.word ?? "", first.doctor)
+        let open = b.day.isEmpty && !first.hidden
+        // The ticket is what a journey asks for. Its page has the way there.
+        let pass = open ? first.ticket : nil, to = open && pass == nil ? there(first) : nil
+        c.categoryIdentifier = kind(open ? first.card.closing : "", pass == nil ? to?.word ?? "" : TicketDesk.button(first.card), first.doctor)
         // A swipe ends what a morning or a time to go said. After that of an evening the time to go still comes.
-        c.userInfo = Info(folder: first.folder, entry: first.card.entryId, keys: b.keys, day: b.id.hasPrefix(evening) ? b.day : "", to: to?.url.absoluteString ?? "").fields
+        c.userInfo = Info(folder: first.folder, entry: first.card.entryId, keys: b.keys, day: b.id.hasPrefix(evening) ? b.day : "", to: to?.url.absoluteString ?? "", ticket: pass ?? "").fields
         return c
     }
     /// The way there, else the telephone.
@@ -193,19 +195,21 @@ enum AheadBell {
         }
         let words = ["", "Picked up", "Returned", "Checked in", "Checked out", "On board", "Done"]
         return [false, true].flatMap { doctor in
-            words.flatMap { w in ["", "Directions", "Call"].map { to in
-                one(kind(w, to, doctor), (w.isEmpty ? [] : [button(closed, w)]) + (to.isEmpty ? [] : [button(way, to, opens: true)]), doctor ? Ahead.unlockHealth : Ahead.unlock)
+            words.flatMap { w in (["", "Directions", "Call"] + TicketDesk.buttons).map { to in
+                one(kind(w, to, doctor), (w.isEmpty ? [] : [button(closed, w)]) + (to.isEmpty ? [] : [button(TicketDesk.buttons.contains(to) ? ticket : way, to, opens: true)]), doctor ? Ahead.unlockHealth : Ahead.unlock)
             } }
         } + [one(done, [button(undo, "Undo")], " ")]
     }
 
     /// What a notice carries for its buttons.
     nonisolated struct Info: Sendable {
-        var folder: UUID?, entry = 0, keys: [String] = [], day = "", to = ""
-        var fields: [String: Any] { ["folder": folder?.uuidString ?? "", "entry": entry, "keys": keys, "day": day, "to": to] }
-        init(folder: UUID?, entry: Int, keys: [String] = [], day: String = "", to: String = "") { self.folder = folder; self.entry = entry; self.keys = keys; self.day = day; self.to = to }
+        var folder: UUID?, entry = 0, keys: [String] = [], day = "", to = "", ticket = ""
+        var fields: [String: Any] { ["folder": folder?.uuidString ?? "", "entry": entry, "keys": keys, "day": day, "to": to, "ticket": ticket] }
+        init(folder: UUID?, entry: Int, keys: [String] = [], day: String = "", to: String = "", ticket: String = "") {
+            self.folder = folder; self.entry = entry; self.keys = keys; self.day = day; self.to = to; self.ticket = ticket
+        }
         init(_ f: [AnyHashable: Any]) {
-            self.init(folder: (f["folder"] as? String).flatMap(UUID.init), entry: f["entry"] as? Int ?? 0, keys: f["keys"] as? [String] ?? [], day: f["day"] as? String ?? "", to: f["to"] as? String ?? "")
+            self.init(folder: (f["folder"] as? String).flatMap(UUID.init), entry: f["entry"] as? Int ?? 0, keys: f["keys"] as? [String] ?? [], day: f["day"] as? String ?? "", to: f["to"] as? String ?? "", ticket: f["ticket"] as? String ?? "")
         }
     }
 
@@ -254,7 +258,7 @@ enum AheadBell {
             c.title = "\(one.card.closing) at \(FolderTrip.shown(Moment(now, .current).minute))"; c.categoryIdentifier = done; c.interruptionLevel = .passive; c.userInfo = Info(folder: f.id, entry: id).fields
             _ = await center.add(UNNotificationRequest(identifier: done, content: c, trigger: nil))
             await left(i, app, now)
-        case way: await left(i, app, now)
+        case way, ticket: await left(i, app, now)
         case undo:
             if let f = i.folder.flatMap(app.store.folder) { work.reopen(f, i.entry) }
             center.drop(shown: [done])
@@ -271,7 +275,7 @@ enum AheadBell {
         guard i.day.isEmpty else { return }
         var m = memory(app)
         m.caughtUp(now)
-        guard let say = Ahead.go(filled(app, now), now, .current, gone: m.gone, said: m.said.union(i.keys), named: m.named), say.of.allSatisfy({ i.keys.contains($0.key) }) else { return keep(m, app) }
+        guard let say = Ahead.go(await TicketKept.filled(filled(app, now), app, now), now, .current, gone: m.gone, said: m.said.union(i.keys), named: m.named), say.of.allSatisfy({ i.keys.contains($0.key) }) else { return keep(m, app) }
         await post(bell(say, go, nil, at: now), say, sound: false, &m)
         keep(m, app)
     }

@@ -32,6 +32,8 @@ nonisolated enum AgreementTerms {
         var mark: TicketCancel.Mark?
         /// The way and the day of a ticket, as far as they are known, when the folder has more than one.
         var trip: [String] = []
+        /// "Way out" or "Way back" when a paper says which way the ticket is, else blank.
+        var way = ""
     }
     private struct Validity: Equatable { var start = "", end = "" }
     private struct Route: Hashable { var from: String, to: String }
@@ -779,13 +781,14 @@ nonisolated enum AgreementTerms {
             guard let d = FolderCheck.date(start), let date = cal.date(from: DateComponents(year: d.year, month: d.month, day: d.day, hour: 12)) else { return "" }
             return shortDay.string(from: date)
         }
-        var nameOf: [String: String] = [:]
+        var nameOf: [String: String] = [:], wayOf: [String: String] = [:]
         let grouped = Dictionary(grouping: built.filter { tickets.contains($0.kind) && !$0.id.isEmpty }) { "\($0.kind):\(meta[$0.key]?.base ?? $0.key)" }
         for (_, list) in grouped {
             for a in list {
                 let dir = meta[a.key]?.direction ?? ""
                 let word = dir == "out" ? "Way out" : dir == "back" ? "Way back" : ""
                 guard !word.isEmpty else { continue }
+                wayOf[a.key] = word
                 let day = dayWords(meta[a.key]?.startDay ?? "")
                 nameOf[a.key] = [word, day].filter { !$0.isEmpty }.joined(separator: ", ")
             }
@@ -934,7 +937,7 @@ nonisolated enum AgreementTerms {
             a.failedReads = single ? failedReads : failedReads.filter { f in a.sources.contains { $0.id == f.id } }
             a.cancelled = !(marks[a.key] ?? []).isEmpty
             a.mark = markOf(a)
-            a.name = nameOf[a.key] ?? ""
+            a.name = nameOf[a.key] ?? ""; a.way = wayOf[a.key] ?? ""
             if own.count > 1, own.contains(a.key) { a.trip = ticket(a)?.trip ?? [] }
             return a
         }
