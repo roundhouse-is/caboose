@@ -130,6 +130,29 @@ nonisolated enum Providers {
     }
 }
 
+/// The question before the mail password of `address` goes to `hosts`, which only the website or the DNS of its domain named. As with
+/// `LoginHosts`, a name below the domain is no exception. The shared cases are in `mail-host-ask.json`.
+nonisolated struct MailAsk: Equatable, Sendable {
+    let address: String, hosts: [String]
+    var title: String { "Send your mail password to \(hosts.joined(separator: " and "))?" }
+    var line: String {
+        let d = Providers.domain(address)
+        return hosts.count == 1 ? "\(d) names this server for its mail. Caboose does not know it, so this may be another company. To read and send mail there, Caboose has to send it the password of \(address)."
+            : "\(d) names these servers for its mail. Caboose does not know them, so this may be another company. To read and send mail there, Caboose has to send them the password of \(address)."
+    }
+
+    /// The hosts of `p` that the domain named: neither of a provider in the table nor the usual names that Caboose guesses.
+    static func named(_ p: Provider, _ domain: String) -> [String] {
+        once([p.imap, p.smtp]).filter { h in !h.isEmpty && h != "imap.\(domain)" && h != "smtp.\(domain)" && !Providers.all.contains { $0.imap == h || $0.smtp == h } }
+    }
+    /// Nil when the password goes to nobody the person did not type or agree to. `use`: the servers it is about to go to.
+    static func of(_ address: String, use: [String], named: some Collection<String>, agreed: some Collection<String>) -> MailAsk? {
+        let hosts = once(use.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }).filter { named.contains($0) && !agreed.contains($0) }
+        return hosts.isEmpty ? nil : MailAsk(address: address.trimmingCharacters(in: .whitespacesAndNewlines), hosts: hosts)
+    }
+    private static func once(_ all: [String]) -> [String] { all.reduce(into: []) { if !$0.contains($1) { $0.append($1) } } }
+}
+
 /// Google's app password as somebody copies it: sixteen letters in groups of four.
 nonisolated enum AppPassword {
     static func of(_ text: String) -> String? {

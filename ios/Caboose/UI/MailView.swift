@@ -98,6 +98,8 @@ struct MailSection: View {
 struct MailDraft: Codable, Equatable {
     var stage: String, address: String, provider: String
     var imap = "", smtp = "", imapPort = "993", smtpPort = "465", user = "", starttls = false
+    /// Hosts that the domain named, see `MailAsk`. Without them a return to the setup would forget to ask.
+    var named: [String]?
     static let key = "mailDraft"
     @MainActor static func load(_ app: AppModel) -> MailDraft? { app.kept(key) }
     @MainActor static func clear(_ app: AppModel) { app.forget(key) }
@@ -130,6 +132,10 @@ struct AddMailView: View {
     @State private var imap = ""
     @State private var smtp = ""
     @State private var user = ""
+    /// Hosts that the domain named, those the person agreed to, and whether the question about them is open.
+    @State private var named: [String] = []
+    @State private var agreed: Set<String> = []
+    @State private var asking = false
     @State private var bad = false
     @State private var job: Task<Void, Never>?
     @State private var lookedUp: (address: String, route: Providers.Route)?
@@ -234,10 +240,12 @@ struct AddMailView: View {
         case .proton: at = "proton"
         case .working, .failed, .allow: return nil
         }
-        return MailDraft(stage: at, address: address, provider: provider.name, imap: imap, smtp: smtp, imapPort: imapPort, smtpPort: smtpPort, user: user, starttls: provider.starttls)
+        return MailDraft(stage: at, address: address, provider: provider.name, imap: imap, smtp: smtp, imapPort: imapPort, smtpPort: smtpPort, user: user, starttls: provider.starttls, named: named)
     }
     private func resume(_ d: MailDraft) {
         address = d.address; imap = d.imap; smtp = d.smtp; imapPort = d.imapPort; smtpPort = d.smtpPort; user = d.user
+        // A setup that the last release kept does not say who named the servers.
+        named = d.named ?? MailAsk.named(Provider(name: d.provider, imap: d.imap, smtp: d.smtp), Providers.domain(d.address))
         provider = ([MailOAuth.outlook] + Providers.all).first { $0.name == d.provider }
             ?? Provider(name: d.provider, imap: d.imap, smtp: d.smtp, imapPort: Int(d.imapPort) ?? 993, smtpPort: Int(d.smtpPort) ?? 465, starttls: d.starttls)
         stage = switch d.stage {
@@ -394,14 +402,14 @@ struct AddMailView: View {
         address = trimmedAddress
         guard MailBuilder.valid(address), there == nil else { return }
         provider = p; user = address; imap = p.imap; smtp = p.smtp; imapPort = "\(p.imapPort)"; smtpPort = "\(p.smtpPort)"
-        secret = ""; bad = false
+        secret = ""; bad = false; named = []; asking = false
         move(ask)
     }
 
     private func find() {
         address = trimmedAddress
         guard MailBuilder.valid(address), there == nil else { return }
-        field = nil; secret = ""; bad = false; job?.cancel()
+        field = nil; secret = ""; bad = false; named = []; asking = false; job?.cancel()
         job = Task {
             await Keyboard.away()
             guard !Task.isCancelled else { return }
@@ -421,6 +429,7 @@ struct AddMailView: View {
                     stage = ask
                 }
             case .other(let p):
+                named = MailAsk.named(p, Providers.domain(address))
                 provider = p; user = address; imap = p.imap; smtp = p.smtp; imapPort = "\(p.imapPort)"; smtpPort = "\(p.smtpPort)"
                 stage = ask
             }
@@ -576,6 +585,8 @@ struct AddMailView: View {
                     Button("Open \(provider.name)") { browse(page) }.buttonStyle(OutlineButton())
                 }
                 NumberedStep(number: 2, title: "Bring it here") { PasteWords { secret = $0.trimmed; connect() }; typed }
+            } else if asking, let sure {
+                PasswordQuestion(title: sure.title, line: sure.line) { asking = false } yes: { agreed.formUnion(sure.hosts); asking = false; connect() }
             } else {
                 Text("If your provider has app passwords, make one for Caboose in your account there. Otherwise use the password of the mailbox.").voice(.body, Ink.soft)
                 PasteWords { secret = $0.trimmed; connect() }
@@ -584,8 +595,9 @@ struct AddMailView: View {
                     .padding(14).frame(maxWidth: .infinity, alignment: .leading).card().accessibilityElement(children: .combine)
                 Button("Use other servers") { move(.servers) }.buttonStyle(WordButton())
             }
-        } foot: { connectButton }
+        } foot: { if !asking || sure == nil { connectButton } }
     }
+    private var sure: MailAsk? { MailAsk.of(address, use: [imap, smtp], named: named, agreed: agreed) }
     private var servers: some View {
         SetupPage(title: "Mail servers") {
             Text("Your mail provider's help page lists them. Both connections are encrypted.").voice(.body, Ink.soft)
@@ -608,6 +620,7 @@ struct AddMailView: View {
 
     private func connect() {
         guard !secret.isBlank else { return }
+        if sure != nil { asking = true; move(.password); return }
         secret = isGoogle ? AppPassword.of(secret) ?? secret.trimmed : secret
         let servers = Provider(name: provider.name, imap: imap.trimmed, smtp: smtp.trimmed, imapPort: port(imapPort) ?? 993, smtpPort: port(smtpPort) ?? 465)
         let box = Mailbox(address, servers, user: user.trimmed, imapPort: port(imapPort) ?? 993)
@@ -714,17 +727,22 @@ private struct CalendarQuestion: View {
         if !lookingAt.isEmpty {
             HStack(spacing: 12) { Lamp(color: Ink.amber, pulse: true, size: 10); Text(WrapWords.hostBreaks("Looking for calendars at \(lookingAt)")).voice(.body) }.accessibilityElement(children: .combine)
         } else if let ask {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(WrapWords.hostBreaks(ask.title)).voice(.strong).accessibilityLabel(ask.title)
-                Text(WrapWords.hostBreaks(ask.line)).voice(.small, Ink.soft).accessibilityLabel(ask.line)
-                ActionPair {
-                    Button("No") { Task { await app.calendars.answer(id, ask.place, yes: false) } }.buttonStyle(OutlineButton())
-                } main: {
-                    Button("Send password") { Task { lookingAt = ask.place; await app.calendars.answer(id, ask.place, yes: true); lookingAt = "" } }.buttonStyle(MainButton())
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true).padding(.vertical, 6)
+            PasswordQuestion(title: ask.title, line: ask.line) { Task { await app.calendars.answer(id, ask.place, yes: false) } }
+                yes: { Task { lookingAt = ask.place; await app.calendars.answer(id, ask.place, yes: true); lookingAt = "" } }
         }
+    }
+}
+
+/// Whether the mail password may go to a host that the person did not name.
+private struct PasswordQuestion: View {
+    let title: String, line: String, no: () -> Void, yes: () -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(WrapWords.hostBreaks(title)).voice(.strong).accessibilityLabel(title)
+            Text(WrapWords.hostBreaks(line)).voice(.small, Ink.soft).accessibilityLabel(line)
+            ActionPair { Button("No", action: no).buttonStyle(OutlineButton()) } main: { Button("Send password", action: yes).buttonStyle(MainButton()) }
+        }
+        .fixedSize(horizontal: false, vertical: true).padding(.vertical, 6)
     }
 }
 

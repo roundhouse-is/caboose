@@ -353,6 +353,27 @@ nonisolated private final class FakeMail: MailBackend, @unchecked Sendable {
             }
         }
     }
+    @Test func aHostThatOnlyTheDomainNamedIsAskedAbout() throws {
+        final class BundleTag {}
+        let url = try #require(Bundle(for: BundleTag.self).url(forResource: "mail-host-ask", withExtension: "json"))
+        let root = try #require(JSON.parse(String(contentsOf: url, encoding: .utf8)))
+        func texts(_ o: JSON, _ k: String) -> [String] { (o[k]?.items ?? []).compactMap(\.text) }
+        for v in try #require(root["named"]?.items) {
+            let p = Provider(name: "Other", imap: try #require(v["imap"]?.text), smtp: try #require(v["smtp"]?.text))
+            #expect(MailAsk.named(p, try #require(v["domain"]?.text)) == texts(v, "named"), "\(v["name"]?.text ?? "")")
+        }
+        for v in try #require(root["ask"]?.items) {
+            #expect((MailAsk.of("alex@studio.example", use: texts(v, "use"), named: texts(v, "named"), agreed: texts(v, "agreed"))?.hosts ?? []) == texts(v, "hosts"), "\(v["name"]?.text ?? "")")
+        }
+        let one = MailAsk(address: "alex@studio.example", hosts: ["mail.host.example"]), two = MailAsk(address: "alex@studio.example", hosts: ["mail.host.example", "out.host.example"])
+        #expect(one.title == "Send your mail password to mail.host.example?")
+        #expect(one.line == "studio.example names this server for its mail. Caboose does not know it, so this may be another company. To read and send mail there, Caboose has to send it the password of alex@studio.example.")
+        #expect(two.title == "Send your mail password to mail.host.example and out.host.example?")
+        #expect(two.line == "studio.example names these servers for its mail. Caboose does not know them, so this may be another company. To read and send mail there, Caboose has to send them the password of alex@studio.example.")
+        // What the last release kept has no list of names.
+        let old = #"{"stage":"password","address":"alex@studio.example","provider":"Other","imap":"mail.host.example","smtp":"smtp.studio.example","imapPort":"993","smtpPort":"465","user":"alex","starttls":false}"#
+        #expect(try JSONDecoder().decode(MailDraft.self, from: Data(old.utf8)).named == nil)
+    }
     @Test func autoconfigFetchUsesHttpsOnlyAndParsesEncryptedServers() async throws {
         let web = try StandIn()
         let xml = """
