@@ -54,6 +54,8 @@ enum Debug {
         for (k, n) in counts.sorted(by: { $0.key < $1.key }) { print("LOOK total kind=\(k) n=\(n)") }
     }
 
+    /// The version that this iPhone is said to have had before, empty for one that kept nothing (`CABOOSE_NEWS_HAD=0.17.0`).
+    static var newsHad: String? { env["CABOOSE_NEWS_HAD"] }
     static var fresh: Bool { env["CABOOSE_FRESH"] != nil }
     /// The test scheme sets it for the app that holds the unit tests.
     static var hostsTests: Bool { env["CABOOSE_TEST_HOST"] != nil }

@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum SettingsPage: Hashable {
-    case server, connections, search, mayDo, instructions, voice, look, backup, more, skills, suggestions, browser, lock, about, shopping, runTimes
+    case server, connections, search, mayDo, instructions, voice, look, backup, more, skills, suggestions, browser, lock, about, shopping, runTimes, whatsNew
 }
 
 /// The top of Settings: the same eight rows on both phones. Each row opens a page.
@@ -65,7 +65,8 @@ struct SettingsView: View {
             voice: caps.voicePage, voiceLine: voiceLine, look: look, backup: backup,
             healthFolder: health, lockState: lockState, skills: app.skilled(), suggestions: true,
             browser: app.caps.tools, bank: false, replyHelp: false, calls: false, callsNeed: false,
-            screenControl: false, python: false, about: true
+            screenControl: false, python: false, about: true,
+            version: WhatsNew.row(WhatsNew.here)
         )
     }
 
@@ -119,6 +120,7 @@ struct SettingsView: View {
                     case .about: AboutPage()
                     case .shopping: ShoppingSettingsPage()
                     case .runTimes: RunTimesPage()
+                    case .whatsNew: WhatsNewPage()
                     }
                 }
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.tint(Ink.text) } }
@@ -149,6 +151,7 @@ struct SettingsView: View {
                 case .shopping: path = [.shopping]
                 case .server: path = [.server]
                 case .runTimes: path = [.more, .about, .runTimes]
+                case .whatsNew: path = [.more, .whatsNew]
                 }
             }
         }
@@ -496,6 +499,7 @@ private struct MoreSettingsView: View {
                     case "shopping": NavigationLink { ShoppingSettingsPage() } label: { settingsRow(e) }
                     case "browser": NavigationLink { BrowserSettingsPage() } label: { settingsRow(e) }
                     case "lock": NavigationLink { LockPage() } label: { settingsRow(e) }
+                    case "whats-new": NavigationLink { WhatsNewPage() } label: { settingsRow(e) }
                     case "about": NavigationLink { AboutPage() } label: { settingsRow(e) }
                     default: EmptyView()
                     }

@@ -27,6 +27,9 @@ targets:
       # One copy of the fonts for both apps.
       - path: ../android/app/src/main/res/font
         buildPhase: resources
+      # What changed in each version, the same file for both apps and for the release.
+      - path: ../WHATS-NEW.md
+        buildPhase: resources
     dependencies:
       - target: Share
       - target: Widgets

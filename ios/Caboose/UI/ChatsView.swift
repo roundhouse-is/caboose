@@ -70,6 +70,9 @@ struct ChatsView: View {
     @State private var renaming: Folder?
     @State private var sharing: Folder?
     @State private var tidying = false
+    /// The room of the line about an update, kept after its cross for as long as Chats stays open.
+    @State private var newsRoom = false
+    private var updated: Bool { WhatsNew.line(WhatsNew.here, seen: app.settings.newsSeen) }
     @AccessibilityFocusState private var focusedRow: Router.ReturnMark?
     private let nearby: ((String) async -> Meanings.Near?)?
     /// `closest` stands in for what the server finds near to the words in meaning.
@@ -124,6 +127,9 @@ struct ChatsView: View {
                             temporaryRow(temp)
                         }
                         YourTurnSection(board: board, limit: 3, onUndo: { msg, undo in turnUndo = YourTurnUndo(message: msg, undo: undo) }, onBanner: { mailBanner = $0 })
+                        if updated || newsRoom {
+                            NewsLine(on: updated, open: { router.settingsFocus = .whatsNew; router.showSettings = true }, close: { app.settings.newsSeen = WhatsNew.seen(app.settings.newsSeen, app: WhatsNew.version) })
+                        }
                         NavigationLink { MemoryView() } label: { way("Memory", "bookmark", memories.count, "saved") }.plainRow()
                         let kept = (documents.map(Filed.document) + attached.map(Filed.file) + pictures.map(Filed.picture)).filter(router.there), open = kept.count { !app.locked($0.chat) }
                         NavigationLink(value: Router.Page.files) { way("Files", "folder", open, "kept", countWord: open == 0 && !kept.isEmpty ? "Locked" : nil) }.plainRow()
@@ -147,7 +153,10 @@ struct ChatsView: View {
                 .padding(.bottom, typed.isEmpty ? bar + 12 : 12)
                 .contentMargins(.bottom, typed.isEmpty ? bar : 12, for: .scrollContent)
                 .scrollDismissesKeyboard(.interactively)
-                .onAppear { focusReturned(proxy) }
+                .onAppear { newsRoom = updated; focusReturned(proxy) }
+                .onChange(of: updated) { if updated { newsRoom = true } }
+                // Under the sheet of Settings the rows may close up.
+                .onChange(of: router.showSettings) { newsRoom = updated && !router.showSettings }
                 .onChange(of: router.returned) { focusReturned(proxy) }
             }
             VStack(spacing: 0) {

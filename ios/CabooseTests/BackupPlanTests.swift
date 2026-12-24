@@ -164,6 +164,14 @@ import Testing
         _ = try await done("the restore") { [folder, there] in try await r.restore(folder.appending(path: there[0]), pass: "a good passphrase") }
         #expect(b.state == before && b.keyed && b.drive.ready)
     }
+    @Test func aRestoreLeavesWhatWasSeenOfTheNewsAndWhatRan() async throws {
+        app.settings.newsSeen = "1.0.0"; app.keep(.init(last: "1.2.0", before: "1.1.0"))
+        try b.set(pass: "a good passphrase"); try b.choose(folder); try await settled()
+        app.settings.newsSeen = "2.0.0"; app.keep(.init(last: "2.2.0", before: "2.1.0"))
+        let r = Router(app)
+        _ = try await done("the restore") { [folder, there] in try await r.restore(folder.appending(path: there[0]), pass: "a good passphrase") }
+        #expect(app.settings.newsSeen == "2.0.0" && app.ran == .init(last: "2.2.0", before: "2.1.0"))
+    }
     @Test func cancelLeavesNothingBehind() async throws {
         try await signIn(); try b.set(pass: "a good passphrase"); web.hold("/upload/s3"); web.hold("/upload/s4"); web.hold("/upload/s5")
         b.chooseDrive()

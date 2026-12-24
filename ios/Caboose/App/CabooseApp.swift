@@ -586,6 +586,7 @@ struct CabooseApp: App {
         if Debug.shellSeed != nil {
             Debug.seedShell(app, router: router)
         }
+        if let had = Debug.newsHad { app.settings.newsSeen = had; app.keep(.init(last: app.ran.last, before: had)) }
         if Debug.navSeed == "chats" {
             Debug.seedNav(app, router: router)
         }

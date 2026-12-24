@@ -44,6 +44,8 @@ struct SettingsRows {
         let screenControl: Bool
         let python: Bool
         let about: Bool
+        /// The version of the app, nil when it cannot say what is new in it.
+        var version: String?
     }
 
     private static func connectionValue(_ n: Int) -> String {
@@ -68,6 +70,7 @@ struct SettingsRows {
         if android && i.screenControl { more.append(SettingsEntry("screenControl", "Control this screen")) }
         if android && i.python { more.append(SettingsEntry("python", "Run code")) }
         if !i.healthFolder { more.append(SettingsEntry("lock", "Lock", i.lockState)) }
+        if let v = i.version { more.append(SettingsEntry("whats-new", "What's new", v)) }
         if i.about { more.append(SettingsEntry("about", "About")) }
         let moreNeeds = android && i.calls && i.callsNeed ? 1 : 0
         let moreValue: String

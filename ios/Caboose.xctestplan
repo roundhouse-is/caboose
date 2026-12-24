@@ -81,7 +81,8 @@
         "TripRentalShotsUITests",
         "TripSearchShotsUITests",
         "TripSetupShotsUITests",
-        "VoiceWordsShotsUITests"
+        "VoiceWordsShotsUITests",
+        "WhatsNewShotsUITests"
       ],
       "target": {
         "containerPath": "container:Caboose.xcodeproj",

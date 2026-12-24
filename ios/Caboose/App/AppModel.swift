@@ -74,6 +74,8 @@ nonisolated struct Settings: Codable, Equatable {
     var giftCalendars: Set<String> = []
     /// Where the weather is asked, empty for MET Norway. No screen sets it yet.
     var weatherAddress = ""
+    /// The last version whose news was seen, or whose line about it was closed. Empty after an update from a version that did not keep it, see `WhatsNew`. Not in backups.
+    var newsSeen = ""
 
     mutating func recordResearchMinutes(_ depth: ResearchDepth, _ sv: ModelServer, _ model: String, _ mins: Int) {
         let k = ResearchDepth.historyKey(depth, server: sv, model: model)
@@ -109,6 +111,7 @@ nonisolated struct Settings: Codable, Equatable {
         shopGifts = read(.shopGifts, usual.shopGifts)
         giftCalendars = read(.giftCalendars, usual.giftCalendars)
         weatherAddress = read(.weatherAddress, usual.weatherAddress)
+        newsSeen = read(.newsSeen, usual.newsSeen)
         if servers.isEmpty { try adopt(decoder) }
     }
     private enum Old: CodingKey { case url, models, lastURL }
@@ -155,6 +158,9 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
             if settings.lockOn != oldValue.lockOn { PlannedNotices.soon() }
         }
     }
+    /// The versions that ran on this iPhone, for the rule on What's new. Apart from `newsSeen`, which says whether the line is closed. Not in backups.
+    private(set) var ran: WhatsNew.Ran
+    func keep(_ r: WhatsNew.Ran) { if r != ran { ran = r; defaults.set(r.last, forKey: "newsRan"); defaults.set(r.before, forKey: "newsBefore") } }
     /// What is known of each server. What follows here without the name of a job is about the server that chats run on.
     let states: ServerStates
     var list: ModelList? { list(of: .chat) }
@@ -237,7 +243,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     let chatGpt: ChatGptAccounts
     @ObservationIgnored private(set) lazy var kagi: KagiSignIn = KagiSignIn(app: self, keychain: secrets.drawer)
 
-    init(store: Store, defaults: UserDefaults = .standard, secrets: Secrets = Secrets(), lock customLock: AppLock? = nil) {
+    init(store: Store, defaults: UserDefaults = .standard, secrets: Secrets = Secrets(), lock customLock: AppLock? = nil, version: String = WhatsNew.version) {
         SelfHelpFaults.use(store.home.appending(path: "selfhelp.json"))
         self.store = store; self.defaults = defaults; links = FolderLinks(store.home, moving: defaults); self.secrets = secrets; connections = Connections(folder: store.home, secrets: secrets)
         lock = customLock ?? AppLock()
@@ -245,8 +251,12 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         self.mail = mail; self.proton = proton
         calendars = CalendarDesk(mail: mail, proton: proton)
         func load<T: Decodable>(_ name: String) -> T? { defaults.data(forKey: name).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
-        let kept = load("settings") ?? Settings()
+        var kept = load("settings") ?? Settings()
+        // An app that was set up without keeping this was updated. One without a server was just installed, and nothing in it is news.
+        let fresh = kept.newsSeen.isEmpty && kept.servers.isEmpty
+        if fresh { kept.newsSeen = version }
         settings = kept
+        ran = WhatsNew.Ran(last: defaults.string(forKey: "newsRan") ?? "", before: defaults.string(forKey: "newsBefore") ?? "")
         states = ServerStates(defaults, kept.servers.map(\.url), secrets)
         chatGpt = ChatGptAccounts(secrets)
         blind = load("blind") ?? [:]; takesTools = load("tools") ?? [:]; strictTools = load("strict") ?? [:]; inWords = load("inWords") ?? [:]; nameless = load("nameless") ?? []; learned = load("learned") ?? [:]; edits = load("edits") ?? [:]
@@ -276,6 +286,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         plainPage = { try await PageReading.read($0, pageHost, judge: false) }
         lock.isOn = { [weak self] in self?.settings.lockOn ?? true }
         audio.title = { [weak self] in self?.playing($0, $1) ?? $0 }
+        keep(WhatsNew.start(ran, app: version, fresh: fresh))
     }
 
     /// The chat stands behind the shut lock, so no list, search or tool gives anything of it but the title that Chats shows.
