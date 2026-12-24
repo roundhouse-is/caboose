@@ -1,0 +1,63 @@
+{
+  "chunk_most": 16379,
+  "layer": "caboose streams 1",
+  "payloads": [
+    {
+      "name": "ping",
+      "payload_hex": "010102030405060708"
+    },
+    {
+      "name": "pong for it",
+      "payload_hex": "020102030405060708"
+    },
+    {
+      "bytes_hex": "474554202f68656c6c6f20485454502f312e310d0a686f73743a206361626f6f73650d0a0d0a",
+      "name": "request on stream 1 of the dialing side, then the end of its half",
+      "payload_hex": "00000200010000000027bba054000000010000000100000026474554202f68656c6c6f20485454502f312e310d0a686f73743a206361626f6f73650d0a0d0a",
+      "stream": 1
+    },
+    {
+      "name": "stop of stream 1",
+      "payload_hex": "00000000080000000100000000"
+    }
+  ],
+  "refused": [
+    {
+      "ends_line_with": "protocol fault",
+      "name": "empty payload",
+      "payload_hex": ""
+    },
+    {
+      "ends_line_with": "protocol fault",
+      "name": "unknown kind 3",
+      "payload_hex": "03"
+    },
+    {
+      "ends_line_with": "protocol fault",
+      "name": "ping of 7 bytes",
+      "payload_hex": "0101020304050607"
+    },
+    {
+      "ends_line_with": "protocol fault",
+      "name": "yamux version 1",
+      "payload_hex": "00010000010000000100000000"
+    },
+    {
+      "ends_line_with": "protocol fault",
+      "name": "frame of 4 GB",
+      "payload_hex": "000000000100000001ffffffff"
+    },
+    {
+      "ends_line_with": "protocol fault",
+      "name": "credit of 4 GB on a new stream",
+      "payload_hex": "000001000100000001ffffffff"
+    }
+  ],
+  "sent_only_smaller": {
+    "name": "stream bytes over the size",
+    "note": "a sender never makes it, a receiver may take it: the session limits the size",
+    "payload_bytes": 16381
+  },
+  "streams_most": 64,
+  "window": 262144
+}

@@ -32,6 +32,7 @@ jobs:
     outputs:
       android: ${{ steps.paths.outputs.android }}
       ios: ${{ steps.paths.outputs.ios }}
+      line: ${{ steps.paths.outputs.line }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,12 +49,13 @@ jobs:
             cat "$changed"
             all='^(Makefile$|WHATS-NEW\.md$|\.github/workflows/ci\.yml$)'
             # Both apps carry WHATS-NEW.md. The iPhone app reads its fonts and its test cases from android/.
-            grep -qE "$all|^android/" "$changed" && android=true || android=false
-            grep -qE "$all|^ios/|^android/app/src/(test/resources|main/res/font)/" "$changed" && ios=true || ios=false
+            grep -qE "$all|^android/|^line/" "$changed" && android=true || android=false
+            grep -qE "$all|^ios/|^line/|^android/app/src/(test/resources|main/res/font)/" "$changed" && ios=true || ios=false
+            grep -qE "$all|^line/|^ios/ComputerLine/|^android/app/(build\.gradle\.kts$|src/main/java/app/caboose/computer/line/)" "$changed" && line=true || line=false
           else
-            android=true ios=true
+            android=true ios=true line=true
           fi
-          { echo "android=$android"; echo "ios=$ios"; } | tee -a "$GITHUB_OUTPUT"
+          { echo "android=$android"; echo "ios=$ios"; echo "line=$line"; } | tee -a "$GITHUB_OUTPUT"
 
   hygiene:
     name: hooks, docs and site
@@ -138,6 +140,45 @@ jobs:
           path: android/app/build/reports
           retention-days: 7
 
+  # The line to a computer: its tests, and that every processor of the release gets it. The android job needs no
+  # Rust, because the Kotlin calls are in the tree. This one checks that they and the licences are up to date.
+  line:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.line != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      # The version that android/app/build.gradle.kts names, for the line to a computer.
+      - name: NDK
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" > /dev/null
+      - name: Install cargo-about
+        env:
+          ABOUT: cargo-about-0.8.4-x86_64-unknown-linux-musl
+          ABOUT_SHA256: c7381aa0cdc41fc0ee662cec8daa260da7817ad8ddea04cd4ddad425460adf14
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$ABOUT.tar.gz" \
+            "https://github.com/EmbarkStudios/cargo-about/releases/download/0.8.4/$ABOUT.tar.gz"
+          echo "$ABOUT_SHA256  $RUNNER_TEMP/$ABOUT.tar.gz" | sha256sum --check --status -
+          mkdir -p "$HOME/.local/bin"
+          tar -xzf "$RUNNER_TEMP/$ABOUT.tar.gz" -C "$HOME/.local/bin" --strip-components=1 "$ABOUT/cargo-about"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Lint and test
+        run: make line/check
+      - name: The calls and the licences are up to date
+        run: |
+          make line/bindings line/licences
+          git diff --exit-code
+      - name: Build for every processor
+        run: make line/android
+
   # A Mac costs ten times the minutes of Linux while the repository is private, so there this job runs
   # only when it is started by hand. In a public repository it runs like the others.
   ios:
@@ -159,6 +200,9 @@ jobs:
           persist-credentials: false
       - name: XcodeGen
         run: command -v xcodegen || brew install xcodegen
+      # The line to a computer is written in Rust. rustup takes the version from line/rust-toolchain.toml.
+      - name: Rust
+        run: command -v rustup || { brew install rustup && echo "$(brew --prefix rustup)/bin" >> "$GITHUB_PATH"; }
       # The speech runtime comes as two archives from GitHub releases. Kept here, they are fetched once per
       # version, and Swift Package Manager checks their sums either way.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -268,7 +312,7 @@ jobs:
   # result of `android` is a success only when every one of its jobs is.
   gate:
     if: always()
-    needs: [changes, hygiene, android, ios]
+    needs: [changes, hygiene, android, ios, line]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -281,5 +325,5 @@ jobs:
           echo "$RESULTS"
           jq -e 'def passed($job): .[$job].result == "success"
               or (.[$job].result == "skipped" and .changes.outputs[$job] == "false");
-            .changes.result == "success" and .hygiene.result == "success" and passed("android")
+            .changes.result == "success" and .hygiene.result == "success" and passed("android") and passed("line")
             and (passed("ios") or (env.PRIVATE == "true" and .ios.result == "skipped"))' <<< "$RESULTS"

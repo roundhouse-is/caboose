@@ -1,0 +1,5 @@
+# The version for every build, here, on a Mac and on GitHub. rustup fetches it when it is missing.
+[toolchain]
+channel = "1.100.0"
+profile = "minimal"
+components = ["clippy", "rustfmt"]

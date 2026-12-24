@@ -159,16 +159,22 @@ private struct ListenView: View {
     private var delete: some View { Button { app.settings.phoneHears = false; app.ear.delete() } label: { Text("Delete").frame(minHeight: 48) }.buttonStyle(WordButton()).accessibilityLabel("Delete the download for listening") }
 }
 
-/// Whose work the iPhone listens with.
-struct EarCredits: View {
+/// Whose work the iPhone listens with, and whose work the line to a computer is made of.
+struct Credits: View {
+    @Environment(AppModel.self) private var app
     var body: some View {
         List {
-            Section {
+            if app.ear.can != .no { Section {
                 Text("Parakeet TDT 0.6B v3 by NVIDIA, CC BY 4.0, in the smaller int8 files of the sherpa-onnx project. It runs on sherpa-onnx, Apache 2.0, with ONNX Runtime, MIT.").voice(.body)
                 link("Parakeet licence", "https://creativecommons.org/licenses/by/4.0/")
                 link("sherpa-onnx licence", "https://github.com/k2-fsa/sherpa-onnx/blob/v2.0.4/LICENSE")
                 link("ONNX Runtime licence", "https://github.com/microsoft/onnxruntime/blob/main/LICENSE")
             } header: { head("Listening on this iPhone") }
+            .listRowBackground(Ink.surface) }
+            Section {
+                Text(LineLicences.words(used: ComputerSwitch.on)).voice(.body)
+                NavigationLink { LineLicencesPage() } label: { Text(LineLicences.title).voice(.body).frame(minHeight: 48) }
+            } header: { head(LineLicences.section) }
             .listRowBackground(Ink.surface)
         }
         .settingsPage("Credits")

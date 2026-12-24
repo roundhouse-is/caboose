@@ -5,10 +5,11 @@ repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0
     hooks:
+      # The calls and the licences of line/ are written by a program.
       - id: trailing-whitespace
-        exclude: '^design/canvas/'
+        exclude: '^(design/canvas/|line/LICENCES\.txt$|ios/ComputerLine/|android/app/src/main/java/app/caboose/computer/line/)'
       - id: end-of-file-fixer
-        exclude: '^design/canvas/'
+        exclude: '^(design/canvas/|line/LICENCES\.txt$|ios/ComputerLine/|android/app/src/main/java/app/caboose/computer/line/)'
       - id: check-yaml
       - id: check-json
         exclude: '^design/canvas/'

@@ -1,0 +1,32 @@
+[workspace]
+resolver = "3"
+members = ["layer", "phone"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100"
+license = "Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+# The link library as the computer has it, not changed. It is public, but not published as a package.
+link-core = { package = "tendril-core", git = "https://github.com/agync/tendril", rev = "ebc6bc63f00c36a622eeea4baa22197fddbd476a" }
+link-runtime = { package = "tendril-runtime", git = "https://github.com/agync/tendril", rev = "ebc6bc63f00c36a622eeea4baa22197fddbd476a" }
+serde_json = "1"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+opt-level = "s"
+strip = "symbols"
+
+# Pairing hashes its code slowly on purpose, in tests as well.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3

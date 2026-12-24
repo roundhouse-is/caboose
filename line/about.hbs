@@ -1,0 +1,15 @@
+The part of Caboose that connects to a computer is made of these packages.
+
+On Android it is called through JNA 5.19.1, https://github.com/java-native-access/jna, Apache License 2.0. All of it is built with the Rust standard library, https://github.com/rust-lang/rust, Apache License 2.0 or MIT.
+{{#each licenses}}
+
+==========
+
+{{{name}}}
+
+{{#each used_by}}
+{{{crate.name}}} {{{crate.version}}}{{#if crate.repository}}, {{{crate.repository}}}{{/if}}
+{{/each}}
+
+{{{text}}}
+{{/each}}

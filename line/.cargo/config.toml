@@ -1,0 +1,3 @@
+# In a folder that git ignores, that `make clean` empties and that is not copied to a Mac.
+[build]
+target-dir = "../android/app/build/line"

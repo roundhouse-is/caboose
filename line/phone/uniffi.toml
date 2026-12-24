@@ -1,0 +1,10 @@
+[bindings.kotlin]
+package_name = "app.caboose.computer.line"
+cdylib_name = "caboose_phone_line"
+generate_immutable_records = true
+android = true
+
+[bindings.swift]
+module_name = "ComputerLine"
+ffi_module_name = "ComputerLineFFI"
+generate_immutable_records = true

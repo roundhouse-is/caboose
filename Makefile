@@ -130,9 +130,59 @@ site/clean: ## Remove site/dist
 android/install: build/$(FLAVOR) ## Install a flavor on the connected device (FLAVOR=full or play)
 	adb install -r $(APK)
 
+##@ The line to a computer, in Rust (docs/contribution/computer-line.md)
+
+.PHONY: line/check line/android line/ios line/bindings line/licences line/take
+
+# rustup puts its programs there, and a shell that nobody opened by hand may not look for them.
+CARGO := $(or $(shell command -v cargo),$(HOME)/.cargo/bin/cargo)
+RUSTUP := $(or $(shell command -v rustup),$(HOME)/.cargo/bin/rustup)
+LINE_BUILT := android/app/build/line
+LINE_SWIFT := ios/ComputerLine
+LINE_IOS := aarch64-apple-ios aarch64-apple-ios-sim
+LINE_IOS_BUILT := ios/build/line
+# Where a build ran is nobody's business, so no path of this machine gets into the library.
+LINE_FLAGS := --remap-path-prefix=$(or $(CARGO_HOME),$(HOME)/.cargo)=cargo --remap-path-prefix=$(CURDIR)=caboose
+
+line/check: ## Check the copied files, and lint and test the line
+	cd line/layer && sha256sum --check --quiet SHA256SUMS
+	cd line && $(CARGO) fmt --check -p caboose-phone-line
+	cd line && $(CARGO) clippy --locked --workspace --all-targets --all-features -- -D warnings
+	cd line && $(CARGO) test --locked --workspace
+
+line/android: ## Build the line for every processor of the release
+	$(GRADLE) :app:lineRelease
+
+line/ios: ## Build the line for a real iPhone and for a simulator (on a Mac)
+	cd line && $(RUSTUP) target add $(LINE_IOS)
+	cd line && for target in $(LINE_IOS); do \
+		CARGO_TARGET_DIR="$(CURDIR)/$(LINE_IOS_BUILT)" IPHONEOS_DEPLOYMENT_TARGET=26.1 RUSTFLAGS="$(LINE_FLAGS)" \
+		$(CARGO) build --locked --release --lib -p caboose-phone-line --target $$target || exit 1; done
+	rm -rf ios/build/ComputerLine.xcframework
+	xcodebuild -create-xcframework -output ios/build/ComputerLine.xcframework $(foreach target,$(LINE_IOS),\
+		-library $(LINE_IOS_BUILT)/$(target)/release/libcaboose_phone_line.a -headers $(LINE_SWIFT)/include)
+
+line/bindings: ## Write the Kotlin and Swift calls anew, after a change of line/phone/src
+	cd line && $(CARGO) build --locked -p caboose-phone-line --features bindings
+	cd line && ../$(LINE_BUILT)/debug/bindings generate --no-format --language kotlin --out-dir ../android/app/src/main/java ../$(LINE_BUILT)/debug/libcaboose_phone_line.so
+	cd line && ../$(LINE_BUILT)/debug/bindings generate --no-format --language swift --out-dir ../$(LINE_SWIFT) ../$(LINE_BUILT)/debug/libcaboose_phone_line.so
+	mkdir -p $(LINE_SWIFT)/include
+	mv $(LINE_SWIFT)/ComputerLineFFI.h $(LINE_SWIFT)/include/
+	mv $(LINE_SWIFT)/ComputerLineFFI.modulemap $(LINE_SWIFT)/include/module.modulemap
+
+line/licences: ## Write line/LICENCES.txt anew, after a change of line/Cargo.lock (needs cargo-about 0.8.4)
+	cd line && $(CARGO) about generate --locked --fail about.hbs -m phone/Cargo.toml -o LICENCES.new
+	@# Some licences come with the line ends of Windows.
+	tr -d '\r' < line/LICENCES.new > line/LICENCES.txt && rm line/LICENCES.new
+
+line/take: ## Copy the layer from the desktop project (DESKTOP=its folder, AT=the commit)
+	@test -n "$(DESKTOP)" && test -n "$(AT)" || { echo "Usage: make line/take DESKTOP=../caboose-desktop AT=<commit>"; exit 1; }
+	cd line/layer && for file in $$(cut -c67- SHA256SUMS); do git -C "$(abspath $(DESKTOP))" show "$(AT):crates/line/$$file" > "$$file" || exit 1; done
+	cd line/layer && sha256sum $$(cut -c67- SHA256SUMS) > SHA256SUMS.new && mv SHA256SUMS.new SHA256SUMS
+
 ##@ iPhone (on a Mac)
 
-ios/generate: ## Make the Xcode project from ios/project.yml
+ios/generate: line/ios ## Make the Xcode project from ios/project.yml
 	cd ios && xcodegen generate
 
 ios/build: ios/generate ## Build the iPhone app for a simulator

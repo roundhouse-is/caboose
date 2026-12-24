@@ -30,10 +30,16 @@ targets:
       # What changed in each version, the same file for both apps and for the release.
       - path: ../WHATS-NEW.md
         buildPhase: resources
+      # Whose work the line to a computer is made of.
+      - path: ../line/LICENCES.txt
+        buildPhase: resources
     dependencies:
       - target: Share
       - target: Widgets
       - package: Hearing
+      - target: ComputerLine
+      - framework: build/ComputerLine.xcframework
+        embed: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: is.roundhouse.caboose
@@ -73,6 +79,19 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         # From CABOOSE_GOOGLE_CLIENT, by the Makefile. Without it there is no Google Drive.
         GoogleClient: $(GOOGLE_CLIENT)
+  # What calls the line to a computer. `make line/bindings` writes it, and `make line/ios` builds the line itself.
+  ComputerLine:
+    type: library.static
+    platform: iOS
+    sources:
+      - path: ComputerLine
+        excludes: [include]
+    dependencies:
+      - framework: build/ComputerLine.xcframework
+        embed: false
+    settings:
+      base:
+        SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
   Share:
     type: app-extension
     platform: iOS

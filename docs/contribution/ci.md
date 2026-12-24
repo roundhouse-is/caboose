@@ -13,8 +13,9 @@ tags: [ci, github, contribution]
 | Job | Runs | When |
 |---|---|---|
 | `hygiene` | The pre-commit hooks on every file, a search for secrets in every commit, `make docs/check`, `make site/build` | Always |
-| `android`, once for each flavor | `make android/check/play` and `make android/check/full`, the two halves of `make android/check`: lint, unit tests, interface test compiles and the release compile | Something in `android/`, the `Makefile` or the workflow changed |
-| `ios` | The unit tests and the first screens of the iPhone app on a Mac. All interface tests when started by hand with **everything** ticked | Something in `ios/`, or what it reads from `android/`, changed. In a private repository only when started by hand, because a Mac costs ten times the minutes |
+| `android`, once for each flavor | `make android/check/play` and `make android/check/full`, the two halves of `make android/check`: lint, unit tests, interface test compiles and the release compile | Something in `android/`, `line/`, the `Makefile` or the workflow changed |
+| `line` | `make line/check`, that the generated calls and licences are up to date, and the build for the four Android processors, see [The line to a computer](computer-line.md) | Something in `line/`, the generated calls or the build of the Android app changed |
+| `ios` | The unit tests and the first screens of the iPhone app on a Mac. All interface tests when started by hand with **everything** ticked | Something in `ios/` or `line/`, or what it reads from `android/`, changed. In a private repository only when started by hand, because a Mac costs ten times the minutes |
 | `gate` | Fails when one of the others failed, was cancelled, or was skipped although something of it changed | Always. This is the one to require before a merge |
 
 The hooks, the docs and the Android checks are those of `make check`, so a change that passes on your computer passes there. `make check` does not run the iPhone tests.

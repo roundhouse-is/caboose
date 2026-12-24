@@ -49,6 +49,7 @@ fun AboutSection(caps: CapsReport) {
     TextAction("Tesseract licence") { browse(ctx, "https://github.com/tesseract-ocr/tesseract/blob/main/LICENSE") }
     TextAction("Leptonica licence") { browse(ctx, "http://www.leptonica.org/about-the-license.html") }
     TextAction("ZXing licence") { browse(ctx, "https://github.com/zxing/zxing/blob/master/LICENSE") }
+    LineCredits()
     Section(ScanWords.ABOUT_SECTION, modifier = Modifier.padding(top = 14.dp))
     Text(ScanWords.ABOUT_BODY, style = T.small, color = C.text2)
     TextAction(ScanWords.TERMS_LABEL) { browse(ctx, ScanWords.TERMS_URL) }

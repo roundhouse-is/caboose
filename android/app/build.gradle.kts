@@ -1,5 +1,7 @@
 import java.time.Duration
 import java.util.Properties
+import javax.inject.Inject
+import org.gradle.process.ExecOperations
 
 plugins {
     id("com.android.application")
@@ -28,6 +30,8 @@ val version = "0.20.0" // x-release-please-version
 
 android {
     namespace = "app.caboose"
+    // Builds the line to a computer. This one lays its parts out for memory pages of 16 KB.
+    ndkVersion = "28.2.13676358"
     compileSdk { version = release(37) { minorApiLevel = 1 } }
     defaultConfig {
         applicationId = "is.roundhouse.caboose"
@@ -83,6 +87,8 @@ android {
         jniLibs.excludes += listOf("armeabi-v7a", "x86", "x86_64").flatMap { listOf("lib/$it/libsherpa*.so", "lib/$it/libonnxruntime*.so") }
         // Nobody sells a phone with this chip any more. Without the reader a photo of a bill is read for its code only.
         jniLibs.excludes += listOf("tesseract", "leptonica", "jpeg", "pngx").map { "lib/x86/lib$it.so" }
+        // JNA also brings libraries for three processors that Android no longer has.
+        jniLibs.excludes += listOf("armeabi", "mips", "mips64").map { "lib/$it/**" }
         resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "META-INF/DEPENDENCIES", "META-INF/INDEX.LIST")
     }
 }
@@ -105,6 +111,60 @@ abstract class CopyNews : DefaultTask() {
 }
 val copyNews = tasks.register<CopyNews>("copyNews") { from = rootDir.resolve("../WHATS-NEW.md") }
 androidComponents { onVariants { it.sources.assets?.addGeneratedSourceDirectory(copyNews, CopyNews::out) } }
+
+/**
+ * The line to a computer, from `line/`, with the Rust version that `line/rust-toolchain.toml` names. Cargo knows what is built already.
+ * Only what makes an APK runs this: unit tests and lint need no Rust.
+ */
+abstract class BuildLine @Inject constructor(private val run: ExecOperations) : DefaultTask() {
+    @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val sources: ConfigurableFileCollection
+    @get:Input abstract val chips: ListProperty<String>
+    @get:Input abstract val oldest: Property<Int>
+    @get:Internal abstract val ndk: DirectoryProperty
+    @get:Internal abstract val line: DirectoryProperty
+    @get:Internal abstract val built: DirectoryProperty
+    @get:OutputDirectory abstract val out: DirectoryProperty
+
+    @TaskAction fun build() {
+        val home = System.getProperty("user.home")
+        val cargoHome = System.getenv("CARGO_HOME") ?: "$home/.cargo"
+        // A program that was not started from a shell may not look where rustup puts its programs.
+        fun tool(name: String) = System.getenv("PATH").orEmpty().split(File.pathSeparator).map { File(it, name) }.firstOrNull { it.canExecute() }?.path ?: "$cargoHome/bin/$name"
+        val rust = mapOf("arm64-v8a" to "aarch64-linux-android", "armeabi-v7a" to "armv7-linux-androideabi", "x86" to "i686-linux-android", "x86_64" to "x86_64-linux-android")
+        val bin = ndk.get().dir("toolchains/llvm/prebuilt").asFile.listFiles().orEmpty().single { it.isDirectory }.resolve("bin")
+        run.exec { workingDir(line); commandLine(listOf(tool("rustup"), "target", "add") + chips.get().map(rust::getValue)) }
+        out.get().asFile.deleteRecursively()
+        for (chip in chips.get()) {
+            val target = rust.getValue(chip)
+            val name = target.replace('-', '_')
+            val clang = "$bin/${target.replace("armv7-", "armv7a-")}${oldest.get()}-clang"
+            run.exec {
+                workingDir(line)
+                environment("CARGO_TARGET_${name.uppercase()}_LINKER" to clang, "CC_$name" to clang, "AR_$name" to "$bin/llvm-ar", "CARGO_TARGET_DIR" to built.get().asFile.path)
+                // Where a build ran is nobody's business, so no path of this machine gets into the library.
+                environment("CARGO_ENCODED_RUSTFLAGS", listOf("-Clink-arg=-Wl,-z,max-page-size=16384", "--remap-path-prefix=$cargoHome=cargo", "--remap-path-prefix=${line.get().asFile.parent}=caboose").joinToString("\u001f"))
+                commandLine(tool("cargo"), "build", "--locked", "--release", "--lib", "-p", "caboose-phone-line", "--target", target)
+            }
+            built.get().file("$target/release/libcaboose_phone_line.so").asFile.copyTo(out.get().file("$chip/libcaboose_phone_line.so").asFile, overwrite = true)
+        }
+    }
+}
+fun buildLine(name: String, on: List<String>) = tasks.register<BuildLine>(name) {
+    line = rootDir.resolve("../line")
+    sources.from(line.asFileTree.matching { include("Cargo.*", "rust-toolchain.toml", "layer/Cargo.toml", "layer/src/**", "layer/words/**", "phone/Cargo.toml", "phone/src/**") })
+    chips = on
+    oldest = android.defaultConfig.minSdk
+    ndk = androidComponents.sdkComponents.ndkDirectory
+    built = layout.buildDirectory.dir("line")
+}
+val lineRelease = buildLine("lineRelease", listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64"))
+/** Phones and emulators that somebody develops with. */
+val lineDebug = buildLine("lineDebug", listOf("arm64-v8a", "x86_64"))
+androidComponents { onVariants { it.sources.jniLibs?.addGeneratedSourceDirectory(if (it.buildType == "release") lineRelease else lineDebug, BuildLine::out) } }
+
+/** Whose work the line is made of. */
+val copyLicences = tasks.register<CopyNews>("copyLicences") { from = rootDir.resolve("../line/LICENCES.txt") }
+androidComponents { onVariants { it.sources.assets?.addGeneratedSourceDirectory(copyLicences, CopyNews::out) } }
 
 /**
  * A test that waits for ever fails instead of holding the build. Both tasks run at once and take about
@@ -151,6 +211,8 @@ dependencies {
     implementation("org.mozilla:rhino:1.9.2")
     // The runtime of the speech model on the phone, for arm64 only, see packaging above.
     implementation("com.k2fsa:sherpa-onnx-static-link-onnxruntime:2.0.4@aar")
+    // Calls the line to a computer, which is written in Rust.
+    implementation("net.java.dev.jna:jna:5.19.1@aar")
 
     // Codes on bills: finding and drawing them.
     implementation("com.google.zxing:core:3.5.4")

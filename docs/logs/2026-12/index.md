@@ -145,3 +145,4 @@ Entries from December 2026.
 - [A gift idea opens its own page](24-gift-idea-page.md)
 - [Make a paper private](23-private-papers.md)
 - [A gift idea keeps no made-up link](25-links-that-were-found.md)
+- [The line to a computer is in the app](24-the-line-to-a-computer.md)

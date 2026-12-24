@@ -129,7 +129,7 @@ The two programs share one contract. It is written in one place, see [The contra
 
 | Layer | What it is |
 |---|---|
-| Line | A locked connection between one phone and one computer, made by Tendril. It carries several requests side by side. Tendril cannot do that yet |
+| Line | A locked connection between one phone and one computer, made by Tendril. It carries several requests side by side, see [The line to a computer](../contribution/computer-line.md) |
 | HTTP | One HTTP/1.1 request in each stream. Answers can be streamed |
 | Contract | Paths under `/caboose/` for everything that is Caboose's own, and the usual paths of an AI server under `/v1/` |
 

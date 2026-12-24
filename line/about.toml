@@ -1,0 +1,14 @@
+# For `make line/licences`. A licence that is not in this list stops it, so a new one is looked at by a person.
+accepted = ["Apache-2.0", "MIT", "BSD-3-Clause", "BSD-2-Clause", "ISC", "MPL-2.0", "Unicode-3.0", "Zlib", "CC0-1.0", "CDLA-Permissive-2.0", "BSL-1.0", "0BSD", "Unlicense"]
+# What is in the app: nothing that only a test or a build uses.
+targets = [
+    "aarch64-linux-android",
+    "armv7-linux-androideabi",
+    "i686-linux-android",
+    "x86_64-linux-android",
+    "aarch64-apple-ios",
+]
+ignore-dev-dependencies = true
+ignore-build-dependencies = true
+no-clearly-defined = true
+filter-noassertion = true

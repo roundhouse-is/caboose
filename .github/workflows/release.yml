@@ -157,6 +157,9 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+      # The version that android/app/build.gradle.kts names, for the line to a computer.
+      - name: NDK
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" > /dev/null
       # No cache: what is released is built from its sources only.
       - name: Build
         env:
@@ -229,6 +232,9 @@ jobs:
           persist-credentials: false
       - name: XcodeGen
         run: command -v xcodegen || brew install xcodegen
+      # The line to a computer is written in Rust. rustup takes the version from line/rust-toolchain.toml.
+      - name: Rust
+        run: command -v rustup || { brew install rustup && echo "$(brew --prefix rustup)/bin" >> "$GITHUB_PATH"; }
       - name: Archive
         env:
           # Not a secret either. It is a client of its own, of the type iOS, in the same Google project.

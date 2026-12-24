@@ -14,6 +14,7 @@ The app is in `ios/`. [Caboose on iPhone](../design/iphone.md) says what it hold
 
 - A Mac with Xcode 26.1 or newer and an iOS simulator runtime of 26.1 or newer. The app was built on iOS 27.2, and GitHub runs the tests on iOS 26.5.
 - [XcodeGen](https://github.com/yonaskolb/XcodeGen). `ios/project.yml` is the project. `Caboose.xcodeproj` is made from it and is not in the repository.
+- [rustup](https://rustup.rs), for [the line to a computer](computer-line.md). `make ios/generate` builds it, which takes some minutes the first time.
 
 There is one package with code of others, `ios/Hearing`, the speech runtime. Xcode loads its two files from GitHub at the first build, about 60 MB, and checks their sums. There is nothing to sign for a simulator. The fonts and the test vectors are read from `android/`, so the whole repository has to be there.
 
