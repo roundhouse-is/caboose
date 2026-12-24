@@ -15,9 +15,9 @@ nonisolated struct MemFault: Told, Equatable {
     }
     /// True when no other request would do better now.
     var stops: Bool { kind != .failed || code == 403 }
-    /// What Mem said no with. Only a 401 is about the key. `to`: the address it sends to, see `SameHost.elsewhere`.
+    /// What Mem said no with. Only a 401 is about the key. `to`: where it sends to, see `SameHost.sentOn`.
     static func of(_ code: Int, to: String? = nil) -> MemFault {
-        if let to { return MemFault(kind: .failed, words: "Mem sends Caboose on to \(to). If that is its address now, enter it in Settings.", code: code) }
+        if let to { return MemFault(kind: .failed, words: "Mem sends Caboose on to \(to).", code: code) }
         return switch code {
         case 401: MemFault(kind: .refused, words: "Mem refused the key.", code: code)
         case 403: MemFault(kind: .failed, words: "Mem does not allow this.", code: code)
@@ -86,7 +86,7 @@ nonisolated struct MemClient: Sendable {
             throw MemFault(kind: .unreachable, words: MemFault.away.words, lost: (error as? URLError).map { !Self.silent.contains($0.code) } ?? true)
         }
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200..<300).contains(code) else { throw MemFault.of(code, to: SameHost.elsewhere(resp, base: url)) }
+        guard (200..<300).contains(code) else { throw MemFault.of(code, to: SameHost.sentOn(resp, base: url)) }
         return String(decoding: data, as: UTF8.self)
     }
     private func part(_ id: String) -> String { id.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(.init(charactersIn: "-._~"))) ?? "" }

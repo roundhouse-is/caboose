@@ -348,7 +348,7 @@ final class MCPClient {
                 for try await b in bytes { d.append(b); if d.count >= most { break } }
                 return String(decoding: d, as: UTF8.self)
             }
-            if let to = r.url.flatMap({ SameHost.elsewhere(resp, base: $0.absoluteString) }) { throw MCPFault("This service sends Caboose on to \(to). If that is its address now, connect that one.", a.code) }
+            if let to = r.url.flatMap({ SameHost.sentOn(resp, base: $0.absoluteString, enter: "connect that one") }) { throw MCPFault("This service sends Caboose on to \(to).", a.code) }
             guard (200..<300).contains(a.code) else { a.words = try await all(2_000); return a }
             guard let want else { return a }
             if h?.value(forHTTPHeaderField: "Content-Type")?.contains("event-stream") == true {

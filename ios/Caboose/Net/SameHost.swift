@@ -54,8 +54,22 @@ nonisolated final class SameHost: NSObject, URLSessionTaskDelegate {
         let root = bare(URLComponents(string: base)?.percentEncodedPath ?? "")
         let path = URLComponents(url: asked, resolvingAgainstBaseURL: true)?.percentEncodedPath ?? ""
         let added = path.hasPrefix(root) ? String(path.dropFirst(root.count)) : path
-        c.percentEncodedPath = c.percentEncodedPath.hasSuffix(added) ? String(c.percentEncodedPath.dropLast(added.count)) : ""
+        let same = c.percentEncodedPath.hasSuffix(added)
+        // Another page of the server that the person has: its root is no new address.
+        if !same, let from = URL(string: base), from.scheme == to.scheme, from.host() == to.host(), from.port == to.port { return nil }
+        c.percentEncodedPath = same ? String(c.percentEncodedPath.dropLast(added.count)) : ""
         c.user = nil; c.password = nil; c.query = nil; c.fragment = nil
         return c.string.map(bare).flatMap { $0 == bare(base) ? nil : $0 }
+    }
+    /// What stands after "sends Caboose on to" when a request was not followed, without a full stop. Nil for an answer that sends nowhere.
+    /// `enter`: what the person can do with a new address, see `elsewhere`.
+    static func sentOn(_ resp: URLResponse, base: String, enter: String = "enter it in Settings") -> String? {
+        if let new = elsewhere(resp, base: base) { return "\(new). If that is its address now, \(enter)" }
+        guard let http = resp as? HTTPURLResponse, (300..<400).contains(http.statusCode), let asked = http.url,
+              let to = http.value(forHTTPHeaderField: "Location").flatMap({ URL(string: $0, relativeTo: asked)?.absoluteURL }),
+              to.scheme == "http" || to.scheme == "https", to.host()?.isEmpty == false, var c = URLComponents(url: to, resolvingAgainstBaseURL: true) else { return nil }
+        c.user = nil; c.password = nil; c.query = nil; c.fragment = nil
+        guard let at = c.string else { return nil }
+        return asked.scheme == "https" && to.scheme == "http" ? "\(at), which is not encrypted, so Caboose does not go there" : "\(at) and gives no answer. Its settings need a look"
     }
 }

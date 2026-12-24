@@ -286,7 +286,7 @@ nonisolated struct SearchProvider: Sendable {
         let code = http?.statusCode ?? 0
         let text = String(decoding: data, as: UTF8.self)
         // The other services have one address, which nobody enters.
-        if kind == .searxng, let to = SameHost.elsewhere(resp, base: url) { throw SearchFault(why: "it sends Caboose on to \(to). If that is its address now, enter it in Settings", kind: .fault) }
+        if kind == .searxng, let to = SameHost.sentOn(resp, base: url) { throw SearchFault(why: "it sends Caboose on to \(to)", kind: .fault) }
         if let f = Self.statusFault(kind, code, retryHeader: http?.value(forHTTPHeaderField: "Retry-After"), body: text, hasKey: !key.isEmpty) { throw f }
         if kind == .tavily && key.isEmpty && Self.keylessLimit(text) { throw SearchFault(why: "it reached its keyless limit", kind: .rateLimited) }
         return try Self.parseText(kind, text)

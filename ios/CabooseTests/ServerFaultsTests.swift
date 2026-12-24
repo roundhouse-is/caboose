@@ -108,6 +108,17 @@ private final class ServerFaultsBundle {}
         }
     }
 
+    /// Red while a way that was not followed at the same address was only "Server error 307".
+    @Test func aWayThatStoppedNamesTheAddress() async throws {
+        for r in try rows("stopped") {
+            let asked = try #require(URL(string: r["asked"]?.text ?? "")), to = r["to"]?.text ?? ""
+            let a = try #require(HTTPURLResponse(url: asked, statusCode: 307, httpVersion: nil, headerFields: to.isEmpty ? [:] : ["Location": to]))
+            #expect(SameHost.sentOn(a, base: r["base"]?.text ?? "") ?? "" == r["says"]?.text, "\(r.encoded)")
+        }
+        for (p, to) in [("/v1/chat/completions", "/one"), ("/one", "/two")] { web.on(p) { _ in var r = StandIn.Reply.json(307, ""); r.headers["Location"] = to; return r } }
+        #expect(await Server(url: web.url, key: "").test("m") == "The server sends Caboose on to \(web.url)/two and gives no answer. Its settings need a look.")
+    }
+
     @Test func memAndASearchServerSayWhereTheySendUs() async throws {
         let other = try StandIn(), away = other.url.replacingOccurrences(of: "127.0.0.1", with: "localhost")
         for p in ["/health", "/search"] { web.on(p) { _ in var r = StandIn.Reply.json(301, ""); r.headers["Location"] = away + p; return r } }

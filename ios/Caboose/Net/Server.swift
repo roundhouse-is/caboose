@@ -141,7 +141,7 @@ nonisolated struct Server: ChatBackend, Sendable {
 
     private func refused(_ resp: URLResponse, _ body: Data) async -> ServerError {
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-        if service == nil, let to = SameHost.elsewhere(resp, base: url) { return ServerError(kind: .refused, code: code, message: "The server sends Caboose on to \(to). If that is its address now, enter it in Settings.").by(name) }
+        if service == nil, let to = SameHost.sentOn(resp, base: url) { return ServerError(kind: .refused, code: code, message: "The server sends Caboose on to \(to).").by(name) }
         return await explained(.refused(code, body: body))
     }
 
