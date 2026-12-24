@@ -114,6 +114,8 @@ class ServerCheckTest {
         val scope = CoroutineScope(Dispatchers.Default); var up = false; val asked = java.util.Collections.synchronizedList(mutableListOf<String>())
         val w = ServerWatch(scope, two()) { asked += it.id; if (it.id == "b" && !up) Checked.NoAnswer else Checked.NoList }
         w.all(quiet = false); until("both settle") { GatewayLink.of("first") == Link.Ok && GatewayLink.of("b") == Link.Down }
+        // Studio is marked as lost just before its check ends, and until then down() would join that check.
+        assertEquals(Link.Down, w.await("b", quiet = true))
         assertEquals("Cannot reach Studio.", GatewayLink.noteOf("b"))
         asked.clear(); up = true; w.down(); until("it is back") { GatewayLink.of("b") == Link.Ok }
         assertEquals(listOf("b"), asked.toList())
