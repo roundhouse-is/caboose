@@ -189,7 +189,7 @@ nonisolated enum HomeServer {
         case .empty: 1
         case .needsKey, .refused, .noPlan, .badKey: 2
         case .noList: port ? 3 : 5
-        case .trouble: 4
+        case .trouble, .notAllowed: 4
         // A typed port says which program is meant. Without one, a web page beside closed ports says only that the computer is on.
         case .notAServer: port ? 5 : 7
         case .shut: 6

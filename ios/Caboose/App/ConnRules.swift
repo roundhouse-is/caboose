@@ -274,7 +274,8 @@ nonisolated enum ConnRules {
         lastStatus: Mem.Status? = nil,
         spaceName: String = "",
         network: Bool = true,
-        checkedAtText: String = ""
+        checkedAtText: String = "",
+        why: String = ""
     ) -> ConnRow {
         if !hasUrl {
             return ConnRow(
@@ -322,7 +323,7 @@ nonisolated enum ConnRules {
                 id: "memory",
                 group: .memory,
                 name: "Nowledge Mem",
-                line: "Cannot reach Mem. Using this phone's memory.",
+                line: (why.isEmpty ? "Cannot reach Mem." : why) + " Using this phone's memory.",
                 state: .notWorking,
                 checking: checking
             )

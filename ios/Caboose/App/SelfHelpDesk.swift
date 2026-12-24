@@ -230,7 +230,7 @@ extension AppModel {
         switch mem.status {
         case .connected: return SelfHelpState(part: "memory", title: "Memory", subject: "Nowledge Mem", status: "Working", tone: "green", why: "Nowledge Mem is connected.", rows: ["Nowledge Mem: connected."], screen: "memory", screenTitle: "Memory")
         case .refused: return SelfHelpState(part: "memory", title: "Memory", subject: "Nowledge Mem", status: "Needs you", tone: "amber", why: "Mem refused the key. Chats use this phone's memory.", rows: ["Nowledge Mem: the key was refused. Chats use this phone's memory."], screen: "memory", screenTitle: "Memory")
-        case .unreachable: return SelfHelpState(part: "memory", title: "Memory", subject: "Nowledge Mem", status: "Not working", tone: "red", why: "Cannot reach Mem. Using this phone's memory.", rows: ["Nowledge Mem: cannot reach it. Chats use this phone's memory."], screen: "memory", screenTitle: "Memory")
+        case .unreachable: return SelfHelpState(part: "memory", title: "Memory", subject: "Nowledge Mem", status: "Not working", tone: "red", why: (mem.why.isEmpty ? "Cannot reach Mem." : mem.why) + " Using this phone's memory.", rows: ["Nowledge Mem: \(mem.why.isEmpty ? "cannot reach it" : "it answers, but not as it should"). Chats use this phone's memory."], screen: "memory", screenTitle: "Memory")
         default: return SelfHelpState(part: "memory", title: "Memory", subject: "Nowledge Mem", status: "Not checked", tone: "grey", why: "Nowledge Mem has not been checked yet.", rows: ["Nowledge Mem: not checked."], screen: "memory", screenTitle: "Memory")
         }
     }

@@ -242,6 +242,18 @@ struct JSONReadTests {
         await #expect(throws: MCPFault.signIn) { try await MCPClient(url: s.url, bearer: a.bearer(c.id)).tools() }
         #expect(requests("/mcp").count - then == 2 && a.needsSignIn(c.id))
     }
+    @Test func aBadHourOfTheServiceKeepsWhatRenewsTheSignIn() async throws {
+        let a = signIns()
+        s.takes = []; await signIn(a)
+        s.grants = [ToolServer.grant("access-2", "refresh-2")]
+        do { _ = try await MCPClient(url: s.url, bearer: a.bearer(c.id)).tools(); Issue.record("taken") } catch { a.report(c.id, error) }
+        #expect(secrets[c.id].signIn?.refresh == "refresh-2" && secrets[c.id].signIn?.access == "")
+        #expect(a.signedIn(c.id) && a.needsSignIn(c.id) && a.lost == [c.id], "so the page offers to try again")
+        #expect(!signIns().needsSignIn(c.id), "a restart tries by itself")
+        s.takes = ["Bearer access-3"]; s.grants = [ToolServer.grant("access-3", "refresh-3")]
+        _ = try await MCPClient(url: s.url, bearer: a.bearer(c.id)).tools(); a.report(c.id, nil)
+        #expect(!a.needsSignIn(c.id) && a.lost.isEmpty)
+    }
     @Test func secretsAreInNoWords() async {
         let one = SignIn(resource: "r", issuer: "i", authorize: "a", token: "t", client: "c", clientSecret: "SECRET", access: "SECRET", refresh: "SECRET")
         #expect(!"\(one)".contains("SECRET"))

@@ -1,0 +1,109 @@
+import AuthenticationServices
+import Foundation
+import Testing
+@testable import Caboose
+
+private final class ServerFaultsBundle {}
+
+/// What each answer of a server means, from the table that the Android app reads too.
+@MainActor struct ServerFaultsTests {
+    private let web: StandIn, table: JSON
+
+    init() throws {
+        web = try StandIn()
+        let url = try #require(Bundle(for: ServerFaultsBundle.self).url(forResource: "server-faults", withExtension: "json"))
+        table = try #require(JSON.parse(String(decoding: Data(contentsOf: url), as: UTF8.self)))
+    }
+    private func rows(_ of: String) throws -> [JSON] { let r = try #require(table[of]?.items); #expect(!r.isEmpty); return r }
+    /// Every one of `paths` gives this answer.
+    private func says(_ code: Int, _ body: String = "", at paths: String...) { for p in paths { web.on(p) { _ in .json(code, body) } } }
+    private func code(_ r: JSON) throws -> Int { try #require(r["code"]?.count) }
+
+    @Test func aCalendar() async throws {
+        for r in try rows("calendar") {
+            says(try code(r), at: "/home/work/")
+            let cal = RemoteCalendar(id: "work", name: "Work", href: web.url + "/home/work/")
+            let e = await #expect(throws: CalDavFault.self) { _ = try await CalDavClient().events(calendar: cal, from: .now, to: .now + 60, user: "alex", password: "pw") }
+            #expect(e?.message == r["line"]?.text && e?.refused == r["auth"]?.flag, "\(r.encoded)")
+        }
+    }
+
+    @Test func aPlaceWhereACalendarCouldBe() async throws {
+        for r in try rows("discovery") {
+            says(try code(r), "<html></html>", at: "/.well-known/caldav")
+            let guessed = r["guessed"]?.flag == true
+            let e = await #expect(throws: CalDavFault.self) { _ = try await CalDavClient().discover(base: web.url, user: "alex", password: "pw", guessed: guessed) }
+            #expect(e?.refused == r["auth"]?.flag && e?.none == r["none"]?.flag, "\(r["name"]?.text ?? "")")
+        }
+    }
+
+    @Test func aCalendarLink() async throws {
+        for r in try rows("link") {
+            says(try code(r), at: "/share/family.ics")
+            let e = await #expect(throws: CalDavFault.self) { _ = try await CalDavClient().fetchIcs(url: web.url + "/share/family.ics") }
+            #expect(e?.message == r["line"]?.text && e?.refused == r["gone"]?.flag, "\(r.encoded)")
+        }
+    }
+
+    @Test func aModelServer() async throws {
+        for r in try rows("model") {
+            says(try code(r), r["answer"]?.text ?? "", at: "/v1/audio/speech", "/v1/chat/completions")
+            let server = Server(url: web.url, key: "k"), auth = r["auth"]?.flag == true
+            let e = await #expect(throws: ServerError.self) { _ = try await server.speech("hi", model: "m", voice: "v") }
+            #expect(e?.message == r["line"]?.text && (e?.code == 401) == auth, "\(r.encoded)")
+            #expect(await server.probe("m") == (auth ? .refused : .failed), "\(r.encoded)")
+        }
+    }
+
+    @Test func aLookAtAModelServer() async throws {
+        for r in try rows("look") {
+            says(try code(r), r["answer"]?.text ?? "", at: "/v1/models")
+            let want: Checked = switch r["found"]?.text {
+            case "refused": .refused
+            case "not_allowed": .notAllowed(r["said"]?.text ?? "")
+            case "needs_key": .needsKey
+            default: .shut
+            }
+            #expect(await Server(url: web.url, key: r["key"]?.text ?? "").look() == want, "\(r.encoded)")
+        }
+    }
+
+    @Test func aSearchService() throws {
+        for r in try rows("search") {
+            let kind = try #require(SearchKind(rawValue: r["kind"]?.text ?? "")), auth = r["auth"]?.flag == true
+            let e = try #require(SearchProvider.statusFault(kind, try code(r), retryHeader: nil, body: "", hasKey: r["key"]?.flag == true))
+            #expect(e.why == r["why"]?.text && e.refused == auth && (e.kind == .keyRefused) == auth, "\(r.encoded)")
+        }
+    }
+
+    @Test func memSaysWhatItAnswered() async throws {
+        let app = AppModel(store: try .temporary(), defaults: try #require(UserDefaults(suiteName: UUID().uuidString)), secrets: Secrets(saved: false))
+        app.settings.mem = MemSettings(on: true, url: web.url)
+        for r in try rows("mem") {
+            says(try code(r), at: "/health"); let auth = r["auth"]?.flag == true, line = r["line"]?.text ?? ""
+            let e = await #expect(throws: MemFault.self) { try await MemClient(url: web.url, key: "k", space: "").check() }
+            #expect(e?.words == line && (e?.kind == .refused) == auth, "\(r.encoded)")
+            await app.mem.look()
+            #expect(app.mem.status == (auth ? .refused : .unreachable) && app.mem.shown.line == line, "\(r.encoded)")
+        }
+    }
+
+    @Test func aSignInPageThatDidNotOpenIsNoCancel() async throws {
+        let closed = ASWebAuthenticationSessionError(.canceledLogin), stuck = ASWebAuthenticationSessionError(.presentationContextInvalid)
+        #expect(SignInPage.words(closed) == "Sign-in was cancelled." && SignInPage.words(CancellationError()) == "Sign-in was cancelled.")
+        #expect(SignInPage.words(stuck) == SignInPage.shut && SignInPage.words(URLError(.notConnectedToInternet)) == SignInPage.shut)
+        let s = try ToolServer("one"), c = Connection(name: "s", url: s.url), a = SignIns(Secrets(saved: false), [c.id])
+        #expect(await a.signIn(c) { _ in throw stuck } == .failed(SignInPage.shut))
+        #expect(await a.signIn(c) { _ in throw closed } == .failed("Sign-in was cancelled."))
+    }
+
+    @Test func aBackupThatWasCutShortIsNotBlamedOnThePassphraseAlone() async throws {
+        let dir = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let f = dir.appending(path: "cut.cbk")
+        try (Data("CBK1".utf8) + Data(0..<100)).write(to: f)
+        let e = await #expect(throws: ToolFault.self) { _ = try await BackupFile.open(f, pass: "a good passphrase", to: dir) }
+        #expect(e?.localizedDescription == "That passphrase does not open this backup, or the file is damaged.")
+    }
+}

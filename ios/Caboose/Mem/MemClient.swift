@@ -8,6 +8,17 @@ nonisolated struct MemFault: Told, Equatable {
     var code = 0, lost = false
     var errorDescription: String? { words }
     static let away = MemFault(kind: .unreachable, words: "Cannot reach Mem.")
+    /// True when no other request would do better now.
+    var stops: Bool { kind != .failed || code == 403 }
+    /// What Mem said no with. Only a 401 is about the key.
+    static func of(_ code: Int) -> MemFault {
+        switch code {
+        case 401: MemFault(kind: .refused, words: "Mem refused the key.", code: code)
+        case 403: MemFault(kind: .failed, words: "Mem does not allow this.", code: code)
+        case 500...: MemFault(kind: .failed, words: "Mem has a fault (\(code)).", code: code)
+        default: MemFault(kind: .failed, words: "Mem answered \(code).", code: code)
+        }
+    }
 }
 
 nonisolated struct MemHit: Equatable, Sendable { var id: String, title: String, content: String }
@@ -69,8 +80,7 @@ nonisolated struct MemClient: Sendable {
             throw MemFault(kind: .unreachable, words: MemFault.away.words, lost: (error as? URLError).map { !Self.silent.contains($0.code) } ?? true)
         }
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-        if code == 401 || code == 403 { throw MemFault(kind: .refused, words: "Mem refused the key.", code: code) }
-        guard (200..<300).contains(code) else { throw MemFault(kind: .failed, words: "Mem answered \(code).", code: code) }
+        guard (200..<300).contains(code) else { throw MemFault.of(code) }
         return String(decoding: data, as: UTF8.self)
     }
     private func part(_ id: String) -> String { id.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(.init(charactersIn: "-._~"))) ?? "" }

@@ -87,7 +87,7 @@ nonisolated struct DriveAccount: Codable, Equatable, CustomStringConvertible {
         status = .waiting
         do {
             let back: URL
-            do { back = try await browser(page, Self.callback(client)) } catch { throw DriveFault(.signIn, "Sign-in was cancelled.") }
+            do { back = try await browser(page, Self.callback(client)) } catch { throw DriveFault(.signIn, SignInPage.words(error)) }
             let items = URLComponents(url: back, resolvingAgainstBaseURL: false)?.queryItems ?? []
             func item(_ n: String) -> String { items.first { $0.name == n }?.value ?? "" }
             if item("error") == "access_denied" { throw DriveFault(.signIn, "Sign-in was cancelled.") }

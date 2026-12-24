@@ -51,8 +51,10 @@ nonisolated struct MemSettings: Codable, Equatable {
     private(set) var status = Status.unknown
     private(set) var lastStatus = Status.unknown
     private(set) var checkedAt: Date?
+    /// What Mem answered at the last look, when it did answer and it was no use. Blank for `unreachable` without an answer.
+    private(set) var why = ""
     #if DEBUG
-    func seedStatus(_ s: Status) { status = s; lastStatus = s; checkedAt = .now }
+    func seedStatus(_ s: Status) { status = s; lastStatus = s; checkedAt = .now; why = "" }
     #endif
     private(set) var spaces = MemSpaces.unknown
     private let app: AppModel, secrets: Secrets
@@ -119,10 +121,11 @@ nonisolated struct MemSettings: Codable, Equatable {
         status = .checking
         do {
             try await call { try await $0.check() }
-            status = .connected; lastStatus = .connected; checkedAt = .now
+            status = .connected; lastStatus = .connected; checkedAt = .now; why = ""
             await settle()
         } catch {
-            let next: Status = (error as? MemFault)?.kind == .refused ? .refused : .unreachable
+            let fault = error as? MemFault, next: Status = fault?.kind == .refused ? .refused : .unreachable
+            why = fault?.kind == .failed ? fault?.words ?? "" : ""
             status = next
             if next == .refused { lastStatus = next }
             checkedAt = .now

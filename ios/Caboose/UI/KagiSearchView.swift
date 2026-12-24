@@ -435,7 +435,7 @@ private struct KagiSpikeView: View {
             Task {
                 let res = await app.kagi.runSpikeRefusedKeyProbe()
                 switch res {
-                case .familyMember(let stage, let code, _): note = "Refused at \(stage) (HTTP \(code))."
+                case .familyMember(let stage, let code, _), .refused(let stage, let code, _): note = "Refused at \(stage) (HTTP \(code))."
                 case .failed(let stage, let code, _): note = "Failed at \(stage) (HTTP \(code))."
                 default: note = "Check finished."
                 }

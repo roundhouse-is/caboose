@@ -172,7 +172,8 @@ nonisolated final class CalDavClient: @unchecked Sendable {
     }
 
     private func fail(_ status: Int, _ what: String) -> CalDavFault {
-        if status == 401 || status == 403 { return CalDavFault("The calendar server refused the app password.", refused: true) }
+        if status == 401 { return CalDavFault("The calendar server refused the app password.", refused: true) }
+        if status == 403 { return CalDavFault("This calendar does not allow that.") }
         return CalDavFault("\(what) did not answer as a calendar server (\(status)).")
     }
 
@@ -189,16 +190,18 @@ nonisolated final class CalDavClient: @unchecked Sendable {
 
     /// Discovery in three steps: well-known, principal, calendar home. A place that may not get the login is asked without it: a website
     /// there ends in a fault with `CalDavFault.none`, and a calendar server in one with `CalDavFault.ask`. What such a place says is never a
-    /// result.
-    func discover(base: String, user: String, password: String, hosts: LoginHosts = LoginHosts()) async throws -> [RemoteCalendar] {
+    /// result. `guessed`: nobody named `base`, so a website there is no fault either when it got the login.
+    func discover(base: String, user: String, password: String, hosts: LoginHosts = LoginHosts(), guessed: Bool = false) async throws -> [RemoteCalendar] {
         let first = base.contains("/.well-known/caldav") ? base : base.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/.well-known/caldav"
         guard let firstUrl = URL(string: first) else { throw CalDavFault("The calendar address is not valid.") }
         func look(_ url: URL, _ body: String, _ depth: String) async throws -> Answer {
             try await follow(url, method: "PROPFIND", user: user, password: password, hosts: hosts, body: body, depth: depth, search: true)
         }
-        // Without a login the answer of a website is no fault of a calendar: there is none at that place. A site that is down is one.
+        // Without a login the answer of a website is no fault of a calendar: there is none at that place. A site that is down is one, and so
+        // is a refused login or a "no" of a calendar server.
         func nothing(_ a: Answer, _ what: String) -> CalDavFault {
-            a.login || a.status >= 500 || [408, 429].contains(a.status) ? fail(a.status, what) : CalDavFault("No calendar server answered there.", none: true)
+            let fault = a.status >= 500 || [408, 429].contains(a.status) || a.login && (!guessed || a.status == 401 || a.calendars && !a.ok)
+            return fault ? fail(a.status, what) : CalDavFault("No calendar server answered there.", none: true)
         }
         let p = try await look(firstUrl, propfindBody(["current-user-principal"]), "0")
         if !p.ok { throw nothing(p, "Calendar discovery") }
@@ -211,7 +214,7 @@ nonisolated final class CalDavClient: @unchecked Sendable {
             let h = try await look(principal, propfindBody(["calendar-home-set"]), "0")
             if !h.ok { throw nothing(h, "Calendar discovery") }
             guard let href = hrefNear(h.body, "calendar-home-set"), let u = URL(string: href, relativeTo: h.url)?.absoluteURL else {
-                if !h.login { throw nothing(h, "Calendar discovery") }
+                if !h.login || guessed { throw nothing(h, "Calendar discovery") }
                 throw CalDavFault("This server has no calendar home for this account.")
             }
             home = u
@@ -320,7 +323,8 @@ nonisolated final class CalDavClient: @unchecked Sendable {
     func fetchIcs(url: String) async throws -> String {
         guard let u = URL(string: url) else { throw CalDavFault("That link is not a valid address.") }
         let r = try await once(u, method: "GET")
-        if [401, 403, 404, 410].contains(r.status) { throw CalDavFault("Proton no longer shares this calendar.", refused: true) }
+        if [404, 410].contains(r.status) { throw CalDavFault("Proton no longer shares this calendar.", refused: true) }
+        if [401, 403].contains(r.status) { throw CalDavFault("This calendar link does not let Caboose in.") }
         if (200...299).contains(r.status) == false { throw CalDavFault("The calendar link did not answer.") }
         return r.body
     }

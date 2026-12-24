@@ -153,7 +153,7 @@ final class Secrets {
     var note: ((UUID, Error?) -> Void)?
     func report(_ id: UUID, _ e: Error?) {
         note?(id, e)
-        guard let e else { if states[id]?.state != .partial { setStatus(id, .ready) }; return }
+        guard let e else { lost.remove(id); if states[id]?.state != .partial { setStatus(id, .ready) }; return }
         if (e as? MCPFault)?.code == 401 {
             // The reason a lost sign-in gave is worth more than the 401 that follows it.
             if !lost.contains(id) { setStatus(id, .signIn) }
@@ -177,7 +177,7 @@ final class Secrets {
             guard let page = oauth.page(s, challenge: PKCE.challenge(verifier), state: state) else { throw OAuthFault("The sign-in service gave an invalid address.") }
             states[c.id] = Status(state: .signIn, detail: "Waiting for the browser")
             let back: URL
-            do { back = try await browser(page) } catch { return stopped(c.id, "Sign-in was cancelled.") }
+            do { back = try await browser(page) } catch { return stopped(c.id, SignInPage.words(error)) }
             let said = Dictionary((URLComponents(url: back, resolvingAgainstBaseURL: false)?.queryItems ?? []).map { ($0.name, $0.value ?? "") }, uniquingKeysWith: { a, _ in a })
             guard said["state"] == state else { return stopped(c.id, "This answer does not belong to the sign-in that Caboose started. Try again.") }
             if let from = said["iss"], !OAuth.same(from, s.issuer) { return stopped(c.id, "The answer came from another service, so Caboose stopped.") }
@@ -206,7 +206,15 @@ final class Secrets {
     func forget(_ id: UUID) { states[id] = nil; lost.remove(id) }
 
     func bearer(_ id: UUID) -> Bearer {
-        Bearer(token: { [weak self] in try await self?.token(id, rejected: $0) }, refused: { [weak self] in self?.lose(id, "The service did not accept the new sign-in.") })
+        Bearer(token: { [weak self] in try await self?.token(id, rejected: $0) }, refused: { [weak self] in self?.hold(id, "The service did not accept the new sign-in.") })
+    }
+
+    /// Two refusals can be a bad hour of the service. What renews the sign-in stays, so that a later try needs no new one.
+    private func hold(_ id: UUID, _ why: String) {
+        guard secrets[id].signIn?.refresh.isEmpty == false else { return lose(id, why) }
+        change(id) { $0?.access = ""; $0?.expires = nil }
+        lost.insert(id)
+        states[id] = Status(state: .signIn, detail: why)
     }
 
     private func lose(_ id: UUID, _ why: String, client: Bool = false) {

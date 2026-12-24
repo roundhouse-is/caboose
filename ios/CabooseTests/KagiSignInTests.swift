@@ -212,6 +212,43 @@ struct KagiSignInTests {
         }
     }
 
+    @Test @MainActor func aNewSignInThatDoesNotWorkKeepsTheOldOne() async throws {
+        defer { Keychain.remove("session", in: .kagi) }
+        for (code, want) in [(402, KagiSignIn.State.noCredit),
+                             (429, .failed("Not signed in", "Kagi takes no more for now. Try again in a few minutes. If this lasts, your limit at Kagi may be reached.")),
+                             (401, .failed("Not signed in", "Kagi did not accept the new sign-in. Try again.")),
+                             (403, .failed("Not signed in", "Kagi does not allow this. It gave no reason.")),
+                             (503, .failed("Not signed in", "Kagi has a fault of its own (503). Try again later."))] {
+            let s = try setupStandIn(), kagi = KagiSignIn()
+            s.on("/kagi-mcp") { _ in .json(code, #"{"error":"x"}"#) }
+            let old = KagiSession(mcpURL: s.url + "/kagi-mcp", resource: s.url + "/kagi-mcp", issuer: s.url + "/kagi-auth", tokenEndpoint: s.url + "/kagi-auth/oauth/v2/token", accessToken: "old-access", refreshToken: "old-refresh")
+            kagi.seed(old, state: .idle)
+            try await Service.$base.withValue(s.url) {
+                await kagi.begin { page in
+                    let q = URLComponents(url: page, resolvingAgainstBaseURL: false)?.queryItems ?? []
+                    func item(_ n: String) -> String { q.first { $0.name == n }?.value ?? "" }
+                    let once = URLSession(configuration: .ephemeral, delegate: NoRedirect(), delegateQueue: nil)
+                    let (_, resp) = try await once.data(from: URL(string: "\(item("redirect_uri"))?code=c&state=\(item("state"))")!)
+                    return URL(string: (resp as? HTTPURLResponse)?.value(forHTTPHeaderField: "Location") ?? "")!
+                }
+            }
+            #expect(kagi.state == want, "\(code)")
+            #expect(kagi.session == old && kagi.isSignedIn, "\(code)")
+        }
+    }
+
+    @Test @MainActor func aWaitForTheCodeOutlastsAFaultOnTheWay() async throws {
+        let s = try StandIn()
+        let d = KagiAuth.Discovery(mcpURL: s.url, resource: s.url, issuer: s.url, authorizationEndpoint: s.url, tokenEndpoint: s.url + "/token", scope: "", probeStatus: 401)
+        func ask(_ r: StandIn.Reply) async -> String { s.on("/token") { _ in r }; return "\(await KagiAuth.pollDeviceCode(d, deviceCode: "dev"))" }
+        var lost = StandIn.Reply.json(200, ""); lost.silent = true
+        #expect(await ask(.json(503, "")) == "pending")
+        #expect(await ask(.json(429, "")) == "slowDown")
+        #expect(await ask(lost) == "pending")
+        #expect(await ask(.json(400, #"{"error":"access_denied"}"#)) == "denied")
+        #expect(await ask(.json(400, #"{"error":"invalid_grant"}"#)).hasPrefix("failed"))
+    }
+
     @Test @MainActor func deviceCodeFallbackAndResearchPrice() async throws {
         Keychain.remove("session", in: .kagi)
         KagiAuth.spike.reset()

@@ -1,3 +1,4 @@
+import AuthenticationServices
 import CryptoKit
 import Foundation
 
@@ -9,6 +10,13 @@ nonisolated struct OAuthFault: Told, Equatable {
     var fine = ""
     init(_ message: String, _ kind: Kind = .rules, fine: String = "") { self.message = message; self.kind = kind; self.fine = fine }
     var errorDescription: String? { message }
+}
+
+/// Why a sign-in page gave nothing back. Only a person who closes it cancels; a page that did not open is a fault.
+nonisolated enum SignInPage {
+    static func cancelled(_ e: Error) -> Bool { e is CancellationError || (e as? ASWebAuthenticationSessionError)?.code == .canceledLogin }
+    static let shut = "The sign-in page did not open. Try again."
+    static func words(_ e: Error) -> String { cancelled(e) ? "Sign-in was cancelled." : shut }
 }
 
 nonisolated enum PKCE {

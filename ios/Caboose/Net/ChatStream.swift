@@ -65,7 +65,9 @@ nonisolated struct ServerError: Told, Equatable {
     }
     static func refused(_ code: Int, _ message: String) -> ServerError {
         let words = switch code {
-        case 401, 403: "The server refused this key. Check it in Settings."
+        case 401: "The server refused this key. Check it in Settings."
+        // The key is known: a plan, a place or a network can be why.
+        case 403: "The server does not allow this." + Reason.quote(message)
         // The reason often asks to buy more, which an app may not pass on. See docs/reference/app-store-policy.md.
         case 402: "You are out of credit on this server."
         case 404: "The server does not have this model, or cannot do this. Pick another model in Settings."

@@ -152,7 +152,8 @@ struct ConnectionsSection: View {
             lastStatus: app.mem.lastStatus,
             spaceName: space,
             network: app.network,
-            checkedAtText: ConnRules.formatTime(app.mem.checkedAt)
+            checkedAtText: ConnRules.formatTime(app.mem.checkedAt),
+            why: app.mem.why
         )
     }
 

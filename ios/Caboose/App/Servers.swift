@@ -350,7 +350,8 @@ extension AppModel {
         switch found {
         case .listed(let new): states.set(at, link: .ok); states.set(at, list: new); probeRealtime(s, new)
         // An empty list never replaces one with models: the server may only be starting.
-        case .noList, .empty, .trouble, .notAServer: states.set(at, link: .ok)
+        // What it does not allow can be the list alone. A chat says so when it is refused too.
+        case .noList, .empty, .trouble, .notAServer, .notAllowed: states.set(at, link: .ok)
         case .refused, .needsKey, .noPlan, .badKey: states.set(at, link: .refused)
         case .noAnswer, .noName, .shut: states.set(at, link: .down)
         }

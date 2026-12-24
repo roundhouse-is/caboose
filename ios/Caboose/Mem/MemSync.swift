@@ -86,7 +86,7 @@ struct MemPass {
         for h in MemPlan.due(heads(), state(), now: now()) where allowed() && !Task.isCancelled {
             do { if try await one(h) { sent += 1 } } catch let e as MemFault {
                 error = e.words
-                if e.kind != .failed { break }
+                if e.stops { break }
                 change { $0.retry[h.id] = now() + MemPlan.again }
             } catch { break }
         }
@@ -113,7 +113,7 @@ struct MemPass {
                 }
                 mark(h.id, MemCursor(upTo: h.last, count: count, at: now(), space: home))
                 return true
-            } catch let e as MemFault where e.kind == .failed {
+            } catch let e as MemFault where !e.stops {
                 // The chat was deleted or changed in Mem. Sending all of it repairs that and adds nothing twice.
             }
         }

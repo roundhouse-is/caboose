@@ -48,7 +48,7 @@ nonisolated enum BackupFile {
     }
     struct Opened: Sendable { let doc: Data, media: [String] }
     static let notOurs = ToolFault("This is not a Caboose backup.")
-    static let wrong = ToolFault("That passphrase does not open this backup.")
+    static let wrong = ToolFault("That passphrase does not open this backup, or the file is damaged.")
     static let locked = ToolFault("This backup is locked. Enter its passphrase.")
 
     private static let first = Data("CBK1".utf8), mark = Data("CBK2".utf8), salt = 16, iv = 12

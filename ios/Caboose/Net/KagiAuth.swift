@@ -229,8 +229,12 @@ nonisolated enum KagiAuth {
         case ok(initStatus: Int, listStatus: Int, tools: [MCPTool], extraTools: [MCPTool])
         case familyMember(stage: String, httpStatus: Int, safeCode: String)
         case noCredit(stage: String, httpStatus: Int)
+        /// It did not accept the token or the key. Why is not known.
+        case refused(stage: String, httpStatus: Int, safeCode: String)
+        /// `why` is for the screen.
         case failed(stage: String, httpStatus: Int, why: String)
     }
+    private static let noSearch = "Kagi offers no search for this account."
 
     enum KeyCheck: Equatable, Sendable {
         case accepted(via: String, initStatus: Int, listStatus: Int)
@@ -537,7 +541,8 @@ nonisolated enum KagiAuth {
         r.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         r.setValue("application/json", forHTTPHeaderField: "Accept")
         r.setValue(Web.appAgent, forHTTPHeaderField: "User-Agent")
-        guard let (data, resp) = try? await http.data(for: r) else { return .failed(0, "network") }
+        // The person is in the browser, and the phone may change its network meanwhile.
+        guard let (data, resp) = try? await http.data(for: r) else { return .pending }
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
         let o = JSON.parse(String(decoding: data, as: UTF8.self))
         if (200..<300).contains(code), let access = o?["access_token"]?.text, !access.isEmpty {
@@ -549,7 +554,8 @@ nonisolated enum KagiAuth {
         case "slow_down": return .slowDown
         case "expired_token": return .expired
         case "access_denied": return .denied
-        default: return .failed(code, err)
+        // A pause or a fault of Kagi says nothing about the code.
+        default: return code == 429 ? .slowDown : code == 408 || code >= 500 ? .pending : .failed(code, err)
         }
     }
 
@@ -595,9 +601,20 @@ nonisolated enum KagiAuth {
             return (status, obj, raw)
         }
 
-        func familyHint(_ raw: String, _ rpcErr: JSON?) -> Bool {
-            let msg = ((rpcErr?["message"]?.text ?? "") + " " + raw).lowercased()
-            return ["owner", "family", "team", "api key", "no key", "subscription", "permission"].contains { msg.contains($0) }
+        /// Nil when the step went well. "Only the owner" is said only when Kagi names the owner.
+        func no(_ stage: String, _ code: Int, _ obj: JSON?, _ raw: String) -> McpCheck? {
+            let ok = (200..<300).contains(code), err = obj?["error"]
+            if ok, err == nil { return nil }
+            func failed(_ why: String) -> McpCheck { .failed(stage: stage, httpStatus: code, why: why) }
+            if ok || [401, 403].contains(code), raw.lowercased().contains("owner") { return .familyMember(stage: stage, httpStatus: code, safeCode: errorTag(raw, err)) }
+            return switch code {
+            case 402: .noCredit(stage: stage, httpStatus: code)
+            case 429: failed("Kagi takes no more for now. Try again in a few minutes. If this lasts, your limit at Kagi may be reached.")
+            case 401: .refused(stage: stage, httpStatus: code, safeCode: errorTag(raw, err))
+            case 403: failed("Kagi does not allow this. It gave no reason.")
+            case _ where ok: failed("Kagi answered with an error. Try again later.")
+            default: failed("Kagi has a fault of its own (\(code)). Try again later.")
+            }
         }
 
         func errorTag(_ raw: String, _ rpcErr: JSON?) -> String {
@@ -613,27 +630,15 @@ nonisolated enum KagiAuth {
                 ("clientInfo", .obj(("name", .string("caboose")), ("version", .string("0.1"))))
             )
             let (initCode, initObj, initRaw) = try await rpc(1, "initialize", initParams)
-            if initCode == 429 || initCode == 402 { return .noCredit(stage: "initialize", httpStatus: initCode) }
-            if initCode == 401 || initCode == 403 { return .familyMember(stage: "initialize", httpStatus: initCode, safeCode: errorTag(initRaw, initObj?["error"])) }
-            guard (200..<300).contains(initCode) else { return .failed(stage: "initialize", httpStatus: initCode, why: "HTTP \(initCode)") }
-            if let err = initObj?["error"] {
-                if familyHint(initRaw, err) { return .familyMember(stage: "initialize", httpStatus: initCode, safeCode: errorTag(initRaw, err)) }
-                return .failed(stage: "initialize", httpStatus: initCode, why: "MCP error")
-            }
+            if let bad = no("initialize", initCode, initObj, initRaw) { return bad }
 
             _ = try await rpc(nil, "notifications/initialized", nil)
 
             let (listCode, listObj, listRaw) = try await rpc(2, "tools/list", .object([]))
-            if listCode == 429 || listCode == 402 { return .noCredit(stage: "tools/list", httpStatus: listCode) }
-            if listCode == 401 || listCode == 403 { return .familyMember(stage: "tools/list", httpStatus: listCode, safeCode: errorTag(listRaw, listObj?["error"])) }
-            guard (200..<300).contains(listCode) else { return .failed(stage: "tools/list", httpStatus: listCode, why: "HTTP \(listCode)") }
-            if let err = listObj?["error"] {
-                if familyHint(listRaw, err) { return .familyMember(stage: "tools/list", httpStatus: listCode, safeCode: errorTag(listRaw, err)) }
-                return .failed(stage: "tools/list", httpStatus: listCode, why: "MCP error")
-            }
+            if let bad = no("tools/list", listCode, listObj, listRaw) { return bad }
 
             guard let items = listObj?["result"]?["tools"]?.items else {
-                return .failed(stage: "tools/list", httpStatus: listCode, why: "Missing tools")
+                return .failed(stage: "tools/list", httpStatus: listCode, why: noSearch)
             }
             let tools: [MCPTool] = items.compactMap { o in
                 guard let name = o["name"]?.text, !name.isEmpty else { return nil }
@@ -644,7 +649,7 @@ nonisolated enum KagiAuth {
                 return t
             }
             guard tools.contains(where: { $0.name == searchTool }) else {
-                return .familyMember(stage: "tools/list", httpStatus: listCode, safeCode: "missing_search_tool")
+                return .failed(stage: "tools/list", httpStatus: listCode, why: noSearch)
             }
             let extra = tools.filter { $0.name != searchTool && $0.name != extractTool }
             return .ok(initStatus: initCode, listStatus: listCode, tools: tools, extraTools: extra)
@@ -660,7 +665,7 @@ nonisolated enum KagiAuth {
         guard looksLikeKey(clean) else { return .failed(why: "That does not look like a key", httpStatus: 0) }
         switch await checkMcpAccess(token: clean, mcp: mcp) {
         case .ok(let initCode, let listCode, _, _): return .accepted(via: "mcp", initStatus: initCode, listStatus: listCode)
-        case .familyMember(let stage, let code, _): return .refused(stage: stage, httpStatus: code)
+        case .familyMember(let stage, let code, _), .refused(let stage, let code, _): return .refused(stage: stage, httpStatus: code)
         case .noCredit(_, let code): return .noCredit(httpStatus: code)
         case .failed(let stage, let code, let why): return .failed(why: why, httpStatus: code)
         }

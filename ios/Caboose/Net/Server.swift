@@ -56,6 +56,8 @@ nonisolated enum Address {
 /// What one look at an address found.
 nonisolated enum Checked: Equatable {
     case listed(ModelList), noList, empty, refused, needsKey, notAServer, trouble(Int), noAnswer, noName
+    /// It knows who asks, and does not allow it: a plan, a place or a network can be why. With its reason in " It said: x", or blank.
+    case notAllowed(String)
     /// The service knows the key, and it has no plan there.
     case noPlan
     /// The computer is there and no program listens, or one answers only its own computer.
@@ -165,7 +167,9 @@ nonisolated struct Server: ChatBackend, Sendable {
             case 400 where String(decoding: data, as: UTF8.self).localizedCaseInsensitiveContains("API key not valid"): return .refused
             // Ollama says this to anyone who does not use the name of its own computer. A server that wants a key says so.
             case 403 where key.isEmpty && data.allSatisfy { [0x20, 0x0A, 0x0D].contains($0) }: return .shut
-            case 401, 403: return key.isEmpty ? .needsKey : .refused
+            case 401, 403 where key.isEmpty: return .needsKey
+            case 401: return .refused
+            case 403: return .notAllowed(Reason.quote(ServerError.refused(403, body: data).said))
             case 404, 405: return .noList
             case 200..<300:
                 guard let list = await Self.read(data, url) else { return .notAServer }
@@ -240,7 +244,7 @@ nonisolated struct Server: ChatBackend, Sendable {
         do {
             for try await e in chat(ask) { switch e { case .text, .reasoning: said = true; default: break } }
             return said ? .ok : .failed
-        } catch let e as ServerError where e.kind == .refused && [401, 403].contains(e.code) { return .refused
+        } catch let e as ServerError where e.kind == .refused && e.code == 401 { return .refused
         } catch { return .failed }
     }
 
@@ -314,9 +318,10 @@ nonisolated struct Server: ChatBackend, Sendable {
     private func account() async -> Checked {
         do {
             let (bytes, http) = try await signed { var r = $0; r.url = r.url?.appending(path: Service.chatGpt.list); r.timeoutInterval = 15; return r }
-            guard (200..<300).contains(http.statusCode) else { return [401, 403].contains(http.statusCode) ? .refused : .trouble(http.statusCode) }
+            guard (200..<300).contains(http.statusCode) || http.statusCode == 403 else { return http.statusCode == 401 ? .refused : .trouble(http.statusCode) }
             var body = Data()
             for try await b in bytes { body.append(b) }
+            if http.statusCode == 403 { return .notAllowed(Reason.quote(ServerError.refused(403, body: body).said)) }
             guard let l = ChatGpt.list(String(decoding: body, as: UTF8.self), url: url) else { return .notAServer }
             return l.models.isEmpty ? .empty : .listed(l)
         } catch let e as ServerError where e.kind == .refused { return e.service == .later ? .trouble(e.code) : .needsKey } catch { return .noAnswer }

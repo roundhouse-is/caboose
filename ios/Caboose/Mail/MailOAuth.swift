@@ -325,7 +325,7 @@ private extension Array where Element == String {
         do {
             back = try await browser(url)
         } catch {
-            status = .failed("Sign-in was cancelled.")
+            status = .failed(SignInPage.words(error))
             return nil
         }
 

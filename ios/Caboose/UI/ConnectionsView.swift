@@ -243,6 +243,7 @@ struct ConnectionView: View {
                         if signIns.needsSignIn(c.id), !app.connections.hasKey(c) {
                             if asked != nil { ClientFields(client: $client, secret: $secret) }
                             Button(signIns.lost.contains(c.id) ? "Sign in again" : "Sign in", action: signIn).voice(.strong, Ink.redText).disabled(asked != nil && client.isEmpty)
+                            if signIns.signedIn(c.id) { Button("Try again") { load(refresh: true) }.voice(.body, Ink.redText).disabled(s.pulse) }
                         } else {
                             Button("Look for new tools") { load(refresh: true) }.voice(.body, Ink.redText).disabled(s.pulse)
                             if signIns.signedIn(c.id) { Button("Sign out") { app.connections.signOut(c) }.voice(.body, Ink.redText) }

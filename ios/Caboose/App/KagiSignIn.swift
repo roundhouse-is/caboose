@@ -133,7 +133,7 @@ nonisolated struct KagiSession: Codable, Equatable, CustomStringConvertible, Sen
         do {
             back = try await browser(page)
         } catch {
-            state = .cancelled
+            state = SignInPage.cancelled(error) ? .cancelled : .failed("Not signed in", SignInPage.shut)
             return
         }
 
@@ -199,19 +199,20 @@ nonisolated struct KagiSession: Codable, Equatable, CustomStringConvertible, Sen
             lost = false; shut = false
             setSearchBy(SearchKind.kagi.id)
             state = .signedIn
+        // The new sign-in was never kept, so one from before stays and goes on working.
+        case .refused(let stage, let httpStatus, let safeCode):
+            #if DEBUG
+            let tag = "refused_\(stage)_\(safeCode)".trimmingCharacters(in: CharacterSet(charactersIn: "_"))
+            KagiAuth.spike.record(KagiSpikeID.errorShape, state: .passed, httpStatus: httpStatus, note: tag)
+            #endif
+            state = .failed("Not signed in", "Kagi did not accept the new sign-in. Try again.")
         case .familyMember(let stage, let httpStatus, let safeCode):
-            Self.saveSession(nil)
-            session = nil
-            lost = false
             #if DEBUG
             let tag = "family_\(stage)_\(safeCode)".trimmingCharacters(in: CharacterSet(charactersIn: "_"))
             KagiAuth.spike.record(KagiSpikeID.errorShape, state: .passed, httpStatus: httpStatus, note: tag)
             #endif
             state = .familyMember
         case .noCredit(let stage, let httpStatus):
-            Self.saveSession(nil)
-            session = nil
-            lost = false
             #if DEBUG
             KagiAuth.spike.record(KagiSpikeID.errorShape, state: .passed, httpStatus: httpStatus, note: "nocredit_\(stage)")
             #endif
@@ -344,15 +345,16 @@ nonisolated struct KagiSession: Codable, Equatable, CustomStringConvertible, Sen
                 return try await self.accessToken(rejected: rejected)
             },
             refused: { [weak self] in
-                Task { @MainActor in self?.lose("Kagi did not accept the sign-in.") }
+                Task { @MainActor in self?.lose("Kagi did not accept the sign-in.", renews: true) }
             }
         )
     }
 
-    private func lose(_ why: String) {
+    /// `renews`: two refusals can be a bad hour of Kagi. What renews the sign-in stays, so that the next search tries it by itself.
+    private func lose(_ why: String, renews: Bool = false) {
         if var s = session {
             s.accessToken = ""
-            s.refreshToken = ""
+            if !renews { s.refreshToken = "" }
             s.expiresAt = nil
             s.quiet = false
             Self.saveSession(s)
@@ -385,7 +387,7 @@ nonisolated struct KagiSession: Codable, Equatable, CustomStringConvertible, Sen
                 updated.quiet = false
                 Self.saveSession(updated)
                 session = updated
-                lost = false
+                if lost { lost = false; resetStatus() }
                 return updated.accessToken
             } catch let e as OAuthFault {
                 if e.kind == .grant || e.kind == .client {
@@ -420,7 +422,7 @@ nonisolated struct KagiSession: Codable, Equatable, CustomStringConvertible, Sen
     func runSpikeRefusedKeyProbe() async -> KagiAuth.McpCheck {
         let res = await KagiAuth.probeRefusedKeyInit()
         switch res {
-        case .familyMember(let stage, let code, _):
+        case .familyMember(let stage, let code, _), .refused(let stage, let code, _):
             KagiAuth.spike.record(KagiSpikeID.refusedKeyInit, state: .passed, httpStatus: code, note: "refused_at_\(stage)")
         case .failed(let stage, let code, _):
             KagiAuth.spike.record(KagiSpikeID.refusedKeyInit, state: .fallback, httpStatus: code > 0 ? code : nil, note: "failed_at_\(stage)")

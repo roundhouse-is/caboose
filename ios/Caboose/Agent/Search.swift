@@ -363,7 +363,8 @@ nonisolated struct SearchProvider: Sendable {
     static func reason(_ kind: SearchKind, _ code: Int) -> String {
         switch code {
         case 403 where kind == .searxng: "it does not give JSON answers. Add json to search.formats in its settings.yml"
-        case 401, 403: kind.keyed ? "it did not accept the key" : "it wants a key, or another one"
+        case 403: "it did not allow the search"
+        case 401: kind.keyed ? "it did not accept the key" : "it wants a key, or another one"
         case 402, 432, 433: "there is no credit left"
         case 404: "nothing is at this address"
         case 429: "there were too many searches at once"
@@ -394,8 +395,8 @@ nonisolated struct SearchProvider: Sendable {
         let lower = body.lowercased(), retry = retryAfter(retryHeader)
         if code == 429 { return SearchFault(why: "there were too many searches at once", kind: .rateLimited, retryAfter: retry) }
         if code == 401 || code == 403 {
+            if code == 403 && (hasKey || kind == .searxng) { return SearchFault(why: reason(kind, code), kind: .fault) }
             if hasKey { return SearchFault(why: "it did not accept the key", refused: true, kind: .keyRefused) }
-            if code == 403 && kind == .searxng { return SearchFault(why: reason(kind, code), kind: .fault) }
             return SearchFault(why: "it turned the phone away", kind: .turnedAway)
         }
         if [402, 432, 433].contains(code) { return SearchFault(why: "there is no credit left", kind: .quota) }

@@ -127,7 +127,7 @@ nonisolated enum CalendarLabels {
         do {
             var found: [RemoteCalendar]
             do {
-                found = try await client.discover(base: whereBase, user: user, password: pw, hosts: hosts)
+                found = try await client.discover(base: whereBase, user: user, password: pw, hosts: hosts, guessed: known.isEmpty && record.isEmpty)
             } catch let e as CalDavFault where e.refused && user.contains("@") && box.provider == "iCloud" {
                 found = try await client.discover(base: whereBase, user: String(user.prefix { $0 != "@" }), password: pw, hosts: hosts)
             }
