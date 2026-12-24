@@ -13,13 +13,28 @@ tags: [ci, github, contribution]
 | Job | Runs | When |
 |---|---|---|
 | `hygiene` | The pre-commit hooks on every file, a search for secrets in every commit, `make docs/check`, `make site/build` | Always |
-| `android` | `make android/check`: lint, unit tests, interface test compiles and the release compile of both flavors in one Gradle run | Something in `android/`, the `Makefile` or the workflow changed |
+| `android`, once for each flavor | `make android/check/play` and `make android/check/full`, the two halves of `make android/check`: lint, unit tests, interface test compiles and the release compile | Something in `android/`, the `Makefile` or the workflow changed |
 | `ios` | The unit tests and the first screens of the iPhone app on a Mac. All interface tests when started by hand with **everything** ticked | Something in `ios/`, or what it reads from `android/`, changed. In a private repository only when started by hand, because a Mac costs ten times the minutes |
-| `gate` | Fails when one of the others failed | Always. This is the one to require before a merge |
+| `gate` | Fails when one of the others failed, was cancelled, or was skipped although something of it changed | Always. This is the one to require before a merge |
 
 The hooks, the docs and the Android checks are those of `make check`, so a change that passes on your computer passes there. `make check` does not run the iPhone tests.
 
-The `android` job allows 45 minutes and stops each of its two unit-test tasks after 15 minutes. Both tasks run at once and take about 3 min 15 s on this machine; on GitHub's slower runner the green runs took close to 5 minutes, so 15 minutes stops only a hang.
+Each `android` job allows 45 minutes and stops its unit tests after 15. On a computer the tests of both flavors run at once and take about 3 min 15 s; on GitHub's slower runner they took close to 5 minutes, so 15 minutes stops only a hang.
+
+### Memory of the Android checks
+
+A machine of GitHub has 4 processors and 16 GB. Each compile of the app takes over 1 GB in the Kotlin daemon, and checking both flavors in one run does four at once. By 24 December 2026 that filled the 8 GB of the daemon, and runs failed with "GC overhead limit exceeded" or "Java heap space". So each flavor has a machine of its own, and `GRADLE_FLAGS` in `ci.yml` gives the Kotlin daemon 5 GB there. `android/gradle.properties` keeps 8 GB for a computer, where `make android/check` still checks both flavors in one run.
+
+Measured on 24 December 2026 with 4 processors, 15 GB, no swap and an empty build cache. That computer is slower than GitHub's:
+
+| Run | Result | Minutes | Peak without the file cache |
+|---|---|---|---|
+| `make android/check`, both flavors | Kotlin daemon out of memory | 65 | 14.3 GB |
+| One flavor, Kotlin daemon 8 GB | `play` passed, `full` was killed at the limit | 22 | 14.7 GB |
+| One flavor, Kotlin daemon 5 GB | Both passed | 22 and 24 | 12.3 GB |
+| `make build/release` | Passed | 21 | 13.3 GB |
+
+With one flavor at most 2.4 GB of the Kotlin heap were in use after a collection, so half as much code again still fits. When a run gets slow in the compile tasks, look there first. `release.yml` compiles two variants, not four, and keeps the normal settings. There the Gradle daemon is the fuller one: 2.7 of its 4 GB were in use.
 
 The `ios` job uses the machine and the Xcode of `release.yml`, set as `DEVELOPER_DIR` in both, so the tests compile what ships. Another Xcode can refuse Swift that this one takes. Change both together.
 
@@ -33,7 +48,7 @@ Saved stores in the iPhone unit tests keep the app's models without their extern
 
 The checks fetch libraries from Maven Central, Google and GitHub, and those can refuse for a while, Maven Central with `429 Too Many Requests`. Three things make a run outlast a refusal:
 
-- The Gradle home is kept between runs by `setup-gradle`. Only runs on `main` write it, and it is not pruned, so a library that one run fetched is there for the next.
+- The Gradle home is kept between runs by `setup-gradle`. Only runs on `main` write it, and it is not pruned, so a library that one run fetched is there for the next. The build cache is left out: it had grown to 6 GB of the 10 GB that GitHub keeps for a repository, so GitHub threw the libraries out, and a run on 24 December 2026 failed because it had to fetch them again and was refused.
 - Gradle tries a repository that answers 429 or 5xx six times, waiting from 2 s and doubling, before it gives up. The settings are in `android/gradle.properties` and apply to every build, the release too.
 - The speech runtime of the iPhone app, two archives on GitHub, is kept between runs of the `ios` job.
 

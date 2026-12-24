@@ -1,8 +1,9 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help setup build build/play build/full build/release test lint android/check check clean docs/check docs/serve android/install ios/generate ios/build ios/test ios/shots ios/install ios/archive ios/export ios/upload ios/clean site/build site/brand site/serve site/clean
+.PHONY: help setup build build/play build/full build/release test lint android/check android/check/play android/check/full check clean docs/check docs/serve android/install ios/generate ios/build ios/test ios/shots ios/install ios/archive ios/export ios/upload ios/clean site/build site/brand site/serve site/clean
 
-GRADLE := cd android && ./gradlew --console=plain
+# GRADLE_FLAGS adds to every Gradle command. The checks on GitHub set a smaller Kotlin heap with it.
+GRADLE := cd android && ./gradlew --console=plain $(GRADLE_FLAGS)
 FLAVOR ?= full
 APK = android/app/build/outputs/apk/$(FLAVOR)/debug/app-$(FLAVOR)-debug.apk
 
@@ -53,10 +54,9 @@ build/release: ## Build the release APKs, signed when CABOOSE_SIGNING names the 
 
 TEST_TASKS := :app:testPlayDebugUnitTest :app:testFullDebugUnitTest
 LINT_TASKS := :app:lintPlayDebug :app:lintFullDebug
-# Interface tests are not run here, but they still have to compile.
-ANDROID_TEST_TASKS := :app:compilePlayDebugAndroidTestKotlin :app:compileFullDebugAndroidTestKotlin
-# Release builds have their own source set (stubs for debug-only seeds), so check that both compile.
-RELEASE_TASKS := :app:compilePlayReleaseKotlin :app:compileFullReleaseKotlin
+# Interface tests are not run here, but they still have to compile. So does the release build, which has its
+# own source set (stubs for debug-only seeds).
+CHECK_TASKS = :app:lint$(1)Debug :app:test$(1)DebugUnitTest :app:compile$(1)DebugAndroidTestKotlin :app:compile$(1)ReleaseKotlin
 
 test: ## Run unit tests for both flavors
 	$(GRADLE) $(TEST_TASKS)
@@ -66,7 +66,14 @@ lint: ## Run Android lint
 
 # One Gradle run resolves the dependencies once, and --continue reports lint and tests together.
 android/check: ## Run Android lint, unit tests, interface test compiles and the release compile in one Gradle run
-	$(GRADLE) --continue $(LINT_TASKS) $(TEST_TASKS) $(ANDROID_TEST_TASKS) $(RELEASE_TASKS)
+	$(GRADLE) --continue $(call CHECK_TASKS,Play) $(call CHECK_TASKS,Full)
+
+# The two halves of android/check, for the machines of GitHub: 16 GB do not hold the compiles of both flavors at once.
+android/check/play: ## The same checks for the play flavor only
+	$(GRADLE) --continue $(call CHECK_TASKS,Play)
+
+android/check/full: ## The same checks for the full flavor only
+	$(GRADLE) --continue $(call CHECK_TASKS,Full)
 
 check: ## Run every gate: hooks, docs validation, lint and tests
 	pre-commit run --all-files

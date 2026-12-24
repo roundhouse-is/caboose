@@ -95,11 +95,21 @@ jobs:
       - name: Site
         run: make site/build
 
+  # One machine for each flavor. One machine for both compiled the app four times at once, which ran the 8 GB
+  # of the Kotlin daemon full: runs took half an hour, then failed with "GC overhead limit exceeded".
   android:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.android != 'false' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        flavor: [play, full]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    env:
+      # One flavor needs 2.4 GB of it at most. The 8 GB for a computer that compiles both fill up all the same,
+      # and with Gradle and the tests beside them hardly any of the 16 GB of this machine was left.
+      GRADLE_FLAGS: -Pkotlin.daemon.jvmargs=-Xmx5g
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -111,17 +121,20 @@ jobs:
       # Only main writes the cache, and it does not prune it. Pruning keeps only what one run read, so with the
       # same build files the saved libraries changed from run to run, and the next run fetched the missing ones
       # from Maven Central again, where a rate limit can refuse them.
+      # The build cache stays out. It had grown to 6 GB of the 10 GB that GitHub keeps for a repository, so the
+      # libraries were thrown out for it, and it holds little that a new commit can use.
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
           cache-cleanup: never
+          gradle-home-cache-excludes: caches/build-cache-1
       - name: Lint and test
-        run: make android/check
+        run: make android/check/${{ matrix.flavor }}
       - name: Keep the reports of a failure
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: android-reports
+          name: android-reports-${{ matrix.flavor }}
           path: android/app/build/reports
           retention-days: 7
 
@@ -245,8 +258,9 @@ jobs:
           path: ios/build/Logs/Test
           retention-days: 7
 
-  # The one job to require before a merge. A job that was skipped, because nothing of it changed,
-  # counts as passed.
+  # The one job to require before a merge. A job that was skipped counts as passed only when `changes` said
+  # that nothing of it changed, or for the iPhone in a private repository. Both flavors have to pass: the
+  # result of `android` is a success only when every one of its jobs is.
   gate:
     if: always()
     needs: [changes, hygiene, android, ios]
@@ -257,7 +271,10 @@ jobs:
       - name: Every job passed
         env:
           RESULTS: ${{ toJSON(needs) }}
+          PRIVATE: ${{ github.event.repository.private }}
         run: |
           echo "$RESULTS"
-          jq -e '.changes.result == "success" and .hygiene.result == "success"
-            and all(.[]; .result == "success" or .result == "skipped")' <<< "$RESULTS"
+          jq -e 'def passed($job): .[$job].result == "success"
+              or (.[$job].result == "skipped" and .changes.outputs[$job] == "false");
+            .changes.result == "success" and .hygiene.result == "success" and passed("android")
+            and (passed("ios") or (env.PRIVATE == "true" and .ios.result == "skipped"))' <<< "$RESULTS"
