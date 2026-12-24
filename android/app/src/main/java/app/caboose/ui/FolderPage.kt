@@ -168,7 +168,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     }
     /** The mail that is open, with the sentence to show in it. */
     var open by rememberSaveable { mutableStateOf<Pair<Long, String>?>(null) }
-    /** The mail or paper of [open] when it is one of a medical bill, which lies under the lock like a health folder. */
+    /** The mail or paper of [open] when it is private or of a medical bill, and lies under the lock like a health folder. */
     var medical by rememberSaveable { mutableStateOf<Long?>(null) }
     LaunchedEffect(open == null) { if (open == null) medical = null }
     var fixing by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -232,15 +232,20 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     val billsPath = rememberSaveable(id) { mutableStateOf("") }; val billsNav = remember(id) { BillsNav(billsPath) }
     BackHandler(open != null) { open = null }
     val state = worked?.state ?: remember(mails, entries) { FolderState(mails, entries) }
-    val medicalMails = worked?.medical.orEmpty()
-    /** Those whose rows show no picture and no words now, each with the name of its bill. */
+    /** The rows under the lock in a folder that is not: private papers, and in Your bills those of a medical bill. Each with the name that it shows. */
+    val medicalMails = if (isBills) worked?.medical.orEmpty() else said(state, files).let { said -> remember(state, isHealth, said) { if (isHealth) emptyMap() else PaperLock.rows(state, emptyMap(), said) } }
+    /** Those whose rows show no picture and no words now. */
     val lockedMails = if (AppLockUi.hides(medicalMails.isNotEmpty())) medicalMails else emptyMap()
-    /** Opens a mail or a paper of this folder with the sentence to show in it. One of a medical bill asks for the lock first. */
-    fun see(mail: Long, quote: String = "", bill: Boolean = false) {
-        val under = bill || mail in medicalMails
-        AppLockUi.unlocked(ctx, under) { medical = mail.takeIf { under }; open = mail to quote }
+    /** Opens a mail or a paper of this folder with the sentence to show in it. A private one asks for the lock first. */
+    fun see(mail: Long, quote: String = "") {
+        val under = mail in medicalMails
+        AppLockUi.unlocked(ctx, under, PrivateWords.UNLOCK) { medical = mail.takeIf { under }; open = mail to quote }
     }
     val allRead = entriesRead != null && filesRead != null && read.let { it != null && it.createdAt >= 0 }
+    /** Until all of them are read nobody knows what is under the lock, so nothing that was open before the app was ended is drawn. */
+    val known = allRead && mailsRead != null && (worked == null || worked.turn == PrivatePapers.turn)
+    /** True for a fact with a sentence out of a row under the lock. */
+    fun under(e: FolderEntry) = !known || state.mail(e)?.id in medicalMails
     LaunchedEffect(mails.size, allRead) { if (allRead) FolderDesk.openPaper.value?.takeIf { p -> mails.any { it.id == p } }?.let { FolderDesk.openPaper.value = null; see(it) } }
     val settledCancels = remember(read?.told) { read?.let { FolderTold.of(it).cancels }.orEmpty() }
     // The terms of an agreement are shown on a trip only.
@@ -252,6 +257,10 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
         }
     }
     val scroll = rememberScrollState(); val snack = remember { SnackbarHostState() }
+    val privacy = rememberPrivacy { snack.offerUndo(ctx, it) }
+    fun mark(g: FolderPapers.Group, close: () -> Unit): MsgAction? =
+        if (g.file?.mime == FolderFile.PASS || g.file == null && g.words == null) null
+        else privacy.action(g.rows.any { it.id in medicalMails }, close) { g.rows.mapNotNull { PrivatePapers.key(ctx, it, files) }.distinctBy { it.hash } }
     LaunchedEffect(picking) { if (picking && mailsY >= 0f) scroll.scrollTo(mailsY.toInt()) }
     val spot = rememberSpot(id, at, scroll, mailsRead != null && entriesRead != null && filesRead != null, entriesRead); val remind = folderReminders(read, state)
     val f = read
@@ -262,16 +271,16 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     // A mail or a paper that is open would lie over the ticket of a notice.
     LaunchedEffect(id) { FolderDesk.openTicket.collect { if (it?.first == id) { open = null; viewed.value = null } } }
     fun medical(file: FolderFile) = mails.filter { it.file == file.id }.let { l -> if (l.isEmpty()) file.mailId in medicalMails else l.any { it.id in medicalMails } }
-    fun view(file: FolderFile) = AppLockUi.unlocked(ctx, medical(file)) { viewed.value = file.id }
+    fun view(file: FolderFile) = AppLockUi.unlocked(ctx, medical(file), PrivateWords.UNLOCK) { viewed.value = file.id }
     val healthLocked = isHealth && lockShut && read?.state != Folder.REMOVED
     // The box at the foot, where Ask about this was. Hidden with no server to answer, and on a folder of Your shopping.
     val asks = exchange != null && appVm != null && read?.state.let { it != null && it != Folder.REMOVED } && !healthLocked && shopRole == null && settings.servers.isNotEmpty()
-    // Everything over this page goes through the one gate of the lock. A paper of a medical bill closes for good, those of a health folder wait for the unlock.
+    // Everything over this page goes through the one gate of the lock. A private paper closes for good, those of a health folder wait for the unlock.
     val covered = isHealth || open?.first?.let { it == medical || it in medicalMails } == true
     val shutPaper = { if (!isHealth) { if (covered) open = null; viewed.value = null } }
-    if (!healthLocked) files.firstOrNull { it.id == viewed.value }?.let { AppLockUi.UnderLock(covered || medical(it), shutPaper) { FolderFileView(it) { viewed.value = null } } }
+    if (known && !healthLocked) files.firstOrNull { it.id == viewed.value }?.let { AppLockUi.UnderLock(covered || medical(it), shutPaper) { FolderFileView(it) { viewed.value = null } } }
     val threads = worked?.threads ?: remember(state) { Conversations.of(state.inside + state.waiting.filter { !it.isPaper }) }
-    if (!healthLocked) mails.firstOrNull { it.id == open?.first }?.let { row ->
+    if (known && !healthLocked) mails.firstOrNull { it.id == open?.first }?.let { row ->
         val m = if (row.isPaper) FolderPapers.speaker(row, mails) else row
         val t = threads.firstOrNull { c -> c.mails.any { it.id == m.id } }
         AppLockUi.UnderLock(covered, shutPaper) { if (t != null && !m.isPaper) ConversationPage(t, m.id, open?.second.orEmpty(), state.papers, files, { x -> entries.filter { it.sourceId == x.id } }, { view(it) }) { open = null }
@@ -338,13 +347,16 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     if (where && f != null && bills?.mail != null) BillsWhere(f, bills, state, today, onFind = { billsNav.go("find") }) { where = false }
     else if (where && f != null) FolderWhereToLook(f, shopping = shopRole == app.caboose.shop.ShopPage.SHOPPING) { where = false }
     }
-    // The PDF can hold the papers and mails of the medical bills. The gate counts as a screen under the lock, so it stands only while the sheet does.
-    if (sharing && f != null) AppLockUi.UnderLock(isHealth || medicalMails.isNotEmpty(), { if (!isHealth) sharing = false }) { FolderShare(f, state, files) { sharing = false } }
+    // The PDF can hold the private papers, and the mails of the medical bills. The gate counts as a screen under the lock, so it stands only while the sheet does.
+    if (sharing && known && f != null) AppLockUi.UnderLock(isHealth || medicalMails.isNotEmpty(), { if (!isHealth) sharing = false }) { FolderShare(f, state, files) { sharing = false } }
     var renaming by rememberSaveable { mutableStateOf(false) }
     var framing by rememberSaveable { mutableStateOf(false) }
     var termSource by remember { mutableStateOf<TermsView.Row?>(null) }
     var termAll by remember { mutableStateOf<AgreementTerms.Agreement?>(null) }
     var termCompare by remember { mutableStateOf<AgreementTerms.TermConflict?>(null) }
+    // Both sheets show the sentence that a fact was read from, so one out of a private paper asks as the paper does.
+    fun source(row: TermsView.Row) = AppLockUi.unlocked(ctx, under(row.line.entry), PrivateWords.UNLOCK) { termSource = row }
+    fun compare(c: AgreementTerms.TermConflict) = AppLockUi.unlocked(ctx, under(c.first.entry) || under(c.second.entry), PrivateWords.UNLOCK) { termCompare = c }
     var medSheet by rememberSaveable { mutableStateOf<Long?>(null) }
     var medAdd by rememberSaveable { mutableStateOf(false) }
     var linking by remember { mutableStateOf<FolderEntry?>(null) }
@@ -471,7 +483,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                     if (snack.offerUndo(ctx, "A trip now.")) { dao.setKind(id, old.first); dao.setTrip(id, old.second) }
                 } }
                 else null,
-                MsgAction("Share as PDF", note = "One document. You see it first") { AppLockUi.unlocked(ctx, medicalMails.isNotEmpty()) { sharing = true } }.takeUnless { isHealth && lockGate },
+                MsgAction("Share as PDF", note = "One document. You see it first") { AppLockUi.unlocked(ctx, medicalMails.isNotEmpty(), PrivateWords.UNLOCK) { sharing = true } }.takeUnless { isHealth && lockGate },
                 if (closed) MsgAction(if (shopRole == app.caboose.shop.ShopPage.SHOPPING) "Open Your shopping" else "Open again", note = "New mail comes in again") { reopen() }
                 else MsgAction(if (shopRole == app.caboose.shop.ShopPage.SHOPPING) "Close Your shopping" else "Close folder", note = if (shopRole == app.caboose.shop.ShopPage.SHOPPING) "It stops reading mails for orders and checking watches" else "It stays here to read. No new mail comes in") { scope.launch { FolderDesk.close(ctx, id) } },
                 MsgAction(if (shopRole == app.caboose.shop.ShopPage.SHOPPING) "Delete" else "Delete folder", note = "Your mailbox and chats stay as they are", danger = true) { if (copies.any { !it.gone && it.source != Filed.DIR }) deleting = true else delete(false) }), C.text, "More for this folder", "Folder options")
@@ -509,15 +521,15 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                 TextAction("Try again", C.text) { FolderDesk.look(ctx, id, now = true) }
             } }
             val trip = if (f.kind == Folder.TRIP) state.dayTrip else state.trip
-            // Until all of Your bills is read nobody knows which of its papers are under the lock.
-            val known = f.kind != Folder.BILLS || mailsRead != null && entriesRead != null && filesRead != null
+            // Until all of a folder is read nobody knows which of its papers are under the lock.
+            val known = f.kind != Folder.BILLS && !PrivatePapers.any(ctx) || mailsRead != null && entriesRead != null && filesRead != null
             val inside = worked?.inside ?: remember(state, known) { if (known) Conversations.of(state.inside) else emptyList() }
             val groups = worked?.papers ?: remember(state, files, known) { if (known) FolderPapers.groups(state.papers, files) else emptyList() }
             FolderShopTop(shopPage, id, f, state.mails, entries, files, closed, shopActs, snack, onOpenMail = { see(it) }, onOpenFile = { view(it) })
             val workPart: @Composable () -> Unit = { WorkPart(work, onOpen = { ask(it.id) }, onRetry = { ask(it.id, retry = true) }) { workAll = true } }
             if (shopRole == null && !isHealth && RecipePage(f, bills, billsNav, state, files, today, closed, snack, onAdd = { addingAt = AddChoice.Bill to null }, onWhere = { where = true },
-                    onOpenPaper = { p, m -> see(p, bill = m) }, onPay = onPay,
-                    papers = { add -> PapersPart(id, groups, 0, PaperActs(!closed, { view(it) }, { see(it.id) }, ::notThis, null, ::reread, rereading, medical = medicalMails.keys, locked = lockedMails), showAddButton = add,
+                    covered = medicalMails.keys, onOpenPaper = { p -> see(p) }, onPay = onPay,
+                    papers = { add -> PapersPart(id, groups, 0, PaperActs(!closed, { view(it) }, { see(it.id) }, ::notThis, null, ::reread, rereading, medical = medicalMails.keys, locked = lockedMails, privacy = ::mark), showAddButton = add,
                         billLine = if (f.kind == Folder.BILLS) ({ m -> BillMail.mailLine(m, entries, today, mails) }) else null,
                         billAgain = if (f.kind == Folder.BILLS) ({ m -> againMail(m) }) else null) { snack.showSnackbar(it) } },
                     mails = { ThreadsPart(inside, !closed, { t -> see(t.latest.id) }, locked = lockedMails, shortDates = f.kind == Folder.BILLS, mailLine = if (f.kind == Folder.BILLS) ({ m -> BillMail.mailLine(m, entries, today, mails) }) else null, onAgain = if (f.kind == Folder.BILLS) ({ m: FolderMail -> againMail(m) }) else null) { t -> notThese(t.mails.filter { it.place == FolderMail.IN }) } },
@@ -581,7 +593,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                 framing = false
                 scope.launch { val old = FolderDesk.setTrip(ctx, id, next); if (snack.offerUndo(ctx, "Your trip is changed.")) FolderDesk.setTrip(ctx, id, old) }
             }
-            if (trip != null) TripTermsCards(trip, termsResult, today, next.same, asks, onRow = { row -> if (row.conflict != null) termCompare = row.conflict else termSource = row }, onAll = { a -> termAll = a }, onAsk = { ask(null) },
+            if (trip != null) TripTermsCards(trip, termsResult, today, next.same, asks, onRow = { row -> row.conflict?.let(::compare) ?: source(row) }, onAll = { a -> termAll = a }, onAsk = { ask(null) },
                 onStands = if (closed) null else ({ a -> away("Not cancelled") { w -> val old = w.stands(id, a.key); { it.undoCancels(id, old) } } }), onSource = { see(it) })
             if (!closed && trip != null && termsResult.questions.isNotEmpty()) Part("You decide") { termsResult.questions.forEachIndexed { i, a ->
                 if (i > 0) Rule()
@@ -673,8 +685,8 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                     Text(if (news.waiting == 1) "1 new mail waits under Not sure about." else "${news.waiting} new mails wait under Not sure about.", style = T.body, color = C.text, modifier = Modifier.padding(14.dp))
                 }
             } }
-            val expenses: @Composable () -> Unit = { ExpensesPart(f, state, files, closed = closed, busy = now?.running == true, onAddExpense = { addingAt = AddChoice.Expense to null }, onFix = { fixing = it.id }, onSnack = { scope.launch { snack.showSnackbar(it) } },
-                onSame = { t, yes -> away(if (yes) "Counted once" else "Both are counted") { w -> FolderCare(w).samePayment(id, t.key, yes); { FolderCare(it).samePayment(id, t.key, null) } } }) }
+            val expenses:@Composable () -> Unit = { ExpensesPart(f, state, files, closed = closed, busy = now?.running == true, onAddExpense = { addingAt = AddChoice.Expense to null }, onFix = { fixing = it.id }, onSnack = { scope.launch { snack.showSnackbar(it) } },
+                onSame = { t, yes -> away(if (yes) "Counted once" else "Both are counted") { w -> FolderCare(w).samePayment(id, t.key, yes); { FolderCare(it).samePayment(id, t.key, null) } } }, covered = ::medical) }
             val afterTrip = phase?.name == TripPhase.AFTER
             if (afterTrip) expenses()
             if (trip != null && clock != null) CompositionLocalProvider(LocalChips provides chips) {
@@ -733,7 +745,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             val covered = if (isHealth) FolderTold.of(f).covered.toSet() else emptySet()
             fun referralFor(p: FolderMail): FolderEntry? = entries.firstOrNull { it.kind == "person" && it.label == "referral" && it.sourceId == p.id && !it.gone }
             val canFindOnPaper = isHealth && canSearchPractice && !closed
-            val paperActs = PaperActs(!closed, { view(it) }, { see(it.id) }, ::notThis, if (isHealth) ({ p: FolderMail -> onExplain(p, files) }) else null, ::reread, rereading, medical = medicalMails.keys, locked = lockedMails, move = { l -> startMove(mails = l) },
+            val paperActs = PaperActs(!closed, { view(it) }, { see(it.id) }, ::notThis, if (isHealth) ({ p: FolderMail -> onExplain(p, files) }) else null, ::reread, rereading, medical = medicalMails.keys, locked = lockedMails, privacy = if (isHealth) null else ::mark, move = { l -> startMove(mails = l) },
                 picking = picking, isPicked = { l -> l.isNotEmpty() && l.all { it.id in picked } }, pick = { l -> togglePick(l.map { it.id }) }, select = { l -> beginPick(l) }, covered = covered,
                 findDoctor = if (canFindOnPaper) ({ p -> referralFor(p)?.let { ref -> findInitialKind = ref.value; findDoctorSheet = true } }) else null,
                 findLabel = if (canFindOnPaper) ({ p -> referralFor(p)?.value?.takeIf { it.isNotBlank() }?.let { HealthWords.findKind(it) } }) else null)
@@ -801,7 +813,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     }
     chips.held?.let { h -> ChipSheet(h, chips, heldNumber?.first.orEmpty(), heldNumber?.second.orEmpty()) { chips.held = null; heldNumber = null } }
     entries.firstOrNull { it.id == fixing }?.let { e ->
-        FixSheet(e, state.mail(e), { fixing = null }, { fixing = null; away("Taken out") { w -> val old = w.takeOut(id, e.id); { it.undo(id, entries = old) } } }) { new ->
+        FixSheet(e, state.mail(e), { fixing = null }, { fixing = null; away("Taken out") { w -> val old = w.takeOut(id, e.id); { it.undo(id, entries = old) } } }, covered = under(e)) { new ->
             fixing = null
             away("Saved") { w -> val old = w.correct(id, new); { it.undo(id, entries = old) } }
         }
@@ -814,20 +826,20 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
         val s = row.line.entry.sourceId
         val m = mails.firstOrNull { it.id == s }
         val canOpen = s > 0L && m != null && !row.line.mine && row.line.entry.source != FolderEntry.LETTER
-        TermsSourceSheet(row, row.line.fact.agreement_kind.ifEmpty { termAll?.kind ?: "other" }, openLabel = if (m?.isPaper == true) "Open the paper" else "Open the mail",
-            onClose = { termSource = null }, onOpen = if (canOpen) ({ see(s, row.line.entry.quote); termSource = null }) else null)
+        AppLockUi.UnderLock(isHealth || under(row.line.entry), { if (!isHealth) termSource = null }) { TermsSourceSheet(row, row.line.fact.agreement_kind.ifEmpty { termAll?.kind ?: "other" }, openLabel = if (m?.isPaper == true) "Open the paper" else "Open the mail",
+            onClose = { termSource = null }, onOpen = if (canOpen) ({ see(s, row.line.entry.quote); termSource = null }) else null) }
     }
     termAll?.let { a ->
         val kind = a.kind
         TermsAllSheet(a, kind, today, onClose = { termAll = null },
-            onRow = { if (it.conflict != null) { termAll = null; termCompare = it.conflict } else { termAll = null; termSource = it } },
-            onCompare = { termAll = null; termCompare = it }, onAsk = if (!asks) null else ({ termAll = null; ask(null) }),
+            onRow = { termAll = null; it.conflict?.let(::compare) ?: source(it) },
+            onCompare = { termAll = null; compare(it) }, onAsk = if (!asks) null else ({ termAll = null; ask(null) }),
             onRetry = { mid -> termAll = null; scope.launch { FolderDesk.work(ctx).retryTerms(id, mid) } })
     }
     termCompare?.let { c ->
-        TermsCompareSheet(c, onClose = { termCompare = null },
+        AppLockUi.UnderLock(isHealth || under(c.first.entry) || under(c.second.entry), { if (!isHealth) termCompare = null }) { TermsCompareSheet(c, onClose = { termCompare = null },
             onUse = { keep -> termCompare = null; val drop = listOf(c.first, c.second).first { it.entry.id != keep.entry.id }.entry.id; scope.launch { FolderDesk.work(ctx).chooseTerm(id, keep.entry.id, drop) } },
-            onKeepBoth = { termCompare = null; scope.launch { FolderDesk.work(ctx).keepBothTerms(id, c.first.entry.id, c.second.entry.id) } })
+            onKeepBoth = { termCompare = null; scope.launch { FolderDesk.work(ctx).keepBothTerms(id, c.first.entry.id, c.second.entry.id) } }) }
     }
     if (medAdd) {
         MedicineAddFlow(id, state, today, onType = { medSheet = 0L }, onClose = { medAdd = false },
@@ -1241,8 +1253,8 @@ internal fun CancelAskRow(a: TicketCancel.Ask, onOpen: () -> Unit, onPick: (Tick
 /** What is right in place of [e], or that it is not so at all. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun FixSheet(e: FolderEntry, mail: FolderMail?, onClose: () -> Unit, onOut: () -> Unit, onSave: (FolderEntry) -> Unit) {
-    val ctx = LocalContext.current
+internal fun FixSheet(e: FolderEntry, mail: FolderMail?, onClose: () -> Unit, onOut: () -> Unit, /** [mail] is under the lock though its folder is not. */ covered: Boolean = false, onSave: (FolderEntry) -> Unit) {
+    val ctx = LocalContext.current; val shut = AppLockUi.hides(covered)
     val named = e.kind == "number" || e.kind == "person"; val plan = Leg.of(e); val dated = e.kind == "deadline" || e.kind == "appointment" || plan != null; val step = e.kind == "step"
     val isExpense = e.kind == "money" && (e.label == "paid" || FolderExpenses.parseInfo(e) != ExpenseInfo())
     val initialInfo = remember(e.id) { FolderExpenses.parseInfo(e) }
@@ -1261,7 +1273,7 @@ internal fun FixSheet(e: FolderEntry, mail: FolderMail?, onClose: () -> Unit, on
                 Display("What is right?", 28)
                 if (e.added) Text("You added this", style = T.small, color = C.text2)
                 else if (e.said) Text(FolderWords.said(e), style = T.small, color = C.text2)
-                if (mail != null && FolderCheck.find(mail.text, e.quote) != null) Text("${if (mail.isPaper) "The paper" else "The mail"} says: \"${e.quote}\"", style = T.small, color = C.text2)
+                if (mail != null && !shut && FolderCheck.find(mail.text, e.quote) != null) Text("${if (mail.isPaper) "The paper" else "The mail"} says: \"${e.quote}\"", style = T.small, color = C.text2)
                 if (e.source == FolderEntry.LETTER && e.quote.isNotEmpty()) Text("From the letter: \"${e.quote}\"", style = T.small, color = C.text2)
                 if (e.kind == "money" && e.doubt == FolderEntry.COMPARE && initialInfo.otherAmount.isNotEmpty()) {
                     Panel(border = C.amber, fill = C.amberBg) {

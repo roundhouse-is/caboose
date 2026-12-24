@@ -52,7 +52,7 @@ object AppLockUi {
             if (CodeScreen.up?.asks(act) == true) { onDone(false); return }
             // A phone whose biometric prompt cannot open falls back to the keyguard confirmation screen.
             val km = act.getSystemService(android.app.KeyguardManager::class.java)
-            val i = runCatching { km?.createConfirmDeviceCredentialIntent(reason, HealthWords.UNLOCK) }.getOrNull()
+            val i = runCatching { km?.createConfirmDeviceCredentialIntent(reason, HealthWords.LOCK_STAYS) }.getOrNull()
             if (i != null && act is ComponentActivity) CodeScreen(act, onDone).open(i) else onDone(false)
         }
     }
@@ -63,7 +63,7 @@ object AppLockUi {
         val main = Handler(Looper.getMainLooper())
         val builder = BiometricPrompt.Builder(act)
             .setTitle(reason)
-            .setSubtitle(HealthWords.UNLOCK)
+            .setSubtitle(HealthWords.LOCK_STAYS)
         if (Build.VERSION.SDK_INT >= 30) {
             builder.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
         } else {
@@ -120,9 +120,9 @@ object AppLockUi {
     }
 
     /** Does [open] at once, or after the phone's lock when what it shows is [covered] and the lock is shut. */
-    fun unlocked(ctx: Context, covered: Boolean, open: () -> Unit) {
+    fun unlocked(ctx: Context, covered: Boolean, reason: String = HealthWords.LOCK_REASON, open: () -> Unit) {
         if (!covered || !AppLock.applies(ctx) || !AppLock.shut(ctx)) open()
-        else ask(ctx) { ok -> if (ok) { AppLock.unlock(ctx); open() } }
+        else ask(ctx, reason) { ok -> if (ok) { AppLock.unlock(ctx); open() } }
     }
 
     /**

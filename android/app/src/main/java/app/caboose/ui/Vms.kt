@@ -35,6 +35,7 @@ import app.caboose.documents.*
 import app.caboose.data.*
 import app.caboose.folders.FolderOffers
 import app.caboose.folders.FolderTool
+import app.caboose.folders.PrivatePapers
 import app.caboose.skills.SkillFull
 import app.caboose.skills.SkillOpen
 import app.caboose.skills.SkillStart
@@ -578,6 +579,10 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         val (paths, bad) = allOrBad(images, { a ->
             Photo.jpeg(ctx, a.uri)?.let { b -> runCatching { s.dir.resolve("up_${System.nanoTime()}.jpg").also { it.writeBytes(b); original(a, it.name, s) }.absolutePath }.getOrNull() }
         }) { File(it).delete() }
+        // Before any of them is shown: what the person says of the photo or the file counts for the copy that the chat keeps.
+        if (!s.temp) withContext(Dispatchers.IO) { (paths.map(::File) + docs.map { PrivatePapers.kept(s.dir.resolve(it.id)) }).forEach { to ->
+            app.caboose.scan.Originals.of(ctx, null, if (to.extension == "pdf") to.nameWithoutExtension + ".txt" else to.name)?.let { from -> runCatching { PrivatePapers.copied(ctx, listOf(from), to) } }
+        } }
         if (bad.isEmpty()) { attach.copies.forEach(::dropCopy); return paths }
         // On the main thread, so that it comes after the composer has cleared itself.
         withContext(Dispatchers.Main) {

@@ -63,7 +63,7 @@ object LibraryRead {
                 PaperRead.fill(doc, PaperPages.read(ctx, pdf, true, eye = PaperRead.eye(s, job)) { _, _ -> job.ensureActive() })
             } catch (e: CancellationException) { throw e } catch (_: Exception) { null } catch (_: OutOfMemoryError) { null }
         } ?: return KEPT
-        withContext(Dispatchers.IO) { ChatFiles.lock.withLock { if (text.isFile) { text.writeText(got.doc.encode()); if (got.doc.unread.isEmpty()) pdf.delete() } } }
+        withContext(Dispatchers.IO) { ChatFiles.lock.withLock { if (text.isFile) { app.caboose.folders.PrivatePapers.run { val was = text.readText(); if (DocText.decode(was)?.pages?.any { it.isNotBlank() } == true) reread(ctx, pdf, was, got.doc.encode()); copied(ctx, key(pdf), key(got.doc.encode())) }; text.writeText(got.doc.encode()); if (got.doc.unread.isEmpty()) pdf.delete() } } }
         changed.update { it + 1 }
         return null
     }

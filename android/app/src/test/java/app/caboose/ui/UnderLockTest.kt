@@ -104,6 +104,38 @@ class UnderLockTest {
         assertEquals(listOf("NewSheet"), takesAFolder("fun NewSheet(\n    a: Int, // a line\n    e: FolderEntry?,\n) {}\nfun OtherSheet(n: Int, /* Folder */ s: String) {}"))
     }
 
+    /** What shows a photo, a file or a page of a chat or of Library. [ImageViewer] has the gate in itself, the others stand behind one where they are opened. */
+    private val chat = Regex("""\b(SentFile|LibraryViewer|LibraryBody)\(""")
+    private val panes = mapOf(
+        "LibraryFiles.kt" to "LibraryBody inside the viewer, or in a pane whose parts cover themselves",
+        "PaperView.kt: LibraryBody" to "the pictures that LibraryViewer swipes through",
+    )
+    @Test fun aViewerOfAChatOrOfLibraryGoesThroughTheGate() {
+        val bad = ui.listFiles()!!.filter { it.extension == "kt" }.sortedBy { it.name }.flatMap { f -> outside(f.readText(), chat).map { "${f.name}: $it" } }.filter { it !in panes && it.substringBefore(':') !in panes }
+        assertEquals("opened without AppLockUi.UnderLock", emptyList<String>(), bad)
+        val viewer = code(File(ui, "TilesUi.kt").readText()).substringAfter("fun ImageViewer(").substringBefore("FullScreenDialog(")
+        assertTrue("ImageViewer has the gate in itself", "AppLockUi.UnderLock(" in viewer)
+        val pages = code(File(ui, "PaperView.kt").readText()).substringAfter("fun PagesViewer(").substringBefore("private fun ")
+        assertTrue("the pages of a letter have the gate in themselves", "AppLockUi.UnderLock(" in pages)
+        // Every list, card and viewer draws a kept picture with FileImage and the words of a file with FileWords.
+        val image = code(File(ui, "Chat.kt").readText()).substringAfter("fun FileImage(").substringBefore("Photo.decode(")
+        val words = code(File(ui, "LibraryFiles.kt").readText()).substringAfter("fun FileWords(").substringBefore("DocText.decode(")
+        assertTrue("a picture and the words of a file cover themselves", "AppLockUi.hides(" in image && "AppLockUi.hides(" in words)
+    }
+
+    /** The sheets of a term show the sentence it was read from, so one out of a private paper stands behind the lock of that paper. */
+    @Test fun aTermOutOfAPrivatePaperAsksAsThePaperDoes() {
+        val page = code(File(ui, "FolderPage.kt").readText())
+        for (sheet in listOf("TermsSourceSheet(", "TermsCompareSheet(")) {
+            val at = page.indexOf(sheet); val gate = page.lastIndexOf("UnderLock(", at)
+            assertTrue(sheet, "|| under(" in page.substring(gate, close(page, gate + 9, '(', ')')))
+        }
+        assertEquals("opened past the lock", 0, Regex("""\b(termSource|termCompare) = (?!null|row \}|c \})""").findAll(page.substringAfter("fun compare(")).count())
+        val clauses = code(File(ui, "BillPage.kt").readText())
+        assertEquals("the sentences of the clauses", 1, Regex("""\bit\.quote\b""").findAll(clauses).count())
+        assertTrue("a clause shows its sentence while the lock is shut", "if (words) clauses.map { it.quote }" in clauses && "EndPart(sub, debit, look.words," in clauses)
+    }
+
     @Test fun theGuardSeesASheetBesideTheGate() {
         val text = "fun P() {\n    AppLockUi.UnderLock(isHealth, { a = \"}\" }) {\n        if (a) FixSheet(1) { x() }\n    }\n    // FixSheet(2)\n    if (b) FixSheet(3) {}\n}\nfun FixSheet(n: Int) {}"
         assertEquals(listOf("FixSheet"), outside(text, shows))

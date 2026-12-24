@@ -60,6 +60,8 @@ internal fun ExpensesPart(
     onFix: (FolderEntry) -> Unit,
     onSnack: (String) -> Unit,
     onSame: (FolderExpenses.Twin, Boolean) -> Unit = { _, _ -> },
+    /** True for a receipt that is under the lock. */
+    covered: (FolderFile) -> Boolean = { false },
 ) {
     val ctx = LocalContext.current
     val told = remember(f.told) { FolderTold.of(f) }
@@ -72,6 +74,8 @@ internal fun ExpensesPart(
     }
     if (offers.isEmpty() && items.isEmpty()) return
 
+    // The PDF of a claim holds the receipts.
+    val asks = items.any { i -> files.firstOrNull { it.id == i.fileId }?.let(covered) == true }
     var picking by rememberSaveable { mutableStateOf(false) }
     var sharingClaim by rememberSaveable { mutableStateOf(false) }
 
@@ -138,7 +142,7 @@ internal fun ExpensesPart(
                     }
                 }
             }
-            OutlineButton("Share for an expense claim", Modifier.fillMaxWidth()) { sharingClaim = true }
+            OutlineButton("Share for an expense claim", Modifier.fillMaxWidth()) { AppLockUi.unlocked(ctx, asks, PrivateWords.UNLOCK) { sharingClaim = true } }
         }
     }
 
@@ -150,7 +154,7 @@ internal fun ExpensesPart(
         }
     }
 
-    if (sharingClaim) {
+    if (sharingClaim) AppLockUi.UnderLock(asks, { sharingClaim = false }) {
         ExpenseClaimShareSheet(f, items, files, onClose = { sharingClaim = false }, onSnack = onSnack)
     }
 }

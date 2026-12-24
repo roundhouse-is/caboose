@@ -41,6 +41,7 @@ import app.caboose.folders.HealthWords
 import app.caboose.folders.FolderPapers
 import app.caboose.folders.PaperMarkFiles
 import app.caboose.folders.PaperMarkFiles.Mark
+import app.caboose.folders.PrivatePapers
 import app.caboose.scan.PaperPages
 import app.caboose.share.Kept
 import app.caboose.share.ShareFiles
@@ -79,7 +80,7 @@ internal object PaperLook {
  * be tapped: the line of a photo would leave it without an edge on the light ground. [size] is in dp.
  */
 @Composable
-internal fun PaperMark(f: FolderFile?, size: PaperLook.Size = PaperLook.size(LocalConfiguration.current.fontScale), onPages: (Int) -> Unit = {}) {
+internal fun PaperMark(f: FolderFile?, size: PaperLook.Size = PaperLook.size(LocalConfiguration.current.fontScale), /** Under the lock, which is shut: a lock and no picture. */ locked: Boolean = false, onPages: (Int) -> Unit = {}) {
     val ctx = LocalContext.current; val mark = PaperMarkFiles.mark(f?.mime)
     val w = size.w.dp; val h = size.h.dp
     val px = with(LocalDensity.current) { w.roundToPx() to h.roundToPx() }
@@ -91,7 +92,7 @@ internal fun PaperMark(f: FolderFile?, size: PaperLook.Size = PaperLook.size(Loc
     val edge = if (mark == Mark.PAGE && pic != null && !C.dark) C.edge else C.line
     Box(Modifier.size(w, h).clip(shape).background(if (pic != null && mark == Mark.PAGE) Color.White else C.bg).border(1.dp, edge, shape).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
         pic?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter) }
-            ?: Icon(if (mark == Mark.PICTURE) Ic.Image else Ic.Doc, null, tint = C.text2, modifier = Modifier.size(iconSize(24)))
+            ?: Icon(if (locked) Ic.Lock else if (mark == Mark.PICTURE) Ic.Image else Ic.Doc, null, tint = if (locked) C.text else C.text2, modifier = Modifier.size(iconSize(24)))
     }
 }
 
@@ -127,10 +128,14 @@ internal fun PaperViewer(groups: List<FolderPapers.Group>, start: Int, acts: Pap
  * and close when it has shut.
  */
 @Composable
-internal fun PagesViewer(files: List<File>, title: String, covered: Boolean, onClose: () -> Unit) = AppLockUi.UnderLock(covered, onClose) { Pages(files, title, onClose) }
+internal fun PagesViewer(files: List<File>, title: String, covered: Boolean, /** The menu at the top can make the pages private. */ private: Boolean = false, onClose: () -> Unit) {
+    val on = files.any { asks(it) }
+    val mark = if (private) LocalPrivacy.current?.action(on, onClose) { files.map(PrivatePapers::key) } else null
+    AppLockUi.UnderLock(covered || on, onClose) { Pages(files, title, listOfNotNull(mark), onClose) }
+}
 
 @Composable
-private fun Pages(files: List<File>, title: String, onClose: () -> Unit) {
+private fun Pages(files: List<File>, title: String, menu: List<MsgAction>, onClose: () -> Unit) {
     val theme = C
     val pdf by produceState<List<Boolean>?>(null, files) { value = withContext(Dispatchers.IO) { files.map { f -> runCatching { PaperPages.isPdf(f) }.getOrDefault(false) } } }
     val kinds = pdf ?: return
@@ -140,8 +145,8 @@ private fun Pages(files: List<File>, title: String, onClose: () -> Unit) {
         val ground = if (picture) Coal950 else C.bg
         FullScreenDialog(ground, onClose) {
             Column(Modifier.fillMaxSize().background(ground).safeDrawingPadding()) {
-                if (files.size > 1) ViewerTop(pager, files.size, title, onClose, emptyList())
-                else Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) { IconBtn(Ic.Close, "Close", onClick = onClose) }
+                if (files.size > 1) ViewerTop(pager, files.size, title, onClose, menu)
+                else Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) { IconBtn(Ic.Close, "Close", onClick = onClose); Spacer(Modifier.weight(1f)); MoreMenu(menu, C.text, "More for ${title.replaceFirstChar(Char::lowercase)}") }
                 HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth().paperActions(pager, files.size, "page"), contentPadding = PaddingValues(horizontal = 8.dp), pageSpacing = 8.dp) { i ->
                     CompositionLocalProvider(LocalC provides if (kinds[i]) theme else DarkC) {
                         Box(Modifier.fillMaxSize().background(if (kinds[i]) C.bg else Coal950)) {
@@ -178,11 +183,14 @@ private fun Modifier.paperActions(pager: PagerState, n: Int, what: String = "pap
 @Composable
 private fun menu(g: FolderPapers.Group, acts: PaperActs, onClose: () -> Unit): List<MsgAction> {
     val ctx = LocalContext.current; val f = g.file; val w = g.words
-    return PaperLook.menu(f != null, w != null, acts.open).map { l -> when (l) {
+    val mark = acts.privacy?.invoke(g, onClose)
+    val rows = PaperLook.menu(f != null, w != null, acts.open).map { l -> when (l) {
         PaperLook.WORDS -> MsgAction(l, note = "The words that were read in it") { onClose(); w?.let(acts.words) }
         PaperLook.OUT -> MsgAction(l, note = if (g.mails <= 1) "Takes out the paper and what it says" else "Takes out this paper from ${g.mails} mails") { onClose(); g.rows.forEach(acts.out) }
         else -> MsgAction(l) { f?.let { sharePaper(ctx, it, false) } }
-    } } + listOfNotNull(
+    } }
+    val (first, rest) = rows.partition { it.label == PaperLook.WORDS }
+    return first + listOfNotNull(mark) + rest + listOfNotNull(
         acts.explain?.takeIf { canExplain(ctx, w ?: g.latest, listOfNotNull(f)) }?.let { ex -> MsgAction(HealthWords.EXPLAIN_REPORT) { onClose(); ex(w ?: g.latest) } },
         f?.let { MsgAction("Open in another app") { sharePaper(ctx, it, true) } })
 }
@@ -218,8 +226,10 @@ private fun PaperPage(g: FolderPapers.Group, theme: CabooseColors) {
 @Composable
 private fun PaperBar(g: FolderPapers.Group, acts: PaperActs, onClose: () -> Unit) {
     val ctx = LocalContext.current; val f = g.file
+    val pages by produceState<Int?>(null, f?.id) { value = f?.let { withContext(Dispatchers.IO) { PaperMarkFiles.get(ctx, it, PaperMarkFiles.mark(it.mime), 64, 64)?.pages } } }
     Column(Modifier.fillMaxWidth().background(C.surface).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(ManyWords.title(g), style = T.bold, color = C.text)
+        if (g.rows.any { it.id in acts.medical }) Text(PrivateWords.line(ManyWords.detail(g, pages)), style = T.small, color = C.text2)
         Text(ManyWords.from(g), style = T.small, color = C.text2)
         PaperWords.missing(g.latest)?.let { Text(it, style = T.small, color = C.amberText) }
         val bar = PaperLook.bar(f != null, g.words != null)

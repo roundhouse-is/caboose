@@ -571,7 +571,7 @@ fun FolderShelf(home: Boolean = true, modifier: Modifier = Modifier, snack: Snac
                 MsgAction("Rename", spoken = "Rename folder ${f.shown}") { renaming = f },
                 if (f.state == Folder.CLOSED) MsgAction("Open again", note = "New mail comes in again") { scope.launch { FolderDesk.reopen(ctx, f.id) } }
                 else MsgAction("Close folder", note = "It stays here to read. No new mail comes in") { scope.launch { FolderDesk.close(ctx, f.id) } },
-                MsgAction("Share as PDF", note = "One document. You see it first") { scope.launch { val m = holdsMedical(ctx, f); AppLockUi.unlocked(ctx, m) { sharing = f } } },
+                MsgAction("Share as PDF", note = "One document. You see it first") { scope.launch { val m = holdsPrivate(ctx, f); AppLockUi.unlocked(ctx, m, PrivateWords.UNLOCK) { sharing = f } } },
                 MsgAction("Delete folder", note = "Your mailbox and chats stay as they are") { deleteNow() },
             )
             FolderShelfRow(f, itemById[f.id.toString()]!!, mails, actions, { renaming = f }, menu)
@@ -646,7 +646,7 @@ fun FolderShelf(home: Boolean = true, modifier: Modifier = Modifier, snack: Snac
         val entries by remember(f.id) { dao.entries(f.id) }.collectAsStateWithLifecycle(emptyList())
         val files by remember(f.id) { dao.files(f.id) }.collectAsStateWithLifecycle(emptyList())
         val state = remember(mails, entries) { FolderState(mails, entries) }
-        val medical = remember(state, files) { f.kind == Folder.BILLS && medicalIn(state, files) }
+        val medical = remember(f, state, files, PrivatePapers.turn) { privateIn(ctx, f, state, files) }
         AppLockUi.UnderLock(f.kind == Folder.HEALTH || medical, { sharing = null }) { FolderShare(f, state, files) { sharing = null } }
     }
     if (tidyOpen) Dialog(onDismissRequest = { tidyOpen = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -745,8 +745,8 @@ private fun FolderShelfRow(f: Folder, item: FolderItem, mails: List<FolderMail>,
     }
 }
 
-private fun medicalIn(state: FolderState, files: List<FolderFile>) = BillCases.medical(state, files, ZoneId.systemDefault(), LocalDate.now()).isNotEmpty()
-/** Whether [f] is Your bills with a medical bill in it, whose papers a PDF of it can hold. */
-private suspend fun holdsMedical(ctx: android.content.Context, f: Folder): Boolean = f.kind == Folder.BILLS && withContext(Dispatchers.IO) {
-    val dao = FolderDesk.dao(ctx); medicalIn(FolderState(dao.mailsOnce(f.id), dao.entriesOnce(f.id)), dao.files(f.id).first())
+private fun privateIn(ctx: android.content.Context, f: Folder, state: FolderState, files: List<FolderFile>) = PrivatePapers.covered(ctx, state, files, f.kind == Folder.BILLS, ZoneId.systemDefault(), LocalDate.now()).isNotEmpty()
+/** Whether [f] holds private papers or, as Your bills, a medical bill: a PDF of it can hold them. */
+private suspend fun holdsPrivate(ctx: android.content.Context, f: Folder): Boolean = withContext(Dispatchers.IO) {
+    val dao = FolderDesk.dao(ctx); privateIn(ctx, f, FolderState(dao.mailsOnce(f.id), dao.entriesOnce(f.id)), dao.files(f.id).first())
 }

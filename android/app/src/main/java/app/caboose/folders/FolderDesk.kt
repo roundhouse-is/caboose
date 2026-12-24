@@ -381,6 +381,7 @@ object FolderDesk {
 
     /** Puts a copy of [t] into the folder [id]. Gives why it could not, or null. */
     suspend fun bring(ctx: Context, id: Long, t: FolderThing): String? = try {
+        if (t.from.isNotEmpty()) withContext(Dispatchers.IO) { java.io.File(t.from).takeIf { it.isFile }?.let { PrivatePapers.copied(ctx, PrivatePapers.key(it), if (t.path.isNotEmpty()) PrivatePapers.key(java.io.File(t.path)) else PrivatePapers.key(app.caboose.mail.MailText.clean(t.text))) } }
         if (t.path.isNotEmpty()) FolderFiles.add(ctx, id, FolderMail.SHARED, listOf(android.net.Uri.fromFile(java.io.File(t.path))), t.name)
         else FolderFiles.add(ctx, id, FolderMail.DOC, t.name, t.text)
         null
@@ -587,7 +588,7 @@ object FolderDesk {
 
     /** The page was left, so what could be undone on it is over. */
     fun purge(ctx: Context, id: Long) { ContextEngine.scope.launch { dao(ctx).purge(id); FolderFiles.tidy(ctx, left = true); FolderFiling.soon(ctx) } }
-    fun sweep(ctx: Context) { ContextEngine.scope.launch { FolderFiles.adoptOld(ctx); dao(ctx).sweep(System.currentTimeMillis() - OFFER_MS); FolderFiles.tidy(ctx, left = true); FolderFiling.soon(ctx) } }
+    fun sweep(ctx: Context) { ContextEngine.scope.launch { FolderFiles.adoptOld(ctx); PrivatePapers.settle(ctx); dao(ctx).sweep(System.currentTimeMillis() - OFFER_MS); FolderFiles.tidy(ctx, left = true); FolderFiling.soon(ctx) } }
     // MARK: Practice search and page
 
     suspend fun findPractice(ctx: Context, name: String, town: String? = null): List<HealthRead.PracticeHit> =

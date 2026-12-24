@@ -136,6 +136,89 @@
       }
     ]
   },
+  "private": {
+    "how": "Which papers ask for the lock, see docs/design/private-papers.md. word: what the person said about the file, absent for nothing. medical: a paper of a medical bill. bills: it is seen in Your bills.",
+    "asks": [
+      {"name": "nothing said", "medical": false, "bills": false, "asks": false},
+      {"name": "nothing said, in Your bills", "medical": false, "bills": true, "asks": false},
+      {"name": "nothing said, medical bill in Your bills", "medical": true, "bills": true, "asks": true},
+      {"name": "nothing said, medical bill in its chat", "medical": true, "bills": false, "asks": false},
+      {"name": "made private", "word": true, "medical": false, "bills": false, "asks": true},
+      {"name": "made private, medical bill in its chat", "word": true, "medical": true, "bills": false, "asks": true},
+      {"name": "taken back", "word": false, "medical": false, "bills": false, "asks": false},
+      {"name": "taken back, medical bill in Your bills", "word": false, "medical": true, "bills": true, "asks": false}
+    ],
+    "mails": {
+      "how": "A mail of a medical bill asks until none of the papers of the bill does. papers: the person's word for each, null for nothing.",
+      "cases": [
+        {"name": "no paper", "papers": [], "asks": true},
+        {"name": "nothing said", "papers": [null], "asks": true},
+        {"name": "one of two taken back", "papers": [false, null], "asks": true},
+        {"name": "all taken back", "papers": [false, false], "asks": false},
+        {"name": "one made private again", "papers": [false, true], "asks": true}
+      ]
+    },
+    "restores": {
+      "how": "The rows of the phone with those of a backup, so that a restore opens no paper. A row is a file, the file that it is a copy of when there is one, and the word on it. filed: files in the folders of the phone before. words: what counts after it for each file, null for nothing.",
+      "cases": [
+        {"name": "private on the phone, taken back in the backup", "here": [{"file": "a", "word": true}], "came": [{"file": "a", "word": false}], "filed": ["a"], "words": {"a": true}},
+        {"name": "taken back on the phone, private in the backup", "here": [{"file": "a", "word": false}], "came": [{"file": "a", "word": true}], "filed": ["a"], "words": {"a": true}},
+        {"name": "each has what the other has not", "here": [{"file": "a", "word": true}], "came": [{"file": "b", "word": true}], "filed": ["a"], "words": {"a": true, "b": true}},
+        {"name": "taken back in both", "here": [{"file": "a", "word": false}], "came": [{"file": "a", "word": false}], "filed": ["a"], "words": {"a": false}},
+        {"name": "taken back in the backup, a new phone", "here": [], "came": [{"file": "a", "word": false}], "filed": [], "words": {"a": false}},
+        {"name": "taken back in the backup, nothing said about it in a folder here", "here": [], "came": [{"file": "a", "word": false}], "filed": ["a"], "words": {"a": null}},
+        {"name": "a copy that is known only here", "here": [{"file": "a"}, {"file": "b", "of": "a"}], "came": [{"file": "a", "word": true}], "filed": ["b"], "words": {"a": true, "b": true}},
+        {"name": "a copy that is known only in the backup, private here", "here": [{"file": "b", "word": true}], "came": [{"file": "a", "word": false}, {"file": "b", "of": "a"}], "filed": ["b"], "words": {"a": true, "b": true}},
+        {"name": "a copy in a folder here with nothing said, taken back in the backup", "here": [{"file": "a"}, {"file": "b", "of": "a"}], "came": [{"file": "a", "word": false}], "filed": ["b"], "words": {"a": null, "b": null}},
+        {"name": "each knows another first file", "here": [{"file": "a", "word": true}, {"file": "c", "of": "a"}], "came": [{"file": "b", "word": false}, {"file": "c", "of": "b"}], "filed": [], "words": {"a": true, "b": true, "c": true}},
+        {"name": "taken back here, nothing in the backup", "here": [{"file": "a", "word": false}], "came": [], "filed": ["a"], "words": {"a": false}},
+        {"name": "taken back here with its words, private in the backup by its words", "here": [{"file": "a", "word": false}, {"file": "w", "of": "a"}], "came": [{"file": "w", "word": true}], "filed": ["a", "w"], "words": {"a": true, "w": true}}
+      ]
+    },
+    "parts": {
+      "how": "One paper is kept as a file and as its words, and a word on one part counts for all. rows: what is known before, as in restores. papers: each with its file on the phone, absent when there is none, and its words. say: what the person says then about a file or words. after: what counts for each file and words, null for nothing.",
+      "cases": [
+        {"name": "the words of a private file", "rows": [{"file": "a", "word": true}], "papers": [{"file": "a", "words": ["w"]}], "after": {"a": true, "w": true}},
+        {"name": "the words of a file that was taken back", "rows": [{"file": "a", "word": false}], "papers": [{"file": "a", "words": ["w"]}], "after": {"a": false, "w": false}},
+        {"name": "a file that comes to private words", "rows": [{"file": "w", "word": true}], "papers": [{"file": "a", "words": ["w"]}], "after": {"a": true, "w": true}},
+        {"name": "a file that comes to words that were taken back", "rows": [{"file": "w", "word": false}], "papers": [{"file": "a", "words": ["w"]}], "after": {"a": false, "w": false}},
+        {"name": "a private file with words that were taken back", "rows": [{"file": "a", "word": true}, {"file": "w", "word": false}], "papers": [{"file": "a", "words": ["w"]}], "after": {"a": true, "w": true}},
+        {"name": "private words of a paper that lost its file, beside a file that was taken back", "rows": [{"file": "a", "word": false}, {"file": "w", "word": true}], "papers": [{"words": ["w"]}, {"file": "a", "words": ["w"]}], "after": {"a": false, "w": true}},
+        {"name": "a copy, its file and two forms of its words", "rows": [{"file": "a", "word": true}, {"file": "b", "of": "a"}], "papers": [{"file": "b", "words": ["w", "x"]}], "after": {"a": true, "b": true, "w": true, "x": true}},
+        {"name": "words that are read again", "rows": [{"file": "a", "word": true}, {"file": "w", "of": "a"}], "papers": [{"file": "a", "words": ["w", "x"]}], "after": {"a": true, "w": true, "x": true}},
+        {"name": "two files with the same words", "rows": [{"file": "a", "word": true}], "papers": [{"file": "a", "words": ["w"]}, {"file": "b", "words": ["w"]}], "after": {"a": true, "b": null, "w": true}},
+        {"name": "a second file with the words of a private one", "rows": [{"file": "a", "word": true}, {"file": "w", "of": "a"}], "papers": [{"file": "a", "words": ["w"]}, {"file": "b", "words": ["w"]}], "after": {"a": true, "b": null, "w": true}},
+        {"name": "made private", "rows": [], "papers": [{"file": "a", "words": ["w", "x"]}], "say": {"file": "a", "word": true}, "after": {"a": true, "w": true, "x": true}},
+        {"name": "taken back by the file", "rows": [{"file": "a", "word": true}, {"file": "w", "of": "a"}], "papers": [{"file": "a", "words": ["w"]}], "say": {"file": "a", "word": false}, "after": {"a": false, "w": false}},
+        {"name": "taken back by the words", "rows": [{"file": "a", "word": true}, {"file": "w", "of": "a"}], "papers": [{"words": ["w"]}], "say": {"file": "w", "word": false}, "after": {"a": false, "w": false}},
+        {"name": "one of two files with the same words made private", "rows": [], "papers": [{"file": "a", "words": ["w"]}, {"file": "b", "words": ["w"]}], "say": {"file": "a", "word": true}, "after": {"a": true, "b": null, "w": true}},
+        {"name": "one of two private files with the same words taken back", "rows": [{"file": "a", "word": true}, {"file": "b", "word": true}], "papers": [{"file": "a", "words": ["w"]}, {"file": "b", "words": ["w"]}], "say": {"file": "a", "word": false}, "after": {"a": false, "b": true, "w": true}},
+        {"name": "the only private one of two files with the same words taken back", "rows": [{"file": "a", "word": true}], "papers": [{"file": "a", "words": ["w"]}, {"file": "b", "words": ["w"]}], "say": {"file": "a", "word": false}, "after": {"a": false, "b": null, "w": false}}
+      ]
+    },
+    "folders": {
+      "how": "The mails, papers and bills as in the lock cases of bills.json. said: the person's word by paper. under: the rows that ask in Your bills, each with the name that it shows.",
+      "cases": [
+        {"name": "a power bill made private shows its own name", "mails": [{"id": 1, "subject": "Power"}, {"id": 2, "subject": "Power.pdf", "part": 1, "file": "power"}], "bills": [{"id": 1, "mail": 2, "section": "subscriptions"}], "said": {"2": true}, "under": {"2": "Power.pdf"}},
+        {"name": "nothing said about a medical bill", "mails": [{"id": 1, "subject": "Visit"}, {"id": 2, "subject": "Invoice.pdf", "part": 1, "file": "invoice"}], "bills": [{"id": 1, "mail": 2, "section": "medical"}], "said": {}, "under": {"1": "Payee 1", "2": "Payee 1"}},
+        {"name": "the only paper of a medical bill taken back frees its mail", "mails": [{"id": 1, "subject": "Visit"}, {"id": 2, "subject": "Invoice.pdf", "part": 1, "file": "invoice"}], "bills": [{"id": 1, "mail": 2, "section": "medical"}], "said": {"2": false}, "under": {}},
+        {"name": "one of two papers taken back leaves the mail and the other", "mails": [{"id": 1, "subject": "Visit"}, {"id": 2, "subject": "Invoice.pdf", "part": 1, "file": "invoice"}, {"id": 3, "subject": "Reminder.pdf", "part": 1, "file": "reminder"}], "bills": [{"id": 1, "mail": 2, "section": "medical"}], "said": {"2": false}, "under": {"1": "Payee 1", "3": "Payee 1"}},
+        {"name": "a medical paper made private keeps the name of its bill", "mails": [{"id": 1, "subject": "Visit"}, {"id": 2, "subject": "Invoice.pdf", "part": 1, "file": "invoice"}], "bills": [{"id": 1, "mail": 2, "section": "medical"}], "said": {"2": true}, "under": {"1": "Payee 1", "2": "Payee 1"}}
+      ]
+    },
+    "pages": {
+      "how": "What the page of a bill shows of its papers. papers: the rows of the bill, also its payment confirmation. under: the rows of the folder that ask. shut: the lock. hidden: the rows that say only Private. unlock: one row to unlock stands for all of them, also in place of the picture beside a sum that is asked for. words: the sentences out of the papers show.",
+      "cases": [
+        {"name": "nothing private", "papers": [1, 2], "under": [], "shut": true, "hidden": [], "unlock": false, "words": true},
+        {"name": "a private paper of another bill", "papers": [1], "under": [7], "shut": true, "hidden": [], "unlock": false, "words": true},
+        {"name": "the only paper is private", "papers": [1], "under": [1], "shut": true, "hidden": [1], "unlock": true, "words": false},
+        {"name": "the only paper is private, lock open", "papers": [1], "under": [1], "shut": false, "hidden": [], "unlock": false, "words": true},
+        {"name": "one of two is private", "papers": [1, 2], "under": [2], "shut": true, "hidden": [2], "unlock": false, "words": false},
+        {"name": "both are private", "papers": [1, 2], "under": [1, 2], "shut": true, "hidden": [1, 2], "unlock": true, "words": false},
+        {"name": "no paper", "papers": [], "under": [7], "shut": true, "hidden": [], "unlock": false, "words": true}
+      ]
+    }
+  },
   "reaches": {
     "how": "A health folder named in any chat (ref named) or meant by 'this folder' in a chat begun on it (ref meant). on: the Settings switch. can_lock: the phone has a screen lock. shut: the lock is shut, ignored when off or no screen lock. begun: the chat was begun on the folder with Ask about this. tool_answers: whether the folder tool may answer for it. tail_joins: whether the folder's card joins the tail of the message.",
     "cases": [

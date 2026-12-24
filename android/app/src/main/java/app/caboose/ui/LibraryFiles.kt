@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -50,6 +51,7 @@ import app.caboose.docs.DocScan
 import app.caboose.docs.DocText
 import app.caboose.folders.FolderFile
 import app.caboose.folders.FolderThing
+import app.caboose.folders.PrivatePapers
 import app.caboose.documents.DocCard
 import app.caboose.documents.DocExport
 import app.caboose.documents.DocForm
@@ -76,6 +78,9 @@ internal class LibraryEntry(val doc: DocItem?, val media: MediaItem?, val title:
     val picture get() = media?.isImage == true
     val place = if (title.isEmpty()) null else doc?.let { Place(it.chat, doc = it.id, at = it.createdAt) } ?: media?.takeIf { it.message > 0 }?.let { Place(it.chat, it.message) }
     val from get() = libraryFrom(title.ifEmpty { media?.from.orEmpty() }, name, doc?.about.orEmpty(), dateLabel(at))
+    /** What the word of the person hangs on. Null for what has none: a document or a picture that Caboose made, a clip and a pass. */
+    val paper: File? get() = media?.takeIf { !it.isClip && it.mime != FolderFile.PASS && (!it.isImage || it.caption.isBlank()) }?.let { File(it.path).let { f -> if (it.isText) PrivatePapers.kept(f) else f } }
+    fun asks(ctx: Context) = paper?.let { PrivatePapers.asks(ctx, it) } == true
     val icon: ImageVector get() = if (media?.isClip == true) Ic.Wave else Ic.Doc
     /** It can go into a folder: a document, a picture, or a file whose words or pages the app keeps. A clip cannot. */
     val folders get() = doc != null || media!!.isImage || media.isText || media.mime in setOf(FolderFile.PDF, FolderFile.PASS)
@@ -94,7 +99,8 @@ internal object LibraryWords {
 /** What a person can do with an entry. The same in the list, in the menu of an entry and where it is open. */
 internal class LibraryActions(val open: (LibraryEntry) -> Unit, val chat: (Place) -> Unit, val share: (List<LibraryEntry>) -> Unit, val delete: (List<LibraryEntry>) -> Unit,
     /** Starts to choose with this entry, or adds it and takes it away again. */ val choose: (LibraryEntry) -> Unit,
-    /** Asks which folder it goes into. */ val folder: (LibraryEntry) -> Unit = {})
+    /** Asks which folder it goes into. */ val folder: (LibraryEntry) -> Unit = {},
+    /** The entry that makes it private or takes it back. */ val privacy: (LibraryEntry) -> MsgAction? = { null })
 
 private const val FEW = 5
 
@@ -136,7 +142,7 @@ internal fun LibraryTiles(row: List<LibraryEntry>, chosen: Set<String>?, act: Li
         val on = chosen?.let { e.key in it }
         Box(Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(10.dp)).background(C.surface2)
             .combinedClickable(onClickLabel = if (on == null) "open" else "choose", onLongClickLabel = "choose several", onLongClick = { act.choose(e) }) { if (on == null) act.open(e) else act.choose(e) }
-            .semantics(mergeDescendants = true) { if (on != null) selected = on else customActions = listOfNotNull(e.place?.let { p -> CustomAccessibilityAction("Open chat") { act.chat(p); true } }, CustomAccessibilityAction("Add to a folder") { act.folder(e); true }, CustomAccessibilityAction("Delete") { act.delete(listOf(e)); true }) }) {
+            .semantics(mergeDescendants = true) { if (on != null) selected = on else customActions = listOfNotNull(e.place?.let { p -> CustomAccessibilityAction("Open chat") { act.chat(p); true } }, CustomAccessibilityAction("Add to a folder") { act.folder(e); true }, act.privacy(e)?.let { a -> CustomAccessibilityAction(a.label) { a.run(); true } }, CustomAccessibilityAction("Delete") { act.delete(listOf(e)); true }) }) {
             FileImage(e.media!!.path, Modifier.fillMaxSize(), 400, desc = "${e.name}. ${e.from}", fill = true)
             if (on == true) Box(Modifier.fillMaxSize().border(4.dp, C.text, RoundedCornerShape(10.dp)))
             if (on != null) Mark(on, Modifier.align(Alignment.TopEnd).padding(6.dp), 28.dp)
@@ -160,6 +166,9 @@ private fun Mark(on: Boolean, modifier: Modifier = Modifier, size: androidx.comp
 @Composable
 internal fun LibraryRow(e: LibraryEntry, near: String = "", chosen: Boolean?, act: LibraryActions) {
     val menu = remember { mutableStateOf(false) }
+    val private = e.asks(androidx.compose.ui.platform.LocalContext.current); val shut = AppLockUi.hides(private)
+    // While the lock is shut nothing of what is in it, also not the words around what was looked for.
+    val about = if (shut) PrivateWords.PRIVATE else near.ifBlank { e.doc?.about ?: e.media?.let { m -> if (m.isClip) "Clip" else if (m.isText) "File you attached" else humanSize(m.size) }.orEmpty() }.let { if (private) PrivateWords.line(it) else it }
     Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).combinedClickable(onClickLabel = if (chosen == null) "open" else "choose", onLongClickLabel = "choose several", onLongClick = { act.choose(e) }) { if (chosen == null) act.open(e) else act.choose(e) }
         .then(if (chosen == null) Modifier else Modifier.semantics(mergeDescendants = true) { selected = chosen }).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -167,15 +176,15 @@ internal fun LibraryRow(e: LibraryEntry, near: String = "", chosen: Boolean?, ac
             Mark(chosen)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(e.name, style = T.bold, color = C.text)
-                near.ifBlank { e.doc?.about ?: e.media?.let { m -> if (m.isClip) "Clip" else if (m.isText) "File you attached" else humanSize(m.size) }.orEmpty() }.let { if (it.isNotBlank()) Text(it, style = T.small, color = C.text2) }
+                if (about.isNotBlank()) Text(about, style = T.small, color = C.text2)
                 Text(e.from, style = T.small, color = C.text2)
             }
         } else {
-            IconListRow(e.icon, Modifier.fillMaxWidth(), tint = C.text, trailing = {
-                MoreMenu(listOfNotNull(e.place?.let { p -> MsgAction("Open chat") { act.chat(p) } }, if (e.folders) MsgAction("Add to a folder", note = "A copy goes into it") { act.folder(e) } else null, MsgAction("Share") { act.share(listOf(e)) }, MsgAction("Delete") { act.delete(listOf(e)) }), C.text2, "More for ${e.name}", menu)
+            IconListRow(if (shut) Ic.Lock else e.icon, Modifier.fillMaxWidth(), tint = C.text, contentModifier = if (shut) Modifier.semantics(mergeDescendants = true) { contentDescription = PrivateWords.locked(e.name) + " " + e.from } else Modifier, trailing = {
+                MoreMenu(listOfNotNull(e.place?.let { p -> MsgAction("Open chat") { act.chat(p) } }, if (e.folders) MsgAction("Add to a folder", note = "A copy goes into it") { act.folder(e) } else null, act.privacy(e), MsgAction("Share") { act.share(listOf(e)) }, MsgAction("Delete") { act.delete(listOf(e)) }), C.text2, "More for ${e.name}", menu)
             }) {
                 Text(e.name, style = T.bold, color = C.text)
-                near.ifBlank { e.doc?.about ?: e.media?.let { m -> if (m.isClip) "Clip" else if (m.isText) "File you attached" else humanSize(m.size) }.orEmpty() }.let { if (it.isNotBlank()) Text(it, style = T.small, color = C.text2) }
+                if (about.isNotBlank()) Text(about, style = T.small, color = C.text2)
                 Text(e.from, style = T.small, color = C.text2)
             }
         }
@@ -222,6 +231,7 @@ internal fun LibraryBody(e: LibraryEntry, modifier: Modifier) {
 internal fun FileWords(path: String, modifier: Modifier) {
     var read by remember(path) { mutableStateOf<DocText?>(null) }
     var gone by remember(path) { mutableStateOf(false) }
+    if (AppLockUi.hides(asks(PrivatePapers.kept(File(path))))) return LockTile("", modifier, says = "The words of this file")
     val tick by app.caboose.scan.LibraryRead.changed.collectAsState()
     LaunchedEffect(path, tick) { read = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { DocText.decode(File(path).readText()) }.getOrNull() }; gone = read == null }
     val text = read
@@ -247,7 +257,9 @@ internal fun LibraryFoot(e: LibraryEntry, act: LibraryActions, ink: Color, more:
     val tick by app.caboose.scan.LibraryRead.changed.collectAsState()
     val again = m.isText && remember(m.path, tick) { app.caboose.scan.LibraryRead.able(m.path) }
     var rereading by remember(e.key) { mutableStateOf(false) }
-    val read = if (m.isImage) remember(m.path, tick) { app.caboose.scan.LibraryRead.of(m.path) } else null
+    // Words and other ways out of a private one only while the lock is open. It is seen here when a pane shows it beside the list.
+    val shut = AppLockUi.hides(e.asks(ctx))
+    val read = if (m.isImage && !shut) remember(m.path, tick) { app.caboose.scan.LibraryRead.of(m.path) } else null
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
         if (said.isNotEmpty()) Text(said, style = T.small, color = ink, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp).then(Told))
         read?.let { r -> app.caboose.scan.Reader.line(r.by)?.let { Text(it, style = T.small, color = ink, modifier = Modifier.padding(horizontal = 8.dp)) }
@@ -260,9 +272,10 @@ internal fun LibraryFoot(e: LibraryEntry, act: LibraryActions, ink: Color, more:
             if (m.isImage && m.caption.isBlank()) TextAction(if (rereading) "Reading" else if (read == null) "Read it" else "Read it again", ink) { if (!rereading) scope.launch { rereading = true; try { said = app.caboose.scan.LibraryRead.picture(ctx, m.path, app.caboose.data.Prefs.get(ctx).value).orEmpty() } finally { rereading = false } } }
             if (again) TextAction(if (rereading) "Reading again" else "Read it again", ink) { if (!rereading) scope.launch { rereading = true; try { said = app.caboose.scan.LibraryRead.again(ctx, m.path, app.caboose.data.Prefs.get(ctx).value).orEmpty() } finally { rereading = false } } }
             if (e.folders) TextAction("Add to a folder", ink) { filing = true }
+            act.privacy(e)?.let { a -> TextAction(a.label, ink, onClick = a.run) }
             TextAction("Share", ink) { act.share(listOf(e)) }
-            if (m.isImage) TextAction("Save", ink) { saveImage(ctx, m.path) }
-            if (m.isImage) TextAction("Turn", ink) { scope.launch { if (kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.caboose.vision.Photo.turn(File(m.path)) }) app.caboose.vision.Photo.turned.let { it[m.path] = (it[m.path] ?: 0) + 1 } } }
+            if (m.isImage) TextAction("Save", ink) { AppLockUi.unlocked(ctx, e.asks(ctx), PrivateWords.UNLOCK) { saveImage(ctx, m.path) } }
+            if (m.isImage) TextAction("Turn", ink) { scope.launch { if (kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { File(m.path).let { f -> val was = PrivatePapers.key(f); app.caboose.vision.Photo.turn(f) { next -> kotlinx.coroutines.runBlocking { PrivatePapers.copied(ctx, was, PrivatePapers.key(next)) } } } }) app.caboose.vision.Photo.turned.let { it[m.path] = (it[m.path] ?: 0) + 1 } } }
             TextAction("Delete", ink) { act.delete(listOf(e)) }
         }
     }
@@ -327,8 +340,8 @@ internal suspend fun folderThing(ctx: Context, e: LibraryEntry): FolderThing? {
     if (e.doc != null) { val d = AppDb.get(ctx).documents(); val row = d.one(e.doc.id) ?: return null; return FolderThing.document(row.name, row.kind, d.newest(row.id)?.text ?: return null) }
     val m = e.media ?: return null
     if (!m.isText) return FolderThing(app.caboose.agent.shorten(e.name, 60), path = m.path)
-    File(DocScan.pdf(m.path)).takeIf { it.isFile }?.let { return FolderThing(e.name, path = it.path) }
-    return DocText.decode(File(m.path).readText())?.let { FolderThing(e.name, text = it.pages.joinToString("\n\n").trim()) }
+    File(DocScan.pdf(m.path)).takeIf { it.isFile }?.let { return FolderThing(e.name, path = it.path, from = PrivatePapers.kept(File(m.path)).path) }
+    return DocText.decode(File(m.path).readText())?.let { FolderThing(e.name, text = it.pages.joinToString("\n\n").trim(), from = PrivatePapers.kept(File(m.path)).path) }
 }
 
 /** Deletes [all] for good. */

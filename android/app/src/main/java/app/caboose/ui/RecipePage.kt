@@ -70,9 +70,12 @@ internal class BillsNav(private val path: MutableState<String>) {
 }
 
 /** Your bills as they follow from what the folder holds. All of it is of one reading, so no row is drawn before it is known whether it is under the lock. */
-internal class BillsWork(val mails: List<FolderMail>, val entriesRead: List<FolderEntry>, val files: List<FolderFile>, zone: ZoneId, today: LocalDate) {
+internal class BillsWork(val mails: List<FolderMail>, val entriesRead: List<FolderEntry>, val files: List<FolderFile>, zone: ZoneId, today: LocalDate, /** The [PrivatePapers.turn] that [say] is of. */ val turn: Int = 0, say: (FolderState) -> Map<Long, Boolean> = { emptyMap() }) {
     val entries = FolderPapers.counted(mails, entriesRead); val state = FolderState(mails, entries, zone)
-    val cases = BillCases.of(state, zone, today); val medical = BillCases.medical(state, files, zone, today, cases); val maybes = BillsPage.maybes(mails)
+    val cases = BillCases.of(state, zone, today)
+    /** The rows under the lock, each with the name that it shows, see [PrivatePapers.covered]. */
+    val medical = say(state).let { said -> PaperLock.rows(state, BillCases.medical(state, files, zone, today, said, cases), said) }
+    val maybes = BillsPage.maybes(mails)
     /** Its conversations, those of [threads] with the mails that wait for the person, and its papers. */
     val inside = Conversations.of(state.inside); val threads = Conversations.of(state.inside + state.waiting.filter { !it.isPaper }); val papers = FolderPapers.groups(state.papers, files)
     init { state.unknownBills }
@@ -81,8 +84,9 @@ internal class BillsWork(val mails: List<FolderMail>, val entriesRead: List<Fold
 /** Null until the folder is read and worked out, which is not done on the thread that draws. */
 @Composable
 internal fun rememberBillsWork(id: Long, mails: List<FolderMail>?, entries: List<FolderEntry>?, files: List<FolderFile>?): BillsWork? {
-    val work by key(id) { produceState<BillsWork?>(null, mails, entries, files) {
-        if (mails != null && entries != null && files != null) value = withContext(Dispatchers.Default) { BillsWork(mails, entries, files, ZoneId.systemDefault(), app.caboose.agent.TripBuild.today()) }
+    val ctx = LocalContext.current; val turn = PrivatePapers.turn
+    val work by key(id) { produceState<BillsWork?>(null, mails, entries, files, turn) {
+        if (mails != null && entries != null && files != null) value = withContext(Dispatchers.Default) { BillsWork(mails, entries, files, ZoneId.systemDefault(), app.caboose.agent.TripBuild.today(), turn) { PrivatePapers.said(ctx, it, files) } }
     } }
     return work
 }
@@ -105,7 +109,7 @@ internal fun rememberBillsView(f: Folder?, work: BillsWork?): BillsView? {
 @Composable
 internal fun RecipePage(
     f: Folder, view: BillsView?, nav: BillsNav, state: FolderState, files: List<FolderFile>, today: LocalDate, closed: Boolean, snack: SnackbarHostState,
-    onAdd: () -> Unit, onWhere: () -> Unit, onOpenPaper: (paper: Long, medical: Boolean) -> Unit, onPay: (File?, String, app.caboose.bills.Bill?) -> Unit,
+    onAdd: () -> Unit, onWhere: () -> Unit, /** The rows under the lock, see [PrivatePapers.covered]. */ covered: Set<Long>, onOpenPaper: (paper: Long) -> Unit, onPay: (File?, String, app.caboose.bills.Bill?) -> Unit,
     papers: @Composable (showAdd: Boolean) -> Unit, mails: @Composable () -> Unit, work: @Composable () -> Unit = {},
     health: HealthLink? = null, onOpenFolder: (Long) -> Unit = {}, onAgain: (FolderMail) -> Unit = {}, onNotThis: (FolderMail) -> Unit = {}, locked: Map<Long, String> = emptyMap(),
     startCase: Long? = null, startCancel: Boolean = false,
@@ -181,12 +185,12 @@ internal fun RecipePage(
     val at = nav.at
     val showing = cases.firstOrNull { "bill:${it.id}" == at }
     when {
-        showing != null && BillsPage.asks(showing) && !closed -> MissingPage(f, showing, cases, state, files, today, onPaper = { p -> onOpenPaper(p, showing.section == "medical") }, snack = snack) { nav.back() }
+        showing != null && BillsPage.asks(showing) && !closed -> MissingPage(f, showing, cases, state, files, covered, today, onPaper = onOpenPaper, snack = snack) { nav.back() }
         showing != null -> {
             val step = state.bills.firstOrNull { it.first.id == showing.id }?.first
             val paper = step?.let { e -> state.mails.firstOrNull { it.id == e.sourceId } }
-            BillPage(f, showing, BillsPage.taken(cases, today).firstOrNull { it.sub.id == showing.id }, step, paper, state, files, today, closed, health, onOpenFolder, startCancel = startCancel && startCase == showing.id, onAddContract = onAdd,
-                onOlder = { nav.go("older:${showing.id}") }, onPaper = { p -> onOpenPaper(p, showing.section == "medical") }, onPay = {
+            BillPage(f, showing, BillsPage.taken(cases, today).firstOrNull { it.sub.id == showing.id }, step, paper, state, files, covered, today, closed, health, onOpenFolder, startCancel = startCancel && startCase == showing.id, onAddContract = onAdd,
+                onOlder = { nav.go("older:${showing.id}") }, onPaper = onOpenPaper, onPay = {
                     val file = paper?.takeIf { it.isPaper }?.let { p -> files.firstOrNull { it.id == p.file && p.file != 0L } }?.let { FolderFiles.file(ctx, it) }
                     onPay(file?.takeIf { it.isFile }, paper?.text.orEmpty(), BillsPage.own(showing.info))
                 }) { nav.back() }
@@ -199,8 +203,8 @@ internal fun RecipePage(
                 if (!closed && old.size > 1) OutlineButton("All paid", Modifier.fillMaxWidth()) { nav.back(); paid(old.map { it.id }.toSet(), "Marked ${old.size} bills paid") }
             } }
         at.startsWith("older:") -> BillsPage.taken(cases, today).firstOrNull { "older:${it.sub.id}" == at }?.let { t -> Shown(t.sub.name, { nav.back() }) { Panel { Listed(nav, at, t.older, BillsPage.MORE) { c -> BillRow(c, today) { open(c) } } } } }
-        at == "maybe" && view != null -> MaybePage(f, view, nav, state, today, locked, onOpen = { onOpenPaper(it.id, false) }, onFill = open) { nav.back() }
-        at == "find" -> FindMailPage(f, view?.mail, state, today, locked, onOpen = { m -> onOpenPaper(m.id, false) }, onAgain = onAgain, onNotThis = onNotThis, snack = snack) { nav.back() }
+        at == "maybe" && view != null -> MaybePage(f, view, nav, state, today, locked, onOpen = { onOpenPaper(it.id) }, onFill = open) { nav.back() }
+        at == "find" -> FindMailPage(f, view?.mail, state, today, locked, onOpen = { m -> onOpenPaper(m.id) }, onAgain = onAgain, onNotThis = onNotThis, snack = snack) { nav.back() }
     }
     return true
 }
@@ -325,6 +329,15 @@ internal fun GoRow(title: String, line: String = "", say: String = "open", onOpe
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) { Text(title, style = T.bold, color = C.text); if (line.isNotEmpty()) Text(glue(line), style = T.small, color = C.text2) }
         Image(rememberVectorPainter(Ic.Chevron), null, colorFilter = ColorFilter.tint(C.text2), modifier = Modifier.size(iconSize(20)))
     }
+
+/** Stands in the place of papers of a bill that are under the lock. It opens the lock, or with [onOpen] the paper after it. */
+@Composable
+internal fun UnlockRow(title: String, onOpen: () -> Unit = {}) { val ctx = LocalContext.current
+    Row(Modifier.opens("unlock") { AppLockUi.unlocked(ctx, true, PrivateWords.UNLOCK, onOpen) }.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        androidx.compose.material3.Icon(Ic.Lock, null, tint = C.text, modifier = Modifier.size(iconSize(24)))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) { Text(title, style = T.bold, color = C.text); Text(PrivateWords.PRIVATE, style = T.small, color = C.text2) }
+    }
+}
 
 /** The first [most] of [all] and a row "3 more" that shows the next ones. [says] is what its second line tells of them. */
 @Composable

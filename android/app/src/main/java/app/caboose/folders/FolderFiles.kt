@@ -219,6 +219,7 @@ object FolderFiles {
                     val at = System.currentTimeMillis()
                     // The mark of this reading is gone when the paper was taken out or moved meanwhile. Then the row that stays is read.
                     suspend fun write(look: suspend () -> Unit) = FolderWork.writing.withLock { (dao.mailsOnce(id).firstOrNull { it.id == p.id }?.filesAt == now).also { if (it) look() } }
+                    PrivatePapers.reread(ctx, file(ctx, f), p.text, if (said.damaged) "" else said.words.text)
                     if (said.damaged) {
                         write { dao.setLook(p.id, "", at, "", PictureLook.UNSURE, PictureLook.defaultSentence(PictureLook.UNSURE)) }
                         skipped += p.id
@@ -236,6 +237,7 @@ object FolderFiles {
                 }
             } finally { reading.remove(p.id) }
         }
+        if (any) PrivatePapers.settle(ctx, chats = false)
         return any
     }
 
@@ -479,6 +481,7 @@ object FolderFiles {
                 val said = readPaper(ctx, tapped, f, isHealth, cover, asPaper = true)
                 if (said.couldNotLook || said.damaged || said.words.text.isBlank()) return@withContext "Nothing could be read in it as a paper."
                 val now = System.currentTimeMillis()
+                PrivatePapers.reread(ctx, file(ctx, f), tapped.text, said.words.text)
                 val wrote = FolderWork.writing.withLock {
                     val fresh = dao.mailsOnce(tapped.folderId).firstOrNull { it.id == tapped.id } ?: return@withLock false
                     if (!fresh.isPaper || fresh.place != FolderMail.IN || !PictureLook.menuAsPaper(fresh) || fresh.file != tapped.file) return@withLock false
@@ -522,6 +525,7 @@ object FolderFiles {
         if (w.text.isBlank() || w.by == Reader.POOR) return "It could not be read again, so the words stay as they were."
         val now = System.currentTimeMillis()
         var values = false
+        PrivatePapers.reread(ctx, file(ctx, f), voice.text, w.text)
         val outcome = FolderWork.writing.withLock {
             val all = dao.mailsOnce(paper.folderId)
             val fresh = all.firstOrNull { it.id == voice.id && it.isPaper && it.place == FolderMail.IN && it.file == f.id } ?: return@withLock null
@@ -558,6 +562,7 @@ object FolderFiles {
                 val l = came.map { f -> temp().also { to -> val b = runCatching { Photo.decode(ctx, Uri.fromFile(f), KEEP_EDGE) }.getOrNull()?.let { PaperPages.upright(ctx, it) } ?: throw PaperFault("Only PDF files, pictures and passes can be kept here."); to.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 85, it) }; b.recycle() } }
                 if (how != FolderMail.CAMERA && l.size == 1) l[0] to "image/jpeg" else temp().also { f -> f.outputStream().use { PicturePdf.write(l, it) } } to FolderFile.PDF
             }
+            PrivatePapers.copied(ctx, came, file)
             one.withLock {
                 if (dao.one(id)?.state != Folder.KEPT) throw PaperFault("This folder is not open any more.")
                 val rows = dao.allFiles().filter { it.folderId == id }; val all = dao.mailsOnce(id); val inside = all.filter { it.isPaper && it.place == FolderMail.IN }.map { it.file }.toSet()
@@ -601,6 +606,7 @@ object FolderFiles {
      * **Undo** until the page is left, see [left], and nobody else may have it.
      */
     suspend fun tidy(ctx: Context, left: Boolean = false) = withContext(Dispatchers.IO) { one.withLock {
+        PrivatePapers.settle(ctx, chats = false)
         val dao = FolderDesk.dao(ctx); val mails = dao.allMails().associateBy { it.id }; val papers = mails.values.filter { it.isPaper }
         if (left) {
             val out = papers.filter { it.place != FolderMail.IN && (it.file != 0L || it.added) }

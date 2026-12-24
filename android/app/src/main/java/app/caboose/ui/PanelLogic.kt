@@ -47,8 +47,8 @@ object PanelLogic {
         return MemoryUse(written, used, lines(MEM_SEARCH))
     }
 
-    /** A file of this chat. [path] is null for a text file, whose words travel inside the message. */
-    data class ChatFile(val key: String, val name: String, val kind: String, val path: String?, val text: String = "", val from: String)
+    /** A file of this chat. [path] is null for a text file, whose words travel inside the message; [doc] names them on the phone. */
+    data class ChatFile(val key: String, val name: String, val kind: String, val path: String?, val text: String = "", val from: String, val doc: String = "", /** All that the message holds of it, by which a private one is known when it is not on the phone. */ val said: String = "")
 
     fun files(messages: List<Message>): List<ChatFile> = messages.flatMap { m ->
         val from = if (m.role == "user") "You" else "Caboose"
@@ -58,7 +58,8 @@ object PanelLogic {
                 add(ChatFile("m${m.id}.$i", m.content.lineSequence().first().take(60).ifBlank { "Photo" }, "Image", path, from = from))
             }
             if (m.kind == "audio" && media != null) add(ChatFile("m${m.id}", m.content.lineSequence().first().take(60).ifBlank { "Clip" }, "Audio", media, from = "Caboose"))
-            docs(m.content).forEachIndexed { i, (name, body) -> add(ChatFile("d${m.id}.$i", name, "Text", null, body, from)) }
+            val refs = app.caboose.docs.DocMessage.refs(m.content); val bodies = app.caboose.docs.DocMessage.bodies(m.content)
+            docs(m.content).forEachIndexed { i, (name, body) -> val id = refs.getOrNull(i)?.id.orEmpty(); add(ChatFile("d${m.id}.$i", name, "Text", null, body, from, id, bodies[id].orEmpty())) }
         }
     }.reversed()
 

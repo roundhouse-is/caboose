@@ -109,18 +109,21 @@ object BillCases {
      * The mails and papers of the medical bills in Your bills, which are under the lock like a health folder: those of each case, the mail that
      * a paper came with and its whole conversation, their other papers, and the same paper from another mail with that mail. The
      * paper of a bill of another section is not, also when it came along with a medical one. Each with the name of its bill,
-     * which is all that a row says of it while the lock is shut.
+     * which is all that a row says of it while the lock is shut. [said] has what the person said about a paper, which counts before this rule: one
+     * that is not private any more is left out, and so are the mails of a bill once all its papers are.
      */
-    fun medical(state: FolderState, files: List<FolderFile>, zone: ZoneId, today: LocalDate, cases: List<BillCase> = of(state, zone, today)): Map<Long, String> {
+    fun medical(state: FolderState, files: List<FolderFile>, zone: ZoneId, today: LocalDate, said: Map<Long, Boolean> = emptyMap(), cases: List<BillCase> = of(state, zone, today)): Map<Long, String> {
         val (sick, others) = cases.partition { it.section == "medical" }
         if (sick.isEmpty()) return emptyMap()
         val threads = Conversations.of(state.mails.filter { !it.isPaper }).map { t -> t.mails.map { it.id } }; val same = FolderPapers.groups(state.papers, files).map { g -> g.rows.map { it.id } }
         fun twins(l: Set<Long>) = l + same.filter { g -> g.any { it in l } }.flatten()
         fun own(c: BillCase) = twins((c.papers.map { it.mail } + listOfNotNull(c.paidProof, c.asked, c.earlier?.let(BillMail::paidOf)).map { it.mail }).toSet() - 0L)
-        val bills = sick.map { it.name to own(it) }; val names = HashMap<Long, String>()
-        val free = twins(others.flatMap(::own).toSet()).let { l -> state.papers.map { it.id }.filter { it in l } } - bills.flatMap { it.second }.toSet()
-        for ((name, own) in bills) own.forEach { names.putIfAbsent(it, name) }
-        for ((name, own) in bills) (twins(around(state, own, threads)) - free.toSet()).forEach { names.putIfAbsent(it, name) }
+        val bills = sick.map { it.name to own(it) }; val names = HashMap<Long, String>(); val papers = state.papers.map { it.id }
+        val free = twins(others.flatMap(::own).toSet()).let { l -> papers.filter { it in l } } - bills.flatMap { it.second }.toSet()
+        val all = bills.map { (_, own) -> twins(around(state, own, threads)) - free.toSet() }
+        fun asking(l: Set<Long>, whole: Set<Long>) = l.filter { id -> if (id in papers) PaperLock.asks(said[id], medical = true, bills = true) else PaperLock.mailAsks(papers.filter { it in whole }.map(said::get)) }
+        bills.forEachIndexed { i, (name, own) -> asking(own, own + all[i]).forEach { names.putIfAbsent(it, name) } }
+        bills.forEachIndexed { i, (name, own) -> asking(all[i], own + all[i]).forEach { names.putIfAbsent(it, name) } }
         return names
     }
     private fun around(state: FolderState, own: Set<Long>, threads: List<List<Long>>): Set<Long> {

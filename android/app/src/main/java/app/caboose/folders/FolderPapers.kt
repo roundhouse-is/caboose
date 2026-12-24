@@ -242,7 +242,7 @@ object FolderPapers {
  * Something of Library that goes into a folder as a copy: a file to keep at [path], or else the words [text]. Taking it out of the folder
  * leaves Library as it is.
  */
-data class FolderThing(val name: String, val path: String = "", val text: String = "") {
+data class FolderThing(val name: String, val path: String = "", val text: String = "", /** The file of a chat that this is a copy of, see [PrivatePapers]. */ val from: String = "") {
     companion object {
         /** A document of the app, as the words a person reads in it. A table stays as it is written. */
         fun document(name: String, kind: String, text: String) =

@@ -59,7 +59,10 @@ object BillRun {
         val before = seen?.allOnce().orEmpty()
         val main = pages.firstOrNull { p -> b.account != null && b.account!! in Checks.compact(p.second.text) } ?: pages.firstOrNull { it.second.codes.any { c -> BillCode.read(c) != null } } ?: pages.first()
         val stamp = System.nanoTime(); dir.mkdirs()
-        val kept = main.first?.let { f -> runCatching { PaperRead.keep(ctx, f, dir, "bill_$stamp") }.getOrNull() }
+        val kept = main.first?.let { f -> runCatching { PaperRead.keep(ctx, f, dir, "bill_$stamp").also { if (seen != null) app.caboose.folders.PrivatePapers.run {
+            // The cut-outs are of all pages, so another one that is private counts too.
+            val all = pages.mapNotNull { it.first }.distinct(); copied(ctx, if (all.any { it != f && asks(ctx, it) }) all else listOf(f), it)
+        } } }.getOrNull() }
         val (cuts, strips) = kept?.let { strips(b, pages.map { it.second }, dir, stamp) } ?: (emptyMap<String, Spot>() to "")
         Made(BillNote(b, cuts = cuts, strips = strips, before = BillMemory.changed(before, b.payee, BillMemory.account(b)), again = BillMemory.paid(before, b)), kept, say)
     }

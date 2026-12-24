@@ -14,6 +14,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.caboose.docs.DocMessage
 import app.caboose.docs.DocText
+import app.caboose.folders.PrivatePapers
 import java.io.File
 
 /** A text too long to be read in a bubble rides in the message as a card with its first words as the name. */
@@ -66,6 +67,7 @@ internal fun SentFile(name: String, path: File, onClose: () -> Unit) = FullScree
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconBtn(Ic.Close, "Close", C.text, onClose)
             Text(name, style = T.bold, color = C.text, modifier = Modifier.weight(1f).semantics { heading() })
+            LocalPrivacy.current?.let { p -> PrivatePapers.kept(path).let { f -> p.action(asks(f), onClose) { listOf(PrivatePapers.key(f)) } } }?.let { MoreMenu(listOf(it), C.text, "More for $name") }
         }
         FileWords(path.path, Modifier.weight(1f).fillMaxWidth())
     }

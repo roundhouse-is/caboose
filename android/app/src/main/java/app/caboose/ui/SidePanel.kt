@@ -35,6 +35,7 @@ import app.caboose.agent.ToolStep
 import app.caboose.browser.ReadPageCard
 import app.caboose.browser.ReadStepActions
 import app.caboose.data.AppDb
+import app.caboose.folders.PrivatePapers
 import app.caboose.share.ShareFiles
 import kotlinx.coroutines.launch
 import java.io.File
@@ -222,6 +223,9 @@ private fun FilesTab(chat: ChatVm, files: List<PanelLogic.ChatFile>, onDocument:
     files.forEach { f ->
         key(f.key) {
             var open by rememberSaveable { mutableStateOf(false) }
+            val private = f.path?.let { asks(File(it)) } ?: (f.doc.isNotEmpty() && PrivatePapers.asks(ctx, chat.filesDir().resolve(f.doc), f.said))
+            // Its words close when the lock shuts, as its viewer does.
+            if (AppLockUi.hides(private && open)) LaunchedEffect(Unit) { open = false }
             Column {
                 Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (f.kind == "Image" && f.path != null) Box(Modifier.size(48.dp).clip(RoundedCornerShape(8.dp))) { FileImage(f.path, Modifier.fillMaxSize(), 200, desc = f.name, fill = true) { view = f.path } }
@@ -231,11 +235,11 @@ private fun FilesTab(chat: ChatVm, files: List<PanelLogic.ChatFile>, onDocument:
                     }
                 }
                 Row {
-                    if (f.kind == "Image") TextAction("Open") { view = f.path }
-                    if (f.kind == "Text") TextAction(if (open) "Close" else "Open") { open = !open }
-                    if (f.path == null || uriOf(ctx, f.path) != null) TextAction("Share", C.text) { shareFile(ctx, f) }
+                    if (f.kind == "Image") TextAction("Open") { AppLockUi.unlocked(ctx, private, PrivateWords.UNLOCK) { view = f.path } }
+                    if (f.kind == "Text") TextAction(if (open) "Close" else "Open") { if (open) open = false else AppLockUi.unlocked(ctx, private, PrivateWords.UNLOCK) { open = true } }
+                    if (f.path == null || uriOf(ctx, f.path) != null) TextAction("Share", C.text) { AppLockUi.unlocked(ctx, private, PrivateWords.UNLOCK) { shareFile(ctx, f) } }
                 }
-                if (open) SelectionContainer { Text(f.text, style = T.mono.copy(fontSize = 12.sp), color = C.text) }
+                if (open && !AppLockUi.hides(private)) SelectionContainer { Text(f.text, style = T.mono.copy(fontSize = 12.sp), color = C.text) }
             }
             Rule()
         }

@@ -227,7 +227,7 @@ internal fun PaperGroupsPart(groups: List<FolderPapers.Group>, missing: Int, act
     var viewing by rememberSaveable { mutableStateOf<Long?>(null) }
     val here = LocalContext.current
     fun medical(g: FolderPapers.Group) = g.rows.any { it.id in acts.medical }
-    fun view(g: FolderPapers.Group) = AppLockUi.unlocked(here, medical(g)) { viewing = g.latest.id }
+    fun view(g: FolderPapers.Group) = AppLockUi.unlocked(here, medical(g), PrivateWords.UNLOCK) { viewing = g.latest.id }
     groups.firstOrNull { it.latest.id == viewing }?.let { g ->
         // From a paper without the lock a swipe goes past those that are under it.
         val l = if (medical(g)) groups else groups.filterNot(::medical)
@@ -240,7 +240,7 @@ internal fun PaperGroupsPart(groups: List<FolderPapers.Group>, missing: Int, act
     Part("Papers") {
         common?.let { Text(it, Modifier.padding(horizontal = 14.dp, vertical = 10.dp), style = T.small, color = C.text2) }
         Some(groups, 3, whole = true) { g ->
-            // While the lock is shut a paper of a medical bill has the name of the bill and no picture.
+            // While the lock is shut a private paper has its name and no picture, and one of a medical bill the name of the bill.
             val bill = g.rows.firstNotNullOfOrNull { acts.locked[it.id] }
             val f = g.file; val gone = PaperWords.missing(g.latest).takeIf { common == null }
             val ctx = LocalContext.current
@@ -250,6 +250,7 @@ internal fun PaperGroupsPart(groups: List<FolderPapers.Group>, missing: Int, act
             val noBill = billLine?.invoke(findTarget) == BillMail.NO_BILL
             val menu = buildList {
                 voice.takeIf { g.words != null }?.let { w -> add(MsgAction("What it says", note = "The words that were read in it") { acts.words(w) }) }
+                acts.privacy?.invoke(g) {}?.let(::add)
                 if (acts.open && app.caboose.scan.PictureLook.menuAsPaper(voice)) add(MsgAction("Read it as a paper", note = "The words are read and checked like a paper's") {
                     FolderDesk.word(ctx, voice.folderId) { FolderFiles.readAsPaper(ctx, voice)?.let { say?.invoke(it) } }
                 })
@@ -266,8 +267,8 @@ internal fun PaperGroupsPart(groups: List<FolderPapers.Group>, missing: Int, act
                 WithMenu(menu, "More for the paper ${bill ?: ManyWords.title(g)}") { row ->
                     val lines: @Composable (Modifier) -> Unit = { m -> Column(m, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(bill ?: ManyWords.title(g), style = T.bold, color = C.text)
-                        if (bill != null) return@Column
-                        ManyWords.detail(g, pages).takeIf { it.isNotEmpty() }?.let { Text(it, style = T.small, color = C.text2) }
+                        if (bill != null) { Text(PrivateWords.PRIVATE, style = T.small, color = C.text2); return@Column }
+                        ManyWords.detail(g, pages).let { if (medical(g)) PrivateWords.line(it) else it }.takeIf { it.isNotEmpty() }?.let { Text(it, style = T.small, color = C.text2) }
                         Text(ManyWords.from(g), style = T.small, color = C.text2)
                         if (noBill) Text(BillMail.NO_BILL, style = T.small, color = C.text2)
                         if (acts.covered.isNotEmpty() && g.rows.any { it.id in acts.covered }) Text(HealthWords.CODES_COVERED, style = T.small, color = C.text2)
@@ -276,8 +277,8 @@ internal fun PaperGroupsPart(groups: List<FolderPapers.Group>, missing: Int, act
                     } }
                     val picking = acts.picking && acts.pick != null
                     val m = (if (picking) row.clickable(role = Role.Checkbox) { acts.pick?.invoke(g.rows) }.line()
-                        else if (able) row.opens("open this paper") { view(g) } else row.line()).semantics(mergeDescendants = true) {}
-                    val mark: @Composable () -> Unit = { key(bill == null) { PaperMark(f.takeIf { bill == null }, size) { pages = it } } }
+                        else if (able) row.opens("open this paper") { view(g) } else row.line()).semantics(mergeDescendants = true) { if (bill != null) contentDescription = PrivateWords.locked(bill) }
+                    val mark: @Composable () -> Unit = { key(bill == null) { PaperMark(f.takeIf { bill == null }, size, locked = bill != null) { pages = it } } }
                     val body: @Composable () -> Unit = {
                         // At the largest text sizes the picture goes above the words, which need the whole line.
                         if (size.above) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { mark(); lines(Modifier.fillMaxWidth()) }
@@ -373,15 +374,17 @@ private fun same(f: FolderFile) = "${f.size} ${f.mime} ${f.name.lowercase()}"
 
 /** A paper of a mail as a button: a small picture or its kind, then its name, kind and size. One that an earlier mail of the conversation showed, [again] on that day, says so instead. */
 @Composable
-private fun PaperButton(p: FolderMail, f: FolderFile, again: Long?, onFile: (FolderFile) -> Unit) =
+private fun PaperButton(p: FolderMail, f: FolderFile, again: Long?, onFile: (FolderFile) -> Unit) {
+    val shut = AppLockUi.hides(asks(FolderFiles.file(LocalContext.current, f)))
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(CardShape).border(2.dp, C.edge, CardShape).focusRing(CardShape).clickable(onClickLabel = "open", role = Role.Button) { onFile(f) }.padding(6.dp)
-        .semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (again != null) Box(Modifier.size(iconSize(48)), contentAlignment = Alignment.Center) { Icon(Ic.Attach, null, tint = C.text2, modifier = Modifier.size(iconSize(24))) } else iconSize(48).value.let { PaperMark(f, PaperLook.Size(it, it, false)) }
+        .semantics(mergeDescendants = true) { if (shut) contentDescription = PrivateWords.locked(p.subject.ifBlank { kind(f) }) }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (shut) iconSize(48).value.let { PaperMark(null, PaperLook.Size(it, it, false), locked = true) } else if (again != null) Box(Modifier.size(iconSize(48)), contentAlignment = Alignment.Center) { Icon(Ic.Attach, null, tint = C.text2, modifier = Modifier.size(iconSize(24))) } else iconSize(48).value.let { PaperMark(f, PaperLook.Size(it, it, false)) }
         Column(Modifier.weight(1f)) {
             Text(p.subject.ifBlank { kind(f) }, style = T.bold, color = C.text)
-            Text(if (again != null) "${kind(f)}, also in the mail of ${FolderWords.day(again)}" else "${kind(f)}, ${MailFiles.size(f.size)}", style = T.small, color = C.text2)
+            Text(if (shut) PrivateWords.PRIVATE else if (again != null) "${kind(f)}, also in the mail of ${FolderWords.day(again)}" else "${kind(f)}, ${MailFiles.size(f.size)}", style = T.small, color = C.text2)
         }
     }
+}
 
 /** The words of a mail: reflowed, quotes between its own lines with a bar, and the history behind **Show quoted text**. [quote] is marked. */
 @Composable

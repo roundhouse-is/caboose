@@ -20,6 +20,7 @@ import app.caboose.folders.FolderDesk
 import app.caboose.folders.HealthChats
 import app.caboose.folders.HealthOrders
 import app.caboose.folders.HealthWords
+import app.caboose.folders.PrivatePapers
 import app.caboose.agent.ExplainChats
 import app.caboose.documents.Reports
 
@@ -190,6 +191,11 @@ import kotlinx.coroutines.launch
 fun FileImage(path: String, modifier: Modifier = Modifier, maxPx: Int = 1024, desc: String? = null, maxHeight: Dp = Dp.Unspecified, fill: Boolean = false, ground: Color = C.surface2, onMissing: () -> Unit = {}, onClick: (() -> Unit)? = null) {
     val ctx = LocalContext.current
     val turns = Photo.turned[path] ?: 0
+    // Here, so that no list, card or viewer draws a private picture while the lock is shut.
+    if (AppLockUi.hides(asks(File(path)))) {
+        LockTile(if (fill) "" else PrivateWords.PHOTO, modifier.clip(CardShape).heightIn(min = if (fill) 0.dp else 150.dp), desc ?: PrivateWords.PHOTO, onClick?.let { open -> { AppLockUi.unlocked(ctx, true, PrivateWords.UNLOCK, open) } })
+        return
+    }
     var bmp by remember(path) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(path, turns) {
         bmp = withContext(Dispatchers.IO) { runCatching { Photo.decode(ctx, Uri.fromFile(File(path)), maxPx * 3 / 2) }.getOrNull() }
@@ -597,14 +603,17 @@ internal fun UserBubble(text: String, modifier: Modifier = Modifier) =
 
 @Composable
 private fun UserRow(m: Message, vm: ChatVm, onImage: (Viewing) -> Unit) {
-    val (typed, files) = remember(m.content) { splitDocs(m.content) }
+    val (typed, files) = remember(m.content) { splitDocs(m.content) }; val ctx = LocalContext.current
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (m.kind == "image" && m.mediaPath == ChatFiles.DELETED) DeletedLine("Photo deleted")
-        else if (m.kind == "image" && m.mediaPath != null) FileImage(m.mediaPath, Modifier.fillMaxWidth(0.6f), 600, desc = "Attached photo") { onImage(Viewing(listOf(m.mediaPath))) }
+        else if (m.kind == "image" && m.mediaPath != null) FileImage(m.mediaPath, Modifier.fillMaxWidth(0.6f), 600, desc = "Attached photo") { onImage(Viewing(listOf(m.mediaPath), own = true)) }
         val kept = remember(m.content) { app.caboose.docs.DocMessage.refs(m.content) }
         var open by rememberSaveable { mutableStateOf<String?>(null) }
-        files.forEach { (name, status) -> DocCard(name, status, Modifier.widthIn(max = 320.dp), kept.firstOrNull { it.name == name }?.let { { open = it.id } }) }
-        kept.firstOrNull { it.id == open }?.let { SentFile(it.name, vm.filesDir().resolve(it.id)) { open = null } }
+        files.forEach { (name, status) ->
+            val ref = kept.firstOrNull { it.name == name }; val private = ref != null && asks(PrivatePapers.kept(vm.filesDir().resolve(ref.id))); val shut = AppLockUi.hides(private)
+            DocCard(name, if (shut) PrivateWords.PRIVATE else if (private) PrivateWords.line(status) else status, Modifier.widthIn(max = 320.dp), ref?.let { { AppLockUi.unlocked(ctx, private, PrivateWords.UNLOCK) { open = it.id } } }, locked = shut)
+        }
+        kept.firstOrNull { it.id == open }?.let { vm.filesDir().resolve(it.id).let { f -> AppLockUi.UnderLock(asks(PrivatePapers.kept(f)), { open = null }) { SentFile(it.name, f) { open = null } } } }
         // The menu sits beside the words, so it adds no height.
         if (typed.isNotBlank()) Row(Modifier.fillMaxWidth().semantics { isTraversalGroup = true }, horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             // Close to the bubble, so it reads as part of it. A screen reader comes to it after the words.
@@ -736,6 +745,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     val list = rememberLazyListState()
     StayAtEnd(list)
     val snack = remember { SnackbarHostState() }
+    val privacy = rememberPrivacy { snack.offerUndo(ctx, it) }.takeIf { !temporary }
     val scope = rememberCoroutineScope()
     DocumentUndo(vm.papers, snack)
     val kb = LocalSoftwareKeyboardController.current
@@ -1047,7 +1057,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                         ) { vm.undoEvents(m) }
                         m.kind == FolderTool.KIND -> Box(Modifier.padding(start = gutter())) { FolderCard(m.content, onUndo = { vm.undoNote(m) }, here = sheet != null) }
                         m.kind == BillNote.KIND -> BillCardRow(m, vm.bills, app.prefs, temporary)
-                        m.kind == LetterNote.KIND -> LetterCardRow(m, vm.letters, vm.bills, temporary)
+                        m.kind == LetterNote.KIND -> CompositionLocalProvider(LocalPrivacy provides privacy) { LetterCardRow(m, vm.letters, vm.bills, temporary) }
                         m.kind == ShopDraftNote.KIND -> ShopDraftCardRow(m, temporary)
                         m.kind == ShopListingNote.KIND -> ShopListingCardRow(m)
                         m.kind == DoctorTool.KIND -> DoctorChatCardRow(m)
@@ -1093,7 +1103,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                             )
                         }
                         m.kind == "audio" -> AudioRow(m, m.id in making, m.conversationId.takeIf { !temporary }, vm::sharing) { vm.remakeAudio(m) }
-                        m.role == "user" -> UserRow(m, vm) { viewImage = it }
+                        m.role == "user" -> CompositionLocalProvider(LocalPrivacy provides privacy) { UserRow(m, vm) { viewImage = it } }
                         else -> {
                             val researchBusy = messages.any { msg ->
                                 msg.kind == ResearchJob.KIND && ResearchJob.decode(msg.content)?.let { r ->
@@ -1264,7 +1274,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     }
     pasted?.let { (d, words) -> PasteEditor(words, { pasted = d to it }) { vm.repaste(d, words); pasted = null } }
     asking?.let { (o, why) -> AskAnotherSheet(app, o, why, reads(), { asking = null }) { vm.askAnother(o, it) } }
-    viewImage?.let { ImageViewer(it, canSave = !temporary, onChange = if (caps.image && ImageChange.drew(messages, it.paths.first())) vm::change else null) { viewImage = null } }
+    viewImage?.let { CompositionLocalProvider(LocalPrivacy provides privacy) { ImageViewer(it, canSave = !temporary, onChange = if (caps.image && ImageChange.drew(messages, it.paths.first())) vm::change else null) { viewImage = null } } }
     if (readySheet) ReadySheet(app) { readySheet = false }
     }
 }

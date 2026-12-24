@@ -18,6 +18,7 @@ import app.caboose.data.*
 import app.caboose.folders.Folder
 import app.caboose.folders.HealthChats
 import app.caboose.folders.HealthWords
+import app.caboose.folders.PrivatePapers
 import app.caboose.share.ShareFiles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.map
@@ -76,14 +77,17 @@ fun FilesPage(chat: ChatVm, onBack: () -> Unit, onDocument: (DocItem) -> Unit, o
         try { undo = snack.offerUndo(ctx, LibraryWords.deleted(l)) }
         finally { if (undo) leaving = leaving - keys else app.caboose.agent.ContextEngine.scope.launch { deleteEntries(ctx, l) } }
     }
+    val privacy = rememberPrivacy { snack.offerUndo(ctx, it) }
+    fun unlocked(l: List<LibraryEntry>, then: () -> Unit) = AppLockUi.unlocked(ctx, l.any { it.asks(ctx) }, PrivateWords.UNLOCK, then)
     val act = LibraryActions(
-        open = { e ->
+        open = { e -> unlocked(listOf(e)) {
             if (e.doc != null) onDocument(e.doc)
             else if (e.key.startsWith("f") && !e.picture) openStored(ctx, e.media!!) { why -> scope.launch { snack.showSnackbar(why) } }
             else view = e.key
-        },
+        } },
         chat = ::go,
-        share = { l -> scope.launch {
+        privacy = { e -> e.paper?.let { f -> privacy.action(PrivatePapers.asks(ctx, f), { view = null }) { listOf(PrivatePapers.key(f)) } } },
+        share = { l -> unlocked(l) { scope.launch {
             val (i, left) = withContext(Dispatchers.IO) { shareEntries(ctx, l) }
             val why = when {
                 i == null -> ShareFiles.Sent.NO_FILE.why
@@ -92,7 +96,7 @@ fun FilesPage(chat: ChatVm, onBack: () -> Unit, onDocument: (DocItem) -> Unit, o
             }
             if (why.isNotEmpty()) snack.showSnackbar(why)
             else { chosen = null; if (left > 0) snack.showSnackbar(if (left == 1) "One file was left out." else "$left files were left out.") }
-        } },
+        } } },
         delete = { l -> scope.launch {
             val shown = l.filter { it.picture }.flatMap { documents.showing(it.media!!.path.substringAfterLast('/')) }.distinct().filter { n -> l.none { it.doc?.name == n } }
             if (shown.isEmpty()) remove(l) else asked = l to shown
@@ -118,8 +122,9 @@ fun FilesPage(chat: ChatVm, onBack: () -> Unit, onDocument: (DocItem) -> Unit, o
             confirmButton = { TextAction("Delete") { asked = null; remove(l) } }, dismissButton = { TextAction("Keep", C.text2) { asked = null } })
     }
     filing?.takeIf { it.chat !in locked }?.let { e -> AddToFolderSheet(scope, { folderThing(ctx, e) }, { snack.showSnackbar(it) }) { filing = null } }
-    current?.let { e -> health?.let { h ->
-        AppLockUi.OpenUnderLock(h[e.chat], { view = null }) { LibraryViewer(e, act, pictures, onShown = { view = it.key }) { view = null } }
+    // From a picture without the lock a swipe goes past those that are under it.
+    current?.let { e -> health?.let { h -> val private = e.asks(ctx)
+        AppLockUi.OpenUnderLock(h[e.chat], { view = null }) { AppLockUi.UnderLock(private, { if (h[e.chat] == null) view = null }) { LibraryViewer(e, act, if (private) pictures else pictures.filterNot { it.asks(ctx) }, onShown = { view = it.key }) { view = null } } }
     } }
 }
 

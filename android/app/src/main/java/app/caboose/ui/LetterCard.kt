@@ -22,6 +22,7 @@ import app.caboose.bills.BillTyped
 import app.caboose.data.AppDb
 import app.caboose.data.AppLock
 import app.caboose.data.Message
+import app.caboose.folders.PrivatePapers
 import app.caboose.letters.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -42,8 +43,8 @@ private sealed interface LetterAsk {
     companion object { val saver = Saver<LetterAsk?, String>({ it?.let { a -> Json.encodeToString<LetterAsk>(a) } }, { Json.decodeFromString<LetterAsk>(it) }) }
 }
 
-/** The pages on view, and whether they are under the lock of the app. */
-private class LetterPages(val files: List<File>, val covered: Boolean)
+/** The pages on view, and whether they are in a health folder. Private ones are under the lock as well, see [PagesViewer]. */
+private class LetterPages(val files: List<File>, val health: Boolean)
 
 /** The card of a letter: what it wants, by when, and what comes next. The app draws it from words that it found on the paper itself. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -63,15 +64,15 @@ fun LetterCardRow(m: Message, desk: LetterDesk, bills: BillDesk, temporary: Bool
     var shows by rememberSaveable(m.id) { mutableStateOf<Long?>(null) }
     LaunchedEffect(m.id) {
         if (shows == null || pages != null) return@LaunchedEffect
-        val files = withContext(Dispatchers.IO) { LetterRun.files(m, n) }; val covered = LetterRun.covered(ctx, n)
-        if (files.isEmpty() || covered && (AppLock.shut(ctx) || shows != AppLock.openedAt)) shows = null else pages = LetterPages(files, covered)
+        val files = withContext(Dispatchers.IO) { LetterRun.files(m, n) }; val covered = LetterRun.covered(ctx, n) || files.any { PrivatePapers.asks(ctx, it) }
+        if (files.isEmpty() || covered && (AppLock.shut(ctx) || shows != AppLock.openedAt)) shows = null else pages = LetterPages(files, LetterRun.covered(ctx, n))
     }
     fun show(p: LetterPages?) { pages = p; shows = p?.let { AppLock.openedAt } }
     fun showLetter() { scope.launch {
-        val files = withContext(Dispatchers.IO) { LetterRun.files(m, n) }; val covered = LetterRun.covered(ctx, n)
-        if (files.isEmpty()) bills.tell("The paper is no longer on this phone.") else AppLockUi.unlocked(ctx, covered) { show(LetterPages(files, covered)) }
+        val files = withContext(Dispatchers.IO) { LetterRun.files(m, n) }; val health = LetterRun.covered(ctx, n); val covered = health || files.any { PrivatePapers.asks(ctx, it) }
+        if (files.isEmpty()) bills.tell("The paper is no longer on this phone.") else AppLockUi.unlocked(ctx, covered, if (health) app.caboose.folders.HealthWords.LOCK_REASON else PrivateWords.UNLOCK) { show(LetterPages(files, health)) }
     } }
-    pages?.let { p -> PagesViewer(p.files, "The letter", p.covered) { show(null) } }
+    pages?.let { p -> PagesViewer(p.files, "The letter", p.health, private = true) { show(null) } }
     val done = n.doneOn != null; val main = l.main(today); val rest = l.rest(today)
     // With one thing to do its end is the end of the letter.
     val several = l.items.count { it.open } + (if (l.owes && l.todo.none { it.label == "pay" }) 1 else 0) > 1

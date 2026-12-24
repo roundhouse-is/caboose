@@ -74,6 +74,8 @@ data class BackupDoc(
     val notSuggested: List<app.caboose.notforme.NotSuggested>? = null,
     /** The folders that chats were begun about, also in a backup that is not locked, which does not say which of them are about health. It holds no words. Null in a file from before. */
     val chatFolders: List<app.caboose.folders.ChatFolder>? = null,
+    /** What the person made private, also in a backup that is not locked: its chats have the files. Null in a file from before there was such a word. */
+    val privatePapers: List<app.caboose.folders.PrivatePaper>? = null,
 )
 
 /** The chats to restore. A question keeps its folder only when the file holds that folder; otherwise it is a chat of Chats. */

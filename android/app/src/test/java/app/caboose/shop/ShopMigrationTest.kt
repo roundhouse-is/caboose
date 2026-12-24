@@ -14,6 +14,7 @@ import app.caboose.folders.MIGRATION_41_42
 import app.caboose.folders.MIGRATION_42_43
 import app.caboose.folders.MIGRATION_43_44
 import app.caboose.folders.MIGRATION_44_45
+import app.caboose.folders.MIGRATION_PRIVATE_PAPERS
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
@@ -97,6 +98,11 @@ class ShopMigrationTest {
                 object : Migration(45, 46) {
                     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                         MIGRATION_SHOP_GIFT_LOOK.forEach { db.execSQL(it) }
+                    }
+                },
+                object : Migration(46, 47) {
+                    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                        MIGRATION_PRIVATE_PAPERS.forEach { db.execSQL(it) }
                     }
                 },
             )

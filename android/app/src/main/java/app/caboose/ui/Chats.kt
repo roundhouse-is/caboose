@@ -61,6 +61,7 @@ import app.caboose.folders.Folder
 import app.caboose.folders.FolderChats
 import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderTool
+import app.caboose.folders.PrivatePapers
 import app.caboose.turns.Turns
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -232,7 +233,7 @@ fun ChatsScreen(
     var q by rememberSaveable { mutableStateOf("") }
     val find = remember { FocusRequester() }
     var finding by remember { mutableStateOf(false) }
-    val texts = remember { SearchTexts(dao, documents, scope) }
+    val texts = remember { SearchTexts(dao, documents, scope) { PrivatePapers.open(ctx, it) } }
     /** What is on the screen of the search. It stays until there is something for the next letter. */
     var said by remember { mutableStateOf<TextHits?>(null) }
     val asked = said?.query.orEmpty()
@@ -253,9 +254,9 @@ fun ChatsScreen(
     val searching = q.trim().length >= 2
     LaunchedEffect(q, focusSearch) { if (focusSearch > 0 && q.isEmpty()) runCatching { find.requestFocus() } }
     LaunchedEffect(Unit) { dao.lastMessageId().collect { texts.changed() } }
-    LaunchedEffect(allPapers) { texts.changed() }
+    LaunchedEffect(allPapers, PrivatePapers.turn) { texts.changed() }
     LaunchedEffect(finding || q.isNotEmpty()) { if (finding || q.isNotEmpty()) texts.open() else texts.close() }
-    LaunchedEffect(q, allPapers) { if (searching) texts.find(q, allPapers.orEmpty()).collect { said = it } else said = null }
+    LaunchedEffect(q, allPapers, PrivatePapers.turn) { if (searching) texts.find(q, allPapers.orEmpty()).collect { said = it } else said = null }
     var near by remember { mutableStateOf<Meaning.Near?>(null) }
     LaunchedEffect(q) { near = null; if (searching) { delay(SEARCH_PAUSE_MS); near = closest(ctx, q.trim()) } }
     val foundPapers = remember(allPapers, said) { searchDocuments(asked, allPapers.orEmpty(), said?.papers.orEmpty()) }
@@ -266,7 +267,9 @@ fun ChatsScreen(
     }
     val alikeChats = remember(near, convs, found, lockedChats) { val by = convs.filter { it.id !in lockedChats }.associateBy { it.id }; similar(near?.chats.orEmpty(), by.keys, found.chats.map { it.id }).map(by::getValue) }
     val alikeMems = remember(near, mems, found) { val by = mems.associateBy { "m${it.id}" }; similar(near?.memories.orEmpty(), by.keys, found.memories.map { "m${it.id}" }).map(by::getValue) }
-    val alikeEntries = remember(near, entries, found, foundPapers, lockedChats) { val by = entries.filter { it.chat !in lockedChats }.associateBy { it.key }; similar(near?.entries.orEmpty(), by.keys, found.media.map { it.key } + foundPapers.map { "p${it.first.id}" }).map(by::getValue) }
+    // Near by its words, which a private file is not found by.
+    val open = entries.filterNot { it.asks(ctx) }
+    val alikeEntries = remember(near, open, found, foundPapers, lockedChats) { val by = open.filter { it.chat !in lockedChats }.associateBy { it.key }; similar(near?.entries.orEmpty(), by.keys, found.media.map { it.key } + foundPapers.map { "p${it.first.id}" }).map(by::getValue) }
     val foundHits = remember(said, convs, folders, mems, media, entries, folderNames, lockedChats, storedLocked, foundPapers, alikeChats, alikeMems, alikeEntries) {
         val texts = said
         if (texts == null) FoundHits() else {
@@ -459,11 +462,12 @@ private fun WayRow(name: String, value: String, onClick: () -> Unit) {
 
 @Composable
 private fun FileSearchRow(e: LibraryEntry, line: String, onOpen: () -> Unit) {
+    val private = e.asks(LocalContext.current)
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClickLabel = "Open file", onClick = onOpen).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Image(androidx.compose.ui.graphics.vector.rememberVectorPainter(e.icon), null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(C.text), modifier = Modifier.size(iconSize()))
+        Image(androidx.compose.ui.graphics.vector.rememberVectorPainter(if (private) Ic.Lock else e.icon), null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(C.text), modifier = Modifier.size(iconSize()))
         Column(Modifier.weight(1f)) {
             Text(e.name, style = T.bold, color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            val l = line.ifBlank { e.doc?.about ?: e.media?.caption.orEmpty() }
+            val l = if (private) PrivateWords.PRIVATE else line.ifBlank { e.doc?.about ?: e.media?.caption.orEmpty() }
             if (l.isNotBlank()) Text(l, style = T.small, color = C.text2, maxLines = upTo(2), overflow = TextOverflow.Ellipsis)
         }
     }

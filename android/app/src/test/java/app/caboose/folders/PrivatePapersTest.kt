@@ -1,0 +1,379 @@
+package app.caboose.folders
+
+import android.app.Application
+import android.app.KeyguardManager
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.net.Uri
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.caboose.agent.PastChat
+import app.caboose.agent.PastChats
+import app.caboose.agent.PastLine
+import app.caboose.agent.ToolEnv
+import app.caboose.data.AppDb
+import app.caboose.data.AppLock
+import app.caboose.data.Backup
+import app.caboose.data.BackupCodec
+import app.caboose.data.Conversation
+import app.caboose.data.Message
+import app.caboose.data.MediaItem
+import app.caboose.data.Prefs
+import app.caboose.data.SearchTexts
+import app.caboose.data.Settings
+import app.caboose.docs.DocMessage
+import app.caboose.docs.DocText
+import app.caboose.vision.Photo
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.*
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.time.LocalDate
+import java.time.ZoneOffset
+
+/** What the person makes private: the shared rule of lock.json, and the word on a file wherever that file is. Every name is invented. */
+@RunWith(AndroidJUnit4::class)
+@Config(application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class PrivatePapersTest {
+    private val ctx: Application = ApplicationProvider.getApplicationContext()
+    private val dao = FolderDesk.dao(ctx)
+    private lateinit var saved: Settings
+    private val dir = File(ctx.filesDir, "media")
+    private val doc = Json.parseToJsonElement(javaClass.getResource("/lock.json")!!.readText()).jsonObject.getValue("private").jsonObject
+    private fun JsonObject.s(k: String) = this[k]?.jsonPrimitive?.contentOrNull.orEmpty()
+    private fun JsonObject.n(k: String) = this[k]?.jsonPrimitive?.long ?: 0L
+    private fun JsonObject.b(k: String) = getValue(k).jsonPrimitive.boolean
+    private fun JsonObject.cases(k: String) = getValue(k).jsonObject.getValue("cases").jsonArray.map { it.jsonObject }
+
+    @Before fun up() {
+        app.caboose.TestKeyStore.install(); saved = Prefs.get(ctx).value
+        Prefs.get(ctx).update { it.copy(servers = emptyList(), onboarded = true, restored = false, lockOn = true, backupMedia = true, backupEncrypt = true) }
+        dir.deleteRecursively(); dir.mkdirs(); runBlocking { dao.clear(); PrivatePapers.replace(ctx, emptyList()) }
+    }
+    @After fun down() { Prefs.get(ctx).update { saved }; runBlocking { dao.clear(); PrivatePapers.replace(ctx, emptyList()) } }
+
+    private fun file(name: String, text: String) = File(dir, name).apply { writeText(text) }
+    private fun photo(name: String, w: Int = 48, h: Int = 36, color: Int = Color.RED) = File(dir, name).also { f ->
+        val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); b.eraseColor(color); b.setPixel(3, 5, Color.BLUE); f.outputStream().use { b.compress(if (name.endsWith(".jpg")) Bitmap.CompressFormat.JPEG else Bitmap.CompressFormat.PNG, 100, it) } }
+    private fun asks(f: File) = PrivatePapers.asks(ctx, f)
+    private suspend fun make(f: File, on: Boolean = true) = PrivatePapers.say(ctx, listOf(PrivatePapers.key(f)), on)
+    private suspend fun folder(name: String) = dao.insert(Folder(name = name, state = Folder.KEPT, createdAt = 1, checkedAt = 1, seenAt = 1, said = Folder.NONE))
+
+    @Test fun whatAsksFollowsTheSharedCases() {
+        for (c in doc.getValue("asks").jsonArray.map { it.jsonObject }) assertEquals(c.s("name"), c.b("asks"), PaperLock.asks(c["word"]?.jsonPrimitive?.boolean, c.b("medical"), c.b("bills")))
+        for (c in doc.cases("mails")) assertEquals(c.s("name"), c.b("asks"), PaperLock.mailAsks(c.getValue("papers").jsonArray.map { it.jsonPrimitive.booleanOrNull }))
+    }
+
+    @Test fun whatARestoreLeavesFollowsTheSharedCases() {
+        fun rows(o: JsonObject, k: String) = o.getValue(k).jsonArray.map { it.jsonObject }.map { PrivatePaper(it.s("file"), 1, it.s("of").ifEmpty { it.s("file") }, it["word"]?.jsonPrimitive?.booleanOrNull) }
+        for (c in doc.cases("restores")) {
+            val all = PaperLock.merge(rows(c, "here"), rows(c, "came"), c.getValue("filed").jsonArray.map { it.jsonPrimitive.content }.toSet()); val by = all.associateBy { it.hash }
+            assertEquals(c.s("name"), c.getValue("words").jsonObject.mapValues { it.value.jsonPrimitive.booleanOrNull }, all.associate { it.hash to by.getValue(it.first).word })
+            assertEquals(c.s("name"), by.size, all.size)
+        }
+    }
+
+    @Test fun theRowsOfYourBillsFollowTheSharedCases() {
+        val zone = ZoneOffset.UTC; val today = LocalDate.parse("2026-12-19")
+        for (o in doc.cases("folders")) {
+            val rows = o.getValue("mails").jsonArray.map { it.jsonObject }
+            val mails = rows.map { m -> val id = m.n("id"); val paper = m.s("file").isNotEmpty(); FolderMail(id = id, folderId = 1, account = "", box = "", uid = 0, sender = "", subject = m.s("subject"), at = id * 1_000, text = "Bill",
+                place = FolderMail.IN, messageId = if (paper) "" else "<$id@x.example>", paper = if (paper) FolderMail.ATTACHED else "", part = m.n("part"), file = if (paper) id * 10 else 0, readAt = 1) }
+            val files = rows.filter { it.s("file").isNotEmpty() }.map { m -> FolderFile(id = m.n("id") * 10, folderId = 1, mailId = m.n("part"), name = m.s("subject"), mime = "application/pdf", size = m.s("file").length.toLong()) }
+            val steps = o.getValue("bills").jsonArray.map { it.jsonObject }.map { b -> val id = b.n("id"); val i = FolderBill.Info("Payee $id", "$id.00", "EUR", "2026-12-28", section = b.s("section"), how = "model")
+                FolderEntry(id = id, folderId = 1, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(i), due = i.due, quote = "Bill", source = FolderEntry.MAIL, sourceId = b.n("mail"), at = b.n("mail") * 1_000, plan = FolderBill.write(i)) }
+            val said = o.getValue("said").jsonObject.map { (k, v) -> k.toLong() to v.jsonPrimitive.boolean }.toMap(); val state = FolderState(mails, steps, zone)
+            assertEquals(o.s("name"), o.getValue("under").jsonObject.map { (k, v) -> k.toLong() to v.jsonPrimitive.content }.toMap(), PaperLock.rows(state, BillCases.medical(state, files, zone, today, said), said))
+        }
+    }
+
+    @Test fun thePageOfABillFollowsTheSharedCases() {
+        fun ids(c: JsonObject, k: String) = c.getValue(k).jsonArray.map { it.jsonPrimitive.long }
+        for (c in doc.cases("pages")) {
+            val p = PaperLock.page(ids(c, "papers"), ids(c, "under").toSet(), c.b("shut"))
+            assertEquals(c.s("name"), Triple(ids(c, "hidden").toSet(), c.b("unlock"), c.b("words")), Triple(p.shut, p.unlock, p.words))
+        }
+    }
+
+    @Test fun theSameFileIsPrivateEverywhereAlsoLaterAndAnotherIsNot() = runBlocking {
+        val f = file("up_1.pdf", "Work contract, Nordlicht Werke")
+        assertFalse(asks(f)); make(f)
+        assertTrue(asks(f))
+        assertTrue("the same bytes under another name", asks(file("later.pdf", "Work contract, Nordlicht Werke")))
+        assertFalse("another file of the same size", asks(file("other.pdf", "Work contract, Nordlicht Werkf")))
+        make(file("later.pdf", "Work contract, Nordlicht Werke"), false)
+        assertFalse("taken back everywhere", asks(f))
+    }
+
+    @Test fun undoBringsBackWhatWasSaidBefore() = runBlocking {
+        val f = file("a.pdf", "Letter"); val back = make(f)
+        assertTrue(asks(f)); back(); assertNull(PrivatePapers.word(ctx, f))
+        make(f, false); val again = make(f); again()
+        assertEquals("not private any more, as before", false, PrivatePapers.word(ctx, f))
+    }
+
+    @Test fun aTurnedPhotoAndACopyOfItStayPrivateWithTheWordComingLater() = runBlocking {
+        val f = photo("up_2.png"); make(f)
+        val was = PrivatePapers.key(f)
+        assertTrue(Photo.turn(f) { next -> runBlocking { PrivatePapers.copied(ctx, was, PrivatePapers.key(next)) } })
+        assertNotEquals(was.hash, PrivatePapers.key(f).hash)
+        assertTrue("turned", asks(f))
+        assertFalse("another photo", asks(photo("up_3.png", color = Color.GREEN)))
+        val g = photo("up_4.png", 40, 30, Color.YELLOW); val small = photo("up_4b.png", 20, 15, Color.YELLOW)
+        PrivatePapers.copied(ctx, listOf(g), small); assertFalse(asks(small))
+        make(g); assertTrue("a word that comes later counts for the copy", asks(small))
+        make(small, false); assertFalse("and taken back for one it is for both", asks(g))
+    }
+
+    @Test fun aPhotoPutIntoAFolderIsPrivateThereToo() = runBlocking {
+        val f = photo("up_5.jpg", 64, 48); make(f)
+        val id = folder("New job")
+        FolderFiles.add(ctx, id, FolderMail.SHARED, listOf(Uri.fromFile(f)), "Work contract")
+        val state = FolderState(dao.mailsOnce(id), dao.entriesOnce(id)); val files = dao.allFiles()
+        val kept = FolderFiles.file(ctx, files.single()); assertNotEquals("Caboose made its own copy", PrivatePapers.key(f).hash, PrivatePapers.key(kept).hash)
+        assertEquals(mapOf(state.papers.single().id to "Work contract"), PrivatePapers.covered(ctx, state, files, false, ZoneOffset.UTC, LocalDate.parse("2026-12-19")))
+    }
+
+    /** Only the screen asks: a chat answers from the words of a private paper while the lock is shut, and from Your health nothing. */
+    @Test fun aChatAnswersFromAPrivatePaperWhileLockedAndNotFromYourHealth() = runBlocking {
+        shadowOf(ctx.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(true)
+        val words = "The trial period ends on 30 June 2027"
+        suspend fun ask(folder: Long, name: String): String {
+            val at = System.currentTimeMillis(); val bytes = "$words in $name"
+            val row = FolderFile(folderId = folder, mailId = 0, name = "Work contract", mime = "application/pdf", size = bytes.length.toLong()); val id = dao.insertFile(row)
+            val f = FolderFiles.file(ctx, row.copy(id = id)).apply { parentFile!!.mkdirs(); writeText(bytes) }; make(f); assertTrue(asks(f))
+            dao.insertMail(FolderMail(folderId = folder, account = "", box = "", uid = 0, sender = "", subject = "Work contract", at = at, text = words, place = FolderMail.IN, messageId = "", paper = FolderMail.SHARED, file = id, readAt = at))
+            return FolderTool.def.run(buildJsonObject { put("action", "read"); put("name", name); put("search", "trial") }, ToolEnv(ctx, AppDb.get(ctx), Prefs.get(ctx), show = {}))
+        }
+        val job = folder("New job"); val health = dao.insert(Folder(name = "Your health", state = Folder.KEPT, kind = Folder.HEALTH, createdAt = 1, checkedAt = 1, seenAt = 1, said = Folder.NONE))
+        assertTrue("the lock is shut", AppLock.shut(ctx))
+        val said = ask(job, "New job"); assertTrue(said, words in said)
+        assertEquals(HealthWords.LOCKED_TOOL, ask(health, "Your health"))
+    }
+
+    /** A sent message holds the words of its files, so the search of the person must not find a chat by those of a private one. */
+    @Test fun aSearchDoesNotFindAChatByTheWordsOfAPrivateFile() = runBlocking {
+        val a = DocText.ofPages(listOf("Work contract\nProbezeit sechs Monate")); val b = DocText.ofPages(listOf("Timetable of the trams"))
+        val one = file("doc-aaaa0001.txt", a.encode()); file("doc-aaaa0002.txt", b.encode())
+        val sent = "What is the notice period?" + DocMessage.compose(listOf(Triple("Contract.pdf", one.name, a), Triple("Trams.pdf", "doc-aaaa0002.txt", b)), 131_072)
+        assertTrue("the words are in the message", "Probezeit" in sent); assertEquals(sent, PrivatePapers.open(ctx, sent))
+        make(one); val open = PrivatePapers.open(ctx, sent)
+        assertFalse(open, "Probezeit" in open || "Work contract" in open)
+        for (w in listOf("What is the notice period?", "Contract.pdf", "Trams.pdf", "Timetable of the trams")) assertTrue(w, w in open)
+        assertTrue("both, the last one too", PrivatePapers.open(ctx, sent.replace("doc-aaaa0002", "doc-aaaa0001")).let { "Probezeit" !in it })
+        make(one, false); assertEquals("taken back", sent, PrivatePapers.open(ctx, sent))
+        // What Similar compares of a chat has the name of a file and none of its words, private or not.
+        val alike = PastChats.texts(PastChat("c", "New job", 1), listOf(PastLine(1, "user", sent, 1)))
+        assertEquals(mapOf(1L to "New job\nWhat is the notice period? (Contract.pdf) (Trams.pdf)\n"), alike)
+    }
+    /** Both ways of the one search: what the database finds at once, and the texts that are read once and kept. */
+    @Test fun theTextsOfTheSearchHoldNoWordsOfAPrivateFile(): Unit = runBlocking {
+        val db = androidx.room.Room.inMemoryDatabaseBuilder(ctx, AppDb::class.java).allowMainThreadQueries().build(); val dao = db.dao()
+        val a = DocText.ofPages(listOf("Work contract\nProbezeit sechs Monate im Café")); val one = file("doc-aaaa0001.txt", a.encode())
+        dao.upsert(Conversation("c", "New job", 1, 1)); dao.insert(Message(conversationId = "c", role = "user", content = "What is the notice period?" + DocMessage.compose(listOf(Triple("Contract.pdf", one.name, a)), 131_072), createdAt = 1))
+        val texts = SearchTexts(dao, db.documents(), this) { PrivatePapers.open(ctx, it) }
+        suspend fun found(q: String) = texts.find(q, emptyList()).toList().map { it.lines.keys }
+        assertEquals("before", listOf(setOf("c"), setOf("c")), found("Probezeit")); assertEquals(listOf(setOf("c")), found("cafe"))
+        make(one); texts.changed()
+        assertEquals("while they are read, and after", listOf(emptySet<String>(), emptySet()), found("Probezeit")); assertEquals("without its accent", listOf(emptySet<String>()), found("cafe"))
+        for (q in listOf("notice period", "Contract.pdf")) assertEquals(q, listOf(setOf("c")), found(q))
+        texts.close(); db.close()
+    }
+
+    @Test fun twoScansWithoutWordsAreNotTheSamePaper() = runBlocking {
+        val blank = DocText.ofPages(listOf("")).encode()
+        val a = file("dA.txt", blank); val b = file("dB.txt", blank); file("dA.pdf", "%PDF one"); file("dB.pdf", "%PDF two")
+        make(PrivatePapers.kept(a))
+        assertTrue(asks(PrivatePapers.kept(a))); assertFalse(asks(PrivatePapers.kept(b)))
+    }
+
+    @Test fun aBackupBringsTheWordToANewPhoneAndAnOlderOneLeavesIt() = runBlocking {
+        val f = file("up_6.jpg", "a private photo"); make(f); val key = PrivatePapers.key(f)
+        AppDb.get(ctx).dao().upsert(Conversation("c", "New job", 1, 1)); AppDb.get(ctx).dao().insert(Message(conversationId = "c", role = "user", kind = "image", content = "", mediaPath = f.path, createdAt = 1))
+        val out = File(ctx.cacheDir, "private.cbk"); Backup.build(ctx, "stand-in pass", out)
+        val opened = BackupCodec.open(out, "stand-in pass", File(ctx.cacheDir, "private-media"))
+        assertEquals(listOf(key.hash to true), opened.doc.privatePapers!!.map { it.hash to it.word })
+        f.delete(); PrivatePapers.replace(ctx, emptyList())
+        Backup.restore(ctx, out, "stand-in pass")
+        assertTrue("private at once on the new phone", asks(f))
+        // One of an earlier version has no such rows, and takes none away.
+        val older = opened.doc.copy(privatePapers = null); val old = File(ctx.cacheDir, "older.cbk")
+        old.outputStream().use { BackupCodec.pack(older, BackupCodec.headerOf(older, 0, 0, false, true), emptyList(), "stand-in pass", it) }
+        assertNull(BackupCodec.open(old, "stand-in pass", File(ctx.cacheDir, "older-media")).doc.privatePapers)
+        Backup.restore(ctx, old, "stand-in pass"); assertEquals(true, PrivatePapers.word(ctx, file("up_7.jpg", "a private photo")))
+    }
+
+    private suspend fun paper(folder: Long, text: String): File {
+        val row = FolderFile(folderId = folder, mailId = 0, name = "Work contract", mime = "application/pdf", size = text.length.toLong()); val id = dao.insertFile(row)
+        dao.insertMail(FolderMail(folderId = folder, account = "", box = "", uid = 0, sender = "", subject = "Work contract", at = 1, text = text, place = FolderMail.IN, messageId = "", paper = FolderMail.SHARED, file = id, readAt = 1))
+        return FolderFiles.file(ctx, row.copy(id = id)).apply { parentFile!!.mkdirs(); writeText(text) }
+    }
+    /** Without a passphrase the folders are not in the file and stay on the phone, and with one they are replaced. */
+    @Test fun aRestoreOpensNoPaper() = runBlocking {
+        for (pass in listOf(null, "stand-in pass")) {
+            dao.clear(); PrivatePapers.replace(ctx, emptyList()); Prefs.get(ctx).update { it.copy(backupEncrypt = pass != null) }
+            val id = folder("New job")
+            // What the backup says of each, and what the person said since.
+            val since = paper(id, "made private since"); val taken = paper(id, "taken back since"); val open = paper(id, "open both times"); val none = paper(id, "nothing said on the phone"); val new = paper(id, "not said in the backup")
+            make(since, false); make(taken); make(open, false); val back = make(none, false)
+            val out = File(ctx.cacheDir, "opens-none.cbk"); Backup.build(ctx, pass, out)
+            make(since); make(taken, false); back(); make(new)
+            Backup.restore(ctx, out, pass)
+            assertEquals(pass, 5, dao.allFiles().size)
+            assertTrue("$pass: made private since", asks(since)); assertTrue("$pass: private in the backup", asks(taken)); assertTrue("$pass: not in the backup", asks(new))
+            assertEquals("$pass", false, PrivatePapers.word(ctx, open))
+            assertNull("$pass: a medical bill may ask for this one", PrivatePapers.word(ctx, none))
+        }
+    }
+    /** A file that cannot be put in its place, as on a full phone, ends the restore in the middle. */
+    @Test fun aRestoreThatFailsLeavesTheMarks() = runBlocking {
+        Prefs.get(ctx).update { it.copy(backupEncrypt = false) }
+        val f = photo("up_8.jpg"); AppDb.get(ctx).dao().upsert(Conversation("c", "New job", 1, 1)); AppDb.get(ctx).dao().insert(Message(conversationId = "c", role = "user", kind = "image", content = "", mediaPath = f.path, createdAt = 1))
+        val out = File(ctx.cacheDir, "fails.cbk"); Backup.build(ctx, null, out)
+        val kept = paper(folder("New job"), "a private paper"); make(kept)
+        f.delete(); File(f, "in the way").mkdirs()
+        assertTrue(runCatching { Backup.restore(ctx, out, null) }.isFailure)
+        assertTrue(asks(kept)); assertEquals("in the store too", listOf(true), PrivatePapers.all(ctx).map { it.word })
+    }
+
+    // ---- the mark belongs to the paper, whatever part of it is there ----
+
+    /** A paper with its file, that came with the mail [mail] or that the person put in. */
+    private suspend fun paper(folder: Long, name: String, bytes: String, text: String, mail: Long = 0): Long {
+        val p = dao.insertMail(FolderMail(folderId = folder, account = "", box = "", uid = 0, sender = "", subject = name, at = 1, text = text, place = FolderMail.IN, messageId = "", paper = if (mail == 0L) FolderMail.SHARED else FolderMail.ATTACHED, part = mail, readAt = 1, filesAt = 1))
+        bring(p, bytes); return p
+    }
+    /** What a fetch of the mail does for a paper that is known already. */
+    private suspend fun bring(paper: Long, bytes: String) {
+        val p = dao.allMails().single { it.id == paper }; val row = FolderFile(folderId = p.folderId, mailId = p.part.takeIf { it != 0L } ?: p.id, name = p.subject, mime = FolderFile.PDF, size = bytes.toByteArray().size.toLong()); val id = dao.insertFile(row)
+        FolderFiles.file(ctx, row.copy(id = id)).apply { parentFile!!.mkdirs(); writeText(bytes) }; dao.setPaper(paper, id)
+    }
+    private suspend fun mail(folder: Long) = dao.insertMail(FolderMail(folderId = folder, account = "a", box = "INBOX", uid = 7, sender = "post@haus.example", subject = "Your letter", at = 1, text = "See the letter.", place = FolderMail.IN, messageId = "<7@haus.example>", readAt = 1, filesAt = 1))
+    private suspend fun said(paper: Long): Boolean? { val p = dao.allMails().single { it.id == paper }; return PrivatePapers.said(ctx, FolderState(dao.mailsOnce(p.folderId), dao.entriesOnce(p.folderId)), dao.allFiles())[paper] }
+    /** As the menu of the paper does it. */
+    private suspend fun say(paper: Long, on: Boolean) = PrivatePapers.say(ctx, listOf(PrivatePapers.key(ctx, dao.allMails().single { it.id == paper }, dao.allFiles())!!), on)
+    private suspend fun lose(paper: Long) { dao.allMails().single { it.id == paper }.let { dao.dropFiles(listOf(it.file)) }; dao.setPaper(paper, 0); FolderFiles.tidy(ctx) }
+
+    private val words = "Probezeit sechs Monate"
+    /** A chat with a PDF of which one page is still a picture, so the PDF, its words and the words in the message are all kept. */
+    private suspend fun chat(): String {
+        val d = DocText(DocText.PAGE, listOf(words, ""), scan = emptyList()); file("doc-bbbb0001.txt", d.encode()); file("doc-bbbb0001.pdf", "%PDF contract")
+        val sent = "What is the notice period?" + DocMessage.compose(listOf(Triple("Contract.pdf", "doc-bbbb0001.txt", d)), 131_072); assertTrue(words in sent)
+        AppDb.get(ctx).dao().let { it.clearMessages(); it.upsert(Conversation("c", "New job", 1, 1)); it.insert(Message(conversationId = "c", role = "user", content = sent, createdAt = 1)) }
+        return sent
+    }
+    private suspend fun found() = AppDb.get(ctx).dao().allMessages().single().content.let { it to PrivatePapers.open(ctx, it) }
+
+    /** The way of a phone: with and without a passphrase, with and without pictures and files, on this phone and on a new one. */
+    @Test fun aPaperKeepsItsWordInARestoreThatDoesNotBringItsFile() = runBlocking {
+        for (pass in listOf(null, "stand-in pass")) for (files in listOf(true, false)) for (new in listOf(false, true)) {
+            val way = "passphrase ${pass != null}, files $files, new phone $new"
+            dao.clear(); PrivatePapers.replace(ctx, emptyList()); dir.deleteRecursively(); dir.mkdirs(); FolderFiles.tidy(ctx); Prefs.get(ctx).update { it.copy(backupEncrypt = pass != null, backupMedia = files) }
+            val f = folder("New job"); val m = mail(f)
+            val came = paper(f, "Letter.pdf", "%PDF letter", "The rent goes up in May", m); val put = paper(f, "Contract", "%PDF contract, signed", "The trial period ends in June")
+            val back = paper(f, "Plan.pdf", "%PDF plan", "The plan of the house", m); val open = paper(f, "Trams.pdf", "%PDF trams", "The timetable", m)
+            say(came, true); say(put, true); say(back, true); say(back, false)
+            chat(); make(PrivatePapers.kept(File(dir, "doc-bbbb0001.txt")))
+            val out = File(ctx.cacheDir, "round.cbk"); Backup.build(ctx, pass, out)
+            if (new) { dao.clear(); PrivatePapers.replace(ctx, emptyList()); dir.deleteRecursively(); dir.mkdirs(); FolderFiles.tidy(ctx) }
+            Backup.restore(ctx, out, pass)
+            found().let { (all, line) -> assertTrue(way, words in all); assertFalse("$way: a search finds the chat by the words of a private file", words in line) }
+            if (pass == null && new) { assertEquals(emptyList<FolderMail>(), dao.allMails()); continue }
+            val row = dao.allMails().associateBy { it.id }; if (pass != null) assertEquals("$way: the file of a mail is in no backup", 0L, row.getValue(came).file)
+            assertTrue(way, row.getValue(came).text.isNotEmpty())
+            assertEquals("$way: a paper of a mail", true, said(came)); assertEquals("$way: a paper that was put in", true, said(put)); assertEquals("$way: taken back", false, said(back)); assertNull("$way: nothing said", said(open))
+            // The mail is fetched again, and brings the same file.
+            if (pass != null) { bring(came, "%PDF letter"); FolderFiles.tidy(ctx) }
+            assertEquals("$way: with its file again", true, said(came))
+            val undo = say(came, false); assertEquals("$way: taken back with its file", false, said(came))
+            lose(came); assertEquals("$way: and without it", false, said(came))
+            undo(); assertEquals("$way: Undo", true, said(came)); say(came, false)
+            assertEquals("$way: the others stay", true, said(put))
+        }
+    }
+    /** A word on what is left after a restore counts for the file that is fetched later, also when that has other bytes. */
+    @Test fun aWordSaidWithoutTheFileHoldsWhenTheFileComes() = runBlocking {
+        val f = folder("New job"); val m = mail(f)
+        for (on in listOf(true, false)) for (bytes in listOf("%PDF letter $on", "%PDF letter $on, sent once more")) {
+            val p = paper(f, "Letter.pdf", "%PDF letter $on", "The rent goes up in May, $on", m); lose(p); say(p, on)
+            bring(p, bytes); if (on) assertEquals("at once", true, said(p)); FolderFiles.tidy(ctx); assertEquals(on, said(p))
+            say(p, !on); lose(p); assertEquals("all parts of it", !on, said(p)); say(p, on); dao.dropMails(listOf(p))
+        }
+    }
+    /** The words come after the word, and are read again later. */
+    @Test fun wordsThatComeLaterAreOfThePaper() = runBlocking {
+        val f = folder("New job"); val m = mail(f); val p = paper(f, "Scan.pdf", "%PDF scan", "", m); dao.setFiles(p, 0); say(p, true)
+        suspend fun read(words: String) = FolderFiles.words(ctx, dao, f, {}) { _, _ -> FolderFiles.Reading(app.caboose.scan.PaperRead.Words(words, app.caboose.scan.Reader.PHONE)) }
+        read("The rent gces up"); lose(p); assertEquals(true, said(p))
+        bring(p, "%PDF scan"); dao.setFiles(p, 0); read("The rent goes up"); lose(p); assertEquals("read again", true, said(p))
+        assertEquals("the words of before, as a backup may have them", true, PrivatePapers.word(ctx, "The rent gces up"))
+        // Read twice before anybody said anything.
+        val q = paper(f, "Plan.pdf", "%PDF plan", "The p1an", m); dao.setFiles(q, 0); read("The plan"); assertNull(said(q)); say(q, true)
+        assertEquals(true, PrivatePapers.word(ctx, "The p1an")); say(q, false); assertEquals(false, PrivatePapers.word(ctx, "The p1an"))
+    }
+    /** What was said before the parts of a paper were tied: the row of the file alone. */
+    @Test fun aMarkFromBeforeIsTiedOnce() = runBlocking {
+        val f = folder("New job"); val p = paper(f, "Letter.pdf", "%PDF letter", "The rent goes up in May", mail(f))
+        val k = PrivatePapers.key("%PDF letter"); PrivatePapers.replace(ctx, listOf(PrivatePaper(k.hash, k.size, word = true, at = 1)))
+        FolderFiles.tidy(ctx); lose(p); assertEquals(true, said(p))
+    }
+    /** And by a backup, on the phone that makes it and on the one that it comes to. */
+    @Test fun aMarkFromBeforeIsTiedByABackupAndByARestore() = runBlocking {
+        val k = PrivatePapers.key("%PDF letter"); val old = listOf(PrivatePaper(k.hash, k.size, word = true, at = 1)); val out = File(ctx.cacheDir, "before.cbk")
+        for (new in listOf(true, false)) {
+            dao.clear(); val f = folder("New job"); val p = paper(f, "Letter.pdf", "%PDF letter", "The rent goes up in May", mail(f)); PrivatePapers.replace(ctx, if (new) old else emptyList())
+            Backup.build(ctx, "stand-in pass", out)
+            if (new) { dao.clear(); PrivatePapers.replace(ctx, emptyList()) } else PrivatePapers.replace(ctx, old)
+            Backup.restore(ctx, out, "stand-in pass"); assertEquals("new phone $new", true, said(p))
+        }
+    }
+    /** The backup's not private for the words of a paper that is here with its file, and may be of a medical bill. */
+    @Test fun notPrivateFromABackupDoesNotCountForTheWordsOfAPaperHere() = runBlocking {
+        val f = folder("Your bills"); val p = paper(f, "Invoice.pdf", "%PDF invoice", "Zahnarztpraxis, 84.30 EUR", mail(f)); val w = PrivatePapers.key("Zahnarztpraxis, 84.30 EUR")
+        PrivatePapers.merge(ctx, listOf(PrivatePaper(w.hash, w.size, word = false, at = 1))); lose(p); assertNull(said(p))
+    }
+    /** The same for the file of a chat, whose words stand in the message too. It is found when the app starts. */
+    @Test fun aMarkFromBeforeOnTheFileOfAChatIsTiedOnce() = runBlocking {
+        chat(); val pdf = File(dir, "doc-bbbb0001.pdf"); val k = PrivatePapers.key(pdf); PrivatePapers.replace(ctx, listOf(PrivatePaper(k.hash, k.size, word = true, at = 1)))
+        PrivatePapers.settle(ctx); dir.listFiles()!!.forEach { it.delete() }
+        found().let { (_, line) -> assertFalse(words in line) }
+        val f = app.caboose.ui.PanelLogic.files(AppDb.get(ctx).dao().allMessages()).single(); assertTrue("beside the chat", PrivatePapers.asks(ctx, File(dir, f.doc), f.said))
+    }
+    /** What one paper is kept as, and what a word on one part does. */
+    @Test fun thePartsOfAPaperFollowTheSharedCases() {
+        fun key(s: String) = PrivatePapers.Key(s, 1)
+        for (c in doc.cases("parts")) {
+            val rows = c.getValue("rows").jsonArray.map { it.jsonObject }.map { PrivatePaper(it.s("file"), 1, it.s("of").ifEmpty { it.s("file") }, it["word"]?.jsonPrimitive?.booleanOrNull) }
+            val papers = c.getValue("papers").jsonArray.map { it.jsonObject }.map { p -> PaperLock.Parts(p.s("file").ifEmpty { null }?.let(::key), p.getValue("words").jsonArray.map { key(it.jsonPrimitive.content) }) }
+            val want = c.getValue("after").jsonObject.mapValues { it.value.jsonPrimitive.booleanOrNull }
+            fun words(l: List<PrivatePaper>) = l.associateBy { it.hash }.let { by -> assertEquals(c.s("name"), by.size, l.size); l.associate { it.hash to by.getValue(it.first).word } }
+            val say = c["say"]?.jsonObject; if (say == null) { assertEquals(c.s("name"), want, words(PaperLock.tie(rows, papers))); continue }
+            val (after, before) = PaperLock.say(rows, papers, listOf(key(say.s("file"))), say.b("word")); assertEquals(c.s("name"), want, words(after))
+            val was = PaperLock.tie(rows, papers).associateBy { it.hash }; val back = before.associateBy { it.hash }
+            assertEquals("${c.s("name")}, Undo", words(was.values.toList()), words(after.map { back[it.hash]?.let { b -> it.copy(word = b.word) } ?: it }))
+        }
+    }
+    /** The cut-outs of a bill are of all its pages, so they close when any of these is private. */
+    @Test fun aBillOfSeveralPagesIsPrivateWhenAnyPageIs() = runBlocking {
+        fun page(text: String) = app.caboose.scan.PaperPage(text.lines().map { app.caboose.scan.Piece(it, app.caboose.scan.PaperPages.NOWHERE) }, emptyList(), false) { null }
+        val pay = "Stadtwerke Beispiel GmbH\nIBAN DE89 3704 0044 0532 0130 00\nAmount due 84.30 EUR\nPlease pay by 10 January 2027"
+        suspend fun bill(vararg f: File) = app.caboose.bills.BillRun.make(ctx, f.mapIndexed { i, x -> app.caboose.scan.Sheet(x, page(if (i == 0) pay else "Meter readings")) }, Prefs.get(ctx).value, AppDb.get(ctx).bills(), dir)!!.file!!
+        val a = photo("p1.jpg", 200, 100); val b = photo("p2.jpg", 200, 100, Color.GREEN); val open = bill(a, b); assertFalse(asks(open)); make(a); assertTrue("a word that comes later on its main page", asks(open)); make(a, false)
+        val c = photo("p3.jpg", 200, 100, Color.CYAN); make(b); val shut = bill(c, b); assertTrue("another page", asks(shut)); assertFalse(asks(c))
+    }
+    /** Two files with the same words, such as two copies of a form: the word on one is none on the other. */
+    @Test fun twoFilesWithTheSameWordsKeepTheirOwnWord() = runBlocking {
+        val f = folder("New job"); val m = mail(f); val a = paper(f, "A.pdf", "%PDF a", "Form 7", m); val b = paper(f, "B.pdf", "%PDF b", "Form 7", m)
+        say(a, true); say(b, false); FolderFiles.tidy(ctx); assertEquals(true, said(a)); assertEquals(false, said(b))
+        lose(a); assertEquals("the words alone are those of a private paper", true, said(a)); assertEquals(false, said(b))
+    }
+}

@@ -99,6 +99,8 @@ object Backup {
         _progress.value = 0
         try {
             val db = AppDb.get(ctx).dao()
+            // A file may stay behind. Then the word on it goes with what is left of its paper.
+            app.caboose.folders.PrivatePapers.settle(ctx)
             val lib = app.caboose.skills.SkillRuntime.repo(ctx).snapshot()
             val chats = db.allConversations()
             val (messages, files) = carried(chats, db.allMessages(), db.filesOnce())
@@ -127,6 +129,7 @@ object Backup {
                 suggestionLedger = s.suggestionLedger,
                 notSuggested = if (pass.isNullOrEmpty()) null else AppDb.get(ctx).notSuggested().once(),
                 chatFolders = app.caboose.folders.ChatFolder.carried(ctx, chats, locked = !pass.isNullOrEmpty()),
+                privatePapers = app.caboose.folders.PrivatePapers.all(ctx),
             )
             // The papers that the person put into folders exist nowhere else.
             val papers = doc.folders?.takeIf { s.backupMedia }?.let { app.caboose.folders.FolderFiles.saved(ctx, it.files) }.orEmpty().map { (n, f) -> BackupCodec.Media(n, f.length()) { f.inputStream() } }
@@ -157,6 +160,8 @@ object Backup {
         // Sealed before anything is cleared: a Keystore that takes nothing now stops here, and nothing is lost.
         val services = d.servers.map { it.copy(token = ServerSecret().seal(it.token.ifBlank { tokens[it.url].orEmpty() })) }
         onStage(RestoreStage.Chats)
+        // Before the files, so that none of them is shown without its lock. With those of the phone, as a file without folders leaves its papers here.
+        d.privatePapers?.let { app.caboose.folders.PrivatePapers.merge(ctx, it) }
         // Before the chats, so a sync that runs meanwhile already knows which to leave alone.
         app.caboose.mem.MemSyncStore.get(ctx).update { it.copy(skip = it.skip + d.memSkip) }
         // Before the chats too, so that none of them stands in a list without its lock.

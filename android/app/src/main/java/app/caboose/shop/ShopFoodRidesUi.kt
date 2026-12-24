@@ -25,7 +25,9 @@ import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderEntry
 import app.caboose.folders.FolderFile
+import app.caboose.folders.FolderFiles
 import app.caboose.folders.FolderMail
+import app.caboose.folders.PrivatePapers
 import app.caboose.ui.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -241,12 +243,13 @@ internal fun ShopSpendTop(id: Long, f: Folder, mails: List<FolderMail>, entries:
             }
         }
         OutlineButton("Share for an expense claim", Modifier.fillMaxWidth()) {
-            sheet.open {
+            // The receipt itself goes out, so a private one asks first.
+            AppLockUi.unlocked(ctx, paper != null && PrivatePapers.asks(ctx, FolderFiles.file(ctx, paper)), PrivateWords.UNLOCK) { sheet.open {
                 val out = withContext(Dispatchers.IO) { runCatching { ShopSpendShare.file(ctx, f, s, live, own, paper, files) }.getOrNull() }
                 val why = if (out == null) "Could not make the receipt." else ShopSpendShare.send(ctx, out)
                 if (why.isNotEmpty()) onSnack(why)
                 why.isEmpty()
-            }
+            } }
         }
     }
 }

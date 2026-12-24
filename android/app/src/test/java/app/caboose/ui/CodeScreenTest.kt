@@ -48,6 +48,14 @@ class CodeScreenTest {
         result(ask(), Activity.RESULT_OK)
         assertEquals(listOf(true), answers)
     }
+    /** Private papers have the same lock as Your health, and say what they open and for how long. */
+    @Test fun itSaysWhatItOpensAndForHowLong() {
+        AppLockUi.ask(screen.get(), PrivateWords.UNLOCK) { answers += it }
+        val opened = shadowOf(screen.get()).nextStartedActivityForResult
+        assertEquals("Unlock private papers", opened.intent.getCharSequenceExtra("android.app.extra.TITLE").toString())
+        assertEquals("Stays open for 5 minutes after you leave", opened.intent.getCharSequenceExtra("android.app.extra.DESCRIPTION").toString())
+        result(opened.requestCode, Activity.RESULT_CANCELED); assertEquals("a wrong code or Back", listOf(false), answers)
+    }
     @Test fun backLeavesItShut() {
         result(ask(), Activity.RESULT_CANCELED)
         assertEquals(listOf(false), answers)

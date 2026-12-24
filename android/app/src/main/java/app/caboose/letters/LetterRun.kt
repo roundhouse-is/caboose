@@ -70,7 +70,7 @@ object LetterRun {
         repeat(2) { n -> if (l == null) l = LetterCheck.of(PaperRead.ask(s, ask, LetterCheck.input(read), SESSION, MOST) ?: return No(LetterSay.NO_SERVER), read, today, Locale.getDefault().country, known, cut, bare = n == 1) }
         val got = l ?: return No(LetterSay.UNREAD)
         val stamp = System.nanoTime(); at.dir.mkdirs()
-        val files = sheets.mapNotNull { it.file }.distinct().mapIndexedNotNull { i, f -> runCatching { PaperRead.keep(ctx, f, at.dir, "letter_${stamp}_$i") }.getOrNull() }
+        val files = sheets.mapNotNull { it.file }.distinct().mapIndexedNotNull { i, f -> runCatching { PaperRead.keep(ctx, f, at.dir, "letter_${stamp}_$i").also { if (!at.temp) app.caboose.folders.PrivatePapers.copied(ctx, listOf(f), it) } }.getOrNull() }
         val words = at.dir.resolve("letter_$stamp.txt").apply { writeText(DocText.ofPages(sheets.map { it.page.text }).encode()) }
         return Letter(LetterNote(got, files.map { it.name }, words.name, sheets.flatMap { it.page.codes }.filter { BillCode.read(it) != null }, pays = bill.kind == Bill.PAY || bill.kind == Bill.SEVERAL, here = here, folder = if (at.temp) 0 else folder(at.db, text)), (files.firstOrNull() ?: words).path)
     }

@@ -18,7 +18,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.caboose.bills.BankApps
-import app.caboose.data.AppLock
 import app.caboose.folders.*
 import app.caboose.share.ShareFiles
 import kotlinx.coroutines.Dispatchers
@@ -30,7 +29,7 @@ import java.time.ZoneId
 
 /** The page of one bill: what is owed and until when, the best way to pay it, other ways, and its papers. What is taken by itself has nothing to pay and says how to end it. */
 @Composable
-internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: FolderEntry?, paper: FolderMail?, state: FolderState, files: List<FolderFile>, today: LocalDate, closed: Boolean, health: HealthLink?, onOpenFolder: (Long) -> Unit, startCancel: Boolean = false,
+internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: FolderEntry?, paper: FolderMail?, state: FolderState, files: List<FolderFile>, covered: Set<Long>, today: LocalDate, closed: Boolean, health: HealthLink?, onOpenFolder: (Long) -> Unit, startCancel: Boolean = false,
     onAddContract: () -> Unit, onOlder: () -> Unit, onPaper: (Long) -> Unit, onPay: () -> Unit, onBack: () -> Unit) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val snack = remember { SnackbarHostState() }; val scroll = rememberScrollState()
     val sub = remember(c, taken, today) { taken?.sub ?: if (c.section == BillSections.SUBSCRIPTIONS) BillSubs.sub(c, today) else null }
@@ -57,6 +56,9 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
         c.paidProof?.takeIf { it.how == BillMail.HOW_MAIL && it.mail > 0L }?.let { proof -> state.mails.firstOrNull { it.id == proof.mail } }?.takeIf { m -> c.papers.none { it.mail == m.id } }
     }
     val locked = billLocked(c)
+    // The rows of a bill stay open; a private paper of it, or one of a medical bill, opens only after the lock.
+    val listed = (listOfNotNull(receiptMail?.id) + c.papers.map { it.mail }).filter { it > 0L }.ifEmpty { listOfNotNull(paper?.id) }
+    val look = paperPage(listed, covered)
     val ways = remember(c) { BillsPage.ways(c) }
     fun openPaper() { (c.papers.lastOrNull()?.mail ?: paper?.id)?.let(onPaper) }
     fun go(w: BillsPage.Way) { when (w) {
@@ -67,9 +69,13 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
         BillsPage.Way.COPY -> copying = true
         BillsPage.Way.PAPER -> openPaper()
     } }
+    // A page of bills has no list of papers, so the word about those of this bill is said here.
+    val privacy = rememberPrivacy { snack.offerUndo(ctx, it) }
+    val own = c.papers.mapNotNull { p -> state.mails.firstOrNull { it.id == p.mail && it.isPaper } }
     Shown(c.name, onBack, actions = {
         if (!closed) SheetMoreMenu(listOfNotNull(MsgAction("Move to another section", note = "Now under ${BillSections.heading(c.section)}") { moving = true },
-            if (!c.open && !c.settledByPaper) MsgAction("Not paid after all", note = "It goes back to the bills to pay") { unpaid(step?.let { BillCases.paidBy(state, it) }) } else null), C.text, "More for this bill", c.name)
+            if (!c.open && !c.settledByPaper) MsgAction("Not paid after all", note = "It goes back to the bills to pay") { unpaid(step?.let { BillCases.paidBy(state, it) }) } else null,
+            if (own.isEmpty()) null else privacy.action(own.any { it.id in covered }) { own.mapNotNull { PrivatePapers.key(ctx, it, files) }.distinctBy { it.hash } }), C.text, "More for this bill", c.name)
     }, scroll = scroll) {
         // The receipt stands in the page under the name, so it covers nothing and is seen with the state it changed.
         if (snack.currentSnackbarData != null) SnackbarHost(snack, Modifier.fillMaxWidth()) { Snackbar(it, actionOnNewLine = bigText()) }
@@ -111,15 +117,14 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
         val others = if (c.unknown) emptyList() else ways.drop(1)
         if (!closed && others.isNotEmpty()) Titled("Other ways") { Panel { others.forEachIndexed { i, w -> if (i > 0) Rule(); GoRow(if (w == BillsPage.Way.PAGE) "Pay on their page" else wayName(w), when (w) { BillsPage.Way.PAGE -> hostLine(c); BillsPage.Way.CODE -> "To scan it with another phone"; BillsPage.Way.COPY -> "Account, reference, amount"; else -> "" }) { go(w) } } } }
         if (!closed && c.open && !c.unknown && ways.first() == BillsPage.Way.PAGE && c.info.reference.isNotEmpty()) Titled("Their page may ask for") { Panel { CopyRow(c.info.reference, "Reference") } }
-        if (sub != null && !closed) EndPart(sub, debit, onAddContract) { if (sub.cancelUrl.isNotEmpty()) openCancelPage(ctx, sub.cancelUrl) else cancelSheet = true }
-        // The rows of a medical bill stay open; its papers open only after the lock, as health papers do.
-        if (locked) Titled("Papers") { Panel { GoRow("Unlock to open the papers", "Papers of a medical bill are kept as safe as Your health.", "unlock") { AppLockUi.ask(ctx, HealthWords.LOCK_REASON) { ok -> if (ok) AppLock.unlock(ctx) } } } }
-        else if (c.papers.isNotEmpty() || receiptMail != null || taken?.older?.isNotEmpty() == true) Titled("Papers") { Panel {
+        if (sub != null && !closed) EndPart(sub, debit, look.words, onAddContract) { if (sub.cancelUrl.isNotEmpty()) openCancelPage(ctx, sub.cancelUrl) else cancelSheet = true }
+        if (c.papers.isNotEmpty() || receiptMail != null || taken?.older?.isNotEmpty() == true) Titled("Papers") { Panel {
             var n = 0
-            receiptMail?.let { m -> n++; GoRow("Payment confirmation" + c.paid?.let { " of ${FolderBill.day(it, today)}" }.orEmpty(), BillMail.stepMailSource(m)) { onPaper(m.id) } }
+            if (look.unlock) { n++; UnlockRow("Unlock to open the papers") }
+            else { receiptMail?.let { m -> n++; GoRow("Payment confirmation" + c.paid?.let { " of ${FolderBill.day(it, today)}" }.orEmpty(), if (m.id in look.shut) PrivateWords.PRIVATE else BillMail.stepMailSource(m)) { onPaper(m.id) } }
             c.papers.reversed().forEach { p -> val m = state.mails.firstOrNull { it.id == p.mail } ?: return@forEach
                 if (n++ > 0) Rule()
-                GoRow(BillsPage.paperTitle(p, !m.isPaper, today), if (m.isPaper) paperLine(m, files.firstOrNull { it.id == m.file && m.file != 0L }) else BillsPage.IN_MAIL, if (m.isPaper) "open its paper" else "open its mail") { onPaper(m.id) } }
+                GoRow(BillsPage.paperTitle(p, !m.isPaper, today), if (m.id in look.shut) PrivateWords.PRIVATE else if (m.isPaper) paperLine(m, files.firstOrNull { it.id == m.file && m.file != 0L }) else BillsPage.IN_MAIL, if (m.isPaper) "open its paper" else "open its mail") { onPaper(m.id) } } }
             taken?.older?.takeIf { it.isNotEmpty() }?.let { if (n > 0) Rule(); GoRow(if (it.size == 1) "1 older bill" else "${it.size} older bills") { onOlder() } }
         } }
     }
@@ -163,7 +168,7 @@ private fun paperLine(m: FolderMail, file: FolderFile?): String {
 
 /** How a subscription ends, in the words of its papers, and the letter that ends it. */
 @Composable
-private fun EndPart(sub: BillSubs.Sub, debit: Boolean, onAddContract: () -> Unit, onCancel: () -> Unit) {
+private fun EndPart(sub: BillSubs.Sub, debit: Boolean, /** False while a paper that the sentences are out of is under the lock. What they say stays. */ words: Boolean, onAddContract: () -> Unit, onCancel: () -> Unit) {
     val clauses = listOf(sub.sub.term, sub.sub.notice, sub.sub.renewal, sub.sub.cancelBy)
     // A bill of power or rent that names no contract is only a bill.
     if (!debit && clauses.all { it.value.isEmpty() } && sub.cancelUrl.isEmpty()) return
@@ -171,7 +176,7 @@ private fun EndPart(sub: BillSubs.Sub, debit: Boolean, onAddContract: () -> Unit
         Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(horizontal = 14.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(days(sub.howToEnd), style = T.body, color = C.text)
             if (sub.ends.isNotEmpty()) Text(days(sub.ends), style = T.body, color = C.text)
-            clauses.map { it.quote }.filter { it.isNotEmpty() }.distinct().forEach { Text("\"$it\"", style = T.small, color = C.text2) }
+            if (words) clauses.map { it.quote }.filter { it.isNotEmpty() }.distinct().forEach { Text("\"$it\"", style = T.small, color = C.text2) }
         }
         Rule(); GoRow("Write to cancel", "", "write to cancel", onCancel)
         if (sub.end == "End date not known") { Rule(); GoRow("Add the contract", "Then Caboose can say until when to cancel", "add the contract", onAddContract) }

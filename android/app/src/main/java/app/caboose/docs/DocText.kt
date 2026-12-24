@@ -130,6 +130,20 @@ object DocMessage {
         return content.replaceRange(h.range.first, end + END.length, "$MARK${h.groupValues[1]} | File deleted | $GONE]\nThe user deleted this file.")
     }
 
+    /** [content] for a search of the person, without the words of the files that are [hidden]. Their names stay. */
+    fun hiding(content: String, hidden: (DocRef) -> Boolean): String = refs(content).filter(hidden).fold(content) { s, r ->
+        val h = head.findAll(s).first { it.groupValues[3] == r.id }; val end = s.indexOf(END, h.range.last)
+        s.removeRange(h.range.last + 1, if (end < 0) s.length else end + END.length)
+    }
+
+    /** What stands in [content] of each file under its id, from after its first line to its end. The same on the iPhone, as a private file is known by it. */
+    fun bodies(content: String): Map<String, String> = if (MARK !in content) emptyMap() else head.findAll(content).filter { it.groupValues[3] != GONE }.associate { h ->
+        val end = content.indexOf(END, h.range.last); h.groupValues[3] to content.substring(h.range.last + 1, if (end < 0) content.length else end + END.length)
+    }
+    /** True for such a body without a word of the file, as of a scan that nobody has read. */
+    fun blank(body: String): Boolean = none.replace(unmark(fenceOpen.split(body, 2).last().removeSuffix(END)), "").isBlank()
+    private val none = Regex("\\(no words (?:yet|on this (?:page|part))\\)")
+
     private val body = Regex("<attached_file [^>\n]*>\n(.*?)\n</attached_file>", RegexOption.DOT_MATCHES_ALL)
     /** Each file with the words that went out with the message. */
     fun sent(content: String): List<Pair<String, String>> = refs(content).map { it.name }.zip(body.findAll(content).map { it.groupValues[1].replace("&lt;", "<") }.toList())

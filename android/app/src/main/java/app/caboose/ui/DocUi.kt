@@ -14,6 +14,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -26,13 +27,15 @@ private val DocShape = RoundedCornerShape(10.dp)
 
 /** A file with what was read of it, so nobody has to guess how much the model gets to see. */
 @Composable
-internal fun DocCard(name: String, status: String, modifier: Modifier = Modifier, onOpen: (() -> Unit)? = null, onRemove: (() -> Unit)? = null) {
+internal fun DocCard(name: String, status: String, modifier: Modifier = Modifier, onOpen: (() -> Unit)? = null, /** Private, and the lock is shut. */ locked: Boolean = false, onRemove: (() -> Unit)? = null) {
     Row(modifier.clip(DocShape).background(C.surface).border(2.dp, C.line, DocShape), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f, fill = false).then(if (onOpen == null) Modifier else Modifier.focusRing(DocShape).clickable(onClickLabel = "Read it", role = Role.Button, onClick = onOpen)).heightIn(min = 48.dp).padding(start = 10.dp, end = if (onRemove == null) 10.dp else 2.dp, top = 8.dp, bottom = 8.dp).semantics(mergeDescendants = true) {},
+        Row(Modifier.weight(1f, fill = false).then(if (onOpen == null) Modifier else Modifier.focusRing(DocShape).clickable(onClickLabel = if (locked) "unlock and open" else "Read it", role = Role.Button, onClick = onOpen)).heightIn(min = 48.dp).padding(start = 10.dp, end = if (onRemove == null) 10.dp else 2.dp, top = 8.dp, bottom = 8.dp).then(if (locked) Modifier.semantics(mergeDescendants = true) { contentDescription = PrivateWords.locked(name) } else Modifier.semantics(mergeDescendants = true) {}),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val kind = ending.find(name)?.groupValues?.get(1)?.uppercase()?.take(4) ?: "TEXT"
-            Box(Modifier.clip(RoundedCornerShape(4.dp)).background(C.accentFill).padding(horizontal = 6.dp, vertical = 5.dp).clearAndSetSemantics {}) { Text(kind, style = T.label, color = C.onAccent, maxLines = 1) }
+            if (locked) androidx.compose.material3.Icon(Ic.Lock, null, tint = C.text, modifier = Modifier.size(iconSize(24)))
+            else Box(Modifier.clip(RoundedCornerShape(4.dp)).background(C.accentFill).padding(horizontal = 6.dp, vertical = 5.dp).clearAndSetSemantics {}) { Text(kind, style = T.label, color = C.onAccent, maxLines = 1) }
             Column(Modifier.weight(1f, fill = false)) {
+                if (locked) { Text(name, style = T.bold, color = C.text, modifier = Modifier.clearAndSetSemantics {}); Text(status, style = T.small, color = C.text2, modifier = Modifier.clearAndSetSemantics {}); return@Column }
                 Text(name, style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.text, maxLines = upTo(1), overflow = TextOverflow.Ellipsis)
                 if (status.isNotBlank()) Text(status, style = T.small, color = C.text2, maxLines = upTo(4), overflow = TextOverflow.Ellipsis)
             }

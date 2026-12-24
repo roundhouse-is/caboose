@@ -81,7 +81,7 @@ internal fun MaybePage(f: Folder, view: BillsView, nav: BillsNav, state: FolderS
 
 /** The one thing of a bill that could not be read, beside its paper: the total, or the day to pay by. */
 @Composable
-internal fun MissingPage(f: Folder, c: BillCase, cases: List<BillCase>, state: FolderState, files: List<FolderFile>, today: LocalDate, onPaper: (Long) -> Unit, snack: SnackbarHostState, onBack: () -> Unit) {
+internal fun MissingPage(f: Folder, c: BillCase, cases: List<BillCase>, state: FolderState, files: List<FolderFile>, covered: Set<Long>, today: LocalDate, onPaper: (Long) -> Unit, snack: SnackbarHostState, onBack: () -> Unit) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     val sum = FolderBill.AMOUNT in c.info.missing || c.info.check
     fun fill(said: String, more: Boolean, word: suspend (FolderWork) -> FolderEntry?) {
@@ -91,7 +91,8 @@ internal fun MissingPage(f: Folder, c: BillCase, cases: List<BillCase>, state: F
     }
     Shown(c.name, onBack) {
         val paper = c.papers.lastOrNull(); val m = paper?.let { p -> state.mails.firstOrNull { it.id == p.mail } }
-        if (m != null && !billLocked(c)) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val look = paperPage(listOfNotNull(m?.id), covered)
+        if (m != null && !look.unlock) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val file = files.firstOrNull { it.id == m.file && m.file != 0L }
             Box(Modifier.fillMaxWidth().clickable(onClickLabel = "open it", role = Role.Button) { onPaper(m.id) }.semantics(mergeDescendants = true) { contentDescription = if (m.isPaper) "The paper of ${c.name}" else "The mail of ${c.name}" }) {
                 if (file != null) BoxWithConstraints(Modifier.fillMaxWidth()) { PaperMark(file, PaperLook.Size(maxWidth.value, if (bigText()) 130f else 200f, true)) }
@@ -101,7 +102,7 @@ internal fun MissingPage(f: Folder, c: BillCase, cases: List<BillCase>, state: F
                 } }
             }
             Text(if (m.isPaper) "Tap the paper to see it large." else "Tap the mail to read it.", style = T.small, color = C.text2)
-        } else if (m != null) Panel { GoRow("Unlock to see the paper", "", "unlock") { onPaper(m.id) } }
+        } else if (m != null) Panel { UnlockRow("Unlock to see the paper") { onPaper(m.id) } }
         if (sum) {
             var t by rememberSaveable(c.id) { mutableStateOf(c.info.amount) }
             // The money of most bills, when the paper names none.
