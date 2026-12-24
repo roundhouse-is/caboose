@@ -66,6 +66,13 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "shrink.pro")
         }
+        // A debug build made like a release, to see that what is only looked up by name survives: ./gradlew :app:assembleFullDebug -Pshrunk
+        // R8 takes out as much as in a release only when nobody can attach a debugger. The launch extras of a debug build still work.
+        if (hasProperty("shrunk")) debug {
+            isDebuggable = false; isMinifyEnabled = true; isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "shrink.pro")
+            buildConfigField("boolean", "DEBUG", "true")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

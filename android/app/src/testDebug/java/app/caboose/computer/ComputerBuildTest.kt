@@ -27,15 +27,26 @@ class ComputerBuildTest {
         given(" "); ComputerBuild.attach(ctx); assertFalse(ComputerSwitch.on)
     }
 
+    @Test fun onlyTheWordLineOpensLinesToRealComputers() {
+        for (other in listOf("", "http://127.0.0.1:5185", "pretend")) { given(other); assertNull(other, ComputerBuild.real) }
+        given("line"); val lines = ComputerBuild.real
+        assertNotNull(lines); assertSame(lines, ComputerBuild.meeting); assertNull(ComputerBuild.standIn)
+        given(null); assertSame("the lines of before", lines, ComputerBuild.real)
+    }
+
     @Test fun aReleaseBuildCannotSwitchItOn() {
         fun kotlin(set: String) = File("src/$set").walk().filter { it.extension == "kt" }.toList()
         val release = File("src/release/java/app/caboose/computer/ComputerBuild.kt").readText()
         assertTrue(release.contains("val door: String? get() = null"))
+        assertTrue(release.contains("val real: RealLines? get() = null") && release.contains("val meeting: ComputerMeeting? get() = null"))
         assertTrue(File("src/debug/java/app/caboose/computer/PlainLine.kt").isFile)
         val shipped = listOf("main", "release", "full", "play", "fullRelease").flatMap(::kotlin)
         assertTrue(shipped.size > 100)
         for (f in shipped) for (word in listOf("computer_door", "PlainLine", "plain/connect", "127.0.0.1:5185"))
             assertFalse("${f.path} names $word", word in f.readText())
+        // Nothing that ships makes a line, and so nothing dials.
+        assertEquals(emptyList<String>(), shipped.filter { "RealLines(" in it.readText().replace("class RealLines(", "") }.map { it.name })
+        assertEquals(listOf("RealLines.kt"), shipped.filter { f -> f.readText().let { "import app.caboose.computer.line.PhoneLine" in it || "import app.caboose.computer.line.pair" in it } }.map { it.name })
         // The switch is the one place that asks for the address.
         assertEquals(listOf("ComputerSwitch.kt"), shipped.filter { "ComputerBuild.door" in it.readText() }.map { it.name })
     }

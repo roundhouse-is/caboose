@@ -146,3 +146,4 @@ Entries from December 2026.
 - [Make a paper private](23-private-papers.md)
 - [A gift idea keeps no made-up link](25-links-that-were-found.md)
 - [The line to a computer is in the app](24-the-line-to-a-computer.md)
+- [The pages talk to real computers](24-the-pages-talk-to-real-computers.md)

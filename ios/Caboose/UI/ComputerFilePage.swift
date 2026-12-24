@@ -2,21 +2,25 @@ import SwiftUI
 
 /// One file of a folder of the computer: on its way, and then shown. It is asked for only because the person tapped it.
 struct ComputerFilePage: View {
-    let computer: String, onBack: () -> Void, onAsked: () -> Void
+    let desk: ComputerDesk, computer: String, onBack: () -> Void, onAsked: () -> Void
     @State private var fetch: ComputerFetch
     @Environment(\.scenePhase) private var phase
 
-    init(_ fetch: ComputerFetch, computer: String, onBack: @escaping () -> Void, onAsked: @escaping () -> Void) {
-        self.computer = computer; self.onBack = onBack; self.onAsked = onAsked
+    init(_ fetch: ComputerFetch, desk: ComputerDesk, computer: String, onBack: @escaping () -> Void, onAsked: @escaping () -> Void) {
+        self.desk = desk; self.computer = computer; self.onBack = onBack; self.onAsked = onAsked
         _fetch = State(initialValue: fetch)
     }
 
     var body: some View {
         page
             .task { await fetch.go() }
+            .task { await desk.watch() }
+            .onChange(of: paused) { _, now in if !now { Task { await fetch.back() } } }
             .onChange(of: phase) { _, now in if now == .active { Task { await fetch.back() } } }
             .onDisappear { Task { await fetch.close() } }
     }
+
+    private var paused: Bool { desk.view.pause(Int(Date().timeIntervalSince1970)) != nil }
 
     @ViewBuilder private var page: some View {
         switch fetch.step {

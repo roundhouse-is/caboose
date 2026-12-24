@@ -69,7 +69,8 @@ Some of these seeds also remove mail accounts or folders, so use them on test de
 
 | Extra | Type | Effect |
 |---|---|---|
-| `computer_door` | string | The address of a pretend computer, such as `http://127.0.0.1:5185`, for [Your computer](../design/your-computer.md). It switches this part on. With `pretend` or `pretend:` and [words](#words-for-a-pretend-computer), the computers are inside of the app, and only with them the pages can connect. Kept until it is set to blank or the app's data is cleared. An emulator needs `adb reverse` for the port. |
+| `computer_door` | string | The address of a pretend computer, such as `http://127.0.0.1:5185`, for [Your computer](../design/your-computer.md). It switches this part on. With `pretend` or `pretend:` and [words](#words-for-a-pretend-computer), the computers are inside of the app, for its pages. With `line` it talks to real computers of the home network, over [the line](../contribution/computer-line.md#talk-to-a-computer). Kept until it is set to blank or the app's data is cleared. An emulator needs `adb reverse` for the port. |
+| `computer_code` | string | With `computer_door` set to `line`: the text of the square that a computer shows. It is drawn in place of the camera, and a tap reads it. Kept only as long as the app runs. |
 
 #### Words for a pretend computer
 
@@ -228,7 +229,8 @@ Debug builds read these from the launch environment. Release builds do not have 
 
 | Variable | Effect |
 |---|---|
-| `CABOOSE_COMPUTER_DOOR` | The address of a pretend computer, such as `http://127.0.0.1:5185`, for [Your computer](../design/your-computer.md). It switches this part on. With `pretend` or `pretend:` and [words](#words-for-a-pretend-computer), the computers are inside of the app, and only with them the pages can connect. Not kept: each launch needs it |
+| `CABOOSE_COMPUTER_DOOR` | The address of a pretend computer, such as `http://127.0.0.1:5185`, for [Your computer](../design/your-computer.md). It switches this part on. With `pretend` or `pretend:` and [words](#words-for-a-pretend-computer), the computers are inside of the app, for its pages. With `line` it talks to real computers of the home network, over [the line](../contribution/computer-line.md#talk-to-a-computer). Not kept: each launch needs it |
+| `CABOOSE_COMPUTER_CODE` | With the door `line`: the text of the square that a computer shows. It is drawn in place of the camera, and a tap reads it |
 
 ### Health
 

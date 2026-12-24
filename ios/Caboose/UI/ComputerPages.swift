@@ -46,7 +46,7 @@ struct ComputerPages: View {
                 case .folders(let id): FoldersOfComputer(shelf: shelf, id: id, open: open)
                 case .leave(let id): LeavePage(shelf: shelf, id: id, onStay: back) { leave(id, told: true) }
                 case .folder(let id, let folder, let steps): ComputerFolderPage(shelf: shelf, id: id, folder: folder, steps: steps, open: open, onGone: back)
-                case .file(let id, let folder, let item): ComputerFilePage(ComputerFetch(shelf.desk(id), folder, item), computer: shelf.name(id), onBack: back, onAsked: onAsked)
+                case .file(let id, let folder, let item): ComputerFilePage(ComputerFetch(shelf.desk(id), folder, item), desk: shelf.desk(id), computer: shelf.name(id), onBack: back, onAsked: onAsked)
                 }
             }
         }
@@ -370,7 +370,7 @@ private struct FoldersOfComputer: View {
             TopLine(desk: desk, stands: stands, name: name)
             if let stands, let gone = ComputerPageWords.gone(stands, name) { SaidPanel(gone) }
             else {
-                if let said { SaidPanel(said).id(said.title) }
+                if let said, stands.flatMap({ ComputerPageWords.top($0, name, last: 0, now: seconds) }) != said { SaidPanel(said).id(said.title) }
                 if let folders = view.folders {
                     if let own = view.computer?.state?.ownFolder { RowInto(title: ComputerPageWords.own, detail: ComputerPageWords.own(own.things), dim: !here) { open(.folder(id, "own", [])) }.card() }
                     if folders.isEmpty {
@@ -434,13 +434,15 @@ private struct ComputerFolderPage: View {
 
     var body: some View {
         let desk = shelf.desk(id), view = desk.view, name = shelf.name(id), shared = view.folders?.first { $0.id == folder }, own = folder == "own", path = steps.last?.path ?? ""
-        let items = listing.shown.items, said = listing.shown.said
+        let items = listing.shown.items, said = listing.shown.said, stands = view.standing(network: network, now: seconds)?.worker, paused = view.pause(seconds) != nil
         ComputerFrame(title: steps.last?.name ?? (own ? ComputerPageWords.own : shared?.name ?? ComputerPageWords.folders)) {
-            if view.reached, let line = ComputerPageWords.top(view.standing(network: network, now: seconds)?.worker ?? .ready, name, last: 0, now: seconds) { SaidPanel(line) }
+            if view.reached, let line = ComputerPageWords.top(stands ?? .ready, name, last: 0, now: seconds) { SaidPanel(line) }
+            // The page says it above already.
+            let told = paused && view.reached && said?.isPause == true
             let many = (own ? view.computer?.state?.ownFolder?.things ?? 0 : shared?.files ?? 0) >= ComputerPageWords.findFrom && items?.isEmpty != true && said?.again != false
             if shared?.away == nil, many || !find.isEmpty { SearchBox(label: ComputerPageWords.find, words: $find) }
             if desk.trying { GoingLine(ComputerPageWords.asking(name)) } else if let said, let line = ComputerPageWords.said(said, name, now: seconds) {
-                SaidPanel(line: line) { if said.again { Button(ComputerPageWords.tryAgain) { round += 1; Task { await desk.refresh(byHand: true) } }.buttonStyle(OutlineButton(inline: true)) } }.id(line.title)
+                if !told { SaidPanel(line: line) { if said.again { Button(ComputerPageWords.tryAgain) { round += 1; Task { await desk.refresh(byHand: true) } }.buttonStyle(OutlineButton(inline: true)) } }.id(line.title) }
             } else if items == nil { GoingLine(ComputerPageWords.asking(name)) }
             if let items {
                 if items.isEmpty { Text(find.isEmpty ? ComputerPageWords.empty : ComputerPageWords.nothingFound).voice(.body) } else {
@@ -461,6 +463,7 @@ private struct ComputerFolderPage: View {
             stays = nil
             if !same { await listing.look(path, find) }
         }
+        .onChange(of: paused) { _, now in if !now { Task { await listing.goesOn() } } }
         .task(id: id) { await desk.watch() }.modifier(Online(on: $network))
     }
 

@@ -193,6 +193,8 @@ actor ComputerPart {
     let name: String
     private(set) var step = Step.asking
     private let item: ComputerItem, ask: () async -> ComputerDesk.Said, bytes: (ComputerId, Int64, @escaping @MainActor (Data) async throws -> Void) async -> ComputerDesk.Said
+    /// What the computer says of a pause, asked when the bytes end too early.
+    private let paused: () async -> ComputerDesk.Said?
     private let have: (ComputerId) async -> Void, part: ComputerPart, free: () -> Int64, mobile: () async -> Bool
     @ObservationIgnored private var run: Task<Void, Never>?
     @ObservationIgnored private var agreed = false
@@ -206,13 +208,13 @@ actor ComputerPart {
     @ObservationIgnored private var total: Int64
 
     init(_ item: ComputerItem, ask: @escaping () async -> ComputerDesk.Said, bytes: @escaping (ComputerId, Int64, @escaping @MainActor (Data) async throws -> Void) async -> ComputerDesk.Said,
-         have: @escaping (ComputerId) async -> Void, part: ComputerPart, free: @escaping () -> Int64, mobile: @escaping () async -> Bool) {
-        self.item = item; self.ask = ask; self.bytes = bytes; self.have = have; self.part = part; self.free = free; self.mobile = mobile
+         have: @escaping (ComputerId) async -> Void, part: ComputerPart, free: @escaping () -> Int64, mobile: @escaping () async -> Bool, paused: @escaping () async -> ComputerDesk.Said? = { nil }) {
+        self.item = item; self.ask = ask; self.bytes = bytes; self.have = have; self.part = part; self.free = free; self.mobile = mobile; self.paused = paused
         name = ComputerFileRules.name(item.name); total = item.bytes
     }
     convenience init(_ desk: ComputerDesk, _ folder: ComputerId, _ item: ComputerItem) {
         self.init(item, ask: { await desk.open(folder, item.path) }, bytes: { await desk.bytes($0, from: $1, take: $2) }, have: { await desk.have($0) }, part: .new(),
-                  free: { ComputerBuild.free ?? Self.room }, mobile: { if let set = ComputerBuild.mobile { set } else { await Self.costs() } })
+                  free: { ComputerBuild.free ?? Self.room }, mobile: { if let set = ComputerBuild.mobile { set } else { await Self.costs() } }, paused: { await desk.paused() })
     }
     private static var room: Int64 { (try? URL.cachesDirectory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage ?? .max }
     /// Mobile data, a hotspot and anything else that costs.
@@ -238,8 +240,10 @@ actor ComputerPart {
     }
     private var brokeOff: Bool { if case .not(.brokeOff) = step { true } else { false } }
 
-    /// The app is in front again. A connection that broke while it was away goes on by itself. The phone can hear of the break only after this.
-    func back() async { if run != nil { returned = true } else if brokeOff { await go() } }
+    /// The app is in front again, or a pause is over. A connection that broke in the meantime goes on by itself. The phone can hear of the break
+    /// only after this.
+    func back() async { if run != nil { returned = true } else if brokeOff || pauses { await go() } }
+    private var pauses: Bool { if case .not(.there(let said)) = step { said.isPause } else { false } }
 
     /// See `ComputerPart`.
     func copyForFiles() async throws -> URL { try await part.copyForFiles(name) }
@@ -283,7 +287,7 @@ actor ComputerPart {
                 if let fault { throw fault }
                 if said == .notThere, anew { anew = false; parcel = nil; continue }
                 if said != .done { return await not(said, p.bytes) }
-                if here < p.bytes { return .not(.brokeOff(here, of: p.bytes)) }
+                if here < p.bytes { return await not(.notReached, p.bytes) }
             }
             await part.close()
             if await part.size == p.bytes, try await part.sum() == p.sha256.lowercased() {
@@ -297,7 +301,9 @@ actor ComputerPart {
     }
 
     private func not(_ said: ComputerDesk.Said, _ total: Int64) async -> Step {
-        let here = await part.size
-        return .not(said == .notReached && here > 0 ? .brokeOff(here, of: total) : .there(said))
+        let here = await part.size, cut = said == .notReached && here > 0
+        // Nothing of the file waits out a pause here. It comes anew after it.
+        if let pause = said.isPause ? said : cut ? await paused() : nil { await part.drop(); parcel = nil; sum = ""; return .not(.there(pause)) }
+        return .not(cut ? .brokeOff(here, of: total) : .there(said))
     }
 }

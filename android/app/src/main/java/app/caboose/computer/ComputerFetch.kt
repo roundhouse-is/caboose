@@ -107,6 +107,8 @@ class ComputerFetch(
     private val mobile: () -> Boolean,
     /** Whether the app can really open the picture. */
     private val opens: (File) -> Boolean = { true },
+    /** Whether the computer paused, asked when the bytes end too early. */
+    private val paused: suspend () -> ComputerDesk.Said.Paused? = { null },
 ) {
     sealed interface Step {
         data object Asking : Step
@@ -150,8 +152,8 @@ class ComputerFetch(
         } finally { one.unlock() }
     }
 
-    /** The app is in front again. A connection that broke while it was away goes on by itself. */
-    suspend fun back() { if ((steps.value as? Step.Not)?.why is Why.BrokeOff) go() }
+    /** The app is in front again, or a pause is over. A connection that broke in the meantime goes on by itself. */
+    suspend fun back() { val why = (steps.value as? Step.Not)?.why; if (why is Why.BrokeOff || (why as? Why.There)?.said is ComputerDesk.Said.Paused) go() }
 
     /** The page is left. Nothing of it stays, but for what was kept. */
     suspend fun close() = withContext(NonCancellable + Dispatchers.IO) { one.withLock { dir.deleteRecursively() } }
@@ -188,7 +190,7 @@ class ComputerFetch(
                 } finally { runCatching { out.close() } }
                 if (said == ComputerDesk.Said.NotThere && anew) { anew = false; parcel = null; continue }
                 if (said != ComputerDesk.Said.Done) return not(said, p.bytes)
-                if (here < p.bytes) return Step.Not(Why.BrokeOff(here, p.bytes))
+                if (here < p.bytes) return not(ComputerDesk.Said.NotReached, p.bytes)
             }
             if (part.length() != p.bytes || !sum(part).equals(p.sha256, ignoreCase = true)) { part.delete(); parcel = null; sum = ""; return Step.Not(Why.Damaged) }
             val file = disk { val own = File(dir, "file"); ComputerFileRules.place(name, own).also { own.mkdirs(); if (!part.renameTo(it)) throw IOException("not moved") } }
@@ -197,8 +199,13 @@ class ComputerFetch(
         }
     }
 
-    private fun not(said: ComputerDesk.Said, total: Long): Step =
-        Step.Not(if (said == ComputerDesk.Said.NotReached && part.length() > 0) Why.BrokeOff(part.length(), total) else Why.There(said))
+    private suspend fun not(said: ComputerDesk.Said, total: Long): Step {
+        val cut = said == ComputerDesk.Said.NotReached && part.length() > 0
+        val pause = said as? ComputerDesk.Said.Paused ?: if (cut) paused() else null
+        // Nothing of the file waits out a pause here. It comes anew after it.
+        if (pause != null) { part.delete(); parcel = null; sum = ""; return Step.Not(Why.There(pause)) }
+        return Step.Not(if (cut) Why.BrokeOff(part.length(), total) else Why.There(said))
+    }
 
     private fun sum(f: File): String {
         val sha = MessageDigest.getInstance("SHA-256")
@@ -219,7 +226,7 @@ class ComputerFetch(
 
         fun of(ctx: Context, desk: ComputerDesk, folder: ComputerId, item: ComputerItem) = ComputerFetch(item, { desk.open(folder, item.path) }, desk::bytes, desk::have,
             File(folder(ctx), "${System.nanoTime()}"), { ComputerBuild.free ?: ctx.cacheDir.usableSpace }, { ComputerBuild.mobile ?: ctx.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered },
-            { f -> BitmapFactory.Options().apply { inJustDecodeBounds = true; BitmapFactory.decodeFile(f.path, this) }.outWidth > 0 })
+            { f -> BitmapFactory.Options().apply { inJustDecodeBounds = true; BitmapFactory.decodeFile(f.path, this) }.outWidth > 0 }, desk::paused)
     }
 }
 

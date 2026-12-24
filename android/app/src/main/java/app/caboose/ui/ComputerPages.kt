@@ -377,7 +377,7 @@ private fun FoldersPage(id: String, name: String, onBack: () -> Unit, onOpen: (S
         Top(desk, view, standing, name)
         val gone = standing?.let { ComputerPageWords.gone(it, name, seconds()) }
         if (gone != null) { Said(ComputerPageWords.Line(gone.title, gone.rest)); return@ComputerPage }
-        said?.let { Said(it) }
+        said?.takeIf { standing !is Standing.Paused || it != ComputerPageWords.top(standing, name, 0, seconds()) }?.let { Said(it) }
         if (folders == null) return@ComputerPage
         view.computer?.state?.ownFolder?.let { own -> Panel { RowInto(ComputerPageWords.OWN, ComputerPageWords.own(own.things), dim = !here) { onOpen("own") } } }
         if (folders.isEmpty()) Panel {
@@ -416,16 +416,21 @@ private fun FolderPage(id: String, folder: String, name: String, onBack: () -> U
     fun up() { if (path.isEmpty()) onBack() else { path = path.dropLast(1); find = "" } }
     BackHandler(enabled = path.isNotEmpty()) { up() }
     LaunchedEffect(path, find, round, shared?.away != null) { listing.look(path.lastOrNull()?.path.orEmpty(), find) }
+    val standing = view.standing(network, seconds())?.worker
+    val paused = standing is Standing.Paused
+    LaunchedEffect(paused) { if (!paused) listing.goesOn() }
     // A tap opens it, and nothing else does: after a restart the page stands at the list again.
     var opened by remember { mutableStateOf<ComputerItem?>(null) }
     val scroll = remember(path) { ScrollState(0) }
     opened?.let { ComputerFilePage(desk, folder, it, name) { opened = null }; return }
     ComputerPage(title, ::up, scroll = scroll) {
-        if (view.reached) ComputerPageWords.top(view.standing(network, seconds())?.worker ?: Standing.Ready, name, 0, seconds())?.let { Said(it) }
+        if (view.reached) ComputerPageWords.top(standing ?: Standing.Ready, name, 0, seconds())?.let { Said(it) }
         val many = (if (own) view.computer?.state?.ownFolder?.things else shared?.files) ?: 0
         val list = shown.items; val line = said?.let { ComputerPageWords.said(it, name, seconds()) }
+        // The page says it above already.
+        val told = paused && view.reached && said is ComputerDesk.Said.Paused
         if (shared?.away == null && (many >= ComputerPageWords.FIND_FROM && list?.isEmpty() != true && said?.again != false || find.isNotEmpty())) FindBox(find) { find = it }
-        if (!trying) line?.let { Said(it, button = if (said?.again == true) ComputerPageWords.TRY_AGAIN else null) { round++; scope.launch { desk.refresh(byHand = true) } } }
+        if (!trying && !told) line?.let { Said(it, button = if (said?.again == true) ComputerPageWords.TRY_AGAIN else null) { round++; scope.launch { desk.refresh(byHand = true) } } }
         if (list == null && line == null || trying) TaskLine(ComputerPageWords.asking(name))
         if (list != null && list.isEmpty()) Text(if (find.isBlank()) ComputerPageWords.EMPTY else ComputerPageWords.NOTHING_FOUND, style = T.body, color = C.text)
         if (!list.isNullOrEmpty()) Panel {

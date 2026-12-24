@@ -19,14 +19,26 @@ class ComputerNotVerified : IOException("The computer is not verified.")
 class ComputerRevoked : IOException("The connection has ended for good.")
 /** Too much was sent at once. The line waits and tries again. It says nothing about a removal. */
 class ComputerTooMuch : IOException("Too much was sent.")
+/** It answered, and that cannot be read. */
+class ComputerUnreadable : IOException("The answer cannot be read.")
+/** It did not give a file, and said why. */
+class ComputerRefused(val refusal: Refusal) : IOException("The computer did not give it.")
+/** What the phone wanted to send has more bytes than a computer takes. Nothing was sent. */
+class ComputerTooLarge : IOException("That is too large.")
 
-/** What the square on a computer says. Everything after the # is for the [ComputerMeeting] and is not looked into here, but for its number. */
+/** What the square on a computer says. Everything after the # is for the [ComputerMeeting] and is not looked into here, but for its number.
+ * Before the # stands the way in, `w`. It is looked at first, because a newer way can have another code behind the #. */
 object ConnectCode {
+    /** The way in that this app knows. The computer counts it up when an older phone cannot follow. A missing one is the first. */
+    private const val WAY_IN = 1
+
     enum class Read { Fits, /** Of a newer Caboose. */ Newer, /** The code of something else. */ Other }
 
     fun read(text: String): Read {
         val link = text.takeIf { it.length <= 4096 }?.let { t -> runCatching { URI(t.trim()) }.getOrNull() } ?: return Read.Other
         if (link.scheme != "https" || link.rawPath?.trimEnd('/')?.endsWith("/connect") != true) return Read.Other
+        val way = link.rawQuery?.split('&').orEmpty().filter { it.substringBefore('=') == "w" }
+        if (way.any { it != "w=$WAY_IN" }) return Read.Newer
         val number = link.rawFragment?.substringBefore('&')?.takeIf { it.startsWith("v=") }?.drop(2)?.toIntOrNull() ?: return Read.Other
         return if (number == 1) Read.Fits else if (number > 1) Read.Newer else Read.Other
     }
@@ -149,7 +161,11 @@ class ComputerPairing(
     /** The one of before stays, when there was one. */
     private fun giveUp(met: ComputerMeeting.Answer.Met) {
         runCatching { store.unmet(met.id) }
-        after { runCatching { ComputerBound.within(minOf(bound, ComputerBound.GOODBYE)) { line(met.id, met.key)?.call(ContractRules.SPEAKS.newest, ComputerCall.Disconnect) } } }
+        after {
+            val line = line(met.id, met.key)
+            runCatching { ComputerBound.within(minOf(bound, ComputerBound.GOODBYE)) { line?.call(ContractRules.SPEAKS.newest, ComputerCall.Disconnect) } }
+            line?.close()
+        }
     }
 
     companion object { /** The longest word that is shown. */ const val WORD = 24 }

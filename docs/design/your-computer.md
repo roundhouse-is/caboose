@@ -66,7 +66,8 @@ The page of a computer says whether it is there, and leads to its folders. It sa
 | The computer cannot be reached | What it said last, with the time of it. Nothing can be changed |
 | The computer could not be checked: a clock is wrong by more than 5 minutes, a stranger answered, or the computer has a new key | One sentence for all, because the line cannot tell which, and that the phone keeps trying. It is never shown as removed. After more than a day, or after the third try by hand, the page also offers to connect again with a new code. The old key is forgotten only when the new connection stands |
 | This phone was removed there | That, and until when somebody can put it back. The phone looks each time the line opens, when the app comes to the front and when the page opens, and is connected again by itself. After that date it says to connect it again. The clock of the phone can be wrong, so the phone forgets its key only when the line says that the connection has ended for good, or when the person disconnects |
-| The computer is paused, or answers later | Until when, or for how long about |
+| The computer is paused, or paused for this phone | Until when. What is listed stays. What the pause refused comes by itself once it is over |
+| It answers later | For how long about |
 | The phone or the computer has an app that is too old | Which of the two has to be updated. The row in Settings says **Needs an update** |
 
 All names come from the computer and are a stranger's words, so they are shortened and lose their control signs.
@@ -82,6 +83,7 @@ A tap on a file fetches it and shows it. Nothing is fetched before a tap, not ev
 | It comes | How much of it is here, and **Stop**. A large one says to keep Caboose open |
 | It has more than 20 MB and the phone is on mobile data | It asks once. The app had no rule for files, only the same question for the download of the speech model |
 | The connection breaks off | It says how much is here. **Try again** goes on from there, and so does coming back to the app |
+| The computer is paused in the middle | It says so. The part that came is thrown away, and the file is fetched anew once the pause is over |
 | The file was changed there in the meantime | It is fetched anew. The computer names a checksum, and a part is used only for the same one |
 | What came does not fit the checksum | The file arrived damaged. Nothing of it is shown |
 | It could not be fetched | The reason: gone, its folder is not there, not allowed, not reached, paused, later, this phone was removed, no space there or here. It is never shown as empty |
@@ -168,7 +170,7 @@ Most steps are built for both phones against a pretend computer first, a program
 |---|---|
 | 1 | The contract and the pretend computer |
 | 2 | Connect, see the computer in Settings, disconnect. Then ask it |
-| 3 | The real line between a phone and a computer, at home and out. It needs a trial first. Until it works, nobody outside development gets any of this |
+| 3 | The real line between a phone and a computer. A phone calls only addresses of the home network, so away from home the computer cannot be reached. Until it has been tried, nobody outside development gets any of this |
 | 4 | The square, AI services, an answer that is kept although you left, cards and the record |
 | 5 | Folders, any other file, small jobs, websites |
 | 6 | Tasks while the phone sleeps, then mail and calendar for them. How late runs start today is measured before |

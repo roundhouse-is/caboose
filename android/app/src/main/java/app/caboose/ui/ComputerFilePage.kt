@@ -71,6 +71,9 @@ internal fun ComputerFilePage(desk: ComputerDesk, folder: String, item: Computer
     // A copy for Files outlives the page, and only then what was fetched goes.
     val copies = remember(fetch) { mutableListOf<CompletableDeferred<Unit>>() }
     LaunchedEffect(fetch) { fetch.go() }
+    val view by desk.view.collectAsStateWithLifecycle()
+    val paused = view.pause(System.currentTimeMillis() / 1000) != null
+    LaunchedEffect(paused) { if (!paused) fetch.back() }
     LaunchedEffect(fetch, owner) { owner.repeatOnLifecycle(Lifecycle.State.RESUMED) { fetch.back() } }
     DisposableEffect(fetch) { onDispose { ContextEngine.scope.launch { copies.forEach { it.await() }; fetch.close() } } }
     BackHandler(onBack = onBack)

@@ -112,10 +112,12 @@ nonisolated protocol ComputerChanges: Sendable {
         /// It may have a new key, and then only a new code helps: it could not be checked for more than a day, or at the third try by hand.
         var anew = false
 
-        var can: Set<ComputerCan> { ComputerCan.read(computer?.state?.can ?? []) }
+        var can: Set<ComputerCan> { ComputerCan.offered(computer?.state?.can ?? []) }
         /// Nil as long as the computer has not said them, which is not the same as none.
         var folders: [SharedFolder]? { computer?.state?.folders.map { SharedFolder(id: $0.folder, name: ComputerText.clean($0.name, ComputerText.name), files: $0.files, away: $0.away.map { .init(since: $0.since.map { Int($0) }) }) } }
         var reached: Bool { reach != .notHere && reach != .notChecked && reach != .later }
+        /// Nothing new begins during it.
+        func pause(_ now: Int) -> ComputerDesk.Said? { if case .paused(let until)? = standing(network: true, now: now) { .paused(until: until) } else { nil } }
         func standing(network: Bool, now: Int) -> Standing? { computer.map { Standing.of($0, network: network, connected: reached, turn: nil, key: key, now: now) } }
     }
 
@@ -128,6 +130,8 @@ nonisolated protocol ComputerChanges: Sendable {
         case removed
         /// The disk of the computer is full.
         case noSpaceThere
+        /// More than a computer takes at once.
+        case tooLarge
         /// `more` asks for the next page.
         case page([ComputerItem], more: String?)
         /// This phone may not see the folder any more.
@@ -139,8 +143,9 @@ nonisolated protocol ComputerChanges: Sendable {
         case later(seconds: Int?)
         case notReached, notChecked, failed
 
+        var isPause: Bool { if case .paused = self { true } else { false } }
         /// Whether the same may come to something else in a moment.
-        var again: Bool { self != .notAllowed && self != .notThere && self != .removed }
+        var again: Bool { self != .notAllowed && self != .notThere && self != .removed && self != .tooLarge }
     }
 
     private(set) var view: View
@@ -272,10 +277,11 @@ nonisolated protocol ComputerChanges: Sendable {
             switch error {
             case is ComputerNotVerified: return Greeting(reach: .notChecked)
             case is ComputerTooMuch: return Greeting(reach: .later)
-            case is NotWritten: return Greeting(reach: .failed)
+            case is NotWritten, is ComputerUnreadable: return Greeting(reach: .failed)
             case is ComputerRevoked:
                 // Disconnected or connected anew in between: then it was about the pairing of before.
-                do { try store.revoked(id, pairing, now: now()); return Greeting(reach: .here) } catch { return Greeting(reach: error is PairingIsOver ? .notHere : .failed) }
+                let line = open()
+                do { try store.revoked(id, pairing, now: now()); line?.close(); return Greeting(reach: .here) } catch { return Greeting(reach: error is PairingIsOver ? .notHere : .failed) }
             default: return Greeting(reach: .notHere)
             }
         }
@@ -342,6 +348,12 @@ nonisolated protocol ComputerChanges: Sendable {
         }
     }
 
+    /// What the computer says of a pause, when one cut a file off. The bytes only end then, so it is asked how it stands.
+    func paused() async -> Said? {
+        if view.pause(now()) == nil { await refresh() }
+        return view.pause(now())
+    }
+
     /// The parcel is on this phone. When the computer does not hear of it, it lets it go by itself after a while.
     func have(_ parcel: ComputerId) async { _ = await withLine { line, number in try await self.bounded { try await line.have(number, parcel) }; return .done } }
 
@@ -351,7 +363,9 @@ nonisolated protocol ComputerChanges: Sendable {
         try await Task {
             // A person waits for it, and the page says what to do when the computer was not told.
             let told = await call(.disconnect, within: min(bound, ComputerBound.goodbye)) == .done
+            let line = open()
             try store.disconnect(id)
+            line?.close()
             view = View()
             return told
         }.value
@@ -377,7 +391,8 @@ nonisolated protocol ComputerChanges: Sendable {
             guard case .use(let number) = ContractRules.common(phone: ContractRules.speaks, computer: hello.contract) else { return .failed }
             return try await go(line, number)
         } catch {
-            return switch error { case is ComputerNotVerified: .notChecked; case is ComputerTooMuch: .later(seconds: nil); case is ComputerRevoked: .removed; default: .notReached }
+            if let e = error as? ComputerRefused { return Self.said(.fault(.init(why: e.refusal.why, seconds: e.refusal.seconds, until: e.refusal.until.map { Int64($0) })), inside: true, away: nil) }
+            return switch error { case is ComputerNotVerified: .notChecked; case is ComputerTooMuch: .later(seconds: nil); case is ComputerRevoked: .removed; case is ComputerUnreadable: .failed; case is ComputerTooLarge: .tooLarge; default: .notReached }
         }
     }
 
@@ -392,6 +407,7 @@ nonisolated protocol ComputerChanges: Sendable {
             switch f.why {
             case .removed, .phoneNotKnown: .removed
             case .diskFull: .noSpaceThere
+            case .tooLong: .tooLarge
             case .paused: .paused(until: f.until.map { Int($0) })
             case .gettingReady, .noRoom, .busy: .later(seconds: f.seconds)
             case .notAllowed: .notAllowed
@@ -417,6 +433,8 @@ nonisolated protocol ComputerChanges: Sendable {
     private(set) var shown = Shown()
     @ObservationIgnored private var turn = 0
     @ObservationIgnored private var asked = (path: "", find: "")
+    /// The last ask was for the next page.
+    @ObservationIgnored private var next = false
     @ObservationIgnored private let ask: (_ path: String, _ find: String, _ after: String?) async -> ComputerDesk.Said
 
     init(_ ask: @escaping (_ path: String, _ find: String, _ after: String?) async -> ComputerDesk.Said) { self.ask = ask }
@@ -424,16 +442,18 @@ nonisolated protocol ComputerChanges: Sendable {
     func look(_ path: String, _ find: String) async {
         turn += 1
         let mine = turn
-        asked = (path, find)
+        let before = path == asked.path && find == asked.find ? shown : nil
+        asked = (path, find); next = false
         shown = Shown()
         let said = await ask(path, find, nil)
-        if mine == turn, !Task.isCancelled { shown = Self.taken(said, nil) }
+        // A pause says nothing about the list, so the one of before stays.
+        if mine == turn, !Task.isCancelled { shown = Self.taken(said, said.isPause ? before : nil) }
     }
 
     func more() async {
         let before = shown, mine = turn
         guard let after = before.more, !before.going else { return }
-        shown.going = true
+        shown.going = true; next = true
         let said = await ask(asked.path, asked.find, after)
         if mine == turn { shown = Self.taken(said, before) }
     }
@@ -441,6 +461,9 @@ nonisolated protocol ComputerChanges: Sendable {
     private static func taken(_ said: ComputerDesk.Said, _ before: Shown?) -> Shown {
         if case .page(let new, let next) = said { Shown(items: (before?.items ?? []) + new, more: next, said: said) } else { Shown(items: before?.items, more: before?.more, said: said) }
     }
+
+    /// A pause is over. Only what it refused is asked for again, and once.
+    func goesOn() async { if shown.said?.isPause == true { if next { await more() } else { await look(asked.path, asked.find) } } }
 
     /// Something else of this folder did not work, and the list stays.
     func says(_ said: ComputerDesk.Said) { shown.said = said }

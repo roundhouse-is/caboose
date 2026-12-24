@@ -45,6 +45,9 @@ nonisolated enum ComputerPageWords {
     static let keep = "Save to Files", textCut = "This is only the beginning. Save or share the file to have all of it."
     static let share = "Share", askAbout = "Ask about it"
 
+    /// The phone calls only addresses at home. Away from there nobody was removed.
+    private static let away = "It may be asleep or off, or this phone is in another network."
+
     struct Line: Equatable, Sendable { let title: String; var rest = "" }
 
     static func fetching(_ name: String) -> String { "Fetching it from \(name)" }
@@ -107,7 +110,7 @@ nonisolated enum ComputerPageWords {
         func with(_ words: String) -> String { asOf.isEmpty ? words : "\(words) \(asOf)" }
         switch standing {
         case .noNetwork: return Line(title: "This phone is offline.", rest: asOf)
-        case .away: return Line(title: "\(given) cannot be reached.", rest: with("It may be asleep or off."))
+        case .away: return Line(title: "\(given) cannot be reached.", rest: with(away))
         case .off: return Line(title: "Caboose is switched off on \(given).", rest: with("Somebody there closed it."))
         case .paused(let until): return Line(title: paused(until, given, now, zone))
         case .waiting: return Line(title: "\(given) has not let this phone in yet.", rest: "Somebody there has to say yes.")
@@ -155,7 +158,8 @@ nonisolated enum ComputerPageWords {
         case .notThere: Line(title: "This is gone or was moved.", rest: "Go back to see what is there now.")
         case .paused(let until): Line(title: paused(until, given, now, zone))
         case .later(let seconds): Line(title: "\(given) answers later.", rest: seconds.map { "It is busy, for \(ComputerWords.about($0))." } ?? "It is busy right now.")
-        case .notReached: Line(title: "\(given) cannot be reached.", rest: "It may be asleep or off.")
+        case .tooLarge: Line(title: "This is too large to send to \(given).", rest: "Nothing was sent.")
+        case .notReached: Line(title: "\(given) cannot be reached.", rest: away)
         case .notChecked: notChecked(given)
         case .failed: Line(title: failed)
         }

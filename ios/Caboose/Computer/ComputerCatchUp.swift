@@ -11,12 +11,15 @@ nonisolated protocol ComputerLine: Sendable {
     func parcel(_ contract: Int, _ parcel: ComputerId, from: Int64, take: @escaping @MainActor (Data) async throws -> Void) async throws -> Bool?
     /// The phone has the parcel, so the computer may let it go.
     func have(_ contract: Int, _ parcel: ComputerId) async throws
+    /// Nobody asks over it any more: its key opens nothing, or this phone has let it go.
+    func close()
 }
 
 nonisolated extension ComputerLine {
     func call(_ contract: Int, _ call: ComputerCall) async throws -> ComputerCallResult? { try await self.call(contract, call, id: RequestId.new()) }
     func parcel(_ contract: Int, _ parcel: ComputerId, from: Int64, take: @escaping @MainActor (Data) async throws -> Void) async throws -> Bool? { nil }
     func have(_ contract: Int, _ parcel: ComputerId) async throws {}
+    func close() {}
 }
 
 /// How long the phone waits for a computer. Only a failure needs it, so that an answer that never comes holds nothing up.
@@ -57,7 +60,7 @@ nonisolated enum ComputerCatchUp {
         for known in try store.book.computers where (!known.ends.isEmpty || known.seen > known.confirmed) && known.access == .in {
             guard case .text(let key) = try store.key(known.id), let line = line(known.id, key) else { continue }
             do { try await of(known, store, now, Bounded(line: line, bound: bound)) } catch is URLError {} catch is PairingIsOver {}
-            catch is ComputerNotVerified {} catch is ComputerRevoked {} catch is ComputerTooMuch {}
+            catch is ComputerNotVerified {} catch is ComputerRevoked {} catch is ComputerTooMuch {} catch is ComputerUnreadable {} catch is ComputerTooLarge {} catch is ComputerRefused {}
         }
     }
 

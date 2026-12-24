@@ -13,16 +13,22 @@ nonisolated enum ComputerBuild {
     /// The door is one computer, and `ComputerCatchUp` looks whether it is the right one.
     static func line(_ id: ComputerId, _ key: String) -> (any ComputerLine)? {
         if let pretend { return pretend.line(id) }
+        if let real { return real.line(id, key) }
         return door.map { PlainLine(door: $0).with(key) }
     }
 
-    /// The pretend computer that a debug build talks to, from `CABOOSE_COMPUTER_DOOR`: an address, or `pretend` for the one inside of the app, see
-    /// `PretendComputers`. Not in `Debug`, so that the two halves stand side by side.
+    /// The computer that a debug build talks to, from `CABOOSE_COMPUTER_DOOR`: `line` for real ones, the address of a pretend one, or `pretend` for
+    /// those inside of the app, see `PretendComputers`. Not in `Debug`, so that the two halves stand side by side.
     static let door = address(ProcessInfo.processInfo.environment["CABOOSE_COMPUTER_DOOR"])
     static let pretend = PretendComputers(door: door)
+    /// The lines to real computers.
+    static let real: RealLines? = door == "line" ? { let lines = RealLines(model: LineRules.model(LineRules.thisPhone)); lines.follow(); return lines }() : nil
     /// Nil at an address: the line there connects without a square.
-    static var meeting: (any ComputerMeeting)? { pretend }
-    @MainActor static var standIn: (any ComputerStandIn)? { pretend.flatMap { $0.withCamera ? nil : $0 } }
+    static var meeting: (any ComputerMeeting)? { pretend ?? real }
+    @MainActor static var standIn: (any ComputerStandIn)? { pretend.flatMap { $0.withCamera ? nil : $0 } ?? (real == nil ? nil : square) }
+    /// The code of a real computer from `CABOOSE_COMPUTER_CODE`, for a phone without a camera that could see it.
+    @MainActor private static let square = ProcessInfo.processInfo.environment["CABOOSE_COMPUTER_CODE"].map(Square.init)
+    private struct Square: ComputerStandIn { let code: String; var camera: ComputerCamera.May? { nil }; func yes() {} }
     /// Nil when the phone itself says whether it is on mobile data.
     @MainActor static var mobile: Bool? { pretend?.mobile }
     /// What is free on this phone, in the place of the real number.
@@ -37,6 +43,7 @@ nonisolated enum ComputerBuild {
     /// A release build, TestFlight too, knows no pretend computer and has no way to be given one.
     static let door: String? = nil
     static let typedCodes = false
+    static var real: RealLines? { nil }
     static var meeting: (any ComputerMeeting)? { nil }
     @MainActor static var standIn: (any ComputerStandIn)? { nil }
     @MainActor static var mobile: Bool? { nil }

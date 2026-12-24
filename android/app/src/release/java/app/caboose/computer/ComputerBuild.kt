@@ -9,6 +9,7 @@ object ComputerBuild {
     const val TYPED_CODES = false
     val door: String? get() = null
     val meeting: ComputerMeeting? get() = null
+    val real: RealLines? get() = null
     val standIn: ComputerStandIn? get() = null
     /** Null when the phone itself says whether it is on mobile data. */
     val mobile: Boolean? get() = null

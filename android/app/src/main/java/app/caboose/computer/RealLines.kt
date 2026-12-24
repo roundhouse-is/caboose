@@ -1,0 +1,232 @@
+package app.caboose.computer
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import app.caboose.computer.line.Header
+import app.caboose.computer.line.LineEvents
+import app.caboose.computer.line.LineIs
+import app.caboose.computer.line.LineState
+import app.caboose.computer.line.Paired
+import app.caboose.computer.line.PairingFault
+import app.caboose.computer.line.PhoneKind
+import app.caboose.computer.line.PhoneLine
+import app.caboose.computer.line.Reply
+import app.caboose.computer.line.RequestFault
+import app.caboose.computer.line.WhyNot
+import app.caboose.computer.line.pair
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.Json
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import kotlin.time.Duration
+
+/**
+ * The lines to real computers, one for each key. Nothing dials by itself: a line begins with the first question for its computer, rests while the
+ * app is away, and is then dialed again. The iPhone app has the same.
+ */
+class RealLines(
+    /** What this phone is, see [LineRules.model]. */
+    private val model: String,
+    /** The longest that a line which broke may take to come back while somebody at the computer is asked. */
+    private val back: Duration = ComputerBound.ANSWER,
+    private val pairs: suspend (String) -> Paired = { pair(it, PhoneKind.ANDROID, null) },
+    private val opens: (String, LineEvents) -> PhoneLine = { key, events -> PhoneLine(key, events) },
+) : ComputerMeeting {
+    private val links = mutableMapOf<String, Link>()
+    private val inFront = MutableStateFlow(false)
+
+    fun front() { inFront.value = true; all().forEach { it.goesOn() } }
+    fun away() { inFront.value = false; all().forEach { it.rests() } }
+    private fun all() = synchronized(links) { links.values.toList() }
+
+    /** Another network has no way for the old line. */
+    fun networkChanged() { if (inFront.value) all().forEach { it.moves() } }
+    fun follow(ctx: Context) {
+        val net = ctx.getSystemService(ConnectivityManager::class.java)
+        var last: Network? = net.activeNetwork
+        // Android allows an app a number of these, and says so with a RuntimeException. Then the line finds out by itself, a few seconds later.
+        try {
+            net.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) { val was = last; last = network; if (was != network) networkChanged() }
+            })
+        } catch (_: RuntimeException) { }
+    }
+
+    /** Null when the key is none, or that of another computer. */
+    fun line(id: ComputerId, key: String): ComputerLine? = link(key)?.takeIf { it.computer == id }?.let(::Asker)
+
+    private fun link(key: String): Link? = synchronized(links) { links[key] ?: try { Link(key).also { links[key] = it } } catch (_: PairingFault) { null } }
+
+    override suspend fun meet(code: String): ComputerMeeting.Answer {
+        val paired = try { pairs(code) } catch (e: PairingFault) { return ComputerMeeting.Answer.Not(LineRules.why(e)) }
+        val key = paired.key()
+        val link = link(key) ?: return ComputerMeeting.Answer.Not(NotConnected.Other)
+        // One row for each language when the code does not say which one the computer shows.
+        val rows = paired.words()
+        val words = rows.firstOrNull().orEmpty().indices.map { i -> rows.mapNotNull { it.getOrNull(i) }.joinToString(" / ") }
+        return ComputerMeeting.Answer.Met(paired.computer(), key, null, words, paired.computerKey()) { said(link) }
+    }
+
+    /** Waits for the yes or no. The computer goes on asking when the line breaks, so the phone comes back to it. */
+    private suspend fun said(link: Link): ComputerHello? {
+        val asker = Asker(link)
+        while (true) {
+            val hello = try { asker.hello(wait = true) } catch (e: ComputerRevoked) { throw e } catch (e: ComputerNotVerified) { throw e } catch (e: IOException) {
+                // While the app is away nobody counts, and the next greeting waits for it.
+                if (withTimeoutOrNull(back) { asker.changed() } == null && inFront.value) throw e
+                continue
+            } ?: return null
+            if (hello.standing == ComputerStanding.Waiting) continue
+            // The computer knows this phone by the new key alone.
+            if (hello.standing == ComputerStanding.In) all().filter { it !== link && it.computer == link.computer }.forEach { it.close() }
+            return hello
+        }
+    }
+
+    /** [lost] counts how many times the line was lost or not reached. [closed]: nobody asks over it any more. */
+    private data class Now(val line: LineIs = LineIs.RESTING, val why: WhyNot = WhyNot.NOTHING, val lines: UInt = 0u, val lost: Int = 0, val closed: Boolean = false)
+
+    private inner class Link(private val key: String) : LineEvents {
+        val now = MutableStateFlow(Now())
+        private val raw = opens(key, this)
+        val computer: ComputerId = raw.computer()
+        /** The number of the line on which the computer has greeted. Before that a line counts for nothing. */
+        @Volatile var greeted = 0u
+            private set
+        /** The one on which the computer has heard what this phone is. It never changes while the app runs, so once for each line is enough. */
+        @Volatile private var named = 0u
+        @Volatile private var wanted = false
+        /** How many live lines there are. A second one ends the first. */
+        val lives = MutableStateFlow(0)
+
+        override fun changed(state: LineState) = now.update { it.copy(line = state.line, why = state.why, lines = state.lines, lost = it.lost + if (state.line == LineIs.WAITING) 1 else 0) }
+
+        fun goesOn() { if (wanted && !now.value.closed) raw.connect() }
+        fun rests() = raw.rest()
+        fun moves() { if (wanted && !now.value.closed) raw.networkChanged() }
+
+        fun close() {
+            now.update { it.copy(closed = true) }
+            synchronized(links) { if (links[key] === this) links.remove(key) }
+            // Without a hand on it the library lets go of the key by itself.
+            raw.rest()
+        }
+
+        private fun trouble(since: Now, now: Now = this.now.value) = LineRules.trouble(now.line, now.why, now.lost - since.lost)?.let(LineRules::fault)
+
+        /** One request, until [take] has what it wants of the answer. While the app is away it waits. */
+        private suspend fun <T> ask(method: String, path: String, headers: List<Header> = emptyList(), body: String? = null, bound: Duration = ComputerBound.ANSWER, take: suspend (Reply) -> T): T {
+            inFront.first { it }
+            if (now.value.closed) throw IOException("This line is closed.")
+            val since = now.value
+            trouble(since)?.let { throw it }
+            wanted = true
+            raw.connect()
+            val reply = try {
+                coroutineScope {
+                    val watch = launch { throw checkNotNull(trouble(since, now.first { trouble(since, it) != null })) }
+                    raw.request(method, path, headers, body?.toByteArray(), bound.inWholeMilliseconds.toULong(), null).also { watch.cancel() }
+                }
+            } catch (e: RequestFault) { throw fault(e, since) }
+            return try { take(reply) } catch (e: RequestFault) { throw fault(e, since) } finally { reply.close() }
+        }
+        private fun fault(e: RequestFault, since: Now) = if (e is RequestFault.TooLarge) ComputerTooLarge() else trouble(since) ?: IOException("The line broke.")
+
+        private suspend fun Reply.next() = next(ComputerBound.ANSWER.inWholeMilliseconds.toULong())
+        private val Reply.ok get() = status().toInt() in 200..299
+        private suspend fun Reply.text(): String {
+            val all = ByteArrayOutputStream()
+            while (true) { all.write(next() ?: break); if (all.size() > LineRules.MOST) throw IOException("The answer is too long.") }
+            return all.toString(Charsets.UTF_8.name())
+        }
+
+        /** [on] hears which line it is that answered. */
+        suspend fun hello(wait: Boolean = false, on: (UInt) -> Unit = {}): ComputerHello? {
+            var line = 0u
+            val knows = raw.state().let { it.line == LineIs.OPEN && it.lines == named }
+            val text = ask("GET", LineRules.hello(wait, if (knows) "" else model), bound = ComputerBound.ANSWER * if (wait) 2 else 1) { line = raw.state().lines; if (!knows) named = line; on(line); it.text() }
+            val hello = ContractReading.read<ComputerHello>(text) ?: return null
+            // The line has the key of this computer. One that calls itself something else is not listened to.
+            if (hello.computer != computer) throw ComputerNotVerified()
+            greeted = line
+            return hello
+        }
+        /** A new line counts only after a greeting. */
+        private suspend fun greet() {
+            val state = raw.state()
+            if (state.line != LineIs.OPEN || state.lines != greeted) hello() ?: throw ComputerUnreadable()
+        }
+
+        suspend fun state(contract: Int): ComputerState? { greet(); return ask("GET", "/caboose/$contract/state") { ContractReading.read<ComputerState>(it.text()) } }
+
+        suspend fun call(contract: Int, call: ComputerCall, id: String): ComputerCallResult? {
+            greet()
+            return ask("POST", "/caboose/$contract/call", listOf(Header("content-type", "application/json")), Json.encodeToString(ComputerCalled(id, call))) { LineRules.answer(it.ok, it.text(), id) }
+        }
+
+        suspend fun parcel(contract: Int, parcel: ComputerId, from: Long, take: suspend (ByteArray) -> Unit): Boolean? {
+            val path = ContractRules.parcelPath(parcel) ?: return false
+            greet()
+            return ask("GET", "/caboose/$contract/$path", if (from > 0) listOf(Header("range", "bytes=$from-")) else emptyList()) { reply ->
+                when (reply.status().toInt()) {
+                    if (from > 0) 206 else 200 -> { while (true) take(reply.next() ?: break); true }
+                    404, 410 -> false
+                    else -> { Refusal.read(reply.text())?.let { throw ComputerRefused(it) }; null }
+                }
+            }
+        }
+        suspend fun have(contract: Int, parcel: ComputerId) { val path = ContractRules.parcelPath(parcel) ?: return; greet(); ask("DELETE", "/caboose/$contract/$path") { } }
+
+        suspend fun live(contract: Int, after: Long, heard: suspend (ComputerLive) -> Unit) {
+            greet()
+            lives.update { it + 1 }
+            try {
+                ask("GET", "/caboose/$contract/live?after=$after") { reply ->
+                    if (!reply.ok) throw ComputerUnreadable()
+                    val events = LineRules.Events()
+                    // The line has signs of life of its own, so a quiet computer is not a lost one.
+                    while (true) for (said in events.take(reply.next(null) ?: break))
+                        heard(ContractReading.read<ComputerLive>(said) ?: ComputerLive.State(state(contract) ?: throw ComputerUnreadable()))
+                }
+            } finally { lives.update { it - 1 } }
+        }
+    }
+
+    /** What one page or one task holds of a line. It remembers what it was told, whoever else asks on the same line. */
+    private inner class Asker(private val link: Link) : ComputerLine, ComputerChanges {
+        private var told = 0u
+        private var toldRevoked = false
+        suspend fun hello(wait: Boolean): ComputerHello? {
+            val before = link.now.value
+            try { return link.hello(wait) { told = it } } catch (e: IOException) {
+                // A line that was open and did not answer is not worth another look, or this would go round and round.
+                if (before.line == LineIs.OPEN) told = maxOf(told, before.lines)
+                throw e
+            }
+        }
+        override suspend fun hello() = hello(wait = false)
+        override suspend fun state(contract: Int) = link.state(contract)
+        override suspend fun call(contract: Int, call: ComputerCall, id: String) = link.call(contract, call, id)
+        override suspend fun parcel(contract: Int, parcel: ComputerId, from: Long, take: suspend (ByteArray) -> Unit) = link.parcel(contract, parcel, from, take)
+        override suspend fun have(contract: Int, parcel: ComputerId) = link.have(contract, parcel)
+        override suspend fun live(contract: Int, after: Long, heard: suspend (ComputerLive) -> Unit) = link.live(contract, after, heard)
+        override fun close() = link.close()
+
+        override suspend fun changed() {
+            // Whoever took the live line over gives it back when that one is over.
+            val another = link.lives.value > 0
+            val now = combine(link.now, link.lives) { now, lives ->
+                now.takeIf { it.closed || it.line == LineIs.OPEN && (it.lines > told || another && lives == 0) || it.line == LineIs.REVOKED && !toldRevoked }
+            }.filterNotNull().first()
+            if (now.line == LineIs.REVOKED) toldRevoked = true
+        }
+    }
+}

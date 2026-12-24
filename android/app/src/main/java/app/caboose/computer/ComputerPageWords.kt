@@ -102,6 +102,8 @@ object ComputerPageWords {
     fun chooseThere(name: String) = "Choose it at $name. It shows up here then."
     fun asking(name: String) = "Asking $name"
 
+    /** The phone calls only addresses at home. Away from there nobody was removed. */
+    private const val AWAY = "It may be asleep or off, or this phone is in another network."
     /** For [ComputerNotVerified]. The line cannot tell one cause from the other, so both are said. */
     private const val TIME = "A clock may be wrong, or another computer answered. Check that the time is right on both."
     fun notChecked(given: String) = Line("$given could not be checked.", "$TIME This phone keeps trying.")
@@ -127,7 +129,7 @@ object ComputerPageWords {
         val asOf = if (last > 0) "This is how it was at ${ComputerWords.clock(last, now, zone)}." else ""
         return when (standing) {
             Standing.NoNetwork -> Line("This phone is offline.", asOf)
-            is Standing.Away -> Line("$given cannot be reached.", "It may be asleep or off. $asOf".trim())
+            is Standing.Away -> Line("$given cannot be reached.", "$AWAY $asOf".trim())
             is Standing.Off -> Line("Caboose is switched off on $given.", "Somebody there closed it. $asOf".trim())
             is Standing.Paused -> Line(standing.until?.let { "$given is paused until ${ComputerWords.clock(it, now, zone)}." } ?: "$given is paused.")
             Standing.Waiting -> Line("$given has not let this phone in yet.", "Somebody there has to say yes.")
@@ -169,13 +171,14 @@ object ComputerPageWords {
         ComputerDesk.Said.Done, is ComputerDesk.Said.Page, is ComputerDesk.Said.Ready -> null
         ComputerDesk.Said.Removed -> Line("This phone was removed at $given.", "Connect it again.")
         ComputerDesk.Said.NoSpaceThere -> Line("$given has no space for this.", "Make room on its disk and try again.")
+        ComputerDesk.Said.TooLarge -> Line("This is too large to send to $given.", "Nothing was sent.")
         ComputerDesk.Said.AtTheComputer -> Line(chooseThere(given))
         ComputerDesk.Said.NotAllowed -> Line("This phone may not see this folder any more.", "To show it again, choose it at $given.")
         is ComputerDesk.Said.FolderAway -> Line("This folder is not there now.", (said.since?.let { "Not there since ${ComputerWords.clock(it, now, zone)}. " }.orEmpty()) + "It may be on a disk that is not plugged in. It shows up again by itself.")
         ComputerDesk.Said.NotThere -> Line("This is gone or was moved.", "Go back to see what is there now.")
         is ComputerDesk.Said.Paused -> Line(said.until?.let { "$given is paused until ${ComputerWords.clock(it, now, zone)}." } ?: "$given is paused.")
         is ComputerDesk.Said.Later -> Line("$given answers later.", said.seconds?.let { "It is busy, for ${ComputerWords.about(it)}." } ?: "It is busy right now.")
-        ComputerDesk.Said.NotReached -> Line("$given cannot be reached.", "It may be asleep or off.")
+        ComputerDesk.Said.NotReached -> Line("$given cannot be reached.", AWAY)
         ComputerDesk.Said.NotChecked -> notChecked(given)
         ComputerDesk.Said.Failed -> Line(FAILED)
     }

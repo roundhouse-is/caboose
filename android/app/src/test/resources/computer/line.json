@@ -1,0 +1,90 @@
+{
+  "pairing": [
+    { "fault": "NotACode", "why": "Other" },
+    { "fault": "UpdatePhone", "why": "UpdatePhone" },
+    { "fault": "OtherComputer", "why": "Other" },
+    { "fault": "NotReached", "why": "NoSuchComputer" },
+    { "fault": "OtherKey", "why": "NotChecked" },
+    { "fault": "UsedByAnother", "why": "UsedByAnother" },
+    { "fault": "CodeOver", "why": "CodeOver" },
+    { "fault": "BrokeOff", "why": "BrokeOff" },
+    { "fault": "Stopped", "why": "Lost" },
+    { "fault": "Failed", "why": "Other" }
+  ],
+  "trouble": [
+    { "line": "Resting", "why": "Nothing", "failed": 0, "is": null },
+    { "line": "Dialing", "why": "Nothing", "failed": 1, "is": null },
+    { "line": "Open", "why": "Nothing", "failed": 0, "is": null },
+    { "line": "Waiting", "why": "NotReached", "failed": 0, "is": null },
+    { "line": "Waiting", "why": "NotReached", "failed": 1, "is": null },
+    { "line": "Waiting", "why": "NotReached", "failed": 2, "is": "NotReached" },
+    { "line": "Waiting", "why": "Broke", "failed": 2, "is": "NotReached" },
+    { "line": "Waiting", "why": "Silent", "failed": 2, "is": "NotReached" },
+    { "line": "Waiting", "why": "ClosedThere", "failed": 2, "is": "NotReached" },
+    { "line": "Waiting", "why": "OtherKeyOrClock", "failed": 0, "is": null },
+    { "line": "Waiting", "why": "OtherKeyOrClock", "failed": 1, "is": "NotChecked" },
+    { "line": "Waiting", "why": "TakenOut", "failed": 1, "is": null },
+    { "line": "Waiting", "why": "TakenOut", "failed": 5, "is": null },
+    { "line": "Waiting", "why": "TooMuch", "failed": 0, "is": "Later" },
+    { "line": "Waiting", "why": "TooMuch", "failed": 1, "is": "Later" },
+    { "line": "Revoked", "why": "Nothing", "failed": 0, "is": "Revoked" }
+  ],
+  "hello": [
+    { "wait": false, "model": "Pixel 9", "path": "/caboose/hello?model=Pixel%209" },
+    { "wait": true, "model": "iPhone 16", "path": "/caboose/hello?wait=30&model=iPhone%2016" },
+    { "wait": true, "model": "", "path": "/caboose/hello?wait=30" },
+    { "wait": false, "model": "", "path": "/caboose/hello" },
+    { "wait": false, "model": "  A\tB\u0000 ‮C  ", "path": "/caboose/hello?model=A%20B%20C" },
+    { "wait": false, "model": "Müller 東京 🙂", "path": "/caboose/hello?model=Mller" },
+    { "wait": false, "model": "a&b=c#d%e+f/g?h", "path": "/caboose/hello?model=a%26b%3Dc%23d%25e%2Bf%2Fg%3Fh" },
+    { "wait": false, "model": "1234567890123456789012345678901234567890123", "path": "/caboose/hello?model=1234567890123456789012345678901234567890" },
+    { "wait": false, "model": "123456789012345678901234567890123456789 12", "path": "/caboose/hello?model=123456789012345678901234567890123456789" }
+  ],
+  "android": [
+    { "maker": "Google", "model": "Pixel 9", "is": "Pixel 9" },
+    { "maker": "samsung", "model": "SM-S931B", "is": "Samsung SM-S931B" },
+    { "maker": "Example", "model": "example Phone 3", "is": "example Phone 3" },
+    { "maker": "", "model": "Phone 3", "is": "Phone 3" },
+    { "maker": "Example", "model": "", "is": "Example" }
+  ],
+  "iphone": [
+    { "code": "iPhone17,3", "is": "iPhone 16" },
+    { "code": "iPhone14,6", "is": "iPhone SE (3rd generation)" },
+    { "code": "iPhone99,1", "is": "iPhone" },
+    { "code": "arm64", "is": "iPhone" },
+    { "code": "", "is": "iPhone" }
+  ],
+  "can": [
+    { "words": ["folders"], "offers": ["folders"] },
+    { "words": ["folders", "chat"], "offers": ["folders"] },
+    { "words": ["folders", "chat", "services"], "offers": ["folders"] },
+    { "words": ["folders", "chat"], "aiTurnedOn": true, "offers": ["folders", "chat"] },
+    { "words": ["folders"], "aiTurnedOn": true, "offers": ["folders"] },
+    { "words": ["folders", "dance", "", "Chat"], "offers": ["folders"] },
+    { "words": ["chat"], "offers": [] },
+    { "words": [], "offers": [] }
+  ],
+  "events": [
+    { "pieces": ["data: {\"a\":1}\n\n"], "said": ["{\"a\":1}"] },
+    { "pieces": ["da", "ta: {\"a\"", ":1}\r\n\r", "\ndata:{\"b\":2}\n\n"], "said": ["{\"a\":1}", "{\"b\":2}"] },
+    { "pieces": [": alive\n\n", "event: news\nid: 4\ndata: x\n\n"], "said": ["x"] },
+    { "pieces": ["data: cut in the mid"], "said": [] },
+    { "pieces": ["data:\n\n", "\n"], "said": [] }
+  ],
+  "parcels": [
+    { "status": 503, "body": { "why": "paused", "until": 1766603400 }, "said": "Paused(until=1766603400)" },
+    { "status": 503, "body": { "why": "paused" }, "said": "Paused(until=null)" },
+    { "status": 403, "body": { "why": "notAllowed" }, "said": "NotAllowed" },
+    { "status": 403, "body": { "why": "aNewReason" }, "said": "Failed" },
+    { "status": 500, "body": "no JSON", "said": "Failed" },
+    { "status": 404, "body": { "why": "notFound" }, "said": "NotThere" }
+  ],
+  "answers": [
+    { "status": 200, "body": { "id": "k-1", "result": { "type": "done" } }, "is": { "type": "done" } },
+    { "status": 200, "body": { "id": "k-2", "result": { "type": "done" } }, "is": null },
+    { "status": 429, "body": { "why": "tooMany" }, "is": { "type": "fault", "content": { "why": "tooMany" } } },
+    { "status": 503, "body": { "why": "paused", "until": 1766603400 }, "is": { "type": "fault", "content": { "why": "paused", "until": 1766603400 } } },
+    { "status": 403, "body": { "why": "aNewReason", "seconds": 5 }, "is": { "type": "fault", "content": { "why": "failed", "seconds": 5 } } },
+    { "status": 500, "body": "no JSON", "is": null }
+  ]
+}

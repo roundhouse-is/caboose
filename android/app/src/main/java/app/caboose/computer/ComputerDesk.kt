@@ -51,17 +51,19 @@ class ComputerDesk(
     /** [computer] is null when it is not connected any more. */
     data class View(val computer: KnownComputer?, val key: KeyIs, val reach: Reach = Reach.Asking,
         /** It may have a new key, and then only a new code helps: it could not be checked for more than a day, or at the third try by hand. */ val anew: Boolean = false) {
-        val can get() = ComputerCan.read(computer?.state?.can.orEmpty())
+        val can get() = ComputerCan.offered(computer?.state?.can.orEmpty())
         /** Null as long as the computer has not said them, which is not the same as none. */
         val folders get() = computer?.state?.folders?.map { SharedFolder(it.folder, ComputerText.clean(it.name, ComputerText.NAME), it.files, it.away?.let { a -> SharedFolder.Gone(a.since) }) }
         val reached get() = reach != Reach.NotHere && reach != Reach.NotChecked && reach != Reach.Later
+        /** Nothing new begins during it. */
+        fun pause(now: Long) = standing(true, now) as? Standing.Paused
         fun standing(network: Boolean, now: Long) = computer?.let { Standing.of(it, network, reached, null, key, now) }
     }
 
     /** What came of something that the person asked for. */
     sealed interface Said {
         /** Whether the same may come to something else in a moment. */
-        val again get() = this != NotAllowed && this != NotThere && this != Removed
+        val again get() = this != NotAllowed && this != NotThere && this != Removed && this != TooLarge
         data object Done : Said
         /** The computer has a file ready, and its bytes come next. */
         data class Ready(val parcel: ComputerParcel) : Said
@@ -69,6 +71,8 @@ class ComputerDesk(
         data object Removed : Said
         /** The disk of the computer is full. */
         data object NoSpaceThere : Said
+        /** More than a computer takes at once. */
+        data object TooLarge : Said
         data object AtTheComputer : Said
         /** [more] asks for the next page. */
         data class Page(val items: List<ComputerItem>, val more: String?) : Said
@@ -185,8 +189,8 @@ class ComputerDesk(
 
     private suspend fun reach(pairing: String, hear: suspend () -> Reach): Reach = try { hear() } catch (_: ComputerNotVerified) { Reach.NotChecked } catch (_: ComputerTooMuch) { Reach.Later } catch (_: ComputerRevoked) {
         // Disconnected or connected anew in between: then it was about the pairing of before.
-        try { store.revoked(id, pairing, now()); Reach.Here } catch (_: PairingIsOver) { Reach.NotHere } catch (_: IOException) { Reach.Failed }
-    } catch (_: NotWritten) { Reach.Failed } catch (_: IOException) { Reach.NotHere }
+        try { val line = open(); store.revoked(id, pairing, now()); line?.close(); Reach.Here } catch (_: PairingIsOver) { Reach.NotHere } catch (_: IOException) { Reach.Failed }
+    } catch (_: NotWritten) { Reach.Failed } catch (_: ComputerUnreadable) { Reach.Failed } catch (_: IOException) { Reach.NotHere }
 
     /** [contract] is null when it does not go on after the greeting. */
     private class Greeting(val reach: Reach, val contract: Int? = null)
@@ -238,6 +242,12 @@ class ComputerDesk(
         }
     }
 
+    /** Whether a pause cut a file off. The bytes only end then, so the computer is asked how it stands. */
+    suspend fun paused(): Said.Paused? {
+        if (views.value.pause(now()) == null) refresh()
+        return views.value.pause(now())?.let { Said.Paused(it.until) }
+    }
+
     /** The parcel is on this phone. When the computer does not hear of it, it lets it go by itself after a while. */
     suspend fun have(parcel: ComputerId) { withLine { line, number -> bounded { line.have(number, parcel) }; Said.Done } }
 
@@ -248,7 +258,9 @@ class ComputerDesk(
     suspend fun disconnect(): Boolean = withContext(NonCancellable + Dispatchers.IO) {
         // A person waits for it, and the page says what to do when the computer was not told.
         val told = call(ComputerCall.Disconnect, within = minOf(bound, ComputerBound.GOODBYE)) == Said.Done
+        val line = open()
         store.disconnect(id)
+        line?.close()
         views.value = View(null, KeyIs.Gone)
         told
     }
@@ -270,7 +282,7 @@ class ComputerDesk(
             if (hello.computer != id) return@withContext Said.NotChecked
             val number = (ContractRules.common(ContractRules.SPEAKS, hello.contract) as? CommonContract.Use)?.number ?: return@withContext Said.Failed
             go(line, number)
-        } catch (_: ComputerNotVerified) { Said.NotChecked } catch (_: ComputerTooMuch) { Said.Later(null) } catch (_: ComputerRevoked) { Said.Removed } catch (_: IOException) { Said.NotReached }
+        } catch (_: ComputerNotVerified) { Said.NotChecked } catch (_: ComputerTooMuch) { Said.Later(null) } catch (_: ComputerRevoked) { Said.Removed } catch (e: ComputerRefused) { said(e.refusal.let { ComputerCallResult.Fault(ComputerFault(it.why, it.seconds, it.until)) }, true, null) } catch (_: ComputerUnreadable) { Said.Failed } catch (_: ComputerTooLarge) { Said.TooLarge } catch (_: IOException) { Said.NotReached }
     }
 
     companion object {
@@ -285,6 +297,7 @@ class ComputerDesk(
             is ComputerCallResult.Fault -> when (result.content.why) {
                 ComputerWhy.Removed, ComputerWhy.PhoneNotKnown -> Said.Removed
                 ComputerWhy.DiskFull -> Said.NoSpaceThere
+                ComputerWhy.TooLong -> Said.TooLarge
                 ComputerWhy.Paused -> Said.Paused(result.content.until)
                 ComputerWhy.GettingReady, ComputerWhy.NoRoom, ComputerWhy.Busy -> Said.Later(result.content.seconds)
                 ComputerWhy.NotAllowed -> Said.NotAllowed
@@ -320,20 +333,24 @@ class ComputerListing(private val ask: suspend (path: String, find: String, afte
     private val now = MutableStateFlow(Shown())
     val shown: StateFlow<Shown> = now
     private var turn = 0
+    /** The last ask was for the next page. */
+    private var next = false
     private var path = ""; private var find = ""
 
     suspend fun look(path: String, find: String) {
         val mine = ++turn
-        this.path = path; this.find = find
+        val before = now.value.takeIf { path == this.path && find == this.find }
+        this.path = path; this.find = find; next = false
         now.value = Shown()
         val said = ask(path, find, null)
-        if (mine == turn) now.value = taken(said, null)
+        // A pause says nothing about the list, so the one of before stays.
+        if (mine == turn) now.value = taken(said, before?.takeIf { said is ComputerDesk.Said.Paused })
     }
 
     suspend fun more() {
         val before = now.value; val after = before.more ?: return
         if (before.going) return
-        val mine = turn
+        val mine = turn; next = true
         now.value = before.copy(going = true)
         val said = ask(path, find, after)
         if (mine == turn) now.value = taken(said, before)
@@ -341,6 +358,9 @@ class ComputerListing(private val ask: suspend (path: String, find: String, afte
 
     private fun taken(said: ComputerDesk.Said, before: Shown?) =
         if (said is ComputerDesk.Said.Page) Shown(before?.items.orEmpty() + said.items, said.more, said) else Shown(before?.items, before?.more, said)
+
+    /** A pause is over. Only what it refused is asked for again, and once. */
+    suspend fun goesOn() { if (now.value.said is ComputerDesk.Said.Paused) { if (next) more() else look(path, find) } }
 
     /** Something else of this folder did not work, and the list stays. */
     fun says(said: ComputerDesk.Said) { now.value = now.value.copy(said = said) }

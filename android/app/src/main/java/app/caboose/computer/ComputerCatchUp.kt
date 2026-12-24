@@ -24,6 +24,8 @@ interface ComputerLine {
     suspend fun parcel(contract: Int, parcel: ComputerId, from: Long, take: suspend (ByteArray) -> Unit): Boolean? = null
     /** The phone has the parcel, so the computer may let it go. */
     suspend fun have(contract: Int, parcel: ComputerId) {}
+    /** Nobody asks over it any more: its key opens nothing, or this phone has let it go. */
+    fun close() {}
 }
 
 /** How long the phone waits for a computer. Only a failure needs it, so that an answer that never comes holds nothing up. */

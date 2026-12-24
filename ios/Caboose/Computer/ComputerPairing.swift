@@ -1,6 +1,7 @@
 import Foundation
 
 /// What the square on a computer says. Everything after the # is for the `ComputerMeeting` and is not looked into here, but for its number.
+/// Before the # stands the way in, `w`. It is looked at first, because a newer way can have another code behind the #.
 nonisolated enum ConnectCode {
     enum Read: String, Sendable {
         case fits = "Fits"
@@ -10,11 +11,17 @@ nonisolated enum ConnectCode {
         case other = "Other"
     }
 
+    /// The way in that this app knows. The computer counts it up when an older phone cannot follow. A missing one is the first.
+    private static let wayIn = 1
+
     static func read(_ text: String) -> Read {
         guard text.count <= 4096, let link = URLComponents(string: text.trimmingCharacters(in: .whitespacesAndNewlines)), link.scheme == "https" else { return .other }
         var path = link.percentEncodedPath
         while path.hasSuffix("/") { path.removeLast() }
-        guard path.hasSuffix("/connect"), let first = link.percentEncodedFragment?.split(separator: "&", omittingEmptySubsequences: false).first, first.hasPrefix("v="),
+        guard path.hasSuffix("/connect") else { return .other }
+        let way = (link.percentEncodedQuery ?? "").split(separator: "&").filter { $0.split(separator: "=", omittingEmptySubsequences: false).first == "w" }
+        guard way.allSatisfy({ $0 == "w=\(wayIn)" }) else { return .newer }
+        guard let first = link.percentEncodedFragment?.split(separator: "&", omittingEmptySubsequences: false).first, first.hasPrefix("v="),
               let number = Int(first.dropFirst(2)) else { return .other }
         return number == 1 ? .fits : number > 1 ? .newer : .other
     }
@@ -27,6 +34,12 @@ nonisolated struct ComputerNotVerified: Error {}
 nonisolated struct ComputerRevoked: Error {}
 /// Too much was sent at once. The line waits and tries again. It says nothing about a removal.
 nonisolated struct ComputerTooMuch: Error {}
+/// It answered, and that cannot be read.
+nonisolated struct ComputerUnreadable: Error {}
+/// It did not give a file, and said why.
+nonisolated struct ComputerRefused: Error { let refusal: Refusal }
+/// What the phone wanted to send has more bytes than a computer takes. Nothing was sent.
+nonisolated struct ComputerTooLarge: Error {}
 
 /// Why a pairing came to nothing.
 nonisolated enum NotConnected: String, CaseIterable, Sendable {
@@ -157,6 +170,9 @@ protocol ComputerStandIn {
     private func giveUp(_ met: ComputerMet.Met) {
         try? store.unmet(met.id)
         guard let line = line(met.id, met.key) else { return }
-        Task { [most = min(bound, ComputerBound.goodbye)] in _ = try? await ComputerBound.within(most) { try await line.call(ContractRules.speaks.newest, .disconnect) } }
+        Task { [most = min(bound, ComputerBound.goodbye)] in
+            _ = try? await ComputerBound.within(most) { try await line.call(ContractRules.speaks.newest, .disconnect) }
+            line.close()
+        }
     }
 }

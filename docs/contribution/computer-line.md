@@ -8,7 +8,7 @@ tags: [rust, tendril, desktop, build, contribution]
 
 # The line to a computer
 
-The line between a phone and [a computer](../design/your-computer.md) is written in Rust and is the same code in both apps. It is in the app, but nothing starts it as long as the feature is switched off: it asks for no permission, opens no port and calls nobody.
+The line between a phone and [a computer](../design/your-computer.md) is written in Rust and is the same code in both apps. It is in the app, but nothing starts it as long as the feature is switched off: it asks for no permission, opens no port and calls nobody. Only a debug build can switch it on.
 
 | Part | Where | Whose |
 |---|---|---|
@@ -34,6 +34,29 @@ Only a build that makes an app compiles the Rust part. Unit tests and lint of th
 | `make line/bindings` | Writes the calls for Kotlin and Swift anew, after a change in `line/phone/src` |
 | `make line/licences` | Writes the licences anew, after a change of `line/Cargo.lock`. Needs `cargo install --locked cargo-about@0.8.4` |
 
+## Talk to a computer
+
+A debug build with the door `line` pairs with real computers and keeps one line to each, see [Debug flags](../reference/debug-flags.md#computer). The pretend program of the desktop project plays such a computer:
+
+```sh
+caboose-pretend --port 0 --line 0 --say 10.0.2.2
+```
+
+`--say` is the address of this computer as the phone sees it: `10.0.2.2` from an emulator, `127.0.0.1` from a simulator. The program prints the address of its window and the port of its line. Both apps have a talk that goes through pairing, folders, files, pauses, lost lines and removal with two such computers. CI has none, so the talks are skipped there.
+
+| Phone | Test | What it needs |
+|---|---|---|
+| Android | `RealLineTalkTest` | `-e pretend_lines <window>,<window>` and `adb reverse` for both windows |
+| iPhone | `RealLineTalkTests` | `.scratch/pretend-computer.json` with `line` and `line2`, each with `window` and `door` |
+
+The release build takes out what nothing calls. To see that the line survives that, build a debug build the same way:
+
+```sh
+cd android && ./gradlew :app:assembleFullDebug -Pshrunk
+```
+
+`make ios/archive` builds the whole iPhone app for a real iPhone without a certificate.
+
 ## Take over a new version of the layer
 
 ```sh
@@ -47,5 +70,7 @@ The first command copies the files that `line/layer/SHA256SUMS` lists out of tha
 
 - A key never goes into a log, an error or a text that an object prints of itself. That is why what a pairing gives is an object and not a record: Kotlin prints every field of a record.
 - The phone calls only addresses of the home network. The desktop project has a way over a relay outside, and the phones do not use it, because nobody has decided who runs it.
+- The app pairs, asks and keeps lines in one file on each phone, `RealLines`. What it decides without a line stands in `LineRules`, and both phones test it with the cases in `android/app/src/test/resources/computer/line.json`.
+- A phone says which model it is with the first question of each line, and not again: it cannot change while the app runs.
 - The phone listens on no port. A request goes straight into the line.
 - Whoever cancels in the app calls `stop()` on the `Stop` that the call was given. Swift does not tell Rust that a task was cancelled, so a chat that was stopped would go on at the computer.

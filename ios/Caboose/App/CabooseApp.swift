@@ -773,6 +773,10 @@ struct RootView: View {
             Button("Not now", role: .cancel) { contactsConsent.answer(false) }
             Button("Allow") { contactsConsent.answer(true) }
         } message: { Text(PermissionTiming.contacts) }
+        .onChange(of: phase, initial: true) { _, now in
+            guard let lines = ComputerBuild.real else { return }
+            switch now { case .active: lines.front(); case .background: lines.away(); default: lines.covered() }
+        }
         .onChange(of: app.link) { if app.link == .ok { app.research.wake(); app.shop.waiting.kick(); Task { await router.timetable.wake(); await app.backups.wake() } } }
         .onChange(of: phase) { _, now in
             if now == .active { router.receive(); Bell.clear(); Task { await app.phone.look(); await app.near.look(); await router.askNoticesIfDue(); await app.shop.waiting.resume() } }

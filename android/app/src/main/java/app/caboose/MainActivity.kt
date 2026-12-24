@@ -182,6 +182,10 @@ class MainActivity : ComponentActivity() {
     /** Set while the app shows its screens. Returns whether the shortcut did something. */
     private var shortcuts: ((Shortcut) -> Boolean)? = null
 
+    override fun onStart() { super.onStart(); app.caboose.computer.ComputerBuild.real?.front() }
+    /** A screen that is only turned leaves nothing. */
+    override fun onStop() { if (!isChangingConfigurations) app.caboose.computer.ComputerBuild.real?.away(); super.onStop() }
+
     override fun onResume() {
         super.onResume()
         // A Keystore that did not answer at the start of the app may answer now.

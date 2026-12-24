@@ -1,0 +1,218 @@
+import Foundation
+import Synchronization
+import Testing
+@testable import Caboose
+
+/// What the app does with computers over the real line: two pretend computers of the desktop project, started with `--line 0`, which CI does not
+/// have. Their windows stand in `.scratch/pretend-computer.json` as `line` and `line2`. The first offers folders alone. The Android app has the
+/// same talk.
+@MainActor @Suite(.serialized, .timeLimit(.minutes(10))) final class RealLineTalkTests {
+    /// The window of a computer: what a person does there.
+    private struct Window {
+        let at: String
+        private func ask(_ path: String, _ body: String? = nil) async throws -> JSON? {
+            var r = URLRequest(url: try #require(URL(string: "\(at)/api/\(path)")))
+            if let body { r.httpMethod = "POST"; r.httpBody = Data(body.utf8); r.setValue("application/json", forHTTPHeaderField: "Content-Type") }
+            let (data, response) = try await URLSession.shared.data(for: r), code = (response as? HTTPURLResponse)?.statusCode ?? 0
+            #expect((200..<300).contains(code), "\(path) \(body ?? "") gave \(code)")
+            return JSON.parse(String(decoding: data, as: UTF8.self))
+        }
+        func intends(_ kind: String, _ more: String = "") async throws { _ = try await ask("intent", #"{"kind":"\#(kind)"\#(more)}"#) }
+        func happens(_ kind: String, _ more: String = "") async throws { _ = try await ask("happen", #"{"kind":"\#(kind)"\#(more)}"#) }
+        /// What somebody does with the folders, without the way through the window.
+        func files(_ kind: String, _ more: String) async throws { _ = try await ask("door/folders", #"{"kind":"\#(kind)"\#(more)}"#) }
+        func more() async throws { _ = try await ask("door/more", "{}") }
+        private func step(_ name: String) async throws -> JSON? { try await ask("view")?["flow"]?["step"]?[name] }
+        func square() async throws -> String {
+            try await intends("addPhone")
+            return try await RealLineTalkTests.soon { try await step("link")?.text.flatMap { $0.isEmpty ? nil : $0 } }
+        }
+        func words() async throws -> [String] { try await RealLineTalkTests.soon { try await step("words")?.items?.compactMap(\.text) } }
+        func confirms() async throws { _ = try await RealLineTalkTests.soon { try await step("kind")?.text == "confirm" ? true : nil }; try await intends("yes") }
+        func isPriyas() async throws { try await intends("join", #","name":"Priya","firstName":null,"may":{"kind":"ownThings","fetch":false},"leaves":false"#) }
+        func phone() async throws -> Int { try #require(try await ask("view")?["phones"]?.items?.first?["id"]?.count) }
+    }
+    private struct Late: Error {}
+    private static func soon<T>(_ look: () async throws -> T?) async throws -> T {
+        let end = ContinuousClock.now + .seconds(60)
+        while ContinuousClock.now < end { if let it = try await look() { return it }; try await Task.sleep(for: .milliseconds(50)) }
+        throw Late()
+    }
+
+    private nonisolated final class Drawer: Sendable {
+        let keys = Mutex<[String: String]>([:])
+        var box: ComputerKeys {
+            ComputerKeys(save: { key, id in self.keys.withLock { $0[id] = key } }, look: { id in self.keys.withLock { $0[id] }.map { .text($0) } ?? .gone },
+                         all: { self.keys.withLock { Array($0.keys) } }, remove: { id in self.keys.withLock { $0[id] = nil } })
+        }
+    }
+    private let folder = URL.temporaryDirectory.appending(path: "line-talk-\(UUID().uuidString)")
+    private let lines = RealLines(model: "iPhone 18 Pro")
+    private lazy var store = ComputerStore(folder, keys: Drawer().box)
+    deinit { lines.away(); try? FileManager.default.removeItem(at: folder) }
+    private func now() -> Int { Int(Date().timeIntervalSince1970) }
+    private func says(_ what: String) { print("TALK \(what)") }
+
+    private func pairing() -> ComputerPairing { ComputerPairing(store, lines, line: { [lines] in lines.line($0, $1) }, now: { Int(Date().timeIntervalSince1970) }) }
+    private func ends(_ pairing: ComputerPairing, _ square: String, _ there: () async throws -> Void) async throws -> ComputerPairing.Step {
+        let run = Task { await pairing.run(square) }
+        _ = try await Self.soon { switch pairing.step { case .words, .not, .connected: true; default: nil } }
+        if case .words = pairing.step { try await there() }
+        await run.value
+        return pairing.step
+    }
+    private func not(_ square: String, _ there: () async throws -> Void = {}) async throws -> NotConnected? {
+        if case .not(let why) = try await ends(pairing(), square, there) { why } else { nil }
+    }
+    private func connects(_ w: Window, _ square: String? = nil, old: Bool = false) async throws -> ComputerId {
+        let p = pairing()
+        let code = if let square { square } else { try await w.square() }
+        let end = try await ends(p, code) {
+            guard case .words(_, let words, _) = p.step else { throw Late() }
+            #expect(try await w.words() == words); try await w.intends("yes"); if old { try await w.isPriyas() }
+        }
+        guard case .connected(let id, _, _) = end else { Issue.record("\(end)"); throw Late() }
+        return id
+    }
+    private func desk(_ id: ComputerId) -> ComputerDesk { ComputerDesk(store, id, line: { [lines] in lines.line($0, $1) }, now: { Int(Date().timeIntervalSince1970) }) }
+
+    @Test(.enabled(if: PretendTalk.at("line2") != nil, "No pretend computers for line and line2 in .scratch/pretend-computer.json")) func aPhoneAndTwoComputers() async throws {
+        let one = Window(at: try #require(PretendTalk.at("line")).window), two = Window(at: try #require(PretendTalk.at("line2")).window)
+        lines.front()
+
+        // No. The line says that the key is over, mostly before the answer of the computer arrives. The words are true for both.
+        let no = try await not(one.square()) { _ = try await one.words(); try await one.intends("no") }
+        says("a no: \(String(describing: no))"); #expect(no == .saidNo || no == .notLetIn)
+
+        // Yes, with the same three words.
+        let used = try await one.square(), id = try await connects(one, used); says("three words and a yes")
+        let known = folder.appending(path: "known.json"), before = try Data(contentsOf: known)
+        guard case .text(let key) = try store.key(id) else { Issue.record("no key"); return }
+
+        // A code works once, and not for ever. Real codes run out by the real clock, so an old one is played by one that was taken back: the
+        // computer does not tell the two apart.
+        #expect(try await not(used) == .usedByAnother); says("a code that was used")
+        let old = try await one.square(); try await one.intends("back")
+        #expect(try await not(old) == .codeOver); says("a code that is over")
+
+        // Another key under the name of my computer.
+        let mine = try await one.square(), other = try await two.square()
+        func part(_ square: String) throws -> String { String(try #require(square.firstMatch(of: /&id=[^&]*/)).output) }
+        let forged = try other.replacing(part(other), with: part(mine))
+        #expect(other != forged); #expect(try await not(forged) == .other); says("a stranger's key with my computer's id")
+        try await one.intends("back"); try await two.intends("back")
+        #expect(try Data(contentsOf: known) == before)
+        guard case .text(key) = try store.key(id) else { Issue.record("another key"); return }
+
+        let desk = desk(id)
+        var page = Task { await desk.watch() }
+        func until(_ what: String, _ fits: () -> Bool) async throws {
+            do { _ = try await Self.soon { fits() ? true : nil } } catch { Issue.record("\(what): \(desk.view.reach) \(String(describing: desk.view.computer?.access)) \(desk.view.key)"); throw error }
+            says(what)
+        }
+        func here() -> Bool { desk.view.reach == .here && desk.view.computer?.access == .in && desk.view.folders != nil }
+        func isOut() -> Bool { if case .removed = desk.view.computer?.access { true } else { false } }
+        try await until("the page hears the computer", here)
+
+        // Folders alone, whatever else there is.
+        #expect(desk.view.can == [.folders])
+        let phone = try await one.phone()
+        #expect(await desk.addFolder() == .atTheComputer); try await one.confirms()
+        try await until("a folder that was chosen there") { desk.view.folders?.isEmpty == false }
+        let shared = try #require(desk.view.folders?.last)
+        guard case .page(let items, _) = await desk.list(shared.id, "") else { Issue.record("no list"); return }
+        #expect(!items.isEmpty); says("a look into a folder: \(items.count)")
+
+        // A file of the folder, over the same line.
+        let file = try #require(items.first { $0.files == nil && (1...5_000_000).contains($0.bytes) })
+        guard case .ready(let parcel) = await desk.open(shared.id, file.path) else { Issue.record("no file"); return }
+        let bytes = Watched<Int64>(0)
+        #expect(await desk.bytes(parcel.parcel, from: 0) { d in bytes.change { $0 += Int64(d.count) } } == .done); #expect(bytes.value == parcel.bytes); says("a file of \(bytes.value) bytes")
+
+        // A pause of the computer, and then one for this phone, both with a file on its way. What is listed stays, no half file does, and what
+        // was refused comes once after it.
+        try await one.files("folderIsAdded", #","phone":\#(phone),"name":"Garden party","photos":6"#)
+        try await until("a folder with photos") { desk.view.folders?.contains { $0.name == "Garden party" } == true }
+        let photos = try #require(desk.view.folders?.first { $0.name == "Garden party" }?.id)
+        guard case .page(let many, _) = await desk.list(photos, "") else { Issue.record("no list of the photos"); return }
+        let large = try #require(many.max { $0.bytes < $1.bytes })
+        func pauses(_ what: String, _ begins: @escaping () async throws -> Void, _ isOver: () async throws -> Void) async throws {
+            let listing = ComputerListing { await desk.list(photos, $0, find: $1, after: $2) }
+            await listing.look("", ""); let shown = listing.shown.items
+            let part = ComputerPart(folder.appending(path: "fetch"))
+            var opened = 0, cuts = true
+            let fetch = ComputerFetch(large, ask: { opened += 1; return await desk.open(photos, large.path) }, bytes: { parcel, from, take in
+                await desk.bytes(parcel, from: from) { piece in
+                    try await take(piece)
+                    if cuts { cuts = false; try await begins(); _ = try await Self.soon { desk.view.pause(self.now()) } }
+                }
+            }, have: { await desk.have($0) }, part: part, free: { .max / 2 }, mobile: { false }, paused: { await desk.paused() })
+            await fetch.go()
+            guard case .not(.there(.paused)) = fetch.step else { Issue.record("\(what): \(fetch.step)"); return }
+            #expect(await part.size == 0, "half a file stays")
+            await listing.look("", ""); #expect(listing.shown.said?.isPause == true); #expect(listing.shown.items == shown)
+            #expect(await desk.open(photos, large.path).isPause); #expect(opened == 1)
+            try await isOver(); try await until("\(what) is over") { desk.view.pause(self.now()) == nil }
+            await fetch.back(); await fetch.back(); await listing.goesOn(); await listing.goesOn()
+            guard case .here(_, _, let bytes) = fetch.step, case .page? = listing.shown.said else { Issue.record("\(what): \(fetch.step)"); return }
+            #expect(bytes == large.bytes); #expect(opened == 2); await fetch.close(); says("\(what), with a file of \(bytes) bytes on its way")
+        }
+        try await pauses("a pause of the computer", { try await one.intends("pause", #","length":"hour""#) }) { try await one.intends("goOn") }
+        let calls = try #require(lines.line(id, key))
+        func forMe(_ on: Bool) async throws { #expect(try await calls.call(3, .pauseForMe(.init(on: on)), id: UUID().uuidString.lowercased()) == .done) }
+        try await pauses("a pause for this phone", { try await forMe(true) }) { try await forMe(false) }
+
+        // The line breaks in the middle, and comes back by itself.
+        try await one.happens("lineBreaks"); try await until("the line is lost") { desk.view.reach == .notHere }
+        #expect(await desk.list(shared.id, "") == .notReached)
+        try await one.happens("lineIsBack"); try await until("and is back", here)
+
+        // Away and back. The page stays open, and does not say that the computer is gone.
+        lines.away(); try await Task.sleep(for: .milliseconds(500)); #expect(here()); lines.front()
+        guard case .page = await desk.list(shared.id, "") else { Issue.record("no list after the app was away"); return }
+        try await until("the app was away", here)
+
+        // So much at once as an app never asks. Each gets its answer, and nobody is removed.
+        let line = try #require(lines.line(id, key))
+        let asked = await withTaskGroup(of: String.self) { all in
+            for _ in 0..<700 { all.addTask { do { _ = try await line.state(3); return "answered" } catch { return "\(type(of: error))" } } }
+            var said: [String: Int] = [:]
+            for await one in all { said[one, default: 0] += 1 }
+            return said
+        }
+        says("700 questions at once: \(asked)")
+        #expect(try store.keyIs(id) == .there); #expect(try store.book[id]?.access == .in)
+        try await until("and after them", here)
+
+        // The computer gets an AI with its next version. Nothing of it is shown here.
+        try await one.more(); try await one.happens("restart")
+        _ = try await Self.soon { await desk.refresh(); return try store.book[id]?.state?.can.contains("chat") == true ? true : nil }
+        #expect(desk.view.can.isDisjoint(with: [.chat, .services])); says("it could answer now, and is not asked")
+        try await until("after its restart", here)
+
+        // A second computer.
+        let second = try await connects(two); #expect(id != second); #expect(try store.book.computers.count == 2)
+        let desk2 = self.desk(second); await desk2.refresh()
+        #expect(desk2.view.reach == .here); #expect(desk.view.reach == .here); says("two computers")
+
+        // Taken out, put back with the same key, and deleted for good.
+        let which = #","phone":\#(phone)"#
+        try await one.intends("removePhone", which); try await one.intends("yes")
+        try await until("taken out", isOut); #expect(try store.keyIs(id) == .there)
+        try await one.intends("putBack", which); await desk.wake(); try await until("put back", here)
+        page.cancel(); await page.value; page = Task { await desk.watch() }
+        try await one.intends("removePhone", which); try await one.intends("yes"); try await until("taken out again", isOut)
+        try await one.intends("deleteNow", which); _ = try await Self.soon { await desk.refresh(); return try store.keyIs(id) == .gone ? true : nil }
+        await page.value; says("deleted there: the key is gone")
+        #expect(try store.keyIs(second) == .there)
+
+        // Set up anew: the computer takes leave of its phones. The pretend one keeps its key, so it is the same one when it comes back.
+        try await two.happens("lineStands", #","trouble":"damaged""#); try await two.intends("setUpLineAnew"); try await two.intends("yes")
+        _ = try await Self.soon { await desk2.refresh(); return try store.keyIs(second) == .gone ? true : nil }
+        says("set up anew: \(String(describing: desk2.view.standing(network: true, now: now())))"); #expect(try store.book.computers.count == 2)
+        // It knew a phone before, so somebody there also says whose this one is.
+        #expect(try await connects(two, old: true) == second); #expect(try store.keyIs(second) == .there); #expect(try store.book.computers.count == 2); says("and connected again")
+        for c in try store.book.computers.map(\.id) { _ = try await self.desk(c).disconnect() }
+        #expect(try store.book.computers.isEmpty)
+    }
+}
