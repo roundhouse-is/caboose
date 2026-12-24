@@ -25,7 +25,7 @@ Caboose knows a great deal about itself, and the model knows none of it. Asked "
 | Why the chosen search service failed: no credit, key refused, no answer | `SearchFault.why`, said by `Searching.notes()` in one tool result (both apps, `agent/SearchProviders.kt`, `Agent/Search.swift`) | Once, inside the result of that one search. **Not kept anywhere** |
 | The state of each service a chat can use: ready, sign in, not well, failed, off | `McpState` and `ConnectionsLogic.rowView` (Android); `Connections.State` (iPhone `App/Connections.swift`) | No. A lost sign-in shows `SignInAgain` in the chat |
 | The state of each mailbox: connected, sign in, offline, slow, password refused | `MailState` and `MailLogic` rows (Android `ui/MailLogic.kt`); `MailView` (iPhone) | No |
-| What each scheduled run did last: ok, fault, open for an OK | Table `automation_runs`, `status` and `text` (Android `data/Runs.kt`) | No |
+| What each scheduled run did last: ok, fault, open for an OK, asked something | Table `automation_runs`, `status` and `text` (Android `data/Runs.kt`) | No |
 | The level of each tool: auto, ask, off. Auto mode | `ToolLevels` (Android `agent/ToolLevels.kt`), `Settings.levels` (iPhone) | Only by the tools it gets |
 | Microphone and notifications allowed | The Tools screen (Android `ui/Tools.kt`); `PhoneStart` | No |
 | Battery, network, phone model | `device_info` tool (Android `agent/Tools.kt`) | Yes, the one tool about the phone today |
@@ -116,7 +116,7 @@ Screens: search. Credit is added on the Kagi website.
 ```text
 Part: runs
 Morning mail: on, every weekday at 07:30. Next: Fri 18 Dec 07:30.
-Last: today 07:30, stopped. It waited for an OK to send a mail, and nobody answered in 5 minutes.
+Last: today 07:30, stopped. It waited for your OK, and nobody answered in 5 minutes.
 Fixes: run_now:morning-mail (asks first).
 Screens: run:morning-mail.
 ```

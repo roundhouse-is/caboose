@@ -34,7 +34,7 @@ nonisolated enum ActionGroup: String, CaseIterable, Sendable {
 
     var title: String {
         switch self {
-        case .ok: "Waiting for your OK"
+        case .ok: "Waiting for you"
         case .overdue: "Overdue"
         case .today: "Today"
         case .tomorrow: "Tomorrow"

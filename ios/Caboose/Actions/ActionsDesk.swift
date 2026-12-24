@@ -160,7 +160,7 @@ final class ActionsDesk {
                     ActionInput(
                         id: "run:\(a.number)",
                         kind: .run,
-                        title: last.asks ? RunCheck.title(name) : name,
+                        title: last.asks ? RunCheck.title(name) : Timetable.stoppedForOK(last) ? "\(name) stopped for your OK" : name,
                         fromKind: "Timetable",
                         fromName: "",
                         at: Int64(last.at.timeIntervalSince1970 * 1000),

@@ -15,7 +15,7 @@ A run whose text begins "Every morning" was answered with "Shall I set this up?"
 | Answer | A decision model says whether it only asks. One more try if nothing was changed, sent or paid, then **needs you** |
 | Something to look at | A run that made a document, a picture or the like is done, and its answer is not judged |
 | Failed second try | The first question stands, and the run needs you |
-| Your turn and App status | Say that the run asked you something, not that it waited for your OK. The button is **Reply** |
+| Your turn and App status | Say that the run asked you something, not that it waited for your OK. The button is **Reply**. The group is called **Waiting for you**, which is true for an OK and for a question |
 | Draft | The text says what to do in one run. The repeat and the time hold the rest |
 | Your next message | Settles a run that asked you something in that chat, also when a later run has begun. One that missed an OK still waits |
 

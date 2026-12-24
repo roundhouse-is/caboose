@@ -407,6 +407,16 @@ import UserNotifications
         c.submit("Yes"); await c.wait()
         #expect(a.last?.end == .ok && row() == nil && s.chats.count == 2)
     }
+    @Test func oneHeadingHoldsAMissedOKAndAQuestionAndEachRowSaysWhich() async throws {
+        let s = try StandIn(.call("reminder_add", #"{"title":"Water the plants"}"#), .words(Self.asks), models: Self.deciding), (r, t, seen, _) = try morning(s, tools: ["reminder_add"])
+        await t.serve()
+        var d = draft(.daily, 8); d.name = "Week ahead"; d.prompt = Self.morning
+        t.keep(d)
+        seen.now = at("2026-12-14T08:00"); await t.serve()
+        let group = try #require(r.actionsBoard().sections.first)
+        #expect(group.group.title == "Waiting for you")
+        #expect(Dictionary(uniqueKeysWithValues: group.rows.map { ($0.title, $0.button) }) == ["Morning stopped for your OK": "Go on", "Week ahead needs you": "Reply"])
+    }
     @Test func aRunThatGoesOnAfterIOSEndedItGetsNoOtherTry() async throws {
         let s = try StandIn(.words(String(repeating: "slow ", count: 100), gap: 0.05), .words(Self.asks), models: Self.deciding), (r, t, seen, a) = try morning(s, tools: ["memory_search"])
         async let ios: Void = t.serve()

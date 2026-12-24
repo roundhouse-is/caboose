@@ -10,7 +10,7 @@ tags: [timetable, automation]
 
 This page is about the Android app. [On iPhone](#on-iphone) says what differs there.
 
-Timetable opens on **Your turn**, the single list of what waits for you, with saved **Runs** below it. The Timetable tab badge shows how many items are in **Waiting for your OK**, **Overdue** and **Today**; when any of them is overdue, its lamp turns red.
+Timetable opens on **Your turn**, the single list of what waits for you, with saved **Runs** below it. The Timetable tab badge shows how many items are in **Waiting for you**, **Overdue** and **Today**; when any of them is overdue, its lamp turns red.
 
 ## Your turn
 
@@ -18,7 +18,7 @@ Rows point at the source that raised them (a chat or run approval, a folder's op
 
 | Group | What lands here | Main button |
 |---|---|---|
-| Waiting for your OK | Live chat approvals and runs waiting for you | Inline **Allow once** / **Not now** / **Always for this tool**, **Go on** for a stopped run, or **Reply** for one that [asked you something](#what-a-run-is-told) |
+| Waiting for you | Live chat approvals, runs that stopped for your OK and runs that asked you something | Inline **Allow once** / **Not now** / **Always for this tool**, **Go on** for a stopped run, or **Reply** for one that [asked you something](#what-a-run-is-told) |
 | Overdue | Dated items from earlier days, longest overdue first | **Done**, **Open**, **Check the mail** or **Write the mail** |
 | Today | Items due today, timed before untimed | **Done**, **Open**, **Check the mail** or **Write the mail** |
 | Tomorrow | Steps, bills and letters due tomorrow | **Done** or **Open** |

@@ -30,9 +30,9 @@ An item is something the person, and only the person, can move forward. Each one
 
 | Group | Item | From | Its one button | In the menu |
 |---|---|---|---|---|
-| Waiting for your OK | A step that asks first, while it still waits | A chat, also one left open in the background | The gate itself: **Allow once**, **Not now**, **Always for this tool** | **Open the chat** |
-| Waiting for your OK | A run that stopped for an OK nobody gave in time | A scheduled run | **Go on**, which opens its chat and asks again | **Open the run** |
-| Waiting for your OK | A run whose [answer only asks](../usage/timetable.md#what-a-run-is-told) | A scheduled run | **Reply**, which opens its chat to write in. The row stays until you write there | **Open the run** |
+| Waiting for you | A step that asks first, while it still waits | A chat, also one left open in the background | The gate itself: **Allow once**, **Not now**, **Always for this tool** | **Open the chat** |
+| Waiting for you | A run that stopped for an OK nobody gave in time | A scheduled run | **Go on**, which opens its chat and asks again | **Open the run** |
+| Waiting for you | A run whose [answer only asks](../usage/timetable.md#what-a-run-is-told) | A scheduled run | **Reply**, which opens its chat to write in. The row stays until you write there | **Open the run** |
 | Your turn | Open steps of a folder, soonest first | A folder | **Done** | **Later**, **Open the folder** |
 | Your turn | A dated step of a letter | A letter in a chat, or kept in a folder | **Done** | **Later**, **Open the letter** |
 | Your turn | A bill to pay, with its last day | [Pay a bill](pay-a-bill.md) | **Open**, the filled-in bill | **Done**, **Later** |
@@ -57,7 +57,7 @@ By day, never by a guess of what matters most. Groups have a fixed order, and a 
 
 | Group | Holds | Order inside |
 |---|---|---|
-| **Waiting for your OK** | OKs and stopped runs | Oldest first, since it waits longest |
+| **Waiting for you** | OKs, stopped runs and runs that asked something | Oldest first, since it waits longest |
 | **Overdue** | Its last day has passed | Longest overdue first |
 | **Today** | Due today | By time, then without a time |
 | **Tomorrow** | Due tomorrow | By time |
@@ -125,7 +125,7 @@ Both apps follow the same rules from one set of cases in `actions.json`, which b
 
 | Counts | Does not count |
 |---|---|
-| Waiting for your OK, Overdue, Today | Tomorrow, Later, No day |
+| Waiting for you, Overdue, Today | Tomorrow, Later, No day |
 
 So the number means "something wants you today" and is gone when it is done, instead of standing there for a contract due in two weeks. It is on the Timetable tab on Android, and on the line of an empty new chat on iPhone, which shows only when the count is more than nothing and leaves when the first message is sent. The app icon shows it as well, where the launcher or iOS shows counts and notices are allowed.
 
@@ -149,7 +149,7 @@ The 4x2 widget on Android and the iPhone widget show one line above the next run
 
 | State | What shows |
 |---|---|
-| Nothing to do, Timetable has runs | "Nothing for you now." and one line: "Days from your folders, letters and reminders, and what waits for your OK, come here." Then the runs |
+| Nothing to do, Timetable has runs | "Nothing for you now." and one line: "Days from your folders, letters and reminders, and what waits for your OK or your answer, come here." Then the runs |
 | Nothing at all | The same lines, then the Timetable as it is today with nothing on it |
 | No server, no mail | The same. Reminders and kept steps need neither, so nothing is greyed out and there is no button that cannot work |
 
@@ -170,7 +170,7 @@ The list is always there on the Timetable, also when empty, so it does not jump 
 
 ## Decided
 
-- Option A (17 December 2026): Timetable opens on the **Your turn** list (Waiting for your OK, Overdue, Today, Tomorrow, Later, No day), with the runs below it and a count on the Timetable tab. On iPhone, the same list stands at the top of Chats, plus one line in an empty new chat.
+- Option A (17 December 2026): Timetable opens on the **Your turn** list (Waiting for you, Overdue, Today, Tomorrow, Later, No day), with the runs below it and a count on the Timetable tab. On iPhone, the same list stands at the top of Chats, plus one line in an empty new chat.
 - One morning notice (17 December 2026): gather the day's reminders into one morning notice ("3 things for you"), not one notice each. A reminder with its own time keeps it.
 - Count-only widget (17 December 2026): the home screen widget shows the count only, never what an item says.
 - An item is a pointer to its place. The list stores nothing and adds nothing to the prompt of a chat.

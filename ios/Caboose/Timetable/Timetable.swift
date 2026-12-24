@@ -191,6 +191,8 @@ import SwiftData
         return false
     }
     private static let needsOK = "It needs your OK. Open it to answer.", unfinished = "iOS ended it before it was finished. Open it to go on."
+    /// It waits for an OK, and was not ended by iOS or by its own question.
+    static func stoppedForOK(_ r: AutomationRun) -> Bool { r.end == .open && r.text == needsOK }
 
     private func ended(_ r: AutomationRun, _ c: ChatModel, once: Date?) async {
         live[r.id] = nil

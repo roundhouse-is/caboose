@@ -35,7 +35,7 @@ enum class ActionKind(val key: String) {
 }
 
 enum class ActionGroup(val key: String, val title: String) {
-    OK("ok", "Waiting for your OK"),
+    OK("ok", "Waiting for you"),
     OVERDUE("overdue", "Overdue"),
     TODAY("today", "Today"),
     TOMORROW("tomorrow", "Tomorrow"),

@@ -74,7 +74,7 @@ fun YourTurnSection(
                 Box(Modifier.padding(top = 6.dp)) { Lamp(C.green) }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("Nothing for you now.", style = T.bold, color = C.text)
-                    Text("Days from your folders, letters and reminders, and what waits for your OK, come here.", style = T.small, color = C.text2)
+                    Text("Days from your folders, letters and reminders, and what waits for your OK or your answer, come here.", style = T.small, color = C.text2)
                 }
             }
         } else {

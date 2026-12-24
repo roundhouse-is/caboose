@@ -388,7 +388,7 @@ The answer stays the main thing (H1, H2). Where a run ran is one quiet line, sai
 | The run's chat | The first line of the step list, above the answer; a tap opens the steps | "Ran on Desk Mac at 07:00" |
 | The list of runs in the Timetable | The last-run line of the run | "Today 07:00 · Ran on Desk Mac" |
 | The result notice | Unchanged: the run's name and its result | No mention of the computer |
-| A run that stopped for an OK | **Waiting for your OK** in **Your turn**, with the run's status **NEEDS YOU** and **Go on** | "Waiting for your OK to renew 2 books." The run's row says "Today 08:30 · Ran on Desk Mac" |
+| A run that stopped for an OK | **Waiting for you** in **Your turn**, with the run's status **NEEDS YOU** and **Go on** | "Waiting for your OK to renew 2 books." The run's row says "Today 08:30 · Ran on Desk Mac" |
 | The paired computer page | One line under the status, opening the list of runs it holds | "Takes over 2 runs when this iPhone cannot start them" |
 | The computer's window | A **For Noor's iPhone** card: the next run it holds and the last one, and the redacted activity log | "Next: Tent price, Tue 07:00" · "07:00 Scheduled run · read 2 pages · Sent to phone" |
 

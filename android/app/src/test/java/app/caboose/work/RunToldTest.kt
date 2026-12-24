@@ -247,6 +247,7 @@ class RunToldTest {
         val first = run(id)
         suspend fun row() = ActionsStore.snapshot(app, db).rows.single { (it.input.target as? ActionTarget.RunStop)?.automationId == id }
         assertEquals("Morning reading needs you" to "Reply", row().let { it.title to it.button })
+        assertEquals("true for a question and for an OK", "Waiting for you", row().group.title)
         val status = SelfHelpApp.report(app, "runs")!!
         assertTrue(status, "needs you. " + v.text("waits") in status)
         assertFalse(status, "your OK" in status)
