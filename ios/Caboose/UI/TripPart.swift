@@ -234,11 +234,11 @@ private struct TripDayHead: View {
         if acts.open, let addOnDay = acts.addOnDay {
             let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
             layout {
-                Text(FolderTrip.on(day)).voice(.strong).frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
+                Text(FolderTrip.on(day)).voice(.strong).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
                 Button("Add") { addOnDay(day) }.buttonStyle(WordButton(color: Ink.redText)).accessibilityLabel("Add to \(FolderTrip.on(day))")
             }
         } else {
-            Text(FolderTrip.on(day)).voice(.strong).accessibilityAddTraits(.isHeader)
+            Text(FolderTrip.on(day)).voice(.strong).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
         }
     }
 }
