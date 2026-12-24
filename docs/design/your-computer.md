@@ -8,7 +8,7 @@ tags: [design, desktop, contract, privacy, android, ios]
 
 # Your computer
 
-**A released version shows nothing of this yet:** no row in Settings, no link and no call. It stays hidden until it is ready. This is the approved design for both phones, written in the present tense only to be short. A debug build has the pages to [connect a computer](#connect-and-end) and to [see its folders](#its-folders), with a pretend computer behind them, see [debug flags](../reference/debug-flags.md#computer). The rest is not built.
+**A released version shows nothing of this yet:** no row in Settings, no link and no call. It stays hidden until it is ready. This is the approved design for both phones, written in the present tense only to be short. A debug build has the pages to [connect a computer](#connect-and-end) and to [see its folders](#its-folders), with a pretend computer behind them, see [debug flags](../reference/debug-flags.md#computer). On Android it also [opens a file](#a-file-of-a-folder), and on iPhone not yet. The rest is not built.
 
 Caboose on a computer at home helps the phone. It answers with an AI that runs there, looks things up on websites, works with files, and does planned tasks while the phone sleeps. The phone stays the place where everything is kept and decided. The program for the computer is a project of its own, not part of this repository. This page describes the phone's part.
 
@@ -38,7 +38,15 @@ A person who already has an AI on the phone keeps it after connecting. The compu
 3. The phone says **Connected**, or **Not connected** with the reason: somebody else used the code, it is too old, there is no such computer in this network, the computer could not be checked, somebody there said no, or one of the two has to be updated. Only a no that the computer reports is shown as one. What this phone itself refuses is a fault, with a new try. When the connection breaks off after the words and before a clear answer, somebody else may have been faster: then the phone says to look at the computer, and to say no if it asks about a phone.
 4. A code works once, and for at most 15 minutes. Trying again needs a new one.
 
-Without the camera there is no way to connect. The page says so and leads to the settings of the phone. A second computer is added in the same way. A computer that this phone has already is replaced, and the page says that before the yes.
+Without the camera there is no way to connect. The page says so and leads to the settings of the phone. A second computer is added in the same way.
+
+Connecting never replaces a computer that this phone has:
+
+| What answers | What happens |
+|---|---|
+| The same computer, connected again | It stays one entry, and the page says that before the yes |
+| Another computer | It stands beside the first. After Connect again the page asks whether the old one goes, and only the person removes it |
+| The known name of a computer with another key | It is refused. Nothing is stored, and the known one stays as it is |
 
 A person can disconnect on the phone at any time. A phone can also be removed at the computer, which works at once, and can be put back there within 7 days. Disconnecting deletes the phone's website sign-ins, tasks and copies at the computer. Files in Caboose's folder stay. If the computer cannot be reached, that happens when it is next online.
 
@@ -61,6 +69,23 @@ The page of a computer says whether it is there, and leads to its folders. It sa
 | The computer is paused, or answers later | Until when, or for how long about |
 
 All names come from the computer and are a stranger's words, so they are shortened and lose their control signs.
+
+## A file of a folder
+
+A tap on a file fetches it and shows it. Nothing is fetched before a tap, not even a small picture for the list.
+
+| What is so | What the phone does |
+|---|---|
+| It is a picture, a PDF or a text | It is shown on the page. What is inside decides, not the ending of the name. A long text shows its beginning and says so |
+| It is anything else | Its name and size, and that Caboose cannot show it |
+| It comes | How much of it is here, and **Stop**. A large one says to keep Caboose open |
+| It has more than 20 MB and the phone is on mobile data | It asks once. The app had no rule for files, only the same question for the download of the speech model |
+| The connection breaks off | It says how much is here. **Try again** goes on from there, and so does coming back to the app |
+| The file was changed there in the meantime | It is fetched anew. The computer names a checksum, and a part is used only for the same one |
+| What came does not fit the checksum | The file arrived damaged. Nothing of it is shown |
+| It could not be fetched | The reason: gone, its folder is not there, not allowed, not reached, paused, later, this phone was removed, no space there or here. It is never shown as empty |
+
+Under a file stand **Keep**, **Share** and **Ask about it**. The file lies in the cache and goes when the page is left. **Keep** puts a copy into Files, with "From" and the name of the computer, and a number when that name is taken. A kept file stays after disconnecting. **Ask about it** opens a new chat with the file in it, as if another app had shared it, and sends nothing. What stands in the file is a stranger's text there too.
 
 ## Who owns what
 

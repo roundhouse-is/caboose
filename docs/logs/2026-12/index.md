@@ -138,3 +138,4 @@ Entries from December 2026.
 - [Live with a server that hears no turns](24-live-without-turn-detection.md)
 - [On the ball step 3: when to leave](24-when-to-leave.md)
 - [The ticket is there when the inspector is](24-the-ticket-is-there.md)
+- [Your computer: repairs, and a file on Android](24-a-file-of-the-computer.md)
