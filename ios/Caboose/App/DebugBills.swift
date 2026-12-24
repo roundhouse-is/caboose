@@ -113,7 +113,7 @@ extension Debug {
             done.plan = BillMail.writePaid(word); f.entries.append(done)
             return
         }
-        // Bills as version 0.18.1 kept them, each with a check that gave no reason: one plain bill, and one for each reason to look. The app looks at them again. Only a new bill is asked about for its two totals.
+        // Bills as version 0.18.1 kept them, each with a check that gave no reason: one plain bill, and one for each reason to look. The app looks at them again.
         if mode == "page-checks" {
             func code(_ amount: String, _ account: String = "DE89370400440532013000") -> String { "BCD\n002\n1\nSCT\n\nBill\n\(account)\n\(amount)\n\n\nR-7" }
             func kept(_ name: String, _ amount: String, _ paper: [(String, String)], _ currency: String = "EUR", codes: [String]? = nil, why: String = "") {

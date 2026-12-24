@@ -116,7 +116,7 @@ internal class BillsPageSeed(private val ctx: Context) {
         dao.insertEntries(listOf(FolderEntry(folderId = folder, kind = "event", label = FolderEntry.DONE, words = "Paid Riverside Energy, 150.00 EUR", quote = "Done", source = FolderEntry.SAID, sourceId = -at, at = at, fix = FolderEntry.MINE, fixedAt = at, plan = BillMail.writePaid(BillMail.PaidProof(step = BillMail.GONE, of = FolderBill.Of(amount = "150.00", currency = "EUR"), asks = both)))))
     }
 
-    /** Bills as version 0.18.1 kept them, each with a check that gave no reason: one plain bill, and one for each reason to look. The app looks at them again. Only a new bill is asked about for its two totals. */
+    /** Bills as version 0.18.1 kept them, each with a check that gave no reason: one plain bill, and one for each reason to look. The app looks at them again. */
     private suspend fun checks() {
         fun code(amount: String, account: String = iban) = "BCD\n002\n1\nSCT\n\nBill\n$account\n$amount\n\n\nR-7"
         suspend fun kept(name: String, amount: String, paper: List<Pair<String, String>>, currency: String = "EUR", codes: List<String> = emptyList(), why: String = "") =

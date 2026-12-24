@@ -179,6 +179,8 @@ nonisolated enum FolderBill {
         }
         if paper.net(sum) { return readings }
         if paper.before(sum) { return sums }
+        // Also when both readings agree: of several totals only the largest is sure to be the one with tax.
+        if paper.smaller(sum) { return totals }
         if server != true, rule.differs.contains(where: { $0.field == amount }) { return totals }
         // A code for the total of the paper is a second reading of it.
         if server != false || coded.contains(sum) && paper.totals.contains(sum) { return "" }

@@ -16,17 +16,18 @@ internal class BillSums(private val lines: List<String>, private val each: List<
 
     /**
      * The payments in part of [said] that this bill asks for: no word says that they are paid, and the lines above a total add up to it with them,
-     * such as the net sum of a month and its tax. A line that names what is left is no such line.
+     * such as the net sum of a month and its tax. A paper that names a smaller sum as what is left asks for that one.
      */
     private fun parts(said: List<Int>): Set<Int> {
         val open = said.filter { !PAID.containsMatchIn(words[it]) }.toSet(); if (open.isEmpty()) return emptySet()
         val rows = lines.indices.filter { each[it].isNotEmpty() }; if (rows.size > MOST) return emptySet()
         val sums = rows.map { i -> Math.abs(each[i].last()).let { if (i in said && i !in open) -it else if (each[i].last() < 0) -it else it } }
         val left = rows.map { REST.containsMatchIn(words[it]) || TOTALS[0].containsMatchIn(words[it]) }
+        val rests = rows.indices.filter { left[it] && sums[it] > 0 && listOf(AFTER, BEFORE, LATER).none { w -> w.containsMatchIn(words[rows[it]]) } }.map { sums[it] }
         val out = mutableSetOf<Int>(); val seen = mutableSetOf<Int>()
         val todo = ArrayDeque(rows.indices.filter { r -> rows[r] !in said && !NOT_TOTAL.containsMatchIn(words[rows[r]]) && TOTALS.any { it.containsMatchIn(words[rows[r]]) } })
         while (todo.isNotEmpty()) {
-            val end = todo.removeFirst(); if (!seen.add(end)) continue
+            val end = todo.removeFirst(); if (!seen.add(end) || rests.any { it < sums[end] }) continue
             for (from in 0 until end) { var s = 0L
                 for (i in from until end) { if (left[i]) break; s += sums[i]; if (i > from && s == sums[end]) { (from..i).forEach { todo += it; if (rows[it] in open) out += rows[it] }; break } } }
         }
@@ -40,11 +41,22 @@ internal class BillSums(private val lines: List<String>, private val each: List<
         else -> TOTALS.indexOfFirst { it.containsMatchIn(line) }.takeIf { it >= 0 }
     }
     private val said = lines.indices.map { if (each[it].isEmpty()) null else rank(words[it]) }
-    private val taxes = all.filter { it.at !in off && it.value > 0 && said[it.at] == null && TAXED.containsMatchIn(words[it.at]) }.map { it.value }.let { l -> (l + l.sum()).distinct() }
     private val gross = lines.indices.filter { said[it] != null }.map(::of).toSet()
+    private val taxes = all.filter { t -> t.at !in off && t.value > 0 && TAXED.containsMatchIn(words[t.at]) && gross.any { t.value * 100 <= it * MOST_TAX } }.map { it.value }.let { l -> (l + l.sum()).distinct() }
     /** True for the net sum of a total on the paper: one with the tax that stands there gives the total. */
     fun net(sum: Long): Boolean = sum > 0 && taxes.any { t -> t > 0 && t * 100 <= sum * MOST_RATE && gross.any { Math.abs(sum + t - it) <= 2 } }
-    private val ranks = lines.indices.map { i -> said[i].takeUnless { it != null && net(of(i)) } }
+    /** True for a line with the tax of a total, also when it has a word of a total itself, such as "VAT amount". */
+    fun tax(at: Int): Boolean = each[at].isNotEmpty() && TAXED.containsMatchIn(words[at]) && of(at) in taxes && all.any { n -> of(at) * 100 <= n.value * MOST_RATE && gross.any { Math.abs(n.value + of(at) - it) <= 2 } }
+    private val ranks = lines.indices.map { i -> said[i].takeUnless { it != null && (net(of(i)) || tax(i)) } }
+    /** Each sum at the words of a total, of the first rank on the paper. */
+    private val printed = lines.indices.filter { said[it] != null && last(it).value > 0 }.let { l -> l.filter { i -> said[i] == l.minOf { said[it]!! } } }.flatMap { i -> each[i].map(Math::abs) }.toSet()
+
+    /**
+     * True when the paper has a larger total than [sum] at such words, and [sum] is not what is left after something was taken off. The smaller
+     * one can be a sum before tax, whatever the words are.
+     */
+    fun smaller(sum: Long): Boolean = printed.any { it > sum } && printed.size > 1 && !left(sum) &&
+        all.none { l -> l.value > 0 && (l.signed < 0 || CHEAPER.containsMatchIn(words[l.at]) && !EARLY.containsMatchIn(words[l.at])) && sum + l.value in printed }
     private val best = lines.indices.filter { ranks[it] != null && last(it).value > 0 }.minOfOrNull { ranks[it]!! }
     private val named = lines.indices.filter { ranks[it] != null && ranks[it] == best && last(it).value > 0 }
     private fun of(i: Int) = if (TAXED.containsMatchIn(lines[i])) each[i].maxOf(Math::abs) else last(i).value
@@ -61,10 +73,13 @@ internal class BillSums(private val lines: List<String>, private val each: List<
     /** The sum that [o] was taken off of, when that leaves [sum]. */
     private fun whole(sum: Long, o: List<Sum>) = (o.map { sum + it.value } + (sum + o.sumOf { it.value })).filter { p -> p > sum && all.any { it.at !in off && it.value == p } }
 
+    /** True when something was taken off and [sum] is what is left. */
+    private fun left(sum: Long): Boolean = taken(sum).let { o -> o.isNotEmpty() && (whole(sum, o).isNotEmpty() || runs(sum).any { r -> r.any { it.at in off } }) }
+
     /** True when something was paid or taken off already and [sum] is what stood there before that. */
     fun before(sum: Long): Boolean {
         if (settled) return true
-        val o = taken(sum); if (o.isEmpty() || whole(sum, o).isNotEmpty() || runs(sum).any { r -> r.any { it.at in off } }) return false
+        val o = taken(sum); if (o.isEmpty() || left(sum)) return false
         if (best != 0 || sum !in totals) return true
         val at = named.last { of(it) == sum }
         return o.any { it.value == sum && it.at > at } || (o.map { sum - it.value } + (sum - o.sumOf { it.value })).any { left -> left > 0 && all.any { it.value == left } }
@@ -119,7 +134,7 @@ internal class BillSums(private val lines: List<String>, private val each: List<
         val REST = r("\\brestbetrag|\\brestsumme|\\brestzahlung|^rest\\b|\\bremaining (amount|balance)\\b")
         /** What is left when this bill is paid. */
         val AFTER = r("\\bnach (dieser|der|zahlung)\\b|\\bafter (this|payment)|\\bapr[eèÈ]s\\b")
-        val NOT_TOTAL = r("zwischensumme|sub-?total|\\bnetto|\\bnet\\b(?! [aàÀ] payer)|\\bsteuerbetrag|\\bskonto|\\bdiscount|\\bmindest|sous-total|\\b(excl|excluding)\\b\\.? (vat|tax|gst)|\\bohne (mwst|mehrwertsteuer|umsatzsteuer|ust|steuer)|\\bexkl|\\bzzgl|\\bzuz[uüÜ]e?glich|^(?!.*\\bttc\\b).*\\b(ht|hors taxes?)\\b")
+        val NOT_TOTAL = r("zwischensumme|sub-?total|\\bnetto|\\bnet\\b(?! [aàÀ] payer)|\\bsteuerbetrag|\\bskonto|\\bdiscount|\\bmindest|sous-total|\\b(ex|excl|excluding|without|before)\\b\\.? (vat|tax|gst)|\\bohne (mwst|mehrwertsteuer|umsatzsteuer|ust|steuer)|\\bexkl|\\bzzgl|\\bzuz[uüÜ]e?glich|^(?!.*\\bttc\\b).*\\b(ht|hors taxes?)\\b")
         /** Of the bill before this one. */
         val BEFORE = r("\\bvorherig|\\bvorjahr|\\bvormonat|\\bletzte[rn]? (rechnung|abrechnung)|\\balter saldo|\\bsaldovortrag|\\bprevious|\\bprior\\b|\\blast (bill|invoice|statement|month|period)|\\bbrought forward|pr[eéÉ]c[eéÉ]dent|\\bancien solde")
         /** Of the time after it. */
@@ -127,6 +142,8 @@ internal class BillSums(private val lines: List<String>, private val each: List<
         val PAID = r("abz[uüÜ]e?glich|\\babzgl|\\bless\\b|\\bminus\\b|\\b(bereits|schon) (\\p{L}+ )?(ge|be|er|ab|ein|über|ver)|\\b(gezahlte|bezahlte|erhaltene)|\\bgeleistete[nrs]? (\\p{L}+ )?(zahl|anzahl|abschl|vorausz|teilz)|\\beingegangen|\\bzahlungseingang|\\balready|\\bpayments? (received|made|to date)|(?<!be )(?<!not )(?<!if )\\bpaid\\b|\\bd[eéÉ]j[aàÀ]|\\bvers[eéÉ]e?s?\\b|\\bguthaben|\\bcredit\\b(?! card)|\\bavoir\\b")
         val PART = r("anzahlung|abschl[aäÄ]g|vorauszahlung|teilzahlung|\\bakonto|\\bdown ?payment|\\bprepayment|\\badvance payment|\\bdeposit\\b|\\bacompte")
         val CHEAPER = r("\\bskonto|\\bdiscount|\\brabatt|\\bnachlass|\\bremise\\b|\\bescompte")
+        /** Only for who pays early. */
+        val EARLY = r("\\bskonto|\\bescompte")
         val TAXED = r("mwst|mehrwertsteuer|umsatzsteuer|\\bust\\b|\\bsteuer|\\bvat\\b|\\btax\\b|\\btva\\b|\\bnetto\\b|\\bnet\\b|\\bht\\b")
         val WITHIN = r("\\binkl|\\bincl|\\benthalten|\\bdarin\\b|\\bdavon\\b|\\bdont\\b")
 

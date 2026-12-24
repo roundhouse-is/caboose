@@ -14,6 +14,8 @@ nonisolated struct BillSums {
     /// The paper says that nothing is left to pay.
     private var settled = false
     private var taxes: Set<Int> = [], gross: Set<Int> = []
+    /// Each sum at the words of a total, of the first rank on the paper.
+    private var printed: Set<Int> = []
 
     init(_ lines: [String]) {
         let each = lines.map(Self.sums)
@@ -26,9 +28,12 @@ nonisolated struct BillSums {
         all = lines.indices.flatMap { i in off.contains(i) ? [last(i)] : each[i].map { Sum(at: i, value: abs($0), signed: $0) } }
         ends = lines.indices.filter { !each[$0].isEmpty }.map(last)
         let said = lines.indices.map { each[$0].isEmpty ? nil : rank(words[$0]) }
-        let tax = all.filter { !off.contains($0.at) && $0.value > 0 && said[$0.at] == nil && Self.taxed.hit(words[$0.at]) }.map(\.value)
-        taxes = Set(tax + [tax.reduce(0, +)]); gross = Set(lines.indices.filter { said[$0] != nil }.map(of))
-        ranks = lines.indices.map { said[$0] != nil && net(of($0)) ? nil : said[$0] }
+        gross = Set(lines.indices.filter { said[$0] != nil }.map(of))
+        let part = all.filter { t in !off.contains(t.at) && t.value > 0 && Self.taxed.hit(words[t.at]) && gross.contains { t.value * 100 <= $0 * Self.mostTax } }.map(\.value)
+        taxes = Set(part + [part.reduce(0, +)])
+        ranks = lines.indices.map { said[$0] != nil && (net(of($0)) || tax($0)) ? nil : said[$0] }
+        let total = lines.indices.filter { said[$0] != nil && last($0).value > 0 }, top = total.compactMap { said[$0] }.min()
+        printed = Set(total.filter { said[$0] == top }.flatMap { each[$0].map(abs) })
         let some = lines.indices.filter { ranks[$0] != nil && last($0).value > 0 }
         best = some.compactMap { ranks[$0] }.min(); named = some.filter { ranks[$0] == best }
         totals = Set(named.map(of))
@@ -38,17 +43,18 @@ nonisolated struct BillSums {
     private func of(_ i: Int) -> Int { Self.taxed.hit(lines[i]) ? each[i].map(abs).max()! : value(i) }
 
     /// The payments in part of `said` that this bill asks for: no word says that they are paid, and the lines above a total add up to it with them,
-    /// such as the net sum of a month and its tax. A line that names what is left is no such line.
+    /// such as the net sum of a month and its tax. A paper that names a smaller sum as what is left asks for that one.
     private static func parts(_ said: Set<Int>, _ words: [String], _ each: [[Int]]) -> Set<Int> {
         let open = said.filter { !paid.hit(words[$0]) }, rows = words.indices.filter { !each[$0].isEmpty }
         if open.isEmpty || rows.count > most { return [] }
         let sums = rows.map { i in let v = each[i].last!; return said.contains(i) && !open.contains(i) ? -abs(v) : v }
         let left = rows.map { rest.hit(words[$0]) || names[0].hit(words[$0]) }
+        let rests = rows.indices.filter { r in left[r] && sums[r] > 0 && ![after, earlier, later].contains { $0.hit(words[rows[r]]) } }.map { sums[$0] }
         var out: Set<Int> = [], seen: Set<Int> = []
         var todo = rows.indices.filter { r in !said.contains(rows[r]) && !notTotal.hit(words[rows[r]]) && names.contains { $0.hit(words[rows[r]]) } }
         while !todo.isEmpty {
             let end = todo.removeFirst()
-            guard seen.insert(end).inserted else { continue }
+            guard seen.insert(end).inserted, !rests.contains(where: { $0 < sums[end] }) else { continue }
             for from in 0..<end {
                 var s = 0
                 for i in from..<end {
@@ -62,6 +68,16 @@ nonisolated struct BillSums {
     }
     /// True for the net sum of a total on the paper: one with the tax that stands there gives the total.
     func net(_ sum: Int) -> Bool { sum > 0 && taxes.contains { t in t > 0 && t * 100 <= sum * Self.mostRate && gross.contains { abs(sum + t - $0) <= 2 } } }
+    /// True for a line with the tax of a total, also when it has a word of a total itself, such as "VAT amount".
+    func tax(_ at: Int) -> Bool {
+        !each[at].isEmpty && Self.taxed.hit(words[at]) && taxes.contains(of(at)) && all.contains { n in of(at) * 100 <= n.value * Self.mostRate && gross.contains { abs(n.value + of(at) - $0) <= 2 } }
+    }
+    /// True when the paper has a larger total than `sum` at such words, and `sum` is not what is left after something was taken off. The smaller one
+    /// can be a sum before tax, whatever the words are.
+    func smaller(_ sum: Int) -> Bool {
+        printed.count > 1 && printed.contains { $0 > sum } && !left(sum) &&
+            !all.contains { $0.value > 0 && ($0.signed < 0 || Self.cheaper.hit(words[$0.at]) && !Self.early.hit(words[$0.at])) && printed.contains(sum + $0.value) }
+    }
 
     /// 0 for words that name what is to pay, 1 and 2 for a total, 3 for a rest of which nothing was taken off, or nil for a line that names no total.
     func rank(_ line: String) -> Int? {
@@ -80,11 +96,17 @@ nonisolated struct BillSums {
         (o.map { sum + $0.value } + [sum + o.reduce(0) { $0 + $1.value }]).filter { p in p > sum && all.contains { !off.contains($0.at) && $0.value == p } }
     }
 
+    /// True when something was taken off and `sum` is what is left.
+    private func left(_ sum: Int) -> Bool {
+        let o = taken(sum)
+        return !o.isEmpty && (!whole(sum, o).isEmpty || runs(sum).contains { $0.contains { off.contains($0.at) } })
+    }
+
     /// True when something was paid or taken off already and `sum` is what stood there before that.
     func before(_ sum: Int) -> Bool {
         if settled { return true }
         let o = taken(sum)
-        if o.isEmpty || !whole(sum, o).isEmpty || runs(sum).contains(where: { $0.contains { off.contains($0.at) } }) { return false }
+        if o.isEmpty || left(sum) { return false }
         guard best == 0, let at = named.last(where: { of($0) == sum }) else { return true }
         return o.contains { $0.value == sum && $0.at > at } || (o.map { sum - $0.value } + [sum - o.reduce(0) { $0 + $1.value }]).contains { left in left > 0 && all.contains { $0.value == left } }
     }
@@ -150,7 +172,7 @@ nonisolated struct BillSums {
     private static let rest = word(#"\brestbetrag|\brestsumme|\brestzahlung|^rest\b|\bremaining (amount|balance)\b"#)
     /// What is left when this bill is paid.
     private static let after = word(#"\bnach (dieser|der|zahlung)\b|\bafter (this|payment)|\bapr[eèÈ]s\b"#)
-    private static let notTotal = word(#"zwischensumme|sub-?total|\bnetto|\bnet\b(?! [aàÀ] payer)|\bsteuerbetrag|\bskonto|\bdiscount|\bmindest|sous-total|\b(excl|excluding)\b\.? (vat|tax|gst)|\bohne (mwst|mehrwertsteuer|umsatzsteuer|ust|steuer)|\bexkl|\bzzgl|\bzuz[uüÜ]e?glich|^(?!.*\bttc\b).*\b(ht|hors taxes?)\b"#)
+    private static let notTotal = word(#"zwischensumme|sub-?total|\bnetto|\bnet\b(?! [aàÀ] payer)|\bsteuerbetrag|\bskonto|\bdiscount|\bmindest|sous-total|\b(ex|excl|excluding|without|before)\b\.? (vat|tax|gst)|\bohne (mwst|mehrwertsteuer|umsatzsteuer|ust|steuer)|\bexkl|\bzzgl|\bzuz[uüÜ]e?glich|^(?!.*\bttc\b).*\b(ht|hors taxes?)\b"#)
     /// Of the bill before this one.
     private static let earlier = word(#"\bvorherig|\bvorjahr|\bvormonat|\bletzte[rn]? (rechnung|abrechnung)|\balter saldo|\bsaldovortrag|\bprevious|\bprior\b|\blast (bill|invoice|statement|month|period)|\bbrought forward|pr[eéÉ]c[eéÉ]dent|\bancien solde"#)
     /// Of the time after it.
@@ -158,6 +180,8 @@ nonisolated struct BillSums {
     private static let paid = word(#"abz[uüÜ]e?glich|\babzgl|\bless\b|\bminus\b|\b(bereits|schon) (\p{L}+ )?(ge|be|er|ab|ein|über|ver)|\b(gezahlte|bezahlte|erhaltene)|\bgeleistete[nrs]? (\p{L}+ )?(zahl|anzahl|abschl|vorausz|teilz)|\beingegangen|\bzahlungseingang|\balready|\bpayments? (received|made|to date)|(?<!be )(?<!not )(?<!if )\bpaid\b|\bd[eéÉ]j[aàÀ]|\bvers[eéÉ]e?s?\b|\bguthaben|\bcredit\b(?! card)|\bavoir\b"#)
     private static let part = word(#"anzahlung|abschl[aäÄ]g|vorauszahlung|teilzahlung|\bakonto|\bdown ?payment|\bprepayment|\badvance payment|\bdeposit\b|\bacompte"#)
     private static let cheaper = word(#"\bskonto|\bdiscount|\brabatt|\bnachlass|\bremise\b|\bescompte"#)
+    /// Only for who pays early.
+    private static let early = word(#"\bskonto|\bescompte"#)
     static let taxed = word(#"mwst|mehrwertsteuer|umsatzsteuer|\bust\b|\bsteuer|\bvat\b|\btax\b|\btva\b|\bnetto\b|\bnet\b|\bht\b"#)
     private static let within = word(#"\binkl|\bincl|\benthalten|\bdarin\b|\bdavon\b|\bdont\b"#)
 

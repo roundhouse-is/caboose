@@ -226,7 +226,7 @@ object BillRead {
             lines.forEachIndexed { i, l ->
                 val rank = paper.rank(l) ?: return@forEachIndexed
                 val at = if (sums[i].isEmpty() && lines.getOrNull(i + 1)?.let { n -> sums[i + 1].size == 1 && n.count(Char::isLetter) <= 4 } == true) i + 1 else i
-                val m = sums[at].lastOrNull()?.takeIf { it.value.signum() > 0 && !paper.net(it.value.movePointRight(2).toLong()) } ?: return@forEachIndexed
+                val m = sums[at].lastOrNull()?.takeIf { it.value.signum() > 0 && !paper.net(it.value.movePointRight(2).toLong()) && !paper.tax(at) } ?: return@forEachIndexed
                 named += at to m
                 if (rank < best) { best = rank; hits.clear() }
                 if (rank == best) hits += at to m

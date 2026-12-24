@@ -271,7 +271,7 @@ nonisolated enum BillRead {
                 guard let at = BillSums.place(rank, l) else { continue }
                 let after = (l as NSString).substring(from: at.upperBound)
                 let below = each[i].isEmpty && i + 1 < lines.count && each[i + 1].count == 1 && lines[i + 1].count(where: \.isLetter) <= 4, lineAt = below ? i + 1 : i, next = below ? lines[lineAt] : ""
-                if let c = BillCheck.amounts(after, spaces: francs).last ?? (below ? each[lineAt].first : each[i].last ?? (coins.hit(after) ? BillCheck.one(after) : nil)), c > 0, !paper.net(c) { hits.append((c, lineAt, after, next)) }
+                if let c = BillCheck.amounts(after, spaces: francs).last ?? (below ? each[lineAt].first : each[i].last ?? (coins.hit(after) ? BillCheck.one(after) : nil)), c > 0, !paper.net(c), !paper.tax(lineAt) { hits.append((c, lineAt, after, next)) }
             }
             if let (c, lineAt, after, next) = hits.last {
                 let l = lines[lineAt]

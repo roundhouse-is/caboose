@@ -137,6 +137,8 @@ object FolderBill {
         // A sign such as € or a short form such as Fr. is not a code, so it is no other currency.
         if (ruled != null && currency.length == 3 && currency.all(Char::isLetter) && rule.currency != null && !currency.equals(rule.currency, true)) return CURRENCY
         if (paper.before(sum)) return SUMS
+        // Also when both readings agree: of several totals only the largest is sure to be the one with tax.
+        if (paper.smaller(sum)) return TOTALS
         if (server != true && rule.differs.any { it.field == "amount" }) return TOTALS
         // A code for the total of the paper is a second reading of it.
         if (server != false || sum in coded && sum in paper.totals) return ""
