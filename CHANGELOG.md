@@ -1,5 +1,65 @@
 # Changelog
 
+## [0.18.0](https://github.com/roundhouse-is/caboose/compare/v0.17.0...v0.18.0) (2026-12-24)
+
+
+### Features
+
+* **android:** keep a check-out off the card ([1d3d3da](https://github.com/roundhouse-is/caboose/commit/1d3d3da4fb75aa53d7f9a548af9683596765f461)), closes [#134](https://github.com/roundhouse-is/caboose/issues/134)
+* **android:** two notices for what is booked ([5ceb0fe](https://github.com/roundhouse-is/caboose/commit/5ceb0fe854c987bb429a30eb23058b997bdf2cc7))
+* **ios:** keep a check-out off the card ([a3f5754](https://github.com/roundhouse-is/caboose/commit/a3f575494bb9a22b980631e6c9fff71b72e14265)), closes [#134](https://github.com/roundhouse-is/caboose/issues/134)
+* **ios:** two notices for what is booked ([84f41c3](https://github.com/roundhouse-is/caboose/commit/84f41c34342bb35c808c296ca7dbd9c839de74cd))
+
+
+### Bug Fixes
+
+* **android:** ask before a login goes elsewhere ([c5ee1e0](https://github.com/roundhouse-is/caboose/commit/c5ee1e08a2d1a8ae3304194b26719c8c453bb9b6))
+* **android:** keep a mail password that works ([34deeb1](https://github.com/roundhouse-is/caboose/commit/34deeb107aa24a8e7839120d5fd3d5e74f2d66b0))
+* **android:** keep a paper's words on a row inside ([dc52445](https://github.com/roundhouse-is/caboose/commit/dc5244568aa226a0c43ddc4f5a4469cae03c4d80))
+* **android:** keep and show waiting calendars ([aff2ab7](https://github.com/roundhouse-is/caboose/commit/aff2ab73acc7bb1eb625041e37b6aefb8d9da3c9))
+* **android:** keep copied papers and new values ([a08fcbd](https://github.com/roundhouse-is/caboose/commit/a08fcbd6cae05a953de8efea55a1413b0f1d2f89))
+* **android:** keep keys that do not open now ([f390ad5](https://github.com/roundhouse-is/caboose/commit/f390ad5998f7a1b18c6bde174b86555d66d2c092))
+* **android:** keep read marks and server keys ([dcdfce9](https://github.com/roundhouse-is/caboose/commit/dcdfce9e671ab197c24da482f6951d6a78f60b58))
+* **android:** keep the address of "Müller, Anna" ([b350e63](https://github.com/roundhouse-is/caboose/commit/b350e6351f54b0241a8798c0a061a0fd63a3b259))
+* **android:** keep the question in Live on screen ([c92e764](https://github.com/roundhouse-is/caboose/commit/c92e764e62e88480b8cb31ed6883d2c187dd7c2a))
+* **android:** keep what the health lock hides ([62d289d](https://github.com/roundhouse-is/caboose/commit/62d289d07465d6f57ea24640162945b8d6f345a2))
+* **android:** mark a bill amount read two ways ([f2d5c2a](https://github.com/roundhouse-is/caboose/commit/f2d5c2ac6c65917aca32342eefc6141e41fdf661))
+* **android:** move the level bar below the dial ([bbd376d](https://github.com/roundhouse-is/caboose/commit/bbd376d439f740f609381aa3c3825e6b0ef3469a))
+* **android:** never pay a sum that is not shown ([655f47d](https://github.com/roundhouse-is/caboose/commit/655f47d925f8411d85b682ce4b3e9589c867eafc))
+* **android:** open the lock for a right code only ([31339a7](https://github.com/roundhouse-is/caboose/commit/31339a7d3bd8d34fce3628c32514b3df4e2224f8))
+* **android:** read headers sent as plain UTF-8 ([2daa754](https://github.com/roundhouse-is/caboose/commit/2daa75415cb6f54ea73b41b1cef377120d687e3a))
+* **android:** read health values again ([bcc996d](https://github.com/roundhouse-is/caboose/commit/bcc996da65ea04cf2a6b02b0819f07a9a6b2e5cf))
+* **android:** read notice memory off main thread ([aa48fc7](https://github.com/roundhouse-is/caboose/commit/aa48fc7f4869e40f526ef3ca5d89a0acf86e9549)), closes [#134](https://github.com/roundhouse-is/caboose/issues/134)
+* **android:** say in words what a step did ([9c33a39](https://github.com/roundhouse-is/caboose/commit/9c33a39c2bf7f3c068dc6c4b05c3135498ac3209))
+* **android:** say when a mailbox stops for good ([f4dac73](https://github.com/roundhouse-is/caboose/commit/f4dac73d46f197810846ecbc4fdc2631ac25b663))
+* **android:** say why a page could not be read ([9ad31a0](https://github.com/roundhouse-is/caboose/commit/9ad31a09b2daa76f27dcd42f7fa55a1d4901afca))
+* **android:** search mail for words with accents ([402d541](https://github.com/roundhouse-is/caboose/commit/402d54130d8f8bbcea9cc4946a99a8274eb09c52))
+* **android:** settle the rests of step links ([cf55691](https://github.com/roundhouse-is/caboose/commit/cf55691147e9f2eacd5b19d2cda38353f3408064))
+* **android:** take a mail that comes with IDLE ([6693ebb](https://github.com/roundhouse-is/caboose/commit/6693ebb572d471ae34f7fe69d22930766b3e30a6))
+* **android:** tie the calendar search to a sign-in ([4ab1291](https://github.com/roundhouse-is/caboose/commit/4ab12911a71d5272f6e55f702cf2a8c5b3b4129a))
+* **ios:** ask before a login goes elsewhere ([ec624d2](https://github.com/roundhouse-is/caboose/commit/ec624d2739e3191e90d116e2ce37f62a29ea4eb9))
+* **ios:** hide the name of a locked health chat ([27e43e5](https://github.com/roundhouse-is/caboose/commit/27e43e51b38cd8088fc83cf0ce3d7628c1b43dff))
+* **ios:** keep a mail password that works ([83ece80](https://github.com/roundhouse-is/caboose/commit/83ece8027047ad6eef9e5259a6ba0de67c343460))
+* **ios:** keep a paper's words on a row inside ([a36e71c](https://github.com/roundhouse-is/caboose/commit/a36e71c2084a98d1f6910c2a4b3cdc4a2ab5cafd))
+* **ios:** keep and show waiting calendars ([8348559](https://github.com/roundhouse-is/caboose/commit/8348559bd223aa13c8fc4fcc01083a0f05785ec0))
+* **ios:** keep keys that do not open now ([8d9603a](https://github.com/roundhouse-is/caboose/commit/8d9603a9388e68fe9fcef20f5750347b6ebae0f5))
+* **ios:** keep the address of "Müller, Anna" ([d03c12c](https://github.com/roundhouse-is/caboose/commit/d03c12cdb02c58bc2a75979d2d7b046430755135))
+* **ios:** keep the clock of an open folder page ([4b6f9fb](https://github.com/roundhouse-is/caboose/commit/4b6f9fb03336e227ade368b5b1e8abd2d29fe05e))
+* **ios:** keep the question in Live on screen ([18f14e7](https://github.com/roundhouse-is/caboose/commit/18f14e72a140a46ddf4721a5b78306cf7d483737))
+* **ios:** keep what the health lock hides ([a7a4489](https://github.com/roundhouse-is/caboose/commit/a7a448969a2d3403c3b903a74e3e97db1eafccb0))
+* **ios:** let the title of a day wrap ([0e0586a](https://github.com/roundhouse-is/caboose/commit/0e0586a1ea0bba2549cedabaab98955211b0a6bf)), closes [#134](https://github.com/roundhouse-is/caboose/issues/134)
+* **ios:** mark a bill amount read two ways ([50b6c4a](https://github.com/roundhouse-is/caboose/commit/50b6c4a2a076b49e7b1f009055b4dd866e15fb25))
+* **ios:** never pay a sum that is not shown ([7d3cab6](https://github.com/roundhouse-is/caboose/commit/7d3cab6761e422d31498d014452a195007ffa68e))
+* **ios:** read health values again ([a758251](https://github.com/roundhouse-is/caboose/commit/a758251460a6b7c0f5bb636cf401411549532a1f))
+* **ios:** read values from new words at once ([f5f8dbb](https://github.com/roundhouse-is/caboose/commit/f5f8dbb29427d39904744f544fdc8e0b13621a46))
+* **ios:** say in words what a step did ([4466a96](https://github.com/roundhouse-is/caboose/commit/4466a967a97e6150449fb24378cf13a84625447c))
+* **ios:** say why a page could not be read ([e9c2338](https://github.com/roundhouse-is/caboose/commit/e9c233852f681ea879d6f9d5e53d8ae41d58f201))
+* **ios:** settle the rests of step links ([8fdf02d](https://github.com/roundhouse-is/caboose/commit/8fdf02d4ed0244b4a7fd083395d76568862c9815))
+* **ios:** tie the calendar search to a sign-in ([d039309](https://github.com/roundhouse-is/caboose/commit/d039309c3d3c9f81be802d721feec1a0ad65ebc0))
+* **ios:** try a mailbox only when it is due ([af39fe6](https://github.com/roundhouse-is/caboose/commit/af39fe693ed452468265e05693e3e37af0cd610e))
+* say which service does not open in a turn ([32ee230](https://github.com/roundhouse-is/caboose/commit/32ee2309b3ed780619f5e73f1e48f237772064e8))
+* say why a mailbox calendar is not read ([5e8aafb](https://github.com/roundhouse-is/caboose/commit/5e8aafb6735c7eded58b4825a2b29549717e919f))
+
 ## [0.17.0](https://github.com/roundhouse-is/caboose/compare/v0.16.0...v0.17.0) (2026-12-23)
 
 
