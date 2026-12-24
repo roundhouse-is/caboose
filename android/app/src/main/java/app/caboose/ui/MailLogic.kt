@@ -1,11 +1,16 @@
 package app.caboose.ui
 
+import app.caboose.mail.AccountKind
 import app.caboose.mail.Fault
 import app.caboose.mail.MailCore
 import app.caboose.mail.MailState
 import app.caboose.mail.Provider
 import app.caboose.mail.Providers
 import app.caboose.mail.UnsupportedService
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /** What the connect screen offers for an address. Nothing is offered that cannot work in this build. */
 sealed interface AddressRoute {
@@ -66,12 +71,24 @@ object MailLogic {
 
     /** [rowView] of one mailbox, which also knows when this phone cannot open what it saved. */
     fun rowView(core: MailCore, now: Long): MailRowView {
-        val p = core.store.value; val state = core.state() ?: MailState.NeedsSignIn
+        val p = core.store.value; val state = core.state() ?: MailState.NeedsSignIn; val who = core.auth.who(); val silent = core.silent()
         return when {
+            // Some servers never say that a password is wrong, so nobody knows whether it is.
+            silent != null && !core.lost() && p.shutSince == 0L -> {
+                val (hint, act) = if (who?.kind == AccountKind.imap_oauth) "sign in again" to "Sign in" else "try a new password" to "Replace password"
+                MailRowView(LampTone.Amber, "WAITING", "${who?.label ?: "The mail server"} has not answered since ${since(silent, now)}. Caboose tries again. If this lasts, $hint.", act, again = true)
+            }
             core.lost() -> MailRowView(LampTone.Amber, "SIGN IN", "This phone can no longer open the saved password or sign-in. Add it again.", "Sign in")
             p.shutSince > 0 && state.hasCredentials && state != MailState.Checking -> MailRowView(LampTone.Amber, "WAITING", "This phone cannot open the saved password just now. Caboose tries again.", again = true)
-            else -> rowView(state, core.auth.who()?.label ?: "Mail", p.checkedAt, now)
+            else -> rowView(state, who?.label ?: "Mail", p.checkedAt, now)
         }
+    }
+
+    private val clock = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
+    private val dayClock = DateTimeFormatter.ofPattern("EEE d MMM HH:mm", Locale.ENGLISH)
+    private fun since(then: Long, now: Long): String {
+        val z = ZoneId.systemDefault(); val t = Instant.ofEpochMilli(then).atZone(z)
+        return t.format(if (t.toLocalDate() == Instant.ofEpochMilli(now).atZone(z).toLocalDate()) clock else dayClock)
     }
 
     /** The password was the problem, so what to do about app passwords helps. */

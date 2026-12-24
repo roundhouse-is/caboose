@@ -62,7 +62,7 @@ class MailLettersTest {
         val e = assertThrows(MailException::class.java) { find(c, ImapSearch.build(text = "Müller")) }
         assertEquals(Fault.NoSearch, e.fault); assertEquals("This mailbox cannot search for words with letters such as ü or é.", e.message)
         assertTrue("never without the charset", server.searches.none { "<" in it && "CHARSET" !in it })
-        MailWatch.fail(ApplicationProvider.getApplicationContext(), c, e, 5); assertEquals(MailState.Connected, c.state()); assertTrue(c.ready())
+        MailWatch.fail(c, e, 5); assertEquals(MailState.Connected, c.state()); assertTrue(c.ready())
         for (no in listOf("BAD Could not parse command", "NO nein", "NO [CANNOT] x")) {
             server.no["SEARCH"] = no
             assertEquals(no, "The mail search did not work.", assertThrows(MailException::class.java) { find(c, ImapSearch.build(text = "Müller")) }.message)

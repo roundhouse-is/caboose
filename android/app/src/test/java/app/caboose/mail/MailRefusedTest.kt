@@ -12,6 +12,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -39,7 +40,7 @@ class MailRefusedTest {
 
     private fun fault(f: () -> Unit) = (runCatching { f() }.exceptionOrNull() as? MailException)?.fault
     /** One look, as the folder job does it, with what it stores. */
-    private fun look(c: MailCore): Fault? = try { MailHub.backend(c).list("inbox", "ALL", 5); null } catch (e: Exception) { Faults.classify(e).let { MailWatch.fail(ApplicationProvider.getApplicationContext(), c, it, now); it.fault } }
+    private fun look(c: MailCore): Fault? = try { MailHub.backend(c).list("inbox", "ALL", 5); null } catch (e: Exception) { Faults.classify(e).let { MailWatch.fail(c, it, now); it.fault } }
 
     @Test fun aNoToACommandIsNotAboutThePassword() {
         for (code in listOf("NO [SERVERBUG] Internal error", "NO [LIMIT] slow down", "NO [AUTHENTICATIONFAILED] odd, but not here", "BAD what", "NO Postfach gesperrt")) for (cmd in listOf("EXAMINE", "SEARCH", "FETCH")) {
@@ -159,21 +160,93 @@ class MailRefusedTest {
         assertTrue("stopped before the answer", d.doubtful())
     }
 
-    /** What the owner did by hand, opening the page, happens at the start of the app: whatever the mailbox was marked with. */
+    /** What the owner did by hand, opening the page, happens at the start of the app for all that Caboose may try by itself. */
     @Test fun theStartOfTheAppTriesEveryMailboxThatIsNotConnected(): Unit = runBlocking {
         val l = listOf("Failed:PasswordRefused", "Failed:Other", "Failed:Cert", "Failed:RefusedOnce", "Offline", "Slow", "NeedsSignIn", "Checking").mapIndexed { i, s ->
-            marked("$i").also { c -> c.store.update { it.copy(state = s, refusals = if ("Refused" in s && "Once" !in s) 2 else 0, checkedAt = now - 40 * minute) } } }
+            marked("$i").also { c -> c.store.update { it.copy(state = s, checkedAt = now - 40 * minute) } } }
         val off = marked("off").also { c -> c.store.update { it.copy(state = "Disabled") } }
-        assertFalse("not before each job", MailHub.recheck(l.take(1)))
+        assertFalse("not before each job", MailHub.recheck(l.slice(1..5)))
         assertTrue(MailHub.recheck(l + off, start = true))
         for (c in l) assertEquals(MailState.Connected, c.state()); assertEquals(MailState.Disabled, off.state()); assertEquals(l.size, server.logins)
         assertFalse(MailHub.recheck(l + off, start = true))
     }
 
-    @Test fun aWrongPasswordIsNotTriedAtEveryStart(): Unit = runBlocking {
-        val c = marked("1"); server.no["LOGIN"] = refused
-        repeat(6) { MailHub.recheck(listOf(c), start = true); now += 10 * minute }
-        assertEquals("in one hour", 2, server.logins); assertEquals(MailState.Failed(Fault.PasswordRefused), c.state())
+    @Test fun aWrongPasswordIsNotTriedAtAnyLaterStart(): Unit = runBlocking {
+        val old = marked("1"); val c = core(); server.no["LOGIN"] = refused
+        repeat(12) { MailHub.recheck(listOf(old), start = true); now += 40 * minute }
+        assertEquals("the mark of an old version gets one try", 1, server.logins); assertEquals(MailState.Failed(Fault.PasswordRefused), old.state())
+        look(c); now += 31 * minute; look(c); assertEquals(3, server.logins)
+        repeat(12) { MailHub.recheck(listOf(c), start = true); now += 40 * minute }
+        assertEquals("one that was refused twice waits for the person", 3, server.logins); assertEquals(MailState.Failed(Fault.PasswordRefused), c.state())
+    }
+
+    // From the real list of accounts to the notices that stand on the phone.
+    private val ctx = ApplicationProvider.getApplicationContext<android.app.Application>()
+    private fun accounts() = MailAccounts(ctx, PlainBox(), { now }, server::client)
+    private fun notices() = shadowOf(ctx.getSystemService(android.app.NotificationManager::class.java)).allNotifications.count { it.extras.getCharSequence("android.title").toString() == "Mail needs you" }
+
+    /** The job skips a mailbox that is marked, so whoever marks it has to say so. */
+    @Test fun whoeverIsRefusedTheSecondTimeTellsThePersonOnce(): Unit = runBlocking {
+        shadowOf(ctx).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val tries: List<Pair<String, suspend (MailCore) -> Unit>> = listOf(
+            "a search in a chat" to { c -> runCatching { MailHub.backend(c).list("inbox", "ALL", 5) } },
+            "the start of the app" to { c -> MailHub.recheck(listOf(c), start = true) },
+            "the page" to { c -> runCatching { MailHub.check(c, tap = false) } })
+        for ((name, one) in tries) {
+            val c = accounts().save(acct, "", now); server.no["LOGIN"] = refused
+            look(c); assertEquals(name, 0, notices())
+            now += 31 * minute; one(c); assertEquals(name, 1, notices()); assertFalse(name, c.ready())
+            look(c); runCatching { MailHub.check(c) }; assertEquals("$name, one for each cause", 1, notices())
+            server.no.clear(); MailHub.check(c); server.no["LOGIN"] = refused; look(c); now += 31 * minute; one(c); assertFalse(c.ready())
+            assertTrue("$name, and again after it had worked", c.store.value.faultNotified == "PasswordRefused")
+            MailNotif.forget(ctx, c.id); server.no.clear(); accounts().remove(c.id)
+        }
+    }
+
+    @Test fun nobodyIsToldOfWhatIsTriedAgain() {
+        shadowOf(ctx).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        for ((where, answer) in listOf("LOGIN" to null, "LOGIN" to "NO [UNAVAILABLE] x", "LOGIN" to "NO [LIMIT] x", "GREETING" to null, "EXAMINE" to "NO [SERVERBUG] x")) {
+            val c = accounts().save(acct, "", now); server.no.clear(); server.no[where] = answer
+            repeat(4) { look(c); now += 31 * minute }
+            assertEquals("$where $answer", 0, notices()); assertEquals("", c.store.value.faultNotified)
+        }
+    }
+
+    /** What the person does while a try is on its way stands, whatever comes of the try. */
+    @Test fun aTryWritesNothingOverWhatThePersonDidMeanwhile(): Unit = runBlocking {
+        for (answer in listOf(null, refused)) {
+            var during: (MailCore) -> Unit = {}; lateinit var c: MailCore
+            fun new(id: String) = marked(id, connect = { a -> during(c); server.client(a) })
+            server.no.clear(); if (answer != null) server.no["LOGIN"] = answer
+            c = new("1"); during = { it.setState(MailState.Disabled, now) }
+            MailHub.recheck(listOf(c), start = true); assertEquals("switched off, $answer", MailState.Disabled, c.state())
+            c = new("2"); c.store.update { it.copy(refusals = 1) }; during = { it.reauth(acct.copy(secret = "new"), now) }
+            MailHub.recheck(listOf(c), start = true); assertEquals("a new password, $answer", MailState.Connected, c.state()); assertEquals(0, c.store.value.refusals)
+            c = new("3"); during = { it.remove() }
+            MailHub.recheck(listOf(c), start = true); assertNull("removed, $answer", c.state())
+        }
+        // The list of the start is minutes old when the last one has its turn.
+        server.no.clear(); server.logins = 0; lateinit var second: MailCore
+        val first = marked("4", connect = { a -> second.setState(MailState.Disabled, now); server.client(a) }); second = marked("5")
+        MailHub.recheck(listOf(first, second), start = true)
+        assertEquals(MailState.Connected, first.state()); assertEquals(MailState.Disabled, second.state()); assertEquals(1, server.logins)
+        assertTrue(runCatching { MailHub.check(second) }.isFailure); assertEquals(MailState.Disabled, second.state())
+    }
+
+    /** Some servers never say that a password is wrong. */
+    @Test fun aServerThatNeverAnswersOffersBothWaysAfterSomeHours() {
+        for (answer in listOf(null, "NO [UNAVAILABLE] x", "NO [CONTACTADMIN] x")) {
+            val c = core(); server.no.clear(); server.no["LOGIN"] = answer; val began = now
+            while (now - began < 180 * minute) { look(c); MailLogic.rowView(c, now).let { assertNull(it.action); assertTrue(it.again) }; now += 31 * minute }
+            now += 60 * minute; look(c)
+            MailLogic.rowView(c, now).let { v ->
+                assertEquals("$answer", "Replace password", v.action); assertTrue(v.again); assertEquals(LampTone.Amber, v.tone); assertEquals("WAITING", v.tag)
+                assertTrue(v.line, v.line.startsWith("Gmail has not answered since ") && "refused" !in v.line)
+            }
+            assertTrue("it is still tried", c.ready())
+            server.no["EXAMINE"] = "NO [SERVERBUG] x"; server.no.remove("LOGIN"); now += 31 * minute; look(c)
+            assertNull("it let Caboose in", MailLogic.rowView(c, now).action)
+        }
     }
 
     @Test fun tryAgainAsksAtOnceAndSaysWhatCame(): Unit = runBlocking {

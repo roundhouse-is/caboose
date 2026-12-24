@@ -438,7 +438,7 @@ fun MailDetailScreen(app: AppVm, account: String, onBack: () -> Unit, onSignIn: 
             }
             if (a != null) Text(a.address, style = T.mono, color = C.text3)
             // Without it a second refusal looks as if the tap had done nothing.
-            if (v.again && v.tone == LampTone.Red) Text("Last tried ${MailLogic.ago(System.currentTimeMillis(), p.checkedAt)}", style = T.small, color = C.text3)
+            if (v.again && v.action != null) Text("Last tried ${MailLogic.ago(System.currentTimeMillis(), p.checkedAt)}", style = T.small, color = C.text3)
             val act: (() -> Unit)? = when (v.action) {
                 "Replace password", "Sign in" -> ({ MailSignIn.reset(); onSignIn() })
                 "Learn more" -> ({ ShareFiles.startOrSay(ctx, Intent(Intent.ACTION_VIEW, Uri.parse(MailLogic.LEARN_MORE_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), false) })

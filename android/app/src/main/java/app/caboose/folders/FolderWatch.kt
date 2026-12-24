@@ -118,7 +118,7 @@ object FolderWatch {
         val bad = got.mapNotNull { (c, r) -> r.exceptionOrNull()?.let { if (it is CancellationException) throw it else c to Faults.classify(it as? Exception ?: RuntimeException(it)) } }
         if (bad.isNotEmpty() && bad.size == got.size && bad.all { it.second.fault == Fault.Offline }) return@coroutineScope null
         // A refused password is not tried again every few minutes, and the person hears of it once.
-        bad.filter { it.second.fault != Fault.Offline }.forEach { (c, f) -> MailWatch.fail(ctx, c, f, now) }
+        bad.filter { it.second.fault != Fault.Offline }.forEach { (c, f) -> MailWatch.fail(c, f, now) }
         got.mapNotNull { (c, r) -> r.getOrNull()?.let { c.id to it } }.toMap() to (rest.isNotEmpty() || bad.isNotEmpty())
     }
 

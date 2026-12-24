@@ -21,9 +21,10 @@ class MailDoor(private val core: MailCore, private val clock: () -> Long, privat
             if (!tap) last?.let { if (tries != seen || clock() < until) throw it }
             val p = core.store.value
             if (!tap && p.refusals == 1 && clock() - p.refusedAt in 0 until SECOND_MS) throw once()
+            val began = core.epoch
             val a = MailTokens(core).fresh()
             tries++
-            try { connect(a).also { worked() } } catch (e: Exception) { throw failed(Faults.classify(e)).also { last = it } }
+            try { connect(a).also { worked(began) } } catch (e: Exception) { throw failed(Faults.classify(e), began).also { last = it } }
         }
     }
 
@@ -39,31 +40,37 @@ class MailDoor(private val core: MailCore, private val clock: () -> Long, privat
 
     private fun once() = MailException(Fault.RefusedOnce, "The mail server did not let Caboose in just now. Caboose tries again soon.")
 
-    private fun worked() {
+    private fun worked(began: Int) {
         forget()
         val p = core.store.value
         // Whatever job got in: the page must not say that Caboose still tries.
         val waited = MailState.parse(p.state).let { it is MailState.Failed || it == MailState.Offline || it == MailState.Slow }
-        if (p.refusals > 0 || waited) core.store.update { it.copy(refusals = 0, refusedAt = 0, state = if (waited) MailState.write(MailState.Connected) else it.state, checkedAt = if (waited) clock() else it.checkedAt) }
+        if (p.refusals > 0 || p.silentSince > 0 || waited) core.result(began) {
+            it.copy(refusals = 0, refusedAt = 0, silentSince = 0, state = if (waited) MailState.write(MailState.Connected) else it.state, checkedAt = if (waited) clock() else it.checkedAt)
+        }
     }
 
-    private fun failed(f: MailException): MailException {
+    private fun failed(f: MailException, began: Int): MailException {
         val now = clock()
         if (!f.fault.refused) {
             // A server that is only away is asked again whenever a job wants it; one that answered or hung up gets time.
             if (f.fault == Fault.Offline) { until = 0 } else { pause = (pause * 2).coerceIn(PAUSE_MS, PAUSE_MAX_MS); until = now + pause }
+            if (f.fault == Fault.Other) core.result(began) { if (it.silentSince > 0) it else it.copy(silentSince = now) }
             return f
         }
         until = 0
         val p = core.store.value
         val first = p.refusals == 0 || p.refusals == 1 && now - p.refusedAt in 0 until SECOND_MS
         val told = if (first) once() else f
-        core.store.update { it.copy(refusals = if (first) 1 else 2, refusedAt = if (it.refusals == 0) now else it.refusedAt, state = MailState.write(MailState.of(told.fault)), checkedAt = now) }
-        return told
+        val kept = core.fault(told, began) { it.copy(refusals = if (first) 1 else 2, refusedAt = if (it.refusals == 0) now else it.refusedAt, silentSince = 0) }
+        // It was about a mailbox that is off or gone by now, or about the password before this one.
+        return if (kept) told else MailException(Fault.NotConnected, "Mail is not connected.")
     }
 
     companion object {
         const val SECOND_MS = 30 * 60_000L
+        /** After so long without an answer about the password, the page offers a new one too. */
+        const val SILENT_MS = 4 * 3_600_000L
         private const val PAUSE_MS = 60_000L
         private const val PAUSE_MAX_MS = 15 * 60_000L
     }

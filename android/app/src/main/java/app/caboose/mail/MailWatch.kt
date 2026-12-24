@@ -164,7 +164,7 @@ object MailWatch {
 
     /** One pass over one account. Reads new mail past the watermark, runs the rules, answers due reminders. */
     suspend fun pass(ctx: Context, hub: MailCore, wake: Boolean): Reached = withContext(Dispatchers.IO) { hub.turn.withLock {
-        val p0 = hub.store.value
+        val began = hub.epoch; val p0 = hub.store.value
         val now = System.currentTimeMillis()
         if (!hub.ready() || !p0.watch || (!wake && !Sync.due(p0.nextAt, now))) return@withLock Reached.Skipped
         Catalog.load(Prefs.get(ctx).value)
@@ -184,23 +184,20 @@ object MailWatch {
                 }
                 retries(ctx, hub, c, judge, now)
                 reminders(hub, c, hub.address, sameBox = !plan.reset, now) { MailNotif.reminder(ctx, it, hub.id) }
-                hub.store.update { it.copy(uidValidity = box.uidValidity, lastUid = last, lastOk = now, state = MailState.write(MailState.Connected), checkedAt = now, inbox = box.exists, backoffMin = 0, nextAt = 0, faultNotified = "") }
+                hub.result(began) { it.copy(uidValidity = box.uidValidity, lastUid = last, lastOk = now, state = MailState.write(MailState.Connected), checkedAt = now, inbox = box.exists, backoffMin = 0, nextAt = 0, faultNotified = "") }
             }
             Reached.Yes
         } catch (e: kotlin.coroutines.cancellation.CancellationException) { throw e
-        } catch (e: Exception) { Faults.classify(e).let { fail(ctx, hub, it, now); if (it.fault == Fault.Offline) Reached.No else Reached.Yes } }
+        } catch (e: Exception) { Faults.classify(e).let { fail(hub, it, now, began); if (it.fault == Fault.Offline) Reached.No else Reached.Yes } }
     } }
 
-    internal fun fail(ctx: Context, hub: MailCore, f: MailException, now: Long) {
-        if (hub.state() == null) return   // removed meanwhile
+    /** What a job stores when it failed. The person is told by [MailCore.fault], and only of what Caboose does not try again by itself. */
+    internal fun fail(hub: MailCore, f: MailException, now: Long, began: Int = hub.epoch) {
         if (f.fault.passing) return
-        val cause = f.fault.name
-        val notify = Sync.shouldNotifyFault(hub.store.value.faultNotified, cause) && f.fault != Fault.Offline && f.fault != Fault.RefusedOnce
-        hub.store.update {
+        hub.fault(f, began) {
             val back = if (f.fault == Fault.Slow || f.fault == Fault.Other) Sync.backoff(it.backoffMin) else it.backoffMin
-            it.copy(state = MailState.write(MailState.of(f.fault)), checkedAt = now, backoffMin = back, nextAt = if (back > 0) now + back * 60_000L else 0, faultNotified = if (notify) cause else it.faultNotified)
+            it.copy(backoffMin = back, nextAt = if (back > 0) now + back * 60_000L else 0)
         }
-        if (notify) MailNotif.fault(ctx, f.message.orEmpty(), hub.id)
     }
 
     /** "No model" is only an answer once the model list is known. Until then the message is looked at again, as after a late answer. */

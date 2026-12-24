@@ -65,6 +65,8 @@ data class MailPrefs(
     val refusedAt: Long = 0,
     /** Since when this phone could not open the sealed record, 0 when it could. */
     val shutSince: Long = 0,
+    /** Since when the server hung up at the sign-in or did not say whether the password is right, 0 when it did. */
+    val silentSince: Long = 0,
 )
 
 class MailStore(private val kv: Kv, id: String = MailKeys.FIRST) {
@@ -100,11 +102,31 @@ class MailStore(private val kv: Kv, id: String = MailKeys.FIRST) {
 }
 
 /** One account and its state, as the rest of the app sees them. */
-class MailCore(val auth: MailAuthStore, val store: MailStore, private val secrets: MailSecrets = MailSecrets.shared, val id: String = MailKeys.FIRST, clock: () -> Long = System::currentTimeMillis, connect: (MailAccount) -> ImapClient = { ImapClient.open(it) }) {
+class MailCore(val auth: MailAuthStore, val store: MailStore, private val secrets: MailSecrets = MailSecrets.shared, val id: String = MailKeys.FIRST, clock: () -> Long = System::currentTimeMillis, connect: (MailAccount) -> ImapClient = { ImapClient.open(it) }, private val tell: (MailCore, MailException) -> Unit = { _, _ -> }) {
     private val clock = clock
     val door = MailDoor(this, clock, connect)
     /** One pass at a time, so the poller and the open connection do not both read past the same watermark. */
     val turn = Mutex()
+    /** Another number after each new sign-in, so that a try which began before it writes nothing. */
+    @Volatile var epoch = 0; private set
+
+    /** Writes what came of a try that began in epoch [began]. False when nothing was written: the mailbox is off or gone, or was signed in to again meanwhile. */
+    fun result(began: Int = epoch, f: (MailPrefs) -> MailPrefs): Boolean {
+        var kept = false
+        store.update { if (began != epoch || MailState.parse(it.state) == MailState.Disabled) it else { kept = true; f(it) } }
+        return kept
+    }
+
+    /** [result] for a failed try. Whoever made it, what only the person can repair is told, once for each cause: from now on no job tries. */
+    fun fault(f: MailException, began: Int = epoch, more: (MailPrefs) -> MailPrefs = { it }): Boolean {
+        var new = false
+        val kept = result(began) { p ->
+            new = (f.fault.refused || f.fault == Fault.Cert) && Sync.shouldNotifyFault(p.faultNotified, f.fault.name)
+            more(p).copy(state = MailState.write(MailState.of(f.fault)), checkedAt = now(), faultNotified = if (new) f.fault.name else p.faultNotified)
+        }
+        if (new) tell(this, f)
+        return kept
+    }
 
     /** Null when the account is not there any more. A record this phone can never open again reads as NeedsSignIn, also one that did not open for a day. */
     fun state(): MailState? {
@@ -123,11 +145,17 @@ class MailCore(val auth: MailAuthStore, val store: MailStore, private val secret
         p.refusals < 2 && (s is MailState.Failed && s.fault.refused || s == MailState.NeedsSignIn && p.signInNote.isBlank()) && auth.who() != null
     }
 
-    /** Not connected for whatever reason, and worth a try with what is stored. One that was refused is left alone for [gapMs] after the last try. */
-    fun away(gapMs: Long): Boolean = when (val s = state()) {
-        null, MailState.Connected, MailState.Added, MailState.Disabled -> false
-        else -> !(s == MailState.NeedsSignIn || s is MailState.Failed && s.fault.refused) || now() - store.value.checkedAt !in 0 until gapMs
+    /** Not connected, and Caboose may try what is stored by itself. */
+    fun waits(): Boolean = when (val s = state()) {
+        null, MailState.Connected, MailState.Added, MailState.Disabled, MailState.NeedsSignIn -> false
+        else -> !(s is MailState.Failed && s.fault.refused)
     }
+
+    /** Worth a try when the person opens the page: [waits], or refused and not tried for [gapMs]. */
+    fun away(gapMs: Long): Boolean = waits() || state().let { it == MailState.NeedsSignIn || it is MailState.Failed && it.fault.refused } && now() - store.value.checkedAt !in 0 until gapMs
+
+    /** Since when there was no word about the password, once that lasts for hours. */
+    fun silent(): Long? = store.value.run { silentSince.takeIf { it > 0 && checkedAt - it >= MailDoor.SILENT_MS && MailState.parse(state) == MailState.Failed(Fault.Other) } }
 
     internal fun now() = clock()
     fun ready(): Boolean = state()?.hasCredentials == true
@@ -143,7 +171,7 @@ class MailCore(val auth: MailAuthStore, val store: MailStore, private val secret
     /** A new password or token for the same account: rules and reminders stay. */
     fun reauth(a: MailAccount, now: Long) {
         auth.put(a)
-        store.update { it.copy(state = MailState.write(MailState.Connected), checkedAt = now, backoffMin = 0, nextAt = 0, faultNotified = "", signInNote = "", refusals = 0, refusedAt = 0, shutSince = 0) }
+        store.update { epoch++; it.copy(state = MailState.write(MailState.Connected), checkedAt = now, backoffMin = 0, nextAt = 0, faultNotified = "", signInNote = "", refusals = 0, refusedAt = 0, shutSince = 0, silentSince = 0) }
         door.forget()
     }
 

@@ -162,17 +162,18 @@ object MailHub {
 
     /**
      * Checks a stored account and records the state. With [tap] the person asked for it, so it does not wait for its turn. [works] runs after a
-     * good one. A check that has begun runs to its end, also when the page is left: "Checking" is never what stays.
+     * good one. A check that has begun runs to its end, also when the page is left: "Checking" is never what stays. A mailbox that is off is not
+     * checked, and one that was switched off, removed or signed in to again meanwhile keeps what the person did.
      */
     suspend fun check(core: MailCore, tap: Boolean = true, works: () -> Unit = {}): Int = withContext(Dispatchers.IO + NonCancellable) {
-        val before = core.store.value.state
-        core.setState(MailState.Checking, core.now())
+        val began = core.epoch; val before = core.store.value.state
+        if (!core.result(began) { it.copy(state = MailState.write(MailState.Checking), checkedAt = core.now()) }) throw MailException(Fault.NotConnected, "Mail is not connected.")
         try {
             val n = try { core.door.open(tap).use { it.examine("INBOX").exists } } catch (e: Exception) { throw Faults.classify(e) }
-            core.store.update { it.copy(state = MailState.write(MailState.Connected), checkedAt = core.now(), inbox = n, backoffMin = 0, nextAt = 0, faultNotified = "") }
-            works(); n
+            if (core.result(began) { it.copy(state = MailState.write(MailState.Connected), checkedAt = core.now(), inbox = n, backoffMin = 0, nextAt = 0, faultNotified = "") }) works()
+            n
         } catch (e: MailException) {
-            if (e.fault.passing) core.store.update { it.copy(state = before) } else core.setState(MailState.of(e.fault), core.now())
+            if (e.fault.passing) core.result(began) { it.copy(state = before) } else core.fault(e, began)
             throw e
         }
     }
@@ -182,15 +183,16 @@ object MailHub {
     /**
      * Tries the stored sign-in of each mailbox that an older version marked, one after another. The old mark counts as the first no. It goes away
      * only with a result, so whatever stops this half way leaves the rest for the next time. At the [start] of the app the same goes for every
-     * mailbox that is not connected, before anybody is told to sign in again. True when there was one.
+     * mailbox that waits for another try. One that was refused twice is left to the person. True when there was one.
      */
     internal suspend fun recheck(all: List<MailCore>, start: Boolean = false): Boolean = recheck.withLock {
-        val some = all.filter { it.doubtful() || start && it.away(MailDoor.SECOND_MS) }
-        for (c in some) {
-            if (c.doubtful()) c.store.update { it.copy(refusals = 1, refusedAt = 0) }
-            runCatching { check(c, tap = false) }
-        }
-        some.isNotEmpty()
+        // Looked at one by one: the person may switch one off while another has its turn.
+        all.count { c ->
+            val old = c.doubtful()
+            if (!old && !(start && c.waits())) return@count false
+            if (old) c.result { it.copy(refusals = 1, refusedAt = 0) }
+            runCatching { check(c, tap = false) }; true
+        } > 0
     }
 
     /** At the [start] of the app and before the mail job, so that a mailbox works again without a tap. */

@@ -34,8 +34,9 @@ internal object MailKeys {
  * The mail accounts on this phone, oldest first. The sealed records are the list: there is no second record of it that could disagree.
  * A number is never used twice, so a message id or a notification of a removed account cannot lead into another mailbox.
  */
-class MailAccounts(private val auth: Kv, private val state: Kv, private val box: SecretBox = VaultBox, private val secrets: MailSecrets = MailSecrets.shared) {
-    constructor(ctx: Context) : this(PrefsKv(ctx, MailAuthStore.FILE), PrefsKv(ctx, MailStore.FILE))
+class MailAccounts(private val auth: Kv, private val state: Kv, private val box: SecretBox = VaultBox, private val secrets: MailSecrets = MailSecrets.shared, private val clock: () -> Long = System::currentTimeMillis, private val connect: (MailAccount) -> ImapClient = { ImapClient.open(it) }, private val tell: (MailCore, MailException) -> Unit = { _, _ -> }) {
+    constructor(ctx: Context, box: SecretBox = VaultBox, clock: () -> Long = System::currentTimeMillis, connect: (MailAccount) -> ImapClient = { ImapClient.open(it) }) :
+        this(PrefsKv(ctx, MailAuthStore.FILE), PrefsKv(ctx, MailStore.FILE), box, clock = clock, connect = connect, tell = { c, f -> MailNotif.fault(ctx, f.message.orEmpty(), c.id) })
 
     private val json = Json { ignoreUnknownKeys = true }
     private val _flow = MutableStateFlow(auth.keys().mapNotNull { MailKeys.id(it) }.sortedBy { it.toInt() }.map { open(it) })
@@ -48,7 +49,7 @@ class MailAccounts(private val auth: Kv, private val state: Kv, private val box:
     val clients: StateFlow<MailClients> get() = _clients
     fun setClients(c: MailClients) { state.put(CLIENTS, json.encodeToString(c)); _clients.value = c }
 
-    private fun open(id: String) = MailCore(MailAuthStore(auth, box, id), MailStore(state, id), secrets, id)
+    private fun open(id: String) = MailCore(MailAuthStore(auth, box, id), MailStore(state, id), secrets, id, clock, connect, tell)
 
     fun get(id: String): MailCore? = all.firstOrNull { it.id == id }
     /** The account of [address], however it is written. */

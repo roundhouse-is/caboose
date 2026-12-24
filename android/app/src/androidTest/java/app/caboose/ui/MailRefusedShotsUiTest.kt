@@ -21,6 +21,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.test.platform.app.InstrumentationRegistry
+import app.caboose.calendar.CalendarSeed
 import app.caboose.mail.Fault
 import app.caboose.mail.MailAccount
 import app.caboose.mail.MailAuthStore
@@ -41,7 +42,7 @@ class MailRefusedShotsUiTest {
     private var look by mutableStateOf(Triple("light", 1f, 0))
     private var replace = 0
 
-    @Before @After fun clean() { MailHub.accounts(ctx).all.forEach { MailHub.accounts(ctx).remove(it.id) } }
+    @Before @After fun clean() { CalendarSeed.active = false; MailHub.accounts(ctx).all.forEach { MailHub.accounts(ctx).remove(it.id) } }
 
     // Nothing listens there, so a try ends at once with no connection.
     private fun box() = MailHub.accounts(ctx).save(MailAccount(address = "mara@post.example", imapHost = "127.0.0.1", imapPort = 1, smtpHost = "127.0.0.1", secret = "s", provider = "Fastmail"), "", System.currentTimeMillis())
@@ -86,6 +87,17 @@ class MailRefusedShotsUiTest {
         shots("once")
         c.store.update { it.copy(state = MailState.write(MailState.Checking)) }; page.waitUntil(8_000) { spoken("Checking the account") == 1 }
         shots("checking")
+    }
+
+    @Test fun noWordForHoursOffersBothWaysWithoutBlame() {
+        val c = box(); val now = System.currentTimeMillis()
+        c.store.update { it.copy(silentSince = now - 9 * 3_600_000L, state = MailState.write(MailState.Failed(Fault.Other)), checkedAt = now, nextAt = now + 86_400_000L) }
+        // The mail job of the test before and opening the page would both try, and find no connection.
+        CalendarSeed.active = true
+        show(c.id); page.waitUntil(8_000) { spoken("has not answered since") == 1 }
+        assertEquals(1, count("Try again")); assertEquals(0, spoken("refused"))
+        shots("silent")
+        page.onNodeWithText("Replace password").performClick(); page.waitForIdle(); assertEquals(1, replace)
     }
 
     @Test fun aRecordThatIsGoneIsAskedForInPlainWords() {

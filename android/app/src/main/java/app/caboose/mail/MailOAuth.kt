@@ -197,28 +197,30 @@ class MailTokens(private val core: MailCore, private val http: OkHttpClient = Ht
     fun fresh(): MailAccount = synchronized(core) { renewed() }
 
     private fun renewed(): MailAccount {
+        val began = core.epoch
         val a = core.auth.get() ?: throw core.door.shut()
         if (core.store.value.shutSince > 0) core.store.update { it.copy(shutSince = 0) }
         if (a.kind != AccountKind.imap_oauth) return a
-        val p = OAuthProvider.of(a.oauth) ?: throw signInAgain(OAuthProvider.Google, "This account has no sign-in to renew.")
+        val p = OAuthProvider.of(a.oauth) ?: throw signInAgain(began, "This account has no sign-in to renew.")
         val now = clock()
         when (TokenPlan.decide(a.expiresAt, now, a.refresh.isNotEmpty())) {
             TokenPlan.Step.Use -> return a
-            TokenPlan.Step.SignIn -> throw signInAgain(p, MailOAuth.explain(p))
+            TokenPlan.Step.SignIn -> throw signInAgain(began, MailOAuth.explain(p))
             TokenPlan.Step.Refresh -> {}
         }
         val client = clientFor(p)
-        if (client.clientId.isBlank()) throw signInAgain(p, MailOAuth.NO_CLIENT)
+        if (client.clientId.isBlank()) throw signInAgain(began, MailOAuth.NO_CLIENT)
         return when (val o = MailOAuth.refresh(http, client, a.refresh, now, a.scope)) {
             is TokenOutcome.Ok -> a.copy(secret = o.access, refresh = o.refresh, expiresAt = o.expiresAt, scope = o.scope).also { if (!core.auth.replace(it)) throw MailException(Fault.NotConnected, "Mail is not connected.") }
-            TokenOutcome.SignInAgain, TokenOutcome.NeedsAdmin -> throw signInAgain(p, MailOAuth.explain(p))
-            is TokenOutcome.Config -> throw signInAgain(p, o.line)
+            TokenOutcome.SignInAgain, TokenOutcome.NeedsAdmin -> throw signInAgain(began, MailOAuth.explain(p))
+            is TokenOutcome.Config -> throw signInAgain(began, o.line)
             is TokenOutcome.Transient -> throw MailException(Fault.Offline, o.line)
         }
     }
 
-    private fun signInAgain(p: OAuthProvider, line: String): MailException {
-        core.store.update { it.copy(signInNote = line) }
-        return MailException(Fault.SignInAgain, line)
+    private fun signInAgain(began: Int, line: String): MailException {
+        val f = MailException(Fault.SignInAgain, line)
+        // Off or signed in to again meanwhile: then it says nothing about what is stored now.
+        return if (core.fault(f, began) { it.copy(signInNote = line) }) f else MailException(Fault.NotConnected, "Mail is not connected.")
     }
 }

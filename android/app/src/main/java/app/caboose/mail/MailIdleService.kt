@@ -190,7 +190,7 @@ private class IdleLine(private val ctx: Context, private val core: MailCore, pri
                     else -> IdleMachine.FailKind.Transient
                 }
                 if (mine == gen) {
-                    if (kind != IdleMachine.FailKind.Transient) MailWatch.fail(ctx, core, f, System.currentTimeMillis())
+                    if (kind != IdleMachine.FailKind.Transient) MailWatch.fail(core, f, System.currentTimeMillis())
                     tell(IdleMachine.Event.Failed(kind))
                 }
             }
