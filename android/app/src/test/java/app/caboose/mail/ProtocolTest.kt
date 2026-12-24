@@ -36,6 +36,17 @@ class MimeTest {
         assertEquals(2, Mime.splitList("\"Doe, Jo\" <jo@x.example>, b@y.example").size)
     }
 
+    /** Some shops write UTF-8 into a header as it is. */
+    @Test fun aHeaderWithLettersAsTheyAreIsRead() {
+        for (w in WORDS) {
+            val h = MailParse.full(Fetched(1, "", 0, "From: $w <shop@example.org>\r\nSubject: Rechnung für $w\r\n\r\nx".toByteArray())).header
+            assertEquals("Rechnung für $w", h.subject); assertEquals(w to "shop@example.org", h.fromName to h.from)
+        }
+        val old = Mime.parse(raw("Subject: Grüße\n\nx"))
+        assertEquals("an old sender with one byte for each letter", "Grüße", old.header("subject"))
+        assertEquals("Müller Grüße", Mime.decodeWords("Müller =?UTF-8?Q?Gr=C3=BC=C3=9Fe?="))
+    }
+
     @Test fun rfc1123Dates() {
         assertEquals(1_796_983_200_000L, Mime.dateMs("Fri, 11 Dec 2026 10:00:00 +0000"))
         assertEquals(0L, Mime.dateMs("not a date"))

@@ -86,13 +86,10 @@ object BodyStructure {
         out += MailFile(at.ifEmpty { "1" }, named.ifBlank { if (mail) "mail.eml" else "attachment" }, "$type/$sub", (n.getOrNull(5) as? String).orEmpty(), (n.getOrNull(6) as? String)?.toLongOrNull() ?: 0, !(disp?.firstOrNull() as? String).equals("attachment", true) && n.getOrNull(3) != null)
     }
 
-    /** A line of the server is read byte by byte, and some servers write names as they are. */
-    private fun utf(s: String): String = if (s.all { it.code < 128 } || s.any { it.code > 255 }) s else String(s.toByteArray(Charsets.ISO_8859_1), Charsets.UTF_8).let { if ('\uFFFD' in it) s else it }
-
     /** [key] from a list of names and values. A long or foreign name comes in numbered parts or percent encoded (RFC 2231). */
     private fun name(params: List<*>?, key: String): String {
         val all = params.orEmpty().chunked(2).mapNotNull { p -> (p.getOrNull(0) as? String)?.lowercase()?.let { k -> (p.getOrNull(1) as? String)?.let { k to it } } }.toMap()
-        all[key]?.let { return Mime.decodeWords(utf(it)) }
+        all[key]?.let { return Mime.decodeWords(it) }
         val parts = all.filterKeys { it.startsWith("$key*") }.entries.sortedBy { it.key.removePrefix("$key*").trimEnd('*').toIntOrNull() ?: 0 }
         if (parts.isEmpty()) return ""
         val raw = parts.joinToString("") { it.value }

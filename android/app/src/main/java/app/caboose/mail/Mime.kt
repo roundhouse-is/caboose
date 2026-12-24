@@ -69,8 +69,12 @@ object Mime {
         return out.toByteArray()
     }
 
+    /** Headers and lines of the server are read byte by byte, and some senders and servers write UTF-8 as it is. */
+    private fun utf(s: String): String = if (s.all { it.code < 128 } || s.any { it.code > 255 }) s else String(s.toByteArray(latin1), Charsets.UTF_8).let { if ('�' in it) s else it }
+
     /** RFC 2047 encoded words in a header value. */
-    fun decodeWords(v: String): String {
+    fun decodeWords(raw: String): String {
+        val v = utf(raw)
         val re = Regex("=\\?([^?]+)\\?([bBqQ])\\?([^?]*)\\?=")
         var last = 0
         val sb = StringBuilder()
