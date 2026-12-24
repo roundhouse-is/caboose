@@ -29,6 +29,7 @@
     "Outcome.parcels": 20,
     "Page.items": 200,
     "State.works": 20,
-    "Stopped.done": 20
+    "Stopped.done": 20,
+    "Tried.files": 200
   }
 }

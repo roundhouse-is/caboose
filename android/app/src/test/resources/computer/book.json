@@ -59,6 +59,32 @@
       {"connected": {}, "at": 100, "computers": 2},
       {"live": {"type": "goodbye", "content": {"removed": false}}, "at": 110, "computer": {"goodbye": "closed"}},
       {"hello": {"computer": "c-0b11", "name": "Attic"}, "at": 120, "computers": 2, "computer": {"name": "Home computer", "goodbye": "closed", "contact": 110}}
+    ]},
+    {"name": "a work that got further comes alone", "steps": [
+      {"connected": {}, "at": 100},
+      {"live": {"type": "work", "content": {"work": "w-1", "kind": "job", "place": "Holiday", "started": 90, "doing": null, "state": {"type": "failed", "content": {"why": "locked", "seconds": null, "until": null}}, "tried": null}}, "at": 105, "computer": {"state": false, "contact": 105}},
+      {"live": {"type": "state"}, "state": {"works": [{"work": "w-2", "kind": "job", "place": "Holiday", "started": 90, "doing": null, "state": {"type": "going"}, "tried": null}, {"work": "w-1", "kind": "job", "place": "Holiday", "started": 90, "doing": null, "state": {"type": "going"}, "tried": null}]}, "at": 110, "computer": {"works": "w-2 going, w-1 going"}},
+      {"live": {"type": "work", "content": {"work": "w-1", "kind": "job", "place": "Holiday", "started": 90, "doing": null, "state": {"type": "failed", "content": {"why": "locked", "seconds": null, "until": null}}, "tried": null}}, "at": 120, "computer": {"works": "w-2 going, w-1 failed", "contact": 120}},
+      {"live": {"type": "work", "content": {"work": "w-9", "kind": "job", "place": "Holiday", "started": 90, "doing": null, "state": {"type": "going"}, "tried": null}}, "at": 130, "computer": {"works": "w-2 going, w-1 failed"}}
+    ]},
+    {"name": "the end of a work is not seen before its files are here", "steps": [
+      {"connected": {}, "at": 100},
+      {"live": {"type": "news", "content": {"n": 5, "at": 100, "news": {"type": "workEnded", "content": {"work": "w-1"}}}}, "at": 110, "news": 5, "computer": {"seen": 0}},
+      {"live": {"type": "news", "content": {"n": 6, "at": 100, "news": {"type": "putBack"}}}, "at": 110, "news": 6},
+      {"shown": 6, "computer": {"seen": 4}},
+      {"live": {"type": "news", "content": {"n": 5, "at": 100, "news": {"type": "workEnded", "content": {"work": "w-1"}}}}, "at": 110, "news": 5, "computer": {"seen": 4}},
+      {"live": {"type": "news", "content": {"n": 6, "at": 100, "news": {"type": "putBack"}}}, "at": 110, "news": null},
+      {"stored": "w-9", "computer": {"seen": 4}},
+      {"stored": "w-1", "computer": {"seen": 6}},
+      {"live": {"type": "news", "content": {"n": 5, "at": 100, "news": {"type": "workEnded", "content": {"work": "w-1"}}}}, "at": 110, "news": null, "computer": {"seen": 6}}
+    ]},
+    {"name": "the first of two ends holds back what was seen", "steps": [
+      {"connected": {}, "at": 100},
+      {"live": {"type": "news", "content": {"n": 5, "at": 100, "news": {"type": "workEnded", "content": {"work": "w-1"}}}}, "at": 110, "news": 5},
+      {"live": {"type": "news", "content": {"n": 7, "at": 100, "news": {"type": "workEnded", "content": {"work": "w-2"}}}}, "at": 110, "news": 7},
+      {"stored": "w-2", "computer": {"seen": 0}},
+      {"shown": 8, "computer": {"seen": 4}},
+      {"stored": "w-1", "computer": {"seen": 8}}
     ]}
   ]
 }

@@ -7,7 +7,7 @@
     {"name": "the answer is asked for and gone", "body": "{\"why\":\"expired\",\"seconds\":null,\"until\":null}", "refusal": {"why": "expired"}, "repeat": "tell", "code": "lookForNew"},
     {"name": "it never came", "body": "{\"why\":\"notFound\"}", "refusal": {"why": "notFound"}, "repeat": "sendAgain", "code": "typeAgain"},
     {"name": "a pause says nothing about a second time", "body": "{\"error\":{\"type\":\"caboose\",\"code\":\"paused\",\"message\":\"for logs\",\"until\":1798054920}}", "refusal": {"why": "paused", "until": 1798054920}, "repeat": null},
-    {"name": "too many at once", "body": "{\"why\":\"tooMany\",\"seconds\":30}", "refusal": {"why": "tooMany", "seconds": 30}, "repeat": null},
+    {"name": "too many at once", "body": "{\"why\":\"tooMany\",\"seconds\":30}", "refusal": {"why": "tooMany", "seconds": 30}, "repeat": null, "code": "askForNew"},
     {"name": "it failed there", "body": "{\"why\":\"failed\"}", "refusal": {"why": "failed"}, "repeat": null},
     {"name": "a reason of a later contract", "body": "{\"why\":\"moonIsFull\",\"seconds\":5}", "refusal": {"why": "failed", "seconds": 5}, "repeat": null},
     {"name": "a reason of a later contract from the AI", "body": "{\"error\":{\"type\":\"caboose\",\"code\":\"moonIsFull\"}}", "refusal": {"why": "failed"}, "repeat": null},

@@ -30,6 +30,10 @@ nonisolated public enum ComputerAiState: Codable, Sendable, Equatable, Hashable 
 	case tooSmall
 	/// Other programs need the memory now.
 	case noRoom
+	/// This computer could answer, nobody has turned its AI on, and no service here answers. The
+	/// phone offers an AI of its own, or to turn this one on at the computer.
+	case notTurnedOn
+	/// Such as after somebody stopped the download, or when there is no AI for this computer.
 	case nobody
 
 	enum CodingKeys: String, CodingKey, Codable {
@@ -37,6 +41,7 @@ nonisolated public enum ComputerAiState: Codable, Sendable, Equatable, Hashable 
 			gettingReady,
 			tooSmall,
 			noRoom,
+			notTurnedOn,
 			nobody
 	}
 
@@ -62,6 +67,9 @@ nonisolated public enum ComputerAiState: Codable, Sendable, Equatable, Hashable 
 			case .noRoom:
 				self = .noRoom
 				return
+			case .notTurnedOn:
+				self = .notTurnedOn
+				return
 			case .nobody:
 				self = .nobody
 				return
@@ -82,6 +90,8 @@ nonisolated public enum ComputerAiState: Codable, Sendable, Equatable, Hashable 
 			try container.encode(CodingKeys.tooSmall, forKey: .type)
 		case .noRoom:
 			try container.encode(CodingKeys.noRoom, forKey: .type)
+		case .notTurnedOn:
+			try container.encode(CodingKeys.notTurnedOn, forKey: .type)
 		case .nobody:
 			try container.encode(CodingKeys.nobody, forKey: .type)
 		}
@@ -175,7 +185,10 @@ nonisolated public struct ComputerAi: Codable, Sendable, Equatable, Hashable {
 	}
 }
 
-/// The answer to a card. When the card has changed the fault is `changed`, and a new one comes.
+/// The answer to a card, `Done` at once. The computer looks at the folder when the work begins. If it
+/// changed, nothing is done, and the same work comes back as `needsOk` with a new card. That is no
+/// new work. The same answer to the same card is `Done` again, also when a new card is open by then.
+/// Any other answer to a card that is not the open one is `changed`, or `expired` after its day.
 nonisolated public struct ComputerAllow: Codable, Sendable, Equatable, Hashable {
 	public let work: ComputerId
 	public let ok: ComputerId
@@ -201,6 +214,8 @@ nonisolated public enum ComputerCallResult: Codable, Sendable, Equatable, Hashab
 	case parcel(ComputerParcel)
 	case work(ComputerWork)
 	case moves(ComputerMoves)
+	/// Since contract 3.
+	case tried(ComputerTried)
 	case fault(ComputerFault)
 
 	enum CodingKeys: String, CodingKey, Codable {
@@ -211,6 +226,7 @@ nonisolated public enum ComputerCallResult: Codable, Sendable, Equatable, Hashab
 			parcel,
 			work,
 			moves,
+			tried,
 			fault
 	}
 
@@ -253,6 +269,11 @@ nonisolated public enum ComputerCallResult: Codable, Sendable, Equatable, Hashab
 					self = .moves(content)
 					return
 				}
+			case .tried:
+				if let content = try? container.decode(ComputerTried.self, forKey: .content) {
+					self = .tried(content)
+					return
+				}
 			case .fault:
 				if let content = try? container.decode(ComputerFault.self, forKey: .content) {
 					self = .fault(content)
@@ -284,6 +305,9 @@ nonisolated public enum ComputerCallResult: Codable, Sendable, Equatable, Hashab
 			try container.encode(content, forKey: .content)
 		case .moves(let content):
 			try container.encode(CodingKeys.moves, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .tried(let content):
+			try container.encode(CodingKeys.tried, forKey: .type)
 			try container.encode(content, forKey: .content)
 		case .fault(let content):
 			try container.encode(CodingKeys.fault, forKey: .type)
@@ -481,7 +505,8 @@ nonisolated public struct ComputerCallUndoInner: Codable, Sendable, Equatable, H
 	}
 }
 nonisolated public enum ComputerCall: Codable, Sendable, Equatable, Hashable {
-	/// The first call of a phone that was let in, and again after an update of either side.
+	/// The first call of a phone that was let in, and again after an update of either
+	/// side and when what it lacks has changed.
 	case introduce(ComputerIntroduce)
 	/// Everything up to this number was shown or written down.
 	case seen(ComputerCallSeenInner)
@@ -497,8 +522,12 @@ nonisolated public enum ComputerCall: Codable, Sendable, Equatable, Hashable {
 	case removeFolder(ComputerCallRemoveFolderInner)
 	/// Answered with a `Page`.
 	case list(ComputerList)
-	/// Things in the phone's own folder. At most 500, otherwise `tooMany`.
+	/// Things in the phone's own folder. At most 500, otherwise `tooMany`. Answered with `Done` when
+	/// all of it is gone, also when it was gone before. Otherwise with a `Page` of the files that are
+	/// still there, such as one that a program has open. The same again as a new call tries only
+	/// those.
 	case deleteOwn(ComputerCallDeleteOwnInner)
+	/// Answered like `DeleteOwn`.
 	case emptyOwnFolder
 	/// A file of a folder that `List` shows, answered with a `Parcel`. A folder comes as a zip.
 	case open(ComputerCallOpenInner)
@@ -510,7 +539,9 @@ nonisolated public enum ComputerCall: Codable, Sendable, Equatable, Hashable {
 	case start(ComputerStart)
 	/// Before its next step, never in the middle of one.
 	case stop(ComputerCallStopInner)
-	/// The whole list behind a card, answered with `Moves`.
+	/// The whole list behind a card, answered with `Moves`. Once the work has ended: the files that
+	/// did not work, answered with `Tried`. `notFound` when there are none, when the phone has seen
+	/// the end, and in a contract before 3.
 	case showList(ComputerCallShowListInner)
 	case allow(ComputerAllow)
 	/// Answered with `Moves` when some files could not go back: those are in it.
@@ -796,6 +827,20 @@ nonisolated public enum ComputerWhy: String, Codable, Sendable, Equatable, Hasha
 	case callNotKnown
 	case updatePhone
 	case updateComputer
+	/// Such as HEIC for now, or a film. For one file of a work, like the next four. Since
+	/// contract 3.
+	case notThisKind
+	/// Such as a photo that is cut off.
+	case damaged
+	/// Such as a PDF with a password.
+	case locked
+	/// A PDF with layers that are switched off. The new file would show them.
+	case hiddenLayers
+	/// The only one of these five that is worth a second try.
+	case tookTooLong
+	/// A work that was stopped is not done with these files: see `WorkState.Stopped.ending`. The same
+	/// call works once that is gone. Since contract 3.
+	case busy
 	case failed
 }
 
@@ -986,10 +1031,22 @@ nonisolated public struct ComputerIntroduce: Codable, Sendable, Equatable, Hasha
 	/// The public half of the key that signs a picked file: P-256, SPKI, in base64. Missing without
 	/// a screen lock.
 	public let pickKey: String?
+	/// For what no service is set up on this phone, always all of it: "chat", "photos", "hearing",
+	/// "speaking", "decisions", "search". An unknown word is ignored. A service that is there and
+	/// does not answer is not lacking. What a connected computer does with its own AI is no
+	/// service, but one that was added at a computer and is shared with the phones is.
+	/// Missing when the phone does not know: then the computer keeps what it heard last. Since
+	/// contract 2.
+	public let lacks: [String]?
+	/// The phone hears or speaks with a voice of its own. It takes no word out of `lacks`. Missing
+	/// as there. Since contract 2.
+	public let ownVoice: Bool?
 
-	public init(contract: ComputerVersions, pickKey: String?) {
+	public init(contract: ComputerVersions, pickKey: String?, lacks: [String]?, ownVoice: Bool?) {
 		self.contract = contract
 		self.pickKey = pickKey
+		self.lacks = lacks
+		self.ownVoice = ownVoice
 	}
 }
 
@@ -1081,6 +1138,29 @@ nonisolated public struct ComputerMoves: Codable, Sendable, Equatable, Hashable 
 		self.moves = moves
 		self.count = count
 		self.more = more
+	}
+}
+
+/// A file in a folder that the phone may look into.
+nonisolated public struct ComputerPick: Codable, Sendable, Equatable, Hashable {
+	public let folder: ComputerId
+	public let path: String
+
+	public init(folder: ComputerId, path: String) {
+		self.folder = folder
+		self.path = path
+	}
+}
+
+/// It stays where it was.
+nonisolated public struct ComputerNotDone: Codable, Sendable, Equatable, Hashable {
+	/// Exactly as the phone sent it, if it did. The phone's own folder is "own".
+	public let file: ComputerPick
+	public let why: ComputerWhy
+
+	public init(file: ComputerPick, why: ComputerWhy) {
+		self.file = file
+		self.why = why
 	}
 }
 
@@ -1379,7 +1459,7 @@ nonisolated public struct ComputerOther: Codable, Sendable, Equatable, Hashable 
 	}
 }
 
-/// Its bytes are at `GET /caboose/1/parcel/{parcel}`, also in part.
+/// Its bytes are at `GET /caboose/2/parcel/{parcel}`, also in part.
 nonisolated public struct ComputerParcel: Codable, Sendable, Equatable, Hashable {
 	public let parcel: ComputerId
 	public let name: String
@@ -1412,8 +1492,12 @@ nonisolated public struct ComputerOutcome: Codable, Sendable, Equatable, Hashabl
 	public let folders: Int?
 	/// The `did` that can be undone.
 	public let undo: ComputerId?
+	/// What at least one of the old files had and the new ones have not: "chapters", "attachments",
+	/// "formFields", "readingMarks", "signatures", "media" for films, sounds and 3D. An unknown word
+	/// is ignored. Missing when nothing is lost, and before contract 3.
+	public let leftBehind: [String]?
 
-	public init(files: [ComputerItem], count: Int, parcels: [ComputerParcel], bytesBefore: ComputerBytes?, moved: Int?, folders: Int?, undo: ComputerId?) {
+	public init(files: [ComputerItem], count: Int, parcels: [ComputerParcel], bytesBefore: ComputerBytes?, moved: Int?, folders: Int?, undo: ComputerId?, leftBehind: [String]?) {
 		self.files = files
 		self.count = count
 		self.parcels = parcels
@@ -1421,6 +1505,7 @@ nonisolated public struct ComputerOutcome: Codable, Sendable, Equatable, Hashabl
 		self.moved = moved
 		self.folders = folders
 		self.undo = undo
+		self.leftBehind = leftBehind
 	}
 }
 
@@ -1450,17 +1535,6 @@ nonisolated public struct ComputerPage: Codable, Sendable, Equatable, Hashable {
 	public init(items: [ComputerItem], more: String?) {
 		self.items = items
 		self.more = more
-	}
-}
-
-/// A file in a folder that the phone may look into.
-nonisolated public struct ComputerPick: Codable, Sendable, Equatable, Hashable {
-	public let folder: ComputerId
-	public let path: String
-
-	public init(folder: ComputerId, path: String) {
-		self.folder = folder
-		self.path = path
 	}
 }
 
@@ -1746,14 +1820,25 @@ nonisolated public struct ComputerWorkStateStoppedInner: Codable, Sendable, Equa
 	public let done: [ComputerOkItem]
 	/// How many were done.
 	public let count: Int
-	/// How many were not done.
+	/// How many files the work did not come to, or did not finish, so
+	/// `tried.worked + tried.failed + open` is `tried.asked`. A job takes them in the order of
+	/// `from`, so these are the last ones. What was already made of the one that is not finished
+	/// is taken away again. Before contract 3 this counts those that did not work too.
 	public let open: Int
+	/// As in `Outcome`, for the new files that are there.
+	public let leftBehind: [String]?
+	/// True as long as a file is still being moved, or parts are being taken away: the numbers
+	/// are not the last ones, and the same files cannot be worked on yet. Then it is missing.
+	/// Since contract 3.
+	public let ending: Bool?
 
-	public init(there: Bool, done: [ComputerOkItem], count: Int, open: Int) {
+	public init(there: Bool, done: [ComputerOkItem], count: Int, open: Int, leftBehind: [String]?, ending: Bool?) {
 		self.there = there
 		self.done = done
 		self.count = count
 		self.open = open
+		self.leftBehind = leftBehind
+		self.ending = ending
 	}
 }
 nonisolated public enum ComputerWorkState: Codable, Sendable, Equatable, Hashable {
@@ -1761,7 +1846,10 @@ nonisolated public enum ComputerWorkState: Codable, Sendable, Equatable, Hashabl
 	case going
 	case needsOk(ComputerOkCard)
 	case stopped(ComputerWorkStateStoppedInner)
+	/// Something was done, or there was nothing to do. `Work.tried` has the files that did not
+	/// work. A phone with a contract before 3 gets `Failed` when there are any.
 	case ended(ComputerOutcome)
+	/// None of its files worked, or it never began.
 	case failed(ComputerFault)
 
 	enum CodingKeys: String, CodingKey, Codable {
@@ -1838,6 +1926,29 @@ nonisolated public enum ComputerWorkState: Codable, Sendable, Equatable, Hashabl
 	}
 }
 
+/// Every file of a work counts once: those of a `Job` as the phone picked them, those of a `Put` or
+/// a `Sort` as they stood on the card. What `asked` has more than the two others is
+/// `WorkState.Stopped.open`. In a work that `Failed`, only `Job.JoinPdfs` can have more: `files`
+/// names what stands in the way. The other files are fine, but no new file was made.
+nonisolated public struct ComputerTried: Codable, Sendable, Equatable, Hashable {
+	public let asked: Int
+	public let worked: Int
+	/// Those that did not work, or only in part. One of them does not end the work.
+	public let failed: Int
+	/// These are they. At most 200, and the rest with `ShowList`.
+	public let files: [ComputerNotDone]
+	/// Send it as `after`. Missing on the last page.
+	public let more: String?
+
+	public init(asked: Int, worked: Int, failed: Int, files: [ComputerNotDone], more: String?) {
+		self.asked = asked
+		self.worked = worked
+		self.failed = failed
+		self.files = files
+		self.more = more
+	}
+}
+
 nonisolated public struct ComputerWork: Codable, Sendable, Equatable, Hashable {
 	public let work: ComputerId
 	public let kind: ComputerWorkKind
@@ -1846,14 +1957,18 @@ nonisolated public struct ComputerWork: Codable, Sendable, Equatable, Hashable {
 	public let started: ComputerTime
 	public let doing: ComputerDoing?
 	public let state: ComputerWorkState
+	/// What came of its files, once it has ended, failed or was stopped. Missing when nothing was
+	/// tried, and before contract 3.
+	public let tried: ComputerTried?
 
-	public init(work: ComputerId, kind: ComputerWorkKind, place: String, started: ComputerTime, doing: ComputerDoing?, state: ComputerWorkState) {
+	public init(work: ComputerId, kind: ComputerWorkKind, place: String, started: ComputerTime, doing: ComputerDoing?, state: ComputerWorkState, tried: ComputerTried?) {
 		self.work = work
 		self.kind = kind
 		self.place = place
 		self.started = started
 		self.doing = doing
 		self.state = state
+		self.tried = tried
 	}
 }
 

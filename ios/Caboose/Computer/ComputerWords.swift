@@ -48,6 +48,20 @@ nonisolated enum ComputerWords {
         }
     }
 
+    /// Why one file of a work did not work.
+    static func notDone(_ why: ComputerWhy) -> String {
+        switch why {
+        case .notThisKind: "This kind of file does not work yet."
+        case .damaged: "The file is damaged."
+        case .locked: "It needs a password."
+        case .hiddenLayers: "It has layers that are switched off."
+        case .tookTooLong: "It took too long."
+        case .changed: "It was changed or is gone."
+        case .diskFull: "There is no room at the computer."
+        default: "It did not work."
+        }
+    }
+
     /// With its day when that is not today.
     private static func clock(_ at: Int, _ now: Int, _ zone: TimeZone) -> String {
         var days = Calendar(identifier: .gregorian)

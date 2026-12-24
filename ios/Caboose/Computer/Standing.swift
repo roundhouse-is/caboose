@@ -55,7 +55,7 @@ nonisolated enum Standing: Equatable, Sendable {
         if !connected { return ends != nil ? paused : .away(since: computer.contact) }
         if forAll != nil || forMe { return paused }
         switch computer.state?.ai.state {
-        case .tooSmall, .nobody: return .noAi
+        case .notTurnedOn, .tooSmall, .nobody: return .noAi
         case .gettingReady(let g): return .gettingReady(seconds: g.seconds)
         case .noRoom: return .noRoom
         case .ready, nil: break

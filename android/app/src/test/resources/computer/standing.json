@@ -74,6 +74,8 @@
       "standing": {"type": "gettingReady", "seconds": 20}, "question": "goesOut", "line": ["Home computer is getting ready, less than a minute.", "You can ask already."], "setting": "Getting ready"},
     {"name": "no memory free", "state": {"ai": {"state": {"type": "noRoom"}}},
       "standing": {"type": "noRoom"}, "question": "ownAi", "line": ["Home computer has no memory free just now.", "Your question is kept."], "setting": "Ready"},
+    {"name": "nobody turned its AI on", "state": {"ai": {"state": {"type": "notTurnedOn"}}},
+      "standing": {"type": "noAi"}, "question": "ownAi", "line": null, "setting": "Ready"},
     {"name": "next in the queue", "turn": {"request": "q-9", "place": 1, "seconds": 40},
       "standing": {"type": "busy", "before": 1, "seconds": 40}, "question": "goesOut", "line": ["Home computer is busy. You are next.", "Less than a minute."], "setting": "Ready"},
     {"name": "two before, and a time", "turn": {"request": "q-9", "place": 2, "seconds": 180},

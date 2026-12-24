@@ -90,6 +90,7 @@
             },
             "type": "waiting"
           },
+          "tried": null,
           "work": "w-1"
         },
         "type": "work"
@@ -115,6 +116,27 @@
       "id": "k-8",
       "result": {
         "content": {
+          "asked": 500,
+          "failed": 250,
+          "files": [
+            {
+              "file": {
+                "folder": "f-1",
+                "path": "June/251.jpg"
+              },
+              "why": "tookTooLong"
+            }
+          ],
+          "more": null,
+          "worked": 250
+        },
+        "type": "tried"
+      }
+    },
+    {
+      "id": "k-9",
+      "result": {
+        "content": {
           "seconds": null,
           "until": null,
           "why": "notLetInYet"
@@ -123,7 +145,7 @@
       }
     },
     {
-      "id": "k-9",
+      "id": "k-10",
       "result": {
         "content": {
           "items": [],
@@ -133,7 +155,25 @@
       }
     },
     {
-      "id": "k-10",
+      "id": "k-11",
+      "result": {
+        "content": {
+          "items": [
+            {
+              "bytes": 48213,
+              "changed": 1798047720,
+              "files": null,
+              "name": "Energy bills 2026.xlsx",
+              "path": "House/Energy bills 2026.xlsx"
+            }
+          ],
+          "more": null
+        },
+        "type": "page"
+      }
+    },
+    {
+      "id": "k-12",
       "result": {
         "content": {
           "count": 0,
@@ -152,6 +192,15 @@
             "newest": 2,
             "oldest": 1
           },
+          "lacks": [
+            "chat",
+            "photos",
+            "hearing",
+            "speaking",
+            "decisions",
+            "search"
+          ],
+          "ownVoice": true,
           "pickKey": "MFkwEwYH"
         },
         "type": "introduce"
@@ -351,11 +400,28 @@
             "newest": 2,
             "oldest": 1
           },
+          "lacks": null,
+          "ownVoice": null,
           "pickKey": null
         },
         "type": "introduce"
       },
       "id": "k-20"
+    },
+    {
+      "call": {
+        "content": {
+          "contract": {
+            "newest": 2,
+            "oldest": 1
+          },
+          "lacks": [],
+          "ownVoice": false,
+          "pickKey": null
+        },
+        "type": "introduce"
+      },
+      "id": "k-21"
     },
     {
       "call": {
@@ -367,7 +433,7 @@
         },
         "type": "list"
       },
-      "id": "k-21"
+      "id": "k-22"
     },
     {
       "call": {
@@ -381,7 +447,7 @@
         },
         "type": "find"
       },
-      "id": "k-22"
+      "id": "k-23"
     },
     {
       "call": {
@@ -391,7 +457,7 @@
         },
         "type": "showList"
       },
-      "id": "k-23"
+      "id": "k-24"
     },
     {
       "call": {
@@ -403,7 +469,7 @@
         },
         "type": "allow"
       },
-      "id": "k-24"
+      "id": "k-25"
     },
     {
       "call": {
@@ -415,7 +481,7 @@
         },
         "type": "allow"
       },
-      "id": "k-25"
+      "id": "k-26"
     },
     {
       "call": {
@@ -432,7 +498,7 @@
         },
         "type": "start"
       },
-      "id": "k-26"
+      "id": "k-27"
     },
     {
       "call": {
@@ -448,7 +514,7 @@
         },
         "type": "start"
       },
-      "id": "k-27"
+      "id": "k-28"
     },
     {
       "call": {
@@ -478,7 +544,7 @@
         },
         "type": "start"
       },
-      "id": "k-28"
+      "id": "k-29"
     },
     {
       "call": {
@@ -508,7 +574,7 @@
         },
         "type": "start"
       },
-      "id": "k-29"
+      "id": "k-30"
     },
     {
       "call": {
@@ -538,7 +604,7 @@
         },
         "type": "start"
       },
-      "id": "k-30"
+      "id": "k-31"
     },
     {
       "call": {
@@ -568,7 +634,7 @@
         },
         "type": "start"
       },
-      "id": "k-31"
+      "id": "k-32"
     },
     {
       "call": {
@@ -601,7 +667,7 @@
         },
         "type": "start"
       },
-      "id": "k-32"
+      "id": "k-33"
     },
     {
       "call": {
@@ -631,7 +697,7 @@
         },
         "type": "start"
       },
-      "id": "k-33"
+      "id": "k-34"
     },
     {
       "call": {
@@ -658,7 +724,7 @@
         },
         "type": "start"
       },
-      "id": "k-34"
+      "id": "k-35"
     },
     {
       "call": {
@@ -674,7 +740,7 @@
         },
         "type": "start"
       },
-      "id": "k-35"
+      "id": "k-36"
     },
     {
       "call": {
@@ -690,7 +756,7 @@
         },
         "type": "start"
       },
-      "id": "k-36"
+      "id": "k-37"
     },
     {
       "call": {
@@ -706,7 +772,7 @@
         },
         "type": "start"
       },
-      "id": "k-37"
+      "id": "k-38"
     },
     {
       "call": {
@@ -722,7 +788,7 @@
         },
         "type": "start"
       },
-      "id": "k-38"
+      "id": "k-39"
     }
   ],
   "Fault": [
@@ -844,6 +910,36 @@
     {
       "seconds": null,
       "until": null,
+      "why": "notThisKind"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "damaged"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "locked"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "hiddenLayers"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "tookTooLong"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "busy"
+    },
+    {
+      "seconds": null,
+      "until": null,
       "why": "failed"
     },
     {
@@ -860,7 +956,7 @@
       ],
       "computer": "c-7f3a",
       "contract": {
-        "newest": 1,
+        "newest": 3,
         "oldest": 1
       },
       "language": "en",
@@ -876,7 +972,7 @@
       ],
       "computer": "c-7f3a",
       "contract": {
-        "newest": 1,
+        "newest": 3,
         "oldest": 1
       },
       "language": "en",
@@ -892,7 +988,7 @@
       ],
       "computer": "c-7f3a",
       "contract": {
-        "newest": 1,
+        "newest": 3,
         "oldest": 1
       },
       "language": "en",
@@ -911,7 +1007,7 @@
       ],
       "computer": "c-7f3a",
       "contract": {
-        "newest": 1,
+        "newest": 3,
         "oldest": 1
       },
       "language": "en",
@@ -927,7 +1023,7 @@
       ],
       "computer": "c-7f3a",
       "contract": {
-        "newest": 1,
+        "newest": 3,
         "oldest": 1
       },
       "language": "en",
@@ -1103,6 +1199,7 @@
               },
               "type": "waiting"
             },
+            "tried": null,
             "work": "w-1"
           },
           {
@@ -1117,6 +1214,7 @@
             "state": {
               "type": "going"
             },
+            "tried": null,
             "work": "w-2"
           },
           {
@@ -1157,6 +1255,7 @@
               },
               "type": "needsOk"
             },
+            "tried": null,
             "work": "w-3"
           },
           {
@@ -1170,7 +1269,7 @@
             "started": 1798047720,
             "state": {
               "content": {
-                "count": 2,
+                "count": 1,
                 "done": [
                   {
                     "note": "to June",
@@ -1181,10 +1280,29 @@
                     "title": "Garden.jpg"
                   }
                 ],
+                "ending": null,
+                "leftBehind": [
+                  "chapters"
+                ],
                 "open": 210,
                 "there": true
               },
               "type": "stopped"
+            },
+            "tried": {
+              "asked": 212,
+              "failed": 1,
+              "files": [
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/2.jpg"
+                  },
+                  "why": "damaged"
+                }
+              ],
+              "more": null,
+              "worked": 1
             },
             "work": "w-4"
           },
@@ -1344,6 +1462,14 @@
                   }
                 ],
                 "folders": 14,
+                "leftBehind": [
+                  "chapters",
+                  "attachments",
+                  "formFields",
+                  "readingMarks",
+                  "signatures",
+                  "media"
+                ],
                 "moved": 212,
                 "parcels": [
                   {
@@ -1357,6 +1483,1414 @@
                 "undo": "d-1"
               },
               "type": "ended"
+            },
+            "tried": {
+              "asked": 500,
+              "failed": 250,
+              "files": [
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/1.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/2.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/3.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/4.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/5.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/6.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/7.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/8.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/9.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/10.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/11.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/12.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/13.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/14.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/15.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/16.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/17.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/18.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/19.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/20.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/21.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/22.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/23.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/24.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/25.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/26.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/27.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/28.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/29.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/30.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/31.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/32.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/33.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/34.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/35.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/36.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/37.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/38.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/39.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/40.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/41.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/42.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/43.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/44.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/45.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/46.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/47.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/48.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/49.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/50.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/51.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/52.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/53.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/54.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/55.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/56.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/57.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/58.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/59.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/60.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/61.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/62.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/63.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/64.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/65.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/66.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/67.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/68.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/69.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/70.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/71.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/72.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/73.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/74.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/75.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/76.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/77.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/78.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/79.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/80.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/81.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/82.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/83.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/84.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/85.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/86.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/87.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/88.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/89.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/90.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/91.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/92.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/93.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/94.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/95.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/96.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/97.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/98.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/99.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/100.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/101.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/102.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/103.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/104.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/105.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/106.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/107.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/108.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/109.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/110.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/111.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/112.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/113.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/114.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/115.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/116.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/117.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/118.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/119.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/120.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/121.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/122.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/123.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/124.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/125.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/126.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/127.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/128.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/129.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/130.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/131.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/132.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/133.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/134.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/135.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/136.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/137.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/138.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/139.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/140.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/141.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/142.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/143.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/144.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/145.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/146.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/147.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/148.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/149.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/150.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/151.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/152.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/153.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/154.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/155.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/156.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/157.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/158.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/159.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/160.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/161.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/162.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/163.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/164.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/165.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/166.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/167.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/168.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/169.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/170.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/171.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/172.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/173.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/174.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/175.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/176.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/177.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/178.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/179.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/180.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/181.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/182.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/183.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/184.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/185.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/186.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/187.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/188.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/189.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/190.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/191.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/192.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/193.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/194.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/195.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/196.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/197.jpg"
+                  },
+                  "why": "notThisKind"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/198.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/199.jpg"
+                  },
+                  "why": "damaged"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/200.jpg"
+                  },
+                  "why": "notThisKind"
+                }
+              ],
+              "more": "200",
+              "worked": 250
             },
             "work": "w-5"
           },
@@ -1372,6 +2906,21 @@
                 "why": "diskFull"
               },
               "type": "failed"
+            },
+            "tried": {
+              "asked": 1,
+              "failed": 1,
+              "files": [
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/1.jpg"
+                  },
+                  "why": "diskFull"
+                }
+              ],
+              "more": null,
+              "worked": 0
             },
             "work": "w-6"
           },
@@ -1391,6 +2940,7 @@
               },
               "type": "waiting"
             },
+            "tried": null,
             "work": "w-7"
           },
           {
@@ -1431,6 +2981,7 @@
               },
               "type": "needsOk"
             },
+            "tried": null,
             "work": "w-8"
           },
           {
@@ -1448,13 +2999,102 @@
                 "count": 0,
                 "files": [],
                 "folders": null,
+                "leftBehind": null,
                 "moved": null,
                 "parcels": [],
                 "undo": null
               },
               "type": "ended"
             },
+            "tried": null,
             "work": "w-9"
+          },
+          {
+            "doing": {
+              "count": 212,
+              "deed": "delete",
+              "thing": "photos"
+            },
+            "kind": "job",
+            "place": "Photos 2026",
+            "started": 1798047720,
+            "state": {
+              "content": {
+                "seconds": null,
+                "until": null,
+                "why": "failed"
+              },
+              "type": "failed"
+            },
+            "tried": {
+              "asked": 4,
+              "failed": 2,
+              "files": [
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/2.jpg"
+                  },
+                  "why": "locked"
+                },
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/3.jpg"
+                  },
+                  "why": "hiddenLayers"
+                }
+              ],
+              "more": null,
+              "worked": 0
+            },
+            "work": "w-10"
+          },
+          {
+            "doing": {
+              "count": 212,
+              "deed": "undo",
+              "thing": "photos"
+            },
+            "kind": "put",
+            "place": "Photos 2026",
+            "started": 1798047720,
+            "state": {
+              "content": {
+                "count": 1,
+                "done": [
+                  {
+                    "note": "to June",
+                    "title": "Lake.jpg"
+                  },
+                  {
+                    "note": null,
+                    "title": "Garden.jpg"
+                  }
+                ],
+                "ending": true,
+                "leftBehind": null,
+                "open": 210,
+                "there": false
+              },
+              "type": "stopped"
+            },
+            "tried": {
+              "asked": 212,
+              "failed": 1,
+              "files": [
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/2.jpg"
+                  },
+                  "why": "damaged"
+                }
+              ],
+              "more": null,
+              "worked": 1
+            },
+            "work": "w-11"
           }
         ],
         "you": {
@@ -1531,6 +3171,7 @@
           },
           "type": "needsOk"
         },
+        "tried": null,
         "work": "w-3"
       },
       "type": "work"
@@ -1912,6 +3553,7 @@
             },
             "type": "waiting"
           },
+          "tried": null,
           "work": "w-1"
         },
         {
@@ -1926,6 +3568,7 @@
           "state": {
             "type": "going"
           },
+          "tried": null,
           "work": "w-2"
         },
         {
@@ -1966,6 +3609,7 @@
             },
             "type": "needsOk"
           },
+          "tried": null,
           "work": "w-3"
         },
         {
@@ -1979,7 +3623,7 @@
           "started": 1798047720,
           "state": {
             "content": {
-              "count": 2,
+              "count": 1,
               "done": [
                 {
                   "note": "to June",
@@ -1990,10 +3634,29 @@
                   "title": "Garden.jpg"
                 }
               ],
+              "ending": null,
+              "leftBehind": [
+                "chapters"
+              ],
               "open": 210,
               "there": true
             },
             "type": "stopped"
+          },
+          "tried": {
+            "asked": 212,
+            "failed": 1,
+            "files": [
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/2.jpg"
+                },
+                "why": "damaged"
+              }
+            ],
+            "more": null,
+            "worked": 1
           },
           "work": "w-4"
         },
@@ -2153,6 +3816,14 @@
                 }
               ],
               "folders": 14,
+              "leftBehind": [
+                "chapters",
+                "attachments",
+                "formFields",
+                "readingMarks",
+                "signatures",
+                "media"
+              ],
               "moved": 212,
               "parcels": [
                 {
@@ -2166,6 +3837,1414 @@
               "undo": "d-1"
             },
             "type": "ended"
+          },
+          "tried": {
+            "asked": 500,
+            "failed": 250,
+            "files": [
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/1.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/2.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/3.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/4.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/5.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/6.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/7.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/8.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/9.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/10.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/11.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/12.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/13.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/14.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/15.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/16.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/17.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/18.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/19.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/20.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/21.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/22.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/23.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/24.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/25.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/26.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/27.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/28.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/29.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/30.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/31.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/32.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/33.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/34.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/35.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/36.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/37.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/38.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/39.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/40.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/41.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/42.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/43.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/44.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/45.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/46.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/47.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/48.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/49.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/50.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/51.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/52.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/53.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/54.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/55.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/56.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/57.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/58.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/59.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/60.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/61.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/62.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/63.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/64.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/65.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/66.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/67.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/68.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/69.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/70.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/71.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/72.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/73.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/74.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/75.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/76.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/77.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/78.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/79.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/80.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/81.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/82.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/83.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/84.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/85.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/86.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/87.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/88.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/89.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/90.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/91.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/92.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/93.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/94.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/95.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/96.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/97.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/98.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/99.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/100.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/101.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/102.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/103.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/104.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/105.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/106.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/107.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/108.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/109.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/110.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/111.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/112.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/113.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/114.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/115.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/116.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/117.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/118.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/119.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/120.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/121.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/122.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/123.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/124.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/125.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/126.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/127.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/128.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/129.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/130.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/131.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/132.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/133.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/134.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/135.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/136.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/137.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/138.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/139.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/140.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/141.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/142.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/143.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/144.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/145.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/146.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/147.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/148.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/149.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/150.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/151.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/152.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/153.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/154.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/155.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/156.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/157.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/158.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/159.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/160.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/161.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/162.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/163.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/164.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/165.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/166.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/167.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/168.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/169.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/170.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/171.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/172.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/173.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/174.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/175.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/176.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/177.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/178.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/179.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/180.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/181.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/182.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/183.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/184.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/185.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/186.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/187.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/188.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/189.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/190.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/191.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/192.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/193.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/194.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/195.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/196.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/197.jpg"
+                },
+                "why": "notThisKind"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/198.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/199.jpg"
+                },
+                "why": "damaged"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/200.jpg"
+                },
+                "why": "notThisKind"
+              }
+            ],
+            "more": "200",
+            "worked": 250
           },
           "work": "w-5"
         },
@@ -2181,6 +5260,21 @@
               "why": "diskFull"
             },
             "type": "failed"
+          },
+          "tried": {
+            "asked": 1,
+            "failed": 1,
+            "files": [
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/1.jpg"
+                },
+                "why": "diskFull"
+              }
+            ],
+            "more": null,
+            "worked": 0
           },
           "work": "w-6"
         },
@@ -2200,6 +5294,7 @@
             },
             "type": "waiting"
           },
+          "tried": null,
           "work": "w-7"
         },
         {
@@ -2240,6 +5335,7 @@
             },
             "type": "needsOk"
           },
+          "tried": null,
           "work": "w-8"
         },
         {
@@ -2257,13 +5353,102 @@
               "count": 0,
               "files": [],
               "folders": null,
+              "leftBehind": null,
               "moved": null,
               "parcels": [],
               "undo": null
             },
             "type": "ended"
           },
+          "tried": null,
           "work": "w-9"
+        },
+        {
+          "doing": {
+            "count": 212,
+            "deed": "delete",
+            "thing": "photos"
+          },
+          "kind": "job",
+          "place": "Photos 2026",
+          "started": 1798047720,
+          "state": {
+            "content": {
+              "seconds": null,
+              "until": null,
+              "why": "failed"
+            },
+            "type": "failed"
+          },
+          "tried": {
+            "asked": 4,
+            "failed": 2,
+            "files": [
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/2.jpg"
+                },
+                "why": "locked"
+              },
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/3.jpg"
+                },
+                "why": "hiddenLayers"
+              }
+            ],
+            "more": null,
+            "worked": 0
+          },
+          "work": "w-10"
+        },
+        {
+          "doing": {
+            "count": 212,
+            "deed": "undo",
+            "thing": "photos"
+          },
+          "kind": "put",
+          "place": "Photos 2026",
+          "started": 1798047720,
+          "state": {
+            "content": {
+              "count": 1,
+              "done": [
+                {
+                  "note": "to June",
+                  "title": "Lake.jpg"
+                },
+                {
+                  "note": null,
+                  "title": "Garden.jpg"
+                }
+              ],
+              "ending": true,
+              "leftBehind": null,
+              "open": 210,
+              "there": false
+            },
+            "type": "stopped"
+          },
+          "tried": {
+            "asked": 212,
+            "failed": 1,
+            "files": [
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/2.jpg"
+                },
+                "why": "damaged"
+              }
+            ],
+            "more": null,
+            "worked": 1
+          },
+          "work": "w-11"
         }
       ],
       "you": {
@@ -2524,10 +5709,7 @@
         },
         "room": 8192,
         "state": {
-          "content": {
-            "seconds": null
-          },
-          "type": "gettingReady"
+          "type": "notTurnedOn"
         },
         "voice": {
           "type": "nobody"
@@ -2555,6 +5737,68 @@
         },
         "name": null,
         "paused": true
+      }
+    },
+    {
+      "ai": {
+        "aloud": {
+          "content": {
+            "service": "4"
+          },
+          "type": "service"
+        },
+        "answers": {
+          "type": "thisPhone"
+        },
+        "photos": {
+          "type": "nobody"
+        },
+        "pictures": {
+          "type": "thisPhone"
+        },
+        "room": 8192,
+        "state": {
+          "content": {
+            "seconds": null
+          },
+          "type": "gettingReady"
+        },
+        "voice": {
+          "type": "computer"
+        }
+      },
+      "asks": [],
+      "can": [
+        "chat"
+      ],
+      "computer": {
+        "name": null,
+        "paused": {
+          "until": 1798051320
+        },
+        "system": "linux"
+      },
+      "folders": [],
+      "news": 12,
+      "others": [],
+      "ownFolder": {
+        "bytes": 6442450944,
+        "largest": null,
+        "short": false,
+        "things": 3
+      },
+      "services": [],
+      "works": [],
+      "you": {
+        "leaves": null,
+        "may": {
+          "content": {
+            "fetch": true
+          },
+          "type": "ownThings"
+        },
+        "name": null,
+        "paused": false
       }
     }
   ]

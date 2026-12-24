@@ -47,7 +47,7 @@ private final class Here {}
 
     @Test func whatTheComputerSaidDecidesHowItStands() throws {
         let base = try vector("standing"), now = try #require(base["now"]?.count), cases = try #require(base["cases"]?.items)
-        #expect(cases.count == 37)
+        #expect(cases.count == 38)
         for c in cases {
             let name = Comment(rawValue: c["name"]?.text ?? "")
             var book = ComputerBook()
@@ -85,7 +85,7 @@ private final class Here {}
 
     @Test func theBookKeepsWhatEachMessageChanges() throws {
         let base = try vector("standing"), cases = try #require(vector("book")["cases"]?.items)
-        #expect(cases.count == 9)
+        #expect(cases.count == 12)
         for c in cases {
             var book = ComputerBook()
             for (i, s) in (c["steps"]?.items ?? []).enumerated() {
@@ -95,6 +95,7 @@ private final class Here {}
                 else if let h = s["hello"] { try book.hears(hello(base, h), now: at) }
                 else if let l = s["live"] { news = try book.hears(id, live(base, l, s["state"]), now: at).map { Int($0.n) } }
                 else if let n = s["shown"]?.count { book.shown(id, news: n) }
+                else if let w = s["stored"]?.text { book.stored(id, work: w) }
                 else { #expect(s["without"] != nil, name); book.remove(id) }
                 if let want = s["news"] { #expect(news == want.count, name) }
                 if let want = s["computers"]?.count { #expect(book.computers.count == want, name) }
@@ -107,6 +108,7 @@ private final class Here {}
                     case "access": switch known.access { case .in: "in"; case .waiting: "waiting"; case .removed: "removed"; case .visitOver: "visitOver"; case .unknown: "unknown" }
                     case "goodbye": known.goodbye?.rawValue
                     case "state": "\(known.state != nil)"
+                    case "works": known.state?.works.map { w in "\(w.work) \(w.state == .going ? "going" : "failed")" }.joined(separator: ", ")
                     default: "no such field"
                     }
                     #expect(got == f.value.word, name)

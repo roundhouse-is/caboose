@@ -7,6 +7,9 @@ nonisolated enum CommonContract: Equatable, Sendable {
 
 /// What the contract asks of the phone beside its types. The Android app has the same rules, held by the vectors in `computer/`.
 nonisolated enum ContractRules {
+    /// What this app speaks.
+    static let speaks = ComputerVersions(oldest: 1, newest: 3)
+
     private static let letters = Set("23456789ABCDEFGHJKMNPQRSTUVWXYZ".unicodeScalars)
 
     /// The 12 letters and digits of a code as somebody typed it, or nil. Only a to z are made large: a sharp s would become two letters.

@@ -1,0 +1,54 @@
+{
+  "about": "What comes of a work at the computer, to what the phone may offer. Written here, not in the desktop project. 'from' are paths in one folder, 'goOn', 'again' and 'without' the files of the next work, missing when nothing is offered.",
+  "works": [
+    {"name": "stopped after one that worked and one that did not", "job": {"type": "smallerPhotos", "content": {"side": 1600}}, "from": ["a", "b", "c", "d", "e"], "state": {"type": "stopped", "content": {"there": false, "done": [], "count": 1, "open": 3}}, "tried": {"asked": 5, "worked": 1, "failed": 1, "files": [["b", "damaged"]]}, "over": true, "goOn": ["c", "d", "e"]},
+    {"name": "the last file is being finished", "job": {"type": "smallerPhotos", "content": {"side": 1600}}, "from": ["a", "b", "c", "d", "e"], "state": {"type": "stopped", "content": {"there": false, "done": [], "count": 1, "open": 4, "ending": true}}, "tried": {"asked": 5, "worked": 1, "failed": 0, "files": []}, "over": false},
+    {"name": "stopped before the first file", "job": {"type": "smallerPhotos", "content": {"side": 1600}}, "from": ["a", "b", "c", "d", "e"], "state": {"type": "stopped", "content": {"there": false, "done": [], "count": 0, "open": 5}}, "over": true, "goOn": ["a", "b", "c", "d", "e"]},
+    {"name": "the same photo twice is one photo", "job": {"type": "smallerPhotos", "content": {"side": 1600}}, "from": ["a", "b", "a", "c"], "state": {"type": "stopped", "content": {"there": false, "done": [], "count": 1, "open": 2}}, "tried": {"asked": 3, "worked": 1, "failed": 0, "files": []}, "over": true, "goOn": ["b", "c"]},
+    {"name": "stopped after a file that took too long", "job": {"type": "smallerPhotos", "content": {"side": 1600}}, "from": ["a", "b", "c", "d", "e"], "state": {"type": "stopped", "content": {"there": false, "done": [], "count": 0, "open": 4}}, "tried": {"asked": 5, "worked": 0, "failed": 1, "files": [["a", "tookTooLong"]]}, "over": true, "goOn": ["b", "c", "d", "e"], "again": ["a"]},
+    {"name": "a split that was not finished counts as open", "job": {"type": "splitPdf", "content": {"pages": ["1", "2"]}}, "from": ["a"], "state": {"type": "stopped", "content": {"there": false, "done": [], "count": 1, "open": 1}}, "tried": {"asked": 1, "worked": 0, "failed": 0, "files": []}, "over": true, "goOn": ["a"]},
+    {"name": "an older computer does not say which are open", "job": {"type": "smallerPhotos", "content": {"side": 1600}}, "from": ["a", "b", "c", "d", "e"], "state": {"type": "stopped", "content": {"there": false, "done": [], "count": 1, "open": 4}}, "over": true},
+    {"name": "numbers that do not fit offer nothing", "job": {"type": "smallerPhotos", "content": {"side": 1600}}, "from": ["a", "b", "c", "d", "e"], "state": {"type": "stopped", "content": {"there": false, "done": [], "count": 1, "open": 1}}, "tried": {"asked": 5, "worked": 1, "failed": 1, "files": [["b", "damaged"]]}, "over": true},
+    {"name": "it goes on", "job": {"type": "smallerPhotos", "content": {"side": 1600}}, "from": ["a", "b", "c", "d", "e"], "state": {"type": "going"}, "over": false},
+    {"name": "one that took too long can be tried again, a damaged one cannot", "job": {"type": "smallerPhotos", "content": {"side": 1600}}, "from": ["a", "b", "c", "d", "e"], "state": {"type": "ended", "content": {"files": [], "count": 1, "parcels": []}}, "tried": {"asked": 5, "worked": 3, "failed": 2, "files": [["b", "damaged"], ["d", "tookTooLong"]]}, "over": true, "again": ["d"]},
+    {"name": "a join with two files in the way", "job": {"type": "joinPdfs", "content": {"name": "All"}}, "from": ["a.pdf", "b.pdf", "c.jpg", "d.pdf"], "state": {"type": "failed", "content": {"why": "failed"}}, "tried": {"asked": 4, "worked": 0, "failed": 2, "files": [["b.pdf", "locked"], ["c.jpg", "notThisKind"]]}, "over": true, "without": ["a.pdf", "d.pdf"]},
+    {"name": "a join that wants one PDF twice", "job": {"type": "joinPdfs", "content": {"name": "All"}}, "from": ["a.pdf", "b.pdf", "a.pdf"], "state": {"type": "failed", "content": {"why": "damaged"}}, "tried": {"asked": 3, "worked": 0, "failed": 1, "files": [["b.pdf", "damaged"]]}, "over": true, "without": ["a.pdf", "a.pdf"]},
+    {"name": "a join of which not all is known yet", "job": {"type": "joinPdfs", "content": {"name": "All"}}, "from": ["a.pdf", "b.pdf", "c.pdf"], "state": {"type": "failed", "content": {"why": "locked"}}, "tried": {"asked": 3, "worked": 0, "failed": 2, "files": [["b.pdf", "locked"]], "more": "1"}, "over": true},
+    {"name": "a join in which no file is fine", "job": {"type": "joinPdfs", "content": {"name": "All"}}, "from": ["a.pdf", "b.pdf"], "state": {"type": "failed", "content": {"why": "locked"}}, "tried": {"asked": 2, "worked": 0, "failed": 2, "files": [["a.pdf", "locked"], ["b.pdf", "locked"]]}, "over": true},
+    {"name": "a join that was stopped", "job": {"type": "joinPdfs", "content": {"name": "All"}}, "from": ["a.pdf", "a.pdf"], "state": {"type": "stopped", "content": {"there": false, "done": [], "count": 0, "open": 2}}, "over": true, "goOn": ["a.pdf", "a.pdf"]},
+    {"name": "photos that all failed are no join", "job": {"type": "smallerPhotos", "content": {"side": 1600}}, "from": ["a", "b"], "state": {"type": "failed", "content": {"why": "locked"}}, "tried": {"asked": 2, "worked": 0, "failed": 2, "files": [["a", "locked"], ["b", "locked"]]}, "over": true}
+  ],
+  "cards": [
+    {"name": "the first card", "cards": [], "ok": "o-1", "byItself": true},
+    {"name": "it came again", "cards": [["o-1", true]], "ok": "o-2", "byItself": true},
+    {"name": "it came again twice", "cards": [["o-1", true], ["o-2", true]], "ok": "o-3", "byItself": true},
+    {"name": "it came again three times", "cards": [["o-1", true], ["o-2", true], ["o-3", true]], "ok": "o-4", "byItself": false},
+    {"name": "and also after a yes of the person", "cards": [["o-1", true], ["o-2", true], ["o-3", true], ["o-4", false]], "ok": "o-5", "byItself": false},
+    {"name": "the person said yes to the first", "cards": [["o-1", false], ["o-2", true]], "ok": "o-3", "byItself": true},
+    {"name": "the same yes goes out again", "cards": [["o-1", true], ["o-2", true], ["o-3", true]], "ok": "o-3", "byItself": true},
+    {"name": "a yes of the person does not become one of a rule", "cards": [["o-1", false]], "ok": "o-1", "byItself": false}
+  ],
+  "undo": [
+    {"name": "for seven days", "until": 1798000060, "now": 1798000000, "may": true},
+    {"name": "the seven days are over", "until": 1798000000, "now": 1798000000, "may": false},
+    {"name": "it cannot be taken back", "until": null, "now": 1798000000, "may": false},
+    {"name": "its work still moves a file", "until": 1798000060, "now": 1798000000, "work": "w-1", "state": {"type": "stopped", "content": {"there": false, "done": [], "count": 1, "open": 4, "ending": true}}, "may": false},
+    {"name": "another work still moves a file", "until": 1798000060, "now": 1798000000, "work": "w-2", "state": {"type": "stopped", "content": {"there": false, "done": [], "count": 1, "open": 4, "ending": true}}, "may": true},
+    {"name": "its work was stopped", "until": 1798000060, "now": 1798000000, "work": "w-1", "state": {"type": "stopped", "content": {"there": false, "done": [], "count": 1, "open": 4}}, "may": true}
+  ],
+  "reasons": [
+    ["notThisKind", "This kind of file does not work yet."],
+    ["damaged", "The file is damaged."],
+    ["locked", "It needs a password."],
+    ["hiddenLayers", "It has layers that are switched off."],
+    ["tookTooLong", "It took too long."],
+    ["changed", "It was changed or is gone."],
+    ["diskFull", "There is no room at the computer."],
+    ["failed", "It did not work."],
+    ["paused", "It did not work."],
+    ["noSuchPages", "It did not work."]
+  ],
+  "ended": [["noCredit", true], ["later", false]],
+  "leftBehind": {"words": ["media", "formFields", "moonlight", "formFields"], "known": ["formFields", "media"]},
+  "can": {"words": ["jobs", "chat", "lookInto"], "known": ["chat", "jobs"]}
+}

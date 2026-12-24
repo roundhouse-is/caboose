@@ -32,12 +32,15 @@ nonisolated struct Refusal: Equatable, Sendable {
         case typeAgain
         /// It was used or ran out: the computer shows a new one.
         case lookForNew
+        /// Too many wrong ones: none works until somebody at the computer asks for another.
+        case askForNew
     }
 
     var code: Code? {
         switch why {
         case .notFound: .typeAgain
         case .expired: .lookForNew
+        case .tooMany: .askForNew
         default: nil
         }
     }
