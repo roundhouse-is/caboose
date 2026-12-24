@@ -171,6 +171,10 @@ class TicketCancelTest {
         w.read(id)
         assertEquals("the page asks nothing while the model is asked", 0, seen)
         assertEquals(emptyList<String>(), marked(now(id))); assertEquals(emptyList<Any>(), now(id).cancels)
+
+        val answered = folder(unclear)
+        FolderWork(dao, { emptyList() }, { error("nothing is read by the model") }, clock = { 9_000 }, zone = zone, cancelled = { a, _ -> work.cancels(answered, a.mail.id, null); mapOf("ticket_2" to 0.95) }).read(answered)
+        assertEquals("none of these was said first", listOf("train:X-77"), marked(now(answered)))
     }
 
     @Test fun `a chance under the limit is no choice`() {
