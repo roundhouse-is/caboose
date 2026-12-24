@@ -63,6 +63,7 @@ nonisolated enum ComputerPageWords {
         case .updatePhone: Line(title: "Update Caboose on this phone first.", rest: "The computer has a newer one.")
         case .updateComputer: Line(title: "Update Caboose on the computer first.", rest: "This phone has a newer one.")
         case .lost: Line(title: "The computer stopped answering.", rest: "Nothing was connected.")
+        case .brokeOff: Line(title: "The connection broke off.", rest: "Look at the computer. If it asks about a phone, say no.")
         case .notKept: Line(title: "This phone could not store the connection.", rest: "Nothing was connected. Is there room on this phone?")
         case .other: Line(title: "Something went wrong.", rest: "Nothing was connected. Try again.")
         }

@@ -218,15 +218,25 @@ private struct AllPage: View {
     }
 }
 
-/// How it stands, above everything else on a page of this computer. Nothing when all is well.
+/// How it stands, above everything else on a page of this computer. Nothing when all is well. `new` leads to a new code.
 private struct TopLine: View {
-    let view: ComputerDesk.View, stands: Standing?, name: String, again: () -> Void
+    let view: ComputerDesk.View, stands: Standing?, name: String
+    var new: (() -> Void)?
+    let again: () -> Void
     var body: some View {
         switch view.reach {
         case .asking: GoingLine(ComputerPageWords.asking(name))
         case .updatePhone: SaidPanel(ComputerPageWords.not(.updatePhone))
         case .updateComputer: SaidPanel(ComputerPageWords.not(.updateComputer))
-        case .notChecked: SaidPanel(line: ComputerPageWords.notChecked(name)) { Button(ComputerPageWords.tryAgain, action: again).buttonStyle(OutlineButton(inline: true)) }
+        case .notChecked:
+            SaidPanel(line: ComputerPageWords.notChecked(name)) {
+                let buttons = Group {
+                    Button(ComputerPageWords.tryAgain, action: again)
+                    if view.anew, let new { Button(ComputerPageWords.connectAgain, action: new) }
+                }
+                .buttonStyle(OutlineButton(inline: true))
+                ViewThatFits(in: .horizontal) { HStack(spacing: 10) { buttons }; VStack(alignment: .leading, spacing: 8) { buttons } }
+            }
         case .later:
             if let line = ComputerPageWords.said(.later(seconds: nil), name, now: seconds) { SaidPanel(line: line) { Button(ComputerPageWords.tryAgain, action: again).buttonStyle(OutlineButton(inline: true)) } }
         case .here, .notHere:
@@ -259,7 +269,7 @@ private struct OnePage: View {
             } else {
                 ComputerFrame(title: name) {
                     if !shelf.note.isEmpty { SaidPanel(.init(title: shelf.note)) }
-                    TopLine(view: view, stands: stands, name: name) { Task { await desk.refresh() } }
+                    TopLine(view: view, stands: stands, name: name, new: { open(.connect) }) { Task { await desk.refresh(byHand: true) } }
                     if view.reach == .here, stands == .ready { HStack(spacing: 10) { Lamp(color: Ink.green, size: 10); Text(ComputerPageWords.ready).voice(.strong) }.accessibilityElement(children: .combine) }
                     if stands == .connectAgain { Button(ComputerPageWords.connectAgain) { open(.connect) }.buttonStyle(MainButton()) }
                     if let folders = view.folders, view.can.contains(.folders) {
@@ -323,7 +333,7 @@ private struct FoldersOfComputer: View {
     var body: some View {
         let desk = shelf.desk(id), view = desk.view, name = shelf.name(id), stands = view.standing(network: network, now: seconds)?.worker, here = view.reach == .here
         ComputerFrame(title: ComputerPageWords.folders) {
-            TopLine(view: view, stands: stands, name: name) { Task { await desk.refresh() } }
+            TopLine(view: view, stands: stands, name: name) { Task { await desk.refresh(byHand: true) } }
             if let stands, let gone = ComputerPageWords.gone(stands, name) { SaidPanel(gone) }
             else {
                 if let said { SaidPanel(said).id(said.title) }
@@ -391,7 +401,7 @@ private struct ComputerFolderPage: View {
             let many = (own ? view.computer?.state?.ownFolder?.things ?? 0 : shared?.files ?? 0) >= ComputerPageWords.findFrom && items?.isEmpty != true && said?.again != false
             if shared?.away == nil, many || !find.isEmpty { SearchBox(label: ComputerPageWords.find, words: $find) }
             if let said, let line = ComputerPageWords.said(said, name, now: seconds) {
-                SaidPanel(line: line) { if said.again { Button(ComputerPageWords.tryAgain) { round += 1; Task { await desk.refresh() } }.buttonStyle(OutlineButton(inline: true)) } }.id(line.title)
+                SaidPanel(line: line) { if said.again { Button(ComputerPageWords.tryAgain) { round += 1; Task { await desk.refresh(byHand: true) } }.buttonStyle(OutlineButton(inline: true)) } }.id(line.title)
             } else if items == nil { GoingLine(ComputerPageWords.asking(name)) }
             if let items {
                 if items.isEmpty { Text(find.isEmpty ? ComputerPageWords.empty : ComputerPageWords.nothingFound).voice(.body) } else {

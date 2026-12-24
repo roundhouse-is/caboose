@@ -32,6 +32,8 @@ nonisolated struct ComputerTooMuch: Error {}
 nonisolated enum NotConnected: String, CaseIterable, Sendable {
     case usedByAnother = "UsedByAnother", codeOver = "CodeOver", noSuchComputer = "NoSuchComputer", notChecked = "NotChecked", saidNo = "SaidNo", notLetIn = "NotLetIn", tooManyTries = "TooManyTries"
     case updatePhone = "UpdatePhone", updateComputer = "UpdateComputer", lost = "Lost", notKept = "NotKept", other = "Other"
+    /// After the words and without a clear answer: somebody else may have been faster.
+    case brokeOff = "BrokeOff"
 }
 
 /// The way from a scanned code to a computer. It takes the key of the computer from the code and breaks off by itself at any other, so nobody
@@ -101,8 +103,13 @@ protocol ComputerStandIn {
             case .not(let why): step = .not(why)
             case .met(let met): open = met; if try await go(met) { open = nil }
             }
-        } catch { step = .not(error is ComputerNotVerified ? .notChecked : error is ComputerRevoked ? .notLetIn : error is ComputerTooMuch ? .other : .lost) }
+        } catch { step = .not(why(error)) }
         if let open { giveUp(open) }
+    }
+    private func why(_ error: any Error) -> NotConnected {
+        if error is ComputerRevoked { return .notLetIn }
+        if case .words = step { return .brokeOff }
+        return error is ComputerNotVerified ? .notChecked : error is ComputerTooMuch ? .other : .lost
     }
 
     /// True when there is nothing to give up any more.
@@ -117,7 +124,7 @@ protocol ComputerStandIn {
         step = .words(name: met.name.map { ComputerText.clean($0, ComputerText.name) }, words, replaces: old.map { ComputerWords.name($0.name) })
         let hello = try await met.said()
         try Task.checkCancellation()
-        guard let hello else { return not(.other) }
+        guard let hello else { return not(.brokeOff) }
         if case .update(let who) = ContractRules.common(phone: ContractRules.speaks, computer: hello.contract) { return not(who == .updatePhone ? .updatePhone : .updateComputer) }
         do { try store.connected(met.id, pairing, hello, now: now()) } catch { return not(.notKept) }
         guard let new = try? store.book[met.id], new.pairing == pairing else {

@@ -24,6 +24,8 @@ nonisolated struct KnownComputer: Sendable {
     var contact = 0
     /// Set when its last word was a goodbye.
     var goodbye: Goodbye?
+    /// Since when it could not be checked, see `ComputerNotVerified`. Nil when it was at the last look.
+    var unchecked: Int?
 
     /// The live line goes on after it, and it is the only number that the computer may get as `seen`: with it the computer forgets the files that
     /// did not work, so it stays before each end that is not whole here, until that is given up. It is sent at each connection until it is
@@ -130,8 +132,11 @@ nonisolated struct ComputerBook: Sendable {
     /// It answers, so it is not closed any more. One that calls itself something else than the computer of this line is not listened to.
     mutating func hears(_ line: ComputerId, _ hello: ComputerHello, now: Int) {
         guard hello.computer == line else { return }
-        change(line) { $0.name = hello.name; $0.access = hello.standing; $0.contact = now; $0.goodbye = nil }
+        change(line) { $0.name = hello.name; $0.access = hello.standing; $0.contact = now; $0.goodbye = nil; $0.unchecked = nil }
     }
+
+    /// The time of the first look stays, unless the clock went back behind it.
+    mutating func notChecked(_ id: ComputerId, now: Int) { change(id) { $0.unchecked = min($0.unchecked ?? now, now) } }
 
     /// Returns the news that the person has not seen yet.
     mutating func hears(_ id: String, _ live: ComputerLive, now: Int) -> ComputerNumbered? {

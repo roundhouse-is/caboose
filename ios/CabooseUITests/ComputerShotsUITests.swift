@@ -46,7 +46,7 @@ final class ComputerShotsUITests: ScreenTest {
     }
     private func broken() {
         for (n, (word, words)) in [("used", "Somebody else used this code."), ("over", "This code no longer works."), ("nobody", "There is no such computer"), ("clock", "The computer could not be checked."), ("no", "Somebody at the computer said no."),
-                                   ("lost", "The computer stopped answering."), ("tries", "Too many tries."), ("new", "Update Caboose on this phone first."), ("old", "Update Caboose on the computer first."), ("failed", "Something went wrong."), ("notin", "The computer did not let this phone in.")].enumerated() {
+                                   ("lost", "The connection broke off."), ("tries", "Too many tries."), ("new", "Update Caboose on this phone first."), ("old", "Update Caboose on the computer first."), ("failed", "Something went wrong."), ("notin", "The computer did not let this phone in."), ("early", "The computer stopped answering.")].enumerated() {
             connecting(word); scan()
             if ["no", "notin", "lost", "new", "old"].contains(word) { yes() }
             seen(words); shots("\(10 + n)-not-\(word)")
@@ -62,6 +62,8 @@ final class ComputerShotsUITests: ScreenTest {
         tap("Disconnect"); seen("It cannot be reached right now"); shots("35-disconnect-away"); tap("Stay")
         connected("old"); seen("Update Caboose on the computer first."); shots("36-computer-update")
         connected("clock"); seen("could not be checked."); shots("41-computer-not-checked")
+        for _ in 0..<3 { tap("Try again") }
+        XCTAssert(button("Connect again").waitForExistence(timeout: patience)); if large { app.swipeDown() }; shots("44-computer-new-code"); tap("Connect again"); seen("Hold this phone")
         connected("full"); seen("answers later."); shots("42-computer-later")
         connected("removed"); seen("This phone was removed"); shots("37-removed")
         connected("revoked"); seen("Connect it again."); shots("43-connect-again")

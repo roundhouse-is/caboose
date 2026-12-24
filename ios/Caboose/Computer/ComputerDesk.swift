@@ -85,6 +85,8 @@ nonisolated protocol ComputerFolderNews: Sendable {
         /// Nil when it is not connected any more.
         var computer: KnownComputer?
         var key = KeyIs.gone, reach = Reach.asking, away: [ComputerId: SharedFolder.Gone] = [:]
+        /// It may have a new key, and then only a new code helps: it could not be checked for more than a day, or at the third try by hand.
+        var anew = false
 
         var can: Set<ComputerCan> { ComputerCan.read(computer?.state?.can ?? []) }
         /// Nil as long as the computer has not said them, which is not the same as none.
@@ -132,8 +134,11 @@ nonisolated protocol ComputerFolderNews: Sendable {
         waking = nil
     }
 
-    /// Asks the computer anew.
-    func refresh() async {
+    /// The tries by hand that could not check it, since it was checked last.
+    @ObservationIgnored private var tries = 0
+
+    /// Asks the computer anew. `byHand`: the person wants that.
+    func refresh(byHand: Bool = false) async {
         asking += 1
         defer { asking -= 1 }
         guard let known = try? store.book[id] else { view = View(); return }
@@ -148,8 +153,15 @@ nonisolated protocol ComputerFolderNews: Sendable {
             // Disconnected or connected anew in between: then it was about the pairing of before.
             reach = (try? store.revoked(id, known.pairing, now: now())) == nil ? .notHere : .here
         } catch { if Task.isCancelled { return } else if !(error is CancellationError), reach != .here { reach = error is ComputerNotVerified ? .notChecked : error is ComputerTooMuch ? .later : .notHere } }
+        let at = now()
+        if reach == .notChecked {
+            if byHand { tries += 1 }
+            // Disconnected in between, or the disk is full: the next look counts then.
+            try? store.change(id, known.pairing) { $0.notChecked(id, now: at) }
+        } else if reach != .notHere, reach != .later { tries = 0 }
         // Disconnected or connected anew in between.
-        view = View(computer: try? store.book[id], key: (try? store.keyIs(id)) ?? .notNow, reach: reach, away: away)
+        let computer = try? store.book[id], long = computer?.unchecked.map { at - $0 > Since.day } ?? false
+        view = View(computer: computer, key: (try? store.keyIs(id)) ?? .notNow, reach: reach, away: away, anew: reach == .notChecked && (tries >= 3 || long))
     }
 
     /// Goes on until the page is closed, and asks anew each time something is different there. An answer that is awaited already will do.

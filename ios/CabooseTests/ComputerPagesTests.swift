@@ -129,12 +129,29 @@ private final class Here {}
 
     @Test(.timeLimit(.minutes(1))) func eachReasonIsSaidAndNothingIsKept() async throws {
         for (word, why) in [("used", NotConnected.usedByAnother), ("over", .codeOver), ("nobody", .noSuchComputer), ("clock", .notChecked), ("tries", .tooManyTries), ("failed", .other), ("no", .saidNo),
-                            ("notin", .notLetIn), ("stranger", .other), ("lost", .lost), ("old", .updateComputer), ("new", .updatePhone)] {
+                            ("notin", .notLetIn), ("stranger", .other), ("lost", .brokeOff), ("early", .lost), ("old", .updateComputer), ("new", .updatePhone)] {
             let pretend = PretendComputers(word), p = pairing(pretend)
             #expect(await scan(pretend, p).end == .not(why), "\(word)")
             #expect(try store.book.computers.isEmpty && store.book.met.isEmpty, "\(word)")
             p.again(); #expect(p.step == .hold(other: false))
         }
+    }
+
+    /// Somebody else may have been faster, so whatever is no clear answer after the words sends the person to the computer.
+    @Test(.timeLimit(.minutes(1)), arguments: ["unread", "cut", "much", "stranger"]) func whatBreaksOffAfterTheWordsSendsThePersonToTheComputer(_ how: String) async throws {
+        struct Odd: ComputerMeeting {
+            let real: PretendComputers, how: String
+            func meet(_ code: String) async throws -> ComputerMet {
+                guard case .met(let m) = try await real.meet(code) else { return .not(.other) }
+                return .met(.init(id: m.id, key: m.key, name: m.name, words: m.words) { [how] in
+                    _ = try await m.said()
+                    switch how { case "cut": throw URLError(.networkConnectionLost); case "much": throw ComputerTooMuch(); case "stranger": throw ComputerNotVerified(); default: return nil }
+                })
+            }
+        }
+        let real = PretendComputers(""), p = ComputerPairing(store, Odd(real: real, how: how), line: { id, _ in real.line(id) }, now: { 1 })
+        #expect(await scan(real, p).end == .not(.brokeOff))
+        #expect(try store.book.met.isEmpty && store.book.computers.isEmpty)
     }
 
     @Test func anotherCodeKeepsTheCameraOpen() async {
@@ -218,6 +235,43 @@ private final class Here {}
         let line = ComputerPageWords.said(await desk.list("f-1", ""), "Studio", now: now)
         #expect(line == .init(title: "Studio could not be checked.", rest: "A clock may be wrong, or another computer answered. Check that the time is right on both. This phone keeps trying."))
         pretend.set(""); await desk.refresh(); #expect(desk.view.standing(network: true, now: now)?.worker == .ready)
+    }
+
+    /// It may have a new key. Then only a new code helps, and that is offered when trying does not.
+    @Test(.timeLimit(.minutes(1))) func aNewCodeIsOfferedAfterTheThirdTryByHand() async throws {
+        let pretend = PretendComputers(""); await scan(pretend)
+        let desk = desk(pretend); await desk.refresh()
+        pretend.set("clock")
+        for _ in 0..<5 { await desk.refresh() }
+        for _ in 0..<2 { await desk.refresh(byHand: true) }
+        #expect(!desk.view.anew, "before the third try")
+        await desk.refresh(byHand: true); #expect(desk.view.anew)
+        pretend.set("off"); await desk.refresh(); #expect(!desk.view.anew)
+        pretend.set(""); await desk.refresh(); pretend.set("clock"); await desk.refresh(byHand: true); #expect(!desk.view.anew, "it was well in between")
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aNewCodeIsOfferedWhenItGoesOnForMoreThanADay() async throws {
+        let pretend = PretendComputers(""); await scan(pretend); pretend.set("clock")
+        // Each look is after another start of the app.
+        func looks(_ at: Int) async -> Bool {
+            let desk = ComputerDesk(ComputerStore(folder, keys: drawer.box), PretendComputers.first, line: { id, _ in pretend.line(id) }, now: { at })
+            await desk.refresh()
+            return desk.view.anew
+        }
+        #expect(await !looks(now)); #expect(await !looks(now + Since.day)); #expect(await looks(now + Since.day + 1))
+        pretend.set(""); #expect(await !looks(now + Since.day + 1))
+        pretend.set("clock"); #expect(await !looks(now + Since.day + 1), "it counts anew")
+    }
+
+    @Test(.timeLimit(.minutes(1))) func theOldKeyGoesOnlyWhenTheNewConnectionStands() async throws {
+        let pretend = PretendComputers(""); await scan(pretend)
+        let old = try store.key(PretendComputers.first), desk = desk(pretend)
+        pretend.set("clock"); for _ in 0..<3 { await desk.refresh(byHand: true) }
+        #expect(try store.key(PretendComputers.first) == old)
+        for word in ["no", "lost", "notin"] { pretend.set(word); await scan(pretend); #expect(try store.key(PretendComputers.first) == old && saved.count == 1, "\(word)") }
+        pretend.set(""); await scan(pretend)
+        #expect(try store.key(PretendComputers.first) != old && store.keyIs(PretendComputers.first) == .there && saved.count == 1)
+        await desk.refresh(); #expect(!desk.view.anew && desk.view.standing(network: true, now: now)?.worker == .ready)
     }
 
     /// The line opens again after a removal, and the greeting is looked at each time.

@@ -50,6 +50,7 @@ import Foundation
         let not: KeyValuePairs<String, NotConnected> = ["used": .usedByAnother, "over": .codeOver, "nobody": .noSuchComputer, "tries": .tooManyTries, "failed": .other]
         if let why = not.first(where: { going.contains($0.key) })?.value { return .not(why) }
         if going.contains("clock") { throw ComputerNotVerified() }
+        if going.contains("early") { throw URLError(.networkConnectionLost) }
         if going.contains("asking") { try await wait { changes.append($0) } }
         let id = code.hasSuffix(Self.second) ? Self.second : Self.first
         let (stream, go) = AsyncStream.makeStream(of: Void.self)
