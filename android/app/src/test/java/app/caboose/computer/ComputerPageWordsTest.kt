@@ -50,7 +50,7 @@ class ComputerPageWordsTest {
             "replaces" to ComputerPageWords.replaces("Studio"), "old" to old.title, "oldHow" to old.rest))
     }
 
-    @Test fun noTwoComputersLookTheSame()= of("names").forEach { c ->
+    @Test fun noTwoComputersLookTheSame() = of("names").forEach { c ->
         val given = c.getValue("computers").jsonArray.map { it.jsonObject }.map { o -> o.word("name") to o.word("system")?.let { s -> ComputerSystem.entries.first { it.string == s } } }
         assertEquals(c.getValue("shown").jsonArray.map { it.jsonPrimitive.content }, ComputerPageWords.names(given))
     }
