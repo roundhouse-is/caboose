@@ -28,6 +28,8 @@ nonisolated enum BillPaper {
     struct Read: Equatable, Sendable {
         var kind = "", word = ""
         var payee = Field(), amount = Field(), currency = Field(), due = Field(), paid = Field(), account = Field(), number = Field(), reference = Field()
+        /// Where the paper says that it can be paid. Used only when it is on the sender's own domain, see `BillSubs.url`.
+        var link = Field()
         /// The day the paper gives for what it is: taken for a direct debit, paid for a receipt or a paid invoice, else the pay-by day.
         var day: String {
             switch kind {
@@ -42,7 +44,7 @@ nonisolated enum BillPaper {
     static let reading = "For the same entries of kind bill, the paper's kind is one of invoice (a bill to pay), reminder (it asks again for an earlier bill), final (the last paper before collection, court or other steps), collector (an agency writes for the creditor), debit (money taken by direct debit), receipt (a payment was made), paid_invoice (an invoice already paid) or not_bill (not a bill: a statement, a contract, an advert or general terms). Give the paper's fields too, each with its own quote: " +
         "payee (who the money goes to, or who was paid), amount and currency (what is owed or what was paid, like 189.90 EUR), " +
         "due (the day it has to be paid, as YYYY-MM-DD), paid_day (the day it was paid, or for a debit the day the money is taken, as YYYY-MM-DD), " +
-        "account (the account the money is paid into), number (the invoice number), reference (what a transfer has to state). " +
+        "account (the account the money is paid into), number (the invoice number), reference (what a transfer has to state), pay_url (the web address where this bill can be paid, when it is printed). " +
         "For a debit or a receipt give the day as paid_day, and for a receipt also the number of the invoice it pays when it is printed. " +
         "Copy every value sign by sign from one whole sentence, and give that sentence as its quote. Never work out a day or an amount, and give nothing that the paper does not say."
 
@@ -52,7 +54,7 @@ nonisolated enum BillPaper {
         let what = mine.first { kinds.contains($0.label) }
         func field(_ label: String) -> Field { mine.first { $0.label == label && !$0.value.isBlank }.map { Field(value: $0.value.trimmingCharacters(in: .whitespaces), quote: $0.quote) } ?? Field() }
         return Read(kind: what?.label ?? "", word: what?.value.trimmingCharacters(in: .whitespaces) ?? "", payee: field("payee"), amount: field("amount"), currency: field("currency"),
-                    due: field("due"), paid: field("paid_day"), account: field("account"), number: field("number"), reference: field("reference"))
+                    due: field("due"), paid: field("paid_day"), account: field("account"), number: field("number"), reference: field("reference"), link: field("pay_url"))
     }
 
     /// True when `e`, a field of a paper, agrees with the sentence it quotes: its amount is one of the amounts there, its day one of the days

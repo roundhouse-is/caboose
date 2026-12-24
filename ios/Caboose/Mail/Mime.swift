@@ -10,6 +10,9 @@ nonisolated struct Parsed: Sendable {
         var inline = false
     }
     var headers: [String: String] = [:], text = "", links: [String] = [], attachments: [Attachment] = []
+    /// Where the links of its HTML go, each with its words, payment codes written as a link too.
+    var named: [Link] = []
+    struct Link: Equatable, Sendable { let words: String, url: String }
     /// The reservations in its HTML, see `MailData`.
     var data = ""
     /// The shape of its HTML as JSON of `MailLook`. Empty for plain text mails.
@@ -164,10 +167,11 @@ nonisolated enum Mime {
         if html.isBlank { html = htmlish }
         // What a relay wrapped around the mail is no part of it, and neither are the links in its banner.
         let own = Forwarded.unwrap(plain.isBlank ? MailText.seen(html) : String(plain.prefix(MailText.mostHtml))), banner = own.removed.joined(separator: "\n")
-        let anchors = anchor.groups(html).compactMap { m -> (url: String, words: String)? in
-            guard let u = m[1].map(MailText.entities), u.hasPrefix("http") else { return nil }
+        let every = anchor.groups(html).compactMap { m -> (url: String, words: String)? in
+            guard let u = m[1].map(MailText.entities), u.hasPrefix("http") || u.lowercased().hasPrefix("upi://") else { return nil }
             return (u, MailText.line(MailText.entities(tags.replacing(m[2] ?? "") { _ in "" })))
         }
+        let anchors = every.filter { $0.url.hasPrefix("http") }
         // The site of the relay is where the links of its banner go. Its other links, as to its dashboard at the end, are its too.
         func host(_ u: String) -> String? { URLComponents(string: u)?.host?.lowercased() }
         let relay = Set(anchors.filter { $0.words.count >= 4 && banner.contains($0.words) }.compactMap { host($0.url) })
@@ -178,6 +182,7 @@ nonisolated enum Mime {
         if seen.count > MailText.most { seen = String(seen.prefix(MailText.most)); if let n = seen.lastIndex(of: "\n") { seen = String(seen[..<n]) }; seen += "\n" + MailText.cut }
         let all = anchors.map(\.url).filter { !(host($0).map(relay.contains) ?? false) } + link.groups(seen).compactMap { $0[0]?.trimmingCharacters(in: CharacterSet(charactersIn: ".,;")) }
         out.links = all.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+        out.named = every.filter { !(host($0.url).map(relay.contains) ?? false) }.map { .init(words: $0.words, url: $0.url) }
         out.headers = Dictionary(uniqueKeysWithValues: root.headers.map { ($0, words($0, $1)) }); out.text = MailText.clean(seen); out.data = MailData.of(String((html + fwdHtml).prefix(MailText.mostHtml)))
         out.look = html.isBlank ? "" : MailLook.encode(MailLook.of(html, unsubscribe: root.headers["list-unsubscribe"] ?? ""))
         return out

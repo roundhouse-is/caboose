@@ -91,6 +91,10 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
     var sellerTries = 0
     /// How often the server failed at it, so that it goes behind the others the next time.
     var sellerFails = 0
+    /// The mails of Your bills that an earlier version found no bill in were put back for one more reading, see `FolderWork.billsAgain`.
+    var billsAgain = false
+    /// The person saw that the first look through the mailboxes of Your bills is done.
+    var billsDone = false
 
     private static let most = 40
     private static func newest(_ d: [String: String]) -> [String: String] {
@@ -130,6 +134,7 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
         pictureRests = try c.get(.pictureRests, [:])
         cancels = try c.get(.cancels, [])
         numbersRead = try c.get(.numbersRead, []); sellerRead = try c.get(.sellerRead, false); sellerTries = try c.get(.sellerTries, 0); sellerFails = try c.get(.sellerFails, 0)
+        billsAgain = try c.get(.billsAgain, false); billsDone = try c.get(.billsDone, false)
     }
     init(_ text: String) { self = (try? JSONDecoder().decode(Self.self, from: Data(text.utf8))) ?? Self() }
     var text: String { self == Self() ? "" : (try? JSONEncoder().encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? "" }
@@ -176,12 +181,14 @@ nonisolated struct Nudge: Equatable, Identifiable, Sendable {
     /// In the order in which a notice leads with them.
     enum Kind: Int { case moved, turn, medicine, silence, change, trip }
     let kind: Kind, about: String, key: String, at: Moment, end: Moment?, entry: FolderEntry?, told: Bool
+    /// It asks whether a bill is paid, see `FolderState.askedBills`.
+    var question = false
     var id: String { key }
     func due(_ now: Moment) -> Bool { at <= now && (end.map { now < $0 } ?? true) }
     /// A change of a booking in the last day before it does not wait for tomorrow.
     func urgent(_ now: Moment) -> Bool { kind == .moved && end.map { now >= $0.earlier(1_440) } == true }
-    /// The step of the person that it speaks of.
-    var step: Int? { kind == .turn || entry?.kind == .step ? entry?.id : nil }
+    /// The step of the person that it speaks of, which **Done** of a notice closes. A question is answered on the page of its bill.
+    var step: Int? { question ? nil : kind == .turn || entry?.kind == .step ? entry?.id : nil }
 }
 
 /// When a folder has something to say, and in which words. Pure: the same entries, memory and time give the same reminders. The rules are those
@@ -281,12 +288,12 @@ nonisolated struct FolderRemind: Sendable {
         let d = told.moved[about].flatMap { Day($0) }
         return (d.map { d in [then(d)] + stages.filter { $0.at.day > d } } ?? stages).map { x in
             let key = "\(about):\(x.name)"
-            return Nudge(kind: kind, about: about, key: key, at: x.at, end: x.end, entry: e, told: told.said[key] != nil)
+            return Nudge(kind: kind, about: about, key: key, at: x.at, end: x.end, entry: e, told: told.said[key] != nil, question: e.map { e in s.askedBills.contains { $0.id == e.id } } ?? false)
         }
     }
 
     private var turn: [Nudge] {
-        s.openSteps.flatMap { e -> [Nudge] in
+        (s.openSteps + s.askedBills).flatMap { e -> [Nudge] in
             guard let by = FolderCheck.date(e.due), !cards.contains(Self.day(.step, by.iso)) else { return [] }
             // A bill is said 3 days ahead, on its day and once on the day after, and nothing more until a paper or the person changes it.
             if FolderBill.of(e) != nil {
@@ -397,12 +404,16 @@ nonisolated struct FolderRemind: Sendable {
     private var changes: [Nudge] {
         let came = self.came
         let step = s.next.flatMap { $0.yours ? $0.entry?.id : nil }
+        // A bill in question is never the next step. One that a paper asks for again is said all the same, and else the soonest when nothing else is to do.
+        let again = s.askedBills.filter { FolderBill.of($0)?.kind.isEmpty == false }
+        let asked = (again.isEmpty && step == nil ? Array(s.askedBills.prefix(1)) : again).map(\.id)
         return s.timeline.filter { $0.current && !$0.said && !$0.posted }.flatMap { e -> [Nudge] in
             guard let m = came[e.mail], let read = m.readAt else { return [] }
             var day: Day?
             switch e.kind {
             case .step:
-                guard e.id == step else { return [] }
+                // A bill without a day from a mail of long ago is on the page. It is no news.
+                guard e.id == step || asked.contains(e.id), !(FolderBill.of(e) != nil && e.due.isEmpty && Day(e.at, s.zone) < now.day.plus(days: -30)) else { return [] }
                 day = FolderCheck.date(e.due)
             // Said once more is no change.
             case .deadline, .appointment:
@@ -456,6 +467,11 @@ nonisolated struct FolderRemind: Sendable {
     private func things(_ l: [Nudge]) -> [Nudge] { (l.filter(Self.came) + l.filter { !Self.came($0) }).grouped { n in n.about.hasPrefix("tight:") ? n.about : n.entry.map { "\($0.id)" } ?? n.about }.map { $0.all[0] } }
     /// A change that a paper of a bill asks again with: its line says what came, not the day.
     private static func came(_ n: Nudge) -> Bool { n.kind == .change && n.entry.flatMap(FolderBill.of).map { !$0.kind.isEmpty } == true }
+    /// The question about a bill of which nobody knows whether it is the one that was paid. It never says that it is owed, and names no bill, as every notice of a bill.
+    private func paid(_ by: Day?) -> String {
+        guard let by else { return "Is this bill paid?" }
+        return "Is this bill paid? " + (by == now.day ? "It is due today" : "It \(by < now.day ? "was" : "is") due on \(by.year == now.day.year ? by.short : by.long)")
+    }
     /// "A reminder came with a fee of 2.50 EUR": what a paper of a bill that asks again says, or nil for an invoice.
     func paperCame(_ i: FolderBill.Info) -> String? {
         let fee = i.lines.filter { $0.label != "claim" }.reduce(0) { $0 + (BillTotals.cents($1.amount.filter { $0.isNumber || $0 == "." || $0 == "," }) ?? 0) }
@@ -471,6 +487,7 @@ nonisolated struct FolderRemind: Sendable {
     func lines(_ l: [Nudge], looked: Bool) -> [String] { things(l).map { words($0, looked: looked) } }
     func words(_ n: Nudge, looked: Bool = true) -> String {
         let e = n.entry, what = MailText.header(e?.words ?? "")
+        if n.question, n.kind == .turn || e.flatMap(FolderBill.of).flatMap(paperCame) == nil { return paid(last(e)) }
         switch n.kind {
         case .turn:
             guard let by = last(e) else { return what }
@@ -497,6 +514,7 @@ nonisolated struct FolderRemind: Sendable {
     func plain(_ l: [Nudge]) -> [String] {
         things(l).map { n in
             switch n.kind {
+            case .turn where n.question: return "Something in a folder waits for you."
             case .turn: let by = last(n.entry); return by == now.day ? "Last day today: something in a folder." : by == now.day.plus(days: 1) ? "Something in a folder has its last day tomorrow." : "Something in a folder waits for you."
             case .medicine: return HealthWords.reminderPlain
             case .silence: return blind(n)

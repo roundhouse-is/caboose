@@ -131,6 +131,14 @@ enum FolderFiles {
         return Words(text: MailText.clean(text.parts.joined(separator: "\n\n")).trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
+    /// The payment codes on the pages of a paper. A file that cannot be opened has none.
+    @concurrent nonisolated static func codes(_ url: URL, _ f: PaperFile) async -> [String] {
+        guard let d = try? Data(contentsOf: url) else { return [] }
+        if f.kind == PaperFile.pdf { return await BillEye.codes(of: d, most: pages) }
+        guard f.kind.hasPrefix("image/"), let photo = await PhotoPages.small(d), let pdf = await PhotoPages.pdf([photo]) else { return [] }
+        return await BillEye.codes(of: pdf)
+    }
+
     /// As on Android: the first `pages` pages, and of those the words of at most `eyed` that the phone reads, since each takes some seconds.
     nonisolated static let pages = 20, eyed = 6
     @concurrent nonisolated private static func pdf(_ d: PDFDocument?, _ eye: (@Sendable (Data) async -> String?)?) async -> Words {
@@ -184,26 +192,44 @@ extension FolderWork {
         guard let f = kept(id) else { return false }
         let todo = f.mails.filter { $0.place == .inside && !$0.isPaper && $0.filed == nil }
         if !todo.isEmpty { begins("Keeping the papers on this iPhone") }
-        var off = Set<Int>()
-        for m in todo where !off.contains(m.box) {
-            guard mail.reads(m.box) else { off.insert(m.box); continue }
+        // On one connection for each mailbox, so that a long list is not as many sign-ins.
+        for (box, mails) in Dictionary(grouping: todo, by: \.box).sorted(by: { $0.key < $1.key }) where mail.reads(box) {
             do {
-                // Also for a mail that is no longer in the mailbox, which has nothing to give any more.
-                if let got = try await mail.whole(m.box, m.uid), got.id == m.messageId { try await fetch(id, m, got) }
-                guard let f = kept(id) else { return false }
-                f.mails = f.mails.map { o in var o = o; if o.id == m.id { o.filed = now() }; return o }
-                save()
+                try await mail.session(box) { server in
+                    for m in mails {
+                        try Task.checkCancellation()
+                        // Also for a mail that is no longer in the mailbox, which has nothing to give any more.
+                        if let got = try await server.get(all: true, m.uid), got.id == m.messageId { try await fetch(id, m, got, server) }
+                        guard let f = kept(id) else { return }
+                        f.mails = f.mails.map { o in var o = o; if o.id == m.id { o.filed = now() }; return o }
+                        save()
+                    }
+                }
             } catch {
                 try Task.checkCancellation()
                 if error is CocoaError { throw ToolFault("This iPhone has too little free space for the papers.") }
-                off.insert(m.box)
             }
+            guard kept(id) != nil else { return false }
         }
-        return await words(id, begins)
+        let new = await words(id, begins)
+        await codes(id)
+        return new
+    }
+
+    /// Looks for payment codes on the papers of Your bills, each once, on this iPhone. Also on those that were read before the app looked for them.
+    func codes(_ id: UUID) async {
+        guard let f = kept(id), f.isBills else { return }
+        for p in f.mails where p.isPaper && p.place == .inside && p.codes == nil && p.filed != nil {
+            guard let file = p.file, file.kind != PaperFile.pass, !Task.isCancelled else { continue }
+            let found = await FolderFiles.codes(FolderFiles.url(store, file), file)
+            guard let f = kept(id) else { return }
+            f.mails = f.mails.map { old in var o = old; if o.id == p.id { o.codes = found }; return o }
+            save()
+        }
     }
 
     /// The papers of the mail `m`. One that is there already, as after a restore, gets its file back and is not read again.
-    private func fetch(_ id: UUID, _ m: FolderMail, _ got: Mail) async throws {
+    private func fetch(_ id: UUID, _ m: FolderMail, _ got: Mail, _ server: MailBackend) async throws {
         guard let f = kept(id) else { return }
         var old = f.mails.filter { $0.part == m.id }
         for (i, a) in got.parsed.attachments.filter(FolderFiles.paper).enumerated() {
@@ -218,7 +244,7 @@ extension FolderWork {
                 if row == nil { add(f, FolderPapers.of(m, name, nil, why, now: now())) }
                 continue
             }
-            guard let d = try await mail.file(m.box, m.uid, a), let kind = FolderFiles.kind(d), !FolderFiles.logo(d, kind) else { continue }
+            guard let d = try await server.file(all: true, m.uid, a), let kind = FolderFiles.kind(d), !FolderFiles.logo(d, kind) else { continue }
             // Taken out or deleted meanwhile.
             guard let f = kept(id), f.mails.contains(where: { $0.id == m.id && $0.place == .inside }) else { return }
             // A reply that carries the same file again points to the one there is, which is not kept or read twice.

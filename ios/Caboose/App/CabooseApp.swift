@@ -428,6 +428,7 @@ extension ChatModel: Hashable {
         app.folders.look(id, asked: true)
         spot = about.map { FolderSpot(folder: id, about: $0) }
         if path.last != .folder(id) { path = path.filter { $0 != .folder(id) } + [.folder(id)] }
+        if case .bill(let step) = spot?.part { let page = Page.bill(BillPlace(folder: id, step: step)); spot = nil; path = path.filter { $0 != page } + [page] }
         return true
     }
     /// Where the page of a folder goes to, once.

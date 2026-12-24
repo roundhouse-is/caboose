@@ -119,8 +119,12 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         w.cancelled = { [app] a, text in await app.decide([TicketCancel.question(a)], TicketCancel.state(a, text), seconds: FolderDesk.wait).odds(TicketCancel.asked) }
         w.needed = { [app] state in await app.decide([TripNumbers.need], state, seconds: FolderDesk.wait).chance(TripNumbers.need.name) }
         w.billMail = { [app] facts in
-            await app.decide([BillMail.question], BillMail.state(facts), seconds: FolderDesk.wait).odds(BillMail.asked)
+            await BillMail.said(facts, app.decide([BillMail.question(facts)], BillMail.state(facts), seconds: FolderDesk.lookWait)) { await Self.byWord(app, $0, $1) }
         }
+        w.billSenders = { [app] facts in
+            await BillMail.sendersSaid(facts, app.decide(BillMail.senderQuestions(facts.count), BillMail.sendersState(facts), seconds: FolderDesk.lookWait)) { await Self.byWord(app, $0, $1) }
+        }
+        w.network = { [app] in app.network }
         w.section = { [app] facts in await app.decide([BillSections.question], BillSections.state(facts), seconds: FolderDesk.wait).odds(BillSections.asked) }
         w.see = { @MainActor [app] in app.pageEye() }
         w.look = { @MainActor [app] in app.pageLook() }
@@ -135,6 +139,11 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         w.sameMatter = { [app] question, state in note(await app.decide([question], state, seconds: FolderDesk.wait)).chance(question.name).map { $0 >= FolderRead.tidyEnough } }
         w.serverUnreachable = { down.value }
         return w
+    }
+    /// The small chat model's word on `question` about `state`. Nil when no answer came.
+    private static func byWord(_ app: AppModel, _ question: String, _ state: JSON) async -> DecideWord? {
+        guard app.link != .down else { return nil }
+        return await app.server.decideWord(app.list?.helper ?? app.model(.chat), question: question, data: state.encoded, seconds: 20)
     }
     /// Reads the paper `paper` of the folder `id` again with the best reader of now. Gives what the person is told, or nil when all is well.
     func reread(_ id: UUID, _ paper: Int) async -> String? {
@@ -193,6 +202,8 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         return busy[id].flatMap { $0.runs ? nil : "\($0.fault) New mails may be missing here." } ?? ""
     }
     private static let wait = 8.0
+    /// The look of Your bills works in the background, and a small server at home needs longer for ten senders.
+    private static let lookWait = 60.0
 
     /// What to tell the person when a search for a folder failed.
     func told(_ e: any Error) -> String { (e as? MailFault).map(Self.why) ?? app.told(e, "The folder could not be made.") }
@@ -288,13 +299,16 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         fmt.dateFormat = "HH:mm"
         if failing.isEmpty {
             if busy[id]?.looking == true { return }
+            // Only a span that was read to its end is said to be read.
+            let w = work
+            if !w.through(f) { let (n, all) = w.far(id); FolderReadStatus.shared.set(id, ReadStatus(state: .reading, count: n, of: all)); return }
             FolderReadStatus.shared.set(id, ReadStatus(state: .allWell, time: fmt.string(from: f.checked)))
             return
         }
         let first = failing[0]
         let firstName = MailName.of(MailName.Box(address: first.0.address, provider: first.0.provider), allNames)
         let time = fmt.string(from: first.2 ?? .now)
-        let status: ReadStatus
+        var status: ReadStatus
         if failing.count < active.count {
             let okNames = active.filter { b in !failing.contains { $0.0.id == b.id } }
                 .map { MailName.of(MailName.Box(address: $0.address, provider: $0.provider), allNames) }
@@ -305,6 +319,8 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         } else {
             status = ReadStatus(state: .allFailingDifferent, cause: first.1, name: firstName, time: time, more: failing.count - 1)
         }
+        // The mails that wait for the server's word, for the line that says that it did not answer.
+        if failing.contains(where: { $0.1 == .server }) { let (n, all) = work.far(id); status.count = all - n }
         FolderReadStatus.shared.set(id, status)
     }
 
@@ -410,7 +426,8 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
     }
 
     private func recordRetry(_ id: UUID, _ error: Error?) {
-        guard folder(id) != nil else { return }
+        // The look of Your bills notes each mailbox by itself, see `BillLook`.
+        guard let f = folder(id), !f.isBills else { return }
         let rows = (try? app.store.context.fetch(FetchDescriptor<MailCursor>(predicate: #Predicate { $0.folderId == id }))) ?? []
         if error == nil {
             for r in rows { if !r.cause.isEmpty { r.cause = ""; r.nextAt = nil; r.failures = 0 } }
@@ -457,7 +474,7 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
             guard asked || w.due(f, asked: false) || retry else { return "" }
             busy[id] = Busy(looking: true)
             do {
-                let said = try await w.look(id).joined(separator: " ")
+                let said = try await w.look(id) { n, of in FolderReadStatus.shared.set(id, ReadStatus(state: .reading, count: n, of: of)) }.joined(separator: " ")
                 recordRetry(id, nil)
                 return said
             } catch let e as MailFault { recordRetry(id, e); return Self.why(e) } catch let e as ToolFault { recordRetry(id, e); return e.told("") }
@@ -496,6 +513,7 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
             let w = work
             spoken(w)
             let fault = try await step(w)
+            await w.codes(id)
             // A server that is away does not keep the papers from the phone.
             var away: Error?
             do { try await w.read(id) { done, of in busy[id] = Busy(done: done, of: of) } } catch { try Task.checkCancellation(); away = error }
@@ -640,7 +658,7 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
     /// Its page was left, so a folder that was deleted on it is gone for good.
     func left(_ id: UUID) {
         guard let f = app.store.folder(id), f.state == .removed else { if let f = app.store.folder(id) { work.leftPapers(f) }; return }
-        app.store.context.delete(f)
+        app.store.erase(f)
         app.store.freeExchanges()
         save()
         FolderFiles.tidy(app.store)

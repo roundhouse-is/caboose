@@ -131,9 +131,24 @@ nonisolated protocol MailBackend: Sendable {
     func file(all: Bool, _ uid: Int, _ a: Parsed.Attachment) async throws -> Data?
     func saveDraft(_ raw: Data) async throws
     func send(_ to: [String], _ raw: Data) async throws
+    /// Does `act` on one connection that stays open for all that it asks.
+    func session(_ act: @MainActor @Sendable (MailBackend) async throws -> Void) async throws
+    /// The numbers of all mails that fit, newest first, and the UIDVALIDITY they hold for. Within `session`, as the two after it.
+    func uids(_ criteria: String) async throws -> (validity: Int, uids: [Int])
+    /// The headers of each, without its text.
+    func heads(_ uids: [Int]) async throws -> [Mail]
+    /// Each with the start of its text.
+    func starts(_ uids: [Int]) async throws -> [Mail]
 }
 
 extension MailBackend {
+    func session(_ act: @MainActor @Sendable (MailBackend) async throws -> Void) async throws { try await act(self) }
+    func uids(_ criteria: String) async throws -> (validity: Int, uids: [Int]) { (0, try await list(all: true, criteria, 100_000).map(\.uid).sorted(by: >)) }
+    func heads(_ uids: [Int]) async throws -> [Mail] {
+        let want = Set(uids)
+        return try await list(all: true, "UID " + uids.map(String.init).joined(separator: ","), 100_000).filter { want.contains($0.uid) }
+    }
+    func starts(_ uids: [Int]) async throws -> [Mail] { try await heads(uids) }
     func look(_ criteria: [String], _ limit: Int, cursor: ReadPlan.Cursor? = nil, since: String = "") async throws -> BackendLook {
         var out: [Mail] = []
         for c in criteria { out += try await list(all: true, c, limit) }
@@ -232,25 +247,37 @@ nonisolated struct MailServer: MailBackend {
     @concurrent func list(all: Bool, _ criteria: String, _ limit: Int) async throws -> [Mail] {
         try await open { c in
             try await examine(c, all)
-            return try await c.fetch(try await c.search(criteria).suffix(limit), most: 30_000).map(Mail.init).sorted { $0.uid > $1.uid }
+            return try await Self.list(c, criteria, limit)
         }
     }
     @concurrent func get(all: Bool, _ uid: Int) async throws -> Mail? {
         try await open { c in
             try await examine(c, all)
-            guard var m = try await c.fetch([uid], most: 400_000).first.map(Mail.init) else { return nil }
-            // The text is at the front. What was cut off can hold more files, so the server names them.
-            if !m.parsed.attachments.isEmpty || m.parsed.header("content-type").lowercased().hasPrefix("multipart/"), let l = try await c.attachments(uid) { m.parsed.attachments = l }
-            return m
+            return try await Self.get(c, uid)
         }
     }
     @concurrent func file(all: Bool, _ uid: Int, _ a: Parsed.Attachment) async throws -> Data? {
         guard !a.part.isEmpty else { return nil }
         return try await open { c in
             try await examine(c, all)
-            // Packed as base64 it is a third larger, with its line ends.
-            return try await c.part(uid, a.part, most: MailFile.most * 78 / 57 + 100).map { Mime.decoded($0, a.packed) }
+            return try await Self.file(c, uid, a)
         }
+    }
+    @concurrent func session(_ act: @MainActor @Sendable (MailBackend) async throws -> Void) async throws {
+        try await open { c in try await act(OpenMailbox(c, self)) }
+    }
+    static func list(_ c: ImapClient, _ criteria: String, _ limit: Int) async throws -> [Mail] {
+        try await c.fetch(try await c.search(criteria).suffix(limit), most: 30_000).map(Mail.init).sorted { $0.uid > $1.uid }
+    }
+    static func get(_ c: ImapClient, _ uid: Int) async throws -> Mail? {
+        guard var m = try await c.fetch([uid], most: 400_000).first.map(Mail.init) else { return nil }
+        // The text is at the front. What was cut off can hold more files, so the server names them.
+        if !m.parsed.attachments.isEmpty || m.parsed.header("content-type").lowercased().hasPrefix("multipart/"), let l = try await c.attachments(uid) { m.parsed.attachments = l }
+        return m
+    }
+    static func file(_ c: ImapClient, _ uid: Int, _ a: Parsed.Attachment) async throws -> Data? {
+        // Packed as base64 it is a third larger, with its line ends.
+        try await c.part(uid, a.part, most: MailFile.most * 78 / 57 + 100).map { Mime.decoded($0, a.packed) }
     }
     @concurrent func saveDraft(_ raw: Data) async throws { try await open { c in try await c.append(try await c.special("\\Drafts", or: "Drafts"), raw) } }
     @concurrent func send(_ to: [String], _ raw: Data) async throws {

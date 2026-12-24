@@ -201,9 +201,13 @@ import UIKit
     }
     @Test func foldersGoAlongOnlyInALockedBackup() async throws {
         let a = try full(), old = try #require(a.store.shelf.first), b = try phone()
-        b.store.context.insert(with(Folder(name: "Before", at: .now)) { $0.state = .kept })
+        let before = with(Folder(name: "Before", at: .now)) { $0.state = .kept }, gone = before.id
+        b.store.context.insert(before)
+        b.store.context.insert(MailHead(gone, 1, 7, sender: "service@werk.example", name: "Werk", subject: "Rechnung", at: .now))
+        b.store.context.insert(MailBoxSpan(gone, 1)); b.store.context.insert(MailSenderSaid(gone, "service@werk.example", chance: 0.9))
         _ = try await BackupMake.write(a, pass: "a good passphrase", pictures: true, to: file)
         _ = try await BackupRestore.run(b, file, pass: "a good passphrase")
+        #expect(b.store.billHeads(gone).isEmpty && b.store.billSpans(gone).isEmpty && b.store.billSenders(gone).isEmpty, "what a look kept goes with its folder")
         let all = b.store.everyFolder, new = try #require(all.first), chat = try chats(b)[0], card = try #require(chat.ordered.first { $0.kind == .folder })
         #expect(all.count == 1 && new.name == old.name && new.state == .closed && new.code == 4_711 && new.created == old.created && new.checked.milliseconds == old.checked.milliseconds && new.seen == old.seen && new.said == old.said && new.inside == 1 && new.fresh == 1)
         func plain(_ f: Folder) -> [FolderMail] { f.mails.map { m in with(m) { $0.id = 0 } } }

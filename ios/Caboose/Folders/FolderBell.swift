@@ -2,13 +2,16 @@ import UserNotifications
 
 /// The part of a folder's page that a notice leads to, by what it was about.
 nonisolated struct FolderSpot: Equatable {
-    enum Part: Hashable { case next, quiet, news, entry(Int), card(Int), ticket(String) }
+    enum Part: Hashable { case next, quiet, news, entry(Int), card(Int), ticket(String), bill(Int) }
     /// What the about of a ticket begins with. Its id follows.
     static let ticket = "ticket:"
+    /// What the about of a question begins with, see `Nudge.question`. The step of its bill follows, whose page asks it.
+    static let bill = "bill:"
     let folder: UUID, part: Part
     init(folder: UUID, about: String) {
         self.folder = folder
         if about.hasPrefix(Self.ticket) { part = .ticket(String(about.dropFirst(Self.ticket.count))); return }
+        if about.hasPrefix(Self.bill), let id = Int(about.dropFirst(Self.bill.count)) { part = .bill(id); return }
         if let id = Self.entry(about) { part = .entry(id); return }
         part = about.hasPrefix("silence:") ? .quiet : about.hasPrefix("change:") ? .news : .next
     }
@@ -73,7 +76,8 @@ enum FolderBell {
             c.body = NoticeText.plain((named ? lines : plain).joined(separator: "\n"))
             c.categoryIdentifier = l.first?.kind == .trip ? (moves ? tripLaterCategory : tripCategory) : kinds[!moves ? 0 : step == nil ? 1 : 2]
         }
-        c.userInfo = [about: l.map(\.about)].merging(step.map { [Self.step: $0] } ?? [:]) { a, _ in a }
+        let question = l.first.flatMap { n in n.question ? n.entry.map { [FolderSpot.bill + "\($0.id)"] } : nil } ?? []
+        c.userInfo = [about: question + l.map(\.about)].merging(step.map { [Self.step: $0] } ?? [:]) { a, _ in a }
         if quiet { c.interruptionLevel = .passive } else { c.sound = .default }
         return c
     }

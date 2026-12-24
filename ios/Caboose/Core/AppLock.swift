@@ -106,6 +106,9 @@ nonisolated struct AppLockState: Equatable, Sendable {
         return state.shut(on: isOn(), canLock: canEvaluate(), now: timestamp)
     }
 
+    /// The same for a view, which is drawn anew when the lock opens or shuts.
+    var shutNow: Bool { _ = revision; return isShut }
+
     /// How long it is still open after the last screen under it closed, nil while it is shut or one is on the screen.
     var left: TimeInterval? { state.left(at: timestamp) }
     /// Nothing changes when the five minutes end, so what hides on an open page asks to be looked at again.

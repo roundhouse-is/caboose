@@ -100,7 +100,7 @@ struct BackupRestore {
     private func folders(_ said: [Int: UUID]) throws {
         if let new = doc.folders {
             app.folders.stop()
-            for f in store.everyFolder { store.context.delete(f) }
+            for f in store.everyFolder { store.erase(f) }
             let health = Set(new.folders.filter { $0.kind == Folder.healthKind }.map(\.id))
             new.all(said) { f in
                 let name = FolderCopy.saved(f), from = folder.appending(path: name)

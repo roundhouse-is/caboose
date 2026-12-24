@@ -176,7 +176,11 @@ nonisolated final class ImapClient {
             }
         }
     }
-    func examine(_ folder: String = "INBOX") async throws { try await need("EXAMINE", "EXAMINE \(ImapSearch.quote(ImapLine.folder(folder)))") }
+    private static let validity = Finder(#"(?i)\[UIDVALIDITY (\d+)\]"#)
+    /// Opens a folder read only. Gives its UIDVALIDITY, 0 when the server names none.
+    @discardableResult func examine(_ folder: String = "INBOX") async throws -> Int {
+        try await need("EXAMINE", "EXAMINE \(ImapSearch.quote(ImapLine.folder(folder)))").lines.lazy.compactMap { l in Self.validity.groups(l.text).first?[1].flatMap { Int($0) } }.first ?? 0
+    }
     func search(_ criteria: String) async throws -> [Int] {
         let letters = !criteria.utf8.allSatisfy { $0 < 128 }
         let r = try await command("UID SEARCH \(letters && !criteria.hasPrefix(ImapSearch.utf8) ? ImapSearch.utf8 : "")\(criteria)")
@@ -190,9 +194,12 @@ nonisolated final class ImapClient {
 
     private static let uid = Finder(#"UID (\d+)"#), flags = Finder(#"FLAGS \(([^)]*)\)"#), date = Finder(#"INTERNALDATE "([^"]+)""#)
     /// The first `most` bytes of each message.
-    func fetch(_ uids: [Int], most: Int) async throws -> [Fetched] {
+    func fetch(_ uids: [Int], most: Int) async throws -> [Fetched] { try await fetched(uids, "[]<0.\(most)>") }
+    /// One part of each message, such as some of its headers.
+    func fetch(_ uids: [Int], part: String) async throws -> [Fetched] { try await fetched(uids, "[\(part)]") }
+    private func fetched(_ uids: [Int], _ what: String) async throws -> [Fetched] {
         guard !uids.isEmpty else { return [] }
-        return try await need("FETCH", "UID FETCH \(uids.map(String.init).joined(separator: ",")) (UID FLAGS INTERNALDATE BODY.PEEK[]<0.\(most)>)").lines.compactMap { l in
+        return try await need("FETCH", "UID FETCH \(uids.map(String.init).joined(separator: ",")) (UID FLAGS INTERNALDATE BODY.PEEK\(what))").lines.compactMap { l in
             func part(_ f: Finder) -> String? { f.groups(l.text).first?[1] }
             guard l.text.contains(" FETCH "), let data = l.literals.first, let uid = part(Self.uid).flatMap({ Int($0) }) else { return nil }
             return Fetched(uid: uid, flags: part(Self.flags) ?? "", arrived: part(Self.date).flatMap { Mime.date($0.trimmingCharacters(in: .whitespaces), "d-MMM-yyyy HH:mm:ss Z") }, data: data)

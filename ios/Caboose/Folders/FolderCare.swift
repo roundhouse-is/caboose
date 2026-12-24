@@ -7,10 +7,16 @@ extension FolderWork {
 
     private var moment: Moment { Moment(now(), zone) }
     /// The reminders of `f` as they are now.
-    func remind(_ f: Folder) -> FolderRemind {
-        let s = FolderState(f.mails, f.entries, zone: zone)
+    func remind(_ f: Folder, _ state: FolderState? = nil) -> FolderRemind {
+        let s = state ?? FolderState(f.mails, f.entries, zone: zone)
         let journey = f.kindName == Folder.tripKind ? s.frame(f.trip, line: f.shown, today: moment.day).map { Journey(frame: $0, receipts: f.told.receipts.count) } : nil
         return FolderRemind(s, f.told, seen: f.seen, now: moment, cards: LetterBook(store: store).told(f.id), journey: journey)
+    }
+
+    /// The same beside the main thread, for a page that has the state of `f` already.
+    func remindApart(_ f: Folder, _ state: FolderState) async -> FolderRemind {
+        let told = f.told, seen = f.seen, at = moment, cards = LetterBook(store: store).told(f.id)
+        return await Task.detached(priority: .userInitiated) { let r = FolderRemind(state, told, seen: seen, now: at, cards: cards); _ = r.moments; return r }.value
     }
 
     /// The day a trip folder closes by itself, or nil when it does not: another kind, closed already, or still open for what is open.
@@ -72,14 +78,14 @@ extension FolderWork {
     func looked(_ f: Folder, _ n: Nudge) -> Bool { Moment(f.checked, zone) >= n.at && Self.unread(f).isEmpty }
 
     /// The person did what was asked of them. Gives the entry that says so, for `untell`, or nil when it is not their turn. `step` is the one
-    /// that they were asked about, when that was a while ago.
+    /// that they were asked about, when that was a while ago, or a bill of which nobody knows whether it is paid. After nil nobody may say Done.
     @discardableResult func done(_ f: Folder, step: Int? = nil) -> Int? {
         guard f.state == .kept else { return nil }
         let s = FolderState(f.mails, f.entries, zone: zone)
-        let e = step.flatMap { id in s.openSteps.first { $0.id == id && $0.sure } } ?? (step == nil ? s.next?.yours == true ? s.next?.entry : nil : nil)
+        let e = step.flatMap { id in s.stepCards.first { $0.id == id && $0.yours && $0.sure } } ?? (step == nil ? s.next?.yours == true ? s.next?.entry : nil : nil)
         guard let e, e.sure else { return nil }
         let at = now(), id = f.numbered()
-        f.entries += [FolderEntry(id: id, kind: .event, label: FolderEntry.done, words: FolderState.did(e.words), quote: "Done", mail: 0, message: UUID(), at: at, fix: .mine, fixed: at)]
+        f.entries += [FolderEntry(id: id, kind: .event, label: FolderEntry.done, words: FolderState.did(e.words), quote: "Done", mail: 0, message: UUID(), at: at, fix: .mine, fixed: at, plan: BillMail.paidPlan(e))]
         note(f) { $0.replies.removeAll { $0.step == e.id } }
         settle(f)
         return id

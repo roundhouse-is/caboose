@@ -1,0 +1,330 @@
+import Foundation
+
+/// What the page of Your bills shows and in which words, see "The page" in docs/design/bills-folder.md: what to pay next, what Caboose could not
+/// settle, the month, what is taken by itself, and the way to all bills. The cases are in bills-page.json, which both apps are held to. Pure.
+/// The same as `BillsPage` of the Android app.
+nonisolated enum BillsPage {
+    /// Rows of a list before "3 more".
+    static let rows = 2
+    /// Rows that one tap on "3 more" adds, so that a page with many hundred bills stays quick.
+    static let more = 25
+    /// Rows under Have a look before "3 more".
+    static let looks = 3
+    /// A last day to cancel that is this near stands on the row.
+    private static let cancelSoon = 30
+
+    /// What the words of the paper say against paying `i`, also when the person typed the sum, else blank.
+    static func noPay(_ i: FolderBill.Info) -> String {
+        switch Bill.Kind(rawValue: i.noPay) {
+        case .credit: "This may be a credit note."
+        case .collected: "This may be taken from your account by itself."
+        default: ""
+        }
+    }
+    /// Why the person is asked to look at the sum of `i`.
+    static func checkWhy(_ i: FolderBill.Info) -> String { let s = noPay(i); return s.isEmpty ? "Caboose read two different totals, so look at the paper." : s }
+
+    /// What the page is: its bills, or what it says when there are none.
+    enum Face { case bills, looking, waiting, nothing, noMail }
+
+    /// `any`: a bill or a sender to ask about. `on`: a mailbox is on. `failing`: one of them did not answer, so nobody can say that there is no bill.
+    static func face(any: Bool, on: Bool, first: Bool, failing: Bool) -> Face { any ? .bills : !on ? .noMail : failing ? .waiting : first ? .looking : .nothing }
+
+    /// True while the first look goes on. `boxes` are the mailboxes that are on: whether their span was read to its end once, and whether they fail
+    /// now. One that fails does not hold back the rest for good once another was read.
+    static func first(_ boxes: [(done: Bool, fails: Bool)]) -> Bool { !boxes.isEmpty && (!boxes.contains(where: \.done) || boxes.contains { !$0.done && !$0.fails }) }
+
+    // MARK: To pay next
+
+    /// What keeps a bill from being paid as it is, in one line, or nil. Such a bill stands under Have a look and not under To pay next.
+    static func need(_ c: BillCase) -> String? {
+        if let how = c.asked?.how {
+            return how == BillMail.howYou ? "You said you paid the bill of this mail" : how == BillMail.howStatement ? "Your statement says the bill of this mail is paid" : "A mail says the bill of this mail is paid"
+        }
+        if !c.open || c.unknown { return nil }
+        if c.compare != nil { return "May be the same bill as another one" }
+        if c.info.missing.contains(FolderBill.amount) { return "The amount could not be read" }
+        if c.info.check { return "The amount needs a check" }
+        return c.info.missing.contains(FolderBill.day) ? "The day to pay by could not be read" : nil
+    }
+    /// `need` on a row of Have a look. Several bills of one mail ask the same, so their sums tell them apart.
+    static func look(_ c: BillCase) -> String { [c.asked == nil ? "" : sum(c), need(c) ?? ""].filter { !$0.isEmpty }.joined(separator: ". ") }
+    /// True when the page of `c` asks the person for its amount or its day before anything else.
+    static func asks(_ c: BillCase) -> Bool { need(c) != nil && c.compare == nil && c.asked == nil }
+
+    /// Every bill to pay that needs no look, by its day. Those of which the person said that there is no day are last.
+    static func next(_ cases: [BillCase]) -> [BillCase] { BillCases.order(cases.filter { $0.open && !$0.unknown && need($0) == nil }) }
+    static func needs(_ cases: [BillCase]) -> [BillCase] { BillCases.order(cases.filter { need($0) != nil }) }
+    /// The bills found long after their day, which one question asks about.
+    static func old(_ cases: [BillCase]) -> [BillCase] { BillCases.order(cases.filter { $0.unknown && $0.asked == nil }) }
+
+    /// The state of a bill in one line: "Late, 2 days", "Reminder 1, pay by Mon 28 Dec", "Pay by Wed 30 Dec".
+    static func line(_ c: BillCase) -> String {
+        if let n = need(c) { return n }
+        if !c.open || c.unknown || c.payBy.isEmpty { return c.state }
+        if c.state == "To pay" { return c.payBy }
+        if c.state.hasPrefix("Due ") || c.state.hasPrefix("Late") { return c.state }
+        return "\(c.state), \(c.payBy.prefix(1).lowercased() + c.payBy.dropFirst())"
+    }
+    /// The sum of a bill, blank when none could be read: a currency alone says nothing.
+    static func sum(_ c: BillCase) -> String { c.info.amount.isEmpty ? "" : c.amount }
+    static func lamp(_ c: BillCase) -> BillCase.Lamp { need(c) != nil ? .amber : c.lamp }
+
+    /// What the bill is for, as far as its paper says: "Treatment on 14 Oct", "Electricity". Blank when nothing does, and for a medical bill while the
+    /// lock is `shut`: its rows show the name, the amount and the day to pay by, and no more.
+    static func about(_ c: BillCase, _ today: Day, shut: Bool) -> String {
+        if shut && c.section == "medical" { return "" }
+        if let d = Day(c.info.treated) { return "Treatment on \(BillCases.short(d, today))" }
+        let what = c.info.sub.what.trimmingCharacters(in: .whitespaces), word = c.section == "fines" || c.section == "taxes" ? c.info.paperWord.trimmingCharacters(in: .whitespaces) : "", s = what.isEmpty ? word : what
+        return s.prefix(1).uppercased() + s.dropFirst()
+    }
+    static func spoken(_ c: BillCase, _ today: Day, shut: Bool) -> String { [c.name, BillCases.spokenAmount(c.info), line(c), about(c, today, shut: shut)].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: ". ") + "." }
+
+    /// The days of the bills behind "2 more": "Wed 30 and Thu 31 Dec", or the first and the last of more.
+    static func days(_ rest: [BillCase], _ today: Day) -> String {
+        let l = Set(rest.compactMap(\.due)).sorted()
+        guard let a = l.first, let b = l.last else { return "No pay-by day" }
+        if a == b { return FolderBill.day(a, today) }
+        if l.count > 2 { return "\(FolderBill.day(a, today)) to \(FolderBill.day(b, today))" }
+        return (a.month == b.month && a.year == b.year ? "\(FolderBill.day(a, a).split(separator: " ").prefix(2).joined(separator: " "))" : FolderBill.day(a, today)) + " and \(FolderBill.day(b, today))"
+    }
+
+    // MARK: Old bills
+
+    static func oldTitle(_ n: Int) -> String { n == 1 ? "Is this older bill paid?" : "Are these \(n) older bills paid?" }
+    static func oldLine(_ old: [BillCase], _ today: Day) -> String {
+        (old.count == 1 ? "Its day has passed, and no reminder came since." : "Their day has passed, and no reminder came since.")
+            + (old.compactMap(\.due).min().map { " \(old.count == 1 ? "It" : "The oldest") is from \(month($0, today))." } ?? "")
+    }
+
+    // MARK: The month
+
+    /// What the sums of the month leave out, or blank. `unknown` are those of the month that may be paid already. The page asks about them and lists them by themselves.
+    static func notCounted(_ cases: [BillCase], unknown: Int = 0) -> String {
+        let open = cases.filter { $0.open && (!$0.unknown || $0.asked != nil) }, none = open.count { $0.info.missing.contains(FolderBill.amount) }
+        let other = open.count { !$0.info.missing.contains(FolderBill.amount) && ($0.info.check || $0.compare != nil || $0.asked != nil) }
+        return [none == 0 ? nil : none == 1 ? "1 bill without an amount is not counted." : "\(none) bills without an amount are not counted.",
+                other == 0 ? nil : other == 1 ? "1 bill that needs a look is not counted." : "\(other) bills that need a look are not counted.",
+                unknown == 0 ? nil : unknown == 1 ? "1 older bill may be paid already, so it is not counted." : "\(unknown) older bills may be paid already, so they are not counted."].compactMap(\.self).joined(separator: " ")
+    }
+
+    // MARK: Subscriptions
+
+    /// What one provider takes by itself: the newest bill as `sub`, the `older` ones, and the line of its row.
+    struct Taken: Equatable, Identifiable { let sub: BillSubs.Sub, older: [BillCase], line: String, lamp: BillCase.Lamp; var id: Int { sub.id } }
+
+    private static func byItself(_ c: BillCase) -> Bool { c.section == BillSections.subscriptions && (c.info.paper == BillPaper.debit || c.info.paper == BillPaper.receipt && !c.info.sub.billing.isEmpty) }
+
+    /// The subscriptions, which are only what is taken by itself, one for each provider. Those to cancel soon are first, then the soonest charge.
+    static func taken(_ cases: [BillCase], _ today: Day) -> [Taken] {
+        let far = Day("9999-12-31")!, never = Day("0001-01-01")!
+        let by = Dictionary(grouping: cases.filter(byItself)) { c in BillSections.payeeKey(c.info.sub.provider.isEmpty ? c.name : c.info.sub.provider) + "|" + c.info.currency }
+        let all = by.values.map { l -> (t: Taken, soon: Day, charge: Day) in
+            let sorted = l.sorted { ($0.paid ?? never, $0.id) < ($1.paid ?? never, $1.id) }, newest = sorted.last!
+            // A contract that came with an earlier bill still says how this one ends.
+            let data = sorted.reduce(BillSubs.Data()) { $0.merged($1.info.sub) }, s = BillSubs.sub(newest.with(data), today)
+            let soon = s.cancelBy.flatMap { $0 >= today && $0 <= today.plus(days: cancelSoon) ? $0 : nil }, charge = charge(newest, today)
+            let line: String
+            if let soon { line = "Cancel by \(FolderBill.day(soon, today))" + (s.yearly && data.renewal.value.lowercased() != BillSubs.none ? ", or it runs another year" : "") }
+            else if let charge { line = "Next charge \(FolderBill.day(charge, today))" }
+            else if let p = newest.paid { line = "Last taken \(FolderBill.day(p, today))" }
+            else { line = s.end }
+            return (Taken(sub: s, older: sorted.dropLast().reversed(), line: line, lamp: soon != nil ? .amber : .off), soon ?? far, charge ?? far)
+        }
+        return all.sorted { ($0.soon, $0.charge, $0.t.sub.name, $0.t.sub.id) < ($1.soon, $1.charge, $1.t.sub.name, $1.t.sub.id) }.map(\.t)
+    }
+    /// The day of the next charge, when a paper names one that is still to come. No day is worked out.
+    private static func charge(_ c: BillCase, _ today: Day) -> Day? { [c.paid, c.due].compactMap(\.self).filter { $0 >= today }.min() }
+
+    /// What the subscriptions cost in a month and in a year, for each currency. One whose paper names no period is not in it.
+    static func costs(_ l: [Taken]) -> [(month: String, year: String)] {
+        let some = l.map(\.sub.case.info).filter { !$0.check && !$0.sub.billing.isEmpty && BillTotals.cents($0.amount) != nil }
+        return Dictionary(grouping: some, by: \.currency).sorted { $0.key < $1.key }.map { currency, l in
+            let month = l.reduce(0) { n, i in n + (i.sub.billing == BillSubs.year ? (BillTotals.cents(i.amount)! + 6) / 12 : BillTotals.cents(i.amount)!) }
+            let year = l.reduce(0) { n, i in n + BillTotals.cents(i.amount)! * (i.sub.billing == BillSubs.year ? 1 : 12) }
+            return ("\(BillTotals.text(.init(currency: currency, cents: month))) a month", "\(BillTotals.text(.init(currency: currency, cents: year))) a year")
+        }
+    }
+
+    // MARK: All bills
+
+    /// One part of All bills. A `folded` one is a single row until it is tapped.
+    struct Shelf: Equatable, Identifiable { let key: String, heading: String, cases: [BillCase], folded: Bool; var id: String { key } }
+
+    /// Every bill but those of a subscription, by section, the open ones first.
+    static func shelves(_ cases: [BillCase], _ today: Day) -> [Shelf] {
+        let l = BillCases.order(kept(cases, today)), sorted = l.filter { $0.open && !$0.unknown } + l.filter(\.unknown) + l.filter { !$0.open }
+        return BillSections.all.compactMap { s in
+            let mine = sorted.filter { $0.section == s.key }
+            return mine.isEmpty ? nil : Shelf(key: s.key, heading: s.key == BillSections.subscriptions ? "Power, phone, rent" : s.heading, cases: mine, folded: s.key == "fines" || s.key == "taxes")
+        }
+    }
+    private static func kept(_ cases: [BillCase], _ today: Day) -> [BillCase] { let out = Set(taken(cases, today).flatMap { $0.older.map(\.id) + [$0.sub.id] }); return cases.filter { !out.contains($0.id) } }
+
+    /// "25 since December 2025, 19 of them paid", or nil when there is none.
+    static func allLine(_ cases: [BillCase], _ today: Day) -> String? {
+        let l = kept(cases, today), paid = l.count { !$0.open }
+        if l.isEmpty { return nil }
+        let since = l.flatMap { $0.papers.compactMap(\.day) }.min().map { " since \(name($0)) \($0.year)" } ?? ""
+        return "\(l.count)\(since)" + (paid == 0 ? "" : paid == l.count ? ", all paid" : ", \(paid) of them paid")
+    }
+    static func bills(_ n: Int) -> String { n == 1 ? "1 bill" : "\(count(n)) bills" }
+
+    // MARK: The look through the mail
+
+    /// What the box on top says while the first look goes on: how many mails, and how far back it is.
+    static func progress(_ l: [BoxReach], _ zone: TimeZone, _ today: Day) -> String {
+        let of = l.reduce(0) { $0 + $1.of }
+        if of == 0 { return "Counting your mails" }
+        let back = l.compactMap(\.back).max().map { Day($0, zone) }
+        let far = back.map { $0.year == today.year && $0.month == today.month ? "newest first" : "back to \(month($0, today))" } ?? "newest first"
+        return "\(count(l.reduce(0) { $0 + $1.judged })) of \(mails(of)), \(far)"
+    }
+    /// "All read: 25 bills, 5 subscriptions".
+    static func done(_ cases: [BillCase], _ today: Day) -> String {
+        let subs = taken(cases, today).count
+        return "All read: \(bills(kept(cases, today).count))" + (subs == 0 ? "" : subs == 1 ? ", 1 subscription" : ", \(subs) subscriptions")
+    }
+    static func doneLine(_ l: [BoxReach], _ names: [String], since: Day?, _ today: Day) -> String { "\(mails(l.reduce(0) { $0 + $1.of })) \(span(since))" + (names.isEmpty ? "." : ", in \(list(names)).") }
+    static func nothing(since: Day?) -> String { "Caboose looked at every mail \(span(since))." }
+    private static func span(_ since: Day?) -> String { since.map { "since \(long($0))" } ?? "of the last 12 months" }
+    static func checked(_ at: Date, _ zone: TimeZone, _ today: Day) -> String {
+        let d = Day(at, zone); var c = Calendar(identifier: .gregorian); c.timeZone = zone
+        let t = c.dateComponents([.hour, .minute], from: at)
+        return "\(d == today ? "today" : FolderBill.day(d, today)) at \(String(format: "%02d:%02d", t.hour ?? 0, t.minute ?? 0))"
+    }
+    /// "2,410 mails since 24 Dec 2025. 21 bills" under a mailbox.
+    static func box(_ r: BoxReach, _ n: Int, since: Day) -> String { "\(r.whole ? mails(r.of) : "\(count(r.judged)) of \(mails(r.of))") since \(long(since)). \(bills(n))" }
+    /// How many bills each mailbox brought. A paper counts for the mailbox of the mail that it came with.
+    static func boxes(_ cases: [BillCase], _ mails: [FolderMail]) -> [Int: Int] {
+        let by = Dictionary(mails.map { ($0.id, $0) }) { a, _ in a }
+        var out: [Int: Int] = [:]
+        for c in cases {
+            if let box = c.papers.lazy.compactMap({ p -> Int? in by[p.mail].flatMap { m in m.part.map { by[$0]?.box } ?? (m.isPaper ? nil : m.box) } }).first { out[box, default: 0] += 1 }
+        }
+        return out
+    }
+    /// The mails and papers of the folder that were read and gave no bill, the newest first. A mail whose paper is a bill is not among them.
+    static func noBill(_ state: FolderState) -> [FolderMail] {
+        let used = Set(state.bills.map(\.0.mail) + state.timeline.compactMap { BillMail.paidOf($0)?.mail }).subtracting([0]), by = Dictionary(grouping: state.mails.filter { $0.part != nil }) { $0.part! }
+        return state.mails.filter { m in
+            m.place == .inside && !m.own && m.read && !used.contains(m.id) && !(m.isPaper && m.part != nil) && !(by[m.id] ?? []).contains { used.contains($0.id) }
+        }.sorted { $0.at > $1.at }
+    }
+    static func mails(_ n: Int) -> String { n == 1 ? "1 mail" : "\(count(n)) mails" }
+
+    // MARK: Are these bills?
+
+    /// The mails of one sender that may be bills, the newest first.
+    struct Maybe: Equatable, Identifiable, Sendable { let sender: String, name: String, mails: [FolderMail]; var id: String { sender } }
+
+    static func maybes(_ mails: [FolderMail]) -> [Maybe] {
+        Dictionary(grouping: mails.filter { $0.place == .waits && !$0.isPaper }) { $0.sender.lowercased() }.map { s, l in
+            let l = l.sorted { $0.at > $1.at }, who = BillMail.cleanWho(l[0].name, fallback: s.split(separator: "@").last.map(String.init) ?? "")
+            return Maybe(sender: s, name: who.isEmpty ? "A mail" : who, mails: l)
+        }.sorted { ($0.mails[0].at, $0.sender) > ($1.mails[0].at, $1.sender) }
+    }
+    static func maybeTitle(_ n: Int) -> String { n == 1 ? "1 sender may have sent a bill" : "\(n) senders may have sent bills" }
+    static func maybeLine(_ n: Int) -> String { n == 1 ? "One tap" : "One tap each" }
+    /// "Sat 19 Dec, and 3 mails like it".
+    static func came(_ m: Maybe, _ zone: TimeZone, _ today: Day) -> String {
+        let n = m.mails.count - 1
+        return FolderBill.day(Day(m.mails[0].at, zone), today) + (n == 0 ? "" : n == 1 ? ", and 1 mail like it" : ", and \(n) mails like it")
+    }
+    /// What the mail itself names, as far as the rules that read amounts and days find it.
+    static func names(_ m: FolderMail) -> String {
+        guard let sum = amount(m) else { return "Names no amount." }
+        return "Names \(sum)" + (!m.text.components(separatedBy: "\n").contains { !BillCheck.days($0).isEmpty } ? ", but no day." : m.newsletter ? ". May be an offer." : ".")
+    }
+    /// The largest amount with a currency in `m`, as "58.00 EUR", or nil.
+    static func amount(_ m: FolderMail) -> String? {
+        m.text.components(separatedBy: "\n").flatMap(Amounts.of).filter { $0.currency != nil }.max { $0.value < $1.value }.map { "\($0.text) \($0.currency!)" }
+    }
+    static func saidYes(_ m: Maybe) -> (title: String, line: String) { ("\(m.name) is a bill", (amount(m.mails[0]).map { "\($0). " } ?? "") + "Caboose reads their other mails again, and new ones as they come.") }
+    static func saidNo(_ m: Maybe) -> (title: String, line: String) { ("\(m.name): not a bill", "Caboose will not ask about mails like these from them again. A clear bill would still show.") }
+
+    // MARK: One bill
+
+    /// The ways to pay a bill, see `ways`.
+    enum Way: String { case upi = "UPI", bank = "BANK", page = "PAGE", code = "CODE", copy = "COPY", paper = "PAPER" }
+
+    /// What the page of `c` offers, the best way first, which is its main button. Empty when there is nothing to pay. With `codeFirst` a UPI code is
+    /// shown to be scanned, for a phone that does not say which app opens its link.
+    static func ways(_ c: BillCase, codeFirst: Bool = false) -> [Way] {
+        if !c.open { return [] }
+        let i = c.info, page: Way? = i.link.isEmpty ? nil : .page, code: Way? = code(i) == nil ? nil : .code
+        if upi(i) != nil { return [codeFirst ? .code : .upi, page, codeFirst ? nil : .code].compactMap(\.self) }
+        if !i.account.isEmpty { return [.bank, code, .copy, page].compactMap(\.self) }
+        let l = [page, code].compactMap(\.self)
+        return l.isEmpty ? [.paper] : l
+    }
+    /// A code on the bill that asks for the same sum as the bill, or for none. After a fee was added the old code asks for too little.
+    private static func printed(_ i: FolderBill.Info) -> Payment? {
+        i.codes.lazy.compactMap { BillCode.read($0) }.first { $0.misread != true && ($0.amount == nil || i.amount.isEmpty || BillTotals.cents($0.amount!) == BillTotals.cents(i.amount)) && sameCoin($0, i) }
+    }
+    /// A sign such as € is no code of a currency, so it is no other one.
+    private static func sameCoin(_ p: Payment, _ i: FolderBill.Info) -> Bool { i.currency.count != 3 || !i.currency.allSatisfy(\.isLetter) || p.currency.isEmpty || p.currency.uppercased() == i.currency.uppercased() }
+    /// The link that hands the payment to a UPI app.
+    static func upi(_ i: FolderBill.Info) -> String? { printed(i).flatMap { $0.kind == .upi ? $0.text : nil } }
+    /// What the code sheet draws: the code of the bill, or one made of its account, amount and payee. Nil when there is neither.
+    static func code(_ i: FolderBill.Info) -> Bill? {
+        if let p = printed(i) {
+            var b = Bill()
+            b.payee = .init(p.payee, .code); b.account = .init(p.account, .code); b.amount = .init(p.amount, .code); b.reference = .init(p.reference, .code)
+            b.currency = p.currency; b.code = p; b.scheme = p.kind == .upi ? "upi" : nil
+            return b
+        }
+        return !i.account.isEmpty && BillCode.make(payee: i.payee, account: i.account, amount: i.amount.isEmpty ? nil : i.amount, currency: i.currency, reference: i.reference.isEmpty ? nil : i.reference) != nil ? details(i) : nil
+    }
+    /// The fields to copy into a bank app.
+    static func details(_ i: FolderBill.Info) -> Bill {
+        func field(_ s: String) -> Bill.Field { .init(s.isEmpty ? nil : s, .printed) }
+        var b = Bill()
+        b.payee = field(i.payee); b.account = field(i.account); b.amount = field(i.amount); b.reference = field(i.reference); b.currency = i.currency
+        return b
+    }
+    /// The same for the payment card, when the person typed the sum. Nil when the paper says it, and then the card reads the paper.
+    static func own(_ i: FolderBill.Info) -> Bill? { i.typed.contains(FolderBill.amount) && !i.amount.isEmpty ? details(i) : nil }
+    /// "bluebird.example" of a link.
+    static func host(_ link: String) -> String { let h = URL(string: link)?.host ?? ""; return h.hasPrefix("www.") ? String(h.dropFirst(4)) : h }
+
+    /// The heading of a paper: "Bill of Wed 16 Dec", "Reminder 1 of Tue 15 Dec", and "Mail of Tue 15 Dec" when the bill is the mail itself.
+    static func paperTitle(_ p: CasePaper, mail: Bool, _ today: Day) -> String { (p.label != "Invoice" ? p.label : mail ? "Mail" : "Bill") + (p.day.map { " of \(FolderBill.day($0, today))" } ?? "") }
+    /// "PDF, 2 pages, and the mail it came with". `pages` is nil until they are counted.
+    static func paperLine(pdf: Bool, pages: Int?, scanned: Bool, withMail: Bool) -> String {
+        let l = [pdf ? "PDF" : nil, pages.flatMap { $0 > 0 ? $0 == 1 ? "1 page" : "\($0) pages" : nil }, scanned ? "scanned" : nil].compactMap(\.self).joined(separator: ", ")
+        return (l.isEmpty ? "A picture" : l) + (withMail ? ", and the mail it came with" : "")
+    }
+    static let inMail = "The bill is in the mail, no PDF"
+
+    /// "Bill 187.40 and reminder fee 2.50." of a reminder whose lines say so.
+    static func parts(_ c: BillCase) -> String {
+        let l = c.info.lines.map { x in (word: x.label == "claim" ? "Bill" : x.label == "fee" ? "reminder fee" : x.label, sum: x.amount.split(separator: " ").first { $0.contains(where: \.isNumber) }.map(String.init) ?? "") }
+        guard l.count > 1, l[0].word == "Bill", !l.contains(where: \.sum.isEmpty), let last = l.last else { return "" }
+        return l.dropLast().map { "\($0.word) \($0.sum)" }.joined(separator: ", ") + " and \(last.word) \(last.sum)."
+    }
+    /// What the person filled in, so that nobody takes it for the paper's word.
+    static func typed(_ i: FolderBill.Info) -> String {
+        switch (i.typed.contains(FolderBill.amount), i.typed.contains(FolderBill.day)) {
+        case (true, true): "The amount and the day: you typed them."
+        case (true, false): "The amount: you typed it."
+        case (false, true): "The day: you typed it."
+        default: i.noDay ? "You said that there is no day to pay by." : ""
+        }
+    }
+
+    private static let names12 = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+    private static func name(_ d: Day) -> String { names12[d.month - 1] }
+    private static func month(_ d: Day, _ today: Day) -> String { name(d) + (d.year == today.year ? "" : " \(d.year)") }
+    private static func long(_ d: Day) -> String { "\(d.day) \(names12[d.month - 1].prefix(3)) \(d.year)" }
+    private static func count(_ n: Int) -> String { var s = "\(n)", i = s.count - 3; while i > 0 { s.insert(",", at: s.index(s.startIndex, offsetBy: i)); i -= 3 }; return s }
+    private static func list(_ l: [String]) -> String { l.count < 2 ? l.joined() : l.dropLast().joined(separator: ", ") + " and " + l.last! }
+}
+
+private extension BillCase {
+    /// The same case with the contract `d`.
+    nonisolated func with(_ d: BillSubs.Data) -> BillCase {
+        var i = info; i.sub = d
+        return BillCase(id: id, info: i, due: due, paid: paid, open: open, name: name, amount: amount, payBy: payBy, state: state, lamp: lamp, spoken: spoken, section: section, how: how, paidTo: paidTo, papers: papers, sums: sums, compare: compare, again: again, paidProof: paidProof)
+    }
+}

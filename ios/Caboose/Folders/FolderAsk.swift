@@ -3,11 +3,14 @@ import Foundation
 /// One folder with all it holds, for a question about it.
 struct FolderWhole {
     let folder: Folder, state: FolderState, entries: [FolderEntry]
+    /// `FolderState.unknownBills`, made once for all its lines.
+    let unknown: Set<Int>
     init(_ f: Folder, zone: TimeZone = .current) {
         folder = f
         let visible = FolderPapers.counted(f.mails, f.entries)
         entries = visible
         state = FolderState(f.mails, visible, zone: zone)
+        unknown = state.unknownBills
     }
     /// What a chat calls it when the name is not enough.
     var id: String { "f\(folder.code)" }
@@ -130,6 +133,7 @@ enum FolderAsk {
             for x in [l.from.address, l.from.phone, back(l), who] where !x.isEmpty { out += ", " + MailText.header(x) }
         }
         if let d = FolderCheck.date(e.due) { out += ", by \(d.full)" }
+        if e.kind == .step, w.unknown.contains(e.id) { out += " (nobody knows whether it is paid: not open, not late)" }
         out += " [\(source(w, e))] [e\(e.id)]"
         if e.mine, !e.said || !(e.was ?? "").isEmpty { out += " CORRECTED BY THE USER" }
         if e.kind != .step, let old = w.state.before(e) { out += " Before: \(MailText.header(FolderState.shown(old)))." }

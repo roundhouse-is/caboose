@@ -82,6 +82,12 @@ struct FolderWork {
     var follows: (_ cases: [BillJoin.Group], _ info: FolderBill.Info) async -> [String: Double]? = { _, _ in nil }
     /// The chances that a mail belongs in Your bills as a bill, a payment confirmation, or neither. Nil when the model gave none.
     var billMail: (_ facts: BillMail.MailFacts) async -> [String: Double]? = { _ in nil }
+    /// The chance of each sender that bills or payment notes come from there, nil for one without a readable answer, or nil when nobody answered. Without a judge every sender may have sent some.
+    var billSenders: (_ facts: [BillMail.SenderFacts]) async -> [Double?]? = { l in l.map { _ in nil } }
+    /// Between two steps of a look through a whole span, see `MailSpan`.
+    var pause: () async throws -> Void = { try await Task.sleep(for: .milliseconds(MailSpan.pauseMs)) }
+    /// Whether this iPhone has a network.
+    var network: () -> Bool = { true }
     /// The chances of each ticket that a mail may cancel, see `TicketCancel.question`. Nil when the model gave none.
     var cancelled: (_ ask: TicketCancel.Ask, _ text: String) async -> [String: Double]? = { _, _ in nil }
     /// How sure the decision model is that a number of the kind other is needed on the day of its booking, see `TripNumbers.need`. Nil when it has no answer.
@@ -109,7 +115,8 @@ struct FolderWork {
     /// True when a question to the decision model could not reach the server.
     var serverUnreachable: () -> Bool = { false }
 
-    private static let terms = 4, perTerm = 20, perLook = 50, most = 40, snippet = 500
+    static let snippet = 500
+    private static let terms = 4, perTerm = 20, perLook = 50, most = 40
     /// How much of a mail says what it is about, and how many days before it the other mails of its sender are looked for.
     private static let start = 4_000, back = 180
     private static let chatLine = 1_500, saidMost = 60
@@ -122,7 +129,7 @@ struct FolderWork {
 
     // MARK: Finding
 
-    nonisolated private static func row(_ b: Mailbox, _ m: Mail) -> FolderMail {
+    nonisolated static func row(_ b: Mailbox, _ m: Mail) -> FolderMail {
         let check = m.parsed.header("authentication-results"), refs = m.parsed.header("references") + " " + m.parsed.header("in-reply-to")
         var out = FolderMail()
         // A forward is judged by what it was: its original sender, subject and day. The one who forwarded it is never its sender.
@@ -337,8 +344,11 @@ struct FolderWork {
                 earlier = found.map { Self.row($0.0, $0.1) }.filter { $0.at <= r.at && $0.messageId != r.messageId }
             }
         }
-        let all = f.mails
-        if let had = all.first(where: { !$0.isPaper && ((!$0.messageId.isEmpty && $0.messageId == r.messageId) || ($0.box == r.box && $0.uid != 0 && $0.uid == r.uid)) }) {
+        var all = f.mails
+        let same = all.first { !$0.isPaper && ((!$0.messageId.isEmpty && $0.messageId == r.messageId) || ($0.box == r.box && $0.uid != 0 && $0.uid == r.uid)) }
+        // Your bills keeps a mail that it left out without its words, so the mail takes the place of that row.
+        if let s = same, s.place == .out, s.sender.isEmpty, s.text.isEmpty { all.removeAll { $0.id == s.id } }
+        else if let had = same {
             if had.place == .inside { return AddMailResult(status: .already, mail: had) }
             var moved = had
             moved.place = .inside; moved.why = nil; moved.byPerson = true; moved.found = now()
@@ -458,14 +468,14 @@ struct FolderWork {
     // MARK: Looking again
 
     /// Whether the mailboxes have not been looked at for a while, or the person asks for it. Never for a closed folder or without a mailbox.
-    func due(_ f: Folder, asked: Bool = false) -> Bool { f.state == .kept && ReadLine.lookRuns(hasMail: !mail.boxes().isEmpty) && (asked || !(0..<Self.pause).contains(now().timeIntervalSince(f.checked))) }
+    func due(_ f: Folder, asked: Bool = false) -> Bool { f.state == .kept && ReadLine.lookRuns(hasMail: !mail.boxes().isEmpty) && (asked || !(0..<Self.pause).contains(now().timeIntervalSince(f.checked)) || unfinished(f)) }
 
     /// Looks for mails that came since the last look and places them by the rules. What fits is in and gets read next, the rest waits. Gives why
-    /// a mailbox could not be asked, one sentence for each.
-    func look(_ id: UUID) async throws -> [String] {
+    /// a mailbox could not be asked, one sentence for each. `far` hears how far the first look through the span of Your bills is.
+    func look(_ id: UUID, _ far: @escaping (Int, Int) -> Void = { _, _ in }) async throws -> [String] {
         guard let f = open(id), ReadLine.lookRuns(hasMail: !mail.boxes().isEmpty) else { return [] }
         let at = now(), today = Day(at, zone)
-        if f.isBills { return try await lookBills(f, at: at, today: today) }
+        if f.isBills { return try await BillLook(self, f, at: at, today: today, progress: far).run() }
         let isHealth = f.isHealth
         let healthBoxes = isHealth ? f.boxIds : []
         if isHealth && healthBoxes.isEmpty { return [] }
@@ -502,39 +512,6 @@ struct FolderWork {
             if let w = trip?.window, f.trip.searched != w.key { var d = f.trip; d.searched = w.key; f.trip = d }
         }
         await lookReceipts(id, at: at)
-        save()
-        return missed
-    }
-
-    /// Looks in the mailboxes turned on for Your bills. Triage uses only the server decision model (`billMail`);
-    /// mails classified as `other` or left unanswered are kept bare as OUT so they are not asked again.
-    private func lookBills(_ f: Folder, at: Date, today: Day) async throws -> [String] {
-        let boxes = f.boxIds
-        guard !boxes.isEmpty else { return [] }
-        let old = f.mails
-        let hasMail = old.contains { !$0.isPaper }
-        let since = !hasMail ? (f.told.billsSince.isEmpty ? BillMail.sinceDate(today: today).iso : f.told.billsSince) : Day(f.checked, zone).plus(days: -2).iso
-        let criteria = try ImapSearch.build(after: since)
-        let (found, missed) = try await search([criteria], Self.perLook, Reach(boxes: boxes))
-        let new = Array(Self.same(old + found).dropFirst(old.count))
-        var placed: [FolderMail] = []
-        for m in new {
-            guard open(f.id) != nil else { return [] }
-            if m.own || m.newsletter || m.failed || MailText.suspicious(m.subject, m.text) {
-                var bare = Self.bare(m); bare.place = .out; bare.fits = .no; bare.found = at; placed.append(bare); continue
-            }
-            let facts = BillMail.MailFacts(senderName: m.name.isBlank ? m.sender : m.name, subject: m.subject, files: [], snippet: String(FolderRead.fresh(m.text).prefix(Self.snippet)))
-            let pick = BillMail.triage(await billMail(facts))
-            if pick == BillMail.triageBill || pick == BillMail.triagePaid {
-                var kept = m; kept.place = .inside; kept.fits = .yes; kept.found = at; placed.append(kept)
-            } else {
-                var bare = Self.bare(m); bare.place = .out; bare.fits = .no; bare.found = at; placed.append(bare)
-            }
-        }
-        if !placed.isEmpty, let cur = open(f.id) {
-            cur.mails += placed.map { var x = $0; x.id = cur.numbered(); return x }
-        }
-        if missed.isEmpty, let cur = open(f.id) { cur.checked = at }
         save()
         return missed
     }
@@ -654,7 +631,7 @@ struct FolderWork {
         save()
     }
     /// What the model called something else stays known by its id alone, so that the next look does not ask again.
-    private static func bare(_ m: FolderMail) -> FolderMail {
+    static func bare(_ m: FolderMail) -> FolderMail {
         var out = FolderMail()
         out.box = m.box; out.uid = m.uid; out.messageId = m.messageId; out.at = m.at; out.fits = m.fits; out.place = m.place
         return out
@@ -945,7 +922,7 @@ struct FolderWork {
         }
         for i in mergedEntries.indices {
             if let r = mergedEntries[i].replaced, let n = entryMap[r] { mergedEntries[i].replaced = n }
-            if copiedFromOther.contains(mergedEntries[i].id) { mergedEntries[i] = Closing.renumbered(mergedEntries[i], entryMap) }
+            if copiedFromOther.contains(mergedEntries[i].id) { mergedEntries[i] = FolderBill.renumbered(BillMail.renumbered(Closing.renumbered(mergedEntries[i], entryMap), entryMap, mails: mailMap), entryMap) }
         }
         let keepStepIds = keepEntries.filter { $0.kind == .step && !$0.gone }.map(\.id)
         var crossTwin: [(Int, Int)] = []
@@ -982,6 +959,7 @@ struct FolderWork {
                   settled[ai].replaced == nil, settled[bi].replaced == nil else { continue }
             settled[bi].replaced = aid
         }
+        settled = FolderBill.toTwins(settled)
         func remapKey(_ k: String) -> String {
             let p = k.split(separator: ":", omittingEmptySubsequences: false).enumerated().map { i, part -> String in
                 if i > 0, let n = Int(part), let mapped = entryMap[n] { return String(mapped) }
@@ -1103,7 +1081,7 @@ struct FolderWork {
     /// Takes back everything that `tidyMake` did.
     func undoMake(_ r: TidyReceipt) {
         let oldIds = Set(r.oldFolders.map(\.id))
-        for f in store.everyFolder where !oldIds.contains(f.id) { store.context.delete(f) }
+        for f in store.everyFolder where !oldIds.contains(f.id) { store.erase(f) }
         for s in r.oldFolders {
             guard let f = store.folder(s.id) else { continue }
             f.restoreMove(name: s.name, given: s.given, said: s.said, state: s.state, toldText: s.toldText, mails: s.mails, entries: s.entries, next: s.next, seen: s.seen)
@@ -1381,6 +1359,7 @@ struct FolderWork {
         let opened = f.relink(zone)
         if !opened.isEmpty { save(); await retwin(id, opened.filter { $0.yours && $0.current && FolderBill.of($0) == nil }) }
         guard open(id) != nil else { return }
+        billsAgain(f)
         var pendingPaid: [BillMail.PaidRead] = []
         let todo = Self.unread(f)
         if !todo.isEmpty {
@@ -1532,7 +1511,7 @@ struct FolderWork {
                   let step = state.bills.first(where: { $0.0.id == hit })?.0 else { continue }
             let paidDay = FolderCheck.date(r.day) ?? today
             let paidDate = max(Moment(paidDay, 720).date(zone), step.at.addingTimeInterval(0.001))
-            let proof = BillMail.PaidProof(how: r.how, who: r.who, day: paidDay.iso, title: r.title, mail: r.mailId)
+            let proof = BillMail.PaidProof(how: r.how, who: r.who, day: paidDay.iso, title: r.title, mail: r.mailId, step: step.id)
             var done = FolderEntry(id: f.numbered(), kind: .event, label: FolderEntry.done, words: FolderState.did(step.words), quote: r.quote, mail: r.mailId, at: paidDate)
             done.plan = BillMail.writePaid(proof)
             f.entries.append(done)
@@ -1573,7 +1552,7 @@ struct FolderWork {
             guard let step = state.bills.first(where: { $0.0.id == m.caseId })?.0 else { continue }
             let paidDay = FolderCheck.date(m.day) ?? today
             let paidDate = max(Moment(paidDay, 720).date(zone), step.at.addingTimeInterval(0.001))
-            let proof = BillMail.PaidProof(how: BillMail.howStatement, day: paidDay.iso)
+            let proof = BillMail.PaidProof(how: BillMail.howStatement, day: paidDay.iso, step: step.id)
             var done = FolderEntry(id: f.numbered(), kind: .event, label: FolderEntry.done, words: FolderState.did(step.words), quote: m.quote, mail: 0, at: paidDate, fix: .mine, fixed: now())
             done.plan = BillMail.writePaid(proof)
             f.entries.append(done)
@@ -1766,6 +1745,28 @@ struct FolderWork {
         f.entries[at].plan = FolderBill.write(info)
         save()
         return old
+    }
+
+    /// The person says that the bill of step `entry`, of which nobody knew whether it is paid, is not paid yet: it is open with its day again.
+    /// Gives the step as it was, for Undo with `undo(_:entries:)`, or nil when nothing was kept.
+    @discardableResult func notPaidYet(_ f: Folder, step entry: Int) -> FolderEntry? {
+        FolderState(f.mails, f.entries, zone: zone).unknownBills.contains(entry) ? owe(f, entry) : nil
+    }
+    private func owe(_ f: Folder, _ entry: Int) -> FolderEntry? {
+        guard f.state == .kept, let at = f.entries.firstIndex(where: { $0.id == entry && !$0.gone }), var info = FolderBill.of(f.entries[at]) else { return nil }
+        let old = f.entries[at]
+        info.owed = true; info = FolderBill.own(info, FolderBill.owed)
+        f.entries[at].plan = FolderBill.write(info)
+        save()
+        return old
+    }
+    /// "Not paid after all" for the bill `c`, of which `done` says that it is paid. A word about the bill of its mail stays, because it may be
+    /// about another one, and this bill is not paid. Gives the entries as they were, for Undo with `undo(_:entries:)`.
+    func unpaid(_ f: Folder, _ c: BillCase, _ done: FolderEntry) async -> [FolderEntry] {
+        let asked = FolderState(f.mails, f.entries, zone: zone).asked
+        guard let word = c.papers.lazy.compactMap({ asked[$0.step] }).first else { return await takeOut(f, done.id) }
+        let old = word.id == done.id ? [] : await takeOut(f, done.id)
+        return old + [owe(f, c.id)].compactMap(\.self)
     }
 
     /// Reads unread health papers and mails once more for medicines and diagnoses, checking every field against the source text. `phone` holds,
@@ -2204,25 +2205,33 @@ struct FolderWork {
     /// The search cuts long mails short, so each one is fetched once more. When that fails, the copy of the search stays. Gives the names of the
     /// files that came with each mail, also those of its papers that are there, as after a restore.
     private func copy(_ id: UUID, _ todo: [FolderMail]) async throws -> [Int: [String]] {
-        var off = Set<Int>(), names: [Int: [String]] = [:]
-        for m in todo where !off.contains(m.box) && !m.isPaper {
+        // On one connection for each mailbox, so that a long list is not as many sign-ins.
+        final class Names { var all: [Int: [String]] = [:] }
+        let names = Names(), bills = open(id)?.isBills == true
+        for (box, mails) in Dictionary(grouping: todo.filter { !$0.isPaper }, by: \.box).sorted(by: { $0.key < $1.key }) where mail.reads(box) {
             do {
-                guard let got = try await mail.whole(m.box, m.uid), got.id == m.messageId else { continue }
-                let text = await Self.beside { MailText.clean(got.parsed.text) }, f = try one(id)
-                // A mail that a relay brought, kept by an older version under the relay's alias, is from its original sender.
-                let relayed = m.sender == got.from.lowercased() ? Forwarded.relayed(name: MailText.header(got.name), resent: got.parsed.header("resent-from")) : nil
-                f.mails = f.mails.map { old in var o = old; if o.id == m.id { o.text = text; o.hosts = Self.hosts(got); o.data = got.parsed.data.isEmpty ? nil : got.parsed.data; o.look = got.parsed.look.isEmpty ? nil : got.parsed.look; if let relayed { o.sender = relayed.sender; o.name = MailText.header(relayed.name) } }; return o }
-                names[m.id] = FolderPapers.attached(got.parsed.attachments)
-            } catch {
-                try Task.checkCancellation()
-                off.insert(m.box)
-            }
+                try await mail.session(box) { server in
+                    for m in mails {
+                        try Task.checkCancellation()
+                        guard let got = try await server.get(all: true, m.uid), got.id == m.messageId else { continue }
+                        try await keep(m, got)
+                    }
+                }
+            } catch { try Task.checkCancellation() }
+        }
+        func keep(_ m: FolderMail, _ got: Mail) async throws {
+            let plain = await Self.beside { MailText.clean(got.parsed.text) }, f = try one(id)
+            // A mail that a relay brought, kept by an older version under the relay's alias, is from its original sender.
+            let relayed = m.sender == got.from.lowercased() ? Forwarded.relayed(name: MailText.header(got.name), resent: got.parsed.header("resent-from")) : nil
+            let text = bills ? BillMail.withLinks(plain, got.parsed.named, relayed?.sender ?? m.sender) : plain
+            f.mails = f.mails.map { old in var o = old; if o.id == m.id { o.text = text; o.hosts = Self.hosts(got); o.data = got.parsed.data.isEmpty ? nil : got.parsed.data; o.look = got.parsed.look.isEmpty ? nil : got.parsed.look; if let relayed { o.sender = relayed.sender; o.name = MailText.header(relayed.name) } }; return o }
+            names.all[m.id] = FolderPapers.attached(got.parsed.attachments)
         }
         save()
         let all = try one(id).mails
         return Dictionary(uniqueKeysWithValues: todo.filter { !$0.isPaper }.map { m in
             var seen = Set<String>()
-            return (m.id, ((names[m.id] ?? []) + all.filter { $0.part == m.id }.map(\.subject)).filter { seen.insert($0).inserted })
+            return (m.id, ((names.all[m.id] ?? []) + all.filter { $0.part == m.id }.map(\.subject)).filter { seen.insert($0).inserted })
         })
     }
 
@@ -2273,7 +2282,7 @@ struct FolderWork {
             // As they were when the model was asked: a paper that was taken out meanwhile gave its words to a copy, and its facts are checked against them.
             let asked = Dictionary(batch.map { ($0.mail.id, $0.mail) }) { a, _ in a }
             // The booking data of a mail wins over what the model read in it. What a paper says is held against its mail.
-            var replacedIds = Set<Int>()
+            var replacedIds = Set<Int>(), oldIds = Set<Int>()
             let rawEntries = ready.flatMap { id -> [FolderEntry] in
                 guard let m = asked[id] else { return found[id] ?? [] }
                 let raw = (found[id] ?? []).map { e -> FolderEntry in
@@ -2294,17 +2303,20 @@ struct FolderWork {
                 // A paper is a bill when the model said so: a debit, a paid invoice and a receipt need no account, and code checked its fields.
                 let saidPaper = BillPaper.read(checked, paper: m.id)
                 if isBills, let paidRead = BillMail.readPaid(checked, mail: m, zone: zone) { pendingPaid.append(paidRead) }
-                let readBill = ((m.isPaper || isBills) && FolderPapers.terms(m)) ? FolderBill.read(m.text, today: Day(at, zone), said: saidPaper) : nil
+                let readBill = ((m.isPaper || isBills) && FolderPapers.terms(m)) ? FolderBill.read(m.text, today: Day(at, zone), said: saidPaper, codes: FolderBill.codes(m)) : nil
+                // A mail that is read again: what it gave before goes with the new answer, except a bill, what says that one was paid, and what the person put a word on.
+                if isBills { for e in snap.entries where e.mail == m.id && e.fix == nil && !e.confirmed && e.label != FolderEntry.done && !e.said && !e.added && FolderBill.of(e) == nil { oldIds.insert(e.id) } }
                 // A mail whose attached paper already gave the bill does not make a second one when it is read again.
                 let siblingPaperBill = isBills && !m.isPaper && mails.contains { p in p.part == m.id && known.contains { e in e.mail == p.id && !e.gone && FolderBill.of(e) != nil } }
-                var localReplaced = Set<Int>()
+                var localReplaced = Set<Int>(), payLink = ""
                 if isBills, m.isPaper, let parentId = m.part, readBill != nil {
                     for e in known where e.mail == parentId && FolderBill.of(e) != nil && !e.gone {
                         localReplaced.insert(e.id)
                         replacedIds.insert(e.id)
+                        if payLink.isEmpty { payLink = FolderBill.of(e)?.link ?? "" }
                     }
                 }
-                let billed = (m.isPaper || isBills) ? FolderBill.merge(m, checked, siblingPaperBill ? nil : readBill, saidPaper) : checked.filter { $0.kind != .bill }
+                let billed = (m.isPaper || isBills) ? FolderBill.merge(m, checked, siblingPaperBill ? nil : readBill, saidPaper, link: payLink) : checked.filter { $0.kind != .bill }
                 let knownForFit = localReplaced.isEmpty ? known : known.filter { !localReplaced.contains($0.id) }
                 let read = m.isPaper ? FolderPapers.fit(m, billed, mails, knownForFit, zone: zone) : Bookings.join(m, billed)
                 return read.compactMap { e -> FolderEntry? in
@@ -2332,10 +2344,45 @@ struct FolderWork {
                 var x = t; x.id = f.numbered(); x.mail = homes[t.mail] ?? t.mail; finals.append(x); remap[t.id] = x.id
             }
             // What a bill of a paper replaces stays when that bill is not kept.
-            if !replacedIds.isEmpty, homes.count == ready.count || finals.contains(where: { FolderBill.of($0) != nil }) {
-                f.entries.removeAll { replacedIds.contains($0.id) }
+            let gone = homes.count == ready.count || finals.contains { FolderBill.of($0) != nil } ? replacedIds : []
+            let part = Dictionary(f.mails.compactMap { m in m.part.map { (m.id, $0) } }) { a, _ in a }, came = Set(finals.filter { FolderBill.of($0) != nil }.map(\.mail)).filter { part[$0] != nil }
+            if !gone.isEmpty || !came.isEmpty {
+                // What the person said of the bill of a mail holds for the bill of its paper, also when they said it while the paper was read.
+                let before = FolderState(f.mails, f.entries, zone: zone), olds = before.bills.filter { gone.contains($0.0.id) }
+                // The bills that other papers of the same mails gave before.
+                let mailsOf = Set(came.compactMap { part[$0] }), beside = before.bills.filter { e, _ in !gone.contains(e.id) && !came.contains(e.mail) && part[e.mail].map(mailsOf.contains) == true }
+                // Two papers of a mail that are one bill make one: the first of them, with what only the other says.
+                var besides = Dictionary(beside.map { ($0.0.id, $0.1) }) { a, _ in a }, news: [(at: Int, info: FolderBill.Info)] = [], twins = Set<Int>()
+                for n in finals.indices {
+                    guard let i = FolderBill.of(finals[n]), let mail = part[finals[n].mail] else { continue }
+                    if let e = beside.first(where: { part[$0.0.mail] == mail && FolderBill.twins(FolderBill.released(besides[$0.0.id]!), i) })?.0 { besides[e.id] = FolderBill.filled(besides[e.id]!, i) }
+                    else if let k = news.firstIndex(where: { part[finals[$0.at].mail] == mail && FolderBill.twins($0.info, i) }) { news[k].info = FolderBill.filled(news[k].info, i) }
+                    else { news.append((n, i)); continue }
+                    twins.insert(finals[n].id)
+                }
+                // What was said of the bill of a mail, that it is paid too, goes to the one bill of its papers that is the same. When none is, or all of them together are, the person is asked.
+                for mail in mailsOf {
+                    let old = olds.last { $0.0.mail == mail }, near = beside.map(\.0).filter { part[$0.mail] == mail }.map(\.id), mine = news.indices.filter { part[finals[news[$0].at].mail] == mail }
+                    let holder = near.first { besides[$0]!.held != nil }, entry = old.map { before.paidBy($0.0) } ?? before.paidOver(Set(near)), word = entry.map { BillMail.paidOf($0) ?? .init() }
+                    guard let of = old.map({ FolderBill.Of($0.1) }) ?? word?.of ?? holder.flatMap({ besides[$0]!.held?.of }) else { continue }
+                    let all = near.map { besides[$0]! } + mine.map { news[$0].info }, hit = FolderBill.one(of, all, paid: entry != nil), steps = near + mine.map { finals[news[$0].at].id }
+                    if let source = old?.1 ?? holder.map({ FolderBill.heldOf(besides[$0]!) }) {
+                        for (k, n) in mine.enumerated() where hit == near.count + k || old != nil { news[n].info = FolderBill.carry(news[n].info, source, alone: hit == near.count + k, of: of) }
+                    }
+                    for (k, id) in near.enumerated() where hit != k { besides[id] = FolderBill.released(besides[id]!) }
+                    if let entry, var word, let at = f.entries.firstIndex(where: { $0.id == entry.id }) {
+                        word.step = hit.map { steps[$0] } ?? BillMail.gone; word.of = of
+                        word.asks = hit == nil ? all.indices.filter { !BillPaper.settled.contains(all[$0].paper) }.map { steps[$0] } : []
+                        f.entries[at].plan = BillMail.writePaid(word)
+                    }
+                }
+                func put(_ i: FolderBill.Info, _ e: inout FolderEntry) { e.plan = FolderBill.write(i); e.words = FolderBill.words(i); e.due = i.due }
+                for n in news { put(n.info, &finals[n.at]) }
+                for (e, i) in beside where besides[e.id] != i { if let at = f.entries.firstIndex(where: { $0.id == e.id }) { put(besides[e.id]!, &f.entries[at]) } }
+                finals.removeAll { twins.contains($0.id) }; remap = remap.filter { !twins.contains($0.value) }
+                f.entries.removeAll { gone.contains($0.id) }
             }
-            f.entries += finals
+            f.entries = f.entries.filter { !oldIds.contains($0.id) || $0.fix != nil || $0.confirmed } + finals
             f.mails = f.mails.map { old in
                 var o = old
                 if let from = read[o.id] {

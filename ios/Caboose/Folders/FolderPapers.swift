@@ -110,7 +110,7 @@ nonisolated enum FolderPapers {
         var o = to
         o.text = from.text; o.reader = from.reader; o.title = from.title; o.photoKind = from.photoKind; o.shows = from.shows; o.lookedAt = from.lookedAt; o.photoBy = from.photoBy
         o.filed = [to.filed, from.filed].compactMap(\.self).max(); o.read = from.read; o.readAt = from.read ? [to.readAt, from.readAt].compactMap(\.self).max() : nil
-        o.termsAt = from.termsAt; o.termsWhy = from.termsWhy; o.hintAt = from.hintAt
+        o.termsAt = from.termsAt; o.termsWhy = from.termsWhy; o.hintAt = from.hintAt; o.codes = from.codes ?? to.codes
         return o
     }
 
@@ -297,7 +297,7 @@ nonisolated enum FolderPapers {
         func plain(_ s: String) -> String { s.filter { $0.isLetter || $0.isNumber }.lowercased() }
         switch a.kind {
         case .money: return FolderCheck.amount(a.value).map { FolderCheck.amount(b.value) == $0 } ?? false
-        case .step: return a.yours == b.yours && a.due == b.due && (!a.due.isEmpty || a.label == b.label)
+        case .step: return a.yours == b.yours && a.due == b.due && (!a.due.isEmpty || a.label == b.label) && FolderBill.sameBill(a, b)
         case .event: return a.words.lowercased() == b.words.lowercased()
         case .appointment:
             // The same start: the day, and the time where both have one.

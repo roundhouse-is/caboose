@@ -229,6 +229,24 @@ import Testing
         #expect(cases[0].papers[0].mail == paperId)
     }
 
+    @Test func whatThePersonSaidOfTheBillInAMailStaysWhenItsPdfIsReadAfterThat() async throws {
+        let store = try Store.temporary(), text = "Stromwerk Beispiel\nRechnung Nr. R-100\nRechnungsbetrag 84,00 EUR\nZahlbar bis 30.12.2026\nIBAN: DE89 3704 0044 0532 0130 00"
+        let w = makeWork(store, model: { FolderModel(room: 4_000) { _, _ in #"{"entries":[{"mail":"1","kind":"bill","label":"number","words":"Invoice number","value":"R-100","quote":"Rechnung Nr. R-100"}]}"# } })
+        let f = w.startBills(boxes: [1]), mail = f.numbered()
+        f.mails = [FolderMail(id: mail, box: 1, uid: 1, messageId: "<inv@s.example>", sender: "billing@stromwerk.example", name: "Stromwerk Beispiel", subject: "Invoice R-100", at: now.addingTimeInterval(-2), text: text, place: .inside)]
+        try await w.read(f.id)
+        let step = try #require(f.entries.first { FolderBill.of($0) != nil }).id
+        _ = w.fillBill(f, step: step, amount: "86.50", currency: "EUR")
+        let done = try #require(w.done(f, step: step)), paper = f.numbered()
+        f.mails.append(FolderMail(id: paper, box: 0, uid: 0, sender: "billing@stromwerk.example", name: "Stromwerk Beispiel", subject: "invoice-R-100.pdf", at: now.addingTimeInterval(-1), text: text, place: .inside, paper: .mail, part: mail, filed: now.addingTimeInterval(-1)))
+        try await w.read(f.id)
+        func cases() -> [BillCase] { BillCases.of(FolderState(f.mails, f.entries, zone: zone), zone: zone, today: today) }
+        #expect(cases().map { $0.papers.map(\.mail) } == [[paper]] && cases()[0].amount == "86.50 EUR" && cases()[0].info.typed == [FolderBill.amount] && !cases()[0].info.check)
+        #expect(!cases()[0].open, "it stays paid")
+        w.untell(f, [done])
+        #expect(cases()[0].open, "and Undo opens it")
+    }
+
     @Test func laterUnrelatedMailDoesNotCloseBillAndFailedBillMailIsExcluded() async throws {
         let store = try Store.temporary()
         let w = makeWork(store)

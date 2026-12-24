@@ -73,6 +73,23 @@ nonisolated struct Bill: Codable, Equatable, Sendable {
         }
         if changed, let p = code, !([.upi, .swiss].contains(p.kind) && p.amount == nil && p.misread != true && p.currency == coin) { code = nil; codeBefore = p }
     }
+    /// The card of a bill whose sum the person typed on its page: that sum stands on it and is said to be theirs. `own` is the bill as its page
+    /// holds it. A code for another sum is not offered, and of several payments only one that fits.
+    func yours(_ own: Bill) -> Bill {
+        guard let sum = own.amount.value, [.pay, .several, .nothing].contains(kind) else { return self }
+        func fits(_ p: Payment) -> Bool { p.amount == nil || BillTotals.cents(p.amount!) == BillTotals.cents(sum) && (own.currency.isEmpty || p.currency.uppercased() == own.currency.uppercased()) }
+        let left = payments.filter(fits)
+        var b = self
+        if kind == .several, left.count > 1 { b.payments = left; b.confirmed = [sum, own.currency].filter { !$0.isEmpty }.joined(separator: " "); return b }
+        if left.count == 1 { b.confirmed = nil; b.pick(left[0]) } else if kind != .pay {
+            // Nothing on the paper itself says where the money goes, so what the page has is compared with it.
+            func look(_ f: Field) -> Field { .init(f.value, f.value == nil ? .missing : .compare) }
+            b.kind = .pay; b.payments = []; b.payee = look(own.payee); b.account = look(own.account); b.reference = look(own.reference)
+        }
+        b.setAmount(sum, currency: own.currency.isEmpty ? nil : own.currency, mark: .typed)
+        b.differs.removeAll { $0.field == "amount" }; b.codeBefore = nil
+        return b
+    }
     /// The question `d` is answered: `print` says that the print is right, else the code. What else does not fit gets its own question, and a second
     /// tap on the same one answers nothing.
     mutating func settle(_ d: Differ, print: Bool) {
@@ -143,9 +160,17 @@ nonisolated enum BillRead {
         if printed == "USD" && !text.uppercased().contains("USD") && text.contains("$") { return local }
         return printed
     }
+    /// What the words of a paper say when there may be nothing to pay: a direct debit or a credit note. A code on it does not change that.
+    /// The cases are in bills-ways.json.
+    static func noPay(_ text: String) -> Bill.Kind? {
+        let lines = text.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let said = lines.joined(separator: " ").replacingOccurrences(of: #"(?<=[a-zäöüß)])[.!?]\s"#, with: "\n", options: .regularExpression).components(separatedBy: "\n")
+        if lines.contains(where: credit.hit) || said.contains(where: refund.hit) { return .credit }
+        return said.contains { collected.hit($0) && !offer.hit($0) } ? .collected : nil
+    }
     private static func words(_ lines: [String], _ text: String, _ today: String) -> Bill {
         var b = Bill()
-        if collected.hit(text) { b.kind = .collected } else if credit.hit(text) { b.kind = .credit }
+        if let k = noPay(text) { b.kind = k }
         let found = accounts(text)
         let nzGood = found.good.first { BillCheck.nzCanonical($0) != nil }
         let nzBad = found.bad.first { BillCheck.nzCanonical($0) != nil }
@@ -221,8 +246,11 @@ nonisolated enum BillRead {
 
     // MARK: Whether there is something to pay
 
-    private static let collected = Finder(#"(?i)\b(buchen|ziehen) wir\b[\s\S]{0,160}?\b(ab|ein)\b|\b(wird|werden)\b[\s\S]{0,120}?\b(abgebucht|eingezogen)\b|\bcollected by direct debit|\bwill be (debited|collected)\b|\bwe will (debit|collect)\b"#)
-    private static let credit = Finder(#"(?im)^(gutschrift|credit note)\b|\b(wird|werden)\b.{0,80}\b(gutgeschrieben|erstattet)\b|\bwill be (credited|refunded)\b"#)
+    // The same rules as on Android. A fee that will be charged says nothing about an account.
+    private static let collected = Finder(#"(?i)\b(buchen|ziehen|belasten|buchten) wir\b.*(lastschrift|konto)|\b(wird|werden|wurde)\b.*(abgebucht|eingezogen|per (sepa-?)?lastschrift|per bankeinzug)|\bcollected by direct debit|\bwill be (collected|debited)\b|\bwill be (taken|charged)\b.*\b(from|to) your\b.*\b(account|card)\b|\bwe will (collect|debit)\b|\bwe will take\b.*\bfrom your\b.*\b(account|card)\b"#)
+    private static let offer = Finder(#"(?i)\b(nutzen sie|können sie|möchten sie|wünschen sie|wenn sie|falls sie|künftig|in zukunft|if you|you can|you could|would you like)\b"#)
+    private static let credit = Finder(#"(?i)^(?:(gutschrift|credit note|stornorechnung|rechnungskorrektur)\b[^€,]{0,25})$"#)
+    private static let refund = Finder(#"(?i)\b(wird|werden)\b.*\b(ihrem|ihnen|ihr)\b.*\b(gutgeschrieben|erstattet|überwiesen)|\büberweisen wir (ihnen|auf ihr)|\bwill be (refunded|credited)"#)
 
     // MARK: Amount
 

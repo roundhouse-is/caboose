@@ -18,6 +18,8 @@ struct FolderBook {
     /// The mails and papers in the order of their numbers.
     let sources: [FolderMail]
     private let number: [Int: Int]
+    /// `FolderState.unknownBills`, made once for all its lines.
+    private let unknown: Set<Int>
     /// The chosen papers with their numbers, in the order of the list.
     let chosen: [(n: Int, paper: FolderMail)]
 
@@ -26,6 +28,7 @@ struct FolderBook {
         sources = (state.inside + state.papers).sorted { ($0.at, $0.isPaper ? 1 : 0, $0.id) < ($1.at, $1.isPaper ? 1 : 0, $1.id) }
         let number = Dictionary(sources.enumerated().map { ($1.id, $0 + 1) }) { a, _ in a }
         self.number = number
+        unknown = state.unknownBills
         chosen = sources.filter { papers.contains($0.id) }.map { (number[$0.id] ?? 0, $0) }
     }
 
@@ -40,7 +43,7 @@ struct FolderBook {
     private func what(_ e: FolderEntry) -> String {
         switch e.kind {
         case .money: return "\(e.words): \(FolderState.shown(e))"
-        case .step: return "\(e.words) (\(e.yours ? "to do" : "the others do it")\(FolderCheck.date(e.due).map { ", by \($0.long)" } ?? ""))"
+        case .step: return "\(e.words) (\(unknown.contains(e.id) ? "not known if paid" : e.yours ? "to do" : "the others do it")\(FolderCheck.date(e.due).map { ", by \($0.long)" } ?? ""))"
         default: return FolderCheck.date(e.value) != nil ? "\(e.words): \(day(e.value))" : e.words
         }
     }

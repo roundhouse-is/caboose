@@ -76,12 +76,15 @@ import SwiftData
     }
 
     /// The newest first.
+    /// What the kept data holds. A folder of many hundred mails is read with these beside the main thread.
+    nonisolated static func mails(_ d: Data) -> [FolderMail] { ((try? JSONDecoder().decode([FolderMail].self, from: d)) ?? []).sorted { ($0.at, $0.id) > ($1.at, $1.id) } }
+    nonisolated static func entries(_ d: Data) -> [FolderEntry] { (try? JSONDecoder().decode([FolderEntry].self, from: d)) ?? [] }
     var mails: [FolderMail] {
-        get { ((try? JSONDecoder().decode([FolderMail].self, from: mailData)) ?? []).sorted { ($0.at, $0.id) > ($1.at, $1.id) } }
+        get { Self.mails(mailData) }
         set { mailData = (try? JSONEncoder().encode(newValue)) ?? mailData; inside = newValue.count { $0.place == .inside && !$0.isPaper }; fresh = FolderState.fresh(newValue, seen).count; turns += 1 }
     }
     var entries: [FolderEntry] {
-        get { (try? JSONDecoder().decode([FolderEntry].self, from: entryData)) ?? [] }
+        get { Self.entries(entryData) }
         set { entryData = (try? JSONEncoder().encode(newValue)) ?? entryData; turns += 1 }
     }
     /// Opens the steps that a step had replaced only for being newer, see `FolderState.misplaced`. The sentences go only when the page shows
@@ -263,6 +266,8 @@ nonisolated struct FolderMail: Codable, Identifiable, Equatable, Sendable {
 
     /// The Reply-To header as the mail gave it, when there was one.
     var replyTo: String?
+    /// Of a paper of Your bills, the texts of the payment codes on its pages. Nil when nobody looked for them.
+    var codes: [String]?
 
     /// When the page last got something new from it.
     var news: Date? { switch place { case .inside: readAt; case .waits: found; case .out: nil } }
@@ -406,7 +411,7 @@ extension Store {
     /// Takes away what was deleted before the app ended, and cards of the day before that nobody said yes to.
     func sweepFolders(_ now: Date = .now) {
         for f in everyFolder {
-            if f.state == .removed || f.state == .offer && now.timeIntervalSince(f.created) > 86_400 { context.delete(f) } else if f.code == 0 { number(f) }
+            if f.state == .removed || f.state == .offer && now.timeIntervalSince(f.created) > 86_400 { erase(f) } else if f.code == 0 { number(f) }
         }
         freeExchanges()
         try? context.save()

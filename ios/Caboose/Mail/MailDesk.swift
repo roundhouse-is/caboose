@@ -33,7 +33,7 @@ struct MailDesk {
         var off: String { self == .read ? "Read and search" : "Sending" }
         func on(_ b: Mailbox) -> Bool { self == .read ? b.read : b.send }
     }
-    private func signInLine(_ b: Mailbox) -> String { b.kind == .oauth ? Self.signInAgain : Self.signIn }
+    func signInLine(_ b: Mailbox) -> String { b.kind == .oauth ? Self.signInAgain : Self.signIn }
     private func names(_ l: [Mailbox]) -> String { l.map(\.address).joined(separator: ", ") }
     private func some() throws -> [Mailbox] {
         let l = boxes()
@@ -218,6 +218,12 @@ struct MailDesk {
     func whole(_ box: Int, _ uid: Int) async throws -> Mail? {
         guard let b = boxes().first(where: { $0.id == box }), works(b), b.read else { return nil }
         return try await ask(b) { try await $0.get(all: true, uid) }
+    }
+    /// Does `act` on one connection of the mailbox `box`, which stays open meanwhile. An error when it may not be read or refuses.
+    func session(_ box: Int, _ act: @escaping @MainActor @Sendable (MailBackend) async throws -> Void) async throws {
+        guard let b = boxes().first(where: { $0.id == box }) else { throw ToolFault("Mail is not connected.") }
+        try usable(b, .read)
+        try await ask(b) { try await $0.session(act) }
     }
     /// Whether the mails of the mailbox `box` can be fetched now.
     func reads(_ box: Int) -> Bool { boxes().first { $0.id == box }.map { works($0) && $0.read } ?? false }

@@ -21,8 +21,21 @@ nonisolated struct BillCase: Equatable, Identifiable, Sendable {
     var again = ""
     /// How the case was known to be paid (you, mail, statement, paper, debit), or nil when open or plain Done.
     var paidProof: BillMail.PaidProof?
+    /// What said that the bill of its mail is paid, while the person has not said whether that was this one, see `PaidProof.asks`. Such a case is `unknown`.
+    var asked: BillMail.PaidProof?
+    /// The word that the bill is paid, which came before the paper that asks again, or nil without `again`.
+    var earlier: FolderEntry?
     /// True when the paper itself settles the case (receipt, paid invoice, direct debit), so it has no payment action.
     var settledByPaper: Bool { BillPaper.settled.contains(info.paper) }
+    /// Nobody knows whether it is paid, see `BillCases.unknown`.
+    var unknown: Bool { state == BillCases.unknownState }
+    /// "No account on the paper" and the way there is to pay, for an open bill that names none. Blank otherwise.
+    var noAccount: String { open ? info.noAccount : "" }
+    /// The same case as one of which nobody knows whether it is paid.
+    var asUnknown: BillCase {
+        BillCase(id: id, info: info, due: due, paid: paid, open: open, name: name, amount: amount, payBy: payBy, state: BillCases.unknownState, lamp: .off, spoken: spoken.replacingOccurrences(of: "\(state).", with: "\(BillCases.unknownState)."),
+                 section: section, how: how, paidTo: paidTo, papers: papers, sums: sums, compare: compare, again: again, paidProof: paidProof, asked: asked, earlier: earlier)
+    }
 }
 
 /// One paper of a case: the step it made, the mail or file it came from, what it is and the day it came.
@@ -37,6 +50,16 @@ nonisolated struct Compare: Equatable, Sendable { let rule: Int, why: String, he
 nonisolated enum BillCases {
     /// Bills due in this many days or fewer are due soon.
     private static let soon = 3
+    /// A bill that came to the folder more than this many days past its day may have been paid long ago.
+    private static let longPast = 30
+    static let unknownState = "Paid? Not known"
+
+    /// True for a bill that was found long past its day, with no reminder after it: most likely it was paid, and nothing says so. It is not
+    /// called late and gives no notice. A bill that got late while the folder knew it stays late, and so does one that the person said is not paid.
+    static func unknown(_ c: BillCase, found: Day?) -> Bool {
+        guard c.open, let due = c.due, let found else { return false }
+        return due < found.plus(days: -longPast) && c.papers.allSatisfy { $0.info.kind.isEmpty && !$0.info.owed } && c.info.kind.isEmpty && c.again.isEmpty
+    }
 
     /// The case of the bill `info` of step `id`, which the person said was paid on `paid`, or that is still open when that is nil.
     static func `case`(_ id: Int, _ info: FolderBill.Info, paid: Day?, today: Day, open: Bool? = nil, pick: BillSections.Pick? = nil, reminders: Int = 1, paidProof: BillMail.PaidProof? = nil) -> BillCase {
@@ -95,12 +118,12 @@ nonisolated enum BillCases {
     /// paper came with and its whole conversation, their other papers, and the same paper from another mail with that mail. The
     /// paper of a bill of another section is not, also when it came along with a medical one. Each with the name of its bill, which
     /// is all that a row says of it while the lock is shut.
-    static func medical(_ state: FolderState, zone: TimeZone, today: Day) -> [Int: String] {
-        let cases = of(state, zone: zone, today: today), sick = cases.filter { $0.section == "medical" }
+    static func medical(_ state: FolderState, zone: TimeZone, today: Day, cases: [BillCase]? = nil) -> [Int: String] {
+        let cases = cases ?? of(state, zone: zone, today: today), sick = cases.filter { $0.section == "medical" }
         guard !sick.isEmpty else { return [:] }
         let threads = Conversations.of(state.mails.filter { !$0.isPaper }).map { $0.mails.map(\.id) }, same = FolderPapers.groups(state.papers).map { $0.rows.map(\.id) }
         func twins(_ l: Set<Int>) -> Set<Int> { l.union(same.filter { !l.isDisjoint(with: $0) }.joined()) }
-        func own(_ c: BillCase) -> Set<Int> { twins(Set(c.papers.map(\.mail) + (c.paidProof.map { [$0.mail] } ?? [])).subtracting([0])) }
+        func own(_ c: BillCase) -> Set<Int> { twins(Set(c.papers.map(\.mail) + [c.paidProof, c.asked, c.earlier.flatMap(BillMail.paidOf)].compactMap { $0?.mail }).subtracting([0])) }
         let bills = sick.map { (name: $0.name, own: own($0)) }
         let free = cases.filter { $0.section != "medical" }.reduce(into: Set<Int>()) { $0.formUnion(own($1)) }.intersection(state.papers.map(\.id)).subtracting(bills.reduce(into: Set<Int>()) { $0.formUnion($1.own) })
         var names: [Int: String] = [:]
@@ -127,15 +150,15 @@ nonisolated enum BillCases {
         }
     }
 
-    /// To pay next: open cases with a pay-by day, soonest first, late ones included, `most` at most.
+    /// To pay next: open cases with a pay-by day, soonest first, late ones included, `most` at most. Not those of which nobody knows whether they are paid.
     static func next(_ cases: [BillCase], _ most: Int) -> [BillCase] {
-        Array(cases.filter { $0.open && $0.due != nil }.sorted { ($0.due!, $0.id) < ($1.due!, $1.id) }.prefix(most))
+        Array(cases.filter { $0.open && $0.due != nil && !$0.unknown }.sorted { ($0.due!, $0.id) < ($1.due!, $1.id) }.prefix(most))
     }
 
     /// The cases of a folder: the papers that `BillJoin` puts together are one case. A case whose newest step is no longer open was paid, on the day the person said so or on the day its receipt or direct debit gives.
     static func of(_ state: FolderState, zone: TimeZone, today: Day) -> [BillCase] {
         let open = Set(state.stepCards.map(\.id))
-        let bills = state.bills, steps = Dictionary(bills.map { ($0.0.id, $0.0) }) { a, _ in a }
+        let bills = state.bills, asked = state.asked, steps = Dictionary(bills.map { ($0.0.id, $0.0) }) { a, _ in a }
         let groups = BillJoin.groups(bills).filter { g in
             let newest = steps[g.newest.id]!
             return !(newest.doubt == .new && !newest.sure)
@@ -159,7 +182,7 @@ nonisolated enum BillCases {
             let isOpen = open.contains(newest.id) && !byPaper
             let paidEntry = isOpen || byPaper ? nil : paidBy(newest, state)
             let paidProof = paidEntry.flatMap(BillMail.paidOf) ?? proofOf(controller.info, steps[controller.id]!.mail)
-            let paid = paidProof.flatMap { $0.day.isEmpty ? nil : Day($0.day) } ?? paidEntry.map { Day($0.at, zone) }
+            let paid = paidProof.flatMap { $0.day.isEmpty ? nil : Day($0.day) } ?? (paidProof?.undated == true ? nil : paidEntry.map { Day($0.at, zone) })
             let base = controller.info
             var info = base
             if g.items.count > 1 {
@@ -173,12 +196,20 @@ nonisolated enum BillCases {
             var c = `case`(newest.id, info, paid: paid, today: today, open: isOpen, pick: BillSections.of(info, text), reminders: reminders, paidProof: paidProof)
             c.papers = papers(g)
             c.sums = g.items.count > 1 ? BillJoin.sum(g.newest.info, g.items[g.items.count - 2].info)?.message ?? "" : ""
-            if isOpen, let backEntry = g.items.dropLast().lazy.compactMap({ x in paidBy(steps[x.id]!, state) }).first {
+            // The word about the bill of the mail asks only while no paper of the case has a word of its own. A reminder that came after it asks again, as after any payment.
+            let word = isOpen && !g.items.contains { $0.info.owed } ? g.items.lazy.compactMap { asked[$0.id] }.first : nil
+            let late = word.map { w in g.items.contains { !$0.info.kind.isEmpty && steps[$0.id]!.at > w.at } } ?? false
+            if isOpen, let backEntry = g.items.dropLast().lazy.compactMap({ x in paidBy(steps[x.id]!, state) }).first ?? (late ? word : nil) {
+                c.earlier = backEntry
                 let backProof = BillMail.paidOf(backEntry)
-                let backDay = backProof.flatMap { $0.day.isEmpty ? nil : Day($0.day) } ?? Day(backEntry.at, zone)
+                let backDay = backProof.flatMap { $0.day.isEmpty ? nil : Day($0.day) } ?? (backProof?.undated == true ? nil : Day(backEntry.at, zone))
                 c.again = BillMail.againWords(c.name, proof: backProof, paid: backDay, today: today)
             }
-            return c
+            if let word, c.earlier == nil { c.asked = BillMail.paidOf(word); return c.asUnknown }
+            // The day its first paper came to the folder. A paper of a mail came with that mail. One that the person put in is no old mail: they know what it is.
+            let from = g.items.compactMap { x in state.mails.first { $0.id == steps[x.id]!.mail } }
+            let found = from.contains(where: \.added) ? nil : from.compactMap { m in m.found ?? m.part.flatMap { p in state.mails.first { $0.id == p }?.found } }.min()
+            return unknown(c, found: found.map { Day($0, zone) }) ? c.asUnknown : c
         }
         // A paper that may belong to another case is compared with the newest paper of that one.
         return groups.indices.map { i in
@@ -214,9 +245,7 @@ nonisolated enum BillCases {
     }
 
     /// The done event that says the bill of step `e` was paid, the newest, for Not paid after all.
-    static func paidBy(_ e: FolderEntry, _ state: FolderState) -> FolderEntry? {
-        state.timeline.filter { $0.kind == .event && $0.label == FolderEntry.done && !$0.gone && $0.words == FolderState.did(e.words) && $0.at >= e.at }.max { $0.at < $1.at }
-    }
+    static func paidBy(_ e: FolderEntry, _ state: FolderState) -> FolderEntry? { state.paidBy(e) }
 
     private static func paidWords(_ paid: Day?, _ today: Day) -> String {
         guard let paid else { return "Paid, you said" }

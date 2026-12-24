@@ -265,7 +265,7 @@ struct FolderPage: View {
     /// The part that a notice leads to, when it is on the page.
     private var goal: FolderSpot.Part? {
         guard let s = router.spot, s.folder == id, remind != nil else { return nil }
-        return switch s.part { case .next: .next; case .quiet: quiet == nil ? nil : .quiet; case .news: state.news(since ?? nil).none ? nil : .news; case .entry, .card: s.part; case .ticket: nil }
+        return switch s.part { case .next: .next; case .quiet: quiet == nil ? nil : .quiet; case .news: state.news(since ?? nil).none ? nil : .news; case .entry, .card: s.part; case .ticket, .bill: nil }
     }
     /// The ticket that a notice leads to, once the codes of the papers are read. The full screen opens at it.
     private var askedTicket: String? {

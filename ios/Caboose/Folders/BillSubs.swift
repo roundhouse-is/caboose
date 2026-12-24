@@ -55,7 +55,7 @@ nonisolated enum BillSubs {
     }
 
     /// A cancel link is used only when it is on the domain of the sender of its paper.
-    private static func url(_ value: String, _ sender: String) -> String {
+    static func url(_ value: String, _ sender: String) -> String {
         let raw = value.trimmingCharacters(in: .whitespaces)
         guard raw.hasPrefix("http://") || raw.hasPrefix("https://"), let host = URL(string: raw)?.host?.lowercased(), !host.isEmpty else { return "" }
         let domain = sender.trimmingCharacters(in: .whitespaces).split(separator: "@", maxSplits: 1).last.map { $0.lowercased() } ?? ""

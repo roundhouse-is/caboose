@@ -20,6 +20,25 @@ import Testing
         return BillCases.case(n(o, "id"), info, paid: b(o, "open") ? nil : Day("2026-12-10"), today: Day("2026-12-19")!, open: b(o, "open"))
     }
 
+    /// An answer that cannot be read is no answer: the chat model is asked, as without a decision model, and the look goes on.
+    @Test func anUnreadableAnswerAsksTheChatModelInstead() async throws {
+        func facts(_ said: [BillMail.Said] = []) -> BillMail.MailFacts { BillMail.MailFacts(senderName: "Stromwerk", subject: "Invoice 88", files: [], snippet: "Please pay 84.00 EUR", listed: false, said: said) }
+        let l = (0..<3).map { BillMail.SenderFacts(name: "Shop \($0)", domain: "shop\($0).example", mails: 2, subjects: ["Order"], listed: false) }
+        for a in [Scored.unread, .missing] {
+            let yes = await BillMail.said(facts(), a) { q, _ in #expect(q == BillMail.word); return .yes }
+            #expect(yes?[BillMail.triageBill] == 1, "\(a)")
+            _ = await BillMail.said(facts([BillMail.Said(sender: "Shop", subject: "Order", bill: false)]), a) { q, _ in #expect(q == "\(BillMail.word) \(BillMail.saidHint)"); return .no }
+            var words: [DecideWord] = [.yes, .no, .unclear]
+            let each = await BillMail.sendersSaid(l, a) { _, _ in words.removeFirst() }
+            #expect(each == [1, 0, nil], "\(a), one word for each sender")
+            let none = await BillMail.said(facts(), a) { _, _ in nil }, nobody = await BillMail.sendersSaid(l, a) { _, _ in nil }
+            #expect(none == nil && nobody == nil, "\(a), nobody answers")
+        }
+        // A server that is late or busy is asked again later. It is not a reason to ask another model.
+        let late = await BillMail.said(facts(), .silent) { _, _ in Issue.record("asked"); return .yes }, lateToo = await BillMail.sendersSaid(l, .silent) { _, _ in Issue.record("asked"); return .yes }
+        #expect(late == nil && lateToo == nil)
+    }
+
     @Test func sinceDateMatchesVectors() throws {
         for o in try doc()["since"]?.items ?? [] {
             let today = try #require(Day(s(o, "today")))
@@ -45,6 +64,23 @@ import Testing
         for o in try doc()["cleanWho"]?.items ?? [] {
             #expect(BillMail.cleanWho(s(o, "raw"), fallback: s(o, "fallback")) == s(o, "expect"), "\(s(o, "id"))")
         }
+    }
+
+    @Test func noQuestionCarriesTheAddressOfTheSender() throws {
+        let all = try doc()["senderWho"]?.items ?? []
+        #expect(all.count == 12)
+        for o in all {
+            let id = s(o, "id"), name = s(o, "name"), sender = s(o, "sender"), want = s(o, "expect")
+            #expect(BillMail.who(name, sender) == want, "\(id)")
+            let mail = BillMail.state(.init(senderName: BillMail.who(name, sender), subject: "Invoice", files: [], snippet: "Amount 84.00 EUR"))
+            #expect(s(mail, "sender") == want, "\(id)")
+            let senders = BillMail.sendersState([BillMail.senderFacts([.init(name: name, sender: sender, subject: "Invoice", at: .now, listed: false)], ["Invoice"])])
+            #expect(senders["senders"]?["s1"]?["name"]?.text == want, "\(id)")
+            #expect(!(mail.encoded + senders.encoded).unicodeScalars.contains { "@＠﹫".unicodeScalars.contains($0) }, "\(id)")
+        }
+        // A name of an older mail is better than the domain.
+        let l = [("a@cafe.example", 2.0), ("Café Straße", 1.0)].map { BillMail.SenderMail(name: $0.0, sender: "a@cafe.example", subject: "One", at: Date(timeIntervalSince1970: $0.1), listed: false) }
+        #expect(BillMail.senderFacts(l, ["One"]).name == "Café Straße")
     }
 
     @Test func paidReadMatchesVectors() throws {

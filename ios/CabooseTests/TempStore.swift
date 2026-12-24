@@ -30,7 +30,7 @@ import Testing
     for (attribute, options) in shippedOptions { attribute.options = options }
     defer { removeExternalStorage() }
     let schema = Schema([
-        Chat.self, Entry.self, Waiting.self, Memory.self, Document.self, DocVersion.self, Attached.self, Meaning.self, Skill.self, SkillVersion.self, Automation.self, AutomationRun.self, Folder.self, MailCursor.self, ShopPage.self, ShopWatch.self, ShopDeal.self, ShopAlert.self, ShopGift.self, ShopWaitItem.self, NotSuggested.self,
+        Chat.self, Entry.self, Waiting.self, Memory.self, Document.self, DocVersion.self, Attached.self, Meaning.self, Skill.self, SkillVersion.self, Automation.self, AutomationRun.self, Folder.self, MailCursor.self, MailBoxSpan.self, MailHead.self, MailSenderSaid.self, ShopPage.self, ShopWatch.self, ShopDeal.self, ShopAlert.self, ShopGift.self, ShopWaitItem.self, NotSuggested.self,
     ], version: Schema.Version(2, 0, 0))
     let expected = Set(Store.schema.entities.map(\.name))
     let actual = Set(schema.entities.map(\.name))

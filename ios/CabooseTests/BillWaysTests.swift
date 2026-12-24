@@ -1,0 +1,189 @@
+import CoreImage.CIFilterBuiltins
+import Foundation
+import Testing
+import UIKit
+@testable import Caboose
+
+/// A bill to pay is kept with every way there is to pay it, an account or not (bills-ways.json, which both apps are held to), from the mail to its
+/// case. The same as `BillWaysTest` of the Android app.
+@MainActor struct BillWaysTests {
+    private let zone = TimeZone(identifier: "UTC")!, now = When.date("2026-12-22T12:00:00Z")!
+
+    /// The model's answer for the mail 1, made of what `c` says it said.
+    private func answer(_ c: JSON) -> String {
+        JSON.obj(("entries", .array((c["said"]?.fields ?? []).map { f in
+            .obj(("mail", .string("1")), ("kind", .string("bill")), ("label", .string(f.key)), ("value", f.value), ("quote", c["quotes"]?[f.key] ?? .string("")))
+        }))).encoded
+    }
+    private func work(_ store: Store, _ answer: @escaping (String) throws -> String) -> FolderWork {
+        let desk = MailDesk(boxes: { [] }, works: { _ in false }, found: FoundAddresses(), open: { _ in fatalError("no mailbox here") })
+        return FolderWork(store: store, mail: desk, model: { FolderModel(room: 8_000) { system, _ in try await MainActor.run { try answer(system) } } }, now: { now }, zone: zone, language: "English")
+    }
+    private func mail(_ f: Folder, _ text: String, sender: String, at: Date? = nil) -> FolderMail {
+        let id = f.numbered(), at = at ?? now.addingTimeInterval(-86_400)
+        var m = FolderMail(id: id, box: 1, uid: id, messageId: "<\(id)@tel.example>", sender: sender, name: "Billing", subject: "December", at: at, text: text, place: .inside)
+        m.found = now
+        return m
+    }
+    private func cases(_ f: Folder) -> [BillCase] { BillCases.of(FolderState(f.mails, f.entries, zone: zone), zone: zone, today: Day("2026-12-22")!) }
+
+    @Test func eachBillIsKeptWithItsWaysToPayAndWithWhatIsMissing() async throws {
+        let data = try vectors("bills-ways"), sender = data["sender"]?.text ?? "", all = data["cases"]?.items ?? []
+        #expect(!all.isEmpty)
+        for c in all {
+            let name = c["name"]?.text ?? "", store = try Store.temporary(), w = work(store) { _ in answer(c) }, f = w.startBills()
+            var m = mail(f, c["text"]?.text ?? "", sender: sender)
+            m.codes = c["codes"]?.items?.compactMap(\.text)
+            f.mails = [m]
+            try await w.read(f.id)
+            guard let want = c["want"], want.fields != nil else {
+                #expect(cases(f).isEmpty, "\(name)")
+                #expect(BillMail.mailLine(f.mails[0], entries: f.entries, today: Day("2026-12-22")!, papers: f.mails) == BillMail.noBill, "\(name)")
+                continue
+            }
+            let got = try #require(cases(f).first, "\(name)"), i = got.info
+            func text(_ k: String) -> String { want[k]?.text ?? "" }
+            func list(_ k: String) -> [String] { want[k]?.items?.compactMap(\.text) ?? [] }
+            #expect(cases(f).count == 1 && got.open, "\(name)")
+            #expect([i.payee, i.amount, i.currency, i.due, i.account] == ["payee", "amount", "currency", "due", "account"].map(text), "\(name)")
+            #expect(i.ways == list("ways") && i.missing == list("missing"), "\(name): \(i.ways) \(i.missing)")
+            if let check = want["check"]?.flag { #expect(i.check == check, "\(name)") }
+            #expect(got.noAccount == text("line"), "\(name)")
+        }
+    }
+
+    /// A bill of the shared cases, which write only what is set.
+    private func info(_ o: JSON?) throws -> FolderBill.Info { try JSONDecoder().decode(FolderBill.Info.self, from: Data(try #require(o).encoded.utf8)) }
+
+    @Test func theSumThatThePersonTypedIsOnThePageOnThePaymentCardAndInWhatGoesToTheBankApp() throws {
+        let data = try vectors("bills-ways"), all = try #require(data["typed"]?.items), today = Day(data["today"]?.text ?? "")!
+        for c in all {
+            let name = c["name"]?.text ?? "", i = try info(c["info"]), sum = c["sum"]?.text, page = BillCases.case(1, i, paid: nil, today: today), code = BillsPage.code(i)
+            func fits(_ text: String?) -> Bool { text.flatMap(BillCode.read).map { $0.amount == nil || $0.amount == sum } ?? true }
+            #expect(page.amount == "\(sum ?? "") \(i.currency)", "\(name)")
+            #expect(BillsPage.ways(page).map(\.rawValue) == c["ways"]?.items?.compactMap(\.text), "\(name), ways")
+            #expect(BillsPage.details(i).amount.value == sum, "\(name), copy")
+            #expect(code.map { $0.amount.value ?? "" } == c["code"]?.text && fits(code.flatMap(PaymentPicture.code)) && fits(code?.code?.text), "\(name), code")
+            let read = BillRead.read([(c["text"]?.text ?? "").components(separatedBy: "\n")], codes: c["codes"]?.items?.compactMap(\.text) ?? [], today: today.iso), own = BillsPage.own(i)
+            guard let want = c["card"]?.text else { #expect(own == nil, "\(name), the card reads the paper"); continue }
+            let card = read.yours(try #require(own))
+            #expect(card.amount.value == want && card.currency == i.currency && card.kind == .pay, "\(name), card: \(card.amount) \(card.currency) \(card.kind)")
+            #expect(card.amount.mark == .typed && !card.differs.contains { $0.field == "amount" }, "\(name), whose sum")
+            #expect(fits(PaymentPicture.code(card)) && fits(card.code?.text), "\(name), to the bank app")
+            #expect(PaymentPicture.link(card).map { $0.absoluteString.contains(want) } ?? true, "\(name), link")
+        }
+    }
+
+    @Test func whatThePersonSaidOfTheBillInAMailHoldsForTheBillOfItsPaper() throws {
+        for c in try #require(vectors("bills-ways")["carried"]?.items) { #expect(FolderBill.carried(try info(c["new"]), try info(c["old"])) == (try info(c["want"])), "\(c["name"]?.text ?? "")") }
+    }
+
+    @Test func theCodeOfAPaperIsKeptAlsoWhenNoWordsWereReadYet() async throws {
+        let code = "upi://pay?pa=mueller.telecom@bank&pn=Mueller%20Telecom&am=799.00&cu=INR"
+        let q = CIFilter.qrCodeGenerator(); q.message = Data(code.utf8); q.correctionLevel = "M"
+        let big = try #require(q.outputImage).transformed(by: .init(scaleX: 8, y: 8)), qr = try #require(CIContext().createCGImage(big, from: big.extent))
+        let pdf = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 595, height: 842)).pdfData { c in c.beginPage(); UIImage(cgImage: qr).draw(in: CGRect(x: 100, y: 100, width: 250, height: 250)) }
+        let store = try Store.temporary(), w = work(store) { _ in #"{"entries":[]}"# }, f = w.startBills()
+        var p = FolderPapers.added(.shared, "Bill.pdf", try FolderFiles.put(store, pdf, PaperFile.pdf, complete: false), now: now)
+        p.id = f.numbered(); p.filed = now
+        f.mails = [p]
+        await w.codes(f.id)
+        #expect(f.mails.first?.codes == [code] && FolderBill.codes(f.mails[0]) == [code])
+    }
+
+    @Test func aMailThatGaveNoBillBeforeTheUpdateIsReadOnceMore() async throws {
+        let data = try vectors("bills-ways"), c = try #require(data["cases"]?.items?[1]), store = try Store.temporary()
+        var asked = 0, away = true
+        let w = work(store) { system in
+            if away { throw ToolFault("server down") }
+            if system.contains(BillPaper.reading) { asked += 1 }
+            return answer(c)
+        }
+        let f = w.startBills()
+        var old = mail(f, c["text"]?.text ?? "", sender: data["sender"]?.text ?? ""), out = old
+        old.read = true; old.readAt = now.addingTimeInterval(-1)
+        out.id = f.numbered(); out.uid = out.id; out.messageId = "<out@tel.example>"; out.read = true; out.readAt = old.readAt
+        f.mails = [old, out]
+        var gone = FolderEntry(id: f.numbered(), kind: .money, label: "", words: "A sum", quote: "Amount due USD 12.50", mail: out.id, at: now)
+        gone.fix = .gone
+        f.entries = [gone]
+        // Without the server the mails wait, and their second reading is not used up.
+        _ = try? await w.read(f.id)
+        #expect(cases(f).isEmpty)
+        away = false
+        try await w.read(f.id)
+        #expect(asked == 1 && cases(f).count == 1 && cases(f).first?.papers.map(\.mail) == [old.id], "what the person took out is not read again")
+        try await w.read(f.id)
+        #expect(asked == 1, "only once")
+    }
+
+    /// Your bills with a bill of March that was found today.
+    private func one(_ store: Store, _ kind: String = "", _ change: (inout FolderMail) -> Void = { _ in }) -> Folder {
+        let w = work(store) { _ in #"{"entries":[]}"# }, f = w.startBills()
+        var m = mail(f, "Stromwerk Beispiel\nRechnung Nr. R-1", sender: "billing@stromwerk.example", at: When.date("2026-03-01T12:00:00Z")!)
+        m.read = true; m.readAt = now
+        change(&m)
+        f.mails = [m]
+        let i = FolderBill.Info(payee: "Stromwerk Beispiel", amount: "84.00", currency: "EUR", due: "2026-03-10", kind: kind)
+        var step = FolderEntry(id: f.numbered(), kind: .step, label: FolderBill.pay, words: FolderBill.words(i), quote: "R-1", mail: m.id, at: m.at)
+        step.yours = true; step.due = i.due; step.plan = FolderBill.write(i)
+        f.entries = [step]
+        return f
+    }
+
+    @Test func aBillFoundLongPastItsDayIsNotCalledLateAndGivesNoNotice() async throws {
+        let store = try Store.temporary(), other = try Store.temporary()
+        let f = one(store), c = try #require(cases(f).first)
+        #expect(c.state == "Paid? Not known" && c.unknown && c.open && c.lamp == .off)
+        #expect(c.spoken.contains("Paid? Not known.") && BillCases.next([c], 3).isEmpty)
+        #expect(cases(one(other, BillJoin.reminder)).first?.unknown == false)
+    }
+
+    @Test func aBillOfWhichNobodyKnowsWhetherItIsPaidIsNobodysTurnAndCountsInNoSum() async throws {
+        let store = try Store.temporary(), other = try Store.temporary(), today = Day("2026-12-22")!
+        let f = one(store), state = FolderState(f.mails, f.entries, zone: zone)
+        #expect(state.stepCards.count == 1 && state.openSteps.isEmpty && state.next == nil)
+        #expect(!state.own(now).contains("Your turn"))
+        let m = BillTotals.month(cases(f), today: today)
+        #expect(m.due.isEmpty && m.unknown.count == 1 && BillTotals.line(m) == "December: 1 old bill may be paid already, so it is not in this total.")
+        let page = FolderAsk.page(FolderWhole(f, zone: zone), room: 8_000)
+        #expect(!page.contains("Whose turn") && page.contains("nobody knows whether it is paid"), "\(page)")
+        let book = FolderBook("Your bills", said: "", state, parts: [.dates, .timeline], papers: [], now: now).text
+        #expect(!book.contains("to do") && !book.contains("To do") && book.contains("not known if paid"), "\(book)")
+        // A reminder says that it is not paid.
+        let late = one(other, BillJoin.reminder)
+        #expect(FolderState(late.mails, late.entries, zone: zone).openSteps.count == 1 && BillTotals.month(cases(late), today: today).due.map(\.cents) == [8_400])
+    }
+
+    @Test func anOldPaperThatThePersonPutsInIsLateAndNotUnknown() async throws {
+        let store = try Store.temporary(), other = try Store.temporary()
+        let c = try #require(cases(one(store) { $0.paper = .camera; $0.byPerson = true }).first)
+        #expect(!c.unknown && c.state == "Late, 287 days")
+        let f = one(other) { $0.paper = .mail; $0.part = 77 }
+        var with = mail(f, "", sender: "billing@stromwerk.example"); with.id = 77
+        f.mails += [with]
+        #expect(cases(f).first?.unknown == true, "one that came with a mail is as old as that mail")
+    }
+
+    @Test func aBillOfWhichNobodyKnowsWhetherItIsPaidCanBeMarkedPaidAndUndoTakesItBack() async throws {
+        let store = try Store.temporary(), f = one(store), w = work(store) { _ in #"{"entries":[]}"# }, step = try #require(cases(f).first).id
+        let done = try #require(w.done(f, step: step), "nothing was kept")
+        #expect(cases(f).first?.open == false)
+        #expect(w.done(f, step: step) == nil, "it is paid already")
+        w.untell(f, [done])
+        #expect(cases(f).first?.unknown == true)
+    }
+
+    @Test func aBillThatThePersonSaysIsNotPaidYetIsOpenWithItsDayAndUndoTakesItBack() async throws {
+        let store = try Store.temporary(), f = one(store), w = work(store) { _ in #"{"entries":[]}"# }, today = Day("2026-12-22")!
+        let step = try #require(cases(f).first).id, old = try #require(w.notPaidYet(f, step: step), "nothing was kept")
+        #expect(cases(f).first?.state == "Late, 287 days" && cases(f).first?.unknown == false)
+        let state = FolderState(f.mails, f.entries, zone: zone)
+        #expect(state.openSteps.map(\.id) == [step] && state.next?.yours == true && state.own(now).contains("Your turn"))
+        let m = BillTotals.month(cases(f), today: today)
+        #expect(m.due.map(\.cents) == [8_400] && m.unknown.isEmpty)
+        #expect(w.notPaidYet(f, step: step) == nil, "it is open already")
+        await w.undo(f, entries: [old])
+        #expect(cases(f).first?.unknown == true && BillTotals.month(cases(f), today: today).due.isEmpty)
+    }
+}

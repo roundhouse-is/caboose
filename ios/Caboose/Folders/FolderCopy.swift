@@ -48,6 +48,8 @@ nonisolated struct FolderCopy: Codable {
     }
     var folders: [Row] = [], mails: [Mail] = [], entries: [Entry] = []
     var files: [File]?
+    /// The links between bills have the numbers of this file. Nil in a backup of before that, see `FolderBill.mended`.
+    var links: Bool?
 
     private static let said = "said", written = "mail", letter = "letter", added = "added", mine = "person"
     private static func time(_ ms: Int?) -> Date? { ms.flatMap { $0 > 0 ? Date(milliseconds: $0) : nil } }
@@ -90,7 +92,7 @@ nonisolated struct FolderCopy: Codable {
             }
             let l = f.entries
             for (i, e) in l.enumerated() { ids[e.id] = c.entries.count + i + 1 }
-            for e in l.map({ Closing.renumbered($0, ids) }) {
+            for e in l.map({ FolderBill.renumbered(BillMail.renumbered(Closing.renumbered($0, ids), ids, mails: mails), ids) }) {
                 c.entries.append(.init(id: ids[e.id] ?? 0, folderId: f.code, kind: e.kind.rawValue, label: e.label, words: e.words, value: e.value, who: e.kind == .step ? e.yours ? mine : "them" : (e.who ?? ""), due: e.due, quote: e.quote, source: e.said ? said : e.added ? added : e.posted ? letter : written, sourceId: e.message.map(message) ?? (e.posted ? card(e, f) : mails[e.mail] ?? 0), at: e.at.milliseconds,
                     doubt: e.doubt?.rawValue ?? "", confirmed: e.confirmed, replacedBy: e.replaced.flatMap { ids[$0] }, fix: e.fix?.rawValue ?? "", fixedAt: e.fixed?.milliseconds ?? 0, was: e.was ?? "", plan: e.plan ?? "",
                     reply: e.reply == true ? true : nil, options: e.options?.isEmpty == false ? FolderReply.encode(e.options ?? []) : nil, place: TripPlace.text(e.place).isEmpty ? nil : TripPlace.text(e.place)))
@@ -98,7 +100,7 @@ nonisolated struct FolderCopy: Codable {
             numbers[f.id] = ids
             c.folders[c.folders.count - 1].told = f.told.renumbered(ids, mails).text
         }
-        c.files = files
+        c.files = files; c.links = true
         return (c, numbers, papers)
     }
     /// The folders as this iPhone keeps them. Mails and entries keep the numbers of the file. `messages` are the messages of the chats by theirs.
@@ -118,6 +120,7 @@ nonisolated struct FolderCopy: Codable {
             f.entries = (entries[r.id] ?? []).compactMap { e in Self.entry(e) { message(e.sourceId) } }
             let there = Set(f.entries.map(\.id))
             f.entries = f.entries.map { e in var e = e; if let r = e.replaced, !there.contains(r) { e.replaced = nil }; return e }
+            if links != true { f.entries = FolderBill.mended(f.entries, f.mails) }
             f.said = r.said ?? ""; f.told = FolderTold(r.told ?? "")
             f.next = ((mails[r.id] ?? []).map(\.id) + (entries[r.id] ?? []).map(\.id)).max().map { $0 + 1 } ?? 1
             var letters: [Int: Int] = [:]

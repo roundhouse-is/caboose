@@ -4,7 +4,15 @@ import Foundation
 nonisolated struct NextStep: Equatable { let yours: Bool, words: String, by: Day?, since: Day, entry: FolderEntry? }
 
 /// Everything on the page that follows from the entries. Pure, so the same entries always give the same page.
+/// A value that is worked out when it is asked for first. The copies of a state share it.
+nonisolated final class WorkedOut<T: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var kept: T?
+    func callAsFunction(_ make: () -> T) -> T { lock.withLock { if let kept { return kept }; let v = make(); kept = v; return v } }
+}
+
 nonisolated struct FolderState: Sendable {
+    private let steps = WorkedOut<[FolderEntry]>(), unknown = WorkedOut<[BillCase]>()
     private static let steps = #"\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(open\s+)?steps?\b"#
     let mails: [FolderMail], zone: TimeZone, given: [FolderEntry]
     /// The day it is, for what stands now: an absence whose day has passed is over.
@@ -28,6 +36,8 @@ nonisolated struct FolderState: Sendable {
     let candidates: [FolderEntry]
     /// Term facts, oldest first, kept out of the timeline.
     let terms: [FolderEntry]
+    /// What says that a bill is paid, by the step of that bill.
+    private let payments: [Int: [FolderEntry]]
     /// What the person closed of the bookings. Only `FolderTrip`, `Ahead` and the count of today read it.
     let closings: [Closing.Kept]
     /// Patient name when this health folder is for someone else, or empty for the user's own folder.
@@ -52,7 +62,7 @@ nonisolated struct FolderState: Sendable {
         let all = visibleSorted.filter { !healthOnly($0) && $0.kind != .term && $0.kind != .closed && !Self.quiet($0, mails, entries) }
         func known(_ e: FolderEntry) -> Bool { e.kind == .number || e.kind == .person }
         self.mails = mails; self.zone = zone; self.today = today; given = visible; newest = all
-        now = all.filter(\.current); byId = Dictionary(all.map { ($0.id, $0) }) { a, _ in a }
+        now = all.filter(\.current); payments = Self.payments(now, all); byId = Dictionary(all.map { ($0.id, $0) }) { a, _ in a }
         medicines = visibleSorted.filter { $0.kind == .medicine }
         diagnoses = visibleSorted.filter { $0.kind == .diagnosis }
         notices = visibleSorted.filter { $0.kind == .notice }
@@ -219,19 +229,42 @@ nonisolated struct FolderState: Sendable {
         return m.refs.contains { ids.contains($0) }
     }
     private func ownAfter(_ e: FolderEntry, _ since: Date) -> Date? { inside.filter { $0.own && $0.at > since && answers(e, $0) }.map(\.at).min() }
-    /// True when the person said after `since` that they did `e`. A Done on a card ends only the step with its words.
+    /// The bills of `now` that something says are paid. An entry names its bill. One of version 0.18.1 has only its words, which the bill of every
+    /// month shares: it is about the nearest earlier bill with these words and about no other. What the person wrote in words of their own is about
+    /// a bill when the folder held only that one.
+    private static func payments(_ now: [FolderEntry], _ all: [FolderEntry]) -> [Int: [FolderEntry]] {
+        let done = now.filter { $0.kind == .event && $0.label == FolderEntry.done }
+        guard !done.isEmpty else { return [:] }
+        let bills = all.filter { $0.yours && FolderBill.of($0) != nil }.map { (step: $0, from: max($0.at, $0.mine ? $0.fixed ?? $0.at : $0.at), words: plain(did($0.words))) }
+        var out: [Int: [FolderEntry]] = [:]
+        // Two entries of 0.18.1 are about two bills, so each takes one that no other has.
+        var taken = Set(done.compactMap { BillMail.paidOf($0)?.step }.filter { $0 != 0 })
+        for d in done.sorted(by: { ($0.at, $0.id) < ($1.at, $1.id) }) {
+            let said = BillMail.paidOf(d)
+            if let step = said?.step, step != 0 { out[step, default: []].append(d); continue }
+            let before = bills.filter { $0.from <= d.at }, words = plain(d.words)
+            let same = before.filter { $0.words == words }, free = same.filter { !taken.contains($0.step.id) }, near = (free.isEmpty ? same : free).max { ($0.step.at, $0.step.id) < ($1.step.at, $1.step.id) }
+            if let near { taken.insert(near.step.id) }
+            if let b = near ?? (d.said && said == nil && d.quote != "Done" && before.count == 1 ? before[0] : nil) { out[b.step.id, default: []].append(d) }
+        }
+        return out
+    }
+    /// The word that the bill of step `e` is paid, the newest, or nil.
+    func paidBy(_ e: FolderEntry) -> FolderEntry? { payments[e.id]?.max { $0.at < $1.at } }
+    private var words: [(FolderEntry, BillMail.PaidProof)] { now.filter { $0.kind == .event && $0.label == FolderEntry.done }.compactMap { e in BillMail.paidOf(e).map { (e, $0) } } }
+    /// The word that the bill of a mail is paid, for the steps of the bills of its papers of which nobody knows whether they are the one.
+    var asked: [Int: FolderEntry] { Dictionary(words.sorted { $0.0.at < $1.0.at }.flatMap { e, p in p.asks.map { ($0, e) } }) { _, b in b } }
+    /// The word about the bill of a mail that the bills `steps` of its papers have now, the newest, or nil.
+    func paidOver(_ steps: Set<Int>) -> FolderEntry? { words.filter { _, p in p.of != nil && (steps.contains(p.step) || p.asks.contains(where: steps.contains)) }.max { $0.0.at < $1.0.at }?.0 }
+    /// True when the person said after `since` that they did `e`. A Done on a card ends only the step with its words, and one of a bill only that bill, see `paidBy`.
     private func didAt(_ e: FolderEntry, _ since: Date) -> Date? {
-        now.filter { d in
-            d.label == FolderEntry.done && (
-                (d.said && BillMail.paidOf(d) == nil && d.at > since && (d.quote != "Done" || Self.plain(d.words) == Self.plain(Self.did(e.words)))) ||
-                (BillMail.paidOf(d) != nil && d.at >= since && Self.plain(d.words) == Self.plain(Self.did(e.words)))
-            )
-        }.map(\.at).min()
+        if FolderBill.of(e) != nil { return payments[e.id]?.map(\.at).min() }
+        return now.filter { d in d.label == FolderEntry.done && d.said && d.at > since && (d.quote != "Done" || Self.plain(d.words) == Self.plain(Self.did(e.words))) }.map(\.at).min()
     }
     /// When the person said that they did the step `e`, which a later mail asks for again. The model is told what was done, and a step that has to
-    /// be done once more gets words that say so, so the same words are the same step.
+    /// be done once more gets words that say so, so the same words are the same step. Never a bill: next month's has the same words.
     private func redone(_ e: FolderEntry) -> Date? {
-        guard e.yours else { return nil }
+        guard e.yours, FolderBill.of(e) == nil else { return nil }
         return now.filter { $0.said && $0.label == FolderEntry.done && $0.at < e.at && Self.plain($0.words) == Self.plain(Self.did(e.words)) }.map(\.at).min()
     }
     /// The entry that holds in the place of `e`.
@@ -295,7 +328,8 @@ nonisolated struct FolderState: Sendable {
         Dictionary((all + pendingSteps).compactMap { e in (ended(e) ?? redone(e)).map { (e.id, $0) } }) { a, _ in a }
     }
     /// Every open step of the folder, the person's first and then the others, soonest first.
-    var stepCards: [FolderEntry] {
+    var stepCards: [FolderEntry] { steps(openCards) }
+    private func openCards() -> [FolderEntry] {
         let all = activeSteps, done = endedSteps(all)
         return all.filter { e in
             if done[e.id] != nil || e.doubt == .new { return false }
@@ -308,7 +342,17 @@ nonisolated struct FolderState: Sendable {
         }
     }
     /// Every open step of the person, soonest first. An answer by mail or a word that it is done leaves no row.
-    var openSteps: [FolderEntry] { stepCards.filter(\.yours) }
+    var openSteps: [FolderEntry] { let unknown = unknownBills; return stepCards.filter { $0.yours && !unknown.contains($0.id) } }
+    /// The steps of the bills of which nobody knows whether they are paid, see `BillCases.unknown`. They stay on the page, and nothing calls them open, due or late.
+    var unknownBills: Set<Int> { Set(unknownCases.flatMap { $0.papers.map(\.step) }) }
+    private var unknownCases: [BillCase] { unknown { bills.isEmpty ? [] : BillCases.of(self, zone: zone, today: today).filter(\.unknown) } }
+    /// Those of `unknownBills` that wait for the person's answer, see `BillCase.asked`: one step for each bill, soonest first. A notice asks about them, and does not call them open.
+    var askedBills: [FolderEntry] {
+        let l = Set(unknownCases.filter { $0.asked != nil }.map(\.id))
+        return l.isEmpty ? [] : stepCards.filter { l.contains($0.id) && $0.yours }.sorted { ($0.due.isEmpty ? "9999" : $0.due, $0.id) < ($1.due.isEmpty ? "9999" : $1.due, $1.id) }
+    }
+    /// How many steps are said to be open.
+    private var openCount: Int { let unknown = unknownBills; return stepCards.count { !unknown.contains($0.id) } }
     /// The bills read from papers, oldest first, with what each said. See `FolderBill`.
     var bills: [(FolderEntry, FolderBill.Info)] { newest.reversed().compactMap { e in FolderBill.of(e).map { (e, $0) } } }
 
@@ -345,7 +389,7 @@ nonisolated struct FolderState: Sendable {
     var next: NextStep? {
         let all = activeSteps, new = pendingSteps, done = endedSteps(all)
         func due(_ e: FolderEntry) -> (String, Int) { (e.due.isEmpty ? "9999" : e.due, e.id) }
-        let steps = all.filter { done[$0.id] == nil }, people = steps.filter(\.yours)
+        let unknown = unknownBills, steps = all.filter { done[$0.id] == nil && !unknown.contains($0.id) }, people = steps.filter(\.yours)
         func answeredAt(_ e: FolderEntry) -> Date? {
             let since = max(e.at, e.mine ? e.fixed ?? e.at : e.at)
             return (e.label == "visit" || FolderBill.of(e) != nil ? nil : ownAfter(e, since)) ?? didAt(e, since)
@@ -380,7 +424,7 @@ nonisolated struct FolderState: Sendable {
     func own(_ at: Date = .now, hasMail: Bool = true) -> String {
         if let trip { return trip.said(at) }
         var first = hasMail ? "No mail yet." : "No papers yet."
-        let n = next, count = stepCards.count > 1 ? "\(stepCards.count) open steps. " : ""
+        let n = next, open = openCount, count = open > 1 ? "\(open) open steps. " : ""
         if let n {
             first = count + (n.yours ? "Your turn: \(n.words)" + (n.by.map { ", by \($0.full)." } ?? ".") : "Waiting for \(they) since \(n.since.full).")
         } else if let last = timeline.first(where: { $0.current && $0.kind == .event }) {
@@ -407,8 +451,9 @@ nonisolated struct FolderState: Sendable {
     func summary(_ said: String, hasMail: Bool = true) -> String {
         let text = said.trimmingCharacters(in: .whitespacesAndNewlines)
         let base = text.isEmpty ? own(hasMail: hasMail) : text
-        guard stepCards.count > 1 else { return base }
-        let line = "\(stepCards.count) open steps."
+        let open = openCount
+        guard open > 1 else { return base }
+        let line = "\(open) open steps."
         return base.hasPrefix(line) || base.range(of: Self.steps, options: [.regularExpression, .caseInsensitive]) != nil ? base : "\(line) \(base)"
     }
 
@@ -443,7 +488,7 @@ nonisolated struct FolderState: Sendable {
     /// Every day, amount and number in `text` stands in an entry that holds now.
     func holds(_ text: String) -> Bool {
         // The count line is the page's own, and it is true when it counts the open steps.
-        let count = stepCards.count > 1 ? "\(stepCards.count) open steps. " : ""
+        let open = openCount, count = open > 1 ? "\(open) open steps. " : ""
         let plain = !count.isEmpty && text.hasPrefix(count) ? String(text.dropFirst(count.count)) : text
         let named = now.flatMap { [$0.kind == .deadline || $0.kind == .appointment || $0.kind == .expect ? $0.value : "", $0.due] }.compactMap { FolderCheck.date($0) }
         let days = Set(named + now.map { day($0.at) } + away.compactMap(\.until) + [next?.since].compactMap(\.self)), seen = FolderDates.find(plain)
