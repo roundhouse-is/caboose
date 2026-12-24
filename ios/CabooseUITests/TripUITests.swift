@@ -48,15 +48,23 @@ final class TripUITests: ScreenTest {
         say("Keep track of my Lisbon trip")
         seen("Not kept yet")
         find("Keep this folder").tap()
-        seen("Gate closes 07:35, terminal 1, gate B12")
+        seenNext()
         // The hotel is another sender, so the folder may ask whether its mail belongs.
         let hotel = button("Belongs here: Reserva"), there = button("More for Stay at Casa Azulina")
         var swiped = 0
         while !hotel.exists, !there.exists, swiped < 14 { app.swipeUp(velocity: .fast); swiped += 1 }
         if hotel.exists { hotel.tap() }
-        // The mail that belongs here adds its stay to the days above, so back to the top by its title, not by the count.
-        let title = app.staticTexts["Lisbon trip"].firstMatch
-        for _ in 0..<swiped + 8 where !(title.exists && title.isHittable) { app.swipeDown(velocity: .fast) }
+        // The mail that belongs here adds its stay to the days above, so back to the top by the card, not by the count. The name of
+        // the folder is in the bar too, wherever the page stands.
+        let card = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Next: ")).firstMatch
+        for _ in 0..<swiped + 8 where !(card.exists && card.isHittable) { app.swipeDown(velocity: .fast) }
+    }
+
+    /// The card on top: when the gate closes, of which flight, and where.
+    private func seenNext(_ line: UInt = #line) {
+        for words in ["Gate closes", "07:35", "Flight NV 412 to Lisbon", "Terminal 1, Gate B12"] {
+            XCTAssert(app.staticTexts[words].firstMatch.waitForExistence(timeout: patience), "\(words) is not on the screen", line: line)
+        }
     }
 
     /// Brings a row to the middle, away from the bars that would take the tap.
@@ -77,7 +85,7 @@ final class TripUITests: ScreenTest {
 
     func testATripShowsItselfAndGoesToTheCalendarAfterAYes() throws {
         try start()
-        seen("Gate closes 07:35, terminal 1, gate B12")
+        seenNext()
         seen("After that: Check in at Casa Azulina from 15:00")
         shot("trip-next")
         XCTAssertFalse(app.staticTexts["Your trip to Lisbon is booked."].exists, "the trip says by itself where it stands")
@@ -109,7 +117,7 @@ final class TripUITests: ScreenTest {
     func testATripCanBeReadInTheLargestText() throws {
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         try start()
-        seen("Gate closes 07:35, terminal 1, gate B12")
+        seenNext()
         shot("trip-next-largest")
         text("Friday 19 March")
         shot("trip-day-largest")
