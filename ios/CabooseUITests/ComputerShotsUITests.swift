@@ -84,8 +84,10 @@ final class ComputerShotsUITests: ScreenTest {
         folders("folderaway"); seen("Not there since"); shots("53-folders-one-away"); tap("Holiday slides"); seen("This folder is not there now."); shots("60-folder-away")
         folders("paused"); seen("is paused until"); shots("54-folders-paused")
         folders("later"); tap("Add a folder"); seen("answers later"); if large { app.swipeDown() }; shots("55-folders-later")
-        // It is there when it is asked first, and not any more after that.
-        folders("away"); seen("cannot be reached"); shots("56-folders-away")
+        // It is there when it is asked first, and not any more after that. In the largest text the row then ends below the screen, with its
+        // middle on the edge, where a tap does nothing.
+        connected("away"); seen("cannot be reached"); if large { app.swipeUp() }
+        tap("Folders"); XCTAssert(app.navigationBars["Folders"].waitForExistence(timeout: patience)); seen("cannot be reached"); shots("56-folders-away")
     }
     private func inside() {
         folders("moved"); tap("Photos 2026"); seen("Lake in summer"); shots("61-folder"); tap("Lake in summer"); seen("This is gone or was moved."); shots("64-folder-gone")
