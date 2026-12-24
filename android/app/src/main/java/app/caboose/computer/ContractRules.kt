@@ -8,6 +8,9 @@ sealed interface CommonContract {
 
 /** What the contract asks of the phone beside its types. The iPhone app has the same rules, held by the vectors in `computer/`. */
 object ContractRules {
+    /** What this app speaks. */
+    val SPEAKS = ComputerVersions(oldest = 1, newest = 3)
+
     private const val LETTERS = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
 
     /** The 12 letters and digits of a code as somebody typed it, or null. Only a to z are made large: a sharp s would become two letters. */

@@ -42,7 +42,7 @@ class ComputerRulesTest {
     @Test fun whatTheComputerSaidDecidesHowItStands() {
         val now = base.long("now")!!
         val cases = base["cases"]!!.jsonArray.map { it.jsonObject }
-        assertEquals(37, cases.size)
+        assertEquals(38, cases.size)
         for (c in cases) {
             val name = c.text("name")!!
             var book = ComputerBook().connected(hello(null), now)
@@ -83,7 +83,7 @@ class ComputerRulesTest {
 
     @Test fun theBookKeepsWhatEachMessageChanges() {
         val cases = vector("book")["cases"]!!.jsonArray.map { it.jsonObject }
-        assertEquals(9, cases.size)
+        assertEquals(12, cases.size)
         for (c in cases) {
             var book = ComputerBook()
             c["steps"]!!.jsonArray.map { it.jsonObject }.forEachIndexed { i, s ->
@@ -95,6 +95,7 @@ class ComputerRulesTest {
                     "hello" in s -> book = book.hears(hello(s["hello"]), at)
                     "live" in s -> book.hears(id, live(s["live"]!!, s["state"]), at).let { book = it.book; news = it.news?.n }
                     "shown" in s -> book = book.shown(id, s.long("shown")!!)
+                    "stored" in s -> book = book.stored(id, s.text("stored")!!)
                     else -> { assertTrue(name, "without" in s); book = book.without(id) }
                 }
                 if ("news" in s) assertEquals(name, s.long("news"), news)
@@ -108,6 +109,7 @@ class ComputerRulesTest {
                         "access" -> known.access.javaClass.simpleName.replaceFirstChar(Char::lowercaseChar)
                         "goodbye" -> known.goodbye?.name?.lowercase()
                         "state" -> known.state != null
+                        "works" -> known.state?.works?.joinToString { "${it.work} ${it.state.javaClass.simpleName.replaceFirstChar(Char::lowercaseChar)}" }
                         else -> error("$name: $k")
                     }
                     assertEquals("$name: $k", want.jsonPrimitive.contentOrNull, got?.toString())

@@ -34,11 +34,14 @@ data class Refusal(val why: ComputerWhy, val seconds: Int? = null, val until: Lo
         TypeAgain,
         /** It was used or ran out: the computer shows a new one. */
         LookForNew,
+        /** Too many wrong ones: none works until somebody at the computer asks for another. */
+        AskForNew,
     }
 
     val code: Code? get() = when (why) {
         ComputerWhy.NotFound -> Code.TypeAgain
         ComputerWhy.Expired -> Code.LookForNew
+        ComputerWhy.TooMany -> Code.AskForNew
         else -> null
     }
 

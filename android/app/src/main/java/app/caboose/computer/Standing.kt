@@ -58,7 +58,7 @@ sealed interface Standing {
                 !here && ends != null -> paused
                 !here -> Away(computer.contact)
                 forAll != null || forMe -> paused
-                ai == ComputerAiState.TooSmall || ai == ComputerAiState.Nobody -> NoAi
+                ai == ComputerAiState.NotTurnedOn || ai == ComputerAiState.TooSmall || ai == ComputerAiState.Nobody -> NoAi
                 ai is ComputerAiState.GettingReady -> GettingReady(ai.content.seconds)
                 ai == ComputerAiState.NoRoom -> NoRoom
                 turn != null -> Busy(turn.place, turn.seconds)

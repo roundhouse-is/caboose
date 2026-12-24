@@ -44,7 +44,7 @@ class ContractTest {
     @Test fun everyExampleIsReadAndWrittenWithTheSameMeaning() {
         val all = vector("wire").jsonObject
         assertEquals(types.keys, all.keys)
-        assertTrue(all.values.sumOf { it.jsonArray.size } >= 106)
+        assertTrue(all.values.sumOf { it.jsonArray.size } >= 116)
         for ((name, list) in all) list.jsonArray.forEachIndexed { i, e -> assertEquals("$name $i", meaning(e), meaning(written(types.getValue(name), e))) }
     }
 
@@ -77,7 +77,7 @@ class ContractTest {
         assertEquals(listOf("deleteOwn 500 null", "deleteOwn 501 tooMany", "start 500 null", "start 501 tooMany"),
             doc["calls"]!!.jsonArray.map { c -> listOf("call", "files", "why").joinToString(" ") { c.jsonObject[it]!!.jsonPrimitive.content } })
         val limits = doc["lists"]!!.jsonObject.mapValues { it.value.jsonPrimitive.int }
-        assertEquals(8, limits.size)
+        assertEquals(9, limits.size)
         val works = vector("wire").jsonObject["State"]!!.jsonArray.map { json.decodeFromJsonElement<ComputerState>(it).works.size }
         assertTrue(works.max() in 1..limits.getValue("State.works"))
     }

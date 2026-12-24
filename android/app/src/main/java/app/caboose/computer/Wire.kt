@@ -39,6 +39,12 @@ sealed class ComputerAiState {
 	@Serializable
 	@SerialName("noRoom")
 	object NoRoom: ComputerAiState()
+	/// This computer could answer, nobody has turned its AI on, and no service here answers. The
+	/// phone offers an AI of its own, or to turn this one on at the computer.
+	@Serializable
+	@SerialName("notTurnedOn")
+	object NotTurnedOn: ComputerAiState()
+	/// Such as after somebody stopped the download, or when there is no AI for this computer.
 	@Serializable
 	@SerialName("nobody")
 	object Nobody: ComputerAiState()
@@ -79,7 +85,10 @@ data class ComputerAi (
 	val pictures: ComputerDoer
 )
 
-/// The answer to a card. When the card has changed the fault is `changed`, and a new one comes.
+/// The answer to a card, `Done` at once. The computer looks at the folder when the work begins. If it
+/// changed, nothing is done, and the same work comes back as `needsOk` with a new card. That is no
+/// new work. The same answer to the same card is `Done` again, also when a new card is open by then.
+/// Any other answer to a card that is not the open one is `changed`, or `expired` after its day.
 @Serializable
 data class ComputerAllow (
 	val work: ComputerId,
@@ -114,6 +123,10 @@ sealed class ComputerCallResult {
 	@Serializable
 	@SerialName("moves")
 	data class Moves(val content: ComputerMoves): ComputerCallResult()
+	/// Since contract 3.
+	@Serializable
+	@SerialName("tried")
+	data class Tried(val content: ComputerTried): ComputerCallResult()
 	@Serializable
 	@SerialName("fault")
 	data class Fault(val content: ComputerFault): ComputerCallResult()
@@ -223,7 +236,8 @@ data class ComputerCallUndoInner (
 
 @Serializable
 sealed class ComputerCall {
-	/// The first call of a phone that was let in, and again after an update of either side.
+	/// The first call of a phone that was let in, and again after an update of either
+	/// side and when what it lacks has changed.
 	@Serializable
 	@SerialName("introduce")
 	data class Introduce(val content: ComputerIntroduce): ComputerCall()
@@ -257,10 +271,14 @@ sealed class ComputerCall {
 	@Serializable
 	@SerialName("list")
 	data class List(val content: ComputerList): ComputerCall()
-	/// Things in the phone's own folder. At most 500, otherwise `tooMany`.
+	/// Things in the phone's own folder. At most 500, otherwise `tooMany`. Answered with `Done` when
+	/// all of it is gone, also when it was gone before. Otherwise with a `Page` of the files that are
+	/// still there, such as one that a program has open. The same again as a new call tries only
+	/// those.
 	@Serializable
 	@SerialName("deleteOwn")
 	data class DeleteOwn(val content: ComputerCallDeleteOwnInner): ComputerCall()
+	/// Answered like `DeleteOwn`.
 	@Serializable
 	@SerialName("emptyOwnFolder")
 	object EmptyOwnFolder: ComputerCall()
@@ -284,7 +302,9 @@ sealed class ComputerCall {
 	@Serializable
 	@SerialName("stop")
 	data class Stop(val content: ComputerCallStopInner): ComputerCall()
-	/// The whole list behind a card, answered with `Moves`.
+	/// The whole list behind a card, answered with `Moves`. Once the work has ended: the files that
+	/// did not work, answered with `Tried`. `notFound` when there are none, when the phone has seen
+	/// the end, and in a contract before 3.
 	@Serializable
 	@SerialName("showList")
 	data class ShowList(val content: ComputerCallShowListInner): ComputerCall()
@@ -403,6 +423,26 @@ enum class ComputerWhy(val string: String) {
 	UpdatePhone("updatePhone"),
 	@SerialName("updateComputer")
 	UpdateComputer("updateComputer"),
+	/// Such as HEIC for now, or a film. For one file of a work, like the next four. Since
+	/// contract 3.
+	@SerialName("notThisKind")
+	NotThisKind("notThisKind"),
+	/// Such as a photo that is cut off.
+	@SerialName("damaged")
+	Damaged("damaged"),
+	/// Such as a PDF with a password.
+	@SerialName("locked")
+	Locked("locked"),
+	/// A PDF with layers that are switched off. The new file would show them.
+	@SerialName("hiddenLayers")
+	HiddenLayers("hiddenLayers"),
+	/// The only one of these five that is worth a second try.
+	@SerialName("tookTooLong")
+	TookTooLong("tookTooLong"),
+	/// A work that was stopped is not done with these files: see `WorkState.Stopped.ending`. The same
+	/// call works once that is gone. Since contract 3.
+	@SerialName("busy")
+	Busy("busy"),
 	@SerialName("failed")
 	Failed("failed"),
 }
@@ -508,7 +548,17 @@ data class ComputerIntroduce (
 	val contract: ComputerVersions,
 	/// The public half of the key that signs a picked file: P-256, SPKI, in base64. Missing without
 	/// a screen lock.
-	val pickKey: String? = null
+	val pickKey: String? = null,
+	/// For what no service is set up on this phone, always all of it: "chat", "photos", "hearing",
+	/// "speaking", "decisions", "search". An unknown word is ignored. A service that is there and
+	/// does not answer is not lacking. What a connected computer does with its own AI is no
+	/// service, but one that was added at a computer and is shared with the phones is.
+	/// Missing when the phone does not know: then the computer keeps what it heard last. Since
+	/// contract 2.
+	val lacks: List<String>? = null,
+	/// The phone hears or speaks with a voice of its own. It takes no word out of `lacks`. Missing
+	/// as there. Since contract 2.
+	val ownVoice: Boolean? = null
 )
 
 @Serializable
@@ -574,6 +624,21 @@ data class ComputerMoves (
 	val count: Int,
 	/// Send it as `after`. Missing on the last page.
 	val more: String? = null
+)
+
+/// A file in a folder that the phone may look into.
+@Serializable
+data class ComputerPick (
+	val folder: ComputerId,
+	val path: String
+)
+
+/// It stays where it was.
+@Serializable
+data class ComputerNotDone (
+	/// Exactly as the phone sent it, if it did. The phone's own folder is "own".
+	val file: ComputerPick,
+	val why: ComputerWhy
 )
 
 /// Generated type representing the anonymous struct variant `PhoneJoined` of the `News` Rust enum
@@ -709,7 +774,7 @@ data class ComputerOther (
 	val fetch: Boolean
 )
 
-/// Its bytes are at `GET /caboose/1/parcel/{parcel}`, also in part.
+/// Its bytes are at `GET /caboose/2/parcel/{parcel}`, also in part.
 @Serializable
 data class ComputerParcel (
 	val parcel: ComputerId,
@@ -735,7 +800,11 @@ data class ComputerOutcome (
 	/// How many folders they went to.
 	val folders: Int? = null,
 	/// The `did` that can be undone.
-	val undo: ComputerId? = null
+	val undo: ComputerId? = null,
+	/// What at least one of the old files had and the new ones have not: "chapters", "attachments",
+	/// "formFields", "readingMarks", "signatures", "media" for films, sounds and 3D. An unknown word
+	/// is ignored. Missing when nothing is lost, and before contract 3.
+	val leftBehind: List<String>? = null
 )
 
 /// Caboose's folder for this phone. Its id is always "own".
@@ -755,13 +824,6 @@ data class ComputerPage (
 	val items: List<ComputerItem>,
 	/// Missing on the last page.
 	val more: String? = null
-)
-
-/// A file in a folder that the phone may look into.
-@Serializable
-data class ComputerPick (
-	val folder: ComputerId,
-	val path: String
 )
 
 /// Generated type representing the anonymous struct variant `Everyone` of the `Whose` Rust enum
@@ -908,8 +970,17 @@ data class ComputerWorkStateStoppedInner (
 	val done: List<ComputerOkItem>,
 	/// How many were done.
 	val count: Int,
-	/// How many were not done.
-	val open: Int
+	/// How many files the work did not come to, or did not finish, so
+	/// `tried.worked + tried.failed + open` is `tried.asked`. A job takes them in the order of
+	/// `from`, so these are the last ones. What was already made of the one that is not finished
+	/// is taken away again. Before contract 3 this counts those that did not work too.
+	val open: Int,
+	/// As in `Outcome`, for the new files that are there.
+	val leftBehind: List<String>? = null,
+	/// True as long as a file is still being moved, or parts are being taken away: the numbers
+	/// are not the last ones, and the same files cannot be worked on yet. Then it is missing.
+	/// Since contract 3.
+	val ending: Boolean? = null
 )
 
 @Serializable
@@ -926,13 +997,32 @@ sealed class ComputerWorkState {
 	@Serializable
 	@SerialName("stopped")
 	data class Stopped(val content: ComputerWorkStateStoppedInner): ComputerWorkState()
+	/// Something was done, or there was nothing to do. `Work.tried` has the files that did not
+	/// work. A phone with a contract before 3 gets `Failed` when there are any.
 	@Serializable
 	@SerialName("ended")
 	data class Ended(val content: ComputerOutcome): ComputerWorkState()
+	/// None of its files worked, or it never began.
 	@Serializable
 	@SerialName("failed")
 	data class Failed(val content: ComputerFault): ComputerWorkState()
 }
+
+/// Every file of a work counts once: those of a `Job` as the phone picked them, those of a `Put` or
+/// a `Sort` as they stood on the card. What `asked` has more than the two others is
+/// `WorkState.Stopped.open`. In a work that `Failed`, only `Job.JoinPdfs` can have more: `files`
+/// names what stands in the way. The other files are fine, but no new file was made.
+@Serializable
+data class ComputerTried (
+	val asked: Int,
+	val worked: Int,
+	/// Those that did not work, or only in part. One of them does not end the work.
+	val failed: Int,
+	/// These are they. At most 200, and the rest with `ShowList`.
+	val files: List<ComputerNotDone>,
+	/// Send it as `after`. Missing on the last page.
+	val more: String? = null
+)
 
 @Serializable
 data class ComputerWork (
@@ -942,7 +1032,10 @@ data class ComputerWork (
 	val place: String,
 	val started: ComputerTime,
 	val doing: ComputerDoing? = null,
-	val state: ComputerWorkState
+	val state: ComputerWorkState,
+	/// What came of its files, once it has ended, failed or was stopped. Missing when nothing was
+	/// tried, and before contract 3.
+	val tried: ComputerTried? = null
 )
 
 @Serializable

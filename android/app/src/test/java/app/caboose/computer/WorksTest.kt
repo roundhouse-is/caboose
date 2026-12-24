@@ -1,0 +1,184 @@
+package app.caboose.computer
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.*
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.io.IOException
+
+/** What the phone makes of works at the computer: what it reads, what it offers, and what it keeps. The iPhone app reads the same cases. */
+class WorksTest {
+    @get:Rule val tmp = TemporaryFolder()
+    private val doc = Json.parseToJsonElement(javaClass.getResource("/computer/works.json")!!.readText()).jsonObject
+    private fun cases(k: String, count: Int) = doc[k]!!.jsonArray.also { assertEquals(k, count, it.size) }
+    private fun JsonObject.text(k: String) = this[k]?.jsonPrimitive?.contentOrNull
+    private fun words(e: JsonElement?) = e?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
+    private fun file(path: String) = ComputerPick("f-1", path)
+    private fun tried(asked: Int, files: List<Pair<String, ComputerWhy>>, more: String? = null, failed: Int = files.size) =
+        ComputerTried(asked, asked - failed, failed, files.map { ComputerNotDone(file(it.first), it.second) }, more)
+    private fun work(state: ComputerWorkState, tried: ComputerTried? = null, id: String = "w-1") = ComputerWork(id, ComputerWorkKind.Job, "Holiday", 90, null, state, tried)
+
+    private fun state(e: JsonElement) = work(ComputerWorkState.Going).let { Json.encodeToJsonElement(it).jsonObject }
+        .let { ContractReading.read<ComputerWork>(JsonObject(it + ("state" to e)).toString())!!.state }
+
+    @Test fun aWorkOffersOnlyWhatFitsItsEnd() {
+        for (c in cases("works", 16).map { it.jsonObject }) {
+            val name = c.text("name")
+            val job = ComputerWhatJobInner(Json.decodeFromJsonElement(c["job"]!!), words(c["from"]).map(::file))
+            val tried = (c["tried"] as? JsonObject)?.let { t ->
+                fun n(k: String) = t[k]!!.jsonPrimitive.int
+                ComputerTried(n("asked"), n("worked"), n("failed"), t["files"]!!.jsonArray.map(::words).map { (path, why) -> ComputerNotDone(file(path), ComputerWhy.entries.first { it.string == why }) }, t.text("more"))
+            }
+            val work = work(state(c["state"]!!), tried)
+            assertEquals(name, c["over"]!!.jsonPrimitive.boolean, WorkRules.isOver(work))
+            assertEquals(name, words(c["goOn"]), WorkRules.toGoOn(work, job).map { it.path })
+            assertEquals(name, words(c["again"]), WorkRules.toTryAgain(work).map { it.path })
+            assertEquals(name, words(c["without"]), WorkRules.withoutThoseInTheWay(work, job).map { it.path })
+        }
+    }
+
+    @Test fun aCardThatComesAgainIsAnsweredTwiceAndThenThePersonIsAsked() {
+        for (c in cases("cards", 8).map { it.jsonObject }) {
+            val before = c["cards"]!!.jsonArray.map { it.jsonArray }.map { AnsweredCard(it[0].jsonPrimitive.content, it[1].jsonPrimitive.boolean) }
+            assertEquals(c.text("name"), c["byItself"]!!.jsonPrimitive.boolean, WorkRules.byItself(before, c.text("ok")!!))
+        }
+    }
+
+    @Test fun undoIsOfferedForSevenDaysAndNotWhileAFileIsMoved() {
+        for (c in cases("undo", 6).map { it.jsonObject }) {
+            val did = ComputerDid("d-1", "w-1", ComputerDeed.Move, "photos", "Holiday", 1, true, c["until"]!!.jsonPrimitive.longOrNull)
+            val works = c["state"]?.let { listOf(work(state(it), id = c.text("work")!!)) }.orEmpty()
+            assertEquals(c.text("name"), c["may"]!!.jsonPrimitive.boolean, WorkRules.mayUndo(did, works, c["now"]!!.jsonPrimitive.long))
+        }
+    }
+
+    @Test fun aWordThatIsNotKnownBreaksNothing() {
+        fun answered(why: String) = """{"id":"k-1","result":{"type":"tried","content":{"asked":2,"worked":0,"failed":2,"files":[{"file":{"folder":"f-1","path":"why"},"why":"locked"},{"file":{"folder":"f-1","path":"b"},"why":"$why"}],"more":null}}}"""
+        for ((why, says) in cases("reasons", 10).map(::words)) {
+            val files = (ContractReading.read<ComputerAnswered>(answered(why))!!.result as ComputerCallResult.Tried).content.files
+            assertEquals(listOf("why", "b"), files.map { it.file.path })
+            assertEquals(ComputerWhy.Locked, files[0].why)
+            assertEquals(why, says, ComputerWords.notDone(files[1].why))
+        }
+        // The end of a service has other reasons, and the computer promises to send none that the phone does not know.
+        for (c in cases("ended", 2).map { it.jsonArray }) {
+            val news = ContractReading.read<ComputerNews>("""{"type":"serviceEnded","content":{"service":"s-1","name":"Chat","why":"${c[0].jsonPrimitive.content}"}}""")
+            assertEquals("$c", c[1].jsonPrimitive.boolean, news != null)
+        }
+        assertNull(ContractReading.read<ComputerLive>("""{"type":"later"}"""))
+        assertNull(ContractReading.read<ComputerLive>("""{"type":"""))
+        doc["leftBehind"]!!.jsonObject.let { assertEquals(words(it["known"]), LeftBehind.read(words(it["words"])).map { w -> w.word }) }
+        assertEquals(emptySet<LeftBehind>(), LeftBehind.read(null))
+        doc["can"]!!.jsonObject.let { assertEquals(words(it["known"]), ComputerCan.read(words(it["words"])).map { w -> w.word }) }
+    }
+
+    // What the phone keeps
+
+    private val names = (1..450).map { "IMG_%04d.jpg".format(it) }
+    private val asked = mutableListOf<String?>()
+    /** 450 files that did not work, 200 a page, as the computer gives them. */
+    private fun page(after: String?): ComputerTried {
+        val from = after?.toInt() ?: 0; val to = minOf(from + 200, names.size)
+        return tried(500, names.subList(from, to).map { it to ComputerWhy.Locked }, "$to".takeIf { to < names.size }, failed = 450)
+    }
+    private val answers: suspend (String, String?) -> ComputerCallResult = { _, after -> asked += after; ComputerCallResult.Tried(page(after)) }
+    private fun fault(why: ComputerWhy): suspend (String, String?) -> ComputerCallResult = { _, _ -> ComputerCallResult.Fault(ComputerFault(why)) }
+    private val failed = ComputerWorkState.Failed(ComputerFault(ComputerWhy.Locked))
+    private val store get() = File(tmp.root, "computer/works.json")
+    private val now = 1_798_000_000L
+    private fun ends(keep: ComputerKeep, list: suspend (String, String?) -> ComputerCallResult) = WorkEnds(keep, "c-1", { now }, list)
+    /** What the phone would know after the app was closed and opened again. */
+    private fun onDisk(work: String = "w-1") = ComputerKeep(store)["c-1", work]
+
+    /** The app that ends takes everything with it but its files, and the computer keeps the list until it hears `seen`. */
+    @Test fun anAppThatEndsBetweenTwoPagesGoesOnWithTheNextAndSaysSeenOnlyThen() = runBlocking {
+        val hello = ComputerHello(ComputerVersions(1, 3), "0.1.0", "c-1", null, "en", ComputerStanding.In, emptyList())
+        val ended = ComputerLive.News(ComputerNumbered(5, 100, ComputerNews.WorkEnded(ComputerNewsWorkEndedInner("w-1"))))
+        val shown = work(failed, page(null))
+        fun opened() = ComputerBook().connected(hello, 100).hears("c-1", ended, 100).book.shown("c-1", 5)
+
+        var book = opened()
+        assertEquals(4, book["c-1"]!!.seen)
+        val dies = ends(ComputerKeep(store)) { work, after -> if (after == "400") throw CancellationException("the app ends") else answers(work, after) }
+        assertThrows(CancellationException::class.java) { runBlocking { dies.fetch("w-1", shown) } }
+        assertEquals(400, onDisk()!!.tried!!.files.size)
+        assertFalse(onDisk()!!.whole)
+        assertEquals(4, book["c-1"]!!.seen)
+
+        // The next start knows only the file. The news comes again, because it was not seen.
+        asked.clear(); book = opened()
+        assertEquals(4, book["c-1"]!!.seen)
+        val sent = mutableListOf<Pair<Long, Int>>()
+        if (ends(ComputerKeep(store), answers).fetch("w-1", shown)) book = book.stored("c-1", "w-1")
+        sent += book["c-1"]!!.seen to onDisk()!!.tried!!.files.size
+        assertEquals(listOf<String?>("400"), asked)
+        assertEquals(listOf(5L to 450), sent)
+        assertEquals(names, onDisk()!!.end!!.tried!!.files.map { it.file.path })
+        assertEquals(failed, onDisk()!!.end!!.state)
+        // What is whole is not asked for again.
+        assertTrue(ends(ComputerKeep(store), fault(ComputerWhy.Failed)).fetch("w-1", null))
+    }
+
+    @Test fun anEndIsWholeOnlyWhenTheComputerHasNoMoreOfIt() = runBlocking {
+        val keep = ComputerKeep(store)
+        // No answer, or one that may be another tomorrow.
+        assertThrows(IOException::class.java) { runBlocking { ends(keep) { _, _ -> throw IOException() }.fetch("w-1", work(failed, page(null))) } }
+        assertFalse(ends(keep, fault(ComputerWhy.Paused)).fetch("w-1", null))
+        assertFalse(onDisk()!!.whole)
+        // The rest is gone there: what is here stays, and its number says that some are missing.
+        assertTrue(ends(keep, fault(ComputerWhy.NotFound)).fetch("w-1", null))
+        onDisk()!!.tried!!.let { assertEquals(200, it.files.size); assertEquals(450, it.failed); assertNotNull(it.more) }
+        // The state does not show it any more, but the list is there.
+        assertTrue(ends(keep, answers).fetch("w-2", null))
+        assertEquals(names.size, onDisk("w-2")!!.tried!!.files.size)
+        // Nothing failed, and an older computer has no list at all.
+        val done = ComputerWorkState.Ended(ComputerOutcome(emptyList(), 3, emptyList()))
+        for ((id, tried) in listOf("w-3" to tried(3, emptyList()), "w-4" to null)) {
+            assertTrue(ends(keep, fault(ComputerWhy.Failed)).fetch(id, work(done, tried, id)))
+            assertEquals(done, onDisk(id)!!.end!!.state)
+        }
+        assertTrue(ends(keep, fault(ComputerWhy.CallNotKnown)).fetch("w-5", null))
+        // The last file is being finished: nothing is kept yet.
+        val ending = ComputerWorkState.Stopped(ComputerWorkStateStoppedInner(false, emptyList(), 1, 2, ending = true))
+        assertFalse(ends(keep, answers).fetch("w-6", work(ending, tried(3, emptyList()), "w-6")))
+        assertNull(onDisk("w-6"))
+        // A page that leads to itself does not go on for ever.
+        assertTrue(ends(keep) { _, _ -> ComputerCallResult.Tried(page(null)) }.fetch("w-7", null))
+    }
+
+    @Test fun aPageThatCameTwiceIsKeptOnce() = runBlocking {
+        val keep = ComputerKeep(store)
+        // The same work is fetched a second time in the middle of the first, which brings one page and then breaks off.
+        val other = ends(keep) { work, after -> if (after == "400") throw IOException() else answers(work, after) }
+        var again = true
+        val ends = ends(keep) { work, after ->
+            if (again) { again = false; assertThrows(IOException::class.java) { runBlocking { other.fetch("w-1", null) } } }
+            answers(work, after)
+        }
+        assertTrue(ends.fetch("w-1", work(failed, page(null))))
+        assertEquals(names, onDisk()!!.tried!!.files.map { it.file.path })
+        assertEquals(listOf<String?>("200", "200", "400"), asked)
+    }
+
+    @Test fun whatIsKeptLastsAWeekAndGoesWithItsComputer() {
+        val keep = ComputerKeep(store)
+        keep.change("c-1", "w-1", now) { it.copy(cards = it.cards + AnsweredCard("o-1", true)) }
+        assertEquals(listOf(AnsweredCard("o-1", true)), onDisk()!!.cards)
+        keep.change("c-2", "w-1", now + 604_799) { it }
+        assertNotNull(onDisk())
+        keep.change("c-2", "w-2", now + 604_800) { it }
+        assertNull(onDisk())
+        keep.change("c-1", "w-1", now + 604_800) { it }
+        keep.without("c-2")
+        assertNotNull(onDisk()); assertNull(ComputerKeep(store)["c-2", "w-2"])
+        // A damaged file counts as empty, and one that cannot be read is an error and is not written over.
+        store.writeText("[{"); assertNull(onDisk())
+        store.delete(); store.mkdirs()
+        assertThrows(IOException::class.java) { onDisk() }
+        assertThrows(IOException::class.java) { ComputerKeep(store).change("c-1", "w-1", now) { it } }
+    }
+}

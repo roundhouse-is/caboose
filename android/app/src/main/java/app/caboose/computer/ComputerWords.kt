@@ -54,6 +54,18 @@ object ComputerWords {
         else -> Setting("${standings.size} computers")
     }
 
+    /** Why one file of a work did not work. */
+    fun notDone(why: ComputerWhy): String = when (why) {
+        ComputerWhy.NotThisKind -> "This kind of file does not work yet."
+        ComputerWhy.Damaged -> "The file is damaged."
+        ComputerWhy.Locked -> "It needs a password."
+        ComputerWhy.HiddenLayers -> "It has layers that are switched off."
+        ComputerWhy.TookTooLong -> "It took too long."
+        ComputerWhy.Changed -> "It was changed or is gone."
+        ComputerWhy.DiskFull -> "There is no room at the computer."
+        else -> "It did not work."
+    }
+
     /** With its day when that is not today. */
     private fun clock(at: Long, now: Long, zone: ZoneId): String {
         val then = Instant.ofEpochSecond(at).atZone(zone)
