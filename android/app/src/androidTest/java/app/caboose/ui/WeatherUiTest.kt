@@ -99,7 +99,9 @@ class WeatherUiTest {
         assertEquals(0, page.onAllNodesWithText("Weather for Ostrelde").fetchSemanticsNodes().size)
         val said = page.onAllNodesWithText("Feels like", substring = true).fetchSemanticsNodes().size
         assertEquals("the words are in the one sentence, not read one by one", 0, said)
-        assertEquals(1, page.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf(WeatherWords.spoken(card, Instant.now())))).fetchSemanticsNodes().size)
+        // The card has the hours in the form of the phone, 12 or 24.
+        val hour24 = android.text.format.DateFormat.is24HourFormat(ctx)
+        assertEquals(1, page.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf(WeatherWords.spoken(card, Instant.now(), hour24)))).fetchSemanticsNodes().size)
         page.onNodeWithText("Next hours and 6 days").performScrollTo().performClick()
         page.onNodeWithText("COMING DAYS").performScrollTo().assertIsDisplayed()
         page.onNodeWithText(WeatherWords.CREDIT).performScrollTo().performClick()
