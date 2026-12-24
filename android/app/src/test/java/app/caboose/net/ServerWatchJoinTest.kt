@@ -44,7 +44,7 @@ class ServerWatchJoinTest {
         GatewayLink.set("b", Link.Down)
         val auto = watch.check("b", quiet = true)!!
         withTimeout(5_000) { started.await() }
-        val tap = async { watch.await("b", quiet = true) }
+        val tap = async(start = CoroutineStart.UNDISPATCHED) { watch.await("b", quiet = true) }
         val again = watch.check("b", quiet = true)!!
         assertSame("a tap joins the check that is running", auto, again)
         assertTrue("the running check stays alive", auto.isActive)
