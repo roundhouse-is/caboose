@@ -60,20 +60,22 @@ import Testing
         #expect(asked == 4, "three tries, then it is left")
     }
 
-    @Test func anOrderAtWhichTheServerFailsGoesBehindTheOthers() async {
-        let kettle = order("Payfold: Kettle", "You paid Kornhaus for a Kettle"), lamp = order("Payfold: Lamp", "You paid Webhof for a Lamp")
-        var asked = 0, first = ""
+    /// Many bad moments of a server drop no order, and a mail at which it always fails holds up no other.
+    @Test func aServerThatFailsIsNoTryOfTheOrder() async {
+        let all = ["Kettle", "Lamp", "Rug"].map { order("Payfold: \($0)", "You paid Kornhaus for a \($0)") }
+        var asked: [String] = [], well = false, bad = ""
         let answer: (FolderMail) async throws -> OrderRead.Answer? = { m in
-            asked += 1
-            if first.isEmpty { first = m.text }
-            if m.text == first { throw URLError(.badServerResponse) }
-            return m.text.contains("Kettle") ? read("Kornhaus", "Payfold") : read("Webhof", "Payfold")
+            asked.append(m.text)
+            if !well || m.text == bad { throw URLError(.badServerResponse) }
+            return read("Kornhaus", "Payfold")
         }
-        await app.shop.sellersAgain(answer); #expect(asked == 1, "the rest waits when the server fails")
-        await app.shop.sellersAgain(answer); #expect(asked == 3)
-        #expect([kettle.name, lamp.name].filter { !$0.hasPrefix("Payfold") }.count == 1)
-        for _ in 0..<4 { await app.shop.sellersAgain(answer) }
-        #expect(asked == 4)
+        for _ in 0..<5 { await app.shop.sellersAgain(answer) }
+        #expect(asked.count == 10, "after two in a row the rest waits")
+        bad = asked[0]; well = true
+        await app.shop.sellersAgain(answer)
+        for f in all { #expect(f.name.hasPrefix(f.mails[0].text == bad ? "Payfold: " : "Kornhaus: "), "\(f.name)") }
+        bad = ""; await app.shop.sellersAgain(answer)
+        #expect(all.allSatisfy { $0.name.hasPrefix("Kornhaus: ") }, "it is read when the server is well")
     }
 
     @Test func withoutAServerItWaitsAndGoesOnWhereItStopped() async {

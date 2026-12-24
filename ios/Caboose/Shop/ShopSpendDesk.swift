@@ -37,8 +37,8 @@ extension ShopDesk {
 
     /// An earlier version kept the sender of a mail as the shop of its order, so a payment service became the shop. Such orders are read once
     /// more, quietly. The shop changes only when the mail names another one, or when the payment service that it names sent it and it names none. A
-    /// name that the person gave stays. An order that cannot be read goes behind the others, and after three tries it is left as it is. `read` is
-    /// the order question about one mail, nil when the server gave nothing that can be read.
+    /// name that the person gave stays. An order whose answer cannot be read goes behind the others, and after three tries it is left as it is. A
+    /// server that fails is no try of the order. `read` is the order question about one mail, nil when its answer cannot be read.
     func sellersAgain(_ read: ((FolderMail) async throws -> OrderRead.Answer?)? = nil) async {
         guard !sorting, let (shopping, _) = app.store.shoppingFolder(), shopping.state == .kept else { return }
         let todo = app.store.orderPages(parent: shopping.id).filter { $0.0.state != .removed && !$0.0.told.sellerRead }
@@ -47,19 +47,24 @@ extension ShopDesk {
         sorting = true
         defer { sorting = false }
         guard let ask = if let read { read } else { await orderQuestion() } else { return }
+        var failed = false
         for (f, page) in todo {
             let shop = String(f.name.prefix { $0 != ":" }).trimmingCharacters(in: .whitespaces), rest = f.name.drop { $0 != ":" }
             if let m = f.mails.filter({ $0.place == .inside && !$0.isPaper && !$0.own }).min(by: { $0.at < $1.at }),
                ShopGate.stoodIn(shop, ShopGate.view(subject: m.subject, sender: m.sender, name: m.name, text: m.text)) {
-                var answer: OrderRead.Answer?, away = false
-                do { answer = try await ask(m) } catch { away = true }
-                guard !Task.isCancelled else { return }
+                let answer: OrderRead.Answer?
+                do { answer = try await ask(m) } catch {
+                    // One failure can be about this mail, so the next order has its turn. After two in a row the rest waits for the next time.
+                    if failed || Task.isCancelled { break }
+                    failed = true
+                    continue
+                }
+                guard !Task.isCancelled else { break }
+                failed = false
                 guard let answer else {
                     f.told.sellerTries += 1
                     f.told.sellerRead = f.told.sellerTries >= 3
                     try? app.store.context.save()
-                    // When the server went away, the rest waits as well. This order goes behind the others, in case it is the reason.
-                    if away { return }
                     continue
                 }
                 let seen = ShopGate.judged(m), now = ShopGate.shop(answer: answer.shop, mail: m)
