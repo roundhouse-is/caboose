@@ -258,7 +258,7 @@ class BackupWorker(private val ctx: Context, p: WorkerParameters) : CoroutineWor
             throw e
         } catch (e: Exception) {
             // A fault that says what to do does not pass by itself.
-            if (runAttemptCount < 2 && e !is BackupFault) Result.retry() else failed(e)
+            if (runAttemptCount < 2 && (e !is BackupFault || e.passing)) Result.retry() else failed(e)
         }
     }
 
@@ -270,7 +270,7 @@ class BackupWorker(private val ctx: Context, p: WorkerParameters) : CoroutineWor
     } catch (e: Exception) {
         // By hand the screen says what went wrong. Trying again helps only against a fault that passes by itself. Each try goes on where
         // the last one stopped, and Android ends a job after ten minutes, so a large backup may need several.
-        val passing = (e as? app.caboose.drive.DriveException)?.fault?.passing == true
+        val passing = (e as? app.caboose.drive.DriveException)?.fault?.passing == true || (e as? BackupFault)?.passing == true
         if (byHand) Result.failure()
         else if (passing && runAttemptCount < 8) Result.retry()
         else failed(e)

@@ -26,11 +26,11 @@ sealed interface Embedded {
 class Embed(private val server: ModelServer, private val path: String) {
     suspend fun of(model: String, texts: List<String>, limitMs: Long, intent: String): Embedded {
         val body = buildJsonObject { put("model", model); put("input", JsonArray(texts.map(::JsonPrimitive))) }
-        val rq = Request.Builder().url(server.url.trimEnd('/') + path)
+        fun rq() = Request.Builder().url(server.url.trimEnd('/') + path)
             .apply { if (Catalog.roundhouse(server.url)) header("x-roundhouse-intent", intent); if (server.key.isNotEmpty()) header("Authorization", "Bearer ${server.key}") }
             .post(body.toString().toRequestBody("application/json".toMediaType())).build()
         return try {
-            Http.client.newBuilder().callTimeout(limitMs, TimeUnit.MILLISECONDS).build().newCall(rq).await().reading { r ->
+            Http.client.newBuilder().callTimeout(limitMs, TimeUnit.MILLISECONDS).build().newCall(rq()).await().reading { r ->
                 if (r.code in LATER) return Embedded.Busy
                 if (!r.isSuccessful) return Embedded.Refused
                 read(withContext(Dispatchers.IO) { r.body.string() }, texts.size)?.let(Embedded::Of) ?: Embedded.Refused

@@ -29,7 +29,7 @@ object MemHub {
     private const val WAIT_MS = 3_000L
 
     fun active(s: Settings) = s.memOn && s.memUrl.startsWith("http")
-    fun client(s: Settings) = MemClient(s.memUrl, s.memKey, s.memSpace)
+    fun client(s: Settings) = MemClient(s.memUrl, s.memKey, s.memSpace, shut = s.memShut)
 
     private val _spaces = MutableStateFlow<SpaceList>(SpaceList.Unknown)
     val spaces: StateFlow<SpaceList> = _spaces

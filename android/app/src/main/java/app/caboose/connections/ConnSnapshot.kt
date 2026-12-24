@@ -7,6 +7,8 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import app.caboose.data.searchWords
+import app.caboose.data.memWords
 import app.caboose.agent.Caps
 import app.caboose.agent.SavedList
 import app.caboose.agent.SearchKind
@@ -75,6 +77,7 @@ object ConnSnapshot {
         if (ConnGroup.WebSearch in groups) {
             val kind = s.searchKind
             val hasKey = !kind.needsKey || s.searchLogin(kind).key.isNotEmpty() || (kind == SearchKind.Kagi && app.caboose.net.KagiSignIn.isSignedIn())
+            val kagiShut = if (kind == SearchKind.Kagi) app.caboose.net.KagiSignIn.shut() else null
             out += ConnRules.searchRow(
                 kind = kind,
                 hasKey = hasKey,
@@ -82,6 +85,7 @@ object ConnSnapshot {
                 lastStatus = searchStatus.lastState,
                 network = network,
                 checkedAtText = ConnRules.formatTime(searchStatus.checkedAt),
+                shut = s.searchShut ?: kagiShut, shutLine = s.searchWords() ?: app.caboose.net.KagiController.words(kagiShut).orEmpty(),
             )
         }
 
@@ -94,6 +98,7 @@ object ConnSnapshot {
                 spaceName = s.memSpaceName,
                 network = network,
                 checkedAtText = ConnRules.formatTime(memCheckedAt),
+                shut = s.memShut, shutLine = s.memWords().orEmpty(),
             )
         }
 

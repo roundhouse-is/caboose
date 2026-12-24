@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import app.caboose.net.ServerKey
 import app.caboose.agent.Budget
 import app.caboose.agent.Catalog
 import app.caboose.agent.Jobs
@@ -119,7 +120,7 @@ fun ColumnScope.AddHome(app: AppVm, onFound: () -> Unit) {
     if (f.list == null || f.found == Checked.Empty) PrimaryButton(if (f.busy) "Looking" else "Connect", Modifier.fillMaxWidth(), enabled = f.url.isNotBlank() && !f.busy) { find() }
     else PrimaryButton("Continue", Modifier.fillMaxWidth(), enabled = !f.busy) {
         app.forms.close(ADD_SERVER)
-        app.forms.of(ADD_SERVER, null).also { it.url = f.at; it.key = f.key.trim(); it.at = f.at
+        app.forms.of(ADD_SERVER, null).also { it.url = f.at; it.key = ServerKey.clean(f.key); it.at = f.at
             val twin = s.servers.firstOrNull { o -> Address.same(o.url, f.at) }
             if (twin != null) it.twin = twin.id else { it.found = f.found; it.offer(s, Catalog.lists.value) } }
         app.forms.close(SERVICE_PAGE + HOME); onFound()

@@ -6,9 +6,13 @@ import androidx.browser.customtabs.CustomTabsIntent
 import app.caboose.BuildConfig
 import app.caboose.agent.SearchHub
 import app.caboose.agent.SearchKind
+import app.caboose.data.Held
+import app.caboose.data.Opened
 import app.caboose.data.Prefs
 import app.caboose.data.SecretBox
 import app.caboose.data.VaultBox
+import app.caboose.data.held
+import app.caboose.data.words
 import app.caboose.mail.Kv
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -64,9 +68,9 @@ data class PendingKagiAuth(
 class KagiStore(private val kv: Kv, private val box: SecretBox = VaultBox) {
     private val json = Json { ignoreUnknownKeys = true }
 
-    fun get(): KagiSession? = kv.get(SESSION)?.let {
-        runCatching { json.decodeFromString<KagiSession>(box.open(it)) }.getOrNull()
-    }
+    fun get(): KagiSession? = held().value
+
+    fun held(): Held<KagiSession> = box.held(kv.get(SESSION), json)
 
     fun put(s: KagiSession) {
         kv.put(SESSION, box.seal(json.encodeToString(s)))
@@ -120,10 +124,15 @@ class KagiController(
     private val _status = MutableStateFlow<Status>(Status.Idle)
     val status: StateFlow<Status> = _status
 
-    private val _session = MutableStateFlow(store.get())
+    private val first = store.held()
+    private val _session = MutableStateFlow(first.value)
     val session: StateFlow<KagiSession?> = _session
 
-    private val _lost = MutableStateFlow(store.get()?.let { !it.signedIn && !it.quiet } == true)
+    private val _shut = MutableStateFlow(first.shut)
+    /** Why there is no [session] although one is saved. */
+    val shut: StateFlow<Opened?> = _shut
+
+    private val _lost = MutableStateFlow(first.value?.let { !it.signedIn && !it.quiet } == true)
     val lost: StateFlow<Boolean> = _lost
 
     private val _signOutNote = MutableStateFlow(false)
@@ -138,10 +147,18 @@ class KagiController(
 
     val isSignedIn: Boolean get() = _session.value?.signedIn == true
 
-    fun refreshFromStore() {
-        val s = store.get()
+    private fun show(s: KagiSession?) {
         _session.value = s
-        _lost.value = s?.let { !it.signedIn && !it.quiet } == true
+        _shut.value = null
+    }
+
+    /** Looks again at a session that did not open. */
+    fun reopen() {
+        if (_shut.value != Opened.NotNow) return
+        val h = store.held()
+        _session.value = h.value
+        _shut.value = h.shut
+        _lost.value = h.value?.let { !it.signedIn && !it.quiet } == true
     }
 
     fun begin(
@@ -306,7 +323,7 @@ class KagiController(
                     quiet = false,
                 )
                 store.put(saved)
-                _session.value = saved
+                show(saved)
                 _lost.value = false
                 onSearchBy(SearchKind.Kagi.id)
                 SearchHub.reset()
@@ -314,7 +331,7 @@ class KagiController(
             }
             is KagiAuth.McpCheck.FamilyMember -> {
                 store.clear()
-                _session.value = null
+                show(null)
                 _lost.value = false
                 KagiSpike.record(
                     KagiSpikeReport.ERROR_SHAPE,
@@ -326,7 +343,7 @@ class KagiController(
             }
             is KagiAuth.McpCheck.NoCredit -> {
                 store.clear()
-                _session.value = null
+                show(null)
                 _lost.value = false
                 KagiSpike.record(
                     KagiSpikeReport.ERROR_SHAPE,
@@ -430,7 +447,7 @@ class KagiController(
             if (!it.signedIn) {
                 val updated = it.copy(quiet = true)
                 store.put(updated)
-                _session.value = updated
+                show(updated)
             }
         }
         _lost.value = false
@@ -442,7 +459,7 @@ class KagiController(
         val cur = refreshLock.withLock {
             val s = store.get()
             store.clear()
-            _session.value = null
+            show(null)
             _lost.value = false
             s
         }
@@ -455,7 +472,7 @@ class KagiController(
         _status.value = Status.Idle
     }
 
-    fun bearerIfSignedIn(): McpBearer? = if (isSignedIn) bearer() else null
+    fun bearerIfSignedIn(): McpBearer? = if (isSignedIn || _shut.value == Opened.NotNow) bearer() else null
 
     fun bearer(): McpBearer = object : McpBearer {
         override suspend fun token(rejected: String?): String? = accessToken(rejected)
@@ -469,14 +486,17 @@ class KagiController(
         if (cur != null) {
             val cleared = cur.copy(accessToken = "", refreshToken = "", expiresAt = 0L, quiet = false)
             store.put(cleared)
-            _session.value = cleared
+            show(cleared)
         }
         _lost.value = true
         _status.value = Status.Failed("Kagi signed out", why)
     }
 
     private suspend fun accessToken(rejected: String?): String? = refreshLock.withLock {
-        val s = store.get() ?: return@withLock null
+        reopen()
+        val h = store.held()
+        if (h.shut == Opened.NotNow) throw app.caboose.data.KeyShut(words(h.shut).orEmpty())
+        val s = h.value ?: return@withLock null
         if (!s.signedIn) throw NeedsSignInException()
         val fresh = s.accessToken.isNotEmpty() && s.accessToken != rejected && (s.expiresAt == 0L || s.expiresAt - EARLY_MS > now())
         if (fresh) return@withLock s.accessToken
@@ -494,7 +514,7 @@ class KagiController(
                 quiet = false,
             )
             store.put(updated)
-            _session.value = updated
+            show(updated)
             _lost.value = false
             t.access
         } catch (e: OAuthException) {
@@ -549,7 +569,7 @@ class KagiController(
         if (!BuildConfig.DEBUG) return
         stopWait()
         if (session == null) store.clear() else store.put(session)
-        _session.value = session
+        show(session)
         _lost.value = lost
         _signOutNote.value = signOutNote
         _status.value = status
@@ -565,6 +585,7 @@ class KagiController(
 
     companion object {
         const val EARLY_MS = 60_000L
+        fun words(shut: Opened?): String? = shut.words("sign-in to Kagi", "Sign in again.")
     }
 }
 
@@ -590,6 +611,8 @@ object KagiSignIn {
 
     fun controller(ctx: Context): KagiController = req(ctx)
     fun isSignedIn(): Boolean = inst?.isSignedIn == true
+    fun shut(): Opened? = inst?.shut?.value
+    fun words(): String? = KagiController.words(shut())
     fun isLost(): Boolean = inst?.lost?.value == true
     fun bearerIfSignedIn(): McpBearer? = inst?.bearerIfSignedIn()
     fun extraTools(): List<KagiExtraTool> = inst?.session?.value?.extraTools.orEmpty()

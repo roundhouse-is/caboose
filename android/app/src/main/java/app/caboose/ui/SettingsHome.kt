@@ -188,8 +188,7 @@ fun SettingsHomePanes(win: Win, app: AppVm, start: String, onBack: () -> Unit, o
     val lockState = when { !hasScreenLock -> HealthWords.LOCK_STATE_NO_SCREEN; s.lockOn -> HealthWords.LOCK_STATE_ON; else -> HealthWords.LOCK_STATE_OFF }
     val drive by remember { DriveStore.get(ctx) }.view.collectAsStateWithLifecycle()
     val driveEnded = s.backupDrive && drive?.ended != ""
-    val trouble = BackupPlan.trouble(s)
-    val backupValue = if (driveEnded) "Sign in again" else if (BackupPlan.fails(s)) "Not working" else if (trouble != null) "Needs a passphrase" else if (s.lastBackup > 0) SimpleDateFormat("d MMM", Locale.ENGLISH).format(Date(s.lastBackup)) else "Not backed up"
+    val backupValue = if (driveEnded) "Sign in again" else BackupPlan.state(s) ?: if (s.lastBackup > 0) SimpleDateFormat("d MMM", Locale.ENGLISH).format(Date(s.lastBackup)) else "Not backed up"
     val serverValue = when {
         s.servers.isEmpty() -> "Not set up"
         s.servers.size > 1 -> "${s.servers.size} servers"

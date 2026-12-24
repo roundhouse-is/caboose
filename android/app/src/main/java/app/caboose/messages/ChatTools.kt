@@ -46,11 +46,12 @@ object ChatTools {
         val data = ChatStore.get(env.ctx).data(now)
         val view = ChatKeep.view(data, hit, app, kind, now, zone)
         if (view.lines.isEmpty()) return "${view.emptyTitle}. ${view.emptyBody}"
+        val shut = data.shutWords?.let { "$it Older messages are missing here.\n" }.orEmpty()
         return buildString {
             append("Chat: ${hit.name}${if (hit.group) " (group)" else ""}, ${Say.app(app)}\n")
             append("Range: ${view.title}\n")
             view.lines.forEach { append(ChatKeep.lineFor(it, zone)).append('\n') }
-            append(view.gapLine)
+            append(shut).append(view.gapLine)
         }
     }
 
@@ -64,6 +65,7 @@ object ChatTools {
         val data = ChatStore.get(env.ctx).data(now)
         val record = ChatKeep.chat(data, app, hit.conv(app))
         val lines = ChatKeep.lastLines(record)
+        if (lines.isEmpty()) data.shutWords?.let { throw RhException(it) }
         if (lines.isEmpty()) throw RhException("Caboose has no messages kept for ${hit.name}. Ask them to open WhatsApp or wait for the next message.")
         val v = Drafter.askChat(env.prefs.value, hit, app, hit.group, lines, say)
         if (!v.ok) throw RhException("Your server did not answer, so there is no draft.")

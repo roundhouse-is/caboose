@@ -127,7 +127,7 @@ object KagiAuth {
     }
 
     fun looksLikeKey(raw: String): Boolean {
-        val k = raw.trim()
+        val k = ServerKey.clean(raw)
         return k.length >= 8 && !k.any { it.isWhitespace() } && k.all { it.code in 33..126 }
     }
 
@@ -549,7 +549,8 @@ object KagiAuth {
 
     /** Checks a pasted Kagi key with MCP tools/list (costs nothing). Records init vs list behaviour when refused. */
     suspend fun checkKey(key: String, mcpUrl: String = mcpUrl(), http: OkHttpClient = Http.client): KeyCheck {
-        val clean = key.trim()
+        val clean = ServerKey.clean(key)
+        if (!ServerKey.fits(clean)) return KeyCheck.Failed(ServerKey.BAD)
         if (!looksLikeKey(clean)) return KeyCheck.Failed("That does not look like a key")
         return when (val r = checkMcpAccess(clean, mcpUrl, http)) {
             is McpCheck.Ok -> KeyCheck.Accepted("mcp", r.initStatus, r.listStatus)

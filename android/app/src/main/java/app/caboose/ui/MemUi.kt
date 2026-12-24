@@ -12,7 +12,9 @@ import app.caboose.agent.MemTools
 import app.caboose.agent.ToolLevels
 import app.caboose.data.Prefs
 import app.caboose.data.Settings
+import app.caboose.data.memWords
 import app.caboose.mem.*
+import app.caboose.net.ServerKey
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -35,9 +37,11 @@ fun MemSection(prefs: Prefs, s: Settings) {
             Rule()
             Stencil("Address"); Field(url, "https://", mono = true, label = "Address") { url = it }
             Stencil("API key"); Field(key, if (s.memKey.isNotEmpty()) "Key saved. Paste a new one to replace." else "Key", secret = true, mono = true, label = "API key") { key = it }
+            val bad = ServerKey.problem("", key)
+            (bad ?: s.memWords())?.let { Text(it, style = T.small, color = C.accentText) }
             if (s.memOn && choice == MemSpaces.Choice.Type) { Stencil("Space"); Field(space, MemSpaces.DEFAULT, label = "Space") { space = it } }
-            ButtonWithStatus("Save and check", line, tone(tone), pulse = status == MemStatus.Checking) {
-                prefs.update { st -> MemSpaces.moved(if (choice == MemSpaces.Choice.Type) MemSpaces.typed(st, space) else st, url).let { it.copy(memKey = key.ifBlank { it.memKey }) } }; key = ""
+            ButtonWithStatus("Save and check", if (s.memShut != null) "" else line, tone(tone), enabled = bad == null, pulse = status == MemStatus.Checking) {
+                prefs.update { st -> MemSpaces.moved(if (choice == MemSpaces.Choice.Type) MemSpaces.typed(st, space) else st, url).let { it.copy(memKey = ServerKey.clean(key).ifEmpty { it.memKey }) } }; key = ""
                 scope.launch { if (MemHub.check(prefs.value) == MemStatus.Connected) MemSync.kick(ctx) }
             }
             Text("Works on your tailnet or with an Access Anywhere address. Chats you save go to your own Mem.", style = T.small, color = C.text3)

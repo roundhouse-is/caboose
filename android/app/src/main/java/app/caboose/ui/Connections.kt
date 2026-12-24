@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.caboose.data.memWords
 import app.caboose.agent.ToolLevels
 import app.caboose.agent.ToolNames
 import app.caboose.agent.ToolRegistry
@@ -286,7 +287,7 @@ fun ConnectionsSection(
         Rule()
     }
     if (mem.memUrl.isNotBlank()) {
-        val (t, line) = if (mem.memOn) ConnectionsLogic.memLine(app.caboose.mem.MemHub.status.collectAsState().value) else LampTone.Grey to "Turn on in Settings"
+        val (t, line) = if (mem.memOn && mem.memShut != null) LampTone.Red to mem.memWords().orEmpty() else if (mem.memOn) ConnectionsLogic.memLine(app.caboose.mem.MemHub.status.collectAsState().value) else LampTone.Grey to "Turn on in Settings"
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onMem).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Lamp(tone(t), 10.dp)
             Column(Modifier.weight(1f)) { Text("Nowledge Mem", style = T.monoB, color = C.text); Text(line, style = T.small.copy(fontSize = 13.sp), color = C.text2) }

@@ -64,6 +64,8 @@ sealed interface Checked {
     data object NoList : Checked
     data object Empty : Checked
     data object Refused : Checked
+    /** No header can carry the key, so nothing was asked. */
+    data object BadKey : Checked
     /** The service knows the key, and it has no plan there. */
     data object NoPlan : Checked
     data object NeedsKey : Checked
@@ -157,6 +159,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
         if (sv.needsKey) throw sv.service?.let { ServiceFault(ServiceFault.Why.SignedOut, sv.id, if (it == Service.OpenRouter) "Sign in to ${it.name} again. Your chats are safe, and your message is kept." else "${it.name} needs its key again. Your message is kept.", 401, "") } ?: RhException((if (named) The else "Your server") + " needs its key. Enter it in Settings.", 401)
         try { b.url("$base$path") } catch (e: IllegalArgumentException) { throw RhException(if (named) "The address of $the is not valid. Check it in Settings." else "The server address is not valid. Check it in Settings.") }
         val key = if (login) token ?: ChatGptAccounts.here.token(sv.id) else sv.key
+        if (!ServerKey.fits(key)) throw RhException(ServerKey.BAD, 401)
         if (key.isNotBlank()) b.header("Authorization", "Bearer $key")
     }.own("intent", "interactive").session(NO_CHAT)
 
@@ -218,7 +221,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
      * Asks for the model list on a new connection and says what came back. It throws only when it is cancelled. A typed server with no
      * list at the usual place is asked once more without `/v1`, since some keep their endpoints right under the address.
      */
-    suspend fun look(): Checked = if (login) account() else listed().let { c ->
+    suspend fun look(): Checked = if (login) account() else if (!ServerKey.fits(sv.key)) Checked.BadKey else listed().let { c ->
         if ((c == Checked.NoList || c == Checked.NotAServer) && sv.service == null && ModelServer.LIST !in sv.paths)
             (Rh(sv.copy(paths = ModelServer.BARE + sv.paths)).listed() as? Checked.Listed)?.copy(paths = ModelServer.BARE) ?: c
         else c

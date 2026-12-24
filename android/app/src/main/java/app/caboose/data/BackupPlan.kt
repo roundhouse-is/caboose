@@ -19,8 +19,8 @@ object BackupPlan {
      */
     fun chosen(old: String?, hadPlace: Boolean): String = if (old == null || (old == OFF && !hadPlace)) "" else old
 
-    /** A locked backup is never written without its key, so there is nothing to make until there is one. */
-    fun needsKey(s: Settings): Boolean = s.backupEncrypt && s.backupPass.isEmpty()
+    /** A locked backup is never written without its key, so there is nothing to make until there is one. One that only does not open now is there. */
+    fun needsKey(s: Settings): Boolean = s.backupEncrypt && s.backupPass.isEmpty() && s.passShut != Opened.NotNow
 
     /** Whether the phone makes them by itself. One that worked before is still tried without its key, so that the person is told that it fails. */
     fun runs(s: Settings): Boolean = s.backupPlace && every(s) != OFF && !(needsKey(s) && s.lastBackup == 0L)
@@ -39,9 +39,13 @@ object BackupPlan {
     /** What keeps them from being made, null when nothing does. */
     fun trouble(s: Settings): String? = when {
         fails(s) -> "Backups have failed since ${day(s.backupFailedAt)}. ${s.backupFault}".trim()
+        s.backupPlace && s.backupEncrypt && s.passShut != null -> s.passWords()
         s.backupPlace && every(s) != OFF && needsKey(s) -> "Set a passphrase, and Caboose makes the first one by itself."
         else -> null
     }
+
+    /** [trouble] in a word or two, for the head of the section. */
+    fun state(s: Settings): String? = when { fails(s) || trouble(s) != null && !needsKey(s) -> "Not working"; trouble(s) != null -> "Needs a passphrase"; else -> null }
 
     /** Which files of a folder go: those this phone wrote, past the newest [keep]. Another phone may keep its own there, and an old one may hold what is not on this phone yet. */
     fun old(there: List<String>, mine: Collection<String>, keep: Int): List<String> = there.filter { it in mine }.sortedDescending().drop(keep)

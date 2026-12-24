@@ -63,6 +63,24 @@ object Backup {
         if (encrypt && pass.isNullOrEmpty()) throw BackupFault("Set a passphrase or a key first, or turn the lock off.")
     }
 
+    /** The settings to make a backup with. A passphrase that is there and did not open is tried once more, and stops the backup if it still does not. */
+    fun ready(prefs: Prefs): Settings {
+        prefs.reopen()
+        return prefs.value.also { s ->
+            if (s.backupEncrypt) s.passWords()?.let { throw BackupFault(it, passing = s.passShut == Opened.NotNow) }
+            // Their addresses are in the file.
+            if (s.searchShut == Opened.NotNow) throw BackupFault(s.searchWords().orEmpty(), passing = true)
+            requireKey(s.backupEncrypt, s.backupPass)
+        }
+    }
+
+    /** The key of a service for the file. One that did not open now stops the backup, because a backup without it would look whole. */
+    internal fun carriedKey(stored: String, secret: ServerSecret = ServerSecret()): String = when (val o = secret.read(stored)) {
+        is Opened.Text -> o.plain
+        Opened.NotNow -> throw BackupFault(o.words("key of a service", "").orEmpty(), passing = true)
+        Opened.Gone -> ""
+    }
+
     /** What a backup carries: the messages of chats that exist, and the files that those and Library name. */
     internal fun carried(chats: List<Conversation>, messages: List<Message>, kept: List<StoredFile>): Pair<List<Message>, Set<String>> {
         val ids = chats.map { it.id }.toSet()
@@ -87,7 +105,7 @@ object Backup {
                 conversations = chats, messages = messages, memories = db.memoriesOnce(),
                 automations = db.automationsOnce(),
                 // A static bearer key travels inside an encrypted backup only. OAuth sign-ins expire, so they are never exported.
-                servers = db.serversOnce().map { it.copy(token = if (pass.isNullOrEmpty()) "" else ServerSecret().open(it.token)) },
+                servers = db.serversOnce().map { it.copy(token = if (pass.isNullOrEmpty()) "" else carriedKey(it.token)) },
                 chatModel = s.named(ModelJob.Chat), imageModel = s.named(ModelJob.Images), sttModel = s.named(ModelJob.Stt), ttsModel = s.named(ModelJob.Tts), ttsVoice = s.ttsVoice, ttsSpeed = s.ttsSpeed, phoneSpeaks = s.phoneSpeaks,
                 modelServers = s.serverCopies(), jobs = s.jobs.mapKeys { it.key.key },
                 searchBy = s.searchBy, searchUrls = s.searchLogins.mapValues { it.value.url }, searchOff = s.searchOff,
@@ -165,19 +183,19 @@ object Backup {
             it.withServersFrom(d).copy(ttsVoice = d.ttsVoice, ttsSpeed = d.ttsSpeed ?: it.ttsSpeed, phoneSpeaks = d.phoneSpeaks ?: it.phoneSpeaks,
                 seenFloor = maxOf(it.seenFloor, floor),
                 theme = d.theme, instructions = d.instructions, language = d.language, toolOn = d.toolOn, toolPerm = app.caboose.calendar.CalendarAdd.askAgain(d.toolPerm),
-                searchBy = d.searchBy ?: it.searchBy, searchLogins = SearchLogin.restored(d.searchUrls, it.searchLogins), searchOff = d.searchOff,
+                searchBy = d.searchBy ?: it.searchBy, searchLogins = SearchLogin.restored(d.searchUrls, it.searchLogins, it.searchShut), searchOff = d.searchOff,
                 suggestionsOn = d.suggestionsOn ?: it.suggestionsOn, suggestionLedger = d.suggestionLedger ?: it.suggestionLedger,
                 restored = !it.onboarded, fromBackup = true)
         }
         val hdr = BackupCodec.parseHeader(file)
         RestoreReport(d.conversations.size, d.memories.size, d.automations.size, opened.media.size,
             notRestored(d.servers.count { it.token.isBlank() && tokens[it.url].isNullOrEmpty() }, hdr?.mediaIncluded ?: opened.media.isNotEmpty(), d.messages.any { it.kind == "image" }, needKeys = Prefs.get(ctx).value.servers.any { it.needsKey },
-                searchKey = Prefs.get(ctx).value.let { s -> s.searchKind.takeIf { it.needsKey && s.searchLogin(it).key.isEmpty() }?.label.orEmpty() }, asked = Prefs.get(ctx).value.let { it.restored && !it.asked.ready }), documents.size)
+                searchKey = Prefs.get(ctx).value.let { s -> s.searchKind.takeIf { it.needsKey && s.searchLogin(it).key.isEmpty() && s.searchShut != Opened.NotNow }?.label.orEmpty() }, asked = Prefs.get(ctx).value.let { it.restored && !it.asked.ready }), documents.size)
     }
 
     /** Makes a backup and writes it into the user's chosen folder (any document provider, a cloud drive's included). Keeps the newest three. */
     suspend fun toFolder(ctx: Context): Saved {
-        val s = Prefs.get(ctx).value
+        val s = ready(Prefs.get(ctx))
         val file = File(ctx.noBackupFilesDir, "backup/folder.cbk")
         try {
             val header = build(ctx, if (s.backupEncrypt) s.backupPass else null, file)

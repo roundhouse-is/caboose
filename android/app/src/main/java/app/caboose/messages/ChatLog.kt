@@ -2,10 +2,13 @@ package app.caboose.messages
 
 import android.content.Context
 import android.content.SharedPreferences
+import app.caboose.data.Opened
 import app.caboose.data.SecretBox
 import app.caboose.data.VaultBox
+import app.caboose.data.words
 import app.caboose.net.Json
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import java.time.Instant
@@ -81,7 +84,11 @@ data class ChatData(
     val drafts: List<RequestedDraft> = emptyList(),
     /** When the listener went away, if it is not connected now. */
     val listeningFrom: Long = 0,
-)
+    /** Why the kept messages are not in here, null when they are. What came meanwhile is. */
+    @Transient val shut: Opened? = null,
+) {
+    val shutWords: String? get() = shut.words("messages", "New ones are kept from now on.")
+}
 
 /** One new message parsed from a notification, before it is stored. */
 data class NoteLine(
@@ -148,7 +155,7 @@ object ChatKeep {
             val read = c.lastReadAt.takeIf { it in (old + 1)..now } ?: 0
             if (lines.isEmpty() && gaps.isEmpty() && read == 0L) null else c.copy(lines = lines, gaps = gaps, lastReadAt = read)
         }
-        return ChatData(chats, data.drafts.filter { it.draft.isNotBlank() && it.at in (now - DRAFT_TTL_MS + 1)..now }, data.listeningFrom.takeIf { it in (old + 1)..now } ?: 0)
+        return ChatData(chats, data.drafts.filter { it.draft.isNotBlank() && it.at in (now - DRAFT_TTL_MS + 1)..now }, data.listeningFrom.takeIf { it in (old + 1)..now } ?: 0, data.shut)
     }
 
     fun chat(data: ChatData, app: MsgApp, convId: String): ChatRecord? =
@@ -256,7 +263,7 @@ object ChatKeep {
 
     fun summaries(data: ChatData, contacts: List<Contact>, now: Long, zone: ZoneId = ZoneId.systemDefault()): List<ChatSummary> {
         val d = prune(data, now)
-        return contacts.flatMap { c -> c.apps.map { app -> summary(c, app, chat(d, app, c.conv(app)), now, zone) } }
+        return contacts.flatMap { c -> c.apps.map { app -> summary(c, app, chat(d, app, c.conv(app)), now, zone).let { s -> if (s.keptCount == 0 && d.shut != null) s.copy(text = d.shutWords.orEmpty()) else s } } }
             .sortedWith(compareByDescending<ChatSummary> { it.lastAt }.thenBy { it.contact.name.lowercase() })
     }
 
@@ -284,13 +291,13 @@ object ChatKeep {
         }
         val title = spanTitle(kind, s, inRange.size, now, zone)
         val last = c?.lines?.lastOrNull()?.at
-        val emptyTitle = when (kind) {
+        val emptyTitle = if (d.shut != null) "The kept messages do not open now" else when (kind) {
             RangeKind.Today -> "No messages seen today"
             RangeKind.SinceRead -> "No messages seen since you last opened it"
             RangeKind.TwoDays -> "No messages seen in the last 2 days"
             RangeKind.SevenDays -> "No messages seen in the last 7 days"
         }
-        val emptyBody = if (last == null) "Nothing yet. Caboose keeps messages from now on."
+        val emptyBody = if (d.shut != null) d.shutWords.orEmpty() else if (last == null) "Nothing yet. Caboose keeps messages from now on."
         else "Caboose sees only what ${Say.app(app)} shows as a notification. If this chat is muted, or you read it on a computer first, nothing reaches the phone. The last message it saw came on ${day(Instant.ofEpochMilli(last).atZone(zone))}."
         return RangeView(kind, s, inRange, gaps, title, gapLine(app, inRange, gaps, s.to, zone), emptyTitle, emptyBody)
     }
@@ -333,15 +340,22 @@ object ChatKeep {
 /** Sealed storage for kept chat lines, gaps, read marks and requested drafts. Never in a backup. */
 class ChatVault(private val sp: SharedPreferences, private val box: SecretBox, private val key: String = "blob") {
     private val json = Json
-    fun load(now: Long): ChatData {
+    /** Changes that are not on the disk yet, because the Keystore does not answer. They are made again on top of what it holds. */
+    private val waiting = ArrayList<(ChatData) -> ChatData>()
+
+    /** A text that does not open now is left as it is. One that never opens again holds nothing back. */
+    @Synchronized fun load(now: Long): ChatData {
         val raw = sp.getString(key, null).orEmpty()
-        val d = if (raw.isEmpty()) ChatData() else runCatching { json.decodeFromString<ChatData>(box.open(raw)) }.getOrNull() ?: ChatData()
-        val pruned = ChatKeep.prune(d, now)
-        if (pruned != d) save(pruned)
-        return pruned
+        val o = if (raw.isEmpty()) null else runCatching { box.read(raw) }.getOrDefault(Opened.NotNow)
+        if (o == Opened.NotNow) return ChatKeep.prune(changed(ChatData()), now).copy(shut = o)
+        val d = (o as? Opened.Text)?.let { runCatching { json.decodeFromString<ChatData>(it.plain) }.getOrNull() } ?: ChatData()
+        val next = ChatKeep.prune(changed(d), now)
+        if (next == d || runCatching { save(next) }.isSuccess) waiting.clear()
+        return next
     }
+    private fun changed(d: ChatData) = waiting.fold(d) { was, f -> f(was) }
     fun save(d: ChatData) { sp.edit().putString(key, box.seal(json.encodeToString(d))).apply() }
-    fun update(now: Long, f: (ChatData) -> ChatData): ChatData = f(load(now)).also(::save)
+    @Synchronized fun update(now: Long, f: (ChatData) -> ChatData): ChatData { waiting += f; return load(now) }
 }
 
 class ChatStore(ctx: Context) {

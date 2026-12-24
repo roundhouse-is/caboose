@@ -8,6 +8,8 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings as AndroidSettings
 import androidx.core.content.ContextCompat
+import app.caboose.data.searchWords
+import app.caboose.data.Opened
 import app.caboose.data.AppDb
 import app.caboose.data.ModelJob
 import app.caboose.data.ModelJob.*
@@ -185,6 +187,9 @@ object SelfHelpApp {
         val chosen = "Chosen: ${kind.label}. " + if (kind == SearchKind.BuiltIn) "No account needed." else if (!kind.needsKey) "Key: not needed." else if (kagiSignedIn && login.key.isEmpty()) "Signed in on this phone." else if (hasKey) "Key: saved on this phone." else "Key: missing."
         val rows = mutableListOf(chosen)
         val extra = if (kind != SearchKind.BuiltIn && kind.billed) "Credit is added on the ${kind.label} website." else ""
+        val shut = if (hasKey) null else s.searchWords() ?: if (kind == SearchKind.Kagi) app.caboose.net.KagiSignIn.words() else null
+        if (shut != null) return SelfHelpState("search", "Web search", kind.label, if (s.searchShut == Opened.Gone) "Needs you" else "Not working", "amber", shut, listOf("Chosen: ${kind.label}. Key: saved, and it did not open."),
+            screen = "search", screenTitle = "Web search", extraScreen = extra)
         if (kind.needsKey && !hasKey) {
             val why = "${kind.label} needs a key from your ${kind.label} account." + if (kind.billed) " Each search is billed there." else ""
             return SelfHelpState("search", "Web search", kind.label, "Not set up", "amber", why, listOf("Chosen: Built in. ${kind.label} needs a key from your ${kind.label} account."),
@@ -399,7 +404,7 @@ object SelfHelpApp {
                 } else {
                     val login = s.searchLogin(kind)
                     val kagiBearer = if (kind == SearchKind.Kagi && login.key.isEmpty()) app.caboose.net.KagiSignIn.bearerIfSignedIn() else null
-                    if (kind.needsKey && login.key.isEmpty() && kagiBearer == null) return "Error: ${kind.label} needs its key on the Web search screen."
+                    if (kind.needsKey && login.key.isEmpty() && kagiBearer == null) return "Error: " + (s.searchWords() ?: "${kind.label} needs its key on the Web search screen.")
                     try {
                         val n = app.caboose.agent.SearchProvider(kind, login, bearer = kagiBearer).hits("railway turntable").size
                         SearchHub.record(app.caboose.connections.SearchStatusKind.Ok)
@@ -422,6 +427,7 @@ object SelfHelpApp {
                     Checked.NoList -> { Catalog.put(sv.id, SavedList(state = ListState.None).copy(url = sv.url, at = System.currentTimeMillis())); GatewayLink.set(sv.id, Link.Ok, "No model list"); book.clear("server", sv.id); done("server", "Checked $partName: it answers, with no model list.") }
                     Checked.Empty -> { Catalog.put(sv.id, SavedList().copy(url = sv.url, at = System.currentTimeMillis())); GatewayLink.set(sv.id, Link.Ok, "No models"); book.clear("server", sv.id); done("server", "Checked $partName: connected, no models.") }
                     Checked.Refused, Checked.NeedsKey -> { GatewayLink.set(sv.id, Link.Refused); book.record("server", sv.id, "refused_key"); "Still not working: $partName refused the key." }
+                    Checked.BadKey -> { GatewayLink.set(sv.id, Link.Refused); book.record("server", sv.id, "refused_key"); "Still not working: ${app.caboose.net.ServerKey.BAD}" }
                     Checked.NoPlan -> { GatewayLink.set(sv.id, Link.Refused); book.record("server", sv.id, "no_plan"); "Still not working: $partName says this key has no plan." }
                     else -> { GatewayLink.set(sv.id, Link.Down, "Cannot reach this address."); book.record("server", sv.id, "not_answering"); "Still not working: $partName did not answer." }
                 }

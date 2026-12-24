@@ -78,12 +78,13 @@ class McpAuth(
 
     init {
         store.keys().forEach { k ->
-            val r = store.get(k)
+            val h = store.held(k); val r = h.value
             if (r != null && !r.signedIn && !r.quiet) _lost.update { it + k }
-            set(k, if (r == null || !r.signedIn) ServerStatus(McpState.NeedsSignIn, "Sign in") else ServerStatus(McpState.Added))
+            set(k, if (h.shut == Opened.NotNow) ServerStatus(McpState.Failed, words(h)) else if (r == null || !r.signedIn) ServerStatus(McpState.NeedsSignIn, words(h).ifEmpty { "Sign in" }) else ServerStatus(McpState.Added))
         }
     }
 
+    private fun words(h: Held<OAuthRecord>) = h.shut.words("sign-in to this service", "Sign in again.").orEmpty()
     private fun set(k: String, s: ServerStatus) = _states.update { cur ->
         val prev = cur[k]
         val last = if (s.state != McpState.Discovering && s.state != McpState.Added && s.state != McpState.Failed) s.state else prev?.lastState ?: s.state
@@ -101,7 +102,7 @@ class McpAuth(
         combine(servers, _states) { list, _ -> list.associate { it.id to status(it) } }
 
     /** True when there is a sign-in to give up: an open server has none. */
-    fun signedIn(serverUrl: String) = store.get(key(serverUrl))?.signedIn == true
+    fun signedIn(serverUrl: String) = store.held(key(serverUrl)).let { it.value?.signedIn == true || it.shut == Opened.NotNow }
 
     fun needsSignIn(serverUrl: String) = _states.value[key(serverUrl)]?.state == McpState.NeedsSignIn
 
@@ -208,7 +209,10 @@ class McpAuth(
 
     /** One refresh at a time per server: with rotation, a second use of the old refresh token would end the grant. */
     private suspend fun accessToken(k: String, rejected: String?): String? = locks.computeIfAbsent(k) { Mutex() }.withLock {
-        val r = store.get(k) ?: return@withLock null
+        val h = store.held(k)
+        // Without a token the service would answer that nobody is signed in.
+        if (h.shut == Opened.NotNow) throw KeyShut(words(h))
+        val r = h.value ?: return@withLock null
         if (!r.signedIn) throw NeedsSignInException()
         val fresh = r.accessToken.isNotEmpty() && r.accessToken != rejected && (r.expiresAt == 0L || r.expiresAt - EARLY_MS > now())
         if (fresh) return@withLock r.accessToken

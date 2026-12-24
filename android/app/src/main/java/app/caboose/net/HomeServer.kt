@@ -62,7 +62,7 @@ object HomeServer {
     }
 
     private fun rank(c: Checked, port: Boolean) = when (c) {
-        is Checked.Listed -> 0; Checked.Empty -> 1; Checked.NeedsKey, Checked.Refused, Checked.NoPlan -> 2
+        is Checked.Listed -> 0; Checked.Empty -> 1; Checked.NeedsKey, Checked.Refused, Checked.BadKey, Checked.NoPlan -> 2
         Checked.NoList -> if (port) 3 else 5; is Checked.Trouble -> 4
         // A typed port says which program is meant. Without one, a web page beside closed ports says only that the computer is on.
         Checked.NotAServer -> if (port) 5 else 7; Checked.Shut -> 6

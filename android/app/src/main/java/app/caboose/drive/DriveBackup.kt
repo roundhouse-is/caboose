@@ -89,9 +89,8 @@ object DriveBackup {
     suspend fun run(ctx: Context, byHand: Boolean) = lock.withLock {
         try {
             _status.value = Status.Checking
-            val prefs = Prefs.get(ctx); val store = DriveStore.get(ctx); val s = prefs.value
             // Before anything is asked of Google: a refusal must not depend on the network.
-            Backup.requireKey(s.backupEncrypt, s.backupPass)
+            val prefs = Prefs.get(ctx); val store = DriveStore.get(ctx); val s = Backup.ready(prefs)
             val api = api(ctx)
             val folder = api.folder()
             val email = store.account()?.email.orEmpty()

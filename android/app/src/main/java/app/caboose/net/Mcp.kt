@@ -65,6 +65,7 @@ class McpClient(
         for (attempt in 0..1) {
             val signedIn = auth?.token(rejected)
             val key = if (signedIn != null) ServerKey("Authorization", "Bearer $signedIn") else ServerKey.of(token)
+            if (key != null && !ServerKey.fits(key.value)) throw RhException(ServerKey.BAD)
             val rb = Request.Builder().also { b ->
                 try { b.url(url) } catch (e: IllegalArgumentException) { throw RhException("The address of this service is not valid.") }
             }

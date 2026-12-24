@@ -85,7 +85,7 @@ object RtProbe {
 
 /** One probe on the wire: a WebSocket upgrade that closes at once, never sending audio or session.update. */
 internal object RtProbeWire {
-    suspend fun endpoint(sv: ModelServer, timeoutMs: Long = RtProbe.TIMEOUT_MS): RtProbeAnswer = withTimeoutOrNull(timeoutMs) {
+    suspend fun endpoint(sv: ModelServer, timeoutMs: Long = RtProbe.TIMEOUT_MS): RtProbeAnswer = if (!app.caboose.net.ServerKey.fits(sv.key)) RtProbeAnswer.UNKNOWN else withTimeoutOrNull(timeoutMs) {
         suspendCancellableCoroutine { cont ->
             val done = AtomicBoolean(false)
             val ws = AtomicReference<WebSocket?>()
@@ -112,7 +112,7 @@ internal object RtProbeWire {
         }
     } ?: RtProbeAnswer.UNKNOWN
 
-    suspend fun model(sv: ModelServer, id: String, timeoutMs: Long = RtProbe.TIMEOUT_MS): RtProbeAnswer = withTimeoutOrNull(timeoutMs) {
+    suspend fun model(sv: ModelServer, id: String, timeoutMs: Long = RtProbe.TIMEOUT_MS): RtProbeAnswer = if (!app.caboose.net.ServerKey.fits(sv.key)) RtProbeAnswer.UNKNOWN else withTimeoutOrNull(timeoutMs) {
         suspendCancellableCoroutine { cont ->
             val done = AtomicBoolean(false)
             val ws = AtomicReference<WebSocket?>()

@@ -124,8 +124,8 @@ internal class ServerStore(private val sp: SharedPreferences, private val box: S
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val rows = ListSerializer(Row.serializer())
     private val picks = MapSerializer(String.serializer(), JobPick.serializer())
-    /** Key and sealed text by server, so an update that does not touch a key writes the same text back. */
-    private var sealed = mapOf<String, Pair<String, String>>()
+    /** The key of each server, so an update that does not touch one writes the same text back. */
+    private var kept = mapOf<String, Kept>()
 
     /**
      * Moves the one address and key of older versions into the list. The new entries and the removal of the old ones are one commit, which
@@ -147,13 +147,19 @@ internal class ServerStore(private val sp: SharedPreferences, private val box: S
 
     fun servers(): List<ModelServer> {
         val l = runCatching { json.decodeFromString(rows, sp.getString(SERVERS, "").orEmpty()) }.getOrDefault(emptyList())
+        val opened = mutableMapOf<String, Kept>()
         val out = l.map { r ->
-            val key = if (r.key.isEmpty()) "" else runCatching { box.open(r.key) }.getOrDefault("")
-            val lost = r.key.isNotEmpty() && key.isEmpty()
-            ModelServer(r.id, r.url, r.name, key, key.isEmpty() && (r.needsKey || lost), if (lost) r.key else "", r.typed, r.paths, r.login)
+            val key = Kept.open(r.key, box).also { opened[r.id] = it }
+            ModelServer(r.id, r.url, r.name, key.plain, key.plain.isEmpty() && (r.needsKey || key.shut != null), if (key.shut != null) r.key else "", r.typed, r.paths, r.login)
         }
-        sealed = out.zip(l).associate { (s, r) -> s.id to (s.key to r.key) }
+        kept = opened
         return out
+    }
+
+    /** Tries the keys that did not open once more. One that opens is there again, as after a new start. */
+    fun again(servers: List<ModelServer>): List<ModelServer> = servers.map { s ->
+        val k = kept[s.id]?.takeIf { s.key.isEmpty() && s.sealed.isNotEmpty() && it.sealed == s.sealed && it.shut == Opened.NotNow }?.again(box)
+        if (k == null || k.plain.isEmpty()) s else { kept = kept + (s.id to k); s.copy(key = k.plain, needsKey = false, sealed = "") }
     }
 
     fun jobs(): Map<ModelJob, JobPick> =
@@ -162,11 +168,12 @@ internal class ServerStore(private val sp: SharedPreferences, private val box: S
 
     fun write(ed: SharedPreferences.Editor, servers: List<ModelServer>, jobs: Map<ModelJob, JobPick>) {
         val next = servers.associate { s ->
-            s.id to (s.key to when { s.key.isEmpty() -> s.sealed; sealed[s.id]?.first == s.key -> sealed.getValue(s.id).second; else -> box.seal(s.key) })
+            val was = kept[s.id] ?: Kept.None
+            s.id to if (s.key.isEmpty() && s.sealed.isNotEmpty() && s.sealed != was.sealed) Kept.open(s.sealed, box) else was.next(s.key, was.shut.takeIf { s.sealed.isNotEmpty() }, box)
         }
-        ed.putString(SERVERS, json.encodeToString(rows, servers.map { Row(it.id, it.name, it.url, next.getValue(it.id).second, it.needsKey, it.typed, it.paths, it.login) }))
+        ed.putString(SERVERS, json.encodeToString(rows, servers.map { Row(it.id, it.name, it.url, next.getValue(it.id).sealed, it.needsKey, it.typed, it.paths, it.login) }))
             .putString(JOBS, json.encodeToString(picks, jobs.mapKeys { it.key.key })).also(::dropOld)
-        sealed = next
+        kept = next
     }
 
     private fun dropOld(ed: SharedPreferences.Editor) { (listOf("url", "key") + OLD.values).forEach { ed.remove(it) } }

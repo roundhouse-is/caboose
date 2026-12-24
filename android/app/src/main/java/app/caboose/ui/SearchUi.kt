@@ -21,6 +21,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caboose.net.ServerKey
+import app.caboose.net.KagiController
+import app.caboose.data.searchWords
 import app.caboose.agent.*
 import app.caboose.browser.ReadPageCard
 import app.caboose.browser.SourceRow
@@ -213,6 +216,7 @@ fun SearchSettings(prefs: Prefs, s: Settings, initialDetail: SearchKind? = null,
     val problem by SearchHub.problem.collectAsStateWithLifecycle()
     val kagiSession by remember { KagiSignIn.controller(ctx) }.session.collectAsStateWithLifecycle()
     val kagiLost by remember { KagiSignIn.controller(ctx) }.lost.collectAsStateWithLifecycle()
+    val kagiShut by remember { KagiSignIn.controller(ctx) }.shut.collectAsStateWithLifecycle()
     val kagiSignedIn = kagiSession?.signedIn == true
     val now = remember(s.searchRests, s.searchLast) { System.currentTimeMillis() }
     var detail by remember { mutableStateOf<SearchKind?>(initialDetail) }
@@ -255,9 +259,11 @@ fun SearchSettings(prefs: Prefs, s: Settings, initialDetail: SearchKind? = null,
         SectionTitle("Your own")
         val login = s.searchLogin(own)
         val last = s.searchLast[own.id]
+        val shutWords = s.searchWords() ?: if (own == SearchKind.Kagi) KagiController.words(kagiShut) else null
         val hasLogin = login.key.isNotEmpty() || (own == SearchKind.Kagi && kagiSignedIn)
         val line = when {
             own == SearchKind.Kagi && kagiLost -> "Sign in again."
+            own.needsKey && !hasLogin && shutWords != null -> shutWords
             own == SearchKind.Kagi && !hasLogin -> if (KagiBuild.signInEnabled) "Sign in again" else "Kagi needs a key."
             own.needsKey && !hasLogin -> "${own.label} needs a key."
             status.state == SearchStatusKind.KeyRefused -> "Did not accept the key."
@@ -383,14 +389,17 @@ private fun ServicePage(k: SearchKind, s: Settings, prefs: Prefs, scope: kotlinx
     val own = s.searchKind == k
     val rest = s.searchRests[k.id]?.takeIf { it.until > now }
     val last = s.searchLast[k.id]
+    val shut = if (k.keyed && s.searchLogin(k).key.isEmpty()) s.searchWords() else null
+    shut?.let { ToneCard("red", "The saved key did not open", it) }
+    if (own && shut != null) OutlineButton("Paste key", Modifier.fillMaxWidth(), onClick = onAddKey)
     if (own) {
-        ToneCard("green", "In use, first", "Every web search in chats, Live, runs and research goes to ${k.label} first.")
+        if (shut == null || !k.needsKey) ToneCard("green", "In use, first", "Every web search in chats, Live, runs and research goes to ${k.label} first.")
         SwitchRow("When ${k.label} fails, use the free ones", s.searchFreeFallback, "Parallel, Tavily, Firecrawl, Exa, Wikipedia. Off: the search stops and says why.") { on ->
             prefs.update { it.copy(searchFreeFallback = on) }
         }
         Text("Never another paid service. The key stays sealed on this phone and is never in a backup.", style = T.small, color = C.text3)
         OutlineButton("Remove ${k.label}", Modifier.fillMaxWidth()) {
-            prefs.update { it.copy(searchBy = if (it.searchBy == k.id) "" else it.searchBy, searchLogins = it.searchLogins - k.id) }
+            prefs.update { it.withoutSearch(k.id).copy(searchBy = if (it.searchBy == k.id) "" else it.searchBy) }
             SearchHub.reset(); onRemove()
         }
         return
@@ -418,7 +427,7 @@ private fun ServicePage(k: SearchKind, s: Settings, prefs: Prefs, scope: kotlinx
                 prefs.update { it.copy(searchBy = k.id) }; SearchHub.reset()
             }
             OutlineButton("Remove ${k.label}", Modifier.fillMaxWidth()) {
-                prefs.update { it.copy(searchBy = if (it.searchBy == k.id) "" else it.searchBy, searchLogins = it.searchLogins - k.id) }
+                prefs.update { it.withoutSearch(k.id).copy(searchBy = if (it.searchBy == k.id) "" else it.searchBy) }
                 SearchHub.reset()
             }
         } else {
@@ -448,8 +457,10 @@ private fun KeyEntry(k: SearchKind, s: Settings, prefs: Prefs, onBack: () -> Uni
     }
     Stencil("Key")
     Field(typed, if (saved.key.isNotEmpty()) "Key saved. Paste a new one to replace." else "Key", secret = true, mono = true, label = "Key") { typed = it; said = null }
-    val login = SearchLogin(url.trim().trimEnd('/'), typed.trim().ifEmpty { saved.key })
-    ButtonWithStatus(if (busy) "Checking" else "Save and check", said?.second ?: "", when { busy -> C.amber; said?.first == true -> C.green; said != null -> C.accent; else -> C.text3 }, enabled = !busy && (login.key.isNotBlank() || !k.needsKey) && (k != SearchKind.Searxng || login.url.isNotBlank()), pulse = busy) {
+    val bad = ServerKey.problem("", typed)
+    bad?.let { Text(it, style = T.small, color = C.accentText) }
+    val login = SearchLogin(url.trim().trimEnd('/'), ServerKey.clean(typed).ifEmpty { saved.key })
+    ButtonWithStatus(if (busy) "Checking" else "Save and check", said?.second ?: "", when { busy -> C.amber; said?.first == true -> C.green; said != null -> C.accent; else -> C.text3 }, enabled = !busy && bad == null && (login.key.isNotBlank() || !k.needsKey) && (k != SearchKind.Searxng || login.url.isNotBlank()), pulse = busy) {
         busy = true; SearchHub.checking()
         scope.launch {
             said = try {

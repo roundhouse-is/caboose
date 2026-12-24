@@ -238,7 +238,7 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
             val drive by remember { DriveStore.get(ctx) }.view.collectAsStateWithLifecycle()
             val driveEnded = s.backupDrive && drive?.ended != ""
             val trouble = BackupPlan.trouble(s)
-            Section("Backup", SettingsQuiet.state(if (driveEnded) "Sign in again" else if (BackupPlan.fails(s)) "Not working" else if (trouble != null) "Needs a passphrase" else if (s.lastBackup > 0) SimpleDateFormat("d MMM", Locale.ENGLISH).format(Date(s.lastBackup)) else "Not backed up"), alert = driveEnded || trouble != null) {
+            Section("Backup", SettingsQuiet.state(if (driveEnded) "Sign in again" else BackupPlan.state(s) ?: if (s.lastBackup > 0) SimpleDateFormat("d MMM", Locale.ENGLISH).format(Date(s.lastBackup)) else "Not backed up"), alert = driveEnded || trouble != null) {
                 val sending by DriveBackup.status.collectAsStateWithLifecycle()
                 var pickDrive by remember(s.backupDrive) { mutableStateOf(s.backupDrive) }
                 val offerDrive = DriveAuth.offered(drive != null); val toDrive = pickDrive && offerDrive
@@ -293,7 +293,7 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
         dismissButton = { TextAction("Cancel", C.text2) { driveRestore = false } },
         text = { Column { DriveRestore { driveRestore = false; restoreFile = it } } })
     if (picking) LanguageDialog(s.language, { code -> app.prefs.update { it.copy(language = code) }; picking = false }) { picking = false }
-    if (passDialog) PassphraseDialog(s.backupPass.isNotEmpty(), onSave = { app.prefs.update { st -> st.copy(backupPass = it, backupEncrypt = true, backupFailedAt = 0, backupFault = "") }; Scheduler.scheduleBackup(ctx, soon = BackupPlan.needsKey(s) || s.backupFailedAt > 0); DriveBackup.clearStatus(); passDialog = false }, onClose = { passDialog = false })
+    if (passDialog) PassphraseDialog(s.backupPass.isNotEmpty() || s.passShut != null, onSave = { app.prefs.update { st -> st.copy(backupPass = it, backupEncrypt = true, backupFailedAt = 0, backupFault = "") }; Scheduler.scheduleBackup(ctx, soon = BackupPlan.needsKey(s) || s.backupFailedAt > 0); DriveBackup.clearStatus(); passDialog = false }, onClose = { passDialog = false })
 }
 
 @Composable
@@ -308,10 +308,10 @@ private fun BackupOptions(ctx: android.content.Context, prefs: app.caboose.data.
     }
     Section("What is saved", modifier = Modifier.padding(top = 18.dp, bottom = 2.dp))
     SwitchRow("Pictures and files", s.backupMedia, "Chats, memory and the timetable are always saved. This adds ${humanSize(mediaBytes)}.") { v -> prefs.update { it.copy(backupMedia = v) } }
-    SwitchRow("Lock the backup", s.backupEncrypt, "Recommended. Only your passphrase or key opens it.") { v -> prefs.update { it.copy(backupEncrypt = v) }; Scheduler.scheduleBackup(ctx); if (v && s.backupPass.isEmpty()) onPassphrase() }
+    SwitchRow("Lock the backup", s.backupEncrypt, "Recommended. Only your passphrase or key opens it.") { v -> prefs.update { it.copy(backupEncrypt = v) }; Scheduler.scheduleBackup(ctx); if (v && BackupPlan.needsKey(s.copy(backupEncrypt = true))) onPassphrase() }
     if (s.backupEncrypt) {
         val set = s.backupPass.isNotEmpty()
-        ActionRow("Passphrase", if (set) "Set. Kept on this phone and never in a backup. If you lose it, nobody can open the backup." else "Not set. Backups need one.", if (set) "Change" else "Set", alert = !set, onClick = onPassphrase)
+        ActionRow("Passphrase", if (s.passShut != null) "The saved one did not open." else if (set) "Set. Kept on this phone and never in a backup. If you lose it, nobody can open the backup." else "Not set. Backups need one.", if (set) "Change" else "Set", alert = !set, onClick = onPassphrase)
     } else Panel(border = C.amber) { Text("Without a lock, " + (if (toDrive) "Google and anyone who can open your Drive" else "anyone who can open this folder") + " can read your chats and memory.", style = T.small, color = C.text, modifier = Modifier.padding(12.dp)) }
 }
 

@@ -1,0 +1,17 @@
+{
+  "says": "The key has a character that does not belong there. Copy it again.",
+  "bad": [
+    { "name": "a key shortened with a dotted middle", "typed": "sk-live-abcdefgh…stuvwxyz" },
+    { "name": "a key with a zero-width space inside", "typed": "sk-live-abcd​efghijklmnopq" },
+    { "name": "a key hidden behind dots", "typed": "sk-live-•••••••••wxyz" },
+    { "name": "a key with a letter outside ASCII", "typed": "sk-live-abcdefghäijklmnop" }
+  ],
+  "clean": [
+    { "name": "spaces and a line end", "typed": "  sk-live-abcdefghijklmnop\r\n", "key": "sk-live-abcdefghijklmnop" },
+    { "name": "a zero-width space at the end", "typed": "sk-live-abcdefghijklmnop​", "key": "sk-live-abcdefghijklmnop" },
+    { "name": "a byte order mark at the start", "typed": "﻿sk-live-abcdefghijklmnop", "key": "sk-live-abcdefghijklmnop" },
+    { "name": "spaces that do not break", "typed": " sk-live-abcdefghijklmnop ", "key": "sk-live-abcdefghijklmnop" },
+    { "name": "marks of the writing direction", "typed": "⁨sk-live-abcdefghijklmnop⁩", "key": "sk-live-abcdefghijklmnop" },
+    { "name": "nothing to take off", "typed": "sk-live-abcdefghijklmnop", "key": "sk-live-abcdefghijklmnop" }
+  ]
+}

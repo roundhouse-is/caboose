@@ -69,7 +69,7 @@ class SearchProvidersTest {
         assertEquals("there is no credit left", why(SearchKind.Tavily, MockResponse().setResponseCode(432)))
         assertEquals("there were too many searches at once", why(SearchKind.Staan, MockResponse().setResponseCode(429)))
         assertEquals("it needs a key", why(SearchKind.Kagi, MockResponse(), key = ""))
-        assertEquals("the key has characters that cannot be sent", why(SearchKind.Kagi, MockResponse(), key = "a\u2026b"))
+        assertEquals("the key has a character that does not belong there", why(SearchKind.Kagi, MockResponse(), key = "a\u2026b"))
         runBlocking { try { SearchProvider(SearchKind.Searxng, SearchLogin("not an address"), http).hits("q"); fail() } catch (e: SearchFault) { assertEquals("its address is not valid", e.why) } }
         assertFalse(SearchLogin("https://a", "secret").toString().contains("secret"))
     }

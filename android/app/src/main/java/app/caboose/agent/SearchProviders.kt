@@ -269,14 +269,14 @@ class SearchProvider(
 ) {
     private val baseText = login.url.ifBlank { kind.base }.trim().trimEnd('/')
     private val base: HttpUrl? = baseText.toHttpUrlOrNull()
-    private val key = login.key.trim()
+    private val key = app.caboose.net.ServerKey.clean(login.key)
 
     /** [where]: the country and language the search leans to, by default the phone's. */
     suspend fun hits(query: String, where: SearchWhere = SearchWhere.phone()): List<Builtins.Hit> {
         val q = query.trim().take(MAX_QUERY)
         if (kind == SearchKind.Kagi && key.isEmpty() && bearer != null) return kagiMcp(q)
         if (kind.needsKey && key.isEmpty()) throw SearchFault("it needs a key", kind = SearchFaultKind.Other)
-        if (key.any { it.code !in 33..126 }) throw SearchFault("the key has characters that cannot be sent", kind = SearchFaultKind.Other)
+        if (key.any { it.code !in 33..126 }) throw SearchFault(app.caboose.net.ServerKey.BAD_WHY, refused = true, kind = SearchFaultKind.KeyRefused)
         if (kind == SearchKind.DuckDuckGo) return duck(q, where)
         if (kind == SearchKind.Wikipedia) return wiki(q, where.language)
         if (kind == SearchKind.Parallel || kind == SearchKind.Exa) return mcp(q)
@@ -364,6 +364,7 @@ class SearchProvider(
         } catch (e: InterruptedIOException) {
             KagiSpike.record(KagiSpikeReport.MCP_SEARCH, SpikeRowState.Failed, note = "timeout")
             throw SearchFault("it did not answer in time", kind = SearchFaultKind.Fault)
+        } catch (e: app.caboose.data.KeyShut) { throw SearchFault(e.message.orEmpty(), kind = SearchFaultKind.Fault)
         } catch (e: RhException) {
             if (e.code == 401) {
                 KagiSpike.record(KagiSpikeReport.MCP_SEARCH, SpikeRowState.Failed, e.code, "sign_in_ended")
@@ -829,7 +830,7 @@ class Searching(
             w.contains("in time", true) -> "it did not answer in time"
             w.contains("accept the key", true) -> "it did not accept the key"
             w.contains("credit", true) -> "there is no credit left"
-            else -> w
+            else -> w.removeSuffix(".")
         }
     }
 

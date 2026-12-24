@@ -92,6 +92,7 @@ class RtSession(
 
     /** Runs until the socket closes, the server refuses, or the coroutine is cancelled (End). */
     suspend fun run(): RtEnd = coroutineScope {
+        if (!app.caboose.net.ServerKey.fits(key)) return@coroutineScope RtEnd.Refused("bad_key", 401)
         val talk = RtTalk(config)
         val rq = Request.Builder().url(url.trimEnd('/') + path + "?model=" + java.net.URLEncoder.encode(model, "UTF-8"))
             .apply { if (key.isNotBlank()) header("Authorization", "Bearer $key") }.build()

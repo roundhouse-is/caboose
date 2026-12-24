@@ -1,5 +1,6 @@
 package app.caboose.connections
 
+import app.caboose.data.Opened
 import app.caboose.agent.SearchKind
 import app.caboose.agent.ToolStep
 import app.caboose.agent.WebSearch
@@ -154,6 +155,7 @@ object ConnRules {
         lastStatus: SearchStatusKind = status,
         network: Boolean = true,
         checkedAtText: String = "",
+        shut: Opened? = null, shutLine: String = "",
     ): ConnRow {
         if (kind == SearchKind.BuiltIn) {
             return ConnRow(
@@ -169,9 +171,9 @@ object ConnRules {
                 id = "web_search",
                 group = ConnGroup.WebSearch,
                 name = kind.label,
-                line = "${kind.label} needs a key.",
-                state = ConnState.NeedsYou,
-                action = "Fix the key",
+                line = shutLine.ifEmpty { "${kind.label} needs a key." },
+                state = if (shut == Opened.NotNow) ConnState.NotWorking else ConnState.NeedsYou,
+                action = if (shut == Opened.NotNow) null else "Fix the key",
             )
         }
         val checking = status == SearchStatusKind.Checking
@@ -220,6 +222,7 @@ object ConnRules {
         spaceName: String = "",
         network: Boolean = true,
         checkedAtText: String = "",
+        shut: Opened? = null, shutLine: String = "",
     ): ConnRow {
         if (!hasUrl) {
             return ConnRow(
@@ -238,6 +241,16 @@ object ConnRules {
                 name = "Nowledge Mem",
                 line = "Off. Chats use this phone's memory.",
                 state = ConnState.Off,
+            )
+        }
+        if (shut != null) {
+            return ConnRow(
+                id = "memory",
+                group = ConnGroup.Memory,
+                name = "Nowledge Mem",
+                line = shutLine,
+                state = if (shut == Opened.NotNow) ConnState.NotWorking else ConnState.NeedsYou,
+                action = if (shut == Opened.NotNow) null else "Fix the key",
             )
         }
         val checking = status == MemStatus.Checking

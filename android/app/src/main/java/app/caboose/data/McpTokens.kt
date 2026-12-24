@@ -35,6 +35,8 @@ data class PendingAuth(val state: String, val verifier: String, val createdAt: L
 
 interface TokenStore {
     fun get(key: String): OAuthRecord?
+    /** [get] that says why a record did not open. */
+    fun held(key: String): Held<OAuthRecord> = Held(get(key))
     fun put(key: String, rec: OAuthRecord)
     fun remove(key: String)
     fun keys(): Set<String>
@@ -58,14 +60,14 @@ object VaultBox : SecretBox {
 
 /**
  * Sealed with the Keystore key behind [Vault], in its own preferences file so the backup rules can exclude it by name.
- * An entry that cannot be opened (key lost, restored on another phone) reads as signed out.
+ * An entry that never opens again (key lost, restored on another phone) reads as signed out. One that does not open now is kept, see [held].
  */
-class SealedTokenStore(ctx: Context, private val box: SecretBox = VaultBox) : TokenStore {
-    private val sp = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+class SealedTokenStore(private val sp: android.content.SharedPreferences, private val box: SecretBox = VaultBox) : TokenStore {
+    constructor(ctx: Context) : this(ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE))
     private val json = Json { ignoreUnknownKeys = true }
 
-    override fun get(key: String): OAuthRecord? =
-        sp.getString("rec:$key", null)?.let { runCatching { json.decodeFromString<OAuthRecord>(box.open(it)) }.getOrNull() }
+    override fun get(key: String): OAuthRecord? = held(key).value
+    override fun held(key: String): Held<OAuthRecord> = box.held(sp.getString("rec:$key", null), json)
 
     override fun put(key: String, rec: OAuthRecord) { sp.edit().putString("rec:$key", box.seal(json.encodeToString(rec))).apply() }
     override fun remove(key: String) { sp.edit().remove("rec:$key").apply() }
@@ -74,8 +76,8 @@ class SealedTokenStore(ctx: Context, private val box: SecretBox = VaultBox) : To
     override fun putPending(p: PendingAuth) {
         val ed = sp.edit()
         sp.all.keys.filter { it.startsWith("pending:") }.forEach { k ->
-            val old = sp.getString(k, null)?.let { runCatching { json.decodeFromString<PendingAuth>(box.open(it)) }.getOrNull() }
-            if (old == null || p.createdAt - old.createdAt > PENDING_MS) ed.remove(k)
+            val old = box.held<PendingAuth>(sp.getString(k, null), json)
+            if (old.shut != Opened.NotNow && (old.value == null || p.createdAt - old.value.createdAt > PENDING_MS)) ed.remove(k)
         }
         ed.putString("pending:${p.state}", box.seal(json.encodeToString(p))).apply()
     }

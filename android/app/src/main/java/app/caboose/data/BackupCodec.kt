@@ -105,8 +105,8 @@ fun countsLine(chats: Int, memories: Int, automations: Int, documents: Int = 0) 
 
 fun plural(n: Int, one: String, many: String = one + "s") = "$n " + if (n == 1) one else many
 
-/** Why a backup was not made or not opened, in words for the person who wants it. */
-class BackupFault(message: String) : IllegalArgumentException(message), app.caboose.net.Told
+/** Why a backup was not made or not opened, in words for the person who wants it. [passing]: worth another try without the person. */
+class BackupFault(message: String, val passing: Boolean = false) : IllegalArgumentException(message), app.caboose.net.Told
 
 fun humanSize(bytes: Long): String = when {
     bytes < 1024 -> "$bytes B"

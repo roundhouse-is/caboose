@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caboose.net.ServerKey
 import app.caboose.agent.Catalog
 import app.caboose.agent.ListState
 import app.caboose.agent.Jobs
@@ -42,6 +43,7 @@ import app.caboose.data.ModelJob
 import app.caboose.data.ModelServer
 import app.caboose.data.Settings
 import app.caboose.net.ChatGptAccounts
+import app.caboose.net.ChatGptFault
 import app.caboose.net.ChatGptSignIn
 import app.caboose.net.Checked
 import app.caboose.net.Decide
@@ -109,7 +111,7 @@ class ServerForm(was: ModelServer?) {
         s.servers.firstOrNull { it.id != id && it.isAt(c.url) }?.let { twin = it.id; return }
         busy = true
         try {
-            val r = Rh(ModelServer("", c.url, key = key.trim().ifEmpty { savedKey })).look()
+            val r = Rh(ModelServer("", c.url, key = ServerKey.clean(key).ifEmpty { savedKey })).look()
             at = c.url; guessed = c.guessed; found = r
             if (list != null) url = c.url
         } finally { busy = false }
@@ -296,7 +298,7 @@ fun AddServerScreen(app: AppVm, page: String, onBack: () -> Unit, onOpen: (Strin
             Field(f.name, "Name", label = "Name") { f.name = it }
             val problem = ServerLogic.nameProblem(f.name, s, null)
             if (problem != null) Text(problem, style = T.small, color = C.accentText)
-            val temp = f.paths.entries.fold(ModelServer("", f.at, f.name.trim(), f.key.trim(), paths = f.foundPaths)) { sv, (job, p) -> sv.at(job, p) }
+            val temp = f.paths.entries.fold(ModelServer("", f.at, f.name.trim(), ServerKey.clean(f.key), paths = f.foundPaths)) { sv, (job, p) -> sv.at(job, p) }
             // Second opinion and Research use the path of chats.
             val jobs = ModelJob.entries.filter { (if (only == null) it != ModelJob.Second && it != ModelJob.Research else it == only) && ServerLogic.can(temp, l, it) }
             if (only == null) Stencil("Use it for", C.text2)
@@ -474,7 +476,7 @@ fun ServerScreen(app: AppVm, id: String, onBack: () -> Unit, onOpen: (String) ->
     var leaving by remember { mutableStateOf(false) }
     androidx.activity.compose.BackHandler { leave() }
 
-    val typedKey = f.key.trim()
+    val typedKey = ServerKey.clean(f.key)
     val problem = ServerLogic.nameProblem(f.name, s, id)
     val asks = chats && f.list?.let { l -> l.state != ListState.Names && ServerLogic.asksChat(s.named(ModelJob.Chat), sv.takeIf { it.url == f.at }, l) } == true && !f.saved
 
@@ -567,6 +569,7 @@ private fun ChatGptLogin(app: AppVm, sv: ModelServer, out: Boolean, onOpen: (Str
     val all by ChatGptAccounts.here.all.collectAsStateWithLifecycle()
     var asking by remember { mutableStateOf(false) }
     val a = all.firstOrNull { it.server == sv.id }
+    if (a == null && ChatGptAccounts.here.shut) Text(ChatGptFault.SHUT, style = T.body, color = C.text2)
     if (!a?.email.isNullOrEmpty()) Text((if (a?.signedIn == true) "Signed in as " else "Last signed in as ") + a?.email + ".", style = T.body, color = C.text2)
     if (a?.mayChat == true) OutlineButton(MANAGE, Modifier.fillMaxWidth()) { manageUsage(ctx) }
     else {

@@ -32,6 +32,7 @@ object PageReaders {
     internal fun reset() = picks.clear()
 
     suspend fun read(kind: SearchKind, login: SearchLogin, url: String): String {
+        if (!app.caboose.net.ServerKey.fits(login.key)) throw SearchFault(app.caboose.net.ServerKey.BAD_WHY, refused = true, kind = SearchFaultKind.KeyRefused)
         val text = when (kind) {
             SearchKind.Parallel, SearchKind.Exa -> mcp(kind, login, url)
             SearchKind.Firecrawl -> firecrawl(login, url)

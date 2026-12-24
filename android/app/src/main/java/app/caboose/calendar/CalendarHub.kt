@@ -204,11 +204,11 @@ object CalendarHub {
         return CalendarCredential(a.imapUser.ifBlank { a.username.ifBlank { a.address } }, a.secret, LoginHosts(a.imapHost, core.store.value.calendarYes))
     }
 
-    fun protonLinks(ctx: Context): List<ProtonEntry> {
-        val store = ProtonLinks.of(ctx)
-        val off = Prefs.get(ctx).value.remoteCalendarsOff
-        return store.all().map { l -> ProtonEntry(l, store.secret(l.id), protonKey(l.id)) }.filter { it.key !in off && it.url.isNotBlank() }
-    }
+    fun protonLinks(ctx: Context): List<ProtonEntry> = protonLinks(ProtonLinks.of(ctx), Prefs.get(ctx).value.remoteCalendarsOff)
+    /** One whose link does not open has a blank address. It stays in the list, so that a look can say that it was not read. */
+    internal fun protonLinks(store: ProtonLinks, off: Set<String>): List<ProtonEntry> =
+        store.all().map { l -> ProtonEntry(l, store.secret(l.id), protonKey(l.id)) }.filter { it.key !in off }
+    internal const val LINK_SHUT = "its saved link does not open on this phone now."
 
     fun allProton(ctx: Context): List<ProtonEntry> {
         val store = ProtonLinks.of(ctx)
@@ -269,6 +269,7 @@ object CalendarHub {
         val store = ProtonLinks.of(ctx)
         for (entry in protonLinks(ctx)) {
             val label = entry.link.name
+            if (entry.url.isBlank()) { missed += "$label was not read: $LINK_SHUT"; continue }
             try {
                 val ics = client.fetchIcs(entry.url)
                 out += Ical.occurrences(ics, from, to, label, zone)

@@ -2,8 +2,10 @@ package app.caboose.net
 
 import android.annotation.SuppressLint
 import android.content.Context
+import app.caboose.data.Opened
 import app.caboose.data.SecretBox
 import app.caboose.data.VaultBox
+import app.caboose.data.held
 import app.caboose.mail.Kv
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -62,11 +64,25 @@ class SureKv(ctx: Context, file: String) : Kv {
 class ChatGptAccounts(private val kv: Kv, private val box: SecretBox = VaultBox, private val now: () -> Long = System::currentTimeMillis, private val pauses: List<Long> = listOf(1_000, 4_000), private val lost: (String) -> Unit = {}) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val turn = Mutex()
+    /** There are accounts that do not open now. */
+    @Volatile var shut = false
+        private set
     private val _all = MutableStateFlow(load())
     val all: StateFlow<List<ChatGptAccount>> = _all
 
-    // One that cannot be opened is left alone and counts as signed out: the Keystore may work again at the next start.
-    private fun load() = kv.keys().filter { it.startsWith(ROW) }.mapNotNull { k -> kv.get(k)?.let { runCatching { Json.decodeFromString<ChatGptAccount>(box.open(it)) }.getOrNull() } }.sortedBy { it.client }
+    // One that cannot be opened is left alone.
+    private fun load(): List<ChatGptAccount> {
+        val rows = kv.keys().filter { it.startsWith(ROW) }.map { box.held<ChatGptAccount>(kv.get(it), Json) }
+        shut = rows.any { it.shut == Opened.NotNow }
+        return rows.mapNotNull { it.value }.sortedBy { it.client }
+    }
+    /** Takes the accounts that did not open before. One that was signed in to meanwhile is newer, and so is what a server uses now. */
+    @Synchronized fun reopen() {
+        if (!shut) return
+        val now = _all.value
+        val more = load().filter { o -> now.none { it.client == o.client } }.map { o -> if (now.any { it.server == o.server }) o.copy(server = "") else o }
+        _all.value = (now + more).sortedBy { it.client }
+    }
     private fun save(a: ChatGptAccount) { kv.put(ROW + a.client, box.seal(Json.encodeToString(a))); _all.value = (_all.value.filter { it.client != a.client } + a).sortedBy { it.client } }
     private fun drop(client: String) { kv.remove(ROW + client); _all.value = _all.value.filter { it.client != client } }
 
@@ -127,6 +143,8 @@ class ChatGptAccounts(private val kv: Kv, private val box: SecretBox = VaultBox,
     }
 
     private fun ready(server: String): ChatGptAccount {
+        reopen()
+        if (shut && of(server) == null) throw ChatGptFault.shut(server)
         val a = of(server)?.takeIf { it.signedIn } ?: throw ChatGptFault.signedOut(server)
         return if (a.mayChat) a else throw ChatGptFault.planOff(server)
     }

@@ -59,7 +59,7 @@ object OpenRouter {
 
     /** The answer for one key. [account] is null when the service could not say, which is no sign that the key is bad. */
     data class Asked(val signedOut: Boolean, val account: Account?)
-    suspend fun account(http: OkHttpClient, api: String, key: String): Asked = try {
+    suspend fun account(http: OkHttpClient, api: String, key: String): Asked = if (!ServerKey.fits(key)) Asked(false, null) else try {
         http.newCall(Request.Builder().url("$api/v1/key").header("Authorization", "Bearer $key").build()).whole { r ->
             Asked(r.code == 401, if (r.isSuccessful) Account.of(withContext(Dispatchers.IO) { r.body.string() }) else null)
         }

@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import app.caboose.agent.Catalog
+import app.caboose.net.ServerKey
 import app.caboose.net.Service
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -139,6 +140,8 @@ data class Settings(
     /** off, daily, weekly or monthly, blank for somebody who never chose. [BackupPlan.every] says what holds. */
     val backupFreq: String = "",
     val backupPass: String = "",
+    /** Why the passphrase, the key for Mem or logins of search services are blank although there are some: they did not open. Not in a backup. Null with a blank secret means that there is none. */
+    val passShut: Opened? = null, val memShut: Opened? = null, val searchShut: Opened? = null,
     val lastBackup: Long = 0,
     /** When the first automatic backup since the last good one failed, 0 when none did, and why the last one did. */
     val backupFailedAt: Long = 0,
@@ -217,6 +220,8 @@ data class Settings(
 ) {
     val searchKind: app.caboose.agent.SearchKind get() = app.caboose.agent.SearchKind.of(searchBy)
     fun searchLogin(k: app.caboose.agent.SearchKind): SearchLogin = searchLogins[k.id] ?: SearchLogin()
+    /** Forgets the login of a search service. While the saved ones do not open, an empty one stands for the removal until they do. */
+    fun withoutSearch(id: String) = if (searchShut == Opened.NotNow) copy(searchLogins = searchLogins + (id to SearchLogin())) else copy(searchLogins = searchLogins - id, searchShut = null)
     /** There is a place backups go to. */
     val backupPlace: Boolean get() = backupDrive || backupUri.isNotBlank()
     fun server(id: String): ModelServer? = servers.firstOrNull { it.id == id }
@@ -315,6 +320,7 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
     constructor(ctx: Context) : this(ctx.getSharedPreferences("caboose", Context.MODE_PRIVATE))
 
     private val store = ServerStore(sp, box).apply { migrate() }
+    private var pass = Kept.None; private var mem = Kept.None; private var logins = KeptLogins.open("", box)
     private val _s = MutableStateFlow(load())
     val flow: StateFlow<Settings> = _s
     init { follow(_s.value) }
@@ -322,9 +328,20 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
 
     private fun follow(s: Settings) { Catalog.chat.value = s.of(ModelJob.Chat).id.ifEmpty { ModelServer.FIRST } }
 
-    private fun open(name: String) = sp.getString(name, null)?.ifEmpty { null }?.let { runCatching { box.open(it) }.getOrNull() }.orEmpty()
+    private fun open(name: String) = Kept.open(sp.getString(name, "").orEmpty(), box)
 
-    private fun load() = Settings(
+    private fun load(): Settings { pass = open("backupPass"); mem = open("memKey"); logins = KeptLogins.open(sp.getString("searchLogins", "").orEmpty(), box); return plain().secrets() }
+
+    private fun Settings.secrets() = copy(backupPass = pass.plain, passShut = pass.shut, memKey = mem.plain, memShut = mem.shut, searchLogins = logins.logins, searchShut = logins.shut)
+
+    /** Tries what did not open once more. For the moments at which the person or a backup needs it: nothing here runs by the clock. */
+    @Synchronized fun reopen() {
+        val s = _s.value
+        pass = pass.again(box); mem = mem.again(box); logins = logins.again(box)
+        _s.value = s.copy(servers = store.again(s.servers)).secrets()
+    }
+
+    private fun plain() = Settings(
         servers = store.servers(),
         jobs = store.jobs(),
         secondOffer = sp.getLong("secondOffer", 0),
@@ -354,7 +371,6 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
         restored = sp.getBoolean("restored", false),
         backupUri = sp.getString("backupUri", "") ?: "",
         backupFreq = sp.getString("backupEvery", null) ?: BackupPlan.chosen(sp.getString("backupFreq", null), hadPlace = sp.getBoolean("backupDrive", false) || !sp.getString("backupUri", "").isNullOrEmpty() || sp.getLong("lastBackup", 0) > 0),
-        backupPass = open("backupPass"),
         lastBackup = sp.getLong("lastBackup", 0),
         backupFailedAt = sp.getLong("backupFailedAt", 0), backupFault = sp.getString("backupFault", "").orEmpty(),
         backupWifiOnly = sp.getBoolean("backupWifiOnly", true),
@@ -366,7 +382,6 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
         backupDrive = sp.getBoolean("backupDrive", false),
         memOn = sp.getBoolean("memOn", false),
         memUrl = sp.getString("memUrl", "") ?: "",
-        memKey = open("memKey"),
         memCard = sp.getBoolean("memCard", true),
         memSpace = sp.getString("memSpace", "") ?: "",
         memSpaceName = sp.getString("memSpaceName", "") ?: "",
@@ -374,7 +389,6 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
         memSync = sp.getBoolean("memSync", false),
         memHideDay = sp.getString("memHideDay", "") ?: "",
         searchBy = sp.getString("searchBy", "") ?: "",
-        searchLogins = SearchLogin.read(open("searchLogins")),
         searchOff = sp.getString("searchOff", "").orEmpty().split(",").filter { it.isNotBlank() }.toSet(),
         searchFreeFallback = sp.getBoolean("searchFreeFallback", true),
         weatherUrl = sp.getString("weatherUrl", "").orEmpty(),
@@ -400,7 +414,9 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
 
     /** One change at a time: workers write here too, and one that started from older settings must not undo a new key. */
     @Synchronized fun update(f: (Settings) -> Settings) {
-        val n = f(_s.value).let { x -> x.copy(servers = x.servers.map { it.copy(url = it.url.trim().trimEnd('/'), key = it.key.trim()) }) }
+        reopen()
+        val n = f(_s.value).let { x -> x.copy(servers = x.servers.map { it.copy(url = it.url.trim().trimEnd('/'), key = ServerKey.clean(it.key)) }, memUrl = x.memUrl.trim().trimEnd('/'), memKey = ServerKey.clean(x.memKey)) }
+        val nextPass = pass.next(n.backupPass, n.passShut, box); val nextMem = mem.next(n.memKey, n.memShut, box); val nextLogins = logins.next(n.searchLogins, n.searchShut, box)
         sp.edit().also { store.write(it, n.servers, n.jobs) }
             .putLong("secondOffer", n.secondOffer).putString("askedServer", n.lastAsked.server).putString("askedModel", n.lastAsked.model)
             .putString("spares", Json.encodeToString(n.spares)).putString("bank", Json.encodeToString(n.bank)).putString("researchMinutes", Json.encodeToString(n.researchMinutes))
@@ -424,21 +440,22 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
             .putBoolean("onboarded", n.onboarded).putBoolean("connectedLine", n.connectedLine).putBoolean("fromBackup", n.fromBackup)
             .putBoolean("restored", n.restored)
             .putString("backupUri", n.backupUri).putString("backupEvery", n.backupFreq).remove("backupFreq")
-            .putString("backupPass", box.seal(n.backupPass))
+            .putString("backupPass", nextPass.sealed)
             .putLong("lastBackup", n.lastBackup).putLong("backupFailedAt", n.backupFailedAt).putString("backupFault", n.backupFault)
             .putBoolean("backupWifiOnly", n.backupWifiOnly).putBoolean("backupEncrypt", n.backupEncrypt)
             .putBoolean("backupMedia", n.backupMedia).putBoolean("filingAsked", n.filingAsked).putLong("lastBackupSize", n.lastBackupSize)
             .putString("lastBackupCounts", n.lastBackupCounts).putString("lastBackupTo", n.lastBackupTo).putBoolean("backupDrive", n.backupDrive)
-            .putBoolean("memOn", n.memOn).putString("memUrl", n.memUrl.trim().trimEnd('/'))
-            .putString("memKey", box.seal(n.memKey.trim())).putBoolean("memCard", n.memCard).putBoolean("memSync", n.memSync)
+            .putBoolean("memOn", n.memOn).putString("memUrl", n.memUrl)
+            .putString("memKey", nextMem.sealed).putBoolean("memCard", n.memCard).putBoolean("memSync", n.memSync)
             .putString("memHideDay", n.memHideDay)
             .putString("memSpace", n.memSpace).putString("memSpaceName", n.memSpaceName).putString("memSpaceGone", n.memSpaceGone)
-            .putString("searchBy", n.searchBy).putString("searchLogins", box.seal(SearchLogin.write(n.searchLogins)))
+            .putString("searchBy", n.searchBy).putString("searchLogins", nextLogins.sealed)
             .putString("searchOff", n.searchOff.joinToString(",")).putBoolean("searchFreeFallback", n.searchFreeFallback).putString("weatherUrl", n.weatherUrl)
             .putString("searchRests", Json.encodeToString(n.searchRests)).putString("searchLast", Json.encodeToString(n.searchLast))
             .apply()
         follow(n)
-        _s.value = n.copy(memUrl = n.memUrl.trim().trimEnd('/'), memKey = n.memKey.trim())
+        pass = nextPass; mem = nextMem; logins = nextLogins
+        _s.value = n.secrets()
     }
 
     private fun parseMap(s: String?): Map<String, String> =

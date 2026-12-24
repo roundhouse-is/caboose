@@ -1,8 +1,11 @@
 package app.caboose.drive
 
 import android.content.Context
+import app.caboose.data.Held
 import app.caboose.data.SecretBox
 import app.caboose.data.VaultBox
+import app.caboose.data.held
+import app.caboose.data.words
 import app.caboose.mail.Kv
 import app.caboose.mail.PrefsKv
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,18 +35,21 @@ data class DriveUpload(val session: String = "", val name: String, val size: Lon
 /** What the screens may know. [ended]: why Google ended the sign-in, or blank. */
 data class DriveView(val email: String, val ended: String = "")
 
-/** Sealed with the Keystore key behind Vault in its own preferences file, so the backup rules can exclude it by name. A record that cannot be opened reads as not signed in. */
+/** Sealed with the Keystore key behind Vault in its own preferences file, so the backup rules can exclude it by name. A record that cannot be opened reads as not signed in, and stays: the view says why. */
 class DriveStore(private val kv: Kv, private val box: SecretBox = VaultBox) {
     constructor(ctx: Context) : this(PrefsKv(ctx, FILE))
     private val json = Json { ignoreUnknownKeys = true }
     private val _view = MutableStateFlow(read())
     val view: StateFlow<DriveView?> = _view
 
-    private fun read() = account()?.let { DriveView(it.email, kv.get(ENDED).orEmpty()) }
-    private inline fun <reified T> open(key: String): T? = kv.get(key)?.let { runCatching { json.decodeFromString<T>(box.open(it)) }.getOrNull() }
+    private fun read() = held().let { h -> h.value?.let { DriveView(it.email, kv.get(ENDED).orEmpty()) } ?: words(h)?.let { DriveView("", it) } }
+    private inline fun <reified T> open(key: String): T? = box.held<T>(kv.get(key), json).value
     private inline fun <reified T> seal(key: String, v: T) = kv.put(key, box.seal(json.encodeToString(v)))
 
-    fun account(): DriveAccount? = open(ACCOUNT)
+    fun held(): Held<DriveAccount> = box.held(kv.get(ACCOUNT), json)
+    fun account(): DriveAccount? = held().value
+    /** Looks again at a sign-in that did not open. */
+    @Synchronized fun reopen() { if (_view.value?.email == "") _view.value = read() }
     @Synchronized fun put(a: DriveAccount) { seal(ACCOUNT, a); kv.remove(ENDED); _view.value = read() }
     /** Google ended the sign-in. The account stays by name, so the user knows which one to sign in with. */
     @Synchronized fun end(line: String) { account()?.let { seal(ACCOUNT, it.copy(access = "", refresh = "", expiresAt = 0)) }; kv.put(ENDED, line); _view.value = read() }
@@ -61,6 +67,7 @@ class DriveStore(private val kv: Kv, private val box: SecretBox = VaultBox) {
     fun phone(): String = kv.get(PHONE) ?: java.util.UUID.randomUUID().toString().take(12).also { kv.put(PHONE, it) }
 
     companion object {
+        fun words(h: Held<DriveAccount>): String? = h.shut.words("sign-in to Google Drive", "Sign in again. The backups in your Drive are still there.")
         /** Named in res/xml/backup_rules.xml and data_extraction_rules.xml. */
         const val FILE = "drive_auth"
         private const val ACCOUNT = "account"

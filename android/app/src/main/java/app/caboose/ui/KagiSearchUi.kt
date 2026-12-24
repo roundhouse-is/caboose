@@ -38,6 +38,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caboose.net.ServerKey
+import app.caboose.data.searchWords
 import app.caboose.agent.SearchFault
 import app.caboose.agent.SearchHub
 import app.caboose.agent.SearchKind
@@ -69,6 +71,7 @@ internal fun KagiSearchPage(
     val controller = remember { KagiSignIn.controller(ctx) }
     val signInStatus by controller.status.collectAsStateWithLifecycle()
     val kagiSession by controller.session.collectAsStateWithLifecycle()
+    val kagiShut by controller.shut.collectAsStateWithLifecycle()
     val signOutNote by controller.signOutNote.collectAsStateWithLifecycle()
 
     var keyMode by remember(initialKeyEntry) { mutableStateOf(initialKeyEntry) }
@@ -325,7 +328,7 @@ internal fun KagiSearchPage(
             }
         } else {
             OutlineButton("Remove Kagi", Modifier.fillMaxWidth()) {
-                prefs.update { it.copy(searchBy = "", searchLogins = it.searchLogins - SearchKind.Kagi.id) }
+                prefs.update { it.withoutSearch(SearchKind.Kagi.id).copy(searchBy = "") }
                 SearchHub.reset()
                 onBack()
             }
@@ -360,7 +363,7 @@ internal fun KagiSearchPage(
             }
         } else {
             OutlineButton("Remove Kagi", Modifier.fillMaxWidth()) {
-                prefs.update { it.copy(searchLogins = it.searchLogins - SearchKind.Kagi.id) }
+                prefs.update { it.withoutSearch(SearchKind.Kagi.id) }
                 SearchHub.reset()
             }
         }
@@ -373,6 +376,7 @@ internal fun KagiSearchPage(
     }
 
     // Before sign-in
+    (s.searchWords() ?: KagiController.words(kagiShut))?.let { KagiStatusCard(tone = "red", title = "The saved key did not open", body = it) }
     KagiCostCard(
         headline = "$12 for 1,000 searches",
         body = "About 1.2 cents each. Kagi bills searches from apps apart from your Kagi plan, to the card on your Kagi account. A research report makes 10 to 30.",
@@ -424,9 +428,9 @@ private fun KagiGuidedKeyView(
     var result by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
 
     suspend fun verifyKey(raw: String) {
-        val candidate = raw.trim()
+        val candidate = ServerKey.clean(raw)
         if (!KagiAuth.looksLikeKey(candidate)) {
-            result = false to "That does not look like a key"
+            result = false to (ServerKey.problem("", candidate) ?: "That does not look like a key")
             return
         }
         busy = true
@@ -500,8 +504,8 @@ private fun KagiGuidedKeyView(
         } else {
             KagiStatusCard(
                 tone = "red",
-                title = msg,
-                body = if (msg == "That does not look like a key") "Copy it again at kagi.com/api/keys." else "Make a new key at kagi.com/api/keys and paste it.",
+                title = msg.substringBefore(". "),
+                body = if (msg == "That does not look like a key" || msg == ServerKey.BAD) "Copy it again at kagi.com/api/keys." else "Make a new key at kagi.com/api/keys and paste it.",
             )
         }
     }

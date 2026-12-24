@@ -399,7 +399,7 @@ class ToolRegistry(private val ctx: Context, private val db: AppDb = AppDb.get(c
         }
         @Volatile private var inst: ServerTools? = null
         private fun shared(auth: McpAuth, db: AppDb): ServerTools = inst ?: synchronized(this) {
-            inst ?: ServerTools({ s -> McpClient(s.url, app.caboose.data.ServerSecret().open(s.token), auth.bearer(s.url), speaks = s.speaks, heard = { v -> db.dao().speaks(s.id, v) }) }, auth::report).also { inst = it }
+            inst ?: ServerTools({ s -> McpClient(s.url, app.caboose.data.ServerSecret().need(s.token), auth.bearer(s.url), speaks = s.speaks, heard = { v -> db.dao().speaks(s.id, v) }) }, auth::report).also { inst = it }
         }
 
         fun render(defs: List<ToolDef>, tier: Tier): JsonArray = JsonArray(defs.map {

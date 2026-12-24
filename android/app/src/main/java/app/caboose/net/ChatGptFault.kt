@@ -1,5 +1,7 @@
 package app.caboose.net
 
+import app.caboose.data.Opened
+import app.caboose.data.words
 import app.caboose.net.ServiceFault.Companion.KEPT
 import app.caboose.net.ServiceFault.Why
 import kotlinx.serialization.json.JsonElement
@@ -15,6 +17,9 @@ object ChatGptFault {
     private const val OWN = "subscription_sharing_"
 
     fun signedOut(server: String, said: String = "") = ServiceFault(Why.SignedOut, server, "Sign in to ChatGPT again. Your chats are safe.$KEPT", 401, said)
+    fun shut(server: String) = ServiceFault(Why.Later, server, SHUT + KEPT, 503, "")
+    /** The accounts are there and do not open now, see [ChatGptAccounts.shut]. */
+    val SHUT = Opened.NotNow.words("sign-in for ChatGPT", "").orEmpty()
     fun planOff(server: String) = ServiceFault(Why.PlanOff, server, "You are signed in, but Caboose may not use your plan yet. Continue with ChatGPT and allow it there, or use another server.$KEPT", 403, "")
     fun later(server: String, code: Int, said: String = "") = ServiceFault(Why.Later, server, "You are still signed in. Try again in a moment.$KEPT", code, said)
 

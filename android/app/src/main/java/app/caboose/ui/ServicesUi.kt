@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caboose.net.ServerKey
 import app.caboose.agent.Catalog
 import app.caboose.agent.Jobs
 import app.caboose.agent.ListState
@@ -59,7 +60,7 @@ data class Pasted(val url: String, val key: String) {
     companion object {
         private val ends = charArrayOf(',', ';', '"', '\'', '<', '>', '(', ')', '`')
         fun of(text: String): Pasted {
-            val words = text.trim().split(Regex("\\s+")).map { it.trim(*ends) }.filter { it.isNotEmpty() }
+            val words = text.trim().split(Regex("\\s+")).map { ServerKey.clean(it).trim(*ends) }.filter { it.isNotEmpty() }
             val url = words.firstOrNull { it.startsWith("http://", true) || it.startsWith("https://", true) }
             val key = words.firstOrNull { it.startsWith("rh_") && it.length > 10 }
             return Pasted(url ?: words.singleOrNull()?.takeIf { key == null && it.length < 100 && ('.' in it || ':' in it) && Address.clean(it) != null }.orEmpty(), key.orEmpty())
@@ -241,7 +242,7 @@ fun ColumnScope.PlanKey(app: AppVm, sv: Service, onDone: (String) -> Unit) {
     // A server that keeps its place needs no new model, and neither does one that has a word for "pick one for me".
     fun asks() = !s.onboarded && f.list?.let { l -> l.state != ListState.Names && ServerLogic.asksChat(sv.auto.ifEmpty { s.named(ModelJob.Chat) }, was, l) } == true
     fun check(key: String) {
-        focus.clearFocus(); f.edited(); f.key = key.trim(); f.at = sv.api
+        focus.clearFocus(); f.edited(); f.key = ServerKey.clean(key); f.at = sv.api
         scope.launch { f.busy = true
             try {
                 f.found = Rh(ModelServer("", sv.api, key = f.key)).look().also { if (it is Checked.Refused || it is Checked.NoPlan) f.key = "" }
@@ -272,7 +273,7 @@ fun ColumnScope.PlanKey(app: AppVm, sv: Service, onDone: (String) -> Unit) {
     Step(2, "Bring it here") {
         Text("A key works like a password. Caboose keeps it sealed on this phone.", style = T.small, color = C.text2)
         val holds = f.found == null && f.key.isNotEmpty() && !f.busy
-        PrimaryButton(if (f.busy) "Checking" else "Paste key", Modifier.fillMaxWidth(), enabled = !f.busy) { f.edited(); val t = clipboard(ctx).trim(); if (looksLikeKey(t)) check(t) else { f.key = ""; f.test = NO_KEY } }
+        PrimaryButton(if (f.busy) "Checking" else "Paste key", Modifier.fillMaxWidth(), enabled = !f.busy) { f.edited(); val t = ServerKey.clean(clipboard(ctx)); if (looksLikeKey(t)) check(t) else { f.key = ""; f.test = NO_KEY } }
         Field(f.key, "Or type it here", secret = true, mono = true, label = "Key") { f.edited(); f.key = it }
         if (holds) OutlineButton("Check this key", Modifier.fillMaxWidth()) { check(f.key) }
     }
@@ -338,9 +339,12 @@ fun ColumnScope.HomeComputer(f: ServerForm, others: List<String>, onOther: (Stri
 
 /** Looks for the server on the typed computer and leaves what it found in this form. Returns further servers on the same computer. */
 suspend fun ServerForm.findHome(): List<String> {
-    edited(); busy = true
+    edited()
+    // A computer that asks for no key would take it, and every later request would fail.
+    if (!ServerKey.fits(ServerKey.clean(key))) { found = Checked.BadKey; return emptyList() }
+    busy = true
     return try {
-        val r = HomeServer.find(url, key.trim())
+        val r = HomeServer.find(url, ServerKey.clean(key))
         at = r.url; found = r.found; program = r.program
         if (list != null || found == Checked.NeedsKey || found == Checked.Refused) url = r.url
         r.others

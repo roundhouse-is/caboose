@@ -1,5 +1,6 @@
 package app.caboose.drive
 
+import app.caboose.data.Opened
 import app.caboose.mail.MailOAuth
 import app.caboose.mail.TokenOutcome
 import app.caboose.mail.TokenPlan
@@ -58,7 +59,8 @@ class DriveTokens(private val store: DriveStore, private val http: OkHttpClient,
 
     /** [refused]: the token Google just turned down, so the same one is not used again. */
     suspend fun get(refused: String = ""): String = lock.withLock {
-        val a = store.account() ?: throw DriveException(DriveFault.SignIn, "Google Drive is not connected. Sign in first.")
+        val held = store.held()
+        val a = held.value ?: throw DriveStore.words(held)?.let { DriveException(if (held.shut == Opened.NotNow) DriveFault.Busy else DriveFault.SignIn, it) } ?: DriveException(DriveFault.SignIn, "Google Drive is not connected. Sign in first.")
         val now = clock()
         val step = TokenPlan.decide(if (a.access == refused) 0 else a.expiresAt, now, a.refresh.isNotEmpty())
         if (step == TokenPlan.Step.Use) return a.access

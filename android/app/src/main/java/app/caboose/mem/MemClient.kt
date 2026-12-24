@@ -1,6 +1,9 @@
 package app.caboose.mem
 
+import app.caboose.data.Opened
+import app.caboose.data.words
 import app.caboose.net.Http
+import app.caboose.net.ServerKey
 import app.caboose.net.await
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -31,6 +34,8 @@ class MemClient(
     private val key: String,
     private val space: String = "",
     http: OkHttpClient = Http.client,
+    /** Why [key] is blank although there is one. Mem is not asked without it then. */
+    private val shut: Opened? = null,
 ) {
     private val base = baseUrl.trim().trimEnd('/')
     private val http = http.newBuilder().callTimeout(8, TimeUnit.SECONDS).readTimeout(8, TimeUnit.SECONDS).build()
@@ -39,6 +44,8 @@ class MemClient(
     private fun req(path: String) = Request.Builder().also { b ->
         try { b.url(base + path) } catch (e: IllegalArgumentException) { throw MemException(MemException.Kind.Unreachable, "Not a valid address.") }
     }.apply {
+        if (key.isEmpty()) shut.words("key for Nowledge Mem", "Paste it again.")?.let { throw MemException(if (shut == Opened.Gone) MemException.Kind.KeyRefused else MemException.Kind.Unreachable, it) }
+        if (!ServerKey.fits(key)) throw MemException(MemException.Kind.KeyRefused, ServerKey.BAD)
         if (key.isNotBlank()) { header("Authorization", "Bearer $key"); header("X-NMEM-API-Key", key) }
     }
 

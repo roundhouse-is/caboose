@@ -37,7 +37,7 @@ class MemSkillsClient(baseUrl: String, private val key: String, http: OkHttpClie
                 }
             }
         } catch (e: IOException) { throw MemException(MemException.Kind.Unreachable, "Cannot reach Mem.")
-        } catch (e: IllegalArgumentException) { throw MemException(MemException.Kind.KeyRefused, "That key cannot be sent.") }
+        } catch (e: IllegalArgumentException) { throw MemException(MemException.Kind.KeyRefused, app.caboose.net.ServerKey.BAD) }
     }
 
     /** Active skills only: a draft in Mem has not been reviewed there. */
@@ -76,7 +76,7 @@ object SkillMem {
     /** On while Mem is on and its read tool may run without asking: the `skill` tool has no gate of its own to ask with. */
     fun on(s: Settings): Boolean {
         val level = s.toolPerm[MemTools.SEARCH] ?: "auto"
-        return MemHub.active(s) && s.toolOn[MemTools.SEARCH] != false && (level == "auto" || level == "ask" && s.autoMode)
+        return MemHub.active(s) && s.memShut == null && s.toolOn[MemTools.SEARCH] != false && (level == "auto" || level == "ask" && s.autoMode)
     }
 
     fun client(s: Settings) = MemSkillsClient(s.memUrl, s.memKey)
