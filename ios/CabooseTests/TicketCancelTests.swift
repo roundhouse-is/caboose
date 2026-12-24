@@ -170,7 +170,7 @@ import Testing
     /// Every row of the table with a sure model, a wrong one and none, through the store as the app does it.
     @Test func theWordOfThePersonHoldsAgainstWhatComesNextWithAnyModel() async throws {
         let doc = try vectors("ticket-cancel-table"), base = list(doc, "entries").map(entry), table = list(doc, "cases")
-        #expect(table.count == 40)
+        #expect(table.count == 58)
         for c in table {
             for (name, paper) in [("sure", 2), ("wrong", 1), ("none", 0)] {
                 let store = try Store.temporary(), f = Folder(name: "Trip", at: Date(milliseconds: 1))
@@ -185,8 +185,11 @@ import Testing
                 }
                 func come(_ s: Int, _ rows: [FolderEntry]) { f.mails.append(mail(s, rows[0].at)); f.entries += rows }
                 func cancel(_ kind: String, _ s: Int) throws {
-                    var e = entry(try #require(doc["mails"]?[kind])); e.id = s * 10; e.quote = "q\(s)"; e.mail = s; e.at = Date(milliseconds: s * 1_000)
-                    come(s, [e])
+                    let mail = try #require(doc["mails"]?[kind])
+                    come(s, (mail.items ?? [mail]).enumerated().map { i, x in
+                        var e = entry(x); e.id = s * 10 + i; e.quote = "q\(s)\(i)"; e.mail = s; e.at = Date(milliseconds: s * 1_000)
+                        return e
+                    })
                 }
                 for s in [1, 2] { come(s, base.filter { $0.mail == s }) }
                 for (i, k) in list(c, "first").compactMap(\.text).enumerated() { try cancel(k, 3 + i) }
