@@ -289,6 +289,48 @@ private nonisolated final class CalendarWeb: URLProtocol, @unchecked Sendable {
         }
     }
 
+    /// Two calendars of a mailbox at its provider, whose calendar server refuses the login.
+    private func refusing() throws -> Int {
+        web.site("imap.post.example", 401)
+        let id = try stored("imap.post.example")
+        mail.change(id) { $0.caldavCalendars.append(RemoteCalendar(id: "home", name: "Home", href: "https://imap.post.example/home/home/", account: user)) }
+        return id
+    }
+    private func read(_ after: TimeInterval) async -> [String] { await desk().occurrences(from: start, to: start + day, off: [], now: start + after).missed }
+
+    @Test func aRefusedCalendarLoginIsNotTriedOverAndOver() async throws {
+        let id = try refusing()
+        #expect(await read(0).count == 2)
+        #expect(web.seen.count == 1, "the second calendar tried the same password")
+        #expect(await read(29 * 60).first == "Work was not read: The calendar server refused the app password. Caboose tries it again later.")
+        #expect(web.seen.count == 1)
+        _ = await read(31 * 60)
+        #expect(web.seen.count == 2, "a server can say no to a good password, so there is a second try")
+        _ = await read(20 * 3600)
+        #expect(web.seen.count == 2)
+        _ = await read(31 * 60 + day)
+        #expect(web.seen.count == 3, "once a day after that")
+        #expect(try mail.works(box(id)) && box(id).state == .ready && box(id).refusals == 0, "mail does not hear of it")
+        #expect(Mailboxes(folder: folder, secrets: Secrets(saved: false))[id]?.calendarRefused["imap.post.example"]?.times == 3, "kept on disk")
+        // The person signs in again.
+        _ = try mail.keep(Mailbox(user, Provider(name: "Other", imap: "imap.post.example", smtp: "smtp.post.example")), password)
+        web.calendars("imap.post.example")
+        #expect(await read(31 * 60 + day + 1).isEmpty)
+        #expect(try box(id).calendarRefused.isEmpty)
+    }
+    @Test func calendarsWaitWhileTheMailboxWaits() async throws {
+        web.calendars("imap.post.example")
+        let id = try stored("imap.post.example")
+        mail.change(id) { $0.state = .failed(.refusedOnce); $0.refusals = 1; $0.refusedAt = .now }
+        #expect(await read(0) == ["Work was not read: The mail server of this account did not let Caboose in just now. Caboose tries again soon."])
+        #expect(web.seen.isEmpty)
+        mail.change(id) { $0.read = false; $0.refusedAt = .now - 31 * 60 }
+        #expect(await read(0).isEmpty, "mail is off, so nobody makes the second try there")
+        mail.change(id) { $0.read = true; $0.state = .failed(.passwordRefused) }
+        #expect(await read(0).count == 1)
+        #expect(web.seen.count == 1, "a refused password is not tried")
+    }
+
     @Test func mailAndCalendarBothNeedThePerson() throws {
         let id = try stored("studio.example")
         func row() throws -> ConnRow { ConnectionsSection.mailRow(try box(id), mail, network: true) }

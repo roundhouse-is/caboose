@@ -38,6 +38,8 @@ nonisolated struct Mailbox: Codable, Identifiable, Equatable, Hashable, Sendable
     var calendarAsk = ""
     /// The person's answers: where the login may go, and where not.
     var calendarYes: Set<String> = [], calendarNo: Set<String> = []
+    /// The places of calendars that refused the login, see `CalendarDesk.asked`. A new sign-in starts without them.
+    var calendarRefused: [String: CalendarRefusal] = [:]
     /// How often in a row the server refused the stored sign-in, at times that lie apart, and when it did first. Two mark the mailbox, see `MailDoor`.
     var refusals = 0, refusedAt: Date?
     /// Since when this iPhone could not open the password.
@@ -78,6 +80,7 @@ nonisolated struct Mailbox: Codable, Identifiable, Equatable, Hashable, Sendable
         calendarAsk = try c.decodeIfPresent(String.self, forKey: .calendarAsk) ?? ""
         calendarYes = try c.decodeIfPresent(Set<String>.self, forKey: .calendarYes) ?? []
         calendarNo = try c.decodeIfPresent(Set<String>.self, forKey: .calendarNo) ?? []
+        calendarRefused = try c.decodeIfPresent([String: CalendarRefusal].self, forKey: .calendarRefused) ?? [:]
         refusals = try c.decodeIfPresent(Int.self, forKey: .refusals) ?? 0
         refusedAt = try c.decodeIfPresent(Date.self, forKey: .refusedAt)
         shutSince = try c.decodeIfPresent(Date.self, forKey: .shutSince)
@@ -443,6 +446,8 @@ nonisolated struct MailServer: MailBackend {
         door.went(told, now: now())
         return told
     }
+    /// The mailbox waits for its second try, so its password is tried nowhere else. With mail off there is no second try, and only the time counts.
+    func rests(_ b: Mailbox) -> Bool { b.state == .failed(.refusedOnce) && (b.read || b.send || isSoon(b.refusedAt)) }
     private func isSoon(_ at: Date?) -> Bool { at.map { (0..<MailDoor.second).contains(now().timeIntervalSince($0)) } ?? false }
 
     /// Without `tap` it does not ask a server that needs time.

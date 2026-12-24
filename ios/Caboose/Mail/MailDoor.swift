@@ -5,7 +5,7 @@ import Foundation
 /// A server can say no to a good password: too many connections, a lock for a time, a fault of its own. So the first no marks nothing and the
 /// second try comes `second` later. Only when that is refused too, the person has to do something.
 final class MailDoor {
-    static let second = 30 * 60.0
+    nonisolated static let second = 30 * 60.0
     nonisolated static let silent = 4 * 3_600.0
     static let once = MailFault(.refusedOnce, "The mail server did not let Caboose in just now. Caboose tries again soon.")
 

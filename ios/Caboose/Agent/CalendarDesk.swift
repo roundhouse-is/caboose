@@ -5,6 +5,12 @@ import Foundation
 nonisolated struct RemoteEntry: Equatable, Sendable {
     let accountId: Int, accountLabel: String, calendar: RemoteCalendar, key: String
 }
+/// How often in a row a place refused the login, at times that lie apart, and when it did last.
+nonisolated struct CalendarRefusal: Codable, Equatable, Hashable, Sendable {
+    var times = 0, at = Date.distantPast
+    /// Half an hour after the first no, as at the mail server, then a day: a server that is asked often locks the account.
+    func rests(_ now: Date) -> Bool { (0..<(times < 2 ? MailDoor.second : 86_400)).contains(now.timeIntervalSince(at)) }
+}
 nonisolated struct ProtonEntry: Equatable, Sendable {
     let link: ProtonLink, url: String, key: String
 }
@@ -104,6 +110,25 @@ nonisolated enum CalendarLabels {
         guard !pw.isEmpty else { return nil }
         return (box.imapUser ?? box.user, pw)
     }
+    /// Every request that takes the login to a stored calendar at `href` goes through here. It waits while the mailbox waits for its second
+    /// try, and after a no of the calendar server. That no says nothing about the mailbox: calendars can be closed while mail works.
+    /// `began` is the sign-in that the login belongs to.
+    func asked<T>(_ id: Int, _ began: Int, _ href: String, now: Date = .now, _ what: () async throws -> T) async throws -> T {
+        let place = LoginHosts.place(href)
+        guard let box = mail[id] else { throw CalDavFault("The mail account of this calendar is not connected.") }
+        if mail.rests(box) { throw CalDavFault("The mail server of this account did not let Caboose in just now. Caboose tries again soon.") }
+        if box.calendarRefused[place]?.rests(now) == true { throw CalDavFault("The calendar server refused the app password. Caboose tries it again later.", refused: true) }
+        // A new sign-in meanwhile: what the old login met says nothing about it.
+        func note(_ f: (inout CalendarRefusal?) -> Void) { if mail[id] != nil, mail.signedIn(id) == began { mail.change(id) { f(&$0.calendarRefused[place]) } } }
+        do {
+            let out = try await what()
+            if mail[id]?.calendarRefused[place] != nil { note { $0 = nil } }
+            return out
+        } catch let e as CalDavFault {
+            if e.refused { note { $0 = CalendarRefusal(times: ($0?.times ?? 0) + 1, at: now) } }
+            throw e
+        }
+    }
     func hasWritable(off: Set<String>) -> Bool {
         entries.contains { !off.contains($0.key) && $0.calendar.writable && mail[$0.accountId].flatMap(credential) != nil }
     }
@@ -112,7 +137,7 @@ nonisolated enum CalendarLabels {
     func discover(_ id: Int, now: Date = .now) async {
         guard let box = mail[id], box.kind == .password else { return }
         // The mail server did not take this login. Until it is clear whether it is still good, no other server is tried with it.
-        guard mail.works(box), box.state != .failed(.refusedOnce) else { return }
+        guard mail.works(box), !mail.rests(box) else { return }
         // A search that began before a new sign-in, or before the mailbox was removed, writes nothing.
         let began = mail.signedIn(id)
         var stands: Bool { mail[id] != nil && mail.signedIn(id) == began }
@@ -140,6 +165,7 @@ nonisolated enum CalendarLabels {
             }
             found = (found + open).filter { !no.contains(LoginHosts.place($0.href)) }.map { var c = $0; c.account = box.address; return c }
             mail.setCalendars(id, found, state: found.isEmpty ? "none" : "found", at: now)
+            mail.change(id) { for p in seen { $0.calendarRefused[p] = nil } }
         } catch let e as CalDavFault {
             guard stands else { return }
             let there = mail[id]?.caldavCalendars ?? []
@@ -203,7 +229,7 @@ nonisolated enum CalendarLabels {
     }
 
     /// Reads all enabled calendars from accounts and Proton links, and says which could not be read.
-    func occurrences(from: Date, to: Date, off: Set<String>, zone: TimeZone = .current) async -> (events: [Occurrence], missed: [String]) {
+    func occurrences(from: Date, to: Date, off: Set<String>, zone: TimeZone = .current, now: Date = .now) async -> (events: [Occurrence], missed: [String]) {
         var out: [Occurrence] = []
         var missed: [String] = []
         for entry in entries where !off.contains(entry.key) {
@@ -214,7 +240,9 @@ nonisolated enum CalendarLabels {
                 continue
             }
             do {
-                out += try await client.events(calendar: entry.calendar, from: from, to: to, user: cred.0, password: cred.1, zone: zone, hosts: Self.hosts(box))
+                out += try await asked(box.id, mail.signedIn(box.id), entry.calendar.href, now: now) {
+                    try await client.events(calendar: entry.calendar, from: from, to: to, user: cred.0, password: cred.1, zone: zone, hosts: Self.hosts(box))
+                }
             } catch let e as CalDavFault {
                 missed.append("\(label) was not read: \(e.message)")
             } catch {
@@ -287,28 +315,28 @@ nonisolated enum CalendarLabels {
     /// Adds events to a remote calendar through CalDAV, or changes the ones with a uid. All or none.
     func addRemote(_ plan: EventPlan, in calendar: RemoteCalendar, account id: Int, calendarName: String) async throws -> [String] {
         guard let box = mail[id], let cred = credential(box) else { throw ToolFault("This calendar's mail account needs you to sign in again.") }
-        let events = plan.events, hosts = Self.hosts(box)
+        let events = plan.events, hosts = Self.hosts(box), began = mail.signedIn(id), at = calendar.href
         var made: [String] = []
         var written: [(CalDavWritten, String)] = []
         do {
             for p in events {
                 let changing = !p.uid.isEmpty
                 let uid = changing ? p.uid : UUID().uuidString.lowercased() + "@caboose"
-                let item = changing ? try await client.find(calendar: calendar, uid: uid, user: cred.0, password: cred.1, hosts: hosts) : nil
+                let item = changing ? try await asked(id, began, at) { try await client.find(calendar: calendar, uid: uid, user: cred.0, password: cred.1, hosts: hosts) } : nil
                 if changing, item == nil { throw ToolFault("That event is no longer in the calendar.") }
                 let ics = IcalWrite.event(uid: uid, title: p.title, begin: p.span.start, end: p.span.end, allDay: p.span.allDay, place: p.place, notes: p.notes, zone: .current)
-                let done = try await client.put(calendar: calendar, uid: uid, ics: ics, user: cred.0, password: cred.1, href: item?.href, etag: item?.etag, hosts: hosts)
+                let done = try await asked(id, began, at) { try await client.put(calendar: calendar, uid: uid, ics: ics, user: cred.0, password: cred.1, href: item?.href, etag: item?.etag, hosts: hosts) }
                 written.append((done, uid))
                 let eventId = "caldav:\(id):\(done.href)"
                 made.append(eventId)
                 if !changing {
                     let href = done.href, etag = done.etag, user = cred.0, pass = cred.1, client = self.client
-                    Phone.registerRemote(eventId) { try? await client.delete(href: href, etag: etag, user: user, password: pass, hosts: hosts); return true }
+                    Phone.registerRemote(eventId) { try? await self.asked(id, began, at) { try await client.delete(href: href, etag: etag, user: user, password: pass, hosts: hosts) }; return true }
                 }
             }
         } catch let e as CalDavFault {
             for (done, uid) in written where !events.contains(where: { $0.uid == uid }) {
-                try? await client.delete(href: done.href, etag: done.etag, user: cred.0, password: cred.1, hosts: hosts)
+                try? await asked(id, began, at) { try await client.delete(href: done.href, etag: done.etag, user: cred.0, password: cred.1, hosts: hosts) }
             }
             if e.refused { throw ToolFault("The calendar server refused the account's password.") }
             throw ToolFault(e.message.isEmpty ? "The calendar did not take it. Nothing was added." : e.message)
