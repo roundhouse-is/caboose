@@ -132,8 +132,8 @@ object FolderBill {
         if (rule.differs.any { it.field == "account" }) return ACCOUNT
         val sum = BillTotals.cents(amount) ?: return ""; val ruled = rule.amount?.let(BillTotals::cents); val paper = BillRead.sums(text)
         val coded = codes.mapNotNull { app.caboose.bills.BillCode.read(it)?.amount?.let(BillTotals::cents) }
-        // Of several totals with the same words the server may read another one than the rules.
-        if (ruled != null && ruled != sum && (coded.isNotEmpty() || sum !in paper.totals)) return READINGS
+        // Of several totals with the same words the server may read a larger one than the rules. A smaller one can be a sum before tax.
+        if (ruled != null && ruled != sum && (coded.isNotEmpty() || sum !in paper.totals || sum < ruled) || paper.net(sum)) return READINGS
         // A sign such as € or a short form such as Fr. is not a code, so it is no other currency.
         if (ruled != null && currency.length == 3 && currency.all(Char::isLetter) && rule.currency != null && !currency.equals(rule.currency, true)) return CURRENCY
         if (paper.before(sum)) return SUMS
