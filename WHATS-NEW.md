@@ -1,5 +1,19 @@
 # What's new
 
+## 0.19.0 (24 December 2026)
+
+### New
+
+- Your bills opens on what to pay next, and finds bills in all mails of the months you choose.
+- Your next booking tells you when to leave, from where you are or from the booking before.
+- On the day of travel, your next booking shows the ticket to scan. The notice opens it with one tap.
+
+### Fixed
+
+- When a mail cancels one of several journeys, Caboose asks which one.
+- Chats of Your health stay locked after you restore a backup.
+- A server can no longer send your chat on to another address.
+
 ## 0.18.1 (24 December 2026)
 
 ### Fixed
