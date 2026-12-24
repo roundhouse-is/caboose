@@ -150,6 +150,43 @@ import Testing
         #expect(FolderTold(third.told.text).cancels == third.told.cancels); #expect(FolderTold("{}").cancels.isEmpty)
     }
 
+    @Test func whatWasSaidComesBackWithABackupAboutTheSameMails() async throws {
+        let store = try Store.temporary(), f = folder(store, try unclear()), other = folder(store, try unclear(), "Other trip"), w = work(store, Model())
+        try await w.read(f.id)
+        let a = try #require(now(f).cancels.first); w.cancels(f, mail: a.mail.id, a.tickets[1])
+        // The rows of all folders are counted together in the file, so those of the second folder get other numbers.
+        let data = try JSONEncoder().encode(FolderCopy.of([other, f], [:]).copy), all = try JSONDecoder().decode(FolderCopy.self, from: data).all([:])
+        let back = try #require(all.first { $0.name == "Trip" }), told = try #require(back.told.cancels.first)
+        #expect(back.told.cancels.count == 1 && told.mail != a.mail.id, "the numbers are new")
+        #expect(back.mails.first { $0.id == told.mail }?.messageId == "<3@rail.example>"); #expect(back.mails.first { $0.id == told.ticket }?.messageId == "<2@rail.example>")
+        #expect(marked(now(back)) == ["train:K-1#2", "train:X-77"]); #expect(now(back).cancels.isEmpty)
+    }
+
+    /// The same ticket of the same mail in two folders, read with another day in the second one.
+    @Test func aTicketThatStandsTwiceAfterTwoFoldersAreJoinedIsOneCardWithItsMark() async throws {
+        let store = try Store.temporary(), w = work(store, Model())
+        func ticket(_ name: String, _ day: String) throws -> Folder {
+            let f = Folder(name: name, at: Date(milliseconds: 1)); f.state = .kept; f.said = Folder.none; f.kindName = Folder.tripKind
+            store.context.insert(f); store.number(f)
+            var booking = mail(1, Date(milliseconds: 500)), paper = mail(2, Date(milliseconds: 500))
+            booking.messageId = "<booking@rail.example>"
+            paper.messageId = ""; paper.paper = .mail; paper.part = 1; paper.subject = "ticket.pdf"; paper.text = "Ticket K-1"
+            f.mails = [booking, paper]
+            f.entries = try [#"{"id": 11, "source": 2, "at": 1000, "kind": "train", "agreement": "K-1", "topic": "dates_term", "summary": "Valid DAY", "detail": {"start": "DAY", "end": "DAY"}}"#,
+                             #"{"id": 12, "source": 2, "at": 1100, "kind": "plan", "start": "DAYT13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9001", "booking": "K-1"}"#]
+                .map { entry(try #require(JSON.parse($0.replacingOccurrences(of: "DAY", with: day)))) }
+            while f.numbered() < 100 {}
+            return f
+        }
+        let keep = try ticket("Trip", "2027-02-09"), other = try ticket("Second trip", "2027-02-19")
+        var line = entry(try #require(list(try unclear(), "entries").first { s($0, "effect") == "cancels" })); line.id = 31; line.mail = 30
+        other.mails.append(mail(30, Date(milliseconds: 3_000))); other.entries.append(line)
+        let a = try #require(now(other).cancels.first); w.cancels(other, mail: a.mail.id, try #require(a.tickets.first))
+        #expect(marked(now(other)) == ["train:K-1", "train:X-77"])
+        _ = try #require(await w.join(keep: keep, other: other))
+        #expect(now(keep).agreements.map(\.key) == ["train:K-1", "train:X-77"], "one card"); #expect(marked(now(keep)) == ["train:K-1", "train:X-77"], "and it has the mark")
+    }
+
     @Test func eachOfTwoTicketsSaysItsWayAndDayAndTheWordOfThePersonIsToldAsTheirs() async throws {
         let store = try Store.temporary(), f = folder(store, try unclear()), w = work(store, Model()), today = try #require(Day("2027-01-10"))
         try await w.read(f.id)
@@ -170,7 +207,7 @@ import Testing
     /// Every row of the table with a sure model, a wrong one and none, through the store as the app does it.
     @Test func theWordOfThePersonHoldsAgainstWhatComesNextWithAnyModel() async throws {
         let doc = try vectors("ticket-cancel-table"), base = list(doc, "entries").map(entry), table = list(doc, "cases")
-        #expect(table.count == 59)
+        #expect(table.count == 61)
         for c in table {
             for (name, paper) in [("sure", 2), ("wrong", 1), ("none", 0)] {
                 let store = try Store.temporary(), f = Folder(name: "Trip", at: Date(milliseconds: 1))

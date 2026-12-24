@@ -276,10 +276,16 @@ nonisolated enum AgreementTerms {
         let cancelling = Set(lines.filter(cancels).map(\.entry.mail))
         // The cards that a mail that cancels fits equally well, by the mail and the order.
         var joined: [String: Set<String>] = [:]
+        // The tickets that are one paper, as after two folders are put together: they may have been read differently, and are one ticket all the same.
+        var copies: [Int: [Int]] = [:]
+        for l in Dictionary(grouping: mails.filter { $0.isPaper && !$0.text.isBlank && !cancelling.contains($0.id) }, by: { ["\($0.part ?? 0)", $0.subject, $0.text] }).values where l.count > 1 {
+            for m in l { copies[m.id] = l.map(\.id).filter { $0 != m.id } }
+        }
         func addGroup(_ base: String, _ id: String, _ line: TermLine) {
             let sig = sigBySource[line.entry.mail] ?? Sig()
             let kind = line.fact.agreementKind.isEmpty ? "other" : line.fact.agreementKind
-            if let prior = sourceGroup[line.entry.mail]?[base] {
+            if let prior = sourceGroup[line.entry.mail]?[base] ?? (copies[line.entry.mail] ?? []).lazy.compactMap({ sourceGroup[$0]?[base] }).first {
+                sourceGroup[line.entry.mail, default: [:]][base] = prior
                 groups[prior, default: []].append(line)
                 if !line.fact.parties.isBlank, groupParties[prior] == nil { groupParties[prior] = line.fact.parties }
                 return
@@ -433,9 +439,29 @@ nonisolated enum AgreementTerms {
             // A mail may write "9001" for "ICE 9001".
             return numbers.isEmpty || named.contains(where: { n in numbers.contains { $0.hasSuffix(n) || n.hasSuffix($0) } }) ? [] : Set(there)
         }
+        /// The tickets with a train of `leg` when their days are known and the mail names another one, in `days`.
+        func otherDay(_ base: String, days: Set<Day>, leg: Set<String>) -> Set<String> {
+            let named = leg.map { Leg.plain($0) }.filter { !$0.isEmpty }
+            if days.isEmpty || named.isEmpty { return [] }
+            let there = ticketsOf(base).filter { k in
+                trips(k).contains { _, l in let n = Leg.plain(l.number); return !n.isEmpty && named.contains { $0.hasSuffix(n) || n.hasSuffix($0) } }
+            }
+            let open = there.contains { k in
+                let v = span(groupSig[k]?.validity ?? Validity()), from = v.flatMap { Day($0.from) }, to = v.flatMap { Day($0.to) }
+                let own = Set(trips(k).compactMap { FolderCheck.date($0.0.value) })
+                if v == nil && own.isEmpty || !own.isDisjoint(with: days) { return true }
+                guard let from, let to else { return false }
+                return days.contains { $0 >= from && $0 <= to }
+            }
+            return open ? [] : Set(there)
+        }
+        /// The tickets that have only the day or only the train that a mail names. `starts` are the `days` without those of a refund.
+        func halfway(_ base: String, days: Set<Day>, leg: Set<String>, starts: Set<Day>? = nil) -> Set<String> {
+            otherTrain(base, days: days, leg: leg).union(otherDay(base, days: starts ?? days, leg: leg))
+        }
         /// The cards of `base` that have one of `days` and one of the numbers `leg`, or as much of it as any card has. Empty when none has any, or
-        /// when the day is there with another train.
-        func fitting(_ base: String, days: Set<Day>, leg: Set<String>) -> Set<String> {
+        /// when a ticket has only one of the two, see `halfway`.
+        func fitting(_ base: String, days: Set<Day>, leg: Set<String>, starts: Set<Day>? = nil) -> Set<String> {
             let cards = cardsOf(base)
             let numbers = Set(leg.filter { !$0.isBlank }.map { Leg.plain($0) })
             let evidence = Dictionary(uniqueKeysWithValues: cards.map { k in
@@ -455,7 +481,7 @@ nonisolated enum AgreementTerms {
             })
             let both = dayFits.intersection(legFits)
             if !both.isEmpty { return both }
-            return otherTrain(base, days: days, leg: numbers).isEmpty ? dayFits.union(legFits) : []
+            return halfway(base, days: days, leg: numbers, starts: starts).isEmpty ? dayFits.union(legFits) : []
         }
         /// True when the order `base` has one ticket, and that one has another day or another train than the mail names.
         func elsewhere(_ base: String, days: Set<Day>, leg: Set<String>) -> Bool {
@@ -486,7 +512,7 @@ nonisolated enum AgreementTerms {
             let f = line.fact, own = gone(line.entry.mail), all = Set(papers)
             let ownDays = Set(own.compactMap { FolderCheck.date($0.0.value) }), ownNumbers = Set(own.map { $0.1.number }.filter { !$0.isBlank })
             let days = cancelDays(f.detail), numbers: Set<String> = f.leg.isBlank ? [] : [f.leg]
-            var fits: Set<String> = days.isEmpty && numbers.isEmpty ? [] : fitting(base, days: days, leg: numbers).intersection(fair)
+            var fits: Set<String> = days.isEmpty && numbers.isEmpty ? [] : fitting(base, days: days, leg: numbers, starts: startDays(f.detail)).intersection(fair)
             for (e, l) in own { fits.formUnion(fitting(base, days: FolderCheck.date(e.value).map { [$0] } ?? [], leg: [l.number]).intersection(all)) }
             if fits.isEmpty, days.isEmpty, numbers.isEmpty, ownDays.isEmpty, ownNumbers.isEmpty {
                 // It names no day and no train: the way that it prints, or the days that it is valid.
@@ -519,9 +545,9 @@ nonisolated enum AgreementTerms {
         /// The mails that cancel without saying which ticket, with the cards that may be meant.
         var unclear: [Int: Set<String>] = [:]
         func ask(_ source: Int, _ cards: some Sequence<String>) { unclear[source, default: []].formUnion(cards) }
-        /// Asks about each booking of `own` that names another train than the ticket of its day, when that ticket is not among `fits`.
+        /// Asks about each booking of `own` that names another train or another day than a ticket, when that ticket is not among `fits`.
         func askOthers(_ source: Int, _ base: String, _ own: [(FolderEntry, Leg)], _ fits: Set<String>) {
-            if own.contains(where: { e, l in !otherTrain(base, days: FolderCheck.date(e.value).map { [$0] } ?? [], leg: [l.number]).isSubset(of: fits) }) { ask(source, ticketsOf(base)) }
+            if own.contains(where: { e, l in !halfway(base, days: FolderCheck.date(e.value).map { [$0] } ?? [], leg: [l.number]).isSubset(of: fits) }) { ask(source, ticketsOf(base)) }
         }
         /// The cancelling lines that mark nothing by themselves.
         var silent = Set<Int>()
@@ -561,19 +587,19 @@ nonisolated enum AgreementTerms {
                     days = Set(own.compactMap { FolderCheck.date($0.0.value) })
                     legNumbers = Set(own.map { $0.1.number }.filter { !$0.isBlank })
                 }
-                let named = !days.isEmpty || !legNumbers.isEmpty
-                var fits: Set<String> = named ? fitting(base, days: days, leg: legNumbers) : []
-                if fits.isEmpty, !otherTrain(base, days: days, leg: legNumbers).isEmpty { silent.insert(line.entry.id); ask(mail, ticketsOf(base)); continue }
+                let named = !days.isEmpty || !legNumbers.isEmpty, starts = fromBooking ? days : startDays(f.detail)
+                var fits: Set<String> = named ? fitting(base, days: days, leg: legNumbers, starts: starts) : []
+                if fits.isEmpty, !halfway(base, days: days, leg: legNumbers, starts: starts).isEmpty { silent.insert(line.entry.id); ask(mail, ticketsOf(base)); continue }
                 if fits.isEmpty && !s.direction.isEmpty {
                     let (way, open) = byWay(base, s.direction)
                     fits = way
                     if fits.isEmpty { silent.insert(line.entry.id); ask(mail, open); continue }
                 }
-                if fits.isEmpty, ticketsOf(base).count > 1, !legNumbers.isEmpty || fromBooking && named {
-                    // It names a train or a day that no ticket of the order has.
+                if fits.isEmpty, ticketsOf(base).count > 1, !legNumbers.isEmpty || fromBooking && named || f.scope == TermFact.leg {
+                    // It names a train or a day that no ticket of the order has, or it speaks of one journey and does not say which.
                     silent.insert(line.entry.id); ask(mail, ticketsOf(base)); continue
                 }
-                if elsewhere(base, days: fromBooking ? days : startDays(f.detail), leg: legNumbers) { silent.insert(line.entry.id); ask(mail, ticketsOf(base)); continue }
+                if elsewhere(base, days: starts, leg: legNumbers) { silent.insert(line.entry.id); ask(mail, ticketsOf(base)); continue }
                 // The line names one train, and the mail lists more cancelled ones.
                 var more = false
                 if !f.leg.isBlank && !fits.isEmpty {
