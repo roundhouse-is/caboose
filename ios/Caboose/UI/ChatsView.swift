@@ -174,7 +174,7 @@ struct ChatsView: View {
         .navigationTitle("Chats").toolbarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) } }
         .sheet(isPresented: $settings) { SettingsView() }
         .sheet(isPresented: Bindable(router).showSettings, onDismiss: { router.settingsFocus = nil }) { SettingsView(focus: router.settingsFocus) }
-        .background { Color.clear.choices($asks, more?.title ?? "") { more.map(actions) ?? [] } }
+        .background { Color.clear.choices($asks, more.map(shownTitle) ?? "") { more.map(actions) ?? [] } }
         .task(id: typed) {
             near = nil
             if typed.count >= 2, (try? await Task.sleep(for: Self.typing)) != nil, let found = await app.near(typed), !Task.isCancelled { near = found }
@@ -275,8 +275,7 @@ struct ChatsView: View {
         }
         let fh = folders.map { f in FoundHit(id: f.id.uuidString, name: f.shown, locked: app.lock.isLocked(f), closed: f.state == .closed) }
         let ch = chats.filter { !hiddenChats.contains($0.id) }.map { c in
-            let locked = app.lock.lockedFolder(for: c.id, store: app.store, links: app.links) != nil
-            return FoundHit(id: c.id.uuidString, name: ChatListRules.displayTitle(c.title, explain: ExplainChats.of(c.id, app.links) != nil, locked: locked), line: chatLine(c),
+            FoundHit(id: c.id.uuidString, name: shownTitle(c), line: chatLine(c),
                 folder: ChatListRules.folderName(for: c.id, folders: self.folders, links: app.links) ?? "", at: Int64(c.changed.timeIntervalSince1970))
         }
         let fi = files.map { f in FoundHit(id: f.id.uuidString, name: f.name, line: f.near(words) ?? f.line, at: Int64(f.at.timeIntervalSince1970)) }
@@ -316,13 +315,15 @@ struct ChatsView: View {
         }
     }
 
+    private func shownTitle(_ c: Chat) -> String {
+        ChatListRules.displayTitle(c.title, explain: ExplainChats.of(c.id, app.links) != nil, locked: app.lock.lockedFolder(for: c.id, store: app.store, links: app.links) != nil)
+    }
     private func row(_ c: Chat, match: String? = nil) -> some View {
         let writing = router.isWriting(c)
         let unseen = !writing && c.unseen
         let marked = router.lastLeft == .chat(c.id)
         let folderName = ChatListRules.folderName(for: c.id, folders: folders, links: app.links)
-        let locked = app.lock.lockedFolder(for: c.id, store: app.store, links: app.links) != nil
-        let title = ChatListRules.displayTitle(c.title, explain: ExplainChats.of(c.id, app.links) != nil, locked: locked)
+        let title = shownTitle(c)
         return HStack(spacing: 4) {
             Button { router.open(c) } label: {
                 VStack(alignment: .leading, spacing: 4) {

@@ -219,6 +219,27 @@ import Vision
         try await reads(w, "the chat does not ask for the lock") { $0.contains("locked") }
         #expect(Self.thread(w) == nil)
     }
+    private static func bar(_ c: UIViewController?) -> UINavigationItem? {
+        guard let c else { return nil }
+        if let n = c as? UINavigationController { return n.topViewController?.navigationItem }
+        return c.children.lazy.compactMap { bar($0) }.first
+    }
+    /// The title of the page is what VoiceOver says and what the Back button of the next page is called.
+    @Test func theBarOfALockedChatHasNeitherItsNameNorItsButtons() async throws {
+        let stage = Stage(), (app, c) = try await chat(stage)
+        let w = try await window(Shown(stage: stage, app: app, router: Router(app), view: NavigationStack { ChatScreen(chat: c) }))
+        defer { w.isHidden = true }
+        func buttons() -> Int { Self.bar(w.rootViewController)?.trailingItemGroups.flatMap(\.barButtonItems).count ?? -1 }
+        try await reads(w, "the open chat has no name") { $0.contains("Befund Knie") }
+        #expect(Self.bar(w.rootViewController)?.title == "Befund Knie" && buttons() > 0)
+        try await sixMinutes(stage, app.lock)
+        try await reads(w, "the name of the chat is read without the lock") { !$0.contains("Befund") && $0.contains("Your health is locked") }
+        #expect(Self.bar(w.rootViewController)?.title == "Your health is locked")
+        #expect(buttons() == 0, "a button of the chat is there without the lock")
+        await app.lock.unlock()
+        try await reads(w, "the name did not come back") { $0.contains("Befund Knie") }
+        #expect(Self.bar(w.rootViewController)?.title == "Befund Knie" && buttons() > 0)
+    }
     @Test func liveStaysOpenOverALockedChatAndHidesItsName() async throws {
         let stage = Stage(), (app, c) = try await chat(stage), live = LiveModel(c)
         let w = try await window(Shown(stage: stage, app: app, router: Router(app), view: LiveView(live: live)))

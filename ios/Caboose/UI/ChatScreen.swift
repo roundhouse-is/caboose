@@ -54,11 +54,10 @@ struct ChatScreen: View {
         return healthFolder
     }
 
-    private var shownTitle: String {
-        let locked = lockedHealthFolder != nil
-        let explain = ExplainChats.of(chat.chat?.id, app.links) != nil
-        return ChatListRules.displayTitle(chat.title, explain: explain, locked: locked)
-    }
+    /// While the lock is shut it stands for the page, never for the chat: the bar, the Back button after it and VoiceOver all say it.
+    private var shownTitle: String { lockedHealthFolder.map { HealthWords.lockedPageTitle($0.shown) } ?? chat.title }
+    /// A chat without a message has no title of its own, unless it is locked.
+    private var untitled: Bool { lockedHealthFolder == nil && (chat.empty || chat.title.isEmpty) }
 
     var body: some View {
         ZStack {
@@ -71,33 +70,34 @@ struct ChatScreen: View {
             }
             if let locked { lockedChatView(locked) }
         }
-            .onChange(of: lockedHealthFolder == nil, initial: true) { _, open in if open { wasOpen = true } }
+            .onChange(of: lockedHealthFolder == nil, initial: true) { _, open in if open { wasOpen = true } else { chatMenu = false } }
             .grounded()
             .safeAreaInset(edge: .top, spacing: 0) { if lockedHealthFolder == nil { notices } }
             .safeAreaInset(edge: .bottom, spacing: 0) { if lockedHealthFolder == nil { Composer(chat: chat, typing: $typing, toEnd: follows || chat.empty || approvalAnchor != nil ? nil : { follow(); withAnimation { toEnd() } }, onConnections: { chat.watchSettings(); settingsFocus = .connections; settings = true }) { router.startLive(in: chat, origin: .chat) } } }
             .navigationBarTitleDisplayMode(.inline).navigationTitle(shownTitle)
             .toolbar {
               if let sheet {
-                ToolbarItem(placement: .principal) { Text(chat.empty || shownTitle.isEmpty ? "New question" : shownTitle).voice(.smallStrong).lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader) }
+                ToolbarItem(placement: .principal) { Text(untitled ? "New question" : shownTitle).voice(.smallStrong).lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader) }
                 ToolbarItem(placement: .topBarTrailing) { Button("Close", action: sheet.close).tint(Ink.text).accessibilityHint("Closes this question").accessibilityIdentifier("exchange-close") }
               } else {
-                ToolbarItem(placement: .principal) { Text(chat.empty ? "" : shownTitle).voice(.smallStrong).lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader).accessibilityHidden(chat.empty) }
-                if chat.empty {
+                ToolbarItem(placement: .principal) { Text(untitled ? "" : shownTitle).voice(.smallStrong).lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader).accessibilityHidden(untitled) }
+                // A locked chat offers its unlock and the way back, nothing else.
+                if lockedHealthFolder == nil, chat.empty {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button { router.setTemporary(!chat.temporary) } label: {
                             HStack(spacing: 6) { Image(systemName: chat.temporary ? "checkmark" : "eye.slash").imageScale(.small); Text("Temporary") }.font(Face.text(15, 700)).padding(.horizontal, 4)
                         }
                         .tint(chat.temporary ? Ink.amberText : Ink.text).accessibilityLabel("Temporary chat").accessibilityAddTraits(chat.temporary ? [.isToggle, .isSelected] : .isToggle)
                     }
-                } else {
+                } else if lockedHealthFolder == nil {
                     ToolbarItem(placement: .topBarTrailing) { Button("New chat", systemImage: "square.and.pencil") { router.new() }.tint(Ink.text) }
                 }
-                if !chatMenuChoices.isEmpty {
+                if lockedHealthFolder == nil, !chatMenuChoices.isEmpty {
                     ToolbarItem(placement: .topBarTrailing) { Button("Chat menu", systemImage: "ellipsis.circle") { chatMenu = true }.tint(Ink.text) }
                 }
               }
             }
-            .choices($chatMenu, chat.empty || shownTitle.isEmpty ? "Chat" : shownTitle) { chatMenuChoices }
+            .choices($chatMenu, untitled ? "Chat" : shownTitle) { chatMenuChoices }
             .sheetUnderLock(item: $picture, content: opened)
             .sheetUnderLock(item: $chat.reading) { _ in DocumentSheet(chat: chat, removal: chat.removal) }
             .sheet(isPresented: $settings, onDismiss: { settingsFocus = nil }) { SettingsView(focus: settingsFocus) }

@@ -1092,9 +1092,9 @@ There is no lock per folder any more. Android deletes the `folder_lock` preferen
 | Library search | The name matches; nothing inside the folder does | As any folder |
 | Folder tool | A health folder named in any chat, or meant by "this folder" in a chat begun on it, gets the fixed reply "The folder is locked. Tell the user to open it in Library and ask in the box on its page." Nothing else of it, not even its count of papers | In a chat begun on it: as any folder. In any other chat: the same fixed reply, also while open |
 | The tail | Never joins | Joins only in a chat begun on it, as phase 1 |
-| A chat on it | Phase 1's "This chat is locked with Your health." screen with **Unlock**; a message cannot be sent, and a running answer still ends | As any chat |
+| A chat on it | Phase 1's "This chat is locked with Your health." screen with **Unlock**. The bar says "Your health is locked" in place of the name of the chat and has only the way back. A message cannot be sent, and a running answer still ends | As any chat |
 | The notice of a finished answer (`turns/Away.kt`, iPhone `App/Away.swift`) | For a chat under the lock: "Your answer is ready", no text, on every screen | The same: the notice never carries a health chat's words |
-| The Chats list | An Explain chat shows its title "Explain: locked report", without the paper's name | With the name |
+| The Chats list | An Explain chat shows its title "Explain: locked report", without the paper's name, also in the menu of its row. Another chat keeps its name in the list | With the name |
 | Share as PDF, Save all papers, Rename | Not offered | As any folder |
 
 With the switch off, or no screen lock, all of the above behaves as "open", except the folder tool and the tail, which keep the rule of phase 1: a health folder by name in another chat is read, as any folder.

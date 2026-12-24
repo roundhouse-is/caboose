@@ -115,10 +115,17 @@ final class UnderLockUITests: ScreenTest {
         let kept = app.descendants(matching: .any).matching(NSPredicate(format: "value CONTAINS 'For the summer.'")).firstMatch
         XCTAssert(kept.waitForExistence(timeout: patience), "the new words are gone")
     }
+    func testTheMenuOfALockedReportChatDoesNotNameTheReport() {
+        launch("locked-explain-list", away: 6)
+        tapFirst(app.buttons["More for Explain: locked report"], until: button("Delete chat")); shot("ios-menu-of-a-locked-report-chat")
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Explain: ' AND NOT label BEGINSWITH 'Explain: locked report'")).firstMatch.exists, "the menu names the report")
+    }
     func testLiveOverALockedChatHidesItsWordsAndGoesOn() async throws {
         launch("locked-chat", away: 6)
         tap("Unlock"); seen("bulging disc")
         tapFirst(app.buttons["Live"], until: app.buttons["End Live"])
+        // On a phone that was never asked, the question of the app comes before the one of iOS.
+        if app.buttons["Allow"].waitForExistence(timeout: 3) { app.buttons["Allow"].tap() }
         if question("Allow").waitForExistence(timeout: 5) { allow("Allow") }
         seen("In the chat: ")
         try await leaveAndReturn("ios-live-back-after-six", without: "In the chat: ")
