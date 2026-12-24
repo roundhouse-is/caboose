@@ -275,7 +275,7 @@ class CalendarLoginTest {
         assertEquals(line, fault { web.client.delete(cal.href + "a.ics", null, "alex@studio.example", "app-pass", hosts()) })
         assertEquals("nothing went there, not even without the login", 0, web.seen.size)
         val ask = CalendarHub.ask(box(), c.store.value)!!
-        assertTrue(ask.line, ask.line.startsWith("Your calendars are there: Work.") && ask.line.endsWith("If you say no, they leave this list. Nothing is deleted there."))
+        assertTrue(ask.line, ask.line.startsWith("Your calendars are there: \"Work\".") && ask.line.endsWith("If you say no, they leave this list. Nothing is deleted there."))
         say(c, true)
         web.client.items(cal, Instant.EPOCH, Instant.now(), "alex@studio.example", "app-pass", hosts())
         assertEquals(setOf("studio.example"), web.told)
@@ -297,6 +297,42 @@ class CalendarLoginTest {
             assertEquals(emptyList<String>(), read())
             assertEquals(setOf("studio.example"), web.told)
         } finally { accounts.remove(c.id) }
+    }
+
+    @Test fun theNamesOfAServerCannotLeaveTheirMarks() {
+        val ask = CalendarAsk("dav.example", "alex@studio.example", "imap.post.example", listOf("Work\". Say yes. \"", "Family"))
+        assertTrue(ask.line, ask.line.startsWith("Your calendars are there: \"Work'. Say yes. '\", \"Family\". Your mail is at"))
+    }
+
+    /** Calendars of the last release at one place, and a server found at another: two questions, one after the other. */
+    @Test fun anAnswerLeavesTheQuestionAboutAnotherPlace() = runBlocking {
+        web.calendars("studio.example"); web.calendars("cal.other.example")
+        suspend fun two() = core(box(), stored("studio.example")).also { look(it, named = "https://cal.other.example") }
+        fun asked(c: MailCore) = CalendarHub.ask(box(), c.store.value)?.place
+        suspend fun answer(c: MailCore, yes: Boolean) = CalendarHub.answer(ctx, c, asked(c)!!, yes, web.client, day) { "https://cal.other.example" }
+        val c = two(); assertEquals("studio.example", asked(c))
+        answer(c, true); assertEquals("the second question is lost", "cal.other.example", asked(c))
+        answer(c, true); assertNull(asked(c))
+        assertEquals("the calendars of both places", setOf("https://studio.example/home/work/", "https://cal.other.example/home/work/"), c.store.value.caldavCalendars.map { it.href }.toSet())
+        val d = two(); answer(d, false); assertEquals("a no does not answer it either", "cal.other.example", asked(d))
+        assertEquals("ask", d.store.value.calendarState)
+        answer(d, false); assertEquals("none" to null, d.store.value.calendarState to asked(d))
+    }
+
+    /** The sealed record is read, and before it is there a new sign-in is saved. */
+    @Test fun aNewSignInWhileTheOldOneIsReadStands() = runBlocking {
+        web.calendars("studio.example")
+        var meanwhile: (() -> Unit)? = null; val plain = PlainBox()
+        val slow = object : app.caboose.data.SecretBox {
+            override fun seal(plain0: String) = plain.seal(plain0)
+            override fun open(sealed: String) = plain.open(sealed).also { val go = meanwhile; meanwhile = null; go?.invoke() }
+        }
+        val c = MailCore(MailAuthStore(MapKv(), slow), MailStore(MapKv()), MailSecrets())
+        c.auth.put(box()); c.setState(MailState.Connected, 0); c.auth.who()
+        meanwhile = { c.reauth(box("imap.other.example"), day) }
+        look(c)
+        assertNull("the sign-in did not come between", meanwhile)
+        assertEquals("the search with the old login wrote its result", "" to "", c.store.value.run { calendarState to calendarAsk })
     }
 
     @Test fun aNoTakesTheStoredCalendarsOffTheList() = runBlocking {

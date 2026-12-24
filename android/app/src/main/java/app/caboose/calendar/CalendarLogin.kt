@@ -45,7 +45,8 @@ data class LoginHosts(val mail: String = "", val agreed: Set<String> = emptySet(
 
 /** The question whether the login of a mailbox may go to [place]. [names] are calendars that were read there before, never what a server says that nobody agreed to. */
 data class CalendarAsk(val place: String, val address: String, val mail: String, val names: List<String> = emptyList()) {
-    private fun few() = names.take(3).joinToString(", ") + if (names.size > 3) " and ${names.size - 3} more" else ""
+    // The marks show where the words of the server end, so it cannot close them itself.
+    private fun few() = names.take(3).joinToString(", ") { "\"${it.replace('"', '\'')}\"" } + if (names.size > 3) " and ${names.size - 3} more" else ""
     val title get() = "Send your mail password to $place?"
     val line get() = (if (names.isEmpty()) "A calendar server answered there. " else "Your calendars are there: ${few()}. ") +
         "Your mail is at $mail, so this may be another company. To read calendars there, Caboose has to send it the password of $address." +

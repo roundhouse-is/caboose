@@ -113,12 +113,13 @@ object CalendarHub {
      * [named] gives the address that a domain names for its calendars.
      */
     suspend fun syncAccount(ctx: Context, core: MailCore, client: CalDav = http, now: Long = System.currentTimeMillis(), named: suspend (String) -> String = MailLookup::calendarServer) {
+        // A search that began before a new sign-in, or before the mailbox was switched off or removed, writes nothing. The number comes
+        // before the login, which could be the old one otherwise.
+        val began = core.epoch
         val account = runCatching { core.account() }.getOrNull() ?: return
         if (account.kind != AccountKind.imap_password) return
         // The mail server did not take this login just now. Until it is clear whether it is still good, no other server is tried with it.
         if (core.state() == MailState.Failed(Fault.RefusedOnce)) return
-        // A search that began before a new sign-in, or before the mailbox was switched off or removed, writes nothing.
-        val began = core.epoch
         if (LoginHosts.google(account.imapHost)) {
             core.result(began) { it.copy(calendarState = "none", calendarNote = "", calendarAsk = "", calendarAt = now) }
             return
@@ -128,15 +129,16 @@ object CalendarHub {
             val hosts = LoginHosts(account.imapHost, core.store.value.calendarYes)
             val found = discover(account, base, client, hosts)
             core.result(began) { p ->
-                // Stored calendars that wait for an answer stay until it comes.
-                val open = p.caldavCalendars.filter { c -> waits(c.href, hosts) && found.none { it.id == c.id } }
+                // Stored calendars that wait for an answer stay until it comes, and those at an agreed place that this search did not look at.
+                val seen = found.map { LoginHosts.place(it.href) }.toSet()
+                val open = p.caldavCalendars.filter { c -> (waits(c.href, hosts) || LoginHosts.place(c.href).let { it in p.calendarYes && it !in seen }) && found.none { it.id == c.id } }
                 val kept = (found + open).filter { LoginHosts.place(it.href) !in p.calendarNo }
                 p.copy(caldavCalendars = kept, calendarState = if (kept.isEmpty()) "none" else "found", calendarNote = "", calendarAsk = "", calendarAt = now)
             }
         } catch (e: CalDavFault) {
             val state = when { e.ask.isNotEmpty() -> "ask"; e.refused -> "refused"; e.offline -> "offline"; else -> "error" }
             core.result(began) { p ->
-                if (e.none || e.ask in p.calendarNo) p.copy(calendarState = if (p.caldavCalendars.isEmpty()) "none" else p.calendarState, calendarNote = "", calendarAsk = "", calendarAt = now)
+                if (e.none || e.ask in p.calendarNo) p.copy(calendarState = if (p.caldavCalendars.isEmpty()) "none" else p.calendarState.ifEmpty { "found" }, calendarNote = "", calendarAsk = "", calendarAt = now)
                 else if (e.ask.isEmpty()) p.copy(calendarState = state, calendarNote = e.message.orEmpty(), calendarAt = now)
                 else p.copy(calendarState = state, calendarNote = "", calendarAsk = e.ask, calendarAt = now)
             }
@@ -148,9 +150,9 @@ object CalendarHub {
 
     private const val AGAIN_MS = 24 * 3_600_000L
 
-    /** Whether opening the mailbox looks for calendars: the first time, after no connection, and once a day while there are none. */
-    fun due(p: MailPrefs, now: Long): Boolean = p.caldavCalendars.isEmpty() && p.calendarAsk.isEmpty() &&
-        (p.calendarState.isEmpty() || p.calendarState == "offline" || now - p.calendarAt !in 0 until AGAIN_MS)
+    /** Whether opening the mailbox looks for calendars: the first time, after a search that was cut off or had no connection, and once a day while there are none. */
+    fun due(p: MailPrefs, now: Long): Boolean = p.calendarAsk.isEmpty() &&
+        (p.calendarState.isEmpty() || p.caldavCalendars.isEmpty() && (p.calendarState == "offline" || now - p.calendarAt !in 0 until AGAIN_MS))
 
     private fun waits(href: String, hosts: LoginHosts) = href.toHttpUrlOrNull()?.let { it.isHttps && !hosts.may(it) } == true
 
@@ -164,14 +166,18 @@ object CalendarHub {
 
     /** Keeps the person's answer about [place]. A yes looks for calendars there at once, a no takes the ones there off the list. */
     suspend fun answer(ctx: Context, core: MailCore, place: String, yes: Boolean, client: CalDav = http, now: Long = System.currentTimeMillis(), named: suspend (String) -> String = MailLookup::calendarServer) {
+        var look = false
         core.store.update { p ->
+            // A server at another place goes on waiting for its own answer.
+            val ask = if (p.calendarAsk == place) "" else p.calendarAsk
+            look = yes && (p.calendarAsk == place || p.caldavCalendars.isEmpty())
             // The blank state makes the next opening look again when this search is cut off.
-            if (yes) p.copy(calendarYes = p.calendarYes + place, calendarNo = p.calendarNo - place, calendarAsk = "", calendarState = if (p.caldavCalendars.isEmpty()) "" else p.calendarState)
+            if (yes) p.copy(calendarYes = p.calendarYes + place, calendarNo = p.calendarNo - place, calendarAsk = ask, calendarState = if (look) "" else p.calendarState)
             else p.caldavCalendars.filter { LoginHosts.place(it.href) != place }.let { left ->
-                p.copy(calendarNo = p.calendarNo + place, calendarAsk = "", caldavCalendars = left, calendarState = if (left.isEmpty()) "none" else p.calendarState, calendarAt = now)
+                p.copy(calendarNo = p.calendarNo + place, calendarAsk = ask, caldavCalendars = left, calendarState = if (left.isEmpty() && ask.isEmpty()) "none" else p.calendarState, calendarAt = now)
             }
         }
-        if (!yes || core.store.value.caldavCalendars.isNotEmpty()) return
+        if (!look) return
         syncAccount(ctx, core, client, now, named)
         core.store.update { if (it.calendarState == "none") it.copy(calendarNote = "No calendars were found at $place.") else it }
     }

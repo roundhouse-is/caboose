@@ -41,7 +41,9 @@ An address that may not get the login is asked without one. A website there mean
 
 A calendar that is stored at a host outside the rule was found before the rule was there. It stays listed, nothing is sent to it, and a read says "Your mail password goes to calendar.example.org only when you say so. Open this mailbox in Connections to answer." A trip that reads the calendar shows that line on its card. A search never takes a waiting calendar off the list, only a no does.
 
-The name of a calendar is one line of at most 40 characters, whatever its server sends.
+With stored calendars at one place and a server found at another there are two questions, one after the other. An answer about one leaves the other.
+
+The name of a calendar is one line of at most 40 characters, whatever its server sends. In the question it stands in quotation marks.
 
 A mailbox at Google is not searched for calendars, also with an own domain: Google opens calendars only to its [own sign-in](https://developers.google.com/workspace/calendar/caldav/v2/guide), not to an app password. The host of the mail server tells it.
 
