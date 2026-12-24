@@ -26,6 +26,9 @@ nonisolated enum Keychain {
     /// What came of a look: the text, nothing for good, or nothing just now, as when the Keychain of a phone that has just started is still shut.
     enum Found: Equatable { case text(String), gone, notNow }
     static func look(_ account: String, in drawer: Drawer = .server) -> Found {
+        #if DEBUG
+        if Debug.keychainShut { return .notNow }
+        #endif
         var q = query(account, drawer)
         q[kSecReturnData] = true
         var out: CFTypeRef?

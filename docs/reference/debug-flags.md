@@ -237,6 +237,7 @@ Debug builds read these from the launch environment. Release builds do not have 
 |---|---|
 | `CABOOSE_DRIVE` | Use a stand-in for Google at this address for backups to [Google Drive](../architecture/drive-backup.md#on-iphone): `/auth`, `/token`, `/drive/v3` and `/upload/drive/v3` below it. The build needs no Google client |
 | `CABOOSE_FRESH` | Start as after an install: chats, memory, settings, keys and place alerts are deleted |
+| `CABOOSE_KEYCHAIN_SHUT` | With `1`, every look into the Keychain answers "not now", as before the first unlock, with Brave and Nowledge Mem set up, to see what the pages say of [a key that does not open](../architecture/storage.md#sealed-secrets) |
 | `CABOOSE_SEED_RUN_TIMES`, `CABOOSE_SEED_THEME` | With `demo`, an invented timing record of timetable runs, mail looks and price checks over the last weeks, and opens **Background runs** under About; with `empty`, none. `CABOOSE_SEED_THEME=light` or `dark` sets the look |
 | `CABOOSE_SERVER_URL`, `CABOOSE_SERVER_KEY` | Connect to this server and skip setup. Only used when no server is set up |
 | `CABOOSE_SERVICES` | Use a stand-in for the [known services](../architecture/service-sign-in.md) at this address: `/auth` for the sign-in page, `/openrouter`, `/mammouth` and so on for each service, and for a ChatGPT plan `/chatgpt-auth` in place of OpenAI's sign-in host and `/chatgpt` in place of its API |

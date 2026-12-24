@@ -695,6 +695,7 @@ struct RootView: View {
                     app.settings.look = l
                 }
                 if !app.ready { await Debug.connect(app); Debug.search(app) }
+                Debug.shutKeys(app)
                 Debug.seed(app, router: router)
                 if Debug.seedScreen == nil { await app.refresh() }
                 if Debug.navSeed == "live" { try? router.grant(.live) }

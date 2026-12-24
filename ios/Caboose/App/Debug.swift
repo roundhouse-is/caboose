@@ -3489,6 +3489,15 @@ enum Debug {
         }
     }
 
+    /// The Keychain answers as on an iPhone that nobody has unlocked since it started.
+    nonisolated static let keychainShut = ProcessInfo.processInfo.environment["CABOOSE_KEYCHAIN_SHUT"] != nil
+    /// What has its key there, for pictures of the pages.
+    static func shutKeys(_ app: AppModel) {
+        guard keychainShut else { return }
+        app.settings.searchBy = SearchKind.brave.id
+        app.settings.mem = MemSettings(on: true, url: "https://mem.example.org")
+    }
+
     /// Every mail server is a stand-in on this Mac, at these ports for IMAP and SMTP and without TLS.
     nonisolated static let mail: (imap: NWEndpoint.Port, smtp: NWEndpoint.Port)? = {
         guard let p = env["CABOOSE_MAIL_PORTS"]?.split(separator: ":").compactMap({ NWEndpoint.Port(String($0)) }), p.count == 2 else { return nil }
