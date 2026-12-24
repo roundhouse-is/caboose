@@ -33,6 +33,8 @@ extension FolderWork {
         to(&new)
         if new != f.told { f.told = new; save() }
     }
+    /// The person says whether the two payments of `key` are one, see `FolderExpenses.twins`. Nil takes the answer back.
+    func samePayment(_ f: Folder, _ key: String, _ yes: Bool?) { note(f) { $0.movedSame[key] = yes } }
 
     /// iOS has shown what was planned until now, so it was said.
     func caughtUp(_ f: Folder, now at: Date? = nil) {

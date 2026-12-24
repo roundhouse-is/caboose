@@ -8,6 +8,7 @@ struct FolderExpensesView: View {
     let state: FolderState
     let open: Bool
     let onAddExpense: () -> Void
+    let onSame: (FolderExpenses.Twin, Bool) -> Void
     let onFix: (FolderEntry) -> Void
 
     @Environment(AppModel.self) private var app
@@ -21,7 +22,7 @@ struct FolderExpensesView: View {
         let zone = TimeZone.current, all = items
         return folder.told.receipts.filter { !FolderExpenses.covered($0, items: all, trip: trip, zone: zone) }
     }
-    private var items: [FolderExpenses.ExpenseItem] { FolderExpenses.items(state: state) }
+    private var items: [FolderExpenses.ExpenseItem] { FolderExpenses.items(state: state, same: folder.told.movedSame) }
 
     var body: some View {
         if !offers.isEmpty || !items.isEmpty {
@@ -72,7 +73,29 @@ struct FolderExpensesView: View {
         .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.amber, fill: Ink.amberFill)
     }
 
+    /// One question at a time, as about two papers of one bill. Both count until it is answered.
+    private func samePayment(_ t: FolderExpenses.Twin) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Is this the same payment?").voice(.strong).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+            side(t.typed.sourceLabel, t.typed)
+            side(t.read.isMail ? "From a mail" : "From a receipt", t.read)
+            Pair {
+                Button("Same payment") { onSame(t, true) }.buttonStyle(MainButton()).accessibilityLabel("These two are the same payment")
+                Button("Not the same") { onSame(t, false) }.buttonStyle(OutlineButton()).accessibilityLabel("These two are not the same payment")
+            }
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.amber, fill: Ink.amberFill)
+    }
+    private func side(_ label: String, _ item: FolderExpenses.ExpenseItem) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label).voice(.small, Ink.soft)
+            Text(item.line).voice(.body).fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
     @ViewBuilder private var expensesContent: some View {
+        let items = items
         let totals = FolderExpenses.totals(items)
         let byDay = FolderExpenses.byDay(items)
         let uncounted = items.count { $0.needsCompare }
@@ -93,6 +116,7 @@ struct FolderExpensesView: View {
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
 
+        if open, let t = FolderExpenses.twins(items, folder.told.movedSame).first { samePayment(t) }
         ForEach(byDay) { dayGroup in
             let dayTotal = dayGroup.totals.map(\.shown).joined(separator: ", ")
             VStack(alignment: .leading, spacing: 6) {

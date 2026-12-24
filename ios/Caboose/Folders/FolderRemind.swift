@@ -50,7 +50,7 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
     var said: [String: String] = [:]
     /// What the person moved with Later, and to which day.
     var moved: [String: String] = [:]
-    /// Answers whether two appointment or deadline entries are the same one moved, by their ids as "a:b".
+    /// Answers whether two appointment or deadline entries are the same one moved, and what the person said about two payments, by their ids as "a:b".
     var movedSame: [String: Bool] = [:]
     var draft: FolderDraft?
     /// The replies that the server wrote for steps, kept until the step or the choice changes.

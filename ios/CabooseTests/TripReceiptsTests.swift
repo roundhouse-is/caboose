@@ -225,6 +225,65 @@ import Testing
         #expect(covered(offer("", "14.20 EUR", "2027-03-19T10:00:00+00:00")), "a receipt with no merchant matches on amount and currency")
     }
 
+    /// An entry read from the mail of its own number.
+    private func fromMail(_ id: Int, _ amount: String, _ day: String, _ merchant: String) -> (FolderMail, FolderEntry) {
+        var e = handAdded(id, amount, day, merchant)
+        e.mail = 900 + id
+        let m = FolderMail(id: 900 + id, box: 1, uid: 900 + id, messageId: "<\(id)@rides.example>", sender: "billing@rides.example", name: merchant, subject: "Your receipt",
+                           at: date("\(day)T19:00:00+00:00"), text: "Total paid: \(amount).", place: .inside)
+        return (m, e)
+    }
+
+    @Test func aTypedPaymentAndTheSameOneFromAMailCountOnceAfterThePersonSaidSo() throws {
+        let store = try Store.temporary(), f = try tripFolder(store), (mail, read) = fromMail(21, "24.80 EUR", "2027-03-20", "Taxi Rank Lisboa")
+        let state = FolderState([mail], f.entries + [handAdded(20, "24.80 EUR", "2027-03-19", "Taxi Rank"), read], zone: zone)
+        let open = FolderExpenses.items(state: state, zone: zone)
+        #expect(FolderExpenses.totals(open).map(\.total) == [Decimal(string: "49.60")], "both count until it is answered")
+        let twin = try #require(FolderExpenses.twins(open, [:]).first)
+        #expect(twin.typed.id == 20 && twin.read.id == 21)
+
+        let w = work(store, Box([], own: own))
+        w.samePayment(f, twin.key, true)
+        let once = FolderExpenses.items(state: state, zone: zone, same: f.told.movedSame)
+        #expect(FolderExpenses.totals(once).map(\.total) == [Decimal(string: "24.80")])
+        #expect(once.map(\.id) == [21], "the one with the mail stays")
+        #expect(once.first?.duplicateNote == "Added by hand too")
+        #expect(FolderExpenses.twins(once, f.told.movedSame).isEmpty)
+
+        w.samePayment(f, twin.key, false)
+        let two = FolderExpenses.items(state: state, zone: zone, same: f.told.movedSame)
+        #expect(FolderExpenses.totals(two).map(\.total) == [Decimal(string: "49.60")])
+        #expect(FolderExpenses.twins(two, f.told.movedSame).isEmpty, "it is asked once")
+
+        w.samePayment(f, twin.key, nil)
+        #expect(FolderExpenses.twins(FolderExpenses.items(state: state, zone: zone, same: f.told.movedSame), f.told.movedSame).count == 1, "Undo asks again")
+    }
+
+    @Test func twoRealPaymentsOfOneSumStayTwo() throws {
+        let store = try Store.temporary(), f = try tripFolder(store), (mail, read) = fromMail(22, "24.80 EUR", "2027-03-19", "Taxi Rank")
+        let typed = [20, 21].map { handAdded($0, "24.80 EUR", "2027-03-19", "Taxi Rank") }
+        let state = FolderState([mail], f.entries + typed + [read], zone: zone)
+        let same = [FolderState.pairKey(20, 22): true, FolderState.pairKey(21, 22): true]
+        let items = FolderExpenses.items(state: state, zone: zone, same: same)
+        #expect(Set(items.map(\.id)) == [21, 22], "one mail stands for one typed payment")
+        #expect(FolderExpenses.totals(items).map(\.total) == [Decimal(string: "49.60")])
+        #expect(FolderExpenses.twins(items, same).isEmpty)
+    }
+
+    @Test func onlyALikePaymentIsAskedAbout() throws {
+        let store = try Store.temporary(), f = try tripFolder(store)
+        func asked(_ amount: String, _ day: String, _ merchant: String) -> Int {
+            let (mail, read) = fromMail(21, amount, day, merchant)
+            let state = FolderState([mail], f.entries + [handAdded(20, "24.80 EUR", "2027-03-18", "Taxi Rank"), read], zone: zone)
+            return FolderExpenses.twins(FolderExpenses.items(state: state, zone: zone), [:]).count
+        }
+        #expect(asked("24.80 EUR", "2027-03-21", "Taxi Rank") == 1)
+        #expect(asked("24.90 EUR", "2027-03-18", "Taxi Rank") == 0, "another sum")
+        #expect(asked("24.80 GBP", "2027-03-18", "Taxi Rank") == 0, "another currency")
+        #expect(asked("24.80 EUR", "2027-03-18", "Cafe Aurora") == 0, "another seller")
+        #expect(asked("24.80 EUR", "2027-03-22", "Taxi Rank") == 0, "four days later")
+    }
+
     @Test func aLookDoesNotOfferAReceiptTheFolderAlreadyHasAsAnExpense() async throws {
         let hotel = mail(1, from: "billing@stays.example", name: "Hotel Miradouro", subject: "Hotel Miradouro receipt", at: "2027-03-18T15:05:00+00:00", id: "<stay@stays.example>", text: "Hotel Miradouro receipt.\nTotal paid: 450.30 EUR.")
         let taxi = mail(2, from: "receipts@taxis.example", name: "Taxis Lisboa", subject: "Your ride receipt", at: "2027-03-18T21:15:00+00:00", id: "<taxi@rides.example>", text: "Taxi ride receipt.\nTotal paid: 14.20 EUR.")

@@ -1528,7 +1528,10 @@ struct FolderPage: View {
         }
     }
     @ViewBuilder private func expenses(_ f: Folder, _ open: Bool) -> some View {
-        FolderExpensesView(folder: f, state: state, open: open, onAddExpense: { addRequest = AddRequest(choice: .expense) }) { fixing = $0 }
+        FolderExpensesView(folder: f, state: state, open: open, onAddExpense: { addRequest = AddRequest(choice: .expense) }, onSame: { t, yes in
+            desk.word(f) { $0.samePayment(f, t.key, yes) }
+            back = Back(said: yes ? "Counted once" : "Both are counted") { desk.word(f) { $0.samePayment(f, t.key, nil) } }
+        }) { fixing = $0 }
     }
     /// The days of a trip folder by stop, with the gaps and the phase, when its frame has days.
     private func tripPlan(_ f: Folder) -> (frame: TripFrame, plan: TripPlan, phase: TripPhase)? {

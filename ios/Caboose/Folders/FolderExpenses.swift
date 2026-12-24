@@ -16,19 +16,34 @@ nonisolated enum FolderExpenses {
         let currency: String
         let day: Day
         let merchant: String
-        let paidWith: String
+        var paidWith: String
         let otherAmount: String
         let needsCompare: Bool
         let sourceLabel: String
-        let isPaper: Bool
-        let isMail: Bool
-        let mailId: Int
-        let file: PaperFile?
+        var isPaper: Bool
+        var isMail: Bool
+        var mailId: Int
+        var file: PaperFile?
         var duplicateNote = ""
         var refund = false
+        /// The entries that this row speaks for besides its own.
+        var with: [Int] = []
+        /// The person typed or said the same payment, and it is this row.
+        var alsoTyped = false
 
         var counted: Bool { !needsCompare && !refund }
         var shown: String { shownAmount(amount, currency) }
+        var line: String { [merchant.isBlank ? "Expense" : merchant, shown, FolderTrip.on(day)].joined(separator: ", ") }
+        /// Only the person says that it was paid, no mail and no receipt.
+        fileprivate var typed: Bool { (entry.added || entry.said) && !isMail && !isPaper }
+        fileprivate var read: Bool { (isMail || isPaper) && !alsoTyped }
+    }
+
+    /// A payment that the person typed or said and one from a mail or a receipt that may be the same.
+    struct Twin: Equatable, Sendable {
+        let typed: ExpenseItem, read: ExpenseItem
+        /// Under this the answer is kept in `FolderTold.movedSame`.
+        var key: String { FolderState.pairKey(typed.id, read.id) }
     }
 
     struct CurrencyTotal: Equatable, Identifiable, Sendable {
@@ -129,7 +144,31 @@ nonisolated enum FolderExpenses {
         }
     }
 
-    static func items(state: FolderState, zone: TimeZone = .current) -> [ExpenseItem] {
+    /// Days between which a typed payment and one that was read may be the same: a mail often comes later, or the person typed another day.
+    private static let near = 3
+
+    private static func samePayment(_ a: ExpenseItem, _ b: ExpenseItem) -> Bool { a.currency == b.currency && a.amount == b.amount && !a.refund && !b.refund }
+    /// What the person said about two rows, by any of the entries that they speak for. Nil when nothing.
+    private static func said(_ a: ExpenseItem, _ b: ExpenseItem, _ same: [String: Bool]) -> Bool? {
+        let l = (a.with + [a.id]).flatMap { x in (b.with + [b.id]).compactMap { same[FolderState.pairKey(x, $0)] } }
+        return l.isEmpty ? nil : l.contains(true)
+    }
+
+    /// What the person is asked about: a typed and a read payment that both count, of one sum and one seller and near in time, about which they
+    /// said nothing yet in `same`. Only the person can tell, since two rides can cost the same.
+    static func twins(_ items: [ExpenseItem], _ same: [String: Bool]) -> [Twin] {
+        items.filter { $0.typed && $0.counted }.compactMap { t in
+            let name = normMerchant(t.merchant)
+            return items.first { r in
+                guard r.read, r.counted, samePayment(t, r), abs(t.day.days(to: r.day)) <= near, said(t, r, same) == nil else { return false }
+                let m = normMerchant(r.merchant)
+                return name.isEmpty || m.isEmpty || m == name || m.contains(name) || name.contains(m)
+            }.map { Twin(typed: t, read: $0) }
+        }
+    }
+
+    /// A typed payment and one that was read are one row only when the person said so in `same`, see `FolderTold.movedSame` and `twins`.
+    static func items(state: FolderState, zone: TimeZone = .current, same: [String: Bool] = [:]) -> [ExpenseItem] {
         // A trip counts what is dated from its first day to the day after its last. What the person typed or said they paid always
         // counts: people pay before and after a trip.
         let tripWindow = state.trip.flatMap(Self.tripWindow)
@@ -182,12 +221,30 @@ nonisolated enum FolderExpenses {
                     needsCompare: kept.needsCompare, sourceLabel: kept.sourceLabel,
                     isPaper: kept.isPaper || extra.isPaper, isMail: kept.isMail || extra.isMail,
                     mailId: kept.mailId != 0 ? kept.mailId : extra.mailId,
-                    file: kept.file ?? extra.file, duplicateNote: note, refund: kept.refund || extra.refund
+                    file: kept.file ?? extra.file, duplicateNote: note, refund: kept.refund || extra.refund,
+                    with: kept.with + [extra.id] + extra.with
                 )
                 out[dupIndex] = kept
             } else {
                 out.append(item)
             }
+        }
+        for typed in out.filter(\.typed) {
+            guard let i = out.firstIndex(where: { $0.read && samePayment(typed, $0) && said(typed, $0, same) == true }) else { continue }
+            let read = out[i]
+            var one = read.needsCompare ? typed : read
+            one.alsoTyped = true
+            if read.needsCompare {
+                // While the amount of the receipt is not checked, what the person typed counts.
+                one.isPaper = read.isPaper; one.isMail = read.isMail; one.mailId = read.mailId; one.file = read.file; one.with = read.with + [read.id]
+                one.duplicateNote = "Also matched \(read.isMail ? "mail" : "photo"): \(read.sourceLabel)"
+            } else {
+                if one.paidWith.isBlank { one.paidWith = typed.paidWith }
+                one.with = read.with + [typed.id]
+                one.duplicateNote = [read.duplicateNote, typed.entry.said ? "You said this too" : "Added by hand too"].filter { !$0.isEmpty }.joined(separator: " · ")
+            }
+            out[i] = one
+            out.removeAll { $0.typed && $0.id == typed.id }
         }
         return out
     }
