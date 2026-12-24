@@ -31,6 +31,7 @@ Debug builds read these `am start` extras. Release builds ignore them. They are 
 
 | Extra | Type | Effect |
 |---|---|---|
+| `news_had` | string | The version that ran before and whose news was seen, such as `0.17.0`, for the line on Chats and the rule on [What's new](../design/whats-new.md). Blank is an app that kept none. |
 | `rh_compact` | boolean | On cold start, compact the newest chat as if it ran on an 8k model, to exercise the summary path. |
 | `rh_drop` | string | Comma-separated model kinds to hide from the model list (`image_generation`, `audio`, `speech`), to see the UI adapt to a server without them. |
 | `rh_research_seed` | string | On cold start, open a pre-seeded research chat in state `plan`, `running`, or `report` for layout and screenshot checks. |
@@ -165,6 +166,7 @@ Debug builds read these from the launch environment. Release builds do not have 
 | `CABOOSE_ASK` | Asks this in a new chat once the app is connected, as the Shortcut does |
 | `CABOOSE_CHAT_MODEL` | The chat model for that connection, `auto` when not set |
 | `CABOOSE_LOCK`, `CABOOSE_LOCK_PROMPT`, `CABOOSE_LOCK_AWAY` | With `on`, `off` or `none`, pretends the iPhone has a screen lock or none for lock screenshots and UI tests; `CABOOSE_LOCK_PROMPT=no` makes the prompt refuse, and `CABOOSE_LOCK_AWAY=6` counts every time in the background as 6 minutes more. Debug builds only |
+| `CABOOSE_NEWS_HAD` | The version that ran before and whose news was seen, such as `0.17.0`, for the line on Chats and the rule on [What's new](../design/whats-new.md). Blank is an app that kept none |
 | `CABOOSE_NOTICE_SECONDS` | The first notice of a letter comes this many seconds after **Remind me**, the second after twice as long, and so on. The planned notices of a folder and those of what is booked come the same way, and iOS asks for its permission also with a seed |
 | `CABOOSE_RESEARCH_SEED` | Open a pre-seeded research chat or report (`plan`, `running`, or `report`) for layout and screenshot checks |
 | `CABOOSE_SEARCH`, `CABOOSE_SEARCH_KEY`, `CABOOSE_SEARCH_URL` | Use this search service: `kagi`, `tavily`, `staan` or `searxng`. It is not checked |

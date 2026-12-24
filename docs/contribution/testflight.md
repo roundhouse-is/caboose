@@ -8,7 +8,7 @@ tags: [contribution, ios, release]
 
 # Send the iPhone app to TestFlight
 
-The app is on App Store Connect as "Caboose: Your AI Assistant", because "Caboose" alone was taken. People join through the public link of the group "Friends & Family", which works once Apple has let a build through. After `release.yml` uploads a build, it waits for Apple to finish processing it, copies the "What to test" text from the previous build in "Friends & Family" if the new build has none, adds the build to that group, and submits it for beta app review when it is ready for submission. Nobody has installed a build from TestFlight on a real iPhone yet.
+The app is on App Store Connect as "Caboose: Your AI Assistant", because "Caboose" alone was taken. People join through the public link of the group "Friends & Family", which works once Apple has let a build through. After `release.yml` uploads a build, it waits for Apple to finish processing it, writes "What to test" if the build has none, adds the build to that group, and submits it for beta app review when it is ready for submission. Nobody has installed a build from TestFlight on a real iPhone yet.
 
 | Build | Sent | Last change to the app in it | What Apple said |
 |---|---|---|---|
@@ -50,7 +50,7 @@ Look at the exported file before the upload. `codesign -d --entitlements -` has 
 
 The version comes from `ios/project.yml` and is raised by the [release pull request](releases.md). The build number in the project stays 1. `ios/store.plist` leaves it to Xcode, which manages the number at each upload. Add a build that was sent by hand to the table at the top. The one of a release is made from its tag.
 
-After some minutes the build is under TestFlight. For a release build, `release.yml` handles waiting, copying "What to test", adding it to "Friends & Family", and submitting it for beta app review. To send a build that was missed or uploaded from a Mac, start `release.yml` by hand with `testflight_version` set to its `X.Y.Z` version.
+After some minutes the build is under TestFlight. For a release build, `release.yml` handles waiting, writing "What to test", adding it to "Friends & Family", and submitting it for beta app review. To send a build that was missed or uploaded from a Mac, start `release.yml` by hand with `testflight_version` set to its `X.Y.Z` version.
 
 | Testers | How many | Review |
 |---|---|---|
@@ -110,16 +110,8 @@ They are in App Store Connect under TestFlight, Test Information. Change them th
 
 **What to Test**
 
-> Please try these on a real iPhone. So far the app ran only on a simulator.
->
-> - Set up your server. Did you always know what to do next?
-> - Live: talk to Caboose, interrupt it, use headphones.
-> - Set a timer and an alarm, add an event and a reminder.
-> - Ask something that needs your location.
-> - Leave the app while it answers, and come back.
-> - Share a web page, a photo and a PDF to Caboose from another app.
-> - Make a backup and restore it.
->
+`release.yml` writes it for each build: the lines for the iPhone from [`WHATS-NEW.md`](releases.md#what-is-new), and below them these words. A text that a build already has is kept.
+
 > Tell us what surprised you, what was hard to read, and where you waited too long. Do not put keys or private chats in a report.
 
 **Feedback Email**: `hello@caboose.roundhouse.is`

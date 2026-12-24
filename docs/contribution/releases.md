@@ -15,11 +15,59 @@ A release is two APKs on a GitHub release, and the iPhone app of the same commit
 1. Every push to `main` runs `release-please.yml`. It reads the commits since the last release and keeps one release pull request up to date, with the new version and `CHANGELOG.md`. Before 1.0 a `feat` or a breaking change raises the middle number and a `fix` the last one.
 2. Go through [Before the merge](#before-the-merge).
 3. Merge the pull request. This is the decision to release. release-please tags the merge and makes the release as a draft, which only maintainers see.
-4. `release.yml` builds both APKs without a signature, signs them in a job of its own, attaches them with their [mapping files](#reading-a-crash) and `SHA256SUMS`, says in the notes which file to take, and publishes the draft. It also archives the iPhone app, signs it, uploads it to TestFlight, waits for Apple to finish processing it, copies the "What to test" text from the previous build in "Friends & Family" if the new build has none, adds it to that group, and submits it for beta app review when ready. Both signings wait for one approval, and a failure of the iPhone app does not hold up the APKs. The iPhone app is built with the Xcode named as `DEVELOPER_DIR` in the workflow, and the `ios` job of [the checks](ci.md) tests it with the same one. Change both together. Use the same one for a build by hand.
+4. `release.yml` builds both APKs without a signature, signs them in a job of its own, attaches them with their [mapping files](#reading-a-crash) and `SHA256SUMS`, puts the entry of the version from [`WHATS-NEW.md`](#what-is-new) above the commits in the notes, says which file to take, and publishes the draft. It also archives the iPhone app, signs it, uploads it to TestFlight, waits for Apple to finish processing it, writes "What to test" from the same entry if the build has no such text, adds it to the group "Friends & Family", and submits it for beta app review when ready. Both signings wait for one approval, and a failure of the iPhone app does not hold up the APKs. The iPhone app is built with the Xcode named as `DEVELOPER_DIR` in the workflow, and the `ios` job of [the checks](ci.md) tests it with the same one. Change both together. Use the same one for a build by hand.
 
 When a step fails, or signing is not switched on, the release stays a draft and nobody sees it. Start `release.yml` by hand with the tag to try again. With an empty tag it only builds, and keeps the unsigned files with the run. With `testflight_version` set to `X.Y.Z` (and `tag` empty), it skips the builds and runs only the step that adds that existing TestFlight version to "Friends & Family" and submits it for beta app review.
 
 The version is written in `android/app/build.gradle.kts` and `ios/project.yml`. Only the release pull request changes it. `versionCode` follows from it: 1.2.3 becomes 1002003.
+
+## What is new
+
+`WHATS-NEW.md` at the root of the repository says in plain words what changed for people, version by version, newest first. It is the only place for these texts:
+
+| Where | What it takes |
+|---|---|
+| Both apps, **More settings**, **What's new**, and the line on Chats | The build puts the file into the app. See [What's new](../design/whats-new.md) |
+| The notes on GitHub | The entry of the version as it stands, above the list of commits |
+| "What to test" on TestFlight | The lines for the iPhone, then "Tell us what surprised you, what was hard to read, and where you waited too long. Do not put keys or private chats in a report." |
+
+The agent that prepares the release writes the entry, and a second agent checks it against the commits.
+
+```
+## 0.18.0 (24 December 2026)
+
+### New
+
+- Two notices for what you booked: one the evening before, and one when it is time to go, with a button for the way.
+
+### Fixed
+
+- Android: Sending a file to another app works again.
+```
+
+An entry with nothing to tell has "Small repairs. Nothing works differently." under its heading, and no list. When only the other phone has lines, the app shows that sentence.
+
+1. **Say what the person can do now, or what no longer goes wrong.** Not what changed in the code.
+2. **Only what somebody would notice.** Leave out tests, docs, clean-up and repairs of faults that were never in a release.
+3. **New or Fixed.** New is something that was not possible before. A repair is never put under New.
+4. **3 to 6 lines for each phone, the most useful first.** At most 500 characters. Several commits on one thing are one line. Nothing to tell is one sentence: "Small repairs. Nothing works differently."
+5. **One or two short sentences a line, in the words the app shows.** "Your turn", "Talk anytime". No code words, commit titles, issue numbers or names of libraries.
+6. **True as written.** Each line is checked against its commit by somebody who did not write it. No "faster", "better" or "improved" without saying what is different.
+7. **Name the phone** when a line is for one only: start it with "Android: " or "iPhone: ". The app leaves the name out.
+8. **Honest about faults.** When data was shown, lost or sent wrongly, say so plainly, and what the person has to do, if anything.
+9. **Nobody's private matters.** No testers, no real names or examples. A security fault is told without a recipe for using it.
+
+### The entry of the next version
+
+Land the entry on `main` before the release, with the number that the open release pull request carries. release-please rewrites the pull request only when its list of commits changes, and a `docs:` commit does not change it. When the branch of the pull request lacks the entry, bring `main` into it with **Update branch**. Later commits rewrite it as always.
+
+| When | What happens |
+|---|---|
+| The entry is on `main`, the version is not yet raised | Every build is green. An app shows no entry of a version newer than its own |
+| The release pull request has no entry for its version | `theVersionOfTheAppHasAnEntry` is red on both phones, so `gate` is red and nobody can merge it |
+| A later `feat` changes the number of the release pull request | The same test is red. Give the heading the new number |
+| The entry has more than 6 lines or 500 characters for a phone, or a heading that the apps cannot read | Red in every build |
+| A release runs without an entry all the same, such as one for an older tag | `release.yml` warns and goes on: the notes have the commits only, and TestFlight gets only the words for every build |
 
 ## The key
 
@@ -45,7 +93,7 @@ Google asks for the SHA-1 digest of the same certificate. The app compares itsel
    release-please rewrites the pull request after every push to `main`, and each new head needs a run of its own. Merge only the head whose run passed: `gh pr merge --match-head-commit <sha>` refuses any other. Rerun failed jobs only when they broke before their first step or a download was refused, see [when a download fails](ci.md#when-a-download-fails). Any other failure is a fault to fix.
 2. Run `make build/release` with `CABOOSE_SIGNING=<path to keystore.properties>`. Without it the APKs come out unsigned, with `unsigned` in their names. Set `CABOOSE_GOOGLE_CLIENT` to the Google client id of the app, or the build has no [backup to Google Drive](../usage/build-and-run.md#google-drive). Leave `CABOOSE_REPORT_TO` and `caboose.reportTo` unset, so that [reports](../usage/build-and-run.md#address-for-reports) go to the address in the source.
 3. Install the APK over the previous release on a phone and open it. Chats and sign-ins must still be there.
-4. Read the notes in the pull request. They become the notes of the release, so edit them there when they are hard to understand.
+4. Read the notes in the pull request. They become the list of commits in the release, so edit them there when they are hard to understand. What people should know goes into the [entry](#what-is-new), and a second agent has checked it.
 
 ## What GitHub needs
 
