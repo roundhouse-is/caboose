@@ -802,7 +802,7 @@ ALTER TABLE `folders` ADD COLUMN `kind` TEXT NOT NULL DEFAULT ''
 
 ### Slice 2: Medicines and the repeat order
 
-**The Medicines part.** One row per kept medicine, current first by order day, then as-needed ones, then those without an order day. Empty: the line "Add a medicine from a letter, a photo or by hand" and **Add a medicine**. Under the rows, **Add a medicine** and, when no practice is kept, **Add your practice**; when one is, a row "Your practice: {name}, {phone}" that opens the same sheet to change it.
+**The Medicines part.** One row per kept medicine, current first by order day, then as-needed ones, then those without an order day. Empty: the line "Add a medicine from a letter, a photo or by hand" and **Add a medicine**. Under the rows, **Add a medicine** and, when no practice is kept, **Add your practice**; when one is, it stands under Your doctors and opens the same sheet to change it.
 
 | Row | Shows | Spoken |
 |---|---|---|

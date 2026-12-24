@@ -200,10 +200,6 @@ internal fun MedicinesPart(
                     if (practice == null) OutlineButton(HealthWords.ADD_PRACTICE) { onPractice() } else Spacer(Modifier)
                 }
             }
-            if (practice != null) {
-                val phone = HealthOrders.parsePractice(practice).phone
-                TextAction(HealthWords.yourPractice(practice.value, phone), C.text, spoken = HealthWords.yourPractice(practice.value, phone)) { onPractice() }
-            }
         }
     }
 }
