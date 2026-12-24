@@ -33,13 +33,15 @@ An own domain is often an ordinary website at another company than the mailbox. 
 | Plain http | Never |
 | The host of the mail server (IMAP) | Yes |
 | A name below the domain in the table: iCloud `icloud.com`, Fastmail `fastmail.com`, Yahoo `yahoo.com`, Kagi Mail `kagimail.com`, when the mail server is that provider's | Yes |
-| Another name of the same registered domain as the mail server, such as `dav.` beside `imap.` | Android yes, by the public suffix list in OkHttp. iPhone no: iOS gives apps no such list, so the person is asked once |
+| Another name of the mail server's own domain, such as `dav.` beside `imap.` | No, the person is asked once. Some hosters rent out names below their mail domain, and no list knows them all |
 | A host or port the person agreed to | Yes |
 | Anything else, another port too, also when the `_caldavs` record names it | No |
 
-An address that may not get the login is asked without one. A website there means that there are no calendars, and is no fault. Only a 401 with a Basic challenge from a server that says it serves calendars (a `DAV` header with `calendar-access`, there or to `OPTIONS`, or a `DAV:` error body) leads to a question on the page of the mailbox, on iPhone also on the last page after adding it: "Send your mail password to calendar.example.org?" with **No** and **Send password**. Both answers are kept for that mailbox and host. After a no that host is not asked about again; removing the mailbox and adding it again forgets the answer.
+An address that may not get the login is asked without one. A website there means that there are no calendars, and is no fault; a site that is down (5xx, 408, 429) is one. A calendar server there leads to a question: one that answers 401 with a Basic challenge and says it serves calendars (a `DAV` header with `calendar-access`, there or to `OPTIONS`, or a `DAV:` error body), or one that lists calendars without any login. What such a place says is not kept and not shown. The question is on the page of the mailbox, on iPhone also on the last page after adding it, and the row in Connections says **Needs you**, "A calendar needs your answer." The question reads "Send your mail password to calendar.example.org?" with **No** and **Send password**. Both answers are kept for that mailbox and host. After a no that host is not asked about again; removing the mailbox and adding it again forgets the answer, and so does another mail server for the same address.
 
-A calendar that is stored at a host outside the rule was found before the rule was there. It stays listed, nothing is sent to it, and a read says "Your mail password goes to calendar.example.org only when you say so. Open this mailbox in Connections to answer." A no takes it off the list.
+A calendar that is stored at a host outside the rule was found before the rule was there. It stays listed, nothing is sent to it, and a read says "Your mail password goes to calendar.example.org only when you say so. Open this mailbox in Connections to answer." A trip that reads the calendar shows that line on its card. A search never takes a waiting calendar off the list, only a no does.
+
+The name of a calendar is one line of at most 40 characters, whatever its server sends.
 
 A mailbox at Google is not searched for calendars, also with an own domain: Google opens calendars only to its [own sign-in](https://developers.google.com/workspace/calendar/caldav/v2/guide), not to an app password. The host of the mail server tells it.
 
