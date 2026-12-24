@@ -54,6 +54,12 @@ class MailRefusedTest {
         assertEquals(Fault.Other, fault { ImapClient(ScriptedWire("+ idling\r\n* 1 EXISTS\r\nA1 NO gone\r\n")).idle(1000) })
     }
 
+    @Test fun aMailThatComesJustAsTheWaitBeginsIsNews() {
+        assertEquals(ImapClient.IdleEnd.Pushed, ImapClient(ScriptedWire("* 23 EXISTS\r\n+ idling\r\nA1 OK done\r\n")).idle(1000))
+        assertEquals(ImapClient.IdleEnd.Pushed, ImapClient(ScriptedWire("* OK still here\r\n+ idling\r\n* 2 EXISTS\r\nA1 OK done\r\n")).idle(1000))
+        assertEquals(Fault.Slow, fault { ImapClient(ScriptedWire("* BYE [LIMIT] x\r\nA1 NO [LIMIT] x\r\n")).idle(1000) })
+    }
+
     @Test fun onlyASecondNoAtALaterTimeMarksAMailbox() {
         val c = core(); server.no["LOGIN"] = refused
         assertEquals(Fault.RefusedOnce, look(c)); assertTrue("once is not enough", c.ready()); assertEquals("nobody is told", "", c.store.value.faultNotified)

@@ -187,12 +187,13 @@ class ImapClient(private val wire: Wire) : AutoCloseable {
     fun idle(waitMs: Int): IdleEnd {
         val tag = "A${++n}"
         wire.writeLine("$tag IDLE")
-        val first = wire.readLine()
+        // A server may still tell of a mail before it begins to wait.
+        var end = IdleEnd.Renewed; var first = wire.readLine()
+        while (first.startsWith("*")) { if (exists.containsMatchIn(first)) end = IdleEnd.Pushed; first = wire.readLine() }
         if (!first.startsWith("+")) throw Faults.no("IDLE", first)
-        var end = IdleEnd.Renewed
         wire.timeout(waitMs)
         try {
-            while (true) if (exists.containsMatchIn(wire.readLine())) { end = IdleEnd.Pushed; break }
+            while (end != IdleEnd.Pushed) if (exists.containsMatchIn(wire.readLine())) { end = IdleEnd.Pushed; break }
         } catch (_: java.net.SocketTimeoutException) { }
         wire.timeout(30_000)
         wire.writeLine("DONE")
