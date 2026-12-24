@@ -248,7 +248,7 @@ final class OnBallShotsUITests: ScreenTest {
     }
     private func previews(_ choice: String) {
         let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
-        settings.terminate(); settings.launch()
+        settings.terminate(); settings.launchArguments = textSize("normal"); settings.launch()
         func open(_ name: String) {
             let row = settings.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND (elementType == 9 OR elementType == 75)", name)).firstMatch
             for _ in 0..<6 where !(row.waitForExistence(timeout: 2) && row.isHittable) { settings.swipeUp() }
@@ -257,7 +257,7 @@ final class OnBallShotsUITests: ScreenTest {
         open("Apps"); open("Caboose"); open("Notifications"); open("Show Previews"); open(choice)
         settings.terminate()
     }
-    private func notices(_ nav: String, _ titles: KeyValuePairs<String, String>, open: String, _ hides: Bool, _ hidden: String) throws {
+    private func notices(_ nav: String, _ titles: KeyValuePairs<String, String>, open: String, _ hides: Bool, _ hidden: String, secret: [String] = []) throws {
         app.terminate()
         app.launchEnvironment = ["CABOOSE_FRESH": "1", "CABOOSE_SEED_NAV": nav, "CABOOSE_SEED_THEME": "light", "CABOOSE_NOTICE_SECONDS": "20", "CABOOSE_LOCK": "none"]
         app.launchArguments = []
@@ -280,6 +280,7 @@ final class OnBallShotsUITests: ScreenTest {
         for (which, title) in titles {
             XCTAssertTrue(there(title).waitForExistence(timeout: 60), "\(title) is not on the lock screen: \(home.debugDescription)")
             XCTAssertEqual(there(open).exists, !hides, "\(which) \(nav): \(home.debugDescription)"); XCTAssertEqual(there(hidden).exists, hides, "\(which) \(nav)")
+            for s in secret { XCTAssertEqual(there(s).exists, !hides, "\(s), \(which) \(nav)") }
             for (look, name) in [(XCUIDevice.Appearance.light, "light"), (.dark, "dark")] {
                 XCUIDevice.shared.appearance = look; screenAtRest()
                 shotNow("iphone-notice-\(which)\(nav.hasSuffix("health") ? "-health" : "")-\(hides ? "locked" : "unlocked")-\(name)")
@@ -310,8 +311,13 @@ final class OnBallShotsUITests: ScreenTest {
     /// A locked iPhone says neither when to leave nor from where. `testNotices` looks at the words that stand there instead.
     func testNoticeOfTheTimeToLeave() throws {
         try locks { hides in
-            try notices("onballleavenotice", ["leave": "Pick-up at 11:30"], open: "Leave by 11:00", hides, hides ? "Pick-up at 11:30" : "Unlock to see where")
-            if hides { let home = XCUIApplication(bundleIdentifier: "com.apple.springboard"); XCTAssertFalse(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "Brygga", "Harbour")).firstMatch.exists) }
+            try notices("onballleavenotice", ["leave": "Pick-up at 11:30"], open: "Leave by 11:00", hides, hides ? "Pick-up at 11:30" : "Unlock to see where", secret: ["Brygga", "Harbour"])
+        }
+    }
+    /// The same for an appointment of Your health, with the lock on health folders off.
+    func testNoticeOfTheTimeToLeaveForAVisit() throws {
+        try locks { hides in
+            try notices("onballleavenoticehealth", ["leave": "Appointment, 09:30"], open: "Leave by 09:00", hides, hides ? "Appointment, 09:30" : "Unlock to see more", secret: ["Brygga", "Linde", "Elm"])
         }
     }
     private func leaves(_ nav: String, _ name: String, _ wait: String, minutes: String? = nil, today: String? = "2027-03-17", lock: String? = nil, _ look: () -> Void) {

@@ -31,8 +31,10 @@ nonisolated enum Leave {
 
     /// So long after it was read a position is where the person is.
     static let fresh: TimeInterval = 30 * 60
-    /// And so long the way from there is still the best that is known.
+    /// And so long the way from there is still the best that is known, "from where you were at 09:12". The same as `fresh` takes that away.
     static let holds: TimeInterval = 4 * 3_600
+    /// So long after a booking the person is taken to come from there.
+    private static let after: TimeInterval = 4 * 3_600
     /// A way that takes longer is a journey of its own, or the start is wrong.
     private static let most = 4 * 60
     /// The notice comes so long before it is time to go.
@@ -119,7 +121,7 @@ nonisolated enum Leave {
     private static func booked(_ one: Ahead.One, _ all: [Ahead.One], _ timed: [Ahead.One], _ to: Spot, _ k: Known) -> Start? {
         let c = one.card
         func at(_ kind: Kind, _ name: String, _ p: Spot?) -> Start? { p.map { Start(kind: kind, name: name, spot: $0, metres: PlaceText.distance($0, to)) }.flatMap { $0.metres > close ? $0 : nil } }
-        if let before = timed.last(where: { $0.card.at < c.at }), c.at.timeIntervalSince(over(before.card)) <= holds {
+        if let before = timed.last(where: { $0.card.at < c.at }), c.at.timeIntervalSince(over(before.card)) <= after {
             let b = before.card
             guard over(b) <= c.at else { return nil }
             return at(.booking, named(before), Leg.ways.contains(b.legType) ? b.arrives.flatMap { point($0.address, $0.lat, $0.lon, k) } : self.to(b, k))

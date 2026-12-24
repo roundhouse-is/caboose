@@ -231,7 +231,7 @@ Debug builds read these from the launch environment. Release builds do not have 
 | `CABOOSE_SEED_TODAY` | With `CABOOSE_SEED_NAV=trip`, `tripbybooking` or `triptickets` on iPhone, the day (`2026-12-28`) that a trip page counts from, so a screenshot can show the trip before it, on a hop day or after it |
 | `CABOOSE_SEED_CLOCK` | On iPhone, the time (`2027-03-18T12:00`) at which the clock of the folder pages starts. A day of it lasts a minute, so a test can leave a page open and see the days go by |
 | `CABOOSE_TRAVEL_TIMES` | With `on`, a debug build looks up the addresses of bookings and asks Apple Maps for travel times, which it does not do by itself. With a number and `CABOOSE_SEED_NAV=onballleave`, that many minutes are the answer |
-| `CABOOSE_SEED_NAV=onballleave`, `onballleaveask`, `onballleavevisit`, `onballleavenotice` | An invented car pick-up at 11:30 after a night at a hotel, for the time to leave; the same without the hotel, so that the card asks for the location; an appointment in four hours; and the pick-up in two days, for its notice with `CABOOSE_NOTICE_SECONDS` |
+| `CABOOSE_SEED_NAV=onballleave`, `onballleaveask`, `onballleavevisit`, `onballleavenotice`, `onballleavenoticehealth` | An invented car pick-up at 11:30 after a night at a hotel, for the time to leave; the same without the hotel, so that the card asks for the location; an appointment in four hours; and the pick-up or an appointment in two days, for their notices with `CABOOSE_NOTICE_SECONDS` |
 | `CABOOSE_SEED_TRIP_SEEN` | With `CABOOSE_SEED_NAV=trip`, `new` seeds only Selvhaven as seen, so the two new stops show their Undo rows for screenshot and UI checks |
 
 ### Voice

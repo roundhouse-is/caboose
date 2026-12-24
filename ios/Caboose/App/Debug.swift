@@ -858,7 +858,7 @@ enum Debug {
     /// Towns the geocoder is said to know, for UI tests with invented places (`CABOOSE_SEED_PLACES=Selvhaven,Tindvik`).
     static var places: Set<String>? { env["CABOOSE_SEED_PLACES"].map { Set($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }) } }
     /// The nav seeds of trips: the page of one, step 1, 2 or 3 of a new one, a trip that asks When?, and one whose days a booking gave.
-    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "triptickets", "tripcancelask", "tripcancelled", "tripreceipts", "tripnomail", "tripfailmail", "tripcalendarasks", "tripboarding1", "tripboarding2", "tripboardingcutout", "trippass", "triprental", "terms", "termschat", "tripnumbers", "tripbybooking", "onball", "onballchats", "onballtrains", "onballafter", "onballreturn", "onballhealth", "onballsoon", "onballmerged", "onballflight", "onballvisits", "onballappointment", "onballcancelled", "onballmoved", "onballoneway", "onballhotel", "onballpaper", "onballearlier", "onballnotice", "onballnoticehealth", "onballnoticetoday", "onballeve", "onballstay", "onballleave", "onballleaveask", "onballleavevisit", "onballleavenotice"]
+    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "triptickets", "tripcancelask", "tripcancelled", "tripreceipts", "tripnomail", "tripfailmail", "tripcalendarasks", "tripboarding1", "tripboarding2", "tripboardingcutout", "trippass", "triprental", "terms", "termschat", "tripnumbers", "tripbybooking", "onball", "onballchats", "onballtrains", "onballafter", "onballreturn", "onballhealth", "onballsoon", "onballmerged", "onballflight", "onballvisits", "onballappointment", "onballcancelled", "onballmoved", "onballoneway", "onballhotel", "onballpaper", "onballearlier", "onballnotice", "onballnoticehealth", "onballnoticetoday", "onballeve", "onballstay", "onballleave", "onballleaveask", "onballleavevisit", "onballleavenotice", "onballleavenoticehealth"]
     static var navSeed: String? { env["CABOOSE_SEED_NAV"].flatMap { $0.isEmpty ? nil : $0 } }
     static var foldersSeed: String? { env["CABOOSE_SEED_FOLDERS"].flatMap { $0.isEmpty ? nil : $0 } }
     /// Invented data shared by the shell redesign screenshots on both phones (`home18`, `settings17`, `folders19`, `chat4`).
@@ -1248,9 +1248,9 @@ enum Debug {
             return
         }
         // On the ball extra shots: two trains under one booking number, tomorrow after a pick-up, the car return, and a locked health folder.
-        if ["onballtrains", "onballafter", "onballreturn", "onballhealth", "onballsoon", "onballmerged", "onballflight", "onballvisits", "onballappointment", "onballcancelled", "onballmoved", "onballoneway", "onballhotel", "onballpaper", "onballearlier", "onballnotice", "onballnoticehealth", "onballnoticetoday", "onballeve", "onballstay", "onballleave", "onballleaveask", "onballleavevisit", "onballleavenotice"].contains(navSeed) {
+        if ["onballtrains", "onballafter", "onballreturn", "onballhealth", "onballsoon", "onballmerged", "onballflight", "onballvisits", "onballappointment", "onballcancelled", "onballmoved", "onballoneway", "onballhotel", "onballpaper", "onballearlier", "onballnotice", "onballnoticehealth", "onballnoticetoday", "onballeve", "onballstay", "onballleave", "onballleaveask", "onballleavevisit", "onballleavenotice", "onballleavenoticehealth"].contains(navSeed) {
             // The notices of a day ahead are planned at any time of the day, see `CABOOSE_NOTICE_SECONDS`.
-            let ctx = app.store.context, real = Date.now, today = ["onballnotice", "onballnoticehealth", "onballleavenotice"].contains(navSeed) ? Day(real, .current).plus(days: 2) : Debug.today ?? Day(real, .current)
+            let ctx = app.store.context, real = Date.now, today = ["onballnotice", "onballnoticehealth", "onballleavenotice", "onballleavenoticehealth"].contains(navSeed) ? Day(real, .current).plus(days: 2) : Debug.today ?? Day(real, .current)
             let names = Set(["Tindvik rail day", "Tindvik soon", "Brightwater pickup", "Brightwater car return", "Oslo flight day", "Selvhaven visits", "Selvhaven stay", "Brightwater one way", "Your health", "Selvhaven in March"])
             for f in app.store.everyFolder where names.contains(f.name) { ctx.delete(f) }
             let sent = real.addingTimeInterval(-10 * 86_400)
@@ -1296,11 +1296,11 @@ enum Debug {
                 let car = Leg(type: Leg.car, name: "Kestrel Cars", booking: "KC-7719", from: TripSpot(name: "Kestrel Cars", address: "4 Harbour Road, 7410 Selvhaven", phone: "+49 30 5550 7788", zone: here), end: Moment(today.plus(days: 4), 17 * 60).iso)
                 let hotel = Leg(type: Leg.stay, name: "Hotel Brygga", from: TripSpot(name: "Hotel Brygga", address: "1 Quay Lane, Selvhaven", zone: here), end: Moment(today.plus(days: 2), 11 * 60).iso)
                 f.mails = [m1, m2]
-                f.entries = (navSeed == "onballleavevisit" ? [] : [plan(f, m1, Moment(today, 11 * 60 + 30).iso, "Rental car", "Pick-up at 11:30.", car)])
-                    + (navSeed == "onballleaveask" ? [] : [plan(f, m2, Moment(today.plus(days: navSeed == "onballleavenotice" ? -3 : -1), 15 * 60).iso, "Hotel", "Check in from 15:00.", hotel)])
+                f.entries = (["onballleavevisit", "onballleavenoticehealth"].contains(navSeed) ? [] : [plan(f, m1, Moment(today, 11 * 60 + 30).iso, "Rental car", "Pick-up at 11:30.", car)])
+                    + (navSeed == "onballleaveask" ? [] : [plan(f, m2, Moment(today.plus(days: navSeed?.hasPrefix("onballleavenotice") == true ? -3 : -1), 15 * 60).iso, "Hotel", "Check in from 15:00.", hotel)])
                 var open = f
-                if navSeed == "onballleavevisit" {
-                    let h = Folder(name: "Your health", at: real), at = Moment(real + 4 * 3_600, .current)
+                if navSeed == "onballleavevisit" || navSeed == "onballleavenoticehealth" {
+                    let h = Folder(name: "Your health", at: real), at = navSeed == "onballleavevisit" ? Moment(real + 4 * 3_600, .current) : Moment(today, 9 * 60 + 30)
                     h.given = "Your health"; h.state = .kept; h.said = Folder.none; h.kindName = Folder.healthKind; h.checked = real; h.saw(real)
                     ctx.insert(h); app.store.number(h)
                     let m = mail(h, 1, "clinic@lindenhof.example", "Lindenhof practice", "Your appointment", "Your appointment.")
