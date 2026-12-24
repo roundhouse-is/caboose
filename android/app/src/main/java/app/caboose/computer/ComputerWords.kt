@@ -1,0 +1,67 @@
+package app.caboose.computer
+
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/** The words for "Your computer", all in one place. The iPhone app says the same, held by `computer/standing.json`. */
+object ComputerWords {
+    /** The line above the composer: how it stands, then what that means for a question. */
+    data class Line(val title: String, val rest: String = "")
+
+    /** The value of the row in Settings. */
+    data class Setting(val value: String, val amber: Boolean = false)
+
+    private val time = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
+    private val dayAndTime = DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", Locale.ENGLISH)
+
+    fun name(given: String?) = given?.trim().orEmpty().ifEmpty { "Home computer" }
+
+    /** Null when there is nothing to say, or when the app says it already. */
+    fun line(standing: Standing, given: String?, now: Long, zone: ZoneId = ZoneId.systemDefault()): Line? {
+        val name = name(given)
+        return when (standing) {
+            Standing.NoNetwork, Standing.NoAi, Standing.Ready -> null
+            is Standing.Removed -> Line("This phone was removed at $name.", "Your chats are all here.")
+            Standing.VisitOver -> Line("$name no longer answers this phone.", "Your chats are all here.")
+            is Standing.Off -> if (standing.uninstalled) Line("Caboose was removed from $name.", "Your chats are all here.")
+                else Line("Caboose is switched off on $name.", "Somebody there closed it. Your question is kept until it is opened again.")
+            is Standing.Paused -> standing.until?.let { Line("$name is paused until ${clock(it, now, zone)}.", "Your question is kept until then.") }
+                ?: Line("$name is paused.", "Your question is kept.")
+            is Standing.Away -> Line("$name cannot be reached.", "It may be asleep or off. Your question is kept and goes out when it is back.")
+            is Standing.GettingReady -> Line("$name is getting ready${standing.seconds?.let { ", ${about(it)}" }.orEmpty()}.", "You can ask already.")
+            Standing.NoRoom -> Line("$name has no memory free just now.", "Your question is kept.")
+            is Standing.Busy -> Line(
+                "$name is busy. " + if (standing.before <= 1) "You are next." else "${standing.before} questions are before yours.",
+                standing.seconds?.let { about(it).replaceFirstChar(Char::uppercaseChar) + "." }.orEmpty(),
+            )
+        }
+    }
+
+    /** One for each computer that is connected. */
+    fun setting(standings: List<Standing>): Setting = when (standings.size) {
+        0 -> Setting("Not connected")
+        1 -> when (standings[0]) {
+            is Standing.Removed -> Setting("Not connected any more", amber = true)
+            Standing.VisitOver -> Setting("Not connected any more")
+            is Standing.Off -> Setting("Switched off")
+            is Standing.Paused -> Setting("Paused")
+            Standing.NoNetwork, is Standing.Away -> Setting("Cannot be reached")
+            is Standing.GettingReady -> Setting("Getting ready")
+            Standing.NoAi, Standing.NoRoom, is Standing.Busy, Standing.Ready -> Setting("Ready")
+        }
+        else -> Setting("${standings.size} computers")
+    }
+
+    /** With its day when that is not today. */
+    private fun clock(at: Long, now: Long, zone: ZoneId): String {
+        val then = Instant.ofEpochSecond(at).atZone(zone)
+        return then.format(if (then.toLocalDate() == Instant.ofEpochSecond(now).atZone(zone).toLocalDate()) time else dayAndTime)
+    }
+
+    private fun about(seconds: Int): String {
+        val minutes = (seconds + 59) / 60
+        return if (seconds < 60) "less than a minute" else if (minutes == 1) "about 1 minute" else "about $minutes minutes"
+    }
+}

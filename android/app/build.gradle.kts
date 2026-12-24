@@ -104,6 +104,11 @@ androidComponents { onVariants { it.sources.assets?.addGeneratedSourceDirectory(
  */
 tasks.withType<Test>().configureEach { timeout = Duration.ofMinutes(15) }
 
+/** Where a pretend computer runs, for PretendComputerTest. Without both addresses it is skipped. */
+tasks.withType<Test>().configureEach {
+    for (name in listOf("caboose.pretend.window", "caboose.pretend.door")) (findProperty(name) as String?)?.let { systemProperty(name, it) }
+}
+
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2026.12.00")
     implementation(composeBom)

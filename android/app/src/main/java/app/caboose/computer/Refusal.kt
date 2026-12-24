@@ -1,0 +1,69 @@
+package app.caboose.computer
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
+import java.util.UUID
+
+/** Why the computer did not do something. The iPhone app has the same rules, held by `computer/refusals.json`. */
+data class Refusal(val why: ComputerWhy, val seconds: Int? = null, val until: Long? = null) {
+    /** What the phone does with a question that it sent before, or whose answer broke off. */
+    enum class Repeat {
+        /** It is still open there: wait for it or take it up. */
+        Wait,
+        /** It was there and is over. A person may ask again, which is a new question with a new id. */
+        Tell,
+        /** It never came. Only then does the phone send it again by itself, with the same id. */
+        SendAgain,
+    }
+
+    /** Null when the reason says nothing about whether the question came before. */
+    val repeat: Repeat? get() = when (why) {
+        ComputerWhy.AlreadyAsked -> Repeat.Wait
+        ComputerWhy.Expired -> Repeat.Tell
+        ComputerWhy.NotFound -> Repeat.SendAgain
+        else -> null
+    }
+
+    /** What the page says when a typed code was not taken. */
+    enum class Code {
+        /** Nobody showed that code: a letter is wrong. */
+        TypeAgain,
+        /** It was used or ran out: the computer shows a new one. */
+        LookForNew,
+    }
+
+    val code: Code? get() = when (why) {
+        ComputerWhy.NotFound -> Code.TypeAgain
+        ComputerWhy.Expired -> Code.LookForNew
+        else -> null
+    }
+
+    companion object {
+        /**
+         * From the body of an answer, under `/caboose/` or `/v1/`. Null when it is not from Caboose, such as the fault of a service. A reason that
+         * this app does not know counts as `failed`. Nothing of the body gets into an error text.
+         */
+        fun read(body: String): Refusal? {
+            val all = runCatching { Json.parseToJsonElement(body) }.getOrNull() as? JsonObject ?: return null
+            val error = all["error"] as? JsonObject
+            if (error != null && error.word("type") != "caboose") return null
+            val fault = error ?: all
+            val why = fault.word(if (error != null) "code" else "why") ?: return null
+            return Refusal(ComputerWhy.entries.firstOrNull { it.string == why } ?: ComputerWhy.Failed,
+                (fault["seconds"] as? JsonPrimitive)?.intOrNull, (fault["until"] as? JsonPrimitive)?.longOrNull)
+        }
+
+        private fun JsonObject.word(key: String) = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+    }
+}
+
+/** The id of a question or a call. The computer refuses any other form. */
+object RequestId {
+    private val form = Regex("[a-z0-9-]{1,64}")
+    fun new() = UUID.randomUUID().toString()
+    fun fits(id: String) = form.matches(id)
+}

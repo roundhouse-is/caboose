@@ -50,6 +50,12 @@ Debug builds read these `am start` extras. Release builds ignore them. They are 
 | `seed_slash`, `seed_slash_theme` | string | With `row` (`SlashBuild` in debug builds), opens an invented chat with the `Did not run` row after two replies of one repeated sign, and optionally sets the look to `light` or `dark`. |
 | `seed_tidy`, `seed_tidy_theme` | string | With `move`, `pick`, `join`, `tidy` or `empty` (`TidyBuild` in debug builds), seeds invented folders and opens one for the tidy-folder screenshots and UI tests; `seed_tidy_theme=light` or `dark` sets the look. |
 
+### Computer
+
+| Extra | Type | Effect |
+|---|---|---|
+| `computer_door` | string | The address of a pretend computer, such as `http://127.0.0.1:5185`, for [Your computer](../design/your-computer.md). It switches this part on, which has no pages yet. Kept until it is set to blank or the app's data is cleared. An emulator needs `adb reverse` for the port. |
+
 ### Folder work
 
 | Extra | Type | Effect |

@@ -1,0 +1,69 @@
+package app.caboose.computer
+
+/**
+ * How things stand with one computer. It decides the line above the composer, the value in Settings and whether a question goes out.
+ * The iPhone app has the same table, held by `computer/standing.json`. Times are seconds since 1970.
+ */
+sealed interface Standing {
+    data object NoNetwork : Standing
+    /** [until] is the last moment at which somebody at the computer can put this phone back, null when that is over. */
+    data class Removed(val until: Long?) : Standing
+    data object VisitOver : Standing
+    /** Caboose was closed there, or taken off the computer for good. */
+    data class Off(val uninstalled: Boolean) : Standing
+    /** Without [until] nobody knows when it goes on. */
+    data class Paused(val until: Long?) : Standing
+    data class Away(val since: Long) : Standing
+    data object NoAi : Standing
+    data class GettingReady(val seconds: Int?) : Standing
+    data object NoRoom : Standing
+    /** [before] questions come before this one. */
+    data class Busy(val before: Int, val seconds: Int?) : Standing
+    data object Ready : Standing
+
+    /** What becomes of a question that is asked now. */
+    enum class Question {
+        GoesOut,
+        Waits,
+        /** It waits, or goes to the stand-in after the person has said yes to that once. */
+        WaitsOrStandIn,
+        /** The phone's own AI answers. Without one it waits. */
+        OwnAi,
+    }
+
+    val question: Question get() = when (this) {
+        is GettingReady, is Busy, Ready -> Question.GoesOut
+        NoNetwork, is Off, is Paused -> Question.Waits
+        is Away -> Question.WaitsOrStandIn
+        is Removed, VisitOver, NoAi, NoRoom -> Question.OwnAi
+    }
+
+    companion object {
+        /** The first that fits wins. [turn] is that of the question on the screen, as long as nothing of its answer has come. */
+        fun of(computer: KnownComputer, network: Boolean, connected: Boolean, turn: ComputerTurn?, now: Long): Standing {
+            val here = connected && computer.goodbye == null
+            val access = computer.access
+            val forAll = computer.state?.computer?.paused
+            val forMe = computer.state?.you?.paused == true
+            val ends = forAll?.until?.takeIf { it > now }
+            // A pause for this phone has no end, so the end of the other one does not bring the answer.
+            val paused = Paused(ends.takeUnless { forMe })
+            val ai = computer.state?.ai?.state
+            return when {
+                !network -> NoNetwork
+                access is ComputerStanding.Removed -> Removed(access.content.until.takeIf { it > now })
+                access == ComputerStanding.Unknown -> Removed(null)
+                access == ComputerStanding.VisitOver -> VisitOver
+                !here && computer.goodbye != null -> Off(computer.goodbye == KnownComputer.Goodbye.Uninstalled)
+                !here && ends != null -> paused
+                !here -> Away(computer.contact)
+                forAll != null || forMe -> paused
+                ai == ComputerAiState.TooSmall || ai == ComputerAiState.Nobody -> NoAi
+                ai is ComputerAiState.GettingReady -> GettingReady(ai.content.seconds)
+                ai == ComputerAiState.NoRoom -> NoRoom
+                turn != null -> Busy(turn.place, turn.seconds)
+                else -> Ready
+            }
+        }
+    }
+}

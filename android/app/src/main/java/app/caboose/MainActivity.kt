@@ -111,6 +111,7 @@ class CabooseApp : Application() {
         }
         Notif.channels(this)
         ServiceBuild.attach(this)
+        app.caboose.computer.ComputerBuild.attach(this)
         app.caboose.net.KagiSignIn.attach(this)
         app.caboose.net.ChatGptSignIn.attach(this)
         app.caboose.turns.Away.attach(this)
@@ -256,6 +257,7 @@ class MainActivity : ComponentActivity() {
             i.getStringExtra("picture_look_dir")?.takeIf { it.isNotBlank() }?.let { app.caboose.scan.PictureLookMeasure.run(this, it) }
             app.caboose.drive.DriveBuild.read(this, i)
             ServiceBuild.read(this, i)
+            app.caboose.computer.ComputerBuild.read(this, i)
             app.caboose.audio.MicBuild.read(this, i)
             app.caboose.speech.EarBuild.read(i)
             app.caboose.speech.PhoneEar.attach(this)
