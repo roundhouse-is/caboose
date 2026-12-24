@@ -1,5 +1,5 @@
 {
-  "about": "The body of a refusal, to what it means what becomes of a question that was sent before ('repeat'), and of a code that was typed ('code'). 'refusal' is null when it is not from Caboose. Written here, not in the desktop project.",
+  "about": "The body of a refusal, to what it means what becomes of a question that was sent before ('repeat'), and of a code that was typed ('code'), and the words for a person ('says'). 'refusal' is null when it is not from Caboose. Written here, not in the desktop project.",
   "refusals": [
     {"name": "still open there", "body": "{\"error\":{\"type\":\"caboose\",\"code\":\"alreadyAsked\",\"message\":\"for logs\",\"seconds\":null,\"until\":null}}", "refusal": {"why": "alreadyAsked"}, "repeat": "wait"},
     {"name": "it was there and is over", "body": "{\"error\":{\"type\":\"caboose\",\"code\":\"expired\",\"message\":\"for logs\"}}", "refusal": {"why": "expired"}, "repeat": "tell", "code": "lookForNew"},
@@ -19,7 +19,12 @@
     {"name": "a reason that is no word", "body": "{\"why\":7}", "refusal": null},
     {"name": "a list", "body": "[1]", "refusal": null},
     {"name": "a page of something in between", "body": "<html>Bad gateway</html>", "refusal": null},
-    {"name": "nothing", "body": "", "refusal": null}
+    {"name": "nothing", "body": "", "refusal": null},
+    {"name": "switched off before anybody had it", "body": "{\"error\":{\"type\":\"caboose\",\"code\":\"switchedOff\",\"message\":\"for logs\",\"seconds\":null,\"until\":null}}", "refusal": {"why": "switchedOff"}, "repeat": "tell", "says": "The AI for this question is switched off for this phone at Home computer."},
+    {"name": "switched off in the middle of a kept answer", "body": "{\"why\":\"switchedOff\",\"seconds\":null,\"until\":null}", "refusal": {"why": "switchedOff"}, "repeat": "tell", "says": "The AI for this question is switched off for this phone at Home computer."},
+    {"name": "it names a service that was removed", "body": "{\"error\":{\"type\":\"caboose\",\"code\":\"changed\",\"message\":\"for logs\"}}", "refusal": {"why": "changed"}, "repeat": "takeState"},
+    {"name": "it waited for a service that was removed", "body": "{\"error\":{\"type\":\"caboose\",\"code\":\"serviceEnded\",\"message\":\"for logs\"}}", "refusal": {"why": "serviceEnded"}, "repeat": "tell"},
+    {"name": "a question without an id is a fault of the app", "body": "{\"error\":{\"type\":\"caboose\",\"code\":\"idMissing\",\"message\":\"for logs\"}}", "refusal": {"why": "idMissing"}, "repeat": null}
   ],
   "ids": [
     {"id": "q", "fits": true},

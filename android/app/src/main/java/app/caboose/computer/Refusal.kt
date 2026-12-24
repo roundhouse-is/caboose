@@ -14,17 +14,25 @@ data class Refusal(val why: ComputerWhy, val seconds: Int? = null, val until: Lo
     enum class Repeat {
         /** It is still open there: wait for it or take it up. */
         Wait,
-        /** It was there and is over. A person may ask again, which is a new question with a new id. */
+        /** It is over, or whoever should answer is gone. A person may ask again, which is a new question with a new id. */
         Tell,
         /** It never came. Only then does the phone send it again by itself, with the same id. */
         SendAgain,
+        /** What the phone knows is old, such as a service that was removed. It takes the state, and sends nothing by itself. */
+        TakeState,
     }
 
-    /** Null when the reason says nothing about whether the question came before. */
+    /**
+     * Null when the reason says nothing about whether the question came before.
+     *
+     * [ComputerWhy.SwitchedOff] comes for a question that nobody had, and for an answer that was cut. A new id is right for both. When the line
+     * was lost and the question had only waited, the computer says `notFound` instead, so the same one goes again.
+     */
     val repeat: Repeat? get() = when (why) {
         ComputerWhy.AlreadyAsked -> Repeat.Wait
-        ComputerWhy.Expired -> Repeat.Tell
+        ComputerWhy.Expired, ComputerWhy.SwitchedOff, ComputerWhy.ServiceEnded -> Repeat.Tell
         ComputerWhy.NotFound -> Repeat.SendAgain
+        ComputerWhy.Changed -> Repeat.TakeState
         else -> null
     }
 

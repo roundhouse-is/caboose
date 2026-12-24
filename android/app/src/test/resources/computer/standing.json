@@ -1,5 +1,5 @@
 {
-  "about": "What a computer said, to how it stands. Written here, not in the desktop project. 'state' in a case is laid over 'state' above, then all of 'heard' goes into the book in its order. The zone is UTC.",
+  "about": "What a computer said, to how it stands. Written here, not in the desktop project. 'state' in a case is laid over 'state' above, then all of 'heard' goes into the book in its order. The zone is UTC. In 'news' an AI was switched off, 'n' is the number of that news, or else 12, and 'still' whether a person who has not seen it yet should.",
   "now": 1798051320,
   "hello": {"contract": {"oldest": 1, "newest": 1}, "app": "0.1.0", "computer": "c-7f3a", "name": "Home computer", "language": "en", "standing": {"type": "in"}, "can": ["chat"]},
   "state": {
@@ -105,6 +105,26 @@
     {"name": "a computer without a name", "connected": false, "state": {"computer": {"name": null}},
       "standing": {"type": "away", "since": 1798051320}, "question": "waitsOrStandIn", "kept": "stays", "line": ["Home computer cannot be reached.", "It may be asleep or off. Your question is kept and goes out when it is back."], "setting": "Cannot be reached"},
     {"name": "a computer with a name of its own", "state": {"computer": {"name": "Workshop", "paused": {"until": null}}},
-      "standing": {"type": "paused"}, "question": "waits", "kept": "stays", "line": ["Workshop is paused.", "Your question is kept."], "setting": "Paused"}
+      "standing": {"type": "paused"}, "question": "waits", "kept": "stays", "line": ["Workshop is paused.", "Your question is kept."], "setting": "Paused"},
+    {"name": "every AI there is switched off for this phone", "state": {"ai": {"state": {"type": "switchedOff"}, "answers": {"type": "nobody"}}},
+      "standing": {"type": "switchedOff"}, "question": "ownAi", "kept": "stays", "line": ["The AI at Home computer is switched off for this phone.", "The AI of this phone answers."], "setting": "Ready"},
+    {"name": "every AI there is switched off for this phone, and the phone has none", "ownAi": false, "state": {"ai": {"state": {"type": "switchedOff"}, "answers": {"type": "nobody"}}},
+      "standing": {"type": "switchedOff"}, "question": "ownAi", "kept": "stays", "line": ["The AI at Home computer is switched off for this phone.", "Your question is kept."], "setting": "Ready"},
+    {"name": "every AI there is switched off, and the computer is paused", "state": {"computer": {"paused": {"until": null}}, "ai": {"state": {"type": "switchedOff"}, "answers": {"type": "nobody"}}},
+      "standing": {"type": "paused"}, "question": "waits", "kept": "stays", "line": ["Home computer is paused.", "Your question is kept."], "setting": "Paused"}
+  ],
+  "news": [
+    {"name": "the service is off", "news": {"type": "switchedOff", "content": {"service": "4", "name": "Fernwood AI"}}, "still": true},
+    {"name": "the service is on again", "news": {"type": "switchedOff", "content": {"service": "4", "name": "Fernwood AI"}}, "state": {"services": [{"service": "4", "name": "Fernwood AI", "whose": {"type": "yours"}, "signedIn": false, "used": true}]}, "still": false},
+    {"name": "another service is on", "news": {"type": "switchedOff", "content": {"service": "4", "name": "Fernwood AI"}}, "state": {"services": [{"service": "5", "name": "Fernwood AI", "whose": {"type": "yours"}, "signedIn": false, "used": true}]}, "still": true},
+    {"name": "the state is from before the news", "n": 13, "news": {"type": "switchedOff", "content": {"service": "4", "name": "Fernwood AI"}}, "state": {"services": [{"service": "4", "name": "Fernwood AI", "whose": {"type": "yours"}, "signedIn": false, "used": true}]}, "still": true},
+    {"name": "no state yet", "noState": true, "news": {"type": "switchedOff", "content": {"service": "4", "name": "Fernwood AI"}}, "still": true},
+    {"name": "the AI of the computer answers again", "news": {"type": "switchedOff", "content": {}}, "still": false},
+    {"name": "it gets ready again", "news": {"type": "switchedOff", "content": {}}, "state": {"ai": {"state": {"type": "gettingReady", "content": {"seconds": null}}}}, "still": false},
+    {"name": "it is on again and has no room", "news": {"type": "switchedOff", "content": {}}, "state": {"ai": {"state": {"type": "noRoom"}, "answers": {"type": "nobody"}}}, "still": false},
+    {"name": "everything is off", "news": {"type": "switchedOff", "content": {}}, "state": {"ai": {"state": {"type": "switchedOff"}, "answers": {"type": "nobody"}}}, "still": true},
+    {"name": "a service answers, and nothing says whether the computer could", "news": {"type": "switchedOff", "content": {}}, "state": {"ai": {"answers": {"type": "service", "content": {"service": "4"}}}, "services": [{"service": "4", "name": "Fernwood AI", "whose": {"type": "yours"}, "signedIn": false, "used": true}]}, "still": true},
+    {"name": "the service that is on has stopped", "news": {"type": "switchedOff", "content": {}}, "state": {"ai": {"state": {"type": "nobody"}, "answers": {"type": "nobody"}}, "services": [{"service": "4", "name": "Fernwood AI", "whose": {"type": "yours"}, "signedIn": false, "used": true}]}, "still": true},
+    {"name": "other news is not judged", "news": {"type": "putBack"}, "still": true}
   ]
 }

@@ -1085,6 +1085,16 @@
     {
       "seconds": null,
       "until": null,
+      "why": "switchedOff"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "idMissing"
+    },
+    {
+      "seconds": null,
+      "until": null,
       "why": "failed"
     },
     {
@@ -1615,7 +1625,8 @@
                   "formFields",
                   "readingMarks",
                   "signatures",
-                  "media"
+                  "media",
+                  "otherPictures"
                 ],
                 "moved": 212,
                 "parcels": [
@@ -3459,17 +3470,18 @@
       "at": 1798047720,
       "n": 17,
       "news": {
-        "type": "putBack"
+        "content": {
+          "name": "Fernwood AI",
+          "service": "4"
+        },
+        "type": "switchedOff"
       }
     },
     {
       "at": 1798047720,
       "n": 18,
       "news": {
-        "content": {
-          "work": "w-1"
-        },
-        "type": "workNeedsYou"
+        "type": "putBack"
       }
     },
     {
@@ -3479,12 +3491,22 @@
         "content": {
           "work": "w-1"
         },
-        "type": "workEnded"
+        "type": "workNeedsYou"
       }
     },
     {
       "at": 1798047720,
       "n": 20,
+      "news": {
+        "content": {
+          "work": "w-1"
+        },
+        "type": "workEnded"
+      }
+    },
+    {
+      "at": 1798047720,
+      "n": 21,
       "news": {
         "content": {
           "afterOk": true,
@@ -3501,7 +3523,7 @@
     },
     {
       "at": 1798047720,
-      "n": 21,
+      "n": 22,
       "news": {
         "content": {
           "by": null,
@@ -3513,7 +3535,18 @@
     },
     {
       "at": 1798047720,
-      "n": 22,
+      "n": 23,
+      "news": {
+        "content": {
+          "name": null,
+          "service": null
+        },
+        "type": "switchedOff"
+      }
+    },
+    {
+      "at": 1798047720,
+      "n": 24,
       "news": {
         "content": {
           "afterOk": true,
@@ -3530,7 +3563,7 @@
     },
     {
       "at": 1798047720,
-      "n": 23,
+      "n": 25,
       "news": {
         "content": {
           "afterOk": false,
@@ -3547,7 +3580,7 @@
     },
     {
       "at": 1798047720,
-      "n": 24,
+      "n": 26,
       "news": {
         "content": {
           "afterOk": true,
@@ -3564,7 +3597,7 @@
     },
     {
       "at": 1798047720,
-      "n": 25,
+      "n": 27,
       "news": {
         "content": {
           "afterOk": true,
@@ -4016,7 +4049,8 @@
                 "formFields",
                 "readingMarks",
                 "signatures",
-                "media"
+                "media",
+                "otherPictures"
               ],
               "moved": 212,
               "parcels": [
@@ -5997,10 +6031,7 @@
         },
         "room": 8192,
         "state": {
-          "content": {
-            "seconds": null
-          },
-          "type": "gettingReady"
+          "type": "switchedOff"
         },
         "voice": {
           "type": "computer"
@@ -6038,6 +6069,60 @@
         },
         "name": null,
         "paused": false
+      }
+    },
+    {
+      "ai": {
+        "aloud": {
+          "type": "thisPhone"
+        },
+        "answers": {
+          "type": "nobody"
+        },
+        "photos": {
+          "type": "computer"
+        },
+        "pictures": {
+          "type": "nobody"
+        },
+        "room": 8192,
+        "state": {
+          "content": {
+            "seconds": null
+          },
+          "type": "gettingReady"
+        },
+        "voice": {
+          "content": {
+            "service": "4"
+          },
+          "type": "service"
+        }
+      },
+      "asks": [],
+      "can": [
+        "chat"
+      ],
+      "computer": {
+        "name": null,
+        "paused": {
+          "until": null
+        },
+        "system": "mac"
+      },
+      "folders": [],
+      "news": 12,
+      "others": [],
+      "ownFolder": null,
+      "services": [],
+      "works": [],
+      "you": {
+        "leaves": 1798652520,
+        "may": {
+          "type": "onlyAi"
+        },
+        "name": null,
+        "paused": true
       }
     }
   ]

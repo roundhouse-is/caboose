@@ -36,6 +36,7 @@ object ComputerWords {
             is Standing.Away -> Line("$name cannot be reached.", "It may be asleep or off. Your question is kept and goes out when it is back.")
             is Standing.GettingReady -> Line("$name is getting ready${standing.seconds?.let { ", ${about(it)}" }.orEmpty()}.", "You can ask already.")
             Standing.NoRoom -> Line("$name has no memory free just now.", if (ownAi) instead else "Your question is kept.")
+            Standing.SwitchedOff -> Line("The AI at $name is switched off for this phone.", if (ownAi) instead else "Your question is kept.")
             is Standing.Busy -> Line(
                 "$name is busy. " + if (standing.before <= 1) "You are next." else "${standing.before} questions are before yours.",
                 standing.seconds?.let { about(it).replaceFirstChar(Char::uppercaseChar) + "." }.orEmpty(),
@@ -55,13 +56,20 @@ object ComputerWords {
             is Standing.Paused -> Setting("Paused")
             Standing.NoNetwork, Standing.KeyShut, is Standing.Away -> Setting("Cannot be reached")
             is Standing.GettingReady -> Setting("Getting ready")
-            Standing.NoAi, Standing.NoRoom, is Standing.Busy, Standing.Ready -> Setting("Ready")
+            Standing.NoAi, Standing.NoRoom, Standing.SwitchedOff, is Standing.Busy, Standing.Ready -> Setting("Ready")
         }
         else -> Setting("${standings.size} computers")
     }
 
     /** Before PDFs are joined or split, unless a look says for each of them what will be lost. */
     const val BEFORE_A_PDF = "A digital signature does not stay valid in the new PDF, and forms can no longer be filled in. Your PDFs stay as they are."
+
+    /** The same for photos of which new ones are made, and after the end when one of them had [LeftBehind.OtherPictures]. */
+    const val BEFORE_A_PHOTO = "A photo can hold more than one picture. The new photo has only the main one. The others stay in the old file."
+
+    /** Why a question got no answer, or not all of it. Null when the app has other words for it, or when a person cannot meet it. */
+    fun notAnswered(why: ComputerWhy, given: String?): String? =
+        if (why == ComputerWhy.SwitchedOff) "The AI for this question is switched off for this phone at ${name(given)}." else null
 
     /** What came of putting files into a folder. Files that lay there already are never the same as nothing. */
     fun put(outcome: ComputerOutcome): String {

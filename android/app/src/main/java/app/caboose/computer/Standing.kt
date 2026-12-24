@@ -26,6 +26,8 @@ sealed interface Standing {
     data object NoAi : Standing
     data class GettingReady(val seconds: Int?) : Standing
     data object NoRoom : Standing
+    /** Somebody there switched off every AI that could answer this phone. Nothing is broken, and what else the computer does goes on. */
+    data object SwitchedOff : Standing
     /** [before] questions come before this one. */
     data class Busy(val before: Int, val seconds: Int?) : Standing
     data object Ready : Standing
@@ -57,7 +59,7 @@ sealed interface Standing {
         is Removed, VisitOver, Waiting, ConnectAgain -> Question.OwnAiOrNone
         NoNetwork, KeyShut, is Paused -> Question.Waits
         is Away -> Question.WaitsOrStandIn
-        NoAi, NoRoom -> Question.OwnAi
+        NoAi, NoRoom, SwitchedOff -> Question.OwnAi
     }
 
     companion object {
@@ -70,7 +72,6 @@ sealed interface Standing {
             val ends = forAll?.until?.takeIf { it > now }
             // A pause for this phone has no end, so the end of the other one does not bring the answer.
             val paused = Paused(ends.takeUnless { forMe })
-            val ai = computer.state?.ai?.state
             return when {
                 !network -> NoNetwork
                 access is ComputerStanding.Removed -> Removed(access.content.until.takeIf { it > now })
@@ -84,12 +85,17 @@ sealed interface Standing {
                 !here && ends != null -> paused
                 !here -> Away(computer.contact)
                 forAll != null || forMe -> paused
-                ai == ComputerAiState.NotTurnedOn || ai == ComputerAiState.TooSmall || ai == ComputerAiState.Nobody -> NoAi
-                ai is ComputerAiState.GettingReady -> GettingReady(ai.content.seconds)
-                ai == ComputerAiState.NoRoom -> NoRoom
-                turn != null -> Busy(turn.place, turn.seconds)
-                else -> Ready
+                else -> inTheWay(computer.state?.ai?.state) ?: turn?.let { Busy(it.place, it.seconds) } ?: Ready
             }
+        }
+
+        /** Each kind by its name, so that a new one in the contract does not count as ready. */
+        private fun inTheWay(ai: ComputerAiState?): Standing? = when (ai) {
+            ComputerAiState.NotTurnedOn, ComputerAiState.TooSmall, ComputerAiState.Nobody -> NoAi
+            is ComputerAiState.GettingReady -> GettingReady(ai.content.seconds)
+            ComputerAiState.NoRoom -> NoRoom
+            ComputerAiState.SwitchedOff -> SwitchedOff
+            ComputerAiState.Ready, null -> null
         }
     }
 }

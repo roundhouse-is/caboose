@@ -71,7 +71,7 @@ class WorksTest {
     }
 
     @Test fun aKeptAnswerIsTakenUpAsLongAsThereIsSomethingNew() = runBlocking {
-        for (c in cases("takenUp", 5).map { it.jsonObject }) {
+        for (c in cases("takenUp", 6).map { it.jsonObject }) {
             fun end(word: String) = when (word) { "whole" -> KeptAnswer.End.Whole; "brokeOff" -> KeptAnswer.End.BrokeOff; else -> KeptAnswer.End.Refused(Refusal(ComputerWhy.entries.first { it.string == word })) }
             val tries = c["tries"]!!.jsonArray.map { it.jsonArray }.iterator(); val asked = mutableListOf<Long>()
             val came = KeptAnswer.takeUp(c["here"]!!.jsonPrimitive.long) { from -> asked += from; tries.next().let { KeptAnswer.Piece(it[0].jsonPrimitive.long, end(it[1].jsonPrimitive.content)) } }
@@ -127,7 +127,7 @@ class WorksTest {
         }
         assertNull(ContractReading.read<ComputerLive>("""{"type":"later"}"""))
         assertNull(ContractReading.read<ComputerLive>("""{"type":"""))
-        doc["leftBehind"]!!.jsonObject.let { assertEquals(words(it["known"]), LeftBehind.read(words(it["words"])).map { w -> w.word }) }
+        doc["leftBehind"]!!.jsonObject.let { assertEquals(words(it["known"]), LeftBehind.read(words(it["words"])).map { w -> w.word }); assertEquals(it.text("aPhoto"), ComputerWords.BEFORE_A_PHOTO) }
         assertEquals(emptySet<LeftBehind>(), LeftBehind.read(null))
         doc["can"]!!.jsonObject.let { assertEquals(words(it["known"]), ComputerCan.read(words(it["words"])).map { w -> w.word }) }
     }

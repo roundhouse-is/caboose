@@ -102,6 +102,8 @@ enum class ComputerCan(val word: String) {
 /** What an old file had and the new one has not. */
 enum class LeftBehind(val word: String) {
     Chapters("chapters"), Attachments("attachments"), FormFields("formFields"), ReadingMarks("readingMarks"), Signatures("signatures"), Media("media"),
+    /** More full pictures in the file of one photo. */
+    OtherPictures("otherPictures"),
     /** Something that this app has no word for. Leaving it out would say that nothing is lost. */
     SomethingElse("somethingElse");
 

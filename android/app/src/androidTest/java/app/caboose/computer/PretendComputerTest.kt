@@ -45,6 +45,8 @@ class PretendComputerTest {
         book = book.theyMatch(met.computer, "p-1", now)
         expect("computers after both", 1, book.computers.size)
         expect("introduce, with what the phone lacks", done, introduces())
+        expect("the AI before somebody switched it on", ComputerAiState.NotTurnedOn, state().ai.state)
+        switches(true)
         expect("who answers", ComputerDoer.Computer, state().ai.answers)
         val live = Live()
         live.until("getting ready") { Unit.takeIf { stands() is Standing.GettingReady } }
@@ -141,7 +143,7 @@ class PretendComputerTest {
     }
 
     @Test fun sideCalls() = talk("side") {
-        meet(code()); intends("yes"); paired(hello(30)); introduces()
+        meet(code()); intends("yes"); paired(hello(30)); introduces(); switches(true)
         for (purpose in listOf("small", "warm")) ask("e-$purpose", purpose = purpose).let { expect("$purpose while the AI gets ready", listOf(503, ComputerWhy.GettingReady), listOf(it.status, it.refusal?.why)) }
         happens("timePasses", "seconds" to 7200); intends("no")
         val live = Live(); live.until(Standing.Ready)
@@ -519,6 +521,10 @@ class PretendComputerTest {
         folders("fileIsAdded", "folder" to "f-1", "path" to "Large.pdf", "bytes" to 2_000_000_000)
         expect("no time for a large one and those behind it", listOf(usual, BeforeStart.NotKnown, BeforeStart.NotKnown), look("Usual.pdf", "Large.pdf", "Locked.pdf"))
         expect("the same PDF twice, to split", listOf(usual, usual), look("Usual.pdf", "Usual.pdf", job = ComputerJob.SplitPdf(ComputerJobSplitPdfInner(listOf("1")))))
+        adds("Burst.heic"); has("Burst.heic", "otherPictures")
+        val burst = BeforeStart.WillLose(setOf(LeftBehind.OtherPictures))
+        for ((name, job) in listOf("smaller" to ComputerJob.SmallerPhotos(ComputerJobSmallerPhotosInner(1600)), "turned" to ComputerJob.TurnPhotos(ComputerJobTurnPhotosInner(90)), "as JPEG" to ComputerJob.PhotosTo(ComputerJobPhotosToInner("jpeg"))))
+            expect("a burst, a photo and a PDF, $name", listOf(burst, BeforeStart.NothingIsLost, BeforeStart.InTheWay(ComputerWhy.NotThisKind)), look("Burst.heic", "IMG_0001.jpg", "Plain.pdf", job = job))
         expect("a look changes and keeps nothing", listOf(0, 0), listOf(state().works.size, own().size))
         pace(holds = true, look = 50)
         expect("the time for a look is up", listOf(BeforeStart.NotKnown, BeforeStart.NotKnown), look("Usual.pdf", "Plain.pdf"))
@@ -560,6 +566,8 @@ class PretendComputerTest {
         val split = live.over("w-3")
         expect("pages that are not there", listOf("It does not have all of these pages."), split.tried?.files?.map { ComputerWords.notDone(it.why) })
         expect("Try these again", emptyList<ComputerPick>(), WorkRules.toTryAgain(work) + WorkRules.toTryAgain(split))
+        fun left(work: String, vararg paths: String) = start(work, smaller(picks(*paths))).let { LeftBehind.read((live.over(work).state as? ComputerWorkState.Ended)?.content?.leftBehind) }
+        expect("what new photos have lost, with a burst and without", listOf(setOf(LeftBehind.OtherPictures), emptySet()), listOf(left("w-4", "IMG_0001.jpg", "Burst.heic"), left("w-5", "IMG_0001.jpg")))
     }
 
     @Test fun stopping() = talk("stops") {
@@ -655,6 +663,67 @@ class PretendComputerTest {
         ask("q-1").let { expect("a question all the same", listOf(409, ComputerWhy.Nobody), listOf(it.status, it.refusal?.why)) }
         contract = 1
         expect("the AI in contract 1", ComputerAiState.Nobody, state().ai.state)
+    }
+
+    /** Somebody at the computer switches an AI off for this phone, and on again. */
+    @Test fun anAiIsSwitchedOff() = talk("switches") {
+        meet(code()); intends("yes"); paired(hello(30)); introduces(); switches(true)
+        var live = Live(); live.until("getting ready") { Unit.takeIf { stands() is Standing.GettingReady } }
+        fun waits(id: String) = later { ask(id) }.also { soon("the question") { Unit.takeIf { arrived(id) > 0 } } }
+        fun off(got: PretendTalk.Got) = listOf(got.status, got.refusal?.why, got.refusal?.repeat)
+        val off = listOf(409, ComputerWhy.SwitchedOff, Refusal.Repeat.Tell)
+        // Nobody had it, so it does not count.
+        val waited = waits("w-1"); switches(false)
+        expect("a question that waited until the AI is ready", off, off(waited.now()))
+        live.until(Standing.SwitchedOff)
+        expect("who answers instead", Standing.Question.OwnAi, stands().question)
+        expect("did it come", Refusal.Repeat.SendAgain, takeUp("w-1").refusal?.repeat)
+        expect("the same question while it is off", off, off(ask("w-1")))
+        val news = live.switchedOff(null); live.until("the state after it") { known().state?.takeIf { it.news >= news.n } }
+        expect("is it still news", true, ContractRules.isStillNews(news, known().state))
+        for (older in 1..2) { contract = older; expect("the AI in contract $older", ComputerAiState.Nobody, state().ai.state) }
+        contract = 3; switches(true)
+        live.until("getting ready again") { Unit.takeIf { stands() is Standing.GettingReady } }
+        expect("is it news when it is on again", false, ContractRules.isStillNews(news, known().state))
+        // The phone was away, and it was off and on again. Whatever else there is comes before the pause.
+        live = Live(); call(ComputerCall.PauseForMe(ComputerCallPauseForMeInner(true))); live.until(Standing.Paused(null))
+        expect("news for a phone that comes back", emptyList<ComputerNews>(), live.news)
+        call(ComputerCall.PauseForMe(ComputerCallPauseForMeInner(false))); happens("timePasses", "seconds" to 7200); intends("no"); live.until(Standing.Ready)
+        expect("the same question when it is on again", true, ask("w-1").whole)
+        ask(null).let { expect("a question without an id", listOf(400, ComputerWhy.IdMissing, null), off(it)) }
+
+        // One is in the middle of its answer, and one waits for its turn.
+        pace(holds = true); cutAfter(100)
+        val begun = ask("m-1"); val next = waits("m-2")
+        live.until("its turn") { live.turns.firstOrNull { it.request == "m-2" } }
+        switches(false)
+        expect("the one that waited for its turn", off, off(next.now()))
+        val rest = takeUp("m-1", begun.bytes.size)
+        expect("what came of the other one", listOf(100, 200, true, false), listOf(begun.bytes.size, rest.status, rest.bytes.isNotEmpty(), (begun + rest).whole))
+        expect("and then", off, off(takeUp("m-1", begun.bytes.size + rest.bytes.size)))
+        expect("the same id after a part of the answer", Refusal.Repeat.Tell, ask("m-1").refusal?.repeat)
+        val came = takeUp("m-2").refusal?.repeat
+        pace(holds = false); switches(true); live.until(Standing.Ready)
+        expect("the one that waited for its turn: did it come, and the same id again", listOf(Refusal.Repeat.SendAgain, true), listOf(came, ask("m-2").whole))
+        expect("asked again with a new id", true, ask("m-3").whole)
+
+        // A service beside it.
+        addsAService()
+        val service = live.until("the service") { known().state?.services?.firstOrNull() }.service; val named = "service/$service"
+        expect("who answers", listOf(named, named, "computer"), listOf("answers", named, "computer").mapIndexed { n, of -> ask("s-$n", of = of).by })
+        switches(false); val own = live.switchedOff(null)
+        expect("the AI of the computer is off, and the service answers", listOf(off, named), listOf(off(ask("s-3", of = "computer")), ask("s-3").by))
+        switches(false, service); live.until(Standing.SwitchedOff)
+        val gone = live.switchedOff(service)
+        expect("its name", "Fernwood AI", (gone.news as ComputerNews.SwitchedOff).content.name)
+        expect("a question that names it", off, off(ask("s-4", of = named)))
+        switches(true, service); live.until(Standing.Ready)
+        expect("which is still news", listOf(true, false), listOf(own, gone).map { ContractRules.isStillNews(it, known().state) })
+        happens("serviceStops", "service" to service.toInt(), "why" to "noCredit"); live.until(Standing.NoAi)
+        expect("a service that has stopped", listOf(502, ComputerWhy.ServiceEnded, Refusal.Repeat.Tell), off(ask("s-4", of = named)))
+        intends("removeService", "service" to service.toInt()); intends("yes"); live.until("no service") { Unit.takeIf { known().state?.services?.isEmpty() == true } }
+        expect("a service that was removed", listOf(409, ComputerWhy.Changed, Refusal.Repeat.TakeState), off(ask("s-4", of = named)))
+        expect("none of them counted", Refusal.Repeat.SendAgain, takeUp("s-4").refusal?.repeat)
     }
 
     /** Real older programs, and this phone as it is. */

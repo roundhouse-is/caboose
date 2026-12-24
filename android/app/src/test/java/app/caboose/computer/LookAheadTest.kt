@@ -50,9 +50,17 @@ class LookAheadTest {
 
     @Test fun aLookThatIsNotUnderstoodIsNotKnown() = runBlocking {
         val cases = vector("works").jsonObject["looks"]!!.jsonArray.map { it.jsonObject }
-        assertEquals(6, cases.size)
+        assertEquals(10, cases.size)
         for (c in cases) {
-            val job = when (c["job"]!!.jsonPrimitive.content) { "joinPdfs" -> join; "splitPdf" -> ComputerJob.SplitPdf(ComputerJobSplitPdfInner(listOf("1"))); else -> ComputerJob.Zip(ComputerJobZipInner("All")) }
+            val job = when (val name = c["job"]!!.jsonPrimitive.content) {
+                "joinPdfs" -> join
+                "splitPdf" -> ComputerJob.SplitPdf(ComputerJobSplitPdfInner(listOf("1")))
+                "smallerPhotos" -> ComputerJob.SmallerPhotos(ComputerJobSmallerPhotosInner(1600))
+                "turnPhotos" -> ComputerJob.TurnPhotos(ComputerJobTurnPhotosInner(90))
+                "photosTo" -> ComputerJob.PhotosTo(ComputerJobPhotosToInner("jpeg"))
+                "unzip" -> ComputerJob.Unzip
+                else -> { assertEquals("zip", name); ComputerJob.Zip(ComputerJobZipInner("All")) }
+            }
             var asks = false
             val says = words(c["says"])
             val each = LookAhead { asks = true; ContractReading.read("""{"type":"looked","content":{"files":${c["files"]}}}""") }.into(ComputerWhatJobInner(job, says.indices.map { file("$it.pdf") }), word)

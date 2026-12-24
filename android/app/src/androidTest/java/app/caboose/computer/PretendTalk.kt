@@ -60,12 +60,17 @@ class PretendTalk(private val name: String, /** The contract in the path. */ var
 
     private fun atTheWindow(path: String, body: String) = send(Request.Builder().url("$window/api/$path"), body, false).use { if (it.code != 204) throw AssertionError("$name: $path $body gave ${it.code}") }
     private fun view(path: String) = Json.parseToJsonElement(send(Request.Builder().url("$window/api/$path"), null, false).text())
-    private fun does(path: String, kind: String, more: Map<String, Any?>) = atTheWindow(path, buildJsonObject {
-        put("kind", kind)
-        for ((k, v) in more) when (v) { is Boolean -> put(k, v); is Number -> put(k, v); null -> put(k, JsonNull); is List<*> -> put(k, JsonArray(v.map { JsonPrimitive(it.toString()) })); else -> put(k, v.toString()) }
-    }.toString())
+    private fun does(path: String, kind: String, more: Map<String, Any?>) = atTheWindow(path, json(mapOf("kind" to kind) + more).toString())
+    private fun json(v: Any?): JsonElement = when (v) { is Boolean -> JsonPrimitive(v); is Number -> JsonPrimitive(v); null -> JsonNull; is List<*> -> JsonArray(v.map(::json)); is Map<*, *> -> JsonObject(v.entries.associate { "${it.key}" to json(it.value) }); else -> JsonPrimitive("$v") }
     fun intends(kind: String, vararg more: Pair<String, Any?>) = does("intent", kind, more.toMap())
     fun happens(kind: String, vararg more: Pair<String, Any?>) = does("happen", kind, more.toMap())
+    /** The AI of the computer itself, or this service, for all phones. */
+    fun switches(on: Boolean, service: String? = null) =
+        intends("setSharing", "source" to if (service == null) mapOf("kind" to "computer") else mapOf("kind" to "service", "service" to service.toInt()), "on" to on)
+    fun addsAService() {
+        intends("addService"); intends("moreBrands"); intends("pickBrand", "id" to "fernwood"); intends("tryKey", "key" to "fw-example-key")
+        happens("timePasses", "seconds" to 10); stepIs("works"); intends("yes")
+    }
     fun folders(kind: String, vararg more: Pair<String, Any?>) = does("door/folders", kind, mapOf("phone" to met.phone) + more)
     /** [look] is the time in milliseconds for all files of a look. */
     fun pace(holds: Boolean, look: Int = 30_000) = atTheWindow("door/pace", """{"milliseconds":0,"holds":$holds,"lookMilliseconds":$look}""")
@@ -93,11 +98,11 @@ class PretendTalk(private val name: String, /** The contract in the path. */ var
     /** The computer's answer, then the person compares the words on the phone. */
     fun paired(hello: ComputerHello) { book = book.meets(met.computer, "p-1", typed = true).connected(met.computer, "p-1", hello, now).theyMatch(met.computer, "p-1", now) }
 
-    /** In, and with an AI: the download begins only once a phone is there. */
+    /** In, and with an AI: it is off until somebody switches it on, and the download begins only once a phone is there. */
     fun connects() {
         meet(code()); intends("yes")
         paired(hello(30))
-        introduces()
+        introduces(); switches(true)
         happens("timePasses", "seconds" to 7200); intends("no")
         soon("an AI") { state().takeIf { it.ai.state == ComputerAiState.Ready } }
     }
@@ -122,9 +127,10 @@ class PretendTalk(private val name: String, /** The contract in the path. */ var
         return Got(came.toByteArray(), r.code, r.header("caboose-by"))
     }
 
-    fun ask(id: String, keep: Boolean = true, purpose: String? = null) =
-        got(Request.Builder().url("$door/v1/chat/completions").header("Caboose-Request", id).apply { if (keep) header("Caboose-Keep", "1"); purpose?.let { header("Caboose-For", it) } },
-            """{"model":"answers","stream":true,"messages":[{"role":"user","content":"Pack for three rainy days in March"}]}""")
+    /** [of] is whom it is for, such as `computer` or `service/4`. */
+    fun ask(id: String?, keep: Boolean = true, purpose: String? = null, of: String = "answers") =
+        got(Request.Builder().url("$door/v1/chat/completions").apply { id?.let { header("Caboose-Request", it) }; if (keep) header("Caboose-Keep", "1"); purpose?.let { header("Caboose-For", it) } },
+            """{"model":"$of","stream":true,"messages":[{"role":"user","content":"Pack for three rainy days in March"}]}""")
     fun takeUp(id: String, from: Int = 0) = got(inside("$contract/${ContractRules.answerPath(id)}?from=$from"))
     /** The phone has it all, or somebody pressed Stop. */
     fun drop(id: String) = got(inside("$contract/${ContractRules.answerPath(id)}").delete()).status
@@ -197,6 +203,7 @@ class PretendTalk(private val name: String, /** The contract in the path. */ var
         fun over(id: String) = until("the end of $id") { work(id)?.takeIf(WorkRules::isOver) }
         fun card(id: String, not: Set<String> = emptySet()) = until("a card of $id") { (work(id)?.state as? ComputerWorkState.NeedsOk)?.content?.takeIf { it.ok !in not } }
         fun did(work: String) = until("the record of $work") { news.filterIsInstance<ComputerNews.Did>().firstOrNull { it.content.work == work }?.content }
+        fun switchedOff(service: String?) = until("the news that $service is off") { heard.filterIsInstance<ComputerLive.News>().map { it.content }.lastOrNull { n -> (n.news as? ComputerNews.SwitchedOff)?.content?.let { it.service == service } == true } }
         fun untilItEnds() { while (hears()) { } }
     }
 }

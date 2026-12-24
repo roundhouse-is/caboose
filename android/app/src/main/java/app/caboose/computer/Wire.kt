@@ -44,6 +44,10 @@ sealed class ComputerAiState {
 	@Serializable
 	@SerialName("notTurnedOn")
 	object NotTurnedOn: ComputerAiState()
+	/// Every AI here that could answer this phone is switched off for it.
+	@Serializable
+	@SerialName("switchedOff")
+	object SwitchedOff: ComputerAiState()
 	/// Such as after somebody stopped the download, or when there is no AI for this computer.
 	@Serializable
 	@SerialName("nobody")
@@ -305,9 +309,10 @@ sealed class ComputerCall {
 	@Serializable
 	@SerialName("take")
 	data class Take(val content: ComputerTake): ComputerCall()
-	/// What `Start` with this job would lose, asked before it. For `Job.JoinPdfs` and `Job.SplitPdf`,
-	/// of any other job nothing is known. Answered with `Looked`, or refused like `Start`. At most
-	/// 500 files, otherwise `tooMany`. Only for a computer with "lookInto" in `Hello.can`.
+	/// What `Start` with this job would lose, asked before it. For `Job.JoinPdfs`, `Job.SplitPdf` and
+	/// the jobs with photos. Of `Job.Zip` and `Job.Unzip` nothing is known. Answered with `Looked`, or
+	/// refused like `Start`. At most 500 files, otherwise `tooMany`. Only for a computer with
+	/// "lookInto" in `Hello.can`.
 	/// Since contract 3.
 	/// It changes and keeps nothing. A phone has one at a time: a new one ends the old one, which is
 	/// `expired`. It also ends when the phone hangs up. The phone may start without waiting for it.
@@ -417,6 +422,10 @@ enum class ComputerWhy(val string: String) {
 	StoppedThere("stoppedThere"),
 	@SerialName("serviceEnded")
 	ServiceEnded("serviceEnded"),
+	/// Whoever should answer was switched off for this phone, at the computer. The phone offers an AI
+	/// of its own. Since contract 3, `nobody` before.
+	@SerialName("switchedOff")
+	SwitchedOff("switchedOff"),
 	@SerialName("tooLong")
 	TooLong("tooLong"),
 	/// For one file of a work: this zip has too many files in it.
@@ -435,6 +444,10 @@ enum class ComputerWhy(val string: String) {
 	/// not there any more. Asking again needs a new id.
 	@SerialName("expired")
 	Expired("expired"),
+	/// A question without the header `Caboose-Request`. It is a fault of the phone, so asking again
+	/// changes nothing. Since contract 3.
+	@SerialName("idMissing")
+	IdMissing("idMissing"),
 	@SerialName("pickNotProved")
 	PickNotProved("pickNotProved"),
 	@SerialName("diskFull")
@@ -445,8 +458,7 @@ enum class ComputerWhy(val string: String) {
 	UpdatePhone("updatePhone"),
 	@SerialName("updateComputer")
 	UpdateComputer("updateComputer"),
-	/// Such as HEIC for now, or a film. For one file of a work, like the next six. Since
-	/// contract 3.
+	/// Such as a film. For one file of a work, like the next six. Since contract 3.
 	@SerialName("notThisKind")
 	NotThisKind("notThisKind"),
 	/// Such as a photo that is cut off.
@@ -620,7 +632,7 @@ data class ComputerList (
 /// Generated type representing the anonymous struct variant `WillLose` of the `Look` Rust enum
 @Serializable
 data class ComputerLookWillLoseInner (
-	/// The words of `Outcome.leftBehind`. Empty when nothing is lost.
+	/// The words of `Outcome.leftBehind`. Empty when nothing is lost that has a word.
 	val leftBehind: List<String>
 )
 
@@ -755,6 +767,13 @@ data class ComputerNewsServiceEndedInner (
 	val why: ComputerEnded
 )
 
+/// Generated type representing the anonymous struct variant `SwitchedOff` of the `News` Rust enum
+@Serializable
+data class ComputerNewsSwitchedOffInner (
+	val service: ComputerId? = null,
+	val name: String? = null
+)
+
 /// Generated type representing the anonymous struct variant `WorkNeedsYou` of the `News` Rust enum
 @Serializable
 data class ComputerNewsWorkNeedsYouInner (
@@ -785,6 +804,12 @@ sealed class ComputerNews {
 	@Serializable
 	@SerialName("serviceEnded")
 	data class ServiceEnded(val content: ComputerNewsServiceEndedInner): ComputerNews()
+	/// Somebody at the computer switched this AI off for this phone. It is no fault, and it says
+	/// nothing about other phones. Both are missing for the AI of the computer itself. Since
+	/// contract 3.
+	@Serializable
+	@SerialName("switchedOff")
+	data class SwitchedOff(val content: ComputerNewsSwitchedOffInner): ComputerNews()
 	/// This phone was removed and is in again.
 	@Serializable
 	@SerialName("putBack")
@@ -881,8 +906,9 @@ data class ComputerOutcome (
 	/// The `did` that can be undone, for 7 days from the first step: see `WorkState.Stopped.undo`.
 	val undo: ComputerId? = null,
 	/// What at least one of the old files had and the new ones have not: "chapters", "attachments",
-	/// "formFields", "readingMarks", "signatures", "media" for films, sounds and 3D. An unknown word
-	/// is ignored. Missing when nothing is lost, and before contract 3.
+	/// "formFields", "readingMarks", "signatures", "media" for films, sounds and 3D, "otherPictures"
+	/// for more full pictures in one photo. An unknown word says that something is left behind, so
+	/// the phone warns in general. Missing when nothing is lost, and before contract 3.
 	val leftBehind: List<String>? = null,
 	/// How many files of a `Put` were left out because they lay there already. They are in no other
 	/// number. Missing when there are none, and before contract 3.
@@ -1166,7 +1192,6 @@ data class ComputerTake (
 /// A question that waits. Its answer begins when it is its turn.
 @Serializable
 data class ComputerTurn (
-	/// "+1" and so on for a question that came without an id. No phone can choose such a one.
 	val request: ComputerId,
 	/// 1 is the next one.
 	val place: Int,
