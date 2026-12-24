@@ -1055,6 +1055,11 @@
       }
     }
   ],
+  "stepButtons": [
+    { "id": "train-not-covered", "kind": "step", "label": "cover", "button": "I have one" },
+    { "id": "any-other-step", "kind": "step", "label": "", "button": "Done" },
+    { "id": "not-a-step", "kind": "event", "label": "cover", "button": "Done" }
+  ],
   "shopTurnButtons": {
     "order_late": {
       "primary": "Write the mail",

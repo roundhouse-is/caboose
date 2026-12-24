@@ -50,6 +50,13 @@ class FolderTrip private constructor(internal val state: FolderState, val stops:
         return (legs.filter { it.leg.moves && it.endDay == s.day }.mapNotNull(::lands) + t).max()
     }
     private fun lands(s: Stop): Instant? = s.endDay?.let { d -> at(d.atTime(s.endTime ?: NOON), s.leg.last.zone) }
+    /** When the ticket of [s] is over: two hours after it arrives, or without that time at the end of the day at the place. */
+    internal fun ticketOver(s: Stop): Instant {
+        val zone = s.leg.last.zone; val end = s.endTime
+        // An arrival without its day is the first such time after the start.
+        val arrives = if (end == null) null else if (s.endDay != null) lands(s) else if (s.time == null) null else at(s.day.atTime(end), zone).let { if (it < begins(s)) at(s.day.plusDays(1).atTime(end), zone) else it }
+        return arrives?.plus(TICKET) ?: at((s.endDay ?: s.day).plusDays(1).atStartOfDay(), zone)
+    }
 
     /** In the order of the journey. Who flies across the date line can have the same day twice. */
     val days: List<TripDay> = stops.flatMap { s -> listOfNotNull(TripRow(s, false, begins(s)), if (s.returns) TripRow(s, true, lands(s)!!) else null) }
@@ -166,6 +173,8 @@ class FolderTrip private constructor(internal val state: FolderState, val stops:
         private const val TIGHT = 120L
         /** How long after its time a rental can still be picked up. */
         private val LATE = Duration.ofHours(3)
+        /** How long a ticket is still at hand after the arrival. */
+        private val TICKET = Duration.ofHours(2)
         private const val DAY = 1_440L
         private val brief = DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH)
         private val monthDay = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)

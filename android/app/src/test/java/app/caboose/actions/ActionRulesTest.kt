@@ -90,6 +90,12 @@ class ActionRulesTest {
         }
     }
 
+    @Test fun `a step says how it is closed`() {
+        val cases = doc.list("stepButtons")
+        assertTrue(cases.isNotEmpty())
+        for (c in cases) assertEquals(c.str("id"), c.str("button"), app.caboose.folders.CoverPart.button(app.caboose.folders.FolderEntry(kind = c.str("kind")!!, label = c.str("label")!!, quote = "")))
+    }
+
     @Test fun `shop turn cases match shared vectors`() {
         for (c in doc.list("shopTurnCases")) {
             val id = c.str("id")!!

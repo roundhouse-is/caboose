@@ -21,8 +21,9 @@ import java.time.ZonedDateTime
  */
 object Ahead {
     /** A moment that can speak up. [hidden]: it is of Your health and the lock is on, so no notice says what it is. [covered]: the card of a letter says it the evening before.
-     *  [plan]: when to leave for it, where that is known. [rang]: when its notice came, so that a new travel time does not bring it once more. */
-    data class One(val card: MomentCard.Card, val hidden: Boolean = false, val covered: Boolean = false, val plan: Leave.Plan? = null, val rang: Instant? = null) {
+     *  [plan]: when to leave for it, where that is known. [rang]: when its notice came, so that a new travel time does not bring it once more.
+     *  [ticket]: the id of its ticket, see [TicketKept]. */
+    data class One(val card: MomentCard.Card, val hidden: Boolean = false, val covered: Boolean = false, val plan: Leave.Plan? = null, val rang: Instant? = null, val ticket: String? = null) {
         /** What the phone remembers as said: another time is another notice, and the same booking in two folders is one. */
         val key: String get() = "${card.legType}:${card.role}:${named.epochSecond / 60}"
         /** A visit has only the clock of its mail, so the same visit keeps its name when the phone lands in another zone. */

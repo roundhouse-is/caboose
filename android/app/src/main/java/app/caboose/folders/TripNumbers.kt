@@ -168,13 +168,17 @@ class TripNumbers(val groups: List<NumberGroup>, val over: List<NumberGroup>, va
         /** "Coach 27, seats 64 and 65" with the names of the riders, when the booking has seats. */
         private fun seats(s: Stop): NumberLine? {
             val riders = s.leg.people.filter { it.seat.isNotBlank() }.takeIf { it.isNotEmpty() && s.leg.moves } ?: return null
+            return NumberLine(if (riders.size == 1) "Seat" else "Seats", seatWords(riders), NumberLook.SEE, s.entry, SEATS, riders.map { it.name }.filter { it.isNotEmpty() }.joinToString(", "))
+        }
+
+        /** "Coach 27, seats 64 and 65" for [riders] who all have a seat. */
+        internal fun seatWords(riders: List<Rider>): String {
             val parts = riders.map { r -> r.seat.split('/').map { it.trim() }.let { if (it.size == 2 && it.all(String::isNotEmpty)) it[0] to it[1] else "" to r.seat.trim() } }
             val coaches = parts.map { it.first }.distinct()
             fun list(l: List<String>) = if (l.size == 1) l.single() else l.dropLast(1).joinToString(", ") + " and " + l.last()
             fun seat(l: List<String>) = (if (l.size == 1) "seat " else "seats ") + list(l)
-            val value = if (coaches.size == 1) listOfNotNull(coaches.single().takeIf { it.isNotEmpty() }?.let { "Coach $it" }, seat(parts.map { it.second })).joinToString(", ").replaceFirstChar { it.uppercase() }
+            return if (coaches.size == 1) listOfNotNull(coaches.single().takeIf { it.isNotEmpty() }?.let { "Coach $it" }, seat(parts.map { it.second })).joinToString(", ").replaceFirstChar { it.uppercase() }
                 else parts.groupBy({ it.first }, { it.second }).entries.joinToString("; ") { (c, l) -> listOfNotNull(c.takeIf { it.isNotEmpty() }?.let { "coach $it" }, seat(l)).joinToString(", ") }.replaceFirstChar { it.uppercase() }
-            return NumberLine(if (riders.size == 1) "Seat" else "Seats", value, NumberLook.SEE, s.entry, SEATS, riders.map { it.name }.filter { it.isNotEmpty() }.joinToString(", "))
         }
 
         /** The table: before the day the booking number; on its day the seats, the booking number, its first phone and the others the decision model said are needed. */

@@ -18,6 +18,7 @@ import app.caboose.agent.RunCheck
 import app.caboose.work.RunReply
 import app.caboose.folders.BillCases
 import app.caboose.folders.BillSubs
+import app.caboose.folders.CoverPart
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderCare
 import app.caboose.folders.FolderCheck
@@ -273,6 +274,7 @@ object ActionsStore {
                     at = entry.at,
                     dueDay = by,
                     folderId = "$fid",
+                    primaryButton = if (reply) "" else CoverPart.button(entry),
                     snoozedUntil = snoozed,
                     target = if (reply) ActionTarget.FolderReply(fid, entry.id) else ActionTarget.FolderStep(fid, entry.id),
                 )

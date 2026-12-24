@@ -308,5 +308,540 @@
       { "today": "2026-12-24", "expect": 2 },
       { "today": "2026-12-28", "expect": 3 }
     ]
-  }
+  },
+  "links": [
+    { "id": "https", "value": "https://rail.example/app", "link": true },
+    { "id": "http-in-capitals", "value": " HTTP://RAIL.EXAMPLE/T/1", "link": true },
+    { "id": "ticket", "value": "TEST-OUT", "link": false },
+    { "id": "word-that-begins-alike", "value": "HTTPS-TICKET-1", "link": false }
+  ],
+  "folders": {
+    "about": "Folders that the cases of day name in their folder. The clock of the home of each is Europe/Berlin.",
+    "pair": {
+      "mails": [
+        { "id": 1, "paper": "shared", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Way out" },
+        { "id": 2, "paper": "shared", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Way back" }
+      ],
+      "entries": [
+        { "id": 10, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T13:14", "words": "Train to Nordhafen Hbf",
+          "leg": { "type": "train", "number": "ICE 9903", "booking": "700100200300", "from": { "name": "Ammerfeld Hbf", "zone": "Europe/Berlin" }, "to": { "name": "Nordhafen Hbf", "zone": "Europe/Berlin" }, "end": "2027-02-09T17:52", "people": [{ "name": "Mara Beispiel", "seat": "23/51" }, { "name": "", "seat": "23/53" }] } },
+        { "id": 11, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T18:09", "words": "Train to Tindvik",
+          "leg": { "type": "train", "number": "RE96", "booking": "700100200300", "from": { "name": "Nordhafen Hbf", "zone": "Europe/Berlin" }, "to": { "name": "Tindvik", "zone": "Europe/Berlin" }, "end": "2027-02-09T20:47", "notCovered": true, "coverQuote": "The ticket is not valid on this section." } },
+        { "id": 12, "kind": "plan", "mail": 2, "at": "2026-12-22T09:00:01Z", "value": "2027-02-14T09:33", "words": "Train to Kornmark Hbf",
+          "leg": { "type": "train", "number": "RE95", "booking": "700100200300", "from": { "name": "Tindvik", "zone": "Europe/Berlin" }, "to": { "name": "Kornmark Hbf", "zone": "Europe/Berlin" }, "end": "2027-02-14T10:43", "notCovered": true, "coverQuote": "The ticket is not valid on this section." } },
+        { "id": 13, "kind": "plan", "mail": 2, "at": "2026-12-22T09:00:01Z", "value": "2027-02-14T11:03", "words": "Train to Ammerfeld Hbf",
+          "leg": { "type": "train", "number": "ICE 9598", "booking": "700100200300", "from": { "name": "Kornmark Hbf", "zone": "Europe/Berlin" }, "to": { "name": "Ammerfeld Hbf", "zone": "Europe/Berlin" }, "end": "2027-02-14T15:42", "people": [{ "name": "Mara Beispiel" }] } },
+        { "id": 14, "kind": "term", "mail": 1, "at": "2026-12-22T09:00:02Z", "value": "Saver, way out", "words": "Fare",
+          "leg": { "agreement_kind": "train", "agreement_id": "700100200300", "parties": "Nordbahn", "topic": "plan_tier", "label": "Fare", "summary": "Saver, way out", "detail": { "direction": "out" }, "quote": "Fare" } },
+        { "id": 15, "kind": "term", "mail": 1, "at": "2026-12-22T09:00:03Z", "value": "Photo ID", "words": "What to bring",
+          "leg": { "agreement_kind": "train", "agreement_id": "700100200300", "parties": "Nordbahn", "topic": "bring", "label": "What to bring", "summary": "Photo ID", "quote": "What to bring" } },
+        { "id": 16, "kind": "term", "mail": 2, "at": "2026-12-22T09:00:02Z", "value": "Saver, way back", "words": "Fare",
+          "leg": { "agreement_kind": "train", "agreement_id": "700100200300", "parties": "Nordbahn", "topic": "plan_tier", "label": "Fare", "summary": "Saver, way back", "detail": { "direction": "back" }, "quote": "Fare" } }
+      ],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-OUT" }], "2": [{ "page": 0, "format": "QR", "value": "TEST-BACK" }] }
+    },
+    "one-day": {
+      "mails": [
+        { "id": 1, "paper": "shared", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Out" },
+        { "id": 2, "paper": "shared", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Back" }
+      ],
+      "entries": [
+        { "id": 20, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T08:00", "words": "Train to Nordhafen Hbf",
+          "leg": { "type": "train", "number": "RE 1", "from": { "name": "Ammerfeld Hbf", "zone": "Europe/Berlin" }, "to": { "name": "Nordhafen Hbf", "zone": "Europe/Berlin" }, "end": "2027-02-09T09:30" } },
+        { "id": 21, "kind": "plan", "mail": 2, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T19:00", "words": "Train to Ammerfeld Hbf",
+          "leg": { "type": "train", "number": "RE 2", "from": { "name": "Nordhafen Hbf", "zone": "Europe/Berlin" }, "to": { "name": "Ammerfeld Hbf", "zone": "Europe/Berlin" }, "end": "2027-02-09T20:30" } }
+      ],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-OUT" }], "2": [{ "page": 0, "format": "QR", "value": "TEST-BACK" }] }
+    },
+    "change": {
+      "mails": [{ "id": 1, "paper": "shared", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Ticket" }],
+      "entries": [
+        { "id": 30, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T08:00", "words": "Train to Kornmark",
+          "leg": { "type": "train", "number": "R 41", "from": { "name": "Selvhaven", "zone": "Europe/Berlin" }, "to": { "name": "Kornmark", "zone": "Europe/Berlin" }, "end": "2027-02-09T09:10", "people": [{ "name": "Mara Beispiel", "seat": "4/11" }] } },
+        { "id": 31, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T09:30", "words": "Train to Tindvik",
+          "leg": { "type": "train", "number": "R 52", "from": { "name": "Kornmark", "zone": "Europe/Berlin" }, "to": { "name": "Tindvik", "zone": "Europe/Berlin" }, "end": "2027-02-09T11:00", "people": [{ "name": "Mara Beispiel", "seat": "7/22" }] } }
+      ],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-ONE" }] }
+    },
+    "two-people": {
+      "mails": [{ "id": 1, "paper": "shared", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Ticket" }],
+      "entries": [
+        { "id": 40, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T13:14", "words": "Train to Nordhafen Hbf",
+          "leg": { "type": "train", "number": "ICE 9903", "from": { "name": "Ammerfeld Hbf", "zone": "Europe/Berlin" }, "to": { "name": "Nordhafen Hbf", "zone": "Europe/Berlin" }, "end": "2027-02-09T17:52", "people": [{ "name": "Mara Beispiel", "seat": "23/51" }, { "name": "Jonas Beispiel", "seat": "23/53" }] } }
+      ],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-MARA" }, { "page": 1, "format": "QR", "value": "TEST-JONAS" }] }
+    },
+    "night": {
+      "mails": [{ "id": 1, "paper": "shared", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Night train" }],
+      "entries": [
+        { "id": 50, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T23:10", "words": "Train to Ostrava",
+          "leg": { "type": "train", "number": "EN 7", "from": { "name": "Ammerfeld Hbf", "zone": "Europe/Berlin" }, "to": { "name": "Itasuo", "zone": "Europe/Helsinki" }, "end": "T07:05" } }
+      ],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-NIGHT" }] }
+    },
+    "both-ways": {
+      "mails": [{ "id": 1, "paper": "shared", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Out and back" }],
+      "entries": [
+        { "id": 60, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T13:14", "words": "Train to Nordhafen Hbf",
+          "leg": { "type": "train", "number": "ICE 9903", "booking": "700100200300", "from": { "name": "Ammerfeld Hbf", "zone": "Europe/Berlin" }, "to": { "name": "Nordhafen Hbf", "zone": "Europe/Berlin" }, "end": "2027-02-09T17:52" } },
+        { "id": 61, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-14T11:03", "words": "Train to Ammerfeld Hbf",
+          "leg": { "type": "train", "number": "ICE 9598", "booking": "700100200300", "from": { "name": "Nordhafen Hbf", "zone": "Europe/Berlin" }, "to": { "name": "Ammerfeld Hbf", "zone": "Europe/Berlin" }, "end": "2027-02-14T15:42" } },
+        { "id": 62, "kind": "term", "mail": 1, "at": "2026-12-22T09:00:02Z", "value": "Saver, way out", "words": "Fare",
+          "leg": { "agreement_kind": "train", "agreement_id": "700100200300", "parties": "Nordbahn", "topic": "plan_tier", "label": "Fare", "summary": "Saver, way out", "detail": { "direction": "out" }, "quote": "Fare" } },
+        { "id": 63, "kind": "term", "mail": 1, "at": "2026-12-22T09:00:03Z", "value": "Passport or identity card", "words": "What to bring",
+          "leg": { "agreement_kind": "train", "agreement_id": "700100200300", "parties": "Nordbahn", "topic": "bring", "label": "What to bring", "summary": "Passport or identity card", "quote": "What to bring" } },
+        { "id": 65, "kind": "term", "mail": 1, "at": "2026-12-22T09:00:05Z", "value": "Official photo ID", "words": "What to bring",
+          "leg": { "agreement_kind": "train", "agreement_id": "700100200300", "parties": "Nordbahn", "topic": "bring", "label": "What to bring", "summary": "Official photo ID", "quote": "What to bring" } }
+      ],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-BOTH" }] }
+    },
+    "both-ways-one-day": {
+      "mails": [{ "id": 1, "paper": "shared", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Out and back" }],
+      "entries": [
+        { "id": 60, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T08:00", "words": "Train to Nordhafen Hbf",
+          "leg": { "type": "train", "number": "RE 1", "booking": "700100200300", "from": { "name": "Ammerfeld Hbf", "zone": "Europe/Berlin" }, "to": { "name": "Nordhafen Hbf", "zone": "Europe/Berlin" }, "end": "2027-02-09T09:30" } },
+        { "id": 61, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T19:00", "words": "Train to Ammerfeld Hbf",
+          "leg": { "type": "train", "number": "RE 2", "booking": "700100200300", "from": { "name": "Nordhafen Hbf", "zone": "Europe/Berlin" }, "to": { "name": "Ammerfeld Hbf", "zone": "Europe/Berlin" }, "end": "2027-02-09T20:30" } },
+        { "id": 62, "kind": "term", "mail": 1, "at": "2026-12-22T09:00:02Z", "value": "Saver, way out", "words": "Fare",
+          "leg": { "agreement_kind": "train", "agreement_id": "700100200300", "parties": "Nordbahn", "topic": "plan_tier", "label": "Fare", "summary": "Saver, way out", "detail": { "direction": "out" }, "quote": "Fare" } }
+      ],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-BOTH" }] }
+    },
+    "moved-second": {
+      "mails": [{ "id": 1, "paper": "shared", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Ticket" }, { "id": 3, "paper": "", "place": "in", "at": "2027-01-10T09:00:00Z", "subject": "New time" }],
+      "entries": [
+        { "id": 30, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T08:00", "words": "Train to Kornmark",
+          "leg": { "type": "train", "number": "R 41", "from": { "name": "Selvhaven", "zone": "Europe/Berlin" }, "to": { "name": "Kornmark", "zone": "Europe/Berlin" }, "end": "2027-02-09T09:10" } },
+        { "id": 31, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T09:30", "words": "Train to Tindvik", "by": 33,
+          "leg": { "type": "train", "number": "R 52", "from": { "name": "Kornmark", "zone": "Europe/Berlin" }, "to": { "name": "Tindvik", "zone": "Europe/Berlin" }, "end": "2027-02-09T11:00" } },
+        { "id": 33, "kind": "plan", "mail": 3, "at": "2027-01-10T09:00:01Z", "value": "2027-02-09T09:45", "words": "Train to Tindvik",
+          "leg": { "type": "train", "number": "R 52", "from": { "name": "Kornmark", "zone": "Europe/Berlin" }, "to": { "name": "Tindvik", "zone": "Europe/Berlin" }, "end": "2027-02-09T11:15" } }
+      ],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-ONE" }] }
+    }
+  },
+  "day": [
+    {
+      "id": "one-code-one-train-covered-and-one-not", "folder": "pair", "now": "2027-02-09T09:00:00Z",
+      "tickets": [
+        { "paper": 1, "name": "Way out, today", "rides": ["13:14 train to Nordhafen Hbf"], "uncovered": ["This ticket does not cover the 18:09 train to Tindvik. You need another one."], "party": "Mara Beispiel, 2 people, coach 23, seats 51 and 53", "bring": ["Photo ID"], "order": "700100200300", "over": "2027-02-09T18:52:00Z" },
+        { "paper": 2, "name": "Way back, Sun 14 Feb", "rides": ["11:03 train to Ammerfeld Hbf"], "uncovered": ["This ticket does not cover the 09:33 train to Kornmark Hbf. You need another one."], "party": "Mara Beispiel", "bring": [], "order": "700100200300", "over": "2027-02-14T16:42:00Z" }
+      ],
+      "first": 0, "card": ["TEST-OUT"], "button": "Show ticket", "spoken": "Show the ticket for the 13:14 train to Nordhafen Hbf", "below": ["TEST-BACK"]
+    },
+    { "id": "on-the-way-the-ticket-stays", "folder": "pair", "now": "2027-02-09T14:00:00Z", "first": 0, "card": ["TEST-OUT"], "button": "Show ticket", "spoken": "Show the ticket for the 13:14 train to Nordhafen Hbf", "below": ["TEST-BACK"] },
+    { "id": "next-is-the-train-that-is-not-covered", "folder": "pair", "now": "2027-02-09T17:00:00Z", "first": 0, "card": [], "below": ["TEST-OUT", "TEST-BACK"] },
+    { "id": "two-hours-after-the-arrival-it-is-over", "folder": "pair", "now": "2027-02-09T18:52:00Z", "first": 1, "card": [], "below": ["TEST-OUT", "TEST-BACK"] },
+    { "id": "the-way-back-on-its-day", "folder": "pair", "now": "2027-02-14T09:50:00Z", "first": 1, "card": ["TEST-BACK"], "button": "Show ticket", "spoken": "Show the ticket for the 11:03 train to Ammerfeld Hbf", "below": ["TEST-OUT"] },
+    { "id": "the-file-is-gone", "folder": "pair", "now": "2027-02-09T09:00:00Z", "lost": [1], "card": [], "below": ["TEST-OUT", "TEST-BACK"] },
+    { "id": "a-link-beside-the-code-is-no-ticket", "folder": "pair", "now": "2027-02-09T09:00:00Z",
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "https://rail.example/app" }, { "page": 0, "format": "QR", "value": "TEST-OUT" }] },
+      "tickets": [{ "paper": 1, "name": "Way out, today", "rides": ["13:14 train to Nordhafen Hbf"], "party": "Mara Beispiel, 2 people, coach 23, seats 51 and 53", "link": true }], "card": ["TEST-OUT"], "below": [] },
+    { "id": "a-link-alone-is-the-ticket", "folder": "pair", "now": "2027-02-09T09:00:00Z",
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "https://rail.example/t/1" }] },
+      "tickets": [{ "paper": 1, "name": "Way out, today", "rides": ["13:14 train to Nordhafen Hbf"], "link": false }], "card": ["https://rail.example/t/1"], "below": [] },
+    {
+      "id": "one-code-two-trains-with-a-change", "folder": "change", "now": "2027-02-09T08:40:00Z",
+      "tickets": [{ "paper": 1, "name": "Today", "rides": ["08:00 train to Kornmark", "09:30 train to Tindvik"], "times": ["08:00", "09:30"], "seats": ["Coach 4, seat 11", "Coach 7, seat 22"], "uncovered": [], "party": "Mara Beispiel", "bring": [], "order": "", "over": "2027-02-09T12:00:00Z" }],
+      "card": ["TEST-ONE"], "spoken": "Show the ticket for the 09:30 train to Tindvik", "below": []
+    },
+    { "id": "two-codes-for-two-trains-of-one-person", "folder": "change", "now": "2027-02-09T06:00:00Z",
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-FIRST" }, { "page": 1, "format": "QR", "value": "TEST-SECOND" }] },
+      "tickets": [{ "paper": 1, "rides": ["08:00 train to Kornmark"], "party": "Mara Beispiel, coach 4, seat 11" }, { "paper": 1, "rides": ["09:30 train to Tindvik"], "party": "Mara Beispiel, coach 7, seat 22" }], "card": ["TEST-FIRST"], "below": ["TEST-SECOND"] },
+    { "id": "three-codes-for-two-trains-name-no-train", "folder": "change", "now": "2027-02-09T06:00:00Z",
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-A" }, { "page": 1, "format": "QR", "value": "TEST-B" }, { "page": 2, "format": "QR", "value": "TEST-C" }] },
+      "tickets": [{ "paper": 1, "name": "Today", "rides": [], "party": "", "doubtful": true, "says": "Compare: this code may be for something else." }, { "paper": 1, "rides": [], "party": "" }, { "paper": 1, "rides": [], "party": "" }], "card": ["TEST-A", "TEST-B", "TEST-C"], "compare": [true, true, true], "say": ["Compare: this code may be for something else.", "Compare: this code may be for something else.", "Compare: this code may be for something else."], "spoken": "Show the ticket", "below": [] },
+    { "id": "out-and-back-on-one-day", "folder": "one-day", "now": "2027-02-09T17:30:00Z", "first": 1, "card": ["TEST-BACK"], "below": ["TEST-OUT"] },
+    { "id": "two-people-with-a-code-each", "folder": "two-people", "now": "2027-02-09T09:00:00Z",
+      "tickets": [{ "paper": 1, "name": "Today", "rides": ["13:14 train to Nordhafen Hbf"], "party": "Mara Beispiel, coach 23, seat 51" }, { "paper": 1, "name": "Today", "rides": ["13:14 train to Nordhafen Hbf"], "party": "Jonas Beispiel, coach 23, seat 53" }],
+      "first": 0, "card": ["TEST-MARA", "TEST-JONAS"], "spoken": "Show the ticket for the 13:14 train to Nordhafen Hbf", "below": [] },
+    { "id": "three-codes-for-two-people-name-nobody", "folder": "two-people", "now": "2027-02-09T09:00:00Z",
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-A" }, { "page": 1, "format": "QR", "value": "TEST-B" }, { "page": 2, "format": "QR", "value": "TEST-C" }] },
+      "tickets": [{ "paper": 1, "party": "" }, { "paper": 1, "party": "" }, { "paper": 1, "party": "" }], "card": ["TEST-A", "TEST-B", "TEST-C"], "below": [] },
+    { "id": "a-night-train-is-over-by-the-clock-of-the-place-it-arrives", "folder": "night", "now": "2027-02-10T06:30:00Z", "tickets": [{ "paper": 1, "over": "2027-02-10T07:05:00Z" }], "first": 0, "below": ["TEST-NIGHT"] },
+    { "id": "without-an-arrival-time-it-is-over-at-the-end-of-the-day", "folder": "none", "now": "2027-02-09T13:00:00Z",
+      "mails": [{ "id": 1, "paper": "shared", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Ticket" }],
+      "entries": [{ "id": 60, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T13:14", "words": "Train to Itasuo", "leg": { "type": "train", "number": "R 7", "from": { "name": "Kornmark", "zone": "Europe/Berlin" }, "to": { "name": "Itasuo", "zone": "Europe/Helsinki" } } }],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-OPEN" }] },
+      "tickets": [{ "paper": 1, "over": "2027-02-09T22:00:00Z" }], "first": 0, "card": [], "below": ["TEST-OPEN"] },
+    { "id": "the-next-booking-is-a-hotel", "folder": "none", "now": "2027-02-09T10:00:00Z",
+      "mails": [{ "id": 1, "paper": "shared", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Ticket" }, { "id": 2, "paper": "", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Hotel" }],
+      "entries": [
+        { "id": 70, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T08:00", "words": "Train to Tindvik", "leg": { "type": "train", "number": "R 7", "from": { "name": "Kornmark", "zone": "Europe/Berlin" }, "to": { "name": "Tindvik", "zone": "Europe/Berlin" }, "end": "2027-02-09T10:30" } },
+        { "id": 71, "kind": "plan", "mail": 2, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T15:00", "words": "Hotel Fjord", "leg": { "type": "stay", "name": "Hotel Fjord", "from": { "name": "Hotel Fjord", "address": "Fjordvegen 4, Tindvik", "zone": "Europe/Berlin" }, "end": "2027-02-11T11:00" } }
+      ],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-OUT" }] }, "first": 0, "card": [], "below": ["TEST-OUT"] },
+    { "id": "a-cancelled-train-has-no-ticket", "folder": "none", "now": "2027-02-09T09:00:00Z",
+      "mails": [{ "id": 1, "paper": "shared", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Ticket" }],
+      "entries": [{ "id": 80, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T13:14", "words": "Train to Tindvik", "leg": { "type": "train", "number": "R 7", "cancelled": true, "from": { "name": "Kornmark", "zone": "Europe/Berlin" }, "to": { "name": "Tindvik", "zone": "Europe/Berlin" }, "end": "2027-02-09T15:00" } }],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-OUT" }] }, "tickets": [], "card": [], "below": [] },
+    { "id": "a-later-mail-moves-the-train", "folder": "none", "now": "2027-02-09T09:00:00Z",
+      "mails": [{ "id": 1, "paper": "shared", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Ticket" }, { "id": 3, "paper": "", "place": "in", "at": "2027-01-10T09:00:00Z", "subject": "New time" }],
+      "entries": [
+        { "id": 90, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T13:14", "words": "Train to Tindvik", "by": 91, "leg": { "type": "train", "number": "R 7", "from": { "name": "Kornmark", "zone": "Europe/Berlin" }, "to": { "name": "Tindvik", "zone": "Europe/Berlin" }, "end": "2027-02-09T15:00" } },
+        { "id": 91, "kind": "plan", "mail": 3, "at": "2027-01-10T09:00:01Z", "value": "2027-02-09T13:44", "words": "Train to Tindvik", "leg": { "type": "train", "number": "R 7", "from": { "name": "Kornmark", "zone": "Europe/Berlin" }, "to": { "name": "Tindvik", "zone": "Europe/Berlin" }, "end": "2027-02-09T15:30" } }
+      ],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-OLD" }] },
+      "tickets": [{ "paper": 1, "name": "Today", "rides": ["13:44 train to Tindvik"], "doubtful": true, "over": "2027-02-09T16:30:00Z" }], "card": ["TEST-OLD"], "spoken": "Show the ticket", "below": [] },
+    { "id": "a-new-ticket-goes-before-the-old-one", "folder": "none", "now": "2027-02-09T09:00:00Z",
+      "mails": [{ "id": 1, "paper": "shared", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Ticket" }, { "id": 3, "paper": "shared", "place": "in", "at": "2027-01-10T09:00:00Z", "subject": "New ticket" }],
+      "entries": [
+        { "id": 90, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T13:14", "words": "Train to Tindvik", "by": 91, "leg": { "type": "train", "number": "R 7", "from": { "name": "Kornmark", "zone": "Europe/Berlin" }, "to": { "name": "Tindvik", "zone": "Europe/Berlin" }, "end": "2027-02-09T15:00" } },
+        { "id": 91, "kind": "plan", "mail": 3, "at": "2027-01-10T09:00:01Z", "value": "2027-02-09T13:44", "words": "Train to Tindvik", "leg": { "type": "train", "number": "R 7", "from": { "name": "Kornmark", "zone": "Europe/Berlin" }, "to": { "name": "Tindvik", "zone": "Europe/Berlin" }, "end": "2027-02-09T15:30" } }
+      ],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-OLD" }], "3": [{ "page": 0, "format": "QR", "value": "TEST-NEW" }] },
+      "first": 0, "card": ["TEST-NEW"], "spoken": "Show the ticket for the 13:44 train to Tindvik", "below": ["TEST-OLD"] },
+    { "id": "a-doubtful-booking-names-no-train", "folder": "none", "now": "2027-02-09T09:00:00Z",
+      "mails": [{ "id": 1, "paper": "shared", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Ticket" }],
+      "entries": [{ "id": 95, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T13:14", "words": "Train to Tindvik", "doubtful": true, "leg": { "type": "train", "number": "R 7", "from": { "name": "Kornmark", "zone": "Europe/Berlin" }, "to": { "name": "Tindvik", "zone": "Europe/Berlin" }, "end": "2027-02-09T15:00" } }],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-OUT" }] },
+      "tickets": [{ "paper": 1, "doubtful": true }], "card": ["TEST-OUT"], "spoken": "Show the ticket", "below": [] },
+    { "id": "a-flight-has-a-pass", "folder": "none", "now": "2027-02-09T09:00:00Z",
+      "mails": [{ "id": 1, "paper": "shared", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Pass" }],
+      "entries": [{ "id": 96, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T13:15", "words": "Flight to Selvhaven", "leg": { "type": "flight", "number": "NV 210", "from": { "name": "Berlin", "code": "BER", "zone": "Europe/Berlin" }, "to": { "name": "Selvhaven", "code": "SLV", "zone": "Europe/Oslo" }, "end": "2027-02-09T15:40", "people": [{ "name": "Ola Berg", "seat": "12A" }] } }],
+      "codes": { "1": [{ "page": 0, "format": "AZTEC", "value": "TEST-PASS" }] },
+      "tickets": [{ "paper": 1, "party": "Ola Berg, seat 12A" }], "card": ["TEST-PASS"], "button": "Show pass", "spoken": "Show the pass for the 13:15 flight to Selvhaven", "below": [] },
+    { "id": "a-doubtful-train-keeps-its-own-code", "folder": "change", "now": "2027-02-09T08:15:00Z",
+      "entries": [
+        { "id": 30, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T08:00", "words": "Train to Kornmark", "doubtful": true,
+          "leg": { "type": "train", "number": "R 41", "from": { "name": "Selvhaven", "zone": "Europe/Berlin" }, "to": { "name": "Kornmark", "zone": "Europe/Berlin" }, "end": "2027-02-09T09:10", "people": [{ "name": "Mara Beispiel", "seat": "4/11" }] } },
+        { "id": 31, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T09:30", "words": "Train to Tindvik",
+          "leg": { "type": "train", "number": "R 52", "from": { "name": "Kornmark", "zone": "Europe/Berlin" }, "to": { "name": "Tindvik", "zone": "Europe/Berlin" }, "end": "2027-02-09T11:00", "people": [{ "name": "Mara Beispiel", "seat": "7/22" }] } }
+      ],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-FIRST" }, { "page": 1, "format": "QR", "value": "TEST-SECOND" }] },
+      "tickets": [{ "paper": 1, "rides": ["08:00 train to Kornmark"], "party": "Mara Beispiel, coach 4, seat 11", "doubtful": true }, { "paper": 1, "rides": ["09:30 train to Tindvik"], "party": "Mara Beispiel, coach 7, seat 22", "doubtful": false }],
+      "card": ["TEST-SECOND"], "compare": [false], "spoken": "Show the ticket for the 09:30 train to Tindvik", "below": ["TEST-FIRST"] },
+    { "id": "the-code-of-a-cancelled-train-goes-with-it", "folder": "none", "now": "2027-02-09T06:00:00Z",
+      "mails": [{ "id": 1, "paper": "shared", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Ticket" }, { "id": 3, "paper": "", "place": "in", "at": "2027-01-10T09:00:00Z", "subject": "Cancelled" }],
+      "entries": [
+        { "id": 30, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T08:00", "words": "Train to Kornmark", "by": 32,
+          "leg": { "type": "train", "number": "R 41", "from": { "name": "Selvhaven", "zone": "Europe/Berlin" }, "to": { "name": "Kornmark", "zone": "Europe/Berlin" }, "end": "2027-02-09T09:10", "people": [{ "name": "Mara Beispiel", "seat": "4/11" }] } },
+        { "id": 32, "kind": "plan", "mail": 3, "at": "2027-01-10T09:00:01Z", "value": "2027-02-09T08:00", "words": "Train to Kornmark",
+          "leg": { "type": "train", "number": "R 41", "cancelled": true, "from": { "name": "Selvhaven", "zone": "Europe/Berlin" }, "to": { "name": "Kornmark", "zone": "Europe/Berlin" }, "end": "2027-02-09T09:10" } },
+        { "id": 31, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T09:30", "words": "Train to Tindvik",
+          "leg": { "type": "train", "number": "R 52", "from": { "name": "Kornmark", "zone": "Europe/Berlin" }, "to": { "name": "Tindvik", "zone": "Europe/Berlin" }, "end": "2027-02-09T11:00", "people": [{ "name": "Mara Beispiel", "seat": "7/22" }] } }
+      ],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-FIRST" }, { "page": 1, "format": "QR", "value": "TEST-SECOND" }] },
+      "tickets": [{ "paper": 1, "rides": ["09:30 train to Tindvik"], "party": "Mara Beispiel, coach 7, seat 22", "doubtful": false }], "card": ["TEST-SECOND"], "spoken": "Show the ticket for the 09:30 train to Tindvik", "below": [] },
+    { "id": "beside-a-cancelled-train-three-codes-name-no-train", "folder": "none", "now": "2027-02-09T06:00:00Z",
+      "mails": [{ "id": 1, "paper": "shared", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Ticket" }],
+      "entries": [
+        { "id": 30, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T08:00", "words": "Train to Kornmark",
+          "leg": { "type": "train", "number": "R 41", "cancelled": true, "from": { "name": "Selvhaven", "zone": "Europe/Berlin" }, "to": { "name": "Kornmark", "zone": "Europe/Berlin" }, "end": "2027-02-09T09:10" } },
+        { "id": 31, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T09:30", "words": "Train to Tindvik",
+          "leg": { "type": "train", "number": "R 52", "from": { "name": "Kornmark", "zone": "Europe/Berlin" }, "to": { "name": "Tindvik", "zone": "Europe/Berlin" }, "end": "2027-02-09T11:00" } }
+      ],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-A" }, { "page": 1, "format": "QR", "value": "TEST-B" }, { "page": 2, "format": "QR", "value": "TEST-C" }] },
+      "tickets": [{ "paper": 1, "rides": [], "doubtful": true }, { "paper": 1, "rides": [], "doubtful": true }, { "paper": 1, "rides": [], "doubtful": true }], "card": ["TEST-A", "TEST-B", "TEST-C"], "compare": [true, true, true], "spoken": "Show the ticket", "below": [] },
+    { "id": "two-papers-of-one-mail-for-one-train", "folder": "none", "now": "2027-02-09T09:00:00Z",
+      "mails": [{ "id": 5, "paper": "", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Your tickets" }, { "id": 1, "paper": "mail", "part": 5, "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Ticket 1" }, { "id": 2, "paper": "mail", "part": 5, "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Ticket 2" }],
+      "entries": [{ "id": 40, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T13:14", "words": "Train to Nordhafen Hbf",
+        "leg": { "type": "train", "number": "ICE 9903", "booking": "700100200300", "from": { "name": "Ammerfeld Hbf", "zone": "Europe/Berlin" }, "to": { "name": "Nordhafen Hbf", "zone": "Europe/Berlin" }, "end": "2027-02-09T17:52", "people": [{ "name": "Mara Beispiel", "seat": "23/51" }] } }],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-MARA" }], "2": [{ "page": 0, "format": "QR", "value": "TEST-JONAS" }] },
+      "tickets": [{ "paper": 2, "rides": ["13:14 train to Nordhafen Hbf"], "party": "" }, { "paper": 1, "rides": ["13:14 train to Nordhafen Hbf"], "party": "Mara Beispiel, coach 23, seat 51" }] },
+    { "id": "two-papers-put-in-one-after-the-other-for-one-train", "folder": "none", "now": "2027-02-09T09:00:00Z",
+      "mails": [{ "id": 1, "paper": "shared", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Ticket 1" }, { "id": 2, "paper": "shared", "place": "in", "at": "2026-12-22T10:00:00Z", "subject": "Ticket 2" }],
+      "entries": [
+        { "id": 40, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T13:14", "words": "Train to Nordhafen Hbf", "by": 41,
+          "leg": { "type": "train", "number": "ICE 9903", "booking": "700100200300", "from": { "name": "Ammerfeld Hbf", "zone": "Europe/Berlin" }, "to": { "name": "Nordhafen Hbf", "zone": "Europe/Berlin" }, "end": "2027-02-09T17:52", "people": [{ "name": "Mara Beispiel", "seat": "23/51" }] } },
+        { "id": 41, "kind": "plan", "mail": 2, "at": "2026-12-22T10:00:01Z", "value": "2027-02-09T13:14", "words": "Train to Nordhafen Hbf",
+          "leg": { "type": "train", "number": "ICE 9903", "booking": "700100200300", "from": { "name": "Ammerfeld Hbf", "zone": "Europe/Berlin" }, "to": { "name": "Nordhafen Hbf", "zone": "Europe/Berlin" }, "end": "2027-02-09T17:52", "people": [{ "name": "Jonas Beispiel", "seat": "23/53" }] } }
+      ],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-MARA" }], "2": [{ "page": 0, "format": "QR", "value": "TEST-JONAS" }] },
+      "tickets": [{ "paper": 2, "party": "Jonas Beispiel, coach 23, seat 53", "doubtful": false }, { "paper": 1, "party": "Mara Beispiel, coach 23, seat 51", "doubtful": false }], "card": ["TEST-JONAS", "TEST-MARA"], "below": [] },
+    { "id": "a-paper-that-names-nobody-gets-no-name-of-another-paper", "folder": "none", "now": "2027-02-09T09:00:00Z",
+      "mails": [{ "id": 1, "paper": "shared", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Ticket 1" }, { "id": 2, "paper": "shared", "place": "in", "at": "2026-12-22T10:00:00Z", "subject": "Ticket 2" }],
+      "entries": [
+        { "id": 40, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T13:14", "words": "Train to Nordhafen Hbf", "by": 41,
+          "leg": { "type": "train", "number": "ICE 9903", "from": { "name": "Ammerfeld Hbf", "zone": "Europe/Berlin" }, "to": { "name": "Nordhafen Hbf", "zone": "Europe/Berlin" }, "end": "2027-02-09T17:52" } },
+        { "id": 41, "kind": "plan", "mail": 2, "at": "2026-12-22T10:00:01Z", "value": "2027-02-09T13:14", "words": "Train to Nordhafen Hbf",
+          "leg": { "type": "train", "number": "ICE 9903", "from": { "name": "Ammerfeld Hbf", "zone": "Europe/Berlin" }, "to": { "name": "Nordhafen Hbf", "zone": "Europe/Berlin" }, "end": "2027-02-09T17:52", "people": [{ "name": "Jonas Beispiel", "seat": "23/53" }] } }
+      ],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-MARA" }], "2": [{ "page": 0, "format": "QR", "value": "TEST-JONAS" }] },
+      "tickets": [{ "paper": 1, "party": "" }, { "paper": 2, "party": "Jonas Beispiel, coach 23, seat 53" }] },
+    { "id": "one-code-for-both-ways-on-the-way-out", "folder": "both-ways", "now": "2027-02-09T09:00:00Z",
+      "tickets": [{ "paper": 1, "name": "Way out, today", "rides": ["13:14 train to Nordhafen Hbf", "11:03 train to Ammerfeld Hbf"], "times": ["13:14", "Sun 14 Feb, 11:03"] }] },
+    { "id": "one-code-for-both-ways-on-the-way-back", "folder": "both-ways", "now": "2027-02-14T09:50:00Z",
+      "tickets": [{ "paper": 1, "name": "Today", "times": ["Tue 9 Feb, 13:14", "11:03"] }] },
+    { "id": "a-moved-train-marks-codes-that-name-no-train", "folder": "none", "now": "2027-02-09T06:00:00Z",
+      "mails": [{ "id": 1, "paper": "shared", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Ticket" }, { "id": 3, "paper": "", "place": "in", "at": "2027-01-10T09:00:00Z", "subject": "New time" }],
+      "entries": [
+        { "id": 30, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T08:00", "words": "Train to Kornmark", "by": 32,
+          "leg": { "type": "train", "number": "R 41", "from": { "name": "Selvhaven", "zone": "Europe/Berlin" }, "to": { "name": "Kornmark", "zone": "Europe/Berlin" }, "end": "2027-02-09T09:10" } },
+        { "id": 32, "kind": "plan", "mail": 3, "at": "2027-01-10T09:00:01Z", "value": "2027-02-09T08:05", "words": "Train to Kornmark",
+          "leg": { "type": "train", "number": "R 41", "from": { "name": "Selvhaven", "zone": "Europe/Berlin" }, "to": { "name": "Kornmark", "zone": "Europe/Berlin" }, "end": "2027-02-09T09:15" } },
+        { "id": 31, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T09:30", "words": "Train to Tindvik",
+          "leg": { "type": "train", "number": "R 52", "from": { "name": "Kornmark", "zone": "Europe/Berlin" }, "to": { "name": "Tindvik", "zone": "Europe/Berlin" }, "end": "2027-02-09T11:00" } }
+      ],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-A" }, { "page": 1, "format": "QR", "value": "TEST-B" }, { "page": 2, "format": "QR", "value": "TEST-C" }] },
+      "tickets": [{ "paper": 1, "rides": [], "doubtful": true, "says": "Compare: it does not agree with its paper." }, { "paper": 1, "rides": [], "doubtful": true, "says": "Compare: it does not agree with its paper." }, { "paper": 1, "rides": [], "doubtful": true, "says": "Compare: it does not agree with its paper." }], "compare": [true, true, true], "say": ["Compare: it does not agree with its paper.", "Compare: it does not agree with its paper.", "Compare: it does not agree with its paper."], "spoken": "Show the ticket" },
+    { "id": "on-the-card-of-the-other-train-they-may-be-for-something-else", "folder": "none", "now": "2027-02-09T08:20:00Z",
+      "mails": [{ "id": 1, "paper": "shared", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Ticket" }, { "id": 3, "paper": "", "place": "in", "at": "2027-01-10T09:00:00Z", "subject": "New time" }],
+      "entries": [
+        { "id": 30, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T08:00", "words": "Train to Kornmark", "by": 32,
+          "leg": { "type": "train", "number": "R 41", "from": { "name": "Selvhaven", "zone": "Europe/Berlin" }, "to": { "name": "Kornmark", "zone": "Europe/Berlin" }, "end": "2027-02-09T09:10" } },
+        { "id": 32, "kind": "plan", "mail": 3, "at": "2027-01-10T09:00:01Z", "value": "2027-02-09T08:05", "words": "Train to Kornmark",
+          "leg": { "type": "train", "number": "R 41", "from": { "name": "Selvhaven", "zone": "Europe/Berlin" }, "to": { "name": "Kornmark", "zone": "Europe/Berlin" }, "end": "2027-02-09T09:15" } },
+        { "id": 31, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T09:30", "words": "Train to Tindvik",
+          "leg": { "type": "train", "number": "R 52", "from": { "name": "Kornmark", "zone": "Europe/Berlin" }, "to": { "name": "Tindvik", "zone": "Europe/Berlin" }, "end": "2027-02-09T11:00" } }
+      ],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-A" }, { "page": 1, "format": "QR", "value": "TEST-B" }, { "page": 2, "format": "QR", "value": "TEST-C" }] },
+      "tickets": [{ "paper": 1, "rides": [], "doubtful": true, "says": "Compare: it does not agree with its paper." }, { "paper": 1, "rides": [], "doubtful": true, "says": "Compare: it does not agree with its paper." }, { "paper": 1, "rides": [], "doubtful": true, "says": "Compare: it does not agree with its paper." }], "compare": [true, true, true], "say": ["Compare: this code may be for something else.", "Compare: this code may be for something else.", "Compare: this code may be for something else."], "spoken": "Show the ticket" },
+    { "id": "the-card-of-the-first-train-does-not-compare-for-the-second", "folder": "moved-second", "now": "2027-02-09T06:00:00Z",
+      "tickets": [{ "paper": 1, "doubtful": true }], "card": ["TEST-ONE"], "compare": [false], "spoken": "Show the ticket for the 08:00 train to Kornmark", "below": [] },
+    { "id": "the-card-of-the-moved-train-compares", "folder": "moved-second", "now": "2027-02-09T08:20:00Z", "card": ["TEST-ONE"], "compare": [true], "spoken": "Show the ticket", "below": [] },
+    { "id": "what-to-bring-stands-once", "folder": "both-ways", "now": "2027-02-09T09:00:00Z",
+      "same": [{ "a": "Passport or identity card", "b": "Official photo ID", "same": true }], "tickets": [{ "paper": 1, "bring": ["Official photo ID"] }] },
+    { "id": "two-things-to-bring-both-stand", "folder": "both-ways", "now": "2027-02-09T09:00:00Z",
+      "same": [{ "a": "Passport or identity card", "b": "Official photo ID", "same": false }], "tickets": [{ "paper": 1, "bring": ["Official photo ID", "Passport or identity card"] }] },
+    { "id": "what-to-bring-without-an-answer-keeps-the-newest", "folder": "both-ways", "now": "2027-02-09T09:00:00Z", "tickets": [{ "paper": 1, "bring": ["Official photo ID"] }] },
+    { "id": "a-first-train-moved-behind-the-second-keeps-its-own-code", "folder": "change", "now": "2027-02-09T06:00:00Z",
+      "mails": [{ "id": 1, "paper": "shared", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Ticket" }, { "id": 3, "paper": "", "place": "in", "at": "2027-01-10T09:00:00Z", "subject": "New time" }],
+      "entries": [
+        { "id": 30, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T08:00", "words": "Train to Kornmark", "by": 32,
+          "leg": { "type": "train", "number": "R 41", "from": { "name": "Selvhaven", "zone": "Europe/Berlin" }, "to": { "name": "Kornmark", "zone": "Europe/Berlin" }, "end": "2027-02-09T09:10", "people": [{ "name": "Mara Beispiel", "seat": "4/11" }] } },
+        { "id": 31, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T09:30", "words": "Train to Tindvik",
+          "leg": { "type": "train", "number": "R 52", "from": { "name": "Kornmark", "zone": "Europe/Berlin" }, "to": { "name": "Tindvik", "zone": "Europe/Berlin" }, "end": "2027-02-09T11:00", "people": [{ "name": "Mara Beispiel", "seat": "7/22" }] } },
+        { "id": 32, "kind": "plan", "mail": 3, "at": "2027-01-10T09:00:01Z", "value": "2027-02-09T10:30", "words": "Train to Kornmark",
+          "leg": { "type": "train", "number": "R 41", "from": { "name": "Selvhaven", "zone": "Europe/Berlin" }, "to": { "name": "Kornmark", "zone": "Europe/Berlin" }, "end": "2027-02-09T11:40" } }
+      ],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-FIRST" }, { "page": 1, "format": "QR", "value": "TEST-SECOND" }] },
+      "tickets": [{ "paper": 1, "rides": ["09:30 train to Tindvik"], "party": "Mara Beispiel, coach 7, seat 22", "doubtful": false }, { "paper": 1, "rides": ["10:30 train to Kornmark"], "party": "Mara Beispiel, coach 4, seat 11", "doubtful": true }],
+      "card": ["TEST-SECOND"], "below": ["TEST-FIRST"] },
+    { "id": "a-train-that-only-the-mail-of-the-paper-has-leaves-the-codes-unclear", "folder": "none", "now": "2027-02-09T06:00:00Z",
+      "mails": [{ "id": 5, "paper": "", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Your booking" }, { "id": 1, "paper": "mail", "part": 5, "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Ticket" }],
+      "entries": [
+        { "id": 30, "kind": "plan", "mail": 5, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T08:00", "words": "Train to Kornmark",
+          "leg": { "type": "train", "number": "R 41", "from": { "name": "Selvhaven", "zone": "Europe/Berlin" }, "to": { "name": "Kornmark", "zone": "Europe/Berlin" }, "end": "2027-02-09T09:10" } },
+        { "id": 31, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T09:30", "words": "Train to Tindvik",
+          "leg": { "type": "train", "number": "R 52", "from": { "name": "Kornmark", "zone": "Europe/Berlin" }, "to": { "name": "Tindvik", "zone": "Europe/Berlin" }, "end": "2027-02-09T11:00", "people": [{ "name": "Mara Beispiel", "seat": "7/22" }] } }
+      ],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-FIRST" }, { "page": 1, "format": "QR", "value": "TEST-SECOND" }] },
+      "tickets": [{ "paper": 1, "rides": [], "party": "", "doubtful": true }, { "paper": 1, "rides": [], "party": "", "doubtful": true }], "card": ["TEST-FIRST", "TEST-SECOND"], "compare": [true, true], "spoken": "Show the ticket", "below": [] },
+    { "id": "the-code-of-a-train-taken-out-goes-with-it", "folder": "change", "now": "2027-02-09T06:00:00Z",
+      "entries": [
+        { "id": 30, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T08:00", "words": "Train to Kornmark", "gone": true,
+          "leg": { "type": "train", "number": "R 41", "from": { "name": "Selvhaven", "zone": "Europe/Berlin" }, "to": { "name": "Kornmark", "zone": "Europe/Berlin" }, "end": "2027-02-09T09:10", "people": [{ "name": "Mara Beispiel", "seat": "4/11" }] } },
+        { "id": 31, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T09:30", "words": "Train to Tindvik",
+          "leg": { "type": "train", "number": "R 52", "from": { "name": "Kornmark", "zone": "Europe/Berlin" }, "to": { "name": "Tindvik", "zone": "Europe/Berlin" }, "end": "2027-02-09T11:00", "people": [{ "name": "Mara Beispiel", "seat": "7/22" }] } }
+      ],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-FIRST" }, { "page": 1, "format": "QR", "value": "TEST-SECOND" }] },
+      "tickets": [{ "paper": 1, "rides": ["09:30 train to Tindvik"], "party": "Mara Beispiel, coach 7, seat 22", "doubtful": false }], "card": ["TEST-SECOND"], "below": [] },
+    { "id": "one-code-for-both-ways-of-one-day-before-the-way-out", "folder": "both-ways-one-day", "now": "2027-02-09T06:00:00Z", "tickets": [{ "paper": 1, "name": "Way out, today" }] },
+    { "id": "one-code-for-both-ways-of-one-day-before-the-way-back", "folder": "both-ways-one-day", "now": "2027-02-09T17:30:00Z", "tickets": [{ "paper": 1, "name": "Today" }] },
+    { "id": "the-newest-seat-of-the-person-counts", "folder": "none", "now": "2027-02-09T09:00:00Z",
+      "mails": [{ "id": 1, "paper": "shared", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Ticket" }, { "id": 3, "paper": "", "place": "in", "at": "2027-01-10T09:00:00Z", "subject": "New seat" }],
+      "entries": [
+        { "id": 40, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T13:14", "words": "Train to Nordhafen Hbf", "by": 42,
+          "leg": { "type": "train", "number": "ICE 9903", "from": { "name": "Ammerfeld Hbf", "zone": "Europe/Berlin" }, "to": { "name": "Nordhafen Hbf", "zone": "Europe/Berlin" }, "end": "2027-02-09T17:52", "people": [{ "name": "Mara Beispiel", "seat": "23/51" }] } },
+        { "id": 42, "kind": "plan", "mail": 3, "at": "2027-01-10T09:00:01Z", "value": "2027-02-09T13:14", "words": "Train to Nordhafen Hbf",
+          "leg": { "type": "train", "number": "ICE 9903", "from": { "name": "Ammerfeld Hbf", "zone": "Europe/Berlin" }, "to": { "name": "Nordhafen Hbf", "zone": "Europe/Berlin" }, "end": "2027-02-09T17:52", "people": [{ "name": "Mara Beispiel", "seat": "23/61" }] } }
+      ],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-MARA" }] },
+      "tickets": [{ "paper": 1, "party": "Mara Beispiel, coach 23, seat 61", "doubtful": false }], "card": ["TEST-MARA"], "compare": [false] },
+    { "id": "a-new-seat-of-nobody-in-particular-compares", "folder": "none", "now": "2027-02-09T09:00:00Z",
+      "mails": [{ "id": 1, "paper": "shared", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Ticket" }, { "id": 3, "paper": "", "place": "in", "at": "2027-01-10T09:00:00Z", "subject": "New seat" }],
+      "entries": [
+        { "id": 40, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T13:14", "words": "Train to Nordhafen Hbf", "by": 42,
+          "leg": { "type": "train", "number": "ICE 9903", "from": { "name": "Ammerfeld Hbf", "zone": "Europe/Berlin" }, "to": { "name": "Nordhafen Hbf", "zone": "Europe/Berlin" }, "end": "2027-02-09T17:52", "people": [{ "name": "Mara Beispiel", "seat": "23/51" }] } },
+        { "id": 42, "kind": "plan", "mail": 3, "at": "2027-01-10T09:00:01Z", "value": "2027-02-09T13:14", "words": "Train to Nordhafen Hbf",
+          "leg": { "type": "train", "number": "ICE 9903", "from": { "name": "Ammerfeld Hbf", "zone": "Europe/Berlin" }, "to": { "name": "Nordhafen Hbf", "zone": "Europe/Berlin" }, "end": "2027-02-09T17:52", "people": [{ "name": "", "seat": "23/61" }] } }
+      ],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-MARA" }] },
+      "tickets": [{ "paper": 1, "doubtful": true }], "card": ["TEST-MARA"], "compare": [true] },
+    { "id": "the-voucher-of-a-hotel-is-no-ticket", "folder": "none", "now": "2027-02-09T09:00:00Z",
+      "mails": [{ "id": 5, "paper": "", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Your booking" }, { "id": 1, "paper": "mail", "part": 5, "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Voucher" }],
+      "entries": [
+        { "id": 40, "kind": "plan", "mail": 5, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T13:14", "words": "Train to Nordhafen Hbf",
+          "leg": { "type": "train", "number": "ICE 9903", "booking": "700100200300", "from": { "name": "Ammerfeld Hbf", "zone": "Europe/Berlin" }, "to": { "name": "Nordhafen Hbf", "zone": "Europe/Berlin" }, "end": "2027-02-09T17:52" } },
+        { "id": 45, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:02Z", "value": "2027-02-09T15:00", "words": "Hotel Beispiel",
+          "leg": { "type": "stay", "name": "Hotel Beispiel", "booking": "HB-12", "from": { "name": "Nordhafen", "zone": "Europe/Berlin" }, "end": "2027-02-14" } }
+      ],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-VOUCHER" }] },
+      "tickets": [], "card": [], "below": [] },
+    { "id": "the-voucher-of-a-hotel-that-the-mail-names-too-is-no-ticket", "folder": "none", "now": "2027-02-09T09:00:00Z",
+      "mails": [{ "id": 5, "paper": "", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Your booking" }, { "id": 1, "paper": "mail", "part": 5, "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Voucher for 10 February 2027, 15:00" }],
+      "entries": [
+        { "id": 40, "kind": "plan", "mail": 5, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T13:14", "words": "Train to Nordhafen Hbf",
+          "leg": { "type": "train", "number": "ICE 9903", "booking": "700100200300", "from": { "name": "Ammerfeld Hbf", "zone": "Europe/Berlin" }, "to": { "name": "Nordhafen Hbf", "zone": "Europe/Berlin" }, "end": "2027-02-09T17:52" } },
+        { "id": 45, "kind": "plan", "mail": 5, "at": "2026-12-22T09:00:02Z", "value": "2027-02-10T15:00", "words": "Hotel Beispiel",
+          "leg": { "type": "stay", "name": "Hotel Beispiel", "booking": "HB-12", "from": { "name": "Nordhafen", "zone": "Europe/Berlin" }, "end": "2027-02-14" } }
+      ],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-VOUCHER" }] },
+      "tickets": [], "card": [], "below": [] },
+    { "id": "the-voucher-of-a-hotel-of-the-same-day-names-no-train", "folder": "none", "now": "2027-02-09T09:00:00Z",
+      "mails": [{ "id": 5, "paper": "", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Your booking" }, { "id": 1, "paper": "mail", "part": 5, "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Voucher for 9 February 2027, 15:00" }],
+      "entries": [
+        { "id": 40, "kind": "plan", "mail": 5, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T13:14", "words": "Train to Nordhafen Hbf",
+          "leg": { "type": "train", "number": "ICE 9903", "booking": "700100200300", "from": { "name": "Ammerfeld Hbf", "zone": "Europe/Berlin" }, "to": { "name": "Nordhafen Hbf", "zone": "Europe/Berlin" }, "end": "2027-02-09T17:52" } },
+        { "id": 45, "kind": "plan", "mail": 5, "at": "2026-12-22T09:00:02Z", "value": "2027-02-09T15:00", "words": "Hotel Beispiel",
+          "leg": { "type": "stay", "name": "Hotel Beispiel", "booking": "HB-12", "from": { "name": "Nordhafen", "zone": "Europe/Berlin" }, "end": "2027-02-14" } }
+      ],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-VOUCHER" }] },
+      "tickets": [{ "paper": 1, "rides": [], "party": "", "doubtful": true }], "card": ["TEST-VOUCHER"], "compare": [true], "spoken": "Show the ticket" },
+    { "id": "a-paper-without-words-beside-a-hotel-names-no-train", "folder": "none", "now": "2027-02-09T09:00:00Z",
+      "mails": [{ "id": 5, "paper": "", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Your booking" }, { "id": 1, "paper": "mail", "part": 5, "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "" }],
+      "entries": [
+        { "id": 40, "kind": "plan", "mail": 5, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T13:14", "words": "Train to Nordhafen Hbf",
+          "leg": { "type": "train", "number": "ICE 9903", "booking": "700100200300", "from": { "name": "Ammerfeld Hbf", "zone": "Europe/Berlin" }, "to": { "name": "Nordhafen Hbf", "zone": "Europe/Berlin" }, "end": "2027-02-09T17:52" } },
+        { "id": 45, "kind": "plan", "mail": 5, "at": "2026-12-22T09:00:02Z", "value": "2027-02-09T15:00", "words": "Hotel Beispiel",
+          "leg": { "type": "stay", "name": "Hotel Beispiel", "booking": "HB-12", "from": { "name": "Nordhafen", "zone": "Europe/Berlin" }, "end": "2027-02-14" } }
+      ],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-VOUCHER" }] },
+      "tickets": [{ "paper": 1, "rides": [], "party": "", "doubtful": true }], "card": ["TEST-VOUCHER"], "compare": [true], "spoken": "Show the ticket" },
+    { "id": "the-voucher-of-a-car-is-no-ticket", "folder": "none", "now": "2027-02-09T09:00:00Z",
+      "mails": [{ "id": 5, "paper": "", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Your booking" }, { "id": 1, "paper": "mail", "part": 5, "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Voucher" }],
+      "entries": [
+        { "id": 40, "kind": "plan", "mail": 5, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T13:14", "words": "Train to Nordhafen Hbf",
+          "leg": { "type": "train", "number": "ICE 9903", "booking": "700100200300", "from": { "name": "Ammerfeld Hbf", "zone": "Europe/Berlin" }, "to": { "name": "Nordhafen Hbf", "zone": "Europe/Berlin" }, "end": "2027-02-09T17:52" } },
+        { "id": 45, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:02Z", "value": "2027-02-09T15:00", "words": "Beispiel Cars",
+          "leg": { "type": "car", "name": "Beispiel Cars", "booking": "HB-12", "from": { "name": "Nordhafen", "zone": "Europe/Berlin" }, "end": "2027-02-14" } }
+      ],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-VOUCHER" }] },
+      "tickets": [], "card": [], "below": [] },
+    { "id": "the-voucher-of-a-table-is-no-ticket", "folder": "none", "now": "2027-02-09T09:00:00Z",
+      "mails": [{ "id": 5, "paper": "", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Your booking" }, { "id": 1, "paper": "mail", "part": 5, "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Voucher" }],
+      "entries": [
+        { "id": 40, "kind": "plan", "mail": 5, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T13:14", "words": "Train to Nordhafen Hbf",
+          "leg": { "type": "train", "number": "ICE 9903", "booking": "700100200300", "from": { "name": "Ammerfeld Hbf", "zone": "Europe/Berlin" }, "to": { "name": "Nordhafen Hbf", "zone": "Europe/Berlin" }, "end": "2027-02-09T17:52" } },
+        { "id": 45, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:02Z", "value": "2027-02-09T15:00", "words": "Gasthaus Beispiel",
+          "leg": { "type": "table", "name": "Gasthaus Beispiel", "booking": "HB-12", "from": { "name": "Nordhafen", "zone": "Europe/Berlin" } } }
+      ],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-VOUCHER" }] },
+      "tickets": [], "card": [], "below": [] },
+    { "id": "the-voucher-of-an-event-is-no-ticket", "folder": "none", "now": "2027-02-09T09:00:00Z",
+      "mails": [{ "id": 5, "paper": "", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Your booking" }, { "id": 1, "paper": "mail", "part": 5, "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Voucher" }],
+      "entries": [
+        { "id": 40, "kind": "plan", "mail": 5, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T13:14", "words": "Train to Nordhafen Hbf",
+          "leg": { "type": "train", "number": "ICE 9903", "booking": "700100200300", "from": { "name": "Ammerfeld Hbf", "zone": "Europe/Berlin" }, "to": { "name": "Nordhafen Hbf", "zone": "Europe/Berlin" }, "end": "2027-02-09T17:52" } },
+        { "id": 45, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:02Z", "value": "2027-02-09T15:00", "words": "Museum Beispiel",
+          "leg": { "type": "other", "name": "Museum Beispiel", "booking": "HB-12", "from": { "name": "Nordhafen", "zone": "Europe/Berlin" } } }
+      ],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-VOUCHER" }] },
+      "tickets": [], "card": [], "below": [] },
+    { "id": "two-trains-in-the-mail-and-the-voucher-of-a-hotel", "folder": "none", "now": "2027-02-09T09:00:00Z",
+      "mails": [{ "id": 5, "paper": "", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Your booking" }, { "id": 1, "paper": "mail", "part": 5, "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Voucher for 9 February 2027, 15:00" }],
+      "entries": [
+        { "id": 40, "kind": "plan", "mail": 5, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T13:14", "words": "Train to Nordhafen Hbf",
+          "leg": { "type": "train", "number": "ICE 9903", "booking": "700100200300", "from": { "name": "Ammerfeld Hbf", "zone": "Europe/Berlin" }, "to": { "name": "Nordhafen Hbf", "zone": "Europe/Berlin" }, "end": "2027-02-09T17:52" } },
+        { "id": 41, "kind": "plan", "mail": 5, "at": "2026-12-22T09:00:01Z", "value": "2027-02-14T11:03", "words": "Train to Ammerfeld Hbf",
+          "leg": { "type": "train", "number": "ICE 9598", "booking": "700100200300", "from": { "name": "Nordhafen Hbf", "zone": "Europe/Berlin" }, "to": { "name": "Ammerfeld Hbf", "zone": "Europe/Berlin" }, "end": "2027-02-14T15:42" } },
+        { "id": 45, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:02Z", "value": "2027-02-09T15:00", "words": "Hotel Beispiel",
+          "leg": { "type": "stay", "name": "Hotel Beispiel", "booking": "HB-12", "from": { "name": "Nordhafen", "zone": "Europe/Berlin" }, "end": "2027-02-14" } }
+      ],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-VOUCHER" }] },
+      "tickets": [], "card": [], "below": [] },
+    { "id": "a-ticket-beside-the-voucher-of-a-hotel-keeps-its-train", "folder": "none", "now": "2027-02-09T09:00:00Z",
+      "mails": [{ "id": 5, "paper": "", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Your booking" }, { "id": 1, "paper": "mail", "part": 5, "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Ticket for 9 February 2027, 13:14" }, { "id": 2, "paper": "mail", "part": 5, "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Voucher for 9 February 2027, 15:00" }],
+      "entries": [
+        { "id": 40, "kind": "plan", "mail": 5, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T13:14", "words": "Train to Nordhafen Hbf",
+          "leg": { "type": "train", "number": "ICE 9903", "booking": "700100200300", "from": { "name": "Ammerfeld Hbf", "zone": "Europe/Berlin" }, "to": { "name": "Nordhafen Hbf", "zone": "Europe/Berlin" }, "end": "2027-02-09T17:52" } },
+        { "id": 45, "kind": "plan", "mail": 2, "at": "2026-12-22T09:00:02Z", "value": "2027-02-09T15:00", "words": "Hotel Beispiel",
+          "leg": { "type": "stay", "name": "Hotel Beispiel", "booking": "HB-12", "from": { "name": "Nordhafen", "zone": "Europe/Berlin" }, "end": "2027-02-14" } }
+      ],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-OUT" }], "2": [{ "page": 0, "format": "QR", "value": "TEST-VOUCHER" }] },
+      "tickets": [{ "paper": 1, "name": "Today", "rides": ["13:14 train to Nordhafen Hbf"], "doubtful": false }], "card": ["TEST-OUT"], "compare": [false], "below": [] },
+    { "id": "a-ticket-beside-a-hotel-of-its-mail-keeps-its-train", "folder": "none", "now": "2027-02-09T09:00:00Z",
+      "mails": [{ "id": 5, "paper": "", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Your booking" }, { "id": 1, "paper": "mail", "part": 5, "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Ticket for 9 February 2027, 13:14" }],
+      "entries": [
+        { "id": 40, "kind": "plan", "mail": 5, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T13:14", "words": "Train to Nordhafen Hbf",
+          "leg": { "type": "train", "number": "ICE 9903", "booking": "700100200300", "from": { "name": "Ammerfeld Hbf", "zone": "Europe/Berlin" }, "to": { "name": "Nordhafen Hbf", "zone": "Europe/Berlin" }, "end": "2027-02-09T17:52" } },
+        { "id": 45, "kind": "plan", "mail": 5, "at": "2026-12-22T09:00:02Z", "value": "2027-02-09T15:00", "words": "Hotel Beispiel",
+          "leg": { "type": "stay", "name": "Hotel Beispiel", "booking": "HB-12", "from": { "name": "Nordhafen", "zone": "Europe/Berlin" }, "end": "2027-02-14" } }
+      ],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-OUT" }] },
+      "tickets": [{ "paper": 1, "rides": ["13:14 train to Nordhafen Hbf"], "doubtful": false }], "card": ["TEST-OUT"], "compare": [false], "below": [] },
+    { "id": "a-train-read-once-for-each-person-names-nobody-for-two-codes", "folder": "none", "now": "2027-02-09T06:00:00Z",
+      "mails": [{ "id": 1, "paper": "shared", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Tickets" }],
+      "entries": [
+        { "id": 40, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T08:00", "words": "Train to Kornmark",
+          "leg": { "type": "train", "number": "R 41", "booking": "700100200300", "from": { "name": "Selvhaven", "zone": "Europe/Berlin" }, "to": { "name": "Kornmark", "zone": "Europe/Berlin" }, "end": "2027-02-09T09:10", "people": [{ "name": "Mara Beispiel", "seat": "4/11" }] } },
+        { "id": 41, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T08:00", "words": "Train to Kornmark",
+          "leg": { "type": "train", "number": "R 41", "booking": "700100200300", "from": { "name": "Selvhaven", "zone": "Europe/Berlin" }, "to": { "name": "Kornmark", "zone": "Europe/Berlin" }, "end": "2027-02-09T09:10", "people": [{ "name": "Jonas Beispiel", "seat": "4/12" }] } },
+        { "id": 42, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T09:30", "words": "Train to Tindvik",
+          "leg": { "type": "train", "number": "R 52", "booking": "700100200300", "from": { "name": "Kornmark", "zone": "Europe/Berlin" }, "to": { "name": "Tindvik", "zone": "Europe/Berlin" }, "end": "2027-02-09T11:00", "people": [{ "name": "Mara Beispiel", "seat": "4/11" }] } },
+        { "id": 43, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T09:30", "words": "Train to Tindvik",
+          "leg": { "type": "train", "number": "R 52", "booking": "700100200300", "from": { "name": "Kornmark", "zone": "Europe/Berlin" }, "to": { "name": "Tindvik", "zone": "Europe/Berlin" }, "end": "2027-02-09T11:00", "people": [{ "name": "Jonas Beispiel", "seat": "4/12" }] } }
+      ],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-MARA" }, { "page": 1, "format": "QR", "value": "TEST-JONAS" }] },
+      "tickets": [{ "paper": 1, "rides": [], "party": "", "doubtful": true }, { "paper": 1, "rides": [], "party": "", "doubtful": true }], "card": ["TEST-MARA", "TEST-JONAS"], "compare": [true, true], "below": [] },
+    { "id": "a-train-read-once-for-each-person-has-everyone-on-one-code", "folder": "none", "now": "2027-02-09T06:00:00Z",
+      "mails": [{ "id": 1, "paper": "shared", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Tickets" }],
+      "entries": [
+        { "id": 40, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T08:00", "words": "Train to Kornmark",
+          "leg": { "type": "train", "number": "R 41", "booking": "700100200300", "from": { "name": "Selvhaven", "zone": "Europe/Berlin" }, "to": { "name": "Kornmark", "zone": "Europe/Berlin" }, "end": "2027-02-09T09:10", "people": [{ "name": "Mara Beispiel", "seat": "4/11" }] } },
+        { "id": 41, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T08:00", "words": "Train to Kornmark",
+          "leg": { "type": "train", "number": "R 41", "booking": "700100200300", "from": { "name": "Selvhaven", "zone": "Europe/Berlin" }, "to": { "name": "Kornmark", "zone": "Europe/Berlin" }, "end": "2027-02-09T09:10", "people": [{ "name": "Jonas Beispiel", "seat": "4/12" }] } },
+        { "id": 42, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T09:30", "words": "Train to Tindvik",
+          "leg": { "type": "train", "number": "R 52", "booking": "700100200300", "from": { "name": "Kornmark", "zone": "Europe/Berlin" }, "to": { "name": "Tindvik", "zone": "Europe/Berlin" }, "end": "2027-02-09T11:00", "people": [{ "name": "Mara Beispiel", "seat": "4/11" }] } },
+        { "id": 43, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T09:30", "words": "Train to Tindvik",
+          "leg": { "type": "train", "number": "R 52", "booking": "700100200300", "from": { "name": "Kornmark", "zone": "Europe/Berlin" }, "to": { "name": "Tindvik", "zone": "Europe/Berlin" }, "end": "2027-02-09T11:00", "people": [{ "name": "Jonas Beispiel", "seat": "4/12" }] } }
+      ],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-ALL" }] },
+      "tickets": [{ "paper": 1, "rides": ["08:00 train to Kornmark", "09:30 train to Tindvik"], "party": "Mara Beispiel, Jonas Beispiel, coach 4, seats 11 and 12", "doubtful": false }], "card": ["TEST-ALL"], "compare": [false] },
+    { "id": "one-code-for-both-ways-beside-a-concert-names-no-train", "folder": "none", "now": "2027-02-09T09:00:00Z",
+      "mails": [{ "id": 1, "paper": "shared", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Tickets" }],
+      "entries": [
+        { "id": 40, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T13:14", "words": "Train to Nordhafen Hbf",
+          "leg": { "type": "train", "number": "ICE 9903", "from": { "name": "Ammerfeld Hbf", "zone": "Europe/Berlin" }, "to": { "name": "Nordhafen Hbf", "zone": "Europe/Berlin" }, "end": "2027-02-09T17:52", "people": [{ "name": "Mara Beispiel", "seat": "23/51" }] } },
+        { "id": 41, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-14T11:03", "words": "Train to Ammerfeld Hbf",
+          "leg": { "type": "train", "number": "ICE 9598", "from": { "name": "Nordhafen Hbf", "zone": "Europe/Berlin" }, "to": { "name": "Ammerfeld Hbf", "zone": "Europe/Berlin" }, "end": "2027-02-14T15:42", "people": [{ "name": "Mara Beispiel", "seat": "23/51" }] } },
+        { "id": 45, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:02Z", "value": "2027-02-10T20:00", "words": "Concert Beispiel",
+          "leg": { "type": "other", "name": "Concert Beispiel", "booking": "HB-12", "from": { "name": "Nordhafen", "zone": "Europe/Berlin" } } }
+      ],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-RAIL" }, { "page": 1, "format": "QR", "value": "TEST-CONCERT" }] },
+      "tickets": [{ "paper": 1, "rides": [], "party": "", "doubtful": true, "says": "Compare: this code may be for something else." }, { "paper": 1, "rides": [], "party": "", "doubtful": true, "says": "Compare: this code may be for something else." }], "card": ["TEST-RAIL", "TEST-CONCERT"], "compare": [true, true], "say": ["Compare: this code may be for something else.", "Compare: this code may be for something else."], "spoken": "Show the ticket", "below": [] },
+    { "id": "one-code-for-two-people-beside-a-concert-names-nobody", "folder": "none", "now": "2027-02-09T09:00:00Z",
+      "mails": [{ "id": 1, "paper": "shared", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Tickets" }],
+      "entries": [
+        { "id": 40, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T13:14", "words": "Train to Nordhafen Hbf",
+          "leg": { "type": "train", "number": "ICE 9903", "from": { "name": "Ammerfeld Hbf", "zone": "Europe/Berlin" }, "to": { "name": "Nordhafen Hbf", "zone": "Europe/Berlin" }, "end": "2027-02-09T17:52", "people": [{ "name": "Mara Beispiel", "seat": "23/51" }, { "name": "Jonas Beispiel", "seat": "23/53" }] } },
+        { "id": 45, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:02Z", "value": "2027-02-10T20:00", "words": "Concert Beispiel",
+          "leg": { "type": "other", "name": "Concert Beispiel", "booking": "HB-12", "from": { "name": "Nordhafen", "zone": "Europe/Berlin" } } }
+      ],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-RAIL" }, { "page": 1, "format": "QR", "value": "TEST-CONCERT" }] },
+      "tickets": [{ "paper": 1, "rides": [], "party": "", "doubtful": true, "says": "Compare: this code may be for something else." }, { "paper": 1, "rides": [], "party": "", "doubtful": true, "says": "Compare: this code may be for something else." }], "card": ["TEST-RAIL", "TEST-CONCERT"], "compare": [true, true], "say": ["Compare: this code may be for something else.", "Compare: this code may be for something else."], "spoken": "Show the ticket", "below": [] },
+    { "id": "the-only-code-of-a-paper-with-a-concert-has-its-trains", "folder": "none", "now": "2027-02-09T09:00:00Z",
+      "mails": [{ "id": 1, "paper": "shared", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Tickets" }],
+      "entries": [
+        { "id": 40, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T13:14", "words": "Train to Nordhafen Hbf",
+          "leg": { "type": "train", "number": "ICE 9903", "from": { "name": "Ammerfeld Hbf", "zone": "Europe/Berlin" }, "to": { "name": "Nordhafen Hbf", "zone": "Europe/Berlin" }, "end": "2027-02-09T17:52", "people": [{ "name": "Mara Beispiel", "seat": "23/51" }] } },
+        { "id": 41, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:01Z", "value": "2027-02-14T11:03", "words": "Train to Ammerfeld Hbf",
+          "leg": { "type": "train", "number": "ICE 9598", "from": { "name": "Nordhafen Hbf", "zone": "Europe/Berlin" }, "to": { "name": "Ammerfeld Hbf", "zone": "Europe/Berlin" }, "end": "2027-02-14T15:42", "people": [{ "name": "Mara Beispiel", "seat": "23/51" }] } },
+        { "id": 45, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:02Z", "value": "2027-02-10T20:00", "words": "Concert Beispiel",
+          "leg": { "type": "other", "name": "Concert Beispiel", "booking": "HB-12", "from": { "name": "Nordhafen", "zone": "Europe/Berlin" } } }
+      ],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-RAIL" }] },
+      "tickets": [{ "paper": 1, "rides": ["13:14 train to Nordhafen Hbf", "11:03 train to Ammerfeld Hbf"], "party": "Mara Beispiel, coach 23, seat 51", "doubtful": false }], "card": ["TEST-RAIL"], "compare": [false], "below": [] },
+    { "id": "a-ticket-with-a-hotel-of-its-own-keeps-the-train-of-its-mail", "folder": "none", "now": "2027-02-09T09:00:00Z",
+      "mails": [{ "id": 5, "paper": "", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Your booking" }, { "id": 1, "paper": "mail", "part": 5, "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Ticket for 9 February 2027, 13:14, and a room from 15:00" }],
+      "entries": [
+        { "id": 40, "kind": "plan", "mail": 5, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T13:14", "words": "Train to Nordhafen Hbf",
+          "leg": { "type": "train", "number": "ICE 9903", "from": { "name": "Ammerfeld Hbf", "zone": "Europe/Berlin" }, "to": { "name": "Nordhafen Hbf", "zone": "Europe/Berlin" }, "end": "2027-02-09T17:52" } },
+        { "id": 45, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:02Z", "value": "2027-02-09T15:00", "words": "Hotel Beispiel",
+          "leg": { "type": "stay", "name": "Hotel Beispiel", "booking": "HB-12", "from": { "name": "Nordhafen", "zone": "Europe/Berlin" } } }
+      ],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-OUT" }] },
+      "tickets": [{ "paper": 1, "rides": ["13:14 train to Nordhafen Hbf"], "doubtful": false }], "card": ["TEST-OUT"], "compare": [false], "below": [] },
+    { "id": "two-codes-of-a-ticket-with-a-hotel-of-its-own-name-no-train", "folder": "none", "now": "2027-02-09T09:00:00Z",
+      "mails": [{ "id": 5, "paper": "", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Your booking" }, { "id": 1, "paper": "mail", "part": 5, "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Ticket for 9 February 2027, 13:14, and a room from 15:00" }],
+      "entries": [
+        { "id": 40, "kind": "plan", "mail": 5, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T13:14", "words": "Train to Nordhafen Hbf",
+          "leg": { "type": "train", "number": "ICE 9903", "from": { "name": "Ammerfeld Hbf", "zone": "Europe/Berlin" }, "to": { "name": "Nordhafen Hbf", "zone": "Europe/Berlin" }, "end": "2027-02-09T17:52" } },
+        { "id": 45, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:02Z", "value": "2027-02-09T15:00", "words": "Hotel Beispiel",
+          "leg": { "type": "stay", "name": "Hotel Beispiel", "booking": "HB-12", "from": { "name": "Nordhafen", "zone": "Europe/Berlin" } } }
+      ],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-OUT" }, { "page": 1, "format": "QR", "value": "TEST-ROOM" }] },
+      "tickets": [{ "paper": 1, "rides": [], "party": "", "doubtful": true, "says": "Compare: this code may be for something else." }, { "paper": 1, "rides": [], "party": "", "doubtful": true, "says": "Compare: this code may be for something else." }], "card": ["TEST-OUT", "TEST-ROOM"], "compare": [true, true], "say": ["Compare: this code may be for something else.", "Compare: this code may be for something else."], "spoken": "Show the ticket", "below": [] },
+    { "id": "a-voucher-with-only-the-day-of-the-train-is-no-ticket", "folder": "none", "now": "2027-02-09T09:00:00Z",
+      "mails": [{ "id": 5, "paper": "", "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Your booking" }, { "id": 1, "paper": "mail", "part": 5, "place": "in", "at": "2026-12-22T09:00:00Z", "subject": "Voucher for 9 February 2027, 15:00" }],
+      "entries": [
+        { "id": 40, "kind": "plan", "mail": 5, "at": "2026-12-22T09:00:01Z", "value": "2027-02-09T13:14", "words": "Train to Nordhafen Hbf",
+          "leg": { "type": "train", "number": "ICE 9903", "from": { "name": "Ammerfeld Hbf", "zone": "Europe/Berlin" }, "to": { "name": "Nordhafen Hbf", "zone": "Europe/Berlin" }, "end": "2027-02-09T17:52" } },
+        { "id": 45, "kind": "plan", "mail": 1, "at": "2026-12-22T09:00:02Z", "value": "2027-02-09T15:00", "words": "Hotel Beispiel",
+          "leg": { "type": "stay", "name": "Hotel Beispiel", "booking": "HB-12", "from": { "name": "Nordhafen", "zone": "Europe/Berlin" } } }
+      ],
+      "codes": { "1": [{ "page": 0, "format": "QR", "value": "TEST-ROOM" }] },
+      "tickets": [], "card": [], "below": [] }
+  ]
 }

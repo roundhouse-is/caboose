@@ -130,7 +130,7 @@ object AheadWatch {
         // One that came early, before the person allowed exact alarms, stays.
         val early = if (!Scheduler.canExact(ctx) || starts.any { (key, start) -> key in m.said && now.toInstant() < start }) EARLY else Duration.ZERO
         m = evening(ctx, all, m, now, again)
-        val go = Ahead.go(all, now, early, m.gone, m.said, m.named)
+        val go = Ahead.go(all, now, early, m.gone, m.said, m.named)?.let { s -> val o = s.of.first(); if (o.hidden) s else s.copy(of = listOf(o.copy(ticket = TicketKept.of(ctx, o.card, now))) + s.of.drop(1)) }
         if (say(ctx, GO, go, m.said, now, again, quiet = go?.quiet == true)) m = m.copy(said = m.said + keys(go), rang = keys(go).mapNotNull { k -> starts[k]?.let { k to it.epochSecond / 60 } }.toMap() + m.rang)
         val rest = Ahead.morning(all, now, m.named, m.said, m.gone, m.told)
         if (say(ctx, MORNING, rest, m.told, now, again)) m = m.copy(told = m.told + keys(rest))
@@ -221,7 +221,7 @@ object AheadWatch {
     private fun pile(id: Int) = Pile.alone("$TAG:$id")
     private fun standing(ctx: Context, id: Int): StatusBarNotification? = ctx.getSystemService(NotificationManager::class.java).activeNotifications.orEmpty().firstOrNull { it.tag == TAG && it.id == id }
     private fun hide(ctx: Context, id: Int) { if (standing(ctx, id) != null) Shade.cancel(ctx, pile(id), id, TAG) }
-    private fun mark(s: Ahead.Say) = listOf(s.title, s.text, s.locked, s.lockedText, s.of.joinToString("|") { "${it.key}/${it.card.entryId}" }).joinToString("\n").hashCode()
+    private fun mark(s: Ahead.Say) = listOf(s.title, s.text, s.locked, s.lockedText, s.of.joinToString("|") { "${it.key}/${it.card.entryId}" + it.ticket?.let { t -> "/$t" }.orEmpty() }).joinToString("\n").hashCode()
     private fun changed(n: StatusBarNotification?, s: Ahead.Say) = n == null || n.notification.extras.getInt(MARK) != mark(s)
     private fun builder(ctx: Context) = NotificationCompat.Builder(ctx, Notif.CH_REMIND).setSmallIcon(R.drawable.ic_stat_caboose)
 
@@ -239,7 +239,9 @@ object AheadWatch {
         b.extras.apply { putInt(MARK, mark(s)); putString("$MARK.keys", keys); if (day != null) putString("$MARK.day", "$day") }
         if (id == GO) {
             if (c.closing.isNotEmpty() && !first.hidden) b.addAction(button(c.closing, act(ctx, ACTION_CLOSE, id) { putExtra(FOLDER, c.folderId); putExtra(ENTRY, c.entryId); putExtra(KEY, first.key) }))
-            if (!first.hidden) way(ctx, c, first.plan?.by)?.let { (label, to) -> b.addAction(button(label, PendingIntent.getActivity(ctx, id, if (to.action == Intent.ACTION_VIEW) WayActivity.of(ctx, to, first) else to, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))) }
+            // The ticket is what a journey asks for. Its page has the way there.
+            if (first.ticket != null) b.addAction(button(TicketDesk.button(c), Links.pending(ctx, "$TAG:ticket".hashCode(), Links.of(Place.Folder(c.folderId, FolderSpot.ticket(first.ticket))))))
+            else if (!first.hidden) way(ctx, c, first.plan?.by)?.let { (label, to) -> b.addAction(button(label, PendingIntent.getActivity(ctx, id, if (to.action == Intent.ACTION_VIEW) WayActivity.of(ctx, to, first) else to, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))) }
         }
         return Shade.post(ctx, pile(id), id, b, tag = TAG)
     }

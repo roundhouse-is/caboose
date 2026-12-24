@@ -278,6 +278,11 @@ object FolderSpot {
     /** At [QUIET], with the mail open. */
     const val READ = "read"
     fun entry(id: Long) = "e$id"
+    /** The full screen of a ticket, see [BoardingPassItem.id]. A link takes no colon. */
+    fun ticket(id: String) = TICKET + id.replace(':', '-')
+    /** The ticket that [at] names, or null for another place. */
+    fun ticketOf(at: String): String? = if (at.startsWith(TICKET)) at.removePrefix(TICKET).replace('-', ':') else null
+    private const val TICKET = "ticket-"
     fun of(n: Nudge) = when (n.kind) { Nudge.Kind.Turn, Nudge.Kind.Medicine, Nudge.Kind.Trip -> NEXT; Nudge.Kind.Silence -> QUIET; Nudge.Kind.Moved -> entry(n.entry!!.id); Nudge.Kind.Change -> NEWS }
 }
 

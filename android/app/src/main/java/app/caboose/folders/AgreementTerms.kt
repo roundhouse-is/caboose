@@ -40,6 +40,8 @@ object AgreementTerms {
         val mark: TicketCancel.Mark? = null,
         /** The way and the day of a ticket, as far as they are known, when the folder has more than one. */
         val trip: List<String> = emptyList(),
+        /** "Way out" or "Way back" when a paper says which way the ticket is, else blank. */
+        val way: String = "",
     )
 
     private data class Validity(val start: String = "", val end: String = "")
@@ -733,12 +735,13 @@ object AgreementTerms {
             }
         }
         val ticketKinds = setOf("flight", "train", "bus", "boat")
-        val nameOf = HashMap<String, String>()
+        val nameOf = HashMap<String, String>(); val wayOf = HashMap<String, String>()
         val shortDay = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.ENGLISH)
         for ((_, list) in built.filter { it.kind in ticketKinds && it.id.isNotEmpty() }.groupBy { "${it.kind}:${it.base}" }) {
             for (a in list) {
                 val word = when (a.direction) { "out" -> "Way out"; "back" -> "Way back"; else -> "" }
                 if (word.isEmpty()) continue
+                wayOf[a.key] = word
                 val day = FolderCheck.date(a.startDay)?.format(shortDay).orEmpty()
                 nameOf[a.key] = listOf(word, day).filter { it.isNotEmpty() }.joinToString(", ")
             }
@@ -850,7 +853,7 @@ object AgreementTerms {
             val sources = if (single) checkedSources.ifEmpty { a.sources } else a.sources.ifEmpty { checkedSources }
             val fails = if (single) failedReads else failedReads.filter { f -> a.sources.any { it.id == f.id } }
             Agreement(a.key, a.kind, a.id, a.parties, a.effective, a.history, a.conflicts, a.asks, a.removed,
-                !marks[a.key].isNullOrEmpty(), a.termsLink, sources, fails, nameOf[a.key].orEmpty(), markOf(a), if (own.size > 1 && a in own) ticket(a).trip else emptyList())
+                !marks[a.key].isNullOrEmpty(), a.termsLink, sources, fails, nameOf[a.key].orEmpty(), markOf(a), if (own.size > 1 && a in own) ticket(a).trip else emptyList(), wayOf[a.key].orEmpty())
         }
         return Result(agreements, unlinked.sortedWith(compareBy({ it.entry.at }, { it.entry.id })), failedReads, checkedSources, cancelAsks)
     }

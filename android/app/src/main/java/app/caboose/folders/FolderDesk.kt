@@ -206,6 +206,8 @@ object FolderDesk {
     val replacing = MutableStateFlow(0L)
     /** The paper whose page opens at once, for screenshots (a debug seed). */
     val openPaper = MutableStateFlow<Long?>(null)
+    /** The folder and the ticket that **Show ticket** in a notice opens full screen, once. */
+    val openTicket = MutableStateFlow<Pair<Long, String>?>(null)
     /** Opens Where to look at once for a seeded folder. */
     val openWhere = MutableStateFlow<Long?>(null)
     /** Opens the statement review sheet at once for a seeded folder. */

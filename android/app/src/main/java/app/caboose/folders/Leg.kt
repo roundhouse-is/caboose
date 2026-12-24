@@ -37,6 +37,12 @@ data class Spot(val name: String = "", /** The three letters of an airport. */ v
     companion object {
         private val json = Json { ignoreUnknownKeys = true }
         fun of(s: String): CoverPart? = s.takeIf { it.isNotBlank() }?.let { runCatching { json.decodeFromString<CoverPart>(it) }.getOrNull() }
+
+        /** The [FolderEntry.label] of the step for a train that the ticket does not cover, and the word that closes it. */
+        const val LABEL = "cover"
+        const val HAVE = "I have one"
+        /** The word on the button that closes the step [e]. */
+        fun button(e: FolderEntry): String = if (e.kind == "step" && e.label == LABEL) HAVE else "Done"
     }
 }
 
