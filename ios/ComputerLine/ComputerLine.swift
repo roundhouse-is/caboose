@@ -1974,6 +1974,10 @@ enum RequestFault: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
      * The app made a request that is none.
      */
     case NotARequest
+    /**
+     * The body has more than 20 MB. Nothing was sent.
+     */
+    case TooLarge
 
     
 
@@ -2007,6 +2011,7 @@ public struct FfiConverterTypeRequestFault: FfiConverterRustBuffer {
         case 2: return .Broke
         case 3: return .Stopped
         case 4: return .NotARequest
+        case 5: return .TooLarge
 
          default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -2033,6 +2038,10 @@ public struct FfiConverterTypeRequestFault: FfiConverterRustBuffer {
         
         case .NotARequest:
             writeInt(&buf, Int32(4))
+        
+        
+        case .TooLarge:
+            writeInt(&buf, Int32(5))
         
         }
     }

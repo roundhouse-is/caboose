@@ -17,6 +17,9 @@ use crate::Task;
 use crate::api::{Header, RequestFault, Stop};
 use crate::keeper::Keeper;
 
+/// A body lies in memory, once here and once in the app. No computer takes a longer one.
+const MOST_BODY: usize = 20 * 1024 * 1024;
+
 pub type Made = hyper::Request<Full<Bytes>>;
 
 /// What is still to come of an answer. The stream ends with it.
@@ -94,7 +97,11 @@ pub fn made(
     if !path.starts_with('/') || uri.authority().is_some() {
         return Err(not);
     }
-    let body = Full::new(Bytes::from(body.unwrap_or_default()));
+    let body = body.unwrap_or_default();
+    if body.len() > MOST_BODY {
+        return Err(RequestFault::TooLarge);
+    }
+    let body = Full::new(Bytes::from(body));
     let mut made = hyper::Request::new(body);
     *made.method_mut() = method;
     *made.uri_mut() = uri;

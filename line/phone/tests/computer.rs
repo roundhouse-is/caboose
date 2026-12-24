@@ -3,7 +3,7 @@
 use std::convert::Infallible;
 use std::net::{IpAddr, TcpListener};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
 use bytes::Bytes;
@@ -69,8 +69,9 @@ impl Computer {
 
     /// What stands behind the `#` of a square with this address.
     fn signed(&self, at: &str) -> String {
+        let ways: Vec<_> = at.split(' ').map(|at| format!("direct:{at}")).collect();
         let mut roster = self.roster.lock().unwrap();
-        let routes = PairingManager::announced_route_set(&self.own, &[format!("direct:{at}")]);
+        let routes = PairingManager::announced_route_set(&self.own, &ways);
         let routes = roster.bump_local_routes(&routes, now()).unwrap();
         let options = IssueOptions {
             requested_kind: Some(PairingCodeKind::Remote3Group),
@@ -353,6 +354,47 @@ async fn what_is_wrong_with_a_square_is_known_before_anything_is_dialed() {
     assert!(knocks.accept().is_err(), "somebody was dialed");
 }
 
+/// An address where nobody answers, not even with a no: whoever dials it waits.
+struct Dead {
+    door: tokio::net::TcpListener,
+    _full: Vec<tokio::net::TcpStream>,
+}
+
+impl Dead {
+    async fn new() -> Self {
+        let door = tokio::net::TcpSocket::new_v4().unwrap();
+        door.bind(([127, 0, 0, 1], 0).into()).unwrap();
+        let door = door.listen(0).unwrap();
+        let mut full = Vec::new();
+        let at = door.local_addr().unwrap();
+        while let Ok(Ok(one)) = tokio::time::timeout(
+            Duration::from_millis(300),
+            tokio::net::TcpStream::connect(at),
+        )
+        .await
+        {
+            full.push(one);
+        }
+        Self { door, _full: full }
+    }
+}
+
+#[tokio::test]
+async fn a_dead_address_costs_no_time() {
+    let mut one = Computer::new().await;
+    let dead = Dead::new().await;
+    let (first, second) = (dead.door.local_addr().unwrap(), one.door.local_addr());
+    let square = format!("{PAGE}{}", one.signed(&format!("{first} {second}")));
+    let since = Instant::now();
+    let (paired, _) = one.pairs(pair(square, PhoneKind::Android, None)).await;
+    let paired = paired.unwrap_or_else(|e| panic!("{e}"));
+    let phone = Phone::new(paired.key());
+    phone.line.connect();
+    soon("a line", one.takes_a_line()).await;
+    // One after the other it would take 3 seconds, and that twice.
+    assert!(since.elapsed() < Duration::from_secs(6));
+}
+
 #[tokio::test]
 async fn another_key_than_that_of_the_square_gets_no_words() {
     let (mut one, other) = (Computer::new().await, Computer::new().await);
@@ -479,6 +521,12 @@ async fn a_request_goes_out_and_comes_back_in_pieces() {
     for path in ["https://other.example/", "back", "/a b", "/a\r\nx: y", ""] {
         let not = get(&phone.line, path, 5_000).await.err();
         assert_eq!(not, Some(RequestFault::NotARequest), "{path}");
+    }
+    for (bytes, why) in [(1, None), (0, Some(RequestFault::TooLarge))] {
+        let body = Some(vec![0; 20 * 1024 * 1024 + 1 - bytes]);
+        let line = &phone.line;
+        let sent = line.request("POST".into(), "/back".into(), vec![], body, 30_000, None);
+        assert_eq!(sent.await.err(), why);
     }
     let late = get(&phone.line, "/never", 200).await;
     assert_eq!(late.err(), Some(RequestFault::Broke));

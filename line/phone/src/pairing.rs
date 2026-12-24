@@ -14,12 +14,14 @@ use link_core::error::CoreError;
 use link_core::identity::EndpointIdentity;
 use link_core::policy::ProviderId;
 use link_core::roster::{PeerState, Roster};
+use link_core::routes::MAX_ROUTE_SET_ROUTES;
 use link_core::v2::V2PairOutcome;
 use link_runtime::{
     DirectDialer, PathReader, PathStream, PathWriter, RuntimeError, V2SessionDriver,
     deserialize_identity_json, drive_v2_pake_pair_initiator, serialize_identity_json,
 };
 use serde::{Deserialize, Serialize};
+use tokio::task::JoinSet;
 use tokio::time::timeout;
 
 use crate::api::{Paired, PairingFault, PhoneKind, WhyNot};
@@ -48,18 +50,8 @@ fn name(key: &[u8; 32]) -> String {
 }
 
 pub async fn pair(square: &Square, kind: PhoneKind) -> Result<Paired, PairingFault> {
-    // Nothing of the code has gone out before a path is open, so the next address may be tried.
-    let mut path = None;
-    for way in &square.ways {
-        if let Ok(open) = DirectDialer::new()
-            .with_connect_timeout(CONNECT)
-            .connect(*way)
-            .await
-        {
-            path = Some(open);
-            break;
-        }
-    }
+    // Nothing of the code has gone out before a path is open, so all addresses may be tried.
+    let path = Paths::dial(&square.ways).next().await;
     let path = path.ok_or(PairingFault::NotReached)?;
     let mut path = Counted { path, sent: 0 };
     let paired = timeout(PAIRING, pair_over(&mut path, square, kind)).await;
@@ -140,6 +132,30 @@ async fn pair_over(
     })
 }
 
+/// All addresses are dialed beside each other, so that a dead one holds nothing up.
+struct Paths(JoinSet<Result<Box<dyn PathStream>, RuntimeError>>);
+
+impl Paths {
+    fn dial<'a>(ways: impl IntoIterator<Item = &'a SocketAddr>) -> Self {
+        let dial = |way: SocketAddr| async move {
+            let dialer = DirectDialer::new().with_connect_timeout(CONNECT);
+            dialer.connect(way).await
+        };
+        let ways = ways.into_iter().filter(|way| is_at_home(way.ip()));
+        Self(ways.take(MAX_ROUTE_SET_ROUTES).copied().map(dial).collect())
+    }
+
+    /// In the order in which they open. The rest is called off with this object.
+    async fn next(&mut self) -> Option<Box<dyn PathStream>> {
+        while let Some(dialed) = self.0.join_next().await {
+            if let Ok(Ok(path)) = dialed {
+                return Some(path);
+            }
+        }
+        None
+    }
+}
+
 fn fault(e: &RuntimeError) -> PairingFault {
     match e {
         RuntimeError::Core(
@@ -217,8 +233,9 @@ impl Known {
 
     pub async fn session(&self) -> Result<Session, NoSession> {
         let mut last = WhyNot::NotReached;
-        for at in self.at.iter().filter(|at| is_at_home(at.ip())) {
-            match timeout(SESSION, self.over(*at)).await {
+        let mut paths = Paths::dial(&self.at);
+        while let Some(path) = paths.next().await {
+            match timeout(SESSION, self.over(path)).await {
                 Ok(Ok(Some(session))) => return Ok(session),
                 Ok(Ok(None)) => last = WhyNot::OtherKeyOrClock,
                 Ok(Err(e)) if e.refusal() == Some(RefusalReason::Revoked) => {
@@ -236,11 +253,7 @@ impl Known {
     }
 
     /// Nothing when the line has another key than the one this phone has paired with.
-    async fn over(&self, at: SocketAddr) -> Result<Option<Session>, RuntimeError> {
-        let path = DirectDialer::new()
-            .with_connect_timeout(CONNECT)
-            .connect(at)
-            .await?;
+    async fn over(&self, path: Box<dyn PathStream>) -> Result<Option<Session>, RuntimeError> {
         let host = device_id(&self.key);
         let link =
             V2SessionDriver::connect_locked(path, &self.identity, &host, None, &self.roster, now());

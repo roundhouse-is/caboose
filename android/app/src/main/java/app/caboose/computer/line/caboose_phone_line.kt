@@ -3520,6 +3520,15 @@ sealed class RequestFault: kotlin.Exception() {
             get() = ""
     }
     
+    /**
+     * The body has more than 20 MB. Nothing was sent.
+     */
+    class TooLarge(
+        ) : RequestFault() {
+        override val message
+            get() = ""
+    }
+    
 
     
 
@@ -3543,6 +3552,7 @@ public object FfiConverterTypeRequestFault : FfiConverterRustBuffer<RequestFault
             2 -> RequestFault.Broke()
             3 -> RequestFault.Stopped()
             4 -> RequestFault.NotARequest()
+            5 -> RequestFault.TooLarge()
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
         }
     }
@@ -3565,6 +3575,10 @@ public object FfiConverterTypeRequestFault : FfiConverterRustBuffer<RequestFault
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
             )
+            is RequestFault.TooLarge -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+            )
         }
     }
 
@@ -3584,6 +3598,10 @@ public object FfiConverterTypeRequestFault : FfiConverterRustBuffer<RequestFault
             }
             is RequestFault.NotARequest -> {
                 buf.putInt(4)
+                Unit
+            }
+            is RequestFault.TooLarge -> {
+                buf.putInt(5)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }

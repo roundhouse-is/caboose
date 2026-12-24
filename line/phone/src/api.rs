@@ -190,6 +190,8 @@ pub enum RequestFault {
     Stopped,
     /// The app made a request that is none.
     NotARequest,
+    /// The body has more than 20 MB. Nothing was sent.
+    TooLarge,
 }
 
 impl std::fmt::Display for RequestFault {
