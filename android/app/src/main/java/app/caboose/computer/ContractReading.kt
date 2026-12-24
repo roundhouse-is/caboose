@@ -6,6 +6,9 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.double
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.serializer
 
 /** Reads what a computer says. The iPhone app has the same rules, held by `computer/works.json`. */
@@ -20,16 +23,42 @@ object ContractReading {
         runCatching { json.decodeFromJsonElement(type, known(json.parseToJsonElement(text))) }.getOrNull()
 
     /**
+     * Every number is brought into its limits and every name is made fit to be shown, here and nowhere else. Ids and paths stay as they are,
+     * because the computer gets them back: see [RequestId.fits] and [shown].
+     *
      * The contract may get another reason without another number, and one that this app does not know means `failed`. Otherwise one file
      * with a new reason would make the whole state unreadable. The end of a service has reasons of its own under the same name.
      */
-    private fun known(e: JsonElement): JsonElement = when (e) {
+    fun known(e: JsonElement): JsonElement = when (e) {
         is JsonObject -> JsonObject(e.mapValues { (key, value) ->
-            if (key == "content" && value is JsonObject && e.type() == "looked") looked(value)
+            if (value is JsonPrimitive && !value.isString && value.doubleOrNull != null) number(key, value)
+            else if (key in TEXTS && value is JsonPrimitive && value.isString) JsonPrimitive(ComputerText.clean(value.content, most(key, e)))
+            else if (key in TEXTS && value is JsonArray) JsonArray(value.map { if (it is JsonPrimitive && it.isString) JsonPrimitive(ComputerText.clean(it.content, ComputerText.FILE)) else known(it) })
+            else if (key == "content" && value is JsonObject && e.type() == "looked") looked(value)
             else if (key == "why" && "service" !in e && value is JsonPrimitive && value.isString && value.content !in whys) JsonPrimitive(ComputerWhy.Failed.string) else known(value)
         })
         is JsonArray -> JsonArray(e.map(::known))
         else -> e
+    }
+
+    /** What is only shown. `from` and `to` are texts where a file is moved. */
+    private val TEXTS = setOf("name", "thing", "place", "inside", "title", "note", "by", "from", "to", "words", "app", "language")
+    /** A file has a longer name than a person or a computer. */
+    private fun most(key: String, of: JsonObject) =
+        if (key in setOf("thing", "by") || key == "name" && listOf("path", "sha256", "file").none { it in of }) ComputerText.NAME else ComputerText.FILE
+
+    private val times = setOf("until", "undoUntil", "at", "started", "changed", "leaves", "from", "to")
+    private val large = setOf("bytes", "bytesBefore", "news", "n")
+    private fun number(key: String, value: JsonPrimitive): JsonPrimitive {
+        val most = when (key) {
+            // The last second of the year 9999, seven days, and a place in a queue that nobody waits for.
+            in times -> 253_402_300_799
+            "seconds" -> 7 * 24 * 60 * 60L
+            "place" -> 99
+            in large -> (1L shl 53) - 1
+            else -> Int.MAX_VALUE.toLong()
+        }
+        return JsonPrimitive((value.longOrNull ?: value.double.toLong()).coerceIn(0, most))
     }
 
     private val looks = setOf("willLose", "inTheWay", "notLookedAt")
@@ -41,6 +70,28 @@ object ContractReading {
     })
 }
 
+/** Text of the computer as it may be shown: one line, nothing that turns the direction or cannot be seen, and not without end. */
+object ComputerText {
+    const val NAME = 80
+    /** The longest name of a file on most systems. */
+    const val FILE = 255
+
+    fun clean(text: String, most: Int): String {
+        val out = StringBuilder()
+        text.codePoints().forEach { c ->
+            // Emoji and some languages need the two joiners.
+            if (c in 9..13 || c == 0x85 || Character.isSpaceChar(c)) { if (out.isNotEmpty() && !out.endsWith(' ')) out.append(' ') }
+            else if (c == 0x200C || c == 0x200D || Character.getType(c) != Character.CONTROL.toInt() && Character.getType(c) != Character.FORMAT.toInt()) out.appendCodePoint(c)
+        }
+        val line = out.trimEnd().toString()
+        return if (line.codePointCount(0, line.length) <= most) line else line.substring(0, line.offsetByCodePoints(0, most - 1)).trimEnd() + "\u2026"
+    }
+}
+
+/** For the eye. The computer gets [ComputerPick.path] back as it came. */
+val ComputerPick.shown get() = ComputerText.clean(path, ComputerText.FILE)
+val ComputerItem.shown get() = ComputerText.clean(path, ComputerText.FILE)
+
 /** What a phone may ask this computer for. A word that this app does not know is left out. */
 enum class ComputerCan(val word: String) {
     Chat("chat"), Services("services"), Folders("folders"), Fetch("fetch"), Jobs("jobs"), Sort("sort"), LookInto("lookInto");
@@ -48,9 +99,11 @@ enum class ComputerCan(val word: String) {
     companion object { fun read(words: List<String>): Set<ComputerCan> = entries.filterTo(mutableSetOf()) { it.word in words } }
 }
 
-/** What an old file had and the new one has not. A word that this app does not know is left out. */
+/** What an old file had and the new one has not. */
 enum class LeftBehind(val word: String) {
-    Chapters("chapters"), Attachments("attachments"), FormFields("formFields"), ReadingMarks("readingMarks"), Signatures("signatures"), Media("media");
+    Chapters("chapters"), Attachments("attachments"), FormFields("formFields"), ReadingMarks("readingMarks"), Signatures("signatures"), Media("media"),
+    /** Something that this app has no word for. Leaving it out would say that nothing is lost. */
+    SomethingElse("somethingElse");
 
-    companion object { fun read(words: List<String>?): Set<LeftBehind> = entries.filterTo(mutableSetOf()) { it.word in words.orEmpty() } }
+    companion object { fun read(words: List<String>?): Set<LeftBehind> = words.orEmpty().map { w -> entries.firstOrNull { it.word == w } ?: SomethingElse }.toSortedSet() }
 }

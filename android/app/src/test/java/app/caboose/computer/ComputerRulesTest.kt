@@ -65,7 +65,7 @@ class ComputerRulesTest {
     @Test fun aQuestionIsSentAgainOnlyWhenItNeverCame() {
         val doc = vector("refusals")
         val cases = doc["refusals"]!!.jsonArray.map { it.jsonObject }
-        assertEquals(17, cases.size)
+        assertEquals(19, cases.size)
         for (c in cases) {
             val got = Refusal.read(c.text("body")!!)
             val want = (c["refusal"] as? JsonObject)?.let { r -> Refusal(ComputerWhy.entries.first { it.string == r.text("why") }, r.long("seconds")?.toInt(), r.long("until")) }

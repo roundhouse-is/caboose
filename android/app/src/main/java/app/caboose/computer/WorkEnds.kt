@@ -1,44 +1,63 @@
 package app.caboose.computer
 
+/** What is known of the end of a work. Only after [Here] the book hears [ComputerBook.stored], and only then may the computer hear `seen`. */
+enum class EndOf {
+    /** Everything that the computer has of it is on the phone. */
+    Here,
+    /** It still goes on, or no answer came. Ask again later. */
+    NotYet,
+    /** The computer has neither the work nor its list. The page says that the end is not known, and never that all is done. */
+    NotKnown,
+}
+
 /**
  * Brings the end of each work onto the phone, with every page of the files that did not work. Each page is on the disk before the next one is
- * asked for, so it goes on from there when the app was closed in between. [showList] asks the computer, with the work and `after`.
+ * asked for, so it goes on from there when the app was closed in between. [showList] asks the computer, with the work and `after`. [state]
+ * takes the works of its state anew, null when none came.
  */
 class WorkEnds(
     private val keep: ComputerKeep,
     private val computer: ComputerId,
     private val now: () -> Long,
-    private val showList: suspend (ComputerId, String?) -> ComputerCallResult,
+    private val state: suspend () -> List<ComputerWork>?,
+    private val showList: suspend (ComputerId, String?) -> ComputerCallResult?,
 ) {
-    /**
-     * Whether everything that the computer has of this end is on the phone. Only then does the book hear [ComputerBook.stored], and only then
-     * may the computer hear `seen`. [shown] is the work in the state, null when it is not there. After false or an error it is tried again.
-     */
-    suspend fun fetch(work: ComputerId, shown: ComputerWork?): Boolean {
+    /** [shown] is the work in the last state, null when it is not there: then the state is taken again, because the list alone does not say how it ended. */
+    suspend fun fetch(work: ComputerId, shown: ComputerWork?): EndOf {
         var kept = keep[computer, work]
-        if (kept?.whole == true) return true
-        if (shown != null && !WorkRules.isOver(shown)) return false
-        if (shown != null && kept?.shown == null)
-            kept = keep.change(computer, work, now()) { it.copy(shown = shown.copy(tried = null), tried = shown.tried, whole = shown.tried?.more == null) }
+        if (kept?.whole == true) return EndOf.Here
+        val end = shown ?: kept?.shown ?: (state() ?: return EndOf.NotYet).firstOrNull { it.work == work }
+        if (end != null && !WorkRules.isOver(end)) return EndOf.NotYet
+        if (end != null && kept?.shown == null)
+            kept = keep.change(computer, work, now()) { k -> k.copy(shown = end.copy(tried = null), tried = end.tried, whole = end.tried?.let { it.more == null || it.files.size >= it.failed } != false) }
+        val asked = mutableSetOf<String?>()
         while (kept?.whole != true) {
             val after = kept?.tried?.more
+            asked += after
             kept = when (val said = showList(work, after)) {
-                is ComputerCallResult.Tried -> keep.change(computer, work, now()) { it.with(said.content, after) }
+                is ComputerCallResult.Tried -> keep.change(computer, work, now()) { it.with(said.content, after, asked) }
                 is ComputerCallResult.Fault -> when (said.content.why) {
                     // Nothing failed, or the list is gone there. An older computer has none.
-                    ComputerWhy.NotFound, ComputerWhy.Expired, ComputerWhy.CallNotKnown -> keep.change(computer, work, now()) { it.copy(whole = true) }
-                    else -> return false
+                    ComputerWhy.NotFound, ComputerWhy.Expired, ComputerWhy.CallNotKnown ->
+                        if (kept?.shown == null) return EndOf.NotKnown else keep.change(computer, work, now()) { it.copy(whole = true) }
+                    else -> return EndOf.NotYet
                 }
-                else -> return false
+                else -> return EndOf.NotYet
             }
         }
-        return true
+        return EndOf.Here
     }
 
-    /** A page that does not go on from what is here came twice. One that leads nowhere is the last. */
-    private fun KeptWork.with(page: ComputerTried, after: String?): KeptWork {
+    /**
+     * A page that does not go on from what is here came twice. The last one is the one that says so, that has nothing, that leads back to a
+     * page of before, or that brings all that failed.
+     */
+    private fun KeptWork.with(page: ComputerTried, after: String?, asked: Set<String?>): KeptWork {
         if (whole || tried?.more != after) return this
-        val all = page.copy(files = tried?.files.orEmpty() + page.files)
-        return copy(tried = all, whole = page.more == null || page.more == after)
+        val here = tried?.files.orEmpty()
+        val back = page.more != null && page.more in asked
+        val files = here + if (back) page.files.filter { it !in here } else page.files
+        val all = files.size >= page.failed
+        return copy(tried = page.copy(files = files, more = page.more.takeUnless { all }), whole = all || page.more == null || back || page.files.isEmpty())
     }
 }

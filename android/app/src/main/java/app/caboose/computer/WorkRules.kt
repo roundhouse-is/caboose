@@ -17,6 +17,9 @@ object WorkRules {
     /** The files as the computer counts them: each once, but a PDF may be wanted twice in a new one. */
     private fun asked(job: ComputerWhatJobInner) = if (job.job is ComputerJob.JoinPdfs) job.from else job.from.distinct()
 
+    /** Numbers of a computer: none is below zero, and together they are [all]. */
+    private fun fit(counts: List<Int>, all: Int) = counts.all { it >= 0 } && counts.sumOf { it.toLong() } == all.toLong()
+
     /**
      * "Go on" after a stop: the files that were never tried, for a new work. A job takes its files in their order, so they are the last ones.
      * Empty when there is nothing to go on with, or when the numbers do not say which: a computer before contract 3 counts those that did
@@ -25,8 +28,8 @@ object WorkRules {
     fun toGoOn(work: ComputerWork, job: ComputerWhatJobInner): List<ComputerPick> {
         val stopped = (work.state as? ComputerWorkState.Stopped)?.content ?: return emptyList()
         val all = asked(job)
-        val tried = work.tried?.let { it.worked + it.failed } ?: 0
-        return if (isOver(work) && tried + stopped.open == all.size) all.takeLast(stopped.open) else emptyList()
+        val counts = listOf(work.tried?.worked ?: 0, work.tried?.failed ?: 0, stopped.open)
+        return if (isOver(work) && fit(counts, all.size)) all.takeLast(stopped.open) else emptyList()
     }
 
     /** "Try these again": of all reasons only this one can go away by itself. */
@@ -41,7 +44,7 @@ object WorkRules {
         val tried = work.tried ?: return emptyList()
         if (job.job !is ComputerJob.JoinPdfs || work.state !is ComputerWorkState.Failed) return emptyList()
         val inTheWay = tried.files.mapTo(mutableSetOf()) { it.file }
-        return job.from.filter { it !in inTheWay }.takeIf { it.size == tried.asked - tried.worked - tried.failed }.orEmpty()
+        return job.from.filter { it !in inTheWay }.takeIf { fit(listOf(tried.worked, tried.failed, it.size), tried.asked) }.orEmpty()
     }
 
     /** [works] are those of the state. */

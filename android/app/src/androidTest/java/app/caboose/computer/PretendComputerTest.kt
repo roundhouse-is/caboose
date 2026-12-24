@@ -154,12 +154,12 @@ class PretendComputerTest {
         val rest = page("bill", first.more)
         expect("bills, two pages", listOf(200, 11, null, 211), listOf(first.items.size, rest.items.size, rest.more, (first.items + rest.items).map { it.path }.toSet().size))
         fun open(path: String, folder: String) = call(ComputerCall.Open(ComputerCallOpenInner(folder, path)))
-        fun parcel(id: String, range: String? = null) = got(inside("$contract/parcel/$id").apply { range?.let { header("Range", "bytes=$it") } })
+        fun parcel(id: String, range: String? = null) = got(inside("$contract/${ContractRules.parcelPath(id)}").apply { range?.let { header("Range", "bytes=$it") } })
         val parcel = (open("Meter readings.txt", folder.folder) as ComputerCallResult.Parcel).content
         val bytes = parcel(parcel.parcel).bytes
         expect("a file", listOf(parcel.bytes, parcel.sha256), listOf(bytes.size.toLong(), sha256(bytes)))
         expect("the same file in two parts", parcel.sha256, sha256(parcel(parcel.parcel, "0-99").bytes + parcel(parcel.parcel, "100-").bytes))
-        expect("the phone has it", 204, got(inside("$contract/parcel/${parcel.parcel}").delete()).status)
+        expect("the phone has it", 204, got(inside("$contract/${ContractRules.parcelPath(parcel.parcel)}").delete()).status)
         expect("the parcel after that", 404, parcel(parcel.parcel).status)
         val zip = (open("2025", folder.folder) as ComputerCallResult.Parcel).content
         parcel(zip.parcel).bytes.let { expect("a folder as a zip", listOf("2025.zip", zip.sha256), listOf(zip.name, sha256(it))) }
@@ -192,7 +192,7 @@ class PretendComputerTest {
             val found = (find("contract") as ComputerCallResult.Found).content
             expect("find the contract", listOf("Rent increase.pdf", "Rental contract 2024.pdf"), found.files.map { it.name })
             fun proof(file: String, key: Int = 0) = Signature.getInstance("SHA256withECDSA").run {
-                initSign(keys[key].private); update(ContractRules.pickText(met.computer, found.list, file).toByteArray()); Base64.getEncoder().encodeToString(sign())
+                initSign(keys[key].private); update(ContractRules.pickText(met.computer, found.list, file)!!.toByteArray()); Base64.getEncoder().encodeToString(sign())
             }
             fun take(file: String, proof: String, list: String = found.list) = call(ComputerCall.Take(ComputerTake(list, file, proof)))
             val (file, other) = found.files.map { it.file }
@@ -203,7 +203,7 @@ class PretendComputerTest {
             val signed = proof(file)
             val parcel = (take(file, signed) as? ComputerCallResult.Parcel)?.content
             expect("the picked file", "Rent increase.pdf", parcel?.name)
-            fun bytes() = got(inside("$contract/parcel/${parcel?.parcel}"))
+            fun bytes() = got(inside("$contract/${parcel?.let { ContractRules.parcelPath(it.parcel) }}"))
             expect("its bytes", parcel?.sha256, sha256(bytes().bytes))
             expect("the same signature again", ComputerWhy.PickNotProved, why(take(file, signed)))
             intends("setFetch", "phone" to met.phone, "on" to false)
@@ -305,7 +305,7 @@ class PretendComputerTest {
         live.until("the news of its end") { live.news.filterIsInstance<ComputerNews.WorkEnded>().firstOrNull() }
         val newest = known().ends.keys.max()
         book = book.shown(met.computer, newest)
-        fun ends(list: (String, String?) -> ComputerCallResult) = WorkEnds(ComputerKeep(file), met.computer, { now }) { work, after -> list(work, after) }
+        fun ends(list: (String, String?) -> ComputerCallResult) = WorkEnds(ComputerKeep(file), met.computer, { now }, { state().works }) { work, after -> list(work, after) }
         val died = runCatching { runBlocking { ends { work, after -> if (after == "400") throw CancellationException("the app ends") else list(work, after) }.fetch("w-1", work("w-1")) } }
         expect("the app ends after the second page", listOf(true, 400, false), listOf(died.isFailure, ComputerKeep(file)[met.computer, "w-1"]?.tried?.files?.size, ComputerKeep(file)[met.computer, "w-1"]?.whole))
         expect("may it say seen", true, known().seen < newest)
@@ -318,7 +318,7 @@ class PretendComputerTest {
         live.until("the news again") { live.news.filterIsInstance<ComputerNews.WorkEnded>().firstOrNull() }
         book = book.shown(met.computer, newest)
         val asked = mutableListOf<String?>()
-        if (runBlocking { ends { work, after -> asked += after; list(work, after) }.fetch("w-1", work("w-1")) }) book = book.stored(met.computer, "w-1")
+        if (runBlocking { ends { work, after -> asked += after; list(work, after) }.fetch("w-1", work("w-1")) } == EndOf.Here) book = book.stored(met.computer, "w-1")
         val kept = ComputerKeep(file)[met.computer, "w-1"]
         expect("only the last page was asked for", listOf<String?>("400"), asked)
         expect("all pages are on the phone", photos(1, 450), kept?.end?.tried?.files?.map { it.file })
@@ -482,7 +482,7 @@ class PretendComputerTest {
             expect("contract $older: the list", ComputerWhy.NotFound, why(list("j-$older")))
             expect("contract $older: how much was done", 4, live.did("j-$older").count)
             val keep = keep("older-$older")
-            expect("contract $older: the end is whole at once", true, runBlocking { WorkEnds(ComputerKeep(keep), met.computer, { now }) { _, _ -> error("asked") }.fetch("j-$older", work) })
+            expect("contract $older: the end is whole at once", EndOf.Here, runBlocking { WorkEnds(ComputerKeep(keep), met.computer, { now }, { error("asked") }) { _, _ -> error("asked") }.fetch("j-$older", work) })
             keep.delete()
             start("s-$older", sort); val card = live.card("s-$older")
             pace(holds = true); allow("s-$older", card.ok, yes = true, rule = false); atAFile(); stop("s-$older")

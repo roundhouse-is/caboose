@@ -25,6 +25,11 @@ object ContractRules {
         else -> CommonContract.Use(minOf(phone.newest, computer.newest))
     }
 
-    /** What the phone signs when the person picked a file. */
-    fun pickText(computer: ComputerId, list: ComputerId, file: ComputerId) = "caboose-pick-1|$computer|$list|$file"
+    /** What the phone signs when the person picked a file. Null when an id has another form: it could move a mark to another place. */
+    fun pickText(computer: ComputerId, list: ComputerId, file: ComputerId) =
+        if (listOf(computer, list, file).all(RequestId::fits)) "caboose-pick-1|$computer|$list|$file" else null
+
+    /** Where an answer or a file is fetched, below the number of the contract. Null when the id has another form and could lead elsewhere. */
+    fun answerPath(request: ComputerId) = if (RequestId.fits(request)) "answer/$request" else null
+    fun parcelPath(parcel: ComputerId) = if (RequestId.fits(parcel)) "parcel/$parcel" else null
 }

@@ -123,9 +123,9 @@ class PretendTalk(private val name: String, /** The contract in the path. */ var
     fun ask(id: String, keep: Boolean = true, purpose: String? = null) =
         got(Request.Builder().url("$door/v1/chat/completions").header("Caboose-Request", id).apply { if (keep) header("Caboose-Keep", "1"); purpose?.let { header("Caboose-For", it) } },
             """{"model":"answers","stream":true,"messages":[{"role":"user","content":"Pack for three rainy days in March"}]}""")
-    fun takeUp(id: String, from: Int = 0) = got(inside("$contract/answer/$id?from=$from"))
+    fun takeUp(id: String, from: Int = 0) = got(inside("$contract/${ContractRules.answerPath(id)}?from=$from"))
     /** The phone has it all, or somebody pressed Stop. */
-    fun drop(id: String) = got(inside("$contract/answer/$id").delete()).status
+    fun drop(id: String) = got(inside("$contract/${ContractRules.answerPath(id)}").delete()).status
 
     // Works
 

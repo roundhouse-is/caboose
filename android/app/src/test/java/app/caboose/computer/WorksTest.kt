@@ -26,7 +26,7 @@ class WorksTest {
         .let { ContractReading.read<ComputerWork>(JsonObject(it + ("state" to e)).toString())!!.state }
 
     @Test fun aWorkOffersOnlyWhatFitsItsEnd() {
-        for (c in cases("works", 16).map { it.jsonObject }) {
+        for (c in cases("works", 18).map { it.jsonObject }) {
             val name = c.text("name")
             val job = ComputerWhatJobInner(Json.decodeFromJsonElement(c["job"]!!), words(c["from"]).map(::file))
             val tried = (c["tried"] as? JsonObject)?.let { t ->
@@ -90,7 +90,7 @@ class WorksTest {
     private val failed = ComputerWorkState.Failed(ComputerFault(ComputerWhy.Locked))
     private val store get() = File(tmp.root, "computer/works.json")
     private val now = 1_798_000_000L
-    private fun ends(keep: ComputerKeep, list: suspend (String, String?) -> ComputerCallResult) = WorkEnds(keep, "c-1", { now }, list)
+    private fun ends(keep: ComputerKeep, state: suspend () -> List<ComputerWork>? = { emptyList() }, list: suspend (String, String?) -> ComputerCallResult?) = WorkEnds(keep, "c-1", { now }, state, list)
     /** What the phone would know after the app was closed and opened again. */
     private fun onDisk(work: String = "w-1") = ComputerKeep(store)["c-1", work]
 
@@ -113,41 +113,76 @@ class WorksTest {
         asked.clear(); book = opened()
         assertEquals(4, book["c-1"]!!.seen)
         val sent = mutableListOf<Pair<Long, Int>>()
-        if (ends(ComputerKeep(store), answers).fetch("w-1", shown)) book = book.stored("c-1", "w-1")
+        if (ends(ComputerKeep(store), list = answers).fetch("w-1", shown) == EndOf.Here) book = book.stored("c-1", "w-1")
         sent += book["c-1"]!!.seen to onDisk()!!.tried!!.files.size
         assertEquals(listOf<String?>("400"), asked)
         assertEquals(listOf(5L to 450), sent)
         assertEquals(names, onDisk()!!.end!!.tried!!.files.map { it.file.path })
         assertEquals(failed, onDisk()!!.end!!.state)
         // What is whole is not asked for again.
-        assertTrue(ends(ComputerKeep(store), fault(ComputerWhy.Failed)).fetch("w-1", null))
+        assertEquals(EndOf.Here, ends(ComputerKeep(store), list = fault(ComputerWhy.Failed)).fetch("w-1", null))
     }
 
     @Test fun anEndIsWholeOnlyWhenTheComputerHasNoMoreOfIt() = runBlocking {
         val keep = ComputerKeep(store)
         // No answer, or one that may be another tomorrow.
         assertThrows(IOException::class.java) { runBlocking { ends(keep) { _, _ -> throw IOException() }.fetch("w-1", work(failed, page(null))) } }
-        assertFalse(ends(keep, fault(ComputerWhy.Paused)).fetch("w-1", null))
+        assertEquals(EndOf.NotYet, ends(keep, list = fault(ComputerWhy.Paused)).fetch("w-1", null))
+        assertEquals(EndOf.NotYet, ends(keep) { _, _ -> null }.fetch("w-1", null))
         assertFalse(onDisk()!!.whole)
         // The rest is gone there: what is here stays, and its number says that some are missing.
-        assertTrue(ends(keep, fault(ComputerWhy.NotFound)).fetch("w-1", null))
+        assertEquals(EndOf.Here, ends(keep, list = fault(ComputerWhy.NotFound)).fetch("w-1", null))
         onDisk()!!.tried!!.let { assertEquals(200, it.files.size); assertEquals(450, it.failed); assertNotNull(it.more) }
         // The state does not show it any more, but the list is there.
-        assertTrue(ends(keep, answers).fetch("w-2", null))
+        assertEquals(EndOf.Here, ends(keep, list = answers).fetch("w-2", null))
         assertEquals(names.size, onDisk("w-2")!!.tried!!.files.size)
         // Nothing failed, and an older computer has no list at all.
         val done = ComputerWorkState.Ended(ComputerOutcome(emptyList(), 3, emptyList()))
         for ((id, tried) in listOf("w-3" to tried(3, emptyList()), "w-4" to null)) {
-            assertTrue(ends(keep, fault(ComputerWhy.Failed)).fetch(id, work(done, tried, id)))
+            assertEquals(EndOf.Here, ends(keep, list = fault(ComputerWhy.Failed)).fetch(id, work(done, tried, id)))
             assertEquals(done, onDisk(id)!!.end!!.state)
         }
-        assertTrue(ends(keep, fault(ComputerWhy.CallNotKnown)).fetch("w-5", null))
         // The last file is being finished: nothing is kept yet.
         val ending = ComputerWorkState.Stopped(ComputerWorkStateStoppedInner(false, emptyList(), 1, 2, ending = true))
-        assertFalse(ends(keep, answers).fetch("w-6", work(ending, tried(3, emptyList()), "w-6")))
+        assertEquals(EndOf.NotYet, ends(keep, list = answers).fetch("w-6", work(ending, tried(3, emptyList()), "w-6")))
         assertNull(onDisk("w-6"))
-        // A page that leads to itself does not go on for ever.
-        assertTrue(ends(keep) { _, _ -> ComputerCallResult.Tried(page(null)) }.fetch("w-7", null))
+    }
+
+    @Test fun anEndThatTheComputerDoesNotHaveIsNotKnownInsteadOfWhole() = runBlocking {
+        val keep = ComputerKeep(store)
+        val done = ComputerWorkState.Ended(ComputerOutcome(emptyList(), 3, emptyList()))
+        // The last state did not show the work, and there is no list. The state is taken again and has it.
+        assertEquals(EndOf.Here, ends(keep, { listOf(work(done, id = "w-1")) }, fault(ComputerWhy.NotFound)).fetch("w-1", null))
+        assertEquals(done, onDisk()!!.end!!.state)
+        assertEquals(EndOf.NotYet, ends(keep, { listOf(work(ComputerWorkState.Going, id = "w-2")) }, answers).fetch("w-2", null))
+        assertEquals(EndOf.NotYet, ends(keep, { null }, answers).fetch("w-2", null))
+        assertNull(onDisk("w-2"))
+        for (why in listOf(ComputerWhy.NotFound, ComputerWhy.Expired, ComputerWhy.CallNotKnown)) {
+            assertEquals(EndOf.NotKnown, ends(keep, list = fault(why)).fetch("w-3", null))
+            assertNull(onDisk("w-3"))
+        }
+    }
+
+    @Test fun pagesComeToAnEndWhateverTheComputerSays() = runBlocking {
+        val keep = ComputerKeep(store)
+        var asked = 0
+        fun list(page: (Int) -> ComputerTried) = ends(keep) { _, _ -> if (++asked > 20) error("without end"); ComputerCallResult.Tried(page(asked)) }
+        fun one(n: Int, more: String?, failed: Int = 1000) = tried(1000, listOf("$n.jpg" to ComputerWhy.Locked), more, failed)
+        // The next page is always the same one, or two lead to each other: then the files of the page seen before are here once.
+        assertEquals(EndOf.Here, list { one(1, "a") }.fetch("w-1", null)); assertEquals(2, asked)
+        assertEquals(1, onDisk("w-1")!!.tried!!.files.size)
+        asked = 0
+        assertEquals(EndOf.Here, list { one(it % 2, if (it % 2 == 1) "a" else "b") }.fetch("w-2", null)); assertEquals(3, asked)
+        assertEquals(2, onDisk("w-2")!!.tried!!.files.size)
+        // A page with nothing in it.
+        asked = 0
+        assertEquals(EndOf.Here, list { tried(1000, emptyList(), "$it", 1000) }.fetch("w-3", null)); assertEquals(1, asked)
+        // As many as failed are here.
+        asked = 0
+        assertEquals(EndOf.Here, list { one(it, "$it", failed = 3) }.fetch("w-4", null)); assertEquals(3, asked)
+        assertNull(onDisk("w-4")!!.tried!!.more)
+        asked = 0
+        assertEquals(EndOf.Here, list { one(it, "$it") }.fetch("w-5", work(failed, one(0, "0", failed = 1), "w-5"))); assertEquals(0, asked)
     }
 
     @Test fun aPageThatCameTwiceIsKeptOnce() = runBlocking {
@@ -159,26 +194,52 @@ class WorksTest {
             if (again) { again = false; assertThrows(IOException::class.java) { runBlocking { other.fetch("w-1", null) } } }
             answers(work, after)
         }
-        assertTrue(ends.fetch("w-1", work(failed, page(null))))
+        assertEquals(EndOf.Here, ends.fetch("w-1", work(failed, page(null))))
         assertEquals(names, onDisk()!!.tried!!.files.map { it.file.path })
         assertEquals(listOf<String?>("200", "200", "400"), asked)
     }
 
     @Test fun whatIsKeptLastsAWeekAndGoesWithItsComputer() {
         val keep = ComputerKeep(store)
-        keep.change("c-1", "w-1", now) { it.copy(cards = it.cards + AnsweredCard("o-1", true)) }
+        val whole: (KeptWork) -> KeptWork = { it.copy(whole = true) }
+        keep.change("c-1", "w-1", now) { it.copy(whole = true, cards = it.cards + AnsweredCard("o-1", true)) }
         assertEquals(listOf(AnsweredCard("o-1", true)), onDisk()!!.cards)
-        keep.change("c-2", "w-1", now + 604_799) { it }
+        keep.change("c-2", "w-1", now + 604_799, whole)
         assertNotNull(onDisk())
-        keep.change("c-2", "w-2", now + 604_800) { it }
+        keep.change("c-2", "w-2", now + 604_800, whole)
         assertNull(onDisk())
-        keep.change("c-1", "w-1", now + 604_800) { it }
+        keep.change("c-1", "w-1", now + 604_800, whole)
         keep.without("c-2")
         assertNotNull(onDisk()); assertNull(ComputerKeep(store)["c-2", "w-2"])
         // A damaged file counts as empty, and one that cannot be read is an error and is not written over.
         store.writeText("[{"); assertNull(onDisk())
         store.delete(); store.mkdirs()
         assertThrows(IOException::class.java) { onDisk() }
-        assertThrows(IOException::class.java) { ComputerKeep(store).change("c-1", "w-1", now) { it } }
+        assertThrows(IOException::class.java) { ComputerKeep(store).change("c-1", "w-1", now, whole) }
+    }
+
+    @Test fun aClockFarAheadTakesNothingAwayThatIsStillOpen() {
+        val keep = ComputerKeep(store)
+        keep.change("c-1", "w-1", now) { it.copy(shown = work(failed), tried = page(null)) }
+        keep.change("c-1", "w-2", now) { it.copy(cards = listOf(AnsweredCard("o-1", true))) }
+        keep.change("c-1", "w-3", now) { it.copy(whole = true) }
+        keep.change("c-1", "w-4", now + 1_000_000_000) { it.copy(whole = true) }
+        assertEquals(200, onDisk("w-1")!!.tried!!.files.size)
+        assertEquals(1, onDisk("w-2")!!.cards.size)
+        assertNull(onDisk("w-3"))
+    }
+
+    /** An app that ends after the yes went out must still know the card. */
+    @Test fun anAnsweredCardIsOnTheDiskBeforeTheComputerHearsIt() = runBlocking {
+        val sent = mutableListOf<Pair<ComputerAllow, List<String>>>()
+        fun cards() = CardAnswers(ComputerKeep(store), "c-1", { now }) { sent += (it as ComputerCall.Allow).content to onDisk()!!.cards.map { c -> c.ok }; throw IOException() }
+        for (ok in listOf("o-1", "o-2", "o-2", "o-3")) assertThrows(IOException::class.java) { runBlocking { cards().answer("w-1", ok, yes = true, byItself = true) } }
+        assertEquals(listOf(listOf("o-1"), listOf("o-1", "o-2"), listOf("o-1", "o-2"), listOf("o-1", "o-2", "o-3")), sent.map { it.second })
+        // Auto mode has said yes to it twice again, so the person is asked. Their own yes always goes out.
+        assertNull(cards().answer("w-1", "o-4", yes = true, byItself = true))
+        assertEquals(4, sent.size); assertEquals(3, onDisk()!!.cards.size)
+        assertThrows(IOException::class.java) { runBlocking { cards().answer("w-1", "o-4", yes = true, byItself = false) } }
+        assertEquals(ComputerAllow("w-1", "o-4", yes = true, rule = false), sent.last().first)
+        assertEquals(AnsweredCard("o-4", false), onDisk()!!.cards.last())
     }
 }

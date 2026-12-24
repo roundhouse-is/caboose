@@ -64,6 +64,7 @@ class LookAheadTest {
     @Test fun aLineThatBreaksIsNotKnownAndAPageThatClosesEndsTheLook() = runBlocking {
         val job = ComputerWhatJobInner(join, listOf(file("One.pdf"), file("Two.pdf")))
         assertEquals(listOf(BeforeStart.NotKnown, BeforeStart.NotKnown), LookAhead { throw IOException() }.into(job, word))
+        assertEquals(listOf(BeforeStart.NotKnown, BeforeStart.NotKnown), LookAhead { throw IllegalStateException() }.into(job, word))
         assertTrue(runCatching { LookAhead { throw CancellationException() }.into(job, word) }.exceptionOrNull() is CancellationException)
     }
 

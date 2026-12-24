@@ -27,6 +27,14 @@ data class KeptWork(
     val end: ComputerWork? get() = shown?.copy(tried = tried)
 }
 
+/** Writes a file anew. It is on the disk when the call comes back, and the old one stays until then. */
+internal fun File.replaceWith(text: String) {
+    absoluteFile.parentFile?.mkdirs()
+    val next = File("$path.new")
+    next.outputStream().use { it.write(text.toByteArray()); it.fd.sync() }
+    if (!next.renameTo(this)) throw IOException("What the phone keeps of a computer could not be saved.")
+}
+
 /** One file, which has to lie outside of the backup. Every change is on the disk when the call comes back. */
 class ComputerKeep(private val file: File) {
     private var known: List<KeptWork>? = null
@@ -38,24 +46,21 @@ class ComputerKeep(private val file: File) {
 
     @Synchronized operator fun get(computer: ComputerId, work: ComputerId): KeptWork? = all().firstOrNull { it.computer == computer && it.work == work }
 
-    /** [f] gets what is there, or an empty one. */
+    /**
+     * [f] gets what is there, or an empty one. Others go after a week, but only when nothing is missing any more: a clock that is wrong for a
+     * moment must not take an end away that is still on its way.
+     */
     @Synchronized fun change(computer: ComputerId, work: ComputerId, now: Long, f: (KeptWork) -> KeptWork): KeptWork {
         val was = this[computer, work] ?: KeptWork(computer, work, now)
-        val new = f(was).copy(at = now)
-        save(all().filter { it !== was && it.at > now - WEEK } + new)
-        return new
+        val new = f(was)
+        if (new == was) return was
+        return new.copy(at = now).also { n -> save(all().filter { it !== was && !(it.whole && it.at <= now - WEEK) } + n) }
     }
 
     /** Disconnected: nothing of it stays. */
     @Synchronized fun without(computer: ComputerId) = save(all().filter { it.computer != computer })
 
-    private fun save(new: List<KeptWork>) {
-        file.absoluteFile.parentFile?.mkdirs()
-        val next = File(file.path + ".new")
-        next.outputStream().use { it.write(json.encodeToString(new).toByteArray()); it.fd.sync() }
-        if (!next.renameTo(file)) throw IOException("The end of a work could not be saved.")
-        known = new
-    }
+    private fun save(new: List<KeptWork>) { if (new != all()) { file.replaceWith(json.encodeToString(new)); known = new } }
 
     private companion object {
         /** As long as the computer keeps the end of a work. */

@@ -51,7 +51,7 @@ data class Refusal(val why: ComputerWhy, val seconds: Int? = null, val until: Lo
          * this app does not know counts as `failed`. Nothing of the body gets into an error text.
          */
         fun read(body: String): Refusal? {
-            val all = runCatching { Json.parseToJsonElement(body) }.getOrNull() as? JsonObject ?: return null
+            val all = runCatching { ContractReading.known(Json.parseToJsonElement(body)) }.getOrNull() as? JsonObject ?: return null
             val error = all["error"] as? JsonObject
             if (error != null && error.word("type") != "caboose") return null
             val fault = error ?: all

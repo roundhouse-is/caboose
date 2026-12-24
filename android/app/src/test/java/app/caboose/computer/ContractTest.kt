@@ -54,6 +54,30 @@ class ContractTest {
         }
     }
 
+    @Test fun numbersAndNamesAreMadeFitWhenTheyAreRead() {
+        val doc = vector("reading").jsonObject
+        for (c in doc["texts"]!!.jsonArray.map { it.jsonObject }.also { assertEquals(11, it.size) }) {
+            val most = if (c["most"]!!.jsonPrimitive.content == "name") ComputerText.NAME else ComputerText.FILE
+            assertEquals("$c", c["clean"]!!.jsonPrimitive.content, ComputerText.clean(c["given"]!!.jsonPrimitive.content, most))
+        }
+        fun <T> read(type: KSerializer<T>, e: JsonElement) = json.parseToJsonElement(json.encodeToString(type, ContractReading.read(type, e.toString())!!))
+        for (c in doc["messages"]!!.jsonArray.map { it.jsonObject }.also { assertEquals(6, it.size) })
+            assertEquals("$c", meaning(c["want"]!!), meaning(read(types.getValue(c["type"]!!.jsonPrimitive.content), c["given"]!!)))
+        // What the computer says in earnest stays as it is.
+        for ((name, list) in vector("wire").jsonObject) if (name != "Called") list.jsonArray.forEachIndexed { i, e ->
+            assertEquals("$name $i", meaning(e), meaning(read(types.getValue(name), e)))
+        }
+        assertEquals("a .jpg", ComputerPick("f-1", "a\u202e\n.jpg").shown)
+    }
+
+    @Test fun anIdOfAnotherFormGoesNowhere() {
+        assertEquals("answer/q-1", ContractRules.answerPath("q-1")); assertEquals("parcel/p-1", ContractRules.parcelPath("p-1"))
+        for (id in listOf("../state", "q-1?from=0", "q|1", "")) {
+            assertNull(ContractRules.answerPath(id)); assertNull(ContractRules.parcelPath(id))
+            for (i in 0..2) { val ids = List(3) { if (it == i) id else "a-1" }; assertNull(ContractRules.pickText(ids[0], ids[1], ids[2])) }
+        }
+    }
+
     /** The computer leaves out what a later contract added, so such a message is an error and not something to guess at. */
     @Test fun aCaseThatIsNotKnownYetIsRefused() {
         for (e in listOf("""{"type":"later"}""", """{"type":"news","content":{"n":1,"at":1,"news":{"type":"later"}}}"""))
@@ -107,7 +131,7 @@ class ContractTest {
         assertEquals(listOf(true, false, false, false, false), cases.map { it["fits"]!!.jsonPrimitive.boolean })
         for (c in cases) {
             fun text(name: String) = c[name]!!.jsonPrimitive.content
-            val signed = ContractRules.pickText(text("computer"), text("list"), text("file"))
+            val signed = ContractRules.pickText(text("computer"), text("list"), text("file"))!!
             assertEquals(text("text"), signed)
             val fits = Signature.getInstance("SHA256withECDSA").run { initVerify(public); update(signed.toByteArray()); verify(Base64.getDecoder().decode(text("proof"))) }
             assertEquals(signed, c["fits"]!!.jsonPrimitive.boolean, fits)
