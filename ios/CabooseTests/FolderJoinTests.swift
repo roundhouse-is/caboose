@@ -204,6 +204,17 @@ import Testing
         #expect(keep.told.movedSame.isEmpty, "an answer whose entry is not mapped is left out")
     }
 
+    /// Each folder counts its rows by itself, so two papers with one number are two papers.
+    @Test func everyPaperOfBothStays() async throws {
+        let store = try Store.temporary()
+        let keep = folder("Washing machine", created: 2000), other = folder("New washing machine", created: 1000)
+        func paper(_ part: Int, _ name: String) -> FolderMail { var p = mail(2, "", name); p.paper = .mail;p.part = part; p.file = PaperFile(name: name, kind: PaperFile.pdf, size: 4); return p }
+        add(keep, store, mails: [mail(1, "<m1@shop.example>", "Mail"), paper(1, "quote.pdf")]); add(other, store, mails: [mail(1, "<m2@shop.example>", "Mail"), paper(1, "invoice.pdf")])
+        keep.next = 3
+        _ = try #require(await work(store).join(keep: keep, other: other))
+        #expect(keep.mails.filter(\.isPaper).compactMap(\.file?.name) == ["quote.pdf", "invoice.pdf"])
+    }
+
     @Test func undoBringsBothBack() async throws {
         let store = try Store.temporary()
         var t1 = FolderTold(); t1.off = true; t1.moved = ["turn:50:2026-12-20": "2026-12-21"]

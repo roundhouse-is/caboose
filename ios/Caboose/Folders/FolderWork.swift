@@ -913,7 +913,8 @@ struct FolderWork {
             for m in otherMails {
                 if pass == 0 && m.isPaper { continue }
                 if pass == 1 && !m.isPaper { continue }
-                if let twin = mergedMails.first(where: { FolderFit.same($0) == FolderFit.same(m) }) {
+                // A paper is known by its number, which counts in its own folder only, so none of the two folders is the other's.
+                if !m.isPaper, let twin = mergedMails.first(where: { FolderFit.same($0) == FolderFit.same(m) }) {
                     mailMap[m.id] = twin.id
                     if twin.place != .inside, m.place == .inside, let i = mergedMails.firstIndex(where: { $0.id == twin.id }) {
                         mergedMails[i].place = .inside; mergedMails[i].byPerson = true; mergedMails[i].why = nil
