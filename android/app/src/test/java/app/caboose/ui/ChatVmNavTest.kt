@@ -18,8 +18,10 @@ import app.caboose.data.ModelJob
 import app.caboose.data.ModelServer
 import app.caboose.data.Prefs
 import app.caboose.folders.FolderMail
+import app.caboose.shop.GiftChats
 import app.caboose.shop.GiftTarget
 import app.caboose.turns.Away
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -30,6 +32,8 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.Duration
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** What the chat view model keeps when a new or temporary chat is left. Robolectric runs it on the main looper of the test. */
 @RunWith(AndroidJUnit4::class)
@@ -46,6 +50,13 @@ class ChatVmNavTest {
     private fun until(done: () -> Boolean) {
         val end = System.nanoTime() + 10_000_000_000L
         while (!done()) { check(System.nanoTime() < end) { "not reached in 10 s" }; shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10)) }
+    }
+
+    /** Takes every thread that reads in the background until [work] is done. */
+    private fun whileNothingIsRead(work: () -> Unit) = runBlocking {
+        val threads = maxOf(64, Runtime.getRuntime().availableProcessors()); val taken = CountDownLatch(threads); val go = CountDownLatch(1)
+        repeat(threads) { launch(Dispatchers.IO) { taken.countDown(); go.await() } }
+        try { assertTrue("no thread was free", taken.await(10, TimeUnit.SECONDS)); work() } finally { go.countDown() }
     }
 
     @Before fun clean() = runBlocking {
@@ -103,12 +114,25 @@ class ChatVmNavTest {
         val starts = listOf<Pair<String, (ChatVm) -> Unit>>("The report" to { it.explainPaper(1, paper, emptyList()) }, "The question about gifts" to { it.giftIdeas(gift) })
         for ((n, one) in starts.withIndex()) {
             val chat = vm("temporary $n")
-            one.second(chat); chat.newTemporaryChat()
+            // Else what is read can be there at once, and the question is sent before the other chat opens.
+            whileNothingIsRead { one.second(chat); chat.newTemporaryChat() }
             until { chat.busy || chat.notice.replayCache.isNotEmpty() }
             assertEquals(listOf("${one.first} was not sent, because another chat was opened. Try again."), chat.notice.replayCache)
             assertTrue(chat.temporary.value && !chat.busy && chat.convId.value == null)
         }
         assertTrue(runBlocking { AppDb.get(app).dao().allConversations().isEmpty() })
+    }
+
+    /** What had to be read was there at once, so the question was on its way before the other chat opened. */
+    @Test fun aGiftQuestionThatIsOnItsWayStaysInItsOwnChat() {
+        val db = AppDb.get(app); val gift = GiftTarget(title = "Mum's birthday"); val chat = vm()
+        chat.giftIdeas(gift); until { chat.busy }
+        val own = chat.turn.value
+        chat.newTemporaryChat(); until { !own.busy }
+        val id = runBlocking { db.dao().allConversations().single().id }
+        assertEquals(id, own.chat); assertEquals(gift, GiftChats.of(app, id))
+        assertEquals(1, runBlocking { db.dao().messagesOnce(id).count { it.role == "user" } })
+        assertTrue(chat.temporary.value && !chat.busy && chat.convId.value == null)
     }
 
     /** Its message would wait for the server, but a chat that is gone has no queue. */
