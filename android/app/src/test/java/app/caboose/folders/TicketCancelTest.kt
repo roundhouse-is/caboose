@@ -129,11 +129,42 @@ class TicketCancelTest {
         assertEquals(listOf("train:K-1#2", "train:X-77"), marked(now(into.from))); assertEquals(0, now(into.from).cancels.size)
     }
 
+    @Test fun `what was said comes back with a backup, about the same mails`() = runBlocking {
+        val id = folder(unclear); work.read(id); val a = now(id).cancels.single(); work.cancels(id, a.mail.id, a.tickets[1])
+        val d = app.caboose.data.BackupDoc(createdAt = 1_700_000_000_000, conversations = emptyList(), messages = emptyList(), memories = emptyList(), automations = emptyList(),
+            servers = emptyList(), chatModel = "auto", imageModel = "image", sttModel = "t", ttsModel = "s", ttsVoice = "v", theme = "system", instructions = "",
+            toolOn = emptyMap(), toolPerm = emptyMap(), folders = FolderCopy(dao.allOnce(), dao.allMails(), dao.allEntries()))
+        val bytes = app.caboose.data.BackupFiles.pack(d, app.caboose.data.BackupCodec.headerOf(d, 0, 0, false, true), emptyList(), "a good passphrase")
+        val there = FakeFolders(); FolderWork.replace(there, app.caboose.data.BackupFiles.open(bytes, "a good passphrase").doc.folders!!)
+        val f = there.allOnce().single(); val told = FolderTold.of(f).cancels.single(); val mails = there.mailsOnce(f.id)
+        assertEquals("<3@rail.example>" to "<2@rail.example>", mails.single { it.id == told.mail }.messageId to mails.single { it.id == told.ticket }.messageId)
+        val r = FolderAsk.terms(FolderWhole(f, mails, there.entriesOnce(f.id), zone))
+        assertEquals(listOf("train:K-1#2", "train:X-77"), marked(r)); assertEquals(0, r.cancels.size)
+    }
+
+    /** The same ticket of the same mail in two folders, read with another day in the second one. */
+    @Test fun `a ticket that stands twice after two folders are joined is one card with its mark`() = runBlocking {
+        suspend fun ticket(name: String, first: Long, day: String): Long {
+            val id = dao.insert(Folder(name = name, state = Folder.KEPT, createdAt = first, said = Folder.NONE, kind = Folder.TRIP)); mail(id, first, 500)
+            dao.updateMails(listOf(dao.mails.getValue(first).copy(uid = 1, messageId = "<booking@rail.example>")))
+            mail(id, first + 1, 500); dao.updateMails(listOf(dao.mails.getValue(first + 1).copy(messageId = "", paper = FolderMail.ATTACHED, part = first, subject = "ticket.pdf", text = "Ticket K-1")))
+            dao.insertEntries(listOf("""{"id": ${first + 2}, "source": ${first + 1}, "at": 1000, "kind": "train", "agreement": "K-1", "topic": "dates_term", "summary": "Valid $day", "detail": {"start": "$day", "end": "$day"}}""",
+                """{"id": ${first + 3}, "source": ${first + 1}, "at": 1100, "kind": "plan", "start": "${day}T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9001", "booking": "K-1"}""").map { entry(Json.parseToJsonElement(it).jsonObject).copy(folderId = id) })
+            return id
+        }
+        val keep = ticket("Trip", 10, "2027-02-09"); val other = ticket("Second trip", 20, "2027-02-19")
+        mail(other, 30, 3_000); dao.insertEntries(listOf(entry(unclear.all("entries").first { it.s("effect") == "cancels" }).copy(id = 31, folderId = other, sourceId = 30)))
+        val a = now(other).cancels.single(); work.cancels(other, a.mail.id, a.tickets.single())
+        assertEquals(listOf("train:K-1", "train:X-77"), marked(now(other)))
+        val r = now(work.join(keep, other)!!.from)
+        assertEquals("one card, and it has the mark", listOf("train:K-1", "train:X-77"), r.agreements.map { it.key }); assertEquals(listOf("train:K-1", "train:X-77"), marked(r))
+    }
+
     /** Every row of the table with a sure model, a wrong one and none, through the store as the app does it. */
     @Test fun `the word of the person holds against what comes next, with any model`() = runBlocking {
         val doc = Json.parseToJsonElement(javaClass.getResource("/ticket-cancel-table.json")!!.readText()).jsonObject
         val base = doc.all("entries").map(::entry); val mails = doc.getValue("mails").jsonObject; val table = doc.all("cases"); val bad = ArrayList<String>()
-        assertEquals(59, table.size)
+        assertEquals(61, table.size)
         for (c in table) for ((name, paper) in listOf("sure" to 2L, "wrong" to 1L, "none" to 0L)) {
             val dao = FakeFolders(); var chosen = c.n("model"); val calls = ArrayList<Long>()
             // With a booking taken out one is left, which is no journey, so the model writes the sentences on top.

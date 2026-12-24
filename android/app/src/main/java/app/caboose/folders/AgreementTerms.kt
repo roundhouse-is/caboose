@@ -285,11 +285,15 @@ object AgreementTerms {
         val cancelling = lines.filter(::cancels).map { it.entry.sourceId }.toSet()
         /** The cards that a mail that cancels fits equally well, by the mail and the order. */
         val joined = HashMap<Pair<Long, String>, Set<String>>()
+        /** The tickets that are one paper, as after two folders are put together: they may have been read differently, and are one ticket all the same. */
+        val copies = mails.filter { it.isPaper && it.text.isNotBlank() && it.id !in cancelling }.groupBy { Triple(it.part, it.subject, it.text) }.values.filter { it.size > 1 }
+            .flatMap { l -> l.map { m -> m.id to l.map { it.id }.filter { it != m.id } } }.toMap()
         fun addGroup(base: String, id: String, line: TermLine) {
             val sig = sigBySource[line.entry.sourceId] ?: Sig()
             val kind = line.fact.agreement_kind.ifEmpty { "other" }
-            val prior = sourceGroup[line.entry.sourceId]?.get(base)
+            val prior = sourceGroup[line.entry.sourceId]?.get(base) ?: copies[line.entry.sourceId]?.firstNotNullOfOrNull { sourceGroup[it]?.get(base) }
             if (prior != null) {
+                sourceGroup.getOrPut(line.entry.sourceId) { HashMap() }[base] = prior
                 groups.getOrPut(prior) { ArrayList() }.add(line)
                 if (line.fact.parties.isNotBlank()) groupParties.putIfAbsent(prior, line.fact.parties)
                 return
@@ -427,8 +431,21 @@ object AgreementTerms {
             // A mail may write "9001" for "ICE 9001".
             return if (numbers.isEmpty() || named.any { n -> numbers.any { it.endsWith(n) || n.endsWith(it) } }) emptySet() else there.toSet()
         }
-        /** The cards of [base] that have one of [days] and one of the numbers [leg], or as much of it as any card has. Empty when none has any, or when the day is there with another train. */
-        fun fitting(base: String, days: Set<String>, leg: Set<String>): Set<String> {
+        /** The tickets with a train of [leg] when their days are known and the mail names another one, in [days]. */
+        fun otherDay(base: String, days: Set<String>, leg: Set<String>): Set<String> {
+            val named = leg.map(Leg::plain).filter { it.isNotEmpty() }
+            if (days.isEmpty() || named.isEmpty()) return emptySet()
+            val there = ticketsOf(base).filter { k -> trips(k).any { (_, l) -> Leg.plain(l.number).let { n -> n.isNotEmpty() && named.any { it.endsWith(n) || n.endsWith(it) } } } }
+            val open = there.any { k ->
+                val v = span(groupSig[k]?.validity ?: Validity()); val own = trips(k).mapNotNull { (e, _) -> FolderCheck.date(e.value)?.toString() }
+                v == null && own.isEmpty() || days.any { d -> d in own || v != null && d >= v.from && d <= v.to }
+            }
+            return if (open) emptySet() else there.toSet()
+        }
+        /** The tickets that have only the day or only the train that a mail names. [starts] are the [days] without those of a refund. */
+        fun halfway(base: String, days: Set<String>, leg: Set<String>, starts: Set<String> = days) = otherTrain(base, days, leg) + otherDay(base, starts, leg)
+        /** The cards of [base] that have one of [days] and one of the numbers [leg], or as much of it as any card has. Empty when none has any, or when a ticket has only one of the two, see [halfway]. */
+        fun fitting(base: String, days: Set<String>, leg: Set<String>, starts: Set<String> = days): Set<String> {
             val cards = cardsOf(base)
             val wantedDays = days.filter { it.isNotBlank() }.toSet()
             val numbers = leg.filter { it.isNotBlank() }.map { Leg.plain(it) }.toSet()
@@ -445,7 +462,7 @@ object AgreementTerms {
                 evidence.getValue(k).any { (_, l) -> Leg.plain(l.number) in numbers }
             }.toSet()
             val both = dayFits.intersect(legFits)
-            return if (both.isNotEmpty()) both else if (otherTrain(base, wantedDays, numbers).isNotEmpty()) emptySet() else dayFits + legFits
+            return if (both.isNotEmpty()) both else if (halfway(base, wantedDays, numbers, starts).isNotEmpty()) emptySet() else dayFits + legFits
         }
         /** True when the order [base] has one ticket, and that one has another day or another train than the mail names. */
         fun elsewhere(base: String, days: Set<String>, leg: Set<String>): Boolean {
@@ -465,9 +482,9 @@ object AgreementTerms {
         /** The mails that speak of a cancellation after the person took one out. */
         val personal = HashSet<Long>()
         val cancelFits = HashMap<Long, Set<String>>()
-        /** Asks about each booking of [own] that names another train than the ticket of its day, when that ticket is not among [fits]. */
+        /** Asks about each booking of [own] that names another train or another day than a ticket, when that ticket is not among [fits]. */
         fun askOthers(source: Long, base: String, own: List<Pair<FolderEntry, Leg>>, fits: Set<String>) {
-            if (own.any { (e, l) -> (otherTrain(base, setOfNotNull(FolderCheck.date(e.value)?.toString()), setOf(l.number)) - fits).isNotEmpty() }) ask(source, ticketsOf(base))
+            if (own.any { (e, l) -> (halfway(base, setOfNotNull(FolderCheck.date(e.value)?.toString()), setOf(l.number)) - fits).isNotEmpty() }) ask(source, ticketsOf(base))
         }
         val moves = ArrayList<Triple<String, String, TermLine>>()
         val decided = HashSet<Pair<Long, String>>()
@@ -496,7 +513,7 @@ object AgreementTerms {
                     val own = legs.filter { it.sourceId == line.entry.sourceId }.mapNotNull { e -> Leg.of(e)?.takeIf { it.cancelled }?.let { e to it } }
                     val ownDays = own.mapNotNull { (e, _) -> FolderCheck.date(e.value)?.toString() }.toSet(); val ownNumbers = own.map { it.second.number }.filter { it.isNotBlank() }.toSet()
                     val days = cancelDays(f.detail); val numbers = setOf(f.leg).filter { it.isNotBlank() }.toSet()
-                    val said = if (days.isEmpty() && numbers.isEmpty()) emptySet() else fitting(base, days, numbers).filter { it in papers }.toSet()
+                    val said = if (days.isEmpty() && numbers.isEmpty()) emptySet() else fitting(base, days, numbers, startDays(f.detail)).filter { it in papers }.toSet()
                     val booked = own.flatMap { (e, l) -> fitting(base, setOfNotNull(FolderCheck.date(e.value)?.toString()), setOf(l.number)) }.filter { it in papers }.toSet()
                     var fits = said.intersect(fair) + booked
                     val named = days + numbers + ownDays + ownNumbers
@@ -527,19 +544,19 @@ object AgreementTerms {
                     days = own.mapNotNull { (e, _) -> FolderCheck.date(e.value)?.toString() }.toSet()
                     legNumbers = own.mapNotNull { (_, l) -> l.number.takeIf { it.isNotBlank() } }.toSet()
                 }
-                val named = days.isNotEmpty() || legNumbers.isNotEmpty()
-                var fits = if (named) fitting(base, days, legNumbers) else emptySet()
-                if (fits.isEmpty() && otherTrain(base, days, legNumbers).isNotEmpty()) { silent += line.entry.id; ask(line.entry.sourceId, ticketsOf(base)); continue }
+                val named = days.isNotEmpty() || legNumbers.isNotEmpty(); val starts = if (fromBooking) days else startDays(f.detail)
+                var fits = if (named) fitting(base, days, legNumbers, starts) else emptySet()
+                if (fits.isEmpty() && halfway(base, days, legNumbers, starts).isNotEmpty()) { silent += line.entry.id; ask(line.entry.sourceId, ticketsOf(base)); continue }
                 if (fits.isEmpty() && s.direction.isNotEmpty()) {
                     val (way, open) = byWay()
                     fits = way
                     if (fits.isEmpty()) { silent += line.entry.id; ask(line.entry.sourceId, open); continue }
                 }
-                if (fits.isEmpty() && ticketsOf(base).size > 1 && (legNumbers.isNotEmpty() || fromBooking && named)) {
-                    // It names a train or a day that no ticket of the order has.
+                if (fits.isEmpty() && ticketsOf(base).size > 1 && (legNumbers.isNotEmpty() || fromBooking && named || f.scope == TermFact.LEG)) {
+                    // It names a train or a day that no ticket of the order has, or it speaks of one journey and does not say which.
                     silent += line.entry.id; ask(line.entry.sourceId, ticketsOf(base)); continue
                 }
-                if (elsewhere(base, if (fromBooking) days else startDays(f.detail), legNumbers)) { silent += line.entry.id; ask(line.entry.sourceId, ticketsOf(base)); continue }
+                if (elsewhere(base, starts, legNumbers)) { silent += line.entry.id; ask(line.entry.sourceId, ticketsOf(base)); continue }
                 // The line names one train, and the mail lists more cancelled ones.
                 var more = false
                 if (f.leg.isNotBlank() && fits.isNotEmpty()) for ((e, l) in own) {
