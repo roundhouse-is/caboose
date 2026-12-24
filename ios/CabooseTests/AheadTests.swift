@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 import UserNotifications
 @testable import Caboose
@@ -155,6 +156,47 @@ struct AheadTests {
     }
 
     private func seen(_ c: MomentCard.Card, _ t: String) { app.folders.now = { [clock = at(t)] in clock }; AheadBell.seen(c, app) }
+
+    // MARK: The open page
+
+    /// The waits of the clock of a page, which end when the test says so.
+    @MainActor private final class Waits {
+        private var held: [CheckedContinuation<Void, Never>] = []
+        private(set) var all: [Double] = []
+        func wait(_ s: Double) async throws { all.append(s); await withCheckedContinuation { held.append($0) }; try Task.checkCancellation() }
+        func end() { let h = held; held = []; h.forEach { $0.resume() } }
+    }
+    private func open(_ f: Folder, _ waits: Waits) throws -> UIWindow {
+        app.folders.wait = { try await waits.wait($0) }
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first), window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: NavigationStack { FolderPage(id: f.id) }.environment(app).environment(router).environment(\.scenePhase, .active).modelContainer(app.store.container))
+        window.makeKeyAndVisible()
+        return window
+    }
+    private func comes(within s: Double = 20, _ it: () -> Bool) async throws -> Bool {
+        let end = Date.now + s
+        while !it() { if Date.now > end { return false }; try await Task.sleep(for: .milliseconds(20)) }
+        return true
+    }
+
+    /// Nothing else is booked, so there is no card until the day before. The page is left open, and the iPhone sleeps.
+    @Test(arguments: [true, false]) func aNoticeGoesOnlyWhenThePageShowsItsCard(stay: Bool) async throws {
+        let f = try stay ? folder("Selvhaven in March", Folder.tripKind) : trip(), waits = Waits()
+        if stay { f.entries = [entry(f, .plan, "Hotel", "2027-03-16T15:00", Leg(type: Leg.stay, name: "Casa Azulina", from: TripSpot(name: "Casa Azulina", address: "1 Quay Lane, Selvhaven"), end: "2027-03-20T17:00"))]; try app.store.context.save() }
+        await goes(to: "2027-03-18T12:00")
+        #expect(try next(f, "2027-03-18T12:00") == nil && next(f, "2027-03-19T00:00") != nil)
+        let window = try open(f, waits); defer { window.isHidden = true; window.rootViewController = nil; waits.end() }
+        #expect(try await comes { waits.all.last == 43_200 }, "without a card the page waits for the day before, 12 hours away: \(waits.all)")
+        let go = await goes(to: "2027-03-20T16:00")
+        #expect(shown.count == 1 && go.count == 2, "the evening before and the time to go")
+        // Back in the last half hour. The page still has the time of then, and no card.
+        await goes(to: "2027-03-20T16:40"); f.checked = at("2027-03-20T16:40"); try app.store.context.save()
+        #expect(try await !comes(within: 1) { shown.isEmpty }, "the page shows no card, so the notice stays")
+        waits.end()
+        #expect(try await comes { shown.isEmpty }, "the card is there, so the notice goes")
+        #expect(try await comes { waits.all.last == 1_200 }, "it waits for the end of the booking: \(waits.all)")
+        #expect(waits.all.count <= 4, "it does not poll: \(waits.all)")
+    }
 
     // MARK: When it comes
 

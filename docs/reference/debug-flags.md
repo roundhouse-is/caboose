@@ -214,6 +214,7 @@ Debug builds read these from the launch environment. Release builds do not have 
 |---|---|
 | `CABOOSE_SEED_PLACES` | Towns, with a comma between them, that the geocoder is said to know, so that UI tests can use invented places |
 | `CABOOSE_SEED_TODAY` | With `CABOOSE_SEED_NAV=trip`, `tripbybooking` or `triptickets` on iPhone, the day (`2026-12-28`) that a trip page counts from, so a screenshot can show the trip before it, on a hop day or after it |
+| `CABOOSE_SEED_CLOCK` | On iPhone, the time (`2027-03-18T12:00`) at which the clock of the folder pages starts. A day of it lasts a minute, so a test can leave a page open and see the days go by |
 | `CABOOSE_SEED_TRIP_SEEN` | With `CABOOSE_SEED_NAV=trip`, `new` seeds only Selvhaven as seen, so the two new stops show their Undo rows for screenshot and UI checks |
 
 ### Voice

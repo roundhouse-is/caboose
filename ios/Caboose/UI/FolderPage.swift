@@ -412,7 +412,7 @@ struct FolderPage: View {
                     Task { await ask() }
                 }
             }
-            .onChange(of: Moves(told: folder?.toldText, state: folder?.state, checked: folder?.checked, runs: desk.busy[id]?.runs, phase: phase), initial: true) { look() }
+            .onChange(of: Moves(told: folder?.toldText, state: folder?.state, checked: folder?.checked, runs: desk.busy[id]?.runs, phase: phase, card: onScreen ? cardNow : nil), initial: true) { look() }
             .task(id: bringLines.joined(separator: "\u{1f}")) {
                 let lines = bringLines
                 for i in lines.indices { for j in (i + 1)..<lines.count {
@@ -798,14 +798,15 @@ struct FolderPage: View {
         }
     }
     /// What can change the reminders without a change of the entries.
-    private struct Moves: Equatable { let told: String?, state: Folder.State?, checked: Date?, runs: Bool?, phase: ScenePhase }
+    private struct Moves: Equatable { let told: String?, state: Folder.State?, checked: Date?, runs: Bool?, phase: ScenePhase, card: Date? }
     /// Brings the reminders up to date. What the page shows is said with that.
     private func look() {
         guard let folder, folder.state == .kept else { remind = nil; quiet = nil; return }
         let w = desk.work, r = w.remind(folder)
         remind = r
         quiet = desk.busy[id]?.runs == true ? nil : r.open(.silence).flatMap { w.looked(folder, $0) ? $0 : nil }
-        if phase == .active { desk.seen(folder, card: nextCard(folder, now: .now)); if r.next != nil || !r.due.isEmpty || !r.coming.isEmpty { Task { await router.askNoticesIfDue() } } }
+        // Only the card that stands on the page is seen: its clock can be behind when Caboose comes back, and another page can lie over it.
+        if phase == .active { desk.seen(folder, card: onScreen ? nextCard(folder, now: cardNow) : nil); if r.next != nil || !r.due.isEmpty || !r.coming.isEmpty { Task { await router.askNoticesIfDue() } } }
     }
     private func ask() async {
         leave = await Notices.center.settings()?.status
@@ -1485,10 +1486,10 @@ struct FolderPage: View {
         rows()
     }
     /// The day and the time that the trip page counts from. A debug build can set the day, to show a trip on a hop day.
-    private var tripToday: Day { tripNow(.now).map { Day($0, .current) } ?? Day(.now, .current) }
+    private var tripToday: Day { let now = desk.now(); return Day(tripNow(now) ?? now, .current) }
     private func tripNow(_ d: Date) -> Date? {
         #if DEBUG
-        if let day = Debug.today { return Moment(day, 9 * 60).date(.current) }
+        if Debug.clock == nil, let day = Debug.today { return Moment(day, 9 * 60).date(.current) }
         #endif
         return nil
     }
@@ -1574,7 +1575,7 @@ struct FolderPage: View {
     private func earlier(_ f: Folder, now: Date) -> [MomentCard.Card] {
         guard !isHealthLocked else { return [] }
         let booked = trip(f).map { MomentCard.earlier($0, AgreementTerms.of(state.given, mails: f.mails, zone: state.zone), now: tripNow(now) ?? now, today: tripToday) } ?? []
-        return booked + Ahead.missed(remind?.moments ?? [], .now, .current)
+        return booked + Ahead.missed(remind?.moments ?? [], now, .current)
     }
     private func top(_ f: Folder, _ threads: [Conversation]) -> some View {
         let next = nextCard(f, now: cardNow), past = earlier(f, now: cardNow), kept = f.state == .kept
@@ -1585,14 +1586,6 @@ struct FolderPage: View {
                 NextMomentCardView(folder: f, card: next, state: state, onRead: { read($0) }, onPaper: { ticket = $0 }, openChat: tripActs(kept).openChat,
                                    onClose: kept && next.closable(tripNow(cardNow) ?? cardNow, tripToday) ? { close(f, next) } : nil)
                     .id(FolderSpot.Part.card(next.entryId))
-                    // The page can come back long after it was left, with the time of then.
-                    // A new mail or a correction can bring the change forward while the page is open, and the clock can be a little behind
-                    // when the wait ends: then the time of the change is the same, and it waits again for the rest.
-                    .task(id: [cardNow, wakes]) {
-                        let wait = wakes.timeIntervalSinceNow
-                        if wait > 0 { do { try await Task.sleep(for: .seconds(wait)) } catch { return } }
-                        cardNow = .now
-                    }
             }
             if !past.isEmpty { EarlierToday(cards: past, close: kept ? { close(f, $0) } : nil) }
             if let deck = boardingDeck(f), deck.visible {
@@ -1687,6 +1680,14 @@ struct FolderPage: View {
             if state.stepCards.isEmpty, f.isHealth, let dueMed = nearestMedicineTurn(f) {
                 healthTurnCard(f, dueMed.entry, dueMed.plan).id(FolderSpot.Part.next)
             }
+        }
+        // It runs without a card as well: a return or a check-out can be the next to come. The page can come back long after it was left, with
+        // the time of then. A new mail or a correction can bring the change forward while the page is open, and the clock can be a little
+        // behind when the wait ends: then the time of the change is the same, and it waits again for the rest.
+        .task(id: [cardNow, wakes]) {
+            let wait = wakes.timeIntervalSince(desk.now())
+            if wait > 0 { do { try await desk.wait(wait) } catch { return } }
+            cardNow = desk.now()
         }
         .task(id: boardingKey(f)) {
             guard !boardingKey(f).isEmpty else { return }

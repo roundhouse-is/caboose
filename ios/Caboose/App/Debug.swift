@@ -72,6 +72,14 @@ enum Debug {
 
     /// The day that a trip page takes for today (`CABOOSE_SEED_TODAY=2026-12-26`), so a screenshot can show the trip on a hop day.
     static var today: Day? { env["CABOOSE_SEED_TODAY"].flatMap { Day($0) } }
+    /// The clock of the folder pages (`CABOOSE_SEED_CLOCK=2027-03-18T12:00`), of which a day lasts a minute, so a page left open sees days go by.
+    static var clock: Date? { env["CABOOSE_SEED_CLOCK"].flatMap { When.date($0, zone: .current) } }
+    static func runClock(_ desk: FolderDesk) {
+        guard let from = clock else { return }
+        let start = Date.now, fast = 1_440.0
+        desk.now = { from + Date.now.timeIntervalSince(start) * fast }
+        desk.wait = { try await Task.sleep(for: .seconds($0 / fast)) }
+    }
 
     static var seedScreen: String? { env["CABOOSE_SEED_SCREEN"] }
     /// The weather tool answers with the invented Ostrelde card, without the network.

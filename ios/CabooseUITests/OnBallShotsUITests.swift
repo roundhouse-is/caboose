@@ -23,11 +23,12 @@ final class OnBallShotsUITests: ScreenTest {
         app.launchArguments = textSize(size)
         app.launch()
     }
-    private func launchExtra(_ nav: String, _ size: String, lock: String? = nil, today: String? = "2027-03-17") {
+    private func launchExtra(_ nav: String, _ size: String, lock: String? = nil, today: String? = "2027-03-17", clock: String? = nil) {
         app.terminate()
         var env = ["CABOOSE_FRESH": "1", "CABOOSE_SEED_NAV": nav, "CABOOSE_SEED_THEME": "light", "CABOOSE_UNDO_SECONDS": "40"]
         if let today { env["CABOOSE_SEED_TODAY"] = today }
         if let lock { env["CABOOSE_LOCK"] = lock }
+        if let clock { env["CABOOSE_SEED_CLOCK"] = clock }
         app.launchEnvironment = env
         app.launchArguments = textSize(size)
         app.launch()
@@ -188,6 +189,22 @@ final class OnBallShotsUITests: ScreenTest {
             for word in ["ST-4410", "1 Quay Lane, 7410 Selvhaven"] { XCTAssertTrue(app.staticTexts[word].firstMatch.exists, word) }
             XCTAssertTrue(app.buttons["Open the mail"].firstMatch.exists && holding("Directions to Casa Azulina").firstMatch.exists)
             lightAndDark { shot("iphone-checkout-open-\($0)-\(size)") }
+        }
+    }
+    /// The page is left open with no card on it. The end of the stay comes up on the day before, stands under Earlier today when it is over,
+    /// and is gone the day after. The return of a car does the same. A day lasts a minute here.
+    func testAnOpenPageSeesTheDaysGoBy() {
+        for (nav, name, title) in [("onballstay", "Selvhaven stay", "Check out"), ("onballearlier", "Brightwater pickup", "Return the car")] {
+            launchExtra(nav, "normal", clock: "2027-03-18T12:00")
+            let earlier = app.staticTexts["Earlier today"].firstMatch
+            XCTAssertTrue(holding(name).firstMatch.waitForExistence(timeout: patience), "\(name) is not open")
+            XCTAssertEqual(nextCards.count, 0, "\(nav): two days before")
+            XCTAssertTrue(nextCards.firstMatch.waitForExistence(timeout: 120), "\(nav): no card on the day before")
+            XCTAssertTrue(app.staticTexts[title].firstMatch.exists, title)
+            shot("iphone-open-page-\(nav)")
+            XCTAssertTrue(nextCards.firstMatch.waitForNonExistence(timeout: 180), "\(nav): the card stays after the end")
+            XCTAssertTrue(earlier.waitForExistence(timeout: 10), "\(nav): it is not under Earlier today")
+            XCTAssertTrue(earlier.waitForNonExistence(timeout: 90), "\(nav): Earlier today stands still")
         }
     }
     func testTheDayBeforeTheReturn() { extraFolder("onballeve", "eve", "Return the car") }

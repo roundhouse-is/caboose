@@ -31,6 +31,8 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
     private(set) var rereading: Int?
     /// The clock of the pass, its reminders and their quiet hours.
     @ObservationIgnored var now: () -> Date = { .now }
+    /// Waits for so many seconds of `now`.
+    @ObservationIgnored var wait: (Double) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }
     /// Find a doctor status and last search per health folder.
     var doctorStates: [UUID: DoctorDesk.Status] = [:]
     var doctorSpecs: [UUID: DoctorDesk.Spec] = [:]

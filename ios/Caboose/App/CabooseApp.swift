@@ -525,6 +525,7 @@ struct CabooseApp: App {
         router.takeWishes()
         #if DEBUG
         DebugLook.hear(app)
+        Debug.runClock(app.folders)
         Debug.seed(app, router: router)
         if Debug.connSeed != nil {
             Debug.seedConnections(app: app, router: router)
