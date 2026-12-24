@@ -524,6 +524,7 @@ struct CabooseApp: App {
         let app = AppModel(store: store)
         app.hearing()
         LiveSign.clear()
+        ComputerCatchUp.start()
         _app = State(initialValue: app)
         let router = Router(app)
         router.takeWishes()

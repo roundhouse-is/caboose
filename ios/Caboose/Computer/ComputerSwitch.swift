@@ -7,6 +7,9 @@ nonisolated enum ComputerSwitch {
 
 nonisolated enum ComputerBuild {
     #if DEBUG
+    /// The door is one computer, and `ComputerCatchUp` looks whether it is the right one.
+    static func line(_ id: ComputerId, _ key: String) -> (any ComputerLine)? { door.map { PlainLine(door: $0).with(key) } }
+
     /// The pretend computer that a debug build talks to, from `CABOOSE_COMPUTER_DOOR`. Not in `Debug`, so that the two halves stand side by side.
     static let door = address(ProcessInfo.processInfo.environment["CABOOSE_COMPUTER_DOOR"])
 
@@ -18,5 +21,6 @@ nonisolated enum ComputerBuild {
     #else
     /// A release build, TestFlight too, knows no pretend computer and has no way to be given one.
     static let door: String? = nil
+    static func line(_ id: ComputerId, _ key: String) -> (any ComputerLine)? { nil }
     #endif
 }
