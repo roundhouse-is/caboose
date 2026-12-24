@@ -45,9 +45,6 @@ nonisolated enum HealthWords {
     /// Under a number whose two readings of a picture did not agree, so its field was left empty.
     static func medCheck(_ read: String) -> String { "Check this on the paper. It was read as \(read)." }
     static func saveMedicines(_ n: Int) -> String { n == 1 ? save : "Save \(n) medicines" }
-    static func yourPracticeRow(_ name: String, _ phone: String) -> String {
-        phone.isEmpty ? "Your practice: \(name)" : "Your practice: \(name), \(phone)"
-    }
     static let orderNow = "Order now"
     static let iOrdered = "I ordered"
     static let collected = "I picked it up"
@@ -570,7 +567,6 @@ nonisolated enum HealthWords {
             medTakePhoto, medTakePhotoNote, medChoose, medChooseNote, medType, medTypeNote, medReading, medReadingNote, medReview, medReviewNote,
             medPrescriber, medWritten, medLeaveOut, medNoneFound, medNotKept, medNotRead, medCameraOff, close, medCheck("2,5 mg"), saveMedicines(2),
             addYourPractice,
-            yourPracticeRow("Praxis Beispiel", "0221 5550100"),
             orderNow,
             iOrdered,
             collected,

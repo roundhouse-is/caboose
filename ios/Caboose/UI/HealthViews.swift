@@ -151,28 +151,6 @@ struct HealthMedicinesPart: View {
             .plainRow()
             .listRowSeparator(.hidden)
         }
-
-        if let p = HealthOrders.practice(in: state.given) {
-            Button(action: onPractice) {
-                HStack(alignment: .top, spacing: 12) {
-                    Image(systemName: "phone")
-                        .font(.body)
-                        .foregroundStyle(Ink.soft)
-                        .accessibilityHidden(true)
-                    Text(HealthWords.yourPracticeRow(p.entry.value, p.phone))
-                        .voice(.body)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .padding(.vertical, 10)
-                .frame(minHeight: 48)
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .disabled(!open)
-            .plainRow()
-        }
     }
 
     private func medicineRow(_ e: FolderEntry) -> some View {
