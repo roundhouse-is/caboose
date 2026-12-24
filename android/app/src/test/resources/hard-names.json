@@ -19,5 +19,13 @@
     {"typed": "hello@東京.example", "wire": "hello@xn--1lqs71d.example"},
     {"typed": "dana@work.example", "wire": "dana@work.example"}
   ],
+  "shown": [
+    {"about": "a Cyrillic a in a Latin name", "typed": "pay@bаnk.example", "shown": "pay@xn--bnk-6cd.example"},
+    {"about": "a Greek o beside a good address", "typed": "a@work.example, b@shοp.example", "shown": "a@work.example, b@xn--shp-bzc.example"},
+    {"about": "one script in each part", "typed": "hello@東京.example", "shown": "hello@東京.example"},
+    {"about": "a Latin letter with an accent", "typed": "anna@müller.example", "shown": "anna@müller.example"},
+    {"about": "Japanese in its three scripts", "typed": "a@東京のカフェ.example", "shown": "a@東京のカフェ.example"},
+    {"about": "a name all in Cyrillic", "typed": "a@почта.example", "shown": "a@почта.example"}
+  ],
   "refused": ["jörg@work.example", "a@müller.example/x", "a@müller.example>\r\nBcc: z@z.example", "a@müller", "a@mül ler.example", "a@müller.example?x", "@müller.example"]
 }

@@ -100,10 +100,10 @@ object MailGate {
     /** [a] is a pinned call, so its account is the sender. [others]: there is another account it could have been. */
     fun summary(label: String, a: JsonObject, others: Boolean = false): String {
         fun s(k: String) = a[k]?.jsonPrimitive?.contentOrNull.orEmpty()
-        val from = MailText.header(s("account"))
+        val from = MailText.header(s("account")); val to = MailBuilder.shown(MailText.header(s("to")))
         return when (label) {
-            "email.send" -> "Send this email?\nFrom: $from\nTo: ${MailText.header(s("to"))}\nSubject: ${MailText.header(s("subject"))}\n\n${MailText.clean(s("body")).take(MailBuilder.MAX_BODY)}"
-            "email.draft" -> "Draft an email to ${MailText.header(s("to"))}, subject: ${MailText.header(s("subject"))}. It is not sent.\nFrom: $from" +
+            "email.send" -> "Send this email?\nFrom: $from\nTo: $to\nSubject: ${MailText.header(s("subject"))}\n\n${MailText.clean(s("body")).take(MailBuilder.MAX_BODY)}"
+            "email.draft" -> "Draft an email to $to, subject: ${MailText.header(s("subject"))}. It is not sent.\nFrom: $from" +
                 if (others && s("mode") != "drafts") "\nYour mail app picks the sender, so check it there." else ""
             "email.watch" -> {
                 // Read the way MailOps.watch reads it, so that the card and the call mean the same mailboxes.

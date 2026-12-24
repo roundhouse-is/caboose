@@ -249,7 +249,7 @@ fun ChatsScreen(
         if (searching) {
             val rows = dao.messageHits(q.trim())
             hits = rows.map { it.conversationId }.toSet()
-            matchLines = rows.groupBy { it.conversationId }.mapValues { (_, ms) -> ms.firstNotNullOfOrNull { matchingLine(it.content, q.trim()) }.orEmpty() }
+            matchLines = matchingLines(rows, q.trim())
         } else {
             hits = emptySet(); matchLines = emptyMap()
         }

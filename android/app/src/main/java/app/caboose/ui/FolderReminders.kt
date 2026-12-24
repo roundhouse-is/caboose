@@ -202,7 +202,7 @@ private fun FollowSheet(f: Folder, answers: FolderMail, about: Nudge, title: Str
         // The words that may have gone out stay as they were.
         if (sent.over) return@LaunchedEffect
         line = "Your server is writing the mail"; fault = ""
-        try { app.caboose.agent.Catalog.load(Prefs.get(ctx).value); draft = care().draft(f.id)?.also { d -> if (body.isEmpty()) { to = d.to; subject = d.subject; body = d.body } }; if (draft == null) onClose() } catch (e: CancellationException) { throw e } catch (e: Exception) { fault = why(e) }
+        try { app.caboose.agent.Catalog.load(Prefs.get(ctx).value); draft = care().draft(f.id)?.also { d -> if (body.isEmpty()) { to = MailBuilder.shown(d.to); subject = d.subject; body = d.body } }; if (draft == null) onClose() } catch (e: CancellationException) { throw e } catch (e: Exception) { fault = why(e) }
         line = ""
     }
     fun now() = draft!!.copy(to = to.trim(), subject = subject.trim(), body = body.trim())

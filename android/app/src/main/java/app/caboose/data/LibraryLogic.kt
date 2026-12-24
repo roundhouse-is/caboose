@@ -59,6 +59,10 @@ fun matchingLine(content: String, query: String): String? {
     }
 }
 
+/** The line to show of each chat among [hits], by chat: of its newest message that has one. */
+internal suspend fun matchingLines(hits: List<MessageHit>, query: String): Map<String, String> =
+    sift(hits.groupBy { it.conversationId }.entries.toList()) { (chat, all) -> chat to all.firstNotNullOfOrNull { matchingLine(it.content, query) }.orEmpty() }.toMap()
+
 /** Where [query] or its words stand in [text], in order, for bolding in a search result. */
 fun matchRanges(text: String, query: String): List<IntRange> {
     val q = query.trim()

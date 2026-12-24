@@ -1,5 +1,8 @@
 package app.caboose.data
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import java.text.Normalizer
 
 /** Each letter with its accents as one sign, however a keyboard or a file system wrote it. */
@@ -7,6 +10,9 @@ internal fun String.nfc(): String = if (all { it.code < 0x300 }) this else Norma
 
 /** True when [words] stand here, whatever the case and the accents. */
 internal fun String.holds(words: String) = Folded.of(this).find(Folded.of(words)) != null
+
+/** Those of [all] that [keep], off the caller's thread. It ends between two of them when the caller does, as when the next letter is typed. */
+internal suspend fun <T, R : Any> sift(all: List<T>, keep: suspend (T) -> R?): List<R> = withContext(Dispatchers.Default) { all.mapNotNull { ensureActive(); keep(it) } }
 
 /** A text without case and accents, so that "osterreich" finds "Österreich" and the other way round. */
 internal class Folded private constructor(val words: String, private val at: IntArray?, private val length: Int) {
@@ -28,16 +34,20 @@ internal class Folded private constructor(val words: String, private val at: Int
 
         fun of(s: String): Folded {
             if (s.all { it.code < 128 }) return Folded(s.lowercase(), null, s.length)
-            val out = StringBuilder(s.length); val at = ArrayList<Int>(s.length)
-            for ((i, c) in s.withIndex()) for (x in fold(c)) { out.append(x); at += i }
-            return Folded(out.toString(), at.toIntArray(), s.length)
+            val out = StringBuilder(s.length); var at = IntArray(s.length + 16)
+            fun add(x: Char, i: Int) { if (out.length == at.size) at = at.copyOf(at.size * 2); at[out.length] = i; out.append(x) }
+            for (i in s.indices) { val c = s[i]; if (c.code < 128) add(c.lowercaseChar(), i) else for (x in fold(c)) add(x, i) }
+            return Folded(out.toString(), at.copyOf(out.length), s.length)
         }
 
         private fun fold(c: Char): String = when {
             c.code < 128 -> c.lowercaseChar().toString()
             c.isSurrogate() -> c.toString()
+            c in SHARP -> "ss"
             else -> Normalizer.normalize(c.toString(), Normalizer.Form.NFD).filterNot { it in accents }.lowercase()
         }
+        /** Written "ss" where a keyboard or a country has no such letter. */
+        private const val SHARP = "ßẞ"
 
         /** The letters that read the same without case and accents, by what they read as. */
         private val alike: Map<String, String> by lazy {
@@ -45,9 +55,13 @@ internal class Folded private constructor(val words: String, private val at: Int
         }
 
         /** A pattern for GLOB that finds the texts with [words] and perhaps a few more, so [find] has the last word. */
-        fun glob(words: String): String = words.nfc().take(PATTERN).map { c ->
+        fun glob(words: String): String = words.nfc().take(PATTERN).let { w -> w.mapIndexed { i, c ->
             val f = fold(c)
+            fun s(at: Int) = w.getOrNull(at)?.let { fold(it).startsWith("s") } == true
             when {
+                // Two of them may be one letter in the text, or two where one was typed.
+                f == "ss" || f == "s" && (s(i - 1) || s(i + 1)) -> "*"
+                f == "s" -> "[${alike.getValue(f)}$SHARP]"
                 // A sign of two halves is one sign for GLOB.
                 f.isEmpty() || c.isLowSurrogate() -> ""
                 c.isHighSurrogate() -> "?"
@@ -55,7 +69,7 @@ internal class Folded private constructor(val words: String, private val at: Int
                 c in "*?[" -> "[$c]"
                 else -> c.toString()
             }
-        }.joinToString("", "*", "*")
+        } }.joinToString("", "*", "*")
         private const val PATTERN = 60
     }
 }

@@ -88,7 +88,7 @@ fun ReplySheet(folderId: Long, entryId: Long, onClose: () -> Unit, onDone: (Stri
         scope.launch {
             try {
                 val d = withContext(Dispatchers.IO) { care().replyDraft(folderId, entryId, option, if (showBox) words else "") }
-                draft = d; to = d.to; subject = d.subject; body = d.body; phase = "read"
+                draft = d; to = app.caboose.mail.MailBuilder.shown(d.to); subject = d.subject; body = d.body; phase = "read"
             } catch (e: CancellationException) { throw e } catch (e: Exception) {
                 val said = why(e)
                 fault = said

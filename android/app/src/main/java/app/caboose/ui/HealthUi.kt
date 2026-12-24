@@ -782,7 +782,7 @@ internal fun OrderNowSheet(
                 if (drafting && action.way == "mail") {
                     Panel { Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Stencil("Mail draft")
-                        Text("To: ${draft.to.replace("@", "@\u200B")}", style = T.small, color = C.text)
+                        Text("To: ${app.caboose.mail.MailBuilder.shown(draft.to).replace("@", "@\u200B")}", style = T.small, color = C.text)
                         Text("Subject: ${draft.subject}", style = T.bold, color = C.text)
                         Rule()
                         Text(draft.body, style = T.body, color = C.text)

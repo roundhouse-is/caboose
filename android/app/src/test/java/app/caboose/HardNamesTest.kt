@@ -8,6 +8,7 @@ import app.caboose.documents.DocKind
 import app.caboose.folders.FolderCheck
 import app.caboose.folders.FolderName
 import app.caboose.mail.*
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
@@ -44,6 +45,47 @@ class HardNamesTest {
             assertTrue(typed, hits.all { it.near.holds(typed) })
         }
         assertEquals("the signs of a pattern are letters", emptyList<MessageHit>(), dao.messageHits("Caf?") + dao.messageHits("C*") + dao.messageHits("[C]") + dao.messageHits("a%s"))
+        db.close()
+    }
+
+    /** Red while "ß" was a letter of its own. */
+    @Test fun aSharpSIsFoundByTwo(): Unit = runBlocking {
+        val db = androidx.room.Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDb::class.java).allowMainThreadQueries().build()
+        val dao = db.dao()
+        dao.upsert(Conversation("c", "Chat", 1, 1))
+        for (t in listOf("Lange Straße 3", "Lange Strasse 3", "LANGE STRAẞE 3")) dao.insert(Message(conversationId = "c", role = "user", content = t, createdAt = 1))
+        dao.insert(Message(conversationId = "c", role = "user", content = "Lange Strecke 3", createdAt = 1))
+        for (typed in listOf("strasse", "Straße", "STRASSE", "stras", "ße 3", "sse")) assertEquals(typed, 3, dao.messageHits(typed).size)
+        assertEquals(1, dao.messageHits("strecke").size)
+        assertEquals(listOf(6..11), matchRanges("Lange Straße 3", "strasse"))
+        db.close()
+    }
+
+    /** Red while the texts were read on the thread that asked, to the end. */
+    @Test fun aSearchLeavesTheScreenAloneAndEndsWithTheNextKey(): Unit = runBlocking {
+        val here = Thread.currentThread(); val threads = java.util.concurrent.CopyOnWriteArrayList<Thread>()
+        assertEquals(listOf(2), sift(listOf(1, 2, 3)) { threads += Thread.currentThread(); it.takeIf { n -> n == 2 } })
+        assertTrue(threads.none { it === here })
+        val begun = kotlinx.coroutines.CompletableDeferred<Unit>(); val typed = java.util.concurrent.CountDownLatch(1); val read = java.util.concurrent.atomic.AtomicInteger()
+        val job = launch { sift((1..500).toList()) { read.incrementAndGet(); begun.complete(Unit); typed.await(); it } }
+        begun.await(); job.cancel(); typed.countDown(); job.join()
+        assertEquals("the texts after the next key", 1, read.get())
+    }
+
+    /** No bound on the time, which is the machine's: it is printed. */
+    @Test fun fiveHundredLongChatsAreSearched(): Unit = runBlocking {
+        val db = androidx.room.Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDb::class.java).allowMainThreadQueries().build()
+        val dao = db.dao(); val long = "Die Küche wird größer, sagt Frau Müller, und das Fenster bleibt.\n".repeat(60)
+        for (c in 0 until 500) {
+            dao.upsert(Conversation("c$c", "Chat $c", 1, 1))
+            for (m in 0 until 10) dao.insert(Message(conversationId = "c$c", role = "assistant", content = long + if (m == 0 && c % 100 == 0) "Zum Café." else "", createdAt = 1))
+        }
+        for (typed in listOf("cafe", "ku", "küche wird")) {
+            val from = System.nanoTime()
+            val hits = dao.messageHits(typed); val lines = matchingLines(hits, typed)
+            println("search \"$typed\": ${hits.size} messages, ${(System.nanoTime() - from) / 1_000_000} ms")
+            assertEquals(typed, if (typed == "cafe") 5 else 500, lines.size)
+        }
         db.close()
     }
 
@@ -88,6 +130,16 @@ class HardNamesTest {
             assertTrue(typed, "MAIL FROM:<$wire>\r\nRCPT TO:<$wire>\r\n" in w.text)
         }
         for (a in all.getValue("refused").jsonArray.map { it.jsonPrimitive.content }) assertFalse(a, Providers.valid(a))
+    }
+
+    /** Red while the card showed a look-alike as it was typed. */
+    @Test fun aDomainOfMixedLettersIsShownInItsWireForm() {
+        for (a in all.getValue("shown").jsonArray.map { it.jsonObject }) {
+            val typed = a.s("typed"); val shown = a.s("shown")
+            assertEquals(a.s("about"), shown, MailBuilder.shown(typed)); assertEquals("it goes to the same address", MailBuilder.recipients(typed).map(MailBuilder::wire), MailBuilder.recipients(shown).map(MailBuilder::wire))
+            val call = buildJsonObject { put("account", "dana@work.example"); put("to", typed); put("subject", "x"); put("body", "y") }
+            for (tool in listOf("email.send", "email.draft")) assertTrue(a.s("about"), "$shown" in MailGate.summary(tool, call))
+        }
     }
 
     @Test fun aRequestWithUmlautsNamesAToolByItsWords() {

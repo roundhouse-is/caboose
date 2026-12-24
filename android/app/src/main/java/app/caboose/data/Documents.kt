@@ -43,8 +43,8 @@ interface DocumentDao {
         WHERE d.name GLOB :q OR d.about GLOB :q OR v.text GLOB :q OR d.name GLOB :marks OR d.about GLOB :marks OR v.text GLOB :marks""")
     suspend fun search(q: String, marks: String): List<DocHit>
     /** [search] for a person, whatever the accents. Of a web page only the words count that it shows, and not its tags and styles. */
-    suspend fun find(words: String, all: List<DocItem>): List<DocHit> = search(Folded.glob(words), Folded.MARKS).mapNotNull { h ->
-        val d = all.firstOrNull { it.id == h.id } ?: return@mapNotNull null
+    suspend fun find(words: String, all: List<DocItem>): List<DocHit> = sift(search(Folded.glob(words), Folded.MARKS)) { h ->
+        val d = all.firstOrNull { it.id == h.id } ?: return@sift null
         val t = newest(d.id)?.text.orEmpty().let { if (d.kind == DocKind.WEB) DocWeb.words(it) else it }; val at = Folded.of(t).find(Folded.of(words))?.first ?: -1
         if (at >= 0) h.copy(near = t.substring(maxOf(0, at - 40), minOf(t.length, at + 80))) else h.copy(near = "").takeIf { matchScore(d.name, words) + matchScore(d.about, words) > 0 }
     }

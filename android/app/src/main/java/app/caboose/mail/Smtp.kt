@@ -20,6 +20,19 @@ object MailBuilder {
         if (d.all { it.code < 128 } || !d.all { it.isLetterOrDigit() || it == '-' || it == '.' || it.category == CharCategory.NON_SPACING_MARK }) d
         else "https://${d.nfc()}".toHttpUrlOrNull()?.host ?: d
 
+    /**
+     * The addresses of [raw] as a person reads them before a mail goes: a domain that mixes letters that look alike, such as a Cyrillic "а"
+     * in a Latin name, in its xn-- form.
+     */
+    fun shown(raw: String): String =
+        if (raw.all { it.code < 128 }) raw else raw.split(',', ';').map { it.trim() }.filter { it.isNotEmpty() }.joinToString(", ") { a -> if (a.substringAfterLast('@').split('.').any(::mixes)) wire(a) else a }
+    /** Latin, Greek, Cyrillic, Armenian or Cherokee letters beside letters of another script. */
+    private fun mixes(label: String): Boolean {
+        val scripts = label.codePoints().filter(Character::isLetter).toArray().map { Character.UnicodeScript.of(it) }.toSet()
+        return scripts.size > 1 && scripts.any { it in alike }
+    }
+    private val alike = setOf(Character.UnicodeScript.LATIN, Character.UnicodeScript.GREEK, Character.UnicodeScript.CYRILLIC, Character.UnicodeScript.ARMENIAN, Character.UnicodeScript.CHEROKEE)
+
     /** Addresses from a comma list, checked. Anything else is an error, so a header can never be injected through them. */
     fun recipients(raw: String): List<String> {
         val list = raw.split(',', ';').map { it.trim() }.filter { it.isNotEmpty() }
