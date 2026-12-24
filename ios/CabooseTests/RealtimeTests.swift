@@ -150,7 +150,7 @@ struct RealtimeTests {
     @Test func aWordAnswersAQuestionOnlySoonAndNotWithItsOwnWords() throws {
         let talks = each("talks"), all = each("answers")
         let c = try #require(talks.first { $0["name"]?.text == "one word after a question of the answer runs its call" })
-        #expect(all.count == 5)
+        #expect(all.count == 8)
         func run(_ before: [JSON], _ word: String, over: Bool = false) throws -> Bool {
             var talk = RealtimeTalk(Self.config(try #require(c["config"]))), ran = false
             for e in c["events"]?.items ?? [] {
@@ -166,6 +166,13 @@ struct RealtimeTests {
         }
         for a in all { #expect(try run(a["before"]?.items ?? [], a["word"]?.text ?? "") == a["runs"]?.flag, "\(a["name"]?.text ?? "")") }
         #expect(try !run([.obj(("sounding", .bool(true)))], "Yes.", over: true), "a word that began while the question still sounded")
+    }
+    /// Red while only the same letters were an echo, and while a letter off counted at any time.
+    @Test func aWordLikeTheQuestionsLastIsItsEchoOnlyJustAfterIt() {
+        #expect(each("repeats").count == 8)
+        for c in each("repeats") {
+            #expect(Realtime.repeats(c["heard"]?.text ?? "", said: c["said"]?.text ?? "", after: .milliseconds(c["after_ms"]?.count ?? -1)) == c["repeats"]?.flag, "\(c["name"]?.text ?? "")")
+        }
     }
     @Test func theProbeRulesMatchTheirSharedCases() throws {
         let probe = try #require(cases["probe"])

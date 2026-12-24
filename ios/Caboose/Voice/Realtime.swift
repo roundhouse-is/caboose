@@ -170,11 +170,16 @@ nonisolated extension Realtime {
     }
     /// How long a question of the answer waits for one word.
     static let answerTime = Duration.seconds(20)
-    /// Whether `heard` is one of the last words of `said`: too short for `isEcho`, "up" may still be the sound of "Shall I look it up?".
-    static func repeats(_ heard: String, said: String) -> Bool {
-        let w = letters(heard)
-        return !w.isEmpty && said.suffix(echoBack).split { !($0.isLetter || $0.isNumber) }.contains { letters(String($0)) == w }
+    /// Whether `heard` is one of the last words of `said`: too short for `isEcho`, "up" may still be the sound of "Shall I look it up?". The
+    /// server may write such a sound down with a letter wrong. So the last word counts also when one letter is off, but only when the word began
+    /// within `echoTime` after the answer: later "no" is an answer to "Shall I do it now?" and not its "now".
+    static func repeats(_ heard: String, said: String, after: Duration) -> Bool {
+        let w = letters(heard), end = said.suffix(echoBack).split { !($0.isLetter || $0.isNumber) }.map { letters(String($0)) }
+        guard !w.isEmpty, let last = end.last else { return false }
+        return end.contains(w) || after <= echoTime && min(w.count, last.count) >= 2 && distance(w, last) <= 1
     }
+    /// The sound of the last word is back in the microphone within this, with the server's detection of speech. A person takes longer to answer.
+    static let echoTime = Duration.milliseconds(500)
 
     static func append(_ pcm: Data) -> JSON { .obj(("type", .string("input_audio_buffer.append")), ("audio", .string(pcm.base64EncodedString()))) }
 
@@ -342,8 +347,8 @@ nonisolated struct RealtimeTalk {
     /// Input items that started while the answer sounded, with the answer's words and the character its sound had reached. Their words are
     /// not the person's until they are known not to be its echo: they show nowhere, and nothing is asked or played for them.
     /// `over`: the guard let sound through over the answer before the item started, so short or weakly close words may be its echo.
-    /// `during`: the answer still played then.
-    private var suspects: [String: (said: String, at: Int, over: Bool, during: Bool)] = [:]
+    /// `during`: the answer still played then. `after`: from the end of the answer to the item's start.
+    private var suspects: [String: (said: String, at: Int, over: Bool, during: Bool, after: Duration)] = [:]
     /// `ducked`: the answer is turned down. `guardOpen`: the guard is open and has not decided. `heardOver`, `personOver`: the guard let
     /// sound through over the answer that is made now, and heard the person in it.
     private var ducked = false, guardOpen = false, heardOver = false, personOver = false
@@ -442,12 +447,13 @@ nonisolated struct RealtimeTalk {
         case "input_audio_buffer.speech_started":
             let id = e["item_id"]?.text ?? ""
             if since > Realtime.answerTime { apart.insert(id) }
+            let after = since
             since = .zero
             if sounding, config.transcribe != nil, !id.isEmpty {
                 let playing = audioItem != nil && !playedAll ? turn.map { t in TextCalls.lift(String(t.said.dropFirst(min(t.from, t.said.count)))).text } : nil
                 let ms = received * 1000 / (config.rate * 2), text = playing ?? lastSaid
                 let at = playing == nil ? text.count : ms <= 0 ? 0 : text.count * min(played, ms) / ms
-                if !text.isBlank { suspects[id] = (text, at, heardOver && !personOver, playing != nil) }
+                if !text.isBlank { suspects[id] = (text, at, heardOver && !personOver, playing != nil, after) }
             }
             sounding = false
             // Words that may be an echo of the answer that plays do not stop it: their transcript does, or the guard, see `Input.confirmed`.
@@ -486,7 +492,7 @@ nonisolated struct RealtimeTalk {
                 let v = Realtime.heard(words, said: s.said, at: s.at, over: s.over)
                 noted.append(String(format: "heard close=%.2f letters=%d words=%d over=%@ %@", Realtime.closeness(words, said: s.said, at: s.at), Realtime.letters(words).count, Realtime.words(words), s.over ? "true" : "false", v.rawValue))
                 if v != .person { return echoed(id) + relax() }
-                if s.during || Realtime.repeats(words, said: s.said) { apart.insert(id) }
+                if s.during || Realtime.repeats(words, said: s.said, after: s.after) { apart.insert(id) }
             }
             if var old = savedItems[id] {
                 guard !words.isEmpty, old.words[id] != words else { return [] }
