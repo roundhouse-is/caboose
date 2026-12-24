@@ -240,7 +240,7 @@ struct BookSheet: View {
                     } else if drafting {
                         VStack(alignment: .leading, spacing: 8) {
                             Stencil("Mail draft", Ink.soft)
-                            EmailLine(prefix: "To: ", address: draft.to, voice: .small)
+                            EmailLine(prefix: "To: ", address: MailBuilder.shown(draft.to), voice: .small)
                             Text("Subject: \(subjectLine)").voice(.strong).fixedSize(horizontal: false, vertical: true)
                             Rule()
                             if let second = w.secondary {

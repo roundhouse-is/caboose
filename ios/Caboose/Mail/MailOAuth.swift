@@ -230,7 +230,7 @@ nonisolated enum MailAdminApproval {
             URLQueryItem(name: "redirect_uri", value: MailOAuth.redirectMs),
             URLQueryItem(name: "state", value: "admin"),
         ]
-        return URL(string: hosts.adminConsent(tenant: tenant))?.appending(queryItems: items).absoluteString ?? ""
+        return URL(string: hosts.adminConsent(tenant: tenant))?.asking(items).absoluteString ?? ""
     }
 
     static func message(clientId: String, tenant: String, address: String, send: Bool, hosts: MailOAuthHosts = .init()) -> String {

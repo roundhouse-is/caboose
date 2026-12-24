@@ -54,7 +54,7 @@ enum MailTools {
     /// What the card says. It is made from the call itself, so that a sender's name cannot change how it looks.
     static func question(_ a: Arguments, sends: Bool) -> String {
         func line(_ k: String) -> String { MailText.header(a.text(k)) }
-        let from = line("account").isEmpty ? "" : "\nFrom: \(line("account"))"
-        return sends ? "Send this email?\(from)\nTo: \(line("to"))\nSubject: \(line("subject"))\n\n\(MailText.clean(a.text("body")))" : "Draft an email to \(line("to")), subject: \(line("subject")). It is not sent.\(from)"
+        let from = line("account").isEmpty ? "" : "\nFrom: \(line("account"))", to = MailBuilder.shown(line("to"))
+        return sends ? "Send this email?\(from)\nTo: \(to)\nSubject: \(line("subject"))\n\n\(MailText.clean(a.text("body")))" : "Draft an email to \(to), subject: \(line("subject")). It is not sent.\(from)"
     }
 }

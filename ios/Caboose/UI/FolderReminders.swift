@@ -160,7 +160,7 @@ struct FolderMailSheet: View {
     private func write() async {
         guard draft == nil else { return }
         line = "Your server is writing the mail"; fault = ""
-        do { if let d = try await work.draft(folder.id) { draft = d } else { dismiss() } } catch { if !Task.isCancelled { fault = why(error) } }
+        do { if var d = try await work.draft(folder.id) { d.to = MailBuilder.shown(d.to); draft = d } else { dismiss() } } catch { if !Task.isCancelled { fault = why(error) } }
         line = ""
     }
     private func tidied() -> FolderDraft? { draft.map { var d = $0; d.to = d.to.trimmingCharacters(in: .whitespacesAndNewlines); d.subject = d.subject.trimmingCharacters(in: .whitespacesAndNewlines); d.body = d.body.trimmingCharacters(in: .whitespacesAndNewlines); return d } }

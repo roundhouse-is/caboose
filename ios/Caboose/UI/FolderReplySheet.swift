@@ -128,7 +128,7 @@ struct FolderReplySheet: View {
         Task {
             do {
                 let d = try await app.folders.work.replyDraft(folder.id, step: entry.id, option: option, words: showBox ? words : "")
-                draft = d; to = d.to; subject = d.subject; mailText = d.body; phase = "read"
+                draft = d; to = MailBuilder.shown(d.to); subject = d.subject; mailText = d.body; phase = "read"
             } catch {
                 if !Task.isCancelled {
                     let said = why(error); fault = said

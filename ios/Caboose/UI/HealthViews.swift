@@ -1224,7 +1224,7 @@ struct OrderNowSheet: View {
                     if drafting && action.way == "mail" {
                         VStack(alignment: .leading, spacing: 8) {
                             Stencil("Mail draft", Ink.soft)
-                            Text("To: \(draft.to.replacingOccurrences(of: "@", with: "@\u{200B}"))").voice(.small).fixedSize(horizontal: false, vertical: true)
+                            Text("To: \(MailBuilder.shown(draft.to).replacingOccurrences(of: "@", with: "@\u{200B}"))").voice(.small).fixedSize(horizontal: false, vertical: true)
                             Text("Subject: \(draft.subject)").voice(.strong).fixedSize(horizontal: false, vertical: true)
                             Rule()
                             Text(draft.body).voice(.body).fixedSize(horizontal: false, vertical: true)

@@ -61,4 +61,30 @@ import Testing
         }
         for a in all["refused"]?.items ?? [] { #expect(!MailBuilder.valid(a.text ?? ""), "\(a.text ?? "")") }
     }
+
+    /// Red while the card showed a look-alike as it was typed.
+    @Test func aDomainOfMixedLettersIsShownInItsWireForm() throws {
+        for a in try #require(vectors("hard-names")["shown"]?.items) {
+            let typed = a["typed"]?.text ?? "", shown = a["shown"]?.text ?? "", about = "\(a["about"]?.text ?? "")"
+            #expect(MailBuilder.shown(typed) == shown, "\(about)")
+            let before = try MailBuilder.recipients(typed).map { MailBuilder.wire($0) }, after = try MailBuilder.recipients(shown).map { MailBuilder.wire($0) }
+            #expect(before == after, "it goes to the same address")
+            let call = try #require(Arguments(JSON.obj(("to", .string(typed)), ("subject", .string("x")), ("body", .string("y"))).encoded))
+            for sends in [true, false] { #expect(MailTools.question(call, sends: sends).contains(shown), "\(about)") }
+        }
+    }
+
+    /// Red while these three left a plus as it was.
+    @Test func theOtherSignInPagesKeepAPlusToo() throws {
+        let back = OpenRouter.page(challenge: "c", limit: 10, callback: "http://localhost:1/a+b", state: "s+t")
+        let state = try value(back, "state")
+        #expect(back.query(percentEncoded: true)?.contains("+") == false && state == "s+t")
+        let admin = URL(string: MailAdminApproval.url(clientId: "a+b", tenant: "common", send: false))
+        let client = try value(admin, "client_id")
+        #expect(admin?.query(percentEncoded: true)?.contains("+") == false && client == "a+b")
+        let s = SignIn(resource: "https://mcp.example/", issuer: "https://sign.example", authorize: "https://sign.example/in", token: "https://sign.example/token", scope: "read+write", client: "a+b")
+        let page = OAuth().page(s, challenge: "c", state: "s")
+        let scope = try value(page, "scope")
+        #expect(page?.query(percentEncoded: true)?.contains("+") == false && scope == "read+write")
+    }
 }

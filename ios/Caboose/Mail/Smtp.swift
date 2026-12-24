@@ -26,6 +26,18 @@ nonisolated enum MailBuilder {
         guard !d.utf8.allSatisfy({ $0 < 128 }), d.unicodeScalars.allSatisfy({ $0.properties.isAlphabetic || $0.properties.numericType != nil || $0.properties.generalCategory == .nonspacingMark || "-.".unicodeScalars.contains($0) }) else { return d }
         return URL(string: "https://\(d.precomposedStringWithCanonicalMapping)")?.host(percentEncoded: true) ?? d
     }
+    /// The addresses of `raw` as a person reads them before a mail goes: a domain that mixes letters that look alike, such as a Cyrillic "а" in
+    /// a Latin name, in its xn-- form.
+    static func shown(_ raw: String) -> String {
+        guard !raw.utf8.allSatisfy({ $0 < 128 }) else { return raw }
+        return split(raw).map { a in Providers.domain(a).split(separator: ".").contains { mixes(String($0)) } ? wire(a) : a }.joined(separator: ", ")
+    }
+    /// Latin, Greek, Cyrillic, Armenian or Cherokee letters beside letters of another script.
+    private static func mixes(_ label: String) -> Bool {
+        ["Latin", "Greek", "Cyrillic", "Armenian", "Cherokee"].contains { s in
+            label.range(of: "\\p{\(s)}", options: .regularExpression) != nil && label.range(of: "[\\p{L}&&[^\\p{\(s)}]]", options: .regularExpression) != nil
+        }
+    }
     static func split(_ raw: String) -> [String] { raw.split { $0 == "," || $0 == ";" }.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty } }
     /// Anything that is not an address is an error, so that no header can come in through one.
     static func recipients(_ raw: String) throws -> [String] {

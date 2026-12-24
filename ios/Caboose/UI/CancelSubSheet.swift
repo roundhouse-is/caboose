@@ -34,7 +34,7 @@ struct CancelSubSheet: View {
         let mail = folder.entries.first { $0.id == stepId }.flatMap { e in folder.mails.first { $0.id == e.mail } }
         _subject = State(initialValue: draft?.subject ?? "")
         _mailText = State(initialValue: draft?.body ?? "")
-        _to = State(initialValue: mail?.sender.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
+        _to = State(initialValue: MailBuilder.shown(mail?.sender.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""))
     }
 
     private var state: FolderState { FolderState(folder.mails, folder.entries) }

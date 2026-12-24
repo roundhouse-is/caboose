@@ -146,7 +146,7 @@ nonisolated struct OAuth: Sendable {
     func page(_ s: SignIn, challenge: String, state: String) -> URL? {
         var items = ["response_type": "code", "client_id": s.client, "redirect_uri": Self.redirect, "code_challenge": challenge, "code_challenge_method": "S256", "state": state, "resource": s.resource].sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
         if !s.scope.isEmpty { items.append(URLQueryItem(name: "scope", value: s.scope)) }
-        return URL(string: s.authorize)?.appending(queryItems: items)
+        return URL(string: s.authorize)?.asking(items)
     }
 
     func exchange(_ s: SignIn, code: String, verifier: String) async throws -> Grant { try await grant(s, ["grant_type": "authorization_code", "code": code, "redirect_uri": Self.redirect, "code_verifier": verifier]) }

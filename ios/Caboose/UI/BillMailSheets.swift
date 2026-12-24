@@ -129,7 +129,7 @@ struct BillPaidMailSheet: View {
 
     init(folder: Folder, caseName: String, initial: BillMail.PaidDraft, boxId: Int, onDone: @escaping (String) -> Void) {
         self.folder = folder; self.caseName = caseName; self.initial = initial; self.boxId = boxId; self.onDone = onDone
-        _to = State(initialValue: initial.to)
+        _to = State(initialValue: MailBuilder.shown(initial.to))
         _subject = State(initialValue: initial.subject)
         _bodyText = State(initialValue: initial.body)
     }

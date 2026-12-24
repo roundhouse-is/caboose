@@ -118,10 +118,8 @@ nonisolated enum OpenRouter {
 
     /// The page to sign in on. Without a `callback` it ends with a code to copy, and then it returns no state.
     static func page(challenge: String, limit: Int, callback: String?, state: String) -> URL {
-        var c = URLComponents(string: door)!
-        c.queryItems = (callback.map { [URLQueryItem(name: "callback_url", value: $0), URLQueryItem(name: "state", value: state)] } ?? [])
-            + [URLQueryItem(name: "code_challenge", value: challenge), URLQueryItem(name: "code_challenge_method", value: "S256"), URLQueryItem(name: "key_label", value: "Caboose"), URLQueryItem(name: "limit", value: String(limit))]
-        return c.url!
+        URL(string: door)!.asking((callback.map { [URLQueryItem(name: "callback_url", value: $0), URLQueryItem(name: "state", value: state)] } ?? [])
+            + [URLQueryItem(name: "code_challenge", value: challenge), URLQueryItem(name: "code_challenge_method", value: "S256"), URLQueryItem(name: "key_label", value: "Caboose"), URLQueryItem(name: "limit", value: String(limit))])
     }
 
     enum Reply: Equatable { case code(String), denied, stranger
