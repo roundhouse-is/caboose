@@ -24,7 +24,7 @@ nonisolated enum MailBuilder {
     /// Only letters, digits, hyphens and dots are turned, so that nothing else of an address is lost on the way.
     static func host(_ d: String) -> String {
         guard !d.utf8.allSatisfy({ $0 < 128 }), d.unicodeScalars.allSatisfy({ $0.properties.isAlphabetic || $0.properties.numericType != nil || $0.properties.generalCategory == .nonspacingMark || "-.".unicodeScalars.contains($0) }) else { return d }
-        return URL(string: "https://\(d.precomposedStringWithCanonicalMapping)")?.host(percentEncoded: true) ?? d
+        return URLComponents(string: "https://\(d.precomposedStringWithCanonicalMapping)")?.encodedHost ?? d
     }
     /// The addresses of `raw` as a person reads them before a mail goes: a domain that mixes letters that look alike, such as a Cyrillic "а" in
     /// a Latin name, in its xn-- form.
