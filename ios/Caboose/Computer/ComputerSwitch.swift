@@ -14,7 +14,7 @@ nonisolated enum ComputerBuild {
     static func line(_ id: ComputerId, _ key: String) -> (any ComputerLine)? {
         if let pretend { return pretend.line(id) }
         if let real { return real.line(id, key) }
-        return door.map { PlainLine(door: $0).with(key) }
+        return door.flatMap { PlainLine(door: $0).with(key) }
     }
 
     /// The computer that a debug build talks to, from `CABOOSE_COMPUTER_DOOR`: `line` for real ones, the address of a pretend one, or `pretend` for

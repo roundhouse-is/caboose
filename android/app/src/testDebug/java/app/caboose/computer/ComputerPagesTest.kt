@@ -49,7 +49,7 @@ class ComputerPagesTest {
     private val ctx get() = ApplicationProvider.getApplicationContext<Context>()
     private val store by lazy { ComputerStore(dir.root, PlainBox()) }
     private val told = mutableListOf<ComputerCall>()
-    @After fun off() { ComputerBuild.read(ctx, Intent().putExtra("computer_door", "")) }
+    @After fun off() { ComputerBuild.given(ctx, "") }
 
     private fun line(pretend: PretendComputers) = { id: ComputerId, _: String ->
         val real = pretend.line(id)

@@ -3,6 +3,8 @@ package app.caboose.computer
 import android.content.Context
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
+import app.caboose.DoorBuild
+import kotlinx.serialization.json.*
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
@@ -16,8 +18,8 @@ import java.io.File
 @Config(application = android.app.Application::class)
 class ComputerBuildTest {
     private val ctx get() = ApplicationProvider.getApplicationContext<Context>()
-    private fun given(door: String?) = ComputerBuild.read(ctx, Intent().apply { door?.let { putExtra("computer_door", it) } })
-    @After fun off() = given("")
+    private fun given(door: String?) = ComputerBuild.given(ctx, door)
+    @After fun off() = ComputerBuild.given(ctx, "", "")
 
     @Test fun itIsOffUntilAnAddressIsGivenAndThenKept() {
         given(null); assertFalse(ComputerSwitch.on)
@@ -32,6 +34,21 @@ class ComputerBuildTest {
         given("line"); val lines = ComputerBuild.real
         assertNotNull(lines); assertSame(lines, ComputerBuild.meeting); assertNull(ComputerBuild.standIn)
         given(null); assertSame("the lines of before", lines, ComputerBuild.real)
+    }
+
+    /** Any app and any link can start the main page, but only adb the one that takes a door. */
+    @Test fun onlyAdbNamesADoorOrACode() {
+        fun started(name: String?) = Intent().apply { name?.let { setClassName(ctx, it) }; putExtra("computer_door", "http://192.0.2.9:80"); putExtra("computer_code", "a square") }
+        for (other in listOf(null, "app.caboose.MainActivity", "app.caboose.DebugDoorX")) { DoorBuild.read(ctx, started(other)); assertFalse("$other", ComputerSwitch.on) }
+        given("line"); DoorBuild.read(ctx, started("app.caboose.MainActivity")); assertEquals("line", ComputerBuild.door); assertNull(ComputerBuild.standIn)
+        DoorBuild.read(ctx, started(DoorBuild.DOOR)); assertEquals("http://192.0.2.9:80", ComputerBuild.door)
+    }
+
+    /** The key of a real computer goes nowhere without its lock, whatever stands in the door. */
+    @Test fun aPlainDoorNeverGetsTheKeyOfARealComputer() {
+        val keys = Json.parseToJsonElement(javaClass.getResource("/computer/line.json")!!.readText()).jsonObject.getValue("plainKeys").jsonArray.map { it.jsonObject }
+        given("http://127.0.0.1:5185")
+        for (k in keys) assertEquals("$k", k.getValue("plain").jsonPrimitive.boolean, ComputerBuild.line("dev-1", k.getValue("key").jsonPrimitive.content) != null)
     }
 
     @Test fun aReleaseBuildCannotSwitchItOn() {

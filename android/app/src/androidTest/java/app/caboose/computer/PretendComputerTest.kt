@@ -447,7 +447,7 @@ class PretendComputerTest {
         live.until("the news of all ends") { live.news.filterIsInstance<ComputerNews.WorkEnded>().takeIf { it.size == 24 } }
         val newest = known().ends.keys.max(); val pairing = store.book[met.computer]!!.pairing
         val calls = mutableListOf<Pair<String, String>>()
-        val line = PlainLine(door).with(met.key).let { real -> object : ComputerLine by real {
+        val line = PlainLine(door).with(met.key)!!.let { real -> object : ComputerLine by real {
             override suspend fun call(contract: Int, call: ComputerCall, id: String) = real.call(contract, call, id).also { calls += call::class.simpleName!! to id }
         } }
         fun starts() = runBlocking { WorkStarts(store, met.computer, pairing, contract, line) { now }.start(ComputerStart("w-1", ComputerWhat.Job(smaller(photos(26))))) }

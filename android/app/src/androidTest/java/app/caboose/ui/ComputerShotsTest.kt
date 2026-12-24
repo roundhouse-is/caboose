@@ -60,7 +60,7 @@ class ComputerShotsTest {
     private lateinit var vmApp: AppVm
     private val left = mutableStateOf(0)
 
-    private fun door(words: String) = ComputerBuild.read(ctx, Intent().putExtra("computer_door", if (words == "off") "" else "pretend:$words"))
+    private fun door(words: String) = ComputerBuild.given(ctx, if (words == "off") "" else "pretend:$words")
     /** The desks live as long as the app, so they have to forget it too. */
     private fun forget() = store.book.computers.map { it.id }.forEach { id -> store.disconnect(id); runBlocking { ComputerDesk.of(ctx, id).disconnect() } }
     @Before fun setUp() { runBlocking { Prefs.get(ctx).update { Settings(theme = look, onboarded = true) } }; GatewayLink.network.value = true; forget() }

@@ -494,7 +494,7 @@ import Testing
         try await t.pace(holds: false); for n in 20...24 { try await live.over("e-\(n)") }
         try await live.workEnded(24)
         let newest = try #require(t.computer().ends.keys.max()), pairing = try #require(store.book[me]).pairing
-        let line = Watched(PlainLine(door: t.door).with(try t.met.key))
+        let line = Watched(try #require(PlainLine(door: t.door).with(try t.met.key)))
         let starts = WorkStarts(store: store, computer: me, pairing: pairing, contract: t.contract, line: line, now: { Int(Date().timeIntervalSince1970) })
         let one = ComputerStart(work: "w-1", what: .job(t.smaller(t.photos(26...26))))
         try t.heard(store, live, shown: 0)

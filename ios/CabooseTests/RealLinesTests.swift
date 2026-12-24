@@ -65,6 +65,9 @@ private final class Here {}
         #expect(Set(calls.compactMap { $0["type"]?.text }).count == 20)
         for c in calls { #expect(LineRules.most(try #require(ContractReading.read(ComputerCall.self, c.encoded))) == (short.contains(c["type"]?.text ?? "") ? LineRules.call : LineRules.list), "\(c)") }
     }
+    @Test func aPlainDoorNeverGetsTheKeyOfARealComputer() throws {
+        for c in try of("plainKeys") { let key = try #require(c["key"]?.text); #expect((PlainLine(door: "http://127.0.0.1:5185").with(key) != nil) == c["plain"]?.flag, "\(c)") }
+    }
     @Test func theAiOfTheComputerIsOfferedOnlyOnceThePersonTurnedItOn() throws {
         for c in try of("can") {
             let words = try #require(c["words"]?.items).compactMap(\.text), offers = try #require(c["offers"]?.items).compactMap(\.text)

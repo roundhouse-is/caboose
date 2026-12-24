@@ -22,7 +22,7 @@ adb shell am start -n is.roundhouse.caboose/app.caboose.DebugDoor --es rh_url ht
 
 | Extras | Count at |
 |---|---|
-| `computer_door`, `drive_base`, `ear_fail_start`, `ear_fit`, `ear_unfit`, `ear_url`, `mic_wav`, `picture_look_dir`, `rh_compact`, `rh_key`, `rh_url`, `svc_base`, `svc_no_listener`, `system_ear_none`, `system_ear_words`, `travel_times` | `DebugDoor` only |
+| `computer_code`, `computer_door`, `drive_base`, `ear_fail_start`, `ear_fit`, `ear_unfit`, `ear_url`, `mic_wav`, `picture_look_dir`, `rh_compact`, `rh_key`, `rh_url`, `svc_base`, `svc_no_listener`, `system_ear_none`, `system_ear_words`, `travel_times` | `DebugDoor` only |
 | `seed_browser_approval`, `seed_browser_private`, `seed_calendars`, `seed_connections`, `seed_order`, `seed_pages`, `seed_parts`, `seed_probe`, `seed_screen_route`, `seed_search`, `seed_selfhelp`, `seed_shop`, `seed_slash`, `seed_work` | `DebugDoor` only, because they replace the servers or keys in the app |
 | All others, such as the seeds that only add or show invented data | `MainActivity` and `DebugDoor` |
 

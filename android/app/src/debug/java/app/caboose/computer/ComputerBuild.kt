@@ -37,11 +37,11 @@ object ComputerBuild {
     /** The door is one computer, and [ComputerCatchUp] looks whether it is the right one. */
     fun line(id: ComputerId, key: String): ComputerLine? = pretend?.let { return it.line(id) } ?: real?.let { return it.line(id, key) } ?: door?.let { PlainLine(it).with(key) }
 
-    /** A blank address switches the part off again. */
-    fun read(ctx: Context, intent: Intent) {
-        intent.getStringExtra("computer_code")?.let { square = it.ifBlank { null }?.let(::Square) }
-        val given = intent.getStringExtra("computer_door") ?: return
-        door = given.trim().trimEnd('/').ifEmpty { null }
+    fun read(ctx: Context, intent: Intent) = given(ctx, intent.getStringExtra("computer_door"), intent.getStringExtra("computer_code"))
+    /** What is null stays as it is, and a blank address switches the part off again. */
+    fun given(ctx: Context, address: String?, code: String? = null) {
+        code?.let { square = it.ifBlank { null }?.let(::Square) }
+        door = (address ?: return).trim().trimEnd('/').ifEmpty { null }
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString("door", door).apply()
         real?.follow(ctx)
     }

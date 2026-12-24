@@ -30,8 +30,10 @@ class PlainLine(private val door: String) {
             ?: throw Refused(Refusal.read(text))
     }
 
-    /** The line of a phone that has a key. */
-    fun with(key: String) = object : ComputerLine {
+    /** The line of a phone that has a key from [meet], and null for every other key. That of a real computer never goes out without a lock. */
+    fun with(key: String): ComputerLine? = if (KEY.matches(key)) Known(key) else null
+
+    private inner class Known(private val key: String) : ComputerLine {
         private suspend fun ask(path: String, body: String? = null) = Http.client.newCall(Request.Builder().url("$door/caboose/$path").header("Authorization", "Bearer $key")
             .apply { body?.let { post(it.toRequestBody("application/json".toMediaType())) } }.build()).await().reading { r -> withContext(Dispatchers.IO) { r.body.string() } }
 
@@ -39,5 +41,10 @@ class PlainLine(private val door: String) {
         override suspend fun state(contract: Int) = ContractReading.read<ComputerState>(ask("$contract/state"))
         override suspend fun call(contract: Int, call: ComputerCall, id: String) =
             ContractReading.read<ComputerAnswered>(ask("$contract/call", Json.encodeToString(ComputerCalled(id, call))))?.takeIf { it.id == id }?.result
+    }
+
+    private companion object {
+        /** As the pretend program makes them. The key of a real computer is a text in JSON. */
+        val KEY = Regex("[0-9a-f]{64}")
     }
 }

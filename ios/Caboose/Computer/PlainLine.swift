@@ -27,8 +27,11 @@ nonisolated struct PlainLine {
         throw Refused(refusal: Refusal.read(String(decoding: data, as: UTF8.self)))
     }
 
-    /// The line of a phone that has a key.
-    func with(_ key: String) -> any ComputerLine { Known(door: door, key: key) }
+    /// The line of a phone that has a key from `meet`, and nil for every other key. That of a real computer never goes out without a lock.
+    func with(_ key: String) -> (any ComputerLine)? {
+        // As the pretend program makes them. The key of a real computer is a text in JSON.
+        key.wholeMatch(of: /[0-9a-f]{64}/) == nil ? nil : Known(door: door, key: key)
+    }
 
     private nonisolated struct Known: ComputerLine {
         let door: String, key: String

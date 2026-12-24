@@ -86,6 +86,13 @@
     "list": 8388608,
     "short": ["introduce", "seen", "disconnect", "pauseForMe", "answer", "useService", "addFolder", "removeFolder", "open", "take"]
   },
+  "plainKeys": [
+    { "key": "0000000000000000000000000000000000000000000000000000000000000000", "plain": true },
+    { "key": "000000000000000000000000000000000000000000000000000000000000000", "plain": false },
+    { "key": "0000000000000000000000000000000000000000000000000000000000000000\n", "plain": false },
+    { "key": "", "plain": false },
+    { "key": "{\"computer\":\"00ff\",\"identity\":\"{}\",\"roster\":{},\"at\":[\"192.168.1.7:4000\"]}", "plain": false }
+  ],
   "answers": [
     { "status": 200, "body": { "id": "k-1", "result": { "type": "done" } }, "is": { "type": "done" } },
     { "status": 200, "body": { "id": "k-2", "result": { "type": "done" } }, "is": null },
