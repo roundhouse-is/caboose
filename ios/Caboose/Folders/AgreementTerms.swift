@@ -70,6 +70,8 @@ nonisolated enum AgreementTerms {
         }
         return days
     }
+    /// The days on which the cancelled trip starts, without the days of a refund.
+    private static func startDays(_ detail: [String: String]) -> Set<Day> { cancelDays(detail.filter { ["start", "window", "departs"].contains($0.key) }) }
     private struct Span { var from: String, to: String }
     private static func span(_ v: Validity) -> Span? {
         if v.start.isEmpty && v.end.isEmpty { return nil }
@@ -190,6 +192,8 @@ nonisolated enum AgreementTerms {
         var agreements: [Agreement], unlinked: [TermLine], failedReads: [FailedRead], checkedSources: [SourceRef]
         /// The mails that cancel a ticket without saying which, for the decision model and then for the person.
         var cancels: [TicketCancel.Ask] = []
+        /// Those that the person is asked: the decision model has nothing more to say about them.
+        var questions: [TicketCancel.Ask] { cancels.filter { !$0.fresh } }
     }
 
     private struct GroupKey: Hashable { var scope: String, ref: String, topic: String }
@@ -263,6 +267,9 @@ nonisolated enum AgreementTerms {
         var groupKind: [String: String] = [:], groupId: [String: String] = [:], groupParties: [String: String] = [:]
         var groupBase: [String: String] = [:], groupSig: [String: Sig] = [:]
         var sourceGroup: [Int: [String: String]] = [:]
+        let cancelling = Set(lines.filter(cancels).map(\.entry.mail))
+        // The cards that a mail that cancels fits equally well, by the mail and the order.
+        var joined: [String: Set<String>] = [:]
         func addGroup(_ base: String, _ id: String, _ line: TermLine) {
             let sig = sigBySource[line.entry.mail] ?? Sig()
             let kind = line.fact.agreementKind.isEmpty ? "other" : line.fact.agreementKind
@@ -303,7 +310,18 @@ nonisolated enum AgreementTerms {
                 groupBase[key] = base; groupSig[key] = sig
                 groupKind[key] = kind
                 groupId[key] = id
+            } else if let h = hit, cancelling.contains(line.entry.mail), !fits.isEmpty, !fits.contains(where: { $0.0 == .same }), !sig.journey.isEmpty {
+                // What it prints is of the ticket only when it is clear which one it is.
+                joined["\(line.entry.mail) \(base)"] = Set(fits.map(\.1))
+                sourceGroup[line.entry.mail, default: [:]][base] = h
+                groups[h, default: []].append(line)
+                if !line.fact.parties.isBlank, groupParties[h] == nil { groupParties[h] = line.fact.parties }
+                return
             } else if let h = hit {
+                if cancelling.contains(line.entry.mail), !fits.isEmpty {
+                    let same = fits.filter { $0.0 == .same }
+                    joined["\(line.entry.mail) \(base)"] = Set((same.isEmpty ? fits : same).map(\.1))
+                }
                 // "Your return trip is cancelled" does not say of a ticket that it is the way back.
                 var add = sig
                 if cancels(line), (groupSig[h]?.direction ?? "").isEmpty { add.direction = "" }
@@ -391,6 +409,56 @@ nonisolated enum AgreementTerms {
             let both = dayFits.intersection(legFits)
             return both.isEmpty ? dayFits.union(legFits) : both
         }
+        /// Bookings of the ticket `k` that no mail cancels.
+        func trips(_ k: String) -> [(FolderEntry, Leg)] { (bookingsByKey[k] ?? []).filter { !$0.1.cancelled && !cancelSources.contains($0.0.mail) } }
+        /// True when the order `base` has one ticket, and that one has another day or another train than the mail names.
+        func elsewhere(_ base: String, days: Set<Day>, leg: Set<String>) -> Bool {
+            let one = ticketsOf(base)
+            guard one.count == 1 else { return false }
+            let v = span(groupSig[one[0]]?.validity ?? Validity()), from = v.flatMap { Day($0.from) }, to = v.flatMap { Day($0.to) }
+            let own = Set(trips(one[0]).compactMap { FolderCheck.date($0.0.value) })
+            let numbers = trips(one[0]).map { Leg.plain($0.1.number) }.filter { !$0.isEmpty }, named = leg.map { Leg.plain($0) }.filter { !$0.isEmpty }
+            func fits(_ d: Day) -> Bool {
+                if own.contains(d) { return true }
+                guard let from, let to else { return false }
+                return d >= from && d <= to
+            }
+            if !days.isEmpty, v != nil || !own.isEmpty, !days.contains(where: fits) { return true }
+            // A mail may write "9001" for "ICE 9001".
+            return !named.isEmpty && !numbers.isEmpty && !named.contains { n in numbers.contains { $0.hasSuffix(n) || n.hasSuffix($0) } }
+        }
+        /// The tickets that print the way `direction`, and those that print it or no way at all.
+        func byWay(_ base: String, _ direction: String) -> (way: Set<String>, open: Set<String>) {
+            // Only what a ticket itself prints says which way it is.
+            var ways: [String: Set<String>] = [:]
+            for k in ticketsOf(base) { ways[k] = Set((groups[k] ?? []).filter(ofTicket).compactMap { sigBySource[$0.entry.mail]?.direction }.filter { !$0.isEmpty }) }
+            let open = Set(ways.filter { $0.value.isEmpty || $0.value.contains(direction) }.keys), way = Set(ways.filter { $0.value.contains(direction) }.keys)
+            return (way.isEmpty && open.count == 1 && ways.count > 1 ? open : way, open)
+        }
+        /// The tickets among `papers` that a line means whose mail prints a way or days that fit the cards `fair`. Nil when it is not clear.
+        func printed(_ base: String, _ line: TermLine, _ s: Sig, _ papers: [String], _ fair: Set<String>) -> Set<String>? {
+            let f = line.fact, own = gone(line.entry.mail), all = Set(papers)
+            let ownDays = Set(own.compactMap { FolderCheck.date($0.0.value) }), ownNumbers = Set(own.map { $0.1.number }.filter { !$0.isBlank })
+            let days = cancelDays(f.detail), numbers: Set<String> = f.leg.isBlank ? [] : [f.leg]
+            var fits: Set<String> = days.isEmpty && numbers.isEmpty ? [] : fitting(base, days: days, leg: numbers).intersection(fair)
+            for (e, l) in own { fits.formUnion(fitting(base, days: FolderCheck.date(e.value).map { [$0] } ?? [], leg: [l.number]).intersection(all)) }
+            if fits.isEmpty, days.isEmpty, numbers.isEmpty, ownDays.isEmpty, ownNumbers.isEmpty {
+                // It names no day and no train: the way that it prints, or the days that it is valid.
+                fits = fair
+                if fits.count > 1, let d = FolderCheck.date(s.validity.start) {
+                    let x = fitting(base, days: [d], leg: []).intersection(fits)
+                    if !x.isEmpty { fits = x }
+                }
+                if fits.count > 1, !s.direction.isEmpty {
+                    let x = byWay(base, s.direction).way.intersection(fits)
+                    if !x.isEmpty { fits = x }
+                }
+            }
+            if elsewhere(base, days: startDays(f.detail).union(ownDays), leg: numbers.union(ownNumbers)) { return nil }
+            // Nothing says that one ticket has another day, so an order of one ticket is that one.
+            if fits.isEmpty, papers.count == 1 { return all }
+            return fits.isEmpty || fits.count > 1 && own.count < 2 ? nil : fits
+        }
         func meant(_ base: String, days: Set<Day>, leg: Set<String>) -> Set<String> {
             let fits = fitting(base, days: days, leg: leg)
             return fits.isEmpty ? Set(cardsOf(base)) : fits
@@ -407,6 +475,8 @@ nonisolated enum AgreementTerms {
         func ask(_ source: Int, _ cards: some Sequence<String>) { unclear[source, default: []].formUnion(cards) }
         /// The cancelling lines that mark nothing by themselves.
         var silent = Set<Int>()
+        /// The mails that speak of a cancellation after the person took one out.
+        var personal = Set<Int>()
         var cancelFits: [Int: Set<String>] = [:]
         var moves: [(from: String, to: String, line: TermLine)] = []
         var decided = Set<String>()
@@ -419,11 +489,20 @@ nonisolated enum AgreementTerms {
                 if tickets.contains(f.agreementKind), cancelLines.contains(where: { o in
                     settled(o) && o.entry.mail != mail && orderOf[o.entry.id] == base && (o.entry.at, o.entry.id) < (line.entry.at, line.entry.id)
                 }) {
-                    decided.insert("\(mail) \(base)"); silent.insert(line.entry.id); ask(mail, ticketsOf(base))
+                    decided.insert("\(mail) \(base)"); silent.insert(line.entry.id); personal.insert(mail)
+                    if !ticketsOf(base).isEmpty { ask(mail, ticketsOf(base)) }
                     continue
                 }
                 let s = sigBySource[mail] ?? Sig()
-                if !s.validity.start.isEmpty || !s.validity.end.isEmpty || !s.journey.isEmpty { continue }
+                if !s.validity.start.isEmpty || !s.validity.end.isEmpty || !s.journey.isEmpty {
+                    let papers = ticketsOf(base), fair = (joined["\(mail) \(base)"] ?? []).intersection(papers)
+                    if fair.isEmpty { continue }
+                    decided.insert("\(mail) \(base)")
+                    guard let fits = printed(base, line, s, papers, fair) else { silent.insert(line.entry.id); ask(mail, papers); continue }
+                    cancelFits[line.entry.id] = fits
+                    if let first = papers.first(where: { fits.contains($0) }), first != key { moves.append((from: key, to: first, line: line)) }
+                    continue
+                }
                 if !s.direction.isEmpty && ticketsOf(base).isEmpty { continue }
                 decided.insert("\(mail) \(base)")
                 let cards = cardsOf(base), own = gone(mail)
@@ -437,18 +516,15 @@ nonisolated enum AgreementTerms {
                 let named = !days.isEmpty || !legNumbers.isEmpty
                 var fits: Set<String> = named ? fitting(base, days: days, leg: legNumbers) : []
                 if fits.isEmpty && !s.direction.isEmpty {
-                    // Only what a ticket itself prints says which way it is.
-                    var ways: [String: Set<String>] = [:]
-                    for k in ticketsOf(base) { ways[k] = Set((groups[k] ?? []).filter(ofTicket).compactMap { sigBySource[$0.entry.mail]?.direction }.filter { !$0.isEmpty }) }
-                    let open = Set(ways.filter { $0.value.isEmpty || $0.value.contains(s.direction) }.keys)
-                    fits = Set(ways.filter { $0.value.contains(s.direction) }.keys)
-                    if fits.isEmpty, open.count == 1, ways.count > 1 { fits = open }
+                    let (way, open) = byWay(base, s.direction)
+                    fits = way
                     if fits.isEmpty { silent.insert(line.entry.id); ask(mail, open); continue }
                 }
                 if fits.isEmpty, ticketsOf(base).count > 1, !legNumbers.isEmpty || fromBooking && named {
                     // It names a train or a day that no ticket of the order has.
                     silent.insert(line.entry.id); ask(mail, ticketsOf(base)); continue
                 }
+                if elsewhere(base, days: fromBooking ? days : startDays(f.detail), leg: legNumbers) { silent.insert(line.entry.id); ask(mail, ticketsOf(base)); continue }
                 // The line names one train, and the mail lists more cancelled ones.
                 var more = false
                 if !f.leg.isBlank && !fits.isEmpty {
@@ -493,7 +569,7 @@ nonisolated enum AgreementTerms {
                     }
                 }
                 if !own.isEmpty && !(live && named) { for k in own { mark(k, e.mail) } }
-                else if fits.isEmpty && named && ticketsOf(base).count > 1 { ask(e.mail, ticketsOf(base)) }
+                else if fits.isEmpty && named && ticketsOf(base).count > 1 || elsewhere(base, days: days, leg: numbers) { ask(e.mail, ticketsOf(base)) }
                 else { for k in meant(base, days: days, leg: numbers) { mark(k, e.mail) } }
             }
         }
@@ -626,18 +702,61 @@ nonisolated enum AgreementTerms {
         func first(_ source: Int) -> Date { sayers[source]?.map(\.at).min() ?? .distantPast }
         func ref(_ source: Int) -> SourceRef? { sayers[source]?.first.map(sourceFor) }
         func other(_ key: String, _ source: Int) -> Bool { (groups[key] ?? []).contains { $0.entry.mail != source && ofTicket($0) } }
-        for t in told {
-            let key = sourceGroup[t.ticket]?[t.order]
-            if t.not { if let key { marks[key]?.remove(t.mail) } }
-            else if t.answers && t.ticket == 0 { for k in marks.keys where other(k, t.mail) { marks[k]?.remove(t.mail) } }
-            else if t.answers, let key, sayers[t.mail] != nil { mark(key, t.mail); by["\(t.mail) \(key)"] = t.by }
-        }
-        // The person said of a ticket that it stands, so a later mail only asks.
-        for t in told where t.not {
-            guard let key = sourceGroup[t.ticket]?[t.order] else { continue }
-            for s in marks[key] ?? [] where said(key, s) != CancelTold.you { marks[key]?.remove(s); ask(s, [key]) }
-        }
         let taken = Set(cancelLines.filter(settled).map(\.entry.mail))
+        /// What mail `s` says is cancelled, in any wording. Empty when the person took it out.
+        func sayingsOf(_ s: Int) -> Set<String> {
+            if taken.contains(s) && !cancelSources.contains(s) { return [] }
+            var all = Set<String>()
+            for l in cancelLines where l.entry.mail == s && !settled(l) {
+                let days = cancelDays(l.fact.detail).sorted().map(\.iso).joined(separator: " "), way = (l.fact.detail["direction"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                all.insert([l.fact.agreementKind, plain(l.fact.agreementId), Leg.plain(l.fact.leg), days, way, Leg.plain(l.fact.detail["journey"] ?? "")].joined(separator: "|"))
+            }
+            for (e, l) in gone(s) where e.fix != .gone {
+                all.insert([l.type, Leg.plain(l.number), e.value, Leg.plain(l.from.name.isEmpty ? l.from.code : l.from.name), Leg.plain(l.to.name.isEmpty ? l.to.code : l.to.name), plain(l.booking)].joined(separator: "|"))
+            }
+            return all
+        }
+        let sayings: [Int: Set<String>] = Dictionary(uniqueKeysWithValues: sayers.keys.map { ($0, sayingsOf($0)) })
+        func says(_ s: Int) -> Set<String> { sayings[s] ?? [] }
+        // A mail that says the same as one with an answer has that answer, the word of the person first.
+        let answers = told.filter(\.answers), answered = Set(answers.map(\.mail))
+        let carried: [CancelTold] = sayers.keys.sorted().filter { !answered.contains($0) && !says($0).isEmpty }.compactMap { s in
+            let l = answers.filter { says($0.mail) == says(s) }
+            guard var t = l.last(where: { $0.by == CancelTold.you }) ?? l.last else { return nil }
+            t.mail = s
+            return t
+        }
+        let settledOnes = carried + told
+        // The tickets of which the person said something, and those that stand by it.
+        var spoken = Set<String>(), stood: [String] = []
+        for t in settledOnes {
+            let key = sourceGroup[t.ticket]?[t.order]
+            if let key, t.stands || t.answers && t.by == CancelTold.you { spoken.insert(key) }
+            if t.stands {
+                guard let key else { continue }
+                if !stood.contains(key) { stood.append(key) }
+                if t.not { marks[key]?.remove(t.mail) }
+            } else if !t.answers || says(t.mail).isEmpty { continue }
+            else if t.ticket == 0 { for k in marks.keys where other(k, t.mail) { marks[k]?.remove(t.mail) } }
+            else if let key {
+                mark(key, t.mail); by["\(t.mail) \(key)"] = t.by
+                if t.by == CancelTold.you { stood.removeAll { $0 == key } }
+            }
+        }
+        // The person said of a ticket that it stands, so a later mail only asks, also when the model chose it.
+        var reopened = Set<Int>()
+        for key in stood {
+            for s in marks[key] ?? [] where said(key, s) != CancelTold.you {
+                marks[key]?.remove(s)
+                if said(key, s) == CancelTold.model { reopened.insert(s) } else { ask(s, [key]) }
+            }
+        }
+        // After a word of the person about a ticket, or about a mail that cancels none of them, no model decides on it.
+        var anyTicket = settledOnes.contains { $0.answers && $0.ticket == 0 && $0.by == CancelTold.you }
+        for l in cancelLines where settled(l) && tickets.contains(l.fact.agreementKind) {
+            let own = ticketsOf(orderOf[l.entry.id] ?? "")
+            if own.isEmpty { anyTicket = true } else { spoken.formUnion(own) }
+        }
         var wantKinds: [Int: Set<String>] = [:]
         for l in cancelLines where cancelSources.contains(l.entry.mail) && tickets.contains(l.fact.agreementKind) { wantKinds[l.entry.mail, default: []].insert(l.fact.agreementKind) }
         for e in legs where e.fix != .gone {
@@ -666,20 +785,26 @@ nonisolated enum AgreementTerms {
         var cancelAsks: [TicketCancel.Ask] = []
         for (s, kinds) in wantKinds {
             let at = first(s), open = unclear[s]
-            if taken.contains(s) && open == nil || told.contains(where: { $0.mail == s && $0.answers }) || open == nil && told.contains(where: { $0.mail == s && $0.not }) { continue }
+            if taken.contains(s) && open == nil { continue }
+            if !reopened.contains(s), settledOnes.contains(where: { $0.mail == s && $0.answers }) || open == nil && told.contains(where: { $0.mail == s && $0.not }) { continue }
             // A mail that marked a ticket of another paper, or the booking of a ticket itself that was changed, is no question.
             if open == nil && marks.contains(where: { $0.value.contains(s) && (other($0.key, s) || !cancelSources.contains(s)) }) { continue }
             let may = built.filter { a in
-                guard tickets.contains(a.kind), (marks[a.key] ?? []).isEmpty, other(a.key, s) else { return false }
+                guard tickets.contains(a.kind), other(a.key, s) else { return false }
                 if let open { return open.contains(a.key) }
                 return kinds.contains(a.kind) && (groups[a.key] ?? []).contains { $0.entry.mail != s && ofTicket($0) && $0.entry.at <= at }
             }.sorted { (meta[$0.key]?.startDay ?? "", $0.key) < (meta[$1.key]?.startDay ?? "", $1.key) }
-            guard !may.isEmpty, let mail = ref(s) else { continue }
+            // A ticket that is cancelled already can be the one that is meant, but with no other there is nothing to ask.
+            guard may.contains(where: { (marks[$0.key] ?? []).isEmpty }), let mail = ref(s) else { continue }
             var facts = cancelLines.filter { $0.entry.mail == s }.map { l in [l.fact.summary, l.fact.agreementId, l.fact.leg, l.fact.quote].filter { !$0.isBlank }.joined(separator: ", ") }
             facts += gone(s).map { "cancelled: " + booking($0.0, $0.1) }
-            cancelAsks.append(TicketCancel.Ask(mail: mail, facts: facts, tickets: may.compactMap(ticket), fresh: !told.contains { $0.mail == s }))
+            let fresh = !told.contains { $0.mail == s } && !personal.contains(s) && !anyTicket && !may.contains { spoken.contains($0.key) }
+            cancelAsks.append(TicketCancel.Ask(mail: mail, facts: facts, tickets: may.compactMap(ticket), fresh: fresh))
         }
         cancelAsks.sort { ($0.mail.at, $0.mail.id) < ($1.mail.at, $1.mail.id) }
+        // Two mails that say the same are one question, and the answer holds for both.
+        var asked = Set<Set<String>>()
+        cancelAsks = cancelAsks.filter { says($0.mail.id).isEmpty || asked.insert(says($0.mail.id)).inserted }
         func markOf(_ a: Agreement) -> TicketCancel.Mark? {
             func rank(_ s: Int) -> (Int, Date, Int) { (said(a.key, s) == CancelTold.you ? 0 : 1, first(s), s) }
             guard let s = marks[a.key]?.min(by: { rank($0) < rank($1) }), let mail = ref(s) else { return nil }
@@ -695,7 +820,8 @@ nonisolated enum AgreementTerms {
                 return trips.contains { FolderCheck.date($0.0.value) == d }
             }) { agrees.append("day") }
             if trips.contains(where: { !$0.1.number.isBlank && numbers.contains(Leg.plain($0.1.number)) }) { agrees.append(a.kind == "flight" ? "flight number" : "number") }
-            return TicketCancel.Mark(mail: mail, ticket: ticket(a)?.paper ?? 0, order: meta[a.key]?.base ?? a.key, by: said(a.key, s), agrees: agrees)
+            return TicketCancel.Mark(mail: mail, ticket: ticket(a)?.paper ?? 0, order: meta[a.key]?.base ?? a.key, by: said(a.key, s), agrees: agrees,
+                                     all: (marks[a.key] ?? []).sorted().filter { m in !carried.contains { $0.mail == m } }.map { .init(mail: $0, by: said(a.key, $0)) })
         }
         let agreements = built.map { a -> Agreement in
             var a = a

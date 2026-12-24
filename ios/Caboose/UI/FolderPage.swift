@@ -1654,8 +1654,8 @@ struct FolderPage: View {
                     }
                 }
             }
-            if f.state == .kept, !terms.cancels.isEmpty {
-                CancelAsks(asks: terms.cancels, open: { a in if let m = f.mails.first(where: { $0.id == a.mail.id }) { ticket = m } }) { a, t in
+            if f.state == .kept, !terms.questions.isEmpty {
+                CancelAsks(asks: terms.questions, open: { a in if let m = f.mails.first(where: { $0.id == a.mail.id }) { ticket = m } }) { a, t in
                     settle(f, t == nil ? "None of these" : "Marked as cancelled") { $0.cancels(f, mail: a.mail.id, t) }
                 }
             }

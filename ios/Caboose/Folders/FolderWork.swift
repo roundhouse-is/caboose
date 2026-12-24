@@ -1432,11 +1432,11 @@ struct FolderWork {
     func cancelRead(_ id: UUID) async {
         guard let f = open(id) else { return }
         for a in terms(f, f.told.cancels).cancels where a.fresh {
-            guard let odds = await cancelled(a, open(id)?.mails.first { $0.id == a.mail.id }?.text ?? "") else { continue }
-            guard let cur = open(id) else { return }
-            // The person may have answered meanwhile.
-            guard !cur.told.cancels.contains(where: { $0.mail == a.mail.id }) else { continue }
-            let hit = TicketCancel.pick(a, odds)
+            // Without an answer of the model it is a question for the person.
+            let hit = await cancelled(a, open(id)?.mails.first { $0.id == a.mail.id }?.text ?? "").flatMap { TicketCancel.pick(a, $0) }
+            guard !Task.isCancelled, let cur = open(id) else { return }
+            // The person may have said something meanwhile, about this mail or about its tickets.
+            guard terms(cur, cur.told.cancels).cancels.contains(where: { $0.fresh && $0.mail.id == a.mail.id }) else { continue }
             setCancels(cur, cur.told.cancels + [CancelTold(mail: a.mail.id, ticket: hit?.paper ?? 0, order: hit?.order ?? "", by: hit == nil ? CancelTold.ask : CancelTold.model)])
         }
     }
@@ -1448,24 +1448,19 @@ struct FolderWork {
     /// The person says which `ticket` a `mail` cancels, or none of them. Gives what was settled before, for `undoCancels`.
     @discardableResult func cancels(_ f: Folder, mail: Int, _ ticket: TicketCancel.Ticket?) -> [CancelTold] {
         let old = f.told.cancels
-        setCancels(f, old.filter { $0.mail != mail || $0.not } + [CancelTold(mail: mail, ticket: ticket?.paper ?? 0, order: ticket?.order ?? "")])
+        setCancels(f, old.filter { $0.mail != mail || $0.not && $0.ticket != ticket?.paper } + [CancelTold(mail: mail, ticket: ticket?.paper ?? 0, order: ticket?.order ?? "")])
         return old
     }
     /// Undo on a ticket marked as cancelled. What was chosen by the model or the person is open again, as a question. What the mail says itself
     /// does not hold for this ticket, whatever a later mail says. Gives what was settled before, for `undoCancels`.
     @discardableResult func stands(_ f: Folder, _ key: String) -> [CancelTold] {
         let old = f.told.cancels
-        var l = old, mark = terms(f, l).agreements.first { $0.key == key }?.mark
-        if let m = mark, !m.by.isEmpty {
-            l = l.filter { $0.mail != m.mail.id || $0.not } + [CancelTold(mail: m.mail.id, by: CancelTold.ask)]
-        } else {
-            // Each mail that marks it, one after the other, until none is left.
-            while let m = mark {
-                let x = CancelTold(mail: m.mail.id, ticket: m.ticket, order: m.order, not: true)
-                if l.contains(x) { break }
-                l.append(x)
-                mark = terms(f, l).agreements.first { $0.key == key }?.mark
-            }
+        guard let m = terms(f, old).agreements.first(where: { $0.key == key })?.mark else { return old }
+        var l = old
+        // Each mail that marks it, so that no other one marks it again.
+        for s in m.all {
+            if !s.by.isEmpty { l = l.filter { $0.mail != s.mail || $0.not } + [CancelTold(mail: s.mail, ticket: m.ticket, order: m.order, by: CancelTold.ask)] }
+            else if !l.contains(CancelTold(mail: s.mail, ticket: m.ticket, order: m.order, not: true)) { l.append(CancelTold(mail: s.mail, ticket: m.ticket, order: m.order, not: true)) }
         }
         setCancels(f, l)
         return old

@@ -9,10 +9,12 @@ nonisolated struct CancelTold: Codable, Hashable, Sendable {
     var order = ""
     /// The person said that the mail does not cancel this one ticket. The rest of what the mail says stays.
     var not = false
-    /// Who chose: `you`, `model`, or `ask` when the model was not sure, so only the person can say.
+    /// Who chose: `you`, `model`, or `ask` when only the person can say: the model was not sure, or the person took back that it is `ticket`.
     var by = you
     /// The question about `mail` is answered.
     var answers: Bool { !not && by != Self.ask }
+    /// The person said that the ticket stands, so what a later mail says of it is a question.
+    var stands: Bool { ticket != 0 && (not || by == Self.ask) }
 
     /// `l` with the numbers that the mails have elsewhere. What was settled about a cancelled ticket goes along when the mail and the ticket both do.
     static func along(_ l: [CancelTold], _ to: (Int) -> Int?) -> [CancelTold] {
@@ -37,11 +39,15 @@ nonisolated struct CancelTold: Codable, Hashable, Sendable {
 nonisolated enum TicketCancel {
     /// One ticket that a mail may cancel: its first `paper`, the `label` as the person sees it, and all `facts` that the folder has about it.
     struct Ticket: Equatable, Sendable { var paper: Int, order: String, key: String, label: String, facts: [String] }
-    /// A mail that cancels a ticket, and the `tickets` that may be meant. `fresh`: the model was not asked yet. False when it was not sure, or
-    /// when the person took back what was said.
+    /// A mail that cancels a ticket, and the `tickets` that may be meant. `fresh`: the model is asked first, and until then nobody else. False when
+    /// it was not sure, or when the person said something of these tickets.
     struct Ask: Equatable, Sendable { var mail: AgreementTerms.SourceRef, facts: [String], tickets: [Ticket], fresh: Bool }
-    /// Why a ticket is marked: the mail that cancels it, who chose, and what agrees.
-    struct Mark: Equatable, Sendable { var mail: AgreementTerms.SourceRef, ticket: Int, order: String, by: String, agrees: [String] }
+    /// Why a ticket is marked: the mail that cancels it, who chose, and what agrees. `all` is each mail that marks it of itself, with who chose,
+    /// blank when the mail is clear.
+    struct Mark: Equatable, Sendable {
+        struct Source: Equatable, Sendable { var mail: Int, by: String }
+        var mail: AgreementTerms.SourceRef, ticket: Int, order: String, by: String, agrees: [String], all: [Source] = []
+    }
 
     /// A wrong mark is worse than a question, so the model has to be surer here than for other choices.
     static let enough = 0.85

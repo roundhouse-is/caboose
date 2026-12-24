@@ -120,7 +120,7 @@ import Testing
     @Test func withoutAModelThePersonIsAskedAndNoneOfTheseEndsIt() async throws {
         let store = try Store.temporary(), model = Model(), f = folder(store, try unclear()), w = work(store, model)
         try await w.read(f.id)
-        let a = try #require(now(f).cancels.first); #expect(a.fresh)
+        let a = try #require(now(f).questions.first)
         w.cancels(f, mail: a.mail.id, nil); try await w.read(f.id)
         #expect(marked(now(f)) == ["train:X-77"]); #expect(now(f).cancels.isEmpty); #expect(model.asked.count == 1)
     }
@@ -148,6 +148,60 @@ import Testing
         #expect(marked(now(third)) == ["train:K-1#2", "train:X-77"]); #expect(now(third).cancels.isEmpty)
         // A copy of the folder with other numbers keeps it too, and an old folder reads without it.
         #expect(FolderTold(third.told.text).cancels == third.told.cancels); #expect(FolderTold("{}").cancels.isEmpty)
+    }
+
+    /// Every row of the table with a sure model, a wrong one and none, through the store as the app does it.
+    @Test func theWordOfThePersonHoldsAgainstWhatComesNextWithAnyModel() async throws {
+        let doc = try vectors("ticket-cancel-table"), base = list(doc, "entries").map(entry), table = list(doc, "cases")
+        #expect(table.count == 40)
+        for c in table {
+            for (name, paper) in [("sure", 2), ("wrong", 1), ("none", 0)] {
+                let store = try Store.temporary(), f = Folder(name: "Trip", at: Date(milliseconds: 1))
+                f.state = .kept; f.said = Folder.none; f.kindName = Folder.tripKind
+                store.context.insert(f); store.number(f)
+                while f.numbered() < 100 {}
+                var chosen = n(c, "model"), calls = 0
+                var w = work(store, Model())
+                w.cancelled = { a, _ in
+                    calls += 1
+                    return chosen == 0 ? nil : Dictionary(uniqueKeysWithValues: a.tickets.enumerated().map { ("ticket_\($0.offset + 1)", $0.element.paper == chosen ? 0.93 : 0.02) })
+                }
+                func come(_ s: Int, _ rows: [FolderEntry]) { f.mails.append(mail(s, rows[0].at)); f.entries += rows }
+                func cancel(_ kind: String, _ s: Int) throws {
+                    var e = entry(try #require(doc["mails"]?[kind])); e.id = s * 10; e.quote = "q\(s)"; e.mail = s; e.at = Date(milliseconds: s * 1_000)
+                    come(s, [e])
+                }
+                for s in [1, 2] { come(s, base.filter { $0.mail == s }) }
+                for (i, k) in list(c, "first").compactMap(\.text).enumerated() { try cancel(k, 3 + i) }
+                try await w.read(f.id)
+                switch s(c, "said") {
+                case "tookOut": await w.takeOut(f, 30)
+                case "corrected":
+                    var e = try #require(f.entries.first { $0.id == 30 }); e.value = "Not cancelled"
+                    await w.correct(f, e)
+                case "undo": w.stands(f, "train:K-1#2")
+                case "answered": w.cancels(f, mail: 3, try #require(now(f).questions.first?.tickets.first { $0.paper == 1 }))
+                case "none": w.cancels(f, mail: 3, nil)
+                default: break
+                }
+                calls = 0; chosen = paper
+                if !s(c, "next").isEmpty { try cancel(s(c, "next"), 9) }
+                try await w.read(f.id); try await w.read(f.id)
+                let all = try #require(c["expect"]), want = all[name] ?? all, r = now(f), about = "\(s(c, "id")), \(name): \(s(c, "why"))"
+                #expect(marked(r).filter { $0.hasPrefix("train:K-1") } == list(want, "marked").compactMap(\.text), "\(about)")
+                #expect(r.questions.map { [$0.mail.id] + $0.tickets.map(\.paper) } == list(want, "asks").map { ($0.items ?? []).compactMap(\.count) }, "\(about)")
+                #expect(calls == n(want, "calls"), "\(about)")
+            }
+        }
+    }
+
+    @Test func whatThePersonSaysWhileTheModelIsAskedHolds() async throws {
+        let store = try Store.temporary(), f = folder(store, try one("theReturnTripWithoutPrintedWaysAsks")), plain = work(store, Model())
+        var w = plain, seen = -1
+        w.cancelled = { _, _ in seen = now(f).questions.count; await plain.takeOut(f, 5); return ["ticket_2": 0.95] }
+        try await w.read(f.id)
+        #expect(seen == 0, "the page asks nothing while the model is asked")
+        #expect(marked(now(f)).isEmpty); #expect(now(f).cancels.isEmpty)
     }
 
     @Test func aChanceUnderTheLimitIsNoChoice() {
