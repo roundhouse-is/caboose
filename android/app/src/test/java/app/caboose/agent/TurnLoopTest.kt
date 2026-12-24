@@ -911,6 +911,30 @@ class TurnLoopTest {
         } finally { dao.drop(id) }
     }
 
+    /** Only a question is looked up in the mail. To write something down in a folder that is not there is not, and with no folder at all a question still is. */
+    @Test fun onlyAQuestionOfAFolderThatIsNotThereLeadsToTheMail() = runBlocking {
+        val dao = FolderDesk.dao(ctx); val now = System.currentTimeMillis()
+        val id = dao.insert(Folder(name = "Harrowmere trip", state = Folder.KEPT, createdAt = now, checkedAt = now))
+        serve("schema", SCHEMA)
+        suspend fun told(key: String, args: String): String {
+            var got = ""
+            chat = { body, n -> if (n == 0) calls(call("call_1", "folder", args)) else { got = body.messages().last().str("content"); words("Done.") } }
+            say(key, "They promised Friday.") { e -> if (e is AgentEvent.Gate) e.decide.complete(true) }
+            return got
+        }
+        try {
+            for (args in listOf("""{"action":"note","name":"Bicycle"}""", """{"action":"change","name":"Bicycle","entry":"1"}""", """{"action":"remove","name":"Bicycle","entry":"1"}""", """{"action":"add","name":"Bicycle","paper":"a.pdf"}""")) {
+                val got = told("folder-write-${args.hashCode()}", args)
+                assertTrue("$args: $got", "No folder has exactly this name." in got && "look in their mail" !in got)
+            }
+            // The last folder goes while the answer is made.
+            var got = ""
+            chat = { body, n -> if (n == 0) { runBlocking { dao.drop(id) }; calls(call("call_1", "folder", """{"action":"read","name":"graphics card"}""")) } else { got = body.messages().last().str("content"); words("Done.") } }
+            say("folder-none", "What's the latest update on my graphics card order?") { }
+            assertTrue(got, "No folders yet." in got && "look in their mail now" in got)
+        } finally { dao.drop(id) }
+    }
+
     /** Reading mail runs at once with no question, and the prompt head and tool block stay the same bytes. */
     @Test fun mailReadsNeedNoAskAndThePrefixStays() = runBlocking {
         mailAccount = MailHub.accounts(ctx).save(MailAccount(address = "order.loop@example.test", imapHost = "127.0.0.1", imapPort = closedPort(), smtpHost = "127.0.0.1", smtpPort = closedPort(), secret = "x"), "", System.currentTimeMillis()).id

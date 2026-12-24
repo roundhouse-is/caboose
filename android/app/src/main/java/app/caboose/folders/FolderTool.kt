@@ -149,9 +149,12 @@ object FolderTool {
 
     private val deictic = setOf("this trip", "this folder", "here", "the trip", "the folder", "this", "it")
 
-    /** The folder that is meant, or what the model gets to find it out. */
-    private suspend fun choose(name: String, all: List<FolderWhole>, env: ToolEnv): Pair<FolderWhole?, String> {
-        if (all.isEmpty()) return null to "No folders yet."
+    /** What to do when no folder has the answer. */
+    private const val MAIL_NOW = "look in their mail now, if you can, and do not ask first."
+
+    /** The folder that is meant, or what the model gets to find it out. [asked]: the call only reads, so a matter without a folder is looked up in the mail. */
+    private suspend fun choose(name: String, all: List<FolderWhole>, env: ToolEnv, asked: Boolean = false): Pair<FolderWhole?, String> {
+        if (all.isEmpty()) return null to "No folders yet." + if (asked) StepText.forModel("No folder has it, so $MAIL_NOW") else ""
         val key = name.trim()
         val active = activeInChat(all, env)
         val on = Prefs.get(env.ctx).value.lockOn
@@ -166,12 +169,12 @@ object FolderTool {
         val choose = hit.filter { it in visible }
         return null to if (choose.isNotEmpty()) "${choose.size} folders fit:\n" + FolderAsk.names(choose) + StepText.forModel("Ask the user which one is meant.")
             else (if (key.isBlank()) "These are the user's folders:" else "No folder has exactly this name. These are the user's folders:") + "\n" + FolderAsk.names(visible) +
-                StepText.forModel("If one of these is clearly meant, call this again with its name or its label as shown. If two could be meant, ask the user which one. If none fits, look in their mail now, if you can, and do not ask first. Say that there is no folder for it only when they asked for a folder.")
+                StepText.forModel("If one of these is clearly meant, call this again with its name or its label as shown. If two could be meant, ask the user which one. " + if (asked) "If none fits, $MAIL_NOW Say that there is no folder for it only when they asked for a folder." else "If none fits, say that there is no folder for it.")
     }
 
     private suspend fun read(name: String, search: String, env: ToolEnv): String {
         val work = FolderDesk.work(env.ctx)
-        val (hit, ask) = choose(name, work.all(), env); if (hit == null) return ask
+        val (hit, ask) = choose(name, work.all(), env, asked = true); if (hit == null) return ask
         env.progress("Looking for new mails")
         val news = FolderDesk.fresh(env.ctx, hit.folder.id, if (env.voice) FolderDesk.WAIT_LIVE_MS else FolderDesk.WAIT_MS)
         val w = work.whole(hit.folder.id) ?: throw RhException("The folder is no longer there.")
