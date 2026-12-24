@@ -63,13 +63,14 @@ nonisolated enum ShopNameSearch {
 
     /// The known order of a search by name, so the model makes one call: the name as the person wrote it and the name with a shopping word,
     /// side by side, then one page per shop from both lists. Wikipedia alone is not a web search: its pages have no shop, so that ends as
-    /// `refused`. The Android app does the same, see shop-finds.json.
+    /// `refused`. The Android app does the same, see shop-finds.json. `onPage` hears how many of the shop pages are done.
     @MainActor static func find(name: String, language: String, home: Home, search: @escaping @MainActor (String) async throws -> WebFound,
-        read: @escaping @MainActor (String) async -> Result<ShopCheck.PageResult, ShopCheck.PageFault>, score: @escaping @MainActor (String) async -> Double?) async -> Outcome {
+        read: @escaping @MainActor (String) async -> Result<ShopCheck.PageResult, ShopCheck.PageFault>, score: @escaping @MainActor (String) async -> Double?,
+        onPage: @escaping @MainActor (Int, Int) -> Void = { _, _ in }) async -> Outcome {
         let lists = await together([name.trimmingCharacters(in: .whitespacesAndNewlines), shopQuery(name, language)]) { try? await search($0) }
         let web = lists.compactMap { $0 }.filter { !$0.wikipedia }
         guard !web.isEmpty else { return .refused }
-        let draft = await run(name: name, hits: web.flatMap(\.hits), home: home, read: read, score: score)
+        let draft = await run(name: name, hits: web.flatMap(\.hits), home: home, read: read, score: score, onPage: onPage)
         return draft.all.isEmpty ? .nothing : .found(draft)
     }
 
@@ -86,15 +87,22 @@ nonisolated enum ShopNameSearch {
     /// Reads one page for each of at most `maxPages` shops among the first `maxResults` links, then judges each against the name with the
     /// decision model's score. A shop that does not price in the person's currency, or says it does not deliver to their country, is left
     /// out. Without a score, a page with a price is a doubt for the person to tick, unless its name is the same.
-    @MainActor static func run(name: String, hits: [WebHit], home: Home = Home(), read: @escaping @MainActor (String) async -> Result<ShopCheck.PageResult, ShopCheck.PageFault>, score: @escaping @MainActor (String) async -> Double?) async -> Draft {
+    @MainActor static func run(name: String, hits: [WebHit], home: Home = Home(), read: @escaping @MainActor (String) async -> Result<ShopCheck.PageResult, ShopCheck.PageFault>, score: @escaping @MainActor (String) async -> Double?,
+        onPage: @escaping @MainActor (Int, Int) -> Void = { _, _ in }) async -> Draft {
         var seen = Set<String>(), hosts = Set<String>(), links: [String] = []
         for h in hits where seen.count < maxResults {
             let u = h.url.trimmingCharacters(in: .whitespacesAndNewlines)
             guard u.hasPrefix("http://") || u.hasPrefix("https://"), seen.insert(u.split(separator: "#").first.map(String.init) ?? u).inserted else { continue }
             if let host = URL(string: u)?.host?.lowercased(), hosts.insert(host).inserted, links.count < maxPages { links.append(u) }
         }
-        var shown = Set<String>()
-        let pages = await together(links) { try? await read($0).get() }.compactMap { $0 }.filter { !$0.offer.gone && home.fits($0.offer) && shown.insert($0.host).inserted }
+        var shown = Set<String>(), done = 0
+        let count = links.count
+        onPage(0, count)
+        let pages = await together(links) { link -> ShopCheck.PageResult? in
+            let page = try? await read(link).get()
+            done += 1; onPage(done, count)
+            return page
+        }.compactMap { $0 }.filter { !$0.offer.gone && home.fits($0.offer) && shown.insert($0.host).inserted }
         let scores = await together(pages) { await score($0.title.isEmpty ? name : $0.title) }
         let picks = zip(pages, scores).compactMap { page, pct -> Pick? in
             let ticked = pct.map { $0 >= match } ?? sameName(name, page.title)

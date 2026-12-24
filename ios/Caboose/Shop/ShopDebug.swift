@@ -61,6 +61,7 @@ enum ShopDebug {
         }
 
         if ShopDebugFood.apply(mode, app, router: router) { return }
+        if ShopDebugGift.apply(mode, app, router: router) { return }
 
         switch mode {
         case "start":
@@ -631,6 +632,9 @@ enum ShopDebug {
             router.open(router.model(chat))
 
         case "gift_lists":
+            // An idea looks in shops when it is opened. Nothing is found here and no page can be drawn.
+            app.find = { _ in WebFound(hits: []) }
+            app.shop.draw = { _ in nil }
             let shopping = app.shop.openOrCreateShopping()
             if let p = app.store.shopPage(for: shopping.id) { p.findAsked = 1 }
             let bday = nextBirthday(today)

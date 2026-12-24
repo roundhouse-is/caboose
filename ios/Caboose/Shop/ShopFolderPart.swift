@@ -35,6 +35,7 @@ struct ShopFolderPart: View {
     var onAddReceipt: () -> Void = {}
     var onUndo: (String, @escaping () -> Void) -> Void = { _, _ in }
     var onFoodRides: () -> Void = {}
+    var onOpenGift: (UUID) -> Void = { _ in }
 
     @Environment(AppModel.self) private var app
     @State private var adding = false
@@ -152,7 +153,7 @@ struct ShopFolderPart: View {
 
             let gifts = app.store.shopGifts(for: folder.id)
             if !gifts.isEmpty || open {
-                GiftListsSection(folderId: folder.id, open: open, gifts: gifts, onUndo: onUndo)
+                GiftListsSection(folderId: folder.id, open: open, gifts: gifts, onOpen: onOpenGift, onUndo: onUndo)
             }
 
             foodRidesSection

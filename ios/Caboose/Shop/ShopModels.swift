@@ -378,15 +378,17 @@ extension Store {
     var state = "idea"
     var watchId: UUID?
     var createdAt = Date.now
+    /// What the looks in shops found for the idea, as the JSON of `GiftLook`. Empty until its page was opened.
+    var look = ""
 
     static let birthday = "birthday", christmas = "christmas", other = "other"
     static let idea = "idea", bought = "bought", given = "given", skip = "skip", stop = "stop"
 
     init(id: UUID = UUID(), folderId: UUID, occasion: String, title: String, day: String = "", eventKey: String = "", person: String = "",
-         idea: String = "", price: String = "", link: String = "", state: String = "idea", watchId: UUID? = nil, createdAt: Date = .now) {
+         idea: String = "", price: String = "", link: String = "", state: String = "idea", watchId: UUID? = nil, createdAt: Date = .now, look: String = "") {
         self.id = id; self.folderId = folderId; self.occasion = occasion; self.title = title; self.day = day
         self.eventKey = eventKey; self.person = person; self.idea = idea; self.price = price; self.link = link
-        self.state = state; self.watchId = watchId; self.createdAt = createdAt
+        self.state = state; self.watchId = watchId; self.createdAt = createdAt; self.look = look
     }
 }
 

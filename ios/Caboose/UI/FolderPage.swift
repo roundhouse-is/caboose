@@ -162,6 +162,8 @@ struct FolderPage: View {
     /// The Food and rides screen, all of Your shopping or, from a trip, only that trip's days.
     @State private var foodRides: FoodRidesSpan?
     private struct FoodRidesSpan: Hashable { var from: Day?, to: Day? }
+    /// The gift idea whose own page is open.
+    @State private var gift: UUID?
     @State private var bringingNotice = false
     @State private var bringingFiles = false
     @State private var showAddWatch = false
@@ -489,6 +491,9 @@ struct FolderPage: View {
             }
             .navigationDestination(item: $foodRides) { span in
                 FoodRidesView(parentId: shopPage?.isShopping == true ? folder?.id : nil, from: span.from, to: span.to)
+            }
+            .navigationDestination(item: $gift) { id in
+                GiftPageView(id: id, onTakenOut: { said, undo in back = Back(said: said, undo: undo) }, onClose: { gift = nil })
             }
             .sheetUnderLock(isPresented: $showAddWatch) {
                 AddWatchSheet { draft in
@@ -1358,7 +1363,8 @@ struct FolderPage: View {
                 onOpenDeal: { w, d in openCard = OpenShopCard(watch: w, deal: d) },
                 onAddReceipt: { addReceipt = true },
                 onUndo: { said, undo in back = Back(said: said, undo: undo) },
-                onFoodRides: { foodRides = FoodRidesSpan() }
+                onFoodRides: { foodRides = FoodRidesSpan() },
+                onOpenGift: { gift = $0 }
             )
             .padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
         } else if let sp, sp.isSpend {

@@ -85,7 +85,7 @@ extension ShopDesk {
             return GiftTarget(occasion: m.occasion, title: m.title, day: m.day, eventKey: m.eventKey, person: m.person)
         }
         if endOfYear { return GiftTarget(occasion: ShopGift.christmas, title: GiftDays.endTitle, day: "", eventKey: GiftDays.endKey, person: "") }
-        let title = who.isEmpty ? "Gift list" : who
+        let title = who.isEmpty ? GiftPage.list : who
         return GiftTarget(occasion: ShopGift.other, title: title, day: "", eventKey: "", person: title)
     }
 
@@ -161,39 +161,21 @@ extension ShopDesk {
         PlannedNotices.soon()
     }
 
-    func setGiftState(_ gift: ShopGift, state: String) -> (() -> Void)? {
-        let old = gift.state
-        guard old != state else { return nil }
-        gift.state = state
-        try? app.store.context.save()
-        bump()
-        return { [weak self] in
-            gift.state = old
-            try? self?.app.store.context.save()
-            self?.bump()
-        }
-    }
-
+    /// Deletes the row alone. An idea is taken out with `takeOutGift`, which ends its watch.
     func deleteGift(_ gift: ShopGift) -> (() -> Void)? {
         let id = gift.id, folderId = gift.folderId, occasion = gift.occasion, title = gift.title, day = gift.day
         let eventKey = gift.eventKey, person = gift.person, idea = gift.idea, price = gift.price, link = gift.link
-        let state = gift.state, watchId = gift.watchId, createdAt = gift.createdAt
+        let state = gift.state, watchId = gift.watchId, createdAt = gift.createdAt, look = gift.look
         app.store.context.delete(gift)
         try? app.store.context.save()
         bump()
         return { [weak self] in
             guard let self else { return }
             let back = ShopGift(id: id, folderId: folderId, occasion: occasion, title: title, day: day, eventKey: eventKey,
-                person: person, idea: idea, price: price, link: link, state: state, watchId: watchId, createdAt: createdAt)
+                person: person, idea: idea, price: price, link: link, state: state, watchId: watchId, createdAt: createdAt, look: look)
             self.app.store.context.insert(back)
             try? self.app.store.context.save()
             self.bump()
         }
-    }
-
-    func setGiftWatch(_ gift: ShopGift, watchId: UUID) {
-        gift.watchId = watchId
-        try? app.store.context.save()
-        bump()
     }
 }

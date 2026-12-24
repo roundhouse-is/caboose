@@ -459,6 +459,9 @@ struct LabelledField: View {
     var keyboard: UIKeyboardType = .default
     var capitalization: TextInputAutocapitalization = .sentences
     var autocorrect = true
+    /// More than 1: what does not fit on a line goes on below, up to this many, and return ends the typing.
+    var lines = 1
+    @FocusState private var typing: Bool
     @Environment(\.dynamicTypeSize) private var type
 
     private var shown: String {
@@ -476,7 +479,9 @@ struct LabelledField: View {
                 if text.isEmpty {
                     Text(shown).voice(.body, Ink.faint).lineLimit(type.isAccessibilitySize ? 4 : 1).fixedSize(horizontal: false, vertical: true).allowsHitTesting(false).accessibilityHidden(true)
                 }
-                TextField("", text: $text).voice(.body).keyboardType(keyboard).textInputAutocapitalization(capitalization).autocorrectionDisabled(!autocorrect).accessibilityLabel(label)
+                TextField("", text: $text, axis: lines > 1 ? .vertical : .horizontal).lineLimit(1...lines).focused($typing).submitLabel(lines > 1 ? .done : .return)
+                    .onChange(of: text) { if lines > 1, text.contains(where: \.isNewline) { text = text.split(whereSeparator: \.isNewline).joined(separator: " "); typing = false } }
+                    .voice(.body).keyboardType(keyboard).textInputAutocapitalization(capitalization).autocorrectionDisabled(!autocorrect).accessibilityLabel(label)
             }
             .padding(12).frame(maxWidth: .infinity, alignment: .leading).card(Ink.edge)
         }

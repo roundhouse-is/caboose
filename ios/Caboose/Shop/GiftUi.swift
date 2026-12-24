@@ -156,7 +156,7 @@ struct ShopIdeasCardRow: View {
 
     private func undo(_ index: Int) {
         guard current.ideas.indices.contains(index), let id = UUID(uuidString: current.ideas[index].giftId) else { return }
-        if let gift = app.store.shopGift(id), let undo = app.shop.deleteGift(gift) { _ = undo }
+        _ = app.shop.takeOutGift(id)
         var next = current
         next.ideas[index].kept = false
         next.ideas[index].giftId = ""
@@ -211,18 +211,14 @@ struct GiftListsSection: View {
     let folderId: UUID
     let open: Bool
     let gifts: [ShopGift]
+    var onOpen: (UUID) -> Void = { _ in }
     var onUndo: (String, @escaping () -> Void) -> Void = { _, _ in }
 
     @Environment(AppModel.self) private var app
-    @Environment(\.dynamicTypeSize) private var type
     @State private var adding = false
-    @State private var watchGift: WatchGiftTarget?
     @State private var menuGift: ShopGift?
     @State private var menuOpen = false
-    private struct WatchGiftTarget: Identifiable {
-        let id = UUID()
-        let gift: ShopGift
-    }
+    @State private var buying = false
 
     private var blocks: [GiftListRules.Block] {
         let _ = app.shop.revision
@@ -262,45 +258,43 @@ struct GiftListsSection: View {
             GiftAddSheet { said, undo in onUndo(said, undo) }
                 .environment(app)
         }
-        .sheet(item: $watchGift) { target in
-            AddWatchSheet(initialLink: target.gift.link) { draft in
-                let watch = app.shop.addWatch(from: draft)
-                app.shop.setGiftWatch(target.gift, watchId: watch.id)
-            }
-        }
         .choices($menuOpen, menuGift.map { "Gift idea: \($0.idea)" } ?? "Gift idea") {
             guard let gift = menuGift, open else { return [] }
-            return [
-                Choice(label: "Watch its price", icon: "tag", act: { watchGift = WatchGiftTarget(gift: gift) }),
-                Choice(label: "Bought it", icon: "bag", act: {
-                    if let undo = app.shop.setGiftState(gift, state: ShopGift.bought) { onUndo("Marked bought", undo) }
-                }),
-                Choice(label: "Given", icon: "gift", act: {
-                    if let undo = app.shop.setGiftState(gift, state: ShopGift.given) { onUndo("Marked given", undo) }
-                }),
-                Choice(label: "Take it out", icon: "trash", red: true, act: {
-                    if let undo = app.shop.deleteGift(gift) { onUndo("Idea taken out", undo) }
-                }),
-            ]
+            var all: [Choice] = []
+            if gift.state == ShopGift.idea {
+                all.append(Choice(label: "Bought it", icon: "bag", act: { if products(gift).isEmpty { mark(gift, nil) } else { buying = true } }))
+            }
+            if gift.state != ShopGift.given {
+                all.append(Choice(label: "Given", icon: "gift", act: { if let m = app.shop.givenGift(gift.id) { onUndo(m.said, m.undo) } }))
+            }
+            return all + [Choice(label: "Take it out", icon: "trash", red: true, act: {
+                if let m = app.shop.takeOutGift(gift.id) { onUndo(m.said, m.undo) }
+            })]
+        }
+        // Beside the menu, whose sheet this one follows.
+        .background {
+            Color.clear.choices($buying, "Which one did you buy?") {
+                guard let gift = menuGift, open else { return [] }
+                return giftBoughtChoices(products(gift)) { mark(gift, $0) }
+            }
         }
     }
 
+    private func products(_ g: ShopGift) -> [GiftProduct] { GiftPage.view(g, app.shop.watched(g), searchOn: true).choices }
+    private func mark(_ g: ShopGift, _ p: GiftProduct?) { if let m = app.shop.boughtGift(g.id, p) { onUndo(m.said, m.undo) } }
+
     private func giftRow(_ gift: ShopGift) -> some View {
-        let price = gift.price.trimmingCharacters(in: .whitespacesAndNewlines)
-        let state = GiftListRules.stateLabel(gift.state)
-        return HStack(alignment: .top, spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(gift.idea).voice(.body).fixedSize(horizontal: false, vertical: true)
-                if type.isAccessibilitySize {
-                    if !price.isEmpty { Text(price).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
-                    Text(state).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
-                } else if !price.isEmpty || !state.isEmpty {
-                    Text(price.isEmpty ? state : "\(price)\u{00A0}· \(state)").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .padding(.vertical, 4)
-            .accessibilityElement(children: .combine)
+        let line = GiftPage.row(gift, app.shop.watched(gift), Day(.now, .current))
+        let words = VStack(alignment: .leading, spacing: 2) {
+            Text(gift.idea).voice(.body).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+            if !line.line.isEmpty { GiftLampLine(text: line.line, lamp: line.lamp) }
+        }
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .padding(.vertical, 4)
+        .contentShape(.rect)
+        .accessibilityElement(children: .combine)
+        return HStack(alignment: .center, spacing: 8) {
+            if open { Button { onOpen(gift.id) } label: { words }.buttonStyle(.plain) } else { words }
             if open {
                 Button {
                     menuGift = gift

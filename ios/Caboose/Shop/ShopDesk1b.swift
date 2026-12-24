@@ -37,21 +37,28 @@ extension ShopDesk {
         guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return .failure(.failed) }
         guard canSearch else { return .failure(.server) }
         progress("Searching the web")
-        let checker = self.checker, app = self.app, place = SearchWhere.phone(app.settings.language)
-        let got = await ShopNameSearch.find(name: name, language: place.language, home: .of(place.country), search: { try await app.find($0) }, read: { url in
+        let checker = self.checker, app = self.app
+        let got = await findByName(name) { url in
             progress("Reading the shops")
-            return await first(within: Self.readTime) { @MainActor in
-                await checker.fetchPage(urlString: url, search: true, read: { await ShopReads.pageRead(app, text: $0) }, draw: { await app.shop.draw($0) })
-            } ?? .failure(.failed)
-        }, score: { title in
-            let state = JSON.obj(("product", .string(String(name.prefix(200)))), ("title", .string(String(title.prefix(200)))))
-            return await app.decide([Question(name: "same", words: Self.matchQuestion)], state, seconds: 3).chance("same")
-        })
+            return await checker.fetchPage(urlString: url, search: true, read: { await ShopReads.pageRead(app, text: $0) }, draw: { await app.shop.draw($0) })
+        }
         guard case .found(let draft) = got else { return .failure(got == .refused ? .search : .noPrice) }
         let picks = draft.all.map { p in AddWatchSheet.Draft.Pick(host: p.host, url: p.url, title: p.title, offer: p.offer, etag: p.etag, modified: p.modified, ticked: p.ticked, doubt: p.doubt, source: p.source, stated30Cents: p.stated30Cents) }
         let first = draft.all[0]
         let d = AddWatchSheet.Draft(title: name, host: first.host, url: first.url, offer: first.offer, markCents: markCents, picks: picks, name: name)
         return .success(d)
+    }
+
+    /// The one search in shops by a product's words, for a watch and for a gift idea. `read` fetches a shop's page and `onPage` hears how many are done.
+    func findByName(_ name: String, onPage: @escaping @MainActor (Int, Int) -> Void = { _, _ in },
+        read: @escaping @MainActor (String) async -> Result<ShopCheck.PageResult, ShopCheck.PageFault>) async -> ShopNameSearch.Outcome {
+        let app = self.app, place = SearchWhere.phone(app.settings.language)
+        return await ShopNameSearch.find(name: name, language: place.language, home: .of(place.country), search: { try await app.find($0) }, read: { url in
+            await first(within: Self.readTime) { @MainActor in await read(url) } ?? .failure(.failed)
+        }, score: { title in
+            let state = JSON.obj(("product", .string(String(name.prefix(200)))), ("title", .string(String(title.prefix(200)))))
+            return await app.decide([Question(name: "same", words: Self.matchQuestion)], state, seconds: 3).chance("same")
+        }, onPage: onPage)
     }
 
     /// Says whether any page of the watch read came by model only.
@@ -71,19 +78,20 @@ extension ShopDesk {
         return OrderPiece(totalCents: total, qty: qty, day: Day(ordered?.at ?? f.created, .current))
     }
 
-    /// Adds a watch group from a draft: one watch per ticked shop, all sharing the first watch's id.
+    /// Adds a watch group from a draft: one watch per ticked shop, all sharing the first watch's id. `readAt` is when the prices were read,
+    /// so that one of an earlier day is checked soon.
     @discardableResult
-    func addWatch(from draft: AddWatchSheet.Draft, now: Date = .now) -> ShopWatch {
-        let shopping = openOrCreateShopping()
+    func addWatch(from draft: AddWatchSheet.Draft, readAt: Date? = nil, now: Date = .now) -> ShopWatch {
+        let shopping = openOrCreateShopping(), read = min(readAt ?? now, now)
         let chosen = draft.allPicks.filter { $0.ticked && !$0.doubt }
         let picks = chosen.isEmpty ? Array(draft.allPicks.prefix(1)) : chosen
         var made: [ShopWatch] = []
         for p in picks {
             let cur = p.offer.currency.isEmpty ? "EUR" : p.offer.currency
             let title = draft.title.isEmpty ? (p.title.isEmpty ? p.host : p.title) : draft.title
-            let watch = ShopWatch(folderId: shopping.id, url: p.url, host: p.host, title: title, currency: cur, markCents: draft.markCents, state: "on", createdAt: now, checkedAt: now, etag: p.etag, modified: p.modified,
+            let watch = ShopWatch(folderId: shopping.id, url: p.url, host: p.host, title: title, currency: cur, markCents: draft.markCents, state: "on", createdAt: now, checkedAt: read, etag: p.etag, modified: p.modified,
                 orderId: draft.orderId, pieces: draft.pieces, piecesKnown: draft.piecesKnown, unit: draft.unit)
-            watch.prices = [ShopPrice(id: 1, at: now, cents: p.offer.cents, deliveryCents: p.offer.deliveryCents, listCents: p.offer.listCents, currency: cur, source: p.source, stated30Cents: p.stated30Cents)]
+            watch.prices = [ShopPrice(id: 1, at: read, cents: p.offer.cents, deliveryCents: p.offer.deliveryCents, listCents: p.offer.listCents, currency: cur, source: p.source, stated30Cents: p.stated30Cents)]
             app.store.context.insert(watch)
             made.append(watch)
         }

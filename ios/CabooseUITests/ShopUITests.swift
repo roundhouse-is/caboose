@@ -327,10 +327,13 @@ final class ShopUITests: ScreenTest {
         }
         XCTAssert(more.exists && more.isHittable, "the gift row menu is not on Your shopping")
         more.tap()
-        seen("Watch its price")
+        seen("Take it out")
         lightAndDark { shot("gift-list-menu-\($0)-\(size)") }
-        tap("Watch its price")
-        seen("Add a watch")
+        // The watch is on the idea's own page, with the shops.
+        XCTAssertFalse(app.buttons["Watch its price"].exists)
+        tap("Close")
+        tap("Blue enamel moka pot")
+        seen("The page you kept")
         lightAndDark { shot("gift-watch-\($0)-\(size)") }
         app.terminate()
     }

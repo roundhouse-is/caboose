@@ -21,6 +21,8 @@ import SwiftData
     /// The yearly all-day gift events for the picked calendars, and the calendars the phone shows.
     var giftEvents: [GiftDays.Event] = [] { didSet { giftEventsRead = true } }
     var giftCalendars: [GiftCalendarInfo] = []
+    /// The looks in shops under way, by the gift idea they are for.
+    var giftLive: [UUID: GiftLive] = [:]
     /// True once the gift calendar has been read in this run, so gift rows are planned only after it.
     private(set) var giftEventsRead = false
     /// The first morning chosen for each active gift row during the last plan.

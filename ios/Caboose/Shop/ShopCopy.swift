@@ -86,6 +86,8 @@ nonisolated struct ShopCopy: Codable, Sendable {
         var state: String
         var watchId: Int? = nil
         var createdAt: Int
+        /// Absent in backups from before the gift idea had its own page.
+        var look: String? = nil
     }
 
     struct Deal: Codable, Sendable {
@@ -230,7 +232,7 @@ nonisolated struct ShopCopy: Codable, Sendable {
             guard let code = codeOf[g.folderId], code != 0 else { continue }
             out.gifts?.append(Gift(id: nextGiftId, folderId: code, occasion: g.occasion, title: g.title, day: g.day, eventKey: g.eventKey,
                 person: g.person, idea: g.idea, price: g.price, link: g.link, state: g.state,
-                watchId: g.watchId.flatMap { watchIds[$0] }, createdAt: g.createdAt.milliseconds))
+                watchId: g.watchId.flatMap { watchIds[$0] }, createdAt: g.createdAt.milliseconds, look: g.look))
             nextGiftId += 1
         }
         out.waiting = store.allShopWaiting.compactMap { w in
@@ -339,7 +341,7 @@ nonisolated struct ShopCopy: Codable, Sendable {
             guard let fid = byCode[g.folderId] else { continue }
             store.context.insert(ShopGift(id: UUID(), folderId: fid, occasion: g.occasion, title: g.title, day: g.day, eventKey: g.eventKey,
                 person: g.person, idea: g.idea, price: g.price, link: g.link, state: g.state,
-                watchId: g.watchId.flatMap { watchById[$0]?.id }, createdAt: Date(milliseconds: g.createdAt)))
+                watchId: g.watchId.flatMap { watchById[$0]?.id }, createdAt: Date(milliseconds: g.createdAt), look: g.look ?? ""))
         }
         let epoch = Day("1970-01-01")!
         for d in deals {
