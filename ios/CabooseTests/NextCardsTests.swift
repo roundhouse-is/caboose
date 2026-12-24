@@ -73,7 +73,7 @@ struct NextCardsTests {
 
     @Test func theNextCardCases() throws {
         let doc = try vectors("next-cards"), cases = try #require(doc["cases"]?.items)
-        #expect(cases.count == 74)
+        #expect(cases.count == 79)
         for c in cases {
             let id = c["id"]?.text ?? ""
             let (card, _) = card(c)

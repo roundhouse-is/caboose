@@ -68,11 +68,11 @@ struct OnBallStoreTests {
 
     @Test func closingOneOfTwoVisitsOfAMailLeavesTheOther() throws {
         let at = Date(timeIntervalSince1970: 1000)
-        func visit(_ id: Int, _ words: String) -> FolderEntry {
+        func visit(_ id: Int, _ words: String, _ booking: String) -> FolderEntry {
             FolderEntry(id: id, kind: .plan, words: words, value: "2026-03-17T14:00", quote: words, mail: 1, at: at,
-                        plan: Leg(type: Leg.other, name: "Selvhaven Visits", booking: "T-55", from: TripSpot(name: "Castle Square")).text)
+                        plan: Leg(type: Leg.other, name: "Selvhaven Visits", booking: booking, from: TripSpot(name: "Castle Square")).text)
         }
-        let museum = visit(1, "Harbour museum"), tour = visit(2, "Fortress tour"), leg = try #require(Leg.of(museum))
+        let museum = visit(1, "Harbour museum", "T-55"), tour = visit(2, "Fortress tour", "T-56"), leg = try #require(Leg.of(museum))
         let done = FolderEntry(id: 3, kind: .closed, words: museum.words, value: museum.value, quote: "", mail: 0, at: at + 1000, plan: Closing(role: "start", leg: leg, entries: [1]).text)
         let trip = try #require(FolderTrip.of(FolderState([mail(1, at)], [museum, tour, done], zone: zone), zone, least: 1, doubts: true))
         #expect(trip.lines(now).map(\.stop.entry.id) == [2])

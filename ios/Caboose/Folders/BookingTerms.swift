@@ -53,7 +53,7 @@ nonisolated enum BookingTerms {
         let l = words(p[1])
         return !l.contains(where: postcode) && l.contains { $0.count >= 3 && $0.allSatisfy(\.isLetter) } && l.contains { $0.first?.isNumber == true } ? p[1] : s.street
     }
-    /// One part of an address written two ways, only where that is sure: the same letters, or one word of a street with its number cut short,
+    /// One part of an address written two ways, only where that is sure: the same letters, or the street word of a street with its number in its short form,
     /// "4 Harbour Rd" and "4 Harbour Road" or "Hafenstr. 4" and "Hafenstraße 4". A `town` can stand with its postcode or without.
     private static func onePart(_ a: String, _ b: String, town: Bool = false) -> Bool {
         if plain(a) == plain(b) { return true }
@@ -66,12 +66,15 @@ nonisolated enum BookingTerms {
         let other = x.indices.filter { x[$0] != y[$0] }
         guard other.count == 1, let i = other.first, (x[i] + y[i]).allSatisfy(\.isLetter), x[i].count != y[i].count else { return false }
         let short = x[i].count < y[i].count ? x[i] : y[i], long = x[i].count < y[i].count ? y[i] : x[i]
-        if short.count > 4 { return short.hasSuffix("str") && long.hasPrefix(short) }
-        if i != x.count - 1 || i < 2 || short.count < 2 { return false }
-        var rest = Substring(short)
-        for c in long where c == rest.first { rest.removeFirst() }
-        return long.hasPrefix(short) || rest.isEmpty && short.last == long.last
+        // "Hafenstr." has the word in it, and "4 Harbour Rd" ends with it, after a number and a name.
+        if short.hasSuffix("str"), long == short + "aße" || long == short + "asse" { return true }
+        return i == x.count - 1 && i >= 2 && streets[short] == long
     }
+    /// The short forms of a street word, as the post writes them. Any other two words are two streets: "Park" is not short for "Parkway".
+    private static let streets = [
+        "rd": "road", "st": "street", "ave": "avenue", "av": "avenue", "blvd": "boulevard", "ln": "lane", "dr": "drive", "sq": "square",
+        "ct": "court", "pl": "place", "ter": "terrace", "hwy": "highway", "pkwy": "parkway", "cres": "crescent", "cl": "close", "gdns": "gardens",
+    ]
 
     /// One name inside the other is the same name: "Harbour museum" and "Harbour museum, Selvhaven".
     private static func differ(_ a: String, _ b: String) -> Bool {
@@ -79,11 +82,25 @@ nonisolated enum BookingTerms {
         return !x.isEmpty && !y.isEmpty && !x.contains(y) && !y.contains(x)
     }
 
-    /// True when one mail tells of two visits in different words. Then they are two, also with one name and at one time.
-    static func apart(_ a: FolderEntry, _ b: FolderEntry) -> Bool {
-        a.id != b.id && a.mail != 0 && a.mail == b.mail && a.kind == .plan && b.kind == .plan && differ(a.words, b.words) &&
-            [a, b].allSatisfy { e in Leg.of(e).map { $0.type == Leg.table || $0.type == Leg.other } == true }
+    /// The visits `a` and `b` when they are two entries of one mail.
+    private static func ofOneMail(_ a: FolderEntry, _ b: FolderEntry) -> (Leg, Leg)? {
+        guard a.id != b.id, a.mail != 0, a.mail == b.mail, a.kind == .plan, b.kind == .plan, let x = Leg.of(a), let y = Leg.of(b),
+              [x, y].allSatisfy({ $0.type == Leg.table || $0.type == Leg.other }) else { return nil }
+        return (x, y)
     }
+
+    /// True when one mail was read twice for one visit, in whatever words: "Dinner" and "Table for two" at one time, in one place or with none
+    /// told. Another seller or another number makes them two.
+    static func oneVisit(_ a: FolderEntry, _ b: FolderEntry) -> Bool {
+        guard let (x, y) = ofOneMail(a, b), let time = FolderCheck.time(a.value).map(Leg.clock), time == FolderCheck.time(b.value).map(Leg.clock),
+              FolderCheck.date(a.value) == FolderCheck.date(b.value) else { return false }
+        if x.from.known, y.from.known, !sameSpot(x.from, y.from) { return false }
+        func other(_ p: String, _ q: String) -> Bool { !plain(p).isEmpty && !plain(q).isEmpty && !sameBooking(p, q) }
+        return !differ(x.name, y.name) && !other(x.number, y.number) && !other(x.booking, y.booking)
+    }
+
+    /// True when one mail tells of two visits in different words. Then they are two, also with one name, see `oneVisit` for one that it tells twice.
+    static func apart(_ a: FolderEntry, _ b: FolderEntry) -> Bool { ofOneMail(a, b) != nil && differ(a.words, b.words) && !oneVisit(a, b) }
 
     /// True when two entries name the same moment: same day and kind with no contradiction; a different kind, number, name, from or to
     /// is another moment. An order number alone does not make two visits one. A mail and its paper can word one visit differently, so the

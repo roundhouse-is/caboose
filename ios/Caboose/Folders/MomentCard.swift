@@ -87,7 +87,8 @@ nonisolated enum MomentCard {
 
     fileprivate static func plain(_ s: String) -> String { String(s.lowercased().filter { $0.isLetter || $0.isNumber }) }
     private static func sameMoment(_ a: TripMoment, _ b: TripMoment) -> Bool {
-        a.role == b.role && !BookingTerms.apart(a.stop.entry, b.stop.entry) && BookingTerms.sameMoment(a.stop.leg, a.day, a.time, a.stop.entry.words, b.stop.leg, b.day, b.time, b.stop.entry.words)
+        a.role == b.role && (BookingTerms.oneVisit(a.stop.entry, b.stop.entry) || !BookingTerms.apart(a.stop.entry, b.stop.entry) &&
+            BookingTerms.sameMoment(a.stop.leg, a.day, a.time, a.stop.entry.words, b.stop.leg, b.day, b.time, b.stop.entry.words))
     }
     private static func score(_ s: Stop) -> Int {
         [!s.entry.words.isEmpty, !s.leg.name.isEmpty, !s.leg.booking.isEmpty, !s.leg.number.isEmpty,
