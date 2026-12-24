@@ -7,10 +7,24 @@ nonisolated final class SameHost: NSObject, URLSessionTaskDelegate {
     init(strict: Bool = true) { self.strict = strict }
     // The async form of this method crashes the compiler of Xcode 27.2.
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-        completionHandler(Self.next(task.originalRequest, newRequest, response.statusCode, strict: strict))
+        completionHandler(Self.next(task, response, newRequest, strict: strict))
     }
-    /// Nil when it is not sent on. After a 301 or 302 URLSession sends a POST on as a GET without its body, and the answer to that looks
-    /// like success. So it goes again as it was when only http became https, and else not at all.
+    private nonisolated(unsafe) static let sentAgain = malloc(1)!
+    /// The request `task` goes on with after this answer. A chain can have several, and each is measured by the one before it. What saves or
+    /// costs something is sent again once for the whole chain, so that no server gets it many times.
+    static func next(_ task: URLSessionTask, _ response: HTTPURLResponse, _ new: URLRequest, strict: Bool = true) -> URLRequest? {
+        guard let was = task.originalRequest, var hop = task.currentRequest else { return nil }
+        hop.url = response.url
+        // The body of a hop is a stream that was read already, that of the first request is still there.
+        if hop.httpMethod == was.httpMethod { hop.httpBodyStream = nil; hop.httpBody = was.httpBody }
+        let next = next(hop, new, response.statusCode, strict: strict)
+        guard next?.httpMethod == "POST" else { return next }
+        guard objc_getAssociatedObject(task, sentAgain) == nil else { return nil }
+        objc_setAssociatedObject(task, sentAgain, true, .OBJC_ASSOCIATION_RETAIN)
+        return next
+    }
+    /// `was` is the request that `code` answered. Nil when it is not sent on. After a 301 or 302 URLSession sends a POST on as a GET without
+    /// its body, and the answer to that looks like success. So it goes again as it was when only http became https, and else not at all.
     static func next(_ was: URLRequest?, _ new: URLRequest, _ code: Int = 307, strict: Bool = true) -> URLRequest? {
         guard let was, let from = was.url, let to = new.url else { return nil }
         let up = from.host() == to.host() && from.scheme == "http" && to.scheme == "https"

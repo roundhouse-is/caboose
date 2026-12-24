@@ -1,5 +1,6 @@
 import Foundation
 import Network
+import Security
 
 /// A small model server for tests. It answers each chat request with the next of its replies and keeps what it was sent.
 nonisolated final class StandIn: @unchecked Sendable {
@@ -66,16 +67,24 @@ nonisolated final class StandIn: @unchecked Sendable {
     /// Takes over a connection that asks for a realtime session, see `RealtimeStandIn`.
     var realtime: RealtimeStandIn? { get { lock.withLock { talks } } set { lock.withLock { talks = newValue } } }
     private var talks: RealtimeStandIn?
-    var url: String { "http://127.0.0.1:\(listener.port!.rawValue)" }
+    private let scheme: String
+    var url: String { "\(scheme)://127.0.0.1:\(listener.port!.rawValue)" }
     var chats: [Request] { lock.withLock { kept.filter { $0.path == "/v1/chat/completions" } } }
     var requests: [Request] { lock.withLock { kept } }
     var paths: [String] { lock.withLock { kept.map(\.path) } }
     /// How many connections have ended, either side.
     var closed: Int { lock.withLock { closeCount } }
 
-    init(_ replies: Reply..., models: String = StandIn.models, ports: NWListener.Ports = .run) throws {
-        self.replies = replies; list = models
-        listener = try NWListener.opened({ .loopback() }, on: queue, ports: ports) { [weak self] c in
+    /// With `tls` it answers https alone, with a certificate that nobody trusts by itself.
+    init(_ replies: Reply..., models: String = StandIn.models, ports: NWListener.Ports = .run, tls: SecIdentity? = nil) throws {
+        self.replies = replies; list = models; scheme = tls == nil ? "http" : "https"
+        let own = tls.flatMap(sec_identity_create)
+        listener = try NWListener.opened({
+            guard let own else { return .loopback() }
+            let o = NWProtocolTLS.Options()
+            sec_protocol_options_set_local_identity(o.securityProtocolOptions, own)
+            return .loopback(NWParameters(tls: o))
+        }, on: queue, ports: ports) { [weak self] c in
             guard let self, !lock.withLock({ away }) else { return c.cancel() }
             track(c); c.start(queue: queue); read(c, Data())
         }
