@@ -140,3 +140,4 @@ Entries from December 2026.
 - [The ticket is there when the inspector is](24-the-ticket-is-there.md)
 - [Your computer: repairs, and a file on Android](24-a-file-of-the-computer.md)
 - [Your computer: repairs, and a file of a folder](24-a-file-of-the-computer.md)
+- [Your bills finds the bills in the mail](24-your-bills-finds-them.md)

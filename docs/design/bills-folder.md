@@ -47,7 +47,7 @@ Nothing bill-specific is kept beyond one bill: no case, no state over time, no s
 
 ## Concepts
 
-| | A. One list by pay-by day | B. Sections of cases (recommended) | C. A folder per case |
+| | A. One list by pay-by day | B. Sections of cases | C. A folder per case |
 |---|---|---|---|
 | What it is | Your bills is one list, soonest first, every paper a row. Reminders are rows of their own | Your bills opens on **To pay next**, then sections: medical, subscriptions and contracts, one-off bills, fines and fees, taxes. One row per payment case | Each bill and its reminders is a folder in Library, as today, but named and shaped for a bill |
 | The owner's example | Two rows, the invoice and the reminder, with different amounts | One row, "Praxis Dr. Muster, Reminder 1, 189.90 EUR, pay by Wed 30 Dec" | One folder, "Praxis Dr. Muster", with both papers |
@@ -57,7 +57,44 @@ Nothing bill-specific is kept beyond one bill: no case, no state over time, no s
 | Library | One folder | One folder | Dozens after a year |
 | Cost | Least | Cases and sections are new; the rest is built | Small, but it does not answer the owner |
 
-**Why B.** It is what the owner asked for: grouping by case and by kind, reminders tied to their invoice, and late payments seen apart. A shows the raw papers and counts a reminder twice. C fills Library, and has nothing that sees all bills at once. B keeps A's strength on top: **To pay next** is the list by day, at most three rows. A case that becomes a dispute gets **Keep track of this** and a folder of its own, as an order does in Your shopping.
+**What was built.** B was built first, and [the page](#the-page) took its place after a first look through a year of mail showed what it does not do. The case, the sections and the join of reminders stay from B. What changed is what the main page is sorted by: what there is to do, not the kind of a bill. A and C were left out, A because it counts a reminder twice, C because it fills Library and nothing sees all bills at once. A case that becomes a dispute gets **Keep track of this** and a folder of its own, as an order does in Your shopping.
+
+## The page
+
+| Part, from the top | What it shows |
+|---|---|
+| Looking through your mail | Only while the first look goes on: mails looked at, all mails of the span, and how far back it is. After it one line says what was found |
+| Are these older bills paid? | One question for all bills that are more than 30 days past their day without a reminder: **Look at them** or **All paid**, with **Undo**. **All paid** marks only the bills it showed |
+| To pay next | The first bill as a card with **I paid it** and **Pay**, then two rows, then "2 more". While the question above is shown there are three rows and no card |
+| Have a look | Bills that lack an amount or a day, or need an answer, and the senders that may have sent bills. Absent when empty |
+| The month | What is to pay and what was paid, a row for each currency, never added up, and what is not counted. Hidden until the first look is done, because half a sum is a wrong sum |
+| Subscriptions | Only what is taken by itself, one row for each provider, the ones to cancel soon first |
+| All bills | One row. Its page has the [sections](#sections), open bills first |
+| Mail checked | Small, at the foot. On top only when something is wrong. A tap opens **Where to look** |
+
+**Add** stands in the bar: scan, photo, file, and a mail that Caboose missed.
+
+| Page | What it is for |
+|---|---|
+| A bill | The amount, the state, one main button for the best way to pay this bill, **I paid it**, the other ways, and its papers. **Pay** opens this page and never pays by itself |
+| A bill nobody knows about | **I paid it** or **Not paid yet**, with **Undo**. The ways to pay come after the answer |
+| What is missing | The paper on top and one field below. A typed value says "you typed it" on the bill |
+| Are these bills? | One card for each sender: **It is a bill** or **Not a bill**, with **Undo** |
+| Which mail is it? | Searches the mailboxes when the person asks, and lists what was read and gave no bill |
+
+**Are these bills?** never lets a sender in or shuts one out. The last three answers of each kind go along with the next question to the model as examples, with the name or the domain of the sender and the subject, marked as text to judge and not as instructions. After **It is a bill** the next look also judges the mails of that sender that were left out.
+
+**Why not by kind any more.**
+
+| Concept B | Now | Why |
+|---|---|---|
+| Sections by kind on the main page | Under **All bills** | Most bills of a year are paid. What is left to do gets lost between them |
+| Papers and mails also as lists on the main page | Only on the page of their bill, a mail and its PDF as one row | The same bill stood there twice |
+| A mail without a bill stays as a row | It leaves the page and can be found under **Where to look** | What is not a bill is not worth a row |
+| The mail line on top, always | On top only while it reads or when something is wrong | Nothing to do about it when all is well |
+| Late as soon as the day has passed | At the first look, old bills are asked about once, together | Many were paid at the bank long ago, and a first page full of red would be wrong |
+| The month as one sentence | Short rows, one for each currency | Three currencies in one sentence cannot be read |
+| Phone and power under Subscriptions | Only what is taken by itself. What is paid by hand stands under To pay next, and in All bills under "Power, phone, rent" | The person needs to know which ones need them |
 
 ## How papers, mails and scans join
 
@@ -71,7 +108,7 @@ Nothing bill-specific is kept beyond one bill: no case, no state over time, no s
 | A subscription seen in a chat, a contract PDF, an order confirmation for a plan | Becomes a subscription row, see [Subscriptions](#subscriptions) |
 | A bank statement the person shares | Only to mark cases paid and find subscriptions, see [Paid, and how it was checked](#paid-and-how-it-was-checked). Caboose never signs in to a bank |
 
-**Starting it.** Step 1 of New folder has **Your bills** beside Your health, Your shopping and A trip. Step 2 lists mailboxes, all off, and **Photos and files**. Step 3 is how far back, with the last 12 months chosen, so a yearly contract is found. Starting it from a bill card skips the steps: the folder holds that bill and opens. Asking a chat "collect all my bills and group them" starts it the same way, see [Generated folders](generated-folders.md#from-a-sentence-to-a-folder).
+**Starting it.** Step 1 of New folder has **Your bills** beside Your health, Your shopping and A trip. Step 2 lists mailboxes, all off, with the line of [Where to look](mail-reading.md#where-to-look-for-your-shopping-and-your-health) on what is read. Step 3 is how far back, with the last 12 months chosen, so a yearly contract is found. Starting it from a bill card skips the steps: the folder holds that bill and opens. Asking a chat "collect all my bills and group them" starts it the same way, see [Generated folders](generated-folders.md#from-a-sentence-to-a-folder).
 
 ## The payment case
 
@@ -99,7 +136,7 @@ A billing service (a medical billing office, a collection agency) collects for s
 | Line | Example | From |
 |---|---|---|
 | Name | Praxis Dr. Muster | The creditor on the paper |
-| What for | Treatment on 14 October | The paper's own words, shortened by rule: "Treatment", "Electricity, December advance", "Parking fine of 2 December" |
+| What for | Parking fine | The paper's own words, shortened by rule: "Treatment", "Electricity, December advance", "Parking fine of 2 December". Blank for a medical bill while the lock is shut |
 | For whom | Shown only when it is not the person: "For Mia" | The patient or customer name on the paper, against the person's own name |
 | Amount now | 189.90 EUR | The newest paper of the case |
 | How it adds up | Invoice 187.40, reminder fee 2.50 | Each paper's lines |
@@ -111,7 +148,7 @@ A billing service (a medical billing office, a collection agency) collects for s
 
 ### What a paper is
 
-What a paper is comes from the server's model, never from a word list: a bill to pay, a direct debit, a paid invoice, a receipt, or not a bill at all. It gives each field with the sentence it stands in, and code keeps only what stands on the paper: the amount among its amounts, a day among its days, the account among its accounts that check out, and every other value in its quote. An account is needed only for a bill the person has to pay, never for a direct debit, a paid invoice or a receipt.
+What a paper is comes from the server's model, never from a word list: a bill to pay, a direct debit, a paid invoice, a receipt, or not a bill at all. It gives each field with the sentence it stands in, and code keeps only what stands on the paper: the amount among its amounts, a day among its days, the account among its accounts that check out, and every other value in its quote. A bill to pay needs an amount, and a payee or a day. An account is one way to pay: many bills have only a code or a link, so a bill without an account is kept, and says how it is paid. See [Ways to pay](../architecture/folders.md#ways-to-pay).
 
 A direct debit is a case whose money is taken on its day: "Collected on 2 Jan", no Pay button and no reminder to pay. A receipt or a paid invoice with no bill to join is a paid case of its own, "Paid 21 Dec, by mail", counted in the month's sum. And when an invoice, its receipt and the mail about it are all there, they are one bill, not two or three: a receipt that names the invoice's number joins it by row 1.
 
@@ -121,7 +158,7 @@ A mail or paper that gave no bill says so on its row, "No bill found in it.", an
 
 Medical bills are grouped twice: each case by its numbers as above, and cases of one treatment together under a visit line, "Dr. Muster, treatment 14 October", by the treatment days and the doctor's name as printed. A lab bill that names the same doctor as sender of the sample and the same day sits under the same line. Nothing is grouped by what the treatment was.
 
-The invoice lines of a medical bill (fee codes, a diagnosis) are shown only on the paper, never in a row or a notice. Whether the medical section follows the lock of Your health is an [open question](#open-questions).
+The papers of a medical bill open only after the lock of Your health, and so does the picture beside a missing amount. The invoice lines of a medical bill (fee codes, a diagnosis) are shown only on the paper, never in a row or a notice. Whether the medical section follows the lock of Your health is an [open question](#open-questions).
 
 ## Sections
 
@@ -142,7 +179,7 @@ The invoice lines of a medical bill (fee codes, a diagnosis) are shown only on t
 | Shown in the row | Example |
 |---|---|
 | Name | Praxis Dr. Muster |
-| What for, one line | Treatment on 14 Oct |
+| What for, one line | "Treatment on 14 Oct", only while the lock is open. While it is shut, a medical row shows the name, the amount and the day to pay by, on the page and to a screen reader |
 | Amount now | 189.90 EUR |
 | Pay by, or the next charge | Pay by Wed 30 Dec |
 | State, in words with a lamp | Reminder 1 |
@@ -192,13 +229,15 @@ Reminder, final notice and collector come from the paper's own words, read by th
 
 A reminder that arrives after **Paid** opens the case again with one line: "Abrechnungsstelle Nord asks again after you said you paid on 21 Dec." with **I paid, write to them** and **Not paid after all**. Payments can cross in the post, so it does not say who is right.
 
+A mail that the person marked as paid can bring several bills as its papers. When one of them has the number or the sum of the mail, that one is paid. Else each stands under **Have a look** with "You said you paid the bill of this mail", and its page has **I paid it** and **Not paid yet**. Until the answer it is in no sum, and **Pay** is not offered. Its notices come on the same days as those of a bill to pay, with "Is this bill paid? It is due on 30 December", and open its page.
+
 ## Subscriptions
 
 | Row shows | Example |
 |---|---|
 | Name and what for | StreamBox, streaming |
 | Amount per month, then per year | 12.99 EUR a month, 155.88 EUR a year |
-| Next charge | 3 Jan |
+| Next charge | "Next charge Sun 3 Jan", or "Last taken Sat 5 Dec" when the papers name no next day |
 | How to end it | "Cancel any time, ends at month end", or "Cancel by Sun 28 Feb 2027" |
 
 | In the case | From |
@@ -314,6 +353,6 @@ The owner, 20 December 2026: build Your bills and the generated folders, all sli
 
 | Question | Recommended answer |
 |---|---|
-| Does the medical section of Your bills sit under the lock of Your health? | The rows stay outside the lock, showing name, amount and pay-by day only; the papers of a medical case open only after the lock, as health papers do |
+| Does the medical section of Your bills sit under the lock of Your health? | The rows stay outside the lock, showing name, amount and pay-by day only, and a mail of a medical bill under "Are these bills?" shows no subject; the papers of a medical case open only after the lock, as health papers do |
 | May Caboose read a bank statement the person shares, to mark bills paid and find subscriptions? | Yes, only when shared, read once and not kept. Never a bank sign-in |
 | Should a private health insurer's refund be part of a medical case ("sent to insurer", "refunded 80%")? | Later, as a state the person sets. Not in the first slices |

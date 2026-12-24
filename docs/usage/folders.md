@@ -179,6 +179,25 @@ When Caboose knows where you start, the first card and the notice say when to le
 
 From the day after the last one, the page offers **Close folder**. It does not close by itself, since a refund may still come.
 
+## Your bills
+
+**Your bills** is a folder that collects your bills from the mailboxes you turn on, and from papers and photos you add. The first look goes through all mails of the last 12 months, which can take a while. You can leave the page, and bills show as they are found.
+
+To find bills, your server sees the name, the domain and the subjects of everyone who wrote to you in that time, never the mail address. Of mails from senders of bills, and of every new mail, it also sees the names of attachments and the first lines. It reads bills and payment mails whole, with the sender's address.
+
+| On the page | What you can do |
+|---|---|
+| **To pay next** | **Pay** opens the bill with the best way to pay it. Caboose never pays by itself. **I paid it** marks it, with **Undo** |
+| **Are these older bills paid?** | Asked once after the first look, about bills long past their day. **All paid** marks those it showed, **Look at them** opens the list. On one bill, tap **I paid it** or **Not paid yet** |
+| **Have a look** | Type an amount or a day that could not be read, or say whether a mail is a bill. Your answers help with the next mails of that kind, and no sender is ever blocked |
+| The month | What is to pay and what you paid, for each currency. It comes after the first look |
+| **Subscriptions** | What is taken from your account by itself. Tap one to see how to end it |
+| **All bills** | Every bill by kind, also the paid ones |
+| **Add** | A scan, a photo, a file, or a mail that Caboose missed |
+| **Mail checked** | At the foot. Tap it for **Where to look**, where you turn mailboxes on and off and find what was read but gave no bill |
+
+The papers and the mail of a bill are on its own page. Those of a medical bill open only after your screen lock when the lock of the app is on.
+
 ## Add from the folder page
 
 Tap **Add** near the top of an open folder (or beside a day on a trip) to add anything yourself:
