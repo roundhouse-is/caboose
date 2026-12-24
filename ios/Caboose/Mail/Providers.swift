@@ -176,18 +176,6 @@ nonisolated enum MailLookup {
         return URLSession(configuration: c)
     }()
 
-    private final class HttpsOnlyRedirect: NSObject, URLSessionTaskDelegate {
-        let allowLocalHttp: Bool
-        init(allowLocalHttp: Bool) { self.allowLocalHttp = allowLocalHttp }
-        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-            guard let url = newRequest.url, MailLookup.isAllowed(url, allowLocalHttp: allowLocalHttp) else {
-                completionHandler(nil)
-                return
-            }
-            completionHandler(newRequest)
-        }
-    }
-
     private static func isAllowed(_ url: URL, allowLocalHttp: Bool) -> Bool {
         let scheme = url.scheme?.lowercased()
         if scheme == "https" { return true }
@@ -201,12 +189,11 @@ nonisolated enum MailLookup {
             URL(string: "https://autoconfig.\(domain)/mail/config-v1.1.xml"),
             URL(string: "https://\(domain)/.well-known/autoconfig/mail/config-v1.1.xml"),
         ].compactMap(\.self)
-        let delegate = HttpsOnlyRedirect(allowLocalHttp: allowLocalHttp)
         for u in candidates {
             guard isAllowed(u, allowLocalHttp: allowLocalHttp) else { continue }
             var req = URLRequest(url: u)
             req.setValue("application/xml, text/xml", forHTTPHeaderField: "Accept")
-            guard let (data, resp) = try? await session.data(for: req, delegate: delegate),
+            guard let (data, resp) = try? await session.data(for: req, hops: { _, new, _ in new.url.map { isAllowed($0, allowLocalHttp: allowLocalHttp) } == true ? new : nil }),
                   let http = resp as? HTTPURLResponse,
                   (200..<300).contains(http.statusCode),
                   let finalUrl = http.url, isAllowed(finalUrl, allowLocalHttp: allowLocalHttp),

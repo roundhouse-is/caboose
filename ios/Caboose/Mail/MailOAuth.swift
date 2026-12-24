@@ -201,7 +201,7 @@ nonisolated enum MailOAuth {
         req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         do {
-            let (data, resp) = try await session.data(for: req, delegate: SameHost())
+            let (data, resp) = try await session.data(for: req, hops: SameHost.rule)
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
             return parseToken(code: code, body: String(decoding: data, as: UTF8.self), now: now, prevRefresh: prevRefresh, prevScope: prevScope, isFirst: isFirst)
         } catch {

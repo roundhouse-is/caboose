@@ -29,7 +29,7 @@ private final class Trusting: NSObject, URLSessionDelegate {
     private func save(_ strict: Bool) async throws -> Int? {
         var r = URLRequest(url: try #require(URL(string: http.url + "/memories")))
         r.httpMethod = "POST"; r.httpBody = Data(body.utf8); r.setValue("Bearer k", forHTTPHeaderField: "Authorization")
-        return (try await session.data(for: r, delegate: SameHost(strict: strict)).1 as? HTTPURLResponse)?.statusCode
+        return (try await session.data(for: r, hops: strict ? SameHost.rule : SameHost.loose).1 as? HTTPURLResponse)?.statusCode
     }
     private let body = #"{"text":"The rope came on Monday."}"#
     private var posts: [StandIn.Request] { https.requests.filter { $0.method == "POST" } }
@@ -62,5 +62,69 @@ private final class Trusting: NSObject, URLSessionDelegate {
         away.on("/b") { _ in .json(200, "{}") }
         #expect(try await save(false) == 200)
         #expect(away.requests.map(\.path) == ["/a", "/b"] && away.requests.allSatisfy { $0.headers["authorization"] == nil })
+    }
+
+    /// Red while one task followed the first redirect and was refused the second: in some of these chains URLSession then gave neither an answer
+    /// nor an error, and the app stopped.
+    @Test func aChainThatStopsAlwaysHasItsAnswer() async throws {
+        let away = "http://localhost:9/there"
+        leads(http, "/one", 302, to: "/two"); leads(http, "/two", 302, to: away)
+        let r = URLRequest(url: try #require(URL(string: http.url + "/one")))
+        for _ in 0..<100 {
+            let s = URLSession(configuration: .ephemeral)
+            defer { s.invalidateAndCancel() }
+            #expect((try await s.data(for: r, hops: SameHost.rule).1 as? HTTPURLResponse)?.statusCode == 302)
+            let (bytes, answer) = try await s.bytes(for: r, hops: SameHost.rule)
+            bytes.task.cancel()
+            #expect((answer as? HTTPURLResponse)?.statusCode == 302 && answer.url?.path() == "/two")
+        }
+        #expect(http.requests.count == 400)
+    }
+
+    /// The ways of the app that read an answer by themselves.
+    @Test func speechAndTheMailSettingsStopWhereTheyMust() async throws {
+        let sound = Data(count: 4_800)
+        leads(http, "/v1/audio/speech", 307, to: "/v2/speech"); http.on("/v2/speech") { _ in StandIn.Reply(type: "audio/pcm", pieces: [sound]) }
+        #expect(try await Server(url: http.url, key: "k").speech("The rope came.", model: "m", voice: "").pcm == sound)
+        #expect(http.requests.last?.method == "POST" && http.requests.last?.body.contains("The rope came.") == true && http.requests.last?.headers["authorization"] == "Bearer k")
+        http.on("/v2/speech") { _ in var r = StandIn.Reply.json(307, ""); r.headers["Location"] = "http://localhost:9/v1/audio/speech"; return r }
+        for _ in 0..<20 {
+            let e = await #expect(throws: ServerError.self) { _ = try await Server(url: http.url, key: "k").speech("The rope came.", model: "m", voice: "") }
+            #expect(e?.message.contains("http://localhost:9") == true, "\(e?.message ?? "")")
+        }
+        leads(http, "/mail", 302, to: "/mail2"); leads(http, "/mail2", 302, to: "http://plain.example/mail")
+        let from = try #require(URL(string: http.url + "/mail"))
+        for _ in 0..<20 { #expect(await MailLookup.autoconfig("example.org", urls: [from], allowLocalHttp: true) == nil) }
+        #expect(http.requests.count { $0.path == "/mail2" } == 20)
+    }
+
+    @Test func aHopKeepsWhatWasAskedAndAChainEnds() throws {
+        func ask(_ s: String) throws -> URLRequest { URLRequest(url: try #require(URL(string: s))) }
+        func answer(_ s: String, _ code: Int) throws -> HTTPURLResponse {
+            let at = try #require(URL(string: s))
+            return try #require(HTTPURLResponse(url: at, statusCode: code, httpVersion: nil, headerFields: nil))
+        }
+        var post = try ask("http://mem.example/a"); post.httpMethod = "POST"; post.httpBody = Data(body.utf8); post.timeoutInterval = 600
+        var new = try ask("http://mem.example/b"); new.httpMethod = "POST"
+        var hops = Hops(post, SameHost.rule)
+        #expect(try hops.goOn(new, answer("http://mem.example/a", 307)))
+        #expect(hops.request.url == new.url && hops.request.httpBody == post.httpBody && hops.request.timeoutInterval == 600)
+        #expect(try hops.goOn(ask("http://mem.example/done"), answer("http://mem.example/b", 303)))
+        #expect(hops.request.httpMethod == "GET" && hops.request.httpBody == nil && hops.request.timeoutInterval == 600)
+        #expect(try !hops.goOn(nil, answer("http://mem.example/done", 200)))
+
+        let round = try ask("http://mem.example/round")
+        var more = Hops(round, SameHost.rule)
+        for _ in 0..<20 { #expect(try more.goOn(round, answer("http://mem.example/round", 302))) }
+        #expect(throws: URLError(.httpTooManyRedirects)) { try more.goOn(round, answer("http://mem.example/round", 302)) }
+    }
+
+    /// A cookie of one host does not come along to another as a header.
+    @Test func aCookieStaysWithItsHost() async throws {
+        let away = try StandIn(), there = away.url.replacingOccurrences(of: "127.0.0.1", with: "localhost")
+        http.on("/a") { _ in var r = StandIn.Reply.json(302, ""); r.headers["Location"] = "/b"; r.headers["Set-Cookie"] = "s=1; Path=/"; return r }
+        leads(http, "/b", 302, to: there + "/c"); away.on("/c") { _ in .json(200, "{}") }
+        _ = try await session.data(for: URLRequest(url: try #require(URL(string: http.url + "/a"))), hops: SameHost.loose)
+        #expect(http.requests.last?.headers["cookie"] == "s=1" && away.requests.count == 1 && away.requests.first?.headers["cookie"] == nil)
     }
 }

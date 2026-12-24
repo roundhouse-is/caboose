@@ -116,7 +116,7 @@ nonisolated struct Server: ChatBackend, Sendable {
         c.httpCookieStorage = nil
         // A model may think for minutes before it says anything.
         c.timeoutIntervalForRequest = 600
-        return URLSession(configuration: c, delegate: SameHost(strict: false), delegateQueue: nil)
+        return URLSession(configuration: c, delegate: NoRedirect(), delegateQueue: nil)
     }()
 
     private func request(_ path: String, intent: String = "interactive", timeout: TimeInterval? = nil) throws -> URLRequest {
@@ -147,7 +147,7 @@ nonisolated struct Server: ChatBackend, Sendable {
 
     private func send(_ r: URLRequest) async throws -> (Data, HTTPURLResponse) {
         let data: Data, resp: URLResponse
-        do { (data, resp) = try await Self.session.data(for: r) } catch {
+        do { (data, resp) = try await Self.session.data(for: r, hops: SameHost.loose) } catch {
             try Task.checkCancellation()
             throw ServerError.unreachable.by(name)
         }
@@ -171,7 +171,7 @@ nonisolated struct Server: ChatBackend, Sendable {
     private func listed() async -> Checked {
         if !ServerKey.fits(key) { return .badKey }
         do {
-            let (data, resp) = try await Self.session.data(for: request(listPath, timeout: 15))
+            let (data, resp) = try await Self.session.data(for: request(listPath, timeout: 15), hops: SameHost.loose)
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
             switch code {
             // Google says this about a key it does not know.
@@ -237,14 +237,14 @@ nonisolated struct Server: ChatBackend, Sendable {
         if service == .openRouter { return await OpenRouter.account(url, key: key).signedOut ? .refused : nil }
         let code: Int?
         if let usage = service?.usage {
-            let (data, resp) = try await Self.session.data(for: request(usage, timeout: 15))
+            let (data, resp) = try await Self.session.data(for: request(usage, timeout: 15), hops: SameHost.loose)
             code = (resp as? HTTPURLResponse)?.statusCode
             if code == 403 { return KeyReason.placed(String(decoding: data, as: UTF8.self)) ? .notAllowed(Reason.quote(ServerError.refused(403, body: data).said)) : .noPlan }
         } else {
             var r = try request(path(.chat), timeout: 15)
             r.httpMethod = "POST"; r.setValue("application/json", forHTTPHeaderField: "Content-Type")
             r.httpBody = Data(#"{"model":"","messages":[]}"#.utf8)
-            code = (try await Self.session.data(for: r).1 as? HTTPURLResponse)?.statusCode
+            code = (try await Self.session.data(for: r, hops: SameHost.loose).1 as? HTTPURLResponse)?.statusCode
         }
         return code == 401 ? .refused : nil
     }
@@ -427,7 +427,7 @@ nonisolated struct Server: ChatBackend, Sendable {
         if let h = service?.session { r.setValue(ask.session, forHTTPHeaderField: h) }
         r.httpBody = Data(ResponsesBody.of(ask.model, ask.messages, tools: ask.tools, choice: ask.toolChoice, grouped: false).encoded.utf8)
         let bytes: URLSession.AsyncBytes, resp: URLResponse
-        do { (bytes, resp) = try await Self.session.bytes(for: r) } catch {
+        do { (bytes, resp) = try await Self.session.bytes(for: r, hops: SameHost.loose) } catch {
             try Task.checkCancellation()
             throw ServerError.unreachable.by(name)
         }
@@ -459,7 +459,7 @@ nonisolated struct Server: ChatBackend, Sendable {
         if let h = service?.session { r.setValue(ask.session, forHTTPHeaderField: h) }
         r.httpBody = Data(ask.body(marks: CacheMarks.wanted(service, ask.model)).utf8)
         let bytes: URLSession.AsyncBytes, resp: URLResponse
-        do { (bytes, resp) = try await Self.session.bytes(for: r) } catch {
+        do { (bytes, resp) = try await Self.session.bytes(for: r, hops: SameHost.loose) } catch {
             try Task.checkCancellation()
             throw ServerError.unreachable.by(name)
         }
@@ -557,10 +557,13 @@ nonisolated struct Server: ChatBackend, Sendable {
         r.httpMethod = "POST"
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         r.httpBody = Data(body.encoded.utf8)
-        let delegate = SpeechDelegate()
-        let outcome: SpeechDelegate.HeadOutcome
+        var hops = Hops(r, SameHost.loose), delegate = SpeechDelegate(), outcome: SpeechDelegate.HeadOutcome
         do {
-            outcome = try await delegate.start(r, on: Self.session)
+            outcome = try await delegate.start(hops.request, on: Self.session)
+            while case .refused(let http, _) = outcome, try hops.goOn(delegate.stop.new, http) {
+                delegate = SpeechDelegate()
+                outcome = try await delegate.start(hops.request, on: Self.session)
+            }
         } catch {
             try Task.checkCancellation()
             throw ServerError.unreachable.by(name)
@@ -570,7 +573,7 @@ nonisolated struct Server: ChatBackend, Sendable {
             throw await refused(http, data)
         case .ok(let http):
             let rate = http.value(forHTTPHeaderField: "x-roundhouse-sample-rate").flatMap(Double.init) ?? 24_000
-            let serverName = name
+            let serverName = name, delegate = delegate
             return SpeechStream(rate: rate, next: {
                 do { return try await delegate.next() }
                 catch {
@@ -611,6 +614,7 @@ private nonisolated final class SpeechDelegate: NSObject, URLSessionDataDelegate
         case refused(HTTPURLResponse, Data)
     }
 
+    let stop = HeldRedirect()
     private let lock = NSLock()
     private var task: URLSessionDataTask?
     private var head: CheckedContinuation<HeadOutcome, Error>?
@@ -686,6 +690,9 @@ private nonisolated final class SpeechDelegate: NSObject, URLSessionDataDelegate
         w?.resume(throwing: CancellationError())
     }
 
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        stop.urlSession(session, task: task, willPerformHTTPRedirection: response, newRequest: newRequest, completionHandler: completionHandler)
+    }
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
         guard let http = response as? HTTPURLResponse else {
             let h = lock.withLock { done = true; defer { head = nil; task = nil }; return head }

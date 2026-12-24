@@ -195,7 +195,7 @@ nonisolated struct OAuth: Sendable {
         r.httpMethod = "POST"; r.httpBody = Data(body.utf8)
         r.setValue(type, forHTTPHeaderField: "Content-Type"); r.setValue("application/json", forHTTPHeaderField: "Accept")
         do {
-            let (data, resp) = try await http.data(for: r, delegate: SameHost())
+            let (data, resp) = try await http.data(for: r, hops: SameHost.rule)
             return ((resp as? HTTPURLResponse)?.statusCode ?? 0, JSON.parse(String(decoding: data, as: UTF8.self)))
         } catch { try Task.checkCancellation(); throw away }
     }

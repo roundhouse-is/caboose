@@ -1,29 +1,75 @@
 import Foundation
+import Synchronization
 
-/// Keeps a key with the server it is for: a redirect is followed only to the same host, and never from https to http. Not `strict`, it is
-/// followed anywhere when nothing but a question goes along, for what carries no key of its own. Either way a POST stays one.
-nonisolated final class SameHost: NSObject, URLSessionTaskDelegate {
-    private let strict: Bool
-    init(strict: Bool = true) { self.strict = strict }
+/// A request and the redirects after it, each sent as a request of its own. A task of URLSession that followed one redirect and is refused the
+/// next can end with no answer and no error (iOS 27.2), and `data(for:)` then stops the app. A task that is refused its first one always
+/// has its answer, so no task that may refuse one follows any.
+nonisolated struct Hops {
+    /// The request to go on with, or nil: what was asked, what URLSession would ask next, and the code of the answer.
+    typealias Rule = @Sendable (_ was: URLRequest, _ new: URLRequest, _ code: Int) -> URLRequest?
+    private(set) var request: URLRequest
+    private let rule: Rule
+    private var posted = false, left = 20
+    init(_ request: URLRequest, _ rule: @escaping Rule) { self.request = request; self.rule = rule }
+
+    /// Whether `request`, which is the next one then, goes out after this answer. `new`: see `HeldRedirect`. What saves or costs something is sent
+    /// again once for the whole chain, so that no server gets it many times.
+    mutating func goOn(_ new: URLRequest?, _ answer: URLResponse) throws -> Bool {
+        guard let new, let http = answer as? HTTPURLResponse else { return false }
+        var was = request
+        // iOS can have made https of it by itself.
+        was.url = http.url
+        guard let to = rule(was, new, http.statusCode) else { return false }
+        if to.httpMethod == "POST" { if posted { return false }; posted = true }
+        if left == 0 { throw URLError(.httpTooManyRedirects) }
+        left -= 1
+        // The rest, such as the time it may take, is as it was asked for.
+        if to.httpMethod != request.httpMethod { request.httpBody = nil }
+        request.url = to.url; request.httpMethod = to.httpMethod
+        // Setting them all at once leaves those that `to` does not have, such as a key.
+        for name in (request.allHTTPHeaderFields ?? [:]).keys { request.setValue(nil, forHTTPHeaderField: name) }
+        request.allHTTPHeaderFields = to.allHTTPHeaderFields
+        return true
+    }
+}
+
+/// Refuses every redirect, and keeps what URLSession would have asked next.
+nonisolated final class HeldRedirect: NSObject, URLSessionTaskDelegate {
+    private let kept = Mutex<URLRequest?>(nil)
+    var new: URLRequest? { kept.withLock { $0 } }
     // The async form of this method crashes the compiler of Xcode 27.2.
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-        completionHandler(Self.next(task, response, newRequest, strict: strict))
+        kept.withLock { $0 = newRequest }
+        completionHandler(nil)
     }
+}
+
+nonisolated extension URLSession {
+    /// As `data(for:)`, with the redirects that `rule` lets through.
+    func data(for r: URLRequest, hops rule: @escaping Hops.Rule) async throws -> (Data, URLResponse) {
+        var hops = Hops(r, rule)
+        while true {
+            let stop = HeldRedirect(), got = try await data(for: hops.request, delegate: stop)
+            if try !hops.goOn(stop.new, got.1) { return got }
+        }
+    }
+    /// As `bytes(for:)`, with the redirects that `rule` lets through.
+    func bytes(for r: URLRequest, hops rule: @escaping Hops.Rule) async throws -> (URLSession.AsyncBytes, URLResponse) {
+        var hops = Hops(r, rule)
+        while true {
+            let stop = HeldRedirect(), got = try await bytes(for: hops.request, delegate: stop)
+            do { if try !hops.goOn(stop.new, got.1) { return got } } catch { got.0.task.cancel(); throw error }
+            got.0.task.cancel()
+        }
+    }
+}
+
+/// Keeps a key with the server it is for: a redirect is followed only to the same host, and never from https to http. `loose`, it is
+/// followed anywhere when nothing but a question goes along, for what carries no key of its own. Either way a POST stays one.
+nonisolated enum SameHost {
+    static let rule: Hops.Rule = { next($0, $1, $2) }
+    static let loose: Hops.Rule = { next($0, $1, $2, strict: false) }
     private static let asks: Set = ["GET", "HEAD", "PROPFIND"]
-    private nonisolated(unsafe) static let sentAgain = malloc(1)!
-    /// The request `task` goes on with after this answer. A chain can have several, and each is measured by the one before it. What saves or
-    /// costs something is sent again once for the whole chain, so that no server gets it many times.
-    static func next(_ task: URLSessionTask, _ response: HTTPURLResponse, _ new: URLRequest, strict: Bool = true) -> URLRequest? {
-        guard let was = task.originalRequest, var hop = task.currentRequest else { return nil }
-        hop.url = response.url
-        // The body of a hop is a stream that was read already, that of the first request is still there.
-        if hop.httpMethod == was.httpMethod { hop.httpBodyStream = nil; hop.httpBody = was.httpBody }
-        let next = next(hop, new, response.statusCode, strict: strict)
-        guard next?.httpMethod == "POST" else { return next }
-        guard objc_getAssociatedObject(task, sentAgain) == nil else { return nil }
-        objc_setAssociatedObject(task, sentAgain, true, .OBJC_ASSOCIATION_RETAIN)
-        return next
-    }
     /// `was` is the request that `code` answered. Nil when it is not sent on. After a 301 or 302 URLSession sends a POST on as a GET without
     /// its body, and the answer to that looks like success. So it goes again as it was when only http became https, and else not at all.
     static func next(_ was: URLRequest?, _ new: URLRequest, _ code: Int = 307, strict: Bool = true) -> URLRequest? {

@@ -6,7 +6,7 @@ import Foundation
     nonisolated private static let session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
         c.timeoutIntervalForRequest = 30; c.timeoutIntervalForResource = 30
-        return URLSession(configuration: c, delegate: SameHost(strict: false), delegateQueue: nil)
+        return URLSession(configuration: c, delegate: NoRedirect(), delegateQueue: nil)
     }()
 
     static func reset() { picks = [:] }
@@ -71,7 +71,7 @@ import Foundation
         if !key.isEmpty { r.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
         r.httpBody = Data(JSON.obj(("url", .string(target)), ("formats", .array([.string("markdown")]))).encoded.utf8)
         let data: Data, resp: URLResponse
-        do { (data, resp) = try await session.data(for: r) } catch is CancellationError { throw CancellationError()
+        do { (data, resp) = try await session.data(for: r, hops: SameHost.loose) } catch is CancellationError { throw CancellationError()
         } catch let u as URLError where u.code == .cancelled && Task.isCancelled { throw CancellationError()
         } catch let u as URLError where [.notConnectedToInternet, .cannotFindHost, .dnsLookupFailed, .cannotConnectToHost, .networkConnectionLost].contains(u.code) {
             throw SearchFault(why: "it could not be reached", kind: .offline, offline: true)

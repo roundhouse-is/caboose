@@ -58,14 +58,14 @@ nonisolated struct MemClient: Sendable {
     /// There is a key, and it does not open now. Mem is not asked without it.
     var shut = false
 
-    private static func session(_ seconds: Double, _ guardian: URLSessionDelegate) -> URLSession {
+    private static func session(_ seconds: Double) -> URLSession {
         let c = URLSessionConfiguration.ephemeral
         c.timeoutIntervalForRequest = seconds; c.timeoutIntervalForResource = seconds
-        return URLSession(configuration: c, delegate: guardian, delegateQueue: nil)
+        return URLSession(configuration: c, delegate: NoRedirect(), delegateQueue: nil)
     }
-    private static let quick = session(8, SameHost())
+    private static let quick = session(8)
     /// A chat can be large, and it is sent to the address that was set and no other.
-    private static let bulk = session(60, NoRedirect())
+    private static let bulk = session(60)
     private static let silent: Set<URLError.Code> = [.cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .notConnectedToInternet, .appTransportSecurityRequiresSecureConnection]
 
     @concurrent private func ask(_ method: String, _ path: String, query: [(String, String)] = [], _ body: JSON? = nil, _ extra: [String: String] = [:], on s: URLSession = quick) async throws -> String {
@@ -81,7 +81,7 @@ nonisolated struct MemClient: Sendable {
         for (k, v) in extra { r.setValue(v, forHTTPHeaderField: k) }
         if let body { r.httpBody = Data(body.encoded.utf8); r.setValue("application/json", forHTTPHeaderField: "Content-Type") }
         let data: Data, resp: URLResponse
-        do { (data, resp) = try await s.data(for: r) } catch {
+        do { (data, resp) = s === Self.bulk ? try await s.data(for: r) : try await s.data(for: r, hops: SameHost.rule) } catch {
             try Task.checkCancellation()
             throw MemFault(kind: .unreachable, words: MemFault.away.words, lost: (error as? URLError).map { !Self.silent.contains($0.code) } ?? true)
         }

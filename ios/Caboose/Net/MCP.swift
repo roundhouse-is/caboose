@@ -339,7 +339,7 @@ final class MCPClient {
     /// Stops reading at the reply, because a server may keep the stream open after it.
     @concurrent nonisolated private static func send(_ r: URLRequest, want: Int?, redirects: Bool) async throws -> Answer {
         do {
-            let (bytes, resp) = try await http.bytes(for: r, delegate: redirects ? SameHost() : NoRedirect())
+            let (bytes, resp) = redirects ? try await http.bytes(for: r, hops: SameHost.rule) : try await http.bytes(for: r, delegate: NoRedirect())
             defer { bytes.task.cancel() }
             let h = resp as? HTTPURLResponse
             var a = Answer(code: h?.statusCode ?? 0, session: h?.value(forHTTPHeaderField: "Mcp-Session-Id"), challenge: h?.value(forHTTPHeaderField: "WWW-Authenticate"))

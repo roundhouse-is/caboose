@@ -43,7 +43,7 @@ struct DriveApi {
         return e is DriveFault ? e : DriveFault(.offline)
     }
     static func ask(_ r: URLRequest) async throws -> DriveAnswer {
-        do { let (d, resp) = try await web.data(for: r, delegate: SameHost()); return DriveAnswer(resp, d) } catch { throw fault(error) }
+        do { let (d, resp) = try await web.data(for: r, hops: SameHost.rule); return DriveAnswer(resp, d) } catch { throw fault(error) }
     }
     private func send(_ r: URLRequest, by how: (URLRequest) async throws -> DriveAnswer = Self.ask) async throws -> DriveAnswer {
         var r = r, used = try await token("")

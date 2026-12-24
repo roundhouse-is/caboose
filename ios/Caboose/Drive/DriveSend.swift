@@ -120,7 +120,10 @@ final class DriveSend: NSObject, DriveCarrier, URLSessionDataDelegate {
         }
     }
     nonisolated func urlSession(_ s: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-        completionHandler(SameHost.next(task, response, newRequest))
+        var was = task.currentRequest
+        was?.url = response.url; was?.httpBodyStream = nil
+        // One task has to do here, since only that goes on without the app. When it ends without an answer, `DriveAnswer` has the code 0.
+        completionHandler(SameHost.next(was, newRequest, response.statusCode))
     }
     nonisolated func urlSession(_ s: URLSession, task: URLSessionTask, didCompleteWithError e: Error?) {
         let response = task.response

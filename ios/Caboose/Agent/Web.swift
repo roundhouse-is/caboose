@@ -81,7 +81,7 @@ nonisolated enum Web {
     static let session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
         c.timeoutIntervalForRequest = 20
-        return URLSession(configuration: c, delegate: SameHost(strict: false), delegateQueue: nil)
+        return URLSession(configuration: c, delegate: NoRedirect(), delegateQueue: nil)
     }()
 
     // MARK: Search
@@ -264,7 +264,7 @@ nonisolated enum Web {
     }
     private static func fetch(_ r: URLRequest, delegate: (any URLSessionTaskDelegate)? = nil) async throws -> (Data, HTTPURLResponse) {
         let data: Data, resp: URLResponse
-        do { (data, resp) = try await session.data(for: r, delegate: delegate) } catch {
+        do { (data, resp) = if let delegate { try await session.data(for: r, delegate: delegate) } else { try await session.data(for: r, hops: SameHost.loose) } } catch {
             try Task.checkCancellation()
             throw ToolFault(late(error) ?? "The site could not be reached.")
         }

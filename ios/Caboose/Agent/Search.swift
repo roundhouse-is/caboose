@@ -250,7 +250,7 @@ nonisolated struct SearchProvider: Sendable {
     private static let session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
         c.timeoutIntervalForRequest = 20; c.timeoutIntervalForResource = 20
-        return URLSession(configuration: c, delegate: SameHost(), delegateQueue: nil)
+        return URLSession(configuration: c, delegate: NoRedirect(), delegateQueue: nil)
     }()
 
     init(_ kind: SearchKind, url: String = "", key: String = "", kagiMcpURL: String = "", kagiBearer: (@MainActor @Sendable () -> Bearer?)? = nil, shut: Bool = false) {
@@ -274,7 +274,7 @@ nonisolated struct SearchProvider: Sendable {
         if kind == .parallel || kind == .exa { return try await mcp(q) }
         let r = try request(query, where: w)
         let data: Data, resp: URLResponse
-        do { (data, resp) = try await Self.session.data(for: r) } catch {
+        do { (data, resp) = try await Self.session.data(for: r, hops: SameHost.rule) } catch {
             try Task.checkCancellation()
             let u = error as? URLError
             if let u, [.notConnectedToInternet, .cannotFindHost, .dnsLookupFailed, .cannotConnectToHost, .networkConnectionLost].contains(u.code) {
