@@ -201,6 +201,13 @@ class ComputerPagesTest {
         }
     }
 
+    /** An AI that is on again is no news. A state from before the news cannot say that. */
+    @Test fun whatIsOverIsNoNews() = runBlocking {
+        val pretend = PretendComputers(""); scan(pretend); desk(pretend).refresh(); val book = store.book
+        fun heard(n: Long) = book.hears(PretendComputers.FIRST, ComputerLive.News(ComputerNumbered(n = n, at = NOW, news = ComputerNews.SwitchedOff(ComputerNewsSwitchedOffInner()))), NOW).news?.n
+        assertNull(heard(1)); assertEquals(2L, heard(2))
+    }
+
     /** The computer cannot call a phone, so the phone looks when it comes to the front: put back there, it is connected without a code. */
     @Test fun aPhoneThatWasPutBackIsConnectedWhenTheAppComesToTheFront() = runBlocking {
         val pretend = PretendComputers(""); scan(pretend); pretend.set("second"); scan(pretend)

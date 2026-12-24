@@ -50,7 +50,7 @@ class ComputerPageWordsTest {
         of("top").forEach { assertEquals(it.toString(), it.line(), ComputerPageWords.top(it.standing(), "Studio", last, now, ZoneOffset.UTC)) }
         of("gone").forEach { assertEquals(it.toString(), it.line(), ComputerPageWords.gone(it.standing(), "Studio", now, ZoneOffset.UTC)) }
         // Its AI is not spoken of on these pages.
-        for (s in listOf(Standing.NoAi, Standing.NoRoom, Standing.GettingReady(4), Standing.Busy(1, 2))) assertEquals(Standing.Ready, s.worker)
+        for (s in listOf(Standing.NoAi, Standing.NoRoom, Standing.SwitchedOff,Standing.GettingReady(4), Standing.Busy(1, 2))) assertEquals(Standing.Ready, s.worker)
     }
 
     @Test fun foldersAndFilesHaveTheirWords() {

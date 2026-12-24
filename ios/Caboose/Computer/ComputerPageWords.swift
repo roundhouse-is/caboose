@@ -148,5 +148,5 @@ nonisolated enum ComputerPageWords {
 
 nonisolated extension Standing {
     /// How it stands without its AI: a computer that can work is ready, whatever its AI does.
-    var worker: Standing { switch self { case .noAi, .gettingReady, .noRoom, .busy: .ready; default: self } }
+    var worker: Standing { switch self { case .noAi, .gettingReady, .noRoom, .switchedOff, .busy: .ready; default: self } }
 }

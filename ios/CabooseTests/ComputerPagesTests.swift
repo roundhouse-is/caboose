@@ -69,7 +69,7 @@ private final class Here {}
         for c in try of("top") { #expect(try ComputerPageWords.top(standing(c), "Studio", last: last, now: now, zone: .gmt) == line(c), "\(c)") }
         for c in try of("gone") { #expect(try ComputerPageWords.gone(standing(c), "Studio", zone: .gmt) == line(c), "\(c)") }
         // Its AI is not spoken of on these pages.
-        for s in [Standing.noAi, .noRoom, .gettingReady(seconds: 4), .busy(before: 1, seconds: 2)] { #expect(s.worker == .ready) }
+        for s in [Standing.noAi, .noRoom, .switchedOff, .gettingReady(seconds: 4), .busy(before: 1, seconds: 2)] { #expect(s.worker == .ready) }
     }
 
     @Test func foldersAndFilesHaveTheirWords() throws {
@@ -283,6 +283,14 @@ private final class Here {}
             #expect(ComputerPageWords.gone(try #require(desk.view.standing(network: true, now: now)), "Studio")?.title.hasPrefix("This phone was removed at Studio.") == true)
             pretend.set(""); await desk.refresh(); #expect(desk.view.standing(network: true, now: now)?.worker == .ready)
         }
+    }
+
+    /// An AI that is on again is no news. A state from before the news cannot say that.
+    @Test(.timeLimit(.minutes(1))) func whatIsOverIsNoNews() async throws {
+        let pretend = PretendComputers(""); await scan(pretend); await desk(pretend).refresh()
+        var book = try store.book
+        func heard(_ n: Int64) -> Int64? { book.hears(PretendComputers.first, .news(.init(n: n, at: 1, news: .switchedOff(.init(service: nil, name: nil)))), now: now)?.n }
+        #expect(heard(1) == nil); #expect(heard(2) == 2)
     }
 
     /// The computer cannot call a phone, so the phone looks when it comes to the front: put back there, it is connected without a code.

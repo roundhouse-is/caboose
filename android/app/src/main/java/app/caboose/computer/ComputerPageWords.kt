@@ -158,4 +158,4 @@ object ComputerPageWords {
 }
 
 /** How it stands without its AI: a computer that can work is ready, whatever its AI does. */
-val Standing.worker: Standing get() = when (this) { Standing.NoAi, is Standing.GettingReady, Standing.NoRoom, is Standing.Busy -> Standing.Ready; else -> this }
+val Standing.worker: Standing get() = when (this) { Standing.NoAi, is Standing.GettingReady, Standing.NoRoom, Standing.SwitchedOff, is Standing.Busy -> Standing.Ready; else -> this }

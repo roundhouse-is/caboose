@@ -89,7 +89,7 @@ data class MetComputer(
  * in the book was disconnected: a late message does not bring it back.
  */
 data class ComputerBook(val computers: List<KnownComputer> = emptyList(), val met: List<MetComputer> = emptyList()) {
-    /** [news] is what the person has not seen yet. */
+    /** [news] is what the person has not seen yet and what is still so, see [ContractRules.isStillNews]. */
     data class Heard(val book: ComputerBook, val news: ComputerNumbered? = null)
 
     operator fun get(id: String) = computers.firstOrNull { it.id == id }
@@ -145,7 +145,7 @@ data class ComputerBook(val computers: List<KnownComputer> = emptyList(), val me
             }
         }
         val news = (live as? ComputerLive.News)?.content
-        return Heard(book, news?.takeIf { n -> this[id]?.let { n.n > it.shown || n.n in it.ends } == true })
+        return Heard(book, news?.takeIf { n -> this[id]?.let { (n.n > it.shown || n.n in it.ends) && ContractRules.isStillNews(n, it.state) } == true })
     }
 
     /** News up to this number were shown or written down. It never goes back, also when two come in the wrong order. */

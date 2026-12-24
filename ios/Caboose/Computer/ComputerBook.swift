@@ -138,7 +138,7 @@ nonisolated struct ComputerBook: Sendable {
     /// The time of the first look stays, unless the clock went back behind it.
     mutating func notChecked(_ id: ComputerId, now: Int) { change(id) { $0.unchecked = min($0.unchecked ?? now, now) } }
 
-    /// Returns the news that the person has not seen yet.
+    /// Returns the news that the person has not seen yet and that is still so, see `ContractRules.isStillNews`.
     mutating func hears(_ id: String, _ live: ComputerLive, now: Int) -> ComputerNumbered? {
         guard let known = self[id] else { return nil }
         change(id) { c in
@@ -154,7 +154,7 @@ nonisolated struct ComputerBook: Sendable {
             case .turn: break
             }
         }
-        guard case .news(let n) = live, Int(n.n) > known.shown || known.ends[Int(n.n)] != nil else { return nil }
+        guard case .news(let n) = live, Int(n.n) > known.shown || known.ends[Int(n.n)] != nil, ContractRules.isStillNews(n, known.state) else { return nil }
         return n
     }
 
