@@ -1,3 +1,4 @@
+import AuthenticationServices
 import Foundation
 import Testing
 @testable import Caboose
@@ -129,8 +130,7 @@ import Testing
         #expect(signIn.status == .needsAdmin)
 
         // Cancelled browser session
-        struct Cancelled: Error {}
-        _ = await signIn.run(address: "sam@outlook.com", send: false, mailboxes: mailboxes, browser: { _ in throw Cancelled() })
+        _ = await signIn.run(address: "sam@outlook.com", send: false, mailboxes: mailboxes, browser: { _ in throw ASWebAuthenticationSessionError(.canceledLogin) })
         #expect(signIn.status == .failed("Sign-in was cancelled."))
 
         // Missing refresh token fails without saving

@@ -341,8 +341,8 @@ import Vision
         let was = app.lock.revision
         let w = try await window(Text("Chats").modifier(CoverOverLock(under: false, look: .light, lock: app.lock)))
         defer { w.isHidden = true }
-        stage.now += 1
         try await until("nobody looked at the lock") { app.lock.revision != was }
+        stage.now += 1
         #expect(app.lock.isShut)
     }
 }
