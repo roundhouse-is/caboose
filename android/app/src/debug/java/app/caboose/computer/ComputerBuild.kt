@@ -22,6 +22,11 @@ object ComputerBuild {
     val meeting: ComputerMeeting? get() = pretend
     val standIn: ComputerStandIn? get() = pretend?.takeUnless { it.withCamera }
 
+    /** Null when the phone itself says whether it is on mobile data. */
+    val mobile: Boolean? get() = pretend?.mobile
+    /** What is free on this phone, in the place of the real number. */
+    val free: Long? get() = pretend?.free
+
     /** The door is one computer, and [ComputerCatchUp] looks whether it is the right one. */
     fun line(id: ComputerId, key: String): ComputerLine? = pretend?.let { return it.line(id) } ?: door?.let { PlainLine(it).with(key) }
 

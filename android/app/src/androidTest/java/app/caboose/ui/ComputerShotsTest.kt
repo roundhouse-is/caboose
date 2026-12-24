@@ -26,10 +26,15 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.test.platform.app.InstrumentationRegistry
 import app.caboose.computer.ComputerBuild
+import app.caboose.computer.ComputerDesk
 import app.caboose.computer.ComputerPageWords
 import app.caboose.computer.ComputerStore
+import app.caboose.data.AppDb
+import app.caboose.data.ChatFiles
 import app.caboose.data.Prefs
 import app.caboose.data.Settings
+import app.caboose.data.mediaItems
+import app.caboose.surfaces.Handoff
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -56,7 +61,8 @@ class ComputerShotsTest {
     private val left = mutableStateOf(0)
 
     private fun door(words: String) = ComputerBuild.read(ctx, Intent().putExtra("computer_door", if (words == "off") "" else "pretend:$words"))
-    private fun forget() = store.book.computers.map { it.id }.forEach(store::disconnect)
+    /** The desks live as long as the app, so they have to forget it too. */
+    private fun forget() = store.book.computers.map { it.id }.forEach { id -> store.disconnect(id); runBlocking { ComputerDesk.of(ctx, id).disconnect() } }
     @Before fun setUp() { runBlocking { Prefs.get(ctx).update { Settings(theme = look, onboarded = true) } }; GatewayLink.network.value = true; forget() }
     @After fun tidy() { forget(); door("off") }
 
@@ -143,7 +149,7 @@ class ComputerShotsTest {
         door(""); start(); connect("")
         open("garbled"); wait("That did not work."); shot("46-computer-failed")
         // A folder in the place of the new file is a disk that takes nothing.
-        val full = File(ctx.filesDir, "computer/known.json.new")
+        val full = File(ctx.noBackupFilesDir, "computer/known.json.new")
         open(""); wait(ComputerPageWords.READY); tap(ComputerPageWords.DISCONNECT); wait(ComputerPageWords.STAY)
         fun leave() = page.onAllNodesWithText(ComputerPageWords.DISCONNECT).let { all -> all[all.fetchSemanticsNodes().lastIndex].performClick() }
         try { full.mkdirs(); leave(); wait("That did not work."); shot("47-disconnect-failed") } finally { full.delete() }
@@ -175,6 +181,36 @@ class ComputerShotsTest {
         page.waitForIdle(); inst.uiAutomation.waitForIdle(300, 5_000)
         save("android-66-folder-stop-$look-" + if (ctx.resources.configuration.fontScale > 1.5f) "largest" else "normal", inst.uiAutomation.takeScreenshot())
         tap(ComputerPageWords.STOP_IT); wait(ComputerPageWords.ADD_FOLDER); page.waitUntil(5_000) { !has("Photos 2026") }
+    }
+
+    /** A tap on a file, each way that it can go, and what the person can do with it. */
+    @Test fun a6_aFile() {
+        val db = AppDb.get(ctx); fun kept() = runBlocking { db.dao().filesOnce() }.filter { it.source == "From Home computer" }
+        fun back() = page.onNodeWithContentDescription("Back").performClick()
+        fun set(words: String) = page.runOnIdle { ComputerBuild.pretend!!.set(words) }
+        val before = kept().size
+        door(""); start(); connect("")
+        open(""); wait(ComputerPageWords.FOLDERS); tap(ComputerPageWords.FOLDERS); wait("Photos 2026"); tap("Photos 2026"); wait("Notes.txt")
+        tap("Notes.txt"); wait("Water the plants."); shot("70-file-text")
+        tap(ComputerPageWords.KEEP); wait(ComputerPageWords.KEPT); shot("71-file-kept"); assertEquals(before + 1, kept().size)
+        tap(ComputerPageWords.ASK_ABOUT); page.waitUntil("nothing was handed on", 10_000) { Handoff.pending.value != null }
+        Handoff.pending.value!!.let { assertEquals(listOf("Notes.txt"), it.files.map { f -> f.name }); assertEquals("", it.text); Handoff.consume(it) }
+        back(); wait("Beach at sunset.jpg"); page.waitUntil("the copy stays", 10_000) { File(ctx.cacheDir, "computer").listFiles().orEmpty().isEmpty() }
+        tap("Beach at sunset.jpg"); page.waitUntil("no picture", 10_000) { has(ComputerPageWords.SHARE) }; inst.uiAutomation.waitForIdle(300, 5_000); shot("72-file-picture"); back()
+        val letter = "A letter to the insurance about the broken window in the kitchen.pdf"
+        wait(letter); tap(letter); page.waitUntil("no page", 10_000) { page.onAllNodesWithContentDescription("Page 1 of 1").fetchSemanticsNodes().isNotEmpty() }; shot("73-file-pdf"); back()
+        val film = "Film of the wedding.mov"
+        wait("Empty list.txt"); tap("Empty list.txt"); wait(ComputerPageWords.EMPTY_FILE); shot("74-file-empty"); assertTrue(!has(ComputerPageWords.SHARE)); back()
+        set("mobile"); wait(film); tap(film); wait("You are on mobile data."); shot("75-file-mobile")
+        set("mobile+slow"); tap(ComputerPageWords.MOBILE_YES); wait("24.0 MB of 48.0 MB"); wait(ComputerPageWords.KEEP_OPEN); shot("76-file-fetching")
+        set(""); wait("The connection broke off."); shot("77-file-broke-off")
+        tap(ComputerPageWords.TRY_AGAIN); wait(ComputerPageWords.NO_VIEW, 30_000); shot("78-file-no-view"); assertTrue(!has(ComputerPageWords.ASK_ABOUT)); back()
+        for ((i, c) in listOf("gone" to "This is gone or was moved.", "nospace" to "has no space for this.", "phonefull" to "This phone has no space for this.", "damaged" to "The file arrived damaged.", "paused" to "is paused until", "later" to "answers later.", "off" to "cannot be reached.").withIndex()) {
+            wait("Notes.txt"); set(c.first); tap("Notes.txt"); wait(c.second); shot("%02d-file-%s".format(80 + i, c.first)); back(); set("")
+        }
+        // Leaving while it comes is the way to stop it.
+        wait(film); set("slow"); tap(film); wait("24.0 MB of 48.0 MB"); tap(ComputerPageWords.STOP); wait("Notes.txt"); page.waitUntil("the part stays", 10_000) { File(ctx.cacheDir, "computer").listFiles().orEmpty().isEmpty() }
+        runBlocking { ChatFiles.delete(ctx, db, mediaItems(emptyList(), kept())) }; assertEquals(0, kept().size)
     }
 
     /** Without the switch there is no row, and the pages draw nothing. That is all a release has. */

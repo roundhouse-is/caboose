@@ -2,6 +2,7 @@ package app.caboose.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +50,7 @@ import app.caboose.agent.ContextEngine
 import app.caboose.computer.ComputerBuild
 import app.caboose.computer.ComputerCan
 import app.caboose.computer.ComputerDesk
+import app.caboose.computer.ComputerItem
 import app.caboose.computer.ComputerListing
 import app.caboose.computer.ComputerMeeting
 import app.caboose.computer.ComputerPageWords
@@ -154,11 +156,11 @@ fun ComputerPages(onBack: () -> Unit) {
 
 /** A page of this part. The buttons stand at the thumb, and at the end of the words when large text needs the room. */
 @Composable
-private fun ComputerPage(title: String, onBack: () -> Unit, buttons: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+internal fun ComputerPage(title: String, onBack: () -> Unit, buttons: (@Composable () -> Unit)? = null, scroll: ScrollState = rememberScrollState(), content: @Composable ColumnScope.() -> Unit) {
     val big = bigText()
     Column(Modifier.fillMaxSize().background(C.bg)) {
         ScreenBar(title, calm = true, leading = { IconBtn(Ic.Back, "Back", onClick = onBack) })
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp).then(if (big || buttons == null) Modifier.navigationBarsPadding() else Modifier), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(scroll).padding(16.dp).then(if (big || buttons == null) Modifier.navigationBarsPadding() else Modifier), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             content()
             if (big) buttons?.invoke()
         }
@@ -167,7 +169,7 @@ private fun ComputerPage(title: String, onBack: () -> Unit, buttons: (@Composabl
 }
 
 @Composable
-private fun Said(line: ComputerPageWords.Line, amber: Boolean = true, button: String? = null, second: (@Composable () -> Unit)? = null, onClick: () -> Unit = {}) =
+internal fun Said(line: ComputerPageWords.Line, amber: Boolean = true, button: String? = null, second: (@Composable () -> Unit)? = null, onClick: () -> Unit = {}) =
     Panel(border = if (amber) C.amber else C.line, fill = if (amber) C.amberBg else C.surface) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Column(Told, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -411,7 +413,11 @@ private fun FolderPage(id: String, folder: String, name: String, onBack: () -> U
     fun up() { if (path.isEmpty()) onBack() else { path = path.dropLast(1); find = "" } }
     BackHandler(enabled = path.isNotEmpty()) { up() }
     LaunchedEffect(path, find, round, shared?.away != null) { listing.look(path.lastOrNull()?.path.orEmpty(), find) }
-    ComputerPage(title, ::up) {
+    // A tap opens it, and nothing else does: after a restart the page stands at the list again.
+    var opened by remember { mutableStateOf<ComputerItem?>(null) }
+    val scroll = remember(path) { ScrollState(0) }
+    opened?.let { ComputerFilePage(desk, folder, it, name) { opened = null }; return }
+    ComputerPage(title, ::up, scroll = scroll) {
         if (view.reached) ComputerPageWords.top(view.standing(network, seconds())?.worker ?: Standing.Ready, name, 0, seconds())?.let { Said(it) }
         val many = (if (own) view.computer?.state?.ownFolder?.things else shared?.files) ?: 0
         val list = shown.items; val line = said?.let { ComputerPageWords.said(it, name, seconds()) }
@@ -425,7 +431,7 @@ private fun FolderPage(id: String, folder: String, name: String, onBack: () -> U
                     if (i > 0) Rule()
                     val inside = item.files
                     if (inside != null) RowInto(item.name, ComputerPageWords.files(inside)) { path = path + ComputerStep(item.name, item.path); find = "" }
-                    else TitleAndDetail(item.name, ComputerPageWords.size(item.bytes), Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 10.dp))
+                    else RowInto(item.name, ComputerPageWords.size(item.bytes)) { opened = item }
                 }
             }
         }

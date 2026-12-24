@@ -62,7 +62,34 @@ object ComputerPageWords {
     /** From this many files on a folder can be searched. */
     const val FIND_FROM = 200
 
+    const val KEEP_OPEN = "Keep Caboose open until the file is here."
+    const val MOBILE_YES = "Use mobile data"
+    const val NOT_NOW = "Not now"
+    const val EMPTY_FILE = "This file is empty."
+    const val NO_VIEW = "Caboose cannot show this kind of file."
+    const val TEXT_CUT = "This is only the beginning. Keep or share the file to have all of it."
+    const val KEEPING = "Keeping it"
+    const val KEPT = "Kept in Files."
+    const val NOT_KEPT = "It could not be kept."
+    const val SHARE = "Share"
+    const val ASK_ABOUT = "Ask about it"
+
     data class Line(val title: String, val rest: String = "")
+
+    fun fetching(name: String) = "Fetching it from $name"
+    /** Where a kept file came from. */
+    fun from(name: String) = "From $name"
+    fun far(done: Long, total: Long) = "${size(done)} of ${size(total)}"
+    fun mobile(bytes: Long) = Line("You are on mobile data.", "Fetching this takes ${size(bytes)}.")
+
+    /** Why a file is not here. */
+    fun not(why: ComputerFetch.Why, given: String, now: Long, zone: ZoneId = ZoneId.systemDefault()): Line = when (why) {
+        is ComputerFetch.Why.There -> said(why.said, given, now, zone) ?: Line(FAILED)
+        is ComputerFetch.Why.BrokeOff -> Line("The connection broke off.", "${far(why.done, why.total)} is here. It goes on from there.")
+        is ComputerFetch.Why.NoSpaceHere -> Line("This phone has no space for this.", "The file has ${size(why.bytes)}. Make room and try again.")
+        ComputerFetch.Why.Damaged -> Line("The file arrived damaged.", "Nothing of it was kept. Try again.")
+        ComputerFetch.Why.NotWritten -> Line("This phone could not store the file.", "Try again.")
+    }
 
     fun waiting(name: String) = "Waiting for the yes at $name"
     fun replaces(known: String) = "You have $known here already. It stays one computer."
@@ -137,7 +164,9 @@ object ComputerPageWords {
 
     /** Null when there is nothing to say. */
     fun said(said: ComputerDesk.Said, given: String, now: Long, zone: ZoneId = ZoneId.systemDefault()): Line? = when (said) {
-        ComputerDesk.Said.Done, is ComputerDesk.Said.Page -> null
+        ComputerDesk.Said.Done, is ComputerDesk.Said.Page, is ComputerDesk.Said.Ready -> null
+        ComputerDesk.Said.Removed -> Line("This phone was removed at $given.", "Connect it again.")
+        ComputerDesk.Said.NoSpaceThere -> Line("$given has no space for this.", "Make room on its disk and try again.")
         ComputerDesk.Said.AtTheComputer -> Line(chooseThere(given))
         ComputerDesk.Said.NotAllowed -> Line("This phone may not see this folder any more.", "To show it again, choose it at $given.")
         is ComputerDesk.Said.FolderAway -> Line("This folder is not there now.", (said.since?.let { "Not there since ${ComputerWords.clock(it, now, zone)}. " }.orEmpty()) + "It may be on a disk that is not plugged in. It shows up again by itself.")

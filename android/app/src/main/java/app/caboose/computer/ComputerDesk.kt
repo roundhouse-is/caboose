@@ -67,8 +67,14 @@ class ComputerDesk(
     /** What came of something that the person asked for. */
     sealed interface Said {
         /** Whether the same may come to something else in a moment. */
-        val again get() = this != NotAllowed && this != NotThere
+        val again get() = this != NotAllowed && this != NotThere && this != Removed
         data object Done : Said
+        /** The computer has a file ready, and its bytes come next. */
+        data class Ready(val parcel: ComputerParcel) : Said
+        /** This phone was taken out there. */
+        data object Removed : Said
+        /** The disk of the computer is full. */
+        data object NoSpaceThere : Said
         data object AtTheComputer : Said
         /** [more] asks for the next page. */
         data class Page(val items: List<ComputerItem>, val more: String?) : Said
@@ -217,6 +223,26 @@ class ComputerDesk(
     suspend fun list(folder: ComputerId, path: String, find: String? = null, after: String? = null) =
         call(ComputerCall.List(ComputerList(folder, path, find?.takeIf { it.isNotBlank() }, after)), folder, inside = path.isNotEmpty())
 
+    /** Asks for a file of a folder as it is now. [Said.Ready] when its bytes can come. */
+    suspend fun open(folder: ComputerId, path: String) = call(ComputerCall.Open(ComputerCallOpenInner(folder, path)), folder, inside = true)
+
+    /**
+     * The bytes of a parcel from [from] on. [Said.Done] when the computer sent all that it has, [Said.NotThere] when it does not have the parcel any
+     * more. Only the wait for the next piece has a bound, because a large file takes its time. What [take] throws goes through.
+     */
+    suspend fun bytes(parcel: ComputerId, from: Long, take: suspend (ByteArray) -> Unit): Said = withLine { line, number ->
+        coroutineScope {
+            fun bell() = launch { delay(bound); throw SocketTimeoutException() }
+            var late = bell()
+            val whole = line.parcel(number, parcel, from) { late.cancel(); take(it); late = bell() }
+            late.cancel()
+            when (whole) { true -> Said.Done; false -> Said.NotThere; null -> Said.Failed }
+        }
+    }
+
+    /** The parcel is on this phone. When the computer does not hear of it, it lets it go by itself after a while. */
+    suspend fun have(parcel: ComputerId) { withLine { line, number -> bounded { line.have(number, parcel) }; Said.Done } }
+
     /**
      * Everything of it goes from this phone. False when the computer does not know that yet, so somebody has to take the phone out there. It goes on
      * when the page is left, because the computer may have forgotten this phone by then. [IOException] when this phone cannot take it away.
@@ -229,19 +255,24 @@ class ComputerDesk(
     }
 
     /** [but] is for a result that means something else to this call. */
-    private suspend fun call(call: ComputerCall, folder: ComputerId? = null, inside: Boolean = false, within: Duration = bound, but: (ComputerCallResult?) -> Said? = { null }): Said = withContext(Dispatchers.IO) {
+    private suspend fun call(call: ComputerCall, folder: ComputerId? = null, inside: Boolean = false, within: Duration = bound, but: (ComputerCallResult?) -> Said? = { null }): Said = withLine(within) { line, number ->
+        bounded(within) {
+            val result = line.call(number, call)
+            but(result)?.let { return@bounded it }
+            val away = if (result is ComputerCallResult.Fault && folder != null) (line as? ComputerFolderNews)?.away()?.get(folder) else null
+            said(result, inside, away)
+        }
+    }
+
+    /** Checks first that it is this computer, and which contract both speak. */
+    private suspend fun withLine(within: Duration = bound, go: suspend (ComputerLine, Int) -> Said): Said = withContext(Dispatchers.IO) {
         val line = open() ?: return@withContext Said.NotReached
         try {
-            bounded(within) {
-                val hello = line.hello() ?: return@bounded Said.Failed
-                if (hello.computer != id) return@bounded Said.NotChecked
-                val number = (ContractRules.common(ContractRules.SPEAKS, hello.contract) as? CommonContract.Use)?.number ?: return@bounded Said.Failed
-                val result = line.call(number, call)
-                but(result)?.let { return@bounded it }
-                val away = if (result is ComputerCallResult.Fault && folder != null) (line as? ComputerFolderNews)?.away()?.get(folder) else null
-                said(result, inside, away)
-            }
-        } catch (_: ComputerNotVerified) { Said.NotChecked } catch (_: ComputerTooMuch) { Said.Later(null) } catch (_: IOException) { Said.NotReached }
+            val hello = bounded(within) { line.hello() } ?: return@withContext Said.Failed
+            if (hello.computer != id) return@withContext Said.NotChecked
+            val number = (ContractRules.common(ContractRules.SPEAKS, hello.contract) as? CommonContract.Use)?.number ?: return@withContext Said.Failed
+            go(line, number)
+        } catch (_: ComputerNotVerified) { Said.NotChecked } catch (_: ComputerTooMuch) { Said.Later(null) } catch (_: ComputerRevoked) { Said.Removed } catch (_: IOException) { Said.NotReached }
     }
 
     companion object {
@@ -254,7 +285,10 @@ class ComputerDesk(
             ComputerCallResult.Done -> Said.Done
             ComputerCallResult.AtTheComputer -> Said.AtTheComputer
             is ComputerCallResult.Page -> Said.Page(result.content.items, result.content.more)
+            is ComputerCallResult.Parcel -> Said.Ready(result.content)
             is ComputerCallResult.Fault -> when (result.content.why) {
+                ComputerWhy.Removed, ComputerWhy.PhoneNotKnown -> Said.Removed
+                ComputerWhy.DiskFull -> Said.NoSpaceThere
                 ComputerWhy.Paused -> Said.Paused(result.content.until)
                 ComputerWhy.GettingReady, ComputerWhy.NoRoom, ComputerWhy.Busy -> Said.Later(result.content.seconds)
                 ComputerWhy.NotAllowed -> Said.NotAllowed

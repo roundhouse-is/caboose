@@ -10,6 +10,9 @@ object ComputerBuild {
     val door: String? get() = null
     val meeting: ComputerMeeting? get() = null
     val standIn: ComputerStandIn? get() = null
+    /** Null when the phone itself says whether it is on mobile data. */
+    val mobile: Boolean? get() = null
+    val free: Long? get() = null
     fun line(id: ComputerId, key: String): ComputerLine? = null
     fun attach(ctx: Context) {}
     fun read(ctx: Context, intent: Intent) {}

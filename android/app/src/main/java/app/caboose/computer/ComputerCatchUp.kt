@@ -13,6 +13,13 @@ interface ComputerLine {
     suspend fun state(contract: Int): ComputerState?
     /** The same [id] again is the same call. */
     suspend fun call(contract: Int, call: ComputerCall, id: String = RequestId.new()): ComputerCallResult?
+    /**
+     * The bytes of a parcel, beginning at [from], each piece as it comes. [IOException] when the line breaks in the middle. False when the computer
+     * does not have the parcel any more, and null when it cannot be read or this line has no files.
+     */
+    suspend fun parcel(contract: Int, parcel: ComputerId, from: Long, take: suspend (ByteArray) -> Unit): Boolean? = null
+    /** The phone has the parcel, so the computer may let it go. */
+    suspend fun have(contract: Int, parcel: ComputerId) {}
 }
 
 /**
@@ -22,6 +29,7 @@ interface ComputerLine {
 object ComputerCatchUp {
     fun start(ctx: Context) {
         if (!ComputerSwitch.on) return
+        ComputerFetch.clear(ctx)
         ContextEngine.scope.launch(Dispatchers.IO) { runCatching { run(ComputerStore.get(ctx), { System.currentTimeMillis() / 1000 }, ComputerBuild::line) } }
     }
 

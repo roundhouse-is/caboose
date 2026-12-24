@@ -91,7 +91,7 @@ data class McpServer(
 
 /**
  * A file kept on this phone that is not a chat image: something a tool saved, later. [source] says who made it
- * (generated | saved). Images made in chat stay in messages and are listed beside these in the Files tab.
+ * (generated | saved), or in words where it came from, such as "From Home computer". Images made in chat stay in messages and are listed beside these in the Files tab.
  */
 @Entity(tableName = "files")
 @Serializable

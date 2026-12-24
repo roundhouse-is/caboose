@@ -1,0 +1,80 @@
+{
+  "names": [
+    { "given": "Notes.txt", "name": "Notes.txt" },
+    { "given": "../../databases/Notes.txt", "name": "Notes.txt" },
+    { "given": "/etc/passwd", "name": "passwd" },
+    { "given": "C:\\Users\\Anna\\Photo.jpg", "name": "Photo.jpg" },
+    { "given": "Photos/", "name": "Photos" },
+    { "given": "..", "name": "File" },
+    { "given": "a/..", "name": "File" },
+    { "given": "", "name": "File" },
+    { "given": "   ", "name": "File" },
+    { "given": ".hidden", "name": "hidden" },
+    { "given": "Bill\u202Efdp.exe", "name": "Billfdp.exe" },
+    { "given": "Two\nlines\u0000.txt", "name": "Two lines.txt" },
+    { "given": "Für Übermorgen.pdf", "name": "Für Übermorgen.pdf" }
+  ],
+  "longNames": [
+    { "letter": "x", "times": 300, "end": ".pdf", "left": 193 },
+    { "letter": "😀", "times": 100, "end": ".jpg", "left": 48 },
+    { "letter": "x", "times": 300, "end": "", "left": 197 },
+    { "letter": "x", "times": 196, "end": ".pdf", "left": 196 }
+  ],
+  "unique": [
+    { "name": "Notes.txt", "taken": [], "kept": "Notes.txt" },
+    { "name": "Notes.txt", "taken": ["Plan.txt"], "kept": "Notes.txt" },
+    { "name": "Notes.txt", "taken": ["notes.TXT"], "kept": "Notes (2).txt" },
+    { "name": "Notes.txt", "taken": ["Notes.txt", "Notes (2).txt"], "kept": "Notes (3).txt" },
+    { "name": "Notes", "taken": ["Notes"], "kept": "Notes (2)" }
+  ],
+  "kinds": [
+    { "head": "", "kind": "Text" },
+    { "head": "255044462d312e34", "kind": "Pdf" },
+    { "head": "ffd8ffe0", "kind": "Picture" },
+    { "head": "89504e470d0a1a0a", "kind": "Picture" },
+    { "head": "474946383961", "kind": "Picture" },
+    { "head": "524946460000000057454250", "kind": "Picture" },
+    { "head": "524946460000000057415645", "kind": "Other" },
+    { "head": "000000186674797068656963", "kind": "Picture" },
+    { "head": "000000186674797071742020", "kind": "Other" },
+    { "head": "504b030414000600", "kind": "Other" },
+    { "head": "7b5c72746631", "kind": "Other" },
+    { "head": "48616c6c6f0d0a", "kind": "Text" },
+    { "head": "46fc7220", "kind": "Text" },
+    { "head": "fffe48006900", "kind": "Text" },
+    { "head": "48690048", "kind": "Other" }
+  ],
+  "texts": [
+    { "bytes": "46c3bc72", "cut": false, "text": "Für" },
+    { "bytes": "46fc72", "cut": false, "text": "Für" },
+    { "bytes": "efbbbf4869", "cut": false, "text": "Hi" },
+    { "bytes": "fffe48006900", "cut": false, "text": "Hi" },
+    { "bytes": "46c3bc72c3", "cut": true, "text": "Für" },
+    { "bytes": "4869f09f98", "cut": true, "text": "Hi" },
+    { "bytes": "4869", "cut": true, "text": "Hi" },
+    { "bytes": "fffe480069", "cut": true, "text": "H" }
+  ],
+  "words": {
+    "fetching": "Fetching it from Studio",
+    "from": "From Studio",
+    "far": "12.0 MB of 48.0 MB",
+    "keepOpen": "Keep Caboose open until the file is here.",
+    "mobile": "You are on mobile data. Fetching this takes 48.0 MB.",
+    "mobileYes": "Use mobile data",
+    "notNow": "Not now",
+    "empty": "This file is empty.",
+    "noView": "Caboose cannot show this kind of file.",
+    "textCut": "This is only the beginning. Keep or share the file to have all of it.",
+    "keeping": "Keeping it",
+    "kept": "Kept in Files.",
+    "notKept": "It could not be kept.",
+    "share": "Share",
+    "ask": "Ask about it",
+    "brokeOff": "The connection broke off. 12.0 MB of 48.0 MB is here. It goes on from there.",
+    "noSpaceHere": "This phone has no space for this. The file has 48.0 MB. Make room and try again.",
+    "damaged": "The file arrived damaged. Nothing of it was kept. Try again.",
+    "notWritten": "This phone could not store the file. Try again.",
+    "noSpaceThere": "Studio has no space for this. Make room on its disk and try again.",
+    "removed": "This phone was removed at Studio. Connect it again."
+  }
+}

@@ -83,12 +83,13 @@ fun recentChats(convs: List<Conversation>, used: Map<String, Long>, limit: Int =
 
 /** A generated image or a saved file, for the Files tab and for search. [path] is where it lives on this phone. */
 data class MediaItem(val key: String, val path: String, val name: String, val mime: String, val size: Long, val createdAt: Long, val caption: String = "",
-    /** The message it stands in. Blank and 0 for a file of an old backup, which belongs to no chat. */ val chat: String = "", val message: Long = 0) {
+    /** The message it stands in. Blank and 0 for a file of an old backup, which belongs to no chat. */ val chat: String = "", val message: Long = 0,
+    /** In words, where a file came from that is out of no chat. */ val from: String = "") {
     val isImage get() = mime.startsWith("image/")
     val isClip get() = mime.startsWith("audio/")
     /** The words of a file that was attached, as the app keeps them. */
     val isText get() = key.startsWith("d")
-    val label get() = if (isImage) caption.ifBlank { "Photo" } else name
+    val label get() = if (isImage) caption.ifBlank { if (from.isEmpty()) "Photo" else name } else name
 }
 
 /** The title of the clips that Live kept of its answers until it stopped doing so. They stay in their chats and are not listed under Files. */
@@ -103,7 +104,7 @@ fun mediaItems(messages: List<Message>, files: List<StoredFile>, folder: String 
         (if (m.kind != "image") emptyList() else listOfNotNull(m.mediaPath?.takeIf { it.startsWith("/") }) + Tiles.paths(m.tiles)).mapIndexed { i, p ->
             MediaItem(if (i == 0) "m${m.id}" else "m${m.id}.$i", p, p.substringAfterLast('/'), "image/*", sizeOf(p), m.createdAt, if (m.role == "user") "" else m.content, m.conversationId, m.id)
         }
-    } + files.map { MediaItem("f${it.id}", it.path, it.name, it.mime, it.size, it.createdAt) }).sortedByDescending { it.createdAt }
+    } + files.map { MediaItem("f${it.id}", it.path, it.name, it.mime, it.size, it.createdAt, from = it.source.takeUnless { s -> s == "saved" || s == "generated" }.orEmpty()) }).sortedByDescending { it.createdAt }
 
 /** Headings by month, the newest first, once there are too many to see at a glance. One group without a heading before that. */
 fun <T> byMonth(all: List<T>, many: Int = 12, at: (T) -> Long): List<Pair<String, List<T>>> {

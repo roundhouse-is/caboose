@@ -75,7 +75,7 @@ internal class LibraryEntry(val doc: DocItem?, val media: MediaItem?, val title:
     val chat = doc?.chat ?: media!!.chat
     val picture get() = media?.isImage == true
     val place = if (title.isEmpty()) null else doc?.let { Place(it.chat, doc = it.id, at = it.createdAt) } ?: media?.takeIf { it.message > 0 }?.let { Place(it.chat, it.message) }
-    val from get() = libraryFrom(title, name, doc?.about.orEmpty(), dateLabel(at))
+    val from get() = libraryFrom(title.ifEmpty { media?.from.orEmpty() }, name, doc?.about.orEmpty(), dateLabel(at))
     val icon: ImageVector get() = if (media?.isClip == true) Ic.Wave else Ic.Doc
     /** It can go into a folder: a document, a picture, or a file whose words or pages the app keeps. A clip cannot. */
     val folders get() = doc != null || media!!.isImage || media.isText || media.mime in setOf(FolderFile.PDF, FolderFile.PASS)
