@@ -256,16 +256,24 @@ import Vision
         await app.lock.unlock()
         try await reads(w, "the document did not come back as it was") { $0.contains("Laborwerte") && $0.contains("zer bitte") }
     }
-    /// A swipe can lead from a picture without the lock to one with it.
-    @Test func anOpenPictureOfFilesWaitsBehindTheLock() async throws {
-        let stage = Stage(), (app, router, chats, _) = try await papers(stage)
+    /// Three pictures in Files, the middle one of the health chat.
+    private func pictures(_ app: AppModel, _ stage: Stage, _ chats: [Chat]) throws -> [Entry] {
         let png = UIGraphicsImageRenderer(size: CGSize(width: 40, height: 40)).pngData { $0.fill(CGRect(x: 0, y: 0, width: 40, height: 40)) }
         let all = try [chats[1], chats[0], chats[1]].enumerated().map { i, c in
             let e = Entry(order: 9 + i, role: .assistant, kind: .picture, text: "Bild \(i + 1)"); e.file = "\(UUID().uuidString).png"; e.created = stage.now - Double(i)
             try png.write(to: app.store.media.appending(path: e.file!)); app.store.context.insert(e); e.chat = c; return e
         }
         try app.store.context.save()
-        let (w, desk) = try await files(stage, app, router); defer { w.isHidden = true }
+        return all
+    }
+    private static func pager(_ v: UIView?) -> UIScrollView? {
+        guard let v else { return nil }
+        if let s = v as? UIScrollView, s.contentSize.width > s.bounds.width * 2 { return s }
+        return v.subviews.lazy.compactMap { pager($0) }.first
+    }
+    /// A swipe can lead from a picture without the lock to one with it.
+    @Test func anOpenPictureOfFilesWaitsBehindTheLock() async throws {
+        let stage = Stage(), (app, router, chats, _) = try await papers(stage), all = try pictures(app, stage, chats), (w, desk) = try await files(stage, app, router); defer { w.isHidden = true }
         try await reads(w, "the page is not there") { $0.contains("Laborwerte") }
         desk.open(.picture(all[1]), router); try await opened(w)
         try await reads(w, "the picture is not open") { $0.contains("2 of 3") }
@@ -273,6 +281,32 @@ import Vision
         try await reads(w, "the picture is seen without the lock") { !$0.contains("of 3") && $0.contains("Your health is locked") }
         await app.lock.unlock()
         try await reads(w, "the picture did not come back") { $0.contains("2 of 3") }
+    }
+    /// Red while the lock went on counting the picture that a swipe had left, so that the five minutes never began.
+    @Test func aSwipeAwayFromALockedPictureLetsTheFiveMinutesBegin() async throws {
+        let stage = Stage(), (app, router, chats, _) = try await papers(stage), all = try pictures(app, stage, chats), (w, desk) = try await files(stage, app, router); defer { w.isHidden = true }
+        try await reads(w, "the page is not there") { $0.contains("Laborwerte") }
+        desk.open(.picture(all[1]), router); try await opened(w)
+        try await until("the lock does not count the picture") { app.lock.showing }
+        let pager = try #require(Self.pager(Self.viewer(w)?.view))
+        pager.delegate?.scrollViewWillBeginDragging?(pager)
+        pager.setContentOffset(CGPoint(x: pager.bounds.width * 2, y: pager.contentOffset.y), animated: false)
+        pager.delegate?.scrollViewDidEndDragging?(pager, willDecelerate: false)
+        try await reads(w, "the next picture did not come") { $0.contains("3 of 3") }
+        try await until("the lock still counts the picture") { !app.lock.showing }
+        Self.viewer(w)?.dismiss(animated: false)
+        try await until("the picture stayed open") { Self.viewer(w) == nil }
+        #expect(!app.lock.showing && !app.lock.isShut)
+        stage.now += 301
+        #expect(app.lock.isShut, "the five minutes did not begin")
+    }
+    @Test func theRowOfFilesSaysLockedWhenOnlyLockedOnesExist() async throws {
+        let stage = Stage(), (app, router, _, all) = try await papers(stage)
+        app.store.context.delete(all[1]); try app.store.context.save()
+        let w = try await window(Shown(stage: stage, app: app, router: router, view: NavigationStack { ChatsView() })); defer { w.isHidden = true }
+        try await reads(w, "one is kept") { $0.contains("kept") }
+        try await sixMinutes(stage, app.lock)
+        try await reads(w, "the row does not say Locked") { $0.contains("Locked") && !$0.contains("kept") }
     }
     @Test func theMenusAndTheShareSheetOfALockedFileCloseWithTheLock() async throws {
         let stage = Stage(), (app, router, _, all) = try await papers(stage), (w, desk) = try await files(stage, app, router); defer { w.isHidden = true }

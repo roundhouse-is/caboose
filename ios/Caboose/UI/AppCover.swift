@@ -131,6 +131,8 @@ private struct UnderLock: ViewModifier {
     @Environment(\.dismiss) private var dismiss
     @State private var token = UUID()
     @State private var shows = false
+    /// The lock counts it as an open page, also when what it shows is no longer covered.
+    @State private var counts = false
 
     private var covered: Bool { own || above }
     private var shut: Bool {
@@ -150,8 +152,8 @@ private struct UnderLock: ViewModifier {
                 shows = true; enter()
                 if hidden { unlock() }
             }
-            .onDisappear { shows = false; if covered { app?.lock.screenLeft(token) } }
-            .onChange(of: covered) { if shows { enter() } }
+            .onDisappear { shows = false; leave() }
+            .onChange(of: covered) { if !covered { leave() } else if shows { enter() } }
             .onChange(of: shut) { if !shut, shows { enter() } }
             .onChange(of: phase) { if phase == .active, shows { enter() } }
             .onChange(of: away) {
@@ -165,7 +167,11 @@ private struct UnderLock: ViewModifier {
     }
     private func enter() {
         guard covered, let lock = app?.lock else { return }
-        lock.screenShowed(token, closes: when.ends && !lock.isShut)
+        counts = true; lock.screenShowed(token, closes: when.ends && !lock.isShut)
+    }
+    private func leave() {
+        guard counts else { return }
+        counts = false; app?.lock.screenLeft(token)
     }
     private func unlock() { Task { _ = await app?.lock.unlock() } }
     /// The share sheet of a `ShareLink` lies over the page and names what is shared. One in which another app is open stays, as the person may write there.

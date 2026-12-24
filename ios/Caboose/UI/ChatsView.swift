@@ -125,7 +125,8 @@ struct ChatsView: View {
                         }
                         YourTurnSection(board: board, limit: 3, onUndo: { msg, undo in turnUndo = YourTurnUndo(message: msg, undo: undo) }, onBanner: { mailBanner = $0 })
                         NavigationLink { MemoryView() } label: { way("Memory", "bookmark", memories.count, "saved") }.plainRow()
-                        NavigationLink(value: Router.Page.files) { way("Files", "folder", (documents.map(Filed.document) + attached.map(Filed.file) + pictures.map(Filed.picture)).filter(router.shows).count, "kept") }.plainRow()
+                        let kept = (documents.map(Filed.document) + attached.map(Filed.file) + pictures.map(Filed.picture)).filter(router.there), open = kept.count { !app.locked($0.chat) }
+                        NavigationLink(value: Router.Page.files) { way("Files", "folder", open, "kept", countWord: open == 0 && !kept.isEmpty ? "Locked" : nil) }.plainRow()
                         let waits = runs.contains { $0.last?.end == .open } || router.timetable.live.values.contains { $0.approval != nil }
                         let turnCounts = ActionRules.turnCounts(board, limit: 3)
                         let news = turnCounts.overdue > 0 ? "\(turnCounts.overdue) overdue" : (waits ? "Needs you" : nil)
@@ -208,7 +209,7 @@ struct ChatsView: View {
     /// The way to what is kept beside the chats.
     private func way(_ name: String, _ icon: String, _ count: Int, _ what: String, _ news: String? = nil, newsColor: Color = Ink.amber, countWord: String? = nil) -> some View {
         let meta = HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(countWord ?? (count == 0 ? "None yet" : "\(count) \(what)")).voice(.small, Ink.faint).accessibilityLabel("\(count) \(what)")
+            Text(countWord ?? (count == 0 ? "None yet" : "\(count) \(what)")).voice(.small, Ink.faint).accessibilityLabel(countWord ?? "\(count) \(what)")
             if let news { Text("\u{00B7}").voice(.small, Ink.faint); Lamp(color: newsColor).firstLine(of: .small); Text(news).voice(.small) }
         }
         return Group {
