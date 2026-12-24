@@ -34,13 +34,24 @@ nonisolated extension Wave {
     }
 }
 
-/// Tells speech from the noise of the room, one 50 ms level at a time. The noise is what the quiet moments of the last two seconds
-/// sound like, so somebody who talks from the first moment is not taken for noise.
+/// Tells speech from the noise of the room, one level of `frame` seconds at a time. The noise is what the quiet moments of the last two
+/// seconds sound like, so somebody who talks from the first moment is not taken for noise.
 nonisolated struct Ear {
+    private let frame: Double
     private var last: [Double] = []
     private var frames = 0
     private(set) var spoke = false
     private(set) var quiet = 0.0
+    /// What a level must be above to be louder than the room, as far as the room is known.
+    private(set) var limit = 0.02
+
+    init(frame: Double = 0.05) { self.frame = frame }
+
+    /// Somebody is known to speak now.
+    mutating func begin() { spoke = true; quiet = 0 }
+
+    /// Listens for the next words in the same room: what was quiet at the end is kept as its noise.
+    mutating func next() { last = Array(last.suffix(Int((quiet / frame).rounded()))); spoke = false; quiet = 0 }
 
     mutating func hear(_ level: Double) {
         frames += 1
@@ -49,11 +60,11 @@ nonisolated struct Ear {
         last.append(level)
         if last.count > 40 { last.removeFirst() }
         let noise = max(0.01, spoke ? last.min()! : last.sorted()[last.count / 5])
-        let limit = max(0.02, noise * 2.2)
+        limit = max(0.02, noise * 2.2)
         if level > limit, frames > 6 { spoke = true; quiet = 0; return }
-        if spoke { quiet += 0.05; return }
+        if spoke { quiet += frame; return }
         // What was loud before the room was known. A click is shorter than a word.
-        if last.count(where: { $0 > limit }) >= 5 { spoke = true; quiet = 0.05 * Double(last.reversed().prefix { $0 <= limit }.count) }
+        if last.count(where: { $0 > limit }) >= 5 { spoke = true; quiet = frame * Double(last.reversed().prefix { $0 <= limit }.count) }
     }
 }
 

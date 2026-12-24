@@ -13,4 +13,26 @@ nonisolated enum LiveText {
 
     static func shown(_ text: String) -> String { text == noTranscript ? spokenTurn : text }
     static func inSession(_ system: String) -> String { system + "\n\n" + instructions }
+
+    /// The line before `earlier`.
+    static let before = "What was said in this chat before, oldest first. \"You\" is you:"
+    /// The most of `earlier` and of one turn in it, in code points.
+    static let earlierMost = 6_000, earlierTurn = 800
+
+    /// The turns of the chat as a part of the instructions, for a realtime server that takes no answers as items. Only what the session would
+    /// send as items: the newest that fit, each on one line.
+    static func earlier(_ history: [(role: String, text: String)]) -> String {
+        var room = earlierMost, lines: [String] = []
+        for h in history.reversed() {
+            // By scalars: a line end of two signs is one character in Swift.
+            let words = h.text.unicodeScalars.split { " \n\r\t".unicodeScalars.contains($0) }.map(String.init)
+            guard !words.isEmpty else { continue }
+            let text = words.joined(separator: " ").unicodeScalars
+            let line = (h.role == "user" ? "User: " : "You: ") + (text.count <= earlierTurn ? String(text) : String(String.UnicodeScalarView(text.prefix(earlierTurn))) + "…")
+            room -= line.unicodeScalars.count
+            guard room >= 0 else { break }
+            lines.append(line)
+        }
+        return lines.isEmpty ? "" : "\n\n\(before)\n" + lines.reversed().joined(separator: "\n")
+    }
 }

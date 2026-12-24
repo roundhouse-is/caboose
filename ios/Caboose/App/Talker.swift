@@ -42,11 +42,22 @@ struct RealtimeRoute: Equatable { let server: ModelServer, model: ServerModel }
 extension AppModel {
     /// Resolves the Live voice pick on the Live voice server, falling back to the automatic pick when disappeared or refused.
     func realtimeResolved() -> (server: ModelServer, resolved: RealtimePicker.Resolved)? {
+        openToLive().map { ($0.server, RealtimePicker.resolve($0.open, picked: settings.pick(.live).model, refused: $0.refused)) }
+    }
+    /// That the model Live would talk to did not start lately, see `RealtimePicker.refusedLine`. Nil where there is nothing to say.
+    var liveRefused: String? { liveRefusal(turns: false) }
+    /// `turns`: Live goes one at a time now.
+    func liveRefusal(turns: Bool) -> String? {
+        guard let l = openToLive() else { return nil }
+        let line = RealtimePicker.refusedLine(l.open, picked: settings.pick(.live).model, refused: l.refused, turns: turns)
+        return line.isEmpty ? nil : line
+    }
+    /// The server of Live, its open models, and those that refused.
+    private func openToLive() -> (server: ModelServer, open: [ServerModel], refused: Set<String>)? {
         let s = settings.of(.live), key = states[s.url].key
         guard !s.needsKey, !ChatGpt.owns(s.url), let list = states[s.url].list else { return nil }
         let open = list.models.filter { !list.closed($0.id) }
-        let refused = Set(open.filter { Refusals.shared.refused(s.url, $0.id, key: key) }.map(\.id))
-        return (s, RealtimePicker.resolve(open, picked: settings.pick(.live).model, refused: refused))
+        return (s, open, Set(open.filter { Refusals.shared.refused(s.url, $0.id, key: key) }.map(\.id)))
     }
 
     func talkerRoute() -> RealtimeRoute? {

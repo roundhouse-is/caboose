@@ -144,6 +144,38 @@ final class LiveVoicePickShotsUITests: ScreenTest {
         app.terminate()
     }
 
+    /// A model that the server lists and does not start: Live says it, and Settings says it in the row and over the list.
+    private func refused(size: String) {
+        let talks = RealtimeStandIn(serves: ["talk-2b"])
+        server.models(statedModels); server.realtime = talks
+        XCUIDevice.shared.appearance = .light
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
+        app.launchEnvironment["CABOOSE_MIC_WAV"] = ""
+        app.launchArguments += textSize(size)
+        open()
+        tapFirst(app.buttons["Live"], until: app.buttons["End Live"])
+        allowMicIfAsked()
+        seen("did not start")
+        app.buttons["End Live"].tap()
+
+        let line = "LFM3 Audio 2B did not start. Using Talk 2B for now."
+        openServerModels()
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Live voice'")).firstMatch
+        scrollTo(row)
+        XCTAssert(row.waitForExistence(timeout: patience), "Live voice row missing")
+        seen(line)
+        // In the largest text the line is below the fold.
+        if size == "largest" { app.swipeUp() }
+        lightAndDark { shot("ios-refused-models-\($0)-\(size)") }
+        row.tap()
+        seen("Listed by your server")
+        seen(line)
+        lightAndDark { shot("ios-refused-picker-\($0)-\(size)") }
+        app.terminate()
+    }
+
+    func testRefusedNormal() { refused(size: "normal") }
+    func testRefusedLargest() { refused(size: "largest") }
     func testNormal() { corner(size: "normal") }
     func testLargest() { corner(size: "largest") }
     func testProbedPicker() { probedPicker() }

@@ -506,7 +506,7 @@ nonisolated struct SubBudget: Equatable, Sendable {
     }
     private static func why(_ e: Error) -> String {
         if let se = e as? ServerError {
-            if se.kind == .refused && se.service == nil && ![401, 403, 404, 429].contains(se.code) { return "The server reported a fault." }
+            if se.kind == .refused && se.service == nil && ![401, 403, 404, 429].contains(se.code) { return ServerError.fault }
             return clip(se.told("It did not work."), max: 100)
         }
         return clip(e.told("It did not work."), max: 100)

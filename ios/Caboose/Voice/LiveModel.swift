@@ -159,7 +159,7 @@ nonisolated enum LiveBack {
     /// Words that the server heard. They can come after a call took the microphone.
     func heard(_ words: String) {
         guard !words.isEmpty else { return }
-        said = words; quiet.word = now(); tell(nil)
+        said = words; quiet.word = now(); tell(realtime?.lost)
     }
     /// Another line under the circle, or none. What stopped for a call stands until the person goes on.
     private func tell(_ line: String?) { if !muted || note != Self.called { note = line } }
@@ -215,7 +215,7 @@ nonisolated enum LiveBack {
             guard !look.state.camera || r.model.vision == true else { return nil }
             routeServer = r.server; return r.model
         } },
-                                   turnsCan: { app.caps.loop }, anytime: { [unowned self] in await talk($0, on: routeServer) }, turns: { [unowned self] in await turns() },
+                                   refused: { app.liveRefusal(turns: true) }, turnsCan: { app.caps.loop }, anytime: { [unowned self] in await talk($0, on: routeServer) }, turns: { [unowned self] in await turns() },
                                    told: { [unowned self] in tell($0) })
         // The loop cannot run either: nobody hears or speaks but the model that did not answer.
         if let line, !Task.isCancelled { problem = line; phase = .fault }
@@ -277,7 +277,7 @@ nonisolated enum LiveBack {
         v.muted = { [unowned self] in muted }
         v.show = .init(phase: { [unowned self] p in phase = p; if p == .speaking { quiet.word = now() } },
                        caption: { [unowned self] in caption = $0 },
-                       heard: { [unowned self] in heard($0) })
+                       heard: { [unowned self] in heard($0) }, lost: { [unowned self] in tell($0) })
         realtime = v; talker = m.named ?? m.id; opened = true; show()
         let end = await v.run()
         realtime = nil; talker = nil; caption = ""

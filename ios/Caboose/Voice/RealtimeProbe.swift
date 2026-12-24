@@ -25,7 +25,7 @@ nonisolated enum RealtimeProbeRules {
     /// server cannot do. Any other one may pass.
     private static let keys: Set = ["invalid_api_key", "authentication_error"]
     private static let passing: Set = ["rate_limit_exceeded", "rate_limit_error", "insufficient_quota"]
-    private static let cannot: Set = ["invalid_request_error", "not_found_error", "not_implemented", "unsupported_model", "model_not_found", RealtimeTalk.turnsOff]
+    private static let cannot: Set = ["invalid_request_error", "not_found_error", "not_implemented", "unsupported_model", "model_not_found", RealtimeTalk.turnsOff, RealtimeTalk.noSound]
 
     /// The one rule for what a refusal is worth. `status` is that of a refused upgrade, 0 without one; `code` is that of an error event, see
     /// `code`. A 403 says nothing of the key: it may be the model's, or that of something between.
@@ -42,6 +42,9 @@ nonisolated enum RealtimeProbeRules {
         let said = [e["error"]?["code"]?.text, e["error"]?["type"]?.text].compactMap { $0 }.filter { !$0.isEmpty }
         return said.first { keys.contains($0) || passing.contains($0) } ?? said.first { cannot.contains($0) } ?? said.first ?? "error"
     }
+
+    /// What the person reads when an answer was lost to the error `code`, in the words a chat has for it.
+    static func lostLine(_ code: String) -> String? { code.isEmpty ? nil : passing.contains(code) ? ServerError.busy : ServerError.fault }
 
     private static func kept(_ no: RealtimeNo) -> ProbeAnswer {
         switch no {

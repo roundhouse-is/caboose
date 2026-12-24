@@ -17,6 +17,8 @@ import os
         var caption: (String) -> Void = { _ in }
         /// What the person said.
         var heard: (String) -> Void = { _ in }
+        /// Why the last answer did not come, or nil once the next one begins.
+        var lost: (String?) -> Void = { _ in }
     }
 
     let chat: ChatModel, model: ServerModel, server: ModelServer?
@@ -49,6 +51,8 @@ import os
     /// Over the loudspeaker the iPhone may not hear the person over its own answer, see `EchoGuard`, so a tap speaks over it.
     var tapToSpeak: Bool { !audio.headset }
     private var guardian = EchoGuard()
+    /// Hears the turns where the server does not. A new session starts with a new one.
+    private var ear = TurnEar()
     /// The tap: the answer stops, the server forgets what was not heard, and the microphone opens.
     func interrupt() {
         guard talk != nil else { return }
@@ -73,7 +77,8 @@ import os
         }
     }
 
-    private enum Outcome { case ended, refused(RealtimeFault), dropped, left(String) }
+    /// `stopped`: the server answered no more, each time with an error. It is no refusal to keep.
+    private enum Outcome { case ended, refused(RealtimeFault), stopped, dropped, left(String) }
 
     func run() async -> End {
         guard let first = await chat.realtimeSetup(model, on: server), !Task.isCancelled else { return Task.isCancelled ? .ended : .fallback(Self.didNotStart) }
@@ -91,6 +96,7 @@ import os
             case .refused(let f):
                 if !reopened { Refusals.shared.refuse(first.serverURL, model.id, key: first.key, status: f.status ?? 0, code: f.code) }
                 return .fallback(reopened ? Self.switched : Self.didNotStart)
+            case .stopped: return .fallback(Self.switched)
             case .dropped:
                 if reopened || Task.isCancelled { return Task.isCancelled ? .ended : .fallback(Self.switched) }
                 reopened = true
@@ -108,7 +114,7 @@ import os
         let socket = RealtimeSocket(setup.url, key: setup.key)
         var config = setup.config
         config.interrupt = audio.headset
-        self.socket = socket; talk = RealtimeTalk(config); steps = []; silent = false
+        self.socket = socket; talk = RealtimeTalk(config); ear = TurnEar(); steps = []; silent = false
         show.phase(.thinking)
         let events = socket.open()
         let (out, box) = AsyncStream<JSON>.makeStream()
@@ -129,7 +135,10 @@ import os
                 if type == "input_audio_buffer.speech_started" { _ = talk?.take(.played(ms: audio.playedMs)); _ = talk?.take(.since(clock.now - answered)); _ = talk?.take(.sounding(guardian.sounding)) }
                 if type == "response.output_item.added", e["item"]?["type"]?.text == "message" { endLog(); audio.begin(); beginLog() }
                 guard let out = talk?.take(.server(e)) else { break }
-                if let why = out.lazy.compactMap({ if case .failed(let w) = $0 { w } else { nil } }).first { return .refused(RealtimeFault(status: nil, code: why)) }
+                if let why = out.lazy.compactMap({ if case .failed(let w) = $0 { w } else { nil } }).first {
+                    apply(out)
+                    return talk?.lost.isEmpty == false ? .stopped : .refused(RealtimeFault(status: nil, code: why))
+                }
                 apply(out)
                 rules()
                 tell()
@@ -170,7 +179,20 @@ import os
                 if let e = asked[key] { chat.realtimeReheard(e, user) }
                 if talk?.heard.isEmpty != false { show.heard(user) }
             case .failed: break
+            case .sound(let pcm): outbox?.yield(Realtime.append(pcm))
+            case .write(let id, let pcm): write(id, pcm)
             }
+        }
+    }
+
+    /// What the person said, written down by Parakeet where it is the one that hears today: the sound stays on this iPhone.
+    private func write(_ id: String, _ pcm: Data) {
+        guard app.hearers.first == .phone, let socket else { return }
+        let wav = Wave.wav(Pcm.resample(pcm, from: Double(Realtime.rate), to: Wave.rate), rate: Wave.rate)
+        Task {
+            guard let words = try? await app.ear.hear(wav), !words.isBlank, self.socket === socket else { return }
+            apply(talk?.take(.server(Realtime.written(id, words))) ?? [])
+            tell()
         }
     }
 
@@ -189,12 +211,29 @@ import os
     /// The microphone's parts go out in order, as `EchoGuard` lets them, and none while muted.
     private func heard(_ pcm: Data) {
         guard talk?.ready == true else { return }
-        let go = guardian.hear(pcm, mic: EchoGuard.db(pcm), out: audio.outDb, headset: audio.headset)
+        let db = EchoGuard.db(pcm), go = guardian.hear(pcm, mic: db, out: audio.outDb, headset: audio.headset)
         let sig = guardian.signal()
+        if talk?.own == true {
+            let quiet = muted(), heard = quiet ? ear.mute() : ear.hear(go, db: db, whose: guardian.whose, sig: sig)
+            // The guard's word goes first: it stops the answer that the person speaks over.
+            if !quiet, let sig { signal(sig) }
+            for h in heard {
+                switch h {
+                case .start: _ = talk?.take(.played(ms: audio.playedMs)); apply(talk?.take(.spoke) ?? [])
+                case .sound(let p): apply(talk?.take(.sound(p)) ?? [])
+                case .end(let real): apply(talk?.take(.ended(real: real)) ?? [])
+                }
+            }
+            if !heard.isEmpty { tell() }
+            return
+        }
         guard !muted() else { return }
         // The voice goes out before the stop it starts: the server has the person's first syllables before the cancel.
         for p in go { outbox?.yield(Realtime.append(p)) }
-        guard let sig, talk != nil else { return }
+        if let sig { signal(sig) }
+    }
+    private func signal(_ sig: EchoGuard.Sig) {
+        guard talk != nil else { return }
         switch sig {
         case .open: apply(talk?.take(.loud) ?? [])
         case .confirm: _ = talk?.take(.played(ms: audio.playedMs)); apply(talk?.take(.confirmed) ?? [])
@@ -235,8 +274,12 @@ import os
     }
     private static let log = Logger(subsystem: "is.roundhouse.caboose", category: "realtime")
 
+    /// Why the last answer did not come.
+    private(set) var lost: String?
     private func tell() {
         guard let talk else { return }
+        let line = RealtimeProbeRules.lostLine(talk.lost)
+        if line != lost { lost = line; show.lost(line) }
         show.heard(talk.question)
         show.caption(spoken(talk.said))
         show.phase(audio.playing ? .speaking : talk.answering || talk.asking ? .thinking : talk.ready ? .listening : .thinking)

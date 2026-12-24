@@ -63,6 +63,8 @@ nonisolated struct ServerError: Told, Equatable {
         if kind == .unreachable { e.message = "\(name) is not answering." } else if message.hasPrefix("The server ") { e.message = name + message.dropFirst(10) } else { e.message = message.replacing(/^The connection to the server/, with: "The connection to \(name)") }
         return e
     }
+    static let busy = "Too many requests at once, or a budget is used up. Try again later."
+    static let fault = "The server reported a fault."
     static func refused(_ code: Int, _ message: String) -> ServerError {
         let words = switch code {
         case 401: "The server refused this key. Check it in Settings."
@@ -71,7 +73,7 @@ nonisolated struct ServerError: Told, Equatable {
         // The reason often asks to buy more, which an app may not pass on. See docs/reference/app-store-policy.md.
         case 402: "You are out of credit on this server."
         case 404: "The server does not have this model, or cannot do this. Pick another model in Settings."
-        case 429: "Too many requests at once, or a budget is used up. Try again later."
+        case 429: busy
         case 500...: "The server has a fault of its own (\(code)). Try again later." + Reason.quote(message)
         default: (code > 0 ? "The server did not take this request (\(code))." : "The server stopped with an error. Try again.") + Reason.quote(message)
         }

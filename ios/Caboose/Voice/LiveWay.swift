@@ -63,13 +63,15 @@ extension AppModel {
 
     /// Runs until it is cancelled. `route` is the realtime model that may run now. Returns the line of a realtime end where the loop cannot
     /// take over, else nil. `told` gets the line of a move.
-    func run(route: @escaping () -> ServerModel?, turnsCan: @escaping () -> Bool, anytime: @escaping (ServerModel) async -> RealtimeVoice.End,
+    /// `refused` says why the way the person chose cannot run now, nil where there is nothing to say.
+    func run(route: @escaping () -> ServerModel?, refused: @escaping () -> String? = { nil }, turnsCan: @escaping () -> Bool, anytime: @escaping (ServerModel) async -> RealtimeVoice.End,
              turns: @escaping () async -> Void, told: @escaping (String) -> Void) async -> String? {
         // Realtime ended by itself: the loop runs until the person picks again.
         var broken = false, was: LiveWay?
         defer { now = nil; current = nil }
         while !Task.isCancelled {
-            let m = !broken && chosen() == .anytime ? route() : nil
+            let wanted = !broken && chosen() == .anytime, m = wanted ? route() : nil
+            if wanted, m == nil, let line = refused() { told(line) }
             let way: LiveWay = m == nil ? .turns : .anytime
             if let was, was != way { told(way.now) }
             was = nil; now = way; moved = false

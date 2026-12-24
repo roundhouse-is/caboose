@@ -17,6 +17,8 @@ nonisolated final class RealtimeStandIn: @unchecked Sendable {
         var late = false
         /// The answer after the next `response.create`, as after a call the model wrote into its words.
         var then: String?
+        /// The answer goes on until it is cancelled. Only where the server hears no turns.
+        var open = false
         /// The input item of the turn, once it began.
         var item = ""
     }
@@ -37,8 +39,18 @@ nonisolated final class RealtimeStandIn: @unchecked Sendable {
     private let waits: Bool
     /// The models that can open a session, when a probe asks for other ones; nil means every model can.
     private let serves: Set<String>?
+    /// Where it hears no turns, see `turnless`. `commits`: it takes an end of words. `crowded`: it has no time for any answer.
+    private let hearsTurns: Bool, commits: Bool, crowded: Bool
+    private var started = false, turnOpen = false, hasAudio = false, results = false, asked = 0, taken = 0, responding: String?
+    private var no: [String] = [], cancels: [String] = [], parts = 0
 
-    init(_ turns: Turn..., refuse: String? = nil, waits: Bool = false, serves: Set<String>? = nil) { self.turns = turns; self.refuse = refuse; self.waits = waits; self.serves = serves }
+    init(_ turns: Turn..., refuse: String? = nil, waits: Bool = false, serves: Set<String>? = nil, hearsTurns: Bool = true, commits: Bool = true, crowded: Bool = false) {
+        self.turns = turns; self.refuse = refuse; self.waits = waits; self.serves = serves; self.hearsTurns = hearsTurns; self.commits = commits; self.crowded = crowded
+    }
+    /// What it said no to, the responses it was told to cancel while it made them, and how many parts of sound came. Where it hears no turns.
+    var errors: [String] { lock.withLock { no } }
+    var cancelled: [String] { lock.withLock { cancels } }
+    var sound: Int { lock.withLock { parts } }
 
     /// The types of the events the app sent, in order, with each append once in a row.
     var events: [String] { lock.withLock { seen } }
@@ -56,6 +68,7 @@ nonisolated final class RealtimeStandIn: @unchecked Sendable {
             read(c, Data())
             return
         }
+        started = false; turnOpen = false; hasAudio = false; results = false; asked = 0; responding = nil
         send(c, #"{"type":"session.created","event_id":"e0","session":{"id":"s1","type":"realtime"}}"#)
         read(c, Data())
     }
@@ -111,6 +124,7 @@ nonisolated final class RealtimeStandIn: @unchecked Sendable {
     private func take(_ c: NWConnection, _ payload: Data) {
         guard let e = try? JSONSerialization.jsonObject(with: payload) as? [String: Any], let type = e["type"] as? String else { return }
         lock.withLock { if seen.last != type || type != "input_audio_buffer.append" { seen.append(type) } }
+        if !hearsTurns { return turnless(c, type, e, payload) }
         switch type {
         case "conversation.item.create":
             lock.withLock { items.append(String(decoding: payload, as: UTF8.self)) }
@@ -184,5 +198,73 @@ nonisolated final class RealtimeStandIn: @unchecked Sendable {
         if t.late { send(c, ["type": "conversation.item.input_audio_transcription.completed", "item_id": t.item, "content_index": 0, "transcript": t.heard]) }
         if let then = t.then { lock.withLock { waiting = Turn(heard: t.heard, answer: then, seconds: 1, item: t.item) }; return }
         lock.withLock { busy = false }
+    }
+}
+
+/// A server that hears no turns, with the rules of llama.cpp's `server-realtime.cpp` (29bf7a1b): it states `turn_detection` null, takes sound
+/// into the conversation at once, takes only words of the user and outputs of calls as items, knows no truncate and no delete, and answers
+/// only when it is asked. All of it runs on the queue of the connection.
+nonisolated private extension RealtimeStandIn {
+    func refuse(_ c: NWConnection, _ message: String, _ type: String = "invalid_request_error") {
+        lock.withLock { no.append(message) }
+        send(c, ["type": "error", "error": ["type": type, "code": NSNull(), "message": message]])
+    }
+    func commit(_ c: NWConnection) -> Bool {
+        guard hasAudio else { refuse(c, "the buffer is empty", "input_audio_buffer_commit_empty"); return false }
+        hasAudio = false; taken += 1
+        send(c, ["type": "input_audio_buffer.committed", "item_id": "u\(taken)"])
+        return true
+    }
+    func turnless(_ c: NWConnection, _ type: String, _ e: [String: Any], _ payload: Data) {
+        let item = e["item"] as? [String: Any]
+        switch type {
+        case "session.update":
+            if started { return refuse(c, "instructions cannot change") }
+            lock.withLock { updates.append(String(decoding: payload, as: UTF8.self)) }
+            let format: [String: Any] = ["type": "audio/pcm", "rate": 24_000]
+            send(c, ["type": "session.updated", "session": ["audio": ["input": ["format": format, "turn_detection": NSNull()], "output": ["format": format]]]])
+        case "input_audio_buffer.append":
+            started = true; turnOpen = true; hasAudio = true
+            lock.withLock { parts += 1 }
+        case "input_audio_buffer.commit":
+            if commits { _ = commit(c) } else { refuse(c, "unknown event type: \(type)") }
+        case "input_audio_buffer.clear": send(c, ["type": "input_audio_buffer.cleared"])
+        case "conversation.item.create":
+            lock.withLock { items.append(String(decoding: payload, as: UTF8.self)) }
+            if item?["type"] as? String == "function_call_output" {
+                if turnOpen || asked == 0 { refuse(c, "a function call output must follow the response that called it") } else { results = true }
+            } else if item?["role"] as? String == "user" { started = true; turnOpen = true }
+            else { refuse(c, "only user messages") }
+        case "response.create":
+            if !turnOpen, !results { return refuse(c, "commit audio first", "conversation_empty") }
+            if hasAudio, !commit(c) { return }
+            turnOpen = false; results = false
+            if crowded { return refuse(c, "rate limit reached", "rate_limit_error") }
+            say(c)
+        case "response.cancel":
+            guard let r = responding else { return }
+            responding = nil
+            lock.withLock { cancels.append(r) }
+            send(c, ["type": "response.done", "response": ["id": r, "status": "cancelled"]])
+        default: refuse(c, "unknown event type: \(type)")
+        }
+    }
+    func say(_ c: NWConnection) {
+        guard var t = lock.withLock({ turns.first }) else { return refuse(c, "the test has no more answers") }
+        asked += 1
+        let r = "r\(asked)", i = "i\(asked)"
+        send(c, ["type": "response.created", "response": ["id": r]])
+        if let call = t.call {
+            t.call = nil
+            let rest = t
+            lock.withLock { turns[0] = rest }
+            send(c, ["type": "response.done", "response": ["id": r, "status": "completed", "output": [["type": "function_call", "call_id": "c\(asked)", "name": call.name, "arguments": call.arguments]]]])
+            return
+        }
+        lock.withLock { _ = turns.removeFirst() }
+        send(c, ["type": "response.output_item.added", "response_id": r, "item": ["id": i, "type": "message"]])
+        send(c, ["type": "response.output_text.delta", "response_id": r, "item_id": i, "delta": t.answer])
+        send(c, ["type": "response.output_audio.delta", "response_id": r, "item_id": i, "delta": Data(count: Int(t.seconds * 48_000)).base64EncodedString()])
+        if t.open { responding = r } else { send(c, ["type": "response.done", "response": ["id": r, "status": "completed", "output": [["type": "message", "id": i]]]]) }
     }
 }

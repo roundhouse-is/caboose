@@ -263,7 +263,7 @@ struct ServerSettingsPage: View {
     private func row(_ job: Job) -> some View {
         let m = app.model(job), s = app.settings.of(job)
         let title = job == .live && !m.isEmpty ? (app.states[s.url].list?.models.first { $0.id == m }.map(RealtimePicker.displayName) ?? Realtime.shownName(m)) : app.title(m, on: s)
-        return valueRow(job.label, Self.modelValue(for: job, model: m, title: title), under: s.id == app.settings.of(.chat).id ? "" : app.settings.label(s), note: app.gone(job))
+        return valueRow(job.label, Self.modelValue(for: job, model: m, title: title), under: s.id == app.settings.of(.chat).id ? "" : app.settings.label(s), note: app.gone(job) ?? (job == .live ? app.liveRefused : nil))
     }
     private var spares: some View {
         ForEach(app.sparesAsked, id: \.server.id) { s in
@@ -621,7 +621,7 @@ struct ModelPicker: View {
             }
             if several, words.isEmpty { servers }
             Section {
-                if let g = app.gone(job), looks == nil { Text(g).voice(.small, Ink.soft).listRowBackground(fromSheet ? Ink.coal : Ink.surface) }
+                if let g = app.gone(job) ?? (job == .live ? app.liveRefused : nil), looks == nil { Text(g).voice(.small, Ink.soft).listRowBackground(fromSheet ? Ink.coal : Ink.surface) }
                 if job == .live, !all.isEmpty, words.isEmpty {
                     let chosen = place.id == now.id && (app.settings.pick(.live).model.isEmpty || app.gone(.live) != nil)
                     ModelChoice(name: RealtimePicker.chosen, plain: true, on: chosen) { pick("") }.listRowBackground(fromSheet ? Ink.coal : Ink.surface)

@@ -18,6 +18,10 @@ import Foundation
 ///   told apart: nothing opens while the answer sounds, and the person talks in turns, or taps to speak over it.
 nonisolated struct EchoGuard {
     enum Sig: String { case open, confirm, close }
+    /// Whose sound a part is: the person's, or the room's while no answer sounds; not known yet, while the guard is open; or the answer's.
+    enum Whose { case person, maybe, echo }
+    /// Whose the parts are that `hear` gave last.
+    var whose: Whose { since > 0 || person ? .person : open ? .maybe : .echo }
     private var played: [Double] = [], echo: [Double] = [], refs: [Double] = [], quiet: [Double] = [], voice: [Double] = []
     /// Microphone minus reference of the last `peakParts` parts that were not the person, also those of an opening that closed. Those stay
     /// out of `echo`: a voice that stopped too soon to be confirmed must not make the echo look as loud as the person.

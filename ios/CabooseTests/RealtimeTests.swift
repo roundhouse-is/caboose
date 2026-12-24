@@ -31,6 +31,9 @@ struct RealtimeTests {
         if e["interrupt"] != nil { return .interrupt }
         if let ms = e["since_ms"]?.count { return .since(.milliseconds(ms)) }
         if let on = e["sounding"]?.flag { return .sounding(on) }
+        if e["spoke"] != nil { return .spoke }
+        if let n = e["sound"]?.count { return .sound(Data(count: n)) }
+        if let real = e["ended"]?.flag { return .ended(real: real) }
         if let g = e["guard"]?.text { return g == "open" ? .loud : g == "confirm" ? .confirmed : .quiet }
         return nil
     }
@@ -46,33 +49,83 @@ struct RealtimeTests {
         case .turn: "turn"
         case .reheard(let key, let user): "reheard \(key): \(user)"
         case .failed(let why): "failed \(why)"
+        case .sound(let d): "sound \(d.count)"
+        case .write(let id, let d): "write \(id) \(d.count)"
         }
     }
 
     @Test func everyTalkSendsAndSavesAsWritten() throws {
         #expect(each("talks").count == 50)
-        for c in each("talks") {
-            let name = c["name"]?.text ?? ""
-            var talk = RealtimeTalk(Self.config(try #require(c["config"])))
-            var sent: [JSON] = [], effects: [String] = [], turns: [RealtimeTalk.Turn] = []
-            for e in c["events"]?.items ?? [] {
-                for out in talk.take(try #require(Self.input(e), "\(name)")) {
-                    if case .send(let j) = out { sent.append(j) }
-                    if case .turn(let t) = out { turns.append(t) }
-                    if let w = Self.word(out) { effects.append(w) }
+        for c in each("talks") { try holds(c) }
+    }
+    /// Red while a session that states no turn detection was refused.
+    @Test func aTalkWithAServerThatHearsNoTurnsSendsAndSavesAsWritten() throws {
+        let own = try #require(cases["own"]), opened = try #require(own["opened"]), talks = own["talks"]?.items ?? []
+        #expect(talks.count == 21)
+        for c in talks {
+            func all(_ k: String) -> JSON { .array((c["open"] == nil ? opened[k]?.items ?? [] : []) + (c[k]?.items ?? [])) }
+            let events = ((c["open"] ?? own["open"])?.items ?? []) + (c["events"]?.items ?? [])
+            try holds(.obj(("name", c["name"] ?? .null), ("config", own["config"] ?? .null), ("events", .array(events)), ("sent", all("sent")), ("effects", all("effects")), ("turns", c["turns"] ?? .null), ("lost", c["lost"] ?? .null)))
+        }
+    }
+    @Test func aLostAnswerIsToldInTheWordsOfAChat() {
+        #expect(each("lost_lines").count == 4)
+        for c in each("lost_lines") { #expect(RealtimeProbeRules.lostLine(c["code"]?.text ?? "") ?? "" == c["line"]?.text) }
+    }
+    @Test func theEarOfTheIPhoneHearsWhatItsCaseSays() {
+        #expect(each("ear").count == 12)
+        for c in each("ear") {
+            var g = EchoGuard(), ear = TurnEar(), heard: [String] = [], sounds = 0, part = 0
+            for f in c["frames"]?.items ?? [] {
+                for _ in 0..<(f["n"]?.count ?? 1) {
+                    let mic = f["mic"]?.double ?? 0
+                    let go = g.hear(Data([1, 0]), mic: mic, out: f["out"]?.double ?? 0, headset: f["headset"]?.flag ?? false), sig = g.signal()
+                    for o in f["muted"] != nil ? ear.mute() : ear.hear(go, db: mic, whose: g.whose, sig: sig) {
+                        switch o {
+                        case .start: heard.append("start \(part)")
+                        case .sound(let p): sounds += 1; #expect(p.first == 1, "never silence in place of the answer's sound")
+                        case .end(let real): heard.append((real ? "end " : "nobody ") + "\(part)")
+                        }
+                    }
+                    part += 1
                 }
             }
-            #expect(sent.map { sorted($0).encoded } == (c["sent"]?.items ?? []).map { sorted($0).encoded }, "\(name)")
-            #expect(effects == (c["effects"]?.items ?? []).compactMap(\.text), "\(name)")
-            let want = (c["turns"]?.items ?? []).map { t in
-                RealtimeTalk.Turn(user: t["user"]?.text ?? "", assistant: t["assistant"]?.text ?? "", calls: (t["calls"]?.items ?? []).map {
-                    RealtimeTalk.Call(id: $0["call_id"]?.text ?? "", name: $0["name"]?.text ?? "", arguments: $0["arguments"]?.text ?? "", output: $0["output"]?.text, written: $0["written"]?.flag ?? false)
-                }, cut: t["cut"]?.flag ?? false, key: t["key"]?.text ?? "")
-            }
-            // The key of a turn is held to the case only where the case states it.
-            let keyed = (c["turns"]?.items ?? []).map { $0["key"] != nil }
-            #expect(turns.enumerated().map { i, t in var t = t; if i < keyed.count, !keyed[i] { t.key = "" }; return t } == want, "\(name)")
+            #expect(heard == (c["heard"]?.items ?? []).compactMap(\.text), "\(c["name"]?.text ?? "")")
+            #expect(sounds == c["sounds"]?.count, "\(c["name"]?.text ?? "")")
         }
+    }
+    @Test func earlierTurnsGoInTheInstructionsCutToALength() {
+        #expect(each("earlier").count == 2)
+        for c in each("earlier") {
+            #expect(LiveText.earlier((c["history"]?.items ?? []).map { ($0["role"]?.text ?? "", $0["text"]?.text ?? "") }) == c["text"]?.text, "\(c["name"]?.text ?? "")")
+        }
+        #expect(LiveText.earlier([("user", String(repeating: "🙂", count: 801))]).hasSuffix("\nUser: " + String(repeating: "🙂", count: 800) + "…"))
+        // The newest that fit: 800 letters and "User: " each.
+        let many = LiveText.earlier((0..<10).map { ("user", String(repeating: "\($0)", count: 800)) }).split(separator: "\n").filter { $0.hasPrefix("User: ") }
+        #expect(many.compactMap(\.last) == ["3", "4", "5", "6", "7", "8", "9"])
+    }
+    private func holds(_ c: JSON) throws {
+        let name = c["name"]?.text ?? ""
+        var talk = RealtimeTalk(Self.config(try #require(c["config"])))
+        var sent: [JSON] = [], effects: [String] = [], turns: [RealtimeTalk.Turn] = []
+        for e in c["events"]?.items ?? [] {
+            for out in talk.take(try #require(Self.input(e), "\(name)")) {
+                if case .send(let j) = out { sent.append(j) }
+                if case .turn(let t) = out { turns.append(t) }
+                if let w = Self.word(out) { effects.append(w) }
+            }
+        }
+        if let lost = c["lost"]?.text { #expect(talk.lost == lost, "\(name)") }
+        #expect(sent.map { sorted($0).encoded } == (c["sent"]?.items ?? []).map { sorted($0).encoded }, "\(name)")
+        #expect(effects == (c["effects"]?.items ?? []).compactMap(\.text), "\(name)")
+        let want = (c["turns"]?.items ?? []).map { t in
+            RealtimeTalk.Turn(user: t["user"]?.text ?? "", assistant: t["assistant"]?.text ?? "", calls: (t["calls"]?.items ?? []).map {
+                RealtimeTalk.Call(id: $0["call_id"]?.text ?? "", name: $0["name"]?.text ?? "", arguments: $0["arguments"]?.text ?? "", output: $0["output"]?.text, written: $0["written"]?.flag ?? false)
+            }, cut: t["cut"]?.flag ?? false, key: t["key"]?.text ?? "")
+        }
+        // The key of a turn is held to the case only where the case states it.
+        let keyed = (c["turns"]?.items ?? []).map { $0["key"] != nil }
+        #expect(turns.enumerated().map { i, t in var t = t; if i < keyed.count, !keyed[i] { t.key = "" }; return t } == want, "\(name)")
     }
     /// While a call runs the screen shows the question it runs for, and the person's next line only once it is answered too.
     @Test func theNextLineIsNotShownAsTheQuestionThatIsWorkedOn() throws {
@@ -288,6 +341,11 @@ struct RealtimeTests {
             #expect(got.gone == (c["gone"]?.text ?? ""), "\(name) gone")
             #expect(got.note == (c["note"]?.text ?? ""), "\(name) note")
             #expect(RealtimePicker.rowValue(models, picked: picked, resolved: got) == c["row"]?.text, "\(name) row")
+        }
+        #expect(picker["refused_line"]?.items?.count == 6)
+        for c in picker["refused_line"]?.items ?? [] {
+            let line = RealtimePicker.refusedLine(parse(c["models"]?.items ?? []), picked: c["picked"]?.text ?? "", refused: Set((c["refused"]?.items ?? []).compactMap(\.text)), turns: c["turns"] != nil)
+            #expect(line == c["line"]?.text, "\(c["name"]?.text ?? "")")
         }
     }
 }
