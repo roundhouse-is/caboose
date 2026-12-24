@@ -93,7 +93,7 @@ private final class Here {}
     }
     private func fault(_ why: ComputerWhy) -> ComputerCallResult { .fault(.init(why: why, seconds: nil, until: nil)) }
     private func ends(_ keep: ComputerKeep, state: [ComputerWork]? = [], _ list: @escaping (String, String?) async throws -> ComputerCallResult?) -> WorkEnds {
-        WorkEnds(keep: keep, computer: "c-1", now: { self.now }, state: { state }, showList: list)
+        WorkEnds(works: keep.of("c-1"), now: { self.now }, state: { state }, showList: list)
     }
     private func answers(_ after: String?) -> ComputerCallResult { asked.after.append(after); return .tried(page(after)) }
     /// What the phone would know after the app was closed and opened again.
@@ -105,8 +105,8 @@ private final class Here {}
         let shown = work(failed, page(nil))
         func opened() -> ComputerBook {
             var book = ComputerBook()
-            book.meets("c-1", typed: false)
-            book.connected("c-1", hello, now: 100)
+            book.meets("c-1", "p-1", typed: false)
+            book.connected("c-1", "p-1", hello, now: 100)
             _ = book.hears("c-1", .news(.init(n: 5, at: 100, news: .workEnded(.init(work: "w-1")))), now: 100)
             book.shown("c-1", news: 5)
             return book
@@ -193,6 +193,12 @@ private final class Here {}
         asked = 0
         #expect(try await list { one($0, "\($0)", failed: 3) }.fetch("w-4", nil) == .here)
         #expect(try asked == 3 && onDisk("w-4")?.tried?.more == nil)
+        // Always something new: a job has at most 500 files.
+        asked = 0
+        #expect(try await list { n in
+            .init(asked: 100_000, worked: 0, failed: 100_000, files: (1...150).map { .init(file: self.file("\(n)-\($0).jpg"), why: .locked) }, more: "\(n)")
+        }.fetch("w-6", nil) == .here)
+        #expect(try asked == 4 && onDisk("w-6")?.tried?.files.count == 500)
         asked = 0
         #expect(try await list { one($0, "\($0)") }.fetch("w-5", work(failed, one(0, "0", failed: 1), id: "w-5")) == .here)
         #expect(asked == 0)
@@ -219,6 +225,8 @@ private final class Here {}
         try keep.change("c-2", "w-1", now: now + 604_799) { $0.whole = true }
         #expect(try onDisk() != nil)
         try keep.change("c-2", "w-2", now: now + 604_800) { $0.whole = true }
+        #expect(try onDisk() != nil)
+        try keep.change("c-2", "w-3", now: now + 604_800 + 86_400) { $0.whole = true }
         #expect(try onDisk() == nil)
         try keep.change("c-1", "w-1", now: now + 604_800) { $0.whole = true }
         try keep.without("c-2")
@@ -238,14 +246,21 @@ private final class Here {}
         try keep.change("c-1", "w-2", now: now) { $0.cards = [.init(ok: "o-1", byItself: true)] }
         try keep.change("c-1", "w-3", now: now) { $0.whole = true }
         try keep.change("c-1", "w-4", now: now + 1_000_000_000) { $0.whole = true }
-        #expect(try onDisk("w-1")?.tried?.files.count == 200 && onDisk("w-2")?.cards.count == 1 && onDisk("w-3") == nil)
+        #expect(try onDisk("w-1")?.tried?.files.count == 200 && onDisk("w-2")?.cards.count == 1 && onDisk("w-3") != nil)
+        // Right again, and ahead once more: still one look each.
+        try keep.change("c-1", "w-5", now: now) { $0.whole = true }
+        try keep.change("c-1", "w-6", now: now + 1_000_000_000) { $0.whole = true }
+        #expect(try onDisk("w-3") != nil)
+        // What was written while the clock was ahead counts from when it is right.
+        try keep.change("c-1", "w-7", now: now + 100) { $0.whole = true }
+        #expect(try onDisk("w-4")?.noted == Since(at: now) && onDisk("w-6")?.noted == Since(at: now + 100))
     }
 
     /// An app that ends after the yes went out must still know the card.
     @Test func anAnsweredCardIsOnTheDiskBeforeTheComputerHearsIt() async throws {
         var sent: [ComputerAllow] = [], known: [[String]] = []
         func cards() -> CardAnswers {
-            CardAnswers(keep: ComputerKeep(store), computer: "c-1", now: { self.now }) { call in
+            CardAnswers(works: ComputerKeep(store).of("c-1"), now: { self.now }) { call in
                 if case .allow(let a) = call { sent.append(a); known.append(try self.onDisk()?.cards.map(\.ok) ?? []) }
                 throw Ends()
             }

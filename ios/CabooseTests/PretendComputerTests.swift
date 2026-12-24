@@ -22,7 +22,7 @@ import Testing
         t.expect("the code once more", .lookForNew, await t.meet(code))
         t.known = met
         t.expect("hello before the yes", .waiting, try await t.hello().standing)
-        t.book.meets(met.computer, typed: true); t.book.connected(met.computer, try await t.hello(), now: t.now)
+        t.book.meets(met.computer, "p-1", typed: true); t.book.connected(met.computer, "p-1", try await t.hello(), now: t.now)
         t.expect("computers before the yes", 0, t.book.computers.count)
         async let waits = t.hello(wait: 30)
         try await t.intends("yes")
@@ -30,9 +30,9 @@ import Testing
         t.expect("hello after the yes", .in, hello.standing)
         t.expect("the common contract", .use(3), ContractRules.common(phone: ContractRules.speaks, computer: hello.contract))
         t.expect("what it can", [.chat, .folders, .fetch, .jobs, .sort, .lookInto], ComputerCan.read(hello.can))
-        t.book.connected(met.computer, hello, now: t.now)
+        t.book.connected(met.computer, "p-1", hello, now: t.now)
         t.expect("computers before the words were compared", 0, t.book.computers.count)
-        t.book.theyMatch(met.computer, now: t.now)
+        t.book.theyMatch(met.computer, "p-1", now: t.now)
         t.expect("computers after both", 1, t.book.computers.count)
         t.expect("introduce, with what the phone lacks", .done, try await t.introduces())
         t.expect("who answers", .computer, try await t.state().ai.answers)
@@ -316,7 +316,7 @@ import Testing
         try await live.workEnded()
         let newest = try #require(t.computer().ends.keys.max())
         t.book.shown(me, news: newest)
-        func ends(_ list: @escaping (String, String?) async throws -> ComputerCallResult) -> WorkEnds { WorkEnds(keep: ComputerKeep(file), computer: me, now: { t.now }, state: { try await t.state().works }, showList: list) }
+        func ends(_ list: @escaping (String, String?) async throws -> ComputerCallResult) -> WorkEnds { WorkEnds(works: ComputerKeep(file).of(me), now: { t.now }, state: { try await t.state().works }, showList: list) }
         var died = false
         do { _ = try await ends { work, after in if after == "400" { throw CancellationError() }; return try await t.list(work, after: after) }.fetch("w-1", t.work("w-1")) } catch is CancellationError { died = true }
         var kept = try ComputerKeep(file)[me, "w-1"]
@@ -507,7 +507,7 @@ import Testing
             t.expect("contract \(older): one of 5 damaged", all: [ComputerWhy.failed, nil], [work.failed, work.tried])
             t.expect("contract \(older): the list", .notFound, t.why(try await t.list(job)))
             t.expect("contract \(older): how much was done", 4, try await live.did(job).count)
-            let file = keep("older-\(older)"), ends = WorkEnds(keep: ComputerKeep(file), computer: try t.met.computer, now: { t.now }, state: { throw PretendTalk.Stuck(description: "asked") }) { _, _ in throw PretendTalk.Stuck(description: "asked") }
+            let file = keep("older-\(older)"), ends = WorkEnds(works: ComputerKeep(file).of(try t.met.computer), now: { t.now }, state: { throw PretendTalk.Stuck(description: "asked") }) { _, _ in throw PretendTalk.Stuck(description: "asked") }
             t.expect("contract \(older): the end is whole at once", .here, try await ends.fetch(job, work))
             try FileManager.default.removeItem(at: file)
             try await t.sort(sort)

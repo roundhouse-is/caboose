@@ -4,8 +4,8 @@ import Foundation
 /// names files. The computer forgets the list as soon as the phone says that it has seen the end.
 nonisolated struct KeptWork: Codable, Equatable, Sendable {
     let computer: ComputerId, work: ComputerId
-    /// When something of it was written last, in seconds since 1970.
-    var at: Int
+    /// When something of it was written last.
+    var noted: Since
     /// Without its list, which is in `tried`. Nil when the computer did not show the work any more.
     var shown: ComputerWork?
     /// All pages so far. `more` is where the next one begins.
@@ -40,10 +40,17 @@ nonisolated extension URL {
     }
 }
 
+/// What is kept of the works of one computer.
+nonisolated struct KeptWorks: Sendable {
+    let get: @Sendable (ComputerId) throws -> KeptWork?
+    let change: @Sendable (ComputerId, Int, (inout KeptWork) -> Void) throws -> KeptWork
+    subscript(work: ComputerId) -> KeptWork? { get throws { try get(work) } }
+}
+
 /// One file, which has to lie outside of the backup. Every change is on the disk when the call comes back.
 nonisolated final class ComputerKeep: @unchecked Sendable {
     /// As long as the computer keeps the end of a work.
-    private static let week = 7 * 24 * 60 * 60
+    private static let week = 7 * Since.day
     private let file: URL
     private let lock = NSLock()
     private var known: [KeptWork]?
@@ -66,20 +73,33 @@ nonisolated final class ComputerKeep: @unchecked Sendable {
         get throws { try lock.withLock { try all().first { $0.computer == computer && $0.work == work } } }
     }
 
-    /// `f` gets what is there, or an empty one. Others go after a week, but only when nothing is missing any more: a clock that is wrong for a
-    /// moment must not take an end away that is still on its way.
+    /// `f` gets what is there, or an empty one. Others go after a week, as long as the computer keeps the end of a work, but only when
+    /// nothing is missing any more.
     @discardableResult func change(_ computer: ComputerId, _ work: ComputerId, now: Int, _ f: (inout KeptWork) -> Void) throws -> KeptWork {
         try lock.withLock {
             var all = try all()
             let i = all.firstIndex { $0.computer == computer && $0.work == work }
-            let was = i.map { all.remove(at: $0) } ?? KeptWork(computer: computer, work: work, at: now)
+            let was = i.map { all.remove(at: $0) } ?? KeptWork(computer: computer, work: work, noted: Since(at: now))
             var it = was
             f(&it)
             if it == was { return was }
-            it.at = now
-            try save(all.filter { !($0.whole && $0.at <= now - Self.week) } + [it])
+            it.noted = Since(at: now)
+            try save(all.compactMap { o in
+                guard o.whole else { return o }
+                var o = o
+                guard let still = o.noted.look(Self.week, now: now) else { return nil }
+                o.noted = still
+                return o
+            } + [it])
             return it
         }
+    }
+
+    /// Those of other computers go.
+    func only(_ computers: Set<ComputerId>) throws { try lock.withLock { try save(all().filter { computers.contains($0.computer) }) } }
+
+    func of(_ computer: ComputerId) -> KeptWorks {
+        KeptWorks(get: { try self[computer, $0] }, change: { try self.change(computer, $0, now: $1, $2) })
     }
 
     /// Disconnected: nothing of it stays.

@@ -1,8 +1,8 @@
 {
-  "about": "What the phone remembers after each message, in order. Written here, not in the desktop project. 'hello' and 'state' are laid over those of standing.json. 'line' is the computer that the key belongs to. 'in' is a whole pairing at once. 'news' is what the person has not seen yet, 'computers' how many are in the book, 'met' how many are not connected yet, and 'computer' is of 'of'.",
+  "about": "What the phone remembers after each message, in order. Written here, not in the desktop project. 'hello' and 'state' are laid over those of standing.json. 'line' is the computer that the key belongs to. 'in' is a whole pairing at once. 'missing' is an answer that the computer has neither the work nor its list, 'open' has the ends that are not here and 'gaveUp' those that never will be. 'pairing' is p-1 where it is not written. 'news' is what the person has not seen yet, 'computers' how many are in the book, 'met' how many are not connected yet, and 'computer' is of 'of'.",
   "cases": [
     {"name": "a typed code needs the yes of both sides", "steps": [
-      {"meets": "typed", "computers": 0, "met": 1},
+      {"meets": "typed", "computers": 0, "met": 1, "replaces": false},
       {"connected": {"standing": {"type": "waiting"}}, "at": 90, "computers": 0, "met": 1},
       {"connected": {}, "at": 95, "computers": 0, "met": 1},
       {"theyMatch": true, "at": 100, "computers": 1, "met": 0, "computer": {"name": "Home computer", "seen": 0, "contact": 100, "access": "in", "state": false}}
@@ -49,7 +49,7 @@
     {"name": "a pairing that is not finished does not touch the connection of before", "steps": [
       {"in": {}, "at": 100},
       {"shown": 12},
-      {"meets": "typed", "computers": 1, "met": 1},
+      {"meets": "typed", "computers": 1, "met": 1, "replaces": true},
       {"connected": {}, "at": 200, "computers": 1, "met": 1, "computer": {"seen": 12, "contact": 100}},
       {"unmet": true, "computers": 1, "met": 0, "computer": {"seen": 12}}
     ]},
@@ -136,6 +136,88 @@
       {"stored": "w-2", "computer": {"seen": 0}},
       {"shown": 8, "computer": {"seen": 4}},
       {"stored": "w-1", "computer": {"seen": 8}}
+    ]},
+    {"name": "an end that the computer does not have is given up 8 days after the first such answer", "steps": [
+      {"in": {}, "at": 100},
+      {"live": {"type": "news", "content": {"n": 5, "at": 100, "news": {"type": "workEnded", "content": {"work": "w-1"}}}}, "at": 110},
+      {"live": {"type": "news", "content": {"n": 7, "at": 100, "news": {"type": "workEnded", "content": {"work": "w-2"}}}}, "at": 110},
+      {"shown": 8},
+      {"missing": "w-1", "at": 1000, "computer": {"seen": 4, "open": "5 w-1, 7 w-2", "gaveUp": ""}},
+      {"missing": "w-1", "at": 692199, "computer": {"seen": 4, "open": "5 w-1, 7 w-2", "gaveUp": ""}},
+      {"missing": "w-1", "at": 692200, "computer": {"seen": 4, "open": "5 w-1, 7 w-2", "gaveUp": ""}},
+      {"missing": "w-1", "at": 778599, "computer": {"seen": 4, "open": "5 w-1, 7 w-2", "gaveUp": ""}},
+      {"missing": "w-1", "at": 778600, "computer": {"seen": 6, "open": "7 w-2", "gaveUp": "5 w-1"}},
+      {"live": {"type": "news", "content": {"n": 5, "at": 100, "news": {"type": "workEnded", "content": {"work": "w-1"}}}}, "at": 778600, "news": null, "computer": {"open": "7 w-2"}}
+    ]},
+    {"name": "the time before the first answer does not count", "steps": [
+      {"in": {}, "at": 100},
+      {"live": {"type": "news", "content": {"n": 5, "at": 100, "news": {"type": "workEnded", "content": {"work": "w-1"}}}}, "at": 110},
+      {"shown": 8},
+      {"missing": "w-1", "at": 777600, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
+      {"missing": "w-1", "at": 864000, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
+      {"missing": "w-1", "at": 1468800, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
+      {"missing": "w-1", "at": 1555200, "computer": {"seen": 8, "open": "", "gaveUp": "5 w-1"}}
+    ]},
+    {"name": "a clock that jumps ahead gives nothing up", "steps": [
+      {"in": {}, "at": 100},
+      {"live": {"type": "news", "content": {"n": 5, "at": 100, "news": {"type": "workEnded", "content": {"work": "w-1"}}}}, "at": 110},
+      {"shown": 8},
+      {"missing": "w-1", "at": 1000, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
+      {"missing": "w-1", "at": 1000000000, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
+      {"missing": "w-1", "at": 1000000001, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
+      {"missing": "w-1", "at": 2000, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
+      {"missing": "w-1", "at": 692200, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
+      {"missing": "w-1", "at": 778600, "computer": {"seen": 8, "open": "", "gaveUp": "5 w-1"}}
+    ]},
+    {"name": "a jump back in between does not count as a second look", "steps": [
+      {"in": {}, "at": 100},
+      {"live": {"type": "news", "content": {"n": 5, "at": 100, "news": {"type": "workEnded", "content": {"work": "w-1"}}}}, "at": 110},
+      {"shown": 8},
+      {"missing": "w-1", "at": 1000, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
+      {"missing": "w-1", "at": 1000000000, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
+      {"missing": "w-1", "at": 692200, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
+      {"missing": "w-1", "at": 778599, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
+      {"missing": "w-1", "at": 778600, "computer": {"seen": 8, "open": "", "gaveUp": "5 w-1"}}
+    ]},
+    {"name": "a first answer while the clock was ahead counts from when it is right", "steps": [
+      {"in": {}, "at": 100},
+      {"live": {"type": "news", "content": {"n": 5, "at": 100, "news": {"type": "workEnded", "content": {"work": "w-1"}}}}, "at": 110},
+      {"shown": 8},
+      {"missing": "w-1", "at": 1000000000, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
+      {"missing": "w-1", "at": 200, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
+      {"missing": "w-1", "at": 691399, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
+      {"missing": "w-1", "at": 691400, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
+      {"missing": "w-1", "at": 777800, "computer": {"seen": 8, "open": "", "gaveUp": "5 w-1"}}
+    ]},
+    {"name": "a work that shows up again counts anew", "steps": [
+      {"in": {}, "at": 100},
+      {"live": {"type": "news", "content": {"n": 5, "at": 100, "news": {"type": "workEnded", "content": {"work": "w-1"}}}}, "at": 110},
+      {"shown": 8},
+      {"missing": "w-1", "at": 1000, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
+      {"live": {"type": "state"}, "state": {"works": [{"work": "w-1", "kind": "job", "place": "Holiday", "started": 90, "doing": null, "state": {"type": "going"}, "tried": null}]}, "at": 692200},
+      {"missing": "w-1", "at": 692200, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
+      {"missing": "w-1", "at": 778600, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
+      {"missing": "w-1", "at": 1383400, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
+      {"missing": "w-1", "at": 1469800, "computer": {"seen": 8, "open": "", "gaveUp": "5 w-1"}}
+    ]},
+    {"name": "an end that was given up does not open again, and is said once", "steps": [
+      {"in": {}, "at": 100},
+      {"live": {"type": "news", "content": {"n": 5, "at": 100, "news": {"type": "workEnded", "content": {"work": "w-1"}}}}, "at": 110},
+      {"missing": "w-1", "at": 1000, "computer": {"seen": 0, "open": "5 w-1", "gaveUp": ""}},
+      {"missing": "w-1", "at": 692200, "computer": {"seen": 0, "open": "5 w-1", "gaveUp": ""}},
+      {"missing": "w-1", "at": 778600, "computer": {"seen": 0, "open": "", "gaveUp": "5 w-1"}},
+      {"told": "w-1", "computer": {"gaveUp": "5 w-1 told"}},
+      {"live": {"type": "news", "content": {"n": 5, "at": 100, "news": {"type": "workEnded", "content": {"work": "w-1"}}}}, "at": 778600, "news": 5, "computer": {"open": ""}},
+      {"shown": 8, "computer": {"seen": 8, "gaveUp": ""}}
+    ]},
+    {"name": "an answer to an earlier pairing counts for nothing", "steps": [
+      {"meets": "typed", "met": 1},
+      {"meets": "typed", "pairing": "p-2", "met": 1},
+      {"connected": {}, "at": 90, "met": 1},
+      {"theyMatch": true, "at": 90},
+      {"connected": {}, "pairing": "p-2", "at": 95, "computers": 0, "met": 1},
+      {"connected": {"standing": {"type": "unknown"}}, "at": 96, "met": 1},
+      {"theyMatch": true, "pairing": "p-2", "at": 100, "computers": 1, "met": 0}
     ]}
   ]
 }

@@ -5,6 +5,8 @@ nonisolated struct KnownComputer: Sendable {
     enum Goodbye: String, Codable, Sendable { case closed, uninstalled }
 
     let id: String
+    /// Of this pairing alone. What still comes over the line of an earlier one has another, see `ComputerStore.change`.
+    let pairing: String
     /// Nil until somebody there gave it one.
     var name: String?
     /// What the computer said last about this phone.
@@ -13,28 +15,67 @@ nonisolated struct KnownComputer: Sendable {
     /// The highest number of news that was shown or written down.
     var shown = 0
     /// The works whose end is not whole on this phone yet, by the number of that news.
-    var ends: [Int: ComputerId] = [:]
+    var ends: [Int: OpenEnd] = [:]
+    /// The ends that were never found, by the same number. One stays until a page has said so and its news cannot come again.
+    var gaveUp: [Int: GivenUp] = [:]
+    /// The computer has confirmed `seen` up to here.
+    var confirmed = 0
     /// When it was last heard.
     var contact = 0
     /// Set when its last word was a goodbye.
     var goodbye: Goodbye?
 
     /// The live line goes on after it, and it is the only number that the computer may get as `seen`: with it the computer forgets the files that
-    /// did not work, so it stays before each end that is not whole here.
+    /// did not work, so it stays before each end that is not whole here, until that is given up. It is sent at each connection until it is
+    /// `confirmed`.
     var seen: Int { ends.keys.min().map { min(shown, $0 - 1) } ?? shown }
+
+    mutating func tidy() { gaveUp = gaveUp.filter { !($0.value.told && $0.key <= shown) } }
+}
+
+/// Since when something is so, on a clock that may be wrong for a moment.
+nonisolated struct Since: Codable, Equatable, Sendable {
+    static let day = 24 * 60 * 60
+    let at: Int
+    /// When a look found first that the time is over.
+    var over: Int?
+
+    /// Nil when `span` is over. Two looks a day apart have to find that, so one jump of the clock ends nothing.
+    func look(_ span: Int, now: Int) -> Since? {
+        if at > now { return Since(at: now) }
+        if now - at < span { return Since(at: at) }
+        guard let over, over <= now else { return Since(at: at, over: now) }
+        return now - over < Self.day ? self : nil
+    }
+}
+
+/// The end of a work that is not whole on this phone.
+nonisolated struct OpenEnd: Codable, Equatable, Sendable {
+    let work: ComputerId
+    /// Since the computer answered first that it has neither the work nor its list.
+    var unknown: Since?
+}
+
+nonisolated struct GivenUp: Codable, Equatable, Sendable {
+    let work: ComputerId
+    /// A page has said so.
+    var told = false
 }
 
 /// A computer that this phone has met and that is not connected yet. Nothing may be sent to it but the pairing.
 nonisolated struct MetComputer: Equatable, Sendable {
-    let id: String
+    let id: String, pairing: String
     /// The person said on this phone that the words match, or the phone read the key from the screen.
     var yesHere: Bool
     var yesThere = false
     var name: String?
+    /// This phone knows a computer with this id already, under another key. The page says so before the yes.
+    var replaces = false
 }
 
 /// The computers of this phone, and what each message of theirs changes. It keeps nothing by itself. The Android app has the same rules,
-/// held by `computer/book.json`. The line that a message came over says which computer it is, never the message. A computer that is not in the book was disconnected: a late message does not bring it back.
+/// held by `computer/book.json`. The line that a message came over says which computer it is, never the message. A computer that is not in the
+/// book was disconnected: a late message does not bring it back.
 nonisolated struct ComputerBook: Sendable {
     private(set) var computers: [KnownComputer] = []
     private(set) var met: [MetComputer] = []
@@ -44,20 +85,20 @@ nonisolated struct ComputerBook: Sendable {
     subscript(id: String) -> KnownComputer? { computers.first { $0.id == id } }
 
     /// The computer took the code. After a `typed` one the phone does not know whose key it got, so the person has to compare the words.
-    mutating func meets(_ id: ComputerId, typed: Bool) {
+    mutating func meets(_ id: ComputerId, _ pairing: String, typed: Bool, sameKey: Bool = false) {
         guard RequestId.fits(id) else { return }
         unmet(id)
-        met.append(MetComputer(id: id, yesHere: !typed))
+        met.append(MetComputer(id: id, pairing: pairing, yesHere: !typed, replaces: self[id] != nil && !sameKey))
     }
 
     /// "They match" on this phone. True when that connects it.
-    @discardableResult mutating func theyMatch(_ id: ComputerId, now: Int) -> Bool { joined(id, now) { $0.yesHere = true } }
+    @discardableResult mutating func theyMatch(_ id: ComputerId, _ pairing: String, now: Int) -> Bool { joined(id, pairing, now) { $0.yesHere = true } }
 
     /// The answer to the pairing. Anything but a yes or a wait there ends it. True when it is connected now.
-    @discardableResult mutating func connected(_ line: ComputerId, _ hello: ComputerHello, now: Int) -> Bool {
-        guard hello.computer == line else { return false }
+    @discardableResult mutating func connected(_ line: ComputerId, _ pairing: String, _ hello: ComputerHello, now: Int) -> Bool {
+        guard hello.computer == line, met.contains(where: { $0.id == line && $0.pairing == pairing }) else { return false }
         switch hello.standing {
-        case .in: return joined(line, now) { $0.yesThere = true; $0.name = hello.name }
+        case .in: return joined(line, pairing, now) { $0.yesThere = true; $0.name = hello.name }
         case .waiting: return false
         case .removed, .visitOver, .unknown: unmet(line); return false
         }
@@ -67,13 +108,13 @@ nonisolated struct ComputerBook: Sendable {
     mutating func unmet(_ id: ComputerId) { met.removeAll { $0.id == id } }
 
     /// Both sides have to say yes, in any order. Connected again means a new phone to the computer, so nothing of before counts.
-    private mutating func joined(_ id: ComputerId, _ now: Int, _ f: (inout MetComputer) -> Void) -> Bool {
-        guard let i = met.firstIndex(where: { $0.id == id }) else { return false }
+    private mutating func joined(_ id: ComputerId, _ pairing: String, _ now: Int, _ f: (inout MetComputer) -> Void) -> Bool {
+        guard let i = met.firstIndex(where: { $0.id == id && $0.pairing == pairing }) else { return false }
         f(&met[i])
         let new = met[i]
         guard new.yesHere, new.yesThere else { return false }
         remove(id)
-        computers.append(KnownComputer(id: id, name: new.name, contact: now))
+        computers.append(KnownComputer(id: id, pairing: pairing, name: new.name, contact: now))
         return true
     }
 
@@ -92,12 +133,12 @@ nonisolated struct ComputerBook: Sendable {
             c.contact = now
             switch live {
             // Only a phone that is in gets a state, so this also puts it back.
-            case .state(let s): c.name = s.computer.name; c.access = .in; c.state = s; c.goodbye = nil
+            case .state(let s): c.name = s.computer.name; c.access = .in; c.state = s; c.goodbye = nil; Self.sees(&c.ends, s.works)
             case .standing(let s): c.access = s
             case .goodbye(let g): c.goodbye = g.removed ? .uninstalled : .closed
             // A work that got further comes alone, without a new state.
-            case .work(let w): c.state = c.state?.with(works: c.state?.works.map { $0.work == w.work ? w : $0 } ?? [])
-            case .news(let n): if case .workEnded(let end) = n.news, Int(n.n) > known.shown { c.ends[Int(n.n)] = end.work }
+            case .work(let w): Self.sees(&c.ends, [w]); c.state = c.state?.with(works: c.state?.works.map { $0.work == w.work ? w : $0 } ?? [])
+            case .news(let n): if case .workEnded(let end) = n.news, Int(n.n) > known.shown, c.ends[Int(n.n)] == nil, c.gaveUp[Int(n.n)] == nil { c.ends[Int(n.n)] = OpenEnd(work: end.work) }
             case .turn: break
             }
         }
@@ -106,10 +147,36 @@ nonisolated struct ComputerBook: Sendable {
     }
 
     /// News up to this number were shown or written down. It never goes back, also when two come in the wrong order.
-    mutating func shown(_ id: String, news: Int) { change(id) { $0.shown = max($0.shown, news) } }
+    mutating func shown(_ id: String, news: Int) { change(id) { $0.shown = max($0.shown, news); $0.tidy() } }
+
+    /// The computer took this `seen`.
+    mutating func confirmed(_ id: String, seen: Int) { change(id) { $0.confirmed = max($0.confirmed, seen) } }
 
     /// Everything that the computer has of the end of this work is on the phone, see `WorkEnds`.
-    mutating func stored(_ id: String, work: ComputerId) { change(id) { $0.ends = $0.ends.filter { $0.value != work } } }
+    mutating func stored(_ id: String, work: ComputerId) { change(id) { $0.ends = $0.ends.filter { $0.value.work != work } } }
+
+    /// The computer answered that it has neither the work nor its list. It keeps an end for 7 days, so 8 days after the first such answer the
+    /// phone gives up: the end holds back nothing any more, and a page says that it is not known.
+    mutating func missing(_ id: String, work: ComputerId, now: Int) {
+        change(id) { c in
+            for (n, end) in c.ends where end.work == work {
+                if let still = (end.unknown ?? Since(at: now)).look(8 * Since.day, now: now) { c.ends[n]?.unknown = still }
+                else { c.ends[n] = nil; c.gaveUp[n] = GivenUp(work: work) }
+            }
+        }
+    }
+
+    /// A page has said that the end of this work is not known.
+    mutating func told(_ id: String, work: ComputerId) {
+        change(id) { c in
+            for (n, g) in c.gaveUp where g.work == work { c.gaveUp[n]?.told = true }
+            c.tidy()
+        }
+    }
+
+    private static func sees(_ ends: inout [Int: OpenEnd], _ works: [ComputerWork]) {
+        for (n, end) in ends where works.contains(where: { $0.work == end.work }) { ends[n]?.unknown = nil }
+    }
 
     private mutating func change(_ id: String, _ f: (inout KnownComputer) -> Void) {
         if let i = computers.firstIndex(where: { $0.id == id }) { f(&computers[i]) }

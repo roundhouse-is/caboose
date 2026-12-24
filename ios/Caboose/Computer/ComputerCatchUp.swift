@@ -7,32 +7,42 @@ nonisolated protocol ComputerLine: Sendable {
     func call(_ contract: Int, _ call: ComputerCall) async throws -> ComputerCallResult?
 }
 
-/// What the last run of the app left open: the ends of works that are not whole on the phone. Without a connected computer it asks nobody.
-enum ComputerCatchUp {
+/// What was left open at the end of the last connection: the ends of works that are not whole on the phone, and a `seen` that the computer has
+/// not confirmed. Without a connected computer it asks nobody. It reads and writes files, so it stays away from the main actor.
+nonisolated enum ComputerCatchUp {
     static func start() {
         guard ComputerSwitch.on else { return }
-        Task { try? await run(.shared, now: { Int(Date().timeIntervalSince1970) }, line: ComputerBuild.line) }
+        Task { try? await run(.shared, now: { Int(Date().timeIntervalSince1970) }, line: { ComputerBuild.line($0, $1) }) }
     }
 
-    static func run(_ store: ComputerStore, now: @escaping () -> Int, line: (ComputerId, String) -> (any ComputerLine)?) async throws {
-        for known in try store.book.computers where !known.ends.isEmpty && known.access == .in {
+    @concurrent static func run(_ store: ComputerStore, now: @escaping @Sendable () -> Int, line: @Sendable (ComputerId, String) -> (any ComputerLine)?) async throws {
+        for known in try store.book.computers where (!known.ends.isEmpty || known.seen > known.confirmed) && known.access == .in {
             guard case .text(let key) = try store.key(known.id), let line = line(known.id, key) else { continue }
-            do { try await of(known, store, now, line) } catch is URLError {}
+            do { try await of(known, store, now, line) } catch is URLError {} catch is PairingIsOver {}
         }
     }
 
-    private static func of(_ known: KnownComputer, _ store: ComputerStore, _ now: @escaping () -> Int, _ line: any ComputerLine) async throws {
+    private static func of(_ known: KnownComputer, _ store: ComputerStore, _ now: @escaping @Sendable () -> Int, _ line: any ComputerLine) async throws {
         let id = known.id
+        func change(_ f: (inout ComputerBook) -> Void) throws -> KnownComputer {
+            guard let new = try store.change(id, known.pairing, { f(&$0); return $0[id] }) else { throw PairingIsOver() }
+            return new
+        }
         guard let hello = try await line.hello(), hello.computer == id else { return }
-        try store.change { $0.hears(id, hello, now: now()) }
+        var last = try change { $0.hears(id, hello, now: now()) }
         guard hello.standing == .in, case .use(let contract) = ContractRules.common(phone: ContractRules.speaks, computer: hello.contract) else { return }
-        let ends = WorkEnds(keep: store.keep, computer: id, now: now, state: { try await line.state(contract)?.works }) { work, after in
+        let ends = WorkEnds(works: store.works(id, known.pairing), now: now, state: { try await line.state(contract)?.works }) { work, after in
             try await line.call(contract, .showList(.init(work: work, after: after)))
         }
         var done = Set<ComputerId>()
-        for (_, work) in known.ends.sorted(by: { $0.key < $1.key }) where done.insert(work).inserted {
-            if try await ends.fetch(work, nil) == .here { try store.change { $0.stored(id, work: work) } }
+        for work in last.ends.sorted(by: { $0.key < $1.key }).map(\.value.work) where done.insert(work).inserted {
+            switch try await ends.fetch(work, nil) {
+            case .here: last = try change { $0.stored(id, work: work) }
+            case .notKnown: last = try change { $0.missing(id, work: work, now: now()) }
+            case .notYet: break
+            }
         }
-        if let seen = try store.book[id]?.seen, seen > known.seen { _ = try await line.call(contract, .seen(.init(news: Int64(seen)))) }
+        let seen = last.seen
+        if seen > last.confirmed, try await line.call(contract, .seen(.init(news: Int64(seen)))) == .done { _ = try change { $0.confirmed(id, seen: seen) } }
     }
 }

@@ -54,6 +54,15 @@ nonisolated enum Keychain {
     private static let log = Logger(subsystem: "is.roundhouse.caboose", category: "keychain")
     static func read(_ account: String, in drawer: Drawer = .server) -> String? { if case .text(let s) = look(account, in: drawer) { s } else { nil } }
 
+    /// Whose entries a drawer has. Nil when iOS does not say.
+    static func accounts(in drawer: Drawer) -> [String]? {
+        var q = query(nil, drawer), out: CFTypeRef?
+        q[kSecReturnAttributes] = true; q[kSecMatchLimit] = kSecMatchLimitAll
+        let status = SecItemCopyMatching(q as CFDictionary, &out)
+        if status == errSecItemNotFound { return [] }
+        return status == errSecSuccess ? (out as? [[CFString: Any]])?.compactMap { $0[kSecAttrAccount] as? String } : nil
+    }
+
     /// Keys that an older version kept for an unlocked phone only.
     static func reopen() { for d in Drawer.allCases { SecItemUpdate(query(nil, d) as CFDictionary, [kSecAttrAccessible: open] as CFDictionary) } }
     static func remove(_ account: String, in drawer: Drawer = .server) { SecItemDelete(query(account, drawer) as CFDictionary) }

@@ -117,7 +117,7 @@ import Testing
     /// The computer's answer, then the person compares the words on the phone.
     func paired(_ hello: ComputerHello) throws {
         let id = try met.computer
-        book.meets(id, typed: true); book.connected(id, hello, now: now); book.theyMatch(id, now: now)
+        book.meets(id, "p-1", typed: true); book.connected(id, "p-1", hello, now: now); book.theyMatch(id, "p-1", now: now)
     }
     func comesIn() async throws { expect("connect", nil, await meet(try await code())); try await intends("yes"); try await paired(hello(wait: 30)) }
     func getsAnAi() async throws { try await happens("timePasses", ["seconds": 7200]); try await intends("no") }
@@ -195,7 +195,7 @@ import Testing
     func why(_ r: ComputerCallResult) -> ComputerWhy? { if case .fault(let f) = r { f.why } else { nil } }
 
     func computer() throws -> KnownComputer { try #require(book[try met.computer]) }
-    func stands(connected: Bool = true) throws -> Standing { Standing.of(try computer(), network: true, connected: connected, turn: nil, now: now) }
+    func stands(connected: Bool = true) throws -> Standing { Standing.of(try computer(), network: true, connected: connected, turn: nil, key: .there, now: now) }
     func work(_ id: String) throws -> ComputerWork? { try computer().state?.works.first { $0.work == id } }
 
     func live() async throws -> Live {

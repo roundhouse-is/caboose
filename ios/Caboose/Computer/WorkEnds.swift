@@ -13,8 +13,10 @@ nonisolated enum EndOf: Sendable {
 /// Brings the end of each work onto the phone, with every page of the files that did not work. Each page is on the disk before the next one is
 /// asked for, so it goes on from there when the app was closed in between. `showList` asks the computer, with the work and `after`. `state`
 /// takes the works of its state anew, nil when none came.
-struct WorkEnds {
-    let keep: ComputerKeep, computer: ComputerId
+nonisolated struct WorkEnds {
+    /// A job has at most 500 files.
+    private static let most = 500
+    let works: KeptWorks
     let now: () -> Int
     let state: () async throws -> [ComputerWork]?
     let showList: (ComputerId, String?) async throws -> ComputerCallResult?
@@ -22,7 +24,7 @@ struct WorkEnds {
     /// `shown` is the work in the last state, nil when it is not there: then the state is taken again, because the list alone does not say how
     /// it ended.
     func fetch(_ work: ComputerId, _ shown: ComputerWork?) async throws -> EndOf {
-        var kept = try keep[computer, work]
+        var kept = try works[work]
         if kept?.whole == true { return .here }
         var end = shown ?? kept?.shown
         if end == nil {
@@ -32,9 +34,9 @@ struct WorkEnds {
         if let end {
             if !WorkRules.isOver(end) { return .notYet }
             if kept?.shown == nil {
-                kept = try keep.change(computer, work, now: now()) {
+                kept = try works.change(work, now()) {
                     $0.shown = end.with(nil); $0.tried = end.tried
-                    $0.whole = end.tried.map { $0.more == nil || $0.files.count >= $0.failed } ?? true
+                    $0.whole = end.tried.map { $0.more == nil || $0.files.count >= min($0.failed, Self.most) } ?? true
                 }
             }
         }
@@ -43,11 +45,11 @@ struct WorkEnds {
             let after = kept?.tried?.more
             asked.insert(after)
             switch try await showList(work, after) {
-            case .tried(let page): kept = try keep.change(computer, work, now: now()) { Self.add(page, after, asked, to: &$0) }
+            case .tried(let page): kept = try works.change(work, now()) { Self.add(page, after, asked, to: &$0) }
             // Nothing failed, or the list is gone there. An older computer has none.
             case .fault(let f) where [.notFound, .expired, .callNotKnown].contains(f.why):
                 if kept?.shown == nil { return .notKnown }
-                kept = try keep.change(computer, work, now: now()) { $0.whole = true }
+                kept = try works.change(work, now()) { $0.whole = true }
             default: return .notYet
             }
         }
@@ -55,12 +57,12 @@ struct WorkEnds {
     }
 
     /// A page that does not go on from what is here came twice. The last one is the one that says so, that has nothing, that leads back to a
-    /// page of before, or that brings all that failed.
+    /// page of before, or that brings all that failed. `most` ends it in any case.
     private static func add(_ page: ComputerTried, _ after: String?, _ asked: Set<String?>, to kept: inout KeptWork) {
         guard !kept.whole, kept.tried?.more == after else { return }
         let here = kept.tried?.files ?? [], back = page.more != nil && asked.contains(page.more)
-        let files = here + (back ? page.files.filter { !here.contains($0) } : page.files), all = files.count >= page.failed
-        kept.tried = .init(asked: page.asked, worked: page.worked, failed: page.failed, files: files, more: all ? nil : page.more)
+        let files = here + (back ? page.files.filter { !here.contains($0) } : page.files), all = files.count >= min(page.failed, most)
+        kept.tried = .init(asked: page.asked, worked: page.worked, failed: page.failed, files: Array(files.prefix(most)), more: all ? nil : page.more)
         kept.whole = all || page.more == nil || back || page.files.isEmpty
     }
 }

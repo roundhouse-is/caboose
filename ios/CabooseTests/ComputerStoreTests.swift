@@ -12,7 +12,7 @@ import Testing
         let keys = Mutex<[String: String]>([:])
         var box: ComputerKeys {
             ComputerKeys(save: { key, id in self.keys.withLock { $0[id] = key } }, look: { id in self.keys.withLock { $0[id] }.map { .text($0) } ?? .gone },
-                         remove: { id in self.keys.withLock { $0[id] = nil } })
+                         all: { self.keys.withLock { Array($0.keys) } }, remove: { id in self.keys.withLock { $0[id] = nil } })
         }
     }
     private let drawer = Drawer()
@@ -23,40 +23,47 @@ import Testing
         .init(contract: .init(oldest: 1, newest: 3), app: "0.1.0", computer: computer, name: "Study", language: "en", standing: standing, can: [])
     }
     private func ended(_ n: Int64, _ work: String) -> ComputerLive { .news(.init(n: n, at: 100, news: .workEnded(.init(work: work)))) }
-    private func paired() throws -> ComputerStore {
-        let store = opened()
-        try store.meets("c-1", key: "key-1", typed: false)
-        try store.connected("c-1", hello(), now: 100)
+    @discardableResult private func pair(_ store: ComputerStore, _ id: String = "c-1", key: String = "key-1", now: Int = 100) throws -> ComputerStore {
+        let pairing = try store.meets(id, key: key, typed: false)
+        try store.connected(id, pairing, hello(computer: id), now: now)
         return store
     }
+    private func paired() throws -> ComputerStore { try pair(opened()) }
+    private func pairing(_ store: ComputerStore, _ id: String) throws -> String { try #require(store.book[id]?.pairing) }
+    /// What comes over the line of the pairing of now.
+    private func hear(_ store: ComputerStore, _ id: String = "c-1", _ f: (inout ComputerBook) -> Void) throws { try store.change(id, pairing(store, id), f) }
+    private func kept(_ store: ComputerStore, _ id: String = "c-1", _ work: String = "w-1") throws -> KeptWork? { try store.works(id, pairing(store, id))[work] }
+    private func card(_ store: ComputerStore, _ id: String = "c-1") throws { _ = try store.works(id, pairing(store, id)).change("w-1", 100) { $0.cards = [.init(ok: "o-1", byItself: true)] } }
     private var there: Bool { FileManager.default.fileExists(atPath: folder.path) }
+    private var file: URL { folder.appending(path: "known.json") }
+    private func text(_ name: String = "known.json") throws -> String { try String(contentsOf: folder.appending(path: name), encoding: .utf8) }
+    private var keyed: [String] { drawer.keys.withLock { $0.keys.sorted() } }
 
     @Test func nothingOfAComputerIsKeptBeforeBothSidesSaidYes() throws {
         let store = opened()
-        try store.meets("c-1", key: "key-1", typed: true)
-        try store.connected("c-1", hello(), now: 100)
+        var p = try store.meets("c-1", key: "key-1", typed: true)
+        try store.connected("c-1", p, hello(), now: 100)
         #expect(try store.key("c-1") == .gone && !there)
-        try store.connected("c-1", hello(computer: "c-2"), now: 100); try store.unmet("c-1"); try store.theyMatch("c-1", now: 100)
-        #expect(try store.key("c-1") == .gone && !there)
-        #expect(drawer.keys.withLock { $0.isEmpty })
-        try store.meets("c-1", key: "key-1", typed: true); try store.connected("c-1", hello(), now: 100); try store.theyMatch("c-1", now: 110)
+        try store.connected("c-1", p, hello(computer: "c-2"), now: 100); try store.unmet("c-1"); try store.theyMatch("c-1", p, now: 100)
+        #expect(try store.key("c-1") == .gone && !there && keyed.isEmpty)
+        p = try store.meets("c-1", key: "key-1", typed: true); try store.connected("c-1", p, hello(), now: 100); try store.theyMatch("c-1", p, now: 110)
         #expect(try store.key("c-1") == .text("key-1") && opened().key("c-1") == .text("key-1"))
         let known = try #require(opened().book["c-1"])
-        #expect(known.name == "Study" && known.contact == 110 && known.shown == 0 && known.access == .in)
-        #expect(try !String(contentsOf: folder.appending(path: "known.json"), encoding: .utf8).contains("key-1"))
+        #expect(known.name == "Study" && known.contact == 110 && known.shown == 0 && known.access == .in && known.pairing == p)
+        #expect(try !text().contains("key-1"))
     }
 
     @Test func whatWasShownAndTheOpenEndsAreKeptTogether() throws {
         let store = try paired()
-        try store.change { _ = $0.hears("c-1", self.ended(5, "w-1"), now: 110) }
-        try store.change { _ = $0.hears("c-1", self.ended(7, "w-2"), now: 110); $0.shown("c-1", news: 8) }
+        try hear(store) { _ = $0.hears("c-1", self.ended(5, "w-1"), now: 110) }
+        try hear(store) { _ = $0.hears("c-1", self.ended(7, "w-2"), now: 110); $0.shown("c-1", news: 8); $0.missing("c-1", work: "w-1", now: 120) }
         let known = try #require(opened().book["c-1"])
-        #expect(known.shown == 8 && known.ends == [5: "w-1", 7: "w-2"] && known.seen == 4)
-        try store.change { $0.stored("c-1", work: "w-1") }
+        #expect(known.shown == 8 && known.ends == [5: .init(work: "w-1", unknown: .init(at: 120)), 7: .init(work: "w-2")] && known.seen == 4)
+        try hear(store) { $0.stored("c-1", work: "w-1") }
         #expect(try opened().book["c-1"]?.seen == 6)
-        try store.change { _ = $0.hears("c-1", .goodbye(.init(removed: false)), now: 110) }
+        try hear(store) { _ = $0.hears("c-1", .goodbye(.init(removed: false)), now: 110) }
         #expect(try opened().book["c-1"]?.goodbye == .closed)
-        try store.change { _ = $0.hears("c-1", .standing(.removed(.init(until: 900))), now: 110) }
+        try hear(store) { _ = $0.hears("c-1", .standing(.removed(.init(until: 900))), now: 110) }
         #expect(try opened().book["c-1"]?.access == .removed(.init(until: 900)))
     }
 
@@ -64,7 +71,7 @@ import Testing
     @Test func aChangeThatIsNotSavedDidNotHappen() throws {
         let store = try paired()
         try FileManager.default.createDirectory(at: folder.appending(path: "known.json.new"), withIntermediateDirectories: true)
-        #expect(throws: (any Error).self) { try store.change { $0.shown("c-1", news: 8) } }
+        #expect(throws: (any Error).self) { try self.hear(store) { $0.shown("c-1", news: 8) } }
         #expect(try store.book["c-1"]?.shown == 0)
         #expect(throws: (any Error).self) { try store.disconnect("c-1") }
         #expect(try store.book["c-1"] != nil && store.key("c-1") == .text("key-1"))
@@ -72,36 +79,96 @@ import Testing
 
     @Test func theTimeAloneIsWrittenNowAndThen() throws {
         let store = try paired()
-        try store.change { $0.hears("c-1", self.hello(), now: 699) }
+        try hear(store) { $0.hears("c-1", self.hello(), now: 699) }
         #expect(try store.book["c-1"]?.contact == 699 && opened().book["c-1"]?.contact == 100)
-        try store.change { $0.hears("c-1", self.hello(), now: 700) }
+        try hear(store) { $0.hears("c-1", self.hello(), now: 700) }
         #expect(try opened().book["c-1"]?.contact == 700)
     }
 
     @Test func disconnectedOrConnectedAgainLeavesNothingOfItsWorks() throws {
-        let store = try paired()
-        func card(_ computer: String) throws { try store.keep.change(computer, "w-1", now: 100) { $0.cards = [.init(ok: "o-1", byItself: true)] } }
-        try card("c-1"); try card("c-2"); try store.change { $0.shown("c-1", news: 8) }
-        try store.meets("c-1", key: "key-2", typed: true); try store.connected("c-1", hello(), now: 200)
-        #expect(try opened().keep["c-1", "w-1"] != nil && store.key("c-1") == .text("key-1"))
-        try store.theyMatch("c-1", now: 200)
-        #expect(try opened().keep["c-1", "w-1"] == nil && opened().keep["c-2", "w-1"] != nil)
+        let store = try pair(paired(), "c-2")
+        try card(store); try card(store, "c-2"); try hear(store) { $0.shown("c-1", news: 8) }
+        let p = try store.meets("c-1", key: "key-2", typed: true); try store.connected("c-1", p, hello(), now: 200)
+        #expect(try kept(opened()) != nil && store.key("c-1") == .text("key-1"))
+        try store.theyMatch("c-1", p, now: 200)
+        #expect(try kept(opened()) == nil && kept(opened(), "c-2") != nil)
         #expect(try opened().key("c-1") == .text("key-2") && opened().book["c-1"]?.shown == 0)
-        try card("c-1"); try store.disconnect("c-1")
-        #expect(try opened().keep["c-1", "w-1"] == nil && opened().book["c-1"] == nil && opened().key("c-1") == .gone)
-        #expect(drawer.keys.withLock { $0.isEmpty })
+        try card(store); try store.disconnect("c-1")
+        #expect(try opened().book["c-1"] == nil && opened().key("c-1") == .gone && keyed == ["c-2"])
+        #expect(try !text().contains("c-1") && !text("works.json").contains("c-1"))
+    }
+
+    @Test func anAnswerOfAPairingThatIsOverChangesNothing() throws {
+        let store = try paired(), old = try pairing(store, "c-1"), works = store.works("c-1", old)
+        func late() throws {
+            let before = try text() + text("works.json")
+            #expect(throws: PairingIsOver.self) { try store.change("c-1", old) { $0.hears("c-1", self.hello(.visitOver), now: 900) } }
+            #expect(throws: PairingIsOver.self) { _ = try works.change("w-1", 900) { $0.whole = true } }
+            #expect(throws: PairingIsOver.self) { _ = try works["w-1"] }
+            #expect(try text() + text("works.json") == before)
+        }
+        try card(store)
+        try store.disconnect("c-1"); try late()
+        try pair(store, key: "key-2"); try late()
+        #expect(try store.book["c-1"]?.access == .in && opened().book["c-1"]?.access == .in)
+    }
+
+    @Test func aComputerWithAKnownIdAndAnotherKeyIsSaidToReplaceIt() throws {
+        let store = try paired()
+        func replaces(_ key: String) throws -> Bool? { _ = try store.meets("c-1", key: key, typed: true); return try store.book.met.first?.replaces }
+        #expect(try replaces("key-2") == true && replaces("key-1") == false)
+        try store.disconnect("c-1")
+        #expect(try replaces("key-2") == false)
+    }
+
+    @Test func aKeyThatIsGoneIsNotOneThatIsShut() throws {
+        _ = try paired()
+        var box = drawer.box
+        box.look = { _ in .notNow }
+        #expect(try ComputerStore(folder, keys: box).keyIs("c-1") == .notNow && opened().keyIs("c-1") == .there)
+        drawer.keys.withLock { $0 = [:] }
+        #expect(try opened().keyIs("c-1") == .gone)
+    }
+
+    @Test func oneDamagedEntryCostsOnlyItself() throws {
+        let store = try pair(paired(), "c-2")
+        try card(store); try card(store, "c-2")
+        var whole = try text()
+        let at = try #require(whole.range(of: #""shown":0"#))
+        whole.replaceSubrange(at, with: #""shown":"x""#)
+        try Data(whole.utf8).write(to: file)
+        let left = try #require(opened().book.computers.first?.id), lost = left == "c-1" ? "c-2" : "c-1"
+        #expect(try opened().book.computers.count == 1 && opened().key(left) == .text("key-1") && keyed == [left])
+        #expect(try !text("works.json").contains(lost) && text("works.json").contains(left))
+        // The page says so once, also after another start.
+        #expect(try opened().lostOne)
+        try hear(opened(), left) { $0.shown(left, news: 1) }
+        #expect(try opened().lostOne)
+        try opened().toldLost()
+        #expect(try !opened().lostOne && opened().book.computers.count == 1)
+        try Data("[{".utf8).write(to: file)
+        #expect(try opened().lostOne && opened().book.computers.isEmpty && keyed.isEmpty)
+    }
+
+    @Test func aDisconnectThatBrokeOffIsFinishedAtTheNextStart() throws {
+        let store = try pair(paired(), "c-2"), next = folder.appending(path: "works.json.new")
+        try card(store); try card(store, "c-2")
+        try FileManager.default.createDirectory(at: next, withIntermediateDirectories: true)
+        #expect(throws: (any Error).self) { try store.disconnect("c-1") }
+        drawer.keys.withLock { $0["c-1"] = "key-1" }
+        try FileManager.default.removeItem(at: next)
+        #expect(try text("works.json").contains("c-1"))
+        #expect(try kept(opened(), "c-2") != nil && !text("works.json").contains("c-1") && keyed == ["c-2"] && !opened().lostOne)
     }
 
     @Test func aFileThatCannotBeReadIsNotWrittenOver() throws {
-        _ = try paired()
-        let file = folder.appending(path: "known.json")
-        try FileManager.default.removeItem(at: file)
-        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: true)
+        try card(paired())
+        let before = try text()
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
         #expect(throws: (any Error).self) { try self.opened().book }
-        #expect(throws: (any Error).self) { try self.opened().meets("c-2", key: "key-2", typed: false) }
-        try FileManager.default.removeItem(at: file)
-        try Data("[{".utf8).write(to: file)
-        #expect(try opened().book.computers.isEmpty)
+        #expect(throws: (any Error).self) { _ = try self.opened().meets("c-2", key: "key-2", typed: false) }
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        #expect(try text() == before && keyed == ["c-1"] && text("works.json").contains("c-1"))
     }
 
     /// The real drawer, with an id that no computer has.
@@ -109,6 +176,7 @@ import Testing
         let keys = ComputerKeys(), id = "test-\(UUID().uuidString.lowercased())"
         defer { keys.remove(id) }
         try keys.save("key-1", id)
+        #expect(keys.all()?.contains(id) == true)
         #expect(keys.look(id) == .text("key-1") && Keychain.look(id, in: .server) == .gone)
         keys.remove(id)
         #expect(keys.look(id) == .gone)
@@ -119,13 +187,15 @@ import Testing
     private nonisolated final class Line: ComputerLine {
         let said: ComputerHello?, works: [ComputerWork], list: ComputerCallResult
         let asked = Mutex<[String]>([])
-        init(_ said: ComputerHello?, _ works: [String] = [], list: ComputerCallResult = .fault(.init(why: .notFound, seconds: nil, until: nil))) {
-            self.said = said; self.list = list
+        let seen: ComputerCallResult?, before: @Sendable () throws -> Void
+        init(_ said: ComputerHello?, _ works: [String] = [], list: ComputerCallResult = .fault(.init(why: .notFound, seconds: nil, until: nil)), seen: ComputerCallResult? = .done,
+             before: @escaping @Sendable () throws -> Void = {}) {
+            self.said = said; self.list = list; self.seen = seen; self.before = before
             self.works = works.map { .init(work: $0, kind: .job, place: "Holiday", started: 90, doing: nil, state: ComputerStoreTests.done, tried: nil) }
         }
         private func add(_ s: String) { asked.withLock { $0.append(s) } }
         var all: [String] { asked.withLock { $0 } }
-        func hello() async throws -> ComputerHello? { guard let said else { throw URLError(.timedOut) }; add("hello"); return said }
+        func hello() async throws -> ComputerHello? { guard let said else { throw URLError(.timedOut) }; add("hello"); try before(); return said }
         func state(_ contract: Int) async throws -> ComputerState? {
             add("state \(contract)")
             let ai = ComputerAi(state: .nobody, room: 0, answers: .nobody, photos: .nobody, voice: .nobody, aloud: .nobody, pictures: .nobody)
@@ -135,16 +205,16 @@ import Testing
         func call(_ contract: Int, _ call: ComputerCall) async throws -> ComputerCallResult? {
             switch call {
             case .showList(let l): add("list \(l.work)"); return list
-            case .seen(let s): add("seen \(s.news)"); return .done
+            case .seen(let s): add("seen \(s.news)"); return seen
             default: add("?"); return .done
             }
         }
     }
     private nonisolated static let done = ComputerWorkState.ended(.init(files: [], count: 1, parcels: [], bytesBefore: nil, moved: nil, folders: nil, undo: nil, leftBehind: nil))
-    private func starts(_ line: (String, String) -> (any ComputerLine)?) async throws { try await ComputerCatchUp.run(opened(), now: { 200 }, line: line) }
+    private func starts(_ now: Int = 200, _ line: @Sendable (String, String) -> (any ComputerLine)?) async throws { try await ComputerCatchUp.run(opened(), now: { now }, line: line) }
     private func nobody() async throws { try await starts { _, _ in Issue.record("asked"); return nil } }
     private func twoEnds() throws {
-        try paired().change { _ = $0.hears("c-1", self.ended(5, "w-1"), now: 110); _ = $0.hears("c-1", self.ended(7, "w-2"), now: 110); $0.shown("c-1", news: 8) }
+        try hear(paired()) { _ = $0.hears("c-1", self.ended(5, "w-1"), now: 110); _ = $0.hears("c-1", self.ended(7, "w-2"), now: 110); $0.shown("c-1", news: 8) }
     }
 
     @Test func aPhoneWithoutAComputerOrWithoutAnOpenEndAsksNobody() async throws {
@@ -152,7 +222,7 @@ import Testing
         #expect(!there)
         let store = try paired()
         try await nobody()
-        try store.change { _ = $0.hears("c-1", self.ended(5, "w-1"), now: 110); _ = $0.hears("c-1", .standing(.visitOver), now: 110) }
+        try hear(store) { _ = $0.hears("c-1", self.ended(5, "w-1"), now: 110); _ = $0.hears("c-1", .standing(.visitOver), now: 110) }
         try await nobody()
     }
 
@@ -161,7 +231,7 @@ import Testing
         let line = Line(hello(), ["w-1", "w-2"])
         try await starts { id, key in #expect(id == "c-1" && key == "key-1"); return line }
         #expect(line.all == ["hello", "state 3", "state 3", "seen 8"])
-        #expect(try opened().keep["c-1", "w-2"]?.end?.state == Self.done && opened().book["c-1"]?.ends.isEmpty == true)
+        #expect(try kept(opened(), "c-1", "w-2")?.end?.state == Self.done && opened().book["c-1"]?.ends.isEmpty == true)
         try await nobody()
     }
 
@@ -170,7 +240,58 @@ import Testing
         let line = Line(hello(), ["w-1"])
         try await starts { _, _ in line }
         #expect(line.all == ["hello", "state 3", "state 3", "list w-2", "seen 6"])
-        #expect(try opened().book["c-1"]?.ends == [7: "w-2"])
+        #expect(try opened().book["c-1"]?.ends == [7: .init(work: "w-2", unknown: .init(at: 200))])
+    }
+
+    /// The computer keeps an end for 7 days. A page says once that this one is not known.
+    @Test func anEndThatIsNotKnownForEightDaysIsGivenUp() async throws {
+        try twoEnds()
+        let day = 86_400
+        func looks(_ now: Int) async throws -> [String] { let line = Line(hello(), ["w-1"]); try await starts(now) { _, _ in line }; return line.all }
+        // A computer that cannot be reached says nothing about its works.
+        try await starts(30 * day) { [far = Line(nil)] _, _ in far }
+        _ = try await looks(40 * day)
+        #expect(try opened().book["c-1"]?.ends[7] == .init(work: "w-2", unknown: .init(at: 40 * day)))
+        _ = try await looks(48 * day)
+        #expect(try opened().book["c-1"]?.gaveUp.isEmpty == true)
+        #expect(try await looks(49 * day) == ["hello", "state 3", "list w-2", "seen 8"])
+        #expect(try opened().book["c-1"]?.ends.isEmpty == true && opened().book["c-1"]?.gaveUp == [7: .init(work: "w-2")])
+        try await nobody()
+        try hear(opened()) { $0.told("c-1", work: "w-2") }
+        #expect(try opened().book["c-1"]?.gaveUp.isEmpty == true)
+    }
+
+    @Test func seenIsSentUntilItIsConfirmed() async throws {
+        try hear(paired()) { $0.shown("c-1", news: 8) }
+        for answer: ComputerCallResult? in [nil, .fault(.init(why: .failed, seconds: nil, until: nil)), .done] {
+            let line = Line(hello(), seen: answer)
+            try await starts { _, _ in line }
+            #expect(line.all == ["hello", "seen 8"])
+        }
+        #expect(try opened().book["c-1"]?.confirmed == 8)
+        try await nobody()
+    }
+
+    /// The person disconnects while the start still waits for the old line.
+    @Test func aStartThatIsOvertakenWritesNothing() async throws {
+        try twoEnds()
+        let store = opened(), new = hello()
+        let line = Line(hello(.visitOver), ["w-1"]) {
+            try store.disconnect("c-1")
+            try store.connected("c-1", store.meets("c-1", key: "key-2", typed: false), new, now: 300)
+        }
+        try await ComputerCatchUp.run(store, now: { 200 }) { _, _ in line }
+        #expect(line.all == ["hello"])
+        #expect(try opened().book["c-1"]?.access == .in && opened().book["c-1"]?.contact == 300)
+    }
+
+    /// It syncs files to the disk, which takes long enough to be felt.
+    @Test func theStartStaysAwayFromTheMainThread() async throws {
+        try twoEnds()
+        let main = Mutex<[Bool]>([]), line = Line(hello(), ["w-1", "w-2"])
+        try await ComputerCatchUp.run(opened(), now: { main.withLock { $0.append(Thread.isMainThread) }; return 200 }) { _, _ in line }
+        let was = main.withLock { $0 }
+        #expect(was.count >= 3 && !was.contains(true))
     }
 
     @Test func whoAnswersUnderAnotherIdOrDoesNotLetThePhoneInIsAskedNothingMore() async throws {
@@ -183,9 +304,8 @@ import Testing
     }
 
     @Test func aComputerThatCannotBeReachedDoesNotKeepTheNextOneWaiting() async throws {
-        let store = try paired()
-        try store.meets("c-2", key: "key-2", typed: false); try store.connected("c-2", hello(computer: "c-2"), now: 100)
-        for c in ["c-1", "c-2"] { try store.change { _ = $0.hears(c, self.ended(5, "w-1"), now: 110); $0.shown(c, news: 5) } }
+        let store = try pair(paired(), "c-2")
+        for c in ["c-1", "c-2"] { try hear(store, c) { _ = $0.hears(c, self.ended(5, "w-1"), now: 110); $0.shown(c, news: 5) } }
         let far = Line(nil), near = Line(hello(computer: "c-2"), ["w-1"])
         try await starts { id, _ in id == "c-1" ? far : near }
         #expect(far.all.isEmpty && near.all == ["hello", "state 3", "seen 5"])

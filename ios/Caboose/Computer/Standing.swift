@@ -1,5 +1,12 @@
 import Foundation
 
+/// Whether this phone still has the key of a computer.
+nonisolated enum KeyIs: Sendable {
+    case there, gone
+    /// Not readable now, but maybe a moment later.
+    case notNow
+}
+
 /// How things stand with one computer. It decides the line above the composer, the value in Settings and whether a question goes out.
 /// The Android app has the same table, held by `computer/standing.json`. Times are seconds since 1970.
 nonisolated enum Standing: Equatable, Sendable {
@@ -11,6 +18,10 @@ nonisolated enum Standing: Equatable, Sendable {
     case waiting
     /// Caboose was closed there, or taken off the computer for good.
     case off(uninstalled: Bool)
+    /// The key of this phone is gone for good. Only a new pairing helps.
+    case connectAgain
+    /// The key does not open just now.
+    case keyShut
     /// Without `until` nobody knows when it goes on.
     case paused(until: Int?)
     case away(since: Int)
@@ -29,19 +40,22 @@ nonisolated enum Standing: Equatable, Sendable {
         case waitsOrStandIn
         /// The phone's own AI answers. Without one it waits.
         case ownAi
+        /// The phone's own AI answers. Without one nobody does, and the question is not kept: this computer never comes back by itself.
+        case ownAiOrNone
     }
 
     var question: Question {
         switch self {
         case .gettingReady, .busy, .ready: .goesOut
-        case .noNetwork, .off, .paused: .waits
+        case .off(uninstalled: true), .connectAgain: .ownAiOrNone
+        case .noNetwork, .off, .keyShut, .paused: .waits
         case .away: .waitsOrStandIn
         case .removed, .visitOver, .waiting, .noAi, .noRoom: .ownAi
         }
     }
 
     /// The first that fits wins. `turn` is that of the question on the screen, as long as nothing of its answer has come.
-    static func of(_ computer: KnownComputer, network: Bool, connected: Bool, turn: ComputerTurn?, now: Int) -> Standing {
+    static func of(_ computer: KnownComputer, network: Bool, connected: Bool, turn: ComputerTurn?, key: KeyIs, now: Int) -> Standing {
         if !network { return .noNetwork }
         switch computer.access {
         case .removed(let r): return .removed(until: ahead(Int(r.until), now))
@@ -54,7 +68,13 @@ nonisolated enum Standing: Equatable, Sendable {
         let ends = forAll?.until.flatMap { ahead(Int($0), now) }
         // A pause for this phone has no end, so the end of the other one does not bring the answer.
         let paused = Standing.paused(until: forMe ? nil : ends)
-        if let goodbye = computer.goodbye { return .off(uninstalled: goodbye == .uninstalled) }
+        if computer.goodbye == .uninstalled { return .off(uninstalled: true) }
+        switch key {
+        case .gone: return .connectAgain
+        case .notNow: return .keyShut
+        case .there: break
+        }
+        if computer.goodbye != nil { return .off(uninstalled: false) }
         if !connected { return ends != nil ? paused : .away(since: computer.contact) }
         if forAll != nil || forMe { return paused }
         switch computer.state?.ai.state {

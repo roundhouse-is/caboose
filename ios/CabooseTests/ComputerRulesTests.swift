@@ -30,8 +30,8 @@ private final class Here {}
 
     /// The phone read the code from the screen, and somebody there said yes.
     private func paired(_ book: inout ComputerBook, _ hello: ComputerHello, _ now: Int) {
-        book.meets(hello.computer, typed: false)
-        let joined = book.connected(hello.computer, hello, now: now)
+        book.meets(hello.computer, "p-1", typed: false)
+        let joined = book.connected(hello.computer, "p-1", hello, now: now)
         #expect(joined)
     }
 
@@ -42,6 +42,8 @@ private final class Here {}
         case "removed": return .removed(until: until)
         case "visitOver": return .visitOver
         case "waiting": return .waiting
+        case "connectAgain": return .connectAgain
+        case "keyShut": return .keyShut
         case "off": return try .off(uninstalled: #require(j?["uninstalled"]?.flag))
         case "paused": return .paused(until: until)
         case "away": return try .away(since: #require(j?["since"]?.count))
@@ -55,7 +57,7 @@ private final class Here {}
 
     @Test func whatTheComputerSaidDecidesHowItStands() throws {
         let base = try vector("standing"), now = try #require(base["now"]?.count), cases = try #require(base["cases"]?.items)
-        #expect(cases.count == 39)
+        #expect(cases.count == 43)
         for c in cases {
             let name = Comment(rawValue: c["name"]?.text ?? "")
             var book = ComputerBook()
@@ -64,10 +66,10 @@ private final class Here {}
             for h in heard { _ = try book.hears(id, live(base, h, c["state"]), now: now) }
             let known = try #require(book[id])
             let stands = try Standing.of(known, network: c["network"]?.flag ?? true, connected: c["connected"]?.flag ?? true,
-                                         turn: c["turn"].map { try decoded(ComputerTurn.self, $0) }, now: now)
+                                         turn: c["turn"].map { try decoded(ComputerTurn.self, $0) }, key: c["key"]?.text.map { $0 == "gone" ? .gone : .notNow } ?? .there, now: now)
             #expect(try stands == standing(c["standing"]), name)
             #expect(stands.question.rawValue == c["question"]?.text, name)
-            let line = ComputerWords.line(stands, name: known.name, now: now, zone: .gmt)
+            let line = ComputerWords.line(stands, name: known.name, ownAi: c["ownAi"]?.flag ?? true, now: now, zone: .gmt)
             #expect(line.map { [$0.title, $0.rest] } == c["line"]?.items?.compactMap(\.text), name)
             #expect(ComputerWords.setting([stands]) == .init(value: c["setting"]?.text ?? "none", amber: c["amber"] != nil), name)
         }
@@ -93,31 +95,36 @@ private final class Here {}
 
     @Test func theBookKeepsWhatEachMessageChanges() throws {
         let base = try vector("standing"), cases = try #require(vector("book")["cases"]?.items)
-        #expect(cases.count == 21)
+        #expect(cases.count == 29)
         for c in cases {
             var book = ComputerBook()
             for (i, s) in (c["steps"]?.items ?? []).enumerated() {
                 let name = Comment(rawValue: "\(c["name"]?.text ?? ""), step \(i + 1)"), at = s["at"]?.count ?? 0
                 var news: Int?
-                let line = s["line"]?.text ?? id
+                let line = s["line"]?.text ?? id, pairing = s["pairing"]?.text ?? "p-1"
                 if let h = s["in"] { try paired(&book, hello(base, h), at) }
-                else if let how = s["meets"]?.text { book.meets(line, typed: how == "typed") }
-                else if s["theyMatch"] != nil { book.theyMatch(id, now: at) }
+                else if let how = s["meets"]?.text { book.meets(line, pairing, typed: how == "typed") }
+                else if s["theyMatch"] != nil { book.theyMatch(id, pairing, now: at) }
                 else if s["unmet"] != nil { book.unmet(id) }
-                else if let h = s["connected"] { try book.connected(line, hello(base, h), now: at) }
+                else if let h = s["connected"] { try book.connected(line, pairing, hello(base, h), now: at) }
                 else if let h = s["hello"] { let h = try hello(base, h); book.hears(s["line"]?.text ?? h.computer, h, now: at) }
                 else if let l = s["live"] { news = try book.hears(id, live(base, l, s["state"]), now: at).map { Int($0.n) } }
                 else if let n = s["shown"]?.count { book.shown(id, news: n) }
+                else if let w = s["missing"]?.text { book.missing(id, work: w, now: at) }
+                else if let w = s["told"]?.text { book.told(id, work: w) }
                 else if let w = s["stored"]?.text { book.stored(id, work: w) }
                 else { #expect(s["without"] != nil, name); book.remove(id) }
                 if let want = s["news"] { #expect(news == want.count, name) }
                 if let want = s["computers"]?.count { #expect(book.computers.count == want, name) }
+                if let want = s["replaces"]?.flag { #expect(book.met.first?.replaces == want, name) }
                 if let want = s["met"]?.count { #expect(book.met.count == want, name) }
                 for f in s["computer"]?.fields ?? [] {
                     let known = try #require(book[s["of"]?.text ?? id], name)
                     let got: String? = switch f.key {
                     case "name": known.name
                     case "seen": "\(known.seen)"
+                    case "open": known.ends.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value.work)" }.joined(separator: ", ")
+                    case "gaveUp": known.gaveUp.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value.work)" + ($0.value.told ? " told" : "") }.joined(separator: ", ")
                     case "contact": "\(known.contact)"
                     case "access": switch known.access { case .in: "in"; case .waiting: "waiting"; case .removed: "removed"; case .visitOver: "visitOver"; case .unknown: "unknown" }
                     case "goodbye": known.goodbye?.rawValue
