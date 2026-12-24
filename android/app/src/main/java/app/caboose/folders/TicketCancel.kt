@@ -19,11 +19,13 @@ data class CancelTold(
     val order: String = "",
     /** The person said that the mail does not cancel this one ticket. The rest of what the mail says stays. */
     val not: Boolean = false,
-    /** Who chose: [YOU], [MODEL], or [ASK] when the model was not sure, so only the person can say. */
+    /** Who chose: [YOU], [MODEL], or [ASK] when only the person can say: the model was not sure, or the person took back that it is [ticket]. */
     val by: String = YOU,
 ) {
     /** The question about [mail] is answered. */
     val answers get() = !not && by != ASK
+    /** The person said that the ticket stands, so what a later mail says of it is a question. */
+    val stands get() = ticket != 0L && (not || by == ASK)
 
     companion object { const val YOU = "you"; const val MODEL = "model"; const val ASK = "ask" }
 }
@@ -33,9 +35,10 @@ object TicketCancel {
     /** One ticket that a mail may cancel. */
     class Ticket(/** The first paper of the ticket. */ val paper: Long, val order: String, val key: String, /** As the person sees it: way, day and code. */ val label: String, /** All that the folder has about it. */ val facts: List<String>)
     /** A mail that cancels a ticket, and the [tickets] that may be meant. */
-    class Ask(val mail: AgreementTerms.SourceRef, val facts: List<String>, val tickets: List<Ticket>, /** The model was not asked yet. False when it was not sure, or when the person took back what was said. */ val fresh: Boolean)
+    class Ask(val mail: AgreementTerms.SourceRef, val facts: List<String>, val tickets: List<Ticket>, /** The model is asked first, and until then nobody else. False when it was not sure, or when the person said something of these tickets. */ val fresh: Boolean)
     /** Why a ticket is marked: the mail that cancels it, who chose, and what agrees. */
-    class Mark(val mail: AgreementTerms.SourceRef, val ticket: Long, val order: String, val by: String, val agrees: List<String>)
+    class Mark(val mail: AgreementTerms.SourceRef, val ticket: Long, val order: String, val by: String, val agrees: List<String>,
+        /** Each mail that marks it of itself, with who chose, blank when the mail is clear. */ val all: List<Pair<Long, String>> = emptyList())
 
     /** A wrong mark is worse than a question, so the model has to be surer here than for other choices. */
     const val ENOUGH = 0.85

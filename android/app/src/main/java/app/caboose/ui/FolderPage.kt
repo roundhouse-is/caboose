@@ -563,7 +563,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             }
             if (trip != null) TripTermsCards(trip, termsResult, today, next.same, asks, onRow = { row -> if (row.conflict != null) termCompare = row.conflict else termSource = row }, onAll = { a -> termAll = a }, onAsk = { ask(null) },
                 onStands = if (closed) null else ({ a -> away("Not cancelled") { w -> val old = w.stands(id, a.key); { it.undoCancels(id, old) } } }))
-            if (!closed && trip != null && termsResult.cancels.isNotEmpty()) Part("You decide") { termsResult.cancels.forEachIndexed { i, a ->
+            if (!closed && trip != null && termsResult.questions.isNotEmpty()) Part("You decide") { termsResult.questions.forEachIndexed { i, a ->
                 if (i > 0) Rule()
                 CancelAskRow(a, { see(a.mail.id) }) { t -> away(if (t == null) "None of these" else "Marked as cancelled") { w -> val old = w.cancels(id, a.mail.id, t); { it.undoCancels(id, old) } } }
             } }

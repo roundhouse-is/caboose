@@ -57,7 +57,7 @@ class TicketCancelTest {
         dao.insertEntries(e.map { it.copy(folderId = id) })
         return id
     }
-    private suspend fun mail(id: Long, s: Long, at: Long) = dao.insertMail(FolderMail(id = s, folderId = id, account = "1", box = "all", uid = s, messageId = "<$s@rail.example>", sender = "rail@rail.example", senderName = "Nordbahn", subject = "Mail $s", at = at, text = "Mail $s", place = FolderMail.IN, readAt = 1, termsAt = 1, hintAt = 1))
+    private suspend fun mail(id: Long, s: Long, at: Long, dao: FakeFolders = this.dao) = dao.insertMail(FolderMail(id = s, folderId = id, account = "1", box = "all", uid = s, messageId = "<$s@rail.example>", sender = "rail@rail.example", senderName = "Nordbahn", subject = "Mail $s", at = at, text = "Mail $s", place = FolderMail.IN, readAt = 1, termsAt = 1, hintAt = 1))
     private suspend fun now(id: Long) = FolderAsk.terms(FolderWhole(dao.one(id)!!, dao.mailsOnce(id), dao.entriesOnce(id), zone))
     private val unclear get() = case("anotherCodeAndOtherSpelledStationsAsk")
 
@@ -91,7 +91,7 @@ class TicketCancelTest {
 
     @Test fun `without a model the person is asked, and none of these ends it`() = runBlocking {
         val id = folder(unclear); work.read(id)
-        val a = now(id).cancels.single(); assertTrue(a.fresh)
+        val a = now(id).questions.single()
         work.cancels(id, a.mail.id, null); work.read(id)
         assertEquals(listOf("train:X-77"), marked(now(id))); assertEquals(0, now(id).cancels.size); assertEquals(1, asked.size)
     }
@@ -112,6 +112,49 @@ class TicketCancelTest {
         assertEquals(listOf("train:K-1#2", "train:X-77"), marked(now(r.to))); assertEquals(0, now(r.to).cancels.size)
         val into = work.join(dao.insert(Folder(name = "Third trip", state = Folder.KEPT, createdAt = 1, kind = Folder.TRIP)), r.to)!!
         assertEquals(listOf("train:K-1#2", "train:X-77"), marked(now(into.from))); assertEquals(0, now(into.from).cancels.size)
+    }
+
+    /** Every row of the table with a sure model, a wrong one and none, through the store as the app does it. */
+    @Test fun `the word of the person holds against what comes next, with any model`() = runBlocking {
+        val doc = Json.parseToJsonElement(javaClass.getResource("/ticket-cancel-table.json")!!.readText()).jsonObject
+        val base = doc.all("entries").map(::entry); val mails = doc.getValue("mails").jsonObject; val table = doc.all("cases"); val bad = ArrayList<String>()
+        assertEquals(40, table.size)
+        for (c in table) for ((name, paper) in listOf("sure" to 2L, "wrong" to 1L, "none" to 0L)) {
+            val dao = FakeFolders(); var chosen = c.n("model"); val calls = ArrayList<Long>()
+            val work = FolderWork(dao, { emptyList() }, { error("nothing is read by the model") }, clock = { 9_000 }, zone = zone, cancelled = { a, _ ->
+                calls += a.mail.id; if (chosen == 0L) null else a.tickets.withIndex().associate { (i, t) -> "ticket_${i + 1}" to if (t.paper == chosen) 0.93 else 0.02 }
+            })
+            val id = dao.insert(Folder(name = "Trip", state = Folder.KEPT, createdAt = 1, said = Folder.NONE, kind = Folder.TRIP))
+            suspend fun come(s: Long, rows: List<FolderEntry>) { mail(id, s, rows.first().at, dao); dao.insertEntries(rows.map { it.copy(folderId = id) }) }
+            suspend fun cancel(kind: String, s: Long) = come(s, listOf(entry(mails.getValue(kind).jsonObject).copy(id = s * 10, quote = "q$s", sourceId = s, at = s * 1_000)))
+            suspend fun now() = FolderAsk.terms(FolderWhole(dao.one(id)!!, dao.mailsOnce(id), dao.entriesOnce(id), zone))
+            for ((s, rows) in base.groupBy { it.sourceId }) come(s, rows)
+            c.getValue("first").jsonArray.forEachIndexed { i, k -> cancel(k.jsonPrimitive.content, 3L + i) }
+            work.read(id)
+            when (c.s("said")) {
+                "tookOut" -> work.takeOut(id, 30)
+                "corrected" -> work.correct(id, dao.entriesOnce(id).single { it.id == 30L }.copy(value = "Not cancelled"))
+                "undo" -> work.stands(id, "train:K-1#2")
+                "answered" -> work.cancels(id, 3, now().questions.single().tickets.single { it.paper == 1L })
+                "none" -> work.cancels(id, 3, null)
+            }
+            calls.clear(); chosen = paper
+            c.s("next").takeIf { it.isNotEmpty() }?.let { cancel(it, 9) }
+            work.read(id); work.read(id)
+            val want = c.getValue("expect").jsonObject.let { it[name]?.jsonObject ?: it }; val r = now()
+            val wanted = Triple(want.getValue("marked").jsonArray.map { it.jsonPrimitive.content }, want.getValue("asks").jsonArray.map { a -> a.jsonArray.map { it.jsonPrimitive.long } }, want.n("calls").toInt())
+            val got = Triple(marked(r).filter { it.startsWith("train:K-1") }, r.questions.map { a -> listOf(a.mail.id) + a.tickets.map { it.paper } }, calls.size)
+            if (got != wanted) bad += "${c.s("id")}, $name: ${c.s("why")}: expected $wanted, got $got"
+        }
+        assertTrue(bad.joinToString("\n"), bad.isEmpty())
+    }
+
+    @Test fun `what the person says while the model is asked holds`() = runBlocking {
+        val id = folder(case("theReturnTripWithoutPrintedWaysAsks")); lateinit var w: FolderWork; var seen = -1
+        w = FolderWork(dao, { emptyList() }, { error("nothing is read by the model") }, clock = { 9_000 }, zone = zone, cancelled = { _, _ -> seen = now(id).questions.size; w.takeOut(id, 5); mapOf("ticket_2" to 0.95) })
+        w.read(id)
+        assertEquals("the page asks nothing while the model is asked", 0, seen)
+        assertEquals(emptyList<String>(), marked(now(id))); assertEquals(emptyList<Any>(), now(id).cancels)
     }
 
     @Test fun `a chance under the limit is no choice`() {

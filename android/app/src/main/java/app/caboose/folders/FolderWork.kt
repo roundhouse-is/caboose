@@ -1452,13 +1452,13 @@ class FolderWork(
     internal suspend fun cancelRead(id: Long) {
         for (a in terms(id).cancels) {
             if (!a.fresh) continue
-            val odds = cancelled(a, dao.mailsOnce(id).firstOrNull { it.id == a.mail.id }?.text.orEmpty()) ?: continue
-            val hit = TicketCancel.pick(a, odds)
+            // Without an answer of the model it is a question for the person.
+            val hit = cancelled(a, dao.mailsOnce(id).firstOrNull { it.id == a.mail.id }?.text.orEmpty())?.let { TicketCancel.pick(a, it) }
             writing.withLock {
                 val f = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return
                 val t = FolderTold.of(f)
-                // The person may have answered meanwhile.
-                if (t.cancels.none { it.mail == a.mail.id }) setCancels(id, t, t.cancels + CancelTold(a.mail.id, hit?.paper ?: 0L, hit?.order.orEmpty(), by = if (hit == null) CancelTold.ASK else CancelTold.MODEL))
+                // The person may have said something meanwhile, about this mail or about its tickets.
+                if (terms(id).cancels.any { it.fresh && it.mail.id == a.mail.id }) setCancels(id, t, t.cancels + CancelTold(a.mail.id, hit?.paper ?: 0L, hit?.order.orEmpty(), by = if (hit == null) CancelTold.ASK else CancelTold.MODEL))
             }
         }
     }
@@ -1467,7 +1467,7 @@ class FolderWork(
     /** The person says which [ticket] a [mail] cancels, or none of them. Gives what was settled before, for [undoCancels]. */
     suspend fun cancels(id: Long, mail: Long, ticket: TicketCancel.Ticket?): List<CancelTold> = writing.withLock {
         val t = FolderTold.of(dao.one(id) ?: return@withLock emptyList())
-        setCancels(id, t, t.cancels.filter { it.mail != mail || it.not } + CancelTold(mail, ticket?.paper ?: 0L, ticket?.order.orEmpty()))
+        setCancels(id, t, t.cancels.filter { it.mail != mail || it.not && it.ticket != ticket?.paper } + CancelTold(mail, ticket?.paper ?: 0L, ticket?.order.orEmpty()))
         t.cancels
     }
 
@@ -1476,19 +1476,12 @@ class FolderWork(
      * itself does not hold for this ticket, whatever a later mail says. Gives what was settled before, for [undoCancels].
      */
     suspend fun stands(id: Long, key: String): List<CancelTold> = writing.withLock {
-        val t = FolderTold.of(dao.one(id) ?: return@withLock emptyList()); val now = terms(id)
-        val m = now.agreements.firstOrNull { it.key == key }?.mark ?: return@withLock t.cancels
+        val t = FolderTold.of(dao.one(id) ?: return@withLock emptyList())
+        val m = terms(id).agreements.firstOrNull { it.key == key }?.mark ?: return@withLock t.cancels
         var l = t.cancels
-        if (m.by.isNotEmpty()) l = l.filter { it.mail != m.mail.id || it.not } + CancelTold(m.mail.id, by = CancelTold.ASK)
-        else {
-            // Each mail that marks it, one after the other, until none is left.
-            val mails = dao.mailsOnce(id); val entries = FolderPapers.counted(mails, dao.entriesOnce(id)); var mark: TicketCancel.Mark? = m
-            while (mark != null) {
-                val x = CancelTold(mark.mail.id, mark.ticket, mark.order, not = true); if (x in l) break
-                l = l + x
-                mark = AgreementTerms.of(entries, mails, zone, l).agreements.firstOrNull { it.key == key }?.mark
-            }
-        }
+        // Each mail that marks it, so that no other one marks it again.
+        for ((mail, by) in m.all) l = if (by.isNotEmpty()) l.filter { it.mail != mail || it.not } + CancelTold(mail, m.ticket, m.order, by = CancelTold.ASK)
+        else (l + CancelTold(mail, m.ticket, m.order, not = true)).distinct()
         setCancels(id, t, l)
         t.cancels
     }
