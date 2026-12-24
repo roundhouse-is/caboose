@@ -1,21 +1,25 @@
 import CryptoKit
 import Foundation
 
-/// The servers that turned a realtime session away, so that Live does not ask them again and again. Kept while the app runs: after a restart
-/// it tries once more. A refused key counts until the key is another one, anything else for a day.
+/// The servers that turned a realtime session away, so that Live does not ask them again and again. Kept while the app runs, with the key
+/// they were asked with and as long as `RealtimeProbeRules.no` says: after a restart it tries once more.
 @MainActor final class Refusals {
     static let shared = Refusals()
-    private struct No { var until: Date, key: String? }
+    /// `list`: it ends with the next list of the server.
+    private struct No { var url: String, until: Date, key: String, list = false }
     private var all: [String: No] = [:]
 
-    func refuse(_ url: String, _ model: String, key: String, code: Int?) {
-        let keyed = code == 401 || code == 403
-        all["\(url) \(model)"] = No(until: keyed ? .distantFuture : .now + 86_400, key: keyed ? Self.hash(key) : nil)
+    func refuse(_ url: String, _ model: String, key: String, status: Int, code: String = "", now: Date = .now) {
+        let no = RealtimeProbeRules.no(status, code)
+        if no == .passes { return }
+        all["\(url) \(model)"] = No(url: url, until: no == .day ? now + RealtimeProbeRules.day : .distantFuture, key: Self.hash(key), list: no == .list)
     }
-    func refused(_ url: String, _ model: String, key: String) -> Bool {
-        guard let n = all["\(url) \(model)"], n.until > .now else { return false }
-        return n.key.map { $0 == Self.hash(key) } ?? true
+    func refused(_ url: String, _ model: String, key: String, now: Date = .now) -> Bool {
+        guard let n = all["\(url) \(model)"] else { return false }
+        return n.until > now && n.key == Self.hash(key)
     }
+    /// The server gave its list again: one that did not answer may answer now.
+    func listed(_ url: String) { all = all.filter { !($0.value.list && $0.value.url == url) } }
     private static func hash(_ key: String) -> String { SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined() }
 }
 

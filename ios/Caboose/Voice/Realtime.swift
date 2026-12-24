@@ -332,6 +332,9 @@ nonisolated struct RealtimeTalk {
     /// Words heard while an answer still plays or is made, which may be its echo: a turn only once they are known to be the person's.
     private var pending: Open?
 
+    /// The refusal of a session that turned the server's turn detection off.
+    static let turnsOff = "turn_detection_off"
+
     init(_ config: Config) { self.config = config }
 
     /// Whether the person hears an answer now, or one is made.
@@ -397,8 +400,7 @@ nonisolated struct RealtimeTalk {
         switch type {
         case "error":
             guard !ready else { return [] }
-            let error = e["error"]
-            return [.failed(error?["code"]?.text ?? error?["type"]?.text ?? "error")]
+            return [.failed(RealtimeProbeRules.code(e))]
         case "session.created":
             guard !updating else { return [] }
             updating = true
@@ -406,7 +408,7 @@ nonisolated struct RealtimeTalk {
         case "session.updated":
             guard updating, !ready else { return [] }
             // A session that states no turn detection never hears the end of speech, and Live sends no commit: it would stay quiet.
-            if e["session"]?["audio"]?["input"]?["turn_detection"] == .null { return [.failed("turn_detection_off")] }
+            if e["session"]?["audio"]?["input"]?["turn_detection"] == .null { return [.failed(Self.turnsOff)] }
             ready = true
             // A server that does not say that it waits to be asked answers by itself: then the tail goes in before the person speaks.
             auto = e["session"]?["audio"]?["input"]?["turn_detection"]?["create_response"]?.flag != false

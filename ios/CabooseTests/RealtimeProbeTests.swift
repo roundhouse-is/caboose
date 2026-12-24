@@ -97,6 +97,15 @@ import Testing
         #expect(s.waiting("/v1/realtime") == 2, "unknown is not remembered")
     }
 
+    @Test func aBusyServerIsAskedAgainWithTheNextList() async throws {
+        let s = try server()
+        s.on("/v1/realtime") { _ in .json(503, "{}") }
+        _ = try await run(s)
+        #expect(probePaths(s).count == 1)
+        _ = try await run(s)
+        #expect(probePaths(s).count == 2, "a busy server says nothing about realtime")
+    }
+
     @Test func whatTheListStatesNeedsNoProbe() async throws {
         let s = try server(RealtimeStandIn.models)
         s.models(RealtimeStandIn.models)

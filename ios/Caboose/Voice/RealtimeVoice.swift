@@ -34,6 +34,8 @@ import os
     /// The person's words of the saved turns, by the turn's key, for words that are written down only after it.
     private var asked: [String: Entry] = [:]
     private var leaving: String?
+    /// The session was closed because the server said nothing until the bound.
+    private var silent = false
     /// What goes to the server, in the order it was written.
     private var outbox: AsyncStream<JSON>.Continuation?
 
@@ -84,7 +86,7 @@ import os
             case .ended: return .ended
             case .left(let line): return .fallback(line)
             case .refused(let f):
-                if !reopened { Refusals.shared.refuse(first.serverURL, model.id, key: first.key, code: f.status) }
+                if !reopened { Refusals.shared.refuse(first.serverURL, model.id, key: first.key, status: f.status ?? 0, code: f.code) }
                 return .fallback(reopened ? Self.switched : Self.didNotStart)
             case .dropped:
                 if reopened || Task.isCancelled { return Task.isCancelled ? .ended : .fallback(Self.switched) }
@@ -103,7 +105,7 @@ import os
         let socket = RealtimeSocket(setup.url, key: setup.key)
         var config = setup.config
         config.interrupt = audio.headset
-        self.socket = socket; talk = RealtimeTalk(config); steps = []
+        self.socket = socket; talk = RealtimeTalk(config); steps = []; silent = false
         show.phase(.thinking)
         let events = socket.open()
         let (out, box) = AsyncStream<JSON>.makeStream()
@@ -111,7 +113,7 @@ import os
         let writing = Task { for await j in out { try? await socket.send(j) } }
         let bound = Task { [weak self] in
             try? await Task.sleep(for: Self.opening)
-            if !Task.isCancelled, self?.talk?.ready == false { socket.close() }
+            if !Task.isCancelled, let self, talk?.ready == false { silent = true; socket.close() }
         }
         defer {
             // What was answered so far is kept, also when End or back cut it short.
@@ -140,7 +142,7 @@ import os
     private func outcome(_ f: RealtimeFault) -> Outcome {
         if Task.isCancelled { return .ended }
         if let leaving { return .left(leaving) }
-        return talk?.ready == true ? .dropped : .refused(f)
+        return talk?.ready == true ? .dropped : .refused(silent ? RealtimeFault(status: nil, code: RealtimeProbeRules.silent) : f)
     }
 
     private func apply(_ effects: [RealtimeTalk.Effect]) {

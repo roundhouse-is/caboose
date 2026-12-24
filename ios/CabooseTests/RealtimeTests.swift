@@ -129,6 +129,10 @@ struct RealtimeTests {
         let half = Data((0..<1_920).map { i in i % 2 == 0 ? 0 : (i / 2 % 2 == 0 ? 0x40 : 0xC0) })
         #expect(abs(EchoGuard.db(half) + 6.02) < 0.01)
     }
+    @Test func aRefusalCountsAsLongAsItsCauseLasts() {
+        #expect(!each("refusals").isEmpty)
+        for c in each("refusals") { #expect(RealtimeProbeRules.no(c["status"]?.count ?? -1, c["code"]?.text ?? "").rawValue == c["lasts"]?.text, "\(c["name"]?.text ?? "")") }
+    }
     @Test func theProbeRulesMatchTheirSharedCases() throws {
         let probe = try #require(cases["probe"])
         for c in probe["endpoint"]?.items ?? [] {
@@ -138,7 +142,7 @@ struct RealtimeTests {
         }
         for c in probe["model"]?.items ?? [] {
             let got = RealtimeProbeRules.model(sessionCreated: c["session_created"]?.flag ?? false, status: c["status"]?.count ?? 0,
-                                               timedOut: c["timed_out"]?.flag ?? false)
+                                               timedOut: c["timed_out"]?.flag ?? false, code: c["code"]?.text ?? "")
             #expect(got.rawValue == c["answer"]?.text, "\(c["name"]?.text ?? "")")
         }
         for c in probe["order"]?.items ?? [] {

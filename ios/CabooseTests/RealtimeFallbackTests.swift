@@ -34,7 +34,32 @@ import Testing
         let (v, route) = try voice(s)
         let end = await v.run()
         #expect(end == .fallback(RealtimeVoice.didNotStart))
-        #expect(Refusals.shared.refused(route.server.url, route.model.id, key: ""))
+        #expect(!Refusals.shared.refused(route.server.url, route.model.id, key: ""), "the next Live tries again")
+    }
+
+    @Test(.timeLimit(.minutes(1)), arguments: [503, 429]) func aBusyServerIsAskedAgainByTheNextLive(status: Int) async throws {
+        let s = try StandIn()
+        s.on("/v1/realtime") { _ in .json(status, "{}") }
+        let (v, route) = try voice(s)
+        #expect(await v.run() == .fallback(RealtimeVoice.didNotStart))
+        #expect(s.requests.contains { $0.path.hasPrefix("/v1/realtime") })
+        #expect(!Refusals.shared.refused(route.server.url, route.model.id, key: ""))
+    }
+
+    @Test func aRefusalLastsAsLongAsItsCause() {
+        let r = Refusals(), day = RealtimeProbeRules.day, now = Date(timeIntervalSince1970: 1_000)
+        func refused(_ model: String, _ key: String = "k", after: TimeInterval = 1) -> Bool { r.refused("http://home", model, key: key, now: now + after) }
+        r.refuse("http://home", "gone", key: "k", status: 404, now: now)
+        #expect(refused("gone") && !refused("gone", after: day))
+        r.refuse("http://home", "keyed", key: "k", status: 401, now: now)
+        #expect(refused("keyed", after: day * 30) && !refused("keyed", "new"))
+        r.refuse("http://home", "busy", key: "k", status: 503, now: now)
+        #expect(!refused("busy"))
+        r.refuse("http://home", "silent", key: "k", status: 0, code: RealtimeProbeRules.silent, now: now)
+        r.listed("http://other")
+        #expect(refused("silent", after: day * 30))
+        r.listed("http://home")
+        #expect(!refused("silent") && refused("gone") && refused("keyed"))
     }
 
     @Test(.timeLimit(.minutes(1))) func aServerThatRefusesFallsBackToOneAtATime() async throws {

@@ -268,7 +268,7 @@ extension AppModel {
     /// The server of the first run is connected, and the new chat carries one green line about what works.
     func connectFromSetup(_ r: Reached) throws { try connect(r); settings.connectedLine = true }
     func connect(url: String, key: String, list: ModelList?, chatModel: String?) throws { try connect(Reached(url: url, key: key, list: list, chat: chatModel)) }
-    private func settled(_ url: String, _ list: ModelList?) { if let list { states.set(url, list: list) }; states.set(url, link: .ok) }
+    private func settled(_ url: String, _ list: ModelList?) { if let list { states.set(url, list: list); Refusals.shared.listed(url) }; states.set(url, link: .ok) }
 
     /// Adds a server with the jobs it was given. Giving them is the consent: from now on it gets what they need.
     func add(_ r: Reached, name: String, jobs: [Job: String]) throws {
@@ -348,7 +348,7 @@ extension AppModel {
         // The address or the key can be another one by now.
         guard settings.server(s.id)?.url == at, states[at].key == key, ready else { return }
         switch found {
-        case .listed(let new): states.set(at, link: .ok); states.set(at, list: new); probeRealtime(s, new)
+        case .listed(let new): states.set(at, link: .ok); states.set(at, list: new); Refusals.shared.listed(at); probeRealtime(s, new)
         // An empty list never replaces one with models: the server may only be starting.
         // What it does not allow can be the list alone. A chat says so when it is refused too.
         case .noList, .empty, .trouble, .notAServer, .notAllowed: states.set(at, link: .ok)

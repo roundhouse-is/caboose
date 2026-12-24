@@ -5,6 +5,9 @@ import Network
 /// What one realtime probe found. `unknown` is a timeout or a connection that did not answer: ask again with the next list.
 nonisolated enum ProbeAnswer: String, Sendable { case yes, no, refused, unknown }
 
+/// How long a refused session counts: not at all, until the list of the server loads again, a day, or until the key is another one.
+nonisolated enum RealtimeNo: String, Sendable { case passes, list, day, key }
+
 /// The rules shared by both phones for finding realtime voice on any OpenAI-compatible server. Stated facts need no probe, names
 /// only order the probed models, and the probe result is the fact.
 nonisolated enum RealtimeProbeRules {
@@ -14,21 +17,45 @@ nonisolated enum RealtimeProbeRules {
     static let day: TimeInterval = 86_400
     private static let hint = "(realtime|real-time|audio|voice|live|speech|talk|omni)"
 
-    /// A WebSocket upgrade answered 404 or was not upgraded: no. An upgrade, or an error that names the model or the session: yes.
+    /// A server that says nothing until the bound of the opening.
+    static let silent = "timeout"
+    /// Codes and types of the realtime API's error event that say what the server cannot do. Any other one may pass, as a busy server does.
+    private static let cannot: Set = ["invalid_request_error", "not_found_error", "not_implemented", "unsupported_model", "model_not_found", RealtimeTalk.turnsOff]
+
+    /// The one rule for what a refusal is worth. `status` is that of a refused upgrade, 0 without one; `code` is that of an error event.
+    static func no(_ status: Int, _ code: String = "") -> RealtimeNo {
+        if status == 401 || status == 403 || status == 0 && code == "invalid_api_key" { return .key }
+        if status == 402 || status == 408 || status == 429 || status >= 500 && status != 501 { return .passes }
+        if status > 0 || cannot.contains(code) { return .day }
+        return code == silent ? .list : .passes
+    }
+
+    /// The code of an error event, or its type where it has none.
+    static func code(_ e: JSON) -> String {
+        [e["error"]?["code"]?.text, e["error"]?["type"]?.text].compactMap { $0 }.first { !$0.isEmpty } ?? "error"
+    }
+
+    private static func kept(_ no: RealtimeNo) -> ProbeAnswer {
+        switch no {
+        case .key: .refused
+        case .day: .no
+        case .list, .passes: .unknown
+        }
+    }
+
+    /// An upgrade, or an error that names the model or the session: yes. Without one the refusal counts as `no` says.
     static func endpoint(upgraded: Bool, status: Int, said: String, timedOut: Bool = false) -> ProbeAnswer {
         if timedOut { return .unknown }
         if upgraded { return .yes }
         if status == 401 || status == 403 { return .refused }
         if status == 404 || status == 405 { return .no }
-        return said.lowercased().contains("model") || said.lowercased().contains("session") ? .yes : .no
+        return said.lowercased().contains("model") || said.lowercased().contains("session") ? .yes : kept(no(status))
     }
 
-    /// A model probe is yes only when the session opened at `session.created`; a timeout is unknown and any refusal is no.
-    static func model(sessionCreated: Bool, status: Int, timedOut: Bool = false) -> ProbeAnswer {
+    /// A model probe is yes only when the session opened at `session.created`; a timeout is unknown and a refusal counts as `no` says.
+    static func model(sessionCreated: Bool, status: Int, timedOut: Bool = false, code: String = "") -> ProbeAnswer {
         if timedOut { return .unknown }
-        if sessionCreated { return .yes }
-        if status == 401 || status == 403 { return .refused }
-        return .no
+        return sessionCreated ? .yes : kept(no(status, code))
     }
 
     /// The chat prefix of a server is the realtime prefix: `/v1/chat/completions` gives `/v1/realtime`, `/chat/completions` gives `/realtime`.
@@ -91,11 +118,11 @@ nonisolated enum RealtimeProbeWire {
                     for try await e in stream {
                         switch e["type"]?.text {
                         case "session.created": socket.close(); return .yes
-                        case "error": socket.close(); return .no
+                        case "error": socket.close(); return RealtimeProbeRules.model(sessionCreated: false, status: 0, code: RealtimeProbeRules.code(e))
                         default: break
                         }
                     }
-                    socket.close(); return .no
+                    socket.close(); return .unknown
                 } catch let f as RealtimeFault {
                     socket.close(); return RealtimeProbeRules.model(sessionCreated: false, status: f.status ?? 0)
                 } catch {
@@ -209,7 +236,8 @@ nonisolated enum RealtimeProbeWire {
 
 /// The background search for realtime voice on any OpenAI-compatible server. A server is asked once per address and key whether it has
 /// a realtime endpoint; when the list states nothing, models are probed a bounded number at a time and a model that opened a session is
-/// marked realtime exactly as a stated one is. Results are kept like refusals: 401 and 403 until the key changes, anything else a day.
+/// marked realtime exactly as a stated one is. Results are kept like refusals, see `RealtimeProbeRules.no`: what passes is asked
+/// again with the next list.
 @MainActor final class RealtimeProbe {
     static let shared = RealtimeProbe()
     private struct Memo { var answer: ProbeAnswer, until: Date, key: String }
