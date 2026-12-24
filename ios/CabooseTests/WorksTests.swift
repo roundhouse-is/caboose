@@ -300,6 +300,34 @@ private final class Here {}
         #expect(count == 3)
     }
 
+    /// The pages of before are no list without failed files, whatever comes between them and the new ones.
+    @Test func oldPagesStayUntilANewOneIsHere() async throws {
+        for (n, c) in try cases("anew", 6).enumerated() {
+            let id = "w-\(n)", name = Comment(rawValue: c["name"]?.text ?? "")
+            var marks: [String?] = [], came: EndOf?
+            func page(_ files: [String], _ more: String?) -> ComputerTried {
+                .init(asked: 3, worked: 0, failed: 3, files: files.map { .init(file: file($0), why: .locked) }, more: more)
+            }
+            try ComputerKeep(store).change("c-1", id, now: now) { $0.shown = self.work(self.failed, id: id); $0.tried = page(["a", "b"], "old") }
+            for look in try #require(c["looks"]?.items) {
+                var answers = (look.items ?? [])[...]
+                came = try await ends(ComputerKeep(store)) { _, after in
+                    marks.append(after)
+                    let next = answers.popFirst(), a = try #require(next)
+                    if let files = a["files"]?.items { return .tried(page(files.compactMap(\.text), a["more"]?.text)) }
+                    let why = a.text.flatMap { ComputerWhy(rawValue: $0) }
+                    return self.fault(try #require(why))
+                }.fetch(id, nil)
+            }
+            let there = try onDisk(id), kept = try #require(there)
+            #expect(marks == c["asked"]?.items?.map(\.text), name)
+            #expect(kept.tried?.files.map(\.file.path) == c["files"]?.items?.compactMap(\.text), name)
+            #expect(kept.whole == c["whole"]?.flag && kept.restIsGone == c["restIsGone"]?.flag, name)
+            #expect(came == (kept.whole ? .here : .notYet), name)
+            #expect(kept.unnamed == 3 - (kept.tried?.files.count ?? 0), name)
+        }
+    }
+
     /// With contract 3 a list that is not there means that the work is gone, and an empty one that every file worked.
     @Test func anEmptyListIsAWholeEnd() async throws {
         let none = ComputerTried(asked: 5, worked: 5, failed: 0, files: [], more: nil), keep = ComputerKeep(store)

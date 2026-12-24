@@ -10,12 +10,14 @@ nonisolated struct KeptWork: Codable, Equatable, Sendable {
     var shown: ComputerWork?
     /// All pages so far. `more` is where the next one begins.
     var tried: ComputerTried?
-    /// Everything that the computer has is here. With `more` the rest was gone there.
+    /// Everything that the computer has is here, see `restIsGone`.
     var whole = false
     var cards: [AnsweredCard] = []
 
     /// The work as it ended, with all pages.
     var end: ComputerWork? { shown?.with(tried) }
+    /// The computer had no more of the list before all of it was here, so it is not a whole one.
+    var restIsGone: Bool { whole && tried?.more != nil }
     /// How many more did not work than the list names, for "and 300 more".
     var unnamed: Int { tried.map { max(0, $0.failed - $0.files.count) } ?? 0 }
 }

@@ -43,18 +43,25 @@ nonisolated struct WorkEnds {
             }
         }
         var asked = Set<String?>(), anew = false
+        // The mark that the computer refused. The pages of before stay until the first new one is here: it may have none any more.
+        var old: String?
         while kept?.whole != true {
-            let after = kept?.tried?.more
+            let after = old == nil ? kept?.tried?.more : nil
             // The rest comes with the next look.
             if asked.count == Self.pages { return .notYet }
             asked.insert(after)
             switch try await showList(work, after) {
-            case .tried(let page): kept = try works.change(work, now()) { Self.add(page, after, asked, to: &$0) }
+            case .tried(let page):
+                kept = try works.change(work, now()) {
+                    if old != nil, !$0.whole, $0.tried?.more == old { $0.tried = nil }
+                    Self.add(page, after, asked, to: &$0)
+                }
+                old = nil
             // The mark is of another list. That one cannot go on, so all of it is fetched once more.
             case .fault(let f) where f.why == .changed && after != nil && !anew:
                 anew = true
                 asked = []
-                kept = try works.change(work, now()) { $0.tried = nil }
+                old = after
             // The computer does not have it any more: what is here is all. Before contract 3 it has no such list.
             case .fault(let f) where [.notFound, .expired, .callNotKnown].contains(f.why):
                 if kept?.shown == nil { return .notKnown }
