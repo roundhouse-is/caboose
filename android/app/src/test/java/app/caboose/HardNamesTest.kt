@@ -86,7 +86,7 @@ class HardNamesTest {
         val docs = object : DocumentDao by db.documents() { override suspend fun allOnce() = gate.await().let { db.documents().allOnce() } }
         val texts = SearchTexts(dao, docs, this)
         val seen = mutableListOf<TextHits>()
-        texts.find("cafe", items).collect { seen += it; gate.complete(Unit) }
+        try { kotlinx.coroutines.withTimeout(10_000) { texts.find("cafe", items).collect { seen += it; gate.complete(Unit) } } } finally { gate.complete(Unit) }
         assertEquals(listOf(setOf("typed"), setOf("typed", "accent")), seen.map { it.lines.keys }); assertEquals(listOf(false, true), seen.map { it.done })
         assertEquals("Zum Café.", seen.last().lines["accent"]); assertEquals(setOf("accent", "p$d"), seen.last().late); assertEquals(listOf(0, 1), seen.map { it.papers.size })
         val once = listOf("plain", "accent", "typed"); assertEquals(once, read)
