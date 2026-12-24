@@ -59,7 +59,7 @@ Debug builds read these `am start` extras. Release builds ignore them. They are 
 
 #### Words for a pretend computer
 
-The same on both phones, with a `+` between them, such as `pretend:others+folderaway`. In place of the camera there is a drawn square, and a tap on it reads it. A tap on the three words is the yes at the computer. What stands after `then:` goes on once the computer is connected, such as `pretend:then:paused`.
+The same on both phones, with a `+` between them, such as `pretend:others+folderaway`. In place of the camera there is a drawn square, and a tap on it reads it. A tap on the three words is the yes at the computer. What stands after `then:` goes on once the computer is connected, such as `pretend:then:paused`. On iPhone, what stands after `file:` goes on once a file is opened, such as `pretend:then:x+file:paused`: a test there cannot change the words while the app runs.
 
 | Words | What goes on |
 |---|---|
@@ -73,8 +73,8 @@ The same on both phones, with a `+` between them, such as `pretend:others+folder
 | `removed`, `unknown`, `revoked`, `clock`, `full` | This phone was removed there and can be put back, the computer does not know it, or the connection ended for good. The computer could not be checked, also while connecting. Too much was sent at once |
 | `empty`, `folderaway`, `notallowed`, `moved` | No folders, one that is not there now, one that this phone may not see any more, a folder inside of one that is gone |
 | `garbled`, `otherkey` | Its answer cannot be read, or a known computer comes with another key |
-| `gone`, `nospace`, `cut`, `slow`, `damaged`, `changed` | A file, on Android only: it is gone, the disk there is full, the line breaks after half of it, it waits after half of it, it arrives damaged, or it is another one than before |
-| `mobile`, `phonefull` | This phone, on Android only: it is on mobile data, or has no space |
+| `gone`, `nospace`, `cut`, `slow`, `damaged`, `changed` | A file: it is gone, the disk there is full, the line breaks after half of it, it waits after half of it, it arrives damaged, or it is another one than before |
+| `mobile`, `phonefull` | This phone: it is on mobile data, or has no space |
 
 ### Folder work
 

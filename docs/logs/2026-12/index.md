@@ -139,3 +139,4 @@ Entries from December 2026.
 - [On the ball step 3: when to leave](24-when-to-leave.md)
 - [The ticket is there when the inspector is](24-the-ticket-is-there.md)
 - [Your computer: repairs, and a file on Android](24-a-file-of-the-computer.md)
+- [Your computer: repairs, and a file of a folder](24-a-file-of-the-computer.md)

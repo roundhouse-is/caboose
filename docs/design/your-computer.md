@@ -8,7 +8,7 @@ tags: [design, desktop, contract, privacy, android, ios]
 
 # Your computer
 
-**A released version shows nothing of this yet:** no row in Settings, no link and no call. It stays hidden until it is ready. This is the approved design for both phones, written in the present tense only to be short. A debug build has the pages to [connect a computer](#connect-and-end) and to [see its folders](#its-folders), with a pretend computer behind them, see [debug flags](../reference/debug-flags.md#computer). On Android it also [opens a file](#a-file-of-a-folder), and on iPhone not yet. The rest is not built.
+**A released version shows nothing of this yet:** no row in Settings, no link and no call. It stays hidden until it is ready. This is the approved design for both phones, written in the present tense only to be short. A debug build has the pages to [connect a computer](#connect-and-end), to [see its folders](#its-folders) and to [open a file](#a-file-of-a-folder), with a pretend computer behind them, see [debug flags](../reference/debug-flags.md#computer). The rest is not built.
 
 Caboose on a computer at home helps the phone. It answers with an AI that runs there, looks things up on websites, works with files, and does planned tasks while the phone sleeps. The phone stays the place where everything is kept and decided. The program for the computer is a project of its own, not part of this repository. This page describes the phone's part.
 
@@ -67,6 +67,7 @@ The page of a computer says whether it is there, and leads to its folders. It sa
 | The computer could not be checked: a clock is wrong by more than 5 minutes, a stranger answered, or the computer has a new key | One sentence for all, because the line cannot tell which, and that the phone keeps trying. It is never shown as removed. After more than a day, or after the third try by hand, the page also offers to connect again with a new code. The old key is forgotten only when the new connection stands |
 | This phone was removed there | That, and until when somebody can put it back. The phone looks each time the line opens, when the app comes to the front and when the page opens, and is connected again by itself. After that date it says to connect it again. The clock of the phone can be wrong, so the phone forgets its key only when the line says that the connection has ended for good, or when the person disconnects |
 | The computer is paused, or answers later | Until when, or for how long about |
+| The phone or the computer has an app that is too old | Which of the two has to be updated. The row in Settings says **Needs an update** |
 
 All names come from the computer and are a stranger's words, so they are shortened and lose their control signs.
 
@@ -85,7 +86,15 @@ A tap on a file fetches it and shows it. Nothing is fetched before a tap, not ev
 | What came does not fit the checksum | The file arrived damaged. Nothing of it is shown |
 | It could not be fetched | The reason: gone, its folder is not there, not allowed, not reached, paused, later, this phone was removed, no space there or here. It is never shown as empty |
 
-Under a file stand **Keep**, **Share** and **Ask about it**. The file lies in the cache and goes when the page is left. **Keep** puts a copy into Files, with "From" and the name of the computer, and a number when that name is taken. A kept file stays after disconnecting. **Ask about it** opens a new chat with the file in it, as if another app had shared it, and sends nothing. What stands in the file is a stranger's text there too.
+Under a file stand a button to keep it, **Share** and **Ask about it**. The file lies in the cache and goes when the page is left. What was kept is the person's and stays after disconnecting. **Ask about it** opens a new chat with the file in it, as if another app had shared it, and sends nothing. What stands in the file is a stranger's text there too.
+
+The two phones differ in these points:
+
+| | Android | iPhone | Why |
+|---|---|---|---|
+| Keeping it | **Keep** puts a copy into Files of the app, with "From" and the name of the computer | **Save to Files** opens the place chooser of iOS, and the page then says the name it was saved under. Closing the chooser says nothing | Files of the app holds files of its own on Android. On the iPhone it lists only what belongs to a chat, and of an attached file it keeps the words and not the file |
+| A name that is taken | It gets a number | iOS asks | The place belongs to iOS |
+| **Ask about it** | There for every kind that a chat takes | Not there without a server. A text or PDF with another ending goes under a name with the right one | The reader of attached files on the iPhone goes by the ending |
 
 ## Who owns what
 
