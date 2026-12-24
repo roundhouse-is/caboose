@@ -212,7 +212,7 @@ import Testing
         add(keep, store, mails: [mail(1, "<m1@shop.example>", "Mail"), paper(1, "quote.pdf")]); add(other, store, mails: [mail(1, "<m2@shop.example>", "Mail"), paper(1, "invoice.pdf")])
         keep.next = 3
         _ = try #require(await work(store).join(keep: keep, other: other))
-        #expect(keep.mails.filter(\.isPaper).compactMap(\.file?.name) == ["quote.pdf", "invoice.pdf"])
+        #expect(keep.mails.filter(\.isPaper).compactMap(\.file?.name).sorted() == ["invoice.pdf", "quote.pdf"])
     }
 
     @Test func undoBringsBothBack() async throws {

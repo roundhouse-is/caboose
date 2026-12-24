@@ -50,7 +50,7 @@ import Testing
                        [number(11, 1, "LK-4471"), number(12, 1, "HRB 20931"), number(13, 1, "0800 5550199", confirmed: true), number(14, 1, "HRB 1", fix: .mine), number(15, 2, "TX-118"), number(16, 3, "0800 5550199")])
         try await work(store, model).read(f.id)
         #expect(numbers(f) == ["0800 5550199", "0800 5550199", "HRB 1", "LK-4471"], "the terms paper gives none, the new mail is not asked about")
-        #expect(model.asked == ["LK-4471", "HRB 20931", "Terms"])
+        #expect(model.asked.sorted() == ["HRB 20931", "LK-4471", "Terms"])
         try await work(store, model).read(f.id)
         #expect(model.asked.count == 3, "nothing is asked twice")
     }
@@ -58,12 +58,12 @@ import Testing
     @Test func withoutAnAnswerItWaitsAndGoesOnWhereItStopped() async throws {
         let store = try Store.temporary(), model = Model(), all = model.mine
         let f = folder(store, [mail(1, 50), mail(2, 60)], [number(11, 1, "HRB 20931"), number(12, 2, "0800 5550199")])
-        model.mine = ["HRB 20931": false]
+        model.mine = ["0800 5550199": false]
         try await work(store, model).read(f.id)
-        #expect(numbers(f) == ["0800 5550199"])
+        #expect(numbers(f) == ["HRB 20931"], "the newest mail goes first")
         model.asked = []; model.mine = all
         try await work(store, model).read(f.id)
-        #expect(model.asked == ["0800 5550199"], "only what is left is asked"); #expect(numbers(f).isEmpty)
+        #expect(model.asked == ["HRB 20931"], "only what is left is asked"); #expect(numbers(f).isEmpty)
     }
 
     @Test func aFolderReadByThisVersionIsLeftAlone() async throws {

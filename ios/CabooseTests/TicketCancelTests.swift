@@ -222,6 +222,11 @@ import Testing
         try await w.read(f.id)
         #expect(seen == 0, "the page asks nothing while the model is asked")
         #expect(marked(now(f)).isEmpty); #expect(now(f).cancels.isEmpty)
+
+        let other = folder(store, try one("anotherCodeAndOtherSpelledStationsAsk"), "Other trip")
+        w.cancelled = { a, _ in _ = await plain.cancels(other, mail: a.mail.id, nil); return ["ticket_2": 0.95] }
+        try await w.read(other.id)
+        #expect(marked(now(other)) == ["train:X-77"], "none of these was said first")
     }
 
     @Test func aChanceUnderTheLimitIsNoChoice() {
