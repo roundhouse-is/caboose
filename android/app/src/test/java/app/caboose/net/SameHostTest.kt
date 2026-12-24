@@ -94,6 +94,34 @@ class SameHostTest {
         assertEquals("/there", led("/there", 301, okhttp3.Request.Builder().url("http://mem.example/a").build()).header("Location"))
     }
 
+    /** Red while a 307 or 308 took the conversation to the other host. */
+    @Test fun aConversationDoesNotLeaveItsHost() {
+        for (code in listOf(307, 308)) {
+            stranger.enqueue(MockResponse().setBody("{}"))
+            sent("$away/v1/chat/completions", code)
+            val m = runBlocking { Rh(app.caboose.data.ModelServer("x", base)).test("m") }
+            assertEquals("The server sends Caboose on to $away. If that is its address now, enter it in Settings.", m)
+        }
+        assertEquals(0, stranger.requestCount)
+        assertEquals(listOf("POST", "POST"), List(2) { home.takeRequest().method })
+        val post = okhttp3.Request.Builder().url("http://mem.example/memories").post("{}".toRequestBody()).build()
+        fun led(to: String, was: okhttp3.Request = post) =
+            SameHost.led(was.url, okhttp3.Response.Builder().request(was).protocol(okhttp3.Protocol.HTTP_1_1).message("").code(307).header("Location", to).build(), strict = false).header("Location")
+        for (to in listOf("https://mem.example/memories", "/there")) assertEquals(to, led(to))
+        assertNull(led("https://www.mem.example/memories"))
+        assertNull("never back to http", led("http://mem.example/memories", post.newBuilder().url("https://mem.example/memories").build()))
+        assertEquals("a question without a body goes on", "https://other.example/", led("https://other.example/", okhttp3.Request.Builder().url("http://mem.example/a").build()))
+    }
+
+    /** Red while OkHttp followed one 307 after the other. The iPhone sends it on once too, see RedirectChainTests. */
+    @Test fun aPostIsSentOnOnce() {
+        sent("/one"); sent("/two"); home.enqueue(MockResponse().setBody("{}"))
+        val e = runCatching { runBlocking { MemClient(base, "").save("The rope came on Monday.") } }.exceptionOrNull()
+        assertEquals("$e", 307, (e as? MemException)?.code)
+        assertEquals(2, home.requestCount)
+        home.takeRequest(); assertEquals("/one", home.takeRequest().path)
+    }
+
     /** Red while OkHttp's own rule stood, which drops the key when the scheme changes. */
     @Test fun aKeyGoesFromHttpToHttpsOfItsHostAndNeverBack() {
         fun ask(url: String, key: String? = null) = okhttp3.Request.Builder().url(url).apply { key?.let { header("Authorization", it) } }.build()

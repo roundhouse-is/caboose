@@ -135,17 +135,33 @@ object SameHost {
     val ELSEWHERE = "X-Caboose-${java.util.UUID.randomUUID()}"
     private val ASKS = setOf("GET", "HEAD", "PROPFIND")
 
-    fun pass(c: Interceptor.Chain, strict: Boolean): Response { val was = c.call().request(); return led(was.url, c.proceed(keyed(was, c.request())), strict) }
+    /** The calls whose POST was sent on once. What saves or costs something goes again once for the whole chain, as on the iPhone. */
+    private val again: MutableSet<Call> = java.util.Collections.synchronizedSet(java.util.Collections.newSetFromMap(java.util.WeakHashMap()))
+
+    fun pass(c: Interceptor.Chain, strict: Boolean): Response {
+        val was = c.call().request()
+        // Asked before the answer: a client can have this twice for one hop, and the inner one must not stop the outer one.
+        val second = c.call() in again
+        val r = led(was.url, c.proceed(keyed(was, c.request())), strict, second)
+        if (r.request.method == "POST" && r.code in KEEPS && r.header("Location") != null) again += c.call()
+        return r
+    }
+    /** After these the method and the body stay. */
+    private val KEEPS = 307..308
     /**
      * [r] as OkHttp should see it. After a 301 or 302 OkHttp sends a POST on as a GET without its body, and the answer to that looks like
-     * success. So it goes again as it was when only http became https, and else it is not sent on. [strict]: nothing leaves the host of [was].
+     * success. So it goes again as it was when only http became https, and else it is not sent on. After a 307 or 308 the body would go
+     * along, so it does not leave its host. [strict]: nothing leaves the host of [was]. [second]: this call sent its POST on before.
      */
-    fun led(was: HttpUrl, r: Response, strict: Boolean): Response {
+    fun led(was: HttpUrl, r: Response, strict: Boolean, second: Boolean = false): Response {
         val at = r.request.url; val to = (if (r.isRedirect) r.header("Location")?.let(at::resolve) else null) ?: return r
-        val lost = r.code in 300..302 && r.request.method !in ASKS
+        val body = r.request.method !in ASKS
+        val lost = r.code in 300..302 && body
         val up = at.host == to.host && !at.isHttps && to.isHttps
+        val out = body && r.code in KEEPS && !stays(at, to)
+        val twice = second && r.request.method == "POST" && (lost || r.code in KEEPS)
         return when {
-            lost && !up || strict && !stays(was, to) -> r.newBuilder().removeHeader("Location").header(ELSEWHERE, to.toString()).build()
+            lost && !up || out || twice || strict && !stays(was, to) -> r.newBuilder().removeHeader("Location").header(ELSEWHERE, to.toString()).build()
             // OkHttp keeps the method and the body after this code.
             lost -> r.newBuilder().code(308).build()
             else -> r
