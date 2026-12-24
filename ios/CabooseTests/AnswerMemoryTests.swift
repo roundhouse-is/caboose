@@ -19,48 +19,55 @@ import Testing
     /// What the bookmark shows.
     private func filled(_ e: Entry, _ a: AppModel) -> Bool { SavedAnswers(a.memories.all)[e] != nil }
 
+    /// The note under it says that the words were there before.
+    private func already(_ c: ChatModel, _ e: Entry, _ a: AppModel) -> Bool {
+        c.hint == nil && c.memoryNote.map { $0.answer == e.id && !$0.new && SavedAnswers(a.memories.all).ids.contains($0.memory) } == true
+    }
+
     @Test func savedTakenOutAndSavedAgain() async throws {
         let (a, c, e) = try await answered(words)
         #expect(!filled(e[0], a))
         for _ in 0..<2 {
             c.toggleMemory(e[0])
-            #expect(a.memories.all.map(\.text) == [words] && a.memories.all.map(\.learned) == [false] && filled(e[0], a) && c.savedLast == e[0].id)
+            #expect(a.memories.all.map(\.text) == [words] && a.memories.all.map(\.learned) == [false] && filled(e[0], a) && c.memoryNote?.answer == e[0].id && c.memoryNote?.new == true)
             c.toggleMemory(e[0])
-            #expect(a.memories.all.isEmpty && !filled(e[0], a) && c.savedLast == nil)
+            #expect(a.memories.all.isEmpty && !filled(e[0], a) && c.memoryNote == nil)
         }
     }
     @Test func aChatThatIsOpenedAgainKnowsIt() async throws {
         let (a, c, _) = try await answered(words)
         c.toggleMemory(try #require(c.entries.last))
         let again = ChatModel(a, chat: try #require(a.store.search("").first)), e = try #require(again.entries.last)
-        #expect(filled(e, a) && again.savedLast == nil, "the note is only for the moment of the save")
+        #expect(filled(e, a) && again.memoryNote == nil, "the note is only for the moment of the save")
         again.toggleMemory(e)
         #expect(a.memories.all.isEmpty && !filled(e, a))
     }
     @Test func forgottenOnTheMemoryPageEmptiesIt() async throws {
         let (a, c, e) = try await answered(words)
         c.toggleMemory(e[0])
-        a.memories.forget(try #require(a.memories.all.first))
+        try a.memories.forget(try #require(a.memories.all.first))
         #expect(!filled(e[0], a))
         // Added again by hand it is the person's own, and the bookmark leaves it alone.
         a.memories.save(words, learned: false)
         #expect(!filled(e[0], a))
         c.toggleMemory(e[0])
-        #expect(a.memories.all.count == 1 && c.hint == "Already in memory." && c.savedLast == nil)
+        #expect(a.memories.all.count == 1 && already(c, e[0], a))
     }
     @Test(arguments: [true, false]) func whatWasThereBeforeStays(learned: Bool) async throws {
         let (a, c, e) = try await answered(words)
         a.memories.save(words.uppercased(), learned: learned)
         let was = try #require(a.memories.all.first).id
         c.toggleMemory(e[0]); c.toggleMemory(e[0])
-        #expect(a.memories.all.map(\.id) == [was] && !filled(e[0], a) && c.hint == "Already in memory.")
+        #expect(a.memories.all.map(\.id) == [was] && !filled(e[0], a) && already(c, e[0], a))
+        a.memories.forget(words)
+        #expect(!already(c, e[0], a), "the note goes with the memory")
     }
     @Test func twoAnswersWithTheSameBeginningAreToldApart() async throws {
         let long = String(repeating: "Müller im Café. ", count: 80), (a, c, e) = try await answered(long + "One.", long + "Two.")
         c.toggleMemory(e[0])
         #expect(a.memories.all.first?.text.count ?? 0 <= 1_000 && filled(e[0], a) && !filled(e[1], a))
         c.toggleMemory(e[1])
-        #expect(a.memories.all.count == 1 && c.hint == "Already in memory." && filled(e[0], a))
+        #expect(a.memories.all.count == 1 && already(c, e[1], a) && filled(e[0], a))
         c.toggleMemory(e[0])
         #expect(a.memories.all.isEmpty && c.hint == nil)
     }
@@ -92,11 +99,26 @@ import Testing
         again.toggleMemory(answer)
         #expect(b.memories.all.isEmpty)
     }
+    /// A store that cannot be written, as on a full iPhone.
+    @Test func whatCannotBeKeptIsNotSaid() async throws {
+        let at = URL.temporaryDirectory.appending(path: UUID().uuidString), store = try tempStore(at: at)
+        let chat = Chat(title: "Ferry", system: ""), one = Entry(order: 0, role: .assistant, text: words), two = Entry(order: 1, role: .assistant, text: "Pier 2.")
+        store.context.insert(chat)
+        for e in [one, two] { store.context.insert(e); e.chat = chat }
+        _ = try MemoryStore(context: store.context).add(one)
+        let shut = ModelConfiguration(schema: Store.schema, url: at.appending(path: "caboose.store"), allowsSave: false, cloudKitDatabase: .none)
+        let a = AppModel(store: Store(try ModelContainer(for: Store.schema, configurations: shut), media: store.media, temporary: false), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        let c = ChatModel(a, chat: try #require(a.store.search("").first)), e = c.entries
+        c.toggleMemory(e[0])
+        #expect(c.hint == "This could not be taken out of memory. Try again." && a.memories.all.map(\.text) == [words] && filled(e[0], a))
+        c.toggleMemory(e[1])
+        #expect(c.hint == "This could not be saved to memory. Try again." && a.memories.all.count == 1 && !filled(e[1], a) && c.memoryNote == nil)
+    }
     @Test func aTemporaryChatSavesNothing() async throws {
         let s = try StandIn(.words(words)), (a, _) = try saved(s), c = ChatModel(a, store: try .temporary())
         c.submit("When?"); await c.wait()
         c.toggleMemory(try #require(c.entries.last))
-        #expect(a.memories.all.isEmpty && c.app.memories.all.isEmpty && c.savedLast == nil)
+        #expect(a.memories.all.isEmpty && c.app.memories.all.isEmpty && c.memoryNote == nil)
         c.close()
     }
 }

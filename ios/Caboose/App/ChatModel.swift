@@ -1553,22 +1553,26 @@ import SwiftData
         waiting.resume(returning: answer)
     }
 
-    /// The answer saved to memory last, while this chat is open. The note stands under it.
-    private(set) var savedLast: UUID?
+    /// What the last tap on a bookmark led to, while this chat is open. The note stands under the answer as long as the memory is there.
+    struct MemoryNote { let answer: UUID, memory: UUID, new: Bool }
+    private(set) var memoryNote: MemoryNote?
     /// Saves the answer `e` to memory, or takes out what was saved from it. It looks into the store, so two quick taps never save twice.
     func toggleMemory(_ e: Entry) {
         guard !temporary else { return }
-        hint = nil; savedLast = nil
-        if let m = SavedAnswers(app.memories.all)[e] {
-            app.memories.forget(m)
-            AccessibilityNotification.Announcement("Taken out of memory").post()
-        } else if app.memories.save(SavedAnswers.cut(e), learned: false, from: e.id) {
-            savedLast = e.id
-            AccessibilityNotification.Announcement("Remembered on this phone").post()
-        } else {
-            hint = "Already in memory."
-            AccessibilityNotification.Announcement("Already in memory.").post()
+        hint = nil; memoryNote = nil
+        let said: String, old = SavedAnswers(app.memories.all)[e]
+        do {
+            if let old {
+                try app.memories.forget(old); said = "Taken out of memory"
+            } else {
+                let r = try app.memories.add(e)
+                memoryNote = MemoryNote(answer: e.id, memory: r.memory.id, new: r.new); said = r.new ? "Remembered on this phone" : "Already in memory"
+            }
+        } catch {
+            said = old == nil ? "This could not be saved to memory. Try again." : "This could not be taken out of memory. Try again."
+            hint = said
         }
+        AccessibilityNotification.Announcement(said).post()
     }
     func undoMemory(_ e: Entry) {
         app.memories.forget(e.text)

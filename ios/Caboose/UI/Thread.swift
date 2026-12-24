@@ -656,26 +656,30 @@ private struct PinButton: View {
     }
 }
 
-/// Says under an answer that it was just saved. Its words stand above, so they are not said again.
+/// Says under an answer that it was just saved, or that its words were in memory before. Its words stand above, so they are not said again.
 private struct SavedNote: View {
     let entry: Entry, chat: ChatModel
     @Environment(\.savedAnswers) private var saved
-    var body: some View { if chat.savedLast == entry.id, saved[entry] != nil { RememberedNote { chat.toggleMemory(entry) } } }
+    var body: some View {
+        if let n = chat.memoryNote, n.answer == entry.id, saved.ids.contains(n.memory) {
+            if n.new { RememberedNote { chat.toggleMemory(entry) } } else { RememberedNote(title: "Already in memory") }
+        }
+    }
 }
 
-/// What was written to memory during a chat.
+/// What is in memory, said in a chat.
 private struct RememberedNote: View {
-    var text = ""
-    let undo: () -> Void
+    var title = "Remembered on this phone", text = ""
+    var undo: (() -> Void)?
     @Environment(\.dynamicTypeSize) private var type
     var body: some View {
         // In large text the words need the whole line.
         let l = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 8))
         l {
-            VStack(alignment: .leading, spacing: 4) { Stencil("Remembered on this phone"); if !text.isEmpty { Text(text).voice(.small) } }.frame(maxWidth: .infinity, alignment: .leading)
-            Button("Undo", action: undo).buttonStyle(WordButton())
+            VStack(alignment: .leading, spacing: 4) { Stencil(title); if !text.isEmpty { Text(text).voice(.small) } }.frame(maxWidth: .infinity, alignment: .leading)
+            if let undo { Button("Undo", action: undo).buttonStyle(WordButton()) }
         }
-        .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 8).background(Ink.surface).overlay(alignment: .leading) { Rectangle().fill(Ink.red).frame(width: 4) }
+        .frame(minHeight: 44).padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 8).background(Ink.surface).overlay(alignment: .leading) { Rectangle().fill(Ink.red).frame(width: 4) }
         .clipShape(.rect(bottomTrailingRadius: 14, topTrailingRadius: 14))
     }
 }

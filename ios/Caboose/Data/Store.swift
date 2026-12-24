@@ -213,7 +213,7 @@ final class Store {
     private(set) var savesMeanings = false
     func saveMeanings() { savesMeanings = true; try? context.save(); savesMeanings = false }
 
-    private init(_ container: ModelContainer, media: URL, temporary: Bool) {
+    init(_ container: ModelContainer, media: URL, temporary: Bool) {
         self.container = container; self.media = media; self.temporary = temporary
     }
 
@@ -368,15 +368,22 @@ struct SavedAnswers {
     private static let most = 1_000
     static func cut(_ e: Entry) -> String { String(e.text.prefix(most)).trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    private var known: [UUID: Memory] = [:], unknown: [String: Memory] = [:]
+    private var known: [UUID: Memory] = [:]
+    /// With their dates, because a row that was just deleted must not be asked for one.
+    private var unknown: [String: (memory: Memory, created: Date)] = [:]
+    /// All that is in memory.
+    private(set) var ids: Set<UUID> = []
     init(_ all: [Memory] = []) {
-        for m in all { if let o = m.origin { if o != m.id { known[o] = m } } else if !m.learned { unknown[m.text] = m } }
+        for m in all {
+            ids.insert(m.id)
+            if let o = m.origin { if o != m.id { known[o] = m } } else if !m.learned { unknown[m.text] = (m, m.created) }
+        }
     }
     /// The memory that was saved from `e`. One of unknown origin counts when it has the same words and is not older than the answer.
     subscript(e: Entry) -> Memory? {
         if let m = known[e.id] { return m }
         guard !unknown.isEmpty, let m = unknown[Self.cut(e)], m.created >= e.created else { return nil }
-        return m
+        return m.memory
     }
 }
 
@@ -385,16 +392,28 @@ struct MemoryStore {
     let context: ModelContext
     var all: [Memory] { (try? context.fetch(FetchDescriptor<Memory>(sortBy: [SortDescriptor(\.created, order: .reverse)]))) ?? [] }
 
-    @discardableResult func save(_ text: String, learned: Bool, from answer: UUID? = nil) -> Bool {
+    @discardableResult func save(_ text: String, learned: Bool) -> Bool {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty, !all.contains(where: { $0.text.caseInsensitiveCompare(t) == .orderedSame }) else { return false }
-        context.insert(Memory(text: t, learned: learned, from: answer))
+        context.insert(Memory(text: t, learned: learned))
         try? context.save()
         return true
     }
-    func forget(_ m: Memory) {
-        context.delete(m)
-        try? context.save()
+    /// Saves the answer `e`, or gives the memory that has its words already. It throws when nothing was kept.
+    func add(_ e: Entry) throws -> (memory: Memory, new: Bool) {
+        let t = SavedAnswers.cut(e)
+        if let m = all.first(where: { $0.text.caseInsensitiveCompare(t) == .orderedSame }) { return (m, false) }
+        let m = Memory(text: t, learned: false, from: e.id)
+        try write { context.insert(m) }
+        return (m, true)
+    }
+    /// It throws when the memory is still there.
+    func forget(_ m: Memory) throws { try write { context.delete(m) } }
+    /// What others changed is saved first, so that only `change` is undone when it cannot be kept.
+    private func write(_ change: () -> Void) throws {
+        try context.save()
+        change()
+        do { try context.save() } catch { context.rollback(); throw error }
     }
     func forget(_ text: String) {
         all.filter { $0.text.caseInsensitiveCompare(text) == .orderedSame }.forEach(context.delete)

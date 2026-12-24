@@ -69,6 +69,26 @@ final class AnswerMemoryShotsUITests: ScreenTest {
         XCTAssert(remove.waitForExistence(timeout: patience) && app.buttons["Undo"].isHittable)
         lightAndDark { ground(isDark: $0 == "dark"); shot("note-\($0)-\(size)") }
     }
+    /// The same words were saved from an answer before.
+    private func already(_ size: String) {
+        server.add(.words(ferry)); server.add(.words(ferry))
+        XCUIDevice.shared.appearance = .light
+        app.launchArguments = textSize(size)
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
+        open()
+        say("When does the ferry leave?")
+        let save = app.buttons["Save to memory"]
+        XCTAssert(save.waitForExistence(timeout: patience))
+        save.tap()
+        XCTAssert(app.buttons["Remove from memory"].waitForExistence(timeout: patience))
+        say("And when does it leave?")
+        XCTAssert(save.waitForExistence(timeout: patience))
+        save.tap()
+        seen("Already in memory")
+        lightAndDark { ground(isDark: $0 == "dark"); shot("already-\($0)-\(size)") }
+    }
+    func testAlreadyNormal() { already("normal") }
+    func testAlreadyLargest() { already("largest") }
     func testNormal() { states("normal") }
     func testLargest() { states("largest") }
 }
