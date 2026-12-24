@@ -29,7 +29,7 @@ import Testing
         let hello = try await waits
         t.expect("hello after the yes", .in, hello.standing)
         t.expect("the common contract", .use(3), ContractRules.common(phone: ContractRules.speaks, computer: hello.contract))
-        t.expect("what it can", [.chat, .folders, .fetch, .jobs, .sort], ComputerCan.read(hello.can))
+        t.expect("what it can", [.chat, .folders, .fetch, .jobs, .sort, .lookInto], ComputerCan.read(hello.can))
         t.book.connected(hello, now: t.now)
         t.expect("introduce, with what the phone lacks", .done, try await t.introduces())
         t.expect("who answers", .computer, try await t.state().ai.answers)
@@ -237,7 +237,7 @@ import Testing
         }
         t.expect("cards of the same work until the person is asked", all: [4, [5, 6, 7, 8], 1], [cards.count, cards.map(\.count), try await t.state().works.count])
         t.expect("the same yes to the card before", .done, try await t.allow("w-1", cards[2].ok, yes: true, rule: true))
-        // The contract has no word for this. The computer of 4b60e0d knows only the newest answer and says `changed`.
+        // The contract has no word for this. The computer of c780ae5 knows only the newest answer and says `changed`.
         t.expect("the same yes to the first card", .done, try await t.allow("w-1", cards[0].ok, yes: true, rule: true))
         t.expect("a no to the first card", .changed, t.why(try await t.allow("w-1", cards[0].ok, yes: false)))
         t.expect("the yes of the person", .done, try await t.allow("w-1", card.ok, yes: true))
@@ -337,7 +337,7 @@ import Testing
         t.expect("now it may", newest, try t.computer().seen)
         t.expect("seen", .done, try await t.seen(t.computer().seen))
         t.expect("the state has no such work any more", 0, try await t.state().works.count)
-        // The live line should say every change. The one of 4b60e0d says nothing here.
+        // The live line should say every change. The one of c780ae5 says nothing here.
         t.expect("the live line says so too", true, await (try? live.until("a new state") { try t.work("w-1") == nil ? true : nil }) != nil)
         t.expect("the list is gone there", .notFound, t.why(try await t.list("w-1")))
         t.expect("the same work again", .expired, t.why(try await t.start("w-1", t.smaller(all))))
@@ -365,6 +365,67 @@ import Testing
         t.expect("one PDF twice", 2, try await live.over("w-3").tried?.asked)
         try await t.breaks("Three.pdf", "hiddenLayers"); try await t.start("w-4", join(t.picks("One.pdf", "Three.pdf")))
         t.expect("switched off layers", .hiddenLayers, try await live.over("w-4").failed)
+    }
+
+    @Test(has("looks")) func looking() async throws {
+        let t = try PretendTalk("looks")
+        try await t.hasPhotos(1)
+        let join = ComputerJob.joinPdfs(.init(name: "All"))
+        var answers: [ComputerCallResult] = []
+        let ahead = LookAhead { let a = try await t.call($0); answers.append(a); return a }
+        func look(_ paths: String..., job: ComputerJob? = nil) async throws -> [BeforeStart]? {
+            try await ahead.into(.init(job: job ?? join, from: paths.map { ComputerPick(folder: "f-1", path: $0) }), can: t.state().can)
+        }
+        func has(_ path: String, _ parts: [String]) async throws { try await t.folders("fileHas", ["folder": "f-1", "path": path, "parts": parts]) }
+        for path in ["Plain.pdf", "Usual.pdf", "Signed.pdf", "Locked.pdf"] { try await t.adds(path) }
+        try await has("Plain.pdf", []); try await has("Signed.pdf", ["signatures"]); try await t.breaks("Locked.pdf", "locked")
+        let usual = BeforeStart.willLose([.chapters, .formFields]), signed = BeforeStart.willLose([.signatures])
+        t.expect("three PDFs that can be read", [usual, .nothingIsLost, signed], try await look("Usual.pdf", "Plain.pdf", "Signed.pdf"))
+        t.expect("three in the way", [.inTheWay(.locked), .inTheWay(.notThisKind), .inTheWay(.changed)], try await look("Locked.pdf", "IMG_0001.jpg", "Gone.pdf"))
+        try await t.folders("fileIsAdded", ["folder": "f-1", "path": "Large.pdf", "bytes": 2_000_000_000])
+        t.expect("no time for a large one and those behind it", [usual, .notKnown, .notKnown], try await look("Usual.pdf", "Large.pdf", "Locked.pdf"))
+        t.expect("the same PDF twice, to split", [usual, usual], try await look("Usual.pdf", "Usual.pdf", job: .splitPdf(.init(pages: ["1"]))))
+        t.expect("a look changes and keeps nothing", [0, 0], [try await t.state().works.count, try await t.own().count])
+        func raw(_ folder: String, _ count: Int) async throws -> ComputerCallResult {
+            try await t.call(.lookInto(.init(job: join, from: Array(repeating: ComputerPick(folder: folder, path: "Plain.pdf"), count: count))))
+        }
+        t.expect("a folder that is not there", .notFound, t.why(try await raw("f-99", 1)))
+        t.expect("501 files", .tooMany, t.why(try await raw("f-1", 501)))
+
+        // A second look while the first one runs.
+        try await t.pace(holds: true)
+        answers = []
+        async let first = look("Usual.pdf"); try await t.atAFile()
+        async let second = look("Signed.pdf")
+        t.expect("the first of two looks", nil, try await first)
+        t.expect("what the computer said to it", .expired, answers.first.flatMap(t.why))
+        try await t.pace(holds: false)
+        t.expect("the second of two looks", [signed], try await second)
+
+        // A slow look, and a start that does not wait for it.
+        try await t.pace(holds: true)
+        answers = []
+        async let slow = look("Plain.pdf"); try await t.atAFile()
+        let live = try await t.live()
+        t.expect("a start beside a look", nil, t.why(try await t.start("w-1", .init(job: join, from: t.picks("Signed.pdf")))))
+        t.expect("the slow look is still open", 0, answers.count)
+        try await t.pace(holds: false)
+        t.expect("a slow look", [.nothingIsLost], try await slow)
+        t.expect("the work says the same as the look", [.signatures], LeftBehind.read(try await live.over("w-1").ended?.leftBehind))
+        try await t.pace(holds: true)
+        async let paused = look("Plain.pdf"); try await t.atAFile(); try await t.intends("pause", ["length": "hour"])
+        t.expect("a pause during a look", [.notKnown], try await paused)
+        try await t.intends("goOn"); try await t.pace(holds: false)
+
+        // The new reasons, in a work.
+        try await t.adds("Empty.zip"); try await t.adds("Full.zip"); try await t.breaks("Empty.zip", "nothingInside"); try await t.breaks("Full.zip", "tooMany")
+        try await t.start("w-2", .init(job: .unzip, from: t.picks("Empty.zip", "Full.zip")))
+        let work = try await live.over("w-2")
+        t.expect("two zips that give nothing", ["There is no file in it.", "There are too many files in it."], work.tried?.files.map { ComputerWords.notDone($0.why) })
+        try await t.breaks("Plain.pdf", "noSuchPages"); try await t.start("w-3", .init(job: .splitPdf(.init(pages: ["9"])), from: t.picks("Plain.pdf")))
+        let split = try await live.over("w-3")
+        t.expect("pages that are not there", ["It does not have all of these pages."], split.tried?.files.map { ComputerWords.notDone($0.why) })
+        t.expect("Try these again", [], WorkRules.toTryAgain(work) + WorkRules.toTryAgain(split))
     }
 
     @Test(has("stops")) func stopping() async throws {
@@ -474,6 +535,8 @@ import Testing
         let t = try await anOlderComputer("contract2", 2)
         try await t.pace(holds: false); try await t.folders("folderIsAdded", ["name": "Holiday", "photos": 5])
         let live = try await t.live(), job = t.smaller(t.photos(1...5))
+        let looks = try await LookAhead { _ in throw CancellationError() }.into(.init(job: .joinPdfs(.init(name: "All")), from: t.picks("One.pdf")), can: t.state().can)
+        t.expect("a look, without asking", [.notKnown], looks)
         try await t.start("w-1", job)
         var work = try await live.over("w-1")
         t.expect("five photos", all: [5, nil], [work.ended?.count, work.tried])

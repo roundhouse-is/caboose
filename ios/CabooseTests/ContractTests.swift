@@ -42,7 +42,7 @@ private final class Here {}
     @Test func everyExampleIsReadAndWrittenWithTheSameMeaning() throws {
         let all = try #require(vector("wire").fields)
         #expect(Set(all.map(\.key)) == Set(types.keys))
-        #expect(all.reduce(0) { $0 + ($1.value.items?.count ?? 0) } >= 116)
+        #expect(all.reduce(0) { $0 + ($1.value.items?.count ?? 0) } >= 121)
         for f in all {
             let type = try #require(types[f.key])
             for (i, e) in (f.value.items ?? []).enumerated() { #expect(try meaning(written(type, e)) == meaning(e), "\(f.key) \(i)") }
@@ -95,8 +95,8 @@ private final class Here {}
     @Test func noListIsLongerThanItsLimit() throws {
         let doc = try vector("limits")
         #expect(doc["calls"]?.items?.map { "\($0["call"]?.text ?? "") \($0["files"]?.count ?? 0) \($0["why"]?.text ?? "null")" }
-            == ["deleteOwn 500 null", "deleteOwn 501 tooMany", "start 500 null", "start 501 tooMany"])
-        #expect(doc["lists"]?.fields?.count == 9)
+            == ["deleteOwn 500 null", "deleteOwn 501 tooMany", "start 500 null", "start 501 tooMany", "lookInto 500 null", "lookInto 501 tooMany"])
+        #expect(doc["lists"]?.fields?.count == 10)
         let works = try #require(vector("wire")["State"]?.items).map { try JSONDecoder().decode(ComputerState.self, from: Data($0.encoded.utf8)).works.count }
         #expect(try (1...(#require(doc["lists"]?["State.works"]?.count))).contains(works.max() ?? 0))
     }

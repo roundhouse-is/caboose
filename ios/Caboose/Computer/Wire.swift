@@ -216,6 +216,8 @@ nonisolated public enum ComputerCallResult: Codable, Sendable, Equatable, Hashab
 	case moves(ComputerMoves)
 	/// Since contract 3.
 	case tried(ComputerTried)
+	/// Since contract 3.
+	case looked(ComputerLooked)
 	case fault(ComputerFault)
 
 	enum CodingKeys: String, CodingKey, Codable {
@@ -227,6 +229,7 @@ nonisolated public enum ComputerCallResult: Codable, Sendable, Equatable, Hashab
 			work,
 			moves,
 			tried,
+			looked,
 			fault
 	}
 
@@ -274,6 +277,11 @@ nonisolated public enum ComputerCallResult: Codable, Sendable, Equatable, Hashab
 					self = .tried(content)
 					return
 				}
+			case .looked:
+				if let content = try? container.decode(ComputerLooked.self, forKey: .content) {
+					self = .looked(content)
+					return
+				}
 			case .fault:
 				if let content = try? container.decode(ComputerFault.self, forKey: .content) {
 					self = .fault(content)
@@ -308,6 +316,9 @@ nonisolated public enum ComputerCallResult: Codable, Sendable, Equatable, Hashab
 			try container.encode(content, forKey: .content)
 		case .tried(let content):
 			try container.encode(CodingKeys.tried, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .looked(let content):
+			try container.encode(CodingKeys.looked, forKey: .type)
 			try container.encode(content, forKey: .content)
 		case .fault(let content):
 			try container.encode(CodingKeys.fault, forKey: .type)
@@ -476,6 +487,17 @@ nonisolated public struct ComputerCallOpenInner: Codable, Sendable, Equatable, H
 	}
 }
 
+/// Generated type representing the anonymous struct variant `LookInto` of the `Call` Rust enum
+nonisolated public struct ComputerCallLookIntoInner: Codable, Sendable, Equatable, Hashable {
+	public let job: ComputerJob
+	public let from: [ComputerPick]
+
+	public init(job: ComputerJob, from: [ComputerPick]) {
+		self.job = job
+		self.from = from
+	}
+}
+
 /// Generated type representing the anonymous struct variant `Stop` of the `Call` Rust enum
 nonisolated public struct ComputerCallStopInner: Codable, Sendable, Equatable, Hashable {
 	public let work: ComputerId
@@ -535,6 +557,13 @@ nonisolated public enum ComputerCall: Codable, Sendable, Equatable, Hashable {
 	case find(ComputerFind)
 	/// Answered with a `Parcel`.
 	case take(ComputerTake)
+	/// What `Start` with this job would lose, asked before it. For `Job.JoinPdfs` and `Job.SplitPdf`,
+	/// of any other job nothing is known. Answered with `Looked`, or refused like `Start`. At most
+	/// 500 files, otherwise `tooMany`. Only for a computer with "lookInto" in `Hello.can`.
+	/// Since contract 3.
+	/// It changes and keeps nothing. A phone has one at a time: a new one ends the old one, which is
+	/// `expired`. It also ends when the phone hangs up. The phone may start without waiting for it.
+	case lookInto(ComputerCallLookIntoInner)
 	/// Answered with the `Work`.
 	case start(ComputerStart)
 	/// Before its next step, never in the middle of one.
@@ -562,6 +591,7 @@ nonisolated public enum ComputerCall: Codable, Sendable, Equatable, Hashable {
 			open,
 			find,
 			take,
+			lookInto,
 			start,
 			stop,
 			showList,
@@ -641,6 +671,11 @@ nonisolated public enum ComputerCall: Codable, Sendable, Equatable, Hashable {
 					self = .take(content)
 					return
 				}
+			case .lookInto:
+				if let content = try? container.decode(ComputerCallLookIntoInner.self, forKey: .content) {
+					self = .lookInto(content)
+					return
+				}
 			case .start:
 				if let content = try? container.decode(ComputerStart.self, forKey: .content) {
 					self = .start(content)
@@ -712,6 +747,9 @@ nonisolated public enum ComputerCall: Codable, Sendable, Equatable, Hashable {
 			try container.encode(content, forKey: .content)
 		case .take(let content):
 			try container.encode(CodingKeys.take, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .lookInto(let content):
+			try container.encode(CodingKeys.lookInto, forKey: .type)
 			try container.encode(content, forKey: .content)
 		case .start(let content):
 			try container.encode(CodingKeys.start, forKey: .type)
@@ -812,6 +850,7 @@ nonisolated public enum ComputerWhy: String, Codable, Sendable, Equatable, Hasha
 	case stoppedThere
 	case serviceEnded
 	case tooLong
+	/// For one file of a work: this zip has too many files in it.
 	case tooMany
 	/// The question with this id is still open. The first one goes on, and this one is not asked.
 	case alreadyAsked
@@ -827,7 +866,7 @@ nonisolated public enum ComputerWhy: String, Codable, Sendable, Equatable, Hasha
 	case callNotKnown
 	case updatePhone
 	case updateComputer
-	/// Such as HEIC for now, or a film. For one file of a work, like the next four. Since
+	/// Such as HEIC for now, or a film. For one file of a work, like the next six. Since
 	/// contract 3.
 	case notThisKind
 	/// Such as a photo that is cut off.
@@ -836,7 +875,11 @@ nonisolated public enum ComputerWhy: String, Codable, Sendable, Equatable, Hasha
 	case locked
 	/// A PDF with layers that are switched off. The new file would show them.
 	case hiddenLayers
-	/// The only one of these five that is worth a second try.
+	/// A zip without a file in it.
+	case nothingInside
+	/// The PDF has fewer pages than asked for.
+	case noSuchPages
+	/// The only one of these seven that is worth a second try.
 	case tookTooLong
 	/// A work that was stopped is not done with these files: see `WorkState.Stopped.ending`. The same
 	/// call works once that is gone. Since contract 3.
@@ -1011,8 +1054,9 @@ nonisolated public struct ComputerHello: Codable, Sendable, Equatable, Hashable 
 	/// The language of the three words, such as "en" or "de".
 	public let language: String
 	public let standing: ComputerStanding
-	/// What a phone may ask for today: "chat", "services", "folders", "fetch", "jobs", "sort". An
-	/// unknown word is ignored. Which job of the AI somebody does here stands in `Ai` alone.
+	/// What a phone may ask for today: "chat", "services", "folders", "fetch", "jobs", "sort",
+	/// "lookInto". An unknown word is ignored. Which job of the AI somebody does here stands in `Ai`
+	/// alone.
 	public let can: [String]
 
 	public init(contract: ComputerVersions, app: String, computer: ComputerId, name: String?, language: String, standing: ComputerStanding, can: [String]) {
@@ -1082,6 +1126,95 @@ nonisolated public struct ComputerList: Codable, Sendable, Equatable, Hashable {
 		self.path = path
 		self.find = find
 		self.after = after
+	}
+}
+
+
+/// Generated type representing the anonymous struct variant `WillLose` of the `Look` Rust enum
+nonisolated public struct ComputerLookWillLoseInner: Codable, Sendable, Equatable, Hashable {
+	/// The words of `Outcome.leftBehind`. Empty when nothing is lost.
+	public let leftBehind: [String]
+
+	public init(leftBehind: [String]) {
+		self.leftBehind = leftBehind
+	}
+}
+
+/// Generated type representing the anonymous struct variant `InTheWay` of the `Look` Rust enum
+nonisolated public struct ComputerLookInTheWayInner: Codable, Sendable, Equatable, Hashable {
+	public let why: ComputerWhy
+
+	public init(why: ComputerWhy) {
+		self.why = why
+	}
+}
+/// A file can still fail later, or change before the start. What really happened stands in `Tried`
+/// and in `Outcome.leftBehind`.
+nonisolated public enum ComputerLook: Codable, Sendable, Equatable, Hashable {
+	/// It can be read, and the new files will not have these things of it.
+	case willLose(ComputerLookWillLoseInner)
+	/// Nothing can be made of it, for this reason.
+	case inTheWay(ComputerLookInTheWayInner)
+	/// The 30 seconds for all files were over, or nothing is known for this job. Nobody knows what
+	/// will be lost. The phone takes an unknown case for this one.
+	case notLookedAt
+
+	enum CodingKeys: String, CodingKey, Codable {
+		case willLose,
+			inTheWay,
+			notLookedAt
+	}
+
+	private enum ContainerCodingKeys: String, CodingKey {
+		case type, content
+	}
+
+	public init(from decoder: Decoder) throws {
+		let container = try decoder.container(keyedBy: ContainerCodingKeys.self)
+		if let type = try? container.decode(CodingKeys.self, forKey: .type) {
+			switch type {
+			case .willLose:
+				if let content = try? container.decode(ComputerLookWillLoseInner.self, forKey: .content) {
+					self = .willLose(content)
+					return
+				}
+			case .inTheWay:
+				if let content = try? container.decode(ComputerLookInTheWayInner.self, forKey: .content) {
+					self = .inTheWay(content)
+					return
+				}
+			case .notLookedAt:
+				self = .notLookedAt
+				return
+			}
+		}
+		throw DecodingError.typeMismatch(ComputerLook.self, DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Wrong type for ComputerLook"))
+	}
+
+	public func encode(to encoder: Encoder) throws {
+		var container = encoder.container(keyedBy: ContainerCodingKeys.self)
+		switch self {
+		case .willLose(let content):
+			try container.encode(CodingKeys.willLose, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .inTheWay(let content):
+			try container.encode(CodingKeys.inTheWay, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .notLookedAt:
+			try container.encode(CodingKeys.notLookedAt, forKey: .type)
+		}
+	}
+}
+
+/// The answer to `LookInto`. A missing entry counts as `NotLookedAt`, which never means that nothing
+/// is lost. The same holds for every file when no answer or a fault comes, and for a computer without
+/// "lookInto" in `Hello.can`.
+nonisolated public struct ComputerLooked: Codable, Sendable, Equatable, Hashable {
+	/// One entry for each file, in the order of `from`.
+	public let files: [ComputerLook]
+
+	public init(files: [ComputerLook]) {
+		self.files = files
 	}
 }
 

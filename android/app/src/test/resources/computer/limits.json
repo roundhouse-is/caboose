@@ -19,10 +19,21 @@
       "call": "start",
       "files": 501,
       "why": "tooMany"
+    },
+    {
+      "call": "lookInto",
+      "files": 500,
+      "why": null
+    },
+    {
+      "call": "lookInto",
+      "files": 501,
+      "why": "tooMany"
     }
   ],
   "lists": {
     "Found.files": 50,
+    "Looked.files": 500,
     "Moves.moves": 200,
     "OkCard.items": 20,
     "Outcome.files": 20,

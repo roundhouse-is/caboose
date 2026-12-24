@@ -59,7 +59,7 @@ private final class Here {}
     }
 
     @Test func aWordThatIsNotKnownBreaksNothing() throws {
-        for c in try cases("reasons", 10).map(words) {
+        for c in try cases("reasons", 13).map(words) {
             let text = #"{"id":"k-1","result":{"type":"tried","content":{"asked":2,"worked":0,"failed":2,"files":[{"file":{"folder":"f-1","path":"why"},"why":"locked"},{"file":{"folder":"f-1","path":"b"},"why":"\#(c[0])"}],"more":null}}}"#
             guard case .tried(let t) = ContractReading.read(ComputerAnswered.self, text)?.result else { Issue.record("\(c[0]) is not read"); continue }
             #expect(t.files.map(\.file.path) == ["why", "b"] && t.files[0].why == .locked)

@@ -14,7 +14,9 @@ nonisolated enum ContractReading {
         switch j {
         case .object(let fields):
             let service = j["service"] != nil
+            let looked = j["type"]?.text == "looked"
             return .object(fields.map { f in
+                if looked, f.key == "content", case .object(let content) = f.value { return .init(f.key, Self.looked(content)) }
                 if f.key == "why", !service, let why = f.value.text, ComputerWhy(rawValue: why) == nil { return .init(f.key, .string(ComputerWhy.failed.rawValue)) }
                 return .init(f.key, known(f.value))
             })
@@ -22,12 +24,19 @@ nonisolated enum ContractReading {
         default: return j
         }
     }
+
+    /// A look of a kind that this app does not know says nothing about its file, and the others still count.
+    private static func looked(_ content: [JSON.Field]) -> JSON {
+        .object(content.map { f in
+            guard f.key == "files", let files = f.value.items else { return f }
+            return .init(f.key, .array(files.map { ["willLose", "inTheWay", "notLookedAt"].contains($0["type"]?.text) ? known($0) : .obj(("type", .string("notLookedAt"))) }))
+        })
+    }
 }
 
 /// What a phone may ask this computer for. A word that this app does not know is left out.
 nonisolated enum ComputerCan: String, CaseIterable, Sendable {
-    case chat, services, folders, fetch, jobs, sort
-    // `lookInto`, the look into PDFs before a job, gets its place here once the desktop project has it.
+    case chat, services, folders, fetch, jobs, sort, lookInto
 
     static func read(_ words: [String]) -> Set<ComputerCan> { Set(words.compactMap(Self.init)) }
 }

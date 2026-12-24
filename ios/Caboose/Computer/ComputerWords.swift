@@ -48,6 +48,9 @@ nonisolated enum ComputerWords {
         }
     }
 
+    /// Before PDFs are joined or split, unless a look says for each of them what will be lost.
+    static let beforeAPdf = "A digital signature does not stay valid in the new PDF, and forms can no longer be filled in. Your PDFs stay as they are."
+
     /// Why one file of a work did not work.
     static func notDone(_ why: ComputerWhy) -> String {
         switch why {
@@ -55,6 +58,9 @@ nonisolated enum ComputerWords {
         case .damaged: "The file is damaged."
         case .locked: "It needs a password."
         case .hiddenLayers: "It has layers that are switched off."
+        case .nothingInside: "There is no file in it."
+        case .noSuchPages: "It does not have all of these pages."
+        case .tooMany: "There are too many files in it."
         case .tookTooLong: "It took too long."
         case .changed: "It was changed or is gone."
         case .diskFull: "There is no room at the computer."

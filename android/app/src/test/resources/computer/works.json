@@ -46,9 +46,24 @@
     ["diskFull", "There is no room at the computer."],
     ["failed", "It did not work."],
     ["paused", "It did not work."],
-    ["noSuchPages", "It did not work."]
+    ["nothingInside", "There is no file in it."],
+    ["noSuchPages", "It does not have all of these pages."],
+    ["tooMany", "There are too many files in it."],
+    ["later", "It did not work."]
   ],
   "ended": [["noCredit", true], ["later", false]],
   "leftBehind": {"words": ["media", "formFields", "moonlight", "formFields"], "known": ["formFields", "media"]},
-  "can": {"words": ["jobs", "chat", "lookInto"], "known": ["chat", "jobs"]}
+  "can": {"words": ["jobs", "chat", "lookInto", "later"], "known": ["chat", "jobs", "lookInto"]},
+  "looks": [
+    {"name": "a kind of look that is not known yet", "job": "joinPdfs", "asks": true, "says": ["notKnown", "nothingIsLost", "formFields signatures"],
+      "files": [{"type": "later", "content": {"leftBehind": []}}, {"type": "willLose", "content": {"leftBehind": []}}, {"type": "willLose", "content": {"leftBehind": ["signatures", "formFields"]}}]},
+    {"name": "a thing without a word here is lost", "job": "joinPdfs", "asks": true, "says": ["notKnown", "media"],
+      "files": [{"type": "willLose", "content": {"leftBehind": ["later"]}}, {"type": "willLose", "content": {"leftBehind": ["later", "media"]}}]},
+    {"name": "a reason that is not known yet", "job": "joinPdfs", "asks": true, "says": ["inTheWay failed", "inTheWay noSuchPages"],
+      "files": [{"type": "inTheWay", "content": {"why": "later"}}, {"type": "inTheWay", "content": {"why": "noSuchPages"}}]},
+    {"name": "a look without its list", "job": "splitPdf", "asks": true, "says": ["notKnown"], "files": [{"type": "willLose", "content": {}}]},
+    {"name": "more looks than files", "job": "splitPdf", "asks": true, "says": ["nothingIsLost"],
+      "files": [{"type": "willLose", "content": {"leftBehind": []}}, {"type": "inTheWay", "content": {"why": "locked"}}]},
+    {"name": "a job without PDFs is not asked about", "job": "zip", "asks": false, "says": ["notKnown"], "files": [{"type": "willLose", "content": {"leftBehind": []}}]}
+  ]
 }

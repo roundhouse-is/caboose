@@ -1,0 +1,285 @@
+[
+  {
+    "answer": {
+      "content": {
+        "files": [
+          {
+            "content": {
+              "leftBehind": [
+                "chapters",
+                "signatures"
+              ]
+            },
+            "type": "willLose"
+          },
+          {
+            "content": {
+              "leftBehind": []
+            },
+            "type": "willLose"
+          },
+          {
+            "content": {
+              "why": "locked"
+            },
+            "type": "inTheWay"
+          },
+          {
+            "type": "notLookedAt"
+          }
+        ]
+      },
+      "type": "looked"
+    },
+    "can": [
+      "jobs",
+      "lookInto"
+    ],
+    "each": [
+      {
+        "content": {
+          "leftBehind": [
+            "chapters",
+            "signatures"
+          ]
+        },
+        "type": "willLose"
+      },
+      {
+        "content": {
+          "leftBehind": []
+        },
+        "type": "willLose"
+      },
+      {
+        "content": {
+          "why": "locked"
+        },
+        "type": "inTheWay"
+      },
+      {
+        "type": "notLookedAt"
+      }
+    ],
+    "from": [
+      {
+        "folder": "f-1",
+        "path": "Page 1.pdf"
+      },
+      {
+        "folder": "f-1",
+        "path": "Page 2.pdf"
+      },
+      {
+        "folder": "f-1",
+        "path": "Page 3.pdf"
+      },
+      {
+        "folder": "f-1",
+        "path": "Page 4.pdf"
+      }
+    ]
+  },
+  {
+    "answer": {
+      "content": {
+        "files": [
+          {
+            "content": {
+              "leftBehind": [
+                "chapters",
+                "signatures"
+              ]
+            },
+            "type": "willLose"
+          }
+        ]
+      },
+      "type": "looked"
+    },
+    "can": [
+      "jobs",
+      "lookInto"
+    ],
+    "each": [
+      {
+        "content": {
+          "leftBehind": [
+            "chapters",
+            "signatures"
+          ]
+        },
+        "type": "willLose"
+      },
+      {
+        "type": "notLookedAt"
+      },
+      {
+        "type": "notLookedAt"
+      },
+      {
+        "type": "notLookedAt"
+      }
+    ],
+    "from": [
+      {
+        "folder": "f-1",
+        "path": "Page 1.pdf"
+      },
+      {
+        "folder": "f-1",
+        "path": "Page 2.pdf"
+      },
+      {
+        "folder": "f-1",
+        "path": "Page 3.pdf"
+      },
+      {
+        "folder": "f-1",
+        "path": "Page 4.pdf"
+      }
+    ]
+  },
+  {
+    "answer": {
+      "content": {
+        "files": []
+      },
+      "type": "looked"
+    },
+    "can": [
+      "jobs",
+      "lookInto"
+    ],
+    "each": [
+      {
+        "type": "notLookedAt"
+      },
+      {
+        "type": "notLookedAt"
+      }
+    ],
+    "from": [
+      {
+        "folder": "f-1",
+        "path": "Page 1.pdf"
+      },
+      {
+        "folder": "f-1",
+        "path": "Page 2.pdf"
+      }
+    ]
+  },
+  {
+    "answer": {
+      "content": {
+        "seconds": null,
+        "until": null,
+        "why": "busy"
+      },
+      "type": "fault"
+    },
+    "can": [
+      "jobs",
+      "lookInto"
+    ],
+    "each": [
+      {
+        "type": "notLookedAt"
+      },
+      {
+        "type": "notLookedAt"
+      }
+    ],
+    "from": [
+      {
+        "folder": "f-1",
+        "path": "Page 1.pdf"
+      },
+      {
+        "folder": "f-1",
+        "path": "Page 2.pdf"
+      }
+    ]
+  },
+  {
+    "answer": null,
+    "can": [
+      "jobs",
+      "lookInto"
+    ],
+    "each": [
+      {
+        "type": "notLookedAt"
+      },
+      {
+        "type": "notLookedAt"
+      }
+    ],
+    "from": [
+      {
+        "folder": "f-1",
+        "path": "Page 1.pdf"
+      },
+      {
+        "folder": "f-1",
+        "path": "Page 2.pdf"
+      }
+    ]
+  },
+  {
+    "answer": {
+      "content": {
+        "seconds": null,
+        "until": null,
+        "why": "callNotKnown"
+      },
+      "type": "fault"
+    },
+    "can": [
+      "jobs"
+    ],
+    "each": [
+      {
+        "type": "notLookedAt"
+      },
+      {
+        "type": "notLookedAt"
+      }
+    ],
+    "from": [
+      {
+        "folder": "f-1",
+        "path": "Page 1.pdf"
+      },
+      {
+        "folder": "f-1",
+        "path": "Page 2.pdf"
+      }
+    ]
+  },
+  {
+    "answer": null,
+    "can": [
+      "jobs"
+    ],
+    "each": [
+      {
+        "type": "notLookedAt"
+      },
+      {
+        "type": "notLookedAt"
+      }
+    ],
+    "from": [
+      {
+        "folder": "f-1",
+        "path": "Page 1.pdf"
+      },
+      {
+        "folder": "f-1",
+        "path": "Page 2.pdf"
+      }
+    ]
+  }
+]

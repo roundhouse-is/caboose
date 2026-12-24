@@ -137,6 +137,40 @@
       "id": "k-9",
       "result": {
         "content": {
+          "files": [
+            {
+              "content": {
+                "leftBehind": [
+                  "chapters",
+                  "signatures"
+                ]
+              },
+              "type": "willLose"
+            },
+            {
+              "content": {
+                "leftBehind": []
+              },
+              "type": "willLose"
+            },
+            {
+              "content": {
+                "why": "locked"
+              },
+              "type": "inTheWay"
+            },
+            {
+              "type": "notLookedAt"
+            }
+          ]
+        },
+        "type": "looked"
+      }
+    },
+    {
+      "id": "k-10",
+      "result": {
+        "content": {
           "seconds": null,
           "until": null,
           "why": "notLetInYet"
@@ -145,7 +179,7 @@
       }
     },
     {
-      "id": "k-10",
+      "id": "k-11",
       "result": {
         "content": {
           "items": [],
@@ -155,7 +189,7 @@
       }
     },
     {
-      "id": "k-11",
+      "id": "k-12",
       "result": {
         "content": {
           "items": [
@@ -173,7 +207,7 @@
       }
     },
     {
-      "id": "k-12",
+      "id": "k-13",
       "result": {
         "content": {
           "count": 0,
@@ -333,6 +367,34 @@
     {
       "call": {
         "content": {
+          "from": [
+            {
+              "folder": "f-1",
+              "path": "Page 1.pdf"
+            },
+            {
+              "folder": "f-1",
+              "path": "Page 2.pdf"
+            },
+            {
+              "folder": "f-1",
+              "path": "Page 3.pdf"
+            }
+          ],
+          "job": {
+            "content": {
+              "name": "Rental contract"
+            },
+            "type": "joinPdfs"
+          }
+        },
+        "type": "lookInto"
+      },
+      "id": "k-15"
+    },
+    {
+      "call": {
+        "content": {
           "what": {
             "content": {
               "from": [
@@ -351,7 +413,7 @@
         },
         "type": "start"
       },
-      "id": "k-15"
+      "id": "k-16"
     },
     {
       "call": {
@@ -360,7 +422,7 @@
         },
         "type": "stop"
       },
-      "id": "k-16"
+      "id": "k-17"
     },
     {
       "call": {
@@ -370,7 +432,7 @@
         },
         "type": "showList"
       },
-      "id": "k-17"
+      "id": "k-18"
     },
     {
       "call": {
@@ -382,7 +444,7 @@
         },
         "type": "allow"
       },
-      "id": "k-18"
+      "id": "k-19"
     },
     {
       "call": {
@@ -391,7 +453,7 @@
         },
         "type": "undo"
       },
-      "id": "k-19"
+      "id": "k-20"
     },
     {
       "call": {
@@ -406,7 +468,7 @@
         },
         "type": "introduce"
       },
-      "id": "k-20"
+      "id": "k-21"
     },
     {
       "call": {
@@ -421,7 +483,7 @@
         },
         "type": "introduce"
       },
-      "id": "k-21"
+      "id": "k-22"
     },
     {
       "call": {
@@ -433,7 +495,7 @@
         },
         "type": "list"
       },
-      "id": "k-22"
+      "id": "k-23"
     },
     {
       "call": {
@@ -447,7 +509,7 @@
         },
         "type": "find"
       },
-      "id": "k-23"
+      "id": "k-24"
     },
     {
       "call": {
@@ -457,7 +519,7 @@
         },
         "type": "showList"
       },
-      "id": "k-24"
+      "id": "k-25"
     },
     {
       "call": {
@@ -469,7 +531,7 @@
         },
         "type": "allow"
       },
-      "id": "k-25"
+      "id": "k-26"
     },
     {
       "call": {
@@ -481,7 +543,38 @@
         },
         "type": "allow"
       },
-      "id": "k-26"
+      "id": "k-27"
+    },
+    {
+      "call": {
+        "content": {
+          "from": [
+            {
+              "folder": "f-1",
+              "path": "Page 1.pdf"
+            },
+            {
+              "folder": "f-1",
+              "path": "Page 2.pdf"
+            },
+            {
+              "folder": "f-1",
+              "path": "Page 3.pdf"
+            }
+          ],
+          "job": {
+            "content": {
+              "pages": [
+                "1-3",
+                "7"
+              ]
+            },
+            "type": "splitPdf"
+          }
+        },
+        "type": "lookInto"
+      },
+      "id": "k-28"
     },
     {
       "call": {
@@ -498,7 +591,7 @@
         },
         "type": "start"
       },
-      "id": "k-27"
+      "id": "k-29"
     },
     {
       "call": {
@@ -514,7 +607,7 @@
         },
         "type": "start"
       },
-      "id": "k-28"
+      "id": "k-30"
     },
     {
       "call": {
@@ -544,7 +637,7 @@
         },
         "type": "start"
       },
-      "id": "k-29"
+      "id": "k-31"
     },
     {
       "call": {
@@ -574,7 +667,7 @@
         },
         "type": "start"
       },
-      "id": "k-30"
+      "id": "k-32"
     },
     {
       "call": {
@@ -604,7 +697,7 @@
         },
         "type": "start"
       },
-      "id": "k-31"
+      "id": "k-33"
     },
     {
       "call": {
@@ -634,7 +727,7 @@
         },
         "type": "start"
       },
-      "id": "k-32"
+      "id": "k-34"
     },
     {
       "call": {
@@ -667,7 +760,7 @@
         },
         "type": "start"
       },
-      "id": "k-33"
+      "id": "k-35"
     },
     {
       "call": {
@@ -697,7 +790,7 @@
         },
         "type": "start"
       },
-      "id": "k-34"
+      "id": "k-36"
     },
     {
       "call": {
@@ -724,7 +817,7 @@
         },
         "type": "start"
       },
-      "id": "k-35"
+      "id": "k-37"
     },
     {
       "call": {
@@ -740,7 +833,7 @@
         },
         "type": "start"
       },
-      "id": "k-36"
+      "id": "k-38"
     },
     {
       "call": {
@@ -756,7 +849,7 @@
         },
         "type": "start"
       },
-      "id": "k-37"
+      "id": "k-39"
     },
     {
       "call": {
@@ -772,7 +865,7 @@
         },
         "type": "start"
       },
-      "id": "k-38"
+      "id": "k-40"
     },
     {
       "call": {
@@ -788,7 +881,7 @@
         },
         "type": "start"
       },
-      "id": "k-39"
+      "id": "k-41"
     }
   ],
   "Fault": [
@@ -926,6 +1019,16 @@
       "seconds": null,
       "until": null,
       "why": "hiddenLayers"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "nothingInside"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "noSuchPages"
     },
     {
       "seconds": null,
