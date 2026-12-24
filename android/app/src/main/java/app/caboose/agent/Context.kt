@@ -84,7 +84,7 @@ class ContextEngine(private val ctx: Context, private val db: AppDb = AppDb.get(
         val window = ContextWindow.of(ctx, s.url, model, Catalog.find(model))
         var text = prior.text
         // The rest of its window is for the summary so far and the new one.
-        for (transcript in portions(cut.map { (if (it.role == "user") "User: " else "Assistant: ") + LiveText.shown(it.content).take(1_200) }, if (window > 0) window / 2 else 0)) {
+        for (transcript in portions(cut.map { summaryLine(it) }, if (window > 0) window / 2 else 0)) {
             val sb = StringBuilder()
             Rh(s).chat(model, JsonArray(listOf(buildJsonObject { put("role", "user"); put("content", summaryPrompt(b.summaryWords, text, transcript)) })), null, "$convId-sum", intent = "background", maxTokens = b.maxOut) { sb.collect(it) }
             text = sb.toString().trim().ifEmpty { return false }

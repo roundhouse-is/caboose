@@ -83,7 +83,7 @@ class RtSetup(private val ctx: Context, private val db: AppDb, private val agent
         val conv = db.dao().conversation(chat)
         val system = engine.system(chat, budget)
         val history = db.dao().messagesOnce(chat).let { liveWindow(it, conv?.summaryUpTo) }.filter { replayable(it) && it.content.isNotBlank() }
-        return config(system, history.map { it.role to LiveText.shown(it.content) }, budget, transcribe)?.let { RtPlan(it, budget, system) }
+        return config(system, replayed(history), budget, transcribe)?.let { RtPlan(it, budget, system) }
     }
 
     /**
@@ -119,6 +119,10 @@ class RtSetup(private val ctx: Context, private val db: AppDb, private val agent
             val answer = full.toString().trim()
             return if (answer.isEmpty()) "The chat model gave no answer in words. What it made is in the chat." else capResult(answer, plan.budget.toolResultChars)
         }
+        /** The words of the chat as a session gets them. The date stands before the person's only, so that the model does not learn to say one. */
+        internal fun replayed(history: List<app.caboose.data.Message>, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): List<Pair<String, String>> =
+            history.map { it.role to (if (it.role == "user") saidOn(it.createdAt, zone) else "") + LiveText.shown(it.content) }
+
         /**
          * What a session is opened with: the prompt, `ask` alone and as much of the history, newest first, as the window has room for
          * after them and one answer. Null when the prompt and `ask` leave no room.

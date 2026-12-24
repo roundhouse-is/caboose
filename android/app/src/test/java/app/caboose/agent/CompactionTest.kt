@@ -143,6 +143,15 @@ class CompactionTest {
         val chat = listOf(msg(1, "user", "a".repeat(3_600)), msg(2, "assistant", "b"), msg(3, "user", "c"))
         assertTrue(Meter.used("sys", "", chat, 0) > Meter.used("sys", "", chat, 2) + 900)
     }
+    /** Red while the words stood there without the day they were said. */
+    @Test fun wordsReadAgainCarryTheirDay() {
+        val zone = java.time.ZoneId.of("Europe/Berlin"); val at = java.time.Instant.parse("2026-12-23T23:30:00Z").toEpochMilli()
+        val asked = msg(1, "user", "Call Alex tomorrow.").copy(createdAt = at); val answer = msg(2, "assistant", "I will remind you.").copy(createdAt = at)
+        assertEquals("[Thu 24 Dec 2026] User: Call Alex tomorrow.", summaryLine(asked, zone))
+        assertEquals("[Thu 24 Dec 2026] Assistant: I will remind you.", summaryLine(answer, zone))
+        assertEquals(listOf("user" to "[Thu 24 Dec 2026] Call Alex tomorrow.", "assistant" to "I will remind you."), RtSetup.replayed(listOf(asked, answer), zone))
+        assertTrue("never as today or tomorrow" in summaryPrompt(100, "", summaryLine(asked, zone)))
+    }
     @Test fun aLongChatIsSummedUpInPiecesThatFit() {
         val lines = List(10) { "User: " + "word ".repeat(70) + it }
         assertEquals(listOf(lines.joinToString("\n")), portions(lines, 0)); assertEquals(portions(lines, 0), portions(lines, 100_000))

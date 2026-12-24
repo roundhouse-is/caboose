@@ -132,10 +132,19 @@ object Survivors {
     private val open = setOf(ResearchRun.CLARIFY, ResearchRun.PLAN, ResearchRun.QUEUED, ResearchRun.WORKING, ResearchRun.WRITING)
 }
 
+/** Stands before words that are read again without their tail, so that "tomorrow" in them still means a day. It is the day they were said, so it never changes. */
+fun saidOn(at: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String =
+    "[" + java.time.Instant.ofEpochMilli(at).atZone(zone).format(SAID_ON) + "] "
+private val SAID_ON = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM yyyy", java.util.Locale.ENGLISH)
+
+/** One message as the summary is made from it. */
+fun summaryLine(m: Message, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String =
+    saidOn(m.createdAt, zone) + (if (m.role == "user") "User: " else "Assistant: ") + LiveText.shown(m.content).take(1_200)
+
 /** The request for a summary. Approvals are named so the summary leaves them out: they live in settings, not in the chat. */
 fun summaryPrompt(words: Int, soFar: String, transcript: String): String =
     "Update the running summary of this conversation in at most $words words. Keep facts, decisions, names, numbers, open tasks and the user's preferences. " +
-        "Leave out which tools the user allowed or refused. No preamble.\n\n" +
+        "Write a day as its date, never as today or tomorrow. Leave out which tools the user allowed or refused. No preamble.\n\n" +
         (if (soFar.isNotBlank()) "Summary so far:\n$soFar\n\n" else "") + "New messages:\n$transcript"
 
 /** [lines] in pieces of about [tokens] each, so that a long chat also fits a model with a small window. One piece when nobody knows its window. */
