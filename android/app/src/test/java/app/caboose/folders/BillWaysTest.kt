@@ -1,0 +1,149 @@
+package app.caboose.folders
+
+import app.caboose.bills.*
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.*
+import org.junit.Assert.*
+import org.junit.Test
+import java.io.File
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
+/** A bill to pay is kept with every way there is to pay it, an account or not (bills-ways.json, which both apps are held to), from the mail to its case. */
+class BillWaysTest {
+    private val zone = ZoneId.of("UTC")
+    private val now = Instant.parse("2026-12-22T12:00:00Z").toEpochMilli()
+    private val data = Json.parseToJsonElement(File("src/test/resources/bills-ways.json").readText()).jsonObject
+    private val today = LocalDate.parse(data.s("today"))
+    private fun JsonObject.s(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull.orEmpty()
+    private fun JsonObject.l(k: String) = (this[k] as? JsonArray).orEmpty().map { it.jsonPrimitive.content }
+
+    /** The model's answer for the mail 1, made of what [c] says it said. */
+    private fun answer(c: JsonObject) = buildJsonObject { putJsonArray("entries") { c["said"]!!.jsonObject.forEach { (label, v) ->
+        addJsonObject { put("mail", "1"); put("kind", "bill"); put("label", label); put("value", v.jsonPrimitive.content); put("quote", c["quotes"]!!.jsonObject.s(label)) }
+    } } }.toString()
+    private fun work(dao: FakeFolders, answer: () -> String) = FolderWork(dao, { emptyList() }, { FolderModel(8_000) { _, _ -> answer() } }, clock = { now }, zone = zone)
+    private fun mail(id: Long, uid: Long, text: String) = FolderMail(folderId = id, account = "g1", box = "all", uid = uid, messageId = "<$uid@tel.example>", sender = data.s("sender"), senderName = "Billing", subject = "December",
+        at = now - 86_400_000, foundAt = now, text = text, place = FolderMail.IN)
+    private suspend fun cases(dao: FakeFolders, id: Long) = BillCases.of(FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone), zone, today)
+
+    @Test fun `each bill is kept with its ways to pay and with what is missing`() = runBlocking {
+        for (c in data["cases"]!!.jsonArray.map { it.jsonObject }) {
+            val name = c.s("name"); val dao = FakeFolders(); val w = work(dao) { answer(c) }; val id = w.bills()
+            dao.insertMail(mail(id, 1, c.s("text")).copy(codes = if ("codes" in c) FolderBill.keepCodes(c.l("codes")) else ""))
+            w.read(id)
+            val got = cases(dao, id); val want = c["want"] as? JsonObject
+            if (want == null) { assertEquals(name, 0, got.size); assertEquals(name, BillMail.NO_BILL, BillMail.mailLine(dao.mailsOnce(id).single(), dao.entriesOnce(id), today, dao.mailsOnce(id))); continue }
+            val i = got.single().info
+            assertTrue(name, got.single().open)
+            assertEquals(name, listOf("payee", "amount", "currency", "due", "account").map { want.s(it) }, listOf(i.payee, i.amount, i.currency, i.due, i.account))
+            assertEquals(name, want.l("ways"), i.ways); assertEquals(name, want.l("missing"), i.missing)
+            if ("check" in want) assertEquals(name, want.s("check") == "true", i.check)
+            assertEquals(name, want.s("line"), got.single().noAccount)
+        }
+    }
+
+    private fun info(o: JsonObject) = Json { ignoreUnknownKeys = true }.decodeFromJsonElement(FolderBill.Info.serializer(), o)
+
+    @Test fun `the sum that the person typed is on the page, on the payment card and in what goes to the bank app`() {
+        for (c in data["typed"]!!.jsonArray.map { it.jsonObject }) {
+            val name = c.s("name"); val i = info(c["info"]!!.jsonObject); val sum = c.s("sum")
+            val page = BillCases.case(1, i, null, today); assertEquals(name, "$sum ${i.currency}", page.amount)
+            assertEquals("$name, ways", c.l("ways"), BillsPage.ways(page).map { it.name })
+            assertEquals("$name, copy", sum, BillsPage.details(i).amount)
+            assertEquals("$name, code", (c["code"] as JsonPrimitive).contentOrNull, BillsPage.code(i)?.let { it.amount.orEmpty() })
+            BillsPage.code(i)?.let { b -> assertTrue(name, BillCode.read(PaymentPicture.code(b)!!)!!.amount.let { it == null || it == sum }) }
+            val read = BillNote(BillRead.read(listOf(c.s("text")), c.l("codes").map { Found(1, it) }, today)); val own = BillsPage.own(i); val want = (c["card"] as JsonPrimitive).contentOrNull
+            if (want == null) { assertNull("$name, the card reads the paper", own); continue }
+            val card = read.yours(own!!)
+            assertEquals("$name, card", listOf(want, i.currency), listOf(card.bill.amount, card.bill.currency)); assertEquals("$name, card", Bill.PAY, card.bill.kind)
+            assertEquals("$name, whose sum", "You typed it", BillSay.mark(card.bill.marks.amount, "amount" in card.typed, card.matched, card.bill.scheme, "amount")); assertTrue(name, card.bill.differs.none { it.field == "amount" })
+            for (code in listOfNotNull(PaymentPicture.code(card.bill), card.bill.raw, card.bill.link)) assertTrue("$name, to the bank app", BillCode.read(code)!!.amount.let { it == null || it == sum })
+            BankApps.link(card.bill)?.let { assertTrue("$name, link", "amount=${sum.replace(".", "%2C")}&" in it) }
+        }
+    }
+
+    @Test fun `what the person said of the bill in a mail holds for the bill of its paper`() {
+        for (c in data["carried"]!!.jsonArray.map { it.jsonObject }) assertEquals(c.s("name"), info(c["want"]!!.jsonObject), FolderBill.carried(info(c["new"]!!.jsonObject), info(c["old"]!!.jsonObject)))
+    }
+
+    @Test fun `a mail that gave no bill before the update is read once more, and what the person took out is not`() = runBlocking {
+        val c = data["cases"]!!.jsonArray[1].jsonObject; val dao = FakeFolders(); var asked = 0
+        // Only a reading of mails counts, not the sentence on top.
+        val w = FolderWork(dao, { emptyList() }, { FolderModel(8_000) { system, _ -> if (BillPaper.READING in system) asked++; answer(c) } }, clock = { now }, zone = zone); val id = w.bills()
+        val old = dao.insertMail(mail(id, 1, c.s("text")).copy(readAt = now - 1_000))
+        val out = dao.insertMail(mail(id, 2, c.s("text")).copy(readAt = now - 1_000))
+        dao.insertEntries(listOf(FolderEntry(folderId = id, kind = "money", words = "A sum", quote = "Amount due USD 12.50", source = FolderEntry.MAIL, sourceId = out, at = now, fix = FolderEntry.GONE, fixedAt = now)))
+        w.read(id)
+        assertEquals(1, asked); assertEquals(old, cases(dao, id).single().papers.single().mail)
+        w.read(id); assertEquals("only once", 1, asked)
+    }
+
+    @Test fun `without the server the mails wait for their second reading and it is not used up`() = runBlocking {
+        val c = data["cases"]!!.jsonArray[1].jsonObject; val dao = FakeFolders(); var away = true
+        val w = work(dao) { if (away) error("server down") else answer(c) }; val id = w.bills()
+        dao.insertMail(mail(id, 1, c.s("text")).copy(readAt = now - 1_000))
+        runCatching { w.read(id) }; assertEquals(0, cases(dao, id).size); away = false
+        w.read(id); assertEquals(1, cases(dao, id).size)
+    }
+
+    /** Your bills with a bill of March that was found today. */
+    private suspend fun one(kind: String, change: (FolderMail) -> FolderMail = { it }): Pair<FakeFolders, Long> {
+        val text = "Stromwerk Beispiel\nRechnung Nr. R-1\nRechnungsbetrag 84,00 EUR\nZahlbar bis 10.03.2026\nIBAN: DE89 3704 0044 0532 0130 00"
+        val dao = FakeFolders(); val w = work(dao) { """{"entries":[]}""" }; val id = w.bills()
+        val m = dao.insertMail(change(mail(id, 1, text).copy(at = Instant.parse("2026-03-01T12:00:00Z").toEpochMilli(), readAt = now)))
+        val i = FolderBill.Info(payee = "Stromwerk Beispiel", amount = "84.00", currency = "EUR", due = "2026-03-10", kind = kind)
+        dao.insertEntries(listOf(FolderEntry(folderId = id, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(i), due = i.due, quote = "R-1", source = FolderEntry.MAIL, sourceId = m, at = dao.mailsOnce(id).single().at, plan = FolderBill.write(i))))
+        return dao to id
+    }
+
+    @Test fun `a bill of which nobody knows whether it is paid is nobody's turn, counts in no sum, and the model and the export are told so`() = runBlocking {
+        val (dao, id) = one(""); val state = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone)
+        assertEquals(1, state.stepCards.size); assertEquals(emptyList<FolderEntry>(), state.openSteps); assertNull(state.next)
+        assertFalse(state.own(Instant.ofEpochMilli(now)), "Your turn" in state.own(Instant.ofEpochMilli(now)))
+        val m = BillTotals.month(cases(dao, id), today)
+        assertEquals(emptyList<BillTotals.Money>(), m.due); assertEquals(1, m.unknown.size); assertEquals("December: 1 old bill may be paid already, so it is not in this total.", BillTotals.line(m))
+        val page = FolderAsk.page(FolderWhole(dao.one(id)!!, dao.mailsOnce(id), dao.entriesOnce(id), zone), 8_000)
+        assertFalse(page, "Whose turn" in page); assertTrue(page, "nobody knows whether it is paid" in page)
+        val book = FolderBook("Your bills", "", state, setOf(FolderBook.Part.Dates, FolderBook.Part.Timeline), emptySet(), Instant.ofEpochMilli(now), zone).pieces().toString()
+        assertFalse(book, "to do" in book || "To do" in book); assertTrue(book, "not known if paid" in book)
+        // A reminder says that it is not paid.
+        val (dao2, id2) = one(BillJoin.REMINDER); val late = FolderState(dao2.mailsOnce(id2), dao2.entriesOnce(id2), zone)
+        assertEquals(1, late.openSteps.size); assertEquals(8_400L, BillTotals.month(cases(dao2, id2), today).due.single().cents)
+    }
+
+    @Test fun `an old paper that the person puts in is late and not unknown`() = runBlocking {
+        val (dao, id) = one("") { it.copy(paper = FolderMail.CAMERA, byPerson = true) }; val c = cases(dao, id).single()
+        assertFalse(c.unknown); assertEquals("Late, 287 days", c.state)
+        val (dao2, id2) = one("") { it.copy(paper = FolderMail.ATTACHED, part = 77) }
+        dao2.insertMail(mail(id2, 2, "").copy(id = 77)); assertTrue(cases(dao2, id2).single().unknown)
+    }
+
+    @Test fun `a bill found long past its day is not called late, gives no notice, and one with a reminder does`() = runBlocking {
+        val (dao, id) = one(""); val c = cases(dao, id).single()
+        assertEquals("Paid? Not known", c.state); assertTrue(c.unknown); assertTrue(c.open); assertEquals(Lamp.none, c.lamp); assertTrue(BillCases.next(listOf(c), 3).isEmpty())
+        val state = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone)
+        assertTrue(FolderRemind(state, FolderTold(), 0, java.time.ZonedDateTime.ofInstant(Instant.ofEpochMilli(now), zone)).due.isEmpty())
+        val (dao2, id2) = one(BillJoin.REMINDER); assertFalse(cases(dao2, id2).single().unknown)
+    }
+
+    @Test fun `a bill of which nobody knows whether it is paid can be marked paid, and Undo takes it back`() = runBlocking {
+        val (dao, id) = one(""); val w = work(dao) { """{"entries":[]}""" }; val step = cases(dao, id).single().id
+        val done = FolderCare(w).done(id, step)
+        assertNotNull("nothing was kept", done); assertFalse(cases(dao, id).single().open)
+        assertNull("it is paid already", FolderCare(w).done(id, step))
+        w.untell(id, listOf(done!!)); assertTrue(cases(dao, id).single().unknown)
+    }
+
+    @Test fun `a bill that the person says is not paid yet is open with its day, and Undo takes it back`() = runBlocking {
+        val (dao, id) = one(""); val w = work(dao) { """{"entries":[]}""" }; val step = cases(dao, id).single().id
+        val old = w.notPaidYet(id, step); assertNotNull("nothing was kept", old)
+        val c = cases(dao, id); assertEquals("Late, 287 days", c.single().state); assertFalse(c.single().unknown)
+        val state = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone)
+        assertEquals(listOf(step), state.openSteps.map { it.id }); assertTrue(state.next!!.yours); assertTrue("Your turn" in state.own(Instant.ofEpochMilli(now)))
+        val m = BillTotals.month(c, today); assertEquals(8_400L, m.due.single().cents); assertEquals(0, m.unknown.size)
+        assertNull("it is open already", w.notPaidYet(id, step))
+        w.undo(id, entries = listOf(old!!)); assertTrue(cases(dao, id).single().unknown); assertEquals(emptyList<BillTotals.Money>(), BillTotals.month(cases(dao, id), today).due)
+    }
+}

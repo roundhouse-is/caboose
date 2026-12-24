@@ -49,12 +49,36 @@ class ImapBackend(address: String, private val fakeOpen: (() -> ImapClient)? = n
         c.fetch(uids, "", "<0.$PARTIAL>").map { MailParse.full(it) }.sortedByDescending { it.header.uid }
     }
 
-    override fun get(folder: String, uid: Long): Full? = open().use { c ->
+    /** The connection of [keepOpen], while there is one. */
+    private var kept: ImapClient? = null
+    private var holds = false
+    override fun keepOpen(): MailBackend = apply { holds = true }
+    override fun close() { holds = false; kept?.let { c -> kept = null; runCatching { c.close() } } }
+    /** A connection that failed is not used again: the next call signs in anew. */
+    private fun <T> on(work: (ImapClient) -> T): T {
+        if (!holds) return open().use(work)
+        val c = kept ?: open().also { kept = it }
+        return try { work(c) } catch (e: Throwable) { kept = null; runCatching { c.close() }; throw e }
+    }
+
+    fun heads(criteria: String, known: (Long) -> Set<Long>, plan: ReadPlan, pause: () -> Unit, step: (List<Full>, Int) -> Boolean): SpanResult = open().use { c ->
+        val at = c.examine(folderName(c, "all")).uidValidity
+        val had = known(at); val uids = c.search(criteria).filter { it !in had }.sortedDescending()
+        MailSpan.steps(uids, plan, ReadPlan.MAX_BATCH, pause, { b -> c.fetch(b, MailSpan.HEADS).map { MailParse.full(it) } }, { _, got, left -> step(got, left) }, at)
+    }
+
+    fun bodies(uids: List<Long>, uidValidity: Long, plan: ReadPlan, pause: () -> Unit, step: (List<Long>, List<Full>) -> Boolean): SpanResult = open().use { c ->
+        val at = c.examine(folderName(c, "all")).uidValidity
+        if (at != uidValidity) return@use SpanResult(at, uids.size, stopped = true)
+        MailSpan.steps(uids, plan, ReadPlan.BODY_BATCH, pause, { b -> c.fetch(b, "", "<0.$PARTIAL>").map { MailParse.full(it) } }, { b, got, _ -> step(b, got) }, at)
+    }
+
+    override fun get(folder: String, uid: Long): Full? = on { c ->
         c.examine(folderName(c, folder))
         c.fetch(listOf(uid), "", "<0.$FULL>").firstOrNull()?.let { MailParse.full(it) }?.let { m -> Full(m.header, m.to, m.parsed, runCatching { c.files(uid) }.getOrDefault(emptyList())) }
     }
 
-    override fun file(folder: String, uid: Long, to: java.io.File, alive: () -> Unit, pick: (List<MailFile>) -> MailFile) = open().use { c ->
+    override fun file(folder: String, uid: Long, to: java.io.File, alive: () -> Unit, pick: (List<MailFile>) -> MailFile) = on { c ->
         c.examine(folderName(c, folder))
         val f = pick(c.files(uid))
         to.outputStream().buffered().use { out -> c.save(uid, f.section, out, MailFiles.MAX_SENT, alive) }

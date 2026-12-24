@@ -1,5 +1,8 @@
 package app.caboose.folders
 
+import app.caboose.net.Scored
+import app.caboose.net.Word
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -49,6 +52,21 @@ class BillMailTest {
             val o = e.jsonObject
             assertEquals(o.str("id"), o.str("expect"), BillMail.cleanWho(o.str("raw"), o.str("fallback")))
         }
+    }
+
+    @Test fun noQuestionCarriesTheAddressOfTheSender() {
+        for (o in all.getValue("senderWho").jsonArray.map { it.jsonObject }) {
+            val id = o.str("id"); val name = o.str("name"); val sender = o.str("sender"); val want = o.str("expect")
+            assertEquals(id, want, BillMail.who(name, sender))
+            val mail = BillMail.state(BillMail.MailFacts(BillMail.who(name, sender), "Invoice", emptyList(), "Amount 84.00 EUR"))
+            assertEquals(id, want, mail["sender"]!!.jsonPrimitive.content)
+            val senders = BillMail.sendersState(listOf(BillMail.senderFacts(listOf(MailHead(1, "g1", 1, sender, name, "Invoice", 1)), listOf("Invoice"))))
+            assertEquals(id, want, senders["senders"]!!.jsonObject["s1"]!!.jsonObject.str("name"))
+            assertTrue(id, "$mail$senders".none { it in "@＠﹫" })
+        }
+        // A name of an older mail is better than the domain.
+        val l = listOf(MailHead(1, "g1", 2, "a@cafe.example", "a@cafe.example", "Two", 2), MailHead(1, "g1", 1, "a@cafe.example", "Café Straße", "One", 1))
+        assertEquals("Café Straße", BillMail.senderFacts(l, listOf("Two")).name)
     }
 
     @Test fun paidReadMatchesVectors() {
@@ -197,6 +215,23 @@ class BillMailTest {
         val step = FolderEntry(folderId = 1, kind = "step", label = FolderBill.PAY, words = FolderBill.pay(info), quote = "Invoice", source = FolderEntry.MAIL, sourceId = paper.id, at = 2,
             plan = FolderBill.write(info))
         assertEquals("Invoice, 84.00 EUR, pay by 30 Dec", BillMail.mailLine(mail, listOf(step), today, listOf(mail, paper)))
+    }
+
+    /** An answer that cannot be read is no answer: the chat model is asked, as without a decision model, and the look goes on. */
+    @Test fun anUnreadableAnswerAsksTheChatModelInstead() = runBlocking {
+        val f = BillMail.MailFacts("Stromwerk", "Invoice 88", emptyList(), "Please pay 84.00 EUR")
+        val l = List(3) { BillMail.SenderFacts("Shop $it", "shop$it.example", 2, listOf("Order"), false) }
+        for (a in listOf(Scored.Unread, Scored.Missing)) {
+            assertEquals("$a", 1.0, BillMail.said(f, a) { q, _ -> assertEquals(BillMail.WORD, q); Word.Yes }!!.getValue(BillMail.TRIAGE_BILL), 0.0)
+            assertEquals("$a, of a sender whose mails were judged before", "${BillMail.WORD} ${BillMail.SAID}", buildString { BillMail.said(f.copy(said = listOf(BillMail.Said("Shop", "Order", false))), a) { q, _ -> append(q); Word.No } })
+            var asked = 0
+            assertEquals("$a, one word for each sender", listOf(1.0, 0.0, null), BillMail.sendersSaid(l, a) { _, _ -> listOf(Word.Yes, Word.No, Word.Unclear)[asked++] })
+            assertNull("$a, nobody answers", BillMail.said(f, a) { _, _ -> null }); assertNull("$a, nobody answers", BillMail.sendersSaid(l, a) { _, _ -> null })
+        }
+        // A server that is late or busy is asked again later. It is not a reason to ask another model.
+        assertNull(BillMail.said(f, Scored.Silent) { _, _ -> error("asked") }); assertNull(BillMail.sendersSaid(l, Scored.Silent) { _, _ -> error("asked") })
+        val said = Scored.Of(Json.parseToJsonElement("""{"s1":{"noul":0.9},"s2":{"noul":0.1}}""").jsonObject)
+        assertEquals(listOf(0.9, 0.1, null), BillMail.sendersSaid(l, said) { _, _ -> error("asked") })
     }
 
     @Test fun mailLineMatchesVectors() {

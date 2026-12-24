@@ -69,7 +69,7 @@ object FolderPapers {
     /** [m] as a copy: done, and without words. */
     private fun emptied(m: FolderMail, filesAt: Long = m.filesAt): FolderMail { val at = maxOf(filesAt, 1)
         return m.copy(text = "", reader = "", title = "", photoKind = "", shows = "", lookedAt = 0, photoBy = "", filesAt = at, readAt = if (m.readAt == 0L) at else m.readAt) }
-    private fun carried(to: FolderMail, from: FolderMail) = to.copy(text = from.text, reader = from.reader, title = from.title, photoKind = from.photoKind, shows = from.shows, lookedAt = from.lookedAt, photoBy = from.photoBy,
+    private fun carried(to: FolderMail, from: FolderMail) = to.copy(text = from.text, reader = from.reader, title = from.title, photoKind = from.photoKind, shows = from.shows, lookedAt = from.lookedAt, photoBy = from.photoBy, codes = from.codes.ifEmpty { to.codes },
         filesAt = maxOf(to.filesAt, from.filesAt), readAt = if (from.readAt == 0L) 0 else maxOf(to.readAt, from.readAt), termsAt = from.termsAt, termsWhy = from.termsWhy, hintAt = from.hintAt)
 
     /**
@@ -228,7 +228,7 @@ object FolderPapers {
     private fun same(a: FolderEntry, b: FolderEntry): Boolean = a.kind == b.kind && when (a.kind) {
         Leg.KIND -> Leg.rank(a, b) > 0 && Bookings.sameStart(a.value, b.value)
         "money" -> FolderCheck.amount(a.value)?.let { x -> FolderCheck.amount(b.value)?.compareTo(x) == 0 } == true
-        "step" -> a.who == b.who && a.due == b.due && (a.due.isNotEmpty() || a.label == b.label)
+        "step" -> a.who == b.who && a.due == b.due && (a.due.isNotEmpty() || a.label == b.label) && FolderBill.sameBill(a, b)
         "event" -> a.words.equals(b.words, true)
         "appointment" -> Bookings.sameStart(a.value, b.value)
         else -> a.value.filter(Char::isLetterOrDigit).equals(b.value.filter(Char::isLetterOrDigit), true)

@@ -91,6 +91,10 @@ data class FolderTold(
     val sellerTries: Int = 0,
     /** How often the server failed at it, so that it goes behind the others the next time. */
     val sellerFails: Int = 0,
+    /** The mails of Your bills that an earlier version found no bill in were put back for one more reading, see [FolderWork.read]. */
+    val billsAgain: Boolean = false,
+    /** The person saw that the first look through the mailboxes of Your bills is done. */
+    val billsDone: Boolean = false,
 ) {
     fun say(keys: Collection<String>, day: LocalDate) = copy(said = (said - keys.toSet() + keys.map { it to (said[it] ?: "$day") }).entries.toList().takeLast(MOST).associate { it.key to it.value })
     fun move(about: String, to: LocalDate) = copy(moved = (moved - about + (about to "$to")).entries.toList().takeLast(MOST).associate { it.key to it.value }, out = emptyList())
@@ -107,7 +111,7 @@ data class FolderTold(
  * One thing that is worth a notice from [at] on, until [end]. [about] is what it is about, which is also what Later moves, and [key] is this one
  * notice of it.
  */
-data class Nudge(val kind: Kind, val about: String, val key: String, val at: ZonedDateTime, val end: ZonedDateTime?, val entry: FolderEntry?, val told: Boolean) {
+data class Nudge(val kind: Kind, val about: String, val key: String, val at: ZonedDateTime, val end: ZonedDateTime?, val entry: FolderEntry?, val told: Boolean, /** It asks whether a bill is paid, see [FolderState.askedBills]. */ val question: Boolean = false) {
     /** In the order in which a notice leads with them. */
     enum class Kind { Moved, Turn, Silence, Change, Medicine, Trip }
     fun due(now: ZonedDateTime) = at <= now && (end == null || now < end)
@@ -173,10 +177,10 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
     private fun nudges(kind: Nudge.Kind, about: String, e: FolderEntry?, stages: List<Stage>, then: (LocalDate) -> Stage = { Stage("$it", at(it), null) }): List<Nudge> {
         val d = told.moved[about]?.let { LocalDate.parse(it) }
         val l = if (d == null) stages else listOf(then(d)) + stages.filter { it.at.toLocalDate() > d }
-        return l.map { x -> "$about:${x.name}".let { k -> Nudge(kind, about, k, x.at, x.end, e, k in told.said) } }
+        return l.map { x -> "$about:${x.name}".let { k -> Nudge(kind, about, k, x.at, x.end, e, k in told.said, question = e != null && s.askedBills.any { it.id == e.id }) } }
     }
 
-    private fun turn(): List<Nudge> = s.openSteps.flatMap { e ->
+    private fun turn(): List<Nudge> = (s.openSteps + s.askedBills).flatMap { e ->
         val by = FolderCheck.date(e.due) ?: return@flatMap emptyList(); if (day("step", "$by") in cards) return@flatMap emptyList()
         val about = "turn:${e.id}:$by"
         // A day that has passed is said only when the person moved it there.
@@ -274,9 +278,12 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
 
     private fun changes(): List<Nudge> {
         val came = s.came(seenAt); val step = s.next?.takeIf { it.yours }?.entry
+        // A bill in question is never the next step. One that a paper asks for again is said all the same, and else the soonest when nothing else is to do.
+        val asked = s.askedBills.filter { e -> FolderBill.of(e)?.kind?.isNotEmpty() == true }.ifEmpty { if (step == null) s.askedBills.take(1) else emptyList() }.map { it.id }
         return s.timeline.filter { it.current && it.source == FolderEntry.MAIL && it.sourceId in came }.mapNotNull { e ->
             val end = when (e.kind) {
-                "step" -> if (e.id != step?.id) return@mapNotNull null else FolderCheck.date(e.due)?.let { at(it.plusDays(1), LocalTime.MIN) }
+                // A bill without a day from a mail of long ago is on the page. It is no news.
+                "step" -> if (e.id != step?.id && e.id !in asked || FolderBill.of(e) != null && e.due.isEmpty() && s.day(e.at) < today.minusDays(OLD_BILL)) return@mapNotNull null else FolderCheck.date(e.due)?.let { at(it.plusDays(1), LocalTime.MIN) }
                 // Said once more is no change.
                 "deadline", "appointment" -> FolderCheck.date(e.value)?.takeIf { s.timeline.firstOrNull { it.kind == e.kind && it.sure && it.at < e.at }?.value != e.value }?.let { at(it.plusDays(1), LocalTime.MIN) } ?: return@mapNotNull null
                 "money" -> if (s.timeline.any { it.kind == "money" && it.at < e.at && FolderCheck.amount(it.value) == FolderCheck.amount(e.value) }) return@mapNotNull null else null
@@ -314,6 +321,7 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
             return if (by == today) "$action today" else if (by != null) "$action by ${by.format(DateTimeFormatter.ofPattern("EEEE", Locale.ENGLISH))}" else action
         }
         val e = n.entry; val what = e?.words.orEmpty().let(MailText::header)
+        if (n.question && (n.kind == Nudge.Kind.Turn || FolderBill.of(e!!)?.let(::paperCame) == null)) return paid(FolderCheck.date(e!!.due))
         return when (n.kind) {
             Nudge.Kind.Turn -> if (FolderBill.of(e!!) != null) FolderCheck.date(e.due)!!.let { by -> if (by < today) "A bill is late" else if (by == today) "A bill is due today" else "A bill is due on ${by.format(DateTimeFormatter.ofPattern(if (by.year == today.year) "d MMMM" else "d MMMM yyyy", Locale.ENGLISH))}" }
                 else when (val by = FolderCheck.date(e.due)!!) { today -> "Today is the last day: $what"; today.plusDays(1) -> "$what, by tomorrow"; else -> if (by < today) "$what. It was due by ${FolderState.on(by)}" else "$what, by ${FolderState.on(by)}" }
@@ -327,6 +335,9 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
             }
         }
     }
+
+    /** The question about a bill of which nobody knows whether it is the one that was paid. It never says that it is owed, and names no bill, as every notice of a bill. */
+    private fun paid(by: LocalDate?) = "Is this bill paid?" + when { by == null -> ""; by == today -> " It is due today"; else -> " It ${if (by < today) "was" else "is"} due on ${by.format(DateTimeFormatter.ofPattern(if (by.year == today.year) "d MMMM" else "d MMMM yyyy", Locale.ENGLISH))}" }
 
     /** "A reminder came with a fee of 2.50 EUR": what a paper of a bill that asks again says, or null for an invoice. */
     internal fun paperCame(i: FolderBill.Info): String? {
@@ -357,6 +368,7 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
         }
         fun day(kind: String, value: String) = "$kind:$value"
         private const val WEEK = 7L
+        private const val OLD_BILL = 30L
         /** An alarm may come up to an hour late, and the person needs time after that. */
         private const val AHEAD = 2L
         private val MORNING: LocalTime = LocalTime.of(9, 0)

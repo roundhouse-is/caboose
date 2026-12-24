@@ -19,6 +19,20 @@
     { "id": "leftover-braces-dropped", "raw": "{NoReply} Stromwerk Beispiel", "fallback": "", "expect": "Stromwerk Beispiel" },
     { "id": "template-leftover-dropped", "raw": "Stromwerk Beispiel {NoReply}", "fallback": "", "expect": "Stromwerk Beispiel" }
   ],
+  "senderWho": [
+    { "id": "plain-name", "name": "Stadtwerke Müller 東京", "sender": "billing@stromwerk.example", "expect": "Stadtwerke Müller 東京" },
+    { "id": "no-name", "name": "", "sender": "Billing@Stromwerk.example", "expect": "stromwerk.example" },
+    { "id": "blank-name", "name": "  ", "sender": "billing@stromwerk.example", "expect": "stromwerk.example" },
+    { "id": "only-a-leftover", "name": "{NoReply}", "sender": "billing@stromwerk.example", "expect": "stromwerk.example" },
+    { "id": "name-is-the-address", "name": "billing@stromwerk.example", "sender": "billing@stromwerk.example", "expect": "stromwerk.example" },
+    { "id": "name-is-another-address", "name": "lena.mueller@cafe.example", "sender": "service@post.example", "expect": "post.example" },
+    { "id": "address-in-quotes", "name": "'billing@stromwerk.example'", "sender": "billing@stromwerk.example", "expect": "stromwerk.example" },
+    { "id": "address-with-words", "name": "Café Straße (billing@cafe.example)", "sender": "billing@cafe.example", "expect": "cafe.example" },
+    { "id": "address-before-words", "name": "lena@cafe.example via Post", "sender": "service@post.example", "expect": "post.example" },
+    { "id": "wide-at-sign", "name": "billing＠stromwerk.example", "sender": "billing@stromwerk.example", "expect": "stromwerk.example" },
+    { "id": "small-at-sign", "name": "billing﹫stromwerk.example", "sender": "billing@stromwerk.example", "expect": "stromwerk.example" },
+    { "id": "no-domain", "name": "", "sender": "billing", "expect": "" }
+  ],
   "paidRead": [
     {
       "id": "receipt-with-day-and-number",

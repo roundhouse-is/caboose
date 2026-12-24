@@ -1,0 +1,280 @@
+package app.caboose.folders
+
+import app.caboose.bills.Bill
+import app.caboose.bills.BillCode
+import app.caboose.bills.PayCode
+import app.caboose.scan.Amounts
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.util.Locale
+
+/**
+ * What the page of Your bills shows and in which words, see "The page" in docs/design/bills-folder.md: what to pay next, what Caboose could not
+ * settle, the month, what is taken by itself, and the way to all bills. The cases are in bills-page.json, which both apps are held to. Pure.
+ */
+object BillsPage {
+    /** What the words of the paper say against paying [i], also when the person typed the sum, else blank. */
+    fun noPay(i: FolderBill.Info): String = when (i.noPay) { app.caboose.bills.Bill.CREDIT -> "This may be a credit note."; app.caboose.bills.Bill.COLLECTED -> "This may be taken from your account by itself."; else -> "" }
+    /** Why the person is asked to look at the sum of [i]. */
+    fun checkWhy(i: FolderBill.Info): String = noPay(i).ifEmpty { "Caboose read two different totals, so look at the paper." }
+
+    /** Rows of a list before "3 more". */
+    const val ROWS = 2
+    /** Rows that one tap on "3 more" adds, so that a page with many hundred bills stays quick. */
+    const val MORE = 25
+    /** Rows under Have a look before "3 more". */
+    const val LOOKS = 3
+    /** A last day to cancel that is this near stands on the row. */
+    private const val CANCEL_SOON = 30L
+
+    /** What the page is: its bills, or what it says when there are none. */
+    enum class Face { BILLS, LOOKING, WAITING, NOTHING, NO_MAIL }
+
+    /** [any]: a bill or a sender to ask about. [on]: a mailbox is on. [failing]: one of them did not answer, so nobody can say that there is no bill. */
+    fun face(any: Boolean, on: Boolean, first: Boolean, failing: Boolean): Face = when { any -> Face.BILLS; !on -> Face.NO_MAIL; failing -> Face.WAITING; first -> Face.LOOKING; else -> Face.NOTHING }
+
+    /**
+     * True while the first look goes on. [boxes] are the mailboxes that are on: whether their span was read to its end once, and whether they fail
+     * now. One that fails does not hold back the rest for good once another was read.
+     */
+    fun first(boxes: List<Pair<Boolean, Boolean>>): Boolean = boxes.isNotEmpty() && (boxes.none { it.first } || boxes.any { (done, fails) -> !done && !fails })
+
+    // To pay next
+
+    /** What keeps a bill from being paid as it is, in one line, or null. Such a bill stands under Have a look and not under To pay next. */
+    fun need(c: BillCase): String? = when {
+        c.asked != null -> when (c.asked.how) { BillMail.HOW_YOU -> "You said you paid the bill of this mail"; BillMail.HOW_STATEMENT -> "Your statement says the bill of this mail is paid"; else -> "A mail says the bill of this mail is paid" }
+        !c.open || c.unknown -> null
+        c.compare != null -> "May be the same bill as another one"
+        FolderBill.AMOUNT in c.info.missing -> "The amount could not be read"
+        c.info.check -> "The amount needs a check"
+        FolderBill.DAY in c.info.missing -> "The day to pay by could not be read"
+        else -> null
+    }
+
+    /** [need] on a row of Have a look. Several bills of one mail ask the same, so their sums tell them apart. */
+    fun look(c: BillCase): String = listOf(if (c.asked == null) "" else sum(c), need(c).orEmpty()).filter(String::isNotEmpty).joinToString(". ")
+
+    /** True when the page of [c] asks the person for its amount or its day before anything else. */
+    fun asks(c: BillCase): Boolean = need(c) != null && c.compare == null && c.asked == null
+
+    /** Every bill to pay that needs no look, by its day. Those of which the person said that there is no day are last. */
+    fun next(cases: List<BillCase>): List<BillCase> = BillCases.order(cases.filter { it.open && !it.unknown && need(it) == null })
+    fun needs(cases: List<BillCase>): List<BillCase> = BillCases.order(cases.filter { need(it) != null })
+    /** The bills found long after their day, which one question asks about. */
+    fun old(cases: List<BillCase>): List<BillCase> = BillCases.order(cases.filter { it.unknown && it.asked == null })
+
+    /** The state of a bill in one line: "Late, 2 days", "Reminder 1, pay by Mon 28 Dec", "Pay by Wed 30 Dec". */
+    fun line(c: BillCase): String = need(c) ?: when {
+        !c.open || c.unknown || c.payBy.isEmpty() -> c.state
+        c.state == "To pay" -> c.payBy
+        c.state.startsWith("Due ") || c.state.startsWith("Late") -> c.state
+        else -> "${c.state}, ${c.payBy.replaceFirstChar(Char::lowercase)}"
+    }
+    /** The sum of a bill, blank when none could be read: a currency alone says nothing. */
+    fun sum(c: BillCase): String = c.amount.takeIf { c.info.amount.isNotEmpty() }.orEmpty()
+    fun lamp(c: BillCase): Lamp = if (need(c) != null) Lamp.amber else c.lamp
+
+    /**
+     * What the bill is for, as far as its paper says: "Treatment on 14 Oct", "Electricity". Blank when nothing does, and for a medical bill while
+     * the lock is [shut]: its rows show the name, the amount and the day to pay by, and no more.
+     */
+    fun about(c: BillCase, today: LocalDate, shut: Boolean): String = if (shut && c.section == "medical") "" else day(c.info.treated)?.let { "Treatment on ${BillCases.short(it, today)}" }
+        ?: c.info.sub.what.trim().ifEmpty { c.info.paperWord.trim().takeIf { c.section == "fines" || c.section == "taxes" }.orEmpty() }.replaceFirstChar(Char::uppercase)
+
+    fun spoken(c: BillCase, today: LocalDate, shut: Boolean): String = listOfNotNull(c.name, BillCases.spokenAmount(c.info), line(c), about(c, today, shut).ifEmpty { null }).joinToString(". ") + "."
+
+    /** The days of the bills behind "2 more": "Wed 30 and Thu 31 Dec", or the first and the last of more. */
+    fun days(rest: List<BillCase>, today: LocalDate): String {
+        val l = rest.mapNotNull { it.due }.distinct().sorted(); val a = l.firstOrNull() ?: return "No pay-by day"; val b = l.last()
+        return if (a == b) FolderBill.day(a, today) else if (l.size > 2) "${FolderBill.day(a, today)} to ${FolderBill.day(b, today)}"
+            else "${if (a.month == b.month && a.year == b.year) a.format(WEEKDAY) else FolderBill.day(a, today)} and ${FolderBill.day(b, today)}"
+    }
+
+    // Old bills
+
+    fun oldTitle(n: Int) = if (n == 1) "Is this older bill paid?" else "Are these $n older bills paid?"
+    fun oldLine(old: List<BillCase>, today: LocalDate): String {
+        val from = old.mapNotNull { it.due }.minOrNull()?.let { " ${if (old.size == 1) "It" else "The oldest"} is from ${month(it, today)}." }.orEmpty()
+        return (if (old.size == 1) "Its day has passed, and no reminder came since." else "Their day has passed, and no reminder came since.") + from
+    }
+
+    // The month
+
+    /** What the sums of the month leave out, or blank. */
+    fun notCounted(cases: List<BillCase>, /** Those of the month that may be paid already. The page asks about them and lists them by themselves. */ unknown: Int = 0): String {
+        val open = cases.filter { it.open && (!it.unknown || it.asked != null) }; val none = open.count { FolderBill.AMOUNT in it.info.missing }; val other = open.count { FolderBill.AMOUNT !in it.info.missing && (it.info.check || it.compare != null || it.asked != null) }
+        return listOfNotNull(if (none == 0) null else if (none == 1) "1 bill without an amount is not counted." else "$none bills without an amount are not counted.",
+            if (other == 0) null else if (other == 1) "1 bill that needs a look is not counted." else "$other bills that need a look are not counted.",
+            if (unknown == 0) null else if (unknown == 1) "1 older bill may be paid already, so it is not counted." else "$unknown older bills may be paid already, so they are not counted.").joinToString(" ")
+    }
+
+    // Subscriptions
+
+    /** What one provider takes by itself: the newest bill as [sub], the [older] ones, and the line of its row. */
+    data class Taken(val sub: BillSubs.Sub, val older: List<BillCase>, val line: String, val lamp: Lamp)
+
+    private fun byItself(c: BillCase) = c.section == BillSections.SUBSCRIPTIONS && (c.info.paper == BillPaper.DEBIT || c.info.paper == BillPaper.RECEIPT && c.info.sub.billing.isNotEmpty())
+
+    /** The subscriptions, which are only what is taken by itself, one for each provider. Those to cancel soon are first, then the soonest charge. */
+    fun taken(cases: List<BillCase>, today: LocalDate): List<Taken> =
+        cases.filter(::byItself).groupBy { c -> BillSections.payeeKey(c.info.sub.provider.ifEmpty { c.name }) to c.info.currency }.values.map { l ->
+            val sorted = l.sortedWith(compareBy<BillCase>({ it.paid ?: LocalDate.MIN }, { it.id })); val newest = sorted.last()
+            // A contract that came with an earlier bill still says how this one ends.
+            val data = sorted.fold(BillSubs.Data()) { d, c -> d.merged(c.info.sub) }
+            val s = BillSubs.sub(newest.copy(info = newest.info.copy(sub = data)), today)
+            val soon = s.cancelBy?.takeIf { it >= today && it <= today.plusDays(CANCEL_SOON) }; val charge = charge(newest, today)
+            val line = when {
+                soon != null -> "Cancel by ${FolderBill.day(soon, today)}" + if (s.yearly && !data.renewal.value.equals(BillSubs.NONE, true)) ", or it runs another year" else ""
+                charge != null -> "Next charge ${FolderBill.day(charge, today)}"
+                newest.paid != null -> "Last taken ${FolderBill.day(newest.paid, today)}"
+                else -> s.end
+            }
+            Taken(s, sorted.dropLast(1).reversed(), line, if (soon != null) Lamp.amber else Lamp.none) to (soon ?: LocalDate.MAX)
+        }.sortedWith(compareBy({ it.second }, { charge(it.first.sub.case, today) ?: LocalDate.MAX }, { it.first.sub.name }, { it.first.sub.id })).map { it.first }
+
+    /** The day of the next charge, when a paper names one that is still to come. No day is worked out. */
+    private fun charge(c: BillCase, today: LocalDate): LocalDate? = listOfNotNull(c.paid, c.due).filter { it >= today }.minOrNull()
+
+    /** What the subscriptions cost in a month and in a year, for each currency. One whose paper names no period is not in it. */
+    fun costs(l: List<Taken>): List<Pair<String, String>> = l.map { it.sub.case.info }.filter { !it.check && it.sub.billing.isNotEmpty() && BillTotals.cents(it.amount) != null }.groupBy { it.currency }.toSortedMap().map { (currency, some) ->
+        val month = some.sumOf { i -> BillTotals.cents(i.amount)!!.let { if (i.sub.billing == BillSubs.YEAR) (it + 6) / 12 else it } }
+        val year = some.sumOf { i -> BillTotals.cents(i.amount)!!.let { if (i.sub.billing == BillSubs.YEAR) it else it * 12 } }
+        "${BillTotals.text(BillTotals.Money(currency, month))} a month" to "${BillTotals.text(BillTotals.Money(currency, year))} a year"
+    }
+
+    // All bills
+
+    /** One part of All bills. A [folded] one is a single row until it is tapped. */
+    data class Shelf(val key: String, val heading: String, val cases: List<BillCase>, val folded: Boolean)
+
+    /** Every bill but those of a subscription, by section, the open ones first. */
+    fun shelves(cases: List<BillCase>, today: LocalDate): List<Shelf> {
+        val rest = kept(cases, today)
+        val sorted = BillCases.order(rest).let { l -> l.filter { it.open && !it.unknown } + l.filter { it.unknown } + l.filter { !it.open } }
+        return BillSections.all.mapNotNull { s -> sorted.filter { it.section == s.key }.takeIf { it.isNotEmpty() }?.let { Shelf(s.key, if (s.key == BillSections.SUBSCRIPTIONS) "Power, phone, rent" else s.heading, it, s.key == "fines" || s.key == "taxes") } }
+    }
+    private fun kept(cases: List<BillCase>, today: LocalDate): List<BillCase> { val out = taken(cases, today).flatMap { t -> t.older.map { it.id } + t.sub.id }.toSet(); return cases.filter { it.id !in out } }
+
+    /** "25 since December 2025, 19 of them paid", or null when there is none. */
+    fun allLine(cases: List<BillCase>, today: LocalDate): String? {
+        val l = kept(cases, today).ifEmpty { return null }; val paid = l.count { !it.open }
+        val since = l.flatMap { c -> c.papers.mapNotNull { it.day } }.minOrNull()?.let { " since ${it.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)} ${it.year}" }.orEmpty()
+        return "${l.size}$since" + if (paid == 0) "" else if (paid == l.size) ", all paid" else ", $paid of them paid"
+    }
+    fun bills(n: Int) = if (n == 1) "1 bill" else "${count(n)} bills"
+
+    // The look through the mail
+
+    /** What the box on top says while the first look goes on: how many mails, and how far back it is. */
+    fun progress(l: List<BoxReach>, zone: ZoneId, today: LocalDate): String {
+        val of = l.sumOf { it.of }; if (of == 0) return "Counting your mails"
+        val back = l.mapNotNull { it.back }.maxOrNull()?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
+        val far = if (back == null || back.year == today.year && back.month == today.month) "newest first" else "back to ${month(back, today)}"
+        return "${count(l.sumOf { it.judged })} of ${mails(of)}, $far"
+    }
+    /** "All read: 25 bills, 5 subscriptions". */
+    fun done(cases: List<BillCase>, today: LocalDate): String { val subs = taken(cases, today).size; val n = kept(cases, today).size
+        return "All read: ${bills(n)}" + if (subs == 0) "" else if (subs == 1) ", 1 subscription" else ", $subs subscriptions" }
+    fun doneLine(l: List<BoxReach>, names: List<String>, since: LocalDate?, today: LocalDate): String = "${mails(l.sumOf { it.of })} ${span(since, today)}" + if (names.isEmpty()) "." else ", in ${list(names)}."
+    fun nothing(since: LocalDate?, today: LocalDate) = "Caboose looked at every mail ${span(since, today)}."
+    private fun span(since: LocalDate?, today: LocalDate) = if (since == null) "of the last 12 months" else "since ${day(since)}"
+    fun checked(at: Long, zone: ZoneId, today: LocalDate): String { val t = Instant.ofEpochMilli(at).atZone(zone); val d = t.toLocalDate(); return "${if (d == today) "today" else FolderBill.day(d, today)} at ${t.format(CLOCK)}" }
+    /** "2,410 mails since 24 Dec 2025. 21 bills" under a mailbox. */
+    fun box(r: BoxReach, bills: Int, since: LocalDate) = "${if (r.whole) mails(r.of) else "${count(r.judged)} of ${mails(r.of)}"} since ${day(since)}. ${bills(bills)}"
+    /** How many bills each mailbox brought. A paper counts for the mailbox of the mail that it came with. */
+    fun boxes(cases: List<BillCase>, state: FolderState): Map<String, Int> {
+        val by = state.mails.associateBy { it.id }
+        return cases.mapNotNull { c -> c.papers.firstNotNullOfOrNull { p -> by[p.mail]?.let { m -> if (m.part != 0L) by[m.part] else m.takeIf { !it.isPaper } }?.account } }.groupingBy { it }.eachCount()
+    }
+    /** The mails and papers of the folder that were read and gave no bill, the newest first. A mail whose paper is a bill is not among them. */
+    fun noBill(state: FolderState): List<FolderMail> {
+        val used = state.bills.mapTo(HashSet()) { it.first.sourceId } + state.timeline.mapNotNull { e -> BillMail.paidOf(e)?.mail?.takeIf { it > 0 } }
+        val by = state.mails.filter { it.part != 0L }.groupBy { it.part }
+        return state.mails.filter { m -> m.place == FolderMail.IN && !m.own && m.readAt > 0L && m.id !in used && by[m.id].orEmpty().none { it.id in used } && m.part !in used && by[m.part].orEmpty().none { it.id in used } && !(m.isPaper && m.part != 0L) }.sortedByDescending { it.at }
+    }
+    fun mails(n: Int) = if (n == 1) "1 mail" else "${count(n)} mails"
+    private fun day(d: LocalDate) = d.format(LONG)
+
+    // Are these bills?
+
+    /** The mails of one sender that may be bills, the newest first. */
+    data class Maybe(val sender: String, val name: String, val mails: List<FolderMail>)
+
+    fun maybes(mails: List<FolderMail>): List<Maybe> = mails.filter { it.place == FolderMail.WAITS && !it.isPaper }.groupBy { it.sender.lowercase() }
+        .map { (s, l) -> l.sortedByDescending { it.at }.let { Maybe(s, BillMail.cleanWho(it.first().senderName, app.caboose.mail.Mime.domain(it.first().sender)).ifEmpty { "A mail" }, it) } }.sortedByDescending { it.mails.first().at }
+    fun maybeTitle(n: Int) = if (n == 1) "1 sender may have sent a bill" else "$n senders may have sent bills"
+    fun maybeLine(n: Int) = if (n == 1) "One tap" else "One tap each"
+    /** "Sat 19 Dec, and 3 mails like it". */
+    fun came(m: Maybe, zone: ZoneId, today: LocalDate): String = FolderBill.day(Instant.ofEpochMilli(m.mails.first().at).atZone(zone).toLocalDate(), today) + when (val n = m.mails.size - 1) { 0 -> ""; 1 -> ", and 1 mail like it"; else -> ", and $n mails like it" }
+    /** What the mail itself names, as far as the rules that read amounts and days find it. */
+    fun names(m: FolderMail): String {
+        val sum = amount(m) ?: return "Names no amount."
+        return "Names $sum" + if (m.text.lines().none { app.caboose.bills.BillCheck.dates(it).isNotEmpty() }) ", but no day." else if (m.newsletter) ". May be an offer." else "."
+    }
+    /** The largest amount with a currency in [m], as "58.00 EUR", or null. */
+    fun amount(m: FolderMail): String? = m.text.lines().flatMap { Amounts.of(it) }.filter { it.currency != null }.maxByOrNull { it.value }?.let { "${it.value.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString()} ${it.currency}" }
+    fun saidYes(m: Maybe) = "${m.name} is a bill" to (amount(m.mails.first())?.let { "$it. " }.orEmpty() + "Caboose reads their other mails again, and new ones as they come.")
+    fun saidNo(m: Maybe) = "${m.name}: not a bill" to "Caboose will not ask about mails like these from them again. A clear bill would still show."
+
+    // One bill
+
+    /** The ways to pay a bill, see [ways]. */
+    enum class Way { UPI, BANK, PAGE, CODE, COPY, PAPER }
+
+    /**
+     * What the page of [c] offers, the best way first, which is its main button. Empty when there is nothing to pay. With [codeFirst] a UPI code is
+     * shown to be scanned, for a phone that does not say which app opens its link.
+     */
+    fun ways(c: BillCase, codeFirst: Boolean = false): List<Way> {
+        if (!c.open) return emptyList(); val i = c.info; val upi = upi(i) != null; val page = Way.PAGE.takeIf { i.link.isNotEmpty() }; val code = Way.CODE.takeIf { code(i) != null }
+        return when {
+            upi -> listOfNotNull(if (codeFirst) Way.CODE else Way.UPI, page, Way.CODE.takeIf { !codeFirst })
+            i.account.isNotEmpty() -> listOfNotNull(Way.BANK, code, Way.COPY, page)
+            page != null -> listOfNotNull(page, code)
+            code != null -> listOf(code)
+            else -> listOf(Way.PAPER)
+        }
+    }
+    /** A code on the bill that asks for the same sum as the bill, or for none. After a fee was added the old code asks for too little. */
+    private fun printed(i: FolderBill.Info): Pair<String, PayCode>? = i.codes.firstNotNullOfOrNull { r -> BillCode.read(r)?.takeIf { c -> !c.misread && (c.amount == null || i.amount.isEmpty() || BillTotals.cents(c.amount) == BillTotals.cents(i.amount)) && sameCoin(c, i) }?.let { r to it } }
+    /** A sign such as € is no code of a currency, so it is no other one. */
+    private fun sameCoin(c: PayCode, i: FolderBill.Info) = i.currency.length != 3 || !i.currency.all(Char::isLetter) || c.currency.isEmpty() || c.currency.equals(i.currency, true)
+    /** The link that hands the payment to a UPI app, and whether the sum is in it. */
+    fun upi(i: FolderBill.Info): Pair<String, Boolean>? = printed(i)?.takeIf { it.second.kind == BillCode.UPI }?.let { (_, c) -> c.link?.let { it to (c.amount != null) } }
+    /** What the code screen draws: the code of the bill, or one made of its account, amount and payee. Null when there is neither. */
+    fun code(i: FolderBill.Info): Bill? = printed(i)?.let { (raw, c) -> Bill(payee = c.payee.trim(), account = c.account, amount = c.amount, currency = c.currency, reference = c.reference, raw = raw) }
+        ?: details(i).takeIf { i.account.isNotEmpty() && BillCode.make(i.payee, i.account, i.amount, i.currency, i.reference.ifEmpty { null }) != null }
+    /** The fields to copy into a bank app. */
+    fun details(i: FolderBill.Info) = Bill(payee = i.payee.ifEmpty { null }, account = i.account.ifEmpty { null }, amount = i.amount.ifEmpty { null }, currency = i.currency.ifEmpty { null }, reference = i.reference.ifEmpty { null })
+    /** The same for the payment card, when the person typed the sum. Null when the paper says it, and then the card reads the paper. */
+    fun own(i: FolderBill.Info): Bill? = details(i).takeIf { FolderBill.AMOUNT in i.typed && i.amount.isNotEmpty() }
+    /** "bluebird.example" of a link. */
+    fun host(link: String): String = runCatching { java.net.URI(link).host }.getOrNull().orEmpty().removePrefix("www.")
+
+    /** The heading of a paper: "Bill of Wed 16 Dec", "Reminder 1 of Tue 15 Dec", and "Mail of Tue 15 Dec" when the bill is the mail itself. */
+    fun paperTitle(p: CasePaper, mail: Boolean, today: LocalDate): String = (if (p.label != "Invoice") p.label else if (mail) "Mail" else "Bill") + p.day?.let { " of ${FolderBill.day(it, today)}" }.orEmpty()
+    /** "PDF, 2 pages, and the mail it came with". [pages] is null until they are counted. */
+    fun paperLine(pdf: Boolean, pages: Int?, scanned: Boolean, withMail: Boolean): String =
+        listOfNotNull("PDF".takeIf { pdf }, pages?.takeIf { it > 0 }?.let { if (it == 1) "1 page" else "$it pages" }, "scanned".takeIf { scanned }).joinToString(", ").ifEmpty { "A picture" } + if (withMail) ", and the mail it came with" else ""
+    const val IN_MAIL = "The bill is in the mail, no PDF"
+
+    /** "Bill 187.40 and reminder fee 2.50." of a reminder whose lines say so. */
+    fun parts(c: BillCase): String {
+        val l = c.info.lines.map { x -> (when (x.label) { "claim" -> "Bill"; "fee" -> "reminder fee"; else -> x.label }) to x.amount.split(' ').firstOrNull { it.any(Char::isDigit) }.orEmpty() }
+        return if (l.size < 2 || l.first().first != "Bill" || l.any { it.second.isEmpty() }) "" else l.dropLast(1).joinToString(", ") { "${it.first} ${it.second}" } + " and ${l.last().first} ${l.last().second}."
+    }
+    /** What the person filled in, so that nobody takes it for the paper's word. */
+    fun typed(i: FolderBill.Info): String = when { FolderBill.AMOUNT in i.typed && FolderBill.DAY in i.typed -> "The amount and the day: you typed them."; FolderBill.AMOUNT in i.typed -> "The amount: you typed it."; FolderBill.DAY in i.typed -> "The day: you typed it."; i.noDay -> "You said that there is no day to pay by."; else -> "" }
+
+    private fun day(s: String) = s.ifEmpty { null }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    private fun month(d: LocalDate, today: LocalDate) = d.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH) + if (d.year == today.year) "" else " ${d.year}"
+    private fun count(n: Int) = n.toString().reversed().chunked(3).joinToString(",").reversed()
+    private fun list(l: List<String>) = if (l.size < 2) l.joinToString("") else l.dropLast(1).joinToString(", ") + " and " + l.last()
+    private val WEEKDAY = DateTimeFormatter.ofPattern("EEE d", Locale.ENGLISH)
+    private val LONG = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
+    private val CLOCK = DateTimeFormatter.ofPattern("HH:mm")
+}

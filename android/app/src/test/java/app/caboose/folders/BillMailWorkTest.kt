@@ -223,6 +223,21 @@ class BillMailWorkTest {
         assertEquals(paperId, cases[0].papers.single().mail)
     }
 
+    @Test fun `what the person said of the bill in a mail stays when its PDF is read after that`() = runBlocking {
+        val dao = FakeFolders(); val text = "Stromwerk Beispiel\nRechnung Nr. R-100\nRechnungsbetrag 84,00 EUR\nZahlbar bis 30.12.2026\nIBAN: DE89 3704 0044 0532 0130 00"
+        val w = FolderWork(dao, { emptyList() }, { FolderModel(4_000) { _, _ -> """{"entries":[{"mail":"1","kind":"bill","label":"number","words":"Invoice number","value":"R-100","quote":"Rechnung Nr. R-100"}]}""" } }, clock = { now }, zone = zone)
+        val id = w.bills(boxes = setOf("g1"))
+        val mail = dao.insertMail(FolderMail(folderId = id, account = "g1", box = "all", uid = 1, messageId = "<inv@s.example>", sender = "billing@stromwerk.example", senderName = "Stromwerk Beispiel", subject = "Invoice R-100", at = now - 2_000, text = text, place = FolderMail.IN))
+        w.read(id); val step = dao.entriesOnce(id).single { FolderBill.of(it) != null }.id
+        w.fillBill(id, step, amount = "86.50", currency = "EUR"); val done = FolderCare(w).done(id, step)!!
+        val paper = dao.insertMail(FolderMail(folderId = id, account = "", box = FolderPapers.BOX, uid = 0, sender = "billing@stromwerk.example", senderName = "Stromwerk Beispiel", subject = "invoice-R-100.pdf", at = now - 1_000, text = text, place = FolderMail.IN, paper = FolderMail.ATTACHED, part = mail, file = 1, filesAt = now - 1_000))
+        w.read(id)
+        val c = BillCases.of(FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone), zone, today).single()
+        assertEquals(paper, c.papers.single().mail); assertEquals("86.50 EUR", c.amount); assertEquals(listOf(FolderBill.AMOUNT), c.info.typed); assertFalse(c.info.check)
+        assertFalse("it stays paid", c.open); w.untell(id, listOf(done))
+        assertTrue("and Undo opens it", BillCases.of(FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone), zone, today).single().open)
+    }
+
     @Test fun `checkStatement matches open bill and never stores statement`() = runBlocking {
         val dao = FakeFolders()
         val stmt = "Account statement December 2026\n21.12.2026 SEPA Stromwerk Beispiel Ref KD 40021-7 -84,00 EUR"

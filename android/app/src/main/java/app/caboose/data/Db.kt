@@ -253,9 +253,10 @@ internal val MIGRATION_7_8 = listOf("ALTER TABLE `messages` ADD COLUMN `cost` RE
     entities = [Conversation::class, Message::class, Memory::class, Automation::class, McpServer::class, StoredFile::class, QueuedMessage::class, AutomationRun::class, TurnLog::class, Document::class, DocVersion::class, MeaningRow::class, app.caboose.remind.PlainReminder::class,
         app.caboose.skills.SkillRow::class, app.caboose.skills.SkillVersionRow::class, app.caboose.skills.SkillFileRow::class,
         app.caboose.skills.SkillUseRow::class, app.caboose.skills.SkillSuggestionRow::class, app.caboose.skills.SkillMemRow::class,
-        app.caboose.folders.Folder::class, app.caboose.folders.FolderMail::class, app.caboose.folders.FolderEntry::class, app.caboose.folders.FolderFile::class, app.caboose.folders.Filed::class, app.caboose.folders.MailCursor::class, app.caboose.bills.BillRow::class,
+        app.caboose.folders.Folder::class, app.caboose.folders.FolderMail::class, app.caboose.folders.FolderEntry::class, app.caboose.folders.FolderFile::class, app.caboose.folders.Filed::class, app.caboose.folders.MailCursor::class,
+        app.caboose.folders.MailBoxSpan::class, app.caboose.folders.MailHead::class, app.caboose.folders.MailSenderSaid::class, app.caboose.bills.BillRow::class,
         app.caboose.shop.ShopPage::class, app.caboose.shop.ShopWatch::class, app.caboose.shop.ShopPrice::class, app.caboose.shop.ShopDeal::class, app.caboose.shop.ShopRobots::class, app.caboose.shop.ShopAlert::class, app.caboose.shop.ShopGift::class, app.caboose.shop.WaitingItem::class, app.caboose.notforme.NotSuggested::class],
-    version = 44, exportSchema = false,
+    version = 45, exportSchema = false,
 )
 abstract class AppDb : RoomDatabase() {
     abstract fun dao(): ChatDao
@@ -267,6 +268,7 @@ abstract class AppDb : RoomDatabase() {
     abstract fun reminders(): app.caboose.remind.ReminderDao
     abstract fun folders(): app.caboose.folders.FolderDao
     abstract fun mailReads(): app.caboose.folders.MailReadDao
+    abstract fun mailHeads(): app.caboose.folders.MailHeadDao
     abstract fun bills(): app.caboose.bills.BillDao
     abstract fun shop(): app.caboose.shop.ShopDao
     abstract fun skills(): app.caboose.skills.SkillDao
@@ -369,6 +371,8 @@ abstract class AppDb : RoomDatabase() {
                     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { app.caboose.folders.MIGRATION_42_43.forEach { db.execSQL(it) } }
                 }, object : androidx.room.migration.Migration(43, 44) {
                     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { app.caboose.folders.MIGRATION_43_44.forEach { db.execSQL(it) } }
+                }, object : androidx.room.migration.Migration(44, 45) {
+                    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { app.caboose.folders.MIGRATION_44_45.forEach { db.execSQL(it) } }
                 })
                 // No destructive fallback: the skill tables hold what the user wrote. A missing migration must fail loudly.
                 .build().also { inst = it }

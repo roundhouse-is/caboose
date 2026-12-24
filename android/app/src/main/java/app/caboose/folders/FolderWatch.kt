@@ -138,11 +138,12 @@ object FolderWatch {
         if (answer != null && answer.first.isNotEmpty()) {
             Catalog.load(Prefs.get(ctx).value)
             val (got, missing) = answer; val marks = Mark.next(saved(ctx), got, now); kv(ctx).edit().putString("marks", Json.encodeToString(marks)).apply()
+            val w = FolderDesk.work(ctx)
             for (f in open) {
                 if (app.caboose.shop.ShopLook.skipWatch(ctx, f.id)) continue
-                if (Mark.stale(marks, got.keys, f.checkedAt, now)) FolderDesk.look(ctx, f.id, now = true).join()
+                if (Mark.stale(marks, got.keys, f.checkedAt, now) || w.unfinished(f, got.keys)) FolderDesk.look(ctx, f.id, now = true).join()
                 else {
-                    if (!missing) dao.setChecked(f.id, now)
+                    if (!missing && (f.kind != Folder.BILLS || w.through(f))) dao.setChecked(f.id, now)
                     if (open(dao, f.id) && again(ctx, f.id, now)) { FolderDesk.rest(ctx, f.id).join(); tried(ctx, f.id, open(dao, f.id), now) }
                 }
                 if ((dao.one(f.id)?.checkedAt ?: 0) >= now) looked += f.id
@@ -255,17 +256,18 @@ object FolderWatch {
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(b().setContentTitle("Reminder").setContentText("Unlock to read it").build())
             .setContentIntent(at(FolderSpot.of(n.lead))).setDeleteIntent(act(ctx, ACTION_GONE, id))
         if (n.lead.kind == Nudge.Kind.Silence && n.write) b.addAction(0, FolderRemind.mailButton(n.mail), at(FolderSpot.READ))
-        noticeActions(n.lead.kind, n.lead.entry?.kind, n.canMove).forEach { (label, action) -> b.addAction(0, label, act(ctx, action, id)) }
+        noticeActions(n.lead.kind, n.lead.entry?.kind, n.canMove, n.lead.question).forEach { (label, action) -> b.addAction(0, label, act(ctx, action, id)) }
         return Shade.post(ctx, pile(id), id.toInt(), b, tag = TAG)
     }
 
     /** The buttons after Read it. A medicine notice has only I ordered and Later, as the iPhone health notice does. */
-    internal fun noticeActions(kind: Nudge.Kind, entryKind: String?, canMove: Boolean): List<Pair<String, String>> {
+    internal fun noticeActions(kind: Nudge.Kind, entryKind: String?, canMove: Boolean, question: Boolean = false): List<Pair<String, String>> {
         if (kind == Nudge.Kind.Medicine) return listOf("I ordered" to ACTION_MEDICINE, "Later" to ACTION_LATER)
         // The trip is not over: no Close folder beside its notices.
         if (kind == Nudge.Kind.Trip) return if (canMove) listOf("Later" to ACTION_LATER) else emptyList()
         val out = mutableListOf<Pair<String, String>>()
-        if (kind == Nudge.Kind.Turn || entryKind == "step") out += "Done" to ACTION_DONE
+        // Whether a bill is paid is answered on its page, which the notice opens.
+        if (!question && (kind == Nudge.Kind.Turn || entryKind == "step")) out += "Done" to ACTION_DONE
         if (canMove) out += "Later" to ACTION_LATER
         out += "Close folder" to ACTION_CLOSE
         return out
@@ -283,7 +285,11 @@ object FolderSpot {
     /** The ticket that [at] names, or null for another place. */
     fun ticketOf(at: String): String? = if (at.startsWith(TICKET)) at.removePrefix(TICKET).replace('-', ':') else null
     private const val TICKET = "ticket-"
-    fun of(n: Nudge) = when (n.kind) { Nudge.Kind.Turn, Nudge.Kind.Medicine, Nudge.Kind.Trip -> NEXT; Nudge.Kind.Silence -> QUIET; Nudge.Kind.Moved -> entry(n.entry!!.id); Nudge.Kind.Change -> NEWS }
+    /** The page of a bill, by its step. A link takes no colon. */
+    fun bill(step: Long) = BILL + step
+    fun billOf(at: String): Long? = if (at.startsWith(BILL)) at.removePrefix(BILL).toLongOrNull() else null
+    private const val BILL = "bill-"
+    fun of(n: Nudge) = if (n.question) bill(n.entry!!.id) else when (n.kind) { Nudge.Kind.Turn, Nudge.Kind.Medicine, Nudge.Kind.Trip -> NEXT; Nudge.Kind.Silence -> QUIET; Nudge.Kind.Moved -> entry(n.entry!!.id); Nudge.Kind.Change -> NEWS }
 }
 
 /** The work at the time of a reminder. Without a network it tries for a short time and then says what needs none. */

@@ -632,7 +632,7 @@ object ActionsStore {
                         id = "folder:$fid:${n.key}",
                         label = r.words(n).trimEnd('.'),
                         at = n.at.toLocalDateTime(),
-                        overdue = by != null && by < today,
+                        overdue = by != null && by < today && !n.question,
                         ownTime = false,
                         done = false,
                         snoozedUntil = snoozed,

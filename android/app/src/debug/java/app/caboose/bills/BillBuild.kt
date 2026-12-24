@@ -270,6 +270,9 @@ object BillBuild {
         val today = LocalDate.now(zone)
         val id = FolderDesk.work(ctx).bills(boxes = setOf(gCore.id, pCore.id), since = BillMail.sinceDate(today).toString())
         dao.setChecked(id, now)
+        // Both mailboxes were looked through before, so the page is the one of every day.
+        for (b in listOf(gCore.id, pCore.id)) AppDb.get(ctx).mailHeads().putSpan(app.caboose.folders.MailBoxSpan(id, b, 1, doneAt = now, open = false))
+        dao.setTold(id, FolderTold.write(FolderTold.of(dao.one(id)!!).copy(billsAgain = true, billsDone = true)))
         if (mode == "mail-slow") {
             AppDb.get(ctx).mailReads().put(MailCursor.of(id, gCore.id, ReadPlan.Cursor(), cause = ReadCause.SLOW, nextAt = now + 30 * 60_000L, failures = 1))
             FolderReadStatus.set(id, ReadStatus(ReadState.SOME_FAILING, ReadCause.SLOW, name = "Gmail", time = "18:40", others = "Posteo is read."))

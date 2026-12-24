@@ -64,6 +64,30 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     val asks: List<FolderEntry> = newest.filter { it.doubt == FolderEntry.ASKS && !it.sure }
     /** The bills read from papers, oldest first, with what each said. See [FolderBill]. */
     val bills: List<Pair<FolderEntry, FolderBill.Info>> = entries.filter { !it.gone }.sortedWith(compareBy({ it.at }, { it.id })).mapNotNull { e -> FolderBill.of(e)?.let { e to it } }
+    /**
+     * What says that a bill is paid, by the step of that bill. An entry names its bill. One of version 0.18.1 has only its words, which the bill
+     * of every month shares: it is about the nearest earlier bill with these words and about no other. What the person wrote in words of their
+     * own is about a bill when the folder held only that one.
+     */
+    private val payments: Map<Long, List<FolderEntry>> by lazy {
+        val done = now.filter { it.kind == "event" && it.label == FolderEntry.DONE }.sortedWith(compareBy({ it.at }, { it.id }))
+        // Two entries of 0.18.1 are about two bills, so each takes one that no other has.
+        val taken = done.mapNotNull { BillMail.paidOf(it)?.step?.takeIf { s -> s != 0L } }.toHashSet()
+        done.mapNotNull { d ->
+            val said = BillMail.paidOf(d)
+            if (said != null && said.step != 0L) return@mapNotNull said.step to d
+            val before = bills.map { it.first }.filter { it.who == "person" && maxOf(it.at, if (it.mine) it.fixedAt else 0) <= d.at }
+            val same = before.filter { plain(d.words) == plain(FolderState.did(it.words)) }
+            ((same.filter { it.id !in taken }.ifEmpty { same }).maxWithOrNull(compareBy({ it.at }, { it.id }))?.also { taken += it.id } ?: before.singleOrNull()?.takeIf { d.said && said == null && d.quote != "Done" })?.let { it.id to d }
+        }.groupBy({ it.first }, { it.second })
+    }
+    /** The word that the bill of step [e] is paid, the newest, or null. */
+    fun paidBy(e: FolderEntry): FolderEntry? = payments[e.id]?.maxByOrNull { it.at }
+    private val words: List<Pair<FolderEntry, BillMail.PaidProof>> by lazy { now.filter { it.kind == "event" && it.label == FolderEntry.DONE }.mapNotNull { e -> BillMail.paidOf(e)?.let { e to it } } }
+    /** The word that the bill of a mail is paid, for the steps of the bills of its papers of which nobody knows whether they are the one. */
+    val asked: Map<Long, FolderEntry> by lazy { words.sortedBy { it.first.at }.flatMap { (e, p) -> p.asks.map { it to e } }.toMap() }
+    /** The word about the bill of a mail that the bills [steps] of its papers have now, the newest, or null. */
+    fun paidOver(steps: Set<Long>): FolderEntry? = words.filter { (_, p) -> p.of != null && (p.step in steps || p.asks.any { it in steps }) }.maxByOrNull { it.first.at }?.first
     val numbers: List<FolderEntry> = newest.filter { (it.kind == "number" || it.kind == "person") && (it.replacedBy == null || !it.sure) }.sortedWith(compareBy({ it.at }, { it.id }))
 
     /** The people who wrote by themselves that they are away, with the day they come back, soonest first. One line per person and day. */
@@ -130,10 +154,9 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
         return m.refs.split(' ').any { it in ids }
     }
     private fun ownAfter(e: FolderEntry, since: Long) = inside.filter { it.own && it.at > since && answers(e, it) }.minOfOrNull { it.at }
-    /** True when the person said after [since] that they did [e]. A Done on a card ends only the step with its words. */
-    private fun did(e: FolderEntry, since: Long) = now.filter { d -> d.label == FolderEntry.DONE &&
-        ((d.said && BillMail.paidOf(d) == null && d.at > since && (d.quote != "Done" || plain(d.words) == plain(FolderState.did(e.words)))) ||
-            (BillMail.paidOf(d) != null && d.at >= since && plain(d.words) == plain(FolderState.did(e.words)))) }.minOfOrNull { it.at }
+    /** True when the person said after [since] that they did [e]. A Done on a card ends only the step with its words, and one of a bill only that bill, see [paidBy]. */
+    private fun did(e: FolderEntry, since: Long) = if (FolderBill.of(e) != null) payments[e.id]?.minOfOrNull { it.at }
+        else now.filter { d -> d.label == FolderEntry.DONE && d.said && d.at > since && (d.quote != "Done" || plain(d.words) == plain(FolderState.did(e.words))) }.minOfOrNull { it.at }
 
     /**
      * When the card of its letter said that the step [e] is done, or null. It is the step of the letter itself or one that asks for the same
@@ -142,9 +165,9 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     private fun ended(e: FolderEntry): Long? = now.filter { d -> d.source == FolderEntry.LETTER && d.label == FolderEntry.DONE && d.at >= maxOf(e.at, if (e.mine) e.fixedAt else 0) && newest.any { it.kind == "step" && same(it, d) && (it.id == e.id || holds(it) == e.id && alike(it, e)) } }.minOfOrNull { it.at }
     /**
      * When the person said that they did the step [e], which a later mail asks for again. The model is told what was done, and a step that
-     * has to be done once more gets words that say so, so the same words are the same step.
+     * has to be done once more gets words that say so, so the same words are the same step. Never a bill: next month's has the same words.
      */
-    private fun redone(e: FolderEntry): Long? = if (e.who != "person") null else now.filter { it.said && it.label == FolderEntry.DONE && it.at < e.at && plain(it.words) == plain(did(e.words)) }.minOfOrNull { it.at }
+    private fun redone(e: FolderEntry): Long? = if (e.who != "person" || FolderBill.of(e) != null) null else now.filter { it.said && it.label == FolderEntry.DONE && it.at < e.at && plain(it.words) == plain(did(e.words)) }.minOfOrNull { it.at }
     private fun holds(e: FolderEntry): Long { var x = e; val seen = HashSet<Long>(); while (x.replacedBy != null && seen.add(x.id)) x = byId[x.replacedBy] ?: break; return x.id }
 
     /** What the person has not seen yet. [mails] gave no entry, and [waiting] is how many more wait for them. */
@@ -201,12 +224,19 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
         val since = maxOf(e.at, if (e.mine) e.fixedAt else 0)
         (e.label == "visit" || FolderBill.of(e) != null || ownAfter(e, since) == null) && did(e, since) == null
     }.sortedWith(compareBy({ if (it.who == "person") 0 else 1 }, { it.due.ifEmpty { "9999" } }, { it.id }))
+    /** The steps of the bills of which nobody knows whether they are paid, see [BillCases.unknown]. They stay on the page, and nothing calls them open, due or late. */
+    val unknownBills: Set<Long> by lazy { unknownCases.flatMap { c -> c.papers.map { it.step } }.toSet() }
+    private val unknownCases by lazy { if (bills.isEmpty()) emptyList() else BillCases.of(this, zone, today).filter { it.unknown } }
+    /** Those of [unknownBills] that wait for the person's answer, see [BillCase.asked]: one step for each bill, soonest first. A notice asks about them, and does not call them open. */
+    val askedBills: List<FolderEntry> by lazy { unknownCases.filter { it.asked != null }.map { it.id }.toSet().let { l -> stepCards.filter { it.id in l && it.who == "person" }.sortedWith(compareBy({ it.due.ifEmpty { "9999" } }, { it.id })) } }
     /** Every open step of the person, soonest first. An answer by mail or a word that it is done leaves no row. */
-    val openSteps: List<FolderEntry> = stepCards.filter { it.who == "person" }
+    val openSteps: List<FolderEntry> by lazy { stepCards.filter { it.who == "person" && it.id !in unknownBills } }
+    /** How many steps are said to be open. */
+    private val openCount by lazy { stepCards.count { it.id !in unknownBills } }
 
-    val next: NextStep? = activeSteps.let next@{ all ->
+    val next: NextStep? by lazy { activeSteps.let next@{ all ->
         val order = compareBy<FolderEntry>({ it.due.ifEmpty { "9999" } }, { it.id })
-        val l = all.filter { it.id !in endedSteps }
+        val l = all.filter { it.id !in endedSteps && it.id !in unknownBills }
         val people = l.filter { it.who == "person" }
         fun answeredAt(e: FolderEntry): Long? = maxOf(e.at, if (e.mine) e.fixedAt else 0).let { since -> (if (e.label == "visit" || FolderBill.of(e) != null) null else ownAfter(e, since)) ?: did(e, since) }
         val mineOpen = people.filter { answeredAt(it) == null }
@@ -227,7 +257,7 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
             did != null -> NextStep(false, "You did your part. Wait for $they", promise(day(did)), day(did), null)
             else -> NextStep(true, e.words, FolderCheck.date(e.due), day(e.at), e)
         }
-    }
+    } }
 
     /** The other side, by the name most of the mails have, or null when none of theirs is in the folder. */
     val other: String? get() = inside.filter { !it.own }.groupingBy { it.senderName.ifBlank { Mime.domain(it.sender) } }.eachCount().maxByOrNull { it.value }?.key?.ifBlank { null }
@@ -247,7 +277,7 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     fun own(at: Instant = Instant.now(), hasMail: Boolean = true): String {
         trip?.let { t -> return t.said(at) }
         val n = next; val last = timeline.firstOrNull { it.current && it.kind == "event" }
-        val count = if (stepCards.size > 1) "${stepCards.size} open steps. " else ""
+        val count = if (openCount > 1) "$openCount open steps. " else ""
         val first = when {
             n != null -> if (n.yours) count + "Your turn: ${n.words}" + (n.by?.let { ", by ${on(it)}." } ?: ".")
                 else count + "Waiting for $they since ${on(n.since)}."
@@ -274,8 +304,8 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     /** The sentences on top, with the count line in front once when several steps are open. */
     fun summary(said: String, hasMail: Boolean = true): String {
         val text = said.trim().ifBlank { own(hasMail = hasMail) }
-        if (stepCards.size <= 1) return text
-        val line = "${stepCards.size} open steps."
+        if (openCount <= 1) return text
+        val line = "$openCount open steps."
         return if (text.startsWith(line) || STEPS.containsMatchIn(text)) text else "$line $text"
     }
 
@@ -305,7 +335,7 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     /** True when every day, amount and number in [text] stands in an entry that holds now. */
     fun holds(text: String): Boolean {
         // The count line is the page's own, and it is true when it counts the open steps.
-        val count = if (stepCards.size > 1) "${stepCards.size} open steps. " else ""
+        val count = if (openCount > 1) "$openCount open steps. " else ""
         val plain = if (count.isNotEmpty() && text.startsWith(count)) text.drop(count.length) else text
         val days = (now.flatMap { listOf(it.value.takeIf { _ -> it.kind in dated }, it.due, Leg.of(it)?.end) }.mapNotNull { it?.let(FolderCheck::date) } + now.map { day(it.at) } + away.mapNotNull { it.second } + listOfNotNull(next?.since)).toSet()
         val seen = FolderDates.find(plain)

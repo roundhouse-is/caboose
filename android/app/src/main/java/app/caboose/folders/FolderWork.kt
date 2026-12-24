@@ -132,11 +132,17 @@ class FolderWork(
     internal val sameBring: suspend (String, String) -> Boolean? = { _, _ -> null },
     /** Keeps a copy of a file for another folder and the mail or paper there, see [FolderFiles.duplicate]. Gives its number, or 0 when it could not. */
     internal val copied: suspend (file: FolderFile, folder: Long, mail: Long) -> Long = { _, _, _ -> 0L },
+    /** The chance of each sender that bills or payment notes come from there, null for one without a readable answer, or null when nobody answered. Without a judge every sender may have sent some. */
+    internal val billSenders: suspend (List<BillMail.SenderFacts>) -> List<Double?>? = { l -> l.map { null } },
+    /** Where the look of Your bills keeps how far it came. */
+    internal val billHeads: MailHeadDao = HeadsInMemory(),
+    /** Between two steps of a look through a whole span, see [MailSpan]. */
+    internal val pause: () -> Unit = { Thread.sleep(MailSpan.PAUSE_MS) },
 ) {
     /** True when a question to the decision model could not reach the server. */
     var serverUnreachable: () -> Boolean = { false }
 
-    private fun row(l: Linked, box: String, f: Full): FolderMail {
+    internal fun row(l: Linked, box: String, f: Full): FolderMail {
         val h = f.header; val own = h.from.equals(l.address, true); val check = f.parsed.header("authentication-results")
         // A forward is judged by what it was: its original sender, subject and day. The one who forwarded it is never its sender.
         val j = Forwarded.judge(h.from, MailText.header(h.fromName), MailText.header(h.subject), h.dateMs, f.parsed.text, f.parsed.header("resent-from"))
@@ -147,6 +153,13 @@ class FolderWork(
     }
 
     private fun hosts(f: Full) = f.parsed.links.mapNotNull { runCatching { java.net.URI(it).host }.getOrNull() }.distinct().take(40).joinToString(" ")
+
+    /** One connection for each mailbox while many mails are fetched, so that a long list is not as many sign-ins. */
+    internal class Held(boxes: List<Linked>) : AutoCloseable {
+        private val all = boxes.associateBy { it.id }; private val open = HashMap<String, MailBackend>()
+        fun of(box: String): MailBackend? = open[box] ?: all[box]?.takeIf { it.trouble == null }?.open()?.keepOpen()?.also { open[box] = it }
+        override fun close() { open.values.forEach { runCatching { it.close() } }; open.clear() }
+    }
 
     private class SearchBox(val mails: List<FolderMail>, val missed: String? = null)
 
@@ -395,7 +408,9 @@ class FolderWork(
         }
         return writing.withLock {
             val all = dao.mailsOnce(id)
-            val had = all.firstOrNull { !it.isPaper && ((it.messageId.isNotEmpty() && it.messageId == r.messageId) || (it.account == r.account && it.uid != 0L && it.uid == r.uid)) }
+            val same = all.firstOrNull { !it.isPaper && ((it.messageId.isNotEmpty() && it.messageId == r.messageId) || (it.account == r.account && it.uid != 0L && it.uid == r.uid)) }
+            // Your bills keeps a mail that it left out without its words, so the mail takes the place of that row.
+            val had = same?.takeUnless { it.place == FolderMail.OUT && it.sender.isEmpty() && it.text.isEmpty() }; if (same != null && had == null) dao.dropMails(listOf(same.id))
             if (had?.place == FolderMail.IN) return@withLock AddMailResult(PutStatus.ALREADY, had)
             val now = clock()
             val added = if (had != null) {
@@ -511,17 +526,36 @@ class FolderWork(
     suspend fun named(name: String): Long? = dao.allOnce().filter { (it.state == Folder.KEPT || it.state == Folder.CLOSED) && (it.shown.equals(name.trim(), true) || it.name.equals(name.trim(), true)) }.maxByOrNull { it.createdAt }?.id
 
     /** True when the mailbox has not been looked at for [LOOK_MS], or when the person asks for it [now]. Never for a closed folder or without a mailbox. */
-    suspend fun due(id: Long, now: Boolean = false) = dao.one(id)?.let { it.state == Folder.KEPT && ReadLine.lookRuns(accounts().isNotEmpty()) && (now || clock() - it.checkedAt !in 0 until LOOK_MS) } == true
+    suspend fun due(id: Long, now: Boolean = false) = dao.one(id)?.let { it.state == Folder.KEPT && ReadLine.lookRuns(accounts().isNotEmpty()) && (now || clock() - it.checkedAt !in 0 until LOOK_MS || unfinished(it)) } == true
+
+    /** True when Your bills [f] has a mailbox, one of [only] when given, whose span was not looked through to its end and that does not wait for its next try. */
+    suspend fun unfinished(f: Folder, only: Set<String>? = null): Boolean {
+        if (f.kind != Folder.BILLS || f.state != Folder.KEPT) return false
+        val spans = billHeads.spans(f.id).associateBy { it.boxId }; val waits = cursors?.all(f.id).orEmpty().associateBy { it.boxId }; val now = clock()
+        return accounts().filter { it.id in f.boxIds() && it.trouble == null && it.store.value.read && (only == null || it.id in only) }
+            .any { l -> spans[l.id]?.finished != true && waits[l.id].let { it?.causeOrNull() == null || it.nextAt in 1..now } }
+    }
+    /** True when the span of every mailbox that is on for Your bills [f] was looked through to its end. */
+    suspend fun through(f: Folder): Boolean = billHeads.spans(f.id).filter { it.finished }.map { it.boxId }.containsAll(accounts().map { it.id }.filter { it in f.boxIds() })
+    /** How far the look through the span of Your bills is, as so many of about so many. */
+    suspend fun far(id: Long): Pair<Int, Int> = BillLook.far(billHeads, id)
+    /** The same for each mailbox by itself. */
+    suspend fun reach(id: Long): List<BoxReach> = BillLook.reach(billHeads, id)
+    /** True while the first look of [f] goes on, see [BillsPage.first]. */
+    suspend fun firstLook(f: Folder): Boolean {
+        val spans = billHeads.spans(f.id).associateBy { it.boxId }; val waits = cursors?.all(f.id).orEmpty().associateBy { it.boxId }
+        return BillsPage.first(accounts().map { it.id }.filter { it in f.boxIds() }.map { b -> ((spans[b]?.doneAt ?: 0L) > 0L) to (waits[b]?.causeOrNull() != null) })
+    }
 
     /**
      * Looks for mails that came since the last look and places them by the rules. What fits is in and gets read next, the rest waits.
-     * Gives why a mailbox could not be asked, one sentence for each.
+     * Gives why a mailbox could not be asked, one sentence for each. [far] hears how far the first look through the span of Your bills is.
      */
-    suspend fun look(id: Long): List<String> {
+    suspend fun look(id: Long, far: (Int, Int) -> Unit = { _, _ -> }): List<String> {
         val f = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return emptyList(); val at = clock()
         if (!ReadLine.lookRuns(accounts().isNotEmpty())) return emptyList()
         val today = Instant.ofEpochMilli(at).atZone(zone).toLocalDate()
-        if (f.kind == Folder.BILLS) return lookBills(f, at, today)
+        if (f.kind == Folder.BILLS) return BillLook(this, f, at, today, far).run()
         val isHealth = f.kind == Folder.HEALTH
         val healthBoxes = if (isHealth) f.boxIds() else emptySet()
         if (isHealth && healthBoxes.isEmpty()) return emptyList()
@@ -582,39 +616,19 @@ class FolderWork(
     }
 
     /**
-     * Looks in the mailboxes turned on for Your bills. Triage uses only the server decision model ([billMail]);
-     * mails classified as `other` or left unanswered are kept bare as OUT so they are not asked again.
+     * Once after the update that learned to keep a bill without an account: the mails and papers of Your bills that gave no bill are read again.
+     * What they gave stays until the new answer is here, see [read], so nothing is lost while the server is away. One that the person put a word
+     * on, or whose paper gave the bill, is not touched.
      */
-    private suspend fun lookBills(f: Folder, at: Long, today: LocalDate): List<String> {
-        val boxes = f.boxIds()
-        if (boxes.isEmpty()) return emptyList()
-        val old = dao.mailsOnce(f.id)
-        val hasMail = old.any { !it.isPaper }
-        val since = if (!hasMail) FolderTold.of(f).billsSince.ifBlank { BillMail.sinceDate(today).toString() }
-            else Instant.ofEpochMilli(f.checkedAt).atZone(zone).toLocalDate().minusDays(2).toString()
-        val (found, missed) = search(listOf(ImapSearch.build(after = since)), PER_LOOK, reach = Reach(boxes = boxes), folderId = f.id)
-        val new = same(old + found).drop(old.size)
-        val placed = ArrayList<FolderMail>()
-        for (m in new) {
-            if (dao.one(f.id)?.state != Folder.KEPT) return emptyList()
-            if (m.own || m.newsletter || m.failed || MailText.suspicious(m.subject, m.text)) {
-                placed += m.copy(folderId = f.id, place = FolderMail.OUT, fits = "no", foundAt = at, sender = "", senderName = "", subject = "", text = "", hosts = "", refs = "", number = "", data = "")
-                continue
-            }
-            val facts = BillMail.MailFacts(m.senderName.ifBlank { m.sender }, m.subject, emptyList(), FolderRead.fresh(m.text).take(SNIPPET))
-            val pick = BillMail.triage(billMail(facts))
-            placed += if (pick == BillMail.TRIAGE_BILL || pick == BillMail.TRIAGE_PAID) {
-                m.copy(folderId = f.id, place = FolderMail.IN, fits = "yes", foundAt = at)
-            } else {
-                m.copy(folderId = f.id, place = FolderMail.OUT, fits = "no", foundAt = at, sender = "", senderName = "", subject = "", text = "", hosts = "", refs = "", number = "", data = "")
-            }
-        }
-        if (placed.isNotEmpty()) writing.withLock {
-            if (dao.one(f.id)?.state != Folder.KEPT) return emptyList()
-            dao.insertMails(placed)
-        }
-        if (missed.isEmpty()) dao.setChecked(f.id, at)
-        return missed
+    private suspend fun billsAgain(id: Long) = writing.withLock {
+        val f = dao.one(id)?.takeIf { it.kind == Folder.BILLS } ?: return@withLock; val told = FolderTold.of(f)
+        if (told.billsAgain) return@withLock
+        val mails = dao.mailsOnce(id); val entries = dao.entriesOnce(id); val today = Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate()
+        val word = entries.filter { it.source == FolderEntry.MAIL && (it.fix.isNotEmpty() || it.confirmed) }.map { it.sourceId }.toSet()
+        val bills = entries.filter { it.source == FolderEntry.MAIL && !it.gone && FolderBill.of(it) != null }.map { it.sourceId }.toSet()
+        val again = mails.filter { m -> m.place == FolderMail.IN && !m.own && m.id !in word && mails.none { it.part == m.id && (it.id in bills || it.id in word) } && BillMail.mailLine(m, entries, today, mails) == BillMail.NO_BILL }
+        dao.updateMails(again.map { it.copy(readAt = 0, why = "") })
+        dao.setTold(id, FolderTold.write(told.copy(billsAgain = true)))
     }
 
     /** What a trip folder's look searches for: the [words] of its frame, over the [window] of its days. [again]: the frame's span is not the one last searched. */
@@ -1162,13 +1176,13 @@ class FolderWork(
         val freed = writing.withLock { if (gather(id)) settled(id); relink(id) }
         if (freed.size > 1) retwin(id, freed)
         val isBills = dao.one(id)?.kind == Folder.BILLS
+        if (isBills) billsAgain(id)
         val pendingPaid = ArrayList<BillMail.PaidRead>()
         val todo = dao.mailsOnce(id).let { all -> all.filter { it.place == FolderMail.IN && it.readAt == 0L && FolderPapers.ready(it, all) } }.sortedBy { it.at }
         if (isOrder(id)) readOrder(id, todo, progress)
         else if (todo.isNotEmpty()) {
             progress(0, todo.size)
-            val boxes = accounts().associateBy { it.id }
-            val fetched = todo.map { m -> whole(m, boxes[m.account]) }; val whole = fetched.map { it.first }
+            val fetched = Held(accounts()).use { held -> todo.map { m -> whole(m, held, isBills) } }; val whole = fetched.map { it.first }
             val texts = whole.associateBy { it.id }
             // The papers of a mail are there when it was read before, as after a restore.
             val files = dao.mailsOnce(id).let { all -> fetched.associate { (m, names) -> m.id to (names + all.filter { it.part == m.id }.map { it.subject }).distinct() } }
@@ -1221,17 +1235,21 @@ class FolderWork(
                     // A paper is a bill when the model said so: a debit, a paid invoice and a receipt need no account, and code checked its fields.
                     val saidPaper = BillPaper.read(checked, m.id)
                     if (isBills) BillMail.readPaid(checked, m, zone)?.let { pendingPaid += it }
-                    val readBill = if ((m.isPaper || isBills) && FolderPapers.terms(m)) FolderBill.read(m.text, Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate(), saidPaper) else null
+                    val readBill = if ((m.isPaper || isBills) && FolderPapers.terms(m)) FolderBill.read(m.text, Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate(), saidPaper, FolderBill.codes(m)) else null
+                    // A mail that is read again: what it gave before goes with the new answer, except a bill, what says that one was paid, and what the person put a word on.
+                    if (isBills) dropIds += dao.entriesOnce(id).filter { it.source == FolderEntry.MAIL && it.sourceId == m.id && it.fix.isEmpty() && !it.confirmed && it.label != FolderEntry.DONE && FolderBill.of(it) == null }.map { it.id }
                     // A mail whose attached paper already gave the bill does not make a second one when it is read again.
                     val siblingPaperBill = isBills && !m.isPaper && papers.any { p -> p.part == m.id && snapKnown.any { e -> e.source == FolderEntry.MAIL && e.sourceId == p.id && !e.gone && FolderBill.of(e) != null } }
+                    var payLink = ""
                     val replacedIds = if (isBills && m.isPaper && m.part != 0L && readBill != null) {
                         // The attached PDF replaces any preliminary bill step read from the parent mail body.
                         // Drop rather than mark GONE, because GONE tells FolderState.settle the person rejected it.
                         val parentSteps = snapKnown.filter { it.source == FolderEntry.MAIL && it.sourceId == m.part && FolderBill.of(it) != null && !it.gone }
                         dropIds += parentSteps.map { it.id }
+                        payLink = parentSteps.firstNotNullOfOrNull { e -> FolderBill.of(e)?.link?.ifEmpty { null } }.orEmpty()
                         parentSteps.map { it.id }.toSet()
                     } else emptySet()
-                    val billed = if (m.isPaper || isBills) FolderBill.merge(m, checked, if (siblingPaperBill) null else readBill, saidPaper) else checked.filterNot { it.kind == BillJoin.KIND }
+                    val billed = if (m.isPaper || isBills) FolderBill.merge(m, checked, if (siblingPaperBill) null else readBill, saidPaper, payLink) else checked.filterNot { it.kind == BillJoin.KIND }
                     val knownForFit = if (replacedIds.isEmpty()) snapKnown else snapKnown.filterNot { it.id in replacedIds }
                     Bookings.join(m, billed).let { if (m.isPaper) FolderPapers.fit(m, it, papers, knownForFit, zone) else it }
                         .mapNotNull { e ->
@@ -1255,10 +1273,48 @@ class FolderWork(
                         val kept = stay.map { i -> rows[i].let { e -> if (e.source == FolderEntry.MAIL) e.copy(sourceId = homes[e.sourceId] ?: e.sourceId) else e } }
                         // What a bill of a paper replaces stays when that bill is not kept.
                         val dropped = if (homes.values.any { it == null } && kept.none { FolderBill.of(it) != null }) emptyList() else dropIds
+                        // What the person said of the bill of a mail holds for the bill of its paper, also when they said it while the paper was read.
+                        val part = nowMails.filter { it.part != 0L }.associate { it.id to it.part }
+                        val came = kept.filter { FolderBill.of(it) != null }.map { it.sourceId }.toSet().filter { it in part }
+                        val before = if (dropped.isEmpty() && came.isEmpty()) null else FolderState(nowMails, dao.entriesOnce(id), zone)
+                        // The bills that other papers of the same mails gave before.
+                        val beside = before?.bills.orEmpty().filter { (e, _) -> e.id !in dropped && e.sourceId !in came && part[e.sourceId]?.let { m -> came.any { part[it] == m } } == true }
+                        // Two papers of a mail that are one bill make one: the first of them, with what only the other says.
+                        val besides = beside.associateTo(LinkedHashMap()) { (e, i) -> e.id to i }; val news = LinkedHashMap<Int, FolderBill.Info>(); val twins = HashSet<Int>()
+                        for ((n, e) in kept.withIndex()) {
+                            val i = FolderBill.of(e) ?: continue; val mail = part[e.sourceId] ?: continue
+                            val there = beside.firstOrNull { (o, _) -> part[o.sourceId] == mail && FolderBill.twins(FolderBill.released(besides.getValue(o.id)), i) }?.first?.id
+                            val here = news.keys.firstOrNull { part[kept[it].sourceId] == mail && FolderBill.twins(news.getValue(it), i) }
+                            if (there != null) besides[there] = FolderBill.filled(besides.getValue(there), i) else if (here != null) news[here] = FolderBill.filled(news.getValue(here), i) else { news[n] = i; continue }
+                            twins += n
+                        }
+                        // What was said of the bill of a mail, that it is paid too, goes to the one bill of its papers that is the same. When none is, or all of them together are, the person is asked.
+                        class Word(val entry: FolderEntry?, val of: FolderBill.Of, val besides: List<Long>, val news: List<Int>, val at: Int?)
+                        val words = came.mapNotNull { part[it] }.distinct().mapNotNull { mail ->
+                            val old = before?.bills.orEmpty().lastOrNull { (e, _) -> e.id in dropped && e.sourceId == mail }
+                            val near = beside.map { it.first }.filter { part[it.sourceId] == mail }.map { it.id }; val mine = news.keys.filter { part[kept[it].sourceId] == mail }
+                            val holder = near.firstOrNull { besides.getValue(it).held != null }
+                            val entry = old?.let { before!!.paidBy(it.first) } ?: before?.paidOver(near.toSet())
+                            val of = old?.second?.let(FolderBill::mark) ?: entry?.let(BillMail::paidOf)?.of ?: holder?.let { besides.getValue(it).held?.of } ?: return@mapNotNull null
+                            val hit = FolderBill.one(of, near.map(besides::getValue) + mine.map(news::getValue), entry != null)
+                            val source = old?.second ?: holder?.let { FolderBill.heldOf(besides.getValue(it)) }
+                            if (source != null) mine.forEachIndexed { k, n -> val same = hit == near.size + k; if (same || old != null) news[n] = FolderBill.carry(news.getValue(n), source, same, of) }
+                            near.forEachIndexed { k, id -> if (hit != k) besides[id] = FolderBill.released(besides.getValue(id)) }
+                            Word(entry, of, near, mine, hit)
+                        }
+                        fun with(e: FolderEntry, i: FolderBill.Info) = e.copy(plan = FolderBill.write(i), words = FolderBill.pay(i), due = i.due)
+                        val left = kept.indices.filter { it !in twins }; val said = left.map { n -> news[n]?.let { with(kept[n], it) } ?: kept[n] }
                         if (dropped.isNotEmpty()) dao.dropEntries(dropped)
                         val readMails = nowMails.filter { it.id in at }.map { it.copy(readAt = clock(), why = if (it.why == FolderMail.READING) "" else it.why, title = titles[at[it.id]] ?: it.title) }
-                        val inserted = if (kept.isNotEmpty()) dao.keepReadIds(kept, readMails) else { if (readMails.isNotEmpty()) dao.updateMails(readMails); emptyList() }
-                        val remap = stay.mapIndexed { n, i -> tempRows[i].id to inserted[n] }.toMap()
+                        val inserted = if (said.isNotEmpty()) dao.keepReadIds(said, readMails) else { if (readMails.isNotEmpty()) dao.updateMails(readMails); emptyList() }
+                        val ids = left.zip(inserted).toMap()
+                        val moves = words.mapNotNull { w -> w.entry?.let { d ->
+                            val steps = w.besides + w.news.map(ids::getValue); val asks = if (w.at == null) steps.filterIndexed { k, _ -> (w.besides.getOrNull(k)?.let(besides::getValue) ?: news.getValue(w.news[k - w.besides.size])).paper !in BillPaper.settled } else emptyList()
+                            d.copy(plan = BillMail.writePaid((BillMail.paidOf(d) ?: BillMail.PaidProof()).copy(step = w.at?.let(steps::get) ?: BillMail.GONE, of = w.of, asks = asks)))
+                        } }
+                        val changed = beside.filter { (e, i) -> besides[e.id] != i }.map { (e, _) -> with(e, besides.getValue(e.id)) }
+                        (moves + changed).takeIf { it.isNotEmpty() }?.let { dao.updateEntries(it) }
+                        val remap = left.mapIndexed { k, n -> tempRows[stay[n]].id to inserted[k] }.toMap()
                         mergeMoved(id, asked.answers, remap)
                         dao.one(id)?.let { f -> FolderBill.name(f, dao.mailsOnce(id), dao.entriesOnce(id))?.let { dao.setName(id, it) } }
                         settled(id)
@@ -1332,7 +1388,7 @@ class FolderWork(
             val step = state.bills.firstOrNull { it.first.id == hit }?.first ?: continue
             val paidDay = FolderCheck.date(r.day) ?: today
             val paidMs = maxOf(paidDay.atTime(12, 0).atZone(zone).toInstant().toEpochMilli(), step.at + 1)
-            val proof = BillMail.PaidProof(how = r.how, who = r.who, day = paidDay.toString(), title = r.title, mail = r.mailId)
+            val proof = BillMail.PaidProof(how = r.how, who = r.who, day = paidDay.toString(), title = r.title, mail = r.mailId, step = step.id)
             val done = FolderEntry(folderId = id, kind = "event", label = FolderEntry.DONE, words = FolderState.did(step.words), quote = r.quote,
                 source = FolderEntry.MAIL, sourceId = r.mailId, at = paidMs, plan = BillMail.writePaid(proof))
             dao.insertEntries(listOf(done))
@@ -1370,7 +1426,7 @@ class FolderWork(
             val step = state.bills.firstOrNull { it.first.id == m.caseId }?.first ?: return@mapNotNull null
             val paidDay = FolderCheck.date(m.day) ?: today
             val paidMs = maxOf(paidDay.atTime(12, 0).atZone(zone).toInstant().toEpochMilli(), step.at + 1)
-            val proof = BillMail.PaidProof(how = BillMail.HOW_STATEMENT, day = paidDay.toString())
+            val proof = BillMail.PaidProof(how = BillMail.HOW_STATEMENT, day = paidDay.toString(), step = step.id)
             FolderEntry(folderId = id, kind = "event", label = FolderEntry.DONE, words = FolderState.did(step.words), quote = m.quote,
                 source = FolderEntry.SAID, sourceId = -paidMs, at = paidMs, fix = FolderEntry.MINE, fixedAt = clock(), plan = BillMail.writePaid(proof))
         }
@@ -1636,12 +1692,91 @@ class FolderWork(
         }
     }
 
+    /** What the person's answer about a sender changed, for [undoAnswer]: the [mails] as they were, and the senders that the next look goes through [again]. */
+    data class Answered(val mails: List<FolderMail>, val again: List<MailSenderSaid> = emptyList())
+
+    /**
+     * The person's answer for the [mails] of one sender that may be bills. After a yes the next look fetches the other mails of that sender
+     * and judges those that were left out again, with this answer as an example. A no is kept with the mails alone and shuts nobody out, see
+     * [BillLook].
+     */
+    suspend fun answerBills(id: Long, mails: Set<Long>, bill: Boolean): Answered {
+        val who = dao.mailsOnce(id).filter { it.id in mails }.map { it.sender.lowercase() }.toSet()
+        val old = decide(id, mails, bill)
+        return Answered(old, if (bill) senderAgain(id, who) else emptyList())
+    }
+    /** Undo of [answerBills]. What was judged again meanwhile stays judged. */
+    suspend fun undoAnswer(id: Long, a: Answered) {
+        undo(id, mails = a.mails)
+        writing.withLock { val now = billHeads.senders(id).map { it.sender }.toSet(); billHeads.putSenders(a.again.filter { it.sender in now }.map { it.copy(chance = 1.0) }) }
+    }
+
+    /** Lets the next look go through the mails of [senders] in each mailbox once more. Nothing of a judged mail is kept, so it asks the mailbox for them. */
+    private suspend fun senderAgain(id: Long, senders: Set<String>): List<MailSenderSaid> = writing.withLock {
+        // The span counts as not looked through, so that the work goes on also when the app ends before the look.
+        val spans = billHeads.spans(id); spans.forEach { billHeads.putSpan(it.copy(open = true)) }
+        spans.flatMap { s -> senders.filter { it.isNotBlank() }.map { MailSenderSaid(id, BillLook.again(s.boxId, it), BillLook.AGAIN) } }.also { billHeads.putSenders(it) }
+    }
+
+    /** The person says that [found] of the mailbox [box] is a bill: it is put in, and the other mails of its sender are judged again. */
+    suspend fun addBillMail(id: Long, box: String, found: Full): AddMailResult { val r = addMail(id, box, found); senderAgain(id, setOf(found.header.from.lowercase())); return r }
+
+    /**
+     * The person fills in what could not be read of the bill of step [entry]: its [amount] with its [currency], its last [day], or that there is
+     * no day. The bill says that it was typed. Gives the step as it was, for Undo, or null when there is no such bill.
+     */
+    suspend fun fillBill(id: Long, entry: Long, amount: String = "", currency: String = "", day: java.time.LocalDate? = null, noDay: Boolean = false): FolderEntry? = writing.withLock {
+        val old = dao.entriesOnce(id).firstOrNull { it.id == entry && !it.gone } ?: return@withLock null
+        var info = FolderBill.of(old) ?: return@withLock null
+        if (amount.isNotBlank()) info = info.copy(amount = BillMail.normalizeAmount(amount) ?: return@withLock null, currency = currency.trim().uppercase(), check = false, typed = (info.typed + FolderBill.AMOUNT).distinct()).let { FolderBill.own(it, FolderBill.AMOUNT) }
+        if (day != null || noDay) info = FolderBill.own(info, FolderBill.DAY, FolderBill.NO_DAY)
+        if (day != null) info = info.copy(due = "$day", counted = false, noDay = false, typed = (info.typed + FolderBill.DAY).distinct())
+        else if (noDay) info = info.copy(due = "", counted = false, noDay = true, typed = info.typed - FolderBill.DAY)
+        dao.updateEntries(listOf(old.copy(plan = FolderBill.write(info), words = FolderBill.pay(info), due = info.due))); settled(id)
+        old
+    }
+
+    /** The person says that the bills of [steps] are paid. Nobody knows since when, unless the word about the bill of its mail has the day, see [FolderState.asked]. Gives the entries that say so, for [untell]. */
+    suspend fun oldPaid(id: Long, steps: Set<Long>): List<Long> = writing.withLock {
+        if (dao.one(id)?.state != Folder.KEPT) return@withLock emptyList()
+        val at = clock(); val state = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone); val open = state.stepCards.filter { it.id in steps && it.who == "person" && FolderBill.of(it) != null }
+        fun day(e: FolderEntry) = state.asked[e.id]?.let { d -> BillMail.paidOf(d)?.takeIf { !it.undated }?.day?.ifEmpty { "${Instant.ofEpochMilli(d.at).atZone(zone).toLocalDate()}" } }.orEmpty()
+        dao.insertEntries(open.map { e -> FolderEntry(folderId = id, kind = "event", label = FolderEntry.DONE, words = FolderState.did(e.words), quote = "Done", source = FolderEntry.SAID, sourceId = -at, at = at, fix = FolderEntry.MINE, fixedAt = at, plan = BillMail.writePaid(day(e).let { BillMail.PaidProof(day = it, undated = it.isEmpty(), step = e.id) })) })
+            .also { settled(id) }
+    }
+
     /** The person moves the bill of step [entry] to [section]. Gives the step as it was, for Undo, or null when there is no such bill. Later bills of that payee follow it. */
     suspend fun moveBill(id: Long, entry: Long, section: String): FolderEntry? = writing.withLock {
         val old = dao.entriesOnce(id).firstOrNull { it.id == entry && !it.gone } ?: return@withLock null
         val info = FolderBill.of(old)?.takeIf { s -> BillSections.all.any { it.key == section } } ?: return@withLock null
         dao.updateEntries(listOf(old.copy(plan = FolderBill.write(info.copy(section = section, how = BillSections.PERSON)))))
         old
+    }
+
+    /**
+     * The person says that the bill of step [entry], of which nobody knew whether it is paid, is not paid yet: it is open with its day again.
+     * Gives the step as it was, for Undo with [undo], or null when nothing was kept.
+     */
+    suspend fun notPaidYet(id: Long, entry: Long): FolderEntry? = writing.withLock {
+        if (dao.one(id)?.state != Folder.KEPT) return@withLock null
+        val entries = dao.entriesOnce(id)
+        if (entry !in FolderState(dao.mailsOnce(id), entries, zone).unknownBills) return@withLock null
+        owe(entries, entry)
+    }
+    private suspend fun owe(entries: List<FolderEntry>, entry: Long): FolderEntry? {
+        val old = entries.firstOrNull { it.id == entry && !it.gone } ?: return null
+        val info = FolderBill.of(old) ?: return null
+        dao.updateEntries(listOf(old.copy(plan = FolderBill.write(FolderBill.own(info.copy(owed = true), FolderBill.OWED)))))
+        return old
+    }
+    /**
+     * "Not paid after all" for the bill [c], of which [done] says that it is paid. A word about the bill of its mail stays, because it may be
+     * about another one, and this bill is not paid. Gives the entries as they were, for Undo with [undo].
+     */
+    suspend fun unpaid(id: Long, c: BillCase, done: FolderEntry): List<FolderEntry> {
+        val word = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone).asked.let { l -> c.papers.firstNotNullOfOrNull { l[it.step] } } ?: return takeOut(id, done.id)
+        val old = if (word.id == done.id) emptyList() else takeOut(id, done.id)
+        return old + listOfNotNull(writing.withLock { if (dao.one(id)?.state != Folder.KEPT) null else owe(dao.entriesOnce(id), c.id) })
     }
 
     /**
@@ -1711,8 +1846,7 @@ class FolderWork(
     private suspend fun readOrder(id: Long, todo: List<FolderMail>, progress: suspend (Int, Int) -> Unit) {
         if (todo.isNotEmpty()) {
             progress(0, todo.size)
-            val boxes = accounts().associateBy { it.id }
-            val fetched = todo.map { m -> whole(m, boxes[m.account]) }
+            val fetched = Held(accounts()).use { held -> todo.map { m -> whole(m, held, false) } }
             val texts = fetched.associate { (m, _) -> m.id to m }
             writing.withLock { dao.updateMails(dao.mailsOnce(id).filter { it.id in texts }.map { texts.getValue(it.id) }) }
             val m = model(); val zone = zone
@@ -1757,8 +1891,8 @@ class FolderWork(
      * The search cuts long mails short, so each one is fetched once more, with the names of the files that came with it. When that fails, the
      * copy of the search stays.
      */
-    private fun whole(m: FolderMail, l: Linked?): Pair<FolderMail, List<String>> = runCatching { l?.takeIf { it.trouble == null && !m.isPaper }?.open()?.get(m.box, m.uid) }.getOrNull()
-        ?.takeIf { it.header.messageId == m.messageId }?.let { f -> relayed(m, f).copy(text = MailText.clean(f.parsed.text), hosts = hosts(f), data = f.parsed.data, look = f.parsed.look) to FolderPapers.attached(f.files).ifEmpty { f.parsed.attachments.map { MailText.header(it.name) } } } ?: (m to emptyList())
+    private fun whole(m: FolderMail, held: Held, bills: Boolean): Pair<FolderMail, List<String>> = runCatching { if (m.isPaper) null else held.of(m.account)?.get(m.box, m.uid) }.getOrNull()
+        ?.takeIf { it.header.messageId == m.messageId }?.let { f -> relayed(m, f).let { r -> r.copy(text = MailText.clean(f.parsed.text).let { if (bills) BillMail.withLinks(it, f.parsed.named, r.sender) else it },hosts = hosts(f), data = f.parsed.data, look = f.parsed.look) } to FolderPapers.attached(f.files).ifEmpty { f.parsed.attachments.map { MailText.header(it.name) } } } ?: (m to emptyList())
 
     /** [m] from the original sender, when a relay brought it and an older version kept the relay's alias. */
     private fun relayed(m: FolderMail, f: Full): FolderMail = if (m.sender != f.header.from) m else
@@ -2386,7 +2520,7 @@ class FolderWork(
             val rb = mergedEntries[i].replacedBy ?: continue
             entryMap[rb]?.let { mergedEntries[i] = mergedEntries[i].copy(replacedBy = it) }
         }
-        for (i in mergedEntries.indices) if (mergedEntries[i].id in copiedFromOther) mergedEntries[i] = Closing.renumbered(mergedEntries[i], entryMap)
+        for (i in mergedEntries.indices) if (mergedEntries[i].id in copiedFromOther) mergedEntries[i] = FolderBill.renumbered(BillMail.renumbered(Closing.renumbered(mergedEntries[i], entryMap), entryMap, mailMap), entryMap)
         // What the decision model says are two steps of one task stay once, with both sources kept.
         val kt = FolderTold.of(k); val ot = FolderTold.of(o)
         fun remapKey(key: String): String = key.split(':').mapIndexed { i, p -> if (i > 0) p.toLongOrNull()?.let { entryMap[it]?.toString() } ?: p else p }.joinToString(":")
@@ -2419,6 +2553,7 @@ class FolderWork(
                 settled = settled.toMutableList().also { it[bi] = settled[bi].copy(replacedBy = aid) }
             }
         }
+        settled = FolderBill.toTwins(settled)
         val finalIds = settled.map { it.id }.toSet()
         val finalMoved = movedCache.filterKeys { key -> pair(key)?.let { (a, b) -> a in finalIds && b in finalIds } == true }
         // What the folders know: reminders off only if both were off.
@@ -2576,14 +2711,17 @@ class FolderWork(
     companion object {
         /** Held while something is taken from the tables and written back, never while a mailbox or a model is asked, so a tap counts at once. */
         internal val writing = Mutex()
-        suspend fun replace(dao: FolderDao, c: FolderCopy) = writing.withLock { dao.replace(c) }
-        private const val BOX = "all"
+        suspend fun replace(dao: FolderDao, c: FolderCopy) = writing.withLock {
+            val mails = c.mails.groupBy { it.folderId }
+            dao.replace(if (c.links) c else FolderCopy(c.folders, c.mails, c.entries.groupBy { it.folderId }.flatMap { (f, l) -> FolderBill.mended(l, mails[f].orEmpty()) }, c.files))
+        }
+        internal const val BOX = "all"
         private const val TERMS = 4
         private const val PER_TERM = 20
         private const val PER_LOOK = 50
         private const val MOST = 40
         const val LOOK_MS = 300_000L
-        private const val SNIPPET = 500
+        internal const val SNIPPET = 500
         /** How much of a mail says what it is about, and how many days before it the sender's other mails are looked for. */
         private const val START = 4_000
         private const val BACK = 180L

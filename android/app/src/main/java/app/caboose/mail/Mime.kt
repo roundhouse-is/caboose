@@ -15,6 +15,8 @@ data class Parsed(
     val data: String = "",
     /** The shape of its HTML as JSON of [MailLook]. Blank for plain text mails. */
     val look: String = "",
+    /** The words and the address of each link of its HTML, for a reading that needs to know where one goes. None is followed. */
+    val named: List<Pair<String, String>> = emptyList(),
 ) {
     fun header(n: String) = headers[n.lowercase()].orEmpty()
 }
@@ -115,7 +117,8 @@ object Mime {
         // What a relay wrapped around the mail is no part of it, and neither are the links in its banner.
         val own = Forwarded.unwrap(if (plain.isNotBlank()) plain.toString().take(MailText.MOST_HTML) else MailText.htmlToText(html.toString()))
         val banner = own.removed.joinToString("\n")
-        val anchors = anchor.findAll(html).map { a -> MailText.decodeEntities(a.groupValues[1]) to a.groupValues[2].replace(tags, "").let(MailText::decodeEntities).replace(Regex("\\s+"), " ").trim() }.filter { it.first.startsWith("http") }.toList()
+        val every = anchor.findAll(html).map { a -> MailText.decodeEntities(a.groupValues[1]) to a.groupValues[2].replace(tags, "").let(MailText::decodeEntities).replace(Regex("\\s+"), " ").trim() }.toList()
+        val anchors = every.filter { it.first.startsWith("http") }; val codes = every.filter { it.first.startsWith("upi://", true) }
         // The site of the relay is where the links of its banner go. Its other links, as to its dashboard at the end, are its too.
         val relay = anchors.filter { (_, t) -> t.length >= 4 && t in banner }.mapNotNull { host(it.first) }.toSet()
         val links = anchors.filter { host(it.first) !in relay }.map { it.first }
@@ -123,7 +126,7 @@ object Mime {
         val text = (own.text.lines().let { l -> l.dropLastWhile { it.isBlank() || it.trim() in theirs } }.joinToString("\n") + fwd).let { if (it.length <= MailText.MOST) it else it.take(MailText.MOST).substringBeforeLast('\n') + "\n" + MailText.CUT }
         val hs = root.headers.mapValues { decoded(it.key, it.value) }
         val look = if (html.isBlank()) "" else MailLook.encode(MailLook.of(html.toString(), root.headers["list-unsubscribe"].orEmpty()))
-        return Parsed(hs, MailText.clean(text), (links + Regex("https?://[^\\s<>\"')\\]]+").findAll(text).map { it.value.trimEnd('.', ',', ';') }).distinct(), atts, MailData.of((html.toString() + fwdHtml).take(MailText.MOST_HTML)), look)
+        return Parsed(hs, MailText.clean(text), (links + Regex("https?://[^\\s<>\"')\\]]+").findAll(text).map { it.value.trimEnd('.', ',', ';') }).distinct(), atts, MailData.of((html.toString() + fwdHtml).take(MailText.MOST_HTML)), look, (anchors.filter { host(it.first) !in relay } + codes).map { (url, words) -> words to url }.distinct())
     }
 
     /** A forwarded mail (message/rfc822) is read as the mail it was and put after the text, with its header lines as a forward block, see [Forwarded]. */

@@ -13,6 +13,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.caboose.folders.MIGRATION_41_42
 import app.caboose.folders.MIGRATION_42_43
 import app.caboose.folders.MIGRATION_43_44
+import app.caboose.folders.MIGRATION_44_45
 import app.caboose.shop.MIGRATION_WAITING
 import app.caboose.shop.WaitingDesk
 import kotlinx.coroutines.runBlocking
@@ -44,7 +45,9 @@ class MigrationRowsTest {
         val out = mutableListOf<String>()
         for (raw in created()) {
             var sql = raw
+            if (version < 45 && listOf("`mail_spans`", "`mail_heads`", "`mail_senders`").any { it in sql }) continue
             if (sql.startsWith("CREATE TABLE IF NOT EXISTS `folder_mails`")) {
+                if (version < 45) sql = sql.replace(", `codes` TEXT NOT NULL DEFAULT ''", "")
                 if (version < 44) sql = sql.replace(", `photoBy` TEXT NOT NULL DEFAULT ''", "")
                 if (version < 43) sql = sql.replace(", `photoKind` TEXT NOT NULL DEFAULT '', `shows` TEXT NOT NULL DEFAULT '', `lookedAt` INTEGER NOT NULL DEFAULT 0", "")
                 if (version < 42) sql = sql.replace(", `hintAt` INTEGER NOT NULL DEFAULT 0", "")
@@ -88,6 +91,9 @@ class MigrationRowsTest {
             },
             object : Migration(43, 44) {
                 override fun migrate(db: SupportSQLiteDatabase) { MIGRATION_43_44.forEach { db.execSQL(it) } }
+            },
+            object : Migration(44, 45) {
+                override fun migrate(db: SupportSQLiteDatabase) { MIGRATION_44_45.forEach { db.execSQL(it) } }
             },
         )
         val db = Room.databaseBuilder(ctx, AppDb::class.java, file.absolutePath).addMigrations(*migrations).allowMainThreadQueries().build()
@@ -140,6 +146,9 @@ class MigrationRowsTest {
             object : Migration(43, 44) {
                 override fun migrate(db: SupportSQLiteDatabase) { MIGRATION_43_44.forEach { db.execSQL(it) } }
             },
+            object : Migration(44, 45) {
+                override fun migrate(db: SupportSQLiteDatabase) { MIGRATION_44_45.forEach { db.execSQL(it) } }
+            },
         )
         val db = Room.databaseBuilder(ctx, AppDb::class.java, file.absolutePath).addMigrations(*migrations).allowMainThreadQueries().build()
         try {
@@ -176,6 +185,9 @@ class MigrationRowsTest {
             },
             object : Migration(43, 44) {
                 override fun migrate(db: SupportSQLiteDatabase) { MIGRATION_43_44.forEach { db.execSQL(it) } }
+            },
+            object : Migration(44, 45) {
+                override fun migrate(db: SupportSQLiteDatabase) { MIGRATION_44_45.forEach { db.execSQL(it) } }
             },
         )
         val db = Room.databaseBuilder(ctx, AppDb::class.java, file.absolutePath).addMigrations(*migrations).allowMainThreadQueries().build()

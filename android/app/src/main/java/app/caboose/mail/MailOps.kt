@@ -24,6 +24,9 @@ interface MailBackend {
     fun mark(): String = ""
     /** Messages that name [messageId] in In-Reply-To or References. */
     fun replies(messageId: String): List<Header>
+    /** Holds one connection for the calls of [get] and [file] until [close], so that many mails are one sign-in. */
+    fun keepOpen(): MailBackend = this
+    fun close() {}
 }
 
 /**

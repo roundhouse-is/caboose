@@ -82,8 +82,8 @@ object BillSubs {
         else -> d.minusYears(p.n.toLong())
     }
 
-    /** A cancel link is used only when it is on the domain of the sender of its paper. */
-    private fun url(value: String, sender: String): String {
+    /** A link to cancel or to pay is used only when it is on the domain of the sender of its paper. */
+    internal fun url(value: String, sender: String): String {
         val raw = value.trim()
         if (!raw.startsWith("http://") && !raw.startsWith("https://")) return ""
         val host = runCatching { URI(raw).host }.getOrNull()?.lowercase().orEmpty()

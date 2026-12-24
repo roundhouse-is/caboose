@@ -33,7 +33,16 @@ data class BillCase(
     val paidProof: BillMail.PaidProof? = null,
     /** True when the paper itself settles the case (receipt, paid invoice, direct debit), so it has no payment action. */
     val settledByPaper: Boolean = false,
-)
+    /** What said that the bill of its mail is paid, while the person has not said whether that was this one, see [BillMail.PaidProof.asks]. Such a case is [unknown]. */
+    val asked: BillMail.PaidProof? = null,
+    /** The word that the bill is paid, which came before the paper that asks again, or null without [again]. */
+    val earlier: FolderEntry? = null,
+) {
+    /** Nobody knows whether it is paid, see [BillCases.unknown]. */
+    val unknown: Boolean get() = state == BillCases.UNKNOWN
+    /** "No account on the paper" and the way there is to pay, for an open bill that names none. Blank otherwise. */
+    val noAccount: String get() = if (open) info.noAccount else ""
+}
 
 /** One paper of a case: the step it made, the mail or file it came from, what it is and the day it came. */
 data class CasePaper(val step: Long, val mail: Long, val label: String, val day: LocalDate?, val info: FolderBill.Info)
@@ -48,6 +57,16 @@ data class Compare(val rule: Int, val why: String, val here: CasePaper, val ther
 object BillCases {
     /** Bills due in this many days or fewer are due soon. */
     private const val SOON = 3L
+    /** A bill that came to the folder more than this many days past its day may have been paid long ago. */
+    private const val LONG_PAST = 30L
+    const val UNKNOWN = "Paid? Not known"
+
+    /**
+     * True for a bill that was found long past its day, with no reminder after it: most likely it was paid, and nothing says so. It is not
+     * called late and gives no notice. A bill that got late while the folder knew it stays late, and so does one that the person said is not paid.
+     */
+    fun unknown(c: BillCase, found: LocalDate?): Boolean = c.open && c.due != null && found != null && c.due < found.minusDays(LONG_PAST) &&
+        c.papers.none { it.info.kind.isNotEmpty() || it.info.owed } && c.info.kind.isEmpty() && c.again.isEmpty()
 
     /**
      * The case of the bill [info] of step [id], which the person said was paid on [paid], or that is still open when that is null.
@@ -92,12 +111,12 @@ object BillCases {
      * paper of a bill of another section is not, also when it came along with a medical one. Each with the name of its bill,
      * which is all that a row says of it while the lock is shut.
      */
-    fun medical(state: FolderState, files: List<FolderFile>, zone: ZoneId, today: LocalDate): Map<Long, String> {
-        val (sick, others) = of(state, zone, today).partition { it.section == "medical" }
+    fun medical(state: FolderState, files: List<FolderFile>, zone: ZoneId, today: LocalDate, cases: List<BillCase> = of(state, zone, today)): Map<Long, String> {
+        val (sick, others) = cases.partition { it.section == "medical" }
         if (sick.isEmpty()) return emptyMap()
         val threads = Conversations.of(state.mails.filter { !it.isPaper }).map { t -> t.mails.map { it.id } }; val same = FolderPapers.groups(state.papers, files).map { g -> g.rows.map { it.id } }
         fun twins(l: Set<Long>) = l + same.filter { g -> g.any { it in l } }.flatten()
-        fun own(c: BillCase) = twins((c.papers.map { it.mail } + listOfNotNull(c.paidProof?.mail)).toSet() - 0L)
+        fun own(c: BillCase) = twins((c.papers.map { it.mail } + listOfNotNull(c.paidProof, c.asked, c.earlier?.let(BillMail::paidOf)).map { it.mail }).toSet() - 0L)
         val bills = sick.map { it.name to own(it) }; val names = HashMap<Long, String>()
         val free = twins(others.flatMap(::own).toSet()).let { l -> state.papers.map { it.id }.filter { it in l } } - bills.flatMap { it.second }.toSet()
         for ((name, own) in bills) own.forEach { names.putIfAbsent(it, name) }
@@ -115,8 +134,8 @@ object BillCases {
         cases.filter { it.open }.sortedWith(compareBy<BillCase>({ it.due == null }, { it.due }, { it.id })) +
             cases.filter { !it.open }.sortedWith(compareByDescending<BillCase> { it.paid }.thenByDescending { it.id })
 
-    /** To pay next: open cases with a pay-by day, soonest first, late ones included, [most] at most. */
-    fun next(cases: List<BillCase>, most: Int): List<BillCase> = cases.filter { it.open && it.due != null }.sortedWith(compareBy({ it.due }, { it.id })).take(most)
+    /** To pay next: open cases with a pay-by day, soonest first, late ones included, [most] at most. Not those of which nobody knows whether they are paid. */
+    fun next(cases: List<BillCase>, most: Int): List<BillCase> = cases.filter { it.open && it.due != null && !it.unknown }.sortedWith(compareBy({ it.due }, { it.id })).take(most)
 
     /**
      * The cases of a folder: the papers that [BillJoin] puts together are one case. A case whose newest step is no longer open was
@@ -149,7 +168,7 @@ object BillCases {
             val isOpen = newest.id in open && !byPaper
             val paidEntry = if (isOpen || byPaper) null else paidBy(state, newest)
             val paidProof = paidEntry?.let(BillMail::paidOf) ?: proofOf(controller.info, steps.getValue(controller.id).sourceId)
-            val paid = paidProof?.day?.takeIf { it.isNotEmpty() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: paidEntry?.let(::day)
+            val paid = paidProof?.day?.takeIf { it.isNotEmpty() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: paidEntry?.takeIf { paidProof?.undated != true }?.let(::day)
             val base = controller.info
             val info = if (g.items.size == 1) base else base.copy(
                 payee = base.payee.ifEmpty { head.payee.ifEmpty { g.newest.info.payee } },
@@ -161,10 +180,18 @@ object BillCases {
             val c = case(newest.id, info, paid, today, open = isOpen, pick = BillSections.of(info, text), reminders = reminders, paidProof = paidProof)
             val before = g.items.getOrNull(g.items.size - 2)
             val sums = before?.let { BillJoin.sum(g.newest.info, it.info)?.message }.orEmpty()
-            val backEntry = if (isOpen) g.items.dropLast(1).firstNotNullOfOrNull { x -> paidBy(state, steps.getValue(x.id)) } else null
+            // The word about the bill of the mail asks only while no paper of the case has a word of its own. A reminder that came after it asks again, as after any payment.
+            val word = if (isOpen && g.items.none { it.info.owed }) g.items.firstNotNullOfOrNull { state.asked[it.id] } else null
+            val late = word != null && g.items.any { it.info.kind.isNotEmpty() && steps.getValue(it.id).at > word.at }
+            val backEntry = if (isOpen) g.items.dropLast(1).firstNotNullOfOrNull { x -> paidBy(state, steps.getValue(x.id)) } ?: word?.takeIf { late } else null
             val backProof = backEntry?.let(BillMail::paidOf)
-            val backDay = backProof?.day?.takeIf { it.isNotEmpty() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: backEntry?.let(::day)
-            c.copy(papers = papers(g), sums = sums, again = backDay?.let { BillMail.againWords(c.name, backProof, it, today) }.orEmpty())
+            val backDay = backProof?.day?.takeIf { it.isNotEmpty() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: backEntry?.takeIf { backProof?.undated != true }?.let(::day)
+            val whole = c.copy(papers = papers(g), sums = sums, again = backEntry?.let { BillMail.againWords(c.name, backProof, backDay, today) }.orEmpty(), earlier = backEntry,
+                asked = word?.takeIf { backEntry == null }?.let(BillMail::paidOf))
+            // The day its first paper came to the folder. A paper of a mail came with that mail. One that the person put in is no old mail: they know what it is.
+            val from = g.items.mapNotNull { x -> state.mails.firstOrNull { it.id == steps.getValue(x.id).sourceId } }
+            val found = if (from.any { it.added }) null else from.mapNotNull { m -> (if (m.foundAt == 0L && m.part != 0L) state.mails.firstOrNull { it.id == m.part } else m)?.foundAt?.takeIf { it > 0 } }.minOrNull()
+            if (whole.asked != null || unknown(whole, found?.let { java.time.Instant.ofEpochMilli(it).atZone(zone).toLocalDate() })) whole.copy(state = UNKNOWN, lamp = Lamp.none, spoken = whole.spoken.replace("${c.state}.", "$UNKNOWN.")) else whole
         }
         // A paper that may belong to another case is compared with the newest paper of that one.
         return groups.mapIndexed { i, g ->
@@ -191,8 +218,7 @@ object BillCases {
     }
 
     /** The person's Done that closed the bill's step [e], the newest, or null. Not paid after all takes it out. */
-    fun paidBy(state: FolderState, e: FolderEntry): FolderEntry? =
-        state.timeline.filter { it.kind == "event" && it.label == FolderEntry.DONE && !it.gone && it.words == FolderState.did(e.words) && it.at >= e.at }.maxByOrNull { it.at }
+    fun paidBy(state: FolderState, e: FolderEntry): FolderEntry? = state.paidBy(e)
 
     /** A day as "21 Dec", with the year when it is not this year's. */
     fun short(d: LocalDate, today: LocalDate): String = d.format(if (d.year == today.year) DAY else DAY_YEAR)

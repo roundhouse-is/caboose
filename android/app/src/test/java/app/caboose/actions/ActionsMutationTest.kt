@@ -83,6 +83,7 @@ class ActionsMutationTest {
         override suspend fun dropFiles(ids: List<Long>) {}
         override suspend fun setFiles(mail: Long, at: Long) {}
         override suspend fun setPaper(paper: Long, file: Long) {}
+        override suspend fun setCodes(paper: Long, codes: String) {}
         override suspend fun setWords(paper: Long, text: String, at: Long, reader: String) {}
         override suspend fun setLook(paper: Long, text: String, at: Long, reader: String, kind: String, shows: String) {
             mails[paper]?.let { m -> mails[paper] = m.copy(text = text, filesAt = at, reader = reader, readAt = if (text.isEmpty()) at else m.readAt, photoKind = kind, shows = shows, lookedAt = at) }

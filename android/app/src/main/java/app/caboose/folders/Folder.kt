@@ -115,6 +115,8 @@ data class FolderMail(
     @ColumnInfo(defaultValue = "0") val lookedAt: Long = 0,
     /** Who set [photoKind]: blank for an ordinary look, [app.caboose.scan.PictureLook.BY_OLD] for the background look at an old picture, [app.caboose.scan.PictureLook.BY_PERSON] for the person. */
     @ColumnInfo(defaultValue = "''") val photoBy: String = "",
+    /** The payment codes on the pages of a paper of Your bills, see [FolderBill.keepCodes]. Blank when nobody looked yet. */
+    @ColumnInfo(defaultValue = "''") val codes: String = "",
 ) {
     /** A program sent it as the answer to a mail. A notice or a bill that starts a conversation names none. */
     val answer get() = auto && refs.isNotBlank()
@@ -256,7 +258,8 @@ data class Filed(@PrimaryKey(autoGenerate = true) val id: Long = 0, val folderId
 
 /** The folders of a backup. They hold the words of mails, so they are only in one that is locked. [files] are the papers that the person put in. Those of mails come from the mailbox again. */
 @Serializable
-class FolderCopy(val folders: List<Folder>, val mails: List<FolderMail>, val entries: List<FolderEntry>, val files: List<FolderFile> = emptyList())
+class FolderCopy(val folders: List<Folder>, val mails: List<FolderMail>, val entries: List<FolderEntry>, val files: List<FolderFile> = emptyList(),
+    /** The links between bills have the numbers of this copy. False in a backup of before that, see [FolderBill.mended]. */ val links: Boolean = false)
 
 @Dao
 interface FolderDao {
@@ -305,7 +308,7 @@ interface FolderDao {
     @Transaction suspend fun copy(): FolderCopy {
         val l = allOnce().filter { it.state == Folder.KEPT || it.state == Folder.CLOSED }; val ids = l.map { it.id }.toSet()
         val mails = allMails().filter { it.folderId in ids }; val papers = mails.filter { it.added && it.place == FolderMail.IN }.map { it.file }.toSet()
-        return FolderCopy(l, mails, allEntries().filter { it.folderId in ids }, allFiles().filter { it.id in papers })
+        return FolderCopy(l, mails, allEntries().filter { it.folderId in ids }, allFiles().filter { it.id in papers }, links = true)
     }
     @Query("SELECT * FROM folder_files WHERE folderId = :id ORDER BY id") fun files(id: Long): Flow<List<FolderFile>>
     @Query("SELECT * FROM folder_files") suspend fun allFiles(): List<FolderFile>
@@ -314,6 +317,7 @@ interface FolderDao {
     @Query("DELETE FROM folder_files WHERE id IN (:ids)") suspend fun dropFiles(ids: List<Long>)
     @Query("UPDATE folder_mails SET filesAt = :at WHERE id = :mail") suspend fun setFiles(mail: Long, at: Long)
     @Query("UPDATE folder_mails SET file = :file WHERE id = :paper") suspend fun setPaper(paper: Long, file: Long)
+    @Query("UPDATE folder_mails SET codes = :codes WHERE id = :paper") suspend fun setCodes(paper: Long, codes: String)
     /** The words of a paper. One without any has nothing to read, so it is done. */
     @Query("UPDATE folder_mails SET text = :text, filesAt = :at, reader = :reader, readAt = CASE WHEN :text = '' THEN :at ELSE readAt END WHERE id = :paper") suspend fun setWords(paper: Long, text: String, at: Long, reader: String)
     /** The words and look of one paper row. One without words has nothing to read, so it is done. */

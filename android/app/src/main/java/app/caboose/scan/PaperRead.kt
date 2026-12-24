@@ -47,7 +47,7 @@ class Sheet(val file: File?, val page: PaperPage) { /** The phone could not read
 /** What every kind of paper needs: its pages, a file to keep, and a question to the server about its words. */
 object PaperRead {
     /** The words of a paper, and who read them: a [Reader] or blank for a paper that had its words. The words of a poor read are not kept, so nothing is made from them. [kind] is a [PictureLook] kind for a picture, blank otherwise, and [shows] one sentence of what it shows. */
-    class Words(val text: String, val by: String = "", val kind: String = "", val shows: String = "")
+    class Words(val text: String, val by: String = "", val kind: String = "", val shows: String = "", /** The texts of the codes on its pages, or null when nobody looked for them. */ val codes: List<String>? = null)
 
     /** One paper out of its [pages]. A page that the phone read poorly gives no words, and a paper of only such pages is [Reader.POOR]. */
     fun words(pages: List<PaperPage>, clean: (String) -> String): Words {
@@ -59,7 +59,7 @@ object PaperRead {
             seen.any { it.by == Reader.SERVER } -> Reader.SERVER
             else -> Reader.PHONE
         }
-        return Words(text, by)
+        return Words(text, by, codes = pages.flatMap { it.codes }.distinct())
     }
 
     /** The entries of [papers] that are not in their new [text]: the same ones marked [FolderEntry.COMPARE], as the check of a mail marks them. Nothing is dropped, and what the person set stays. */

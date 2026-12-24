@@ -114,16 +114,16 @@ object FolderFiles {
         dao.allFiles().filter { it.folderId == id && it.id !in rows }.forEach { f -> mails.firstOrNull { it.id == f.mailId }?.let { m -> dao.insertMail(FolderPapers.of(m, f.name, f.id, "", 0)) } }
         val todo = missing(mails)
         if (todo.isNotEmpty()) {
-            val boxes = MailHub.linkedAll(ctx).filter { it.trouble == null }.associateBy { it.id }.toMutableMap(); begins("Keeping the papers on this phone")
-            for (m in todo) try {
+            val lost = HashSet<String>(); begins("Keeping the papers on this phone")
+            FolderWork.Held(MailHub.linkedAll(ctx)).use { held -> for (m in todo) try {
                 // What was sent from the page has no place in the mailbox yet.
                 if (m.uid == 0L) { dao.setFiles(m.id, System.currentTimeMillis()); continue }
-                val box = boxes[m.account]?.open() ?: continue
+                val box = m.account.takeIf { it !in lost }?.let(held::of) ?: continue
                 val there = withContext(Dispatchers.IO) { box.get(m.box, m.uid) }
                 if (there?.header?.messageId == m.messageId) fetch(ctx, dao, box, m, there.files.filter(::paper))
                 // Also for a mail that is no longer in the mailbox, which has nothing to give any more.
                 dao.setFiles(m.id, System.currentTimeMillis())
-            } catch (e: CancellationException) { throw e } catch (e: MailException) { boxes -= m.account } catch (e: MailToolException) { boxes -= m.account } catch (e: IOException) { boxes -= m.account }
+            } catch (e: CancellationException) { throw e } catch (e: MailException) { lost += m.account } catch (e: MailToolException) { lost += m.account } catch (e: IOException) { lost += m.account } }
             tidy(ctx)
         }
         return words(ctx, dao, id, begins)
@@ -226,7 +226,8 @@ object FolderFiles {
                         continue
                     }
                     val w = said.words
-                    if (!write { dao.setLook(p.id, w.text, at, w.by, w.kind, w.shows) }) { skipped += p.id; continue }
+                    val codes = (w.codes ?: if (kind == Folder.BILLS && w.text.isNotEmpty()) codesOf(ctx, f) else null)?.let(FolderBill::keepCodes)
+                    if (!write { dao.setLook(p.id, w.text, at, w.by, w.kind, w.shows); if (codes != null) dao.setCodes(p.id, codes) }) { skipped += p.id; continue }
                     any = any || w.text.isNotEmpty()
                     if (isTrip) withContext(Dispatchers.IO) { try { TravelCodeStore.scan(ctx, f) } catch (e: CancellationException) { throw e } catch (_: Exception) {} }
                     if (said.covered) markCovered(dao, id, p.id)
@@ -236,6 +237,24 @@ object FolderFiles {
             } finally { reading.remove(p.id) }
         }
         return any
+    }
+
+    /** The codes on the pages of [f], found on this phone with no server. A file that cannot be opened has none. */
+    private suspend fun codesOf(ctx: Context, f: FolderFile): List<String> = withContext(Dispatchers.IO) {
+        val job = coroutineContext
+        if (f.mime == FolderFile.PASS) emptyList()
+        else try { PaperPages.read(ctx, file(ctx, f), f.mime == FolderFile.PDF, words = false) { _, _ -> job.ensureActive() }.flatMap { it.codes }.distinct() }
+        catch (e: CancellationException) { throw e } catch (_: Throwable) { emptyList() }
+    }
+
+    /** The papers of Your bills [id] that were read before the app looked for payment codes on them: their pages are looked at once. */
+    suspend fun codes(ctx: Context, id: Long) {
+        val dao = FolderDesk.dao(ctx); if (dao.one(id)?.let { it.kind == Folder.BILLS && it.state == Folder.KEPT } != true) return
+        val files = dao.allFiles().associateBy { it.id }
+        for (p in dao.mailsOnce(id).filter { it.isPaper && it.place == FolderMail.IN && it.codes.isEmpty() && it.filesAt > 0L && it.text.isNotEmpty() }) {
+            val f = files[p.file]?.takeIf { file(ctx, it).isFile } ?: continue
+            dao.setCodes(p.id, FolderBill.keepCodes(codesOf(ctx, f)))
+        }
     }
 
     private suspend fun dropOldRests(dao: FolderDao, folderId: Long, keys: Set<String>) {
@@ -316,7 +335,7 @@ object FolderFiles {
         return withContext(Dispatchers.IO) {
             try {
                 val said = PaperRead.read(ctx, file, f.mime == FolderFile.PDF, Prefs.get(ctx).value, cover = cover, onCovered = mark)
-                val words = if (picture && said.kind.isEmpty()) PaperRead.Words(said.text, said.by, if (known.isNotEmpty()) known else PictureLook.PAPER, p.shows) else said
+                val words = if (picture && said.kind.isEmpty()) PaperRead.Words(said.text, said.by, if (known.isNotEmpty()) known else PictureLook.PAPER, p.shows, said.codes) else said
                 Reading(words, covered = covered.get())
             } catch (e: CancellationException) { throw e } catch (_: Throwable) {
                 if (f.mime.startsWith("image/", true)) Reading(PaperRead.Words(""), damaged = true) else Reading(PaperRead.Words("", ""))

@@ -213,14 +213,7 @@ object BillRead {
         val bpayBiller: String? = digitsAt(Regex("(?i)^\\s*(?:bpay\\s+)?biller(?:\\s+(?:code|no\\.?|number))?\\b\\s*:?\\s*(.*)$"), 2..12)
         val bpayReference: String? = digitsAt(Regex("(?i)^\\s*(?:ref|reference|customer\\s+reference(?:\\s+number)?|crn)\\b\\s*:?\\s*(.*)$"), 2..20)
 
-        val kind: String = run {
-            val said = lines.joinToString(" ").split(Regex("(?<=[a-zäöüß)])[.!?]\\s"))
-            when {
-                lines.any { CREDIT.matches(it) } || said.any { REFUND.containsMatchIn(it) } -> Bill.CREDIT
-                said.any { DEBIT.containsMatchIn(it) && !OFFER.containsMatchIn(it) } -> Bill.COLLECTED
-                else -> Bill.PAY
-            }
-        }
+        val kind: String = noPay(lines).ifEmpty { Bill.PAY }
 
         val total: Total? = run {
             var best = Int.MAX_VALUE; val hits = mutableListOf<Pair<Int, Money>>(); val named = mutableListOf<Pair<Int, Money>>()
@@ -340,9 +333,19 @@ object BillRead {
         r("\\bsumme\\b|\\btotal\\b|\\bbetrag\\b|\\bamount\\b"),
     )
     private val NOT_TOTAL = r("zwischensumme|sub-?total|\\bnetto|\\bnet\\b|\\bsteuerbetrag|\\bskonto|\\bdiscount|\\bmindest|\\bbereits gezahlt|\\balready paid")
+    /** [Bill.CREDIT] or [Bill.COLLECTED] when the words of a paper say that there may be nothing to pay, else blank. The cases are in bills-ways.json. */
+    fun noPay(text: String): String = noPay(text.lines().map { it.trim() }.filter { it.isNotEmpty() })
+    private fun noPay(lines: List<String>): String {
+        val said = lines.joinToString(" ").split(Regex("(?<=[a-zäöüß)])[.!?]\\s"))
+        return when {
+            lines.any { CREDIT.matches(it) } || said.any { REFUND.containsMatchIn(it) } -> Bill.CREDIT
+            said.any { DEBIT.containsMatchIn(it) && !OFFER.containsMatchIn(it) } -> Bill.COLLECTED
+            else -> ""
+        }
+    }
     private val CREDIT = r("(gutschrift|credit note|stornorechnung|rechnungskorrektur)\\b[^€,]{0,25}")
     private val REFUND = r("\\b(wird|werden)\\b.*\\b(ihrem|ihnen|ihr)\\b.*\\b(gutgeschrieben|erstattet|überwiesen)|\\büberweisen wir (ihnen|auf ihr)|\\bwill be (refunded|credited)")
-    private val DEBIT = r("\\b(buchen|ziehen|belasten|buchten) wir\\b.*(lastschrift|konto)|\\b(wird|werden|wurde)\\b.*(abgebucht|eingezogen|per (sepa-?)?lastschrift|per bankeinzug)|\\bwill be (collected|debited|taken|charged)\\b|\\bwe will (collect|debit|take)\\b")
+    private val DEBIT = r("\\b(buchen|ziehen|belasten|buchten) wir\\b.*(lastschrift|konto)|\\b(wird|werden|wurde)\\b.*(abgebucht|eingezogen|per (sepa-?)?lastschrift|per bankeinzug)|\\bcollected by direct debit|\\bwill be (collected|debited)\\b|\\bwill be (taken|charged)\\b.*\\b(from|to) your\\b.*\\b(account|card)\\b|\\bwe will (collect|debit)\\b|\\bwe will take\\b.*\\bfrom your\\b.*\\b(account|card)\\b")
     private val OFFER = r("\\b(nutzen sie|können sie|möchten sie|wünschen sie|wenn sie|falls sie|künftig|in zukunft|if you|you can|you could|would you like)\\b")
     private val PURPOSE = r("^(verwendungszweck|zahlungsreferenz|zahlungsgrund|payment reference|reference for payment|referenz(nummer)?|reference( number| no\\.?)?|kassenzeichen|buchungszeichen)\\b(\\s*\\([^)]*\\))?")
     private val ASK = r("\\b(bitte|please)\\b.*\\b(angeben|angabe|geben sie|state|quote|include|mention|use)\\b|\\b(unter|mit) angabe\\b|\\b(angeben|quote)\\b")

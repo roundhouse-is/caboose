@@ -4,7 +4,9 @@ import app.caboose.folders.Folder
 import app.caboose.mail.*
 import app.caboose.net.RhException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.time.Instant
@@ -16,7 +18,7 @@ class FolderCare(private val work: FolderWork) {
     private val dao = work.dao
     private fun now(): ZonedDateTime = Instant.ofEpochMilli(work.clock()).atZone(work.zone)
 
-    private suspend fun state(id: Long) = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), work.zone)
+    private suspend fun state(id: Long): FolderState { val mails = dao.mailsOnce(id); val entries = dao.entriesOnce(id); return withContext(Dispatchers.Default) { FolderState(mails, entries, work.zone) } }
     private suspend fun rules(f: Folder): FolderRemind {
         val s = state(f.id); val told = FolderTold.of(f)
         val journey = if (f.kind != Folder.TRIP) null else TripData.of(f.trip).let { d -> s.frame(d, f.shown, now().toLocalDate())?.let { Journey(it, told.receipts.size) } }
@@ -108,13 +110,16 @@ class FolderCare(private val work: FolderWork) {
         note(id) { it.say(r.due.map(Nudge::key), now().toLocalDate()).copy(out = emptyList()) }
     }
 
-    /** The person did one step, or the next one when [step] is null. Gives the entry that says so, for [FolderWork.untell], or null. */
+    /**
+     * The person did one step, or the next one when [step] is null. A step that they name may also be a bill of which nobody knows whether it is
+     * paid. Gives the entry that says so, for [FolderWork.untell], or null when nothing was kept: then nobody may say Done.
+     */
     suspend fun done(id: Long, step: Long? = null): Long? = FolderWork.writing.withLock {
         val f = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return null
         val s = state(id)
-        val e = (if (step != null) s.openSteps.firstOrNull { it.id == step && it.who == "person" && it.sure } else s.next?.takeIf { it.yours }?.entry?.takeIf { it.sure }) ?: return null
+        val e = (if (step != null) s.stepCards.firstOrNull { it.id == step && it.who == "person" && it.sure } else s.next?.takeIf { it.yours }?.entry?.takeIf { it.sure }) ?: return null
         val at = work.clock()
-        val done = FolderEntry(folderId = f.id, kind = "event", label = FolderEntry.DONE, words = FolderState.did(e.words), quote = "Done", source = FolderEntry.SAID, sourceId = -at, at = at, fix = FolderEntry.MINE, fixedAt = at)
+        val done = FolderEntry(folderId = f.id, kind = "event", label = FolderEntry.DONE, words = FolderState.did(e.words), quote = "Done", source = FolderEntry.SAID, sourceId = -at, at = at, fix = FolderEntry.MINE, fixedAt = at, plan = BillMail.paidPlan(e))
         dao.insertEntries(listOf(done)).first().also { work.settled(id); note(id) { it.copy(out = emptyList(), replies = it.replies.filterNot { r -> r.step == e.id }) } }
     }
 

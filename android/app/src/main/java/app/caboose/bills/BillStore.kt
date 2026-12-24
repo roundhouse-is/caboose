@@ -2,6 +2,7 @@ package app.caboose.bills
 
 import androidx.room.*
 import app.caboose.data.Message
+import app.caboose.folders.BillTotals
 import app.caboose.net.Json
 import app.caboose.scan.Amounts
 import app.caboose.scan.Spot
@@ -149,6 +150,26 @@ data class BillNote(
             else -> b
         }
         return copy(bill = next, typed = typed + field, way = null, took = null)
+    }
+
+    /**
+     * The card of a bill whose sum the person typed on its page: that sum stands on it and is said to be theirs. [own] is the bill as its page
+     * holds it. A code for another sum is not offered, and of several payments only one that fits.
+     */
+    fun yours(own: Bill): BillNote {
+        val sum = own.amount ?: return this; val coin = own.currency ?: bill.currency
+        fun fits(c: PayCode) = c.amount == null || BillTotals.cents(c.amount) == BillTotals.cents(sum) && (own.currency == null || c.currency.equals(own.currency, true))
+        if (bill.kind != Bill.PAY && bill.kind != Bill.SEVERAL && bill.kind != Bill.NOTHING) return this
+        val left = bill.options.filter(::fits)
+        val b = when {
+            bill.kind == Bill.PAY -> bill
+            left.size == 1 -> BillRead.pick(bill.copy(confirmed = null), left[0])
+            left.isNotEmpty() -> return copy(bill = bill.copy(options = left, confirmed = listOfNotNull(sum, coin).joinToString(" ")), typed = typed + "amount")
+            // Nothing on the paper itself says where the money goes, so what the page has is compared with it.
+            else -> { fun look(v: String?) = if (v == null) Mark.missing else Mark.compare
+                own.copy(due = bill.due, marks = Marks(look(own.payee), look(own.account), Mark.sum, look(own.reference), bill.marks.due)) }
+        }
+        return copy(bill = b.withAmount(sum, coin, Mark.sum).copy(differs = b.differs.filter { it.field != "amount" }, rawBefore = null, linkBefore = null), typed = typed + "amount")
     }
 
     /** The person picked what the code says or what the print says, and that is what the bill pays. A sum confirmed on a letter may stand on the card instead of the sum of the code. */

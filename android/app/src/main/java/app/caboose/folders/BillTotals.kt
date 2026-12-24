@@ -19,19 +19,19 @@ object BillTotals {
      * [open] are the cases that are due by the end of the month, late ones from before it too, since they are still owed. [paid] are those the
      * person marked paid in the month. [check] are the cases of both whose amount is not checked. [due] and [settled] add up the others.
      */
-    data class Month(val name: String, val open: List<BillCase>, val paid: List<BillCase>, val check: List<BillCase>, /** Cases whose paper is still to be compared with an earlier bill: not counted until the person answers, see [BillJoin]. */ val waiting: List<BillCase>, val due: List<Money>, val settled: List<Money>)
+    data class Month(val name: String, val open: List<BillCase>, val paid: List<BillCase>, val check: List<BillCase>, /** Cases whose paper is still to be compared with an earlier bill, see [BillJoin], or that may be paid already, see [BillCase.asked]: not counted until the person answers. */ val waiting: List<BillCase>, val due: List<Money>, val settled: List<Money>, /** Old bills of which nobody knows whether they are paid: not counted as due. */ val unknown: List<BillCase> = emptyList())
 
     fun month(cases: List<BillCase>, today: LocalDate): Month {
         val here = YearMonth.from(today)
-        val open = cases.filter { it.open && it.due != null && YearMonth.from(it.due) <= here }
+        val (unknown, open) = cases.filter { it.open && it.due != null && YearMonth.from(it.due) <= here }.partition { it.unknown }
         val paid = cases.filter { c ->
             !c.open && c.paid != null && YearMonth.from(c.paid) == here &&
                 (c.info.paper != BillPaper.DEBIT || c.paid <= today)
         }
         fun sure(c: BillCase) = !c.info.check && cents(c.info.amount) != null && c.compare == null
         fun sum(l: List<BillCase>) = l.filter(::sure).groupBy { it.info.currency }.toSortedMap().map { (cur, v) -> Money(cur, v.sumOf { cents(it.info.amount)!! }) }
-        return Month(today.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH), BillCases.order(open), BillCases.order(paid), BillCases.order((open + paid).filter { !sure(it) && it.compare == null }), BillCases.order((open + paid).filter { it.compare != null }),
-            sum(open), sum(paid))
+        return Month(today.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH), BillCases.order(open), BillCases.order(paid), BillCases.order((open + paid).filter { !sure(it) && it.compare == null }), BillCases.order((open + paid).filter { it.compare != null } + unknown.filter { it.asked != null }),
+            sum(open), sum(paid), BillCases.order(unknown.filter { it.asked == null }))
     }
 
     /** "December: 234.89 EUR due, 211.85 EUR paid. 1 bill still needs a check, so it is not in this total." Null when there is nothing to say. */
@@ -47,15 +47,18 @@ object BillTotals {
         val unchecked = if (n == 0) null else if (n == 1) "1 bill still needs a check, so it is not in this total." else "$n bills still need a check, so they are not in this total."
         val w = m.waiting.size
         val waits = if (w == 0) null else if (w == 1) "1 bill is waiting for your answer, so it is not in this total." else "$w bills are waiting for your answer, so they are not in this total."
-        val notes = listOfNotNull(unchecked, waits)
+        val u = m.unknown.size
+        val old = if (u == 0) null else if (u == 1) "1 old bill may be paid already, so it is not in this total." else "$u old bills may be paid already, so they are not in this total."
+        val notes = listOfNotNull(unchecked, waits, old)
         if (sums.isEmpty() && notes.isEmpty()) return null
         return (listOfNotNull(if (sums.isEmpty()) null else "$sums.") + notes).joinToString(" ")
     }
 
+    private val plain = Regex("""\d+(\.\d{1,2})?""")
     /** The amount of a bill in cents, from "1,250.00" or "84.00", or null when it is not a plain number. */
     fun cents(amount: String): Long? {
         val s = amount.replace(",", "")
-        if (!Regex("""\d+(\.\d{1,2})?""").matches(s)) return null
+        if (!plain.matches(s)) return null
         val units = s.substringBefore('.').toLongOrNull() ?: return null
         val cents = s.substringAfter('.', "").padEnd(2, '0').toLong()
         return units * 100 + cents

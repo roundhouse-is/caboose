@@ -17,6 +17,8 @@ import app.caboose.net.Decide
 import app.caboose.net.Rh
 import app.caboose.net.RhException
 import app.caboose.net.Scored
+import app.caboose.net.Word
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import app.caboose.net.told
@@ -81,6 +83,8 @@ object FolderDesk {
     const val WAIT_MS = 8_000L
     /** The same for somebody who waits for a voice. */
     const val WAIT_LIVE_MS = 3_000L
+    /** For the questions of a look that nobody waits for. A server at home may need longer for many senders. */
+    private const val LOOK_WAIT_MS = 60_000L
 
     fun dao(ctx: Context) = AppDb.get(ctx).folders()
 
@@ -109,7 +113,16 @@ object FolderDesk {
             creditor = { f -> BillVisit.options(f)?.let { o -> (Decide.of(prefs()).scores(buildJsonObject { put(Decide.ONE, Decide.choice(BillVisit.QUESTION, o)) }, BillVisit.state(f), WAIT_MS, "background") as? Scored.Of)?.odds() } },
             follows = { cases, info -> BillJoin.options(cases)?.let { o -> (Decide.of(prefs()).scores(buildJsonObject { put(Decide.ONE, Decide.choice(BillJoin.QUESTION, o)) }, BillJoin.state(info), WAIT_MS, "background") as? Scored.Of)?.odds() } },
             needed = { st -> (Decide.of(prefs()).score(TripNumbers.NEED, st, WAIT_MS, "background") as? Scored.Of)?.p() },
-            billMail = { f -> (Decide.of(prefs()).scores(buildJsonObject { put(Decide.ONE, Decide.choice(BillMail.QUESTION, BillMail.options)) }, BillMail.state(f), WAIT_MS, "background") as? Scored.Of)?.odds() },
+            billMail = { f ->
+                val s = prefs()
+                val a = Decide.of(s).scores(buildJsonObject { put(Decide.ONE, Decide.choice(BillMail.question(f), BillMail.options)) }, BillMail.state(f), LOOK_WAIT_MS, "background")
+                BillMail.said(f, a) { q, st -> byWord(s, q, st) }
+            },
+            billSenders = { l ->
+                val s = prefs()
+                BillMail.sendersSaid(l, Decide.of(s).scores(BillMail.senderQuestions(l.size), BillMail.sendersState(l), LOOK_WAIT_MS, "background")) { q, st -> byWord(s, q, st) }
+            },
+            billHeads = AppDb.get(ctx).mailHeads(),
             generic = { st -> (Decide.of(prefs()).score(FolderRead.GENERIC, st, WAIT_MS, "background") as? Scored.Of)?.p()?.let { it >= FolderRead.GENERIC_ENOUGH } },
             personal = { st -> (Decide.of(prefs()).score(FolderRead.PERSONAL, st, WAIT_MS, "background") as? Scored.Of)?.p()?.let { it >= FolderRead.PERSONAL_ENOUGH } },
             belongs = { q, st -> when (val s = note(Decide.of(prefs()).score(q, st, WAIT_MS, "background"))) { is Scored.Of -> s.p()?.let { it >= FolderRead.TIDY_ENOUGH }; else -> null } },
@@ -139,6 +152,11 @@ object FolderDesk {
         return w
     }
 
+    /** The small chat model's word on [question] about [state]. Null when no answer came. */
+    private suspend fun byWord(s: app.caboose.data.Settings, question: String, state: JsonObject): Word? =
+        Decide(s.of(app.caboose.data.ModelJob.Chat), null).word(Router.pick(Action.Background, s, "").model, question, state.toString(), WORD_MS, "folder")
+    private const val WORD_MS = 20_000L
+
     /** When this version first ran. What was read before may have the faults of an earlier version, see [FolderWork.numbersAgain]. */
     private fun oldReads(ctx: Context): Long {
         val kv = ctx.getSharedPreferences("old_reads", Context.MODE_PRIVATE)
@@ -156,7 +174,7 @@ object FolderDesk {
         if (!ReadLine.lookRuns(MailHub.linkedAll(ctx).isNotEmpty())) ""
         else if (w.due(id, now)) {
             said(FolderBusy(looking = true))
-            try { w.look(id).joinToString(" ") } catch (e: MailToolException) { e.message.orEmpty() } catch (e: MailException) { if (e.fault == Fault.Offline) "Your mailbox could not be reached." else e.message.orEmpty() }
+            try { w.look(id) { n, of -> FolderReadStatus.set(id, ReadStatus(ReadState.READING, count = n, of = of)) }.joinToString(" ") } catch (e: MailToolException) { e.message.orEmpty() } catch (e: MailException) { if (e.fault == Fault.Offline) "Your mailbox could not be reached." else e.message.orEmpty() }
         } else ""
     }
 
@@ -268,12 +286,17 @@ object FolderDesk {
         fun hhmm(ms: Long) = java.time.Instant.ofEpochMilli(if (ms > 0) ms else System.currentTimeMillis()).atZone(java.time.ZoneId.systemDefault()).format(fmt)
         if (failing.isEmpty()) {
             if (busy.value[id]?.looking == true) return
+            // Only a span that was read to its end is said to be read.
+            val w = work(appCtx)
+            if (!w.through(f)) { val (n, of) = w.far(id); FolderReadStatus.set(id, ReadStatus(ReadState.READING, count = n, of = of)); return }
             FolderReadStatus.set(id, ReadStatus(ReadState.ALL_WELL, time = hhmm(f.checkedAt)))
             return
         }
         val first = failing.first()
         val firstName = MailName.of(MailName.Box(first.first.address, first.first.provider), allNames)
         val time = hhmm(first.third)
+        // The mails that wait for the server's word, for the line that says that it did not answer.
+        val waiting = if (failing.any { it.second == ReadCause.SERVER }) work(appCtx).far(id).let { (n, of) -> of - n } else 0
         val status = when {
             failing.size < active.size -> {
                 val okNames = active.filter { l -> failing.none { it.first.id == l.id } }
@@ -283,7 +306,7 @@ object FolderDesk {
             failing.all { it.second == first.second } -> ReadStatus(ReadState.ALL_FAILING_SAME, first.second, time = time)
             else -> ReadStatus(ReadState.ALL_FAILING_DIFFERENT, first.second, name = firstName, time = time, more = failing.size - 1)
         }
-        FolderReadStatus.set(id, status)
+        FolderReadStatus.set(id, status.copy(count = waiting))
     }
 
     /** Reads a shared bank statement once via a temporary cache file that is deleted immediately after reading. */
@@ -406,6 +429,7 @@ object FolderDesk {
             turns.getOrPut(id) { Mutex() }.withLock {
                 try {
                     val w = work(app); spoken(app, w); val fault = step(w, ::said)
+                    FolderFiles.codes(app, id)
                     // A server that is away does not keep the papers from the phone.
                     val lost = try { w.read(id) { done, of -> said(FolderBusy(done, of)) }; null } catch (e: RhException) { e }
                     FolderFiles.keep(app, id) { said(FolderBusy(papers = it)) }
