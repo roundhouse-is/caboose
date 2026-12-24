@@ -60,7 +60,7 @@ class SharePathsTest {
 
     /** Folders and files of the app that no other app ever gets. Hand a file on from one of them and it goes from here into file_paths.xml. */
     private val stay = setOf(
-        "cacheDir/bills", "cacheDir/boarding-codes", "cacheDir/explain-covered", "cacheDir/filing", "cacheDir/folder-pages-", "cacheDir/mail-files",
+        "cacheDir/bills", "cacheDir/boarding-codes", "cacheDir/computer", "cacheDir/explain-covered", "cacheDir/filing", "cacheDir/folder-pages-", "cacheDir/mail-files",
         "cacheDir/paper-marks", "cacheDir/pdf", "cacheDir/phone_voice", "cacheDir/restore-media", "cacheDir/restore.cbk",
         "cacheDir/share-", "cacheDir/share-bill-", "cacheDir/share-doc-", "cacheDir/share-full-",
     )
