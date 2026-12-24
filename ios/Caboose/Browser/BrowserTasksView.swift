@@ -130,7 +130,7 @@ struct BrowserStopPill: View {
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            Text("STOP").voice(.strong, Ink.onRed).frame(maxWidth: .infinity, minHeight: height)
+            Text("Stop").voice(.strong, Ink.onRed).padding(.vertical, 8).frame(maxWidth: .infinity, minHeight: height)
                 .background(Ink.button, in: .capsule)
         }
         .buttonStyle(.plain).accessibilityLabel(label)
