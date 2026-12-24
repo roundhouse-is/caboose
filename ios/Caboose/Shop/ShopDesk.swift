@@ -311,6 +311,7 @@ import SwiftData
         f.mails = remappedMails
         f.entries = remappedEntries
         f.said = ""
+        f.told.sellerRead = true
 
         let page = ShopPage(
             folderId: f.id,

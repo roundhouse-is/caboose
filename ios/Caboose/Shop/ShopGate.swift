@@ -60,6 +60,12 @@ nonisolated enum ShopGate {
 
     private static func key(_ s: String) -> String { String(s.lowercased().filter { $0.isLetter || $0.isNumber }) }
 
+    /// An earlier version kept who sent the mail as the shop when it read none, also when that was a payment service.
+    static func stoodIn(_ shop: String, _ view: View) -> Bool {
+        let domain = Providers.domain(view.sender), s = key(shop)
+        return shop.contains("@") || !s.isEmpty && [key(view.seller), key(ShopName.of(domain)), key(domain)].contains(s)
+    }
+
     /// The sender's domain when the mail comes from `shop` itself, else blank: a payment service's domain is never the shop's.
     static func shopDomain(view: View, shop: String) -> String {
         let domain = Providers.domain(view.sender), s = key(shop)

@@ -161,6 +161,7 @@ struct ShopFolderPart: View {
             app.shop.mergeSameOrders()
             await app.shop.checkWatchesIfStale()
             await app.shop.sortOnce()
+            await app.shop.sellersAgain()
         }
     }
 

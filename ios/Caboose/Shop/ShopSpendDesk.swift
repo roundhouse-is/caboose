@@ -35,6 +35,48 @@ extension ShopDesk {
         bump()
     }
 
+    /// An earlier version kept the sender of a mail as the shop of its order, so a payment service became the shop. Such orders are read once
+    /// more, quietly. The shop changes only when the mail names another one, or when a payment service sent it and names none. A name that the
+    /// person gave stays. `read` is the order question about one mail, nil when the server gave nothing that can be read.
+    func sellersAgain(_ read: ((FolderMail) async -> OrderRead.Answer?)? = nil) async {
+        guard !sorting, let (shopping, _) = app.store.shoppingFolder(), shopping.state == .kept else { return }
+        let todo = app.store.orderPages(parent: shopping.id).filter { $0.0.state != .removed && !$0.0.told.sellerRead }
+        guard !todo.isEmpty else { return }
+        sorting = true
+        defer { sorting = false }
+        guard let ask = if let read { read } else { await orderQuestion() } else { return }
+        for (f, page) in todo {
+            let shop = String(f.name.prefix { $0 != ":" }).trimmingCharacters(in: .whitespaces), rest = f.name.drop { $0 != ":" }
+            if let m = f.mails.filter({ $0.place == .inside && !$0.isPaper && !$0.own }).min(by: { $0.at < $1.at }),
+               ShopGate.stoodIn(shop, ShopGate.view(subject: m.subject, sender: m.sender, name: m.name, text: m.text)) {
+                // The server is away or gave nothing that can be read: this order and the rest wait for the next time.
+                guard let answer = await ask(m), !Task.isCancelled else { return }
+                let seen = ShopGate.judged(m), now = ShopGate.shop(answer: answer.shop, mail: m)
+                let rejected = OrderRead.accept(text: m.text, sender: seen.sender, sentAt: m.at, answer: answer, mailId: m.id).rejected
+                if !rejected, !(now.name.isEmpty && answer.paidWith.isBlank), now.name.lowercased() != shop.lowercased() {
+                    f.name = (now.name.isEmpty ? ShopName.unknown : now.name) + rest
+                    page.shop = now.domain
+                }
+            }
+            f.told.sellerRead = true
+            try? app.store.context.save()
+        }
+        bump()
+    }
+    /// The order question about one mail, asked of the helper model. Nil when there is no model or the server is away.
+    private func orderQuestion() async -> ((FolderMail) async -> OrderRead.Answer?)? {
+        guard !skipAutoCheck, let list = app.list, !list.models(for: .chat).isEmpty else { return nil }
+        let modelName = list.helper ?? app.model(.chat)
+        guard (try? await app.startModel(modelName) { _ in }) != nil else { return nil }
+        let server = app.server, budget = app.budget(of: modelName), maxOut = max(budget.maxOut, min(4_096, budget.window / 2))
+        return { m in
+            let seen = ShopGate.judged(m)
+            let input = MailText.wrap(id: "m", from: seen.name.isBlank ? seen.sender : seen.name, subject: seen.subject, date: Day(m.at, .current).iso, body: String(m.text.prefix(4_000)))
+            guard let raw = try? await server.once(modelName, OrderRead.system, input, session: "shop-seller", maxOut: maxOut, intent: "background").text else { return nil }
+            return OrderRead.decode(raw)
+        }
+    }
+
     /// Undo of the once re-sort: they are orders again, and code does not move them again.
     func undoSort() {
         for id in sortedMoved {

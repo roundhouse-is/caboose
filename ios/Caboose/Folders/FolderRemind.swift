@@ -83,6 +83,10 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
     var pictureRests: [String: PictureRest] = [:]
     /// Which ticket a mail cancels, as the decision model or the person said, so it is asked once and no later mail undoes it.
     var cancels: [CancelTold] = []
+    /// The mails and papers whose numbers an earlier version read and `FolderWork.numbersAgain` went through, so each is asked about once.
+    var numbersRead: [Int] = []
+    /// The shop of this order was read by the shop that the mail names, see `ShopDesk.sellersAgain`.
+    var sellerRead = false
 
     private static let most = 40
     private static func newest(_ d: [String: String]) -> [String: String] {
@@ -97,6 +101,7 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
         for (a, b) in from {
             if !health.contains(a) { t.health.removeAll { $0 == b } } else if !t.health.contains(b) { t.health.append(b) }
             if covered.contains(a), !t.covered.contains(b) { t.covered.append(b) }
+            if numbersRead.contains(a), !t.numbersRead.contains(b) { t.numbersRead.append(b) }
             t.cancels = t.cancels.map { c in var c = c; if c.mail == a { c.mail = b }; if c.ticket == a { c.ticket = b }; return c }
         }
         return t
@@ -120,6 +125,7 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
         closeSkip = try c.get(.closeSkip, "")
         pictureRests = try c.get(.pictureRests, [:])
         cancels = try c.get(.cancels, [])
+        numbersRead = try c.get(.numbersRead, []); sellerRead = try c.get(.sellerRead, false)
     }
     init(_ text: String) { self = (try? JSONDecoder().decode(Self.self, from: Data(text.utf8))) ?? Self() }
     var text: String { self == Self() ? "" : (try? JSONEncoder().encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? "" }
@@ -150,6 +156,7 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
         t.health = health.compactMap { mails[$0] }
         t.covered = covered.compactMap { mails[$0] }
         t.cancels = CancelTold.along(cancels) { mails[$0] }
+        t.numbersRead = numbersRead.compactMap { mails[$0] }
         t.kept = kept.compactMap { k in
             let p = k.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
             guard p.count > 1, p[0] == "cancel", let n = Int(p[1]).flatMap({ entries[$0] }) else { return k }

@@ -84,6 +84,13 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
     private final class Down: @unchecked Sendable { var value = false }
     /// Whether two bring lines ask for the same thing, by the decision model, or nil without an answer.
     func sameBring(_ a: String, _ b: String) async -> Bool? { await work.sameBring(a, b) }
+    /// When this version first ran. What was read before may have the faults of an earlier version, see `FolderWork.numbersAgain`.
+    private var oldReads: Date {
+        if let at = app.defaults.object(forKey: "oldReads") as? Date { return at }
+        let at = Date.now
+        app.defaults.set(at, forKey: "oldReads")
+        return at
+    }
     var work: FolderWork {
         let down = Down()
         var w = FolderWork(store: app.store, mail: app.mail.desk, model: model, now: now, language: app.settings.spoken)
@@ -102,6 +109,7 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
             guard let q = BillJoin.question(cases) else { return nil }
             return await app.decide([q], BillJoin.state(info), seconds: FolderDesk.wait).odds(BillJoin.asked)
         }
+        w.numbersBefore = oldReads
         w.cancelled = { [app] a, text in await app.decide([TicketCancel.question(a)], TicketCancel.state(a, text), seconds: FolderDesk.wait).odds(TicketCancel.asked) }
         w.needed = { [app] state in await app.decide([TripNumbers.need], state, seconds: FolderDesk.wait).chance(TripNumbers.need.name) }
         w.billMail = { [app] facts in

@@ -62,6 +62,8 @@ struct FolderWork {
     var language: String
     /// Whether the owner has to do a step the reading put on the other side, by the decision model. Nil when it has no answer.
     var owner: (_ line: String, _ task: String) async -> Bool? = { _, _ in nil }
+    /// Numbers that were read before this time were not held to the person's own matter, see `numbersAgain`.
+    var numbersBefore = Date.distantPast
     /// Whether a paper is one that every customer gets alike, such as general terms, by the decision model, see `FolderRead.generic`. Nil when it has no answer.
     var generic: (_ state: JSON) async -> Bool? = { _ in nil }
     /// Whether a number is about the person's own matter, by the decision model, see `FolderRead.personal`. Nil when it has no answer.
@@ -872,6 +874,7 @@ struct FolderWork {
         fromTold.moved = fromTold.moved.filter { !keys.keys.contains($0.key) }
         for (k, v) in keys { toTold.moved[k] = v }
         for c in CancelTold.along(fromTold.cancels, { idMap[$0] ?? paperMap[$0] }) where !toTold.cancels.contains(c) { toTold.cancels.append(c) }
+        for m in fromTold.numbersRead.compactMap({ idMap[$0] ?? paperMap[$0] }) where !toTold.numbersRead.contains(m) { toTold.numbersRead.append(m) }
         if FolderState(fromMails, fromEntries, zone: zone).trip != nil {
             let keys = explicitMails.compactMap { byId[$0] }.flatMap { m in [FolderExpenses.receiptKey(m), m.messageId].filter { !$0.isEmpty } }
             var seen = Set(fromTold.notReceipts)
@@ -1001,6 +1004,8 @@ struct FolderWork {
         var seenNot = Set<String>()
         told.notReceipts = (kt.notReceipts + ot.notReceipts).filter { seenNot.insert($0).inserted }
         told.health = Array(Set(kt.health + ot.health.compactMap { mailMap[$0] })).sorted()
+        told.numbersRead = kt.numbersRead + ot.numbersRead.compactMap { mailMap[$0] }.filter { !kt.numbersRead.contains($0) }
+        told.sellerRead = kt.sellerRead
         told.cancels = kt.cancels
         for c in CancelTold.along(ot.cancels, { mailMap[$0] }) where !told.cancels.contains(where: { $0.mail == c.mail && $0.not == c.not && (!c.not || $0.ticket == c.ticket) }) { told.cancels.append(c) }
         var seenApart = Set<String>()
@@ -1392,10 +1397,34 @@ struct FolderWork {
                 await hintRead(id)
             }
         }
+        await numbersAgain(id)
         if open(id)?.said == "" { progress(0, 0); try await say(id) }
         if open(id)?.isHealth == true { try await readHealth(id) }
     }
 
+    /// Goes once through the numbers that an earlier version read, when register numbers, hotlines and penalties of a terms paper still counted
+    /// as the person's. The questions are those of a new reading, see `FolderRead.own`. What the person wrote, corrected or confirmed is not
+    /// asked about. One paper after the other is settled and noted, so it goes on where it stopped, and without an answer it waits.
+    func numbersAgain(_ id: UUID) async {
+        guard store.shopPage(for: id) == nil, let f = open(id) else { return }
+        func old(_ e: FolderEntry) -> Bool { e.kind == .number && e.mail > 0 && e.message == nil && !e.said && !e.added && e.fix == nil && !e.confirmed }
+        let byMail = Dictionary(grouping: f.entries.filter(old), by: \.mail), done = Set(f.told.numbersRead)
+        for m in f.mails where m.read && byMail[m.id] != nil && !done.contains(m.id) && (m.readAt ?? .distantPast) < numbersBefore {
+            var all = false
+            if m.isPaper { guard let yes = await generic(FolderRead.generic(m)) else { return }; all = yes }
+            var drop = Set<Int>()
+            for e in byMail[m.id] ?? [] {
+                if all { drop.insert(e.id); continue }
+                guard let mine = await personal(FolderRead.personal(f.shown, e)) else { return }
+                if !mine { drop.insert(e.id) }
+            }
+            // The person may have changed one meanwhile, or put the folder away.
+            guard !Task.isCancelled, let cur = open(id) else { return }
+            if cur.entries.contains(where: { drop.contains($0.id) && old($0) }) { cur.entries.removeAll { drop.contains($0.id) && old($0) }; cur.settle(zone) }
+            if !cur.told.numbersRead.contains(m.id) { cur.told.numbersRead.append(m.id) }
+            save()
+        }
+    }
     private func terms(_ f: Folder, _ told: [CancelTold]) -> AgreementTerms.Result {
         AgreementTerms.of(FolderPapers.counted(f.mails, f.entries), mails: f.mails, zone: zone, told: told)
     }
