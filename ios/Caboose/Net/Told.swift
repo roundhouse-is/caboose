@@ -17,7 +17,9 @@ extension Error {
 nonisolated enum KeyReason {
     private static let key: Set = ["key", "apikey", "token", "credential", "credentials", "authentication", "unauthenticated"]
     /// Then the key is known, and something else is not allowed.
-    private static let other: Set = ["quota", "limit", "credit", "credits", "rate", "plan", "billing", "budget", "model", "models", "scope", "scopes", "permission", "permissions", "role", "region", "country"]
+    private static let other: Set = ["quota", "limit", "credit", "credits", "rate", "plan", "billing", "budget", "model", "models", "scope", "scopes", "permission", "permissions", "role", "service"]
+    /// The same, about where the request came from. It counts in the words too when a code names the key.
+    private static let place: Set = ["ip", "address", "referrer", "referer", "network", "location", "region", "country", "blocked", "restricted", "restriction", "restrictions"]
     /// A code made of these alone says no more than 403 does.
     private static let empty: Set = ["error", "response", "forbidden", "unauthorized", "permission", "access", "denied", "not", "allowed", "request", "invalid", "api", "http", "failed", "fail"]
 
@@ -25,21 +27,28 @@ nonisolated enum KeyReason {
         s.replacingOccurrences(of: "([a-z])([A-Z])", with: "$1 $2", options: .regularExpression).lowercased()
             .split { !("a"..."z").contains($0) }.map(String.init)
     }
-    private static func about(_ p: [String]) -> Bool { p.contains(where: key.contains) && !p.contains(where: other.contains) }
+    private static func about(_ p: [String]) -> Bool { p.contains(where: key.contains) && !p.contains(where: { other.contains($0) || place.contains($0) }) }
 
     static func named(_ body: String) -> Bool {
+        let (codes, words) = read(body)
+        return codes.isEmpty ? about(words) : codes.contains(where: about) && !words.contains(where: place.contains)
+    }
+    /// It says no to the place, the network or the app that asks.
+    static func placed(_ body: String) -> Bool { let (codes, words) = read(body); return (codes.joined() + words).contains(where: place.contains) }
+
+    /// The codes of an answer that say something, and its words.
+    private static func read(_ body: String) -> ([[String]], [String]) {
         let root = JSON.parse(body)
         guard let whole = root?.items?.first ?? root, whole.fields != nil else {
-            return body.count <= 300 && body.first(where: { !$0.isWhitespace }) != "<" && about(parts(body))
+            return ([], body.count <= 300 && body.first(where: { !$0.isWhitespace }) != "<" ? parts(body) : [])
         }
         let why = whole["error"] ?? whole["detail"]
         let all = [whole, why].compactMap { $0 }.filter { $0.fields != nil }.flatMap { [$0] + ($0["details"]?.items ?? []) }
         func texts(_ names: String...) -> [String] { all.flatMap { o in names.compactMap { n in if case .string(let s)? = o[n] { s } else { nil } } } }
         let told = texts("error", "code", "type", "status", "reason"), codes = told.filter { !$0.contains(where: \.isWhitespace) }
         let telling = codes.map(parts).filter { $0.contains { !empty.contains($0) } }
-        if !telling.isEmpty { return telling.contains(where: about) }
         let words = told.filter { $0.contains(where: \.isWhitespace) } + texts("message", "msg", "detail", "description", "error_description")
-        return about(parts(String(words.joined(separator: " ").prefix(600))))
+        return (telling, parts(String(words.joined(separator: " ").prefix(600))))
     }
 }
 

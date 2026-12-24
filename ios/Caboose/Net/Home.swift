@@ -184,7 +184,8 @@ nonisolated enum HomeServer {
     }
 
     private static func rank(_ c: Checked, _ port: Bool) -> Int {
-        switch c {
+        if c.keyRefused { return 2 }
+        return switch c {
         case .listed: 0
         case .empty: 1
         case .needsKey, .refused, .noPlan, .badKey: 2

@@ -56,14 +56,19 @@ nonisolated enum Address {
 /// What one look at an address found.
 nonisolated enum Checked: Equatable {
     case listed(ModelList), noList, empty, refused, needsKey, notAServer, trouble(Int), noAnswer, noName
-    /// It knows who asks, and does not allow it: a plan, a place or a network can be why. With its reason in " It said: x", or blank.
-    case notAllowed(String)
+    /// It said no with a 403: a plan, a place or a network can be why, or the key itself, and then `key` is true. With its reason in
+    /// " It said: x", or blank.
+    case notAllowed(String, key: Bool = false)
     /// The service knows the key, and it has no plan there.
     case noPlan
     /// The computer is there and no program listens, or one answers only its own computer.
     case shut
     /// The key has a character that no header can carry, so nothing was sent.
     case badKey
+
+    /// The server does not take the key.
+    var keyRefused: Bool { switch self { case .refused, .notAllowed(_, key: true): true; default: false } }
+    static func forbidden(_ body: Data) -> Checked { .notAllowed(Reason.quote(ServerError.refused(403, body: body).said), key: KeyReason.named(String(decoding: body, as: UTF8.self))) }
 }
 
 /// Client for one server with OpenAI-compatible paths.
@@ -175,8 +180,7 @@ nonisolated struct Server: ChatBackend, Sendable {
             case 403 where key.isEmpty && data.allSatisfy { [0x20, 0x0A, 0x0D].contains($0) }: return .shut
             case 401 where key.isEmpty, 403 where key.isEmpty: return .needsKey
             case 401: return .refused
-            case 403 where KeyReason.named(String(decoding: data, as: UTF8.self)): return .refused
-            case 403: return .notAllowed(Reason.quote(ServerError.refused(403, body: data).said))
+            case 403: return .forbidden(data)
             case 404, 405: return .noList
             case 200..<300:
                 guard let list = await Self.read(data, url) else { return .notAServer }
@@ -233,14 +237,16 @@ nonisolated struct Server: ChatBackend, Sendable {
         if service == .openRouter { return await OpenRouter.account(url, key: key).signedOut ? .refused : nil }
         let code: Int?
         if let usage = service?.usage {
-            code = (try await Self.session.data(for: request(usage, timeout: 15)).1 as? HTTPURLResponse)?.statusCode
+            let (data, resp) = try await Self.session.data(for: request(usage, timeout: 15))
+            code = (resp as? HTTPURLResponse)?.statusCode
+            if code == 403 { return KeyReason.placed(String(decoding: data, as: UTF8.self)) ? .notAllowed(Reason.quote(ServerError.refused(403, body: data).said)) : .noPlan }
         } else {
             var r = try request(path(.chat), timeout: 15)
             r.httpMethod = "POST"; r.setValue("application/json", forHTTPHeaderField: "Content-Type")
             r.httpBody = Data(#"{"model":"","messages":[]}"#.utf8)
             code = (try await Self.session.data(for: r).1 as? HTTPURLResponse)?.statusCode
         }
-        return code == 401 ? .refused : code == 403 && service?.usage != nil ? .noPlan : nil
+        return code == 401 ? .refused : nil
     }
 
     enum ProbeOutcome { case ok, refused, failed }
@@ -328,8 +334,7 @@ nonisolated struct Server: ChatBackend, Sendable {
             guard (200..<300).contains(http.statusCode) || http.statusCode == 403 else { return http.statusCode == 401 ? .refused : .trouble(http.statusCode) }
             var body = Data()
             for try await b in bytes { body.append(b) }
-            if http.statusCode == 403, KeyReason.named(String(decoding: body, as: UTF8.self)) { return .refused }
-            if http.statusCode == 403 { return .notAllowed(Reason.quote(ServerError.refused(403, body: body).said)) }
+            if http.statusCode == 403 { return .forbidden(body) }
             guard let l = ChatGpt.list(String(decoding: body, as: UTF8.self), url: url) else { return .notAServer }
             return l.models.isEmpty ? .empty : .listed(l)
         } catch let e as ServerError where e.kind == .refused { return e.service == .later ? .trouble(e.code) : .needsKey } catch { return .noAnswer }

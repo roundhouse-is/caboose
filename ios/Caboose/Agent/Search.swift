@@ -395,9 +395,11 @@ nonisolated struct SearchProvider: Sendable {
         let lower = body.lowercased(), retry = retryAfter(retryHeader)
         if code == 429 { return SearchFault(why: "there were too many searches at once", kind: .rateLimited, retryAfter: retry) }
         if code == 401 || code == 403 {
-            if code == 403 && (kind == .searxng || hasKey && !KeyReason.named(body)) { return SearchFault(why: reason(kind, code), kind: .fault) }
-            if hasKey { return SearchFault(why: "it did not accept the key", refused: true, kind: .keyRefused) }
-            return SearchFault(why: "it turned the phone away", kind: .turnedAway)
+            if code == 403 && kind == .searxng { return SearchFault(why: reason(kind, code), kind: .fault) }
+            let quote = code == 403 ? Reason.quote(ServerError.refused(403, body: Data(body.utf8)).said) : "", said = quote.isEmpty ? "" : "." + (quote.hasSuffix(".") ? quote.dropLast() : quote[...])
+            if code == 403 && hasKey && !KeyReason.named(body) { return SearchFault(why: reason(kind, code) + said, kind: .fault) }
+            if hasKey { return SearchFault(why: "it did not accept the key" + said, refused: true, kind: .keyRefused) }
+            return SearchFault(why: "it turned the phone away" + said, kind: .turnedAway)
         }
         if [402, 432, 433].contains(code) { return SearchFault(why: "there is no credit left", kind: .quota) }
         let qw = quotaWords.contains { lower.contains($0) }, lw = limitWords.contains { lower.contains($0) }
@@ -811,6 +813,8 @@ nonisolated struct SearchEngine {
         return "\(own.label) \(reason), so \(by.label) answered."
     }
     private func plain(_ why: String) -> String {
+        // The service said it in its own words.
+        if why.contains(". It said: ") { return why }
         let w = why.lowercased()
         if w.contains("in time") { return "it did not answer in time" }
         if w.contains("accept the key") { return "it did not accept the key" }
@@ -883,6 +887,8 @@ final class WebSearches {
         return "\(label) \(reason), so \(by) answered."
     }
     private func plain(_ why: String) -> String {
+        // The service said it in its own words.
+        if why.contains(". It said: ") { return why }
         let w = why.lowercased()
         if w.contains("in time") { return "it did not answer in time" }
         if w.contains("accept the key") { return "it did not accept the key" }

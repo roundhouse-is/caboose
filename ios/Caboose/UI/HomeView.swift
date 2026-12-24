@@ -91,7 +91,7 @@ struct HomeView: View {
     private var list: ModelList? { if case .listed(let l) = result?.found, !l.models(for: .chat).isEmpty { l } else { nil } }
     private var asks: Bool { !goal.adds && list != nil && app.asksChat(at: result?.url ?? "", result?.found) }
     private var twin: ModelServer? { result.flatMap { goal.twin(app, $0.url) } }
-    private var wantsKey: Bool { [.needsKey, .refused].contains(result?.found) || !key.isEmpty }
+    private var wantsKey: Bool { result?.found == .needsKey || result?.found.keyRefused == true || !key.isEmpty }
 
     var body: some View {
         SetupPage(title: "My own computer") {
@@ -145,7 +145,7 @@ struct HomeView: View {
         Task {
             guard let r = await HomeServer.find(address, key: typedKey) else { busy = false; problem = "This is not a valid address."; return }
             var known = false
-            switch r.found { case .listed, .needsKey, .refused: known = true; default: break }
+            switch r.found { case .listed, .needsKey: known = true; default: known = r.found.keyRefused }
             if known { settled = r.url; address = r.url }
             result = r
             // The one that is loaded answers at once.

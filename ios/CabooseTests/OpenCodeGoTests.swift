@@ -47,6 +47,8 @@ struct OpenCodeGoTests {
             #expect(await Server(url: go.api, key: "oc_console").look() == .refused)
             #expect(await Server(url: go.api, key: "").look() == .needsKey)
         }
+        let away = try standIn(usage: .json(403, #"{"error":{"message":"Not from this network."}}"#))
+        await Service.$base.withValue(away.url) { #expect(await Server(url: go.api, key: "go-key").look() == .notAllowed(" It said: Not from this network."), "the place is no lack of a plan") }
     }
 
     @Test func everyRequestOfAChatCarriesItsSessionAndOurName() async throws {

@@ -348,6 +348,7 @@ extension AppModel {
         // The address or the key can be another one by now.
         guard settings.server(s.id)?.url == at, states[at].key == key, ready else { return }
         switch found {
+        case _ where found.keyRefused: states.set(at, link: .refused)
         case .listed(let new): states.set(at, link: .ok); states.set(at, list: new); Refusals.shared.listed(at); probeRealtime(s, new)
         // An empty list never replaces one with models: the server may only be starting.
         // What it does not allow can be the list alone. A chat says so when it is refused too.

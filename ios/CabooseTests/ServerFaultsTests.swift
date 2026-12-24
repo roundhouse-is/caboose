@@ -60,7 +60,7 @@ private final class ServerFaultsBundle {}
             says(try code(r), r["answer"]?.text ?? "", at: "/v1/models")
             let want: Checked = switch r["found"]?.text {
             case "refused": .refused
-            case "not_allowed": .notAllowed(r["said"]?.text ?? "")
+            case "not_allowed": .notAllowed(r["said"]?.text ?? "", key: r["names_key"]?.flag == true)
             case "needs_key": .needsKey
             default: .shut
             }
@@ -82,6 +82,8 @@ private final class ServerFaultsBundle {}
             #expect(KeyReason.named(answer) == key, "\(r.encoded)")
             let e = try #require(SearchProvider.statusFault(.brave, 403, retryHeader: nil, body: answer, hasKey: true))
             #expect((e.refused && e.kind == .keyRefused) == key, "\(r.encoded)")
+            let said = Reason.quote(ServerError.refused(403, body: Data(answer.utf8)).said)
+            #expect(said.isEmpty || e.why + "." == "\(key ? "it did not accept the key" : "it did not allow the search").\(said)", "\(e.why)")
             #expect(SearchProvider.statusFault(.tavily, 403, retryHeader: nil, body: answer, hasKey: false)?.kind == .turnedAway)
         }
     }

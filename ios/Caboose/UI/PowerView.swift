@@ -401,7 +401,8 @@ private struct PlanKeyView: View {
         if let note { NoteCard(color: Ink.red, title: "That does not look like a key", line: note) }
         if let found {
             switch found {
-            case .refused, .needsKey: NoteCard(color: Ink.red, title: "\(service.name) refused this key", line: "It may be incomplete, or it was deleted there. Make a new one and paste it.")
+            case .refused, .needsKey, .notAllowed("", key: true): NoteCard(color: Ink.red, title: "\(service.name) refused this key", line: "It may be incomplete, or it was deleted there. Make a new one and paste it.")
+            case .notAllowed(let said, key: true) where !said.isEmpty: NoteCard(color: Ink.red, title: "\(service.name) refused this key", line: said.trimmingCharacters(in: .whitespaces))
             case .noPlan: NoteCard(color: Ink.red, title: "This key has no \(service.name) plan", line: "Make the key in the workspace that has the plan, then paste it.")
             case .noAnswer, .noName: NoteCard(color: Ink.red, title: "Cannot reach \(service.name)", line: "Check the connection, then try again.")
             case .listed(let l): NoteCard(color: Ink.green, title: "The key works", line: l.opens)
@@ -422,7 +423,7 @@ private struct PlanKeyView: View {
         Task {
             let r = await Server(url: service.api, key: k).look()
             checked = k; found = r; busy = false
-            if r == .refused || r == .noPlan { key = "" }
+            if r == .refused { key = "" }
             if case .listed(let l) = r, ModelProbe.needed(list: l, asksChat: app.asksChat(at: service.api, r)) {
                 probing = true; probeLine = ""; probeCard = nil; probeFailed = false
                 let run = await ModelProbe.first(server: Server(url: service.api, key: k, roundhouse: false, list: l), models: ModelProbe.candidates(l)) { m, n, c in probeLine = ModelProbe.progress(m, n, c) }
