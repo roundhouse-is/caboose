@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -73,15 +74,20 @@ import android.view.HapticFeedbackConstants
 import kotlin.math.cos
 import kotlin.math.sin
 
+/** With motion off the ring stays put, so the level reads from a bar below it, which takes this much more height. */
+private const val LEVEL_DP = 20
+
+/** The turntable, with [size] across. [tapOver] is on the turntable alone, not on the bar below it. */
 @Composable
-private fun Turntable(level: Float, phase: LivePhase, muted: Boolean, still: Boolean, size: Dp = Adaptive.DIAL_DP.dp) {
+internal fun Turntable(level: Float, phase: LivePhase, muted: Boolean, still: Boolean, size: Dp = Adaptive.DIAL_DP.dp, tapOver: (() -> Unit)? = null) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
     val spin by if (still) remember { mutableStateOf(0f) } else rememberInfiniteTransition(label = "spin").animateFloat(0f, 360f, infiniteRepeatable(tween(if (phase == LivePhase.Thinking) 6000 else 24000, easing = LinearEasing)), label = "r")
     // The turntable swings into place once when the screen opens.
     val enter = remember { Animatable(if (still) 1f else 0f) }
     LaunchedEffect(Unit) { if (!still) enter.animateTo(1f, tween(600, easing = FastOutSlowInEasing)) }
     val smooth by animateFloatAsState(level, if (still) snap() else tween(90), label = "lvl")
     val accent = C.accent
-    Box(Modifier.size(size).wrapContentSize(unbounded = true).size(Adaptive.DIAL_DP.dp).alpha(enter.value).scale((0.8f + 0.2f * enter.value) * (size / Adaptive.DIAL_DP.dp)), contentAlignment = Alignment.Center) {
+    val tap = if (tapOver != null) Modifier.clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Speak over the answer") { tapOver() } else Modifier
+    Box(Modifier.testTag("live-dial").then(tap).size(size).wrapContentSize(unbounded = true).size(Adaptive.DIAL_DP.dp).alpha(enter.value).scale((0.8f + 0.2f * enter.value) * (size / Adaptive.DIAL_DP.dp)), contentAlignment = Alignment.Center) {
         Box(Modifier.fillMaxSize().rotate((if (muted) 0f else spin) + (1f - enter.value) * -120f).drawBehind {
             val r = this.size.minDimension / 2
             drawCircle(DarkC.line, r - 1.dp.toPx(), style = Stroke(2.dp.toPx()))
@@ -102,8 +108,7 @@ private fun Turntable(level: Float, phase: LivePhase, muted: Boolean, still: Boo
         }
     }
     if (still) {
-        // With motion off the ring stays put, so the level reads from a bar instead.
-        Box(Modifier.padding(top = 12.dp).width(200.dp).height(8.dp).clip(CircleShape).background(DarkC.line)) {
+        Box(Modifier.padding(top = (LEVEL_DP - 8).dp).testTag("live-level").widthIn(max = size).width(200.dp).height(8.dp).clip(CircleShape).background(DarkC.line)) {
             Box(Modifier.fillMaxHeight().fillMaxWidth(smooth.coerceIn(0f, 1f)).background(accent))
         }
     }
@@ -288,12 +293,13 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
         // A short window has no height for the turntable above the captions, so it goes beside them, scaled to fit. The camera takes its place.
         if (short && filming) Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) { lookUi.Preview(short = true) }
         else if (short) BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-            Box(Modifier.requiredSize(280.dp).scale(minOf(1f, maxHeight / 280.dp, maxWidth / 280.dp)).then(if (tapOver != null) Modifier.clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Speak over the answer") { tapOver() } else Modifier)) { Turntable(level, phase, muted, still) }
+            val high = 280.dp + if (still) LEVEL_DP.dp else 0.dp
+            Box(Modifier.requiredSize(280.dp, high).scale(minOf(1f, maxHeight / high, maxWidth / 280.dp))) { Turntable(level, phase, muted, still, tapOver = tapOver) }
         }
         // Scrolls so a large font size never pushes the controls off screen.
         BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
         // The camera takes height, and the words are what people are here for, so the turntable gives way to them.
-        val dial = Adaptive.dialDp(maxHeight.value - if (still) 20f else 0f, big).dp
+        val dial = Adaptive.dialDp(maxHeight.value - if (still) LEVEL_DP.toFloat() else 0f, big).dp
         val scroll = rememberScrollState()
         // The newest words are at the end: as an answer grows past the room above the controls, the view follows it. The first line stays at the top.
         val follow = said.isNotBlank() || heard.isNotBlank() || steps.isNotEmpty() || folder != null || err.isNotBlank() || wait.isNotBlank()
@@ -303,7 +309,7 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
             // In large text it would push the way out of a missing microphone below the screen.
             // In large text the words of an answer need the room more than the turntable does.
             if (!short && dial > 0.dp && folder == null && !(denied && bigText()) && !(bigText() && (said.isNotBlank() || firstTime.isNotEmpty())) && !earless) {
-                Box(if (tapOver != null) Modifier.clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Speak over the answer") { tapOver() } else Modifier) { Turntable(level, phase, muted, still, dial) }
+                Turntable(level, phase, muted, still, dial, tapOver)
                 Spacer(Modifier.height(20.dp))
             }
             if (phaseWord.isNotEmpty()) Text(phaseWord, style = T.label.copy(letterSpacing = 1.6.sp), color = DarkC.text3, modifier = Modifier.padding(bottom = 8.dp))
