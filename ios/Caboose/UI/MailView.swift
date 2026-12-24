@@ -245,7 +245,7 @@ struct AddMailView: View {
     private func resume(_ d: MailDraft) {
         address = d.address; imap = d.imap; smtp = d.smtp; imapPort = d.imapPort; smtpPort = d.smtpPort; user = d.user
         // A setup that the last release kept does not say who named the servers.
-        named = d.named ?? MailAsk.named(Provider(name: d.provider, imap: d.imap, smtp: d.smtp), Providers.domain(d.address))
+        named = d.named ?? MailAsk.named(Provider(name: d.provider, imap: d.imap, smtp: d.smtp), MailBuilder.host(Providers.domain(d.address)))
         provider = ([MailOAuth.outlook] + Providers.all).first { $0.name == d.provider }
             ?? Provider(name: d.provider, imap: d.imap, smtp: d.smtp, imapPort: Int(d.imapPort) ?? 993, smtpPort: Int(d.smtpPort) ?? 465, starttls: d.starttls)
         stage = switch d.stage {
@@ -429,7 +429,7 @@ struct AddMailView: View {
                     stage = ask
                 }
             case .other(let p):
-                named = MailAsk.named(p, Providers.domain(address))
+                named = MailAsk.named(p, MailBuilder.host(Providers.domain(address)))
                 provider = p; user = address; imap = p.imap; smtp = p.smtp; imapPort = "\(p.imapPort)"; smtpPort = "\(p.smtpPort)"
                 stage = ask
             }

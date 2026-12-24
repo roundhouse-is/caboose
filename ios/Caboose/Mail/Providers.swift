@@ -108,7 +108,7 @@ nonisolated enum Providers {
 
     static func find(_ address: String) async -> Route {
         if let r = route(address) { return r }
-        let d = domain(address)
+        let d = MailBuilder.host(domain(address))
         async let mail = MailLookup.hosts(d)
         async let imap = MailLookup.services("_imaps._tcp.\(d)")
         async let smtps = MailLookup.services("_submissions._tcp.\(d)")

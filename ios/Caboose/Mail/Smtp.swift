@@ -15,7 +15,17 @@ nonisolated enum MailBuilder {
     static let mostRecipients = 5, mostBody = 20_000
     private static let address = Finder(#"^[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$"#)
 
-    static func valid(_ a: String) -> Bool { address.hit(a) }
+    static func valid(_ a: String) -> Bool { address.hit(wire(a)) }
+    /// `a` as it goes over the wire: a domain with letters outside ASCII in its xn-- form. The part before the "@" stays as it is.
+    static func wire(_ a: String) -> String {
+        guard let at = a.lastIndex(of: "@") else { return a }
+        return a[...at] + host(String(a[a.index(after: at)...]))
+    }
+    /// Only letters, digits, hyphens and dots are turned, so that nothing else of an address is lost on the way.
+    static func host(_ d: String) -> String {
+        guard !d.utf8.allSatisfy({ $0 < 128 }), d.unicodeScalars.allSatisfy({ $0.properties.isAlphabetic || $0.properties.numericType != nil || $0.properties.generalCategory == .nonspacingMark || "-.".unicodeScalars.contains($0) }) else { return d }
+        return URL(string: "https://\(d.precomposedStringWithCanonicalMapping)")?.host(percentEncoded: true) ?? d
+    }
     static func split(_ raw: String) -> [String] { raw.split { $0 == "," || $0 == ";" }.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty } }
     /// Anything that is not an address is an error, so that no header can come in through one.
     static func recipients(_ raw: String) throws -> [String] {
@@ -38,14 +48,14 @@ nonisolated enum MailBuilder {
         }
         return words.map { "=?UTF-8?B?\(Data($0.utf8).base64EncodedString())?=" }.joined(separator: "\r\n ")
     }
-    static func id(_ from: String) -> String { "<\(UUID().uuidString.lowercased())@\(Providers.domain(from))>" }
+    static func id(_ from: String) -> String { "<\(UUID().uuidString.lowercased())@\(host(Providers.domain(from)))>" }
 
     static func build(from: String, to: [String], subject: String, body: String, id: String, date: Date, replyTo: String = "") throws -> Data {
         guard valid(from) else { throw ToolFault("The sender address is not valid.") }
         try fits(body)
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = .gmt; f.dateFormat = "EEE, d MMM yyyy HH:mm:ss Z"
-        let heads = ["From: \(from)", "To: \(to.joined(separator: ", "))", "Subject: \(header(subject))", "Date: \(f.string(from: date))", "Message-ID: \(oneLine(id))"]
+        let heads = ["From: \(wire(from))", "To: \(to.map(wire).joined(separator: ", "))", "Subject: \(header(subject))", "Date: \(f.string(from: date))", "Message-ID: \(oneLine(id))"]
             + (replyTo.isBlank ? [] : ["In-Reply-To: \(oneLine(replyTo))", "References: \(oneLine(replyTo))"])
             + ["MIME-Version: 1.0", "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64", "", ""]
         let text = body.replacing(/\r\n|\r|\n/, with: "\r\n")
@@ -102,8 +112,8 @@ nonisolated final class SmtpClient {
             try await need(334, say: code(user))
             try await need(235, say: code(password))
         }
-        try await need(250, say: "MAIL FROM:<\(from)>")
-        for t in to { try await need(250, 251, say: "RCPT TO:<\(t)>") }
+        try await need(250, say: "MAIL FROM:<\(MailBuilder.wire(from))>")
+        for t in to { try await need(250, 251, say: "RCPT TO:<\(MailBuilder.wire(t))>") }
         try await need(354, say: "DATA")
         // From here on only an answer of the server says whether it has the mail.
         let end: (Int, String)

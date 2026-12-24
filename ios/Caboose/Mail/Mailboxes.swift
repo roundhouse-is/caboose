@@ -48,7 +48,7 @@ nonisolated struct Mailbox: Codable, Identifiable, Equatable, Hashable, Sendable
     var silent: Date? { state == .failed(.other) && silentSince.map { (checked ?? $0).timeIntervalSince($0) >= MailDoor.silent } == true ? silentSince : nil }
 
     init(_ address: String, _ p: Provider, user: String? = nil, imapPort: Int? = nil) {
-        self.address = address; imap = p.imap; smtp = p.smtp; smtpPort = p.smtpPort; provider = p.name; self.user = user ?? address; self.imapPort = imapPort ?? p.imapPort
+        self.address = address; imap = p.imap; smtp = p.smtp; smtpPort = p.smtpPort; provider = p.name; self.user = MailBuilder.wire(user ?? address); self.imapPort = imapPort ?? p.imapPort
     }
 
     init(from decoder: Decoder) throws {

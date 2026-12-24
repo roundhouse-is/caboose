@@ -11,7 +11,9 @@ nonisolated enum FolderCheck {
         guard q.count >= 3 else { return nil }
         let t = plain(text)
         guard let i = index(t.signs, q, from: 0) else { return nil }
-        let from = t.at[i], to = t.at[i + q.count - 1]
+        let from = t.at[i], raw = Array(text.utf16)
+        var to = t.at[i + q.count - 1]
+        while to + 1 < raw.count, mark(raw[to + 1]) { to += 1 }
         return NSRange(location: from, length: to - from + 1)
     }
 
@@ -33,15 +35,20 @@ nonisolated enum FolderCheck {
     private static let spread = 400
 
     /// `s` without what a reading of a page changes: spaces, line breaks and soft hyphens go, and so do hyphens and dashes, since a word broken
-    /// at the end of a line has one that the sentence has not. Curly and low quotation marks become straight ones, and ligatures letters. With
-    /// the place in `s`, in UTF-16 as on Android, of each sign that is left.
+    /// at the end of a line has one that the sentence has not. Curly and low quotation marks become straight ones, and ligatures letters. A
+    /// letter and the accents after it become one sign, as some programs write "ü" as two. With the place in `s`, in UTF-16 as on Android, of each sign that is left.
     static func plain(_ s: String) -> (signs: [UInt16], at: [Int]) {
         var signs: [UInt16] = [], at: [Int] = []
         signs.reserveCapacity(s.utf16.count); at.reserveCapacity(s.utf16.count)
-        for (i, c) in s.utf16.enumerated() {
+        let all = Array(s.utf16)
+        var next = 0
+        while next < all.count {
+            let i = next, c = all[i]
+            next += 1
             guard let scalar = Unicode.Scalar(c) else { signs.append(c); at.append(i); continue }
             if scalar.properties.isWhitespace || drop.contains(c) { continue }
-            let n = c < 128 ? [c] : Array(String(Character(scalar)).precomposedStringWithCompatibilityMapping.utf16)
+            while next < all.count, mark(all[next]) { next += 1 }
+            let n = c < 128 && next == i + 1 ? [c] : Array(String(decoding: all[i..<next], as: UTF16.self).precomposedStringWithCompatibilityMapping.utf16)
             for x in n {
                 if drop.contains(x) || Unicode.Scalar(x)?.properties.isWhitespace == true { continue }
                 signs.append(quotes[x] ?? x); at.append(i)
@@ -49,6 +56,7 @@ nonisolated enum FolderCheck {
         }
         return (signs, at)
     }
+    private static func mark(_ c: UInt16) -> Bool { c >= 0x300 && Unicode.Scalar(c)?.properties.generalCategory == .nonspacingMark }
     private static let drop: Set<UInt16> = [0x00AD, 0x2D, 0x2010, 0x2011, 0x2012, 0x2013, 0x2014, 0x2015, 0x2212]
     private static let quotes: [UInt16: UInt16] = [0x2018: 0x27, 0x2019: 0x27, 0x201A: 0x27, 0x201B: 0x27, 0x2032: 0x27, 0x00B4: 0x27, 0x60: 0x27,
                                                    0x201C: 0x22, 0x201D: 0x22, 0x201E: 0x22, 0x201F: 0x22, 0x00AB: 0x22, 0x00BB: 0x22, 0x2033: 0x22]

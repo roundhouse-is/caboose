@@ -66,7 +66,7 @@ nonisolated enum Chips {
         guard let m = detector?.firstMatch(in: words, range: all), m.range == all else { return nil }
         switch m.resultType {
         case .phoneNumber: return m.phoneNumber.flatMap { URL(string: "tel:" + $0.filter { $0.isNumber || $0 == "+" }) }.map { Found(kind: .phone, url: $0) }
-        case .address: return Found(kind: .address, url: URL(string: "maps://?q=" + (words.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")))
+        case .address: return Found(kind: .address, url: URL(string: "maps://?q=" + QueryText.of(words)))
         case .link: return m.url?.scheme == "mailto" ? Found(kind: .email, url: m.url) : nil
         case .date: return m.date.map { Found(kind: .date, date: $0, duration: m.duration) }
         case .transitInformation: return m.components?[.flight] != nil ? Found(kind: .flight) : nil

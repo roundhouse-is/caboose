@@ -154,8 +154,7 @@ nonisolated struct OAuth: Sendable {
 
     /// The fields of a form, or of the query of an address.
     static func form(_ fields: [(String, String)]) -> String {
-        let safe = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
-        return fields.map { "\($0)=\($1.addingPercentEncoding(withAllowedCharacters: safe) ?? "")" }.joined(separator: "&")
+        fields.map { "\($0)=\(QueryText.of($1))" }.joined(separator: "&")
     }
 
     @concurrent private func grant(_ s: SignIn, _ form: [String: String]) async throws -> Grant {

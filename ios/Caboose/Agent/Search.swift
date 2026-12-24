@@ -324,9 +324,7 @@ nonisolated struct SearchProvider: Sendable {
         guard Address.whole(base), let at = URL(string: base) else { throw SearchFault(why: "its address is not valid", kind: .other) }
         if kind == .searxng && url.isEmpty { throw SearchFault(why: "it needs an address", kind: .other) }
         func get(_ path: String, _ items: [(String, String)]) -> URLRequest {
-            var c = URLComponents(url: at.appending(path: path), resolvingAgainstBaseURL: false)!
-            c.queryItems = items.map { URLQueryItem(name: $0.0, value: $0.1) }
-            return URLRequest(url: c.url!)
+            URLRequest(url: at.appending(path: path).asking(items.map { URLQueryItem(name: $0.0, value: $0.1) }))
         }
         func post(_ path: String, _ body: JSON) -> URLRequest {
             var r = URLRequest(url: at.appending(path: path))

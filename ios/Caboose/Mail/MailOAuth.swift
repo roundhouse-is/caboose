@@ -121,7 +121,7 @@ nonisolated enum MailOAuth {
         ]
         let hint = loginHint.trimmingCharacters(in: .whitespacesAndNewlines)
         if !hint.isEmpty { items.append(URLQueryItem(name: "login_hint", value: hint)) }
-        return URL(string: hosts.auth(tenant: tenant))?.appending(queryItems: items)
+        return URL(string: hosts.auth(tenant: tenant))?.asking(items)
     }
 
     struct Redirect: Equatable, Sendable {

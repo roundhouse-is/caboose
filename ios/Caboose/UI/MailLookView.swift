@@ -134,7 +134,7 @@ struct MailLookView<Whole: View>: View {
 
     @ViewBuilder private func buttons(_ card: MailCard.Card) -> some View {
         let copy: (String, () -> Void)? = card.copy.isEmpty || card.copyLabel.isEmpty ? nil : (card.copyLabel, { UIPasteboard.general.string = card.copy })
-        let second: (String, () -> Void)? = !card.map.isEmpty ? ("Map", { if let u = URL(string: "https://maps.apple.com/?q=" + (card.map.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")) { openURL(u) } })
+        let second: (String, () -> Void)? = !card.map.isEmpty ? ("Map", { if let u = URL(string: "https://maps.apple.com/?q=" + QueryText.of(card.map)) { openURL(u) } })
             : !card.call.isEmpty ? ("Call", { if let u = URL(string: "tel:" + card.call.filter { $0.isNumber || $0 == "+" }) { openURL(u) } }) : nil
         let all = [copy, second].compactMap { $0 }
         if !all.isEmpty {

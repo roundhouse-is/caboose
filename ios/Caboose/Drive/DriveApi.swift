@@ -62,7 +62,7 @@ struct DriveApi {
         return o
     }
     private func request(_ base: String, _ path: String, _ query: [(String, String)] = [], _ method: String = "GET", body: JSON? = nil) throws -> URLRequest {
-        guard let u = URL(string: "\(base)/\(path)")?.appending(queryItems: query.map { URLQueryItem(name: $0.0, value: $0.1) }) else { throw DriveFault.strange }
+        guard let u = URL(string: "\(base)/\(path)")?.asking(query.map { URLQueryItem(name: $0.0, value: $0.1) }) else { throw DriveFault.strange }
         var r = URLRequest(url: u)
         r.httpMethod = method
         if let body { r.httpBody = Data(body.encoded.utf8); r.setValue("application/json; charset=UTF-8", forHTTPHeaderField: "Content-Type") }

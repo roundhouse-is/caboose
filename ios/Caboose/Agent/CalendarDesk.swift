@@ -119,7 +119,7 @@ nonisolated enum CalendarLabels {
         if LoginHosts.google(box.imap) { return mail.setCalendars(id, box.caldavCalendars, state: "none", at: now) }
         let pw = mail.password(box)
         guard !pw.isEmpty else { return }
-        let domain = Providers.domain(box.address), known = Self.providerBase(box.provider)
+        let domain = MailBuilder.host(Providers.domain(box.address)), known = Self.providerBase(box.provider)
         let record = known.isEmpty && !domain.isEmpty ? await named(domain) : ""
         let whereBase = record.isEmpty ? Self.discoveryBase(box) : record
         if whereBase.isEmpty { return }

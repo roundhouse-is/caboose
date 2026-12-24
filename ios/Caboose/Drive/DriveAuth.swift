@@ -74,7 +74,7 @@ nonisolated struct DriveAccount: Codable, Equatable, CustomStringConvertible {
         let all = [("client_id", client), ("response_type", "code"), ("redirect_uri", redirect(client)), ("scope", scope), ("code_challenge", challenge), ("code_challenge_method", "S256"), ("state", state),
                    // Without consent Google sends a refresh token only the first time.
                    ("access_type", "offline"), ("prompt", "consent select_account")] + (hint.isEmpty ? [] : [("login_hint", hint)])
-        return URL(string: hosts.auth)?.appending(queryItems: all.map { URLQueryItem(name: $0.0, value: $0.1) })
+        return URL(string: hosts.auth)?.asking(all.map { URLQueryItem(name: $0.0, value: $0.1) })
     }
 
     /// `browser` shows a page until it comes back to the scheme that it is given. True when there is a sign-in now.

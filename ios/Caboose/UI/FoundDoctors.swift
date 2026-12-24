@@ -141,7 +141,7 @@ private struct OpenedDoctor: View {
     private func maps() {
         let info = d.info
         let q = info.lat != nil && info.lon != nil ? "\(info.lat!),\(info.lon!)" : info.address
-        guard !q.isEmpty, let u = URL(string: "http://maps.apple.com/?daddr=\(q.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? q)") else { return }
+        guard !q.isEmpty, let u = URL(string: "http://maps.apple.com/?daddr=\(QueryText.of(q))") else { return }
         openURL(u)
     }
 

@@ -9,10 +9,7 @@ struct MessageDraftCard: View {
 
     init(entry: Entry, note: MessageDraftNote) { self.entry = entry; _note = State(initialValue: note) }
 
-    private var opener: URL? {
-        let text = note.draft.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
-        return note.app == .sms ? URL(string: "sms:&body=\(text)") : URL(string: "whatsapp://send?text=\(text)")
-    }
+    nonisolated static func opener(_ draft: String, sms: Bool) -> URL? { URL(string: (sms ? "sms:&body=" : "whatsapp://send?text=") + QueryText.of(draft)) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -29,7 +26,7 @@ struct MessageDraftCard: View {
                         UIPasteboard.general.string = note.draft
                         note.status = "Copied. Open \(note.app.name) and paste it."
                         save()
-                        if let opener { open(opener) }
+                        if let u = Self.opener(note.draft, sms: note.app == .sms) { open(u) }
                     }
                     .buttonStyle(MainButton())
                     Button(copied ? "Copied" : "Copy") { UIPasteboard.general.string = note.draft; copied = true }.buttonStyle(WordButton())
