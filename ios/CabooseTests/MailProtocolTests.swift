@@ -53,6 +53,16 @@ nonisolated private final class ScriptedWire: MailWire {
         #expect(Mime.parse(raw("Subject: one\n two\nSubject: three\n four\n\nx")).header("subject") == "one two", "the first one counts")
     }
     @Test func listsOfAddressesSplitOutsideQuotes() { #expect(Mime.list("\"Doe, Jo\" <jo@x.example>, b@y.example").count == 2) }
+    /// The family name first, with an umlaut: the comma is inside the encoded word.
+    @Test func aCommaInAnEncodedNameIsPartOfTheName() {
+        func of(_ from: String) -> Mail { Mail(.init(uid: 1, flags: "", arrived: nil, data: raw("From: \(from)\nTo: =?UTF-8?Q?M=C3=BCller=2C_Anna?= <anna@example.org>, b@y.example\nSubject: x\n\nx"))) }
+        let m = of("=?UTF-8?Q?M=C3=BCller=2C_Anna?= <Anna@example.org>"), inQuotes = of("\"=?UTF-8?Q?M=C3=BCller=2C_Anna?=\" <anna@example.org>"), plain = of("\"Miller, Anna\" <anna@example.org>")
+        #expect(m.name == "Müller, Anna" && m.from == "anna@example.org")
+        #expect(Mime.list(m.to) == ["\"Müller, Anna\" <anna@example.org>", "b@y.example"])
+        #expect(inQuotes.name == "Müller, Anna" && inQuotes.from == "anna@example.org", "the mark in quotes, as some programs write it")
+        #expect(plain.name == "Miller, Anna" && plain.from == "anna@example.org")
+        #expect(of("=?UTF-8?Q?Boss_=3Cboss=40work.example=3E=2C?= <real@example.org>").from == "real@example.org", "a name cannot pass for the address")
+    }
     @Test func datesOfMail() {
         #expect(Mime.date("Fri, 11 Dec 2026 10:00:00 +0000")?.timeIntervalSince1970 == 1_796_983_200)
         #expect(Mime.date("Fri, 11 Dec 2026 11:00:00 +0100 (CET)")?.timeIntervalSince1970 == 1_796_983_200 && Mime.date("not a date") == nil)

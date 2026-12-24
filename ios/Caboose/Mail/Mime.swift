@@ -107,6 +107,17 @@ nonisolated enum Mime {
         }
     }
 
+    private static let people: Set = ["from", "to", "cc", "bcc", "reply-to", "sender", "resent-from"]
+    /// A header in words. One of addresses is split first: a name that was encoded can hold a comma, so it goes into quotes and stays one with its address.
+    private static func words(_ name: String, _ v: String) -> String {
+        guard people.contains(name), v.contains("=?") else { return words(v) }
+        return list(v).map { one in
+            guard one.contains("=?"), let at = one.lastIndex(of: "<") else { return words(one) }
+            let who = words(one[..<at].trimmingCharacters(in: CharacterSet(charactersIn: " \""))), odd = who.contains { ",;<>\"".contains($0) }
+            return (odd ? "\"\(who.filter { !"<>\"".contains($0) })\"" : who) + " " + one[at...]
+        }.joined(separator: ", ")
+    }
+
     private static let anchor = Finder(#"(?is)<a\b[^>]*?href\s*=\s*["']([^"']+)["'][^>]*>(.*?)(?=</a\s*>|<a\b|$)"#), tags = Finder("<[^>]*>"), link = Finder(#"https?://[^\s<>"')\]]+"#)
     static func parse(_ raw: Data) -> Parsed {
         let root = split(raw)
@@ -135,7 +146,7 @@ nonisolated enum Mime {
                 walk(inner, depth + 1)
                 let (p, h) = (plain, html.isBlank ? htmlish : html)
                 plain = p0; html = h0; htmlish = x0
-                let head = [("from", "From"), ("date", "Date"), ("subject", "Subject"), ("to", "To")].compactMap { k, l in inner.headers[k].map { "\(l): \(words($0))" } }
+                let head = [("from", "From"), ("date", "Date"), ("subject", "Subject"), ("to", "To")].compactMap { k, l in inner.headers[k].map { "\(l): \(words(k, $0))" } }
                 fwd += "\n---------- Forwarded message ---------\n" + head.joined(separator: "\n") + "\n\n" + (p.isBlank ? MailText.seen(h) : p) + "\n"
                 fwdHtml += h
                 return
@@ -167,7 +178,7 @@ nonisolated enum Mime {
         if seen.count > MailText.most { seen = String(seen.prefix(MailText.most)); if let n = seen.lastIndex(of: "\n") { seen = String(seen[..<n]) }; seen += "\n" + MailText.cut }
         let all = anchors.map(\.url).filter { !(host($0).map(relay.contains) ?? false) } + link.groups(seen).compactMap { $0[0]?.trimmingCharacters(in: CharacterSet(charactersIn: ".,;")) }
         out.links = all.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
-        out.headers = root.headers.mapValues(words); out.text = MailText.clean(seen); out.data = MailData.of(String((html + fwdHtml).prefix(MailText.mostHtml)))
+        out.headers = Dictionary(uniqueKeysWithValues: root.headers.map { ($0, words($0, $1)) }); out.text = MailText.clean(seen); out.data = MailData.of(String((html + fwdHtml).prefix(MailText.mostHtml)))
         out.look = html.isBlank ? "" : MailLook.encode(MailLook.of(html, unsubscribe: root.headers["list-unsubscribe"] ?? ""))
         return out
     }
