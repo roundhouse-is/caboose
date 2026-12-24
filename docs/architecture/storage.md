@@ -38,7 +38,19 @@ Everything lives on the phone. There is no server component.
 
 ## Sealed secrets
 
-`Sealer` seals a short secret as base64 of IV, ciphertext and tag. Every seal uses a fresh IV, and a changed byte opens to an empty string. `Vault` supplies the Keystore key. `Settings.toString` prints neither secret, so a log line or crash report cannot leak them through a data class.
+`Sealer` seals a short secret as base64 of IV, ciphertext and tag. Every seal uses a fresh IV. `Vault` supplies the Keystore key. `Settings.toString` prints neither secret, so a log line or crash report cannot leak them through a data class.
+
+Opening a secret has three answers on both phones (`Opened` on Android, `Keychain.Found` on iPhone):
+
+| Answer | When | What the app does |
+|---|---|---|
+| the text | it opened | uses it |
+| not now | the Keystore did not answer, or the iPhone was not unlocked since it started | Keeps what is stored and writes nothing over it. It is never shown as signed out, and no request goes out without the key. The app looks again when it comes to the front and before the next use |
+| gone | another key sealed it, the record is damaged, or there is no Keychain item | Asks the person for it again. A new key replaces the old record |
+
+`Kept` in `data/Kept.kt` holds a secret of the settings with its sealed text, so a change of another setting writes the same text back. A key that the person enters or removes always wins. While the logins of the search services do not open, a new one is sealed on a line of its own and joined to the others when they open. No backup is made while its passphrase, or a key that belongs in it, does not open.
+
+The kept messages of Reply help on Android follow the same rule: `ChatVault` makes a change that arrives meanwhile again on top of the old ones as soon as they open.
 
 ## Files of a chat
 

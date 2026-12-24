@@ -50,7 +50,7 @@ Dynamic registration as a public client (`token_endpoint_auth_method: none`, red
 
 | Property | Detail |
 |---|---|
-| Storage | One sealed record per server in the preferences file `mcp_auth`, sealed by the Keystore key behind `Vault` (AES-GCM, non-exportable). An entry that cannot be opened reads as signed out. |
+| Storage | One sealed record per server in the preferences file `mcp_auth`, sealed by the Keystore key behind `Vault` (AES-GCM, non-exportable). An entry that never opens again reads as signed out. One that does not open now is kept and shown as a fault that passes, see [Sealed secrets](storage.md#sealed-secrets). |
 | Backup | `allowBackup` is off, and `backup_rules.xml` and `data_extraction_rules.xml` also exclude `mcp_auth.xml` from cloud backup and device transfer. The app's own export (`BackupDoc`) has no field for tokens. |
 | Logging | Nothing in the sign-in code logs. `toString` of records and tokens is redacted, and error messages never carry a response body, token or code. |
 | Refresh | Before expiry (60 s early), and once on a 401 from the server. Refreshes run one at a time per server, because a rotating server ends the grant if an old refresh token is used twice. A new refresh token replaces the old one; a reply without one keeps it. |

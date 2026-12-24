@@ -114,7 +114,7 @@ sequenceDiagram
 
 ### Tokens
 
-`ChatGptAccounts` keeps one sealed record for each registration in the preferences file `chatgpt_auth`, which both backup rules leave out. A write is on the disk before anything uses it.
+`ChatGptAccounts` keeps one sealed record for each registration in the preferences file `chatgpt_auth`, which both backup rules leave out. A write is on the disk before anything uses it. While a record does not open, the plan says so and nobody is asked to sign in again.
 
 | Rule | How |
 |---|---|
