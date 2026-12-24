@@ -98,17 +98,43 @@ class TripReceiptsTest {
             exp(16, "paid", "5.00 EUR", "2027-03-23", "After the trip"),
         ), zone)
         val items = FolderExpenses.items(state, zone)
-        assertEquals(listOf("Hotel Miradouro", "Gatwick Express", "Rail refund", "Late dinner"), items.map { it.merchant })
+        assertEquals(listOf("Software subscription", "Hotel Miradouro", "Gatwick Express", "Rail refund", "Late dinner", "After the trip"), items.map { it.merchant })
         val refund = items.single { it.merchant == "Rail refund" }
         assertTrue(refund.refund)
         assertFalse("a refund is never counted", refund.counted)
         val totals = FolderExpenses.totals(items).associate { it.currency to it.total }
-        assertEquals(BigDecimal("462.30"), totals["EUR"])
+        assertEquals(BigDecimal("516.30"), totals["EUR"])
         assertEquals(BigDecimal("18.50"), totals["GBP"])
         val refundDay = FolderExpenses.byDay(items).single { it.day.toString() == "2027-03-20" }
         assertEquals(listOf("Rail refund"), refundDay.items.map { it.merchant })
         assertTrue("a refund is outside the day total", refundDay.totals.isEmpty())
         assertTrue(FolderExpenses.csv(items).contains("Money back (not counted)"))
+    }
+
+    /** The person types a flight paid before the trip. A mail of the same day keeps the rule of the trip days. */
+    @Test fun aTypedExpenseCountsWhateverItsDayAndOneFromAMailDoesNot() = runBlocking {
+        val dao = FakeFolders(); val id = tripFolder(dao)
+        val mail = FolderMail(id = 900, folderId = id, account = "1", box = "all", uid = 900, sender = "billing@software.example", senderName = "Softly", subject = "Your receipt", at = ms("2026-11-18T09:00:00+00:00"), text = "Total paid: 49.00 EUR.", place = FolderMail.IN)
+        val typed = work(dao, Backend(own, emptyList())) { _, _ -> false }.addTyped(id, handAdded(id, 0, "212.40 EUR", "2026-11-18", "Flight"))
+        val read = handAdded(id, 901, "49.00 EUR", "2026-11-18", "Softly").copy(source = FolderEntry.MAIL, sourceId = mail.id)
+        val said = handAdded(id, 902, "30.00 EUR", "2027-04-02", "Taxi Rank").copy(source = FolderEntry.SAID)
+        val state = FolderState(listOf(mail), dao.entriesOnce(id) + read + said, zone)
+        val items = FolderExpenses.items(state, zone)
+        assertTrue("what was typed is kept", dao.entriesOnce(id).any { it.id == typed.id })
+        assertEquals(listOf("Flight", "Taxi Rank"), items.map { it.merchant })
+        assertEquals(BigDecimal("242.40"), FolderExpenses.totals(items).single { it.currency == "EUR" }.total)
+    }
+
+    @Test fun theExpenseFormStartsOnADayOfTheTrip() = runBlocking {
+        val dao = FakeFolders(); val id = tripFolder(dao)
+        val state = FolderState(emptyList(), dao.entriesOnce(id), zone); val folder = dao.one(id)!!
+        val days = state.trip!!.let(FolderExpenses::tripWindow)!!; val last = days.endInclusive.minusDays(1)
+        fun start(today: java.time.LocalDate) = FolderExpenses.formDay(folder, state, today)
+        assertEquals("before the trip", days.start, start(days.start.minusDays(84)))
+        assertEquals("on the trip", days.start.plusDays(1), start(days.start.plusDays(1)))
+        assertEquals("after the trip", last, start(last.plusDays(30)))
+        val none = dao.insert(Folder(name = "Laptop repair", createdAt = 1))
+        assertEquals("no trip", days.start.minusDays(84), FolderExpenses.formDay(dao.one(none)!!, FolderState(emptyList(), emptyList(), zone), days.start.minusDays(84)))
     }
 
     @Test fun receiptOffersNeedTheDecisionModelAndWordMatchOnlyPicksCandidates() = runBlocking {

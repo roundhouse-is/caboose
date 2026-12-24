@@ -937,7 +937,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     }
     val addChoice = addingAt
     if (addChoice != null && f != null) {
-        FolderAddHost(id, f, addChoice.first, addChoice.second, null, if (f.kind == Folder.BILLS && f.state != Folder.CLOSED) launchStatement else null, { addingAt = null }, snack)
+        FolderAddHost(id, f, addChoice.first, addChoice.second, null, if (f.kind == Folder.BILLS && f.state != Folder.CLOSED) launchStatement else null, { addingAt = null }, snack, state)
     }
     }
 }
@@ -950,13 +950,14 @@ private fun BoardingCardHost(boarding: BoardingSlot, files: List<FolderFile>) {
 }
 
 @Composable
-internal fun FolderAddHost(folderId: Long, folder: Folder, choice: AddChoice, day: LocalDate?, missing: TripTickets.Missing?, onCheck: (() -> Unit)?, onClose: () -> Unit, snack: SnackbarHostState) {
+internal fun FolderAddHost(folderId: Long, folder: Folder, choice: AddChoice, day: LocalDate?, missing: TripTickets.Missing?, onCheck: (() -> Unit)?, onClose: () -> Unit, snack: SnackbarHostState, state: FolderState? = null) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     FolderAddSheet(
         folderId = folderId,
         folderName = folder.shown,
         initialChoice = choice,
         dayPrefill = day,
+        expenseDay = remember(folder, state) { state?.let { FolderExpenses.formDay(folder, it, LocalDate.now()) } },
         timePrefill = missing?.time?.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")).orEmpty(),
         titlePrefill = missing?.kind?.replaceFirstChar { it.uppercase() }.orEmpty(),
         bookingForm = missing != null,

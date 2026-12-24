@@ -78,6 +78,7 @@ internal fun FolderAddSheet(
     folderName: String,
     initialChoice: AddChoice = AddChoice.Menu,
     dayPrefill: LocalDate? = null,
+    expenseDay: LocalDate? = null,
     timePrefill: String = "",
     titlePrefill: String = "",
     bookingForm: Boolean = false,
@@ -159,7 +160,7 @@ internal fun FolderAddSheet(
                     AddChoice.Place -> PlaceAddForm(folderId) { msg, id -> onClose(); onAdded(msg, id) }
                     AddChoice.Expense -> ExpenseAddForm(
                         folderId = folderId,
-                        dayPrefill = dayPrefill,
+                        dayPrefill = dayPrefill ?: expenseDay,
                         onReceiptPhoto = { scanPaper(ScanPlan.requestForReceipt(FolderPapers.PER_MAIL)) },
                         onPickPhoto = { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                         onDone = { msg, id -> onClose(); onAdded(msg, id) },

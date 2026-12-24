@@ -112,7 +112,8 @@ object FolderExpenses {
      * day + merchant + amount. Items marked Compare are excluded from totals until resolved.
      */
     fun items(state: FolderState, zone: ZoneId): List<ExpenseItem> {
-        // A trip counts only what is dated from its first day to the day after its last.
+        // A trip counts what is dated from its first day to the day after its last. What the person typed or said they paid always
+        // counts: people pay before and after a trip.
         val tripWindow = state.trip?.let(::tripWindow)
         val raw = state.timeline.mapNotNull { e ->
             if (e.kind != "money") return@mapNotNull null
@@ -123,7 +124,8 @@ object FolderExpenses {
             val cur = currency(e.value)
             val info = parseInfo(e)
             val day = FolderCheck.date(info.day) ?: Instant.ofEpochMilli(e.at).atZone(zone).toLocalDate()
-            if (tripWindow != null && day !in tripWindow) return@mapNotNull null
+            val own = paid && (e.added || e.said)
+            if (!own && tripWindow != null && day !in tripWindow) return@mapNotNull null
             val m = state.mail(e)
                 val merchant = info.merchant.ifBlank {
                     m?.takeIf { !it.isPaper && !it.own }?.let { it.senderName.ifBlank { it.sender } }
@@ -221,6 +223,14 @@ object FolderExpenses {
         val first = days.minOrNull() ?: return null
         val last = days.maxOrNull() ?: return null
         return first..last.plusDays(1)
+    }
+
+    /** The day an expense form starts with: [today] on a trip, else its first day while it is to come and its last day once it is over. */
+    fun formDay(folder: Folder, state: FolderState, today: LocalDate): LocalDate {
+        val frame = if (folder.kind == Folder.TRIP) state.frame(TripData.of(folder.trip), folder.shown, today)?.takeIf { !it.month } else null
+        val first = frame?.first
+        val days = if (first != null) first..(frame.last ?: first) else state.trip?.let(::tripWindow)?.let { it.start..it.endInclusive.minusDays(1) }
+        return days?.let { today.coerceIn(it) } ?: today
     }
 
     /**
