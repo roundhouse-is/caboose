@@ -99,7 +99,7 @@ class FolderWork(
     /** The chances of each ticket that a mail may cancel, see [TicketCancel.QUESTION]. Null when the model gave none. */
     internal val cancelled: suspend (TicketCancel.Ask, text: String) -> Map<String, Double>? = { _, _ -> null },
     /** Numbers that were read before this time were not held to the person's own matter, see [numbersAgain]. 0 when there are none. */
-    private val numbersBefore: Long = 0,
+    private val numbersBefore: suspend () -> Long = { 0 },
     /** Whether a paper is one that every customer gets alike, such as general terms, by the decision model, see [FolderRead.GENERIC]. Null when it has no answer. */
     internal val generic: suspend (kotlinx.serialization.json.JsonObject) -> Boolean? = { null },
     /** Whether a number is about the person's own matter, by the decision model, see [FolderRead.PERSONAL]. Null when it has no answer. */
@@ -1155,6 +1155,8 @@ class FolderWork(
     /** Reads the mails of the folder that were not read yet, oldest first, and writes the sentences anew when something changed. [progress] gets how many of how many are done. */
     suspend fun read(id: Long, progress: suspend (Int, Int) -> Unit = { _, _ -> }) {
         if (dao.one(id)?.state != Folder.KEPT) return
+        // Asked before anything is read, so that what is read now is not taken for old.
+        val before = numbersBefore()
         // A mail still marked as being read took the app down with it. It is not read again, so the reading goes on past it.
         writing.withLock { dao.mailsOnce(id).filter { it.why == FolderMail.READING && it.readAt == 0L }.takeIf { it.isNotEmpty() }?.let { l -> dao.updateMails(l.map { it.copy(why = FolderMail.UNREADABLE, readAt = clock()) }) } }
         val freed = writing.withLock { if (gather(id)) settled(id); relink(id) }
@@ -1288,7 +1290,7 @@ class FolderWork(
                 hintRead(id)
             }
         }
-        numbersAgain(id)
+        numbersAgain(id, before)
         if (dao.one(id)?.said == "") { progress(0, 0); say(id) }
     }
 
@@ -1297,13 +1299,13 @@ class FolderWork(
      * as the person's. The questions are those of a new reading, see [FolderRead.own]. What the person wrote, corrected or confirmed is not
      * asked about. One paper after the other is settled and noted, so it goes on where it stopped, and without an answer it waits.
      */
-    internal suspend fun numbersAgain(id: Long) {
-        if (numbersBefore <= 0 || isOrder(id)) return
+    internal suspend fun numbersAgain(id: Long, before: Long) {
+        if (before <= 0 || isOrder(id)) return
         val f = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return
         val done = FolderTold.of(f).numbersRead.toSet()
         fun old(l: List<FolderEntry>) = l.filter { it.kind == "number" && it.source == FolderEntry.MAIL && it.fix.isEmpty() && !it.confirmed }
         val byMail = old(dao.entriesOnce(id)).groupBy { it.sourceId }
-        for (m in dao.mailsOnce(id).filter { it.id in byMail && it.id !in done && it.readAt in 1 until numbersBefore }) {
+        for (m in dao.mailsOnce(id).filter { it.id in byMail && it.id !in done && it.readAt in 1 until before }) {
             val all = m.isPaper && (generic(FolderRead.generic(m)) ?: return)
             val drop = byMail.getValue(m.id).filter { e -> all || !(personal(FolderRead.personal(f.shown, e)) ?: return) }.map { it.id }.toSet()
             writing.withLock {

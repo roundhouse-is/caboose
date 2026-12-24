@@ -14,7 +14,7 @@ class NumbersAgainTest {
     /** What the decision model says of a number: not in the map when it has no answer. */
     private var mine = mapOf("LK-4471" to true, "HRB 20931" to false, "0800 5550199" to false, "TX-118" to true)
     private fun text(o: JsonObject, k: String) = o.getValue(k).jsonPrimitive.content
-    private fun work(before: Long = 100) = FolderWork(dao, { emptyList() }, { error("no reading") }, clock = { 9_000 }, zone = ZoneOffset.UTC, numbersBefore = before,
+    private fun work(before: Long = 100) = FolderWork(dao, { emptyList() }, { error("no reading") }, clock = { 9_000 }, zone = ZoneOffset.UTC, numbersBefore = { before },
         generic = { o -> asked += text(o, "name"); text(o, "name") == "Terms" }, personal = { o -> asked += text(o, "number"); mine[text(o, "number")] })
     private suspend fun folder() = dao.insert(Folder(name = "Kestrel Cars", state = Folder.KEPT, createdAt = 1, said = Folder.NONE))
     private suspend fun mail(f: Long, id: Long, read: Long, paper: Boolean = false, name: String = "Mail $id") = dao.insertMail(FolderMail(id = id, folderId = f, account = "1", box = "all", uid = id, messageId = "<$id@cars.example>", sender = "help@cars.example",
