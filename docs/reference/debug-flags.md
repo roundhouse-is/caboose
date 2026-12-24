@@ -24,7 +24,7 @@ Debug builds read these `am start` extras. Release builds ignore them. They are 
 
 | Extra | Type | Effect |
 |---|---|---|
-| `seed_calendars`, `seed_calendar_screen`, `seed_calendar_theme` | string | With `demo` (`CalendarSeed` in debug builds), seeds an invented app-password account with CalDAV calendars, a read-only Proton link and a Timetable run whose result is a day list from CalDAV; `seed_calendar_screen` is `tools`, `account` or `timetable`, and `seed_calendar_theme` sets the look to `light` or `dark`. |
+| `seed_calendars`, `seed_calendar_screen`, `seed_calendar_theme` | string | With `demo` (`CalendarSeed` in debug builds), seeds an invented app-password account with CalDAV calendars, a read-only Proton link and a Timetable run whose result is a day list from CalDAV; with `ask` the account has no calendars yet and asks whether its login may go to another host, with `ask-stored` it asks that about its stored calendars; `seed_calendar_screen` is `tools`, `account` or `timetable`, and `seed_calendar_theme` sets the look to `light` or `dark`. |
 | `seed_lookup` | string | With `train` (`LookupBuild` in debug builds), seeds an invented trip folder with a train tomorrow and opens the chat answer that the real `calendar_read` lookup made for it; only the model's answer is fixed. |
 
 ### Chats and shell
@@ -149,7 +149,7 @@ Debug builds read these from the launch environment. Release builds do not have 
 
 | Variable | Effect |
 |---|---|
-| `CABOOSE_SEED_CALENDARS`, `CABOOSE_SEED_THEME` | With `demo`, seeds an invented app-password account with CalDAV calendars, a read-only Proton link and a Timetable run whose result shows an event from CalDAV; with `multi`, adds a second Fastmail account sharing the `Work` calendar name and a Gmail account with a read-only `Shared` calendar; `CABOOSE_SEED_THEME=light` or `dark` sets the look |
+| `CABOOSE_SEED_CALENDARS`, `CABOOSE_SEED_THEME` | With `demo`, seeds an invented app-password account with CalDAV calendars, a read-only Proton link and a Timetable run whose result shows an event from CalDAV; with `ask` the account has no calendars yet and asks whether its login may go to another host, with `ask-stored` it asks that about its stored calendars; with `multi`, adds a second Fastmail account sharing the `Work` calendar name and a Gmail account with a read-only `Shared` calendar; `CABOOSE_SEED_THEME=light` or `dark` sets the look |
 
 ### Chats and shell
 
@@ -192,7 +192,7 @@ Debug builds read these from the launch environment. Release builds do not have 
 
 | Variable | Effect |
 |---|---|
-| `CABOOSE_MAIL_ADD_SEED` | Open **Add an account** pre-seeded with `address:<email>` or `microsoft:<email>` for layout and screenshot checks |
+| `CABOOSE_MAIL_ADD_SEED` | Open **Add an account** pre-seeded with `address:<email>` or `microsoft:<email>`, or on its last page with `allow:<email>` of a mailbox from `CABOOSE_SEED_CALENDARS`, for layout and screenshot checks |
 | `CABOOSE_MAIL_PORTS` | Every mail server is a stand-in on this Mac, at these ports for IMAP and SMTP with `:` between them, without TLS |
 
 ### Pictures

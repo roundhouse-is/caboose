@@ -27,7 +27,7 @@ Once connected, Caboose can read and search the mailbox when you ask, and the te
 
 ## Calendar with the same password
 
-When the account is an app-password account, Caboose looks for calendars with that same password after mail works and lists them under **Calendar** on the account page. Nothing is asked twice, and a calendar fault leaves mail working. See [Calendar](calendar.md#calendars-through-a-mail-account).
+When the account is an app-password account, Caboose looks for calendars with that same password after mail works and lists them under **Calendar** on the account page. Before the password goes to a host that is not your mail provider's, it asks you, once. Nothing is asked twice, and a calendar fault leaves mail working. See [Calendar](calendar.md#calendars-through-a-mail-account).
 
 ## Several mailboxes
 

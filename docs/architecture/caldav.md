@@ -10,21 +10,40 @@ tags: [calendar, caldav, ical, privacy]
 
 User-facing behavior is in [Calendar](../usage/calendar.md). The design and its decisions are in [Mail and calendar services](../design/mail-calendar.md). Approvals follow [Approvals are the user's to set](../adr/0003-approvals-are-the-users-to-set.md). The phone's own calendars are in [Calendar events](calendar-events.md).
 
-Code: Android in `calendar/Ical.kt`, `calendar/CalDav.kt`, `calendar/CalendarHub.kt`, `calendar/ProtonLinks.kt`; iPhone in `Agent/Ical.swift`, `Agent/CalDav.swift`, `Agent/CalendarDesk.swift`, `Agent/ProtonCalendars.swift`.
+Code: Android in `calendar/Ical.kt`, `calendar/CalDav.kt`, `calendar/CalendarLogin.kt`, `calendar/CalendarHub.kt`, `calendar/ProtonLinks.kt`; iPhone in `Agent/Ical.swift`, `Agent/CalDav.swift`, `Agent/CalendarLogin.swift`, `Agent/CalendarDesk.swift`, `Agent/ProtonCalendars.swift`.
 
 ## Discovery and CalDAV
 
-An account added by app password looks for calendars with the same password and user name as mail. No second credential is asked for. Password accounts are checked after mail works, and a calendar fault never takes mail away.
+An account added by app password looks for calendars with the same password and user name as mail. No second credential is asked for. Password accounts are checked after mail works, and a calendar fault never takes mail away. The page of the mailbox looks again the next time it opens after there was no connection, and once a day while no calendar was found.
 
 | Step | Request and rule |
 |---|---|
-| 1 | `PROPFIND` Depth 0 on `/.well-known/caldav` (RFC 6764). Known providers may start at their own host: iCloud `caldav.icloud.com`, Fastmail `caldav.fastmail.com`, Kagi Mail `mail.kagimail.com`. A custom domain uses its own `/.well-known/caldav`. Http redirects are followed up to five times; an https address is never sent to plain http (except the loopback stand-in in tests) |
+| 1 | `PROPFIND` Depth 0 on `/.well-known/caldav` (RFC 6764). Known providers may start at their own host: iCloud `caldav.icloud.com`, Fastmail `caldav.fastmail.com`, Kagi Mail `mail.kagimail.com`. A custom domain starts at the host of its `_caldavs._tcp` record when it has one, else at its own `/.well-known/caldav`. Http redirects are followed by hand, up to five times, so that each address passes the rule below; an https address is never sent to plain http (except the loopback stand-in in tests) |
 | 2 | `PROPFIND` Depth 0 on the `current-user-principal` for `calendar-home-set` |
 | 3 | `PROPFIND` Depth 1 on the home for `resourcetype`, `displayname`, `supported-calendar-component-set`, `current-user-privilege-set` and `calendar-color`. Only calendars that support `VEVENT` are listed. A calendar without `write`, `write-content`, `all` or `bind` is read only |
 | 4 | `REPORT` `calendar-query` with `time-range` for the requested window, asking for `getetag` and `calendar-data` |
 | 5 | `PUT` adds an event to a new `.ics` address with `If-None-Match: *`. A change finds the object by UID, then `PUT` to its address with `If-Match` and the server's ETag. `DELETE` with `If-Match` takes back what Caboose added |
 
-A 401 or 403 is a refused password. A network failure is offline with its own line. Each failed calendar is named in the answer while the others still answer. The calendars found are stored in the account's non-secret mail state (`MailPrefs` on Android, `mail.json` on iPhone) with their name, address and whether they can take writes.
+### Where the login may go
+
+An own domain is often an ordinary website at another company than the mailbox. So one function, `LoginHosts.may`, is asked before each request with a login: the first one, a redirect, an address that the server names (principal, home, calendar, event), a later read or write of a stored calendar, and Undo. In doubt the answer is no.
+
+| Address | Login |
+|---|---|
+| Plain http | Never |
+| The host of the mail server (IMAP) | Yes |
+| A name below the domain in the table: iCloud `icloud.com`, Fastmail `fastmail.com`, Yahoo `yahoo.com`, Kagi Mail `kagimail.com`, when the mail server is that provider's | Yes |
+| Another name of the same registered domain as the mail server, such as `dav.` beside `imap.` | Android yes, by the public suffix list in OkHttp. iPhone no: iOS gives apps no such list, so the person is asked once |
+| A host or port the person agreed to | Yes |
+| Anything else, another port too, also when the `_caldavs` record names it | No |
+
+An address that may not get the login is asked without one. A website there means that there are no calendars, and is no fault. Only a 401 with a Basic challenge from a server that says it serves calendars (a `DAV` header with `calendar-access`, there or to `OPTIONS`, or a `DAV:` error body) leads to a question on the page of the mailbox, on iPhone also on the last page after adding it: "Send your mail password to calendar.example.org?" with **No** and **Send password**. Both answers are kept for that mailbox and host. After a no that host is not asked about again; removing the mailbox and adding it again forgets the answer.
+
+A calendar that is stored at a host outside the rule was found before the rule was there. It stays listed, nothing is sent to it, and a read says "Your mail password goes to calendar.example.org only when you say so. Open this mailbox in Connections to answer." A no takes it off the list.
+
+A mailbox at Google is not searched for calendars, also with an own domain: Google opens calendars only to its [own sign-in](https://developers.google.com/workspace/calendar/caldav/v2/guide), not to an app password. The host of the mail server tells it.
+
+A 401 or 403 to a login is a refused password. A network failure is offline with its own line. Each failed calendar is named in the answer while the others still answer. The calendars found are stored in the account's non-secret mail state (`MailPrefs` on Android, `mail.json` on iPhone) with their name, address and whether they can take writes.
 
 ## iCalendar reader
 
@@ -75,6 +94,7 @@ The shared vectors are `android/app/src/test/resources/caldav.json` with four or
 - an RRULE part or mix that is not read rightly keeps only its first date marked `(repeat could not be read)` in the model text, in `CalendarText.shown`, and on an iPhone add-card clash;
 - adding an event, finding it by UID, changing it with `If-Match` and deleting it;
 - a refused password, which stops after the first request;
+- where the login goes, against invented hosts that record what reaches them (`CalendarLoginTest`, `CalendarLoginTests`), with the shared cases of the rule in `calendar-login.json`: a website, redirects, a home at another host, a stored calendar, Google, a yes, a no and the wait of a day;
 - a Proton share link, including a gone link.
 
 No real account is used. Android tests use `MockWebServer` with a dispatcher; iPhone tests use `StandIn/CalDavStandIn.swift`, a small Network listener. The Android account test also checks that the password keeps working for discovery from the sealed account record. A Proton link test checks that the link is never on disk in clear.

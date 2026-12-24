@@ -23,7 +23,7 @@ Reading changes nothing. Times are those of the time zone your phone is in. An e
 
 ## Calendars through a mail account
 
-When you add a mail account with an app password, Caboose looks for its calendars with the same password. It tries `/.well-known/caldav` on the address's domain, then the principal and the calendar home (RFC 6764). iCloud, Fastmail and Kagi Mail start at their own calendar host. A calendar that fails does not stop mail: the account page says the calendar was not found.
+When you add a mail account with an app password, Caboose looks for its calendars with the same password. iCloud, Fastmail and Kagi Mail start at their own calendar host. For another domain it asks the host that the domain names for calendars, or the domain itself (RFC 6764). The password goes only to your mail provider. When a calendar server of someone else answers, the account page asks first: "Send your mail password to calendar.example.org?" Your answer is kept. A Google mailbox is not searched, because Google calendars do not open with an app password. A calendar that fails does not stop mail: the account page says the calendar was not found.
 
 The account page then lists each calendar with a switch: **Work**, **Family**, and whether it is read only. A calendar that is shared with you read only is never written to. **Read and search**, **Send** and the calendar switches can be changed there. Removing the account removes its calendars too; the app password is sealed on the phone like the other keys and is not in a backup.
 
