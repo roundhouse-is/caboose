@@ -111,7 +111,7 @@ object Ahead {
         val at = now.toInstant(); val zone = now.zone
         val l = together(all).lastOrNull { it.first().alert.minus(early) <= at }.orEmpty().filter { !it.card.closed && it.key !in gone && at < (if (it.key in said) it.card.past else it.card.at) }
         val first = l.firstOrNull() ?: return null; val c = first.card
-        fun go(o: One) = o.plan?.takeIf { !o.hidden }?.let { Leave.leave(it, zone) }?.takeIf { it.isNotEmpty() }?.let { it + (if (here(o.card, zone) == null) "" else " on your phone") }.orEmpty()
+        fun go(o: One) = o.plan?.takeIf { !o.hidden }?.let { Leave.leave(it, zone) }.orEmpty()
         fun rest(o: One) = if (o.hidden) emptyList() else listOf(o.plan?.let { Leave.way(it, zone) + "." }.orEmpty(), where(o.card), if (o.card.gateCloses.isEmpty()) "" else "Gate closes ${o.card.gateCloses}.", if (o.card.booking.isEmpty()) "" else "Booking ${o.card.booking}.", clocks(o.card, zone)).filter { it.isNotEmpty() }
         val text = rest(first).joinToString(" ") + l.drop(1).joinToString("") { o -> "\n" + (listOf(title(o) + ".", go(o).let { if (it.isEmpty()) "" else "$it." }) + rest(o)).filter { it.isNotEmpty() }.joinToString(" ") } +
             // The one behind it is named once: as a line of its own in this notice, or here.

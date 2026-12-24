@@ -25,8 +25,13 @@ import kotlinx.coroutines.flow.first
 /** How often the follow looks whether its time is over or the position has been missing for a while. */
 private const val QUIET_LOOK_MS = 30_000L
 
+/** The booking that a follow is for, by its folder and [app.caboose.folders.Ahead.One.key]. */
+data class Booking(val folder: Long, val key: String)
+
 /** One followed trip. [until] is in the clock that counts while the phone sleeps. */
-data class Trip(val to: Target, val near: Double, val until: Long, /** The way to a booking: a locked phone does not say where. */ val quiet: Boolean = false) {
+data class Trip(val to: Target, val near: Double, val until: Long, val booking: Booking? = null) {
+    /** The way to a booking: a locked phone does not say where, and a position every few minutes is enough. */
+    val quiet get() = booking != null
     /** A notification has room for the station, not for its whole address. */
     val short get() = to.name.substringBefore(',')
 }
@@ -35,6 +40,8 @@ data class Trip(val to: Target, val near: Double, val until: Long, /** The way t
 object TripFollow {
     const val MAX_MS = 2 * 3_600_000L
     const val NEAR_M = 300.0
+    /** How often the position is looked at on the way to a booking. At 300 m around it, nobody is there for long before it is said. */
+    internal const val SLOW_MS = 120_000L
     /** A position worse than this would call out too early or not at all. */
     private const val SHARP_M = 200f
     val trip = MutableStateFlow<Trip?>(null)
@@ -59,14 +66,24 @@ object TripFollow {
             ". A notification shows the distance and tells the user within ${PlaceText.length(n)}. It ends there, when they tap Stop, or after ${MAX_MS / 3_600_000} hours."
     }
 
-    /** Follows the way to a booking after a tap on **Directions**, from the screen. It ends like every other, and marks nothing as done. */
-    suspend fun booked(ctx: Context, to: Target) {
-        if (trip.value != null) return
+    /**
+     * Follows the way to [booking] after a tap on **Directions**, from the screen. It ends there, after [ms] or two hours, or when the booking
+     * does, see [app.caboose.folders.LeaveDesk.followed]. It marks nothing as done.
+     */
+    suspend fun booked(ctx: Context, to: Target, booking: Booking, ms: Long) {
+        if (trip.value != null || ms <= 0) return
         val d = CompletableDeferred<Boolean>(); started = d
-        trip.value = Trip(to, NEAR_M, SystemClock.elapsedRealtime() + MAX_MS, quiet = true)
+        trip.value = Trip(to, NEAR_M, SystemClock.elapsedRealtime() + minOf(ms, MAX_MS), booking)
         // The maps app opens over Caboose next, and from behind it Android would not let this start.
         if (runCatching { ContextCompat.startForegroundService(ctx, Intent(ctx, TripService::class.java)) }.isFailure || withTimeoutOrNull(2_000) { d.await() } != true) trip.value = null
     }
+
+    /** The notice names [to] another way from now on. */
+    fun rename(t: Trip, to: String) { if (t.to.name != to) trip.compareAndSet(t, t.copy(to = t.to.copy(name = to))) }
+    /** The folder of the booking that "You are close to" stands for in the shade, or null. */
+    fun arrived(ctx: Context): Long? = ctx.getSystemService(NotificationManager::class.java).activeNotifications.orEmpty().firstOrNull { it.tag == null && it.id == TripService.ID_END }?.notification?.extras?.getLong(FOLDER, 0)?.takeIf { it != 0L }
+    fun clear(ctx: Context) = NotificationManagerCompat.from(ctx).cancel(TripService.ID_END)
+    internal const val FOLDER = "app.caboose.trip.folder"
 
     fun stop(ctx: Context): Boolean { val on = trip.value != null; trip.value = null; ctx.stopService(Intent(ctx, TripService::class.java)); return on }
 }
@@ -77,13 +94,15 @@ object TripFollow {
 class TripService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var job: Job? = null
+    /** What the notice says now. */
+    private var words = ""
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val t = TripFollow.trip.value
+        val t = TripFollow.trip.value; words = if (t?.quiet == true) "Caboose looks every few minutes where you are, until you are there." else "Looking for your position."
         if (intent?.action == ACTION_STOP || t == null) { TripFollow.trip.value = null; stopSelf(); return START_NOT_STICKY }
-        val ok = runCatching { startForeground(ID, ongoing(t, "Looking for your position."), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION) }.isSuccess
+        val ok = runCatching { startForeground(ID, ongoing(t, words), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION) }.isSuccess
         TripFollow.started?.complete(ok)
         if (!ok) { stopSelf(); return START_NOT_STICKY }
         job?.cancel(); job = scope.launch { follow(t) }
@@ -93,37 +112,46 @@ class TripService : Service() {
     private suspend fun follow(t: Trip) {
         var seen = SystemClock.elapsedRealtime()
         var left: Double? = null
+        var sharp = 0L
+        val named = scope.launch { TripFollow.trip.collect { if (it != null && it.to != t.to) show(it, words) } }
         val quiet = scope.launch {
             while (true) {
                 delay(QUIET_LOOK_MS)
                 // Also the way out when no position comes at all.
                 if (SystemClock.elapsedRealtime() >= t.until) break
-                if (SystemClock.elapsedRealtime() - seen > 60_000) show(t, "No position right now." + left?.let { " Last: ${PlaceText.length(it)} to go." }.orEmpty())
+                if (SystemClock.elapsedRealtime() - seen > (if (t.quiet) 5 * TripFollow.SLOW_MS / 2 else 60_000)) show(t, "No position right now." + left?.let { " Last: ${PlaceText.length(it)} to go." }.orEmpty())
             }
-            end(t, "Stopped following the trip", "Two hours are over." + left?.let { " ${PlaceText.length(it)} to ${t.short} were left." }.orEmpty())
+            // Nobody asked for the way to a booking to be watched, so nobody is told that it is not any more.
+            if (t.quiet) { TripFollow.trip.value = null; stopSelf() } else end(t, "Stopped following the trip", "Two hours are over." + left?.let { " ${PlaceText.length(it)} to ${t.short} were left." }.orEmpty())
         }
         try {
-            Position.updates(this, precise = true, everyMs = 5_000).first { l ->
-                val d = TripFollow.left(t, Position.fix(l)) ?: return@first false
+            (if (t.quiet) Position.slow(this, TripFollow.SLOW_MS) else Position.updates(this, precise = true, everyMs = 5_000)).first { l ->
+                val f = Position.fix(l)
+                val d = TripFollow.left(t, f) ?: run {
+                    // Away from a town the rough one never says that somebody is there. Close by, one sharp look now and then does.
+                    if (!t.quiet || PlaceText.distance(f.spot, t.to.spot) > f.within + t.near || SystemClock.elapsedRealtime() - sharp < TripFollow.SLOW_MS) return@first false
+                    sharp = SystemClock.elapsedRealtime(); Position.now(this, true)?.let { TripFollow.left(t, it) } ?: return@first false
+                }
                 seen = SystemClock.elapsedRealtime(); left = d
                 val done = TripFollow.close(t, d)
                 if (!done) show(t, "${PlaceText.length(d)} to go in a straight line.")
                 done
             }
-        } finally { quiet.cancel() }
-        end(t, "You are close to ${t.short}", "${PlaceText.length(left ?: t.near)} in a straight line.", near = true)
+        } finally { quiet.cancel(); named.cancel() }
+        val last = TripFollow.trip.value ?: t
+        end(last, "You are close to ${last.short}", "${PlaceText.length(left ?: t.near)} in a straight line.", near = true)
     }
 
     /** The last word of a trip, which stays until it is read. */
     @SuppressLint("MissingPermission")
     private fun end(t: Trip, title: String, text: String, near: Boolean = false) {
-        if (Notif.canPost(this)) runCatching { NotificationManagerCompat.from(this).notify(ID_END, base(if (near) CH_NEAR else CH_TRIP, title, text, if (t.quiet) (if (near) "You are there" else title) else "").setAutoCancel(true).setPriority(NotificationCompat.PRIORITY_HIGH).build()) }
+        if (Notif.canPost(this)) runCatching { NotificationManagerCompat.from(this).notify(ID_END, base(if (near) CH_NEAR else CH_TRIP, title, text, if (t.quiet) (if (near) "You are there" else title) else "").setAutoCancel(true).setPriority(NotificationCompat.PRIORITY_HIGH).addExtras(android.os.Bundle().apply { putLong(TripFollow.FOLDER, t.booking?.folder ?: 0) }).build()) }
         TripFollow.trip.value = null
         stopSelf()
     }
 
     @SuppressLint("MissingPermission")
-    private fun show(t: Trip, text: String) { if (Notif.canPost(this)) NotificationManagerCompat.from(this).notify(ID, ongoing(t, text)) }
+    private fun show(t: Trip, text: String) { words = text; if (Notif.canPost(this)) NotificationManagerCompat.from(this).notify(ID, ongoing(TripFollow.trip.value ?: t, text)) }
 
     private fun ongoing(t: Trip, text: String) = base(CH_TRIP, "On the way to ${t.short}", text, if (t.quiet) "On the way" else "").setOngoing(true).setOnlyAlertOnce(true)
         .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
@@ -148,6 +176,6 @@ class TripService : Service() {
         private const val CH_NEAR = "trip_near"
         // A scheduled run posts under 7n+1, so these two are outside its series.
         private const val ID = 7810
-        private const val ID_END = 7811
+        internal const val ID_END = 7811
     }
 }

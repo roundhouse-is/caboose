@@ -44,8 +44,14 @@ object Position {
     }
 
     /** Positions as they come, until the collector stops. The caller has checked the permission. */
+    fun updates(ctx: Context, precise: Boolean, everyMs: Long): Flow<Location> = listen(ctx, precise, everyMs, sharp = true)
+
+    /** Now and then, from the network, which costs little. Only a phone that has no such positions turns the satellites on. What a maps app looks up in between is taken too. */
+    fun slow(ctx: Context, everyMs: Long): Flow<Location> = listen(ctx, !ctx.getSystemService(LocationManager::class.java).run { NETWORK in allProviders && isProviderEnabled(NETWORK) }, everyMs, sharp = false)
+    private const val NETWORK = LocationManager.NETWORK_PROVIDER
+
     @SuppressLint("MissingPermission")
-    fun updates(ctx: Context, precise: Boolean, everyMs: Long): Flow<Location> = callbackFlow {
+    private fun listen(ctx: Context, precise: Boolean, everyMs: Long, sharp: Boolean): Flow<Location> = callbackFlow {
         val m = ctx.getSystemService(LocationManager::class.java)
         // All four are written out: before Android 11 the interface has no bodies for them and calls the missing ones.
         val l = object : LocationListener {
@@ -56,7 +62,7 @@ object Position {
         }
         providers(m, precise).forEach { p ->
             // Without the quality the fused provider only balances: it repeats the place it last knew, with the time of now on it.
-            if (Build.VERSION.SDK_INT >= 31) m.requestLocationUpdates(p, LocationRequest.Builder(everyMs).setQuality(LocationRequest.QUALITY_HIGH_ACCURACY).build(), ctx.mainExecutor, l)
+            if (Build.VERSION.SDK_INT >= 31) m.requestLocationUpdates(p, LocationRequest.Builder(everyMs).setQuality(if (sharp) LocationRequest.QUALITY_HIGH_ACCURACY else LocationRequest.QUALITY_BALANCED_POWER_ACCURACY).setMinUpdateIntervalMillis(if (sharp) everyMs else everyMs / 4).build(), ctx.mainExecutor, l)
             else m.requestLocationUpdates(p, everyMs, 0f, l, Looper.getMainLooper())
         }
         awaitClose { m.removeUpdates(l) }

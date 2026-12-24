@@ -15,7 +15,11 @@ import app.caboose.MockWebServer
 import app.caboose.calendar.MomentCard
 import app.caboose.data.Prefs
 import app.caboose.net.Http
+import app.caboose.place.Booking
+import app.caboose.place.Target
 import app.caboose.place.Transitous
+import app.caboose.place.Trip
+import app.caboose.place.TripFollow
 import app.caboose.work.Notif
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
@@ -134,6 +138,44 @@ class LeaveNoticeTest {
         run("10:35"); assertEquals(1, server.requestCount); assertNotNull("it was there before the request", standing); assertTrue("written down before it is sent, also when the app dies now", "car:start" in book); assertEquals("Leave by 11:00: pick up the car, 11:30", words(go())!![0])
     }
 
+    /** An answer is for the place it was asked from: after it, from another one, there is an estimate and one more request. */
+    @Test fun whoMovedIsNotToldTheTravelTimeOfBefore() = runBlocking {
+        val f = trip(stay = false); server.dispatcher = object : Dispatcher() { override fun dispatch(request: RecordedRequest) = bus("09:53", "10:17", 1440) }
+        fun from(n: Int) = generateSequence { server.takeRequest(100, java.util.concurrent.TimeUnit.MILLISECONDS) }.map { it.requestUrl!!.queryParameter("fromPlace") }.toList().also { assertEquals(n, server.requestCount) }
+        suspend fun way(t: String) = Leave.way(LeaveDesk.of(ctx, card(f, t), at(t))!!, berlin, at(t).toInstant())
+        LeaveDesk.here = here(54.35, 10.14, at("08:38")); LeaveDesk.started(ctx, card(f, "08:38"), at("08:38")); run("08:40"); assertEquals(listOf("54.350,10.140"), from(1)); assertEquals("24 min by public transport from where you are", way("08:41"))
+        // As far away as before, and on the other side of it.
+        LeaveDesk.here = here(54.29, 10.14, at("08:55")); LeaveDesk.started(ctx, card(f, "08:55"), at("08:55")); assertEquals("About 30 min by public transport from where you are", way("08:55"))
+        run("08:56"); assertEquals(listOf("54.290,10.140"), from(2)); assertEquals("24 min by public transport from where you are", way("08:56"))
+        LeaveDesk.here = here(54.2901, 10.14, at("09:07")); LeaveDesk.started(ctx, card(f, "09:07"), at("09:07")); assertEquals("a new look at the same place", "24 min by public transport from where you are", way("09:07"))
+        LeaveDesk.here = here(54.40, 10.14, at("09:20")); LeaveDesk.started(ctx, card(f, "09:20"), at("09:20")); assertTrue(way("09:20").startsWith("About ")); run("09:21"); run("09:40"); assertEquals("one more, and not at every step", 2, server.requestCount)
+    }
+    /** At the hotel a look finds nothing new, so the page does not begin again. */
+    @Test fun aLookAtTheHotelIsNoNews() = runBlocking {
+        val f = trip(); LeaveDesk.service = { null }; val n = LeaveDesk.news.value; LeaveDesk.here = here(54.336, 10.14, at("09:00")); repeat(3) { LeaveDesk.started(ctx, card(f, "09:00"), at("09:00")) }; assertEquals(n, LeaveDesk.news.value)
+    }
+
+    /** A file that cannot be read stops the requests for a day and not for good. */
+    @Test fun aBrokenBookIsFullForADay() = runBlocking {
+        val kv = ctx.getSharedPreferences("leave_asked", Context.MODE_PRIVATE); kv.edit().putString("book", "{broken").commit(); server.dispatcher = object : Dispatcher() { override fun dispatch(request: RecordedRequest) = MockResponse().setResponseCode(404) }
+        val f = trip(); booked(f, 9, "2026-03-18T14:00", Leg(type = Leg.TABLE, name = "Gasthof Lind", from = Spot("Gasthof Lind", address = "2 Mill Lane", zone = "Europe/Berlin", lat = 54.40, lon = 10.14)))
+        run("08:40"); run("10:30"); assertEquals(0, server.requestCount); AheadWatch.run(ctx, now = at("11:10").plusDays(1)); assertEquals("a day later", 1, server.requestCount)
+    }
+    /** The follow after Directions ends with its booking, and the health lock takes the name out of what stands already. */
+    @Test fun whoIsOnTheWayIsFollowedOnlyWhileTheBookingStands() = runBlocking {
+        val f = folder("Your health", Folder.HEALTH); val e = dao.insertEntries(listOf(FolderEntry(folderId = f, kind = "appointment", words = "Blood test with Dr. Linde", value = "2026-03-17T11:20", quote = "x", source = FolderEntry.MAIL, sourceId = 0, at = ms, place = """{"at":"Praxis Linde","address":"7 Elm Street","lat":54.60,"lon":10.14}"""))).first()
+        val c = AheadWatch.planned(ctx, at("10:00")).single().card; fun on() { TripFollow.trip.value = Trip(Target(Point(54.60, 10.14), "Praxis Linde"), 300.0, Long.MAX_VALUE, Booking(f, Ahead.One(c).key)) }
+        on(); LeaveDesk.followed(ctx, at("10:00")); assertEquals("Praxis Linde", TripFollow.trip.value?.to?.name)
+        val said = Notification.Builder(ctx, Notif.CH_REMIND).setSmallIcon(1).setContentTitle("You are close to Praxis Linde").addExtras(android.os.Bundle().apply { putLong(TripFollow.FOLDER, f) }).build()
+        nm.notify(7811, said); LeaveDesk.followed(ctx, at("10:00")); assertEquals(1, nm.activeNotifications.size)
+        shadowOf(ctx.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(true); Prefs.get(ctx).update { it.copy(lockOn = true) }; LeaveDesk.followed(ctx, at("10:01"))
+        assertEquals("your appointment", TripFollow.trip.value?.to?.name); assertTrue("it named the practice", nm.activeNotifications.isEmpty())
+        dao.dropEntries(listOf(e)); LeaveDesk.followed(ctx, at("10:02")); assertNull("cancelled", TripFollow.trip.value)
+        val t = trip(); val car = card(t, "10:00"); TripFollow.trip.value = Trip(Target(Point(54.32, 10.14), "Kestrel Cars"), 300.0, Long.MAX_VALUE, Booking(t, Ahead.One(car).key))
+        LeaveDesk.followed(ctx, at("10:00")); assertNotNull(TripFollow.trip.value); FolderCare(FolderDesk.work(ctx)).close(t, car); LeaveDesk.followed(ctx, at("10:01")); assertNull("picked up", TripFollow.trip.value)
+        TripFollow.booked(ctx, Target(Point(54.32, 10.14), "x"), Booking(t, "k"), 0); assertNull("over half an hour ago", TripFollow.trip.value)
+    }
+
     @Test fun aPauseHoldsForEveryBookingAndOverAStart() = runBlocking {
         trip(); val f = folder("Another"); booked(f, 9, "2026-03-17T14:00", Leg(type = Leg.TABLE, name = "Gasthof Lind", from = Spot("Gasthof Lind", address = "2 Mill Lane", zone = "Europe/Berlin", lat = 54.40, lon = 10.14)))
         server.enqueue(MockResponse().setResponseCode(429).setHeader("Retry-After", "7200")); server.enqueue(bus("12:00", "12:30", 1800))
@@ -149,8 +191,8 @@ class LeaveNoticeTest {
     }
 
     @Test fun aNewTravelTimeAfterTheNoticeChangesItWithoutASecondRing() = runBlocking {
-        val f = trip(); LeaveDesk.service = { null }; val far = here(54.60, 10.14, at("09:00"))
-        LeaveDesk.here = far; LeaveDesk.started(ctx, card(f, "09:00"), at("09:00")); run("09:50"); val n = go()!!; assertEquals("Leave by 09:55: pick up the car, 11:30", words(n)!![0])
+        val f = trip(); LeaveDesk.service = { null }; val far = here(54.60, 10.14, at("09:25"))
+        LeaveDesk.here = far; LeaveDesk.started(ctx, card(f, "09:25"), at("09:25")); run("09:50"); val n = go()!!; assertEquals("Leave by 09:55: pick up the car, 11:30", words(n)!![0])
         LeaveDesk.here = here(54.336, 10.14, at("10:00")); run("10:00")
         assertEquals("Leave by 11:00: pick up the car, 11:30", words(go())!![0]); assertEquals("it stands and makes no sound", Notification.GROUP_ALERT_SUMMARY, go()!!.groupAlertBehavior)
         nm.cancelAll(); run("10:30"); assertNull("it does not come once more in its new time", go())
@@ -175,7 +217,7 @@ class LeaveNoticeTest {
         dao.updateEntries(dao.entriesOnce(f).map { it.copy(plan = car.copy(from = desk.copy(lat = 47.2, lon = 8.7)).text) })
         LeaveDesk.here = here(lat, lon, at("08:38")); LeaveDesk.started(ctx, card(f, "08:38"), at("08:38")); server.enqueue(bus("09:53", "10:17", 1440)); run("08:40"); run("10:30")
         val r = server.takeRequest(); assertEquals("47.123,8.654", r.requestUrl!!.queryParameter("fromPlace")); assertTrue("no name, no booking: ${r.path}", listOf("Kestrel", "KC-7719", "Harbour", "47.1234").none { it in r.path!! })
-        assertEquals("24 min by public transport from where you were at 08:38.", words(go())!![1].substringBefore(". ") + ".")
+        assertEquals("About 24 min by public transport from where you were at 08:38.", words(go())!![1].substringBefore(". ") + ".")
         val files = File(ctx.applicationInfo.dataDir).walk().filter { it.isFile }.toList(); assertTrue("the files were looked at", files.any { it.name == "leave.xml" })
         val w = FolderWhole(dao.one(f)!!, dao.mailsOnce(f), dao.entriesOnce(f), berlin)
         val all = files.associate { it.path to it.readText(Charsets.ISO_8859_1) } + ("log" to ShadowLog.getLogs().joinToString("\n") { "${it.tag} ${it.msg} ${it.throwable}" }) + ("notices" to nm.activeNotifications.joinToString("\n") { "${it.notification.extras} ${words(it.notification)}" }) + ("prompt" to FolderAsk.card(w, 8_000) + FolderAsk.page(w, 8_000))

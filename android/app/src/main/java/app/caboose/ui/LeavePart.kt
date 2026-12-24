@@ -27,9 +27,11 @@ import androidx.lifecycle.repeatOnLifecycle
 import app.caboose.agent.ContextEngine
 import app.caboose.calendar.MomentCard
 import app.caboose.data.Prefs
+import app.caboose.folders.Ahead
 import app.caboose.folders.AheadWatch
 import app.caboose.folders.Leave
 import app.caboose.folders.LeaveDesk
+import app.caboose.place.Booking
 import app.caboose.place.LocationAccess
 import app.caboose.place.PlaceText
 import app.caboose.place.Position
@@ -83,7 +85,7 @@ internal fun LeaveLines(card: MomentCard.Card, s: LeaveState, now: Instant) {
                 }
             }
         }
-        if (!p.about) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        if (p.answered) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             Text("Travel time:", style = T.small, color = C.text); Credit("Transitous", Transitous.SOURCES); Credit("© OpenStreetMap", Transitous.MAP_CREDIT)
         }
     } else if (s.asks) {
@@ -116,5 +118,5 @@ internal suspend fun followTo(ctx: Context, card: MomentCard.Card) {
     if (!LocationAccess.precise(ctx) || !Position.on(ctx) || !Notif.canPost(ctx) || !LocationAccess.shown()) return
     val to = LeaveDesk.spot(ctx, card) ?: return
     if (LeaveDesk.here?.let { PlaceText.distance(it.spot, to) <= TripFollow.NEAR_M } == true) return
-    TripFollow.booked(ctx, Target(to, LeaveDesk.called(ctx, card)))
+    TripFollow.booked(ctx, Target(to, LeaveDesk.called(ctx, card)), Booking(card.folderId, Ahead.One(card).key), java.time.Duration.between(now.toInstant(), card.at.plus(LeaveDesk.LATE)).toMillis())
 }

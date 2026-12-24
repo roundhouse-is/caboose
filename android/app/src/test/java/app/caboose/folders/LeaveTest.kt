@@ -15,7 +15,7 @@ class LeaveTest {
     private fun JsonObject.d(k: String) = getValue(k).jsonPrimitive.double
 
     @Test fun eachLookSaysWhenToLeave() {
-        val cases = file.getValue("cases").jsonArray.map { it.jsonObject }; assertEquals(35, cases.size); val wrong = ArrayList<String>()
+        val cases = file.getValue("cases").jsonArray.map { it.jsonObject }; assertEquals(42, cases.size); val wrong = ArrayList<String>()
         for (c in cases) {
             val zone = ZoneId.of(c.s("zone")); fun at(s: String) = LocalDateTime.parse(s).atZone(zone)
             val ones = Ahead.of(FolderState(emptyList(), VectorEntries.ofRows(c.getValue("entries").jsonArray), zone), zone).map { it.copy(hidden = it.card.legType == c.s("lock")) }
@@ -24,7 +24,7 @@ class LeaveTest {
             val none = Leave.Known(spots, last = c.s("last").takeIf { it.isNotEmpty() }?.let(Leave.By::valueOf), here = c["here"]?.jsonObject?.let { Leave.Here(Point(it.d("lat"), it.d("lon")), it.d("within"), at(it.s("read")).toInstant()) })
             val k = c["kept"]?.jsonObject?.let { w ->
                 val o = one(ones, w.s("of")); val by = w.s("by").takeIf { it.isNotEmpty() }?.let(Leave.By::valueOf)
-                val answer = w["minutes"]?.let { Leave.Answer(by!!, it.jsonPrimitive.int, w.getValue("before").jsonPrimitive.int, w.s("from")) }
+                val answer = w["minutes"]?.let { Leave.Answer(by!!, it.jsonPrimitive.int, w.getValue("before").jsonPrimitive.int, w.s("from"), read = w.s("asked").takeIf { t -> t.isNotEmpty() }?.let { t -> at(t).toInstant().toEpochMilli() } ?: 0) }
                 none.copy(kept = mapOf(Leave.id(o, Leave.to(o.card, none)!!) to Leave.Kept(Long.MAX_VALUE, answer, w.s("read").takeIf { it.isNotEmpty() }?.let { at(it).toInstant().toEpochMilli() } ?: 0, w["far"]?.jsonPrimitive?.int ?: 0, by)))
             } ?: none
             for (l in c.getValue("looks").jsonArray.map { it.jsonObject }) {

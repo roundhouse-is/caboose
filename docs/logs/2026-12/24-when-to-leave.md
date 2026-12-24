@@ -17,4 +17,6 @@ This is the third step of [On the ball](../../design/on-the-ball.md#when-to-leav
 | Location | Asked once, on the first card that needs it. The position is in memory and goes only to the travel service, rounded to about 100 m |
 | Arrival | After **Directions** the phone says "You are there". Nothing is marked as done |
 
+A review found faults that are repaired: an old travel time was used from a new place, "Leave by" after a flight was in the wrong clock, the card of the iPhone began again and again at a hotel, and Android looked for the position every 5 seconds after **Directions**. It is every 2 minutes now. A position older than 30 minutes counts only where no other start is known.
+
 Shared cases for both phones are in `leave.json`.

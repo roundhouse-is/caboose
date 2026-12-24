@@ -17,6 +17,7 @@ import app.caboose.data.AppDb
 import app.caboose.data.AppLock
 import app.caboose.data.Prefs
 import app.caboose.letters.LetterKeep
+import app.caboose.place.Booking
 import app.caboose.place.MapLinks
 import app.caboose.remind.Reminders
 import app.caboose.shop.ShopLook
@@ -74,7 +75,7 @@ object AheadWatch {
     @OptIn(FlowPreview::class)
     fun watch(ctx: Context) {
         val app = ctx.applicationContext
-        ContextEngine.scope.launch { combine(AppDb.get(app).invalidationTracker.createFlow("folders", "folder_mails", "folder_entries"), Prefs.get(app).flow.map { it.lockOn }.distinctUntilChanged()) { _, _ -> }.debounce(500).collect { runCatching { run(app) } } }
+        ContextEngine.scope.launch { combine(AppDb.get(app).invalidationTracker.createFlow("folders", "folder_mails", "folder_entries"), Prefs.get(app).flow.map { it.lockOn }.distinctUntilChanged()) { _, _ -> }.debounce(500).collect { runCatching { LeaveDesk.followed(app) }; runCatching { run(app) } } }
     }
 
     /** The moments of every folder whose reminders are on. */
@@ -85,6 +86,8 @@ object AheadWatch {
         }
     }
 
+    /** The booking that somebody is on the way to, or null when it is closed or not there any more. */
+    internal suspend fun open(ctx: Context, now: ZonedDateTime, b: Booking): MomentCard.Card? = items(ctx, now, b.folder).firstOrNull { it.card.folderId == b.folder && it.key == b.key && !it.card.closed }?.card
     /** The same moments with when to leave for them. */
     internal suspend fun planned(ctx: Context, now: ZonedDateTime, page: Long = -1): List<Ahead.One> = LeaveDesk.plans(ctx, items(ctx, now, page), now)
 
@@ -135,8 +138,10 @@ object AheadWatch {
         val midnight = tomorrow.atStartOfDay(now.zone).takeIf { standing(ctx, EVENING) != null }
         // The travel service is asked in its time, and what no evening names is looked at the day before all the same.
         val asks = all.mapNotNull { LeaveDesk.asks(ctx, it, now)?.atZone(now.zone) }
+        // Then a position is no start any more, and another one can ask for more time.
+        val old = all.mapNotNull { it.plan?.takeIf { p -> !p.there }?.start?.read?.plus(Leave.FRESH)?.plusSeconds(1)?.atZone(now.zone) }
         val quiet = all.filter { it.covered && !it.card.closed && it.card.timed && it.card.address.isNotBlank() }.map { it.day(now.zone).minusDays(1).atTime(Ahead.EVENING).atZone(now.zone) }
-        alarm(ctx, (listOfNotNull(Ahead.next(all, now, early, m.said, m.days, m.named + m.told + m.gone), midnight) + (asks + quiet).filter { it > now }).minOrNull())
+        alarm(ctx, (listOfNotNull(Ahead.next(all, now, early, m.said, m.days, m.named + m.told + m.gone), midnight) + (asks + old + quiet).filter { it > now }).minOrNull())
         all
     }
 

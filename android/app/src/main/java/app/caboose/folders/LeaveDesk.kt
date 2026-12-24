@@ -9,6 +9,7 @@ import app.caboose.place.PlaceText
 import app.caboose.place.Position
 import app.caboose.place.Transitous
 import app.caboose.place.TransitousBook
+import app.caboose.place.TripFollow
 import app.caboose.place.Way
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,6 +41,8 @@ object LeaveDesk {
     private const val LOOKUPS = 6; private const val LOOKUPS_MS = 4_000L
 
     @Volatile internal var here: Leave.Here? = null
+    /** Where the position was that an answer is for, by the name of the way. In memory only too: after a start of the app only the same reading is the same place. */
+    private val asked = java.util.concurrent.ConcurrentHashMap<String, Point>()
     /** Null: nobody is asked, and the estimate stands. */
     internal var service: (Context) -> Transitous? = { app.caboose.agent.TripBuild.travel(it).takeIf(String::isNotEmpty)?.let(::Transitous) }
     internal var lookup: suspend (Context, String) -> Point? = Position::coords
@@ -55,7 +58,7 @@ object LeaveDesk {
     @Serializable private data class Found(val at: Long, val lat: Double? = null, val lon: Double? = null)
     private inline fun <reified T> read(ctx: Context, k: String): Map<String, T> = kv(ctx).getString(k, null)?.let { runCatching { json.decodeFromString<Map<String, T>>(it) }.getOrNull() }.orEmpty()
 
-    internal fun known(ctx: Context): Leave.Known = Leave.Known(read<Found>(ctx, SPOTS).mapNotNull { (k, f) -> if (f.lat != null && f.lon != null) k to Point(f.lat, f.lon) else null }.toMap(), read(ctx, KEPT), Leave.By.entries.firstOrNull { it.name == kv(ctx).getString(LAST, null) }, here)
+    internal fun known(ctx: Context): Leave.Known = Leave.Known(read<Found>(ctx, SPOTS).mapNotNull { (k, f) -> if (f.lat != null && f.lon != null) k to Point(f.lat, f.lon) else null }.toMap(), read(ctx, KEPT), Leave.By.entries.firstOrNull { it.name == kv(ctx).getString(LAST, null) }, here, asked.toMap())
     private fun keep(ctx: Context, id: String, now: Instant, until: Instant, change: (Leave.Kept) -> Leave.Kept) = synchronized(file) {
         val all = read<Leave.Kept>(ctx, KEPT).filterValues { it.until > now.toEpochMilli() }
         kv(ctx).edit().putString(KEPT, json.encodeToString(all + (id to change(all[id] ?: Leave.Kept(until.plus(Duration.ofDays(3)).toEpochMilli()))))).commit()
@@ -93,7 +96,15 @@ object LeaveDesk {
     suspend fun card(ctx: Context, folder: Long, entry: Long, key: String, now: ZonedDateTime = ZonedDateTime.now()): MomentCard.Card? = AheadWatch.planned(ctx, now).firstOrNull { it.key == key && it.card.folderId == folder && it.card.entryId == entry }?.card
     /** What the notice of the way calls the place of [card]. Of a health folder under the lock no notice says where it is, also while the lock is open. */
     suspend fun called(ctx: Context, card: MomentCard.Card): String =
-        if (AppLock.applies(ctx) && FolderDesk.dao(ctx).one(card.folderId)?.kind == Folder.HEALTH) "your appointment" else card.company.ifBlank { card.place }.ifBlank { card.title }
+        if (locked(ctx, card.folderId)) "your appointment" else card.company.ifBlank { card.place }.ifBlank { card.title }
+    /** So long after a booking began nobody is followed on the way there. */
+    val LATE: Duration = Duration.ofMinutes(30)
+    /** Ends the follow to a booking that is closed or cancelled, and takes the name of a place out of its notices once the health lock is on. */
+    suspend fun followed(ctx: Context, now: ZonedDateTime = ZonedDateTime.now()) {
+        TripFollow.trip.value?.let { t -> t.booking?.let { b -> val c = AheadWatch.open(ctx, now, b); if (c == null) TripFollow.stop(ctx) else TripFollow.rename(t, called(ctx, c)) } }
+        if (TripFollow.arrived(ctx)?.let { locked(ctx, it) } == true) TripFollow.clear(ctx)
+    }
+    private suspend fun locked(ctx: Context, folder: Long) = AppLock.applies(ctx) && FolderDesk.dao(ctx).one(folder)?.kind == Folder.HEALTH
     /** Where [card] is, as far as it is known already. */
     fun spot(ctx: Context, card: MomentCard.Card): Point? = Leave.to(card, known(ctx))
 
@@ -105,8 +116,8 @@ object LeaveDesk {
     /** The card needs the location: it is timed, its place is known, it is near, and no start is. */
     suspend fun wants(ctx: Context, card: MomentCard.Card, now: ZonedDateTime = ZonedDateTime.now()): Boolean {
         if (!mayAsk(ctx)) return false
-        val (_, o) = one(ctx, card, now) ?: return false; val c = o.card
-        return o.plan == null && !c.closed && Leave.due(c, now.zone) != null && c.at > now.toInstant() && c.at.atZone(now.zone).toLocalDate().minusDays(1).atTime(Ahead.EVENING).atZone(now.zone) <= now && Leave.to(c, known(ctx)) != null
+        val (all, o) = one(ctx, card, now) ?: return false; val c = o.card
+        return o.plan == null && !Leave.starts(o, all, known(ctx), now.toInstant(), now.zone) && !c.closed && Leave.due(c, now.zone) != null && c.at > now.toInstant() && c.at.atZone(now.zone).toLocalDate().minusDays(1).atTime(Ahead.EVENING).atZone(now.zone) <= now && Leave.to(c, known(ctx)) != null
     }
 
     /**
@@ -124,8 +135,11 @@ object LeaveDesk {
         return started(ctx, card, now)
     }
     internal suspend fun started(ctx: Context, card: MomentCard.Card, now: ZonedDateTime): Boolean {
-        val (_, o) = one(ctx, card, now) ?: return false; val k = known(ctx); val p = o.plan ?: return false; val read = p.start.read ?: return true
-        if (p.start.spot != null) Leave.to(o.card, k)?.let { to -> keep(ctx, Leave.id(o, to), now.toInstant(), o.card.at) { it.copy(read = read.toEpochMilli(), far = Leave.far(p.start.metres)) } }
+        val (_, o) = one(ctx, card, now) ?: return false; val k = known(ctx); val p = o.plan ?: return false; val to = Leave.to(o.card, k) ?: return false; val id = Leave.id(o, to)
+        val read = p.start.read?.toEpochMilli() ?: 0
+        // At a place with a name, the position of before is no start any more.
+        if (read == 0L && (k.kept[id]?.read ?: 0) == 0L || read != 0L && p.start.spot == null) return true
+        keep(ctx, id, now.toInstant(), o.card.at) { w -> w.copy(read = read, far = if (read == 0L) 0 else Leave.far(p.start.metres), answer = w.answer?.let { a -> if (read != 0L && a.from.isEmpty() && Leave.fits(a, p.start, k.asked[id])) a.copy(read = read) else a }) }
         return true
     }
 
@@ -133,14 +147,17 @@ object LeaveDesk {
 
     /** When the service is asked for [o]: three hours before it, or an hour before the estimated time to leave. Null: not by itself. */
     internal fun asks(ctx: Context, o: Ahead.One, now: ZonedDateTime): Instant? {
-        val p = o.plan?.takeIf { !it.there && it.about && it.start.spot != null } ?: return null
+        val p = o.plan?.takeIf { !it.there && !it.answered && it.start.spot != null } ?: return null
         if (p.start.kind == Leave.Kind.HERE && (here?.within ?: Double.MAX_VALUE) > Leave.SHARP_M) return null
         val to = Leave.to(o.card, known(ctx)) ?: return null; val id = Leave.id(o, to)
-        if (service(ctx) == null || now.toInstant() >= p.leave || !book(ctx, now.toInstant()).may(id, o.key, now.toInstant().toEpochMilli(), tap = false)) return null
+        if (service(ctx) == null || now.toInstant() >= p.leave || !book(ctx, now.toInstant()).may(name(ctx, id, p), o.key, now.toInstant().toEpochMilli(), tap = false)) return null
         return minOf(o.card.at.minus(AHEAD), p.leave.minus(HOUR)).plusSeconds(Random(seed(ctx) xor id.hashCode().toLong()).nextLong(SPREAD_S.toLong()))
     }
+    /** Under which the request is written down. Who has an answer and starts from another place now gets one more, for all the places to come. */
+    private fun name(ctx: Context, id: String, p: Leave.Plan): String { val k = known(ctx); return if (k.kept[id]?.answer?.let { !Leave.fits(it, p.start, k.asked[id]) } == true) "$id!" else id }
     private fun seed(ctx: Context): Long = synchronized(file) { kv(ctx).run { if (contains(SEED)) getLong(SEED, 0) else Random.nextLong().also { edit().putLong(SEED, it).commit() } } }
-    private fun book(ctx: Context, now: Instant) = TransitousBook.of(books(ctx).getString(BOOK, null), now.toEpochMilli())
+    /** One that cannot be read counts as full, and that is written down, so that it is over in a day. */
+    private fun book(ctx: Context, now: Instant): TransitousBook { val s = books(ctx).getString(BOOK, null); return TransitousBook.of(s, now.toEpochMilli()).also { if (s != null && !TransitousBook.readable(s)) books(ctx).edit().putString(BOOK, it.text).commit() } }
 
     /** Asks for the first moment of [all] whose time to ask has come. True when there is an answer. */
     suspend fun due(ctx: Context, all: List<Ahead.One>, now: ZonedDateTime): Boolean {
@@ -153,17 +170,20 @@ object LeaveDesk {
         val (_, o) = one(ctx, card, now) ?: return@withLock false; val p = o.plan?.takeIf { !it.there } ?: return@withLock false; val at = now.toInstant(); val ms = at.toEpochMilli()
         val from = p.start.spot ?: return@withLock false; val to = Leave.to(o.card, known(ctx)) ?: return@withLock false; val due = Leave.due(o.card, now.zone) ?: return@withLock false
         if (p.start.kind == Leave.Kind.HERE && (here?.within ?: Double.MAX_VALUE) > Leave.SHARP_M) return@withLock false
-        val id = Leave.id(o, to); val service = service(ctx) ?: return@withLock false; val book = book(ctx, at)
+        val id = Leave.id(o, to); val name = name(ctx, id, p); val service = service(ctx) ?: return@withLock false; val book = book(ctx, at)
         // Without a network nothing would be sent, so the one request is not used up.
-        if (ctx.getSystemService(ConnectivityManager::class.java).activeNetwork == null || !book.may(id, o.key, ms, tap)) return@withLock false
-        val sent = book.began(id, o.key, ms)
+        if (ctx.getSystemService(ConnectivityManager::class.java).activeNetwork == null || !book.may(name, o.key, ms, tap)) return@withLock false
+        val sent = book.began(name, o.key, ms)
         if (!books(ctx).edit().putString(BOOK, sent.text).commit()) return@withLock false
         val r = service.ask(Leave.place(from), Leave.place(to), due, when (p.by) { Leave.By.FOOT -> Way.WALK; Leave.By.CAR -> Way.CAR; Leave.By.TRANSIT -> Way.TRANSIT })
         books(ctx).edit().putString(BOOK, sent.ended(r, ms).text).commit()
         if (r !is Transitous.Reply.Found) return@withLock false
         // Asked for a bus, they say that walking is all there is.
         val by = when (r.way) { Way.WALK -> Leave.By.FOOT; Way.CAR -> Leave.By.CAR; Way.TRANSIT -> Leave.By.TRANSIT }
-        keep(ctx, id, at, o.card.at) { k -> k.copy(answer = Leave.Answer(by, r.minutes, r.before, if (p.start.kind == Leave.Kind.HERE) "" else Leave.place(from), ms), by = k.by ?: by.takeIf { it != p.by }).let { if (p.start.kind == Leave.Kind.HERE) it.copy(read = p.start.read!!.toEpochMilli(), far = Leave.far(p.start.metres)) else it } }
+        val read = if (p.start.kind == Leave.Kind.HERE) p.start.read!!.toEpochMilli() else 0
+        if (read != 0L) asked[id] = from else asked.remove(id)
+        // The person can have been read at another place while the answer was on its way.
+        keep(ctx, id, at, o.card.at) { k -> k.copy(answer = Leave.Answer(by, r.minutes, r.before, if (read != 0L) "" else Leave.place(from), ms, read), by = k.by ?: by.takeIf { it != p.by }).let { if (read > it.read) it.copy(read = read, far = Leave.far(p.start.metres)) else it } }
         news.update { it + 1 }
         true
     }

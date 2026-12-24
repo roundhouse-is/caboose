@@ -44,7 +44,7 @@ object BringLines {
  * last of them.
  */
 object MomentCard {
-    data class Arrival(val name: String, val address: String, val lat: Double, val lon: Double, val at: Instant)
+    data class Arrival(val name: String, val address: String, val lat: Double, val lon: Double, val at: Instant, /** The name of its zone, blank when it is not known. */ val zoneId: String = "")
 
     data class Card(
         val day: LocalDate, val time: String? = null, val times: List<String> = emptyList(), val conflict: Boolean = false,
@@ -207,7 +207,7 @@ object MomentCard {
     }
 
     private fun arrival(trip: FolderTrip, stops: List<Stop>): Arrival? = trip.moments().filter { it.role == "arrival" && it.stop in stops }.maxWithOrNull(compareBy({ it.at }, { it.stop.leg.to.address.isNotBlank() }))
-        ?.let { m -> val to = m.stop.leg.to; Arrival(to.name.ifEmpty { to.code }, to.address, to.lat, to.lon, m.at) }
+        ?.let { m -> val to = m.stop.leg.to; Arrival(to.name.ifEmpty { to.code }, to.address, to.lat, to.lon, m.at, to.zone) }
 
     /** When a moment is past for one who said nothing about it. */
     private fun past(trip: FolderTrip, g: Group): Instant {

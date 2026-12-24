@@ -57,9 +57,9 @@ class LeaveShotsUiTest {
         val ms = System.currentTimeMillis() - 864_000_000L; val f = dao.insert(Folder(name = name, given = name, state = Folder.KEPT, createdAt = ms, checkedAt = ms, seenAt = ms, kind = kind))
         return f to dao.insertMail(FolderMail(folderId = f, account = "1", box = "all", uid = 1, messageId = "<m$f@trip.example>", sender = "bookings@kestrel-cars.example", senderName = "Kestrel Cars", subject = "Booking", at = ms, text = "Your booking KC-7719.", place = FolderMail.IN, readAt = ms))
     }
-    private fun trip(stay: Boolean): Long = runBlocking {
+    private fun trip(stay: Boolean, place: String = ""): Long = runBlocking {
         val (f, m) = folder("Selvhaven in March", Folder.TRIP); fun plan(w: String, v: String, l: Leg) = FolderEntry(folderId = f, kind = Leg.KIND, words = w, value = v, quote = w, source = FolderEntry.MAIL, sourceId = m, at = 1, plan = l.text)
-        dao.insertEntries(listOfNotNull(plan("Rental car", "${day}T11:30", Leg(type = Leg.CAR, name = "Kestrel Cars", booking = "KC-7719", from = desk, end = "${day.plusDays(4)}T17:00")),
+        dao.insertEntries(listOfNotNull(plan("Rental car", "${day}T11:30", Leg(type = Leg.CAR, name = "Kestrel Cars", booking = "KC-7719", from = desk.copy(zone = place), end = "${day.plusDays(4)}T17:00")),
             if (stay) plan("Hotel", "${day.minusDays(1)}T15:00", Leg(type = Leg.STAY, name = "Hotel Brygga", from = Spot("Hotel Brygga", address = "1 Quay Lane, Selvhaven", lat = 54.336, lon = 10.14), end = "${day.plusDays(2)}T11:00")) else null)); f
     }
     private fun card(f: Long): MomentCard.Card = runBlocking { val s = FolderState(dao.mailsOnce(f), dao.entriesOnce(f), zone); MomentCard.of(FolderTrip.of(s, zone, 1)!!, AgreementTerms.of(s.given, s.mails, zone), now.toInstant(), day)!! }
@@ -92,6 +92,8 @@ class LeaveShotsUiTest {
         page.waitForIdle(); val b = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot(); File(ctx.getExternalFilesDir(null), "shots").resolve("android-leave-ways-light-normal.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
         page.onNodeWithText("On foot").performClick(); page.waitUntil(10_000) { has("on foot from Hotel Brygga") }
     }
+    /** The clocks of the place are not those of the phone, so the place is named. */
+    @Test fun inAnotherZone() { open(trip(stay = true, place = "Atlantic/Azores")); shots("leave-zone", "Leave by 11:00 Azores time") }
     @Test fun theQuestionAndThenNoStart() {
         val f = trip(stay = false); open(f); shots("leave-question", "Tell you when to leave?"); assertFalse(has("Leave by"))
         page.onNodeWithText("Not now").performScrollTo().performClick(); page.waitUntil(5_000) { !has("Tell you when to leave?") }; shots("leave-nostart", "11:30"); assertFalse("Not now is final", has("Tell you when to leave?")); page.onNodeWithContentDescription("Directions to Kestrel Cars, 4 Harbour Road, 7410 Selvhaven").assertExists()

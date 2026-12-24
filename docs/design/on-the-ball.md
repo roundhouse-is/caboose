@@ -127,9 +127,9 @@ The start is always named. A wrong start is worse than none, so the first of the
 | Start | When | Words |
 |---|---|---|
 | A position | Read that day with the page open, and no other booking between. Up to 30 minutes old | "from where you are" |
-| How far that position was | After that, up to 4 hours | "from where you were at 09:12" |
 | The booking before | It ended at most 4 hours before, and its place is known. A journey ends at its arrival. When its place is not known, there is no start at all | "from Kestrel Cars" |
 | The stay of that night | Its days hold the booking, and no journey began since on that day | "from Hotel Brygga" |
+| How far an older position was | Up to 4 hours old, and none of the others is known. Always with "About" | "About 25 min ... from where you were at 09:12" |
 
 Without a start, or with a way of more than 4 hours, nothing is said of leaving, and the notice is the one of [Two notices](#two-notices) at its time. A start within 300 m of the place, by a position of the last 30 minutes, says "You are there".
 
@@ -140,6 +140,8 @@ Without a start, or with a way of more than 4 hours, nothing is said of leaving,
 | A locked phone shows what it showed before: "Pick-up at 11:30", "Unlock to see where" | The start and the place are not for others |
 | From a health folder with the lock on, the way moves the time and nothing says so | The place never shows while it is locked |
 
+"Leave by" is written on the clocks of the place of the booking, like the hour of the booking itself. The place is named when the phone shows another hour, or when the trip changes zones: "Leave by 13:15 Lisbon time". So a notice that is planned before a flight is right after it.
+
 ### The travel time
 
 | | Android | iPhone |
@@ -148,14 +150,17 @@ Without a start, or with a way of more than 4 hours, nothing is said of leaving,
 | How to go | By car while the rental is the person's, else the way they chose last, else on foot up to 1.5 km and public transport beyond. A tap on the travel time changes it | The same |
 | Asked by itself | Once for each booking: 3 hours before it, or 1 hour before the estimated time to leave, at a minute that differs from phone to phone | Once when the app runs in the 30 hours before, and once more in the last 3 hours |
 | Asked again | When the time or place of the booking changed, or the person taps the travel time. Not twice in 10 minutes for one booking | The same |
+| The person starts from another place now | The answer is for the place it was asked from. There is an estimate with "About", and one more request in all | The same, and it asks for each new place, not twice in 10 minutes |
+| The last way there goes more than 4 hours before | Nothing is said of leaving | The same |
 | No answer | "About 25 min", worked out from the distance and always on the long side. No error is shown | The same |
 
-The limits for Transitous are kept in a file that is written before a request is sent, so they hold when the app is killed, starts again or is updated: at most ten requests a day for the phone, one at a time, 8 seconds each, no repeat after an error, and no request while the service asks for a pause. When it names no length the pause is an hour, and doubles to a day. A file that cannot be read counts as a full day. A request holds two points rounded to about 100 m, the time and how the person goes.
+The limits for Transitous are kept in a file that is written before a request is sent, so they hold when the app is killed, starts again or is updated: at most ten requests a day for the phone, one at a time, 8 seconds each, no repeat after an error, and no request while the service asks for a pause. When it names no length the pause is an hour, and doubles to a day. A file that cannot be read counts as a full day, and a day later it asks again. A request holds two points rounded to about 100 m, the time and how the person goes.
 
 | What | Where it is |
 |---|---|
 | The position | In memory. It goes to the travel service, rounded to about 100 m, and nowhere else: no server of the person, model, prompt, log, backup or file |
 | Kept for a booking until 3 days after it | The travel time, when the position was read, and how far it was in steps of 100 m |
+| Where an answer was asked from | In memory, to tell whether the person is still there |
 | Where an address is | Looked up once by the phone, and kept |
 
 A position less sharp than 500 m is not sent, and makes the estimate longer.
@@ -166,7 +171,14 @@ The first card that needs a start asks for the location, once: "Tell you when to
 
 ### Directions and arrival
 
-**Directions** opens the maps app for the way the person goes. After that the phone says "You are there" once. On Android that needs the location and goes on while the app follows the way, begun on the card or in the notice. For a health folder with the lock on that notice says "On the way to your appointment" and no place. On the iPhone iOS watches the place, 200 m around it, also with the app closed, and needs the precise location. It ends when the booking is closed or past. Arrival never marks a booking as done.
+**Directions** opens the maps app for the way the person goes. After that the phone says "You are there" once. Arrival never marks a booking as done.
+
+| | Android | iPhone |
+|---|---|---|
+| Begins with | **Directions** on the card or in the notice, on the day of the booking, with the precise location allowed | The same |
+| Who watches | Caboose, with a notice that stands all the time and has **Stop**. It asks for a position every 2 minutes, from the network. The satellites are on only where the phone has no such position, or for one sharp look near the place | iOS, 200 m around the place, also with the app closed. Caboose gets no position |
+| Ends | There, 30 minutes after the booking began, after 2 hours, or when the booking is closed or cancelled, whichever is first | The same. iOS knows no end for it, so Caboose takes it back when it runs next. Until then iOS can still say it |
+| A health folder with the lock on | "On the way to your appointment", also when the lock is turned on later | "You are there" and no place, also when the lock is turned on later |
 
 ## Closing a booking
 

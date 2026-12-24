@@ -9,7 +9,6 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import app.caboose.place.Spot as Point
@@ -28,21 +27,25 @@ object Leave {
     /** A position that was read with the app open. In memory only. */
     data class Here(val spot: Point, val within: Double, val read: Instant) { constructor(f: Fix, now: Instant) : this(f.spot, f.within.toDouble(), now.minusMillis(f.ageMs)) }
 
-    /** What a service said: [minutes] on the way, and [before] the time to be there the person has to go. [from] is the place it began at, or blank for a position. */
-    @Serializable data class Answer(val by: By, val minutes: Int, val before: Int, val from: String = "", val asked: Long = 0)
+    /** What a service said: [minutes] on the way, and [before] the time to be there the person has to go. [from] is the place it began at, or blank for a position, and [read] is then
+     *  when that was read: the answer is for that one and for no later one. */
+    @Serializable data class Answer(val by: By, val minutes: Int, val before: Int, val from: String = "", val asked: Long = 0, val read: Long = 0)
     /**
      * What is kept for one booking. Of a position there is only when it was [read] and how [far] it was, to 100 m: enough for the notice, and
      * nobody can read from it where the person was. [by] is the way that the person chose for this one.
      */
     @Serializable data class Kept(val until: Long, val answer: Answer? = null, val read: Long = 0, val far: Int = 0, val by: By? = null)
-    /** Everything the rules look at beside the bookings. [spots]: where the addresses are. [last]: the way the person chose last. */
-    data class Known(val spots: Map<String, Point> = emptyMap(), val kept: Map<String, Kept> = emptyMap(), val last: By? = null, val here: Here? = null)
-    /** [leave] is when to go. With [there] the person is at the place, and nothing else counts. */
-    data class Plan(val start: Start, val by: By, val minutes: Int, val about: Boolean, val leave: Instant, val there: Boolean = false, /** The next booking close behind: "Then 17:40: Train to Nordhafen." */ val then: String = "")
+    /** Everything the rules look at beside the bookings. [spots]: where the addresses are. [last]: the way the person chose last. [asked]: the
+     *  position that the answer of a way is for, in memory only like [here]. */
+    data class Known(val spots: Map<String, Point> = emptyMap(), val kept: Map<String, Kept> = emptyMap(), val last: By? = null, val here: Here? = null, val asked: Map<String, Point> = emptyMap())
+    /** [leave] is when to go, on the clocks of [zone], the place of the booking, or of the phone when that is null. [far]: the trip changes its
+     *  clocks, so the place is named. With [there] the person is at the place, and nothing else counts. [answered]: a service said it, also when it is [about]. */
+    data class Plan(val start: Start, val by: By, val minutes: Int, val about: Boolean, val leave: Instant, val there: Boolean = false, /** The next booking close behind: "Then 17:40: Train to Nordhafen." */ val then: String = "",
+        val answered: Boolean = false, val zone: String = "", val far: Boolean = false)
 
     /** So long after it was read a position is where the person is. */
     val FRESH: Duration = Duration.ofMinutes(30)
-    /** And so long the way from there is still the best that is known, "from where you were at 09:12". The same as [FRESH] takes that away. */
+    /** And so long the way from there counts where no other start is known, with "about" and "from where you were at 09:12". The same as [FRESH] takes that away. */
     private val HOLDS = Duration.ofHours(4)
     /** So long after a booking the person is taken to come from there. */
     private val AFTER = Duration.ofHours(4)
@@ -117,10 +120,13 @@ object Leave {
             if (known?.spot != null && here.within <= CLOSE_M && PlaceText.distance(known.spot, here.spot) <= CLOSE_M) return known
             return Start(Kind.HERE, "", here.spot, PlaceText.distance(here.spot, to) + (if (here.within > SHARP_M) here.within else 0.0), here.read)
         }
-        val read = kept?.read?.takeIf { it > 0 }?.let(Instant::ofEpochMilli)
-        if (read != null && read <= now && Duration.between(read, now) <= HOLDS && free(read, true)) return Start(Kind.HERE, "", null, kept.far.toDouble(), read)
-        return known
+        val was = kept?.read?.takeIf { it > 0 }?.let(Instant::ofEpochMilli)?.takeIf { it <= now && Duration.between(it, now) <= HOLDS && free(it, true) }?.let { Start(Kind.HERE, "", null, kept.far.toDouble(), it) }
+        return if (was != null && was.fresh(now)) was else known ?: was
     }
+
+    private fun Start.fresh(now: Instant) = read == null || Duration.between(read, now) <= FRESH
+    /** Whether [a] is for the way from [s]. A position is the one it was asked from, or one that is read at the same place. */
+    fun fits(a: Answer, s: Start, asked: Point?) = if (s.kind != Kind.HERE) a.from == place(s.spot!!) else a.from.isEmpty() && (a.read == s.read!!.toEpochMilli() || asked != null && s.spot != null && PlaceText.distance(asked, s.spot) <= CLOSE_M)
 
     private fun booked(one: Ahead.One, all: List<Ahead.One>, timed: List<Ahead.One>, to: Point, k: Known): Start? {
         val c = one.card
@@ -143,20 +149,31 @@ object Leave {
 
     // ---- all of it ----
 
+    /** Whether a start is known for [one], also when nothing can be said of the way. */
+    fun starts(one: Ahead.One, all: List<Ahead.One>, k: Known, now: Instant, zone: ZoneId): Boolean = to(one.card, k)?.let { start(one, all, it, k, k.kept[id(one, it)], now, zone) } != null
+
+    /** The clocks of the phone and those of the booking are not the same, or they will not be by then: the trip goes from one to the other. */
+    private fun changes(one: Ahead.One, all: List<Ahead.One>, now: Instant): Boolean {
+        val c = one.card; val own = Zones.of(c.zoneId)?.rules?.getOffset(c.at) ?: return false
+        return all.map { it.card }.filter { it.folderId == c.folderId || it.at > now && it.at <= c.at }.any { o -> listOf(o.zoneId, o.arrives?.zoneId.orEmpty()).mapNotNull(Zones::of).any { it.rules.getOffset(c.at) != own } }
+    }
+
     /** When to leave for [one], or null when nothing true can be said. */
     fun plan(one: Ahead.One, all: List<Ahead.One>, k: Known, now: Instant, zone: ZoneId): Plan? {
         val c = one.card; val due = due(c, zone) ?: return null; val to = to(c, k) ?: return null; val kept = k.kept[id(one, to)]
         val start = start(one, all, to, k, kept, now, zone) ?: return null; val cards = all.map { it.card }
         val by = by(c, cards, start.metres, k, kept?.by)
         if (start.kind == Kind.HERE && start.spot != null && start.metres <= CLOSE_M && (k.here?.within ?: 0.0) <= CLOSE_M) return Plan(start, by, 0, false, due, there = true)
-        val said = kept?.answer?.takeIf { a -> a.by == by && a.before in 0..MOST && (if (start.kind == Kind.HERE) a.from.isEmpty() && abs(kept.far - start.metres) <= CLOSE_M else a.from == place(start.spot!!)) }
+        val said = kept?.answer?.takeIf { a -> a.by == by && a.before >= 0 && fits(a, start, k.asked[id(one, to)]) }
+        // The last bus goes so long before that an estimate would send the person to one that does not go.
+        if (said != null && said.before > MOST) return null
         val minutes = said?.minutes ?: estimate(start.metres, by); if (minutes > MOST) return null
         val leave = due.minus(Duration.ofMinutes((said?.before ?: minutes).toLong()))
         val next = all.filter { !it.card.closed && it.card.timed && it.card.at > c.at && it.key != one.key }.minByOrNull { it.card.at }?.takeIf { Duration.between(c.at, it.card.at) <= THEN }
         // A return can be done before its time, so what comes close behind can ask for that. A booking at a fixed time cannot move.
         val sooner = next?.takeIf { c.legType == Leg.CAR && c.role == "end" }?.let { n -> due(n.card, zone)?.let { d -> to(n.card, k)?.let { p -> val m = PlaceText.distance(to, p); d.minus(Duration.ofMinutes(DESK + estimate(m, by(n.card, cards, m, k, null)) + (said?.minutes ?: minutes))) } } }
         val then = next?.let { "Then ${it.card.time ?: it.card.times.first()}: ${if (it.hidden) "an appointment" else it.card.title}." }.orEmpty()
-        return Plan(start, by, minutes, said == null, if (sooner != null && sooner < leave) sooner else leave, then = then)
+        return Plan(start, by, minutes, said == null || !start.fresh(now), if (sooner != null && sooner < leave) sooner else leave, then = then, answered = said != null, zone = c.zoneId, far = changes(one, all, now))
     }
 
     /** Each moment with its plan. [near]: how far ahead it is worked out. */
@@ -172,10 +189,15 @@ object Leave {
     private fun span(m: Int) = if (m < 60) "$m min" else "${m / 60} h" + (if (m % 60 == 0) "" else " ${m % 60} min")
     private fun from(s: Start, zone: ZoneId, now: Instant?) = when {
         s.kind != Kind.HERE -> s.name
-        now != null && Duration.between(s.read, now) <= FRESH -> "where you are"
+        now != null && s.fresh(now) -> "where you are"
         else -> "where you were at ${s.read!!.atZone(zone).format(clock)}"
     }
-    fun leave(p: Plan, zone: ZoneId): String = if (p.there) "" else "Leave by ${p.leave.atZone(zone).format(clock)}"
+    /** "Leave by 10:55", or "Leave by 10:55 Lisbon time" where the phone, which is in [zone] now, shows another hour or can show one by then. */
+    fun leave(p: Plan, zone: ZoneId): String {
+        if (p.there) return ""
+        val z = Zones.of(p.zone) ?: zone; val named = p.far || z.rules.getOffset(p.leave) != zone.rules.getOffset(p.leave)
+        return "Leave by ${p.leave.atZone(z).format(clock)}${if (named) " ${Zones.shown(p.zone)}" else ""}"
+    }
 
     /** How far a position was, as it is kept: up to the next 100 m. */
     fun far(metres: Double): Int = ceil(metres / 100).toInt() * 100

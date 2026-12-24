@@ -115,6 +115,8 @@ data class TransitousBook(val sent: List<Long> = emptyList(), /** When it was la
         private const val HOUR = 3_600_000L; private const val DAY = 24 * HOUR; const val AGAIN = 600_000L; private const val KEEP = 14 * DAY; private const val PAUSE_MOST = 7 * DAY
         private val json = Json { ignoreUnknownKeys = true }
         /** A book that cannot be read may have been full. */
-        fun of(s: String?, now: Long): TransitousBook = if (s == null) TransitousBook() else runCatching { json.decodeFromString<TransitousBook>(s) }.getOrElse { TransitousBook(sent = List(A_DAY) { now }) }
+        fun of(s: String?, now: Long): TransitousBook = if (s == null) TransitousBook() else read(s) ?: TransitousBook(sent = List(A_DAY) { now })
+        fun readable(s: String) = read(s) != null
+        private fun read(s: String) = runCatching { json.decodeFromString<TransitousBook>(s) }.getOrNull()
     }
 }

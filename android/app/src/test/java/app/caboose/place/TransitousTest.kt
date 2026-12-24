@@ -55,5 +55,5 @@ class TransitousTest {
         assertEquals("they name it", 7_200_000L, TransitousBook().ended(Transitous.Reply.Pause(7200), now).pause - now); assertEquals("never less than ten minutes", 600_000L, TransitousBook().ended(Transitous.Reply.Pause(0), now).pause - now)
         assertEquals(0, b.ended(Transitous.Reply.Found(Way.WALK, 1, 1), now).step)
     }
-    @Test fun aBookThatCannotBeReadCountsAsFull() { assertEquals(false, TransitousBook.of("{broken", now).may("w", "b", now, true)); assertEquals(true, TransitousBook.of(null, now).may("w", "b", now, false)) }
+    @Test fun aBookThatCannotBeReadCountsAsFull() { assertEquals(false, TransitousBook.of("{broken", now).may("w", "b", now, true)); assertEquals(false, TransitousBook.readable("{broken")); assertEquals(true, TransitousBook.readable(TransitousBook().text)); assertEquals(true, TransitousBook.of(null, now).may("w", "b", now, false)) }
 }

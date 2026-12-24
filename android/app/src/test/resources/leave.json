@@ -687,6 +687,57 @@
       },
       "end": "2026-03-21T17:00"
      }
+    }
+   ],
+   "kept": {
+    "of": "car:start",
+    "read": "2026-03-17T07:12",
+    "far": 8000
+   },
+   "looks": [
+    {
+     "now": "2026-03-17T10:26",
+     "of": "car:start",
+     "leave": "Leave by 10:35",
+     "way": "About 45 min by public transport from where you were at 07:12",
+     "alert": "2026-03-17T10:25",
+     "go": "Leave by 10:35: pick up the car, 11:30 | About 45 min by public transport from where you were at 07:12. Kestrel Cars, 4 Harbour Road. Booking KC-7719. | Pick-up at 11:30 | Leave by 10:35"
+    },
+    {
+     "now": "2026-03-17T11:10",
+     "of": "car:start",
+     "leave": "Leave by 10:35",
+     "way": "About 45 min by public transport from where you were at 07:12",
+     "alert": "2026-03-17T10:25",
+     "go": "Leave by 10:35: pick up the car, 11:30 | About 45 min by public transport from where you were at 07:12. Kestrel Cars, 4 Harbour Road. Booking KC-7719. | Pick-up at 11:30 | Leave by 10:35"
+    }
+   ]
+  },
+  {
+   "id": "a-known-stay-goes-before-an-old-position",
+   "zone": "Europe/Berlin",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Rental car",
+     "value": "2026-03-17T11:30",
+     "quote": "Rental car.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "car",
+      "name": "Kestrel Cars",
+      "booking": "KC-7719",
+      "from": {
+       "name": "Kestrel Cars",
+       "address": "4 Harbour Road",
+       "zone": "Europe/Berlin",
+       "lat": 54.32,
+       "lon": 10.14
+      },
+      "end": "2026-03-21T17:00"
+     }
     },
     {
      "id": 2,
@@ -719,18 +770,182 @@
     {
      "now": "2026-03-17T10:26",
      "of": "car:start",
-     "leave": "Leave by 10:35",
-     "way": "About 45 min by public transport from where you were at 07:12",
-     "alert": "2026-03-17T10:25",
-     "go": "Leave by 10:35: pick up the car, 11:30 | About 45 min by public transport from where you were at 07:12. Kestrel Cars, 4 Harbour Road. Booking KC-7719. | Pick-up at 11:30 | Leave by 10:35"
+     "leave": "Leave by 11:00",
+     "way": "About 20 min by public transport from Hotel Brygga",
+     "alert": "2026-03-17T10:30"
+    }
+   ]
+  },
+  {
+   "id": "a-new-position-goes-before-a-known-stay",
+   "zone": "Europe/Berlin",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Rental car",
+     "value": "2026-03-17T11:30",
+     "quote": "Rental car.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "car",
+      "name": "Kestrel Cars",
+      "booking": "KC-7719",
+      "from": {
+       "name": "Kestrel Cars",
+       "address": "4 Harbour Road",
+       "zone": "Europe/Berlin",
+       "lat": 54.32,
+       "lon": 10.14
+      },
+      "end": "2026-03-21T17:00"
+     }
     },
     {
-     "now": "2026-03-17T11:10",
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel",
+     "value": "2026-03-16T15:00",
+     "quote": "Hotel.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "1 Quay Lane",
+       "zone": "Europe/Berlin",
+       "lat": 54.336,
+       "lon": 10.14
+      },
+      "end": "2026-03-19T11:00"
+     }
+    }
+   ],
+   "kept": {
+    "of": "car:start",
+    "read": "2026-03-17T10:12",
+    "far": 8000
+   },
+   "looks": [
+    {
+     "now": "2026-03-17T10:26",
      "of": "car:start",
      "leave": "Leave by 10:35",
-     "way": "About 45 min by public transport from where you were at 07:12",
+     "way": "About 45 min by public transport from where you are",
      "alert": "2026-03-17T10:25",
-     "go": "Leave by 10:35: pick up the car, 11:30 | About 45 min by public transport from where you were at 07:12. Kestrel Cars, 4 Harbour Road. Booking KC-7719. | Pick-up at 11:30 | Leave by 10:35"
+     "go": "Leave by 10:35: pick up the car, 11:30 | About 45 min by public transport from where you were at 10:12. Kestrel Cars, 4 Harbour Road. Booking KC-7719. | Pick-up at 11:30 | Leave by 10:35"
+    },
+    {
+     "now": "2026-03-17T10:45",
+     "of": "car:start",
+     "leave": "Leave by 11:00",
+     "way": "About 20 min by public transport from Hotel Brygga",
+     "alert": "2026-03-17T10:30",
+     "go": "Leave by 11:00: pick up the car, 11:30 | About 20 min by public transport from Hotel Brygga. Kestrel Cars, 4 Harbour Road. Booking KC-7719. | Pick-up at 11:30 | Leave by 11:00"
+    }
+   ]
+  },
+  {
+   "id": "the-answer-for-a-position-is-about-once-that-is-old",
+   "zone": "Europe/Berlin",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Rental car",
+     "value": "2026-03-17T11:30",
+     "quote": "Rental car.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "car",
+      "name": "Kestrel Cars",
+      "booking": "KC-7719",
+      "from": {
+       "name": "Kestrel Cars",
+       "address": "4 Harbour Road",
+       "zone": "Europe/Berlin",
+       "lat": 54.32,
+       "lon": 10.14
+      },
+      "end": "2026-03-21T17:00"
+     }
+    }
+   ],
+   "kept": {
+    "of": "car:start",
+    "by": "TRANSIT",
+    "minutes": 24,
+    "before": 27,
+    "asked": "2026-03-17T07:12",
+    "read": "2026-03-17T07:12",
+    "far": 8000
+   },
+   "looks": [
+    {
+     "now": "2026-03-17T07:30",
+     "of": "car:start",
+     "leave": "Leave by 10:53",
+     "way": "24 min by public transport from where you are",
+     "alert": "2026-03-17T10:30"
+    },
+    {
+     "now": "2026-03-17T10:30",
+     "of": "car:start",
+     "leave": "Leave by 10:53",
+     "way": "About 24 min by public transport from where you were at 07:12",
+     "alert": "2026-03-17T10:30",
+     "go": "Leave by 10:53: pick up the car, 11:30 | About 24 min by public transport from where you were at 07:12. Kestrel Cars, 4 Harbour Road. Booking KC-7719. | Pick-up at 11:30 | Leave by 10:53"
+    }
+   ]
+  },
+  {
+   "id": "an-answer-for-another-position-is-not-used",
+   "zone": "Europe/Berlin",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Rental car",
+     "value": "2026-03-17T11:30",
+     "quote": "Rental car.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "car",
+      "name": "Kestrel Cars",
+      "booking": "KC-7719",
+      "from": {
+       "name": "Kestrel Cars",
+       "address": "4 Harbour Road",
+       "zone": "Europe/Berlin",
+       "lat": 54.32,
+       "lon": 10.14
+      },
+      "end": "2026-03-21T17:00"
+     }
+    }
+   ],
+   "kept": {
+    "of": "car:start",
+    "by": "TRANSIT",
+    "minutes": 24,
+    "before": 27,
+    "asked": "2026-03-17T07:12",
+    "read": "2026-03-17T10:12",
+    "far": 8000
+   },
+   "looks": [
+    {
+     "now": "2026-03-17T10:26",
+     "of": "car:start",
+     "leave": "Leave by 10:35",
+     "way": "About 45 min by public transport from where you are",
+     "alert": "2026-03-17T10:25",
+     "go": "Leave by 10:35: pick up the car, 11:30 | About 45 min by public transport from where you were at 10:12. Kestrel Cars, 4 Harbour Road. Booking KC-7719. | Pick-up at 11:30 | Leave by 10:35"
     }
    ]
   },
@@ -1684,17 +1899,17 @@
     {
      "now": "2026-03-17T09:00",
      "of": "flight:departure",
-     "leave": "Leave by 10:05",
+     "leave": "Leave by 10:05 Berlin time",
      "way": "About 55 min by public transport from Hotel Brygga",
      "alert": "2026-03-17T09:55"
     },
     {
      "now": "2026-03-17T10:00",
      "of": "flight:departure",
-     "leave": "Leave by 10:05",
+     "leave": "Leave by 10:05 Berlin time",
      "way": "About 55 min by public transport from Hotel Brygga",
      "alert": "2026-03-17T09:55",
-     "go": "Leave by 10:05: Flight NV 415 to Lisbon, 13:00 | About 55 min by public transport from Hotel Brygga. Berlin (BER), 9 Runway Road. Gate closes 12:40. | Flight at 13:00 | Leave by 10:05"
+     "go": "Leave by 10:05 Berlin time: Flight NV 415 to Lisbon, 13:00 | About 55 min by public transport from Hotel Brygga. Berlin (BER), 9 Runway Road. Gate closes 12:40. | Flight at 13:00 | Leave by 10:05 Berlin time"
     }
    ]
   },
@@ -2350,10 +2565,197 @@
     {
      "now": "2026-03-17T09:40",
      "of": "car:start",
-     "leave": "Leave by 10:00",
+     "leave": "Leave by 11:00 Berlin time",
      "way": "About 20 min by public transport from Hotel Brygga",
      "alert": "2026-03-17T09:30",
-     "go": "Leave by 10:00 on your phone: pick up the car, 11:30 | About 20 min by public transport from Hotel Brygga. Kestrel Cars, 4 Harbour Road. Booking KC-7719. 11:30 is Berlin time, 10:30 on your phone. | Pick-up at 11:30, 10:30 on your phone | Leave by 10:00 on your phone"
+     "go": "Leave by 11:00 Berlin time: pick up the car, 11:30 | About 20 min by public transport from Hotel Brygga. Kestrel Cars, 4 Harbour Road. Booking KC-7719. 11:30 is Berlin time, 10:30 on your phone. | Pick-up at 11:30, 10:30 on your phone | Leave by 11:00 Berlin time"
+    }
+   ]
+  },
+  {
+   "id": "the-last-bus-goes-many-hours-before",
+   "zone": "Europe/Berlin",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Rental car",
+     "value": "2026-03-17T11:30",
+     "quote": "Rental car.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "car",
+      "name": "Kestrel Cars",
+      "booking": "KC-7719",
+      "from": {
+       "name": "Kestrel Cars",
+       "address": "4 Harbour Road",
+       "zone": "Europe/Berlin",
+       "lat": 54.32,
+       "lon": 10.14
+      },
+      "end": "2026-03-21T17:00"
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel",
+     "value": "2026-03-16T15:00",
+     "quote": "Hotel.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "1 Quay Lane",
+       "zone": "Europe/Berlin",
+       "lat": 54.336,
+       "lon": 10.14
+      },
+      "end": "2026-03-19T11:00"
+     }
+    }
+   ],
+   "kept": {
+    "of": "car:start",
+    "by": "TRANSIT",
+    "minutes": 30,
+    "before": 300,
+    "from": "54.336,10.140"
+   },
+   "looks": [
+    {
+     "now": "2026-03-17T10:30",
+     "of": "car:start",
+     "alert": "2026-03-17T10:30",
+     "go": "Pick up the car, 11:30 | Kestrel Cars, 4 Harbour Road. Booking KC-7719. | Pick-up at 11:30 | "
+    }
+   ]
+  },
+  {
+   "id": "after-a-flight-planned-before-it",
+   "zone": "Europe/Berlin",
+   "entries": [
+    {
+     "id": 4,
+     "kind": "plan",
+     "words": "Flight",
+     "value": "2026-03-17T09:00",
+     "quote": "Flight.",
+     "at": 1004,
+     "mail": 4,
+     "plan": {
+      "type": "flight",
+      "number": "NV 415",
+      "from": {
+       "name": "Berlin",
+       "zone": "Europe/Berlin",
+       "code": "BER"
+      },
+      "to": {
+       "name": "Lisbon",
+       "address": "3 Runway Road",
+       "zone": "Europe/Lisbon",
+       "lat": 38.77,
+       "lon": -9.13
+      },
+      "end": "2026-03-17T11:30"
+     }
+    },
+    {
+     "id": 3,
+     "kind": "plan",
+     "words": "Table for two",
+     "value": "2026-03-17T14:00",
+     "quote": "Table for two.",
+     "at": 1003,
+     "mail": 3,
+     "plan": {
+      "type": "table",
+      "name": "Casa Lind",
+      "from": {
+       "name": "Casa Lind",
+       "address": "2 Mill Lane",
+       "zone": "Europe/Lisbon",
+       "lat": 38.72,
+       "lon": -9.14
+      }
+     }
+    }
+   ],
+   "looks": [
+    {
+     "now": "2026-03-17T08:00",
+     "of": "table:start",
+     "leave": "Leave by 13:15 Lisbon time",
+     "way": "About 40 min by public transport from Lisbon",
+     "alert": "2026-03-17T14:00",
+     "go": "Flight NV 415 to Lisbon, 09:00 | Berlin (BER). | Flight at 09:00 | "
+    }
+   ]
+  },
+  {
+   "id": "after-a-flight-rung-after-it",
+   "zone": "Europe/Lisbon",
+   "entries": [
+    {
+     "id": 4,
+     "kind": "plan",
+     "words": "Flight",
+     "value": "2026-03-17T09:00",
+     "quote": "Flight.",
+     "at": 1004,
+     "mail": 4,
+     "plan": {
+      "type": "flight",
+      "number": "NV 415",
+      "from": {
+       "name": "Berlin",
+       "zone": "Europe/Berlin",
+       "code": "BER"
+      },
+      "to": {
+       "name": "Lisbon",
+       "address": "3 Runway Road",
+       "zone": "Europe/Lisbon",
+       "lat": 38.77,
+       "lon": -9.13
+      },
+      "end": "2026-03-17T11:30"
+     }
+    },
+    {
+     "id": 3,
+     "kind": "plan",
+     "words": "Table for two",
+     "value": "2026-03-17T14:00",
+     "quote": "Table for two.",
+     "at": 1003,
+     "mail": 3,
+     "plan": {
+      "type": "table",
+      "name": "Casa Lind",
+      "from": {
+       "name": "Casa Lind",
+       "address": "2 Mill Lane",
+       "zone": "Europe/Lisbon",
+       "lat": 38.72,
+       "lon": -9.14
+      }
+     }
+    }
+   ],
+   "looks": [
+    {
+     "now": "2026-03-17T12:00",
+     "of": "table:start",
+     "leave": "Leave by 13:15 Lisbon time",
+     "way": "About 40 min by public transport from Lisbon",
+     "alert": "2026-03-17T13:00"
     }
    ]
   }
