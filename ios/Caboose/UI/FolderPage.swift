@@ -306,6 +306,7 @@ struct FolderPage: View {
         .sheetUnderLock(item: $addRequest) { req in
             if let folder {
                 FolderAddSheet(folder: folder, initialChoice: req.choice, dayPrefill: req.day,
+                               expenseDay: FolderExpenses.formDay(folder, state, today: Day(.now, .current)),
                                timePrefill: req.missing.map { String(format: "%02d:%02d", $0.time.hour, $0.time.minute) } ?? "",
                                titlePrefill: req.missing.map { $0.kind.prefix(1).uppercased() + $0.kind.dropFirst() } ?? "", bookingForm: req.missing != nil,
                                bookingType: req.missing?.kind ?? Leg.train,

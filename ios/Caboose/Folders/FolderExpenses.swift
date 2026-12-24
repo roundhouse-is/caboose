@@ -108,6 +108,14 @@ nonisolated enum FolderExpenses {
         return first...last.plus(days: 1)
     }
 
+    /// The day an expense form starts with: `today` on a trip, else its first day while it is to come and its last day once it is over.
+    static func formDay(_ folder: Folder, _ state: FolderState, today: Day) -> Day {
+        let frame = folder.kindName == Folder.tripKind ? state.frame(folder.trip, line: folder.shown, today: today) : nil
+        let days: ClosedRange<Day>? = if let frame, !frame.month, let first = frame.first { first...(frame.last ?? first) }
+            else { state.trip.flatMap(tripWindow).map { $0.lowerBound...$0.upperBound.plus(days: -1) } }
+        return days.map { min(max(today, $0.lowerBound), $0.upperBound) } ?? today
+    }
+
     /// Whether an expense of the folder already is what `offer` would add: the same amount and currency,
     /// a day within the trip and, when both name a merchant, the same one. Such an expense has no paper
     /// link to take the receipt, so the offer is not shown.
@@ -122,7 +130,8 @@ nonisolated enum FolderExpenses {
     }
 
     static func items(state: FolderState, zone: TimeZone = .current) -> [ExpenseItem] {
-        // A trip counts only what is dated from its first day to the day after its last.
+        // A trip counts what is dated from its first day to the day after its last. What the person typed or said they paid always
+        // counts: people pay before and after a trip.
         let tripWindow = state.trip.flatMap(Self.tripWindow)
         let raw = state.timeline.compactMap { e -> ExpenseItem? in
             guard e.kind == .money else { return nil }
@@ -133,7 +142,8 @@ nonisolated enum FolderExpenses {
             let cur = currency(e.value)
             let info = parseInfo(e)
             let day = FolderCheck.date(info.day) ?? Day(e.at, zone)
-            if let w = tripWindow, !w.contains(day) { return nil }
+            let own = paid && (e.added || e.said)
+            if !own, let w = tripWindow, !w.contains(day) { return nil }
             let m = state.mail(e)
             let fallbackMerchant = m.flatMap { !$0.isPaper && !$0.own ? ($0.name.isBlank ? $0.sender : $0.name) : nil } ?? e.words
             let merchant = (info.merchant.isBlank ? fallbackMerchant : info.merchant).trimmingCharacters(in: .whitespacesAndNewlines)

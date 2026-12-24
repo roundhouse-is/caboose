@@ -97,15 +97,44 @@ import Testing
             exp(16, "paid", "5.00 EUR", "2027-03-23", "After the trip"),
         ]
         let state = FolderState(f.mails, f.entries, zone: zone), items = FolderExpenses.items(state: state, zone: zone)
-        #expect(items.map(\.merchant) == ["Hotel Miradouro", "Gatwick Express", "Rail refund", "Late dinner"])
+        #expect(items.map(\.merchant) == ["Software subscription", "Hotel Miradouro", "Gatwick Express", "Rail refund", "Late dinner", "After the trip"])
         let refund = try #require(items.first { $0.merchant == "Rail refund" })
         #expect(refund.refund && !refund.counted)
         let totals = FolderExpenses.totals(items)
-        #expect(totals.first { $0.currency == "EUR" }?.total == Decimal(string: "462.30"))
+        #expect(totals.first { $0.currency == "EUR" }?.total == Decimal(string: "516.30"))
         #expect(totals.first { $0.currency == "GBP" }?.total == Decimal(string: "18.50"))
         let refundDay = try #require(FolderExpenses.byDay(items).first { $0.day.iso == "2027-03-20" })
         #expect(refundDay.items.map(\.merchant) == ["Rail refund"] && refundDay.totals.isEmpty)
         #expect(FolderExpenses.csv(items).contains("Money back (not counted)"))
+    }
+
+    /// The person types a flight paid before the trip. A mail of the same day keeps the rule of the trip days.
+    @Test func aTypedExpenseCountsWhateverItsDayAndOneFromAMailDoesNot() throws {
+        let store = try Store.temporary(), f = try tripFolder(store)
+        func exp(_ amount: String, _ day: String, _ merchant: String, mail: Int = 0) -> FolderEntry {
+            var e = FolderEntry(id: 0, kind: .money, label: "paid", words: merchant, value: amount, quote: "", mail: mail, at: date("\(day)T12:00:00+00:00"))
+            e.plan = FolderExpenses.encodeInfo(ExpenseInfo(day: day, merchant: merchant))
+            return e
+        }
+        let typed = work(store, Box([], own: own)).addTyped(f, exp("212.40 EUR", "2026-11-18", "Flight"))
+        var read = exp("49.00 EUR", "2026-11-18", "Softly", mail: 900), said = exp("30.00 EUR", "2027-04-02", "Taxi Rank")
+        read.id = 901; said.id = 902; said.message = UUID()
+        f.entries += [read, said]
+        let items = FolderExpenses.items(state: FolderState(f.mails, f.entries, zone: zone), zone: zone)
+        #expect(f.entries.contains { $0.id == typed.id }, "what was typed is kept")
+        #expect(items.map(\.merchant) == ["Flight", "Taxi Rank"])
+        #expect(FolderExpenses.totals(items).first { $0.currency == "EUR" }?.total == Decimal(string: "242.40"))
+    }
+
+    @Test func theExpenseFormStartsOnADayOfTheTrip() throws {
+        let store = try Store.temporary(), f = try tripFolder(store)
+        let state = FolderState(f.mails, f.entries, zone: zone)
+        let days = try #require(state.trip.flatMap(FolderExpenses.tripWindow)), last = days.upperBound.plus(days: -1), before = days.lowerBound.plus(days: -84)
+        #expect(FolderExpenses.formDay(f, state, today: before) == days.lowerBound)
+        #expect(FolderExpenses.formDay(f, state, today: days.lowerBound.plus(days: 1)) == days.lowerBound.plus(days: 1))
+        #expect(FolderExpenses.formDay(f, state, today: last.plus(days: 30)) == last)
+        let none = Folder(name: "Laptop repair", at: .now)
+        #expect(FolderExpenses.formDay(none, FolderState([], [], zone: zone), today: before) == before)
     }
 
     @Test func receiptOffersNeedTheDecisionModelAndWordMatchOnlyPicksCandidates() async throws {

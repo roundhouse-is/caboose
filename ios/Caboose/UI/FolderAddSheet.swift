@@ -55,7 +55,7 @@ struct FolderAddSheet: View {
     // Note form
     @State private var noteWords = ""
 
-    init(folder: Folder, initialChoice: FolderAddChoice = .menu, dayPrefill: Day? = nil, timePrefill: String = "", titlePrefill: String = "", bookingForm: Bool = false, bookingType: String = Leg.train, onCheckStatement: (() -> Void)? = nil, onAdded: @escaping (String, Int?) -> Void) {
+    init(folder: Folder, initialChoice: FolderAddChoice = .menu, dayPrefill: Day? = nil, expenseDay: Day? = nil, timePrefill: String = "", titlePrefill: String = "", bookingForm: Bool = false, bookingType: String = Leg.train, onCheckStatement: (() -> Void)? = nil, onAdded: @escaping (String, Int?) -> Void) {
         self.folder = folder
         self.initialChoice = initialChoice
         self.dayPrefill = dayPrefill
@@ -66,9 +66,9 @@ struct FolderAddSheet: View {
         self.onCheckStatement = onCheckStatement
         self.onAdded = onAdded
         _step = State(initialValue: initialChoice)
-        let d = dayPrefill.flatMap { Self.gregorian.date(from: DateComponents(year: $0.year, month: $0.month, day: $0.day, hour: 12)) } ?? .now
-        _evDay = State(initialValue: d)
-        _expDay = State(initialValue: d)
+        func noon(_ d: Day?) -> Date { d.flatMap { Self.gregorian.date(from: DateComponents(year: $0.year, month: $0.month, day: $0.day, hour: 12)) } ?? .now }
+        _evDay = State(initialValue: noon(dayPrefill))
+        _expDay = State(initialValue: noon(dayPrefill ?? expenseDay))
         _evTitle = State(initialValue: titlePrefill)
         let parts = timePrefill.split(separator: ":").compactMap { Int($0) }
         _evHasTime = State(initialValue: parts.count == 2)
