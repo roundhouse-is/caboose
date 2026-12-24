@@ -221,7 +221,7 @@ One line above the button, once, without red unless two facts disagree. Criminal
 |---|---|---|
 | Code and printed account or amount differ | "The code and the print do not match. The code says account ...606, the bill says ...789." Red | Hidden until one is picked |
 | A code whose sum or account is not the one on the card, after a correction or a pick from several | The payment is made from what the card says, and the code as printed is not handed over | Stays |
-| The rules and the model read another amount on a bill in a folder | The amount is marked to compare with the paper | Stays |
+| The rules and the model read another amount on a bill in a folder | The bill stands under **Have a look**, and its page says that the two totals differ. Two that agree are not asked about, see [Your bills](bills-folder.md) | Stays |
 | Other account than on the last bill of a kept payee | "New account. Last time it ended in 606. Call them on a number you already have." Amber | Stays |
 | Account in another country than the sender's address | "This account is in France, the sender is in Germany. That can be right." Plain | Stays |
 | First bill of a sender, or a payee never kept | Nothing | Stays |
