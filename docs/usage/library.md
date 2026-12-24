@@ -53,6 +53,6 @@ If your server has a model that compares texts by meaning, **Similar** stands be
 
 Search on the **Chats** screen finds chats by title, messages and folder name, as well as documents. On iPhone the search is above your chats and works the same way. It also finds attached files by their words, and pictures by what was said with them. Without such a model it finds words only. The switch is **Search past chats** in Settings, **What Caboose may do**.
 
-Chats about a health folder, with their documents and files, are not found while [the folder](folders.md) is locked. They are not under **Files** then either.
+Chats about a health folder, with their documents and files, are not found while [the folder](folders.md) is locked. They are not under **Files** then either, which says "Some files are locked with Your health" and has **Unlock**. One that is open when the lock shuts waits behind it, and is there again after the unlock.
 
 You can also ask in a chat, such as "what did the report say about the rent". Caboose [looks in past chats](chat.md) and in your documents.
