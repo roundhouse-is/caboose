@@ -34,9 +34,15 @@ data class ProtonEntry(val link: ProtonLink, val url: String, val key: String)
 /** The login of a mailbox and where it may go. [epoch] is the sign-in it belongs to, see [MailCore.epoch]. */
 class CalendarCredential(val user: String, val password: String, val hosts: LoginHosts, val epoch: Int = 0)
 
-/** How often in a row a place refused the login, at times that lie apart, when it did last and when first. */
+/**
+ * How often in a row a place refused the login, at times that lie apart, when it did last and when first. [tried] is a later try that ended
+ * in another fault, 0 when there was none.
+ */
 @kotlinx.serialization.Serializable
-data class CalendarRefusal(val times: Int = 0, val at: Long = 0, val since: Long = 0) {
+data class CalendarRefusal(val times: Int = 0, val at: Long = 0, val since: Long = 0, val tried: Long = 0) {
+    /** The last try, however it ended. */
+    val last get() = maxOf(at, tried)
+
     /**
      * What a person asks for rests for a minute. What Caboose does [alone] rests half an hour after the first no, as at the mail server, then a
      * day: a server that is asked often locks the account.
@@ -173,9 +179,14 @@ object CalendarHub {
 
     /** The refusal that the page of the mailbox tells: of the stored calendars, or of the search while there are none. */
     fun refused(p: MailPrefs): CalendarRefusal? {
-        if (p.caldavCalendars.isEmpty()) return if (p.calendarState == "refused") p.calendarRefused[SEARCH] ?: CalendarRefusal(1, p.calendarAt, p.calendarAt) else null
+        if (p.caldavCalendars.isEmpty()) return when (p.calendarState) {
+            "refused" -> p.calendarRefused[SEARCH] ?: CalendarRefusal(1, p.calendarAt, p.calendarAt)
+            // The try after it did not get an answer to the login.
+            "offline", "error" -> p.calendarRefused[SEARCH]?.copy(tried = p.calendarAt)
+            else -> null
+        }
         val all = p.caldavCalendars.map { LoginHosts.place(it.href) }.distinct().mapNotNull { p.calendarRefused[it] }
-        return all.minByOrNull { it.since }?.copy(at = all.maxOf { it.at })
+        return all.minByOrNull { it.since }?.copy(at = all.maxOf { it.at }, tried = all.maxOf { it.tried })
     }
 
     /** The person wants what [refused] tells to be tried again. At most once a minute, the page says when the last try was. */
@@ -273,6 +284,7 @@ object CalendarHub {
             return what().also { if (place in core.store.value.calendarRefused) note { it - place } }
         } catch (e: CalDavFault) {
             if (e.refused) note { it + (place to CalendarRefusal.again(it[place], now)) }
+            else if (place in core.store.value.calendarRefused) note { m -> m[place]?.let { m + (place to it.copy(tried = now)) } ?: m }
             throw e
         }
     }

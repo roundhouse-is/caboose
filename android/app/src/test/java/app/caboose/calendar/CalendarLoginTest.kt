@@ -264,6 +264,27 @@ class CalendarLoginTest {
         assertNull(CalendarHub.refused(c.store.value)); assertEquals("found", c.store.value.calendarState)
     }
 
+    /** Red while a new try that ended in another fault left the time of the refusal on the page. */
+    @Test fun aTryThatEndsInAnotherFaultIsTheLastTry() = runBlocking {
+        val min = 60_000L; fun CalendarRefusal?.told() = this?.run { listOf(times.toLong(), since, last) }
+        web.answers("caldav.fastmail.com") { CalendarWeb.Reply(401) }
+        val s = core(box("imap.fastmail.com", "Fastmail")); look(s)
+        web.answers("imap.post.example") { CalendarWeb.Reply(401) }
+        val accounts = app.caboose.mail.MailHub.accounts(ctx); val c = accounts.save(box(), "", day)
+        try {
+            c.store.update { it.copy(caldavCalendars = stored("imap.post.example").caldavCalendars) }
+            missed(day)
+            for ((n, code) in listOf(403, 404, 0).withIndex()) {
+                val at = day + (n + 2) * min
+                for (host in listOf("caldav.fastmail.com", "imap.post.example")) web.answers(host) { if (code == 0) throw java.io.IOException("lost") else CalendarWeb.Reply(code) }
+                CalendarHub.tryAgain(ctx, c, web.client, at) { "" }; CalendarHub.tryAgain(ctx, s, web.client, at) { "" }
+                assertEquals("$code of a calendar", listOf(1L, day, at), CalendarHub.refused(c.store.value).told())
+                assertEquals("$code of the search", listOf(1L, day, at), CalendarHub.refused(s.store.value).told())
+            }
+            assertFalse("a lost network makes no question wait", CalendarHub.refused(c.store.value)!!.rests(day + 4 * min + 1, alone = false))
+        } finally { accounts.remove(c.id) }
+    }
+
     /** Red while a yes to a second place took the calendars at the mail server's own host off the list. */
     @Test fun aYesToASecondPlaceKeepsTheCalendarsAtTheMailServer() = runBlocking {
         web.calendars("studio.example")

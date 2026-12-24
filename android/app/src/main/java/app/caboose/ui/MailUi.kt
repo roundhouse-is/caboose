@@ -569,7 +569,7 @@ fun AccountCalendarsSection(accountId: String, calendars: List<app.caboose.calen
     else if (refused != null) System.currentTimeMillis().let { now ->
         Text(MailLogic.calendarRefused(refused.since, now), style = T.small, color = C.amberText)
         // Without it a second refusal looks as if the tap had done nothing.
-        Text("Last tried ${MailLogic.ago(now, refused.at)}", style = T.small, color = C.text3)
+        Text("Last tried ${MailLogic.ago(now, refused.last)}", style = T.small, color = C.text3)
         TextAction("Try again", onClick = onAgain)
     } else if (calendars.isEmpty() && note.isNotBlank()) Text(note, style = T.small, color = C.accentText, modifier = Modifier.padding(bottom = 4.dp))
     calendars.forEach { c ->
