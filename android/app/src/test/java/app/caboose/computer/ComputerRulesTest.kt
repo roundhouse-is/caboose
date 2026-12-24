@@ -22,7 +22,7 @@ class ComputerRulesTest {
         if (e.jsonObject["type"]!!.jsonPrimitive.content == "state") buildJsonObject { put("type", "state"); put("content", laid(base["state"]!!, state)) } else e)
 
     /** The phone read the code from the screen, and somebody there said yes. */
-    private fun ComputerBook.paired(hello: ComputerHello, now: Long) = meets(hello.computer, typed = false).connected(hello.computer, hello, now)
+    private fun ComputerBook.paired(hello: ComputerHello, now: Long) = meets(hello.computer, "p-1", typed = false).connected(hello.computer, "p-1", hello, now)
 
     private fun JsonObject.text(k: String) = this[k]?.jsonPrimitive?.contentOrNull
     private fun JsonObject.long(k: String) = this[k]?.jsonPrimitive?.longOrNull
@@ -45,7 +45,7 @@ class ComputerRulesTest {
     @Test fun whatTheComputerSaidDecidesHowItStands() {
         val now = base.long("now")!!
         val cases = base["cases"]!!.jsonArray.map { it.jsonObject }
-        assertEquals(39, cases.size)
+        assertEquals(43, cases.size)
         for (c in cases) {
             val name = c.text("name")!!
             var book = ComputerBook().paired(hello(null), now)
@@ -53,11 +53,12 @@ class ComputerRulesTest {
             for (h in heard) book = book.hears(id, live(h, c["state"]), now).book
             val known = book[id]!!
             fun yes(k: String) = c[k]?.jsonPrimitive?.boolean ?: true
-            val stands = Standing.of(known, yes("network"), yes("connected"), c["turn"]?.let { json.decodeFromJsonElement<ComputerTurn>(it) }, now)
+            val key = KeyIs.entries.first { it.name.equals(c.text("key") ?: "there", ignoreCase = true) }
+            val stands = Standing.of(known, yes("network"), yes("connected"), c["turn"]?.let { json.decodeFromJsonElement<ComputerTurn>(it) }, key, now)
             assertEquals(name, c["standing"], asJson(stands))
             assertEquals(name, c.text("question"), stands.question.name.replaceFirstChar(Char::lowercaseChar))
             val line = (c["line"] as? JsonArray)?.map { it.jsonPrimitive.content }
-            assertEquals(name, line, ComputerWords.line(stands, known.name, now, ZoneOffset.UTC)?.let { listOf(it.title, it.rest) })
+            assertEquals(name, line, ComputerWords.line(stands, known.name, yes("ownAi"), now, ZoneOffset.UTC)?.let { listOf(it.title, it.rest) })
             assertEquals(name, ComputerWords.Setting(c.text("setting")!!, c["amber"] != null), ComputerWords.setting(listOf(stands)))
         }
     }
@@ -86,33 +87,39 @@ class ComputerRulesTest {
 
     @Test fun theBookKeepsWhatEachMessageChanges() {
         val cases = vector("book")["cases"]!!.jsonArray.map { it.jsonObject }
-        assertEquals(21, cases.size)
+        assertEquals(29, cases.size)
         for (c in cases) {
             var book = ComputerBook()
             c["steps"]!!.jsonArray.map { it.jsonObject }.forEachIndexed { i, s ->
                 val name = "${c.text("name")}, step ${i + 1}"
                 val at = s.long("at") ?: 0
+                val pairing = s.text("pairing") ?: "p-1"
                 var news: Long? = null
                 when {
                     "in" in s -> book = book.paired(hello(s["in"]), at)
-                    "meets" in s -> book = book.meets(s.text("line") ?: id, s.text("meets") == "typed")
-                    "theyMatch" in s -> book = book.theyMatch(id, at)
+                    "meets" in s -> book = book.meets(s.text("line") ?: id, pairing, s.text("meets") == "typed")
+                    "theyMatch" in s -> book = book.theyMatch(id, pairing, at)
                     "unmet" in s -> book = book.unmet(id)
-                    "connected" in s -> book = book.connected(s.text("line") ?: id, hello(s["connected"]), at)
+                    "connected" in s -> book = book.connected(s.text("line") ?: id, pairing, hello(s["connected"]), at)
                     "hello" in s -> book = hello(s["hello"]).let { book.hears(s.text("line") ?: it.computer, it, at) }
                     "live" in s -> book.hears(id, live(s["live"]!!, s["state"]), at).let { book = it.book; news = it.news?.n }
                     "shown" in s -> book = book.shown(id, s.long("shown")!!)
+                    "missing" in s -> book = book.missing(id, s.text("missing")!!, at)
+                    "told" in s -> book = book.told(id, s.text("told")!!)
                     "stored" in s -> book = book.stored(id, s.text("stored")!!)
                     else -> { assertTrue(name, "without" in s); book = book.without(id) }
                 }
                 if ("news" in s) assertEquals(name, s.long("news"), news)
                 s.long("computers")?.let { assertEquals(name, it, book.computers.size.toLong()) }
+                s["replaces"]?.let { assertEquals(name, it.jsonPrimitive.boolean, book.met.single().replaces) }
                 s.long("met")?.let { assertEquals(name, it, book.met.size.toLong()) }
                 for ((k, want) in s["computer"]?.jsonObject.orEmpty()) {
                     val known = book[s.text("of") ?: id]!!
                     val got: Any? = when (k) {
                         "name" -> known.name
                         "seen" -> known.seen
+                        "open" -> known.ends.toSortedMap().entries.joinToString { (n, end) -> "$n ${end.work}" }
+                        "gaveUp" -> known.gaveUp.toSortedMap().entries.joinToString { (n, g) -> "$n ${g.work}" + if (g.told) " told" else "" }
                         "contact" -> known.contact
                         "access" -> known.access.javaClass.simpleName.replaceFirstChar(Char::lowercaseChar)
                         "goodbye" -> known.goodbye?.name?.lowercase()

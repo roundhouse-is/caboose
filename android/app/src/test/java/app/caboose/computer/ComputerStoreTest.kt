@@ -1,6 +1,7 @@
 package app.caboose.computer
 
 import app.caboose.data.Opened
+import app.caboose.data.SecretBox
 import app.caboose.mail.PlainBox
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -18,32 +19,39 @@ class ComputerStoreTest {
     private fun opened() = ComputerStore(dir, PlainBox())
     private fun hello(standing: ComputerStanding = ComputerStanding.In, computer: String = "c-1") = ComputerHello(ComputerVersions(1, 3), "0.1.0", computer, "Study", "en", standing, emptyList())
     private fun ended(n: Long, work: String) = ComputerLive.News(ComputerNumbered(n, 100, ComputerNews.WorkEnded(ComputerNewsWorkEndedInner(work))))
-    private fun paired() = opened().apply { meets("c-1", "key-1", typed = false); connected("c-1", hello(), 100) }
+    private fun ComputerStore.pairs(id: String = "c-1", key: String = "key-1", now: Long = 100) = apply { connected(id, meets(id, key, typed = false), hello(computer = id), now) }
+    private fun paired() = opened().pairs()
+    /** What comes over the line of the pairing of now. */
+    private fun ComputerStore.hear(id: String = "c-1", f: (ComputerBook) -> ComputerBook) = change(id, book[id]!!.pairing, f)
+    private fun ComputerStore.kept(id: String = "c-1", work: String = "w-1") = works(id, book[id]!!.pairing)[work]
+    private fun ComputerStore.card(id: String = "c-1") = works(id, book[id]!!.pairing).change("w-1", 100) { it.copy(cards = listOf(AnsweredCard("o-1", true))) }
     private val key = Opened.Text("key-1")
+    private val file get() = File(dir, "known.json")
+    private val works get() = File(dir, "works.json").readText()
 
     @Test fun nothingOfAComputerIsKeptBeforeBothSidesSaidYes() {
         val store = opened()
-        store.meets("c-1", "key-1", typed = true)
-        store.connected("c-1", hello(), 100)
+        var p = store.meets("c-1", "key-1", typed = true)
+        store.connected("c-1", p, hello(), 100)
         assertEquals(Opened.Gone, store.key("c-1")); assertFalse(dir.exists())
-        store.connected("c-1", hello(computer = "c-2"), 100); store.unmet("c-1"); store.theyMatch("c-1", 100)
+        store.connected("c-1", p, hello(computer = "c-2"), 100); store.unmet("c-1"); store.theyMatch("c-1", p, 100)
         assertEquals(Opened.Gone, store.key("c-1")); assertFalse(dir.exists())
-        store.meets("c-1", "key-1", typed = true); store.connected("c-1", hello(), 100); store.theyMatch("c-1", 110)
+        p = store.meets("c-1", "key-1", typed = true); store.connected("c-1", p, hello(), 100); store.theyMatch("c-1", p, 110)
         assertEquals(key, store.key("c-1")); assertEquals(key, opened().key("c-1"))
-        assertEquals(KnownComputer("c-1", "Study", contact = 110), opened().book["c-1"])
-        assertFalse(File(dir, "known.json").readText().contains("key-1"))
+        assertEquals(KnownComputer("c-1", p, "Study", contact = 110), opened().book["c-1"])
+        assertFalse(file.readText().contains("key-1"))
     }
 
     @Test fun whatWasShownAndTheOpenEndsAreKeptTogether() {
         val store = paired()
-        store.change { it.hears("c-1", ended(5, "w-1"), 110).book }
-        store.change { it.hears("c-1", ended(7, "w-2"), 110).book.shown("c-1", 8) }
-        opened().book["c-1"]!!.let { assertEquals(8, it.shown); assertEquals(mapOf(5L to "w-1", 7L to "w-2"), it.ends); assertEquals(4, it.seen) }
-        store.change { it.stored("c-1", "w-1") }
+        store.hear { it.hears("c-1", ended(5, "w-1"), 110).book }
+        store.hear { it.hears("c-1", ended(7, "w-2"), 110).book.shown("c-1", 8).missing("c-1", "w-1", 120) }
+        opened().book["c-1"]!!.let { assertEquals(8, it.shown); assertEquals(mapOf(5L to OpenEnd("w-1", Since(120)), 7L to OpenEnd("w-2")), it.ends); assertEquals(4, it.seen) }
+        store.hear { it.stored("c-1", "w-1") }
         assertEquals(6, opened().book["c-1"]!!.seen)
-        store.change { it.hears("c-1", ComputerLive.Goodbye(ComputerLiveGoodbyeInner(removed = false)), 110).book }
+        store.hear { it.hears("c-1", ComputerLive.Goodbye(ComputerLiveGoodbyeInner(removed = false)), 110).book }
         assertEquals(KnownComputer.Goodbye.Closed, opened().book["c-1"]!!.goodbye)
-        store.change { it.hears("c-1", ComputerLive.Standing(ComputerStanding.Removed(ComputerStandingRemovedInner(900))), 110).book }
+        store.hear { it.hears("c-1", ComputerLive.Standing(ComputerStanding.Removed(ComputerStandingRemovedInner(900))), 110).book }
         assertEquals(ComputerStanding.Removed(ComputerStandingRemovedInner(900)), opened().book["c-1"]!!.access)
     }
 
@@ -51,7 +59,7 @@ class ComputerStoreTest {
     @Test fun aChangeThatIsNotSavedDidNotHappen() {
         val store = paired()
         File(dir, "known.json.new").mkdirs()
-        assertThrows(IOException::class.java) { store.change { it.shown("c-1", 8) } }
+        assertThrows(IOException::class.java) { store.hear { it.shown("c-1", 8) } }
         assertEquals(0, store.book["c-1"]!!.shown)
         assertThrows(IOException::class.java) { store.disconnect("c-1") }
         assertNotNull(store.book["c-1"])
@@ -59,60 +67,108 @@ class ComputerStoreTest {
 
     @Test fun theTimeAloneIsWrittenNowAndThen() {
         val store = paired()
-        store.change { it.hears("c-1", hello(), 699) }
+        store.hear { it.hears("c-1", hello(), 699) }
         assertEquals(699, store.book["c-1"]!!.contact); assertEquals(100, opened().book["c-1"]!!.contact)
-        store.change { it.hears("c-1", hello(), 700) }
+        store.hear { it.hears("c-1", hello(), 700) }
         assertEquals(700, opened().book["c-1"]!!.contact)
     }
 
     @Test fun disconnectedOrConnectedAgainLeavesNothingOfItsWorks() {
-        val store = paired()
-        fun card(computer: String) = store.keep.change(computer, "w-1", 100) { it.copy(cards = listOf(AnsweredCard("o-1", true))) }
-        card("c-1"); card("c-2"); store.change { it.shown("c-1", 8) }
-        store.meets("c-1", "key-2", typed = true); store.connected("c-1", hello(), 200)
-        assertNotNull(opened().keep["c-1", "w-1"]); assertEquals(key, store.key("c-1"))
-        store.theyMatch("c-1", 200)
-        assertNull(opened().keep["c-1", "w-1"]); assertNotNull(opened().keep["c-2", "w-1"])
+        val store = paired().pairs("c-2")
+        store.card("c-1"); store.card("c-2"); store.hear { it.shown("c-1", 8) }
+        val p = store.meets("c-1", "key-2", typed = true); store.connected("c-1", p, hello(), 200)
+        assertNotNull(opened().kept("c-1")); assertEquals(key, store.key("c-1"))
+        store.theyMatch("c-1", p, 200)
+        assertNull(opened().kept("c-1")); assertNotNull(opened().kept("c-2"))
         assertEquals(Opened.Text("key-2"), opened().key("c-1")); assertEquals(0, opened().book["c-1"]!!.shown)
-        card("c-1"); store.disconnect("c-1")
-        assertNull(opened().keep["c-1", "w-1"]); assertNull(opened().book["c-1"]); assertEquals(Opened.Gone, opened().key("c-1"))
-        assertFalse(File(dir, "known.json").readText().contains("c-1"))
+        store.card("c-1"); store.disconnect("c-1")
+        assertNull(opened().book["c-1"]); assertEquals(Opened.Gone, opened().key("c-1"))
+        assertFalse(file.readText().contains("c-1")); assertFalse(works.contains("c-1"))
+    }
+
+    @Test fun anAnswerOfAPairingThatIsOverChangesNothing() {
+        val store = paired()
+        val old = store.book["c-1"]!!.pairing; val works = store.works("c-1", old)
+        fun late() {
+            val before = store.book; val disk = file.readText() + this.works
+            assertThrows(PairingIsOver::class.java) { store.change("c-1", old) { it.hears("c-1", hello(ComputerStanding.VisitOver), 900) } }
+            assertThrows(PairingIsOver::class.java) { works.change("w-1", 900) { it.copy(whole = true) } }
+            assertThrows(PairingIsOver::class.java) { works["w-1"] }
+            assertEquals(before, store.book); assertEquals(disk, file.readText() + this.works)
+        }
+        store.card()
+        store.disconnect("c-1"); late()
+        store.pairs(key = "key-2"); late()
+        assertEquals(ComputerStanding.In, opened().book["c-1"]!!.access)
+    }
+
+    @Test fun aComputerWithAKnownIdAndAnotherKeyIsSaidToReplaceIt() {
+        val store = paired()
+        fun replaces(key: String) = store.run { meets("c-1", key, typed = true); book.met.single().replaces }
+        assertTrue(replaces("key-2")); assertFalse(replaces("key-1"))
+        store.disconnect("c-1"); assertFalse(replaces("key-2"))
+    }
+
+    @Test fun aKeyThatIsGoneIsNotOneThatIsShut() {
+        paired()
+        var says: Opened = Opened.Gone
+        val store = ComputerStore(dir, object : SecretBox { override fun seal(plain: String) = plain; override fun open(sealed: String) = ""; override fun read(sealed: String) = says })
+        assertEquals(KeyIs.Gone, store.keyIs("c-1")); says = Opened.NotNow; assertEquals(KeyIs.NotNow, store.keyIs("c-1"))
+        assertEquals(KeyIs.There, opened().keyIs("c-1"))
+    }
+
+    @Test fun oneDamagedEntryCostsOnlyItself() {
+        paired().pairs("c-2").apply { card("c-1"); card("c-2") }
+        val whole = file.readText()
+        file.writeText(whole.replaceFirst("\"shown\":0", "\"shown\":\"x\"")); assertNotEquals(whole, file.readText())
+        assertEquals(listOf("c-2"), opened().book.computers.map { it.id }); assertEquals(key, opened().key("c-2"))
+        assertFalse(works.contains("c-1")); assertTrue(works.contains("c-2"))
+        // The page says so once, also after another start.
+        assertTrue(opened().lostOne); opened().hear("c-2") { it.shown("c-2", 1) }; assertTrue(opened().lostOne)
+        opened().toldLost(); assertFalse(opened().lostOne); assertEquals(1, opened().book.computers.size)
+        file.writeText("[{"); assertTrue(opened().lostOne); assertEquals(ComputerBook(), opened().book)
+    }
+
+    @Test fun aDisconnectThatBrokeOffIsFinishedAtTheNextStart() {
+        val store = paired().pairs("c-2").apply { card("c-1"); card("c-2") }
+        val next = File(dir, "works.json.new").apply { mkdirs() }
+        assertThrows(IOException::class.java) { store.disconnect("c-1") }
+        assertTrue(works.contains("c-1")); next.delete()
+        assertNotNull(opened().kept("c-2")); assertFalse(works.contains("c-1")); assertFalse(opened().lostOne)
     }
 
     @Test fun aFileThatCannotBeReadIsNotWrittenOver() {
-        paired()
-        val file = File(dir, "known.json")
+        paired().card()
         file.delete(); file.mkdirs()
         assertThrows(IOException::class.java) { opened().book }
         assertThrows(IOException::class.java) { opened().meets("c-2", "key-2", typed = false) }
-        file.delete(); file.writeText("[{")
-        assertEquals(ComputerBook(), opened().book)
+        assertTrue(works.contains("c-1"))
     }
 
     // The next start
 
     private val asked = mutableListOf<String>()
-    private inner class Line(private val hello: ComputerHello, private val works: List<ComputerWork>, private val list: ComputerCallResult) : ComputerLine {
-        override suspend fun hello() = hello.also { asked += "hello" }
+    private inner class Line(private val hello: ComputerHello, private val works: List<ComputerWork>, private val list: ComputerCallResult, private val seen: ComputerCallResult? = ComputerCallResult.Done, private val before: () -> Unit = {}) : ComputerLine {
+        override suspend fun hello() = hello.also { asked += "hello"; before() }
         override suspend fun state(contract: Int) =
             ComputerState(8, ComputerMachine("Study", ComputerSystem.Linux, null), ComputerYou("Priya", ComputerMay.OnlyAi, null, false), emptyList(), ai, emptyList(), emptyList(), emptyList(), null, works, emptyList()).also { asked += "state $contract" }
-        override suspend fun call(contract: Int, call: ComputerCall): ComputerCallResult {
+        override suspend fun call(contract: Int, call: ComputerCall): ComputerCallResult? {
             asked += when (call) { is ComputerCall.ShowList -> "list ${call.content.work}"; is ComputerCall.Seen -> "seen ${call.content.news}"; else -> "?" }
-            return if (call is ComputerCall.ShowList) list else ComputerCallResult.Done
+            return if (call is ComputerCall.ShowList) list else seen
         }
     }
     private val ai = ComputerDoer.Nobody.let { ComputerAi(ComputerAiState.Nobody, 0, it, it, it, it, it) }
     private val done = ComputerWorkState.Ended(ComputerOutcome(emptyList(), 1, emptyList()))
     private fun work(id: String) = ComputerWork(id, ComputerWorkKind.Job, "Holiday", 90, null, done, null)
     private val gone = ComputerCallResult.Fault(ComputerFault(ComputerWhy.NotFound))
-    private fun starts(line: (String, String) -> ComputerLine?) = runBlocking { ComputerCatchUp.run(opened(), { 200 }, line) }
-    private fun twoEnds() = paired().change { it.hears("c-1", ended(5, "w-1"), 110).book.hears("c-1", ended(7, "w-2"), 110).book.shown("c-1", 8) }
+    private fun starts(now: Long = 200, line: (String, String) -> ComputerLine?) = runBlocking { ComputerCatchUp.run(opened(), { now }, line) }
+    private fun twoEnds() = paired().hear { it.hears("c-1", ended(5, "w-1"), 110).book.hears("c-1", ended(7, "w-2"), 110).book.shown("c-1", 8) }
 
     @Test fun aPhoneWithoutAComputerOrWithoutAnOpenEndAsksNobody() {
         starts { _, _ -> error("asked") }
         assertFalse(dir.exists())
         paired(); starts { _, _ -> error("asked") }
-        opened().change { it.hears("c-1", ended(5, "w-1"), 110).book.hears("c-1", ComputerLive.Standing(ComputerStanding.VisitOver), 110).book }
+        opened().hear { it.hears("c-1", ended(5, "w-1"), 110).book.hears("c-1", ComputerLive.Standing(ComputerStanding.VisitOver), 110).book }
         starts { _, _ -> error("asked") }
     }
 
@@ -120,7 +176,7 @@ class ComputerStoreTest {
         twoEnds()
         starts { id, key -> assertEquals("c-1 key-1", "$id $key"); Line(hello(), listOf(work("w-1"), work("w-2")), gone) }
         assertEquals(listOf("hello", "state 3", "state 3", "seen 8"), asked)
-        assertEquals(done, opened().keep["c-1", "w-2"]!!.end!!.state); assertEquals(emptyMap<Long, String>(), opened().book["c-1"]!!.ends)
+        assertEquals(done, opened().kept(work = "w-2")!!.end!!.state); assertEquals(emptyMap<Long, OpenEnd>(), opened().book["c-1"]!!.ends)
         asked.clear(); starts { _, _ -> error("asked") }
     }
 
@@ -128,7 +184,41 @@ class ComputerStoreTest {
         twoEnds()
         starts { _, _ -> Line(hello(), listOf(work("w-1")), gone) }
         assertEquals(listOf("hello", "state 3", "state 3", "list w-2", "seen 6"), asked)
-        assertEquals(mapOf(7L to "w-2"), opened().book["c-1"]!!.ends)
+        assertEquals(mapOf(7L to OpenEnd("w-2", Since(200))), opened().book["c-1"]!!.ends)
+    }
+
+    /** The computer keeps an end for 7 days. A page says once that this one is not known. */
+    @Test fun anEndThatIsNotKnownForEightDaysIsGivenUp() {
+        twoEnds()
+        val day = 86_400L
+        fun looks(now: Long) = starts(now) { _, _ -> Line(hello(), listOf(work("w-1")), gone) }
+        // A computer that cannot be reached says nothing about its works.
+        starts(30 * day) { _, _ -> null }
+        looks(40 * day); assertEquals(OpenEnd("w-2", Since(40 * day)), opened().book["c-1"]!!.ends[7])
+        looks(48 * day); assertEquals(emptyMap<Long, GivenUp>(), opened().book["c-1"]!!.gaveUp)
+        asked.clear(); looks(49 * day)
+        assertEquals(listOf("hello", "state 3", "list w-2", "seen 8"), asked)
+        opened().book["c-1"]!!.let { assertEquals(emptyMap<Long, OpenEnd>(), it.ends); assertEquals(mapOf(7L to GivenUp("w-2")), it.gaveUp) }
+        starts(50 * day) { _, _ -> error("asked") }
+        opened().hear { it.told("c-1", "w-2") }; assertEquals(emptyMap<Long, GivenUp>(), opened().book["c-1"]!!.gaveUp)
+    }
+
+    @Test fun seenIsSentUntilItIsConfirmed() {
+        paired().hear { it.shown("c-1", 8) }
+        for (answer in listOf(null, ComputerCallResult.Fault(ComputerFault(ComputerWhy.Failed)))) starts { _, _ -> Line(hello(), emptyList(), gone, seen = answer) }
+        starts { _, _ -> Line(hello(), emptyList(), gone) }
+        assertEquals(listOf("hello", "seen 8", "hello", "seen 8", "hello", "seen 8"), asked); assertEquals(8, opened().book["c-1"]!!.confirmed)
+        starts { _, _ -> error("asked") }
+    }
+
+    /** The person disconnects while the start still waits for the old line. */
+    @Test fun aStartThatIsOvertakenWritesNothing() {
+        twoEnds()
+        val store = opened()
+        fun run(before: () -> Unit) = runBlocking { ComputerCatchUp.run(store, { 200 }, { _, _ -> Line(hello(ComputerStanding.VisitOver), listOf(work("w-1")), gone, before = before) }) }
+        run { store.disconnect("c-1"); store.pairs(key = "key-2", now = 300) }
+        assertEquals(listOf("hello"), asked)
+        opened().book["c-1"]!!.let { assertEquals(ComputerStanding.In, it.access); assertEquals(300, it.contact) }
     }
 
     @Test fun whoAnswersUnderAnotherIdOrDoesNotLetThePhoneInIsAskedNothingMore() {
@@ -140,9 +230,8 @@ class ComputerStoreTest {
     }
 
     @Test fun aComputerThatCannotBeReachedDoesNotKeepTheNextOneWaiting() {
-        val store = paired()
-        store.meets("c-2", "key-2", typed = false); store.connected("c-2", hello(computer = "c-2"), 100)
-        for (c in listOf("c-1", "c-2")) store.change { it.hears(c, ended(5, "w-1"), 110).book.shown(c, 5) }
+        val store = paired().pairs("c-2")
+        for (c in listOf("c-1", "c-2")) store.hear(c) { it.hears(c, ended(5, "w-1"), 110).book.shown(c, 5) }
         starts { id, _ -> if (id == "c-1") object : ComputerLine {
             override suspend fun hello(): ComputerHello = throw IOException()
             override suspend fun state(contract: Int) = null

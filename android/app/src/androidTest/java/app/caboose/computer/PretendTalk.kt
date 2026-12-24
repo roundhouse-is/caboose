@@ -89,7 +89,7 @@ class PretendTalk(private val name: String, /** The contract in the path. */ var
     fun introduces(pickKey: String? = null) = call(ComputerCall.Introduce(ComputerIntroduce(ContractRules.SPEAKS, pickKey, lacks = listOf("photos"), ownVoice = true)))
 
     /** The computer's answer, then the person compares the words on the phone. */
-    fun paired(hello: ComputerHello) { book = book.meets(met.computer, typed = true).connected(met.computer, hello, now).theyMatch(met.computer, now) }
+    fun paired(hello: ComputerHello) { book = book.meets(met.computer, "p-1", typed = true).connected(met.computer, "p-1", hello, now).theyMatch(met.computer, "p-1", now) }
 
     /** In, and with an AI: the download begins only once a phone is there. */
     fun connects() {
@@ -147,7 +147,7 @@ class PretendTalk(private val name: String, /** The contract in the path. */ var
     fun why(r: ComputerCallResult) = (r as? ComputerCallResult.Fault)?.content?.why
 
     fun known() = book[met.computer]!!
-    fun stands(connected: Boolean = true) = Standing.of(known(), network = true, connected = connected, turn = null, now = now)
+    fun stands(connected: Boolean = true) = Standing.of(known(), network = true, connected = connected, turn = null, key = KeyIs.There, now = now)
     fun work(id: String) = known().state?.works?.firstOrNull { it.work == id }
 
     /** The live line, each message put into the book. */

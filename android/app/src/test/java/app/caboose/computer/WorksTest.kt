@@ -90,7 +90,7 @@ class WorksTest {
     private val failed = ComputerWorkState.Failed(ComputerFault(ComputerWhy.Locked))
     private val store get() = File(tmp.root, "computer/works.json")
     private val now = 1_798_000_000L
-    private fun ends(keep: ComputerKeep, state: suspend () -> List<ComputerWork>? = { emptyList() }, list: suspend (String, String?) -> ComputerCallResult?) = WorkEnds(keep, "c-1", { now }, state, list)
+    private fun ends(keep: ComputerKeep, state: suspend () -> List<ComputerWork>? = { emptyList() }, list: suspend (String, String?) -> ComputerCallResult?) = WorkEnds(keep.of("c-1"), { now }, state, list)
     /** What the phone would know after the app was closed and opened again. */
     private fun onDisk(work: String = "w-1") = ComputerKeep(store)["c-1", work]
 
@@ -99,7 +99,7 @@ class WorksTest {
         val hello = ComputerHello(ComputerVersions(1, 3), "0.1.0", "c-1", null, "en", ComputerStanding.In, emptyList())
         val ended = ComputerLive.News(ComputerNumbered(5, 100, ComputerNews.WorkEnded(ComputerNewsWorkEndedInner("w-1"))))
         val shown = work(failed, page(null))
-        fun opened() = ComputerBook().meets("c-1", typed = false).connected("c-1", hello, 100).hears("c-1", ended, 100).book.shown("c-1", 5)
+        fun opened() = ComputerBook().meets("c-1", "p-1", typed = false).connected("c-1", "p-1", hello, 100).hears("c-1", ended, 100).book.shown("c-1", 5)
 
         var book = opened()
         assertEquals(4, book["c-1"]!!.seen)
@@ -181,6 +181,11 @@ class WorksTest {
         asked = 0
         assertEquals(EndOf.Here, list { one(it, "$it", failed = 3) }.fetch("w-4", null)); assertEquals(3, asked)
         assertNull(onDisk("w-4")!!.tried!!.more)
+        // Always something new: a job has at most 500 files.
+        asked = 0
+        val without = ends(keep) { _, _ -> asked++; ComputerCallResult.Tried(tried(Int.MAX_VALUE, List(150) { "$asked-$it.jpg" to ComputerWhy.Locked }, "$asked", Int.MAX_VALUE)) }
+        assertEquals(EndOf.Here, without.fetch("w-6", null)); assertEquals(4, asked)
+        assertEquals(500, onDisk("w-6")!!.tried!!.files.size)
         asked = 0
         assertEquals(EndOf.Here, list { one(it, "$it") }.fetch("w-5", work(failed, one(0, "0", failed = 1), "w-5"))); assertEquals(0, asked)
     }
@@ -207,6 +212,8 @@ class WorksTest {
         keep.change("c-2", "w-1", now + 604_799, whole)
         assertNotNull(onDisk())
         keep.change("c-2", "w-2", now + 604_800, whole)
+        assertNotNull(onDisk())
+        keep.change("c-2", "w-3", now + 604_800 + 86_400, whole)
         assertNull(onDisk())
         keep.change("c-1", "w-1", now + 604_800, whole)
         keep.without("c-2")
@@ -226,13 +233,20 @@ class WorksTest {
         keep.change("c-1", "w-4", now + 1_000_000_000) { it.copy(whole = true) }
         assertEquals(200, onDisk("w-1")!!.tried!!.files.size)
         assertEquals(1, onDisk("w-2")!!.cards.size)
-        assertNull(onDisk("w-3"))
+        assertNotNull(onDisk("w-3"))
+        // Right again, and ahead once more: still one look each.
+        keep.change("c-1", "w-5", now) { it.copy(whole = true) }
+        keep.change("c-1", "w-6", now + 1_000_000_000) { it.copy(whole = true) }
+        assertNotNull(onDisk("w-3"))
+        // What was written while the clock was ahead counts from when it is right.
+        keep.change("c-1", "w-7", now + 100) { it.copy(whole = true) }
+        assertEquals(listOf(Since(now), Since(now + 100)), listOf(onDisk("w-4")!!.noted, onDisk("w-6")!!.noted))
     }
 
     /** An app that ends after the yes went out must still know the card. */
     @Test fun anAnsweredCardIsOnTheDiskBeforeTheComputerHearsIt() = runBlocking {
         val sent = mutableListOf<Pair<ComputerAllow, List<String>>>()
-        fun cards() = CardAnswers(ComputerKeep(store), "c-1", { now }) { sent += (it as ComputerCall.Allow).content to onDisk()!!.cards.map { c -> c.ok }; throw IOException() }
+        fun cards() = CardAnswers(ComputerKeep(store).of("c-1"), { now }) { sent += (it as ComputerCall.Allow).content to onDisk()!!.cards.map { c -> c.ok }; throw IOException() }
         for (ok in listOf("o-1", "o-2", "o-2", "o-3")) assertThrows(IOException::class.java) { runBlocking { cards().answer("w-1", ok, yes = true, byItself = true) } }
         assertEquals(listOf(listOf("o-1"), listOf("o-1", "o-2"), listOf("o-1", "o-2"), listOf("o-1", "o-2", "o-3")), sent.map { it.second })
         // Auto mode has said yes to it twice again, so the person is asked. Their own yes always goes out.

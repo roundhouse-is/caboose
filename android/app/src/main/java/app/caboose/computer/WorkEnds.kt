@@ -16,30 +16,29 @@ enum class EndOf {
  * takes the works of its state anew, null when none came.
  */
 class WorkEnds(
-    private val keep: ComputerKeep,
-    private val computer: ComputerId,
+    private val works: KeptWorks,
     private val now: () -> Long,
     private val state: suspend () -> List<ComputerWork>?,
     private val showList: suspend (ComputerId, String?) -> ComputerCallResult?,
 ) {
     /** [shown] is the work in the last state, null when it is not there: then the state is taken again, because the list alone does not say how it ended. */
     suspend fun fetch(work: ComputerId, shown: ComputerWork?): EndOf {
-        var kept = keep[computer, work]
+        var kept = works[work]
         if (kept?.whole == true) return EndOf.Here
         val end = shown ?: kept?.shown ?: (state() ?: return EndOf.NotYet).firstOrNull { it.work == work }
         if (end != null && !WorkRules.isOver(end)) return EndOf.NotYet
         if (end != null && kept?.shown == null)
-            kept = keep.change(computer, work, now()) { k -> k.copy(shown = end.copy(tried = null), tried = end.tried, whole = end.tried?.let { it.more == null || it.files.size >= it.failed } != false) }
+            kept = works.change(work, now()) { k -> k.copy(shown = end.copy(tried = null), tried = end.tried, whole = end.tried?.let { it.more == null || it.files.size >= minOf(it.failed, MOST) } != false) }
         val asked = mutableSetOf<String?>()
         while (kept?.whole != true) {
             val after = kept?.tried?.more
             asked += after
             kept = when (val said = showList(work, after)) {
-                is ComputerCallResult.Tried -> keep.change(computer, work, now()) { it.with(said.content, after, asked) }
+                is ComputerCallResult.Tried -> works.change(work, now()) { it.with(said.content, after, asked) }
                 is ComputerCallResult.Fault -> when (said.content.why) {
                     // Nothing failed, or the list is gone there. An older computer has none.
                     ComputerWhy.NotFound, ComputerWhy.Expired, ComputerWhy.CallNotKnown ->
-                        if (kept?.shown == null) return EndOf.NotKnown else keep.change(computer, work, now()) { it.copy(whole = true) }
+                        if (kept?.shown == null) return EndOf.NotKnown else works.change(work, now()) { it.copy(whole = true) }
                     else -> return EndOf.NotYet
                 }
                 else -> return EndOf.NotYet
@@ -50,14 +49,19 @@ class WorkEnds(
 
     /**
      * A page that does not go on from what is here came twice. The last one is the one that says so, that has nothing, that leads back to a
-     * page of before, or that brings all that failed.
+     * page of before, or that brings all that failed. [MOST] ends it in any case.
      */
     private fun KeptWork.with(page: ComputerTried, after: String?, asked: Set<String?>): KeptWork {
         if (whole || tried?.more != after) return this
         val here = tried?.files.orEmpty()
         val back = page.more != null && page.more in asked
         val files = here + if (back) page.files.filter { it !in here } else page.files
-        val all = files.size >= page.failed
-        return copy(tried = page.copy(files = files, more = page.more.takeUnless { all }), whole = all || page.more == null || back || page.files.isEmpty())
+        val all = files.size >= minOf(page.failed, MOST)
+        return copy(tried = page.copy(files = files.take(MOST), more = page.more.takeUnless { all }), whole = all || page.more == null || back || page.files.isEmpty())
+    }
+
+    private companion object {
+        /** A job has at most 500 files. */
+        const val MOST = 500
     }
 }

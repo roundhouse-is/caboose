@@ -32,7 +32,7 @@ class PretendComputerTest {
         expect("the words to compare", 3, met.words.size)
         expect("the code once more", Refusal.Code.LookForNew, meet(code))
         expect("hello before the yes", ComputerStanding.Waiting, hello().standing)
-        book = book.meets(met.computer, typed = true).connected(met.computer, hello(), now)
+        book = book.meets(met.computer, "p-1", typed = true).connected(met.computer, "p-1", hello(), now)
         expect("computers before the yes", 0, book.computers.size)
         val waits = later { hello(wait = 30) }
         intends("yes")
@@ -40,9 +40,9 @@ class PretendComputerTest {
         expect("hello after the yes", ComputerStanding.In, hello.standing)
         expect("the common contract", CommonContract.Use(3), ContractRules.common(ContractRules.SPEAKS, hello.contract))
         expect("what it can", setOf(ComputerCan.Chat, ComputerCan.Folders, ComputerCan.Fetch, ComputerCan.Jobs, ComputerCan.Sort, ComputerCan.LookInto), ComputerCan.read(hello.can))
-        book = book.connected(met.computer, hello, now)
+        book = book.connected(met.computer, "p-1", hello, now)
         expect("computers before the words were compared", 0, book.computers.size)
-        book = book.theyMatch(met.computer, now)
+        book = book.theyMatch(met.computer, "p-1", now)
         expect("computers after both", 1, book.computers.size)
         expect("introduce, with what the phone lacks", done, introduces())
         expect("who answers", ComputerDoer.Computer, state().ai.answers)
@@ -305,7 +305,7 @@ class PretendComputerTest {
         live.until("the news of its end") { live.news.filterIsInstance<ComputerNews.WorkEnded>().firstOrNull() }
         val newest = known().ends.keys.max()
         book = book.shown(met.computer, newest)
-        fun ends(list: (String, String?) -> ComputerCallResult) = WorkEnds(ComputerKeep(file), met.computer, { now }, { state().works }) { work, after -> list(work, after) }
+        fun ends(list: (String, String?) -> ComputerCallResult) = WorkEnds(ComputerKeep(file).of(met.computer), { now }, { state().works }) { work, after -> list(work, after) }
         val died = runCatching { runBlocking { ends { work, after -> if (after == "400") throw CancellationException("the app ends") else list(work, after) }.fetch("w-1", work("w-1")) } }
         expect("the app ends after the second page", listOf(true, 400, false), listOf(died.isFailure, ComputerKeep(file)[met.computer, "w-1"]?.tried?.files?.size, ComputerKeep(file)[met.computer, "w-1"]?.whole))
         expect("may it say seen", true, known().seen < newest)
@@ -482,7 +482,7 @@ class PretendComputerTest {
             expect("contract $older: the list", ComputerWhy.NotFound, why(list("j-$older")))
             expect("contract $older: how much was done", 4, live.did("j-$older").count)
             val keep = keep("older-$older")
-            expect("contract $older: the end is whole at once", EndOf.Here, runBlocking { WorkEnds(ComputerKeep(keep), met.computer, { now }, { error("asked") }) { _, _ -> error("asked") }.fetch("j-$older", work) })
+            expect("contract $older: the end is whole at once", EndOf.Here, runBlocking { WorkEnds(ComputerKeep(keep).of(met.computer), { now }, { error("asked") }) { _, _ -> error("asked") }.fetch("j-$older", work) })
             keep.delete()
             start("s-$older", sort); val card = live.card("s-$older")
             pace(holds = true); allow("s-$older", card.ok, yes = true, rule = false); atAFile(); stop("s-$older")

@@ -13,8 +13,8 @@ import java.io.IOException
 data class KeptWork(
     val computer: ComputerId,
     val work: ComputerId,
-    /** When something of it was written last, in seconds since 1970. */
-    val at: Long,
+    /** When something of it was written last. */
+    val noted: Since,
     /** Without its list, which is in [tried]. Null when the computer did not show the work any more. */
     val shown: ComputerWork? = null,
     /** All pages so far. `more` is where the next one begins. */
@@ -35,6 +35,12 @@ internal fun File.replaceWith(text: String) {
     if (!next.renameTo(this)) throw IOException("What the phone keeps of a computer could not be saved.")
 }
 
+/** What is kept of the works of one computer. */
+interface KeptWorks {
+    operator fun get(work: ComputerId): KeptWork?
+    fun change(work: ComputerId, now: Long, f: (KeptWork) -> KeptWork): KeptWork
+}
+
 /** One file, which has to lie outside of the backup. Every change is on the disk when the call comes back. */
 class ComputerKeep(private val file: File) {
     private var known: List<KeptWork>? = null
@@ -47,14 +53,23 @@ class ComputerKeep(private val file: File) {
     @Synchronized operator fun get(computer: ComputerId, work: ComputerId): KeptWork? = all().firstOrNull { it.computer == computer && it.work == work }
 
     /**
-     * [f] gets what is there, or an empty one. Others go after a week, but only when nothing is missing any more: a clock that is wrong for a
-     * moment must not take an end away that is still on its way.
+     * [f] gets what is there, or an empty one. Others go after a week, as long as the computer keeps the end of a work, but only when
+     * nothing is missing any more.
      */
     @Synchronized fun change(computer: ComputerId, work: ComputerId, now: Long, f: (KeptWork) -> KeptWork): KeptWork {
-        val was = this[computer, work] ?: KeptWork(computer, work, now)
+        val was = this[computer, work] ?: KeptWork(computer, work, Since(now))
         val new = f(was)
         if (new == was) return was
-        return new.copy(at = now).also { n -> save(all().filter { it !== was && !(it.whole && it.at <= now - WEEK) } + n) }
+        val others = all().filter { it !== was }.mapNotNull { o -> if (o.whole) o.noted.look(WEEK, now)?.let { o.copy(noted = it) } else o }
+        return new.copy(noted = Since(now)).also { save(others + it) }
+    }
+
+    /** Those of other computers go. */
+    @Synchronized fun only(computers: Set<ComputerId>) = save(all().filter { it.computer in computers })
+
+    fun of(computer: ComputerId) = object : KeptWorks {
+        override fun get(work: ComputerId) = this@ComputerKeep[computer, work]
+        override fun change(work: ComputerId, now: Long, f: (KeptWork) -> KeptWork) = change(computer, work, now, f)
     }
 
     /** Disconnected: nothing of it stays. */
@@ -64,7 +79,7 @@ class ComputerKeep(private val file: File) {
 
     private companion object {
         /** As long as the computer keeps the end of a work. */
-        const val WEEK = 7L * 24 * 60 * 60
+        const val WEEK = 7 * Since.DAY
         val json = Json { ignoreUnknownKeys = true }
     }
 }

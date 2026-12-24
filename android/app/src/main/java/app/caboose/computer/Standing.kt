@@ -1,5 +1,8 @@
 package app.caboose.computer
 
+/** Whether this phone still has the key of a computer. */
+enum class KeyIs { There, Gone, /** Not readable now, but maybe a moment later. */ NotNow }
+
 /**
  * How things stand with one computer. It decides the line above the composer, the value in Settings and whether a question goes out.
  * The iPhone app has the same table, held by `computer/standing.json`. Times are seconds since 1970.
@@ -13,6 +16,10 @@ sealed interface Standing {
     data object Waiting : Standing
     /** Caboose was closed there, or taken off the computer for good. */
     data class Off(val uninstalled: Boolean) : Standing
+    /** The key of this phone is gone for good. Only a new pairing helps. */
+    data object ConnectAgain : Standing
+    /** The key does not open just now. */
+    data object KeyShut : Standing
     /** Without [until] nobody knows when it goes on. */
     data class Paused(val until: Long?) : Standing
     data class Away(val since: Long) : Standing
@@ -31,18 +38,22 @@ sealed interface Standing {
         WaitsOrStandIn,
         /** The phone's own AI answers. Without one it waits. */
         OwnAi,
+        /** The phone's own AI answers. Without one nobody does, and the question is not kept: this computer never comes back by itself. */
+        OwnAiOrNone,
     }
 
     val question: Question get() = when (this) {
         is GettingReady, is Busy, Ready -> Question.GoesOut
-        NoNetwork, is Off, is Paused -> Question.Waits
+        is Off -> if (uninstalled) Question.OwnAiOrNone else Question.Waits
+        ConnectAgain -> Question.OwnAiOrNone
+        NoNetwork, KeyShut, is Paused -> Question.Waits
         is Away -> Question.WaitsOrStandIn
         is Removed, VisitOver, Waiting, NoAi, NoRoom -> Question.OwnAi
     }
 
     companion object {
         /** The first that fits wins. [turn] is that of the question on the screen, as long as nothing of its answer has come. */
-        fun of(computer: KnownComputer, network: Boolean, connected: Boolean, turn: ComputerTurn?, now: Long): Standing {
+        fun of(computer: KnownComputer, network: Boolean, connected: Boolean, turn: ComputerTurn?, key: KeyIs, now: Long): Standing {
             val here = connected && computer.goodbye == null
             val access = computer.access
             val forAll = computer.state?.computer?.paused
@@ -57,7 +68,10 @@ sealed interface Standing {
                 access == ComputerStanding.Unknown -> Removed(null)
                 access == ComputerStanding.VisitOver -> VisitOver
                 access == ComputerStanding.Waiting -> Waiting
-                !here && computer.goodbye != null -> Off(computer.goodbye == KnownComputer.Goodbye.Uninstalled)
+                computer.goodbye == KnownComputer.Goodbye.Uninstalled -> Off(uninstalled = true)
+                key == KeyIs.Gone -> ConnectAgain
+                key == KeyIs.NotNow -> KeyShut
+                !here && computer.goodbye != null -> Off(uninstalled = false)
                 !here && ends != null -> paused
                 !here -> Away(computer.contact)
                 forAll != null || forMe -> paused

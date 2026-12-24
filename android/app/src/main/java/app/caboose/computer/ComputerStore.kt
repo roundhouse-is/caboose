@@ -6,7 +6,12 @@ import app.caboose.data.SecretBox
 import app.caboose.data.VaultBox
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import java.io.File
+import java.io.IOException
+
+/** Disconnected, or connected anew: what still comes over the line of before changes nothing. */
+class PairingIsOver : IOException("This pairing is over.")
 
 /**
  * The computers of this phone over a restart: the [book], the key of each one and what is kept of its works. [dir] has to lie outside of the
@@ -16,58 +21,89 @@ import java.io.File
 class ComputerStore(private val dir: File, private val box: SecretBox = VaultBox) {
     @Serializable
     private data class Saved(
-        val id: ComputerId, val name: String?, val access: ComputerStanding, val shown: Long, val ends: Map<Long, ComputerId>, val contact: Long,
-        val goodbye: KnownComputer.Goodbye?, /** Sealed as the key of a server is. */ val key: String,
+        val id: ComputerId, val pairing: String, val name: String?, val access: ComputerStanding, val shown: Long, val ends: Map<Long, OpenEnd>,
+        val gaveUp: Map<Long, GivenUp>, val confirmed: Long, val contact: Long, val goodbye: KnownComputer.Goodbye?, /** Sealed as the key of a server is. */ val key: String,
     )
+    @Serializable
+    private data class Known(val computers: List<JsonElement> = emptyList(), val lost: Boolean = false)
 
     private val file = File(dir, "known.json")
-    val keep = ComputerKeep(File(dir, "works.json"))
+    private val keep = ComputerKeep(File(dir, "works.json"))
     private var saved = emptyList<Saved>()
+    private var lost = false
     private var open: ComputerBook? = null
     /** Of those that are not connected yet. They are never written down, so a pairing that broke off begins anew. */
     private val met = mutableMapOf<ComputerId, String>()
 
-    /** One that cannot be read is an error: written over, every connection would be lost. A damaged one has lost them already. */
-    val book: ComputerBook @Synchronized get() = open ?: run {
-        saved = if (file.exists()) file.readText().let { t -> runCatching { json.decodeFromString<List<Saved>>(t) }.getOrDefault(emptyList()) } else emptyList()
-        ComputerBook(saved.map { KnownComputer(it.id, it.name, it.access, shown = it.shown, ends = it.ends, contact = it.contact, goodbye = it.goodbye) }).also { open = it }
+    /** A file that cannot be read is an error: written over, every connection would be lost. */
+    val book: ComputerBook @Synchronized get() = open ?: read().also { open = it }
+
+    /** A damaged entry costs only itself. Works of a computer that is not there are left from a [disconnect] that broke off. */
+    private fun read(): ComputerBook {
+        val known = if (!file.exists()) Known() else file.readText().let { t -> runCatching { json.decodeFromString<Known>(t) }.getOrNull() }
+        val read = known?.computers.orEmpty().mapNotNull { e -> runCatching { json.decodeFromJsonElement(Saved.serializer(), e) }.getOrNull() }
+        if (known == null || read.size < known.computers.size) write(read, true) else { saved = read; lost = known.lost }
+        runCatching { keep.only(read.map { it.id }.toSet()) }
+        return ComputerBook(read.map { KnownComputer(it.id, it.pairing, it.name, it.access, null, it.shown, it.ends, it.gaveUp, it.confirmed, it.contact, it.goodbye) })
     }
+
+    /** What was known of a computer was damaged and is gone. A page says so once, and then [toldLost]. */
+    val lostOne: Boolean @Synchronized get() { book; return lost }
+    @Synchronized fun toldLost() { book; if (lost) write(saved, false) }
 
     /** The key of a connected computer, and only of one: so nothing but the pairing can go to another. */
     @Synchronized fun key(id: ComputerId): Opened = if (book[id] == null) Opened.Gone else box.read(saved.first { it.id == id }.key)
+    fun keyIs(id: ComputerId) = when (key(id)) { is Opened.Text -> KeyIs.There; Opened.Gone -> KeyIs.Gone; Opened.NotNow -> KeyIs.NotNow }
 
-    /** What a computer said, see [ComputerBook]. */
-    @Synchronized fun change(f: (ComputerBook) -> ComputerBook): ComputerBook = f(book).also { save(it) }
+    /** What came over the line of this pairing, see [ComputerBook]. [PairingIsOver] when it is not the one of now. */
+    @Synchronized fun change(id: ComputerId, pairing: String, f: (ComputerBook) -> ComputerBook): ComputerBook { check(id, pairing); return f(book).also { save(it) } }
 
-    @Synchronized fun meets(id: ComputerId, key: String, typed: Boolean) {
-        open = book.meets(id, typed)
-        if (book.met.any { it.id == id }) met[id] = key
+    /** What is kept of its works, as long as this is the pairing of now. */
+    fun works(id: ComputerId, pairing: String) = object : KeptWorks {
+        private val all = keep.of(id)
+        override fun get(work: ComputerId) = synchronized(this@ComputerStore) { check(id, pairing); all[work] }
+        override fun change(work: ComputerId, now: Long, f: (KeptWork) -> KeptWork) = synchronized(this@ComputerStore) { check(id, pairing); all.change(work, now, f) }
     }
-    @Synchronized fun theyMatch(id: ComputerId, now: Long) = pairs(id) { it.theyMatch(id, now) }
-    @Synchronized fun connected(line: ComputerId, hello: ComputerHello, now: Long) = pairs(line) { it.connected(line, hello, now) }
+
+    private fun check(id: ComputerId, pairing: String) { if (book[id]?.pairing != pairing) throw PairingIsOver() }
+
+    /** The mark of this pairing. Each has its own, so that an answer to an earlier one counts for nothing. */
+    @Synchronized fun meets(id: ComputerId, key: String, typed: Boolean): String {
+        val pairing = RequestId.new()
+        val new = book.meets(id, pairing, typed, sameKey = (key(id) as? Opened.Text)?.plain == key)
+        if (new.met.any { it.pairing == pairing }) met[id] = key
+        open = new
+        return pairing
+    }
+    @Synchronized fun theyMatch(id: ComputerId, pairing: String, now: Long) = pairs(id) { it.theyMatch(id, pairing, now) }
+    @Synchronized fun connected(line: ComputerId, pairing: String, hello: ComputerHello, now: Long) = pairs(line) { it.connected(line, pairing, hello, now) }
     @Synchronized fun unmet(id: ComputerId) = pairs(id) { it.unmet(id) }
 
     private fun pairs(id: ComputerId, f: (ComputerBook) -> ComputerBook): ComputerBook {
         val new = f(book)
-        // A yes on both sides makes a new entry. The one of an earlier connection may have the same id.
-        if (new[id] != null && new[id] !== book[id]) { keep.without(id); save(new, id to box.seal(met.getValue(id))) } else open = new
+        if (new[id] != null && new[id]!!.pairing != book[id]?.pairing) { keep.without(id); save(new, id to box.seal(met.getValue(id))) } else open = new
         if (new.met.none { it.id == id }) met.remove(id)
         return new
     }
 
-    /** Nothing of it stays on this phone. Asked again after a fault, it takes away what is left. */
+    /** Nothing of it stays on this phone. When it breaks off, the next start takes away what is left. */
     @Synchronized fun disconnect(id: ComputerId) { met.remove(id); save(book.without(id)); keep.without(id) }
 
     private fun save(new: ComputerBook, joined: Pair<ComputerId, String>? = null) {
         val next = new.computers.map { c ->
-            val was = saved.firstOrNull { it.id == c.id }
-            val key = joined?.takeIf { it.first == c.id }?.second ?: checkNotNull(was) { "Only a pairing connects a computer." }.key
+            val was = saved.firstOrNull { it.id == c.id && it.pairing == c.pairing }
+            val key = was?.key ?: checkNotNull(joined?.takeIf { it.first == c.id }) { "Only a pairing connects a computer." }.second
             // Every message moves the time of the last one, and that alone is written now and then.
-            val contact = c.contact.takeUnless { was != null && was.key == key && it - was.contact in 0 until TEN_MINUTES } ?: was!!.contact
-            Saved(c.id, c.name, c.access, c.shown, c.ends, contact, c.goodbye, key)
+            val contact = was?.contact?.takeIf { c.contact - it in 0 until TEN_MINUTES } ?: c.contact
+            Saved(c.id, c.pairing, c.name, c.access, c.shown, c.ends, c.gaveUp, c.confirmed, contact, c.goodbye, key)
         }
-        if (next != saved) { file.replaceWith(json.encodeToString(next)); saved = next }
+        if (next != saved) write(next, lost)
         open = new
+    }
+
+    private fun write(new: List<Saved>, lost: Boolean) {
+        file.replaceWith(json.encodeToString(Known(new.map { json.encodeToJsonElement(Saved.serializer(), it) }, lost)))
+        saved = new; this.lost = lost
     }
 
     companion object {

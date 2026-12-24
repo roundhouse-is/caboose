@@ -18,21 +18,23 @@ object ComputerWords {
 
     fun name(given: String?) = given?.trim().orEmpty().ifEmpty { "Home computer" }
 
-    /** Null when there is nothing to say, or when the app says it already. */
-    fun line(standing: Standing, given: String?, now: Long, zone: ZoneId = ZoneId.systemDefault()): Line? {
+    /** Null when there is nothing to say, or when the app says it already. [ownAi] is whether this phone has an AI of its own. */
+    fun line(standing: Standing, given: String?, ownAi: Boolean, now: Long, zone: ZoneId = ZoneId.systemDefault()): Line? {
         val name = name(given)
         return when (standing) {
             Standing.NoNetwork, Standing.NoAi, Standing.Ready -> null
             is Standing.Removed -> Line("This phone was removed at $name.", "Your chats are all here.")
             Standing.VisitOver -> Line("$name no longer answers this phone.", "Your chats are all here.")
             Standing.Waiting -> Line("$name has not let this phone in yet.", "Somebody there has to say yes.")
-            is Standing.Off -> if (standing.uninstalled) Line("Caboose was removed from $name.", "Your chats are all here.")
+            is Standing.Off -> if (standing.uninstalled) Line("Caboose was removed from $name.", "It does not answer any more. Your chats are all here.")
                 else Line("Caboose is switched off on $name.", "Somebody there closed it. Your question is kept until it is opened again.")
+            Standing.ConnectAgain -> Line("This phone has lost its key for $name.", "Connect it again. Your chats are all here.")
+            Standing.KeyShut -> Line("The key for $name does not open right now.", "Your question is kept.")
             is Standing.Paused -> standing.until?.let { Line("$name is paused until ${clock(it, now, zone)}.", "Your question is kept until then.") }
                 ?: Line("$name is paused.", "Your question is kept.")
             is Standing.Away -> Line("$name cannot be reached.", "It may be asleep or off. Your question is kept and goes out when it is back.")
             is Standing.GettingReady -> Line("$name is getting ready${standing.seconds?.let { ", ${about(it)}" }.orEmpty()}.", "You can ask already.")
-            Standing.NoRoom -> Line("$name has no memory free just now.", "Your question is kept.")
+            Standing.NoRoom -> Line("$name has no memory free just now.", if (ownAi) "The AI of this phone answers." else "Your question is kept.")
             is Standing.Busy -> Line(
                 "$name is busy. " + if (standing.before <= 1) "You are next." else "${standing.before} questions are before yours.",
                 standing.seconds?.let { about(it).replaceFirstChar(Char::uppercaseChar) + "." }.orEmpty(),
@@ -43,13 +45,14 @@ object ComputerWords {
     /** One for each computer that is connected. */
     fun setting(standings: List<Standing>): Setting = when (standings.size) {
         0 -> Setting("Not connected")
-        1 -> when (standings[0]) {
+        1 -> when (val standing = standings[0]) {
             is Standing.Removed -> Setting("Not connected any more", amber = true)
             Standing.VisitOver -> Setting("Not connected any more")
             Standing.Waiting -> Setting("Not let in yet")
-            is Standing.Off -> Setting("Switched off")
+            is Standing.Off -> if (standing.uninstalled) Setting("Not connected any more") else Setting("Switched off")
+            Standing.ConnectAgain -> Setting("Connect again", amber = true)
             is Standing.Paused -> Setting("Paused")
-            Standing.NoNetwork, is Standing.Away -> Setting("Cannot be reached")
+            Standing.NoNetwork, Standing.KeyShut, is Standing.Away -> Setting("Cannot be reached")
             is Standing.GettingReady -> Setting("Getting ready")
             Standing.NoAi, Standing.NoRoom, is Standing.Busy, Standing.Ready -> Setting("Ready")
         }
