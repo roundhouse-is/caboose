@@ -67,7 +67,7 @@ class CancelledTicketShotsUiTest {
     private fun marked(theme: String, scale: Float, tag: String) {
         page(TripBuild.CANCELLED, theme, scale)
         page.waitUntil(10_000) { has("Cancelled in: Nordbahn, 5 Jan") }
-        page.onNode(hasText("Cancelled in:", substring = true)).performScrollTo()
+        page.onNode(hasContentDescription("is not cancelled", substring = true)).performScrollTo()
         shot("cancelled-android-$tag")
         assertFalse("nothing is asked", has(TicketCancel.WHICH))
     }

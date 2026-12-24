@@ -727,14 +727,15 @@ object AgreementTerms {
                 (ls.map { it.fact.leg } + own.map { it.second.number }).filter { it.isNotBlank() }.map(Leg::plain).toSet())
         }
         fun booking(e: FolderEntry, l: Leg) = listOf(l.type, l.number, e.value, listOf(l.from.name.ifEmpty { l.from.code }, l.to.name.ifEmpty { l.to.code }).filter { it.isNotEmpty() }.joinToString(" to "), l.booking.let { if (it.isEmpty()) "" else "code $it" }, l.people.joinToString(", ") { it.name }.let { if (it.isEmpty()) "" else "for $it" }).filter { it.isNotEmpty() }.joinToString(", ")
-        fun ticket(a: Aggregate): TicketCancel.Ticket {
+        /** [code]: the booking code is in the label, since the tickets to choose from have different ones. */
+        fun ticket(a: Aggregate, code: Boolean = true): TicketCancel.Ticket {
             val papers = groups[a.key].orEmpty().filter(::ofTicket).map { it.entry.sourceId }.distinct()
             val trips = legs.filter { it.sourceId in papers && it.fix != FolderEntry.GONE }.mapNotNull { e -> Leg.of(e)?.let { e to it } }.sortedBy { it.first.value }
             val from = trips.firstOrNull()?.second?.from?.let { it.name.ifEmpty { it.code } }.orEmpty(); val to = trips.lastOrNull()?.second?.to?.let { it.name.ifEmpty { it.code } }.orEmpty()
             val way = if (from.isNotEmpty() && to.isNotEmpty()) "$from to $to" else groups[a.key].orEmpty().filter(::ofTicket).firstNotNullOfOrNull { it.fact.detail["journey"]?.trim()?.takeIf { j -> j.isNotEmpty() } }.orEmpty()
             val word = when (a.direction) { "out" -> "Way out"; "back" -> "Way back"; else -> "" }
             val day = FolderCheck.date(a.startDay)?.format(shortDay).orEmpty(); val first = papers.minWith(compareBy({ sayers.getValue(it).minOf { e -> e.at } }, { it }))
-            return TicketCancel.Ticket(first, a.base, a.key, listOf(way.ifEmpty { word }, day, a.id).filter { it.isNotEmpty() }.joinToString(", "),
+            return TicketCancel.Ticket(first, a.base, a.key, listOf(way.ifEmpty { word }, day.replace(' ', '\u00A0'), if (code) a.id else "").filter { it.isNotEmpty() }.joinToString(", "),
                 (listOf(if (a.id.isEmpty()) "" else "booking code ${a.id}", word, a.parties) + a.effective.take(MOST_FACTS).map { "${it.fact.plainLabel}: ${it.fact.summary}" } + trips.map { (e, l) -> booking(e, l) } +
                     "its mail came on ${sourceFor(sayers.getValue(first).first()).fullDate}").filter { it.isNotEmpty() })
         }
@@ -752,7 +753,7 @@ object AgreementTerms {
             if (may.all { !marks[it.key].isNullOrEmpty() }) continue
             val facts = cancelLines.filter { it.entry.sourceId == s }.map { l -> listOf(l.fact.summary, l.fact.agreement_id, l.fact.leg, l.fact.quote).filter { it.isNotBlank() }.joinToString(", ") } +
                 legs.filter { it.sourceId == s }.mapNotNull { e -> Leg.of(e)?.takeIf { it.cancelled }?.let { "cancelled: " + booking(e, it) } }
-            cancelAsks += TicketCancel.Ask(sourceFor(sayers.getValue(s).first()), facts, may.map(::ticket),
+            cancelAsks += TicketCancel.Ask(sourceFor(sayers.getValue(s).first()), facts, may.map { a -> ticket(a, code = may.any { it.id != a.id }) },
                 fresh = told.none { it.mail == s } && s !in personal && !anyTicket && may.none { it.key in spoken })
         }
         cancelAsks.sortWith(compareBy({ it.mail.at }, { it.mail.id }))

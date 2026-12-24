@@ -79,7 +79,7 @@ class TicketCancelTest {
         work.read(id); work.read(id)
         assertEquals(1, asked.size)
         val a = now(id).cancels.single()
-        assertEquals("Ammerfeld Hbf to Nordhafen Hbf, Tue 9 Feb, K-1", a.tickets[0].label)
+        assertEquals("Ammerfeld Hbf to Nordhafen Hbf, Tue\u00A09\u00A0Feb", a.tickets[0].label)
         val before = work.cancels(id, a.mail.id, a.tickets[0])
         assertEquals(listOf("train:K-1", "train:X-77"), marked(now(id))); assertEquals(0, now(id).cancels.size)
         // A later mail that says it again without saying which asks for itself, and takes nothing back.
