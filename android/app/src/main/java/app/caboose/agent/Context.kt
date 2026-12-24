@@ -58,11 +58,11 @@ class ContextEngine(private val ctx: Context, private val db: AppDb = AppDb.get(
 
     // ---- tail ----------------------------------------------------------------------------------
 
-    /** The volatile bits for this one message. Never written into the system prompt. [spoken]: the words of a loop Live turn, heard through the microphone. */
-    suspend fun tail(convId: String, userText: String, system: String, skillHint: String = "", spoken: Boolean = false, guide: String = ""): String {
+    /** The volatile bits for this one message. Never written into the system prompt. [spoken]: the words of a loop Live turn, heard through the microphone. [run]: a scheduled run sent the message. */
+    suspend fun tail(convId: String, userText: String, system: String, skillHint: String = "", spoken: Boolean = false, guide: String = "", run: Boolean = false): String {
         val s = prefs.value
-        return if (!temporary && MemHub.active(s) && convId !in MemSyncStore.get(ctx).value.offline) buildTail(userText, system, recall.matches(userText), ZonedDateTime.now(), ranked = true, skillHint = skillHint, spoken = spoken, guide = guide, phone = SearchWhere.phone(s.language))
-        else buildTail(userText, system, recall.local(), ZonedDateTime.now(), skillHint = skillHint, spoken = spoken, guide = guide, phone = SearchWhere.phone(s.language))
+        return if (!temporary && MemHub.active(s) && convId !in MemSyncStore.get(ctx).value.offline) buildTail(userText, system, recall.matches(userText), ZonedDateTime.now(), ranked = true, skillHint = skillHint, spoken = spoken, guide = guide, phone = SearchWhere.phone(s.language), run = run)
+        else buildTail(userText, system, recall.local(), ZonedDateTime.now(), skillHint = skillHint, spoken = spoken, guide = guide, phone = SearchWhere.phone(s.language), run = run)
     }
 
     // ---- compaction ----------------------------------------------------------------------------

@@ -63,8 +63,11 @@ sealed interface AgentEvent {
     /** The card of a bill, with the [file] it came in. The model is not told what is on it. */
     data class Bill(val note: app.caboose.bills.BillNote, val file: String?) : AgentEvent
     data class Letter(val note: app.caboose.letters.LetterNote, val file: String?) : AgentEvent
-    /** [model] is what the gateway says served the turn, [asked] the name the app asked for, [cut] why the answer is not whole. */
-    data class Finished(val model: String?, val asked: String = "", val cut: String? = null) : AgentEvent
+    /**
+     * [model] is what the gateway says served the turn, [asked] the name the app asked for, [cut] why the answer is not whole. [asks]: a
+     * scheduled run ended with an answer that only asks, so it waits for the person.
+     */
+    data class Finished(val model: String?, val asked: String = "", val cut: String? = null, val asks: Boolean = false) : AgentEvent
     /** The decision model judged that this turn needed a missing connection. */
     data class MissingConnection(val kind: app.caboose.connections.OfferKind) : AgentEvent
     /** The app drew its own state card from the same report that `app_status` returned. */
@@ -113,13 +116,15 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         inChat: Boolean = false,
         /** A spoken Live turn of the loop: its transcript came from speech recognition and the answer is read aloud. */
         spoken: Boolean = false,
+        /** Takes the one more try of a scheduled run. False when it was used, also before a restart. */
+        again: suspend () -> Boolean = { false },
         emit: suspend (AgentEvent) -> Unit,
     ) {
         val docs = DocTurn(db.documents(), conversationId, DocAgain.take(conversationId), { DocPictures.of(db.dao().messagesOnce(conversationId)) })
         val go: suspend () -> Unit = {
             var log: KeptLog? = null
             // However it ends: an answer that was cut off keeps what its tools said.
-            try { turn(conversationId, history, lastUser, useTools, model, interactive, action, only, server, inChat, spoken, docs, { log = it }, emit) } finally { withContext(NonCancellable) { log?.save(); docs.close(emit) } }
+            try { turn(conversationId, history, lastUser, useTools, model, interactive, action, only, server, inChat, spoken, docs, { log = it }, emit, again = again) } finally { withContext(NonCancellable) { log?.save(); docs.close(emit) } }
         }
         // Only a person stops a chat turn. The system ending a scheduled run says nothing about the skill it used.
         if (temporary || (action != Action.Main && action != Action.Live)) go()
@@ -156,9 +161,9 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
     }
 
     private suspend fun turn(
-        conversationId: String, stored: List<Message>, lastUser: JsonElement?, useTools: Boolean, model: String?, interactive: Boolean, action: Action, only: Set<String>?, server: String?, inChat: Boolean, spoken: Boolean, docs: DocTurn, begun: (KeptLog) -> Unit, emit: suspend (AgentEvent) -> Unit, warm: Boolean = false,
+        conversationId: String, stored: List<Message>, lastUser: JsonElement?, useTools: Boolean, model: String?, interactive: Boolean, action: Action, only: Set<String>?, server: String?, inChat: Boolean, spoken: Boolean, docs: DocTurn, begun: (KeptLog) -> Unit, emit: suspend (AgentEvent) -> Unit, warm: Boolean = false, again: suspend () -> Boolean = { false },
     ) {
-        Turn(conversationId, stored, lastUser, useTools, model, interactive, action, only, server, inChat, spoken, docs, begun, emit, warm).runTurn()
+        Turn(conversationId, stored, lastUser, useTools, model, interactive, action, only, server, inChat, spoken, docs, begun, emit, warm, again).runTurn()
     }
 
     /** One turn and the state its steps share. Each step is its own method, so none reaches the size limit of one JVM method. */
@@ -178,6 +183,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         private val begun: (KeptLog) -> Unit,
         private val emit: suspend (AgentEvent) -> Unit,
         private val warm: Boolean,
+        private val again: suspend () -> Boolean,
     ) {
         private lateinit var usual: Settings
         private lateinit var s: Settings
@@ -258,6 +264,9 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         private var thought = StringBuilder()
         private var calls: List<ToolCall> = emptyList()
         private var wrote: String? = null
+        /** A tool ran that may have changed, sent, paid or shown something. */
+        private var touched = false
+        private var asks = false
 
         suspend fun runTurn() {
             if (!prepare()) return
@@ -432,7 +441,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             val hinted = explainGuide ?: ExplainTail.consume(ctx, conversationId).also { explainGuide = it }
             val repo = skillRepo
             val hint = if (repo == null) "" else SkillText.hintLine(SkillText.hint(repo.pool(), userTexts.lastOrNull().orEmpty(), skillSes.loaded.keys, skillBudget))
-            (engine.tail(conversationId, userTexts.lastOrNull().orEmpty(), sys, hint, spoken, guide = hinted) + PaperTail.line(history, offered = usable.any { it.name == app.caboose.letters.LetterTool.NAME || it.name == app.caboose.bills.BillTool.NAME }).let { if (it.isEmpty()) "" else "\n\n$it" } + Modes.hint(Modes.of(history.lastOrNull { it.role == "user" }?.mediaPath)) + made.tail(conversationId, log, kit, plain, history) + folders.of(log.rows.map { it.tail }) + (if (capsNow.tools) registry.shutTail(conversationId, only) else "") + SelfHelpTail.consume(ctx, conversationId) + app.caboose.shop.GiftTail.consume(ctx, conversationId) + notForMeTail + found.tail + wordsMore()).also(log::tail)
+            (engine.tail(conversationId, userTexts.lastOrNull().orEmpty(), sys, hint, spoken, guide = hinted, run = action == Action.Scheduled) + PaperTail.line(history, offered = usable.any { it.name == app.caboose.letters.LetterTool.NAME || it.name == app.caboose.bills.BillTool.NAME }).let { if (it.isEmpty()) "" else "\n\n$it" } + Modes.hint(Modes.of(history.lastOrNull { it.role == "user" }?.mediaPath)) + made.tail(conversationId, log, kit, plain, history) + folders.of(log.rows.map { it.tail }) + (if (capsNow.tools) registry.shutTail(conversationId, only) else "") + SelfHelpTail.consume(ctx, conversationId) + app.caboose.shop.GiftTail.consume(ctx, conversationId) + notForMeTail + found.tail + wordsMore()).also(log::tail)
         }
 
         // Builds the front half again under what this turn has added since.
@@ -682,6 +691,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     step = s; result = r
                 } else {
                     val u = use(def, c, step)
+                    if (!u.dropped && !RunCheck.reads(def.name, RunCheck.op(c.args), def.reads == true, prefs.value.searchKind.billed)) touched = true
                     step = u.step; result = u.result; t0 = u.since; dropped = u.dropped
                 }
                 if (dropped) steps.removeAt(steps.lastIndex) else {
@@ -714,6 +724,22 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             if (sendTools != null) sendTools = kit.next() else if (protocol) kit.next()
         }
 
+        /** Whether the answer of a scheduled run leaves its task undone. A run that was told no keeps its own end. */
+        private suspend fun asksOnly(): Boolean {
+            asks = action == Action.Scheduled && said.text.isNotBlank() && steps.none { it.status == "denied" } &&
+                RunCheck.asks(Decide.of(usual).scores(RunCheck.questions(), RunCheck.state(userTexts.lastOrNull().orEmpty(), said.text.toString()), RunCheck.WAIT_MS, "background"))
+            return asks
+        }
+
+        /** Takes an answer that only asks back and lets the model go on once, unless the run did something: a task must not be done twice. */
+        private suspend fun tryAgain(): Boolean {
+            if (!tooled() || touched || steps.any { it.decision == "once" } || !again()) return false
+            emit(AgentEvent.Unsay(said.unsay()))
+            msgs += buildJsonObject { put("role", "assistant"); put("content", text.toString()) }
+            msgs += buildJsonObject { put("role", "user"); put("content", RunCheck.AGAIN) }
+            return true
+        }
+
         private suspend fun loop() {
             while (round++ < maxRounds) {
                 text = StringBuilder()
@@ -730,6 +756,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 if (!protocol && written()) continue
                 if (calls.isEmpty()) {
                     if (tooled() && net.again(text.toString(), steps, usual, msgs) { emit(AgentEvent.Unsay(said.unsay())) }) { maxRounds = maxOf(maxRounds, round + 2); continue }
+                    if (asksOnly() && tryAgain()) { maxRounds = maxOf(maxRounds, round + 2); continue }
                     if (!said.any && steps.isEmpty()) throw RhException(Fault.empty(finish))
                     // A card or a picture answers on its own. Other steps with no words after them still need some.
                     answered = text.isNotBlank() || steps.none { it.name !in Builtins.shown }
@@ -762,6 +789,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     if (route.tried) throw e
                     closing(route.base + ".retry")
                 }
+                asksOnly()
             }
             net.close(said.text.toString(), steps, usual, log.takeIf { hasSendTools }, SkillGuard.pending(skillNamedBefore, skillOk).let { if (it.isEmpty()) "" else SkillGuard.correction(it) }, { docs.spill(emit) }, emit)
             firstUsage?.let { u -> firstEst?.takeIf { it > 0 && u.prompt > 0 }?.let { ToolRoom.record(ctx, s.url, useModel, u.prompt, it) } }
@@ -771,7 +799,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 if (skillSes.useIds.isNotEmpty() && !skillSes.test) SkillCheckWorker.idle(ctx)
             }
             ScreenLane.answered(conversationId)
-            emit(AgentEvent.Finished(served, useModel, Fault.cut(finish)))
+            emit(AgentEvent.Finished(served, useModel, Fault.cut(finish), asks))
             // Past the threshold: compact after the answer is out, so nobody waits for it.
             log.save()
             if ((action == Action.Main || action == Action.Live) && budget.overCompactPoint(est()) && !(log.cut(all = true) && !budget.overCompactPoint(est()))) ContextEngine.scope.launch { runCatching { engine.compact(conversationId, budget) } }

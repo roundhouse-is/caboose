@@ -177,6 +177,15 @@ internal fun afterRun(fresh: Automation, started: Automation, scheduled: Boolean
     return fresh.copy(lastRun = at, lastStatus = status, lastResult = result, enabled = fresh.enabled && !over)
 }
 
+/** The one more try of a run whose answer only asked. Android starts a killed worker again under the same [work] id, and that one gets no other. */
+internal object SecondTry {
+    /** False when this run has used it. Written before the try begins, since the process may end in it. */
+    fun take(ctx: Context, automation: Long, work: String): Boolean {
+        val sp = ctx.getSharedPreferences("run_again", Context.MODE_PRIVATE)
+        return sp.getString("$automation", null) != work && sp.edit().putString("$automation", work).commit()
+    }
+}
+
 /** Runs one automation without a screen: the agent may only use tools that need no approval. */
 class AutomationWorker(private val ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
     override suspend fun doWork(): Result {
@@ -192,6 +201,7 @@ class AutomationWorker(private val ctx: Context, p: WorkerParameters) : Coroutin
         var out = StringBuilder()
         var status = "ok"
         var missedOk = false
+        var asks = false
         var done = false
         var steps: List<app.caboose.agent.ToolStep> = emptyList()
         val made = mutableListOf<app.caboose.documents.DocCard>()
@@ -202,11 +212,11 @@ class AutomationWorker(private val ctx: Context, p: WorkerParameters) : Coroutin
             dao.upsert(Conversation(convId, a.name, now, now)); chat = convId
             val user = Message(conversationId = convId, role = "user", content = a.prompt, createdAt = now).let { it.copy(id = dao.insert(it)) }
             // Interactive so that a tool needing approval raises a Gate; here the gate becomes a notification, and no answer means no.
-            Agent(ctx).run(convId, listOf(user), null, useTools = true, interactive = true, action = app.caboose.agent.Action.Scheduled, only = RunTools.get(ctx).of(a.id, a.prompt)) { ev ->
+            Agent(ctx).run(convId, listOf(user), null, useTools = true, interactive = true, action = app.caboose.agent.Action.Scheduled, only = RunTools.get(ctx).of(a.id, a.prompt), again = { SecondTry.take(ctx, a.id, id.toString()) }) { ev ->
                 when (ev) {
                     is AgentEvent.Text -> out.append(ev.delta)
                     is AgentEvent.Unsay -> ev.from(out)
-                    is AgentEvent.Finished -> ev.cut?.let { out.append("\n\n").append(it) }
+                    is AgentEvent.Finished -> { asks = ev.asks; ev.cut?.let { out.append("\n\n").append(it) } }
                     // A day in doubt is picked on the card, so nothing here can allow it.
                     is AgentEvent.Gate -> {
                         Gates.outside(ev) { if (ev.picks != null) app.caboose.agent.Answer.CannotAsk else Approvals.ask(ctx, a.name, ev.summary, yes = ev.yes) }
@@ -222,13 +232,13 @@ class AutomationWorker(private val ctx: Context, p: WorkerParameters) : Coroutin
                 toolJson = SavedSteps.encode(steps.filter { it.parts.isNotEmpty() })))
             made.forEach { dao.insert(it.row(convId, System.currentTimeMillis())) }
             done = true
-            if (missedOk) status = "open"
+            if (missedOk || asks) status = "open"
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             status = "fault"; out = StringBuilder((out.trim().toString() + "\n\n" + e.told("Something went wrong.")).trim())
         }
-        val title = if (done) a.name else "${a.name} did not run"
+        val title = if (!done) "${a.name} did not run" else if (asks) app.caboose.agent.RunCheck.title(a.name) else a.name
         val said = out.toString().trim().ifBlank { "The run ended without an answer." }
         // Reply only where there is a server to answer it.
         val reply = RunReply.About(a.id, now, a.name, said).takeIf { Prefs.get(ctx).value.of(ModelJob.Chat).ready }

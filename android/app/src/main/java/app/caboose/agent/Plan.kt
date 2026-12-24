@@ -144,7 +144,7 @@ fun withPartners(names: Collection<String>): Set<String> = names.flatMapTo(Linke
 private const val TONGUE = "Write the reply, cards and documents in the language of the user's words above, not in the one of their home, memories or files, unless they ask for another."
 
 /** The volatile suffix for one user message: the time, the phone's country and language, up to three memories it mentions, and which language to write in. Every message has the time: "the next train" needs it in any language. The offset is there because models get it wrong from the name of the zone, and the next days because they get the weekday of a date wrong, or want to run code to find it. */
-fun buildTail(userText: String, system: String, memories: List<String>, now: ZonedDateTime, ranked: Boolean = false, skillHint: String = "", spoken: Boolean = false, guide: String = "", phone: SearchWhere? = null): String {
+fun buildTail(userText: String, system: String, memories: List<String>, now: ZonedDateTime, ranked: Boolean = false, skillHint: String = "", spoken: Boolean = false, guide: String = "", phone: SearchWhere? = null, /** A scheduled run sent the message. */ run: Boolean = false): String {
     val parts = mutableListOf<String>()
     parts += "Now: " + now.format(DateTimeFormatter.ofPattern("EEE d MMM yyyy, HH:mm", Locale.ENGLISH)) + " " + now.zone.id +
         (if (now.zone.normalized() is ZoneOffset) "" else " (" + now.format(DateTimeFormatter.ofPattern("OOOO", Locale.ENGLISH)) + ")") +
@@ -162,7 +162,7 @@ fun buildTail(userText: String, system: String, memories: List<String>, now: Zon
     if (hasTongue && guide.isEmpty()) parts += TONGUE
     val bg = if (parts.isEmpty()) "" else "\n\n[Background, do not mention unless asked. ${parts.joinToString(" ")}]"
     val withGuide = if (guide.isEmpty()) bg else bg + "\n\n" + guide + if (hasTongue) "\n\n" + TONGUE else ""
-    val body = withGuide + if (spoken) "\n\n" + LiveText.TAIL else ""
+    val body = withGuide + (if (spoken) "\n\n" + LiveText.TAIL else "") + (if (run) "\n\n" + RunCheck.LINE else "")
     return if (skillHint.isEmpty()) body else "$body\n\n$skillHint"
 }
 

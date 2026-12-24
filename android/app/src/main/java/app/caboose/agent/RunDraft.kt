@@ -16,7 +16,7 @@ data class RunDraft(
     companion object {
         const val LOST = "Caboose did not understand that as a plan. Fill in the rest yourself."
         /** What the model is asked for a run that the person describes. The language comes before the day, which changes. */
-        fun system(avail: String, today: LocalDate, language: String) = "Turn the user's request into a schedule. Reply with ONLY compact JSON: {\"name\":\"short title\",\"prompt\":\"what the assistant should do each run, written as an instruction in plain words, with no tool names\",\"kind\":\"daily|weekdays|weekly|once\",\"weekday\":\"1-7 for weekly, Monday is 1, else empty\",\"hour\":0-23,\"minute\":0-59,\"date\":\"yyyy-MM-dd or empty\",\"tools\":[tool names the run needs, only from: $avail],\"needs_place\":true only if the answer depends on where the user is and the request names no place, else false}. " +
+        fun system(avail: String, today: LocalDate, language: String) = "Turn the user's request into a schedule. Reply with ONLY compact JSON: {\"name\":\"short title\",\"prompt\":\"what the assistant should do each run, written as an instruction in plain words for one single run, with no tool names and, in any language, no word about when or how often it runs, since kind, weekday, hour, minute and date hold that\",\"kind\":\"daily|weekdays|weekly|once\",\"weekday\":\"1-7 for weekly, Monday is 1, else empty\",\"hour\":0-23,\"minute\":0-59,\"date\":\"yyyy-MM-dd or empty\",\"tools\":[tool names the run needs, only from: $avail],\"needs_place\":true only if the answer depends on where the user is and the request names no place, else false}. " +
             PersonLanguage.line(language) + " Today is $today."
 
         /** What one run of [tools] would do, in words. */

@@ -1,0 +1,296 @@
+package app.caboose.work
+
+import android.Manifest
+import android.app.Application
+import android.app.Notification
+import android.app.NotificationManager
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.work.ListenableWorker
+import androidx.work.testing.TestListenableWorkerBuilder
+import androidx.work.workDataOf
+import app.caboose.MockWebServer
+import app.caboose.TestKeyStore
+import app.caboose.actions.ActionsStore
+import app.caboose.agent.Agent
+import app.caboose.agent.AgentEvent
+import app.caboose.agent.Catalog
+import app.caboose.agent.RunCheck
+import app.caboose.agent.RunDraft
+import app.caboose.agent.SavedList
+import app.caboose.agent.ToolRegistry
+import app.caboose.data.AppDb
+import app.caboose.data.Automation
+import app.caboose.data.AutomationRun
+import app.caboose.data.JobPick
+import app.caboose.data.McpServer
+import app.caboose.data.Message
+import app.caboose.data.ModelJob
+import app.caboose.data.ModelServer
+import app.caboose.data.Prefs
+import app.caboose.data.Settings
+import app.caboose.net.Decide
+import app.caboose.net.Scored
+import app.caboose.net.parseModels
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.*
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.RecordedRequest
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.Timeout
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.time.LocalDate
+import java.util.Collections
+import java.util.UUID
+
+/** A scheduled run from its worker to what the server gets, what is recorded and what the notice says. */
+@RunWith(AndroidJUnit4::class)
+@Config(application = Application::class)
+class RunToldTest {
+    @get:Rule val bound: Timeout = Timeout.seconds(120)
+    private val app: Application = ApplicationProvider.getApplicationContext()
+    private val db get() = AppDb.get(app)
+    private val prefs get() = Prefs.get(app)
+    private val nm = app.getSystemService(NotificationManager::class.java)
+    private val server = MockWebServer()
+    private lateinit var saved: Settings
+    private val v = Json.parseToJsonElement(javaClass.getResource("/run-told.json")!!.readText()).jsonObject
+
+    private val chats: MutableList<JsonObject> = Collections.synchronizedList(mutableListOf())
+    private val judged: MutableList<JsonObject> = Collections.synchronizedList(mutableListOf())
+    private val toolCalls: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    /** The answers of the chat model, in order. */
+    @Volatile private var answers: List<MockResponse> = emptyList()
+    /** The chance that an answer only asks. Null: the decision model is busy. */
+    @Volatile private var chance: (String) -> Double? = { a -> if (a.startsWith("Shall I") || a.startsWith("Please confirm")) 0.95 else 0.05 }
+
+    @Before fun up() {
+        TestKeyStore.install()
+        Decide.memory = Decide.InMemory()
+        freshTools()
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        nm.cancelAll()
+        Notif.channels(app)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val raw = request.body.readUtf8()
+                val body = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull() ?: JsonObject(emptyMap())
+                return when (request.path?.substringBefore('?')) {
+                    "/v1/chat/completions" -> { val n = synchronized(chats) { chats += body; chats.size - 1 }; answers.getOrNull(n) ?: MockResponse().setResponseCode(500) }
+                    "/v1/systemone" -> decide(body)
+                    "/mcp/articles" -> mcp(raw, body)
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+        server.start()
+        saved = prefs.value
+        serve(DECISION)
+    }
+
+    @After fun down() {
+        runBlocking { db.dao().automationsOnce().forEach { db.dao().deleteAutomation(it.id) }; db.dao().deleteServer(ARTICLES) }
+        prefs.update { saved }
+        Catalog.forget(ModelServer.FIRST)
+        server.shutdown()
+        freshTools()
+    }
+
+    private fun freshTools() { ToolRegistry::class.java.getDeclaredField("inst").apply { isAccessible = true; set(null, null) } }
+
+    private fun serve(vararg more: String) {
+        val url = server.url("/").toString().trimEnd('/')
+        prefs.update { it.copy(servers = listOf(ModelServer(ModelServer.FIRST, url, key = "stand-in")), jobs = mapOf(ModelJob.Chat to JobPick("", "deepseek")), onboarded = true, restored = false, autoMode = false, memOn = false, instructions = "", toolPerm = emptyMap(), toolOn = emptyMap()) }
+        Catalog.put(ModelServer.FIRST, SavedList(parseModels("""{"data":[${(listOf(CHAT) + more).joinToString(",")}]}"""), url = url, at = System.currentTimeMillis()), keep = false)
+    }
+
+    /** Only the question about a run is answered. The other features take their own fallback. */
+    private fun decide(body: JsonObject): MockResponse {
+        if (body["questions"]?.jsonObject?.containsKey(RunCheck.NAME) != true) return MockResponse().setResponseCode(503)
+        judged += body
+        val p = chance(body["state"]!!.jsonObject.text("answer")) ?: return MockResponse().setResponseCode(503)
+        return json("""{"answers":{"${RunCheck.NAME}":{"noul":$p}}}""")
+    }
+
+    private fun mcp(raw: String, body: JsonObject): MockResponse {
+        val id = body["id"] ?: JsonPrimitive(1)
+        val result = when {
+            "tools/list" in raw -> """{"tools":[{"name":"list","description":"Lists saved articles.","annotations":{"readOnlyHint":true}},{"name":"save","description":"Saves an article."}]}"""
+            "tools/call" in raw -> { toolCalls += body["params"]!!.jsonObject.text("name"); """{"content":[{"type":"text","text":"A guide to slow trains"}]}""" }
+            else -> "{}"
+        }
+        return MockResponse().setBody("""{"jsonrpc":"2.0","id":$id,"result":$result}""")
+    }
+
+    private suspend fun plan(prompt: String) = db.dao().insert(Automation(name = "Morning reading", prompt = prompt, kind = "daily", hour = 7, minute = 30))
+
+    private suspend fun run(id: Long, work: UUID = UUID.randomUUID()): AutomationRun {
+        val w = TestListenableWorkerBuilder<AutomationWorker>(app).setId(work).setInputData(workDataOf("id" to id, "now" to true)).build()
+        assertEquals(ListenableWorker.Result.success(), w.doWork())
+        return db.runs().latestPerAutomationOnce().single { it.automationId == id }
+    }
+
+    private fun notice(id: Long): Notification = nm.activeNotifications.single { it.id == (id * 7 + 1).toInt() && it.tag == null }.notification
+    private fun Notification.title() = extras.getCharSequence(Notification.EXTRA_TITLE).toString()
+    private fun Notification.big() = extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString()
+
+    @Test fun theRequestOfARunCarriesTheLineAndALaterMessageDoesNot() = runBlocking {
+        answers = listOf(words("Two articles were saved."), words("You are welcome."))
+        val id = plan(EVERY_MORNING)
+        val r = run(id)
+        assertEquals("ok", r.status)
+        val sent = chats.single().messages()
+        val line = v.text("line")
+        assertTrue("the line stands in the tail of the message", sent.last().text("content").let { it.startsWith(EVERY_MORNING) && it.indexOf(line) > EVERY_MORNING.length })
+        assertFalse("the system prompt has nothing of it", "Scheduled run" in sent.first().text("content"))
+        // The person sees the task only.
+        val chat = r.conversationId!!
+        assertEquals(EVERY_MORNING, db.dao().messagesOnce(chat).first { it.role == "user" }.content)
+
+        db.dao().insert(Message(conversationId = chat, role = "user", content = "Thank you", createdAt = System.currentTimeMillis()))
+        Agent(app).run(chat, db.dao().messagesOnce(chat), null, useTools = true) { if (it is AgentEvent.Gate) it.decide.complete(false) }
+        val later = chats.last().messages()
+        assertEquals("what was sent is sent again byte for byte", sent, later.take(sent.size))
+        assertFalse("the new message has no line", line in later.last().text("content"))
+        assertEquals("only the message of the run has it", 1, later.count { line in it.text("content") })
+        assertEquals("a message of the person is not judged", 1, judged.size)
+    }
+
+    @Test fun anAnswerThatOnlyAsksTriesOnceMoreAndCanDoTheTask() = runBlocking {
+        articles()
+        answers = listOf(words(ASKS), calls(LIST), words("Saved yesterday: A guide to slow trains."))
+        val id = plan(EVERY_MORNING)
+        val r = run(id)
+        assertEquals(listOf("ok", "Saved yesterday: A guide to slow trains."), listOf(r.status, r.text))
+        assertEquals(listOf("list"), toolCalls.toList())
+        val second = chats[1].messages()
+        assertEquals(listOf("assistant" to ASKS, "user" to v.text("again")), second.takeLast(2).map { it.text("role") to it.text("content") })
+        assertEquals("nothing of the first try is kept in the chat", listOf("user", "assistant"), db.dao().messagesOnce(r.conversationId!!).map { it.role })
+        assertEquals("Morning reading", notice(id).title())
+        // The question gets both texts as data.
+        assertEquals(EVERY_MORNING to ASKS, judged.first()["state"]!!.jsonObject.let { it.text("task") to it.text("answer") })
+    }
+
+    @Test fun aRunThatAsksTwiceNeedsThePersonUntilTheyAnswer() = runBlocking {
+        articles()
+        answers = listOf(words(ASKS), calls(LIST), words("Please confirm the list first."))
+        val id = plan(EVERY_MORNING)
+        val r = run(id)
+        assertEquals("open", r.status)
+        assertEquals("three requests: the first try, the second with its tool", 3, chats.size)
+        val n = notice(id)
+        assertEquals("Morning reading needs you", n.title())
+        assertEquals("the notice says what is asked", "Please confirm the list first.", n.big())
+        assertTrue("and can be answered", n.actions.any { it.title == RunReply.LABEL })
+        assertEquals("one notice", 1, nm.activeNotifications.count { it.id == (id * 7 + 1).toInt() })
+        ActionsStore.runAnswered(db, r.conversationId!!)
+        assertEquals("ok", db.runs().latestPerAutomationOnce().single { it.automationId == id }.status)
+        assertEquals("ok", db.dao().automation(id)!!.lastStatus)
+    }
+
+    @Test fun aRunThatChangedSomethingAndThenAsksIsNotTriedAgain() = runBlocking {
+        articles(mapOf("articles__save" to "auto"))
+        answers = listOf(calls(SAVE), words(ASKS))
+        val r = run(plan("Save the article of the day"))
+        assertEquals(listOf("save"), toolCalls.toList())
+        assertEquals(2, chats.size)
+        assertEquals("open", r.status)
+    }
+
+    @Test fun aToolThatAsksStillAsksAndAMissedOkIsNotTriedAgain() = runBlocking {
+        articles()
+        // Nobody can be asked without notices, so the OK is missed at once.
+        shadowOf(app).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        answers = listOf(calls(SAVE), words(ASKS))
+        val r = run(plan("Save the article of the day"))
+        assertEquals("nothing ran without an OK", emptyList<String>(), toolCalls.toList())
+        assertEquals(2, chats.size)
+        assertEquals("open", r.status)
+        assertTrue("the run keeps the end of a missed OK", judged.isEmpty())
+    }
+
+    @Test fun aRunStartedAgainAfterItWasKilledGetsNoOtherTry() = runBlocking {
+        val id = plan(EVERY_MORNING); val work = UUID.randomUUID()
+        assertTrue("the first process took the try and was killed in it", SecondTry.take(app, id, work.toString()))
+        answers = listOf(words(ASKS))
+        assertEquals("open", run(id, work).status)
+        assertEquals(1, chats.size)
+        // The run of the next day is another work.
+        chats.clear(); answers = listOf(words(ASKS), words("Nothing was saved yesterday."))
+        assertEquals("ok", run(id).status)
+        assertEquals(2, chats.size)
+    }
+
+    @Test fun withoutASureAnswerTheRunCountsAsToday() = runBlocking {
+        for ((name, set) in listOf<Pair<String, () -> Unit>>("no decision model" to { serve() }, "busy" to { serve(DECISION); chance = { null } }, "unsure" to { serve(DECISION); chance = { 0.6 } })) {
+            chats.clear(); set(); answers = listOf(words(ASKS))
+            val id = plan(EVERY_MORNING)
+            assertEquals(name, "ok", run(id).status)
+            assertEquals(name, 1, chats.size)
+            assertEquals(name, "Morning reading", notice(id).title())
+        }
+    }
+
+    @Test fun theWordsAndLimitsAreTheSameOnBothPhones() {
+        assertEquals(v.text("line"), RunCheck.LINE); assertEquals(v.text("question"), RunCheck.QUESTION); assertEquals(v.text("again"), RunCheck.AGAIN)
+        assertEquals(v["asksFrom"]!!.jsonPrimitive.double, RunCheck.ASKS_FROM, 0.0)
+        assertEquals(v.text("title"), RunCheck.title(v.text("name")))
+        for (c in v["scores"]!!.jsonArray.map { it.jsonObject }) {
+            val p = c["p"]!!.jsonPrimitive.doubleOrNull
+            val s = Scored.Of(buildJsonObject { putJsonObject(RunCheck.NAME) { put("noul", p) } })
+            assertEquals(c.text("name"), c["asks"]!!.jsonPrimitive.boolean, RunCheck.asks(s))
+        }
+        assertFalse(RunCheck.asks(Scored.Missing) || RunCheck.asks(Scored.Silent))
+        for (c in v["states"]!!.jsonArray.map { it.jsonObject }) assertEquals(c["state"], RunCheck.state(c.text("task"), c.text("answer")))
+        for (c in v["calls"]!!.jsonArray.map { it.jsonObject }) {
+            fun on(k: String) = c[k]?.jsonPrimitive?.boolean == true
+            assertEquals("$c", on("reads"), RunCheck.reads(c.text("tool"), c.text("op"), on("marked"), on("billed")))
+        }
+    }
+
+    @Test fun theDraftOfARunAsksForNoWordAboutWhen() {
+        val told = RunDraft.system("web_search", LocalDate.of(2026, 12, 24), "en")
+        assertTrue(told, "in any language, no word about when or how often it runs" in told)
+        val raw = """{"name":"Saved yesterday","prompt":"Tell me what I saved yesterday.","kind":"daily","weekday":"","hour":7,"minute":0,"date":"","tools":[],"needs_place":false}"""
+        val d = RunDraft.parse(raw, "every day at 7 tell me what I saved yesterday", emptySet())!!
+        assertEquals(listOf("Tell me what I saved yesterday.", "daily", 7), listOf(d.prompt, d.kind, d.hour))
+    }
+
+    /** Any tool of a connected service asks first unless the person allowed it. */
+    private suspend fun articles(perm: Map<String, String> = mapOf("articles__list" to "auto")) {
+        db.dao().insert(McpServer(id = ARTICLES, name = "Articles", url = server.url("/mcp/articles").toString()))
+        prefs.update { it.copy(toolPerm = perm) }
+    }
+
+    private companion object {
+        const val ARTICLES = 710_001L
+        const val EVERY_MORNING = "Every morning list the articles I saved yesterday"
+        const val ASKS = "Shall I set this up for every morning at 7:30?"
+        val LIST = "articles__list" to "{}"
+        val SAVE = "articles__save" to "{}"
+        const val CHAT = """{"id":"deepseek","owned_by":"roundhouse-alias","modality":"text","context_length":128000,"supported_parameters":["max_tokens","temperature"],"roundhouse":{"kind":"alias","target":{"kind":"cloud","model":"go/deepseek"},"runs":"cloud","caps":{"vision":true,"reasoning":true}}}"""
+        const val DECISION = """{"id":"decision","owned_by":"roundhouse-alias","modality":"text","name":"decision","context_length":6000,"supported_parameters":["encoding_format"],"roundhouse":{"kind":"alias","target":{"kind":"model","model":"small-judge"},"caps":{"decision":true}}}"""
+
+        fun JsonObject.text(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull.orEmpty()
+        fun JsonObject.messages() = this["messages"]!!.jsonArray.map { it.jsonObject }
+        fun json(text: String) = MockResponse().setHeader("Content-Type", "application/json").setBody(text)
+        private fun stream(delta: JsonObject, finish: String): MockResponse {
+            fun chunk(d: JsonObject, end: String?) = buildJsonObject {
+                put("model", "stand-in")
+                putJsonArray("choices") { addJsonObject { put("index", 0); put("delta", d); if (end != null) put("finish_reason", end) } }
+            }
+            return MockResponse().setHeader("Content-Type", "text/event-stream").setBody("data: ${chunk(delta, null)}\n\ndata: ${chunk(JsonObject(emptyMap()), finish)}\n\ndata: [DONE]\n\n")
+        }
+        fun words(text: String) = stream(buildJsonObject { put("content", text) }, "stop")
+        fun calls(c: Pair<String, String>) = stream(buildJsonObject {
+            putJsonArray("tool_calls") { addJsonObject { put("index", 0); put("id", "call_1"); put("type", "function"); putJsonObject("function") { put("name", c.first); put("arguments", c.second) } } }
+        }, "tool_calls")
+    }
+}

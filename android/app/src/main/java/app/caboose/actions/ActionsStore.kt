@@ -1079,6 +1079,11 @@ object ActionsStore {
         bump()
     }
 
+    /** The person wrote in [chat], so a run there that waited for them waits no longer. */
+    suspend fun runAnswered(db: AppDb, chat: String) {
+        db.runs().latestPerAutomationOnce().firstOrNull { it.status == "open" && it.conversationId == chat }?.let { clearRunOpen(db, it.automationId) }
+    }
+
     suspend fun clearRunOpen(db: AppDb, automationId: Long) {
         val runs = db.runs().latestPerAutomationOnce().filter { it.automationId == automationId && it.status == "open" }
         runs.forEach { db.runs().setStatus(it.id, "ok") }

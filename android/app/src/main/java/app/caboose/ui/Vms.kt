@@ -759,6 +759,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
                 true
             }
             if (!taken) return
+            if (!s.temp) app.caboose.actions.ActionsStore.runAnswered(s.db, id)
             touch(dao, id)
             s.live.value = LiveTurn(working = if (draw > 1) "Drawing $draw images" else if (draw == 1) "Drawing" else LiveTurn.THINKING)
             if (draw > 0) {
