@@ -137,3 +137,4 @@ Entries from December 2026.
 - [The app says what is new](24-whats-new.md)
 - [Live with a server that hears no turns](24-live-without-turn-detection.md)
 - [On the ball step 3: when to leave](24-when-to-leave.md)
+- [The ticket is there when the inspector is](24-the-ticket-is-there.md)

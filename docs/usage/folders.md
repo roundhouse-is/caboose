@@ -167,6 +167,8 @@ Below a booking are its booking number, which a tap copies, its tickets, **Map**
 
 A rental car says where to pick it up: "Pick up the car at Kestrel Cars, 4 Harbour Road, 10:00", with the opening hours when the mail gives them, and **Directions** beside **Open the mail**. **Directions** opens your map app with the way to the branch. When the mail names only the town and your server can search the web, Caboose looks up the branch once on the company's own site or on the map, and says so: "Address found on kestrelcars.example on 21 December, not in the mail. Check before you go." Without an address there is no **Directions**, so it never sends you to the middle of a town. What to bring is in the card **What to bring and the rules**.
 
+On the day of a journey, and the day before the trip begins, the first card has the code of your ticket and **Show ticket**, for a flight **Show pass**. One tap shows the code full screen and bright, with all its trains, everyone on it and what to **Also have ready**, such as a photo ID and the order number. It stays there until you arrive. The notice when it is time to go has **Show ticket** too, once Caboose has read the code: unlock the phone, and the code is there. Your other tickets are on the card below. When a ticket does not cover a train, the card says so and has no **Show ticket**, and its step in **Your turn** has **I have one** in place of **Done**.
+
 The page, the addresses and the tickets open without a connection. The map app may need one. A pass shows its code to scan; show the original in another app if the gate does not take it.
 
 The [reminders](#reminders) tell you of each booking the evening before and when it is time to go, and when one was moved or cancelled.

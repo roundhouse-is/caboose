@@ -25,11 +25,12 @@ In a trip folder the next booking is the first thing, above the ticket code, the
 | Flight or train | "Flight NV 210 to Oslo Airport" under "Boarding", "Gate closes" and "Lands" | The title says it |
 | Place | Company or house in bold; then the branch, town, airport or station that the trip names; then the address, and where it was found when no mail gives it | Another line says it |
 | Booking number | Large, in letters of one width | Not known |
+| Ticket | The code itself on white with who is on it and **Show ticket**, for a flight **Show pass**, which opens it full screen. At the largest text it comes right after the title | The booking is no journey, its ticket does not cover it, or no code was read. Then the button of the paper stays |
 | Bring, deposit, opening hours | From the mails and terms of this booking | Not known. A car that goes back has no Bring, which is for the pick-up |
 | Fuel | How the car has to come back, from the terms | The card is not the return of a car, or no term says it |
 | After that | The next other booking, with its day when it is another one | Nothing follows |
 
-**Directions** is the main button when an address is known, never to a town alone. Where only a name is known, **Map** looks for it: the airport or station, or the company or house together with its branch or town, such as "Casa Azulina, Selvhaven". **Call** is next, and main without an address. Tickets have a button each. **Open the mail**, **Open the paper** or **Open the chat** is last and quiet, and main when there is neither an address nor a phone number. When nothing is next, the page says "Nothing more is booked for this trip." or "All bookings of this trip are cancelled." The button that [closes the booking](#closing-a-booking) stands after the main button, from the day of the booking on.
+**Directions** is the main button when an address is known, never to a town alone. Where only a name is known, **Map** looks for it: the airport or station, or the company or house together with its branch or town, such as "Casa Azulina, Selvhaven". **Call** is next, and main without an address. With a ticket on the card **Show ticket** is the main button, from the day before the trip until the arrival, and the others are outlined ([tickets](trip-folder.md#boarding-passes-and-travel-tickets)). A ticket without a code on the card has a button of its own. **Open the mail**, **Open the paper** or **Open the chat** is last and quiet, and main when there is neither an address nor a phone number. When nothing is next, the page says "Nothing more is booked for this trip." or "All bookings of this trip are cancelled." The button that [closes the booking](#closing-a-booking) stands after the main button, from the day of the booking on.
 
 ## Where it comes from
 
@@ -66,7 +67,7 @@ Everything booked has two notices, in every folder that is open and has its remi
 | Notice | When | Unlocked | Locked |
 |---|---|---|---|
 | The evening before | 18:00, one for the phone and all of tomorrow | "Tomorrow 11:30: pick up the car", then the place, what to bring and the next moments in the order of the day | The same first line, "Unlock to see where" |
-| Time to go | 60 minutes before, a flight 3 hours before. Two within 30 minutes are one notice with two lines | "Pick up the car, 11:30", the place, the booking number, the closing button and **Directions** | "Pick-up at 11:30", "Unlock to see where" |
+| Time to go | 60 minutes before, a flight 3 hours before. Two within 30 minutes are one notice with two lines | "Pick up the car, 11:30", the place, the booking number, the closing button and **Directions**, or **Show ticket** for a journey whose code is kept | "Pick-up at 11:30", "Unlock to see where" |
 | Today, only for what neither of the two can say: it has no time, or it was read when both were over, and no evening named it | 07:00, or when it is read, until 22:00 | "Today: check out", then the place | "Today: check out", "Unlock to see where" |
 | Any of them, from a health folder | As above | The details as well, unless the lock on health folders is on | "Tomorrow: appointment" or "Appointment, 09:20", "Unlock to see more" |
 
@@ -96,7 +97,7 @@ What stands is worked out again from the store each time, in one place on each p
 | The phone starts again, the clock or the time zone changes, the app is updated | Planned again from the store. The moment is that of the place, so another time zone changes no notice's moment |
 | The evening notice was swiped away | It stays away that evening, unless something new for tomorrow is read |
 | Two bookings are one notice and it was swiped away | Both are over. The second does not come in its own time |
-| Two bookings are one notice and one is closed, or **Directions** is tapped | What is still open stays, without a sound |
+| Two bookings are one notice and one is closed, or **Directions** or **Show ticket** is tapped | What is still open stays, without a sound |
 
 On the iPhone iOS shows what was planned when the app last ran. With the app closed, nothing can change a notice that iOS has already shown: it stays with its old words until the app runs. A locked iPhone shows the short text when it hides previews. With **Show Previews** set to **Always** it shows the full text.
 

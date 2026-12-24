@@ -14,7 +14,7 @@ Timetable opens on **Your turn**, the single list of what waits for you, with sa
 
 ## Your turn
 
-Rows point at the source that raised them (a chat or run approval, a folder's open steps or `You decide` question, a folder waiting with no reply, a letter card, a bill, or a reminder). Every open step of a folder has its own row; when a mail asks you a question its button is **Reply**, with **Done**, **Later** and **Open the folder** in the menu. Nothing is copied: **Done**, **Later** and approvals change the original and leave an **Undo** bar for steps and bills. Tomorrow, Later and No day appear in the list without adding to the tab badge. When everything waiting is later, the rows stand under **Your turn** without a **Later** heading; each says its day.
+Rows point at the source that raised them (a chat or run approval, a folder's open steps or `You decide` question, a folder waiting with no reply, a letter card, a bill, or a reminder). Every open step of a folder has its own row; when a mail asks you a question its button is **Reply**, with **Done**, **Later** and **Open the folder** in the menu. The step for a train that your ticket does not cover has **I have one** in place of **Done**. Nothing is copied: **Done**, **Later** and approvals change the original and leave an **Undo** bar for steps and bills. Tomorrow, Later and No day appear in the list without adding to the tab badge. When everything waiting is later, the rows stand under **Your turn** without a **Later** heading; each says its day.
 
 | Group | What lands here | Main button |
 |---|---|---|
