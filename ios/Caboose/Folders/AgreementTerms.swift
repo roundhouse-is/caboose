@@ -767,7 +767,8 @@ nonisolated enum AgreementTerms {
             let way = [place(l.from), place(l.to)].filter { !$0.isEmpty }.joined(separator: " to "), people = l.people.map(\.name).joined(separator: ", ")
             return [l.type, l.number, e.value, way, l.booking.isEmpty ? "" : "code \(l.booking)", people.isEmpty ? "" : "for \(people)"].filter { !$0.isEmpty }.joined(separator: ", ")
         }
-        func ticket(_ a: Agreement) -> TicketCancel.Ticket? {
+        /// `code`: the booking code is in the label, since the tickets to choose from have different ones.
+        func ticket(_ a: Agreement, code: Bool = true) -> TicketCancel.Ticket? {
             let own = (groups[a.key] ?? []).filter(ofTicket), papers = Set(own.map(\.entry.mail))
             guard let paper = papers.min(by: { (first($0), $0) < (first($1), $1) }) else { return nil }
             let trips = legs.filter { papers.contains($0.mail) && $0.fix != .gone }.compactMap { e in Leg.of(e).map { (e, $0) } }.sorted { ($0.0.value, $0.0.id) < ($1.0.value, $1.0.id) }
@@ -780,7 +781,7 @@ nonisolated enum AgreementTerms {
             facts += trips.map { booking($0.0, $0.1) }
             facts.append("its mail came on \(ref(paper)?.fullDate ?? "")")
             return TicketCancel.Ticket(paper: paper, order: meta[a.key]?.base ?? a.key, key: a.key,
-                                       label: [way.isEmpty ? word : way, dayWords(meta[a.key]?.startDay ?? ""), a.id].filter { !$0.isEmpty }.joined(separator: ", "), facts: facts.filter { !$0.isEmpty })
+                                       label: [way.isEmpty ? word : way, dayWords(meta[a.key]?.startDay ?? "").replacingOccurrences(of: " ", with: "\u{A0}"), code ? a.id : ""].filter { !$0.isEmpty }.joined(separator: ", "), facts: facts.filter { !$0.isEmpty })
         }
         var cancelAsks: [TicketCancel.Ask] = []
         for (s, kinds) in wantKinds {
@@ -799,7 +800,7 @@ nonisolated enum AgreementTerms {
             var facts = cancelLines.filter { $0.entry.mail == s }.map { l in [l.fact.summary, l.fact.agreementId, l.fact.leg, l.fact.quote].filter { !$0.isBlank }.joined(separator: ", ") }
             facts += gone(s).map { "cancelled: " + booking($0.0, $0.1) }
             let fresh = !told.contains { $0.mail == s } && !personal.contains(s) && !anyTicket && !may.contains { spoken.contains($0.key) }
-            cancelAsks.append(TicketCancel.Ask(mail: mail, facts: facts, tickets: may.compactMap(ticket), fresh: fresh))
+            cancelAsks.append(TicketCancel.Ask(mail: mail, facts: facts, tickets: may.compactMap { a in ticket(a, code: may.contains { $0.id != a.id }) }, fresh: fresh))
         }
         cancelAsks.sort { ($0.mail.at, $0.mail.id) < ($1.mail.at, $1.mail.id) }
         // Two mails that say the same are one question, and the answer holds for both.

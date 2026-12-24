@@ -106,7 +106,7 @@ import Testing
         try await w.read(f.id); try await w.read(f.id)
         #expect(model.asked.count == 1)
         let a = try #require(now(f).cancels.first)
-        #expect(a.tickets[0].label == "Ammerfeld Hbf to Nordhafen Hbf, Tue 9 Feb, K-1")
+        #expect(a.tickets[0].label == "Ammerfeld Hbf to Nordhafen Hbf, Tue\u{A0}9\u{A0}Feb")
         let before = w.cancels(f, mail: a.mail.id, a.tickets[0])
         #expect(marked(now(f)) == ["train:K-1", "train:X-77"]); #expect(now(f).cancels.isEmpty)
         // A later mail that says it again without saying which asks for itself, and takes nothing back.
