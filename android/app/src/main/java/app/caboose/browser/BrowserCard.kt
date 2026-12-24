@@ -49,6 +49,9 @@ import androidx.compose.ui.unit.dp
 import app.caboose.agent.PartWords
 import app.caboose.agent.ToolStep
 import app.caboose.data.AppDb
+import app.caboose.folders.HealthChats
+import app.caboose.folders.HealthWords
+import app.caboose.ui.AppLockUi
 import app.caboose.ui.ApprovalButtons
 import app.caboose.ui.ButtonPair
 import app.caboose.ui.C
@@ -203,7 +206,13 @@ internal fun nameOf(t: BrowserTask): String = listOfNotNull(t.lane?.name, chatOf
 
 @Composable
 private fun chatOf(t: BrowserTask): String {
-    val db = AppDb.get(LocalContext.current)
-    val name by produceState(if (t.temporary) "Temporary chat" else "", t) { if (!t.temporary && t.chat.isNotEmpty()) db.dao().conversationFlow(t.chat).collect { value = it?.title.orEmpty() } }
-    return name.ifBlank { "A chat" }
+    val ctx = LocalContext.current; val db = AppDb.get(ctx)
+    // The title, and the name of the health folder the chat belongs to.
+    val of by produceState((if (t.temporary) "Temporary chat" else "") to "", t) {
+        if (t.temporary || t.chat.isEmpty()) return@produceState
+        val health = HealthChats.healthFolder(ctx, t.chat)?.shown.orEmpty()
+        db.dao().conversationFlow(t.chat).collect { value = it?.title.orEmpty() to health }
+    }
+    val (title, health) = of
+    return if (AppLockUi.hides(health.isNotEmpty())) HealthWords.lockedTitle(health) else title.ifBlank { "A chat" }
 }

@@ -39,6 +39,7 @@ import app.caboose.actions.ActionRules
 import app.caboose.actions.ActionTarget
 import app.caboose.agent.Gates
 import app.caboose.agent.OpenGate
+import app.caboose.folders.HealthWords
 import kotlinx.coroutines.CompletableDeferred
 
 data class StruckAction(
@@ -154,6 +155,14 @@ private fun ApprovalActionRow(
     onAlways: () -> Unit,
     onOpenChat: () -> Unit,
 ) {
+    if (AppLockUi.hides(row.input.health.isNotEmpty())) {
+        // The chat asks for the lock, and there the question can be read and answered.
+        Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+            Text(HealthWords.lockedTitle(row.input.health), style = T.bold, color = C.text)
+            TextAction("Open the chat", C.text) { onOpenChat() }
+        }
+        return
+    }
     val g = open?.gate
     val req = remember(open, row) {
         GateReq(

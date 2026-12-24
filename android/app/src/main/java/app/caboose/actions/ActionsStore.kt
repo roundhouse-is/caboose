@@ -160,6 +160,7 @@ object ActionsStore {
                 gateTool = g.gate.tool,
                 gateRisk = g.gate.step.risk,
                 gateYes = g.gate.yes,
+                health = app.caboose.folders.HealthChats.healthFolder(ctx, g.chatId)?.shown.orEmpty(),
             )
         }
 

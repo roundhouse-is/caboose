@@ -21,11 +21,14 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.caboose.actions.ActionsStore
 import app.caboose.agent.AgentEvent
+import app.caboose.agent.OpenGate
 import app.caboose.agent.ToolStep
 import app.caboose.browser.BrowserTask
 import app.caboose.browser.BrowserUi
 import app.caboose.browser.Mode
+import app.caboose.browser.nameOf
 import app.caboose.data.AppDb
 import app.caboose.data.AppLock
 import app.caboose.data.Conversation
@@ -189,6 +192,31 @@ class LockKeepsTest {
     @Test fun aQuestionOfAnyOtherChatIs() {
         health(""); val (said, _) = asked()
         check("Send the blood values" in said && "Arztbrief" in said) { "the notice says: $said" }
+    }
+    /** Your turn with the question of the chat, as the store reads it. */
+    private fun yourTurn() {
+        val gate = OpenGate("g", chat, "Arztbrief", isRun = false, temporary = false, at = 1, gate = AgentEvent.Gate(ToolStep("c1", "email_send", "{}"), "Send the blood values", CompletableDeferred()))
+        val board = runBlocking { ActionsStore.snapshot(ctx, gates = listOf(gate), mailAccounts = emptyList()) }
+        show { YourTurnSection(board, listOf(gate), emptyMap(), Win(400, 800, 1f), {}, {}, {}, { _, _ -> }, {}, { _, _, _, _, _ -> }) }
+    }
+    @Test fun yourTurnNamesNeitherALockedChatNorWhatItAsks() {
+        health(); yourTurn()
+        check(there("Send the blood values") && there("Arztbrief")) { "the question is not there while the lock is open" }
+        shut()
+        check(!there("blood") && !there("Arztbrief") && !there("Allow")) { "the question is read without the lock" }
+        check(there("is locked") && there("Open the chat")) { "nothing says that a question waits" }
+        unlock(); check(there("Send the blood values")) { "the question did not come back" }
+    }
+    @Test fun yourTurnShowsTheQuestionOfAnyOtherChat() {
+        health(""); yourTurn(); shut()
+        check(there("Send the blood values")) { "the question of another chat is hidden" }
+    }
+    @Test fun aBrowserTaskDoesNotNameItsLockedChat() {
+        health(); runBlocking { AppDb.get(ctx).dao().upsert(Conversation(chat, "Arztbrief", 1, 1)) }
+        val task = BrowserTask(ctx, chat, temporary = false, attended = true)
+        show { Text(nameOf(task)) }
+        rule.waitUntil("the name of the chat", 10_000) { there("Arztbrief") }
+        shut(); check(!there("Arztbrief") && there("is locked")) { "the chat is named without the lock" }
     }
     @Test fun nothingOfAHealthChatIsSpokenWhileTheLockIsShut() {
         health(); fun quiet() = runBlocking { HealthChats.shut(ctx, chat) }

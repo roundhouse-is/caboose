@@ -90,6 +90,8 @@ data class ActionInput(
     val gateTool: String = "",
     val gateRisk: String = "",
     val gateYes: String = "Allow once",
+    /** The name of the health folder that the chat of the question belongs to. While the lock is shut the row says no more than that. */
+    val health: String = "",
 )
 
 data class ActionRow(
