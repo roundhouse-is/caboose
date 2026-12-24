@@ -41,6 +41,49 @@ import Testing
         }
     }
 
+    /// Red while the line of a chat was the first of the message: a word further down found nothing.
+    @Test func aSearchFindsThemHoweverTheyAreTypedAndShowsTheirLine() async throws {
+        let store = try Store.temporary(), all = try names()
+        defer { store.discard() }
+        var by: [UUID: String] = [:]
+        func add(_ text: String, _ kind: Entry.Kind = .text) { let c = Chat(title: "Chat", system: ""), e = Entry(order: 0, role: .assistant, kind: kind, text: text); store.context.insert(c); store.context.insert(e); e.chat = c; by[c.id] = text }
+        for n in all { add("Först.\nHere is \(n.name).\nLast."); add("Först.\r\nHere is \(n.apart).\r\nLast.") }
+        try store.context.save()
+        let texts = await SearchTexts.read(store.container)
+        for n in all {
+            for typed in [n.name, n.apart, n.plain] {
+                let lines = await texts.find(typed), want = Set(by.filter { $0.value.localizedStandardContains(typed) }.keys)
+                #expect(Set(lines.keys) == want && want.count >= 2, "\(typed)")
+                #expect(lines.values.allSatisfy { $0.hasPrefix("Here is ") && $0.hasSuffix(".") && $0.localizedStandardContains(typed) }, "\(typed)")
+            }
+        }
+        for s in ["Lange Straße 3", "LANGE STRASSE 3", "Lange Strecke 3"] { add(s) }
+        add("Lange Strasse, a fault", .fault)
+        try store.context.save()
+        #expect(texts.lines("lange").isEmpty, "read once")
+        let later = await SearchTexts.read(store.container)
+        for typed in ["lange strasse", "LANGE STRAßE", "ße 3"] { #expect(Set(later.lines(typed).values) == ["Lange Straße 3", "LANGE STRASSE 3"], "\(typed)") }
+        #expect(later.lines("Caf?").isEmpty && later.lines("\u{301}").isEmpty)
+    }
+
+    /// No bound on the time, which is the machine's: it is printed.
+    @Test func fiveHundredLongChatsAreSearched() async throws {
+        let store = try Store.temporary(), long = String(repeating: "Die Küche wird größer, sagt Frau Müller, und das Fenster bleibt.\n", count: 60)
+        defer { store.discard() }
+        for c in 0..<500 {
+            let chat = Chat(title: "Chat \(c)", system: ""); store.context.insert(chat)
+            for m in 0..<10 { let e = Entry(order: m, role: .assistant, text: long + (m == 0 && c % 100 == 0 ? "Zum Café." : "")); store.context.insert(e); e.chat = chat }
+        }
+        try store.context.save()
+        let from = ContinuousClock.now, texts = await SearchTexts.read(store.container)
+        print("search: read in \(ContinuousClock.now - from)")
+        for typed in ["cafe", "ku", "küche wird"] {
+            let from = ContinuousClock.now, lines = await texts.find(typed)
+            print("search \(typed): \(lines.count) chats in \(ContinuousClock.now - from)")
+            #expect(lines.count == (typed == "cafe" ? 5 : 500))
+        }
+    }
+
     @Test func aFolderNameKeepsItsSigns() throws {
         for n in try names() {
             #expect(FolderName.normalized(n.name) == n.name && FolderName.key(n.apart) == FolderName.key(n.plain))

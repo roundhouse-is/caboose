@@ -354,9 +354,8 @@ final class Store {
         let q = words.trimmingCharacters(in: .whitespacesAndNewlines)
         let all = (try? context.fetch(FetchDescriptor<Chat>(sortBy: [SortDescriptor(\.changed, order: .reverse)]))) ?? []
         guard !q.isEmpty else { return all }
-        let said = (try? context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.text.localizedStandardContains(q) }))) ?? []
-        let hit = Set(said.filter { $0.kind != .fault && (![.card, .document, .research, .bill, .folder, .letter, .audio].contains($0.kind) || $0.words.localizedStandardContains(q)) }.compactMap { $0.chat?.id })
-        return all.filter { $0.title.localizedStandardContains(q) || hit.contains($0.id) }
+        let said = SearchTexts(context).lines(q)
+        return all.filter { $0.title.localizedStandardContains(q) || said[$0.id] != nil }
     }
 }
 

@@ -51,6 +51,7 @@ struct ChatsView: View {
     @Environment(\.dynamicTypeSize) private var type
     @State private var desk = FileDesk()
     @State private var words = ""
+    @State private var said: SearchSaid?
     /// What comes closest to the words in meaning.
     @State private var near: Meanings.Near?
     @State private var settings = false
@@ -82,18 +83,20 @@ struct ChatsView: View {
 
     var body: some View {
         let hiddenChats = Set(chats.filter { app.lock.lockedFolder(for: $0.id, store: app.store, links: app.links) != nil }.map(\.id))
-        let typed = words.trimmingCharacters(in: .whitespaces), files = app.store.files(words).filter(router.shows).filter { f in f.chat.map { !hiddenChats.contains($0.id) } ?? true }, there = chats.filter { $0 != router.deleted }
-        let textHits = typed.isEmpty ? Set<UUID>() : Set(app.store.search(words).map(\.id)).subtracting(hiddenChats)
-        let found = ChatListRules.matchingChats(there, textHits: textHits, query: typed, folders: folders, links: app.links, hidden: hiddenChats), known = typed.isEmpty ? [] : memories.filter { $0.text.localizedStandardContains(typed) }
+        let typed = words.trimmingCharacters(in: .whitespaces), asked = typed.isEmpty ? "" : said?.words ?? "", files: [Filed] = app.store.files(asked).filter(router.shows).filter { f in f.chat.map { !hiddenChats.contains($0.id) } ?? true }, there = chats.filter { $0 != router.deleted }
+        let lines: [UUID: String] = said?.lines ?? [:]
+        let textHits = Set(there.filter { lines[$0.id] != nil || $0.title.localizedStandardContains(asked) }.map(\.id)).subtracting(hiddenChats)
+        let found = ChatListRules.matchingChats(there, textHits: textHits, query: asked, folders: folders, links: app.links, hidden: hiddenChats), known = asked.isEmpty ? [] : memories.filter { $0.text.localizedStandardContains(asked) }
         let orderIds = app.store.orderFolderIds()
         let keptFolders = (folders.filter { $0.state == .kept } + folders.filter { $0.state == .closed }).filter { !orderIds.contains($0.id) }
         let matters = keptFolders.filter { typed.isEmpty || $0.shown.localizedStandardContains(typed) || $0.name.localizedStandardContains(typed) }, none = found.isEmpty && files.isEmpty && known.isEmpty && matters.isEmpty
-        let closeFiles = near.map { Meanings.similar($0.files, (documents.map(Filed.document) + attached.map(Filed.file)).filter(router.shows), found: files) } ?? []
-        let closeChats = (near.map { Meanings.similar($0.chats, there, found: found) } ?? []).filter { !hiddenChats.contains($0.id) }, closeMemories = near.map { Meanings.similar($0.memories, memories, found: known) } ?? []
+        let closest = asked == typed ? near : nil
+        let closeFiles = closest.map { Meanings.similar($0.files, (documents.map(Filed.document) + attached.map(Filed.file)).filter(router.shows), found: files) } ?? []
+        let closeChats = (closest.map { Meanings.similar($0.chats, there, found: found) } ?? []).filter { !hiddenChats.contains($0.id) }, closeMemories = closest.map { Meanings.similar($0.memories, memories, found: known) } ?? []
         let close = !closeFiles.isEmpty || !closeChats.isEmpty || !closeMemories.isEmpty
-        let hits = searchHits(typed: typed, hiddenChats: hiddenChats, chats: there, files: files, known: known, folders: keptFolders,
+        let hits = searchHits(asked, hiddenChats: hiddenChats, chats: there, files: files, known: known, folders: keptFolders,
             closeChats: closeChats, closeFiles: closeFiles, closeMemories: closeMemories)
-        let foundGroups = Found.groups(query: words, hits: hits)
+        let foundGroups = Found.groups(query: asked, hits: hits)
         let board = router.actionsBoard()
         let inTurn: Set<String> = Set(board.rows.prefix(3).compactMap { row -> String? in
             let id: UUID?
@@ -126,7 +129,7 @@ struct ChatsView: View {
                         NavigationLink(value: Router.Page.timetable) { way("Timetable", "clock", turnCounts.timetableCount, "for today", news, newsColor: turnCounts.overdue > 0 ? Ink.red : Ink.amber, countWord: "\(turnCounts.timetableCount) for today") }.plainRow()
                     }
                     if !typed.isEmpty {
-                        searchSection(foundGroups, words: words)
+                        searchSection(foundGroups, words: asked)
                     } else {
                         FolderShelf(folders: keptFolders, home: true, inTurn: inTurn, rename: { renaming = $0 }, share: { sharing = $0 }, tidy: { tidying = true })
                         ForEach(groups(found), id: \.0) { name, rows in
@@ -155,6 +158,7 @@ struct ChatsView: View {
                         .background(Ink.surface, in: .capsule).overlay { Capsule().strokeBorder(Ink.edge, lineWidth: 2) }.contentShape(.capsule)
                 }.buttonStyle(.plain).foregroundStyle(Ink.text)
                 let search = SearchBox(label: "Search chats, files, memory", words: $words, focus: $searchFocus)
+                    .modifier(SearchReader(typed: typed, open: searchFocus || !typed.isEmpty, store: app.store, said: $said))
                 // A label does not fit beside the search at the largest text, so the button goes under it.
                 Group { if type.isAccessibilitySize { VStack(spacing: 8) { search; compose } } else { HStack(spacing: 10) { search; compose } } }
                 // The bar sits at the bottom at rest and moves to the top while searching, so results start below it.
@@ -267,18 +271,13 @@ struct ChatsView: View {
     private func file(_ f: Filed, _ near: String?) -> some View {
         FileRow(file: f, desk: desk, near: near).plainRow().swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { router.removal.start(f) }.tint(Ink.button) }
     }
-    private func searchHits(typed: String, hiddenChats: Set<UUID>, chats: [Chat], files: [Filed], known: [Memory], folders: [Folder], closeChats: [Chat], closeFiles: [Filed], closeMemories: [Memory]) -> FoundHits {
-        func chatLine(_ c: Chat) -> String {
-            guard !typed.isEmpty else { return "" }
-            let entry = c.ordered.first { e in e.kind != .fault && e.text.localizedStandardContains(typed) && (![.card, .document, .research, .bill, .folder, .letter, .audio].contains(e.kind) || e.words.localizedStandardContains(typed)) }
-            return entry.map { e in String(e.text.split(whereSeparator: \.isNewline).first.map(String.init)?.prefix(160) ?? "") } ?? ""
-        }
+    private func searchHits(_ asked: String, hiddenChats: Set<UUID>, chats: [Chat], files: [Filed], known: [Memory], folders: [Folder], closeChats: [Chat], closeFiles: [Filed], closeMemories: [Memory]) -> FoundHits {
         let fh = folders.map { f in FoundHit(id: f.id.uuidString, name: f.shown, locked: app.lock.isLocked(f), closed: f.state == .closed) }
         let ch = chats.filter { !hiddenChats.contains($0.id) }.map { c in
-            FoundHit(id: c.id.uuidString, name: shownTitle(c), line: chatLine(c),
+            FoundHit(id: c.id.uuidString, name: shownTitle(c), line: said?.lines[c.id] ?? "",
                 folder: ChatListRules.folderName(for: c.id, folders: self.folders, links: app.links) ?? "", at: Int64(c.changed.timeIntervalSince1970))
         }
-        let fi = files.map { f in FoundHit(id: f.id.uuidString, name: f.name, line: f.near(words) ?? f.line, at: Int64(f.at.timeIntervalSince1970)) }
+        let fi = files.map { f in FoundHit(id: f.id.uuidString, name: f.name, line: f.near(asked) ?? f.line, at: Int64(f.at.timeIntervalSince1970)) }
         let me = known.map { m in FoundHit(id: m.id.uuidString, name: m.text, at: Int64(m.created.timeIntervalSince1970)) }
         let similar = closeChats.map { c in FoundHit(id: c.id.uuidString, name: c.title, line: detail(c), at: Int64(c.changed.timeIntervalSince1970)) }
             + closeFiles.map { f in FoundHit(id: f.id.uuidString, name: f.name, line: f.line, at: Int64(f.at.timeIntervalSince1970)) }
@@ -287,7 +286,9 @@ struct ChatsView: View {
     }
 
     @ViewBuilder private func searchSection(_ foundGroups: [FoundGroup], words: String) -> some View {
-        if foundGroups.isEmpty {
+        if words.isEmpty {
+            Text("Searching").voice(.body, Ink.soft).padding(.vertical, 20).plainRow().listRowSeparator(.hidden)
+        } else if foundGroups.isEmpty {
             Text("Nothing found for \"\(words)\".\nTry other words.").voice(.body, Ink.soft).padding(.vertical, 20).plainRow().listRowSeparator(.hidden)
         } else {
             let ordered = chats.filter { $0 != router.deleted }
@@ -396,6 +397,34 @@ struct ChatsView: View {
         let when = Calendar.current.isDateInToday(c.changed) ? c.changed.formatted(date: .omitted, time: .shortened) : c.changed.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).locale(Locale(identifier: "en_GB")))
         let did = c.ordered.flatMap(\.steps).filter { $0.state == .done }.map(\.label).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
         return ([when] + did.prefix(2) + (did.count > 2 ? ["\(did.count - 2) more"] : [])).joined(separator: ", ")
+    }
+}
+
+/// What is on the screen of the search: the words, and the line of each chat that says them. It stays until all is found for the next letter.
+private struct SearchSaid { let words: String, lines: [UUID: String] }
+
+/// Reads the messages when the search opens and finds the words in them beside the screen.
+private struct SearchReader: ViewModifier {
+    let typed: String, open: Bool, store: Store
+    @Binding var said: SearchSaid?
+    @State private var texts: Task<SearchTexts, Never>?
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: open) { if open { _ = reading() } else { texts = nil } }
+            // A text was written, so the next search reads again.
+            .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave, object: store.context)) { _ in if texts != nil { texts = nil } }
+            .task(id: typed) {
+                guard !typed.isEmpty else { said = nil; return }
+                let lines = await reading().value.find(typed)
+                if !Task.isCancelled { said = SearchSaid(words: typed, lines: lines) }
+            }
+    }
+    private func reading() -> Task<SearchTexts, Never> {
+        if let texts { return texts }
+        let container = store.container, task = Task { await SearchTexts.read(container) }
+        texts = task
+        return task
     }
 }
 
