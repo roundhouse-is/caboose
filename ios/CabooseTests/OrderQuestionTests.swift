@@ -52,4 +52,20 @@ import Testing
         #expect(a.store.folder(f.id)?.mails.map(\.text) == ["Your room in Harrowmere is booked."])
         await a.folders.look(f.id).value
     }
+
+    /// A look for a folder that finds none leads on to the mail in the same turn, not to a question. The stand-in does what the result says.
+    @Test func aFolderThatIsNotThereLeadsToTheMailAtOnce() async throws {
+        let server = try StandIn(), (a, _) = try bench(server)
+        try a.mail.keep(Mailbox("me@example.test", Provider(name: "Other", imap: "127.0.0.1", smtp: "127.0.0.1")), "pw")
+        server.on("/v1/chat/completions") { r in
+            let all = JSON.parse(r.body)?["messages"]?.items ?? [], results = all.filter { $0["role"]?.text == "tool" }
+            guard let last = results.last?["content"]?.text else { return .call("folder", #"{"action":"read","name":"graphics card"}"#) }
+            if results.count > 1 { return .words("I could not reach your mailbox.") }
+            return last.contains("look in their mail now") && last.contains("do not ask first") ? .call("email_search", #"{"from":"shop.example"}"#) : .words("Do you want me to search your emails?")
+        }
+        let c = ChatModel(a)
+        c.submit("What's the latest update on my graphics card order?"); await c.wait()
+        #expect(server.chats.count == 3 && c.approval == nil, "folder, mail, answer")
+        #expect(c.entries.last?.text == "I could not reach your mailbox." && !c.entries.contains { $0.kind == .folder })
+    }
 }
