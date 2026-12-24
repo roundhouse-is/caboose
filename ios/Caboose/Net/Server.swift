@@ -167,7 +167,7 @@ nonisolated struct Server: ChatBackend, Sendable {
             case 400 where String(decoding: data, as: UTF8.self).localizedCaseInsensitiveContains("API key not valid"): return .refused
             // Ollama says this to anyone who does not use the name of its own computer. A server that wants a key says so.
             case 403 where key.isEmpty && data.allSatisfy { [0x20, 0x0A, 0x0D].contains($0) }: return .shut
-            case 401, 403 where key.isEmpty: return .needsKey
+            case 401 where key.isEmpty, 403 where key.isEmpty: return .needsKey
             case 401: return .refused
             case 403 where KeyReason.named(String(decoding: data, as: UTF8.self)): return .refused
             case 403: return .notAllowed(Reason.quote(ServerError.refused(403, body: data).said))
