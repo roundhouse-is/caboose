@@ -148,8 +148,8 @@ struct BackupMake {
         }
         let folders = FolderCopy.of(store.shelf, said), papered = Dictionary(grouping: folders.copy.mails, by: \.folderId), saved = Set(talks.map(\.id)), shelf = Set(folders.copy.folders.map(\.id))
         // A paper has its number in the file only where the folders go along. The rows of a folder stand there in its own order.
-        let about = ChatFolders.held(store, app.links) { f, n in keys ? f.mails.firstIndex { $0.id == n }.flatMap { i in papered[f.code].flatMap { i < $0.count ? $0[i].id : nil } } ?? 0 : 0 }
-            .filter { saved.contains($0.chat) && shelf.contains($0.folder) }
+        let links = ChatFolders.held(store, app.links) { f, n in keys ? f.mails.firstIndex { $0.id == n }.flatMap { i in papered[f.code].flatMap { i < $0.count ? $0[i].id : nil } } ?? 0 : 0 }
+            .filter { saved.contains($0.chat) && shelf.contains($0.folder) }, about = keys ? links : ChatFolders.bare(links)
         for (at, card) in slips { messages[at].content = card.saved(store.folder(card.folder), folders.entries[card.folder] ?? [:]) }
         // The papers that the person put into folders are nowhere else. They go where the folders go.
         if keys { for p in folders.papers { media.append(.init(name: p.saved, source: .file(FolderFiles.url(store, p.file)))) } }

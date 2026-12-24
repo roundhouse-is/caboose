@@ -35,7 +35,7 @@ import Testing
     private func locked(_ a: AppModel) throws -> Set<String> {
         Set(try a.store.context.fetch(FetchDescriptor<Chat>()).filter { a.lock.isLocked(chatId: $0.id, store: a.store, links: a.links) }.map(\.title))
     }
-    private let lost = "The lock on 2 chats about Your health. That folder is not in this backup."
+    private let lost = "3 chats belonged to a folder that is not on this iPhone."
 
     @Test func theLockIsThereAgainAfterARestore() async throws {
         let (a, _, explain, _) = try full(), b = try phone()
@@ -56,7 +56,16 @@ import Testing
         let here = try await BackupRestore.run(a, file, pass: "")
         #expect(try locked(a) == ["Ferritin value", "Explain: Lab report"] && !here.missing.contains(lost) && ExplainChats.of(explain.id, a.links)?.mail == 8)
         let there = try await BackupRestore.run(b, file, pass: "")
-        #expect(try locked(b).isEmpty && there.missing.contains(lost))
+        #expect(try locked(b).isEmpty && there.missing.contains(lost) && !there.missing.contains { $0.contains("Your health") })
+    }
+    /// Anybody can open it. Red while a row had its mark, its paper or its place at the end.
+    @Test func aFileThatIsNotLockedDoesNotSayWhichChatsAreAboutHealth() throws {
+        let (a, ask, explain, _) = try full()
+        var make = BackupMake(a), shut = BackupMake(a)
+        let rows = try #require(make.doc(keys: false).chatFolders)
+        #expect(rows.count == 3 && rows.map(\.chat) == rows.map(\.chat).sorted())
+        #expect(rows.allSatisfy { $0.health == nil && $0.explains == nil && $0.paper == nil })
+        #expect(Set(shut.doc(keys: true).chatFolders?.filter { $0.health == true }.map(\.chat) ?? []) == Set([ask, explain].map { $0.id.uuidString.lowercased() }))
     }
     /// Made before there were links in it: the phone that made it still knows them, and another one only what the app itself wrote.
     @Test func anOlderFileLocksWhatIsSure() async throws {
@@ -73,6 +82,8 @@ import Testing
     @Test func theSharedCases() throws {
         let doc = try vectors("chat-folders"), texts = try #require(doc["chats"]?.fields)
         func rows(_ j: JSON?) throws -> [ChatFolders.Row]? { try j?.items.map { try JSONDecoder().decode([ChatFolders.Row].self, from: Data(JSON.array($0).encoded.utf8)) } }
+        func plain(_ l: [ChatFolders.Row]?) -> [String] { (l ?? []).map { "\($0.chat) \($0.folder) \($0.createdAt) \($0.explains == true) \($0.paper ?? 0) \($0.health == true)" } }
+        #expect(plain(ChatFolders.bare(try #require(try rows(doc["bare"]?["rows"])))) == plain(try #require(try rows(doc["bare"]?["want"]))))
         for c in try #require(doc["cases"]?.items) {
             let there = (c["there"]?.items ?? []).compactMap { $0.text.flatMap { doc[$0] } }.map { j in
                 let f = Folder(name: "", at: Date(milliseconds: j["createdAt"]?.count ?? 0)); f.code = j["id"]?.count ?? 0; f.kindName = j["health"]?.flag == true ? Folder.healthKind : ""
@@ -86,6 +97,7 @@ import Testing
             let want = Dictionary(uniqueKeysWithValues: (c["kept"]?.fields ?? []).map { ($0.key, $0.value.count ?? 0) }), papers = Dictionary(uniqueKeysWithValues: (c["papers"]?.fields ?? []).map { ($0.key, $0.value.count ?? 0) })
             #expect(Dictionary(got.kept.map { ($0.chat, $0.folder) }) { a, _ in a } == want, name)
             #expect(Dictionary(got.kept.filter { $0.paper ?? 0 > 0 }.map { ($0.chat, $0.paper ?? 0) }) { a, _ in a } == papers, name)
+            if let l = c["explains"]?.items { #expect(got.kept.filter { $0.explains == true }.map(\.chat) == l.compactMap(\.text), name) }
             #expect(got.lost == c["lost"]?.count, name)
         }
     }

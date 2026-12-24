@@ -3,8 +3,17 @@ import Foundation
 /// The folders that chats were begun about, in a backup.
 enum ChatFolders {
     typealias Row = BackupDoc.TalkFolder
-    /// `lost` are chats that stood under the lock, and their folder is not on the iPhone now.
+    /// `lost` are chats whose folder is not on the iPhone now. Of a backup with a password only those that stood under the lock, of one without it
+    /// all.
     struct Found { let kept: [Row], lost: Int }
+
+    /// Only which chat belongs to which folder, for a backup that anybody can open. Not even the order tells the Explain chats, which are all about
+    /// health, from the others.
+    static func bare(_ rows: [Row]) -> [Row] {
+        var seen: Set<String> = []
+        return rows.filter { seen.insert("\($0.chat) \($0.folder) \($0.createdAt)").inserted }.sorted { $0.chat < $1.chat }
+            .map { Row(chat: $0.chat, folder: $0.folder, createdAt: $0.createdAt, explains: nil, paper: nil, health: nil) }
+    }
 
     /// What the iPhone knows of its chats. One whose folder was deleted is as any chat, so it is not in it. `mail` gives a paper of a folder its number.
     static func held(_ store: Store, _ links: FolderLinks, mail: (Folder, Int) -> Int = { $1 }) -> [Row] {
@@ -16,10 +25,16 @@ enum ChatFolders {
     /// Which chats of `doc` are about which folder, where `there` are the folders after the restore and `held` is what the iPhone knew before it.
     static func of(_ doc: BackupDoc, held: [Row], there: [Folder]) -> Found {
         let chats = Set(doc.conversations.map { $0.id.lowercased() }), mine = held.filter { chats.contains($0.chat) }
-        // The folders of the file bring numbers of their own for their papers.
-        func own(_ r: Row) -> Int { doc.folders == nil ? mine.first { $0.chat == r.chat && $0.explains == true && $0.folder == r.folder && $0.createdAt == r.createdAt }?.paper ?? 0 : 0 }
+        // A backup without a password has no folders and no marks: what the iPhone knew says which chat is an Explain chat, or its own words do.
+        // The folders of a file bring numbers of their own for their papers.
+        let open = doc.folders == nil
+        func own(_ r: Row) -> Row? { mine.first { $0.chat == r.chat.lowercased() && $0.explains == true && $0.folder == r.folder && $0.createdAt == r.createdAt } }
         var rows = doc.chatFolders?.filter { chats.contains($0.chat.lowercased()) } ?? mine.map { var r = $0; r.paper = 0; return r }
-        for i in rows.indices where rows[i].explains == true && rows[i].paper ?? 0 == 0 { rows[i].paper = own(rows[i]) }
+        for i in rows.indices where open && rows[i].paper ?? 0 == 0 {
+            let r = rows[i]
+            if let known = own(r) { rows[i].explains = true; rows[i].paper = known.paper } else if there.contains(where: { $0.code == r.folder && $0.created.milliseconds == r.createdAt && $0.isHealth }),
+                doc.conversations.contains(where: { $0.id.lowercased() == r.chat.lowercased() && explained(doc, $0) }) { rows[i].explains = true }
+        }
         if doc.chatFolders == nil {
             let known = Set(mine.map(\.chat)), health = there.filter(\.isHealth)
             for t in doc.conversations where !known.contains(t.id.lowercased()) && explained(doc, t) {
@@ -28,7 +43,7 @@ enum ChatFolders {
             }
         }
         let kept = rows.filter { r in there.contains { $0.code == r.folder && $0.created.milliseconds == r.createdAt } }, known = Set(kept.map(\.chat))
-        return Found(kept: kept, lost: Set(rows.filter { $0.health == true && !known.contains($0.chat) }.map(\.chat)).count)
+        return Found(kept: kept, lost: Set(rows.filter { ($0.health == true || open && doc.chatFolders != nil) && !known.contains($0.chat) }.map(\.chat)).count)
     }
 
     /// True when `t` can only have come from Explain on a paper of a health folder: the title and the question are both the app's own words.
