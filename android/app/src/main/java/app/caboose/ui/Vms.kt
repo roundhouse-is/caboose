@@ -188,9 +188,12 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     /** A new chat about the folder [f]. Nothing is sent. */
     fun askFolder(f: app.caboose.folders.Folder) { newChat(); pickAbout(FolderTool.card(f)); ComposerFocus.wanted.value = true }
 
+    /** Whether [t] is still the open chat and nothing was said in it, so that what was made ready for it may go there. */
+    private fun untouched(t: Turn) = turn.value === t && t.chat == null && !t.busy
+
     /** Opens a new chat to explain [paper] of a health folder, with the paper attached and the guide at the tail of its first message. */
     fun explainPaper(folderId: Long, paper: app.caboose.folders.FolderMail, files: List<app.caboose.folders.FolderFile>) {
-        newChat()
+        newChat(); val mine = turn.value
         val file = files.firstOrNull { it.id == paper.file && paper.file != 0L }
         val name = paper.subject.ifBlank { if (file != null) file.name else "paper" }
         val shown = if (file != null) file.name else if (name.contains('.')) name else "$name.txt"
@@ -226,6 +229,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
                 } else orig
             }
             val att = listOf(Attachment.Doc(shown, text, pdf = sendFile))
+            if (!untouched(mine)) { notice.tryEmit("The report was not sent, because another chat was opened. Try again."); return@launch }
             val ok = send(app.caboose.folders.HealthWords.explainAsk(patient), att, "Text", title = app.caboose.folders.HealthWords.explainTitle(name)) { id ->
                 ExplainChats.mark(ctx, id, info)
             }
@@ -238,10 +242,11 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     fun returnDraft(f: app.caboose.folders.Folder) { newChat(); pickAbout(FolderTool.card(f)); draft.value = "Help me return this"; ComposerFocus.wanted.value = true }
     /** Opens a new chat for gift ideas for [target], with its gift list and earlier ideas at the tail of the first message. */
     fun giftIdeas(target: app.caboose.shop.GiftTarget) {
-        newChat()
+        newChat(); val mine = turn.value
         val words = app.caboose.shop.GiftIdeas.message(target)
         viewModelScope.launch {
             val tail = withContext(Dispatchers.IO) { app.caboose.shop.GiftDesk.tailFor(ctx, target) }
+            if (!untouched(mine)) { notice.tryEmit("The question about gifts was not sent, because another chat was opened. Try again."); return@launch }
             send(words, emptyList(), "Text", title = "Gift ideas") { id ->
                 app.caboose.shop.GiftChats.mark(ctx, id, target)
                 app.caboose.shop.GiftTail.mark(ctx, id, tail)

@@ -17,6 +17,8 @@ import app.caboose.data.JobPick
 import app.caboose.data.ModelJob
 import app.caboose.data.ModelServer
 import app.caboose.data.Prefs
+import app.caboose.folders.FolderMail
+import app.caboose.shop.GiftTarget
 import app.caboose.turns.Away
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -92,6 +94,21 @@ class ChatVmNavTest {
         chat.open("saved"); until { chat.convId.value == "saved" }
         assertFalse(chat.temporary.value)
         assertEquals("saved", chat.convId.value)
+    }
+
+    /** Red while what was made ready in the background went to the chat that was open by then. */
+    @Test fun aPaperAndAGiftQuestionGoOnlyToTheChatOpenedForThem() {
+        val paper = FolderMail(id = 1, account = "", box = "", uid = 0, sender = "", subject = "MRI knee", at = 0, text = "No tear is seen.")
+        val gift = GiftTarget(title = "Mum's birthday")
+        val starts = listOf<Pair<String, (ChatVm) -> Unit>>("The report" to { it.explainPaper(1, paper, emptyList()) }, "The question about gifts" to { it.giftIdeas(gift) })
+        for ((n, one) in starts.withIndex()) {
+            val chat = vm("temporary $n")
+            one.second(chat); chat.newTemporaryChat()
+            until { chat.busy || chat.notice.replayCache.isNotEmpty() }
+            assertEquals(listOf("${one.first} was not sent, because another chat was opened. Try again."), chat.notice.replayCache)
+            assertTrue(chat.temporary.value && !chat.busy && chat.convId.value == null)
+        }
+        assertTrue(runBlocking { AppDb.get(app).dao().allConversations().isEmpty() })
     }
 
     /** Its message would wait for the server, but a chat that is gone has no queue. */
