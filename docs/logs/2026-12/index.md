@@ -142,3 +142,4 @@ Entries from December 2026.
 - [Your computer: repairs, and a file of a folder](24-a-file-of-the-computer.md)
 - [Your bills finds the bills in the mail](24-your-bills-finds-them.md)
 - [Android checks on GitHub, one machine for each flavor](24-android-checks-per-flavor.md)
+- [A gift idea opens its own page](24-gift-idea-page.md)

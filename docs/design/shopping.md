@@ -318,7 +318,7 @@ Nothing order-specific is built.
 | Place | What shows |
 |---|---|
 | Your shopping, on top under a deal that came in | **Orders**: the ones on the way and the ones still in their return time, newest first, at most five, then **All orders**. A row: product, shop, the step in words, and the next day that counts ("Parcelway expects it Tue 22 Dec", "Return until Mon 21 Dec") |
-| **All orders** | Every kept order by month, newest first; a search field from ten orders. Received orders past their return time stay here as the record of what was bought |
+| **All orders** | Every kept order by month, newest first; a search field from ten orders, which finds the name the person gave, the app's own name with the shop, the order number and the shop's site. Received orders past their return time stay here as the record of what was bought |
 | The order's page | The parts below |
 | Your turn | The delivery day, a step the carrier asks for, and the last day to return, see [Your turn and the Timetable](#your-turn-and-the-timetable) |
 | A chat | The answer about an order shows its card, with **Open the order** once it is kept |
@@ -1254,12 +1254,46 @@ Added on 21 December 2026 after the owner found no way to say "never remind me a
 | Gift ideas | **Gift ideas** opens a new chat and sends "Gift ideas for Mia's birthday on Sat 16 Jan" as the person's message, with the gift list for that occasion, the ideas given before and the state of each at the tail of that message, as an attachment is. The model may use web search and memory as in any chat, and shows ideas with the `shop` tool's `ideas` |
 | The ideas card | One row per idea: the idea, the price range as the model gave it with "from a web search", **Open** when it has a link, and **Keep**. Prices on this card are the model's, so they are labelled as such and are never a deal or a verdict |
 | Keep | Adds a `shop_gifts` row `idea` to the occasion's list, a receipt with **Undo** |
-| Gift lists | A part **Gift lists** on Your shopping, after **Watching**: one block per occasion, newest day first, a row per idea with the price and its state. A row's menu: **Watch its price** (opens **Add a watch** with its link, and keeps `watchId`), **Bought it**, **Given**, **Take it out**. **Add an idea** by hand |
+| Gift lists | A part **Gift lists** on Your shopping, after **Watching**: one block per occasion, newest day first, a row per idea with one second line, see [A gift idea's own page](#a-gift-ideas-own-page). The row opens that page. A row's menu: **Bought it**, **Given**, **Take it out**. **Add an idea** by hand |
 | A gift list by hand | Works without calendar access and without a server |
 
 The last day to order is not built in this round: nothing reads a shop's last day yet, and a guessed day is worse than none.
 
-**Hidden.** No calendar access: no offer from the calendar and no steps; lists by hand still work. No server: **Gift ideas** waits, as every chat. No web search: ideas without price ranges.
+**Hidden.** No calendar access: no offer from the calendar and no steps; lists by hand still work. No server: **Gift ideas** waits, as every chat. No web search: ideas without price ranges, and an idea's page offers only what works without it.
+
+#### A gift idea's own page
+
+A tap on an idea says what the person wants: to see where it can be bought. So the page looks in shops at once, without a question first.
+
+```mermaid
+flowchart LR
+  tap["Tap on the idea"] --> once{"Looked before?"}
+  once -- yes --> page["The page, from the idea's row"]
+  once -- no --> wide{"Only a wide kind of gift?"}
+  wide -- yes --> ideas["Get gift ideas, or look anyway"]
+  wide -- "no, or no answer" --> look["The search by name of a watch"]
+  look --> row["Kept with the idea"] --> page
+```
+
+| Part | Rule and words |
+|---|---|
+| The row's second line | One of: "Watched, 44 € at Millstreet" with an amber lamp, "Bought" or "Given" with a green one, "From 36.90 € at Teehausnord" with the day when that is not today, "About 30 to 70 EUR" when the idea came with a number. Never an estimate beside a found price, and nothing when nothing is known |
+| What goes to the web search | The words of the idea alone, with the person's name taken out, whole or in part (`GiftPage.names`, `GiftPage.words`). Never the person, the occasion or the day. A birthday whose title does not have the form "Mia's birthday" gives all its words as names, so "Geburtstag von Mia" takes "Mia" out too. In Chinese, Japanese, Thai, Korean, Arabic and Hebrew a name goes also where other letters touch it. What the person types into **Look again** goes as typed; the field starts with the words without the name |
+| What the name filter cannot do | A name bent in another way stays, such as the Russian "Миши" for "Миша". Of a name with one capital, such as "mia Schmidt", the part in small letters stays when it stands alone: "Teapot for mia". A small word that stood before the name is left over: "Teekanne für". A birthday title that does not say which word is the name takes all its words out of the idea: with "Birthday tea with Mia", "Tea pot" becomes "pot". Capitals do not tell the name apart, because people also type "mia", and a name kept in is worse than a poor search. The person can type other words in Look again |
+| A wide idea | One question to the decision model on the first look (`GiftPage.BROAD_QUESTION`), no word list: "Something for the garden" is offered gift ideas first, with **Look in shops anyway** below. Without a model or an answer it looks. An idea with a link is not asked about |
+| The search | The search by product name of [Add a watch](#round-1b-watches-the-rest), which reports the pages it has read. A shop's words are cut to one plain line without control or direction signs, and only `http` and `https` links open |
+| How often | Once by itself, also when **Not bought** makes an idea of one that nobody opened before. After that only a tap looks again. It goes on when the page is left; one that the phone cut short says so and waits for **Try again** |
+| First on the page | The watched product, else the page behind the idea's own link, else the cheapest that fits, delivery included. It alone is a card, with **Watch its price** and **Open the shop**. The others are rows that open the shop, with **Watch its price** and **Bought this one** in a menu. **Not sure these fit** stands apart and never has a card |
+| Watching | One tap, with **Undo**. One product for each idea: another moves the watch, and **Undo** brings back the former one with its open deal. The watch starts with the price and its day as the page shows them, so a price of an earlier day is checked at the next check |
+| When a watch ends | A page is watched once, also for two ideas or when the person watches it already. **Stop watching**, **Bought it**, **Given**, **Take it out** and a move end the watch only when a gift idea started it and no other idea uses it. Else they only take it off this idea, and the line says "Its price is still watched". A watch from before this page counts as the person's own. **Undo** brings back what was, each time |
+| **Bought it** | Asks which one, unless there is nothing to choose from. The page is quiet then: what was bought, its shop and its price then. **Not bought** brings the shops back, **Undo** the watch too |
+| A look that failed | "The web search does not answer" is never "No shop with a price found". A failed second look keeps the earlier prices with their day |
+| The day of a price | The line under the products says it for all. A price of another day says its own, "Price from Sat 19 Dec, 09:10": the page behind the link that did not answer this time, or a watched price |
+| No web search | **Add a link** reads one page. On Android **Search in the browser** stands before it and hands the words to the phone's own web search, where it has one. The iPhone has no documented address for that, so it is not offered there |
+
+What a look found is kept with the idea in one field, `look`, on both phones: JSON with the words, the products with shop, link, price, delivery and time, the pages read, the last look and its fault, the kept page, what was bought, and in `own` whether a gift idea started its watch. On Android it is a column of `shop_gifts` added by `MIGRATION_SHOP_GIFT_LOOK`. A locked backup carries it, and one from before opens without it.
+
+The rules of the row and the page are pure, `GiftPage` on both phones, and tested against `gift-idea.json`.
 
 #### Tests, round 2
 
@@ -1267,7 +1301,7 @@ New sections of `shopping.json`: `giftDays` (events, picked calendars, states an
 
 #### Debug seeds, round 2
 
-`gift_offer` (the offer under an answer), `gift_turn` (the row and the calendar sheet), `gift_ideas` (a chat with the ideas card), `gift_lists` (Your shopping with two lists).
+`gift_offer` (the offer under an answer), `gift_turn` (the row and the calendar sheet), `gift_ideas` (a chat with the ideas card), `gift_lists` (Your shopping with two lists). On the iPhone also `gift_page` (an idea for each state of its page) and `gift_page_off` (the same without web search).
 
 ### Round 3: Buy again
 

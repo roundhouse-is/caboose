@@ -125,7 +125,24 @@ A row's menu holds the choice to stop for good. When the title reads `<name>'s b
 
 **Gift ideas** opens a new chat and sends "Gift ideas for Mia's birthday on Sat 16 Jan", or "Gift ideas for the end of the year", with that occasion's gift list and the ideas given before at the tail of the first message, as an attachment is. The model may use web search and memory. It shows ideas with the `shop` tool's `ideas` action as a card under its answer: one row per idea with the idea, the price range the model gave with "from a web search", **Open** when there is a link, and **Keep**. Prices on this card are the model's, never a deal or a verdict. **Keep** adds the idea to that occasion's list, with **Undo** on the card. A chat with no birthday or Christmas keeps its ideas in a list named after the person you name.
 
-**Gift lists** is a part of Your shopping after **Watching**: one block per occasion, newest day first, with a row per idea showing its price and whether it is an idea, bought or given. A row's menu has **Watch its price**, which opens Add a watch with its link and remembers the watch, **Bought it**, **Given**, and **Take it out**. **Add an idea** adds one by hand, for an existing list or a new named list. Gift lists by hand work without calendar access and without a server. Settings has **Your shopping** under **More**, with the switch **Birthday and end-of-year reminders** and **Calendars for birthdays**; turning reminders off ends the steps and keeps the lists. Under them, once something was stopped, **No reminders for** lists each stopped person, event or the end of the year with **Remind me again**, which brings its row back when its days come.
+**Gift lists** is a part of Your shopping after **Watching**: one block per occasion, newest day first, with a row per idea. Under its name stands the one thing known about it: the lowest price found and its shop, the watched price, the estimate it came with, or that it is bought or given. A tap opens the idea's own page. A row's menu has **Bought it**, **Given**, and **Take it out**. **Add an idea** adds one by hand, for an existing list or a new named list. Gift lists by hand work without calendar access and without a server. Settings has **Your shopping** under **More**, with the switch **Birthday and end-of-year reminders** and **Calendars for birthdays**; turning reminders off ends the steps and keeps the lists. Under them, once something was stopped, **No reminders for** lists each stopped person, event or the end of the year with **Remind me again**, which brings its row back when its days come.
+
+### The page of a gift idea
+
+The first time you open an idea, Caboose looks for it in shops. Only the words of the idea go to the web search, without the person's name as the list or the birthday has it, and never who it is for or when. A name written in another form, as some languages bend it, is not found: change the words then. You can leave the page meanwhile. What was found stays with the idea, and Caboose looks again only when you tap **Look again**, where you can also change the words. What you type there goes to the web search as you typed it.
+
+| You see | What you can do |
+|---|---|
+| **In shops**: the cheapest that fits, then the others, delivery counted | **Open the shop**, **Watch its price**. A tap on another row opens its shop; its menu has **Watch its price** and **Bought this one** |
+| **The page you kept**: the link the idea came with stands first | The same |
+| **Watched**: the product whose price is checked once a day | **Stop watching**. Watching another product moves the watch |
+| **Not sure these fit** | A tap opens the shop |
+| **Many things would fit**: the idea is still wide, like something for the garden | **Get gift ideas**, or **Look in shops anyway** |
+| **No shop with a price found** | Other words. On Android also **Search in the browser** |
+| **The web search does not answer** or **The look was cut short** | **Try again**, on Android also **Search in the browser**. Prices from an earlier look stay, with their day |
+| **Web search is off** | **Add a link**, or **Turn on web search**. On Android also **Search in the browser** |
+
+**Bought it** asks which one you bought and ends the watch. A watch that you started yourself, or that another idea uses, goes on under **Watching**, and the line below says so. The same holds for **Stop watching** and **Take it out**. The page then shows only that product with its price at the time. **Not bought** brings the shops back. Caboose never buys anything: **Open the shop** opens the shop's page in your browser.
 
 Without calendar access there is no offer from the calendar and no steps, while lists by hand still work. Without a server **Gift ideas** waits as every chat does. Without web search ideas have no price ranges.
 
@@ -152,7 +169,7 @@ Caboose never buys, pays, bids or fills a basket. It never signs in for you and 
 
 Daily watch checks run as a `BGAppRefreshTask` (`is.roundhouse.caboose.shop`), scheduled for the next morning after each run. iOS decides the exact moment and may run it later or skip a window, so there is no fixed check time promised. Opening **Your shopping** also checks any active watch that was last checked more than 12 hours ago.
 
-The same round 1b features are on the iPhone with iPhone sheets and menus. A product name searches the web with the configured service or free chain, and a shared link in a chat shows the same **Watch its price** and **Check this listing** row above the composer. The shop tool is the app's own tool at the end of the list, level auto, and is not offered to a Timetable run. The six round 1b seeds `share`, `shops`, `group`, `piece`, `alert` and `listing` open the same screens, and the gift seeds `gift_offer`, `gift_turn`, `gift_ideas` and `gift_lists` open the gift states, with `gift_calendars` and `gift_settings` for the calendar sheet and Settings, and `gift_stopped` for Settings with occasions stopped for good; see [Debug launch flags](../reference/debug-flags.md).
+The same round 1b features are on the iPhone with iPhone sheets and menus. A product name searches the web with the configured service or free chain, and a shared link in a chat shows the same **Watch its price** and **Check this listing** row above the composer. The shop tool is the app's own tool at the end of the list, level auto, and is not offered to a Timetable run. The six round 1b seeds `share`, `shops`, `group`, `piece`, `alert` and `listing` open the same screens, and the gift seeds `gift_offer`, `gift_turn`, `gift_ideas` and `gift_lists` open the gift states, with `gift_page` and `gift_page_off` for the page of a gift idea, `gift_calendars` and `gift_settings` for the calendar sheet and Settings, and `gift_stopped` for Settings with occasions stopped for good; see [Debug launch flags](../reference/debug-flags.md).
 
 ## On Android
 
