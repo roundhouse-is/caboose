@@ -241,7 +241,7 @@ object CalendarRead {
                     return@withContext Reading.Unread("Every calendar is switched off for Caboose. Choose some on the Tools tab of Caboose, under Read the calendar.")
                 val all = ArrayList<Occurrence>()
                 if (use.isNotEmpty()) all += occurrences(ctx, w, use)
-                val (fromAccounts, missedRead) = CalendarHub.occurrences(ctx, w.from.toInstant(), w.to.toInstant(), off.remoteCalendarsOff, w.from.zone)
+                val (fromAccounts, missedRead) = CalendarHub.occurrences(ctx, w.from.toInstant(), w.to.toInstant(), off.remoteCalendarsOff, w.from.zone, alone = env.alone)
                 all += fromAccounts
                 val total = remote.size + proton.size
                 val readAny = use.isNotEmpty() || missedRead.size < total
@@ -458,7 +458,7 @@ object CalendarRead {
             val off = app.caboose.data.Prefs.get(ctx).value
             val w = TimeWindow(from.atStartOfDay(zone), to.plusDays(1).atStartOfDay(zone))
             val use = if (CalendarAccess.has(ctx)) calendars(ctx).filter { it.id !in off.calendarsOff } else emptyList()
-            val (remote, missed) = CalendarHub.occurrences(ctx, w.from.toInstant(), w.to.toInstant(), off.remoteCalendarsOff, zone)
+            val (remote, missed) = CalendarHub.occurrences(ctx, w.from.toInstant(), w.to.toInstant(), off.remoteCalendarsOff, zone, alone = true)
             val all = (if (use.isEmpty()) emptyList() else occurrences(ctx, w, use)) + remote
             TripDays(all.filter { inside(it, w) && !it.free }.map { e ->
                 val a = first(e, zone); val b = if (e.allDay) dayAfter(e).minusDays(1) else Instant.ofEpochMilli(e.end).atZone(zone).toLocalDate()

@@ -84,6 +84,9 @@ object MailLogic {
         }
     }
 
+    /** What the page of a mailbox says while its calendar server does not take the password. */
+    fun calendarRefused(since: Long, now: Long) = "The calendar server has refused the app password since ${since(since, now)}. If this lasts, use one that is allowed for calendars too."
+
     private val clock = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
     private val dayClock = DateTimeFormatter.ofPattern("EEE d MMM HH:mm", Locale.ENGLISH)
     private fun since(then: Long, now: Long): String {

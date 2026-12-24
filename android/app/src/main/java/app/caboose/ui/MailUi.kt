@@ -425,6 +425,7 @@ fun MailDetailScreen(app: AppVm, account: String, onBack: () -> Unit, onSignIn: 
     val s by app.settings.collectAsStateWithLifecycle()
     var confirm by remember { mutableStateOf(false) }
     var lookingAt by remember { mutableStateOf("") }
+    var tryingCalendar by remember { mutableStateOf(false) }
     val state = core.state() ?: run { LaunchedEffect(Unit) { onBack() }; return }
     val a = core.auth.who()
     val v = MailLogic.rowView(core, System.currentTimeMillis())
@@ -462,10 +463,17 @@ fun MailDetailScreen(app: AppVm, account: String, onBack: () -> Unit, onSignIn: 
             Rule()
             MailPermissions(core, ctx, detail = true)
 
+            // While the mailbox itself needs the person, a new try of the calendar could not go out.
+            val refused = CalendarHub.refused(p)?.takeIf { core.ready() && state != MailState.Failed(Fault.RefusedOnce) }
             AccountCalendarsSection(core.id, p.caldavCalendars, p.calendarNote, s.remoteCalendarsOff, a?.let { CalendarHub.ask(it, p) }, lookingAt, onAnswer = { ask, yes ->
                 scope.launch {
                     if (yes) lookingAt = ask.place
                     try { CalendarHub.answer(ctx, core, ask.place, yes) } finally { lookingAt = "" }
+                }
+            }, refused = refused, tryingAgain = tryingCalendar, onAgain = {
+                scope.launch {
+                    tryingCalendar = true
+                    try { runCatching { CalendarHub.tryAgain(ctx, core) } } finally { tryingCalendar = false }
                 }
             }) { off ->
                 app.prefs.update { st -> st.copy(remoteCalendarsOff = off) }
@@ -547,15 +555,23 @@ private fun PasswordQuestion(title: String, line: String, onNo: () -> Unit, onYe
 
 /**
  * The calendars found with a mail account, each with a switch, and before them the question whether its login may go to another host.
- * [lookingAt] is the host that is being looked at after a yes. Also shown on its own for screenshots and tests.
+ * [lookingAt] is the host that is being looked at after a yes. [refused] is a calendar server that does not take the password. Also shown on
+ * its own for screenshots and tests.
  */
 @Composable
-fun AccountCalendarsSection(accountId: String, calendars: List<app.caboose.calendar.RemoteCalendar>, note: String, off: Set<String>, ask: CalendarAsk? = null, lookingAt: String = "", onAnswer: (CalendarAsk, Boolean) -> Unit = { _, _ -> }, onChange: (Set<String>) -> Unit) {
-    if (calendars.isEmpty() && note.isBlank() && ask == null && lookingAt.isBlank()) return
+fun AccountCalendarsSection(accountId: String, calendars: List<app.caboose.calendar.RemoteCalendar>, note: String, off: Set<String>, ask: CalendarAsk? = null, lookingAt: String = "", onAnswer: (CalendarAsk, Boolean) -> Unit = { _, _ -> },
+    refused: app.caboose.calendar.CalendarRefusal? = null, tryingAgain: Boolean = false, onAgain: () -> Unit = {}, onChange: (Set<String>) -> Unit) {
+    if (calendars.isEmpty() && note.isBlank() && ask == null && lookingAt.isBlank() && refused == null) return
     Section("Calendar", modifier = Modifier.padding(top = 12.dp))
     if (lookingAt.isNotBlank()) TaskLine("Looking for calendars at $lookingAt")
     else if (ask != null) PasswordQuestion(ask.title, ask.line, onNo = { onAnswer(ask, false) }) { onAnswer(ask, true) }
-    else if (calendars.isEmpty() && note.isNotBlank()) Text(note, style = T.small, color = C.accentText, modifier = Modifier.padding(bottom = 4.dp))
+    else if (tryingAgain) TaskLine("Trying the calendar server again")
+    else if (refused != null) System.currentTimeMillis().let { now ->
+        Text(MailLogic.calendarRefused(refused.since, now), style = T.small, color = C.amberText)
+        // Without it a second refusal looks as if the tap had done nothing.
+        Text("Last tried ${MailLogic.ago(now, refused.at)}", style = T.small, color = C.text3)
+        TextAction("Try again", onClick = onAgain)
+    } else if (calendars.isEmpty() && note.isNotBlank()) Text(note, style = T.small, color = C.accentText, modifier = Modifier.padding(bottom = 4.dp))
     calendars.forEach { c ->
         val key = CalendarHub.calendarKey(accountId, c.id)
         SwitchRow(c.name, key !in off, if (c.writable) "Through this account" else "Shared with you, read only") { v ->

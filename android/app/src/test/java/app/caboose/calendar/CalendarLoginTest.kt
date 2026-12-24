@@ -228,7 +228,48 @@ class CalendarLoginTest {
         }
     }
 
-    private suspend fun missed(at: Long) = CalendarHub.occurrences(ctx, Instant.EPOCH, Instant.now(), emptySet(), java.time.ZoneId.of("UTC"), web.client, at).second
+    /** What Caboose reads by itself, or with [tap] because the person asked. */
+    private suspend fun missed(at: Long, tap: Boolean = false) = CalendarHub.occurrences(ctx, Instant.EPOCH, Instant.now(), emptySet(), java.time.ZoneId.of("UTC"), web.client, at, alone = !tap).second
+
+    /** Red while a tap waited for the half hour and then for the day. */
+    @Test fun whatThePersonAsksForGoesThroughWhileTheCalendarRests() = runBlocking {
+        web.answers("imap.post.example") { CalendarWeb.Reply(401) }
+        val accounts = app.caboose.mail.MailHub.accounts(ctx); val c = accounts.save(box(), "", day); val min = 60_000L
+        try {
+            c.store.update { it.copy(caldavCalendars = stored("imap.post.example").caldavCalendars) }
+            missed(day); missed(day + 31 * min); assertEquals(2, web.seen.size)
+            assertEquals(CalendarRefusal(2, day + 31 * min, day), CalendarHub.refused(c.store.value))
+            assertEquals("Work was not read: The calendar server refused the app password just now. Ask again in a minute.", missed(day + 31 * min + 30_000, tap = true).single())
+            assertEquals("not more than once a minute", 2, web.seen.size)
+            missed(day + 32 * min, tap = true); assertEquals(3, web.seen.size)
+            CalendarHub.tryAgain(ctx, c, web.client, day + 33 * min) { "" }; assertEquals("the page tries it too", 4, web.seen.size)
+            assertEquals("since the first no", day to day + 33 * min, CalendarHub.refused(c.store.value)?.run { since to at })
+            missed(day + 60 * min); assertEquals("Caboose itself rests", 4, web.seen.size)
+            web.calendars("imap.post.example")
+            CalendarHub.tryAgain(ctx, c, web.client, day + 61 * min) { "" }
+            assertNull(CalendarHub.refused(c.store.value)); assertEquals("and reads again", emptyList<String>(), missed(day + 62 * min))
+        } finally { accounts.remove(c.id) }
+    }
+
+    /** Red while the page had no way to look again before the next day. */
+    @Test fun aRefusedSearchIsToldAndCanBeTriedAgain() = runBlocking {
+        web.answers("caldav.fastmail.com") { CalendarWeb.Reply(401) }
+        val c = core(box("imap.fastmail.com", "Fastmail")); look(c)
+        assertEquals(CalendarRefusal(1, day, day), CalendarHub.refused(c.store.value))
+        val n = web.seen.size
+        CalendarHub.tryAgain(ctx, c, web.client, day + 30_000) { "" }; assertEquals(n, web.seen.size)
+        CalendarHub.tryAgain(ctx, c, web.client, day + 90_000) { "" }; assertTrue(web.seen.size > n)
+        assertEquals("since the first no", CalendarRefusal(2, day + 90_000, day), CalendarHub.refused(c.store.value))
+        web.calendars("caldav.fastmail.com"); CalendarHub.tryAgain(ctx, c, web.client, day + 180_000) { "" }
+        assertNull(CalendarHub.refused(c.store.value)); assertEquals("found", c.store.value.calendarState)
+    }
+
+    /** Red while a yes to a second place took the calendars at the mail server's own host off the list. */
+    @Test fun aYesToASecondPlaceKeepsTheCalendarsAtTheMailServer() = runBlocking {
+        web.calendars("studio.example")
+        val c = core(box(), stored("imap.post.example")); look(c); say(c, true)
+        assertEquals(setOf("https://imap.post.example/home/work/", "https://studio.example/home/work/"), c.store.value.caldavCalendars.map { it.href }.toSet())
+    }
 
     @Test fun aRefusedCalendarLoginIsNotTriedOverAndOver() = runBlocking {
         web.answers("imap.post.example") { CalendarWeb.Reply(401) }
@@ -255,8 +296,11 @@ class CalendarLoginTest {
         val accounts = app.caboose.mail.MailHub.accounts(ctx); val c = accounts.save(box(), "", day)
         try {
             c.store.update { it.copy(caldavCalendars = stored("imap.post.example").caldavCalendars) }
-            c.setState(MailState.Failed(app.caboose.mail.Fault.RefusedOnce), day)
-            assertEquals(listOf("Work was not read: The mail server of this account did not let Caboose in just now. Caboose tries again soon."), missed(day))
+            c.setState(MailState.Failed(app.caboose.mail.Fault.RefusedOnce), day); c.store.update { it.copy(refusals = 1, refusedAt = day) }
+            assertEquals(listOf("Work was not read: The mail server of this account did not let Caboose in just now. Ask again in half an hour, or tap Try again on the page of this mailbox in Connections."), missed(day, tap = true))
+            assertEquals(0, web.seen.size)
+            // Red while this waited for a second try that nobody made.
+            assertEquals(emptyList<String>(), missed(day + 31 * 60_000L, tap = true)); web.seen.clear()
             c.setState(MailState.Failed(app.caboose.mail.Fault.PasswordRefused), day)
             assertEquals(1, missed(day).size)
             assertEquals("the password was tried", 0, web.seen.size)

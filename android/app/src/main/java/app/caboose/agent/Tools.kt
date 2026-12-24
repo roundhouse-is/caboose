@@ -83,6 +83,8 @@ class ToolEnv(
     val voice: Boolean = false,
     /** The newest user message, so that a model may be picked only when the person named it. */
     val userText: String = "",
+    /** A run that Caboose started by itself. Unlike [attended] it is false for a part of a job that a person asked for. */
+    val alone: Boolean = false,
 ) {
     /** Set by an `app_change` that can be undone, for the step that it became. */
     var undo: String = ""
@@ -91,9 +93,9 @@ class ToolEnv(
     /** Said once the change of the call is made, see [ToolStep.acted]. */
     suspend fun acted() = step { it.copy(acted = true) }
     /** The same for a part of a job, which is shown less of a result and asks nobody anything. */
-    fun within(chars: Int) = ToolEnv(ctx, db, prefs, {}, model, {}, temporary, tempDir, chat, tools, false, window, chars)
+    fun within(chars: Int) = ToolEnv(ctx, db, prefs, {}, model, {}, temporary, tempDir, chat, tools, false, window, chars, alone = alone)
     /** The same for its browser, which asks the person like that of the chat. [own] are the tools of the part. */
-    fun browsing(chars: Int, lane: PartLane, own: List<ToolDef>) = ToolEnv(ctx, db, prefs, {}, model, {}, temporary, tempDir, chat, own, attended, window, chars, lane = lane)
+    fun browsing(chars: Int, lane: PartLane, own: List<ToolDef>) = ToolEnv(ctx, db, prefs, {}, model, {}, temporary, tempDir, chat, own, attended, window, chars, lane = lane, alone = alone)
     fun mediaDir(): File = TempChat.mediaDir(ctx.filesDir, tempDir)
 }
 
@@ -338,7 +340,7 @@ class ToolRegistry(private val ctx: Context, private val db: AppDb = AppDb.get(c
     private val servers = shared(auth, db)
     val env get() = ToolEnv(ctx, db, prefs, { }, temporary = temporary, tempDir = tempDir)
 
-    fun env(model: String = "", step: suspend ((ToolStep) -> ToolStep) -> Unit = {}, chat: String = "", tools: List<ToolDef> = emptyList(), attended: Boolean = true, window: Int = 0, plans: Boolean = false, carries: Set<String> = emptySet(), call: String = "", voice: Boolean = false, userText: String = "", show: suspend (AgentEvent) -> Unit) = ToolEnv(ctx, db, prefs, show, model, step, temporary, tempDir, chat, tools, attended, window, plans = plans, carries = carries, call = call, voice = voice, userText = userText)
+    fun env(model: String = "", step: suspend ((ToolStep) -> ToolStep) -> Unit = {}, chat: String = "", tools: List<ToolDef> = emptyList(), attended: Boolean = true, window: Int = 0, plans: Boolean = false, carries: Set<String> = emptySet(), call: String = "", voice: Boolean = false, userText: String = "", show: suspend (AgentEvent) -> Unit) = ToolEnv(ctx, db, prefs, show, model, step, temporary, tempDir, chat, tools, attended, window, plans = plans, carries = carries, call = call, voice = voice, userText = userText, alone = !attended)
 
     fun forget(id: Long) = servers.forget(id)
     suspend fun mcpTools(s: McpServer, refresh: Boolean = false): List<McpTool> = servers.list(s, refresh)

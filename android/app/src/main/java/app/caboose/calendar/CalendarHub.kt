@@ -34,11 +34,19 @@ data class ProtonEntry(val link: ProtonLink, val url: String, val key: String)
 /** The login of a mailbox and where it may go. [epoch] is the sign-in it belongs to, see [MailCore.epoch]. */
 class CalendarCredential(val user: String, val password: String, val hosts: LoginHosts, val epoch: Int = 0)
 
-/** How often in a row a place refused the login, at times that lie apart, and when it did last. */
+/** How often in a row a place refused the login, at times that lie apart, when it did last and when first. */
 @kotlinx.serialization.Serializable
-data class CalendarRefusal(val times: Int = 0, val at: Long = 0) {
-    /** Half an hour after the first no, as at the mail server, then a day: a server that is asked often locks the account. */
-    fun rests(now: Long) = now - at in 0 until if (times < 2) MailDoor.SECOND_MS else 24 * 3_600_000L
+data class CalendarRefusal(val times: Int = 0, val at: Long = 0, val since: Long = 0) {
+    /**
+     * What a person asks for rests for a minute. What Caboose does [alone] rests half an hour after the first no, as at the mail server, then a
+     * day: a server that is asked often locks the account.
+     */
+    fun rests(now: Long, alone: Boolean) = now - at in 0 until if (!alone) MINUTE_MS else if (times < 2) MailDoor.SECOND_MS else 24 * 3_600_000L
+
+    companion object {
+        const val MINUTE_MS = 60_000L
+        fun again(was: CalendarRefusal?, now: Long) = CalendarRefusal((was?.times ?: 0) + 1, now, was?.since ?: now)
+    }
 }
 
 /** Display labels for calendar sources. Never returns an email address. */
@@ -136,18 +144,21 @@ object CalendarHub {
             val base = providerBase(account.provider).ifBlank { named(MailBuilder.host(Providers.domain(account.address))) }
             val hosts = LoginHosts(account.imapHost, core.store.value.calendarYes)
             val found = discover(account, base, client, hosts)
+            val looked = LoginHosts.place(base.ifBlank { discoveryBase(account) }); val own = LoginHosts.place("https://${account.imapHost.trim()}")
             core.result(began) { p ->
-                // Stored calendars that wait for an answer stay until it comes, and those at an agreed place that this search did not look at.
+                // Stored calendars that wait for an answer stay until it comes, and those at the mail server itself or an agreed place that this
+                // search did not look at.
                 val seen = found.map { LoginHosts.place(it.href) }.toSet()
-                val open = p.caldavCalendars.filter { c -> (waits(c.href, hosts) || LoginHosts.place(c.href).let { it in p.calendarYes && it !in seen }) && found.none { it.id == c.id } }
+                val open = p.caldavCalendars.filter { c -> (waits(c.href, hosts) || LoginHosts.place(c.href).let { it !in seen && (it in p.calendarYes || it == own && it != looked) }) && found.none { it.id == c.id } }
                 val kept = (found + open).filter { LoginHosts.place(it.href) !in p.calendarNo }
-                p.copy(caldavCalendars = kept, calendarState = if (kept.isEmpty()) "none" else "found", calendarNote = "", calendarAsk = "", calendarAt = now, calendarRefused = p.calendarRefused - seen)
+                p.copy(caldavCalendars = kept, calendarState = if (kept.isEmpty()) "none" else "found", calendarNote = "", calendarAsk = "", calendarAt = now, calendarRefused = p.calendarRefused - seen - SEARCH)
             }
         } catch (e: CalDavFault) {
             val state = when { e.ask.isNotEmpty() -> "ask"; e.refused -> "refused"; e.offline -> "offline"; else -> "error" }
             core.result(began) { p ->
-                if (e.none || e.ask in p.calendarNo) p.copy(calendarState = if (p.caldavCalendars.isEmpty()) "none" else p.calendarState.ifEmpty { "found" }, calendarNote = "", calendarAsk = "", calendarAt = now)
-                else if (e.ask.isEmpty()) p.copy(calendarState = state, calendarNote = e.message.orEmpty(), calendarAt = now)
+                if (e.none || e.ask in p.calendarNo) p.copy(calendarState = if (p.caldavCalendars.isEmpty()) "none" else p.calendarState.ifEmpty { "found" }, calendarNote = "", calendarAsk = "", calendarAt = now, calendarRefused = p.calendarRefused - SEARCH)
+                else if (e.ask.isEmpty()) p.copy(calendarState = state, calendarNote = e.message.orEmpty(), calendarAt = now,
+                    calendarRefused = if (e.refused) p.calendarRefused + (SEARCH to CalendarRefusal.again(p.calendarRefused[SEARCH], now)) else p.calendarRefused)
                 else p.copy(calendarState = state, calendarNote = "", calendarAsk = e.ask, calendarAt = now)
             }
         } catch (e: Exception) {
@@ -157,6 +168,30 @@ object CalendarHub {
     }
 
     private const val AGAIN_MS = 24 * 3_600_000L
+    /** Where a refusal of the search is kept in [MailPrefs.calendarRefused], which has places otherwise. */
+    private const val SEARCH = ""
+
+    /** The refusal that the page of the mailbox tells: of the stored calendars, or of the search while there are none. */
+    fun refused(p: MailPrefs): CalendarRefusal? {
+        if (p.caldavCalendars.isEmpty()) return if (p.calendarState == "refused") p.calendarRefused[SEARCH] ?: CalendarRefusal(1, p.calendarAt, p.calendarAt) else null
+        val all = p.caldavCalendars.map { LoginHosts.place(it.href) }.distinct().mapNotNull { p.calendarRefused[it] }
+        return all.minByOrNull { it.since }?.copy(at = all.maxOf { it.at })
+    }
+
+    /** The person wants what [refused] tells to be tried again. At most once a minute, the page says when the last try was. */
+    suspend fun tryAgain(ctx: Context, core: MailCore, client: CalDav = http, now: Long = System.currentTimeMillis(), named: suspend (String) -> String = MailLookup::calendarServer) {
+        val p = core.store.value
+        if (p.caldavCalendars.isEmpty()) {
+            if (refused(p)?.rests(now, alone = false) != true) syncAccount(ctx, core, client, now, named)
+            return
+        }
+        val cred = credential(ctx, core.id) ?: return
+        val from = Instant.ofEpochMilli(now)
+        for (c in p.caldavCalendars.filter { LoginHosts.place(it.href) in p.calendarRefused }.distinctBy { LoginHosts.place(it.href) }) {
+            // What went wrong is kept by [asked], and the page shows it.
+            try { asked(core, cred, c.href, now) { client.events(c, from, from.plusSeconds(86_400), cred.user, cred.password, ZoneId.systemDefault(), cred.hosts) } } catch (_: CalDavFault) {}
+        }
+    }
 
     /** Whether opening the mailbox looks for calendars: the first time, after a search that was cut off or had no connection, and once a day while there are none. */
     fun due(p: MailPrefs, now: Long): Boolean = p.calendarAsk.isEmpty() &&
@@ -221,19 +256,23 @@ object CalendarHub {
     }
 
     /**
-     * Every request that takes the login to a stored calendar at [href] goes through here. It waits while the mailbox waits for its second
-     * try, and after a no of the calendar server. That no says nothing about the mailbox: calendars can be closed while mail works.
+     * Every request that takes the login to a stored calendar at [href] goes through here. It waits for half an hour after the mail server
+     * refused the login once, and after a no of the calendar server, see [CalendarRefusal]. That no says nothing about the mailbox: calendars
+     * can be closed while mail works. [alone] is for what nobody asked for just now.
      */
-    suspend fun <T> asked(core: MailCore, cred: CalendarCredential, href: String, now: Long = System.currentTimeMillis(), what: suspend () -> T): T {
+    suspend fun <T> asked(core: MailCore, cred: CalendarCredential, href: String, now: Long = System.currentTimeMillis(), alone: Boolean = false, what: suspend () -> T): T {
         val place = LoginHosts.place(href)
-        if (core.state() == MailState.Failed(Fault.RefusedOnce)) throw CalDavFault("The mail server of this account did not let Caboose in just now. Caboose tries again soon.")
-        if (core.store.value.calendarRefused[place]?.rests(now) == true) throw CalDavFault("The calendar server refused the app password. Caboose tries it again later.", refused = true)
+        // Nobody may be left who tries the mailbox again, so only the time counts.
+        if (core.state() == MailState.Failed(Fault.RefusedOnce) && now - core.store.value.refusedAt in 0 until MailDoor.SECOND_MS)
+            throw CalDavFault("The mail server of this account did not let Caboose in just now. Ask again in half an hour, or tap Try again on the page of this mailbox in Connections.")
+        if (core.store.value.calendarRefused[place]?.rests(now, alone) == true)
+            throw CalDavFault(if (alone) "The calendar server refused the app password. Caboose tries it again later." else "The calendar server refused the app password just now. Ask again in a minute.", refused = true)
         // A new sign-in meanwhile: what the old login met says nothing about it.
         fun note(f: (Map<String, CalendarRefusal>) -> Map<String, CalendarRefusal>) = core.store.update { if (cred.epoch == core.epoch) it.copy(calendarRefused = f(it.calendarRefused)) else it }
         try {
             return what().also { if (place in core.store.value.calendarRefused) note { it - place } }
         } catch (e: CalDavFault) {
-            if (e.refused) note { it + (place to CalendarRefusal((it[place]?.times ?: 0) + 1, now)) }
+            if (e.refused) note { it + (place to CalendarRefusal.again(it[place], now)) }
             throw e
         }
     }
@@ -281,8 +320,8 @@ object CalendarHub {
         } ?: false
     }.getOrDefault(false)
 
-    /** Reads all enabled calendars from accounts and Proton links, and says which could not be read. */
-    suspend fun occurrences(ctx: Context, from: Instant, to: Instant, off: Set<String>, zone: ZoneId, client: CalDav = http, now: Long = System.currentTimeMillis()): Pair<List<Occurrence>, List<String>> = withContext(Dispatchers.IO) {
+    /** Reads all enabled calendars from accounts and Proton links, and says which could not be read. [alone]: nobody asked just now. */
+    suspend fun occurrences(ctx: Context, from: Instant, to: Instant, off: Set<String>, zone: ZoneId, client: CalDav = http, now: Long = System.currentTimeMillis(), alone: Boolean = false): Pair<List<Occurrence>, List<String>> = withContext(Dispatchers.IO) {
         val out = ArrayList<Occurrence>()
         val missed = ArrayList<String>()
         val accounts = MailHub.accounts(ctx)
@@ -296,7 +335,7 @@ object CalendarHub {
                 continue
             }
             try {
-                out += asked(core, cred, entry.calendar.href, now) { client.events(entry.calendar, from, to, cred.user, cred.password, zone, cred.hosts) }
+                out += asked(core, cred, entry.calendar.href, now, alone) { client.events(entry.calendar, from, to, cred.user, cred.password, zone, cred.hosts) }
             } catch (e: CalDavFault) {
                 missed += "$label was not read: ${e.message}"
             } catch (e: Exception) {

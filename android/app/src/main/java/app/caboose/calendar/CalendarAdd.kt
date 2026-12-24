@@ -256,7 +256,7 @@ object CalendarAdd {
             val (old, fresh) = new.partition { there(it, near(env.ctx, it)) }
             val made = when (target) {
                 is WriteInto.Phone -> write(env.ctx, target.calendar.id, fresh, env.call)
-                is WriteInto.Remote -> writeRemote(env.ctx, target.entry, fresh, env.call)
+                is WriteInto.Remote -> writeRemote(env.ctx, target.entry, fresh, env.call, env.alone)
             }
             made to old
         }
@@ -318,7 +318,7 @@ object CalendarAdd {
     }
 
     /** Writes new events, or changes events with a uid, through the account's CalDAV server. All or none: what was added is taken out again on a fault. */
-    private suspend fun writeRemote(ctx: Context, entry: RemoteEntry, new: List<NewEvent>, call: String): List<Written> {
+    private suspend fun writeRemote(ctx: Context, entry: RemoteEntry, new: List<NewEvent>, call: String, alone: Boolean): List<Written> {
         if (new.isEmpty()) return emptyList()
         val signIn = "This calendar's mail account needs you to sign in again."
         val core = app.caboose.mail.MailHub.accounts(ctx).get(entry.accountId) ?: throw RhException(signIn)
@@ -329,10 +329,10 @@ object CalendarAdd {
             for (e in new) {
                 val changing = e.uid.isNotBlank()
                 val uid = if (changing) e.uid else java.util.UUID.randomUUID().toString() + "@caboose"
-                val item = if (changing) CalendarHub.asked(core, cred, at) { client.find(entry.calendar, uid, cred.user, cred.password, cred.hosts) } ?: throw RhException("That event is no longer in the calendar.")
+                val item = if (changing) CalendarHub.asked(core, cred, at, alone = alone) { client.find(entry.calendar, uid, cred.user, cred.password, cred.hosts) } ?: throw RhException("That event is no longer in the calendar.")
                     else null
                 val ics = IcalWrite.event(uid, e.title, e.begin, e.end, e.allDay, e.place, e.notes, if (e.allDay) ZoneId.systemDefault() else e.zone)
-                val done = CalendarHub.asked(core, cred, at) { client.put(entry.calendar, uid, ics, cred.user, cred.password, href = item?.href, etag = item?.etag, hosts = cred.hosts) }
+                val done = CalendarHub.asked(core, cred, at, alone = alone) { client.put(entry.calendar, uid, ics, cred.user, cred.password, href = item?.href, etag = item?.etag, hosts = cred.hosts) }
                 made += Written(0, e.title, e.begin, call, remoteHref = done.href, remoteEtag = done.etag, remoteAccount = entry.accountId, remoteCalendar = entry.calendar.id, uid = uid)
             }
         } catch (e: CalDavFault) {
