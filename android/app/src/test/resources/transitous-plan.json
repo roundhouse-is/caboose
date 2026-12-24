@@ -1,0 +1,308 @@
+{
+ "about": "A real answer of Transitous (MOTIS v2.11.4) of 24 December 2026 for the way from Berlin Hbf to Berlin Ostbahnhof, there by 15:20, cut down to what tells it apart. Sources: https://transitous.org/sources/, map data (c) OpenStreetMap contributors.",
+ "requestParameters": {},
+ "from": {
+  "name": "START",
+  "lat": 52.525,
+  "lon": 13.369
+ },
+ "to": {
+  "name": "END",
+  "lat": 52.51,
+  "lon": 13.435
+ },
+ "direct": [
+  {
+   "duration": 4725,
+   "startTime": "2026-12-24T13:01:00Z",
+   "endTime": "2026-12-24T14:20:00Z",
+   "transfers": 0,
+   "legs": [
+    {
+     "mode": "WALK",
+     "startTime": "2026-12-24T13:01:00Z",
+     "endTime": "2026-12-24T14:20:00Z",
+     "duration": 4740,
+     "from": {
+      "name": "START"
+     },
+     "to": {
+      "name": "END"
+     }
+    }
+   ]
+  }
+ ],
+ "itineraries": [
+  {
+   "duration": 840,
+   "startTime": "2026-12-24T13:49:00Z",
+   "endTime": "2026-12-24T14:03:00Z",
+   "transfers": 0,
+   "legs": [
+    {
+     "mode": "WALK",
+     "startTime": "2026-12-24T13:49:00Z",
+     "endTime": "2026-12-24T13:51:00Z",
+     "duration": 120,
+     "from": {
+      "name": "START"
+     },
+     "to": {
+      "name": "S+U Berlin Hauptbahnhof"
+     }
+    },
+    {
+     "mode": "SUBURBAN",
+     "routeShortName": "S5",
+     "startTime": "2026-12-24T13:51:00Z",
+     "endTime": "2026-12-24T14:01:00Z",
+     "duration": 600,
+     "from": {
+      "name": "S+U Berlin Hauptbahnhof"
+     },
+     "to": {
+      "name": "S Ostbahnhof (Berlin)"
+     }
+    },
+    {
+     "mode": "WALK",
+     "startTime": "2026-12-24T14:01:00Z",
+     "endTime": "2026-12-24T14:03:00Z",
+     "duration": 120,
+     "from": {
+      "name": "S Ostbahnhof (Berlin)"
+     },
+     "to": {
+      "name": "END"
+     }
+    }
+   ]
+  },
+  {
+   "duration": 840,
+   "startTime": "2026-12-24T13:54:00Z",
+   "endTime": "2026-12-24T14:08:00Z",
+   "transfers": 0,
+   "legs": [
+    {
+     "mode": "WALK",
+     "startTime": "2026-12-24T13:54:00Z",
+     "endTime": "2026-12-24T13:56:00Z",
+     "duration": 120,
+     "from": {
+      "name": "START"
+     },
+     "to": {
+      "name": "S+U Berlin Hauptbahnhof"
+     }
+    },
+    {
+     "mode": "SUBURBAN",
+     "routeShortName": "S9",
+     "startTime": "2026-12-24T13:56:00Z",
+     "endTime": "2026-12-24T14:06:00Z",
+     "duration": 600,
+     "from": {
+      "name": "S+U Berlin Hauptbahnhof"
+     },
+     "to": {
+      "name": "S Ostbahnhof (Berlin)"
+     }
+    },
+    {
+     "mode": "WALK",
+     "startTime": "2026-12-24T14:06:00Z",
+     "endTime": "2026-12-24T14:08:00Z",
+     "duration": 120,
+     "from": {
+      "name": "S Ostbahnhof (Berlin)"
+     },
+     "to": {
+      "name": "END"
+     }
+    }
+   ]
+  },
+  {
+   "duration": 780,
+   "startTime": "2026-12-24T13:57:00Z",
+   "endTime": "2026-12-24T14:10:00Z",
+   "transfers": 0,
+   "legs": [
+    {
+     "mode": "WALK",
+     "startTime": "2026-12-24T13:57:00Z",
+     "endTime": "2026-12-24T13:59:00Z",
+     "duration": 120,
+     "from": {
+      "name": "START"
+     },
+     "to": {
+      "name": "S+U Berlin Hauptbahnhof"
+     }
+    },
+    {
+     "mode": "REGIONAL_RAIL",
+     "routeShortName": "RE1",
+     "startTime": "2026-12-24T13:59:00Z",
+     "endTime": "2026-12-24T14:09:00Z",
+     "duration": 600,
+     "from": {
+      "name": "S+U Berlin Hauptbahnhof"
+     },
+     "to": {
+      "name": "S Ostbahnhof (Berlin)"
+     }
+    },
+    {
+     "mode": "WALK",
+     "startTime": "2026-12-24T14:09:00Z",
+     "endTime": "2026-12-24T14:10:00Z",
+     "duration": 60,
+     "from": {
+      "name": "S Ostbahnhof (Berlin)"
+     },
+     "to": {
+      "name": "END"
+     }
+    }
+   ]
+  },
+  {
+   "duration": 840,
+   "startTime": "2026-12-24T13:59:00Z",
+   "endTime": "2026-12-24T14:13:00Z",
+   "transfers": 0,
+   "legs": [
+    {
+     "mode": "WALK",
+     "startTime": "2026-12-24T13:59:00Z",
+     "endTime": "2026-12-24T14:01:00Z",
+     "duration": 120,
+     "from": {
+      "name": "START"
+     },
+     "to": {
+      "name": "S+U Berlin Hauptbahnhof"
+     }
+    },
+    {
+     "mode": "SUBURBAN",
+     "routeShortName": "S5",
+     "startTime": "2026-12-24T14:01:00Z",
+     "endTime": "2026-12-24T14:11:00Z",
+     "duration": 600,
+     "from": {
+      "name": "S+U Berlin Hauptbahnhof"
+     },
+     "to": {
+      "name": "S Ostbahnhof (Berlin)"
+     }
+    },
+    {
+     "mode": "WALK",
+     "startTime": "2026-12-24T14:11:00Z",
+     "endTime": "2026-12-24T14:13:00Z",
+     "duration": 120,
+     "from": {
+      "name": "S Ostbahnhof (Berlin)"
+     },
+     "to": {
+      "name": "END"
+     }
+    }
+   ]
+  },
+  {
+   "duration": 960,
+   "startTime": "2026-12-24T14:00:00Z",
+   "endTime": "2026-12-24T14:16:00Z",
+   "transfers": 0,
+   "legs": [
+    {
+     "mode": "WALK",
+     "startTime": "2026-12-24T14:00:00Z",
+     "endTime": "2026-12-24T14:03:00Z",
+     "duration": 180,
+     "from": {
+      "name": "START"
+     },
+     "to": {
+      "name": "S+U Berlin Hauptbahnhof"
+     }
+    },
+    {
+     "mode": "REGIONAL_RAIL",
+     "routeShortName": "RB14",
+     "startTime": "2026-12-24T14:03:00Z",
+     "endTime": "2026-12-24T14:14:00Z",
+     "duration": 660,
+     "from": {
+      "name": "S+U Berlin Hauptbahnhof"
+     },
+     "to": {
+      "name": "S Ostbahnhof (Berlin)"
+     }
+    },
+    {
+     "mode": "WALK",
+     "startTime": "2026-12-24T14:14:00Z",
+     "endTime": "2026-12-24T14:16:00Z",
+     "duration": 120,
+     "from": {
+      "name": "S Ostbahnhof (Berlin)"
+     },
+     "to": {
+      "name": "END"
+     }
+    }
+   ]
+  },
+  {
+   "duration": 840,
+   "startTime": "2026-12-24T14:04:00Z",
+   "endTime": "2026-12-24T14:18:00Z",
+   "transfers": 0,
+   "legs": [
+    {
+     "mode": "WALK",
+     "startTime": "2026-12-24T14:04:00Z",
+     "endTime": "2026-12-24T14:06:00Z",
+     "duration": 120,
+     "from": {
+      "name": "START"
+     },
+     "to": {
+      "name": "S+U Berlin Hauptbahnhof"
+     }
+    },
+    {
+     "mode": "SUBURBAN",
+     "routeShortName": "S3",
+     "startTime": "2026-12-24T14:06:00Z",
+     "endTime": "2026-12-24T14:16:00Z",
+     "duration": 600,
+     "from": {
+      "name": "S+U Berlin Hauptbahnhof"
+     },
+     "to": {
+      "name": "S Ostbahnhof (Berlin)"
+     }
+    },
+    {
+     "mode": "WALK",
+     "startTime": "2026-12-24T14:16:00Z",
+     "endTime": "2026-12-24T14:18:00Z",
+     "duration": 120,
+     "from": {
+      "name": "S Ostbahnhof (Berlin)"
+     },
+     "to": {
+      "name": "END"
+     }
+    }
+   ]
+  }
+ ]
+}

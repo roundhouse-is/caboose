@@ -24,6 +24,13 @@ class TransitousTest {
         assertEquals("nothing goes, so they send the way on foot", Transitous.Reply.Found(Way.WALK, 67, 67), said(200, body.replace("\"itineraries\"", "\"x\"")).first)
         assertEquals("only later ones", Transitous.Reply.Nothing, said(200, """{"direct":[],"itineraries":[${trip(600, "10:15", "10:25")}]}""").first)
     }
+    /** What they really sent for two railway stations, see transitous-plan.json. The last train of six that is there by 14:20 goes at 14:04. */
+    @Test fun aRealAnswerIsRead() {
+        val body = java.io.File("src/test/resources/transitous-plan.json").readText(); val by = Instant.parse("2026-12-24T14:20:00Z")
+        fun ask(way: Way, due: Instant = by) = MockWebServer().use { m -> m.start(); m.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(body)); runBlocking { Transitous(m.url("/").toString()).ask("52.525,13.369", "52.510,13.435", due, way) } }
+        assertEquals(Transitous.Reply.Found(Way.TRANSIT, 14, 16), ask(Way.TRANSIT)); assertEquals(Transitous.Reply.Found(Way.WALK, 79, 79), ask(Way.WALK))
+        assertEquals("the train of 14:04 is too late", Transitous.Reply.Found(Way.TRANSIT, 16, 17), ask(Way.TRANSIT, by.minusSeconds(180)))
+    }
     @Test fun whatCannotBeReadIsNoAnswerAndIsNotAskedTwice() {
         for ((code, body) in listOf(200 to "", 200 to "[]", 200 to "<html>", 200 to """{"direct":[{"duration":"x"}]}""", 400 to "{}", 404 to "", 302 to "")) assertEquals("$code $body", Transitous.Reply.Nothing to 1, said(code, body))
         // With a second address to try, the connection breaks after the request went out: the library would send it again.
