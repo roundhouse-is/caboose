@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -222,13 +223,14 @@ class LockKeepsTest {
     @Test fun theListOfBrowserTasksSaysNothingOfALockedChat() {
         health(); runBlocking { AppDb.get(ctx).dao().upsert(Conversation(chat, "Arztbrief", 1, 1)) }
         val task = BrowserTask(ctx, chat, temporary = false, attended = true); val job = CoroutineScope(Dispatchers.Default).launch { kotlinx.coroutines.awaitCancellation() }
+        fun read(t: String) = there(t) || rule.onAllNodesWithContentDescription(t, substring = true).fetchSemanticsNodes().isNotEmpty()
         try {
             task.begin(job); val doing = task.ui.value.doing()
             show { app.caboose.browser.ListedTask(task) }
-            rule.waitUntil("what the task does", 10_000) { there(doing) && there("Arztbrief") }
-            shut(); check(!there(doing) && !there("Arztbrief") && there("is locked")) { "the task is read without the lock" }
-            check(there(HealthWords.UNLOCK) && there("Stop")) { "nothing can be done with it" }
-            unlock(); check(there(doing)) { "the task did not come back" }
+            rule.waitUntil("what the task does", 10_000) { read(doing) && read("Arztbrief") }
+            shut(); check(!read(doing) && !read("Arztbrief") && read("is locked")) { "the task is read without the lock" }
+            check(read(HealthWords.UNLOCK) && read("Stop")) { "nothing can be done with it" }
+            unlock(); check(read(doing)) { "the task did not come back" }
         } finally { job.cancel() }
     }
     @Test fun nothingOfAHealthChatIsSpokenWhileTheLockIsShut() {
