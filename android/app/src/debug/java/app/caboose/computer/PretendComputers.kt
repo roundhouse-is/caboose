@@ -22,7 +22,7 @@ class PretendComputers(words: String) : ComputerMeeting, ComputerStandIn {
 
     val withCamera get() = "camera" in going
     override val noCamera get() = "nocamera" in going
-    /** The same id twice means that it replaces the one before. */
+    /** The same id with the same key again is the same computer. */
     override val code get() = if ("othercode" in going) "https://caboose.example/menu" else "https://caboose.example/connect#v=1&host=" + if ("second" in going) SECOND else FIRST
 
     fun set(words: String) { going = words(words); states = 0; turns.value++ }
@@ -35,7 +35,7 @@ class PretendComputers(words: String) : ComputerMeeting, ComputerStandIn {
         if ("asking" in going) CompletableDeferred<Unit>().await()
         val id = code.substringAfter("host=").takeIf { it == SECOND } ?: FIRST
         val yes = CompletableDeferred<Boolean>().also { asked = it }
-        return ComputerMeeting.Answer.Met(id, RequestId.new(), name(id), listOf("maple", "river", "lantern")) {
+        return ComputerMeeting.Answer.Met(id, RequestId.new(), name(id), listOf("maple", "river", "lantern"), if ("otherkey" in going) "key-of-a-stranger" else "key-of-$id") {
             val said = yes.await()
             if ("lost" in going) throw IOException("The line broke off.")
             if ("notin" in going) throw ComputerRevoked()
@@ -55,10 +55,10 @@ class PretendComputers(words: String) : ComputerMeeting, ComputerStandIn {
     private inner class Line(private val id: ComputerId) : ComputerLine, ComputerFolderNews {
         private fun here() { if ("clock" in going) throw ComputerNotVerified(); if ("revoked" in going) throw ComputerRevoked(); if ("full" in going) throw ComputerTooMuch(); if ("off" in going || "away" in going && states > 0) throw IOException("It is away.") }
 
-        override suspend fun hello(): ComputerHello {
+        override suspend fun hello(): ComputerHello? {
             if ("quiet" in going) CompletableDeferred<Unit>().await()
             here()
-            return hello(id, if ("removed" in going) ComputerStanding.Removed(ComputerStandingRemovedInner(NOW + 6 * 24 * 3600)) else if ("unknown" in going) ComputerStanding.Unknown else ComputerStanding.In)
+            return if ("garbled" in going) null else hello(id, if ("removed" in going) ComputerStanding.Removed(ComputerStandingRemovedInner(NOW + 6 * 24 * 3600)) else if ("unknown" in going) ComputerStanding.Unknown else ComputerStanding.In)
         }
 
         override suspend fun state(contract: Int): ComputerState {
@@ -73,7 +73,17 @@ class PretendComputers(words: String) : ComputerMeeting, ComputerStandIn {
         }
 
         override suspend fun away() = if ("folderaway" in going) mapOf("f-2" to SharedFolder.Gone(System.currentTimeMillis() / 1000 / 3600 * 3600 - 3600)) else emptyMap()
-        override suspend fun changed() { val now = turns.value; turns.first { it != now } }
+        /** What was set when this line was asked last, so that nothing set since then is missed. */
+        private var last = turns.value
+        override suspend fun live(contract: Int, after: Long, heard: suspend (ComputerLive) -> Unit) {
+            while (true) {
+                last = turns.value
+                val standing = hello()?.standing ?: return
+                if (standing != ComputerStanding.In) { heard(ComputerLive.Standing(standing)); return }
+                heard(ComputerLive.State(state(contract))); changed()
+            }
+        }
+        override suspend fun changed() { val was = last; last = turns.first { it != was } }
 
         override suspend fun call(contract: Int, call: ComputerCall, id: String): ComputerCallResult {
             here()

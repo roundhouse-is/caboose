@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onChildren
 import androidx.test.core.app.ApplicationProvider
+import app.caboose.data.SecretBox
 import app.caboose.mail.PlainBox
 import app.caboose.ui.CabooseTheme
 import app.caboose.ui.ComputerPages
@@ -14,6 +15,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -30,6 +32,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.io.IOException
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /** From the scanned code to the folders, over the real store, with the pretend computers of a debug build. */
 @RunWith(RobolectricTestRunner::class)
@@ -288,6 +294,143 @@ class ComputerPagesTest {
         assertTrue(ComputerStore(dir.root, PlainBox()).book.computers.isEmpty())
         scan(pretend); pretend.set("off"); val desk = desk(pretend)
         assertFalse(desk.disconnect()); assertNull(desk.view.value.computer); assertTrue(store.book.computers.isEmpty())
+    }
+
+    /** The lines of [pretend], but for what [change] makes of each. */
+    private fun odd(pretend: PretendComputers, bound: Duration = 30.seconds, now: () -> Long = { NOW }, change: (ComputerLine) -> ComputerLine) =
+        ComputerDesk(store, PretendComputers.FIRST, { id, _ -> change(pretend.line(id)) }, bound, now)
+    private fun fullDisk() = File(dir.root, "known.json.new").mkdirs()
+
+    /** A full disk is said, and the computer is still there after it. */
+    @Test fun aFullDiskIsNoCrashAndTakesNothingAway() = runBlocking {
+        val pretend = PretendComputers(""); scan(pretend); val desk = desk(pretend); desk.refresh(); fullDisk()
+        assertTrue(runCatching { desk.disconnect() }.exceptionOrNull() is IOException)
+        assertNotNull(desk.view.value.computer); assertEquals(KeyIs.There, store.keyIs(PretendComputers.FIRST))
+        pretend.set("revoked"); desk.refresh()
+        assertEquals(ComputerDesk.Reach.Failed, desk.view.value.reach); assertEquals("Something went wrong", ComputerPageWords.setting(desk.view.value, true, NOW).value)
+    }
+
+    /** What is written down is connected, so the computer is not told that nothing came of it. */
+    @Test fun leavingWhileTheYesIsWrittenKeepsBothSidesTheSame() = runBlocking {
+        val pretend = PretendComputers(""); val run = CompletableDeferred<Job>()
+        val box = object : SecretBox by PlainBox() { override fun seal(plain: String): String { runBlocking { run.await() }.cancel(); return PlainBox().seal(plain) } }
+        val own = ComputerStore(dir.root, box); val p = ComputerPairing(own, pretend, line(pretend), { NOW }) { f -> runBlocking { f() } }
+        val job = CoroutineScope(Dispatchers.Default).launch { p.run(pretend.code) }
+        withTimeout(10_000) { p.step.first { it is ComputerPairing.Step.Words } }
+        run.complete(job); pretend.yes(); job.join()
+        assertTrue("it was not left", job.isCancelled)
+        assertEquals(1, own.book.computers.size); assertEquals(emptyList<ComputerCall>(), told)
+    }
+
+    @Test fun leavingWhileItDisconnectsFinishesIt() = runBlocking {
+        val pretend = PretendComputers(""); scan(pretend); val asked = CompletableDeferred<Unit>(); val go = CompletableDeferred<Unit>()
+        val desk = odd(pretend) { real -> object : ComputerLine by real { override suspend fun call(contract: Int, call: ComputerCall, id: String): ComputerCallResult? { asked.complete(Unit); go.await(); return real.call(contract, call, id) } } }
+        val job = CoroutineScope(Dispatchers.Default).launch { desk.disconnect() }
+        asked.await(); job.cancel(); go.complete(Unit); job.join()
+        assertTrue(store.book.computers.isEmpty()); assertNull(desk.view.value.computer)
+    }
+
+    /** The page moved on before the answer came. */
+    @Test fun anAnswerToAnEarlierLookIsDropped() = runBlocking {
+        val answers = mutableMapOf<String, CompletableDeferred<ComputerDesk.Said>>()
+        val listing = ComputerListing { path, find, after -> answers.getOrPut("$path|$find|$after") { CompletableDeferred() }.await() }
+        fun page(name: String, more: String? = null) = ComputerDesk.Said.Page(listOf(ComputerItem(name, name, null, 1, NOW)), more)
+        fun shows() = listing.shown.value.items?.map { it.name }
+        fun answer(at: String, said: ComputerDesk.Said) { answers.getOrPut(at) { CompletableDeferred() }.complete(said) }
+        answer("||null", page("a", "50")); listing.look("", ""); assertEquals(listOf("a"), shows())
+        val more = launch(start = CoroutineStart.UNDISPATCHED) { listing.more() }; assertTrue(listing.shown.value.going)
+        answer("sub||null", page("s")); listing.look("sub", ""); answer("||50", page("b")); more.join()
+        assertEquals(listOf("s"), shows()); assertFalse(listing.shown.value.going)
+        // The same words again are a new look too.
+        val find = launch(start = CoroutineStart.UNDISPATCHED) { listing.look("", "x") }
+        answer("|xy|null", page("xy")); listing.look("", "xy"); answer("|x|null", page("x")); find.join()
+        assertEquals(listOf("xy"), shows())
+        // A page more that fails takes nothing away, and it can be asked for again.
+        listing.look("", ""); answers.remove("||50"); answer("||50", ComputerDesk.Said.NotReached); listing.more()
+        assertEquals(listOf("a"), shows()); assertEquals("50", listing.shown.value.more); answers.remove("||50"); answer("||50", page("b")); listing.more(); assertEquals(listOf("a", "b"), shows())
+    }
+
+    @Test fun onlyAFolderOfThisPhoneCanBeStopped() {
+        assertFalse(ComputerListing.Shown(said = ComputerDesk.Said.NotAllowed).mayStop); assertTrue(ComputerListing.Shown(said = ComputerDesk.Said.NotReached).mayStop)
+    }
+
+    /** A greeting is no look at the folders. */
+    @Test fun howItWasHasTheTimeOfThatLook() = runBlocking {
+        val pretend = PretendComputers(""); scan(pretend); var now = NOW; var cut = false
+        val desk = odd(pretend, now = { now }) { real -> object : ComputerLine by real { override suspend fun state(contract: Int) = if (cut) throw IOException("cut") else real.state(contract) } }
+        desk.refresh(); now += 700; cut = true; desk.refresh()
+        desk.view.value.computer!!.let { assertEquals(NOW + 700, it.contact); assertEquals(NOW, it.stateAt) }
+    }
+
+    @Test fun anAnswerThatCannotBeReadIsNoComputerThatIsAway() = runBlocking {
+        val pretend = PretendComputers(""); scan(pretend); val desk = desk(pretend); desk.refresh(); pretend.set("garbled"); desk.refresh()
+        assertEquals(ComputerDesk.Reach.Failed, desk.view.value.reach); assertEquals(3, desk.view.value.folders!!.size)
+        val half = odd(pretend) { real -> object : ComputerLine by real { override suspend fun state(contract: Int): ComputerState? = null } }
+        pretend.set(""); half.refresh(); assertEquals(ComputerDesk.Reach.Failed, half.view.value.reach)
+    }
+
+    @Test fun aFolderThatTheComputerDoesNotLetGoStays() = runBlocking {
+        val pretend = PretendComputers(""); scan(pretend); var why = ComputerWhy.NotAllowed
+        val desk = odd(pretend) { real -> object : ComputerLine by real { override suspend fun call(contract: Int, call: ComputerCall, id: String) = ComputerCallResult.Fault(ComputerFault(why)) } }
+        desk.refresh(); assertEquals(ComputerDesk.Said.NotAllowed, desk.remove("f-1")); assertEquals(3, desk.view.value.folders!!.size)
+        why = ComputerWhy.NotFound; assertEquals(ComputerDesk.Said.Done, desk.remove("f-1")); assertEquals(2, desk.view.value.folders!!.size)
+    }
+
+    @Test fun threeQuickTapsAreOneTry() = runBlocking {
+        val pretend = PretendComputers(""); scan(pretend); val asked = MutableStateFlow(0); val go = CompletableDeferred<Unit>()
+        val desk = odd(pretend) { real -> object : ComputerLine by real { override suspend fun hello(): ComputerHello? { asked.update { it + 1 }; go.await(); throw ComputerNotVerified() } } }
+        val taps = List(3) { launch(start = CoroutineStart.UNDISPATCHED) { desk.refresh(byHand = true) } }
+        withTimeout(10_000) { asked.first { it == 1 } }; assertTrue(desk.trying.value)
+        go.complete(Unit); taps.forEach { it.join() }
+        assertEquals(1, asked.value); assertFalse(desk.trying.value); assertFalse("one try is not three", desk.view.value.anew)
+    }
+
+    /** An id is only a name. Nothing that this phone has goes for one that uses the same. */
+    @Test fun theSameIdWithAnotherKeyIsRefusedAndChangesNothing() = runBlocking {
+        val pretend = PretendComputers(""); scan(pretend); fun disk() = dir.root.walk().filter { it.isFile }.associate { it.name to it.readBytes().toList() }
+        val before = disk(); val book = store.book; pretend.set("otherkey")
+        val (words, end) = scan(pretend); assertNull("the words were shown", words)
+        assertEquals(NotConnected.Other, (end as ComputerPairing.Step.Not).why); assertEquals(before, disk()); assertEquals(book, store.book)
+        pretend.set(""); assertEquals("Home computer", scan(pretend).first!!.replaces); assertEquals(1, store.book.computers.size)
+        assertEquals(1, ComputerStore(dir.root, PlainBox()).also { assertThrows(AnotherComputer::class.java) { it.meets(PretendComputers.FIRST, "k", typed = false, "key-of-a-stranger") } }.book.computers.size)
+    }
+
+    /** It came back with a new key, so it is another one. The old one stays until the person says otherwise. */
+    @Test fun connectingAgainAsksAboutTheOldOneOnlyWhenItIsAnother() = runBlocking {
+        val pretend = PretendComputers(""); scan(pretend); val key = store.key(PretendComputers.FIRST)
+        fun again() = ComputerPairing(store, pretend, line(pretend), { NOW }, PretendComputers.FIRST) { f -> runBlocking { f() } }
+        assertNull((scan(pretend, again()).second as ComputerPairing.Step.Connected).old)
+        val now = store.key(PretendComputers.FIRST); assertNotEquals(key, now)
+        pretend.set("second"); assertEquals(ComputerPairing.Step.Connected(PretendComputers.SECOND, null, PretendComputers.FIRST), scan(pretend, again()).second)
+        assertEquals(now, store.key(PretendComputers.FIRST)); assertEquals(2, store.book.computers.size)
+    }
+
+    /** A greeting that never comes holds nothing up. */
+    @Test fun aComputerThatNeverAnswersDoesNotKeepThePhoneFromDisconnecting() = runBlocking {
+        val pretend = PretendComputers(""); scan(pretend); pretend.set("quiet"); val desk = odd(pretend, 50.milliseconds) { it }
+        withTimeout(10_000) {
+            desk.refresh(); assertEquals(ComputerDesk.Reach.NotHere, desk.view.value.reach)
+            assertEquals(ComputerDesk.Said.NotReached, desk.list("f-1", "")); assertFalse(desk.disconnect())
+        }
+        assertTrue(store.book.computers.isEmpty())
+    }
+
+    @Test fun nothingIsAskedOfOneThatGoesByAnotherName() = runBlocking {
+        val pretend = PretendComputers(""); scan(pretend); told.clear(); pretend.set("stranger")
+        assertEquals(ComputerDesk.Said.NotChecked, desk(pretend).list("f-1", "")); assertEquals(emptyList<ComputerCall>(), told)
+    }
+
+    /** The live line begins with the whole state, so none is taken before it, and nothing falls in between. */
+    @Test fun aPageThatIsOpenShowsWhatHappensThere() = runBlocking {
+        val pretend = PretendComputers(""); scan(pretend); var looks = 0
+        val desk = odd(pretend) { real -> object : ComputerLine by real, ComputerFolderNews by (real as ComputerFolderNews) { override suspend fun state(contract: Int): ComputerState? { looks++; return real.state(contract) } } }
+        val page = launch { desk.watch() }
+        suspend fun until(what: (ComputerDesk.View) -> Boolean) = withTimeout(10_000) { desk.view.first(what) }
+        until { it.folders?.size == 3 }; pretend.set("empty"); until { it.folders?.size == 0 }
+        pretend.set("off"); until { it.reach == ComputerDesk.Reach.NotHere }; pretend.set("folderaway"); until { v -> v.folders?.any { it.away != null } == true }
+        pretend.set("removed"); until { it.computer?.access is ComputerStanding.Removed }; pretend.set(""); until { it.standing(true, NOW)?.worker == Standing.Ready }
+        pretend.set("revoked"); until { it.key == KeyIs.Gone }
+        page.cancel(); assertEquals(0, looks)
     }
 
     /** The unit tests run on debug builds, so a release is this: no address, and nothing in its sources that could give one. */

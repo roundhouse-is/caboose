@@ -41,7 +41,16 @@ class ComputerPageWordsTest {
         cases.forEach { assertEquals(it.line(), ComputerPageWords.not(NotConnected.valueOf(it.word("why")!!))) }
     }
 
-    @Test fun noTwoComputersLookTheSame() = of("names").forEach { c ->
+    @Test fun anotherCodeIsOfferedOnlyWhereItHelps() =
+        assertEquals(all.getValue("newCodeDoesNotHelp").jsonArray.map { it.jsonPrimitive.content }, NotConnected.entries.filter { !it.newCodeHelps }.map { it.name })
+
+    @Test fun bothPhonesSayTheSameAroundConnecting() {
+        val old = ComputerPageWords.old("Studio")
+        assertEquals(all.getValue("words").jsonObject.mapValues { it.value.jsonPrimitive.content }, mapOf("compareHow" to ComputerPageWords.COMPARE_HOW, "needs" to ComputerPageWords.NEEDS, "needsHow" to ComputerPageWords.NEEDS_HOW,
+            "replaces" to ComputerPageWords.replaces("Studio"), "old" to old.title, "oldHow" to old.rest))
+    }
+
+    @Test fun noTwoComputersLookTheSame()= of("names").forEach { c ->
         val given = c.getValue("computers").jsonArray.map { it.jsonObject }.map { o -> o.word("name") to o.word("system")?.let { s -> ComputerSystem.entries.first { it.string == s } } }
         assertEquals(c.getValue("shown").jsonArray.map { it.jsonPrimitive.content }, ComputerPageWords.names(given))
     }

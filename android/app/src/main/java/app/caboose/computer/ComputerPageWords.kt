@@ -18,8 +18,16 @@ object ComputerPageWords {
     const val CAMERA_BROKEN = "The camera does not open. Another app may be using it."
     const val ASKING = "Asking the computer"
     const val COMPARE = "Compare with the words on the computer"
-    const val COMPARE_HOW = "Are they the same? Then say yes on the computer. If not, stop here."
+    const val COMPARE_HOW = "Are they the same? Then say yes on the computer. If not, say no on the computer."
+    /** The value in Settings before there is a computer. */
+    const val NEEDS = "Needs Caboose on your computer"
+    const val NEEDS_HOW = "For this, Caboose has to be on your computer too."
     const val LATER = "Later"
+    const val FINISHED = "Done"
+    const val REMOVE_OLD = "Remove the old one"
+    const val KEEP_BOTH = "Keep both"
+    const val FAILED = "That did not work."
+    const val DISCONNECTING = "Disconnecting"
     const val LOST = "The connection to a computer was damaged on this phone and is gone. Connect it again."
     const val UNREAD = "Your computers cannot be read right now."
     const val UNREAD_HOW = "Nothing is lost. Close Caboose and open it again."
@@ -57,7 +65,9 @@ object ComputerPageWords {
     data class Line(val title: String, val rest: String = "")
 
     fun waiting(name: String) = "Waiting for the yes at $name"
-    fun replaces(old: String) = "It replaces the $old that you have here."
+    fun replaces(known: String) = "You have $known here already. It stays one computer."
+    /** After connecting again brought another computer than the one of before. */
+    fun old(name: String) = Line("Remove the old one?", "$name is still on this phone from before. If it is a computer that you still use, keep both.")
     fun connected(name: String) = "This phone is connected to $name."
     fun also(names: List<String>) = when (names.size) { 0 -> ""; 1 -> "${names[0]} is connected there too."; else -> "${names.dropLast(1).joinToString(", ")} and ${names.last()} are connected there too." }
     fun chooseThere(name: String) = "Choose it at $name. It shows up here then."
@@ -136,7 +146,14 @@ object ComputerPageWords {
         is ComputerDesk.Said.Later -> Line("$given answers later.", said.seconds?.let { "It is busy, for ${ComputerWords.about(it)}." } ?: "It is busy right now.")
         ComputerDesk.Said.NotReached -> Line("$given cannot be reached.", "It may be asleep or off.")
         ComputerDesk.Said.NotChecked -> notChecked(given)
-        ComputerDesk.Said.Failed -> Line("That did not work.")
+        ComputerDesk.Said.Failed -> Line(FAILED)
+    }
+
+    /** The value of one computer in Settings and in the list of all. Blank until it was asked. */
+    fun setting(view: ComputerDesk.View, network: Boolean, now: Long): ComputerWords.Setting {
+        val standing = view.standing(network, now)?.worker
+        return if (standing == null || view.reach == ComputerDesk.Reach.Asking) ComputerWords.Setting("")
+            else if (view.reach == ComputerDesk.Reach.Failed && standing == Standing.Ready) ComputerWords.Setting("Something went wrong") else ComputerWords.setting(listOf(standing))
     }
 
     fun disconnect(name: String) = "Disconnect from $name?"

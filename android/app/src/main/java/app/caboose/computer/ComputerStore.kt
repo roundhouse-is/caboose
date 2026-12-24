@@ -14,6 +14,8 @@ import java.io.IOException
 
 /** Disconnected, or connected anew: what still comes over the line of before changes nothing. */
 class PairingIsOver : IOException("This pairing is over.")
+/** It goes by the id of a computer that this phone has, and its key is another one. */
+class AnotherComputer : IOException("Another computer has this id.")
 
 /**
  * The computers of this phone over a restart: the [book], the key of each one and what is kept of its works. [dir] has to lie outside of the
@@ -25,7 +27,7 @@ class ComputerStore(private val dir: File, private val box: SecretBox = VaultBox
     private data class Saved(
         val id: ComputerId, val pairing: String, val name: String?, val access: ComputerStanding, val shown: Long, val ends: Map<Long, OpenEnd>,
         val gaveUp: Map<Long, GivenUp>, val confirmed: Long, val contact: Long, val goodbye: KnownComputer.Goodbye?, /** Sealed as the key of a server is. */ val key: String,
-        val unchecked: Long? = null,
+        val unchecked: Long? = null, /** The computer's own public key, see [ComputerMeeting.Answer.Met]. */ val computerKey: String? = null,
     )
     @Serializable
     private data class Known(val computers: List<JsonElement> = emptyList(), val lost: Boolean = false, val lostWorks: Boolean = false)
@@ -41,7 +43,9 @@ class ComputerStore(private val dir: File, private val box: SecretBox = VaultBox
     /** Another number each time the [book] is another one, for a page that shows it. */
     val changes: StateFlow<Int> = turns
     /** Of those that are not connected yet. They are never written down, so a pairing that broke off begins anew. */
-    private val met = mutableMapOf<ComputerId, String>()
+    private val met = mutableMapOf<ComputerId, Keys>()
+    /** Not a data class: printing it would show the key. */
+    private class Keys(val own: String, val computer: String?)
 
     /** A file that cannot be read is an error: written over, every connection would be lost. */
     val book: ComputerBook @Synchronized get() = open ?: read().also { open = it }
@@ -92,12 +96,18 @@ class ComputerStore(private val dir: File, private val box: SecretBox = VaultBox
 
     private fun check(id: ComputerId, pairing: String) { if (book[id]?.pairing != pairing) throw PairingIsOver() }
 
-    /** The mark of this pairing. Each has its own, so that an answer to an earlier one counts for nothing. No page takes a [typed] code, so a release refuses one. */
-    @Synchronized fun meets(id: ComputerId, key: String, typed: Boolean): String {
+    /**
+     * The mark of this pairing. Each has its own, so that an answer to an earlier one counts for nothing. No page takes a [typed] code, so a release refuses one.
+     * [key] is that of this phone. Connecting never puts one computer in the place of another, so [AnotherComputer] when the id is known under
+     * another [computerKey]. Only a [disconnect] takes a computer away.
+     */
+    @Synchronized fun meets(id: ComputerId, key: String, typed: Boolean, computerKey: String? = null): String {
         require(!typed || ComputerBuild.TYPED_CODES) { "A code is only scanned." }
+        val book = book
+        if (saved.any { it.id == id && it.computerKey != computerKey }) throw AnotherComputer()
         val pairing = RequestId.new()
         val new = book.meets(id, pairing, typed, sameKey = (key(id) as? Opened.Text)?.plain == key)
-        if (new.met.any { it.pairing == pairing }) met[id] = key
+        if (new.met.any { it.pairing == pairing }) met[id] = Keys(key, computerKey)
         open = new
         return pairing
     }
@@ -107,7 +117,7 @@ class ComputerStore(private val dir: File, private val box: SecretBox = VaultBox
 
     private fun pairs(id: ComputerId, f: (ComputerBook) -> ComputerBook): ComputerBook {
         val new = f(book)
-        if (new[id] != null && new[id]!!.pairing != book[id]?.pairing) { keep.without(id); save(new, id to box.seal(met.getValue(id))) } else open = new
+        if (new[id] != null && new[id]!!.pairing != book[id]?.pairing) { keep.without(id); val keys = met.getValue(id); save(new, id to Keys(box.seal(keys.own), keys.computer)) } else open = new
         if (new.met.none { it.id == id }) met.remove(id)
         return new
     }
@@ -115,13 +125,14 @@ class ComputerStore(private val dir: File, private val box: SecretBox = VaultBox
     /** Nothing of it stays on this phone. When it breaks off, the next start takes away what is left. */
     @Synchronized fun disconnect(id: ComputerId) { met.remove(id); save(book.without(id)); keep.without(id) }
 
-    private fun save(new: ComputerBook, joined: Pair<ComputerId, String>? = null) {
+    /** [joined] has the own key sealed already. */
+    private fun save(new: ComputerBook, joined: Pair<ComputerId, Keys>? = null) {
         val next = new.computers.map { c ->
             val was = saved.firstOrNull { it.id == c.id && it.pairing == c.pairing }
-            val key = was?.key ?: checkNotNull(joined?.takeIf { it.first == c.id }) { "Only a pairing connects a computer." }.second
+            val keys = was?.let { Keys(it.key, it.computerKey) } ?: checkNotNull(joined?.takeIf { it.first == c.id }) { "Only a pairing connects a computer." }.second
             // Every message moves the time of the last one, and that alone is written now and then.
             val contact = was?.contact?.takeIf { c.contact - it in 0 until TEN_MINUTES } ?: c.contact
-            Saved(c.id, c.pairing, c.name, c.access, c.shown, c.ends, c.gaveUp, c.confirmed, contact, c.goodbye, key, c.unchecked)
+            Saved(c.id, c.pairing, c.name, c.access, c.shown, c.ends, c.gaveUp, c.confirmed, contact, c.goodbye, keys.own, c.unchecked, keys.computer)
         }
         if (next != saved) write(next, lost)
         open = new

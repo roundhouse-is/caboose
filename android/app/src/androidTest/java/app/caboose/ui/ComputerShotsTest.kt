@@ -61,7 +61,7 @@ class ComputerShotsTest {
     @After fun tidy() { forget(); door("off") }
 
     private fun has(text: String) = page.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
-    private fun wait(text: String) = page.waitUntil("$text did not come", 10_000) { has(text) }
+    private fun wait(text: String, most: Long = 10_000) = page.waitUntil("$text did not come", most) { has(text) }
     private fun tap(text: String) { val n = page.onAllNodesWithText(text).onFirst(); runCatching { n.performScrollTo() }; n.performClick() }
     private fun save(name: String, b: Bitmap) = File(ctx.getExternalFilesDir(null), "shots").apply { mkdirs() }.resolve("$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
 
@@ -91,8 +91,8 @@ class ComputerShotsTest {
 
     @Test fun a1_connecting() {
         door(""); settings.value = true; start()
-        wait(ComputerPageWords.TITLE); wait(ComputerPageWords.NOT_CONNECTED); shot("01-settings")
-        tap(ComputerPageWords.TITLE); wait(ComputerPageWords.HOLD_HOW); shot("02-hold")
+        wait(ComputerPageWords.TITLE); wait(ComputerPageWords.NEEDS); shot("01-settings")
+        tap(ComputerPageWords.TITLE); wait(ComputerPageWords.NEEDS_HOW); wait(ComputerPageWords.HOLD_HOW); shot("02-hold")
         settings.value = false
         open("camera"); wait(ComputerPageWords.CAMERA_ASK); shot("03-camera-ask")
         open("nocamera"); wait(ComputerPageWords.CAMERA_OFF); shot("04-camera-off")
@@ -107,6 +107,7 @@ class ComputerShotsTest {
             open(word.first); scan()
             if (word.first in setOf("no", "notin", "lost", "new", "old")) yes()
             wait(word.second); shot("%02d-not-%s".format(10 + i, word.first)); assertTrue(store.book.computers.isEmpty())
+            assertEquals(word.first !in setOf("new", "old"), has(ComputerPageWords.SCAN_NEW)); assertEquals(word.first in setOf("new", "old"), has(ComputerPageWords.FINISHED))
         }
         tap(ComputerPageWords.SCAN_NEW); wait(ComputerPageWords.HOLD_HOW)
         tap(ComputerPageWords.LATER); page.waitForIdle(); assertEquals(1, left.value)
@@ -116,7 +117,7 @@ class ComputerShotsTest {
         door(""); start()
         connect("", "quiet"); wait("Asking Home computer"); shot("32-computer-asking")
         open("others"); wait(ComputerPageWords.READY); wait("Anna and Ben"); shot("30-computer")
-        tap(ComputerPageWords.ADD_COMPUTER); scan(); wait("It replaces"); shot("31-replaces")
+        tap(ComputerPageWords.ADD_COMPUTER); scan(); wait("It stays one computer"); shot("31-replaces")
         tap(ComputerPageWords.STOP); wait(ComputerPageWords.READY); assertEquals(1, store.book.computers.size)
         open("off+x"); wait("cannot be reached"); shot("34-computer-away")
         tap(ComputerPageWords.DISCONNECT); wait("It cannot be reached right now"); shot("35-disconnect-away")
@@ -124,7 +125,8 @@ class ComputerShotsTest {
         open("paused"); wait("is paused until"); shot("33-computer-paused")
         open("old"); wait("Update Caboose on the computer first."); shot("36-computer-update")
         open("clock"); wait("could not be checked."); shot("41-computer-not-checked")
-        repeat(3) { tap(ComputerPageWords.TRY_AGAIN); page.waitForIdle() }; wait(ComputerPageWords.CONNECT_AGAIN); shot("44-computer-new-code")
+        // Taps while a try is under way are the same try.
+        repeat(3) { page.waitUntil(5_000) { has(ComputerPageWords.TRY_AGAIN) }; tap(ComputerPageWords.TRY_AGAIN); page.waitForIdle() }; wait(ComputerPageWords.CONNECT_AGAIN); shot("44-computer-new-code")
         tap(ComputerPageWords.CONNECT_AGAIN); wait(ComputerPageWords.HOLD_HOW); assertEquals(1, store.book.computers.size)
         open("full"); wait("answers later."); shot("42-computer-later")
         open("removed"); wait(ComputerPageWords.DELETE_NOW); shot("37-removed")
@@ -135,6 +137,21 @@ class ComputerShotsTest {
         page.onAllNodesWithText(ComputerPageWords.DISCONNECT).let { all -> all[all.fetchSemanticsNodes().lastIndex].performClick() }
         wait("could not be told"); assertEquals(1, store.book.computers.size); shot("40-not-told")
         open("revoked"); wait("Connect it again."); shot("43-connect-again")
+    }
+
+    @Test fun a5_whatGoesWrongThere() {
+        door(""); start(); connect("")
+        open("garbled"); wait("That did not work."); shot("46-computer-failed")
+        // A folder in the place of the new file is a disk that takes nothing.
+        val full = File(ctx.filesDir, "computer/known.json.new")
+        open(""); wait(ComputerPageWords.READY); tap(ComputerPageWords.DISCONNECT); wait(ComputerPageWords.STAY)
+        fun leave() = page.onAllNodesWithText(ComputerPageWords.DISCONNECT).let { all -> all[all.fetchSemanticsNodes().lastIndex].performClick() }
+        try { full.mkdirs(); leave(); wait("That did not work."); shot("47-disconnect-failed") } finally { full.delete() }
+        assertEquals(1, store.book.computers.size); tap(ComputerPageWords.STAY)
+        open("removed+second"); wait(ComputerPageWords.CONNECT_AGAIN); tap(ComputerPageWords.CONNECT_AGAIN); scan(); yes(); wait(ComputerPageWords.REMOVE_OLD); shot("45-remove-old")
+        assertEquals(2, store.book.computers.size); tap(ComputerPageWords.REMOVE_OLD); wait(ComputerPageWords.DELETE_NOW); assertEquals(listOf("pretend-2"), store.book.computers.map { it.id })
+        open(""); wait(ComputerPageWords.READY); tap(ComputerPageWords.DISCONNECT); wait(ComputerPageWords.STAY); page.runOnIdle { ComputerBuild.pretend!!.set("quiet") }
+        leave(); wait(ComputerPageWords.DISCONNECTING); shot("48-disconnecting"); wait("could not be told", 20_000); assertTrue(store.book.computers.isEmpty())
     }
 
     @Test fun a3_itsFolders() {

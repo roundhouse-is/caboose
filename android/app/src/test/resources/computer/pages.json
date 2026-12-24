@@ -11,6 +11,15 @@
     { "text": "BCD\n002\n1\nSCT\n\nExample GmbH\nDE00", "read": "Other" },
     { "text": "", "read": "Other" }
   ],
+  "words": {
+    "compareHow": "Are they the same? Then say yes on the computer. If not, say no on the computer.",
+    "needs": "Needs Caboose on your computer",
+    "needsHow": "For this, Caboose has to be on your computer too.",
+    "replaces": "You have Studio here already. It stays one computer.",
+    "old": "Remove the old one?",
+    "oldHow": "Studio is still on this phone from before. If it is a computer that you still use, keep both."
+  },
+  "newCodeDoesNotHelp": ["UpdatePhone", "UpdateComputer"],
   "not": [
     { "why": "UsedByAnother", "title": "Somebody else used this code.", "rest": "Was that not you or someone you know? Then take that phone out at the computer." },
     { "why": "CodeOver", "title": "This code no longer works.", "rest": "The computer shows a new one." },

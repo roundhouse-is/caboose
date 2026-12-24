@@ -49,6 +49,8 @@ data class KnownComputer(
     val goodbye: Goodbye? = null,
     /** Since when it could not be checked, see [ComputerNotVerified]. Null when it was at the last look. */
     val unchecked: Long? = null,
+    /** When it said its [state]. A greeting moves [contact] alone. */
+    val stateAt: Long = 0,
 ) {
     /**
      * The live line goes on after it, and it is the only number that the computer may get as `seen`: with it the computer forgets the files that
@@ -76,9 +78,8 @@ data class MetComputer(
     val yesThere: Boolean = false,
     val name: String? = null,
     /**
-     * This phone knows a computer with this id already, under another key of its own. The page may say that it replaces that one, and never
-     * that it is a stranger: each pairing brings a new key, so this is true for the same computer too, until the lock hands over the
-     * computer's own key.
+     * This phone is connected to this computer already, under another key of the phone: each pairing brings a new one, and the entry stays one.
+     * A stranger under the same id never gets this far, see [ComputerStore.meets].
      */
     val replaces: Boolean = false,
 )
@@ -134,7 +135,7 @@ data class ComputerBook(val computers: List<KnownComputer> = emptyList(), val me
             val c = known.copy(contact = now)
             when (live) {
                 // Only a phone that is in gets a state, so this also puts it back.
-                is ComputerLive.State -> c.copy(name = live.content.computer.name, access = ComputerStanding.In, state = live.content, goodbye = null, ends = c.ends.sees(live.content.works))
+                is ComputerLive.State -> c.copy(name = live.content.computer.name, access = ComputerStanding.In, state = live.content, stateAt = now, goodbye = null,ends = c.ends.sees(live.content.works))
                 is ComputerLive.Standing -> c.copy(access = live.content)
                 is ComputerLive.Goodbye -> c.copy(goodbye = if (live.content.removed) KnownComputer.Goodbye.Uninstalled else KnownComputer.Goodbye.Closed)
                 // A work that got further comes alone, without a new state.
