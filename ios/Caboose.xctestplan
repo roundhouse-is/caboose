@@ -25,6 +25,7 @@
     },
     {
       "skippedTests": [
+        "AnswerMemoryShotsUITests",
         "AuditShotsUITests",
         "BillFolderShotsUITests",
         "BillsJoinShotsUITests",

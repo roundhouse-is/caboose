@@ -192,8 +192,11 @@ import SwiftData
     var text = ""
     var learned = false
     var created = Date.now
+    /// The answer that it was saved from, or its own id when it came another way. Nil when nobody knows: in a row of version 0.18.1 or
+    /// before, and in one of a backup.
+    var origin: UUID?
     @Relationship(deleteRule: .cascade, inverse: \Meaning.memory) var meanings: [Meaning] = []
-    init(text: String, learned: Bool) { self.text = text; self.learned = learned }
+    init(text: String, learned: Bool, from answer: UUID? = nil) { self.text = text; self.learned = learned; origin = answer ?? id }
 }
 
 /// The chats, memory and pictures of one lifetime. A temporary chat has a store of its own that is never on disk, so nothing in it has
@@ -359,17 +362,39 @@ final class Store {
     }
 }
 
+/// Which answers are in memory, looked up once for all rows of a thread.
+struct SavedAnswers {
+    /// So much of an answer is saved.
+    private static let most = 1_000
+    static func cut(_ e: Entry) -> String { String(e.text.prefix(most)).trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private var known: [UUID: Memory] = [:], unknown: [String: Memory] = [:]
+    init(_ all: [Memory] = []) {
+        for m in all { if let o = m.origin { if o != m.id { known[o] = m } } else if !m.learned { unknown[m.text] = m } }
+    }
+    /// The memory that was saved from `e`. One of unknown origin counts when it has the same words and is not older than the answer.
+    subscript(e: Entry) -> Memory? {
+        if let m = known[e.id] { return m }
+        guard !unknown.isEmpty, let m = unknown[Self.cut(e)], m.created >= e.created else { return nil }
+        return m
+    }
+}
+
 /// What Caboose remembers. The user sees and edits all of it.
 struct MemoryStore {
     let context: ModelContext
     var all: [Memory] { (try? context.fetch(FetchDescriptor<Memory>(sortBy: [SortDescriptor(\.created, order: .reverse)]))) ?? [] }
 
-    @discardableResult func save(_ text: String, learned: Bool) -> Bool {
+    @discardableResult func save(_ text: String, learned: Bool, from answer: UUID? = nil) -> Bool {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty, !all.contains(where: { $0.text.caseInsensitiveCompare(t) == .orderedSame }) else { return false }
-        context.insert(Memory(text: t, learned: learned))
+        context.insert(Memory(text: t, learned: learned, from: answer))
         try? context.save()
         return true
+    }
+    func forget(_ m: Memory) {
+        context.delete(m)
+        try? context.save()
     }
     func forget(_ text: String) {
         all.filter { $0.text.caseInsensitiveCompare(text) == .orderedSame }.forEach(context.delete)

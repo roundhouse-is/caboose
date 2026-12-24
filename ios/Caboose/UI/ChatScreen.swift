@@ -137,6 +137,7 @@ struct ChatScreen: View {
             .onChange(of: app.audio.player.playing) { if app.audio.player.playing { aloud.stop() } }
             .onChange(of: app.settings.readAnswers) { if !app.settings.readAnswers { aloud.stop() } }
             .modifier(WaitingRunner(chat: chat))
+            .modifier(LooksUpSaved())
             .onChange(of: app.link, initial: true) { _, link in if link != .down { chat.clearRetry() } }
             .onChange(of: app.network, initial: true) { _, _ in chat.clearRetry() }
             .onChange(of: app.settings.of(.chat).id, initial: true) { _, _ in chat.clearRetry() }

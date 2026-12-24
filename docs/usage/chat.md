@@ -114,6 +114,8 @@ The newest answer shows Copy, Read aloud and Regenerate on one line. Everything 
 
 A memory the model saves during a turn appears the same way, after the reply.
 
+On iPhone the bookmark under an answer does this. **Save to memory** keeps the first 1,000 characters and shows "Remembered on this phone" with **Undo** under the answer. The bookmark is then filled, also when you open the chat again, and a tap on it is **Remove from memory**. It is empty again when you forget the memory on the Memory page. When the same words came into memory another way, such as from another answer or typed by you, the chat says "Already in memory." and the bookmark stays empty, so it never removes those.
+
 In a [temporary chat](temporary-chat.md) Pin to memory, Save as decision and the two skill actions are not offered.
 
 ### Share or save

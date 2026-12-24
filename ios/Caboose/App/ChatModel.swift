@@ -1553,6 +1553,23 @@ import SwiftData
         waiting.resume(returning: answer)
     }
 
+    /// The answer saved to memory last, while this chat is open. The note stands under it.
+    private(set) var savedLast: UUID?
+    /// Saves the answer `e` to memory, or takes out what was saved from it. It looks into the store, so two quick taps never save twice.
+    func toggleMemory(_ e: Entry) {
+        guard !temporary else { return }
+        hint = nil; savedLast = nil
+        if let m = SavedAnswers(app.memories.all)[e] {
+            app.memories.forget(m)
+            AccessibilityNotification.Announcement("Taken out of memory").post()
+        } else if app.memories.save(SavedAnswers.cut(e), learned: false, from: e.id) {
+            savedLast = e.id
+            AccessibilityNotification.Announcement("Remembered on this phone").post()
+        } else {
+            hint = "Already in memory."
+            AccessibilityNotification.Announcement("Already in memory.").post()
+        }
+    }
     func undoMemory(_ e: Entry) {
         app.memories.forget(e.text)
         entries.removeAll { $0.id == e.id }

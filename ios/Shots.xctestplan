@@ -17,6 +17,7 @@
   "testTargets": [
     {
       "selectedTests": [
+        "AnswerMemoryShotsUITests",
         "AuditShotsUITests",
         "BillFolderShotsUITests",
         "BillsJoinShotsUITests",

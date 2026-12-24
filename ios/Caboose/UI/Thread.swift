@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 
 extension Step {
@@ -313,12 +314,7 @@ struct EntryView: View {
     @ViewBuilder private var item: some View {
         switch entry.kind {
         case .memory:
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 4) { Stencil("Remembered on this phone"); Text(entry.text).voice(.small) }.frame(maxWidth: .infinity, alignment: .leading)
-                Button("Undo") { chat.undoMemory(entry) }.buttonStyle(WordButton())
-            }
-            .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 8).background(Ink.surface).overlay(alignment: .leading) { Rectangle().fill(Ink.red).frame(width: 4) }
-            .clipShape(.rect(bottomTrailingRadius: 14, topTrailingRadius: 14))
+            RememberedNote(text: entry.text) { chat.undoMemory(entry) }
         case .fault:
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) { Lamp(color: Ink.red).firstLine(of: .label); Stencil(entry.service?.title ?? (entry.cut ? "Cut off" : "Did not run"), Ink.redText) }
@@ -467,10 +463,11 @@ struct EntryView: View {
                     CopyButton(text: PastChats.plain(entry.text))
                     if chat.app.caps.aloud { icon(aloud.reading == entry.id ? "Stop reading" : "Read aloud", aloud.reading == entry.id ? "stop.fill" : "speaker.wave.2") { aloud.toggle(entry, chat) }.disabled(mute) }
                     if newest, !chat.busy { icon("Regenerate", "arrow.clockwise") { chat.regenerate() } }
-                    if !chat.temporary { PinButton(text: entry.text, app: chat.app) }
+                    if !chat.temporary { PinButton(entry: entry, chat: chat) }
                     more
                 }
                 .padding(.leading, -10)
+                SavedNote(entry: entry, chat: chat)
                 if aloud.steppedIn == entry.id { Text(Who.steppedIn).voice(.small, Ink.soft) }
                 if newest, let f = aloud.fault { Text(f).voice(.small, Ink.redText) }
                 if newest, let next = chat.next { Text(next).voice(.small, Ink.faint) }
@@ -641,14 +638,45 @@ private struct CopyButton: View {
     }
 }
 
+extension EnvironmentValues { @Entry var savedAnswers = SavedAnswers() }
+
+/// Looks into the memories once for the whole thread, and again only when they change.
+struct LooksUpSaved: ViewModifier {
+    @Query private var memories: [Memory]
+    func body(content: Content) -> some View { content.environment(\.savedAnswers, SavedAnswers(memories)) }
+}
+
 private struct PinButton: View {
-    let text: String, app: AppModel
-    @State private var done = false
+    let entry: Entry, chat: ChatModel
+    @Environment(\.savedAnswers) private var saved
     var body: some View {
-        Button(done ? "Saved to memory" : "Save to memory", systemImage: done ? "bookmark.fill" : "bookmark") {
-            app.memories.save(String(text.prefix(1000)), learned: false); done = true
+        let done = saved[entry] != nil
+        Button(done ? "Remove from memory" : "Save to memory", systemImage: done ? "bookmark.fill" : "bookmark") { chat.toggleMemory(entry) }
+            .labelStyle(.iconOnly).foregroundStyle(done ? Ink.green : Ink.soft).target()
+    }
+}
+
+/// Says under an answer that it was just saved. Its words stand above, so they are not said again.
+private struct SavedNote: View {
+    let entry: Entry, chat: ChatModel
+    @Environment(\.savedAnswers) private var saved
+    var body: some View { if chat.savedLast == entry.id, saved[entry] != nil { RememberedNote { chat.toggleMemory(entry) } } }
+}
+
+/// What was written to memory during a chat.
+private struct RememberedNote: View {
+    var text = ""
+    let undo: () -> Void
+    @Environment(\.dynamicTypeSize) private var type
+    var body: some View {
+        // In large text the words need the whole line.
+        let l = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 8))
+        l {
+            VStack(alignment: .leading, spacing: 4) { Stencil("Remembered on this phone"); if !text.isEmpty { Text(text).voice(.small) } }.frame(maxWidth: .infinity, alignment: .leading)
+            Button("Undo", action: undo).buttonStyle(WordButton())
         }
-        .labelStyle(.iconOnly).foregroundStyle(done ? Ink.green : Ink.soft).target().disabled(done)
+        .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 8).background(Ink.surface).overlay(alignment: .leading) { Rectangle().fill(Ink.red).frame(width: 4) }
+        .clipShape(.rect(bottomTrailingRadius: 14, topTrailingRadius: 14))
     }
 }
 

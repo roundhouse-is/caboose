@@ -37,7 +37,7 @@ struct BackupRestore {
         for m in try context.fetch(FetchDescriptor<Memory>()) { context.delete(m) }
         for m in doc.memories {
             let new = Memory(text: m.text, learned: m.source != "you")
-            new.created = Date(milliseconds: m.createdAt)
+            new.created = Date(milliseconds: m.createdAt); new.origin = nil
             context.insert(new)
         }
         if doc.skillsIncluded == true { try skills() }

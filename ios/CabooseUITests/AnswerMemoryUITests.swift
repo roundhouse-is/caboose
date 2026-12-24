@@ -1,0 +1,74 @@
+import XCTest
+
+private let ferry = "The ferry to Selvhaven leaves at 9:40 today."
+
+/// The bookmark under an answer, from the chat to the Memory page and back.
+final class AnswerMemoryUITests: ScreenTest {
+    func testSaveRemoveAndSaveAgain() {
+        server.add(.words(ferry))
+        open()
+        say("When does the ferry leave?")
+        seen(ferry)
+        let save = app.buttons["Save to memory"], remove = app.buttons["Remove from memory"], undo = app.buttons["Undo"]
+        XCTAssert(save.waitForExistence(timeout: patience))
+        save.tap()
+        XCTAssert(remove.waitForExistence(timeout: patience) && undo.exists && !save.exists)
+        undo.tap()
+        XCTAssert(save.waitForExistence(timeout: patience) && !undo.exists)
+        save.tap()
+        XCTAssert(remove.waitForExistence(timeout: patience))
+
+        // As after a restart: the chat still knows, and the note of the save is gone.
+        app.terminate()
+        app.launchEnvironment["CABOOSE_FRESH"] = nil
+        app.launch()
+        reopen()
+        XCTAssert(remove.waitForExistence(timeout: patience) && !undo.exists)
+        remove.tap()
+        XCTAssert(save.waitForExistence(timeout: patience))
+        save.tap()
+        XCTAssert(remove.waitForExistence(timeout: patience))
+
+        back(); tap("Memory")
+        let forget = button("Forget: \(ferry)")
+        XCTAssert(forget.waitForExistence(timeout: patience))
+        forget.tap()
+        XCTAssert(forget.waitForNonExistence(timeout: patience))
+        back(); reopen()
+        XCTAssert(save.waitForExistence(timeout: patience) && !remove.exists)
+    }
+    private func back() { app.navigationBars.buttons.firstMatch.tap() }
+    /// Into the chat, from the list or from the new chat that the app starts with.
+    private func reopen() {
+        let row = button("When does the ferry leave?")
+        if !row.waitForExistence(timeout: 3) { back() }
+        XCTAssert(row.waitForExistence(timeout: patience), "the chat is not in the list")
+        row.tap()
+        seen(ferry)
+    }
+}
+
+/// Pictures of an answer that is not saved, just saved with its note, and saved before.
+final class AnswerMemoryShotsUITests: ScreenTest {
+    private func shot(_ name: String) {
+        let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        a.name = name; a.lifetime = .keepAlways
+        add(a)
+    }
+    private func states(_ size: String) {
+        server.add(.words(ferry))
+        XCUIDevice.shared.appearance = .light
+        app.launchArguments = textSize(size)
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
+        open()
+        say("When does the ferry leave?")
+        let save = app.buttons["Save to memory"], remove = app.buttons["Remove from memory"]
+        XCTAssert(save.waitForExistence(timeout: patience))
+        lightAndDark { ground(isDark: $0 == "dark"); shot("empty-\($0)-\(size)") }
+        save.tap()
+        XCTAssert(remove.waitForExistence(timeout: patience) && app.buttons["Undo"].isHittable)
+        lightAndDark { ground(isDark: $0 == "dark"); shot("note-\($0)-\(size)") }
+    }
+    func testNormal() { states("normal") }
+    func testLargest() { states("largest") }
+}
