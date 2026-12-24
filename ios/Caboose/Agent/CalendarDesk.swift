@@ -5,9 +5,12 @@ import Foundation
 nonisolated struct RemoteEntry: Equatable, Sendable {
     let accountId: Int, accountLabel: String, calendar: RemoteCalendar, key: String
 }
-/// How often in a row a place refused the login, at times that lie apart, when it did last and when first.
+/// How often in a row a place refused the login, at times that lie apart, when it did last and when first. `tried` is a later try that ended
+/// in another fault.
 nonisolated struct CalendarRefusal: Codable, Equatable, Hashable, Sendable {
-    var times = 0, at = Date.distantPast, since = Date.distantPast
+    var times = 0, at = Date.distantPast, since = Date.distantPast, tried: Date?
+    /// The last try, however it ended.
+    var last: Date { max(at, tried ?? at) }
     /// What a person asks for rests for a minute. What Caboose does `alone` rests half an hour after the first no, as at the mail server, then
     /// a day: a server that is asked often locks the account.
     func rests(_ now: Date, alone: Bool) -> Bool { (0..<(!alone ? 60 : times < 2 ? MailDoor.second : 86_400)).contains(now.timeIntervalSince(at)) }
@@ -129,7 +132,7 @@ nonisolated enum CalendarLabels {
             if mail[id]?.calendarRefused[place] != nil { note { $0 = nil } }
             return out
         } catch let e as CalDavFault {
-            if e.refused { note { $0 = .again($0, now) } }
+            if e.refused { note { $0 = .again($0, now) } } else if mail[id]?.calendarRefused[place] != nil { note { $0?.tried = now } }
             throw e
         }
     }
@@ -139,12 +142,16 @@ nonisolated enum CalendarLabels {
     /// The refusal that the page of the mailbox tells: of the stored calendars, or of the search while there are none.
     static func refused(_ b: Mailbox) -> CalendarRefusal? {
         if b.caldavCalendars.isEmpty {
-            guard b.calendarState == "refused" else { return nil }
-            return b.calendarRefused[search] ?? b.calendarAt.map { CalendarRefusal(times: 1, at: $0, since: $0) }
+            switch b.calendarState {
+            case "refused": return b.calendarRefused[search] ?? b.calendarAt.map { CalendarRefusal(times: 1, at: $0, since: $0) }
+            // The try after it did not get an answer to the login.
+            case "offline", "error": var r = b.calendarRefused[search]; r?.tried = b.calendarAt; return r
+            default: return nil
+            }
         }
         let all = Set(b.caldavCalendars.map { LoginHosts.place($0.href) }).compactMap { b.calendarRefused[$0] }
         guard var first = all.min(by: { $0.since < $1.since }) else { return nil }
-        first.at = all.map(\.at).max() ?? first.at
+        first.at = all.map(\.at).max() ?? first.at; first.tried = all.compactMap(\.tried).max()
         return first
     }
     /// The person wants what `refused` tells to be tried again. At most once a minute, the page says when the last try was.

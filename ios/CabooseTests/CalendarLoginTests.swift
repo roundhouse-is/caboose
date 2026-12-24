@@ -20,6 +20,7 @@ private nonisolated final class CalendarWeb: URLProtocol, @unchecked Sendable {
     static func clear() { lock.withLock { kept = []; hosts = [:] } }
     static func answers(_ host: String, _ reply: @escaping @Sendable (URLRequest) -> Reply) { lock.withLock { hosts[host] = reply } }
     static func site(_ host: String, _ code: Int = 404) { answers(host) { _ in Reply(code: code, body: "<html><body>Welcome</body></html>") } }
+    static func lost(_ host: String) { lock.withLock { hosts[host] = nil } }
     static func moves(_ host: String, _ to: String, _ code: Int = 301) { answers(host) { _ in Reply(code: code, headers: ["Location": to]) } }
 
     private static func prop(_ href: String, _ props: String) -> String {
@@ -334,6 +335,23 @@ private nonisolated final class CalendarWeb: URLProtocol, @unchecked Sendable {
         #expect(CalendarDesk.refused(try box(id)) == CalendarRefusal(times: 2, at: start + 90, since: start), "since the first no")
         web.calendars("caldav.fastmail.com"); await desk().tryAgain(id, now: start + 180)
         #expect(try CalendarDesk.refused(box(id)) == nil && box(id).calendarState == "found")
+    }
+
+    /// Red while a new try that ended in another fault left the time of the refusal on the page.
+    @Test func aTryThatEndsInAnotherFaultIsTheLastTry() async throws {
+        for (kind, host) in [("a calendar", "imap.post.example"), ("the search", "caldav.fastmail.com")] {
+            web.site(host, 401)
+            let id = kind == "a calendar" ? try refusing() : try add("imap.fastmail.com", "Fastmail")
+            if kind == "a calendar" { _ = await read(0) } else { await desk().discover(id, now: start) }
+            for (n, code) in [403, 404, 0].enumerated() {
+                let at = start + Double(n + 2) * 60
+                if code == 0 { web.lost(host) } else { web.site(host, code) }
+                await desk().tryAgain(id, now: at)
+                let r = try #require(CalendarDesk.refused(try box(id)))
+                #expect(r.times == 1 && r.since == start && r.last == at, "\(code) of \(kind)")
+                #expect(!r.rests(at + 1, alone: false), "a lost network makes no question wait")
+            }
+        }
     }
 
     /// Red while a yes to a second place took the calendars at the mail server's own host off the list.

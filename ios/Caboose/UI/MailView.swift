@@ -803,7 +803,7 @@ struct MailboxView: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(MailShown.calendarRefused(refused.since)).voice(.small)
                                     // Without it a second refusal looks as if the tap had done nothing.
-                                    Text("Last tried \(Date.now.timeIntervalSince(refused.at) < 60 ? "just now" : app.shAt(refused.at))").voice(.small, Ink.soft)
+                                    Text("Last tried \(Date.now.timeIntervalSince(refused.last) < 60 ? "just now" : app.shAt(refused.last))").voice(.small, Ink.soft)
                                 }
                                 .accessibilityElement(children: .combine)
                                 Button("Try again") { Task { tryingCalendar = true; await app.calendars.tryAgain(id); tryingCalendar = false } }.voice(.strong, Ink.redText)
