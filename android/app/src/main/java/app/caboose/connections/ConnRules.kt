@@ -332,7 +332,8 @@ object ConnRules {
                 checking = checking,
                 monoName = true,
             )
-            eff == MailState.Offline || eff == MailState.Slow || eff is MailState.Failed -> ConnRow(
+            // One refusal is nothing yet: Caboose tries again by itself, see MailDoor.
+            eff == MailState.Offline || eff == MailState.Slow || eff is MailState.Failed && eff.fault != Fault.RefusedOnce -> ConnRow(
                 id = id,
                 group = ConnGroup.Mail,
                 name = address,

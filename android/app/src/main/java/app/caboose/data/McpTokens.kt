@@ -43,11 +43,17 @@ interface TokenStore {
     fun takePending(state: String): PendingAuth?
 }
 
-interface SecretBox { fun seal(plain: String): String; fun open(sealed: String): String }
+interface SecretBox {
+    fun seal(plain: String): String
+    fun open(sealed: String): String
+    /** [open] that tells a record which cannot be read now from one that never can. */
+    fun read(sealed: String): Opened = runCatching { open(sealed) }.getOrNull()?.ifEmpty { null }?.let { Opened.Text(it) } ?: Opened.Gone
+}
 
 object VaultBox : SecretBox {
     override fun seal(plain: String) = Vault.seal(plain)
     override fun open(sealed: String) = Vault.open(sealed)
+    override fun read(sealed: String) = Vault.read(sealed)
 }
 
 /**

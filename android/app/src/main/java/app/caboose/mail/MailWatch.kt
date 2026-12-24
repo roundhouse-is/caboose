@@ -160,7 +160,7 @@ object MailWatch {
     }
 
     /** One pass over every account. False when the mail servers could not be reached: nothing was looked at, so "nothing new" was not the answer. */
-    suspend fun pass(ctx: Context, wake: Boolean): Boolean = each(MailHub.accounts(ctx).ready()) { pass(ctx, it, wake) }
+    suspend fun pass(ctx: Context, wake: Boolean): Boolean { MailHub.recheck(ctx); return each(MailHub.accounts(ctx).ready()) { pass(ctx, it, wake) } }
 
     /** One pass over one account. Reads new mail past the watermark, runs the rules, answers due reminders. */
     suspend fun pass(ctx: Context, hub: MailCore, wake: Boolean): Reached = withContext(Dispatchers.IO) { hub.turn.withLock {
@@ -171,8 +171,7 @@ object MailWatch {
         if (!app.caboose.agent.Caps.of(Catalog.models, Prefs.get(ctx).value).email) return@withLock Reached.Skipped
         val judge = GatewayJudge(ctx)
         try {
-            val acct = MailTokens(hub).fresh()
-            ImapClient.open(acct).use { c ->
+            hub.door.open().use { c ->
                 val box = c.examine("INBOX")
                 val plan = Sync.plan(Watermark(p0.uidValidity, p0.lastUid).takeIf { p0.uidValidity != 0L }, box)
                 var last = plan.afterUid
@@ -184,7 +183,7 @@ object MailWatch {
                     last = Sync.advance(plan.afterUid, uids)
                 }
                 retries(ctx, hub, c, judge, now)
-                reminders(hub, c, acct.address, sameBox = !plan.reset, now) { MailNotif.reminder(ctx, it, hub.id) }
+                reminders(hub, c, hub.address, sameBox = !plan.reset, now) { MailNotif.reminder(ctx, it, hub.id) }
                 hub.store.update { it.copy(uidValidity = box.uidValidity, lastUid = last, lastOk = now, state = MailState.write(MailState.Connected), checkedAt = now, inbox = box.exists, backoffMin = 0, nextAt = 0, faultNotified = "") }
             }
             Reached.Yes
@@ -194,8 +193,9 @@ object MailWatch {
 
     internal fun fail(ctx: Context, hub: MailCore, f: MailException, now: Long) {
         if (hub.state() == null) return   // removed meanwhile
+        if (f.fault == Fault.Locked || f.fault == Fault.NotConnected) return   // says nothing about the mailbox
         val cause = f.fault.name
-        val notify = Sync.shouldNotifyFault(hub.store.value.faultNotified, cause) && f.fault != Fault.Offline
+        val notify = Sync.shouldNotifyFault(hub.store.value.faultNotified, cause) && f.fault != Fault.Offline && f.fault != Fault.RefusedOnce
         hub.store.update {
             val back = if (f.fault == Fault.Slow || f.fault == Fault.Other) Sync.backoff(it.backoffMin) else it.backoffMin
             it.copy(state = MailState.write(MailState.of(f.fault)), checkedAt = now, backoffMin = back, nextAt = if (back > 0) now + back * 60_000L else 0, faultNotified = if (notify) cause else it.faultNotified)

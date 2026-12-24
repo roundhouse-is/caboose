@@ -251,7 +251,7 @@ object SelfHelpApp {
         var primary = accounts.first(); var status = "Working"; var tone = "green"; var why = ""; var worst = 0; var fault = ""
         for (core in accounts) {
             val prefs = core.store.value; val st = core.state() ?: MailState.NeedsSignIn; val who = core.auth.who()
-            val view = app.caboose.ui.MailLogic.rowView(st, who?.label ?: "Mail", prefs.checkedAt, now)
+            val view = app.caboose.ui.MailLogic.rowView(core, now)
             val name = if (accounts.size == 1 && who?.address.isNullOrBlank()) "Mail" else (who?.address ?: "Mail account")
             val label = who?.label ?: "Mail"
             rows += "$name: ${view.tag.lowercase()}, ${view.line.trimEnd('.')}. Last checked ${at(prefs.checkedAt, now)}."
@@ -260,8 +260,8 @@ object SelfHelpApp {
             if (rank > worst) {
                 worst = rank; primary = core; tone = tone(view.tone); status = when { st == MailState.NeedsSignIn -> "Needs you"; rank >= 3 -> "Not working"; rank == 2 -> "Needs you"; else -> "Working" }
                 why = when {
+                    core.lost() || st is MailState.Failed -> view.line
                     st == MailState.NeedsSignIn -> "$label needs you to sign in again."
-                    st is MailState.Failed -> "$label refused the app password. It may have been revoked."
                     else -> "$label: ${view.line.trimEnd('.').replaceFirstChar { it.lowercase() }}."
                 }
                 fault = rec?.let { "${at(it.at, now)}, $label failed: ${it.code}." }.orEmpty()
@@ -437,7 +437,7 @@ object SelfHelpApp {
             "check_mail" -> {
                 val core = MailHub.accounts(ctx).get(target) ?: return "Error: There is no such mailbox."
                 return try {
-                    val n = MailHub.check(core)
+                    val n = MailHub.check(core) { MailHub.sync(ctx) }
                     book.clear("mail", core.id)
                     done("mail", "Checked mail: connected, $n messages in the inbox.")
                 } catch (e: MailException) { "Still not working: ${e.message}" }

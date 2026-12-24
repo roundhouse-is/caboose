@@ -66,7 +66,7 @@ private fun MailRow(core: MailCore, several: Boolean, onOpen: () -> Unit) {
     val prefs by core.store.flow.collectAsStateWithLifecycle()
     val state = core.state() ?: return
     val a = core.auth.who()
-    val v = MailLogic.rowView(state, a?.label ?: "Mail", prefs.checkedAt, System.currentTimeMillis())
+    val v = MailLogic.rowView(core, System.currentTimeMillis())
     val name = MailLogic.name(a?.address.orEmpty(), several)
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onOpen).padding(vertical = 6.dp).clearAndSetSemantics { contentDescription = "$name, ${v.tag.lowercase()}, ${v.line}" },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -415,11 +415,12 @@ fun MailDetailScreen(app: AppVm, account: String, onBack: () -> Unit, onSignIn: 
     var confirm by remember { mutableStateOf(false) }
     val state = core.state() ?: run { LaunchedEffect(Unit) { onBack() }; return }
     val a = core.auth.who()
-    val v = MailLogic.rowView(state, a?.label ?: "Mail", p.checkedAt, System.currentTimeMillis())
+    val v = MailLogic.rowView(core, System.currentTimeMillis())
+    val tryAgain = { scope.launch { runCatching { MailHub.check(core) { MailHub.sync(ctx) } } }; Unit }
     BackHandler(onBack = onBack)
     LaunchedEffect(Unit) {
         if (CalendarSeed.active) return@LaunchedEffect
-        if (state == MailState.Connected || state == MailState.Offline) runCatching { MailHub.check(core) }
+        if (state == MailState.Connected || state == MailState.Offline) runCatching { MailHub.check(core, tap = false) }
         if (p.calendarState.isEmpty() || p.caldavCalendars.isEmpty()) runCatching { CalendarHub.syncAccount(ctx, core) }
     }
 
@@ -435,13 +436,17 @@ fun MailDetailScreen(app: AppVm, account: String, onBack: () -> Unit, onSignIn: 
             Row(Modifier.clearAndSetSemantics { contentDescription = "Mail, ${v.tag.lowercase()}, ${v.line}" }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Lamp(tone(v.tone), 10.dp, pulse = v.pulse); Text(v.tag, style = T.label, color = C.text); Text(v.line, style = T.small, color = C.text2, modifier = Modifier.weight(1f))
             }
-            Text(a?.address.orEmpty(), style = T.mono, color = C.text3)
-            when (v.action) {
-                "Replace password", "Sign in" -> TextAction(v.action) { MailSignIn.reset(); onSignIn() }
-                "Retry" -> TextAction("Retry") { scope.launch { runCatching { MailHub.check(core) } } }
-                "Learn more" -> TextAction("Learn more") { ShareFiles.startOrSay(ctx, Intent(Intent.ACTION_VIEW, Uri.parse(MailLogic.LEARN_MORE_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), false) }
-                else -> {}
+            if (a != null) Text(a.address, style = T.mono, color = C.text3)
+            // Without it a second refusal looks as if the tap had done nothing.
+            if (v.again && v.tone == LampTone.Red) Text("Last tried ${MailLogic.ago(System.currentTimeMillis(), p.checkedAt)}", style = T.small, color = C.text3)
+            val act: (() -> Unit)? = when (v.action) {
+                "Replace password", "Sign in" -> ({ MailSignIn.reset(); onSignIn() })
+                "Learn more" -> ({ ShareFiles.startOrSay(ctx, Intent(Intent.ACTION_VIEW, Uri.parse(MailLogic.LEARN_MORE_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), false) })
+                else -> null
             }
+            if (act != null && v.again) ButtonPair(even = false) { OutlineButton("Try again", onClick = tryAgain); PrimaryButton(v.action.orEmpty(), onClick = act) }
+            else if (act != null) TextAction(v.action.orEmpty(), onClick = act)
+            else if (v.again) TextAction("Try again", onClick = tryAgain)
             Rule()
             MailPermissions(core, ctx, detail = true)
 

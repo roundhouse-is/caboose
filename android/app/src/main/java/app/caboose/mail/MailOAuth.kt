@@ -197,7 +197,8 @@ class MailTokens(private val core: MailCore, private val http: OkHttpClient = Ht
     fun fresh(): MailAccount = synchronized(core) { renewed() }
 
     private fun renewed(): MailAccount {
-        val a = core.auth.get() ?: throw MailException(Fault.PasswordRefused, "Mail is not connected.")
+        val a = core.auth.get() ?: throw core.door.shut()
+        if (core.store.value.shutSince > 0) core.store.update { it.copy(shutSince = 0) }
         if (a.kind != AccountKind.imap_oauth) return a
         val p = OAuthProvider.of(a.oauth) ?: throw signInAgain(OAuthProvider.Google, "This account has no sign-in to renew.")
         val now = clock()
@@ -209,7 +210,7 @@ class MailTokens(private val core: MailCore, private val http: OkHttpClient = Ht
         val client = clientFor(p)
         if (client.clientId.isBlank()) throw signInAgain(p, MailOAuth.NO_CLIENT)
         return when (val o = MailOAuth.refresh(http, client, a.refresh, now, a.scope)) {
-            is TokenOutcome.Ok -> a.copy(secret = o.access, refresh = o.refresh, expiresAt = o.expiresAt, scope = o.scope).also { if (!core.auth.replace(it)) throw MailException(Fault.PasswordRefused, "Mail is not connected.") }
+            is TokenOutcome.Ok -> a.copy(secret = o.access, refresh = o.refresh, expiresAt = o.expiresAt, scope = o.scope).also { if (!core.auth.replace(it)) throw MailException(Fault.NotConnected, "Mail is not connected.") }
             TokenOutcome.SignInAgain, TokenOutcome.NeedsAdmin -> throw signInAgain(p, MailOAuth.explain(p))
             is TokenOutcome.Config -> throw signInAgain(p, o.line)
             is TokenOutcome.Transient -> throw MailException(Fault.Offline, o.line)

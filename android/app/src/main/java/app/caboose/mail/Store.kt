@@ -60,6 +60,11 @@ data class MailPrefs(
     val calendarState: String = "",
     /** Plain words for a calendar discovery fault. */
     val calendarNote: String = "",
+    /** How often in a row the server refused the stored sign-in, at times that lie apart, and when it did first. Two mark the mailbox, see [MailDoor]. */
+    val refusals: Int = 0,
+    val refusedAt: Long = 0,
+    /** Since when this phone could not open the sealed record, 0 when it could. */
+    val shutSince: Long = 0,
 )
 
 class MailStore(private val kv: Kv, id: String = MailKeys.FIRST) {
@@ -95,15 +100,27 @@ class MailStore(private val kv: Kv, id: String = MailKeys.FIRST) {
 }
 
 /** One account and its state, as the rest of the app sees them. */
-class MailCore(val auth: MailAuthStore, val store: MailStore, private val secrets: MailSecrets = MailSecrets.shared, val id: String = MailKeys.FIRST) {
+class MailCore(val auth: MailAuthStore, val store: MailStore, private val secrets: MailSecrets = MailSecrets.shared, val id: String = MailKeys.FIRST, clock: () -> Long = System::currentTimeMillis, connect: (MailAccount) -> ImapClient = { ImapClient.open(it) }) {
+    private val clock = clock
+    val door = MailDoor(this, clock, connect)
     /** One pass at a time, so the poller and the open connection do not both read past the same watermark. */
     val turn = Mutex()
 
-    /** Null when the account is not there any more. A record this phone cannot open reads as NeedsSignIn. */
+    /** Null when the account is not there any more. A record this phone can never open again reads as NeedsSignIn, also one that did not open for a day. */
     fun state(): MailState? {
         if (!auth.present()) return null
-        if (auth.who() == null) return MailState.NeedsSignIn
-        return MailState.parse(store.value.state)
+        val since = store.value.shutSince
+        val lost = if (since > 0 && clock() - since >= SHUT_MS) auth.get() == null else auth.who() == null && auth.gone
+        return if (lost) MailState.NeedsSignIn else MailState.parse(store.value.state)
+    }
+
+    /** What is saved for this account does not open any more, and only the person can bring it back. */
+    fun lost(): Boolean = state() == MailState.NeedsSignIn && auth.who().let { it == null || store.value.shutSince > 0 }
+
+    /** Marked by a version that took any no for a refused password. The stored sign-in was not tried a second time. */
+    fun doubtful(): Boolean = store.value.let { p ->
+        val s = MailState.parse(p.state)
+        p.refusals < 2 && (s is MailState.Failed && s.fault.refused || s == MailState.NeedsSignIn && p.signInNote.isBlank()) && auth.who() != null
     }
 
     fun ready(): Boolean = state()?.hasCredentials == true
@@ -119,7 +136,8 @@ class MailCore(val auth: MailAuthStore, val store: MailStore, private val secret
     /** A new password or token for the same account: rules and reminders stay. */
     fun reauth(a: MailAccount, now: Long) {
         auth.put(a)
-        store.update { it.copy(state = MailState.write(MailState.Connected), checkedAt = now, backoffMin = 0, nextAt = 0, faultNotified = "", signInNote = "") }
+        store.update { it.copy(state = MailState.write(MailState.Connected), checkedAt = now, backoffMin = 0, nextAt = 0, faultNotified = "", signInNote = "", refusals = 0, refusedAt = 0, shutSince = 0) }
+        door.forget()
     }
 
     fun setState(s: MailState, now: Long) = store.update { it.copy(state = MailState.write(s), checkedAt = now) }
@@ -128,6 +146,8 @@ class MailCore(val auth: MailAuthStore, val store: MailStore, private val secret
     internal fun remove() {
         auth.remove(); store.clear(); secrets.clear(id); CodeCards.shared.clearOf(id)
     }
+
+    private companion object { const val SHUT_MS = 86_400_000L }
 }
 
 /** Addresses that showed up in mail text read during this process. A send to one is a send nobody typed. */

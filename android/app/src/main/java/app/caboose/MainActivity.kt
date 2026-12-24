@@ -130,6 +130,7 @@ class CabooseApp : Application() {
         app.caboose.folders.FolderDesk.sweep(this)
         app.caboose.folders.FolderWatch.watch(this)
         app.caboose.folders.AheadWatch.watch(this)
+        app.caboose.agent.ContextEngine.scope.launch { runCatching { app.caboose.mail.MailHub.recheck(this@CabooseApp) } }
         app.caboose.agent.ContextEngine.scope.launch { runCatching { app.caboose.shop.WaitingJob.resume(this@CabooseApp) } }
         runCatching {
             getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {

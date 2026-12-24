@@ -13,8 +13,17 @@ import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
 
 /** Why a mail connection failed, in the terms the lamp table uses. */
-/** [SignInAgain] is an OAuth account whose token or refresh was ended: the lamp shows SIGN IN and rules stay. [Unsure] is a mail that may have gone out. */
-enum class Fault { PasswordRefused, AppPasswordsOff, Cert, Offline, Slow, Other, SignInAgain, NeedsAppPassword, Unsure }
+/**
+ * [SignInAgain] is an OAuth account whose token or refresh was ended: the lamp shows SIGN IN and rules stay. [Unsure] is a mail that may have gone out.
+ * [RefusedOnce] is a stored sign-in that was refused and gets a second try, see [MailDoor]. [Locked] is a record this phone cannot open just now, and
+ * [NotConnected] one that is gone, off or can never be opened again. The last two are never stored.
+ */
+enum class Fault {
+    PasswordRefused, AppPasswordsOff, Cert, Offline, Slow, Other, SignInAgain, NeedsAppPassword, Unsure, RefusedOnce, Locked, NotConnected;
+
+    /** The server said no to the sign-in itself. */
+    val refused get() = this == PasswordRefused || this == AppPasswordsOff || this == NeedsAppPassword || this == SignInAgain
+}
 
 /** [message] never carries an address, a subject or a secret. */
 class MailException(val fault: Fault, message: String) : IOException(message)
@@ -25,9 +34,41 @@ object Faults {
     private val normalPassword = Regex("(?i)(application-specific password|app password)")
     private val closed = Regex("(?i)(less secure|\\[WEBALERT|web login required|not enabled for imap)")
 
-    /** What an IMAP or SMTP refusal means. [text] is the server's words and is not kept. */
-    fun refusal(text: String): MailException = when {
-        throttle.containsMatchIn(text) -> MailException(Fault.Slow, "The mail server asked Caboose to slow down.")
+    /** RFC 5530 and what the large services add. The code of an answer says more than its words, which can be in any language. */
+    private val code = Regex("\\[([A-Za-z]+)[\\] ]")
+    private val busy = setOf("LIMIT", "INUSE", "THROTTLED", "OVERQUOTA")
+    private val later = setOf("UNAVAILABLE", "SERVERBUG", "CONTACTADMIN", "PRIVACYREQUIRED")
+    private val denied = setOf("AUTHENTICATIONFAILED", "AUTHORIZATIONFAILED", "EXPIRED")
+    private fun code(text: String) = code.find(text)?.groupValues?.get(1)?.uppercase().orEmpty()
+
+    private fun slow() = MailException(Fault.Slow, "The mail server asked Caboose to slow down.")
+    /** Debug builds only. A code that is not known may be anything the server wrote, so it is not kept. */
+    private fun note(command: String, code: String) {
+        if (app.caboose.BuildConfig.DEBUG) android.util.Log.d("CabooseMail", "$command no, code ${if (code in busy || code in later || code in denied || code == "ALERT") code else if (code.isEmpty()) "none" else "other"}")
+    }
+
+    /** A no to a [command] of somebody who is signed in, or to the greeting. It says nothing about the password. */
+    fun no(command: String, text: String): MailException {
+        val c = code(text); note(command, c)
+        return if (c in busy || c.isEmpty() && throttle.containsMatchIn(text)) slow() else MailException(Fault.Other, "The mail server could not do that just now.")
+    }
+
+    /** A no to a sign-in. Null when the code says that it was not about the password. */
+    private fun notNow(text: String): MailException? {
+        val c = code(text); note("sign-in", c)
+        return if (c in busy) slow() else if (c in later) MailException(Fault.Other, "The mail server does not let Caboose in just now.") else null
+    }
+
+    fun login(text: String): MailException = notNow(text) ?: if (code(text) in denied) denial(text) else refusal(text)
+    fun oauthLogin(text: String): MailException = notNow(text) ?: if (code(text) in denied) ended() else oauthRefusal(text)
+
+    /** The password was on its way when the line was cut. That is no answer, and a server that does it is not asked again at once. */
+    fun cut(e: java.io.IOException): MailException = e as? MailException ?: MailException(Fault.Other, "The mail server ended the connection during the sign-in.")
+
+    /** What the words of a refused sign-in mean, over IMAP without a code or over SMTP. [text] is not kept. */
+    fun refusal(text: String): MailException = if (throttle.containsMatchIn(text)) slow() else denial(text)
+
+    private fun denial(text: String): MailException = when {
         normalPassword.containsMatchIn(text) -> MailException(Fault.NeedsAppPassword, "That is your normal password. This account needs an app password, made for Caboose only.")
         closed.containsMatchIn(text) -> MailException(Fault.AppPasswordsOff, "This account does not let mail apps in with an app password. In an organisation, an administrator can allow it.")
         else -> MailException(Fault.PasswordRefused, "The mail server refused the password. It may have been revoked.")
@@ -38,8 +79,8 @@ object Faults {
 
     /** A refused XOAUTH2 login. A fresh token that is refused means the sign-in ended, never a password. */
     fun oauthRefusal(text: String): MailException =
-        if (throttle.containsMatchIn(text)) MailException(Fault.Slow, "The mail server asked Caboose to slow down.")
-        else MailException(Fault.SignInAgain, "The mail server ended this sign-in. Sign in again.")
+        if (throttle.containsMatchIn(text)) slow() else ended()
+    private fun ended() = MailException(Fault.SignInAgain, "The mail server ended this sign-in. Sign in again.")
 
     fun classify(t: Throwable): MailException = when {
         t is MailException -> t

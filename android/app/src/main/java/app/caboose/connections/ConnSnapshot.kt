@@ -105,7 +105,7 @@ object ConnSnapshot {
                     val prefs = core.store.value
                     val st = core.state() ?: MailState.NeedsSignIn
                     val who = core.auth.who()
-                    val v = MailLogic.rowView(st, who?.label ?: "Mail", prefs.checkedAt, System.currentTimeMillis())
+                    val v = MailLogic.rowView(core, System.currentTimeMillis())
                     val detail = when (st) {
                         MailState.Connected -> when {
                             prefs.caldavCalendars.isNotEmpty() && prefs.rules.isNotEmpty() -> "Mail and ${prefs.caldavCalendars.size} ${if (prefs.caldavCalendars.size == 1) "calendar" else "calendars"} · ${prefs.rules.size} ${if (prefs.rules.size == 1) "rule" else "rules"}"

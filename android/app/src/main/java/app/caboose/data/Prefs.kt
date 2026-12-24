@@ -17,6 +17,15 @@ import javax.crypto.spec.GCMParameterSpec
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
+/** What came of opening a sealed text. */
+sealed interface Opened {
+    data class Text(val plain: String) : Opened { override fun toString() = "Text(redacted)" }
+    /** The Keystore did not answer. The same text may open a moment later. */
+    data object NotNow : Opened
+    /** Another key sealed it, or it is damaged. It never opens again. */
+    data object Gone : Opened
+}
+
 /**
  * AES-256-GCM sealing of short secrets under a key from [key]. The output is base64 of IV + ciphertext + tag, so the
  * same secret seals to different text each time and a changed byte opens to "". Pure JVM, so it can be tested.
@@ -30,12 +39,18 @@ class Sealer(private val key: () -> SecretKey) {
     }
     fun open(sealed: String): String {
         if (sealed.isEmpty()) return ""
+        return (read(sealed) as? Opened.Text)?.plain.orEmpty()
+    }
+    fun read(sealed: String): Opened {
         return try {
             val raw = Base64.getDecoder().decode(sealed)
             val c = Cipher.getInstance("AES/GCM/NoPadding")
             c.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, raw.copyOfRange(0, 12)))
-            String(c.doFinal(raw.copyOfRange(12, raw.size)))
-        } catch (_: Exception) { "" }
+            Opened.Text(String(c.doFinal(raw.copyOfRange(12, raw.size))))
+        } catch (e: Exception) {
+            val never = e is javax.crypto.AEADBadTagException || e is IllegalArgumentException || e is IndexOutOfBoundsException || e is android.security.keystore.KeyPermanentlyInvalidatedException
+            if (never) Opened.Gone else Opened.NotNow
+        }
     }
 }
 
@@ -57,6 +72,7 @@ object Vault {
     private val sealer = Sealer { key() }
     fun seal(plain: String): String = sealer.seal(plain)
     fun open(sealed: String): String = sealer.open(sealed)
+    fun read(sealed: String): Opened = sealer.read(sealed)
 }
 
 data class Settings(

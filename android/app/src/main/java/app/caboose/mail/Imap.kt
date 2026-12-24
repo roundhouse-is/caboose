@@ -77,7 +77,7 @@ class ImapClient(private val wire: Wire) : AutoCloseable {
 
     fun greeting() {
         val l = wire.readLine()
-        if (!l.startsWith("* OK") && !l.startsWith("* PREAUTH")) throw Faults.refusal(l)
+        if (!l.startsWith("* OK") && !l.startsWith("* PREAUTH")) throw Faults.no("greeting", l)
     }
 
     private val exists = Regex("^\\* \\d+ EXISTS")
@@ -113,16 +113,18 @@ class ImapClient(private val wire: Wire) : AutoCloseable {
         }
     }
 
-    private fun need(r: Reply): Reply { if (!r.ok) throw Faults.refusal(r.text); return r }
+    private fun need(command: String, r: Reply): Reply { if (!r.ok) throw Faults.no(command, r.text); return r }
 
     fun login(user: String, pass: String) {
         listOf(user, pass).forEach { if (it.any { c -> c == '\r' || c == '\n' || c == '\u0000' }) throw MailException(Fault.PasswordRefused, "The password has a character a mail server cannot take.") }
-        val r = command("LOGIN ${ImapSearch.quote(user)} ${ImapSearch.quote(pass)}")
-        if (!r.ok) throw Faults.refusal(r.text)
+        val r = try { command("LOGIN ${ImapSearch.quote(user)} ${ImapSearch.quote(pass)}") } catch (e: java.io.IOException) { throw Faults.cut(e) }
+        if (!r.ok) throw Faults.login(r.text)
     }
 
     /** XOAUTH2 initial response: `user=<address>^Aauth=Bearer <token>^A^A`, base64 encoded. */
-    fun authenticateXoauth2(user: String, token: String) {
+    fun authenticateXoauth2(user: String, token: String) = try { xoauth2Login(user, token) } catch (e: java.io.IOException) { throw Faults.cut(e) }
+
+    private fun xoauth2Login(user: String, token: String) {
         val tag = "A${++n}"
         wire.writeLine("$tag AUTHENTICATE XOAUTH2 ${xoauth2(user, token)}")
         while (true) {
@@ -131,13 +133,13 @@ class ImapClient(private val wire: Wire) : AutoCloseable {
             if (l.startsWith("+")) { wire.writeLine(""); continue }
             if (l.startsWith("$tag ")) {
                 if (l.substring(tag.length + 1).startsWith("OK", true)) return
-                throw Faults.oauthRefusal(l)
+                throw Faults.oauthLogin(l)
             }
         }
     }
 
     fun capabilities(): Set<String> {
-        val r = need(command("CAPABILITY"))
+        val r = need("CAPABILITY", command("CAPABILITY"))
         return r.lines.filter { it.text.startsWith("* CAPABILITY", true) }.flatMap { it.text.split(' ').drop(2) }.map { it.uppercase() }.toSet()
     }
 
@@ -151,7 +153,7 @@ class ImapClient(private val wire: Wire) : AutoCloseable {
         val tag = "A${++n}"
         wire.writeLine("$tag IDLE")
         val first = wire.readLine()
-        if (!first.startsWith("+")) throw Faults.refusal(first)
+        if (!first.startsWith("+")) throw Faults.no("IDLE", first)
         var end = IdleEnd.Renewed
         wire.timeout(waitMs)
         try {
@@ -162,7 +164,7 @@ class ImapClient(private val wire: Wire) : AutoCloseable {
         while (true) {
             val l = wire.readLine()
             if (exists.containsMatchIn(l)) end = IdleEnd.Pushed
-            if (l.startsWith("$tag ")) { if (!l.substring(tag.length + 1).startsWith("OK", true)) throw Faults.refusal(l); return end }
+            if (l.startsWith("$tag ")) { if (!l.substring(tag.length + 1).startsWith("OK", true)) throw Faults.no("IDLE", l); return end }
         }
     }
 
@@ -170,7 +172,7 @@ class ImapClient(private val wire: Wire) : AutoCloseable {
     fun abort() { runCatching { wire.close() } }
 
     fun examine(folder: String = "INBOX"): Mailbox {
-        val r = need(command("EXAMINE ${ImapSearch.quote(folder)}"))
+        val r = need("EXAMINE", command("EXAMINE ${ImapSearch.quote(folder)}"))
         var exists = 0; var validity = 0L; var next = 0L
         for (u in r.lines) {
             Regex("^\\* (\\d+) EXISTS").find(u.text)?.let { exists = it.groupValues[1].toInt() }
@@ -181,7 +183,7 @@ class ImapClient(private val wire: Wire) : AutoCloseable {
     }
 
     fun search(criteria: String): List<Long> {
-        val r = need(command("UID SEARCH $criteria"))
+        val r = need("SEARCH", command("UID SEARCH $criteria"))
         return r.lines.filter { it.text.startsWith("* SEARCH") }.flatMap { it.text.removePrefix("* SEARCH").trim().split(' ') }.mapNotNull { it.toLongOrNull() }.sorted()
     }
 
@@ -189,7 +191,7 @@ class ImapClient(private val wire: Wire) : AutoCloseable {
     fun fetch(uids: List<Long>, section: String, partial: String = ""): List<Fetched> {
         if (uids.isEmpty()) return emptyList()
         val set = uids.joinToString(",")
-        val r = need(command("UID FETCH $set (UID FLAGS INTERNALDATE BODY.PEEK[$section]$partial)"))
+        val r = need("FETCH", command("UID FETCH $set (UID FLAGS INTERNALDATE BODY.PEEK[$section]$partial)"))
         return r.lines.filter { it.text.contains(" FETCH ") && it.literals.isNotEmpty() }.mapNotNull { u ->
             val uid = Regex("UID (\\d+)").find(u.text)?.groupValues?.get(1)?.toLongOrNull() ?: return@mapNotNull null
             val flags = Regex("FLAGS \\(([^)]*)\\)").find(u.text)?.groupValues?.get(1).orEmpty()
@@ -199,14 +201,14 @@ class ImapClient(private val wire: Wire) : AutoCloseable {
     }
 
     /** The files of message [uid], by the number the server gives each part. The message itself is not fetched. */
-    fun files(uid: Long): List<MailFile> = need(command("UID FETCH $uid (UID BODYSTRUCTURE)")).lines.firstOrNull { it.text.contains("BODYSTRUCTURE", true) }?.let { BodyStructure.files(it.text, it.literals) }.orEmpty()
+    fun files(uid: Long): List<MailFile> = need("FETCH", command("UID FETCH $uid (UID BODYSTRUCTURE)")).lines.firstOrNull { it.text.contains("BODYSTRUCTURE", true) }?.let { BodyStructure.files(it.text, it.literals) }.orEmpty()
 
     /** Writes part [section] of [uid] to [to], still encoded, a piece at a time, so that neither a long file nor a dead network holds it all. */
     fun save(uid: Long, section: String, to: java.io.OutputStream, max: Long, alive: () -> Unit) {
         var at = 0L
         while (at < max) {
             alive()
-            val r = need(command("UID FETCH $uid (UID BODY.PEEK[$section]<$at.$PIECE>)"))
+            val r = need("FETCH", command("UID FETCH $uid (UID BODY.PEEK[$section]<$at.$PIECE>)"))
             val got = r.lines.firstOrNull { it.text.contains(" FETCH ") && it.literals.isNotEmpty() }?.literals?.first() ?: return
             to.write(got); at += got.size
             if (got.size < PIECE) return
@@ -214,7 +216,7 @@ class ImapClient(private val wire: Wire) : AutoCloseable {
     }
 
     fun folders(): List<Folder> {
-        val r = need(command("LIST \"\" \"*\""))
+        val r = need("LIST", command("LIST \"\" \"*\""))
         return r.lines.mapNotNull { u ->
             val m = Regex("^\\* LIST \\(([^)]*)\\) (?:\"[^\"]*\"|NIL) (.+)$").find(u.text) ?: return@mapNotNull null
             Folder(m.groupValues[2].trim().trim('"'), m.groupValues[1])
@@ -228,11 +230,11 @@ class ImapClient(private val wire: Wire) : AutoCloseable {
         val tag = "A${++n}"
         wire.writeLine("$tag APPEND ${ImapSearch.quote(folder)} ($flags) {${message.size}}")
         val cont = wire.readLine()
-        if (!cont.startsWith("+")) throw Faults.refusal(cont)
+        if (!cont.startsWith("+")) throw Faults.no("APPEND", cont)
         wire.write(message); wire.write("\r\n".toByteArray())
         while (true) {
             val l = wire.readLine()
-            if (l.startsWith("$tag ")) { if (!l.substring(tag.length + 1).startsWith("OK", true)) throw Faults.refusal(l); return }
+            if (l.startsWith("$tag ")) { if (!l.substring(tag.length + 1).startsWith("OK", true)) throw Faults.no("APPEND", l); return }
         }
     }
 

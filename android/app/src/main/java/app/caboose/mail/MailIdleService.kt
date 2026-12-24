@@ -170,7 +170,7 @@ private class IdleLine(private val ctx: Context, private val core: MailCore, pri
         fun tell(e: IdleMachine.Event) { if (mine == gen) events.trySend(mine to e) }
         session = scope.launch {
             try {
-                ImapClient.open(MailTokens(core).fresh()).use { c ->
+                core.door.open().use { c ->
                     live = c
                     // Ended while it was connecting: end() had no connection to close yet.
                     if (mine != gen) return@launch
@@ -185,7 +185,7 @@ private class IdleLine(private val ctx: Context, private val core: MailCore, pri
             } catch (e: Exception) {
                 val f = Faults.classify(e)
                 val kind = when (f.fault) {
-                    Fault.SignInAgain, Fault.PasswordRefused, Fault.AppPasswordsOff, Fault.NeedsAppPassword -> IdleMachine.FailKind.Auth
+                    Fault.SignInAgain, Fault.PasswordRefused, Fault.AppPasswordsOff, Fault.NeedsAppPassword, Fault.NotConnected -> IdleMachine.FailKind.Auth
                     Fault.Cert -> IdleMachine.FailKind.Cert
                     else -> IdleMachine.FailKind.Transient
                 }

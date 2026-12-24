@@ -9,6 +9,9 @@ import app.caboose.data.Prefs
 import app.caboose.net.RhException
 import app.caboose.surfaces.Approvals
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -36,7 +39,6 @@ class ImapBackend(address: String, private val fakeOpen: (() -> ImapClient)? = n
 
     override val own = address.lowercase()
 
-    /** For an OAuth account this refreshes the access token when it is about to end. */
     private fun open() = fakeOpen?.invoke() ?: ImapClient.open(account())
 
     private fun folderName(c: ImapClient, folder: String) = if (folder == "all") c.special("\\All", "INBOX") else "INBOX"
@@ -133,8 +135,9 @@ object MailHub {
     }
 
     fun backend(core: MailCore): MailBackend {
-        if (!core.ready()) throw MailException(Fault.PasswordRefused, "Mail is not connected.")
-        return ImapBackend(core.address) { MailTokens(core).fresh() }
+        if (!core.ready()) throw MailException(Fault.NotConnected, "Mail is not connected.")
+        if (core.auth.who() == null) throw core.door.shut()
+        return ImapBackend(core.address, { core.door.open() }) { MailTokens(core).fresh() }
     }
 
     fun linked(core: MailCore) = Linked(core.id, core.address, core.store, when {
@@ -157,14 +160,40 @@ object MailHub {
         catch (e: Exception) { throw Faults.classify(e) }
     }
 
-    /** Checks a stored account and records the state. */
-    suspend fun check(core: MailCore): Int {
-        if (core.auth.who() == null) throw MailException(Fault.PasswordRefused, "Mail is not connected.")
+    /**
+     * Checks a stored account and records the state. With [tap] the person asked for it, so it does not wait for its turn. [works] runs after a
+     * good one. A check that has begun runs to its end, also when the page is left: "Checking" is never what stays.
+     */
+    suspend fun check(core: MailCore, tap: Boolean = true, works: () -> Unit = {}): Int = withContext(Dispatchers.IO + NonCancellable) {
+        val before = core.store.value.state
         core.setState(MailState.Checking, System.currentTimeMillis())
-        return try {
-            verify(withContext(Dispatchers.IO) { MailTokens(core).fresh() }).also { n -> core.store.update { it.copy(state = MailState.write(MailState.Connected), checkedAt = System.currentTimeMillis(), inbox = n, backoffMin = 0, nextAt = 0, faultNotified = "") } }
-        } catch (e: MailException) { core.setState(MailState.of(e.fault), System.currentTimeMillis()); throw e }
+        try {
+            val n = try { core.door.open(tap).use { it.examine("INBOX").exists } } catch (e: Exception) { throw Faults.classify(e) }
+            core.store.update { it.copy(state = MailState.write(MailState.Connected), checkedAt = System.currentTimeMillis(), inbox = n, backoffMin = 0, nextAt = 0, faultNotified = "") }
+            works(); n
+        } catch (e: MailException) {
+            if (e.fault == Fault.Locked || e.fault == Fault.NotConnected) core.store.update { it.copy(state = before) } else core.setState(MailState.of(e.fault), System.currentTimeMillis())
+            throw e
+        }
     }
+
+    private val recheck = Mutex()
+
+    /**
+     * Tries the stored sign-in of each mailbox that an older version marked, one after another. The old mark counts as the first no. It goes away
+     * only with a result, so whatever stops this half way leaves the rest for the next time. True when there was one.
+     */
+    internal suspend fun recheck(all: List<MailCore>): Boolean = recheck.withLock {
+        val some = all.filter { it.doubtful() }
+        for (c in some) {
+            c.store.update { it.copy(refusals = 1, refusedAt = 0) }
+            runCatching { check(c, tap = false) }
+        }
+        some.isNotEmpty()
+    }
+
+    /** At the start of the app and of the mail job, so that a mailbox works again after an update without a tap. */
+    suspend fun recheck(ctx: Context) { if (recheck(accounts(ctx).all)) sync(ctx) }
 
     /** Brings the job and the open connections in line with the accounts and their switches. Call after any change to either. */
     fun sync(ctx: Context) {

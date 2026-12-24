@@ -1,6 +1,7 @@
 package app.caboose.mail
 
 import android.content.Context
+import app.caboose.data.Opened
 import app.caboose.data.SecretBox
 import app.caboose.data.VaultBox
 import kotlinx.serialization.Serializable
@@ -148,7 +149,7 @@ sealed interface MailState {
     val hasCredentials get() = when (this) { NeedsSignIn, Disabled -> false; is Failed -> fault != Fault.PasswordRefused && fault != Fault.AppPasswordsOff && fault != Fault.NeedsAppPassword; else -> true }
 
     companion object {
-        fun of(f: Fault): MailState = when (f) { Fault.Offline -> Offline; Fault.Slow -> Slow; Fault.SignInAgain -> NeedsSignIn; else -> Failed(f) }
+        fun of(f: Fault): MailState = when (f) { Fault.Offline -> Offline; Fault.Slow -> Slow; Fault.SignInAgain, Fault.NotConnected -> NeedsSignIn; else -> Failed(f) }
         fun parse(s: String): MailState = when {
             s == "Connected" -> Connected; s == "Offline" -> Offline; s == "Slow" -> Slow; s == "NeedsSignIn" -> NeedsSignIn; s == "Disabled" -> Disabled; s == "Checking" -> Checking
             s.startsWith("Failed:") -> Failed(runCatching { Fault.valueOf(s.removePrefix("Failed:")) }.getOrDefault(Fault.Other))
@@ -186,7 +187,7 @@ class PrefsKv(ctx: Context, file: String) : Kv {
 
 /**
  * One account, sealed with the Keystore key behind Vault in a preferences file of its own so the backup rules can exclude it by name.
- * A record that cannot be opened (key lost, restored on another phone) reads as signed out.
+ * A record that can never be opened again (key lost, restored on another phone) reads as signed out. One that cannot be opened just now does not.
  */
 class MailAuthStore(private val kv: Kv, private val box: SecretBox = VaultBox, id: String = MailKeys.FIRST) {
     private val json = Json { ignoreUnknownKeys = true }
@@ -195,7 +196,16 @@ class MailAuthStore(private val kv: Kv, private val box: SecretBox = VaultBox, i
 
     /** True when a record exists, even one this phone cannot open. */
     fun present() = kv.has(key)
-    fun get(): MailAccount? = kv.get(key)?.let { sealed -> open(sealed)?.also { known = sealed to it.bare() } }
+    /** True when the last look at the record found that this phone can never open it. */
+    @Volatile var gone = false; private set
+    /** Null when there is no record, and when it does not open: [gone] tells whether for good. */
+    fun get(): MailAccount? = kv.get(key)?.let { sealed ->
+        val read = box.read(sealed)
+        val a = (read as? Opened.Text)?.let { runCatching { json.decodeFromString<MailAccount>(it.plain) }.getOrNull() }
+        gone = a == null && read != Opened.NotNow
+        if (a != null) known = sealed to a.bare() else if (gone) known = null
+        a
+    }
     /** The account without its secrets. Remembered, so that lists and tool offers do not ask the Keystore every time. */
     fun who(): MailAccount? {
         val sealed = kv.get(key) ?: return null
@@ -206,7 +216,6 @@ class MailAuthStore(private val kv: Kv, private val box: SecretBox = VaultBox, i
     @Synchronized fun replace(a: MailAccount): Boolean { if (!present()) return false; put(a); return true }
     @Synchronized fun remove() { kv.remove(key); known = null }
 
-    private fun open(sealed: String) = runCatching { json.decodeFromString<MailAccount>(box.open(sealed)) }.getOrNull()
     private fun MailAccount.bare() = copy(secret = "", refresh = "")
 
     companion object {

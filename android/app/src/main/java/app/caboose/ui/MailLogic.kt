@@ -1,6 +1,7 @@
 package app.caboose.ui
 
 import app.caboose.mail.Fault
+import app.caboose.mail.MailCore
 import app.caboose.mail.MailState
 import app.caboose.mail.Provider
 import app.caboose.mail.Providers
@@ -17,8 +18,8 @@ sealed interface AddressRoute {
     data object Other : AddressRoute
 }
 
-/** What one mail row shows: a lamp, a text tag, one line and the one action a fault allows. Colour is never the only signal. */
-data class MailRowView(val tone: LampTone, val tag: String, val line: String, val action: String? = null, val pulse: Boolean = false)
+/** What one mail row shows: a lamp, a text tag, one line and the one action a fault allows, with [again] also a new try. Colour is never the only signal. */
+data class MailRowView(val tone: LampTone, val tag: String, val line: String, val action: String? = null, val pulse: Boolean = false, val again: Boolean = false)
 
 object MailLogic {
     /** What a send does, from the level of the send tool ([perm]) and auto mode. [askMailRecipients]: an address found only in mail still asks in auto mode. */
@@ -51,14 +52,25 @@ object MailLogic {
         MailState.Checking, MailState.Added -> MailRowView(LampTone.Amber, "CHECKING", "Checking the account", pulse = true)
         MailState.Connected -> MailRowView(LampTone.Green, "CONNECTED", "Checked ${ago(now, checkedAt)}")
         MailState.NeedsSignIn -> MailRowView(LampTone.Amber, "SIGN IN", "$provider needs you to sign in again", "Sign in")
-        MailState.Offline -> MailRowView(LampTone.Amber, "OFFLINE", "No connection. Rules resume when it returns.", "Retry")
+        MailState.Offline -> MailRowView(LampTone.Amber, "OFFLINE", "No connection. Rules resume when it returns.", again = true)
         MailState.Slow -> MailRowView(LampTone.Amber, "SLOW", "$provider asked Caboose to slow down.")
         is MailState.Failed -> when (state.fault) {
-            Fault.PasswordRefused -> MailRowView(LampTone.Red, "FAULT", "$provider refused the app password. It may have been revoked.", "Replace password")
-            Fault.AppPasswordsOff -> MailRowView(LampTone.Red, "FAULT", "This account does not let mail apps in with an app password. In an organisation, an administrator can allow it.", "Learn more")
-            Fault.NeedsAppPassword -> MailRowView(LampTone.Red, "FAULT", "$provider wants an app password, not your normal one.", "Replace password")
+            Fault.PasswordRefused -> MailRowView(LampTone.Red, "FAULT", "$provider refused the app password. It may have been revoked.", "Replace password", again = true)
+            Fault.AppPasswordsOff -> MailRowView(LampTone.Red, "FAULT", "This account does not let mail apps in with an app password. In an organisation, an administrator can allow it.", "Learn more", again = true)
+            Fault.NeedsAppPassword -> MailRowView(LampTone.Red, "FAULT", "$provider wants an app password, not your normal one.", "Replace password", again = true)
             Fault.Cert -> MailRowView(LampTone.Red, "FAULT", "The server's certificate did not check out. Caboose will not connect.")
-            else -> MailRowView(LampTone.Red, "FAULT", "The mail connection failed.", "Retry")
+            Fault.RefusedOnce -> MailRowView(LampTone.Amber, "WAITING", "$provider did not let Caboose in just now. Caboose tries again soon.", again = true)
+            else -> MailRowView(LampTone.Amber, "WAITING", "The mail server did not do what Caboose asked. Caboose tries again.", again = true)
+        }
+    }
+
+    /** [rowView] of one mailbox, which also knows when this phone cannot open what it saved. */
+    fun rowView(core: MailCore, now: Long): MailRowView {
+        val p = core.store.value; val state = core.state() ?: MailState.NeedsSignIn
+        return when {
+            core.lost() -> MailRowView(LampTone.Amber, "SIGN IN", "This phone can no longer open the saved password or sign-in. Add it again.", "Sign in")
+            p.shutSince > 0 && state.hasCredentials && state != MailState.Checking -> MailRowView(LampTone.Amber, "WAITING", "This phone cannot open the saved password just now. Caboose tries again.", again = true)
+            else -> rowView(state, core.auth.who()?.label ?: "Mail", p.checkedAt, now)
         }
     }
 

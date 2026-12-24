@@ -128,7 +128,7 @@ data class ReadLine(val line: String, val second: String = "", val button: Strin
             timedOut -> ReadCause.SLOW
             server -> ReadCause.SERVER
             fault == null -> ReadCause.OTHER
-            fault == Fault.PasswordRefused || fault == Fault.AppPasswordsOff || fault == Fault.NeedsAppPassword || fault == Fault.SignInAgain -> ReadCause.SIGNED_OUT
+            fault.refused || fault == Fault.NotConnected -> ReadCause.SIGNED_OUT
             fault == Fault.Cert -> ReadCause.CERT
             fault == Fault.Slow -> ReadCause.ASKED_TO_SLOW_DOWN
             fault == Fault.Offline -> if (noNetwork) ReadCause.NO_INTERNET else ReadCause.UNREACHABLE
