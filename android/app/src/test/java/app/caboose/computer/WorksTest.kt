@@ -99,7 +99,7 @@ class WorksTest {
         val hello = ComputerHello(ComputerVersions(1, 3), "0.1.0", "c-1", null, "en", ComputerStanding.In, emptyList())
         val ended = ComputerLive.News(ComputerNumbered(5, 100, ComputerNews.WorkEnded(ComputerNewsWorkEndedInner("w-1"))))
         val shown = work(failed, page(null))
-        fun opened() = ComputerBook().connected(hello, 100).hears("c-1", ended, 100).book.shown("c-1", 5)
+        fun opened() = ComputerBook().meets("c-1", typed = false).connected("c-1", hello, 100).hears("c-1", ended, 100).book.shown("c-1", 5)
 
         var book = opened()
         assertEquals(4, book["c-1"]!!.seen)

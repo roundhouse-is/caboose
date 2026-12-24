@@ -9,6 +9,8 @@ sealed interface Standing {
     /** [until] is the last moment at which somebody at the computer can put this phone back, null when that is over. */
     data class Removed(val until: Long?) : Standing
     data object VisitOver : Standing
+    /** Nobody at the computer has said yes to this phone. */
+    data object Waiting : Standing
     /** Caboose was closed there, or taken off the computer for good. */
     data class Off(val uninstalled: Boolean) : Standing
     /** Without [until] nobody knows when it goes on. */
@@ -35,7 +37,7 @@ sealed interface Standing {
         is GettingReady, is Busy, Ready -> Question.GoesOut
         NoNetwork, is Off, is Paused -> Question.Waits
         is Away -> Question.WaitsOrStandIn
-        is Removed, VisitOver, NoAi, NoRoom -> Question.OwnAi
+        is Removed, VisitOver, Waiting, NoAi, NoRoom -> Question.OwnAi
     }
 
     companion object {
@@ -54,6 +56,7 @@ sealed interface Standing {
                 access is ComputerStanding.Removed -> Removed(access.content.until.takeIf { it > now })
                 access == ComputerStanding.Unknown -> Removed(null)
                 access == ComputerStanding.VisitOver -> VisitOver
+                access == ComputerStanding.Waiting -> Waiting
                 !here && computer.goodbye != null -> Off(computer.goodbye == KnownComputer.Goodbye.Uninstalled)
                 !here && ends != null -> paused
                 !here -> Away(computer.contact)

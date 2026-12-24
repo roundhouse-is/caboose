@@ -88,10 +88,13 @@ class PretendTalk(private val name: String, /** The contract in the path. */ var
         ContractReading.read<ComputerAnswered>(send(inside("$contract/call"), Json.encodeToString(ComputerCalled(id, call))).text())!!.result
     fun introduces(pickKey: String? = null) = call(ComputerCall.Introduce(ComputerIntroduce(ContractRules.SPEAKS, pickKey, lacks = listOf("photos"), ownVoice = true)))
 
+    /** The computer's answer, then the person compares the words on the phone. */
+    fun paired(hello: ComputerHello) { book = book.meets(met.computer, typed = true).connected(met.computer, hello, now).theyMatch(met.computer, now) }
+
     /** In, and with an AI: the download begins only once a phone is there. */
     fun connects() {
         meet(code()); intends("yes")
-        book = book.connected(hello(30), now)
+        paired(hello(30))
         introduces()
         happens("timePasses", "seconds" to 7200); intends("no")
         soon("an AI") { state().takeIf { it.ai.state == ComputerAiState.Ready } }

@@ -32,7 +32,7 @@ class PretendComputerTest {
         expect("the words to compare", 3, met.words.size)
         expect("the code once more", Refusal.Code.LookForNew, meet(code))
         expect("hello before the yes", ComputerStanding.Waiting, hello().standing)
-        book = book.connected(hello(), now)
+        book = book.meets(met.computer, typed = true).connected(met.computer, hello(), now)
         expect("computers before the yes", 0, book.computers.size)
         val waits = later { hello(wait = 30) }
         intends("yes")
@@ -40,7 +40,10 @@ class PretendComputerTest {
         expect("hello after the yes", ComputerStanding.In, hello.standing)
         expect("the common contract", CommonContract.Use(3), ContractRules.common(ContractRules.SPEAKS, hello.contract))
         expect("what it can", setOf(ComputerCan.Chat, ComputerCan.Folders, ComputerCan.Fetch, ComputerCan.Jobs, ComputerCan.Sort, ComputerCan.LookInto), ComputerCan.read(hello.can))
-        book = book.connected(hello, now)
+        book = book.connected(met.computer, hello, now)
+        expect("computers before the words were compared", 0, book.computers.size)
+        book = book.theyMatch(met.computer, now)
+        expect("computers after both", 1, book.computers.size)
         expect("introduce, with what the phone lacks", done, introduces())
         expect("who answers", ComputerDoer.Computer, state().ai.answers)
         val live = Live()
@@ -64,7 +67,7 @@ class PretendComputerTest {
         expect("a broken line", true, stands(false) is Standing.Away)
         expect("hello without a line", true, runCatching { hello() }.exceptionOrNull() is IOException)
         happens("lineIsBack")
-        book = book.hears(soon("the line") { runCatching { hello() }.getOrNull() }, now)
+        book = book.hears(met.computer, soon("the line") { runCatching { hello() }.getOrNull() }, now)
         val again = Live(); again.until(Standing.Ready)
 
         intends("removePhone", "phone" to met.phone); intends("yes"); again.untilItEnds()
@@ -120,7 +123,7 @@ class PretendComputerTest {
     }
 
     @Test fun sideCalls() = talk("side") {
-        meet(code()); intends("yes"); book = book.connected(hello(30), now); introduces()
+        meet(code()); intends("yes"); paired(hello(30)); introduces()
         for (purpose in listOf("small", "warm")) ask("e-$purpose", purpose = purpose).let { expect("$purpose while the AI gets ready", listOf(503, ComputerWhy.GettingReady), listOf(it.status, it.refusal?.why)) }
         happens("timePasses", "seconds" to 7200); intends("no")
         val live = Live(); live.until(Standing.Ready)
@@ -310,7 +313,7 @@ class PretendComputerTest {
         expect("the list after that", 200, (list("w-1") as? ComputerCallResult.Tried)?.content?.files?.size)
 
         // The app starts again.
-        book = ComputerBook().connected(hello(), now)
+        book = ComputerBook(); paired(hello())
         live = Live()
         live.until("the news again") { live.news.filterIsInstance<ComputerNews.WorkEnded>().firstOrNull() }
         book = book.shown(met.computer, newest)
@@ -493,7 +496,7 @@ class PretendComputerTest {
 
     @Test fun nobodyTurnedItsAiOn() = talk("nobody") {
         happens("hotspot")
-        meet(code()); intends("yes"); book = book.connected(hello(30), now); introduces()
+        meet(code()); intends("yes"); paired(hello(30)); introduces()
         expect("the AI", ComputerAiState.NotTurnedOn, state().ai.state)
         val live = Live(); live.until(Standing.NoAi)
         expect("who answers instead", Standing.Question.OwnAi, stands().question)
@@ -526,7 +529,7 @@ class PretendComputerTest {
         val common = ContractRules.common(ContractRules.SPEAKS, hello.contract)
         expect("the common contract", CommonContract.Use(number), common)
         contract = (common as CommonContract.Use).number
-        book = book.connected(hello, now)
+        paired(hello)
         expect("introduce with words it may not know", done, introduces())
         happens("timePasses", "seconds" to 7200); intends("no")
         val live = Live(); live.until(Standing.Ready)

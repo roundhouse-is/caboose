@@ -25,6 +25,7 @@ object ComputerWords {
             Standing.NoNetwork, Standing.NoAi, Standing.Ready -> null
             is Standing.Removed -> Line("This phone was removed at $name.", "Your chats are all here.")
             Standing.VisitOver -> Line("$name no longer answers this phone.", "Your chats are all here.")
+            Standing.Waiting -> Line("$name has not let this phone in yet.", "Somebody there has to say yes.")
             is Standing.Off -> if (standing.uninstalled) Line("Caboose was removed from $name.", "Your chats are all here.")
                 else Line("Caboose is switched off on $name.", "Somebody there closed it. Your question is kept until it is opened again.")
             is Standing.Paused -> standing.until?.let { Line("$name is paused until ${clock(it, now, zone)}.", "Your question is kept until then.") }
@@ -45,6 +46,7 @@ object ComputerWords {
         1 -> when (standings[0]) {
             is Standing.Removed -> Setting("Not connected any more", amber = true)
             Standing.VisitOver -> Setting("Not connected any more")
+            Standing.Waiting -> Setting("Not let in yet")
             is Standing.Off -> Setting("Switched off")
             is Standing.Paused -> Setting("Paused")
             Standing.NoNetwork, is Standing.Away -> Setting("Cannot be reached")

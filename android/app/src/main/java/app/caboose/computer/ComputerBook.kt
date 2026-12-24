@@ -26,25 +26,54 @@ data class KnownComputer(
     enum class Goodbye { Closed, Uninstalled }
 }
 
+/** A computer that this phone has met and that is not connected yet. Nothing may be sent to it but the pairing. */
+data class MetComputer(
+    val id: String,
+    /** The person said on this phone that the words match, or the phone read the key from the screen. */
+    val yesHere: Boolean,
+    val yesThere: Boolean = false,
+    val name: String? = null,
+)
+
 /**
  * The computers of this phone, and what each message of theirs changes. It keeps nothing by itself. The iPhone app has the same rules, held
- * by `computer/book.json`. A computer that is not in the book was disconnected: a late message does not bring it back.
+ * by `computer/book.json`. The line that a message came over says which computer it is, never the message. A computer that is not
+ * in the book was disconnected: a late message does not bring it back.
  */
-data class ComputerBook(val computers: List<KnownComputer> = emptyList()) {
+data class ComputerBook(val computers: List<KnownComputer> = emptyList(), val met: List<MetComputer> = emptyList()) {
     /** [news] is what the person has not seen yet. */
     data class Heard(val book: ComputerBook, val news: ComputerNumbered? = null)
 
     operator fun get(id: String) = computers.firstOrNull { it.id == id }
 
-    /** After the yes at the computer, and only then. Connected again means a new phone to the computer, so nothing of before counts. */
-    fun connected(hello: ComputerHello, now: Long): ComputerBook =
-        if (hello.standing != ComputerStanding.In) this
-        else ComputerBook(computers.filter { it.id != hello.computer } + KnownComputer(hello.computer, hello.name, contact = now))
+    /** The computer took the code. After a [typed] one the phone does not know whose key it got, so the person has to compare the words. */
+    fun meets(id: ComputerId, typed: Boolean) = if (RequestId.fits(id)) unmet(id).let { it.copy(met = it.met + MetComputer(id, yesHere = !typed)) } else this
 
-    fun without(id: String) = ComputerBook(computers.filter { it.id != id })
+    /** "They match" on this phone. */
+    fun theyMatch(id: ComputerId, now: Long) = joined(id, now) { it.copy(yesHere = true) }
 
-    /** It answers, so it is not closed any more. */
-    fun hears(hello: ComputerHello, now: Long) = change(hello.computer) {
+    /** The answer to the pairing. Anything but a yes or a wait there ends it. */
+    fun connected(line: ComputerId, hello: ComputerHello, now: Long): ComputerBook = when {
+        hello.computer != line -> this
+        hello.standing == ComputerStanding.In -> joined(line, now) { it.copy(yesThere = true, name = hello.name) }
+        hello.standing == ComputerStanding.Waiting -> this
+        else -> unmet(line)
+    }
+
+    /** The words do not match, or the person gave up. One that was connected before stays. */
+    fun unmet(id: ComputerId) = copy(met = met.filter { it.id != id })
+
+    /** Both sides have to say yes, in any order. Connected again means a new phone to the computer, so nothing of before counts. */
+    private fun joined(id: ComputerId, now: Long, f: (MetComputer) -> MetComputer): ComputerBook {
+        val new = f(met.firstOrNull { it.id == id } ?: return this)
+        return if (new.yesHere && new.yesThere) unmet(id).copy(computers = computers.filter { it.id != id } + KnownComputer(id, new.name, contact = now))
+            else copy(met = met.map { if (it.id == id) new else it })
+    }
+
+    fun without(id: String) = unmet(id).copy(computers = computers.filter { it.id != id })
+
+    /** It answers, so it is not closed any more. One that calls itself something else than the computer of this line is not listened to. */
+    fun hears(line: ComputerId, hello: ComputerHello, now: Long) = if (hello.computer != line) this else change(line) {
         it.copy(name = hello.name, access = hello.standing, contact = now, goodbye = null)
     }
 
@@ -73,5 +102,5 @@ data class ComputerBook(val computers: List<KnownComputer> = emptyList()) {
     /** Everything that the computer has of the end of this work is on the phone, see [WorkEnds]. */
     fun stored(id: String, work: ComputerId) = change(id) { c -> c.copy(ends = c.ends.filterValues { it != work }) }
 
-    private fun change(id: String, f: (KnownComputer) -> KnownComputer) = ComputerBook(computers.map { if (it.id == id) f(it) else it })
+    private fun change(id: String, f: (KnownComputer) -> KnownComputer) = copy(computers = computers.map { if (it.id == id) f(it) else it })
 }
