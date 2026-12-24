@@ -12,7 +12,7 @@ nonisolated enum FolderName {
         for c in raw {
             if c.isWhitespace {
                 if !space && !out.isEmpty { out.append(" "); space = true }
-            } else if c.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) {
+            } else if c.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) {
                 continue
             } else { out.append(c); space = false }
         }
