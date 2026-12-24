@@ -173,6 +173,7 @@ The lamp is a colour plus a text tag. A fault shows one line of reason and the a
 | Password refused | Red, FAULT | "Gmail refused the app password. It may have been revoked." | Try again, Replace password |
 | Refused once | Amber, WAITING | "Gmail did not let Caboose in just now. Caboose tries again soon." | Try again |
 | Another fault of the server | Amber, WAITING | "The mail server did not do what Caboose asked. Caboose tries again." | Try again |
+| No word about the password for 4 hours | Amber, WAITING | "Gmail has not answered since 09:12. Caboose tries again. If this lasts, try a new password." | Try again, Replace password |
 | Password does not open now | Amber, WAITING | "This phone cannot open the saved password just now. Caboose tries again." | Try again |
 | Password gone from the phone | Amber, SIGN IN | "This phone can no longer open the saved password or sign-in. Add it again." On iPhone: "The password is missing. Enter it again." | Sign in |
 | App passwords off | Red, FAULT | "This account does not let mail apps in with an app password. In an organisation, an administrator can allow it." | Try again, Learn more |
@@ -182,7 +183,7 @@ The lamp is a colour plus a text tag. A fault shows one line of reason and the a
 | Provider limit | Amber, SLOW | "Gmail asked Caboose to slow down." | Waits, backs off |
 | Paused | Grey, OFF | Switched off | Switch on |
 
-A fault after setup raises one notification, once per cause, never a loop. Rules wait while an account is down and a catch-up search runs when it returns, so a rule does not miss mail that arrived in the gap, up to 3 days back. Re-sign-in keeps rules and reminders.
+A fault after setup that only the person can repair raises one notification, once per cause, never a loop. What Caboose tries again by itself raises none. Rules wait while an account is down and a catch-up search runs when it returns, so a rule does not miss mail that arrived in the gap, up to 3 days back. Re-sign-in keeps rules and reminders.
 
 ## 10. Accessibility and copy
 

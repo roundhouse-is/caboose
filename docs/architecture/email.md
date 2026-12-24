@@ -75,8 +75,11 @@ Only a refused sign-in says that the password is refused, and only after a secon
 | Cut line | A connection that ends during the sign-in is no answer |
 | Two tries | The first refusal of a stored password is `RefusedOnce`: the tools stay, and no job tries again for 30 minutes. The second one marks the mailbox. What was just typed is not stored yet and is said to be wrong at once |
 | One way in | Every job goes through the door of its mailbox: one sign-in at a time, and who waited gets the same answer. After `Slow` or an unknown fault the next try waits 1 minute, then 2, 4, 8 and 15 |
-| How many | The jobs make two sign-ins with a wrong password, then none. The start of the app makes one more when the last one is 30 minutes ago. So at most two in an hour without the person. Opening the page tries too when the last try is a minute ago, and **Try again** always does |
-| Start of the app | Each mailbox that is not connected is tried once with the stored password, one after another. The mark of a version before these rules counts as the first refusal and goes only with an answer, so it holds when the app is stopped in between |
+| How many | Two sign-ins with a wrong password, whichever jobs make them, then none until the person does something. Opening the page of a marked mailbox tries when the last try is a minute ago, and **Try again** always does |
+| Start of the app | Each mailbox that waits for another try is tried once with the stored password, one after another. One that was refused twice, or is off, is left alone. The mark of a version before these rules counts as the first refusal and gets one try. It goes only with an answer, so it holds when the app is stopped in between |
+| Notice (Android) | "Mail needs you" comes where the mark is set, whoever made the try, once for each cause. Only for a refused sign-in or a certificate, never for what Caboose tries again by itself |
+| No word for hours | Some servers hang up on a wrong password or answer `UNAVAILABLE` for good. When 4 hours pass with only such answers (`silentSince`), the page says since when and offers **Try again** and a new sign-in. The mailbox still counts as working, and the tries go on |
+| What the person did meanwhile | A try writes its result only when the mailbox is still there, still on and has the same sign-in as when the try began (`epoch`) |
 | Password not open | A record that does not open just now is tried again and stores no fault. After a day, or at once when its key is gone, the page asks for the password |
 | Log | Debug builds keep the kind of command and a known response code. Never the words of the server, the address or the password |
 
@@ -102,7 +105,7 @@ Only a refused sign-in says that the password is refused, and only after a secon
 | Watermark | Per folder: `UIDVALIDITY` and the highest UID seen. A changed `UIDVALIDITY` resets the watermark to "now" and does not replay old mail |
 | Catch-up | After an outage, the job reads up to 3 days back, newest 50 messages, then moves the watermark |
 | Session | Reads open `EXAMINE` (read-only) and fetch with `BODY.PEEK`, so no flag changes. A connection lives for one job or one tool call. One pass at a time for each account (`MailCore.turn`), so the job and an open connection do not read past the same watermark twice. Gmail ends sessions at about 24 hours, and OAuth sessions at about the token life, so nothing relies on a long session |
-| Backoff | A throttle or an unknown failure doubles the wait from 15 minutes to 4 hours (`nextAt`). A password that was refused twice stops polling, see [refused sign-ins](#refused-sign-ins). A fault raises one notification per cause |
+| Backoff | A throttle or an unknown failure doubles the wait from 15 minutes to 4 hours (`nextAt`). A password that was refused twice stops polling, see [refused sign-ins](#refused-sign-ins) |
 | IDLE | Optional `watchContinuously` (default off), below |
 
 One job serves all accounts and asks them at the same time (`MailWatch.each`), each with its own watermark, backoff and fault notice. A pass that cannot connect to any of them is not "nothing new": the position stays, and the job keeps trying to connect for as long as a [scheduled run](scheduling.md#waiting-for-the-gateway) does, then as a later try. When one server answers, the network is fine: an account that was not reached is tried once more and then waits for the next job.
