@@ -67,6 +67,8 @@ data class MailPrefs(
     /** The person's answers: where the login may go, and where not. */
     val calendarYes: Set<String> = emptySet(),
     val calendarNo: Set<String> = emptySet(),
+    /** The places of calendars that refused the login, see [app.caboose.calendar.CalendarHub.asked]. */
+    val calendarRefused: Map<String, app.caboose.calendar.CalendarRefusal> = emptyMap(),
     /** How often in a row the server refused the stored sign-in, at times that lie apart, and when it did first. Two mark the mailbox, see [MailDoor]. */
     val refusals: Int = 0,
     val refusedAt: Long = 0,
@@ -181,7 +183,7 @@ class MailCore(val auth: MailAuthStore, val store: MailStore, private val secret
         // The answers were about the login of the old mail server. They end before the new one is there, so it never goes where they allowed.
         if (!same) store.update { it.copy(calendarYes = emptySet(), calendarNo = emptySet(), calendarAsk = "", calendarState = "", calendarNote = "") }
         auth.put(a)
-        store.update { epoch++; it.copy(state = MailState.write(MailState.Connected), checkedAt = now, backoffMin = 0, nextAt = 0, faultNotified = "", signInNote = "", refusals = 0, refusedAt = 0, shutSince = 0, silentSince = 0) }
+        store.update { epoch++; it.copy(state = MailState.write(MailState.Connected), checkedAt = now, backoffMin = 0, nextAt = 0, faultNotified = "", signInNote = "", refusals = 0, refusedAt = 0, shutSince = 0, silentSince = 0, calendarRefused = emptyMap()) }
         door.forget()
     }
 

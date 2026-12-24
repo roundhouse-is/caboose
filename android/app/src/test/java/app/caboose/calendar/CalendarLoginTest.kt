@@ -228,6 +228,42 @@ class CalendarLoginTest {
         }
     }
 
+    private suspend fun missed(at: Long) = CalendarHub.occurrences(ctx, Instant.EPOCH, Instant.now(), emptySet(), java.time.ZoneId.of("UTC"), web.client, at).second
+
+    @Test fun aRefusedCalendarLoginIsNotTriedOverAndOver() = runBlocking {
+        web.answers("imap.post.example") { CalendarWeb.Reply(401) }
+        val accounts = app.caboose.mail.MailHub.accounts(ctx); val c = accounts.save(box(), "", day); val min = 60_000L; val hour = 60 * min
+        try {
+            c.store.update { p -> p.copy(caldavCalendars = listOf("Work", "Home").map { RemoteCalendar(it, it, "https://imap.post.example/home/$it/") }) }
+            assertEquals(2, missed(day).size)
+            assertEquals("the second calendar tried the same password", 1, web.seen.size)
+            assertEquals("Work was not read: The calendar server refused the app password. Caboose tries it again later.", missed(day + 29 * min).first())
+            assertEquals(1, web.seen.size)
+            missed(day + 31 * min); assertEquals("a server can say no to a good password, so there is a second try", 2, web.seen.size)
+            missed(day + 20 * hour); assertEquals(2, web.seen.size)
+            missed(2 * day + 31 * min); assertEquals("once a day after that", 3, web.seen.size)
+            assertEquals("mail does not hear of it", MailState.Connected to 0, c.state() to c.store.value.refusals)
+            // The person signs in again.
+            accounts.save(box(), "", 2 * day + 32 * min); web.calendars("imap.post.example")
+            assertEquals(emptyList<String>(), missed(2 * day + 32 * min))
+            assertEquals(emptyMap<String, CalendarRefusal>(), c.store.value.calendarRefused)
+        } finally { accounts.remove(c.id) }
+    }
+
+    @Test fun calendarsWaitWhileTheMailboxWaits() = runBlocking {
+        web.calendars("imap.post.example")
+        val accounts = app.caboose.mail.MailHub.accounts(ctx); val c = accounts.save(box(), "", day)
+        try {
+            c.store.update { it.copy(caldavCalendars = stored("imap.post.example").caldavCalendars) }
+            c.setState(MailState.Failed(app.caboose.mail.Fault.RefusedOnce), day)
+            assertEquals(listOf("Work was not read: The mail server of this account did not let Caboose in just now. Caboose tries again soon."), missed(day))
+            c.setState(MailState.Failed(app.caboose.mail.Fault.PasswordRefused), day)
+            assertEquals(1, missed(day).size)
+            assertEquals("the password was tried", 0, web.seen.size)
+            c.setState(MailState.Connected, day); assertEquals(emptyList<String>(), missed(day))
+        } finally { accounts.remove(c.id) }
+    }
+
     @Test fun mailAndCalendarBothNeedThePerson() = runBlocking {
         fun row(c: MailCore) = app.caboose.connections.ConnSnapshot.rows(ctx, null, app.caboose.data.Settings(), app.caboose.agent.Caps(), emptyMap(), emptyMap(), true,
             app.caboose.agent.SearchStatus(), app.caboose.mem.MemStatus.NotChecked, app.caboose.mem.MemStatus.NotChecked, 0, listOf(c), emptyList(), emptyMap(), emptyMap()).single { it.id.startsWith("mail:") }.run { state.tag to action }

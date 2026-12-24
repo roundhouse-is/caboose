@@ -320,22 +320,24 @@ object CalendarAdd {
     /** Writes new events, or changes events with a uid, through the account's CalDAV server. All or none: what was added is taken out again on a fault. */
     private suspend fun writeRemote(ctx: Context, entry: RemoteEntry, new: List<NewEvent>, call: String): List<Written> {
         if (new.isEmpty()) return emptyList()
-        val cred = CalendarHub.credential(ctx, entry.accountId) ?: throw RhException("This calendar's mail account needs you to sign in again.")
-        val client = CalDav()
+        val signIn = "This calendar's mail account needs you to sign in again."
+        val core = app.caboose.mail.MailHub.accounts(ctx).get(entry.accountId) ?: throw RhException(signIn)
+        val cred = CalendarHub.credential(ctx, entry.accountId) ?: throw RhException(signIn)
+        val client = CalDav(); val at = entry.calendar.href
         val made = ArrayList<Written>()
         try {
             for (e in new) {
                 val changing = e.uid.isNotBlank()
                 val uid = if (changing) e.uid else java.util.UUID.randomUUID().toString() + "@caboose"
-                val item = if (changing) client.find(entry.calendar, uid, cred.user, cred.password, cred.hosts) ?: throw RhException("That event is no longer in the calendar.")
+                val item = if (changing) CalendarHub.asked(core, cred, at) { client.find(entry.calendar, uid, cred.user, cred.password, cred.hosts) } ?: throw RhException("That event is no longer in the calendar.")
                     else null
                 val ics = IcalWrite.event(uid, e.title, e.begin, e.end, e.allDay, e.place, e.notes, if (e.allDay) ZoneId.systemDefault() else e.zone)
-                val done = client.put(entry.calendar, uid, ics, cred.user, cred.password, href = item?.href, etag = item?.etag, hosts = cred.hosts)
+                val done = CalendarHub.asked(core, cred, at) { client.put(entry.calendar, uid, ics, cred.user, cred.password, href = item?.href, etag = item?.etag, hosts = cred.hosts) }
                 made += Written(0, e.title, e.begin, call, remoteHref = done.href, remoteEtag = done.etag, remoteAccount = entry.accountId, remoteCalendar = entry.calendar.id, uid = uid)
             }
         } catch (e: CalDavFault) {
             // Best effort: take back what this call added, and never what it changed.
-            for (w in made) if (new.none { it.uid == w.uid }) runCatching { client.delete(w.remoteHref, w.remoteEtag, cred.user, cred.password, cred.hosts) }
+            for (w in made) if (new.none { it.uid == w.uid }) runCatching { CalendarHub.asked(core, cred, at) { client.delete(w.remoteHref, w.remoteEtag, cred.user, cred.password, cred.hosts) } }
             throw RhException(if (e.refused) "The calendar server refused the account's password." else e.message ?: "The calendar did not take it. Nothing was added.")
         }
         return made
@@ -372,8 +374,9 @@ object CalendarAdd {
         }
         val client = CalDav()
         for (w in all.filter { it.remoteHref.isNotEmpty() }) {
+            val core = app.caboose.mail.MailHub.accounts(ctx).get(w.remoteAccount) ?: continue
             val cred = CalendarHub.credential(ctx, w.remoteAccount) ?: continue
-            val gone = try { client.delete(w.remoteHref, w.remoteEtag.ifBlank { null }, cred.user, cred.password, cred.hosts); true } catch (e: CalDavFault) { false }
+            val gone = try { CalendarHub.asked(core, cred, w.remoteHref) { client.delete(w.remoteHref, w.remoteEtag.ifBlank { null }, cred.user, cred.password, cred.hosts) }; true } catch (e: CalDavFault) { false }
             if (gone) out += w
         }
         out

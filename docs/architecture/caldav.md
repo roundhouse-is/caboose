@@ -47,6 +47,8 @@ The name of a calendar is one line of at most 40 characters, whatever its server
 
 A mailbox at Google is not searched for calendars, also with an own domain: Google opens calendars only to its [own sign-in](https://developers.google.com/workspace/calendar/caldav/v2/guide), not to an app password. The host of the mail server tells it.
 
+Calendars use the password of the mailbox, so they wait when the mailbox does: no request takes it to a calendar server while the mail server has refused it once and the second try is still to come, or after a second refusal. A calendar server that refuses it is asked again after 30 minutes and then once a day, counted for each host, so that many reads do not lock the account. That count starts anew with a new sign-in and with the first yes, and it never marks the mailbox: calendars can be closed while mail works.
+
 A 401 to a login is a refused password. A 403 is a server that does not allow this: a known calendar server says so, a website at a guessed address only means that there is no calendar. A network failure is offline with its own line. Each failed calendar is named in the answer while the others still answer. The calendars found are stored in the account's non-secret mail state (`MailPrefs` on Android, `mail.json` on iPhone) with their name, address and whether they can take writes.
 
 ## iCalendar reader
