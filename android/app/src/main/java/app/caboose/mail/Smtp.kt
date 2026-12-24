@@ -1,5 +1,7 @@
 package app.caboose.mail
 
+import app.caboose.data.nfc
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.util.Base64
 
 /** Outgoing mail: plain text, no attachments, at most 5 recipients and 20000 characters. */
@@ -8,7 +10,15 @@ object MailBuilder {
     const val MAX_BODY = 20_000
     private val addr = Regex("^[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+$")
 
-    fun validAddress(a: String) = addr.matches(a.trim())
+    fun validAddress(a: String) = addr.matches(wire(a.trim()))
+
+    /** [a] as it goes over the wire: a domain with letters outside ASCII in its xn-- form. The part before the "@" stays as it is. */
+    fun wire(a: String): String = if ('@' !in a) a else a.substringBeforeLast('@') + "@" + host(a.substringAfterLast('@'))
+
+    /** Only letters, digits, hyphens and dots are turned, so that nothing else of an address is lost on the way. */
+    fun host(d: String): String =
+        if (d.all { it.code < 128 } || !d.all { it.isLetterOrDigit() || it == '-' || it == '.' || it.category == CharCategory.NON_SPACING_MARK }) d
+        else "https://${d.nfc()}".toHttpUrlOrNull()?.host ?: d
 
     /** Addresses from a comma list, checked. Anything else is an error, so a header can never be injected through them. */
     fun recipients(raw: String): List<String> {
@@ -39,8 +49,8 @@ object MailBuilder {
         if (body.length > MAX_BODY) throw MailException(Fault.Other, "The message is longer than $MAX_BODY characters.")
         val date = java.time.ZonedDateTime.ofInstant(java.time.Instant.ofEpochMilli(dateMs), java.time.ZoneOffset.UTC).format(java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME)
         val h = StringBuilder()
-        h.append("From: ").append(from).append("\r\n")
-        h.append("To: ").append(to.joinToString(", ")).append("\r\n")
+        h.append("From: ").append(wire(from)).append("\r\n")
+        h.append("To: ").append(to.joinToString(", ") { wire(it) }).append("\r\n")
         h.append("Subject: ").append(encodeHeader(subject)).append("\r\n")
         h.append("Date: ").append(date).append("\r\n")
         h.append("Message-ID: ").append(oneLine(messageId)).append("\r\n")
@@ -51,7 +61,7 @@ object MailBuilder {
         return (h.toString() + b64 + "\r\n").toByteArray(Charsets.ISO_8859_1)
     }
 
-    fun messageId(from: String, rnd: String = java.util.UUID.randomUUID().toString()) = "<$rnd@${from.substringAfter('@')}>"
+    fun messageId(from: String, rnd: String = java.util.UUID.randomUUID().toString()) = "<$rnd@${host(from.substringAfterLast('@'))}>"
 
     /** A mailto address for a mail app. Encoded, so the text cannot add headers. */
     fun mailto(to: List<String>, subject: String, body: String): String =
@@ -108,8 +118,8 @@ class SmtpClient(private var wire: Wire, private val startTls: (() -> Wire)? = n
             expect(say(b64.encodeToString(user.toByteArray())), 334)
             expect(say(b64.encodeToString(pass.toByteArray())), 235)
         }
-        expect(say("MAIL FROM:<$from>"), 250)
-        to.forEach { expect(say("RCPT TO:<$it>"), 250, 251) }
+        expect(say("MAIL FROM:<${MailBuilder.wire(from)}>"), 250)
+        to.forEach { expect(say("RCPT TO:<${MailBuilder.wire(it)}>"), 250, 251) }
         expect(say("DATA"), 354)
         // From here on only an answer of the server says whether it has the mail.
         val end = try { wire.write(dotStuff(message)); reply() } catch (_: java.io.IOException) { throw Faults.unsure() }

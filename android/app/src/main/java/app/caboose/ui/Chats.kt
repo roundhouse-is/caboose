@@ -247,7 +247,7 @@ fun ChatsScreen(
     LaunchedEffect(q, focusSearch) { if (focusSearch > 0 && q.isEmpty()) runCatching { find.requestFocus() } }
     LaunchedEffect(q) {
         if (searching) {
-            val rows = dao.searchMessageHits(likeEscape(q.trim()))
+            val rows = dao.messageHits(q.trim())
             hits = rows.map { it.conversationId }.toSet()
             matchLines = rows.groupBy { it.conversationId }.mapValues { (_, ms) -> ms.firstNotNullOfOrNull { matchingLine(it.content, q.trim()) }.orEmpty() }
         } else {

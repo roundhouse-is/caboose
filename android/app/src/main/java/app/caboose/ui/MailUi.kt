@@ -209,13 +209,13 @@ fun MailAddScreen(account: String, onClose: (String) -> Unit) {
                 }
                 is LookupResult.Other -> {
                     val p = found.provider
-                    user = trimmed
+                    user = MailBuilder.wire(trimmed)
                     imapHost = p.imap
                     imapPort = p.imapPort.toString()
                     smtpHost = p.smtp
                     smtpPort = p.smtpPort.toString()
                     // Where the mailbox is already, the password went before.
-                    named = MailAsk.named(p, Providers.domain(trimmed)).filter { it != old?.imapHost && it != old?.smtpHost }.joinToString(" ")
+                    named = MailAsk.named(p, MailBuilder.host(Providers.domain(trimmed))).filter { it != old?.imapHost && it != old?.smtpHost }.joinToString(" ")
                     asking = false
                     step = Step.Other
                 }

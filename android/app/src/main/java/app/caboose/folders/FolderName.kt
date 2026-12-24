@@ -1,5 +1,6 @@
 package app.caboose.folders
 
+import java.text.BreakIterator
 import java.text.Normalizer
 import java.util.Locale
 
@@ -24,11 +25,18 @@ object FolderName {
         return out.toString()
     }
 
+    /** At most [LIMIT] signs, and never half of one that is made of several, as an emoji is. */
+    private fun cut(s: String): String {
+        if (s.length <= LIMIT) return s
+        val signs = BreakIterator.getCharacterInstance(Locale.ROOT).apply { setText(s) }
+        return s.take(if (signs.isBoundary(LIMIT)) LIMIT else signs.preceding(LIMIT))
+    }
+
     /** What typing in the field keeps: no more than [LIMIT] signs. */
-    fun typed(raw: String): String = clean(raw).take(LIMIT)
+    fun typed(raw: String): String = cut(clean(raw))
 
     /** The name as it is saved: trimmed at both ends, and at most [LIMIT] signs. */
-    fun normalized(raw: String): String = clean(raw).trim().take(LIMIT)
+    fun normalized(raw: String): String = cut(clean(raw).trim())
 
     /** Without case and accents, for names that look alike. */
     fun key(raw: String): String = Normalizer.normalize(normalized(raw), Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").lowercase(Locale.ROOT)

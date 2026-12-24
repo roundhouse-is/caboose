@@ -11,6 +11,7 @@ import app.caboose.data.AppDb
 import app.caboose.data.AppLock
 import app.caboose.data.Prefs
 import app.caboose.data.Message
+import app.caboose.data.nfc
 import app.caboose.docs.DocMessage
 import app.caboose.mail.*
 import app.caboose.net.RhException
@@ -467,7 +468,7 @@ object FolderTool {
         } else {
             val docs = AppDb.get(ctx).documents()
             val allDocs = docs.allOnce()
-            val doc = allDocs.firstOrNull { it.name.equals(paperArg.trim(), true) } ?: allDocs.firstOrNull { query in it.name.lowercase() }
+            val doc = allDocs.firstOrNull { it.name.nfc().equals(paperArg.trim().nfc(), true) } ?: allDocs.firstOrNull { query.nfc() in it.name.nfc().lowercase() }
                 ?: return "No file or Library document named \"$paperArg\" was found."
             val ver = docs.newest(doc.id) ?: return "The document \"${doc.name}\" has no text."
             val thing = FolderThing.document(doc.name, doc.kind, ver.text)

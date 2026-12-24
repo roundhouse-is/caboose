@@ -18,7 +18,9 @@ object FolderCheck {
         if (q.length < 3) return null
         val (t, at) = plain(text)
         val i = t.indexOf(q).takeIf { it >= 0 } ?: return null
-        return at[i]..at[i + q.length - 1]
+        var end = at[i + q.length - 1]
+        while (end + 1 < text.length && mark(text[end + 1])) end++
+        return at[i]..end
     }
 
     /**
@@ -41,18 +43,22 @@ object FolderCheck {
 
     /**
      * [s] without what a reading of a page changes: spaces, line breaks and soft hyphens go, and so do hyphens and dashes, since a word broken
-     * at the end of a line has one that the sentence has not. Curly and low quotation marks become straight ones, and ligatures letters. With
-     * the place in [s] of each sign that is left.
+     * at the end of a line has one that the sentence has not. Curly and low quotation marks become straight ones, and ligatures letters. A
+     * letter and the accents after it become one sign, as some programs write "ü" as two. With the place in [s] of each sign that is left.
      */
     internal fun plain(s: String): Pair<String, IntArray> {
         val out = StringBuilder(); val at = ArrayList<Int>(s.length)
-        for ((i, c) in s.withIndex()) {
+        var next = 0
+        while (next < s.length) {
+            val i = next++; val c = s[i]
             if (c.isWhitespace() || c in DROP) continue
-            val n = if (c.code < 128) c.toString() else java.text.Normalizer.normalize(c.toString(), java.text.Normalizer.Form.NFKC)
+            while (next < s.length && !c.isSurrogate() && mark(s[next])) next++
+            val n = if (c.code < 128 && next == i + 1) c.toString() else java.text.Normalizer.normalize(s.substring(i, next), java.text.Normalizer.Form.NFKC)
             for (x in n) { if (x.isWhitespace() || x in DROP) continue; out.append(QUOTES[x] ?: x); at += i }
         }
         return out.toString() to at.toIntArray()
     }
+    private fun mark(c: Char) = c.code >= 0x300 && Character.getType(c) == Character.NON_SPACING_MARK.toInt()
     private const val DROP = "\u00AD-\u2010\u2011\u2012\u2013\u2014\u2015\u2212"
     private val QUOTES = mapOf('\u2018' to '\'', '\u2019' to '\'', '\u201A' to '\'', '\u201B' to '\'', '\u2032' to '\'', '\u00B4' to '\'', '`' to '\'',
         '\u201C' to '"', '\u201D' to '"', '\u201E' to '"', '\u201F' to '"', '\u00AB' to '"', '\u00BB' to '"', '\u2033' to '"')

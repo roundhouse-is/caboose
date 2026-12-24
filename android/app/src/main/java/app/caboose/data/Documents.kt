@@ -37,15 +37,15 @@ data class DocPast(val chat: String, val name: String, val text: String, val upd
 interface DocumentDao {
     @Query("SELECT d.id AS id, d.conversationId AS chat, d.name AS name, d.about AS about, d.createdAt AS createdAt, d.updatedAt AS updatedAt, c.title AS title, d.kind AS kind FROM documents d JOIN conversations c ON c.id = d.conversationId ORDER BY d.updatedAt DESC, d.id DESC")
     fun items(): Flow<List<DocItem>>
-    /** [q] as [likeEscape] gives it, [words] as they were typed. */
-    @Query("""SELECT d.id AS id, CASE WHEN INSTR(LOWER(v.text), LOWER(:words)) = 0 THEN '' ELSE SUBSTR(v.text, MAX(1, INSTR(LOWER(v.text), LOWER(:words)) - 40), 120) END AS near
+    /** The documents that may hold the words: [q] is their [Folded.glob], [marks] is [Folded.MARKS]. */
+    @Query("""SELECT d.id AS id, '' AS near
         FROM documents d JOIN document_versions v ON v.documentId = d.id AND v.number = (SELECT MAX(number) FROM document_versions WHERE documentId = d.id)
-        WHERE d.name LIKE '%' || :q || '%' ESCAPE '\' OR d.about LIKE '%' || :q || '%' ESCAPE '\' OR v.text LIKE '%' || :q || '%' ESCAPE '\'""")
-    suspend fun search(q: String, words: String): List<DocHit>
-    /** [search] for a person: of a web page only the words count that it shows, and not its tags and styles. */
-    suspend fun find(words: String, all: List<DocItem>): List<DocHit> = search(likeEscape(words), words).mapNotNull { h ->
-        val d = all.firstOrNull { it.id == h.id }?.takeIf { it.kind == DocKind.WEB } ?: return@mapNotNull h
-        val t = DocWeb.words(newest(d.id)?.text.orEmpty()); val at = t.indexOf(words, ignoreCase = true)
+        WHERE d.name GLOB :q OR d.about GLOB :q OR v.text GLOB :q OR d.name GLOB :marks OR d.about GLOB :marks OR v.text GLOB :marks""")
+    suspend fun search(q: String, marks: String): List<DocHit>
+    /** [search] for a person, whatever the accents. Of a web page only the words count that it shows, and not its tags and styles. */
+    suspend fun find(words: String, all: List<DocItem>): List<DocHit> = search(Folded.glob(words), Folded.MARKS).mapNotNull { h ->
+        val d = all.firstOrNull { it.id == h.id } ?: return@mapNotNull null
+        val t = newest(d.id)?.text.orEmpty().let { if (d.kind == DocKind.WEB) DocWeb.words(it) else it }; val at = Folded.of(t).find(Folded.of(words))?.first ?: -1
         if (at >= 0) h.copy(near = t.substring(maxOf(0, at - 40), minOf(t.length, at + 80))) else h.copy(near = "").takeIf { matchScore(d.name, words) + matchScore(d.about, words) > 0 }
     }
     @Query("""SELECT d.conversationId AS chat, d.name AS name, SUBSTR(v.text, 1, 60000) AS text, d.updatedAt AS updatedAt, d.kind AS kind, d.id AS id

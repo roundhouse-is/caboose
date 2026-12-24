@@ -52,10 +52,10 @@ fun matchingLine(content: String, query: String): String? {
     val q = query.trim()
     if (q.isEmpty()) return null
     val lines = content.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }
-    lines.firstOrNull { it.contains(q, ignoreCase = true) }?.let { return answerLine(it) }
+    lines.firstOrNull { it.holds(q) }?.let { return answerLine(it) }
     val words = q.split(Regex("\\s+")).filter { it.isNotBlank() }
     return words.takeIf { it.size > 1 }?.let { terms ->
-        lines.maxByOrNull { l -> terms.count { l.contains(it, ignoreCase = true) } }?.takeIf { l -> terms.any { l.contains(it, ignoreCase = true) } }?.let(::answerLine)
+        lines.maxByOrNull { l -> terms.count { l.holds(it) } }?.takeIf { l -> terms.any { l.holds(it) } }?.let(::answerLine)
     }
 }
 
@@ -63,7 +63,8 @@ fun matchingLine(content: String, query: String): String? {
 fun matchRanges(text: String, query: String): List<IntRange> {
     val q = query.trim()
     if (q.isEmpty()) return emptyList()
-    fun all(needle: String) = Regex(Regex.escape(needle), RegexOption.IGNORE_CASE).findAll(text).map { it.range }.toList()
+    val folded = Folded.of(text)
+    fun all(needle: String) = Folded.of(needle).let { n -> generateSequence(folded.find(n)) { folded.find(n, it.last + 1) }.toList() }
     val whole = all(q)
     if (whole.isNotEmpty()) return whole
     val found = q.split(Regex("\\s+")).filter { it.isNotBlank() }.flatMap(::all).sortedBy { it.first }
@@ -116,10 +117,10 @@ fun similar(near: List<String>, all: Collection<String>, found: Collection<Strin
 
 /** 0 when [text] does not match. A match at the start of the text or of a word beats a match in the middle. */
 internal fun matchScore(text: String, q: String): Int {
-    val i = text.indexOf(q, ignoreCase = true)
+    val t = Folded.of(text); val n = Folded.of(q); val i = t.find(n)?.first ?: -1
     return when {
         i < 0 -> 0
-        text.equals(q, ignoreCase = true) -> 100
+        t.words == n.words -> 100
         i == 0 -> 40
         !text[i - 1].isLetterOrDigit() -> 30
         else -> 20
@@ -190,12 +191,12 @@ data class FoundGroup(val key: String, val title: String, val rows: List<FoundHi
 object Found {
     const val SHOWN = 3
 
-    private fun Fold(string: String, query: String) = string.contains(query, ignoreCase = true)
+    private fun Fold(string: String, query: String) = string.holds(query)
 
     fun groups(query: String, hits: FoundHits): List<FoundGroup> {
         val q = query.trim()
         if (q.length < 2) return emptyList()
-        fun hit(h: FoundHit) = h.name.contains(q, true) || h.line.contains(q, true)
+        fun hit(h: FoundHit) = h.name.holds(q) || h.line.holds(q)
         val folders = hits.folders.filter { Fold(it.name, q) }.sortedBy { it.name.lowercase() }
         val chats = hits.chats.filter { !it.locked && (Fold(it.name, q) || Fold(it.line, q) || (it.folder.isNotBlank() && Fold(it.folder, q))) }
             .sortedWith(compareByDescending<FoundHit> { it.at }.thenBy { it.id })

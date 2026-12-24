@@ -139,7 +139,7 @@ object MailLookup {
         if (Providers.microsoft(trimmed)) return LookupResult.Microsoft(fromRecords = false)
         Providers.matchUnsupported(trimmed)?.let { return LookupResult.Unsupported(it, fromRecords = false) }
         Providers.match(trimmed)?.let { return LookupResult.Known(it, fromRecords = false) }
-        val d = Providers.domain(trimmed)
+        val d = MailBuilder.host(Providers.domain(trimmed))
         val (mx, imap, smtps, smtp) = coroutineScope {
             val m = async { queryMx(d) }
             val i = async { querySrv("_imaps._tcp.$d") }

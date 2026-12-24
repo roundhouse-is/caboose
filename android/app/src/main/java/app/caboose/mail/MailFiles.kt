@@ -5,6 +5,7 @@ import app.caboose.agent.Budget
 import app.caboose.agent.Router
 import app.caboose.agent.ToolEnv
 import app.caboose.agent.Tri
+import app.caboose.data.nfc
 import app.caboose.docs.DocMessage
 import app.caboose.docs.DocReader
 import app.caboose.docs.DocRef
@@ -122,12 +123,15 @@ object MailFiles {
 
     fun size(bytes: Long) = if (bytes >= 1024 * 1024) "%.1f MB".format(java.util.Locale.ENGLISH, bytes / (1024.0 * 1024)) else "${maxOf(1, bytes / 1024)} KB"
 
+    /** A name to compare: a mail may write "ü" as one sign or as two. */
+    private fun plain(name: String) = DocMessage.name(name).nfc()
+
     /** The one [want] names, by its number in the list or by its name. */
     fun pick(files: List<MailFile>, want: String): MailFile {
         if (files.isEmpty()) throw MailToolException("That message has no attachment.")
         want.trim().trimEnd('.').toIntOrNull()?.let { n -> files.getOrNull(n - 1)?.let { return it } }
-        val w = DocMessage.name(want)
-        return files.firstOrNull { DocMessage.name(it.name).equals(w, true) } ?: files.filter { DocMessage.name(it.name).contains(w, true) }.singleOrNull()
+        val w = plain(want)
+        return files.firstOrNull { plain(it.name).equals(w, true) } ?: files.filter { plain(it.name).contains(w, true) }.singleOrNull()
             ?: throw MailToolException("Say which attachment, by its number: ${files.mapIndexed { i, f -> "${i + 1} ${DocMessage.name(f.name)}" }.joinToString(", ")}.")
     }
 
@@ -186,7 +190,7 @@ object MailFiles {
 
     /** An attachment that was opened before, as a paper for a card. */
     fun paper(name: String): PaperSource? {
-        val home = dir ?: return null; val r = synchronized(open) { open.lastOrNull { it.ref.name.equals(DocMessage.name(name), true) } }?.ref ?: return null
+        val home = dir ?: return null; val r = synchronized(open) { open.lastOrNull { it.ref.name.nfc().equals(plain(name), true) } }?.ref ?: return null
         return whole(home, r).takeIf { it.isFile }?.let { PaperSource(listOf(it)) } ?: File(home, r.id).takeIf { it.isFile }?.let { DocText.decode(it.readText()) }?.let { PaperSource(emptyList(), it.pages.joinToString("\n")) }
     }
 

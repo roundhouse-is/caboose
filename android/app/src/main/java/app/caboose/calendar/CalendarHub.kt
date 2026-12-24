@@ -5,6 +5,7 @@ import app.caboose.data.Prefs
 import app.caboose.mail.AccountKind
 import app.caboose.mail.Fault
 import app.caboose.mail.MailAccount
+import app.caboose.mail.MailBuilder
 import app.caboose.mail.MailCore
 import app.caboose.mail.MailHub
 import app.caboose.mail.MailLookup
@@ -123,7 +124,7 @@ object CalendarHub {
             return
         }
         try {
-            val base = providerBase(account.provider).ifBlank { named(Providers.domain(account.address)) }
+            val base = providerBase(account.provider).ifBlank { named(MailBuilder.host(Providers.domain(account.address))) }
             val hosts = LoginHosts(account.imapHost, core.store.value.calendarYes)
             val found = discover(account, base, client, hosts)
             core.result(began) { p ->

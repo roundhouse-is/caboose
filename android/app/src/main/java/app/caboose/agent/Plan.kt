@@ -1,5 +1,6 @@
 package app.caboose.agent
 
+import app.caboose.data.nfc
 import kotlinx.serialization.json.*
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
@@ -54,7 +55,7 @@ private val intents = listOf(
     app.caboose.shop.ShopTool.NAME to Regex("\\b(watch|price|price alert|deal|deals|listing|gift|used|refurbished|preis|preisalarm|angebot|schn(ä|ae)ppchen|geschenk|gebraucht|general(ü|ue)berholt)\\b", RegexOption.IGNORE_CASE),
 ) + app.caboose.automation.ScreenLane.intents
 
-private fun words(s: String) = Regex("[a-z0-9]{4,}").findAll(s.lowercase()).map { it.value }.toSet()
+private fun words(s: String) = Regex("[\\p{L}\\p{N}]{4,}").findAll(s.nfc().lowercase()).map { it.value }.toSet()
 
 private fun remoteScore(t: ToolDef, text: String, tw: Set<String>) =
     words(t.name.replace('_', ' ') + " " + t.label + " " + t.description).count { it in tw } + if (t.group.lowercase() in text.lowercase()) 3 else 0

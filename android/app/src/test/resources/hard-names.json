@@ -1,0 +1,23 @@
+{
+  "about": "Names with letters outside ASCII and with signs that mean something in an address, for both phones. 'apart' is the same name with each accent as a sign of its own, as some file systems and keyboards write it. 'plain' is what a person types who leaves the accents out.",
+  "names": [
+    {"name": "Müller", "apart": "Müller", "plain": "muller"},
+    {"name": "Café", "apart": "Café", "plain": "cafe"},
+    {"name": "Österreich", "apart": "Österreich", "plain": "osterreich"},
+    {"name": "Straße", "apart": "Straße", "plain": "straße"},
+    {"name": "Müller, Anna", "apart": "Müller, Anna", "plain": "muller, anna"},
+    {"name": "東京", "apart": "東京", "plain": "東京"},
+    {"name": "Familie 👨‍👩‍👧", "apart": "Familie 👨‍👩‍👧", "plain": "familie 👨‍👩‍👧"},
+    {"name": "Tom & Jerry", "apart": "Tom & Jerry", "plain": "tom & jerry"},
+    {"name": "C++", "apart": "C++", "plain": "c++"}
+  ],
+  "addresses": [
+    {"typed": "anna@müller.example", "wire": "anna@xn--mller-kva.example"},
+    {"typed": "anna@müller.example", "wire": "anna@xn--mller-kva.example"},
+    {"typed": "bar@café.example", "wire": "bar@xn--caf-dma.example"},
+    {"typed": "post@straße.example", "wire": "post@xn--strae-oqa.example"},
+    {"typed": "hello@東京.example", "wire": "hello@xn--1lqs71d.example"},
+    {"typed": "dana@work.example", "wire": "dana@work.example"}
+  ],
+  "refused": ["jörg@work.example", "a@müller.example/x", "a@müller.example>\r\nBcc: z@z.example", "a@müller", "a@mül ler.example", "a@müller.example?x", "@müller.example"]
+}

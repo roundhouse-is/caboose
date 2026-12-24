@@ -180,9 +180,11 @@ interface ChatDao {
     /** [q] must already be escaped with [likeEscape]. */
     @Query("SELECT DISTINCT conversationId FROM messages WHERE content LIKE '%' || :q || '%' ESCAPE '\\'")
     suspend fun searchConversationIds(q: String): List<String>
-    /** The messages whose text has [q], newest first. [q] must already be escaped with [likeEscape]. */
-    @Query("SELECT conversationId, content FROM messages WHERE content LIKE '%' || :q || '%' ESCAPE '\\' ORDER BY id DESC")
-    suspend fun searchMessageHits(q: String): List<MessageHit>
+    /** The messages that may hold the words, newest first: [q] is their [Folded.glob], [marks] is [Folded.MARKS]. */
+    @Query("SELECT conversationId, content FROM messages WHERE content GLOB :q OR content GLOB :marks ORDER BY id DESC")
+    suspend fun searchMessageHits(q: String, marks: String): List<MessageHit>
+    /** The messages whose text has [words], whatever the accents, newest first. */
+    suspend fun messageHits(words: String): List<MessageHit> = Folded.of(words).let { w -> searchMessageHits(Folded.glob(words), Folded.MARKS).filter { Folded.of(it.content).find(w) != null } }
     @Query("SELECT id, title, summaryUpTo FROM conversations ORDER BY updatedAt DESC") suspend fun pastChats(): List<app.caboose.agent.PastChat>
     /** What was said in one chat from [from] up to [to]. A message can hold a whole file, and its start is enough. */
     @Query("""SELECT id, role, SUBSTR(content, 1, 20000) AS content, createdAt, IFNULL(toolJson LIKE '%"name":"chats.search"%', 0) AS again FROM messages WHERE conversationId = :id AND createdAt >= :from AND createdAt < :to AND ((kind = 'text' AND role IN ('user', 'assistant')) OR (kind = 'image' AND role = 'user')) ORDER BY id""")

@@ -131,7 +131,7 @@ object Providers {
     }
 
     fun account(address: String, secret: String, p: Provider) = MailAccount(
-        address = address.trim(), imapHost = p.imap, imapPort = p.imapPort, smtpHost = p.smtp, smtpPort = p.smtpPort, smtpStarttls = p.starttls, secret = secret.filter { !it.isWhitespace() }.ifBlank { secret }, provider = p.name,
+        address = address.trim(), username = MailBuilder.wire(address.trim()), imapHost = p.imap, imapPort = p.imapPort, smtpHost = p.smtp, smtpPort = p.smtpPort, smtpStarttls = p.starttls, secret = secret.filter { !it.isWhitespace() }.ifBlank { secret }, provider = p.name,
     )
 }
 
