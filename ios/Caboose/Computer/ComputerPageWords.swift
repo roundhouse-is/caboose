@@ -94,7 +94,7 @@ nonisolated enum ComputerPageWords {
         case .tooManyTries: Line(title: "Too many tries.", rest: "Ask for a new code at the computer.")
         case .updatePhone: Line(title: "Update Caboose on this phone first.", rest: "The computer has a newer one.")
         case .updateComputer: Line(title: "Update Caboose on the computer first.", rest: "This phone has a newer one.")
-        case .lost: Line(title: "The computer stopped answering.", rest: "Nothing was connected.")
+        case .lost: Line(title: "The computer stopped answering.", rest: "Nothing was connected. If the computer asks about a phone, say no.")
         case .brokeOff: Line(title: "The connection broke off.", rest: "Look at the computer. If it asks about a phone, say no.")
         case .notKept: Line(title: "This phone could not store the connection.", rest: "Nothing was connected. Is there room on this phone?")
         case .other: Line(title: "Something went wrong.", rest: "Nothing was connected. Try again.")
