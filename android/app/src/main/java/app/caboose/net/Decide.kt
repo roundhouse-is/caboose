@@ -34,7 +34,9 @@ sealed interface Scored {
     }
     /** No decision model, or the server does not have the API: the small chat model may be asked instead, with [Decide.word]. */
     data object Missing : Scored
-    /** Late, busy, broken, or an answer that cannot be read. It says nothing about the API: the feature does its own last fallback for this one question. */
+    /** An answer that cannot be read. The chat model may be asked as when it is [Missing], for this one question: asking again soon gives the same. */
+    data object Unread : Scored
+    /** Late, busy or broken. It says nothing about the API: the feature does its own last fallback for this one question. */
     data object Silent : Scored
 }
 
@@ -50,6 +52,12 @@ class Decide(private val address: String, private val key: String, private val m
     constructor(s: ModelServer, model: String?) : this(s.url, s.key, model, s.path(ModelJob.Decisions), s)
 
     private val known get() = "decide:${address.trimEnd('/')}${path.removePrefix(ModelJob.Decisions.path)}:$model"
+    /** How many answers in a row could not be read. */
+    private val unread get() = "$known:unread"
+    private fun count(got: Scored) {
+        val n = memory.read(unread)?.toIntOrNull() ?: 0
+        if (got == Scored.Unread) memory.write(unread, "${n + 1}") else if (got is Scored.Of && n > 0) memory.write(unread, "")
+    }
 
     suspend fun score(question: String, state: JsonObject, limitMs: Long, intent: String): Scored =
         scores(buildJsonObject { put(ONE, noul(question)) }, state, limitMs, intent)
@@ -59,17 +67,18 @@ class Decide(private val address: String, private val key: String, private val m
         if (model == null || LearnedRule.read(memory.read(known), now()) == Tri.No) return Scored.Missing
         val got = try { request(questions, state, limitMs, intent) } catch (e: CancellationException) { throw e } catch (_: Exception) { Scored.Silent }
         if (got == Scored.Missing) memory.write(known, LearnedRule.write(false, now()))
+        count(got)
         return got
     }
 
     /** One fixed question with no private text, asked when a person picks a model the list says nothing about. */
     suspend fun works(limitMs: Long = 15_000): Boolean {
         val ok = try { request(buildJsonObject { put(ONE, noul("Is this message a greeting?")) }, buildJsonObject { put("message", "Good morning") }, limitMs, "interactive") } catch (e: CancellationException) { throw e } catch (_: Exception) { Scored.Silent }
-        if (ok is Scored.Of) memory.write(known, "")
+        if (ok is Scored.Of) { memory.write(known, ""); count(ok) }
         return ok is Scored.Of
     }
-    /** Asked within the last 24 hours, and the server did not have the API after all. */
-    fun failed() = LearnedRule.read(memory.read(known), now()) == Tri.No
+    /** Asked within the last 24 hours, and the server did not have the API after all, or its last [BROKEN] answers could not be read. It is still asked then. */
+    fun failed() = LearnedRule.read(memory.read(known), now()) == Tri.No || (memory.read(unread)?.toIntOrNull() ?: 0) >= BROKEN
 
     /**
      * One request at a time for each model: a server may give a second one to another model, whose chances do not fit the limits of the
@@ -93,8 +102,8 @@ class Decide(private val address: String, private val key: String, private val m
             if (r.code in GONE) return Scored.Missing
             if (!r.isSuccessful) return Scored.Silent
             val text = withContext(Dispatchers.IO) { r.body.string() }
-            val answers = runCatching { Json.parseToJsonElement(text).jsonObject["answers"] as? JsonObject }.getOrNull() ?: return Scored.Silent
-            Scored.Of(answers).takeIf { a -> questions.keys.any { a.p(it) != null || a.odds(it) != null } } ?: Scored.Silent
+            val answers = runCatching { Json.parseToJsonElement(text).jsonObject["answers"] as? JsonObject }.getOrNull() ?: return Scored.Unread
+            Scored.Of(answers).takeIf { a -> questions.keys.any { a.p(it) != null || a.odds(it) != null } } ?: Scored.Unread
         }
     }
 
@@ -130,6 +139,8 @@ class Decide(private val address: String, private val key: String, private val m
 
     companion object {
         const val ONE = "answer"
+        /** So many answers in a row that cannot be read are no slip of the server any more, and its page says so. */
+        const val BROKEN = 3
 
         /**
          * The client for the server and model that have the Decisions job. With no choice and no list yet it has no model, since nothing says

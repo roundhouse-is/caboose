@@ -50,7 +50,7 @@ object AskCheck {
         return when (val said = decide(questions(), st, WAIT_MS)) {
             is Scored.Of -> !drop(said)
             Scored.Silent -> true
-            Scored.Missing -> if (!unrestrained) true else !drop(word(QUESTION, st.toString(), WORD_WAIT_MS))
+            Scored.Missing, Scored.Unread -> if (!unrestrained) true else !drop(word(QUESTION, st.toString(), WORD_WAIT_MS))
         }
     }
 }

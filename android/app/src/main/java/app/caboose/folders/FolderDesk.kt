@@ -84,11 +84,12 @@ object FolderDesk {
 
     fun dao(ctx: Context) = AppDb.get(ctx).folders()
 
-    fun work(ctx: Context): FolderWork {
+    /** [unread] is set when the decision model gave an answer that cannot be read. */
+    fun work(ctx: Context, unread: java.util.concurrent.atomic.AtomicBoolean = java.util.concurrent.atomic.AtomicBoolean()): FolderWork {
         workFor?.let { return it(ctx) }
         val down = java.util.concurrent.atomic.AtomicBoolean(false)
         val prefs = { Prefs.get(ctx).value }
-        fun note(r: Scored): Scored { if (r is Scored.Silent) down.set(true); return r }
+        fun note(r: Scored): Scored { if (r is Scored.Silent) down.set(true); if (r is Scored.Unread) unread.set(true); return r }
         val w = FolderWork(dao(ctx), { MailHub.linkedAll(ctx) }, {
             val s = prefs(); val pick = Router.pick(Action.Background, s)
             val b = Budget.forCtx(ContextWindow.of(ctx, s.url, pick.model, Catalog.find(pick.model)))

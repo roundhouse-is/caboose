@@ -25,7 +25,7 @@ object PrivacyCheck {
 
     suspend fun judge(text: String, score: suspend () -> Scored, word: suspend () -> Word?): Judged = when (val r = score()) {
         is Scored.Of -> { val p = r.p() ?: PRIVATE_AT; Judged(if (p >= PRIVATE_AT) Private.Yes else if (p >= UNSURE_AT) Private.Unsure else Private.No, By.Decision) }
-        Scored.Missing -> when (word()) {
+        Scored.Missing, Scored.Unread -> when (word()) {
             Word.Yes -> Judged(Private.Yes, By.Small)
             Word.No -> Judged(Private.No, By.Small)
             Word.Unsure, Word.Unclear -> Judged(Private.Unsure, By.Small)

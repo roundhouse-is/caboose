@@ -114,7 +114,7 @@ class ImageMaker(private val s: Settings, /** What the server with the Images jo
         val state = buildJsonObject { about.forEach { (k, v) -> put(k, v.take(1_500)) } }
         return when (val r = Decide.of(s).score(question, state, 5_000, "interactive")) {
             is Scored.Of -> ImageChange.verdict(r.p())
-            Scored.Missing -> Decide(s.of(ModelJob.Chat), null).word(small(), question, state.toString(), 8_000, SESSION, "interactive") ?: Word.Unsure
+            Scored.Missing, Scored.Unread -> Decide(s.of(ModelJob.Chat), null).word(small(), question, state.toString(), 8_000, SESSION, "interactive") ?: Word.Unsure
             Scored.Silent -> Word.Unsure
         }
     }

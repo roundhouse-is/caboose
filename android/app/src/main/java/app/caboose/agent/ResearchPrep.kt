@@ -311,7 +311,7 @@ object ResearchPrep {
     suspend fun clarify(question: String, score: suspend () -> Scored, ask: suspend (String) -> String): List<String> {
         val vague = when (val r = score()) {
             is Scored.Of -> (r.p() ?: 1.0) >= AMBIGUOUS_AT
-            Scored.Missing -> true
+            Scored.Missing, Scored.Unread -> true
             Scored.Silent -> false
         }
         return if (vague) parseQuestions(ask(question)) else emptyList()

@@ -118,7 +118,8 @@ The requests to one model wait for each other, also when they come from two chat
 |---|---|---|
 | A chance from 0 to 1 | The decision API (`/v1/systemone`) answered | The feature applies its own limit |
 | No decision model in the list, or a 404, 405 or 501 | The server does not have the API. The second case is remembered per server and model, then tried once more: on Android after 24 hours, on iPhone after 10 minutes or with the next list of models | The small chat model gets the same question and must answer `yes`, `no` or `unsure`. The sensor skips this step and uses its last fallback, and research lets it decide while it writes its questions |
-| A timeout, 429, 5xx, no connection, or an answer that cannot be read | Nothing is known about the API, and nothing is remembered | The feature's own last fallback, for this one question |
+| An answer that cannot be read | Nothing is known about the API, and it is asked again for the next question. On Android the page of the server says "Decisions: listed, but did not work." after three in a row, until one can be read | As without a decision model, for this one question |
+| A timeout, 429, 5xx or no connection | Nothing is known about the API, and nothing is remembered | The feature's own last fallback, for this one question |
 
 | Feature | Last fallback |
 |---|---|

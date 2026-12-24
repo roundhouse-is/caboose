@@ -231,7 +231,7 @@ object Research {
                     }
                 }
                 Scored.Silent -> return SupportVerdict.Unsure
-                Scored.Missing -> {
+                Scored.Missing, Scored.Unread -> {
                     val w = Decide(server, null).word(model, SUPPORT_QUESTION, "Claim: $claim\n\nPassage:\n$passage", 8_000, session, "background")
                     return when (w) {
                         Word.Yes -> SupportVerdict.Yes

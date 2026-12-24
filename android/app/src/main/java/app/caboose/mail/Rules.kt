@@ -59,7 +59,8 @@ object Rules {
                 if (p >= MATCH_AT) return RuleOutcome.Match
                 if (p < ASK_SMALL_AT || !judge.hasSmall) return RuleOutcome.NoMatch
             }
-            Scored.Missing -> if (!judge.hasSmall) return RuleOutcome.NeedsModel
+            // Kept for later, such a mail would be dropped after a day without a word.
+            Scored.Missing, Scored.Unread -> if (!judge.hasSmall) return RuleOutcome.NeedsModel
             Scored.Silent -> return RuleOutcome.Late
         }
         return when (judge.small(r.textCondition, text)) { null, Word.Unclear -> RuleOutcome.Late; Word.Yes -> RuleOutcome.Match; else -> RuleOutcome.NoMatch }

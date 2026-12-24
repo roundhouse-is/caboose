@@ -25,12 +25,19 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Whether Tidy up is shown: nothing is hidden before the model list is known, and hidden when no decision model is listed. */
 internal fun tidyAvailable(ctx: android.content.Context): Boolean =
     tidyAvailable(Catalog.lists.value[Prefs.get(ctx).value.of(ModelJob.Decisions).id])
 
 internal fun tidyAvailable(list: app.caboose.agent.SavedList?): Boolean = list == null || list.forJob(ModelJob.Decisions).isNotEmpty()
+
+private const val AWAY = "Your server cannot be reached. Moving by hand works."
+
+/** Why what was [found] cannot be shown, or empty. "Looks right" would be untrue when an answer could not be read. */
+internal fun tidyFault(away: Boolean, unread: Boolean, found: List<TidyProposal>): String =
+    if (away) AWAY else if (unread && found.isEmpty()) "Your server gave an answer that Caboose cannot read. Moving by hand works." else ""
 
 /** Tidy up all folders, while it reads and after, so that the run outlives the page. */
 internal sealed interface TidyAllState {
@@ -53,8 +60,8 @@ internal object TidyAllRun {
         state = TidyAllState.Reading(0, 0)
         job = scope.launch {
             try {
-                val list = withContext(Dispatchers.IO) {
-                    val work = FolderDesk.work(app)
+                val (list, why) = withContext(Dispatchers.IO) {
+                    val unread = AtomicBoolean(); val work = FolderDesk.work(app, unread)
                     val open = work.all().count { it.folder.state == Folder.KEPT }
                     withContext(Dispatchers.Main.immediate) { if (state is TidyAllState.Reading) state = TidyAllState.Reading(0, open) }
                     val found = work.tidy(0, all = true, progress = { done, total ->
@@ -62,14 +69,13 @@ internal object TidyAllRun {
                             if (state is TidyAllState.Reading) state = TidyAllState.Reading(done, total)
                         }
                     })
-                    if (work.serverUnreachable()) throw IllegalStateException("unreachable")
-                    found
+                    found to tidyFault(work.serverUnreachable(), unread.get(), found)
                 }
-                state = TidyAllState.Ready(list)
+                state = if (why.isEmpty()) TidyAllState.Ready(list) else TidyAllState.Failed(why)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                state = TidyAllState.Failed("Your server cannot be reached. Moving by hand works.")
+                state = TidyAllState.Failed(AWAY)
             }
         }
     }
@@ -114,15 +120,16 @@ internal fun FolderTidyPage(focusId: Long, all: Boolean = false, onBack: () -> U
         loading = true; done = null; noModel = false; fault = ""
         proposals = emptyList(); ticks = emptySet(); seen = 0; of = 1
         try {
-            val work = FolderDesk.work(ctx)
+            val unread = AtomicBoolean(); val work = FolderDesk.work(ctx, unread)
             val list = withContext(Dispatchers.IO) {
                 work.tidy(focusId, progress = { d, t -> withContext(Dispatchers.Main.immediate) { seen = d; of = t } })
             }
-            if (work.serverUnreachable()) { fault = "Your server cannot be reached. Moving by hand works."; proposals = emptyList(); ticks = emptySet() }
+            val why = tidyFault(work.serverUnreachable(), unread.get(), list)
+            if (why.isNotEmpty()) { fault = why; proposals = emptyList(); ticks = emptySet() }
             else if (!tidyAvailable(ctx)) { noModel = true; proposals = emptyList() }
             else { proposals = list; ticks = list.map { it.key }.toSet(); if (of <= 0) of = 1; seen = of }
         } catch (e: CancellationException) { throw e } catch (_: Exception) {
-            fault = "Your server cannot be reached. Moving by hand works."; proposals = emptyList(); ticks = emptySet()
+            fault = AWAY; proposals = emptyList(); ticks = emptySet()
         }
         loading = false
     }

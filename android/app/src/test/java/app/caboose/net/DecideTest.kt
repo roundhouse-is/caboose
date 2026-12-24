@@ -50,7 +50,7 @@ class DecideTest {
     @Test fun theOddsOfAChoiceAreRead() {
         fun odds(v: String) { api = { MockResponse().setBody("""{"answers":{"answer":{"type":"choice","choice":"a","probabilities":$v}}}""") } }
         odds("""{"a":0.7,"b":0.3}"""); assertEquals(mapOf("a" to 0.7, "b" to 0.3), (ask() as Scored.Of).odds())
-        odds("""{"a":7}"""); assertEquals(Scored.Silent, ask())
+        odds("""{"a":7}"""); assertEquals(Scored.Unread, ask())
     }
     @Test fun aServerWithoutAKeyGetsNoAuthorizationHeader() { ask(client(key = "")); assertNull(last!!.getHeader("Authorization")) }
     @Test fun noDecisionModelSendsNothing() { assertEquals(Scored.Missing, ask(client(model = null))); assertEquals(0, asked.get()) }
@@ -67,9 +67,35 @@ class DecideTest {
     @Test fun anAnswerThatCannotBeReadCostsOnlyItsOwnQuestion() {
         for (b in listOf("<html>", "{}", """{"answers":{}}""", """{"answers":{"answer":{"noul":7}}}""", """{"answers":{"answer":{"noul":"NaN"}}}""")) {
             Decide.memory = Decide.InMemory(); api = { MockResponse().setBody(b) }
-            assertEquals(b, Scored.Silent, ask())
+            assertEquals(b, Scored.Unread, ask())
             api = { answer(0.8) }; assertTrue(b, ask() is Scored.Of); assertFalse(b, client().failed())
         }
+    }
+    /** Red while nothing counted them: the page of the server then said nothing about a model that never answers well. */
+    @Test fun severalInARowThatCannotBeReadAreSaidOnThePageOfTheServer() {
+        api = { MockResponse().setBody("{}") }
+        repeat(Decide.BROKEN - 1) { ask() }; assertFalse(client().failed())
+        api = { MockResponse().setResponseCode(503) }; ask(); assertFalse("a busy server is no such answer", client().failed())
+        api = { MockResponse().setBody("{}") }; ask(); assertTrue(client().failed()); assertFalse("of this model only", client(model = "other").failed())
+        assertEquals("it is still asked", Scored.Unread, ask())
+        api = { answer(0.8) }; assertTrue(ask() is Scored.Of); assertFalse(client().failed())
+        api = { MockResponse().setBody("{}") }; ask(); assertFalse("the count began again", client().failed())
+    }
+    /** From the answer of the server to what a mail rule does. Red while an unreadable answer put the mail off for a day and then dropped it. */
+    @Test fun aMailRuleAsksTheChatModelWhenTheAnswerCannotBeRead() {
+        val judge = object : app.caboose.mail.Judge {
+            override val hasDecision = true; override val hasSmall = true
+            override suspend fun decide(condition: String, wrapped: String) = client().score(condition, buildJsonObject { put("message", wrapped) }, 3_000, "background")
+            override suspend fun small(condition: String, wrapped: String) = client().word("fast", condition, wrapped, 3_000, "mail")
+        }
+        val rule = app.caboose.mail.WatchRule("r", "r", textCondition = "asks me for a document")
+        val mail = app.caboose.mail.Header(1, "office@visa.example", subject = "Your papers", dateMs = 1L)
+        fun outcome() = runBlocking { app.caboose.mail.Rules.evaluate(rule, mail, { "Please send us your passport." }, judge) }
+        for (b in listOf("<html>", """{"answers":{}}""")) {
+            api = { MockResponse().setBody(b) }
+            word = "yes"; assertEquals(b, app.caboose.mail.RuleOutcome.Match, outcome()); word = "no"; assertEquals(b, app.caboose.mail.RuleOutcome.NoMatch, outcome())
+        }
+        chats.set(0); api = { MockResponse().setResponseCode(503) }; assertEquals("a busy server is asked again later", app.caboose.mail.RuleOutcome.Late, outcome()); assertEquals(0, chats.get())
     }
     @Test fun aBusyOrFailingServerSaysNothingAboutTheApi() {
         for (code in listOf(400, 401, 429, 500, 503)) {

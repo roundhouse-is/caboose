@@ -87,7 +87,7 @@ object PictureLook {
         return when (r) {
             is Scored.Of -> (r.p() ?: 0.0) >= 0.6
             Scored.Silent -> null
-            Scored.Missing -> {
+            Scored.Missing, Scored.Unread -> {
                 val small = Catalog.helper() ?: s.chatModel; if (small.isBlank()) return null
                 when (Decide(s.of(app.caboose.data.ModelJob.Chat), null).word(small, DOCUMENT_QUESTION, words, 8_000L, "paper-read", "background")) {
                     Word.Yes -> true; Word.No, Word.Unsure, Word.Unclear -> false; null -> null
