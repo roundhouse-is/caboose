@@ -39,6 +39,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -79,7 +80,13 @@ object TripBuild {
     const val ONBALL_EARLIER = "onballearlier"
     const val ONBALL_EVE = "onballeve"
     const val ONBALL_STAY = "onballstay"
+    /** Two rail tickets with a code each, for two people, and trains that the tickets do not cover. */
+    const val TICKET_DAY = "ticketday"
+    /** [TICKET_DAY] with a web link code beside the code of the way out. */
+    const val TICKET_DAY_LINK = "ticketday_link"
     @Volatile var todayOverride: LocalDate? = null
+    /** The time of [todayOverride], 10:00 when it is null. */
+    @Volatile var timeOverride: LocalTime? = null
     private const val NAME = "Lisbon trip"
     private const val FRAME = "Norland trip"
     private const val DRESDEN = "Dresden trip"
@@ -93,7 +100,7 @@ object TripBuild {
     @Volatile private var travel = ""
     fun travel(ctx: Context): String = travel
     fun today(): LocalDate = todayOverride ?: LocalDate.now()
-    fun now(): Instant = todayOverride?.atTime(10, 0)?.atZone(ZoneId.systemDefault())?.toInstant() ?: Instant.now()
+    fun now(): Instant = todayOverride?.atTime(timeOverride ?: LocalTime.of(10, 0))?.atZone(ZoneId.systemDefault())?.toInstant() ?: Instant.now()
 
     /** Three stays, a train between two of them and a flight out for two travellers; the line names the first town. */
     private suspend fun frame(ctx: Context, now: Long): Long {
@@ -161,6 +168,7 @@ object TripBuild {
         lines: List<String>,
         payload: String,
         format: BarcodeFormat,
+        /** A web address as a second, smaller code at the foot. */ link: String = "",
     ): ByteArray {
         val pageW = 612
         val pageH = 792
@@ -184,26 +192,26 @@ object TripBuild {
             canvas.drawText(line, 48f, 106f + i * 24f, lPaint)
         }
 
-        val matrix = MultiFormatWriter().encode(payload, format, 0, 0, mapOf(EncodeHintType.MARGIN to 2))
-        val targetSide = 260f
-        val cell = targetSide / maxOf(matrix.width, matrix.height).coerceAtLeast(1)
-        val drawW = cell * matrix.width
-        val drawH = cell * matrix.height
-        val ox = (pageW - drawW) / 2f
-        val oy = 250f
-        val bPaint = Paint().apply { color = Color.BLACK; style = Paint.Style.FILL }
-        for (my in 0 until matrix.height) {
-            for (mx in 0 until matrix.width) {
-                if (!matrix[mx, my]) continue
-                canvas.drawRect(
-                    ox + mx * cell,
-                    oy + my * cell,
-                    ox + (mx + 1) * cell,
-                    oy + (my + 1) * cell,
-                    bPaint,
-                )
+        fun code(payload: String, format: BarcodeFormat, targetSide: Float, oy: Float) {
+            val matrix = MultiFormatWriter().encode(payload, format, 0, 0, mapOf(EncodeHintType.MARGIN to 2))
+            val cell = targetSide / maxOf(matrix.width, matrix.height).coerceAtLeast(1)
+            val ox = (pageW - cell * matrix.width) / 2f
+            val bPaint = Paint().apply { color = Color.BLACK; style = Paint.Style.FILL }
+            for (my in 0 until matrix.height) {
+                for (mx in 0 until matrix.width) {
+                    if (!matrix[mx, my]) continue
+                    canvas.drawRect(
+                        ox + mx * cell,
+                        oy + my * cell,
+                        ox + (mx + 1) * cell,
+                        oy + (my + 1) * cell,
+                        bPaint,
+                    )
+                }
             }
         }
+        code(payload, format, 260f, 250f)
+        if (link.isNotEmpty()) code(link, BarcodeFormat.QR_CODE, 160f, 580f)
         doc.finishPage(page)
         val out = ByteArrayOutputStream()
         doc.writeTo(out)
@@ -502,6 +510,50 @@ object TripBuild {
         return id
     }
 
+    /**
+     * The way out on 9 February and the way back on the 14th, each on its own paper with an invented code and one order number. The way out
+     * is for two people with seats and asks for a photo ID. Each paper has one train that its ticket does not cover.
+     */
+    private suspend fun ticketDay(ctx: Context, now: Long, link: Boolean): Long {
+        if (todayOverride == null) todayOverride = LocalDate.of(2027, 2, 9)
+        val fdao = AppDb.get(ctx).folders()
+        val pAt = Instant.parse("2026-12-22T09:00:00Z").toEpochMilli(); val order = "700100200300"
+        val stated = app.caboose.folders.TripData(listOf(app.caboose.folders.TripStated("Tindvik", "2027-02-09", "2027-02-14", app.caboose.folders.TripStated.MINE)),
+            from = "2027-02-09", to = "2027-02-14", seen = listOf("Tindvik"))
+        val id = fdao.insert(Folder(name = "Ammerfeld to Tindvik", given = "Ammerfeld to Tindvik", state = Folder.KEPT, createdAt = now, checkedAt = now, seenAt = now, said = Folder.NONE, trip = stated.text, kind = Folder.TRIP))
+        val cover = "The ticket is not valid on this section."
+        suspend fun paper(name: String, title: String, lines: List<String>, payload: String, web: String = ""): Long {
+            val pdf = makeTicketPdf("Nordbahn online ticket", lines, payload, BarcodeFormat.QR_CODE, web)
+            val pid = fdao.insertMail(FolderPapers.added(id, FolderMail.SHARED, name, pAt, (lines + "Order $order" + cover).joinToString("\n")).copy(title = title, readAt = pAt, filesAt = pAt, termsAt = pAt))
+            val row = FolderFile(folderId = id, mailId = pid, name = name, mime = FolderFile.PDF, size = pdf.size.toLong())
+            val fileId = fdao.insertFile(row); fdao.setPaper(pid, fileId)
+            FolderFiles.file(ctx, row.copy(id = fileId)).apply { parentFile?.mkdirs(); writeBytes(pdf) }
+            return pid
+        }
+        val out = paper("way-out.pdf", "Ticket, way out", listOf("Ammerfeld to Nordhafen, 9 Feb 2027, 13:14", "ICE 9903, 2 people, coach 23"), "INVENTED-WAY-OUT-0902", if (link) "https://nordbahn.example/app" else "")
+        val back = paper("way-back.pdf", "Ticket, way back", listOf("Kornmark to Ammerfeld, 14 Feb 2027, 11:03", "ICE 9598, 2 people"), "INVENTED-WAY-BACK-1402")
+        fun train(source: Long, start: String, leg: Leg) = FolderEntry(folderId = id, source = FolderEntry.MAIL, sourceId = source, kind = Leg.KIND, words = "Train to ${leg.to.name}", value = start, quote = leg.number, at = pAt + 1, plan = leg.text)
+        fun rail(number: String, from: String, to: String, end: String, people: List<Rider> = emptyList()) = Leg(Leg.TRAIN, number, "", order, Spot(from, zone = "Europe/Berlin"), Spot(to, zone = "Europe/Berlin"), end, people = people)
+        fun step(source: Long, n: Int, leg: Leg, start: String) = FolderEntry(folderId = id, source = FolderEntry.MAIL, sourceId = source, kind = "step", label = CoverPart.LABEL, who = "person", words = leg.coverStep(start), quote = cover, at = pAt + 20 + n,
+            plan = CoverPart(start, leg.from.name, leg.to.name).text())
+        fun term(source: Long, n: Int, topic: String, label: String, summary: String, detail: Map<String, String> = emptyMap()) = FolderEntry(folderId = id, kind = TermFact.KIND, label = label, words = label, value = summary, quote = summary, source = FolderEntry.MAIL, sourceId = source, at = pAt + 10 + n,
+            plan = TermFact(agreement_kind = "train", agreement_id = order, parties = "Nordbahn", topic = topic, label = label, summary = summary, detail = detail, quote = summary).text())
+        val lateOut = rail("RE96", "Nordhafen Hbf", "Tindvik", "2027-02-09T20:47").copy(notCovered = true, coverQuote = cover)
+        val earlyBack = rail("RE95", "Tindvik", "Kornmark Hbf", "2027-02-14T10:43").copy(notCovered = true, coverQuote = cover)
+        fdao.insertEntries(listOf(
+            train(out, "2027-02-09T13:14", rail("ICE 9903", "Ammerfeld Hbf", "Nordhafen Hbf", "2027-02-09T17:52", listOf(Rider("Mara Beispiel", "23/51"), Rider("", "23/53")))),
+            train(out, "2027-02-09T18:09", lateOut), step(out, 1, lateOut, "2027-02-09T18:09"),
+            train(back, "2027-02-14T09:33", earlyBack), step(back, 2, earlyBack, "2027-02-14T09:33"),
+            train(back, "2027-02-14T11:03", rail("ICE 9598", "Kornmark Hbf", "Ammerfeld Hbf", "2027-02-14T15:42", listOf(Rider("Mara Beispiel"), Rider("")))),
+            term(out, 1, "plan_tier", "Fare", "Saver, way out", mapOf("direction" to "out")),
+            term(out, 2, "dates_term", "Valid", "9 Feb 2027 to 10 Feb 2027, 10:00", mapOf("start" to "2027-02-09T00:00", "end" to "2027-02-10T10:00", "direction" to "out")),
+            term(out, 3, "bring", "What to bring", "Photo ID"),
+            term(back, 4, "plan_tier", "Fare", "Saver, way back", mapOf("direction" to "back")),
+            term(back, 5, "dates_term", "Valid", "14 Feb 2027 to 15 Feb 2027, 10:00", mapOf("start" to "2027-02-14T00:00", "end" to "2027-02-15T10:00", "direction" to "back")),
+        ))
+        return id
+    }
+
     /** The invented flight BX412 with its terms, for the terms summary, All terms, source sheet and chat answer shots. */
     private suspend fun cancelled(ctx: Context, now: Long, chosen: Boolean): Long {
         val fdao = AppDb.get(ctx).folders()
@@ -794,8 +846,9 @@ object TripBuild {
         intent.getStringExtra("seed_trip_today")?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
             todayOverride = runCatching { LocalDate.parse(raw) }.getOrNull()
         }
+        timeOverride = intent.getStringExtra("seed_trip_time")?.trim()?.let { raw -> runCatching { LocalTime.parse(raw) }.getOrNull() }
         val mode = intent.getStringExtra("seed_trip")?.trim()?.lowercase() ?: return null
-        val allowed = setOf("before", "after", "frame", "start", "calendar", "where", "when", "known", OUTSIDE, BOARDING_ONE, BOARDING_TWO, BOARDING_CUTOUT, NOMAIL, FAILMAIL, PASS, RENTAL, "terms", "terms_chat", NUMBERS, TICKETS, CANCEL_ASK, CANCELLED, ONBALL, ONBALL_TRAINS, ONBALL_AFTER, ONBALL_RETURN, ONBALL_HEALTH, ONBALL_FLIGHT, ONBALL_VISITS, ONBALL_ONE_WAY, ONBALL_HOTEL, ONBALL_PAPER, ONBALL_EARLIER, ONBALL_EVE, ONBALL_STAY)
+        val allowed = setOf("before", "after", "frame", "start", "calendar", "where", "when", "known", OUTSIDE, BOARDING_ONE, BOARDING_TWO, BOARDING_CUTOUT, NOMAIL, FAILMAIL, PASS, RENTAL, "terms", "terms_chat", NUMBERS, TICKETS, TICKET_DAY, TICKET_DAY_LINK, CANCEL_ASK, CANCELLED,ONBALL, ONBALL_TRAINS, ONBALL_AFTER, ONBALL_RETURN, ONBALL_HEALTH, ONBALL_FLIGHT, ONBALL_VISITS, ONBALL_ONE_WAY, ONBALL_HOTEL, ONBALL_PAPER, ONBALL_EARLIER, ONBALL_EVE, ONBALL_STAY)
         return mode.takeIf { it in allowed }?.let { it to intent.getStringExtra("seed_trip_theme")?.trim()?.lowercase() }
     }
 
@@ -815,6 +868,7 @@ object TripBuild {
         if (mode in setOf(ONBALL_TRAINS, ONBALL_AFTER, ONBALL_RETURN, ONBALL_HEALTH, ONBALL_FLIGHT, ONBALL_VISITS, ONBALL_ONE_WAY, ONBALL_HOTEL, ONBALL_PAPER, ONBALL_EARLIER, ONBALL_EVE, ONBALL_STAY)) return@runBlocking onballExtra(ctx, mode)
         if (mode == ONBALL) return@runBlocking onball(ctx, now)
         if (mode == TICKETS) return@runBlocking tickets(ctx, now)
+        if (mode == TICKET_DAY || mode == TICKET_DAY_LINK) return@runBlocking ticketDay(ctx, now, link = mode == TICKET_DAY_LINK)
         if (mode == CANCEL_ASK || mode == CANCELLED) return@runBlocking cancelled(ctx, now, chosen = mode == CANCELLED)
         if (mode == NOMAIL) return@runBlocking paperTrip(ctx, now, withMail = false)
         if (mode == FAILMAIL) return@runBlocking paperTrip(ctx, now, withMail = true)

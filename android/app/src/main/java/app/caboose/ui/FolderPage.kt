@@ -250,6 +250,8 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     if (vm.since == null && f != null) vm.since = f.seenAt
     val newest = mails.maxOfOrNull { it.news } ?: 0
     val viewed = rememberSaveable { mutableStateOf<Long?>(null) }
+    // A mail or a paper that is open would lie over the ticket of a notice.
+    LaunchedEffect(id) { FolderDesk.openTicket.collect { if (it?.first == id) { open = null; viewed.value = null } } }
     fun medical(file: FolderFile) = mails.filter { it.file == file.id }.let { l -> if (l.isEmpty()) file.mailId in medicalMails else l.any { it.id in medicalMails } }
     fun view(file: FolderFile) = AppLockUi.unlocked(ctx, medical(file)) { viewed.value = file.id }
     val healthLocked = isHealth && lockShut && read?.state != Folder.REMOVED
@@ -388,14 +390,17 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     val region = HealthOrders.region()
     val canSearchPractice = remember(settings) { app.caboose.agent.Caps.of(app.caboose.agent.Catalog.models, settings).tools && app.caboose.agent.ToolLevels.level(settings, "web_search") != "off" }
     val today = remember(f?.id) { app.caboose.agent.TripBuild.today() }
+    // Which lines of what to bring mean the same, for the next booking card, the terms and the tickets.
+    val bringSame = remember(f?.id) { mutableStateOf(emptyMap<String, Boolean?>()) }
     val boarding = rememberBoardingSlot(
         ctx = ctx,
         folder = f,
         state = state,
         files = files,
-        today = today,
+        terms = termsResult,
         loaded = mailsRead != null && entriesRead != null,
         healthLocked = healthLocked,
+        same = bringSame.value,
         onOpenPaper = { paperId -> see(paperId) },
     )
     // Under Show all or the sheet of a question the page is out of reach of a screen reader, as it is of a finger.
@@ -524,7 +529,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             }
             val acts = TripActs(!closed, show, { fixing = it.id }, { view(it) }, addOnDay = { d -> addingAt = AddChoice.Event to d }, openChat = openChat) { scope.launch { FolderDesk.close(ctx, id) } }
             val clock = if (trip != null) rememberNow() else null
-            val next = rememberTripNext(f, trip, state, termsResult, clock, mailsRead != null && entriesRead != null, today)
+            val next = rememberTripNext(f, trip, state, termsResult, clock, mailsRead != null && entriesRead != null, today, bringSame)
             val tripData = remember(f.trip) { TripData.of(f.trip) }
             val framed = (trip != null || f.kind == Folder.TRIP || f.trip.isNotBlank()) && !tripData.not
             // Not before the mails and entries are in, or a booking would say "You added this" for a moment.
@@ -551,8 +556,8 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                 val towns = frame.stops.filter { !it.cancelled }.map { it.place }
                 if (towns.any { p -> tripData.seen.none { TripFrame.same(it, p) } }) FolderDesk.setTrip(ctx, id, tripData.copy(seen = (tripData.seen + towns).distinct()))
             }
-            MomentPart(f, next, remind, state, files, acts, spot, ::away)
-            BoardingCardHost(boarding, files)
+            MomentPart(f, next, remind, state, files, acts, spot, ::away, boarding.on(next.card))
+            BoardingCardHost(boarding, next.card)
             if (frame != null && phase != null) TripFrameLine(frame, phase, !closed && phase.name != TripPhase.AFTER, receipts, missed = calendar.missed, onUndo = { key -> receipts.removeAll { it.first == key }; scope.launch { FolderDesk.setTrip(ctx, id, TripData.of(f.trip).let { it.copy(dropped = it.dropped + key) }) } }, onChange = { framing = true }) { ask, yes ->
                 val next = if (!yes) tripData.copy(hidden = tripData.hidden + ask.key) else if (ask.end) tripData.copy(to = ask.day.toString()) else tripData.copy(from = ask.day.toString())
                 scope.launch { val old = FolderDesk.setTrip(ctx, id, next); if (snack.offerUndo(ctx, if (yes) "The trip's days changed." else "Kept your days.")) FolderDesk.setTrip(ctx, id, old) }
@@ -582,7 +587,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                         if (state.bills.any { it.first.id == e.id }) PrimaryButton("I paid it", Modifier.fillMaxWidth(), spoken = "I paid it: ${e.words}") { done() }
                         else ButtonPair {
                             if (FolderReply.canReply(state, e)) PrimaryButton("Reply", spoken = "Reply: ${e.words}") { replying = e.id }
-                            OutlineButton("Done", spoken = "Done: ${e.words}") { done() }
+                            val word = CoverPart.button(e); OutlineButton(word, spoken = "$word: ${e.words}") { done() }
                         }
                         remind?.openTurn(e.id)?.let { turn -> TextAction("Later", C.text2, "Later, remind me tomorrow") { later(id, turn, ::away) } }
                     }
@@ -943,11 +948,16 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     }
 }
 
-private class BoardingSlot(val deck: BoardingPassDeck, val open: (Int) -> Unit, val openPaper: (Long) -> Unit)
+private class BoardingSlot(val desk: TicketDesk, val files: List<FolderFile>, val open: (String) -> Unit, val openPaper: (Long) -> Unit) {
+    /** The tickets that the next booking card shows, or null when it has none and keeps the button of its paper. */
+    fun on(card: app.caboose.calendar.MomentCard.Card?): CardTickets? = desk.on(card).takeIf { it.isNotEmpty() }?.let { CardTickets(it, files, open, openPaper) }
+}
 
+/** The tickets that the next booking [card] does not show itself. */
 @Composable
-private fun BoardingCardHost(boarding: BoardingSlot, files: List<FolderFile>) {
-    if (boarding.deck.visible) BoardingPassCard(boarding.deck, files, boarding.open, boarding.openPaper)
+private fun BoardingCardHost(boarding: BoardingSlot, card: app.caboose.calendar.MomentCard.Card?) {
+    val deck = boarding.desk.without(boarding.desk.on(card))
+    if (deck.visible) BoardingPassCard(deck, boarding.files, boarding.open, boarding.openPaper)
 }
 
 @Composable
@@ -983,46 +993,57 @@ private fun rememberBoardingSlot(
     folder: Folder?,
     state: FolderState,
     files: List<FolderFile>,
-    today: LocalDate,
+    terms: AgreementTerms.Result,
     loaded: Boolean,
     healthLocked: Boolean,
+    same: Map<String, Boolean?>,
     onOpenPaper: (Long) -> Unit,
 ): BoardingSlot {
-    var openPass by rememberSaveable { mutableStateOf<Int?>(null) }
+    // The ticket that is open, by its id: the list behind it can change.
+    var openPass by rememberSaveable { mutableStateOf<String?>(null) }
+    // The lock closes it for good, so it does not come back by itself after the unlock.
+    LaunchedEffect(healthLocked) { if (healthLocked) openPass = null }
+    val wanted by FolderDesk.openTicket.collectAsStateWithLifecycle()
+    LaunchedEffect(wanted, folder?.id) { wanted?.takeIf { it.first == folder?.id }?.let { openPass = it.second; FolderDesk.openTicket.value = null } }
     val isTripFolder = folder?.kind == Folder.TRIP
-    val boardingCodes by produceState<Map<Long, List<DetectedCode>>>(
-        emptyMap(),
+    // The codes that were read, and the papers whose file is not there any more.
+    val read by produceState<Pair<Map<Long, List<DetectedCode>>, Set<Long>>>(
+        emptyMap<Long, List<DetectedCode>>() to emptySet(),
         isTripFolder,
         state.papers,
         files,
     ) {
         value = if (isTripFolder && files.isNotEmpty()) {
-            withContext(Dispatchers.IO) { TravelCodeStore.forPapers(ctx, state.papers, files) }
+            withContext(Dispatchers.IO) {
+                val kept = files.filter { FolderFiles.file(ctx, it).isFile }.map { it.id }.toSet()
+                TravelCodeStore.forPapers(ctx, state.papers, files) to state.papers.filter { it.file !in kept }.map { it.id }.toSet()
+            }
         } else {
-            emptyMap()
+            emptyMap<Long, List<DetectedCode>>() to emptySet()
         }
     }
+    val now = if (isTripFolder && read.first.isNotEmpty()) rememberNow() else null
+    val today = remember(now) { now?.atZone(java.time.ZoneId.systemDefault())?.toLocalDate() ?: app.caboose.agent.TripBuild.today() }
     val tripForPasses = remember(state, isTripFolder) { if (isTripFolder) state.dayTrip else state.trip }
     val frameForPasses = remember(state, folder?.trip, isTripFolder, folder?.shown, today, loaded) {
         if (isTripFolder && loaded && folder != null) state.frame(TripData.of(folder.trip), folder.shown, today) else null
     }
-    val boardingDeck = remember(tripForPasses, frameForPasses, state, boardingCodes, today, isTripFolder) {
-        if (isTripFolder && boardingCodes.isNotEmpty()) {
-            BoardingPasses.of(tripForPasses, frameForPasses, state, boardingCodes, today)
-        } else {
-            BoardingPassDeck.HIDDEN
-        }
+    val desk = remember(tripForPasses, frameForPasses, state, read, terms, now, today, same) {
+        if (now == null) TicketDesk.NONE else TicketDesk.of(state, read.first, tripForPasses, frameForPasses, terms, now, today, read.second) { a, b -> same[BringLines.key(a, b)] }
     }
-    if (!healthLocked && openPass != null && boardingDeck.passes.isNotEmpty()) {
+    val open = openPass
+    // Codes that are read and give no ticket close it. While they are being read it waits.
+    if (!healthLocked && open != null && now != null && loaded) {
         BoardingPassFullDialog(
-            passes = boardingDeck.passes,
-            start = openPass ?: 0,
+            passes = desk.deck.passes,
+            at = open,
+            onTurn = { openPass = it },
             files = files,
             onOpenPaper = onOpenPaper,
             onDismiss = { openPass = null },
         )
     }
-    return BoardingSlot(boardingDeck, { openPass = it }, onOpenPaper)
+    return BoardingSlot(desk, files, { openPass = it }, onOpenPaper)
 }
 
 @Composable

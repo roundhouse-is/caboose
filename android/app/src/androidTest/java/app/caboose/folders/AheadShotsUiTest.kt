@@ -5,11 +5,15 @@ import android.app.Application
 import android.app.KeyguardManager
 import android.app.NotificationManager
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.os.ParcelFileDescriptor
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.platform.app.InstrumentationRegistry
 import app.caboose.data.Prefs
 import app.caboose.work.Notif
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.MultiFormatWriter
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertFalse
@@ -109,6 +113,21 @@ class AheadShotsUiTest {
 
     @Test fun theEveningBefore() { runBlocking { trip() }; look("evening", at(day.minusDays(1), "18:00"), "4 Harbour Road", "Unlock to see where") }
     @Test fun theTimeToGo() { runBlocking { trip() }; look("go", at(day, "10:30"), "KC-7719", "Unlock to see where") }
+    /** A train with a ticket whose code is kept: **Show ticket** in place of **Directions**. */
+    @Test fun theTimeToShowTheTicket() {
+        runBlocking {
+            val ms = System.currentTimeMillis() - 864_000_000L; val m = MultiFormatWriter().encode("INVENTED-CODE-4471", BarcodeFormat.QR_CODE, 0, 0, mapOf(EncodeHintType.MARGIN to 4))
+            val b = Bitmap.createBitmap(m.width * 12, m.height * 12, Bitmap.Config.ARGB_8888); for (y in 0 until b.height) for (x in 0 until b.width) b.setPixel(x, y, if (m[x / 12, y / 12]) Color.BLACK else Color.WHITE)
+            val png = java.io.ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+            val f = dao.insert(Folder(name = "Trip to Nordhafen", state = Folder.KEPT, createdAt = ms, checkedAt = ms, seenAt = ms, kind = Folder.TRIP))
+            val row = FolderFile(folderId = f, mailId = 0, name = "ticket.png", mime = "image/png", size = png.size.toLong()).let { it.copy(id = dao.insertFile(it)) }
+            FolderFiles.file(ctx, row).apply { parentFile!!.mkdirs(); writeBytes(png) }; assertTrue(TravelCodeStore.scan(ctx, row).size == 1)
+            val paper = dao.insertMail(FolderPapers.added(f, FolderMail.SHARED, "ticket.png", ms, "Ticket").copy(file = row.id, readAt = ms, filesAt = ms))
+            dao.insertEntries(listOf(FolderEntry(folderId = f, kind = Leg.KIND, words = "Train to Nordhafen", value = "${day}T13:14", quote = "13:14", source = FolderEntry.MAIL, sourceId = paper, at = ms,
+                plan = Leg(Leg.TRAIN, "ICE 9903", "", "700100200300", Spot("Ammerfeld Hbf", address = "Bahnhofsplatz 1, Ammerfeld"), Spot("Nordhafen Hbf"), "${day}T17:52").text)))
+        }
+        look("ticket", at(day, "12:44"), "Show ticket", "Unlock to see where")
+    }
     /** When to leave, from the hotel of the night before, and the same for a doctor. */
     @Test fun theTimeToLeave() {
         runBlocking { trip(); known("4 Harbour Road, 7410 Selvhaven" to (54.32 to 10.14)); stay() }

@@ -32,13 +32,13 @@ internal data class MomentHost(val card: MomentCard.Card?, val same: Map<String,
 
 /** The next booking card of a trip, worked out from main's folded trip and the bring answers of the decision model. */
 @Composable
-internal fun rememberNextMoment(f: Folder, trip: FolderTrip, state: FolderState, terms: AgreementTerms.Result, clock: Instant?, today: LocalDate): MomentHost {
+internal fun rememberNextMoment(f: Folder, trip: FolderTrip, state: FolderState, terms: AgreementTerms.Result, clock: Instant?, today: LocalDate, answers: MutableState<Map<String, Boolean?>>): MomentHost {
     val ctx = LocalContext.current
     val bringLines = remember(terms) {
         terms.agreements.flatMap { a -> a.effective.filter { it.fact.topic == "bring" }.map { it.fact.summary.trim() } }
             .filter { it.isNotEmpty() }.distinct().sorted()
     }
-    var bringSame by remember(f.id) { mutableStateOf(emptyMap<String, Boolean?>()) }
+    var bringSame by answers
     LaunchedEffect(bringLines) {
         for (i in bringLines.indices) for (j in i + 1 until bringLines.size) {
             val k = BringLines.key(bringLines[i], bringLines[j])
@@ -57,8 +57,8 @@ internal fun rememberNextMoment(f: Folder, trip: FolderTrip, state: FolderState,
 }
 
 @Composable
-internal fun rememberTripNext(f: Folder, trip: FolderTrip?, state: FolderState, terms: AgreementTerms.Result, clock: Instant?, ready: Boolean, today: LocalDate): MomentHost =
-    if (trip != null && clock != null && ready) rememberNextMoment(f, trip, state, terms, clock, today) else MomentHost(null)
+internal fun rememberTripNext(f: Folder, trip: FolderTrip?, state: FolderState, terms: AgreementTerms.Result, clock: Instant?, ready: Boolean, today: LocalDate, answers: MutableState<Map<String, Boolean?>>): MomentHost =
+    if (trip != null && clock != null && ready) rememberNextMoment(f, trip, state, terms, clock, today, answers) else MomentHost(null)
 
 /** The terms cards of a trip folder, with the bring answers of one page visit. */
 @Composable
@@ -71,10 +71,10 @@ internal fun TripTermsCards(trip: FolderTrip, terms: AgreementTerms.Result, toda
 
 /** One place where the next card is drawn, with its own mark and the marks of every booking folded into it, and under it what of today is past. */
 @Composable
-internal fun MomentPart(folder: Folder, next: MomentHost, remind: FolderRemind?, state: FolderState, files: List<app.caboose.folders.FolderFile>, acts: TripActs, spot: PageSpot, away: Away) {
+internal fun MomentPart(folder: Folder, next: MomentHost, remind: FolderRemind?, state: FolderState, files: List<app.caboose.folders.FolderFile>, acts: TripActs, spot: PageSpot, away: Away, tickets: CardTickets? = null) {
     val ctx = LocalContext.current; val card = next.card; val clock = next.clock
     LaunchedEffect(card?.entryId, card?.role, clock) { if (folder.state == Folder.KEPT) AheadWatch.seen(ctx, card) }
-    if (card != null) NextMomentCard(card, state, files, acts, spot.markCard(card.sources), if (!acts.open || clock == null || next.today == null || !card.closable(clock, next.today)) null else ({ closeMoment(folder.id, card, away) }))
+    if (card != null) NextMomentCard(card, state, files, acts, spot.markCard(card.sources), if (!acts.open || clock == null || next.today == null || !card.closable(clock, next.today)) null else ({ closeMoment(folder.id, card, away) }), tickets = tickets)
     val visits = remember(remind, clock) { Ahead.missed(remind?.ahead.orEmpty(), ZonedDateTime.now()) }
     EarlierToday(next.earlier + visits, if (acts.open) { c -> closeMoment(folder.id, c, away) } else null)
 }
@@ -101,14 +101,19 @@ internal fun EarlierToday(cards: List<MomentCard.Card>, onClose: ((MomentCard.Ca
     }
 }
 
+/** As high as the highest button of its row, and as wide as its words. Without the width the row plans with the longest word alone and breaks the last button. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+internal fun FlowRowScope.evenButton() = Modifier.width(IntrinsicSize.Max).fillMaxRowHeight()
+
 /** An appointment that is near, from the evening before. Its button comes with its day. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun VisitPanel(card: MomentCard.Card, today: LocalDate, onClose: () -> Unit) = Panel { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     Text(card.title + (if (card.day == today) " today" else " tomorrow") + (card.time?.let { " at $it" } ?: ""), style = T.bold, color = C.text)
     val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val way = rememberLeave(card, card.timed)
     LeaveLines(card, way, rememberNow())
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    if (card.directions.isNotBlank()) PrimaryButton("Directions", spoken = "Directions to ${card.placeLine}") { scope.launch { followTo(ctx, card); directions(ctx, card.directions, way.plan?.by) } }
-    if (card.day == today) OutlineButton(card.closing, spoken = "${card.closing}: ${card.title}") { onClose() }
+    if (card.directions.isNotBlank()) PrimaryButton("Directions", evenButton(), spoken = "Directions to ${card.placeLine}") { scope.launch { followTo(ctx, card); directions(ctx, card.directions, way.plan?.by) } }
+    if (card.day == today) OutlineButton(card.closing, evenButton(), spoken = "${card.closing}: ${card.title}") { onClose() }
     }
 } }

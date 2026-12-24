@@ -61,13 +61,15 @@ internal fun rememberNow(): Instant {
 /** The next booking as the top card: time, place, booking number in large type, bring, deposit and Call when known. */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-internal fun NextMomentCard(card: MomentCard.Card, state: FolderState, files: List<FolderFile>, acts: TripActs, modifier: Modifier = Modifier, /** The person says that it is done. Null before its day. */ onClose: (() -> Unit)? = null, /** The card on top. Else it is what a row opens. */ next: Boolean = true) {
+internal fun NextMomentCard(card: MomentCard.Card, state: FolderState, files: List<FolderFile>, acts: TripActs, modifier: Modifier = Modifier, /** The person says that it is done. Null before its day. */ onClose: (() -> Unit)? = null, /** The card on top. Else it is what a row opens. */ next: Boolean = true, /** The codes of this booking, which the card then shows itself. */ tickets: CardTickets? = null) {
     val ctx = LocalContext.current
     val primary = state.given.firstOrNull { it.id == card.entryId }
     val mail = primary?.let { state.mail(it) }
-    val source = if (primary != null && primary.said && acts.openChat != null && primary.sourceId > 0L) "Open the chat" else if (primary == null || primary.said || primary.added || mail == null) "" else if (mail.isPaper) "Open the paper" else "Open the mail"
+    // The full screen of a ticket has Open paper.
+    val shown = tickets?.items.orEmpty().map { it.paperId }
+    val source = if (mail != null && mail.id in shown) "" else if (primary != null && primary.said && acts.openChat != null && primary.sourceId > 0L) "Open the chat" else if (primary == null || primary.said || primary.added || mail == null) "" else if (mail.isPaper) "Open the paper" else "Open the mail"
     val chat = primary != null && primary.said && acts.openChat != null && primary.sourceId > 0L
-    val own = files.filter { it.mailId in card.mails }.take(3)
+    val own = files.filter { it.mailId in card.mails && tickets?.items.orEmpty().none { t -> t.fileId == it.id } }.take(3)
     val time = if (card.conflict) card.times.joinToString(" or ") else card.time.orEmpty()
     val hasWay = card.directions.isNotBlank()
     val hasCall = card.phone.isNotBlank(); val way = rememberLeave(card, next && acts.open && card.timed && !card.closed); val scope = rememberCoroutineScope()
@@ -79,6 +81,8 @@ internal fun NextMomentCard(card: MomentCard.Card, state: FolderState, files: Li
             Text(if (card.legType == Leg.CAR) street(card.title) else card.title, style = T.bold.copy(fontSize = if (bigText()) 22.sp else 24.sp, lineHeight = if (bigText()) 28.sp else 30.sp), color = C.text)
             if (card.doubtful) Text("Compare: it does not agree with its paper.", style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.amberText)
             if (next) LeaveLines(card, way, rememberNow())
+            // At the largest text the code and its button come before the details.
+            if (tickets != null && bigText()) CardTicket(card, tickets)
             if (card.way.isNotBlank()) Text(card.way, style = T.body, color = C.text)
             if (card.gateLine.isNotBlank()) Text(card.gateLine, style = T.body, color = C.text)
             if (card.coverLine.isNotBlank()) Text(card.coverLine, style = T.body, color = C.text)
@@ -107,18 +111,22 @@ internal fun NextMomentCard(card: MomentCard.Card, state: FolderState, files: Li
                 Text("After that${card.after}", style = T.body, color = C.text)
                 if (card.afterDoubtful) Text("Compare: it does not agree with its paper.", style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.amberText)
             }
+            if (tickets != null && !bigText()) CardTicket(card, tickets)
             if (own.isNotEmpty() || source.isNotBlank() || hasCall || hasWay || card.map.isNotBlank() || onClose != null) {
                 FlowRow(Modifier.padding(top = 4.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (hasWay) PrimaryButton("Directions", spoken = "Directions to ${card.placeLine}") { scope.launch { if (next) followTo(ctx, card); directions(ctx, card.directions, way.plan?.by) } }
-                    if (hasCall && !hasWay) PrimaryButton("Call", spoken = "Call ${card.phone}") { dial(ctx, card.phone) }
+                    val lead: () -> Unit = { scope.launch { if (next) followTo(ctx, card); directions(ctx, card.directions, way.plan?.by) } }
+                    val even = evenButton()
+                    if (hasWay && tickets == null) PrimaryButton("Directions", even, spoken = "Directions to ${card.placeLine}", onClick = lead)
+                    if (hasCall && !hasWay && tickets == null) PrimaryButton("Call", even, spoken = "Call ${card.phone}") { dial(ctx, card.phone) }
                     val open = { primary?.let { if (chat) acts.openChat?.invoke(it.sourceId) else acts.show(it) } }
-                    val main = !hasWay && !hasCall
-                    if (source.isNotBlank() && main) PrimaryButton(source, spoken = source) { open() }
-                    if (onClose != null) OutlineButton(card.closing, spoken = "${card.closing}: ${card.title}") { onClose() }
-                    if (hasCall && hasWay) OutlineButton("Call", spoken = "Call ${card.phone}") { dial(ctx, card.phone) }
-                    if (card.map.isNotBlank()) OutlineButton("Map", spoken = "Map of ${card.map}") { map(ctx, card.map) }
-                    own.forEach { f -> FileAction(f, named = own.count { it.mime == f.mime } > 1, acts.file) }
-                    if (source.isNotBlank() && !main) TextAction(source, C.text2, source) { open() }
+                    val main = !hasWay && !hasCall && tickets == null
+                    if (source.isNotBlank() && main) PrimaryButton(source, even, spoken = source) { open() }
+                    if (onClose != null) OutlineButton(card.closing, even, spoken = "${card.closing}: ${card.title}") { onClose() }
+                    if (hasWay && tickets != null) OutlineButton("Directions", even, spoken = "Directions to ${card.placeLine}", onClick = lead)
+                    if (hasCall && (hasWay || tickets != null)) OutlineButton("Call", even, spoken = "Call ${card.phone}") { dial(ctx, card.phone) }
+                    if (card.map.isNotBlank()) OutlineButton("Map", even, spoken = "Map of ${card.map}") { map(ctx, card.map) }
+                    own.forEach { f -> Box(even, contentAlignment = Alignment.Center) { FileAction(f, named = own.count { it.mime == f.mime } > 1, acts.file) } }
+                    if (source.isNotBlank() && !main) Box(even, contentAlignment = Alignment.Center) { TextAction(source, C.text2, source) { open() } }
                 }
             }
         }

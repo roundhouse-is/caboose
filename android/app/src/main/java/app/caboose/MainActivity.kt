@@ -48,6 +48,7 @@ import app.caboose.data.Prefs
 import app.caboose.documents.DocWrite
 import app.caboose.folders.Exchanges
 import app.caboose.folders.FolderDesk
+import app.caboose.folders.FolderSpot
 import app.caboose.folders.HealthWords
 import app.caboose.shop.ShopBuild
 import app.caboose.shop.ShopDesk
@@ -467,7 +468,7 @@ class MainActivity : ComponentActivity() {
                                 if (sheet != null) ChatNav.openFolder(nav, sheet.first, sheet.second) else { chat.openSaved(p.id); noticeChat() } }; is Place.Mail -> goConnectionsRoute()
                                 is Place.Connections -> goConnectionsRoute()
                                 is Place.Skill -> { Links.wanted.value = null; goChat(); if (chat.startWith(p.id, p.name)) nav.navigate("skills") { launchSingleTop = true } }
-                                is Place.Folder -> { Links.wanted.value = null; ChatNav.openFolder(nav, p.id, p.at) }
+                                is Place.Folder -> { Links.wanted.value = null; FolderSpot.ticketOf(p.at)?.let { FolderDesk.openTicket.value = p.id to it }; ChatNav.openFolder(nav, p.id, p.at) }
                                 is Place.Page -> { Links.wanted.value = null
                                     // Another chat would end an open temporary one, so there only the page comes up.
                                     if (p.chat.isNotBlank() && !chat.temporary.value) { chat.openSaved(p.chat); noticeChat() }

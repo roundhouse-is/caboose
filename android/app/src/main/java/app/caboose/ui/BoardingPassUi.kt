@@ -14,7 +14,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,6 +40,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -46,19 +48,23 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import app.caboose.calendar.MomentCard
 import app.caboose.folders.BoardingPassDeck
 import app.caboose.folders.BoardingPassItem
 import app.caboose.folders.FolderFile
 import app.caboose.folders.FolderFiles
 import app.caboose.folders.Pass
+import app.caboose.folders.TicketDesk
 import app.caboose.folders.TravelCodeFormat
 import app.caboose.folders.TravelCodeScanner
 import com.google.zxing.common.BitMatrix
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -104,11 +110,24 @@ object BoardingPassImage {
     }
 }
 
-private fun boardingWhoLine(item: BoardingPassItem): String = when {
-    item.who.isNotEmpty() && item.seat.isNotEmpty() -> "${item.who}, seat ${item.seat}"
-    item.who.isNotEmpty() -> item.who
-    item.seat.isNotEmpty() -> "Seat ${item.seat}"
-    else -> ""
+/** What stands beside the code: its name, every ride that it covers, who is on it, and what it does not cover. */
+@Composable
+private fun TicketWords(item: BoardingPassItem, ink: Color, soft: Color, amber: Color, size: TextUnit, align: TextAlign, across: Alignment.Horizontal, modifier: Modifier = Modifier) {
+    if (item.name.isEmpty() && item.rides.isEmpty() && item.party.isEmpty() && item.uncovered.isEmpty() && !item.unsure) return
+    val head = T.bold.copy(fontSize = size, lineHeight = size * 1.28f)
+    Column(modifier.semantics(mergeDescendants = true) {}, horizontalAlignment = across, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        if (item.name.isNotEmpty()) Text(nbsp(item.name), style = head, color = ink, textAlign = align)
+        if (item.unsure) Text(TicketDesk.says(item), style = T.small.copy(fontWeight = FontWeight.Bold), color = amber, textAlign = align)
+        item.rides.forEach { r ->
+            Text(r.title, style = T.bold, color = ink, textAlign = align)
+            item.time(r).let { if (it.isNotEmpty()) Text(nbsp(it), style = T.body, color = ink, textAlign = align) }
+            if (r.placeLine.isNotEmpty()) Text(r.placeLine, style = T.body, color = soft, textAlign = align)
+            if (r.seats.isNotEmpty()) Text(r.seats, style = T.body, color = ink, textAlign = align)
+            if (r.doubtful) Text(TicketDesk.says(item), style = T.small.copy(fontWeight = FontWeight.Bold), color = amber, textAlign = align)
+        }
+        if (item.party.isNotEmpty()) Text(item.party, style = T.bold, color = ink, textAlign = align)
+        item.uncovered.forEach { Text(it, style = T.body, color = ink, textAlign = align) }
+    }
 }
 
 private fun Context.findActivity(): Activity? {
@@ -186,6 +205,8 @@ private fun BoardingCodeBox(
         if (item.alt.isNotEmpty()) {
             Text(
                 text = item.alt,
+                // What is in a code is not read out.
+                modifier = Modifier.clearAndSetSemantics {},
                 style = T.small.copy(fontFamily = FontFamily.Monospace),
                 color = LightInk,
                 textAlign = TextAlign.Center,
@@ -214,56 +235,89 @@ private fun BoardingCodeBox(
 internal fun BoardingPassCard(
     deck: BoardingPassDeck,
     files: List<FolderFile>,
-    onOpenFull: (Int) -> Unit,
+    onOpenFull: (String) -> Unit,
     onOpenPaper: (Long) -> Unit,
 ) {
     val passes = deck.passes
     if (passes.isEmpty()) return
-    val pager = rememberPagerState(
-        initialPage = deck.initialIndex.coerceIn(0, passes.lastIndex),
-        pageCount = { passes.size },
-    )
-    val scope = rememberCoroutineScope()
-    val current = pager.currentPage.coerceIn(0, passes.lastIndex)
-    val active = passes[current]
-    val big = bigText()
-
     Panel {
         Column(
             Modifier.fillMaxWidth().padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            BoardingPassHeader(
-                label = active.kindLabel,
-                current = current,
-                total = passes.size,
-                stacked = big && passes.size > 1,
-                ink = C.text,
-                softInk = C.text2,
-                disabledInk = C.text3.copy(alpha = 0.45f),
-                onPrev = { scope.launch { pager.animateScrollToPage((current - 1).coerceAtLeast(0)) } },
-                onNext = { scope.launch { pager.animateScrollToPage((current + 1).coerceAtMost(passes.lastIndex)) } },
-            )
-
-            if (passes.size == 1) {
-                BoardingPassCardContent(passes[0], files, { onOpenFull(0) }) { onOpenPaper(passes[0].paperId) }
-            } else {
-                val actions = buildList {
-                    if (current > 0) add(CustomAccessibilityAction("Previous pass") { scope.launch { pager.animateScrollToPage(current - 1) }; true })
-                    if (current < passes.lastIndex) add(CustomAccessibilityAction("Next pass") { scope.launch { pager.animateScrollToPage(current + 1) }; true })
+            TicketPages(passes, deck.initialIndex, label = { it.kindLabel }, page = { item ->
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    BoardingCodeBox(item, files, onClick = { onOpenFull(item.id) }, onOpenPaper = { onOpenPaper(item.paperId) })
+                    TicketWords(item, C.text, C.text2, C.amberText, 18.sp, TextAlign.Start, Alignment.Start, Modifier.fillMaxWidth())
                 }
-                HorizontalPager(
-                    state = pager,
-                    modifier = Modifier.fillMaxWidth().semantics { customActions = actions },
-                    verticalAlignment = Alignment.Top,
-                ) { i ->
-                    BoardingPassCardContent(passes[i], files, { onOpenFull(i) }) { onOpenPaper(passes[i].paperId) }
-                }
-            }
-
-            OutlineButton("Show full screen", Modifier.fillMaxWidth()) { onOpenFull(current) }
+            }) { OutlineButton("Show full screen", Modifier.fillMaxWidth()) { onOpenFull(it.id) } }
         }
     }
+}
+
+/** The tickets that the next booking card shows itself, and the ways to open them. */
+internal class CardTickets(val items: List<BoardingPassItem>, val files: List<FolderFile>, val open: (String) -> Unit, val openPaper: (Long) -> Unit)
+
+/** The code of [card] on the card itself, with who is on it and its main button. */
+@Composable
+internal fun CardTicket(card: MomentCard.Card, tickets: CardTickets) {
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        TicketPages(tickets.items, 0, label = null, page = { item ->
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                BoardingCodeBox(item, tickets.files, maxSide = CARD_CODE, onClick = { tickets.open(item.id) }, onOpenPaper = { tickets.openPaper(item.paperId) })
+                if (item.party.isNotEmpty()) Text(item.party, style = T.bold, color = C.text)
+                if (TicketDesk.compare(card, item)) Text(TicketDesk.says(item, card.sources), style = T.small.copy(fontWeight = FontWeight.Bold), color = C.amberText)
+            }
+        }) { item -> PrimaryButton(TicketDesk.button(card), Modifier.fillMaxWidth(), spoken = TicketDesk.spoken(card, item)) { tickets.open(item.id) } }
+    }
+}
+
+/** On the next booking card the time and the buttons share the screen with the code, so it is smaller there. */
+private val CARD_CODE = 220.dp
+
+/**
+ * [passes] one at a time. What the person turned to stays when the list changes, and until they turn it the first ticket that is not over
+ * shows. [foot] is for the one that shows.
+ */
+@Composable
+private fun TicketPages(passes: List<BoardingPassItem>, initial: Int, label: ((BoardingPassItem) -> String)?, page: @Composable (BoardingPassItem) -> Unit, foot: @Composable (BoardingPassItem) -> Unit) {
+    val ids = passes.map { it.id }; var turned by rememberSaveable { mutableStateOf<String?>(null) }
+    val first = initial.coerceIn(0, passes.lastIndex)
+    key(ids) {
+        val pager = rememberPager(ids, ids.indexOf(turned).takeIf { it >= 0 } ?: first) { if (turned != null || it != ids[first]) turned = it }
+        LaunchedEffect(first) { if (turned !in ids) pager.scrollToPage(first) }
+        val scope = rememberCoroutineScope(); val current = pager.currentPage.coerceIn(0, passes.lastIndex)
+        if (label != null || passes.size > 1) BoardingPassHeader(
+            label = label?.invoke(passes[current]).orEmpty(),
+            current = current,
+            total = passes.size,
+            stacked = bigText() && label != null && passes.size > 1,
+            ink = C.text,
+            disabledInk = C.text3.copy(alpha = 0.45f),
+            onPrev = { scope.launch { pager.animateScrollToPage((current - 1).coerceAtLeast(0)) } },
+            onNext = { scope.launch { pager.animateScrollToPage((current + 1).coerceAtMost(passes.lastIndex)) } },
+        )
+        if (passes.size == 1) page(passes[0]) else {
+            val actions = buildList {
+                if (current > 0) add(CustomAccessibilityAction("Previous pass") { scope.launch { pager.animateScrollToPage(current - 1) }; true })
+                if (current < passes.lastIndex) add(CustomAccessibilityAction("Next pass") { scope.launch { pager.animateScrollToPage(current + 1) }; true })
+            }
+            HorizontalPager(
+                state = pager,
+                modifier = Modifier.fillMaxWidth().semantics { customActions = actions },
+                verticalAlignment = Alignment.Top,
+            ) { page(passes[it]) }
+        }
+        foot(passes[current])
+    }
+}
+
+/** A pager over the tickets [ids] that tells which ticket the person turned to. It is made new for another list, so a place in it is never taken for a ticket. */
+@Composable
+private fun rememberPager(ids: List<String>, start: Int, onTurn: (String) -> Unit): PagerState {
+    val pager = remember { PagerState(start) { ids.size } }; val turn by rememberUpdatedState(onTurn)
+    LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.drop(1).collect { p -> ids.getOrNull(p)?.let { turn(it) } } }
+    return pager
 }
 
 @Composable
@@ -273,7 +327,6 @@ private fun BoardingPassHeader(
     total: Int,
     stacked: Boolean,
     ink: Color,
-    softInk: Color,
     disabledInk: Color,
     onPrev: () -> Unit,
     onNext: () -> Unit,
@@ -281,7 +334,7 @@ private fun BoardingPassHeader(
     if (stacked) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Stencil(label, ink)
-            BoardingPagerControls(current, total, ink, softInk, disabledInk, onPrev, onNext)
+            BoardingPagerControls(current, total, ink, disabledInk, onPrev, onNext)
         }
     } else {
         Row(
@@ -289,9 +342,9 @@ private fun BoardingPassHeader(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Stencil(label, ink, modifier = Modifier.weight(1f, fill = false))
+            if (label.isNotEmpty()) Stencil(label, ink, modifier = Modifier.weight(1f, fill = false)) else Spacer(Modifier)
             if (total > 1) {
-                BoardingPagerControls(current, total, ink, softInk, disabledInk, onPrev, onNext)
+                BoardingPagerControls(current, total, ink, disabledInk, onPrev, onNext)
             }
         }
     }
@@ -302,12 +355,10 @@ private fun BoardingPagerControls(
     current: Int,
     total: Int,
     ink: Color,
-    softInk: Color,
     disabledInk: Color,
     onPrev: () -> Unit,
     onNext: () -> Unit,
 ) {
-    val countText = "${current + 1} of $total"
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         IconButton(
             onClick = onPrev,
@@ -321,12 +372,8 @@ private fun BoardingPagerControls(
                 modifier = Modifier.size(20.dp).rotate(180f),
             )
         }
-        Text(
-            text = countText,
-            style = T.small.copy(fontWeight = FontWeight.SemiBold),
-            color = softInk,
-            modifier = Modifier.semantics { contentDescription = "Pass $countText" },
-        )
+        // The name says which ticket it is. Only a screen reader, which sees no second page, hears the place.
+        Spacer(Modifier.size(8.dp, 48.dp).semantics { contentDescription = "Pass ${current + 1} of $total" })
         IconButton(
             onClick = onNext,
             enabled = current < total - 1,
@@ -342,60 +389,24 @@ private fun BoardingPagerControls(
     }
 }
 
-@Composable
-private fun BoardingPassCardContent(
-    item: BoardingPassItem,
-    files: List<FolderFile>,
-    onOpenFull: () -> Unit,
-    onOpenPaper: () -> Unit,
-) {
-    val whoLine = boardingWhoLine(item)
-
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        BoardingCodeBox(
-            item = item,
-            files = files,
-            maxSide = Dp.Unspecified,
-            onClick = onOpenFull,
-            onOpenPaper = onOpenPaper,
-        )
-        if (item.title.isNotEmpty() || item.whenLine.isNotEmpty() || item.placeLine.isNotEmpty() || whoLine.isNotEmpty()) {
-            Column(
-                Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                if (item.title.isNotEmpty()) {
-                    Text(item.title, style = T.bold.copy(fontSize = 18.sp, lineHeight = 23.sp), color = C.text)
-                }
-                if (item.whenLine.isNotEmpty()) {
-                    Text(nbsp(item.whenLine), style = T.body, color = C.text)
-                }
-                if (item.placeLine.isNotEmpty()) {
-                    Text(item.placeLine, style = T.body, color = C.text2)
-                }
-                if (whoLine.isNotEmpty()) {
-                    Text(whoLine, style = T.bold, color = C.text)
-                }
-            }
-        }
-    }
-}
-
 /**
  * Full-screen pass view: always pure white in both light and dark mode, wraps inner UI
  * in `CabooseTheme("light")` for dark-on-white controls, boosts screen brightness to max
  * and keeps screen awake while active (restoring both on pause/dispose), adapts to rotation
- * and largest text (placing the code above metadata when text is enlarged).
+ * and largest text (placing the code above metadata when text is enlarged). It holds on to the ticket [at] and not to its place in [passes],
+ * and closes when that ticket is gone.
  */
 @Composable
 internal fun BoardingPassFullDialog(
     passes: List<BoardingPassItem>,
-    start: Int,
+    at: String,
+    onTurn: (String) -> Unit,
     files: List<FolderFile>,
     onOpenPaper: (Long) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    if (passes.isEmpty()) return
+    val ids = passes.map { it.id }; val start = ids.indexOf(at)
+    if (start < 0) { LaunchedEffect(at) { onDismiss() }; return }
     val outerDensity = LocalDensity.current
     val outerConfig = LocalConfiguration.current
     FullScreenDialog(ground = PureCodeWhite, onDismiss = onDismiss) {
@@ -449,11 +460,10 @@ internal fun BoardingPassFullDialog(
             MaterialTheme(
                 colorScheme = lightScheme,
                 typography = Typography().copy(bodyLarge = T.body, bodyMedium = T.small),
-            ) {
-            val pager = rememberPagerState(
-                initialPage = start.coerceIn(0, passes.lastIndex),
-                pageCount = { passes.size },
-            )
+            ) { key(ids) {
+            val pager = rememberPager(ids, start, onTurn)
+            // A notice can ask for another ticket than the one that is open.
+            LaunchedEffect(start) { if (!pager.isScrollInProgress && pager.settledPage != start) pager.scrollToPage(start) }
             val scope = rememberCoroutineScope()
             val current = pager.currentPage.coerceIn(0, passes.lastIndex)
             val active = passes[current]
@@ -476,7 +486,6 @@ internal fun BoardingPassFullDialog(
                             current = current,
                             total = passes.size,
                             ink = LightInk,
-                            softInk = LightSoftInk,
                             disabledInk = LightSoftInk.copy(alpha = 0.4f),
                             onPrev = { scope.launch { pager.animateScrollToPage((current - 1).coerceAtLeast(0)) } },
                             onNext = { scope.launch { pager.animateScrollToPage((current + 1).coerceAtMost(passes.lastIndex)) } },
@@ -524,7 +533,7 @@ internal fun BoardingPassFullDialog(
                     }
                 }
             }
-            }
+            } }
         }
     }
 }
@@ -537,7 +546,6 @@ private fun BoardingPassFullPage(
     big: Boolean,
     codeMax: Dp,
 ) {
-    val whoLine = boardingWhoLine(item)
     val align = if (landscape && !big) Alignment.Start else Alignment.CenterHorizontally
     val textAlign = if (landscape && !big) TextAlign.Start else TextAlign.Center
 
@@ -553,38 +561,16 @@ private fun BoardingPassFullPage(
                 color = LightSoftInk,
                 textAlign = textAlign,
             )
-            if (item.title.isNotEmpty()) {
-                Text(
-                    text = item.title,
-                    style = T.bold.copy(fontSize = 22.sp, lineHeight = 28.sp),
-                    color = LightInk,
-                    textAlign = textAlign,
-                )
+            TicketWords(item, LightInk, LightSoftInk, LightC.amberText, 22.sp, textAlign, align)
+            if (item.bring.isNotEmpty() || item.order.isNotEmpty()) Column(
+                Modifier.padding(top = 10.dp).semantics(mergeDescendants = true) {}, horizontalAlignment = align, verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text("Also have ready", style = T.small.copy(fontWeight = FontWeight.Bold), color = LightSoftInk, textAlign = textAlign)
+                item.bring.forEach { Text(it, style = T.body, color = LightInk, textAlign = textAlign) }
+                if (item.order.isNotEmpty()) Text((if (item.kindLabel == "Boarding pass") "Booking number " else "Order number ") + item.order, style = T.body, color = LightInk, textAlign = textAlign)
             }
-            if (item.whenLine.isNotEmpty()) {
-                Text(
-                    text = nbsp(item.whenLine),
-                    style = T.body,
-                    color = LightInk,
-                    textAlign = textAlign,
-                )
-            }
-            if (item.placeLine.isNotEmpty()) {
-                Text(
-                    text = item.placeLine,
-                    style = T.small,
-                    color = LightSoftInk,
-                    textAlign = textAlign,
-                )
-            }
-            if (whoLine.isNotEmpty()) {
-                Text(
-                    text = whoLine,
-                    style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp),
-                    color = LightInk,
-                    textAlign = textAlign,
-                )
-            }
+            // Open paper stands under it on this screen.
+            if (item.link) Text(BoardingPassDeck.LINK_NOTE, Modifier.padding(top = 10.dp), style = T.body, color = LightSoftInk, textAlign = textAlign)
         }
     }
 
@@ -600,7 +586,8 @@ private fun BoardingPassFullPage(
     when {
         landscape && !big -> Row(
             Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
+            // Longer words beside it do not push the code down behind the bar.
+            verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(24.dp),
         ) {
             code(Modifier.weight(0.58f))
