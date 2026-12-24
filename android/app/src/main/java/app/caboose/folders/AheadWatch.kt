@@ -25,6 +25,7 @@ import app.caboose.surfaces.Place
 import app.caboose.surfaces.Shade
 import app.caboose.work.Notif
 import app.caboose.work.Scheduler
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
@@ -33,6 +34,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalTime
@@ -171,7 +173,7 @@ object AheadWatch {
      * The page of a folder is open and shows [card]. In the last half hour that is all that the notice would say, so it goes. Before that the
      * notice stays. A tap takes the one of the evening or the morning away, and it does not come back after a restart.
      */
-    suspend fun seen(ctx: Context, card: MomentCard.Card?, now: ZonedDateTime = ZonedDateTime.now()) = turn.withLock {
+    suspend fun seen(ctx: Context, card: MomentCard.Card?, now: ZonedDateTime = ZonedDateTime.now()) = withContext(Dispatchers.IO) { turn.withLock {
         if (standing(ctx, EVENING) == null) memory(ctx).days.maxOrNull()?.let { gone(ctx, "$it", now) }
         if (standing(ctx, MORNING) == null) gone(ctx, memory(ctx).told.joinToString("|"), now)
         val one = Ahead.One(card ?: return@withLock)
@@ -179,7 +181,7 @@ object AheadWatch {
         val keys = standing(ctx, GO)?.notification?.extras?.getString("$MARK.keys").orEmpty()
         gone(ctx, one.key, now)
         if (keys == one.key) hide(ctx, GO)
-    }
+    } }
 
     // ---- the alarm and the notices ----
 
