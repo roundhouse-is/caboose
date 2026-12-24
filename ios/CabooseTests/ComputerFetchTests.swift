@@ -67,11 +67,13 @@ private final class Here {}
     }
 
     /// The reader of attached files goes by the ending, and the ending is a stranger's word.
-    @Test func aFileIsAskedAboutUnderANameThatFitsWhatIsInside() {
-        for (name, kind, asked) in [("a.txt", ComputerFileRules.Kind.text, "a.txt"), ("a", .text, "a"), ("a.html", .text, "a.html"), ("a.mov", .text, "a.mov.txt"), ("a.pdf", .text, "a.pdf.txt"), ("a.pdf", .pdf, "a.pdf"), ("a", .pdf, "a.pdf"),
-                                    ("a.docx", .other, "a.docx"), ("a.mov", .other, nil), ("a.txt", .other, nil), ("a.jpg", .picture, "a.jpg")] as [(String, ComputerFileRules.Kind, String?)] {
-            #expect(ComputerFileRules.asked(name, kind) == asked, "\(name) \(kind)")
+    @Test func aFileIsAskedAboutUnderANameThatFitsWhatIsInside() throws {
+        for c in try of("asked") {
+            let name = try #require(c["name"]?.text), kind = try #require(ComputerFileRules.Kind(rawValue: c["kind"]?.text ?? ""))
+            #expect(ComputerFileRules.asked(name, kind) == c["asked"]?.text, "\(c)")
         }
+        // Here every ending counts, and on Android only those of files that a chat reads.
+        #expect(ComputerFileRules.asked("a.mov", .text) == "a.mov.txt")
     }
 
     // MARK: On its way
@@ -147,6 +149,19 @@ private final class Here {}
         let line = try await connect(), f = fetch(film, line); pretend.set("cut"); await f.go(); pretend.set("")
         line.instead = { _ in line.instead = nil; return false }
         await f.go(); #expect(try shown(f).bytes == 48 * MB); #expect(line.from == [0, 24 * MB] && line.opened.count == 2)
+    }
+
+    /// Trying again shows at once that it goes on, also when the computer has to be asked for the file anew.
+    @Test(.timeLimit(.minutes(1))) func tryingAgainShowsHowFarItIsBeforeTheComputerAnswers() async throws {
+        let parcel = ComputerParcel(parcel: "p", name: "x", bytes: 1000, sha256: "s", until: 0), (gate, go) = AsyncStream.makeStream(of: Void.self); var asks = 0, lets = true
+        let f = ComputerFetch(ComputerItem(name: "x", path: "x", files: nil, bytes: 1, changed: 1),
+                              ask: { asks += 1; if asks == 3 { for await _ in gate { break } }; return asks == 1 ? .ready(parcel) : .notReached },
+                              bytes: { _, _, take in if lets { lets = false; try? await take(Data(count: 400)); return .notReached }; return .notThere }, have: { _ in }, part: ComputerPart(here), free: { self.free }, mobile: { false })
+        for _ in 1...2 { await f.go(); #expect(f.step == .not(.brokeOff(400, of: 1000))) }
+        #expect(asks == 2)
+        let run = Task { await f.go() }
+        while asks < 3 { await Task.yield() }
+        #expect(f.step == .going(400, of: 1000)); go.finish(); await run.value; #expect(f.step == .not(.brokeOff(400, of: 1000)))
     }
 
     @Test(.timeLimit(.minutes(1))) func aFileThatWasReplacedThereIsNeverJoined() async throws {
@@ -262,12 +277,28 @@ private final class Here {}
         #expect(r.now?.photos.count == 1 && r.now?.files.isEmpty == true && s.chats.isEmpty)
     }
 
+    /// The rules make a name that leads nowhere. If one ever came through, it would still write and delete nothing outside of its own folder.
+    @Test(.timeLimit(.minutes(1))) func aNameThatLeadsElsewhereTouchesNothing() async throws {
+        let mine = home.appending(path: "mine"), file = home.appending(path: "x.txt"), beside = URL.temporaryDirectory.appending(path: "beside-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: beside) }
+        for u in [mine, beside] { try FileManager.default.createDirectory(at: u, withIntermediateDirectories: true); try Data("mine".utf8).write(to: u.appending(path: "kept")) }
+        try Data("theirs".utf8).write(to: file)
+        #expect(await ComputerFileAsk.parcel(file, .text, as: "../\(beside.lastPathComponent)/x.txt") == nil)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: beside.path) == ["kept"])
+        for name in ["../../mine/x.txt", "../../mine/kept", "a/x.txt", "..", ".", ""] {
+            let part = ComputerPart(here); try await part.open(); try await part.add(Data("theirs".utf8)); await part.close()
+            await #expect(throws: (any Error).self, "\(name)") { _ = try await part.done(name) }
+            #expect(try FileManager.default.contentsOfDirectory(atPath: mine.path) == ["kept"], "\(name)")
+            await part.clear()
+        }
+    }
+
     /// The system takes the file that it gets, so the page keeps its own.
     @Test(.timeLimit(.minutes(1))) func whatGoesToFilesIsACopyThatGoesWithThePage() async throws {
         let line = try await connect(), f = fetch("Notes.txt", line); await f.go()
-        let file = try shown(f).file, copy = ComputerPart.forFiles(file)
-        for _ in 1...2 { try await ComputerPart.copyForFiles(file); #expect(try String(contentsOf: copy, encoding: .utf8) == PretendComputers.notes && copy != file && copy.lastPathComponent == "Notes.txt") }
+        let file = try shown(f).file, copy = try await f.copyForFiles()
+        for _ in 1...2 { #expect(try await f.copyForFiles() == copy); #expect(try String(contentsOf: copy, encoding: .utf8) == PretendComputers.notes && copy != file && copy.lastPathComponent == "Notes.txt") }
         try FileManager.default.removeItem(at: copy); #expect(try text(f) == PretendComputers.notes)
-        try await ComputerPart.copyForFiles(file); await f.close(); #expect(!exists(copy) && !exists(here))
+        _ = try await f.copyForFiles(); await f.close(); #expect(!exists(copy) && !exists(here))
     }
 }

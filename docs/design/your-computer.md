@@ -86,7 +86,7 @@ A tap on a file fetches it and shows it. Nothing is fetched before a tap, not ev
 | What came does not fit the checksum | The file arrived damaged. Nothing of it is shown |
 | It could not be fetched | The reason: gone, its folder is not there, not allowed, not reached, paused, later, this phone was removed, no space there or here. It is never shown as empty |
 
-Under a file stand a button to keep it, **Share** and **Ask about it**. The file lies in the cache and goes when the page is left. What was kept is the person's and stays after disconnecting. **Ask about it** opens a new chat with the file in it, as if another app had shared it, and sends nothing. What stands in the file is a stranger's text there too.
+Under a file stand a button to keep it, **Share** and **Ask about it**. The file lies in the cache and goes when the page is left. What was kept is the person's and stays after disconnecting. **Ask about it** opens a new chat with the file in it, as if another app had shared it, and sends nothing. A text or PDF whose name ends like something else goes there under a name with the right ending. What stands in the file is a stranger's text there too.
 
 The two phones differ in these points:
 
@@ -94,7 +94,7 @@ The two phones differ in these points:
 |---|---|---|---|
 | Keeping it | **Keep** puts a copy into Files of the app, with "From" and the name of the computer | **Save to Files** opens the place chooser of iOS, and the page then says the name it was saved under. Closing the chooser says nothing | Files of the app holds files of its own on Android. On the iPhone it lists only what belongs to a chat, and of an attached file it keeps the words and not the file |
 | A name that is taken | It gets a number | iOS asks | The place belongs to iOS |
-| **Ask about it** | There for every kind that a chat takes | Not there without a server. A text or PDF with another ending goes under a name with the right one | The reader of attached files on the iPhone goes by the ending |
+| **Ask about it** | There for every kind that a chat takes | Not there without a server | Without a server nobody can answer |
 
 ## Who owns what
 

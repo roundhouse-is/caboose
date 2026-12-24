@@ -5,7 +5,11 @@ import app.caboose.agent.ContextEngine
 import app.caboose.data.Opened
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
+import java.net.SocketTimeoutException
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /** The line to one connected computer. [IOException] when it cannot be reached, null when its answer cannot be read. */
 interface ComputerLine {
@@ -22,6 +26,19 @@ interface ComputerLine {
     suspend fun have(contract: Int, parcel: ComputerId) {}
 }
 
+/** How long the phone waits for a computer. Only a failure needs it, so that an answer that never comes holds nothing up. */
+object ComputerBound {
+    val ANSWER = 30.seconds
+    /** What this phone says when it goes. The computer can do without it. */
+    val GOODBYE = 10.seconds
+
+    /** What [ask] gives. An answer that takes longer than [most] is a line that broke. */
+    suspend fun <T> within(most: Duration, ask: suspend () -> T): T {
+        val box = withTimeoutOrNull(most) { listOf(ask()) } ?: throw SocketTimeoutException()
+        return box[0]
+    }
+}
+
 /**
  * What was left open at the end of the last connection: the ends of works that are not whole on the phone, and a `seen` that the computer has
  * not confirmed. Without a connected computer it asks nobody.
@@ -33,11 +50,19 @@ object ComputerCatchUp {
         ContextEngine.scope.launch(Dispatchers.IO) { runCatching { run(ComputerStore.get(ctx), { System.currentTimeMillis() / 1000 }, ComputerBuild::line) } }
     }
 
-    suspend fun run(store: ComputerStore, now: () -> Long, line: (ComputerId, String) -> ComputerLine?) {
+    /** One that never answers does not keep the next one waiting. */
+    private class Bounded(private val line: ComputerLine, private val bound: Duration) : ComputerLine by line {
+        override suspend fun hello() = ComputerBound.within(bound) { line.hello() }
+        override suspend fun state(contract: Int) = ComputerBound.within(bound) { line.state(contract) }
+        override suspend fun call(contract: Int, call: ComputerCall, id: String) = ComputerBound.within(bound) { line.call(contract, call, id) }
+    }
+
+    suspend fun run(store: ComputerStore, now: () -> Long, line: (ComputerId, String) -> ComputerLine?) = run(store, now, ComputerBound.ANSWER, line)
+    suspend fun run(store: ComputerStore, now: () -> Long, bound: Duration, line: (ComputerId, String) -> ComputerLine?) {
         store.tidy(now())
         for (known in store.book.computers.filter { (it.ends.isNotEmpty() || it.seen > it.confirmed) && it.access == ComputerStanding.In }) {
             val key = (store.key(known.id) as? Opened.Text)?.plain ?: continue
-            try { of(known, store, now, line(known.id, key) ?: continue) } catch (_: IOException) { }
+            try { of(known, store, now, Bounded(line(known.id, key) ?: continue, bound)) } catch (_: IOException) { }
         }
     }
 

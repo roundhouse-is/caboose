@@ -3,13 +3,16 @@ package app.caboose.computer
 import app.caboose.data.Opened
 import app.caboose.data.SecretBox
 import app.caboose.mail.PlainBox
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.IOException
+import kotlin.time.Duration.Companion.milliseconds
 
 /** What is left of a connected computer after the app was closed, and what the next start does with it. The iPhone app has the same tests. */
 class ComputerStoreTest {
@@ -279,5 +282,25 @@ class ComputerStoreTest {
             override suspend fun call(contract: Int, call: ComputerCall, id: String) = null
         } else Line(hello(computer = "c-2"), listOf(work("w-1")), gone) }
         assertEquals(listOf("hello", "state 3", "seen 5"), asked)
+    }
+
+    /** One falls silent at the greeting, one at its state and one at a call. Each time the next one has its turn. */
+    @Test fun aComputerThatNeverAnswersDoesNotKeepTheNextOneWaiting() {
+        val all = listOf("c-1", "c-2", "c-3", "c-4"); val store = opened(); for (c in all) store.pairs(c)
+        for (c in all) store.hear(c) { it.hears(c, ended(5, "w-1"), 110).book.shown(c, 5) }
+        suspend fun never(): Nothing = awaitCancellation()
+        runBlocking {
+            withTimeout(10_000) {
+                ComputerCatchUp.run(opened(), { 200 }, 50.milliseconds) { id, _ ->
+                    val line = Line(hello(computer = id), if (id == "c-3") emptyList() else listOf(work("w-1")), gone)
+                    object : ComputerLine by line {
+                        override suspend fun hello() = if (id == "c-1") never() else line.hello()
+                        override suspend fun state(contract: Int) = if (id == "c-2") never() else line.state(contract)
+                        override suspend fun call(contract: Int, call: ComputerCall, id: String) = if (call is ComputerCall.ShowList) never() else line.call(contract, call, id)
+                    }
+                }
+            }
+        }
+        assertEquals(listOf("hello", "hello", "state 3", "hello", "state 3", "seen 5"), asked)
     }
 }

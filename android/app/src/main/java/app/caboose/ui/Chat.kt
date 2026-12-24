@@ -185,13 +185,16 @@ import kotlinx.serialization.decodeFromString
 import java.io.File
 import kotlinx.coroutines.launch
 
-/** [fill] covers the whole of a box with a size of its own, and cuts off what does not fit. */
+/** [fill] covers the whole of a box with a size of its own, and cuts off what does not fit. [onMissing] hears that it cannot be shown. */
 @Composable
-fun FileImage(path: String, modifier: Modifier = Modifier, maxPx: Int = 1024, desc: String? = null, maxHeight: Dp = Dp.Unspecified, fill: Boolean = false, ground: Color = C.surface2, onClick: (() -> Unit)? = null) {
+fun FileImage(path: String, modifier: Modifier = Modifier, maxPx: Int = 1024, desc: String? = null, maxHeight: Dp = Dp.Unspecified, fill: Boolean = false, ground: Color = C.surface2, onMissing: () -> Unit = {}, onClick: (() -> Unit)? = null) {
     val ctx = LocalContext.current
     val turns = Photo.turned[path] ?: 0
     var bmp by remember(path) { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(path, turns) { bmp = withContext(Dispatchers.IO) { runCatching { Photo.decode(ctx, Uri.fromFile(File(path)), maxPx * 3 / 2) }.getOrNull() } }
+    LaunchedEffect(path, turns) {
+        bmp = withContext(Dispatchers.IO) { runCatching { Photo.decode(ctx, Uri.fromFile(File(path)), maxPx * 3 / 2) }.getOrNull() }
+        if (bmp == null) onMissing()
+    }
     Box(modifier.clip(CardShape).background(ground).then(if (onClick != null) Modifier.clickable(onClickLabel = "Open", role = Role.Button, onClick = onClick) else Modifier)) {
         if (fill) bmp?.let { Image(it.asImageBitmap(), desc, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
         else bmp?.let { Image(it.asImageBitmap(), desc, Modifier.fillMaxWidth().heightIn(max = maxHeight), contentScale = if (maxHeight == Dp.Unspecified) ContentScale.FillWidth else ContentScale.Fit) }

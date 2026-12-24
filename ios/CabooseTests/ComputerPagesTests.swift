@@ -186,6 +186,34 @@ private final class Here {}
         func call(_ contract: Int, _ call: ComputerCall, id: String) async throws -> ComputerCallResult? { tell.yield(call); return .done }
     }
 
+    /// The answer to the code comes at the very moment in which the page is left. The computer would go on asking whether the words fit.
+    @Test(.timeLimit(.minutes(1))) func leavingJustAsTheComputerAnswersEndsItThereToo() async throws {
+        struct Odd: ComputerMeeting {
+            let real: PretendComputers, asked: Gate, go: Gate
+            func meet(_ code: String) async throws -> ComputerMet { let met = try await real.meet(code); asked.open(); await go.wait(); return met }
+        }
+        let pretend = PretendComputers(""), (heard, tell) = AsyncStream.makeStream(of: ComputerCall.self), asked = Gate()
+        let p = ComputerPairing(store, Odd(real: pretend, asked: asked, go: Gate()), line: { _, _ in Ear(tell: tell) }, now: { 1 }), run = Task { await p.run(pretend.code) }
+        await asked.wait(); run.cancel(); await run.value
+        #expect(try store.book.met.isEmpty && store.book.computers.isEmpty)
+        for await call in heard { #expect(call == .disconnect); break }
+    }
+
+    /// A computer that takes the code and then says nothing, and one that does not hear the goodbye.
+    @Test(.timeLimit(.minutes(1))) func aPairingWaitsForNobodyForever() async throws {
+        struct Silent: ComputerMeeting { func meet(_ code: String) async throws -> ComputerMet { try await Task.sleep(for: .seconds(3600)); return .not(.other) } }
+        struct Deaf: ComputerLine {
+            let gaveUp: Gate
+            func hello() async throws -> ComputerHello? { nil }
+            func state(_ contract: Int) async throws -> ComputerState? { nil }
+            func call(_ contract: Int, _ call: ComputerCall, id: String) async throws -> ComputerCallResult? { do { try await Task.sleep(for: .seconds(3600)) } catch { gaveUp.open(); throw error }; return .done }
+        }
+        let one = ComputerPairing(store, Silent(), line: { _, _ in nil }, now: { 1 }, bound: .milliseconds(50))
+        await one.run(PretendComputers("").code); #expect(one.step == .not(.lost))
+        let pretend = PretendComputers("lost"), gaveUp = Gate(), two = ComputerPairing(store, pretend, line: { _, _ in Deaf(gaveUp: gaveUp) }, now: { 1 }, bound: .milliseconds(50))
+        #expect(await scan(pretend, two).end == .not(.brokeOff)); await gaveUp.wait()
+    }
+
     @Test(.timeLimit(.minutes(1))) func wordsAreAStrangersText() async throws {
         struct Odd: ComputerMeeting {
             func meet(_ code: String) async throws -> ComputerMet {
@@ -568,6 +596,8 @@ private final class Here {}
         #expect(await scan(pretend, shelf.pairing(pretend, again: PretendComputers.first)).end == .connected(PretendComputers.first, name: nil))
         let new = try store.key(PretendComputers.first); #expect(new != key)
         pretend.set("second"); #expect(await scan(pretend, shelf.pairing(pretend, again: PretendComputers.first)).end == .connected(PretendComputers.second, name: nil, old: PretendComputers.first))
+        // The page names both, so they have to be told apart.
+        #expect(Set([PretendComputers.first, PretendComputers.second].map(shelf.name)).count == 2)
         #expect(try store.key(PretendComputers.first) == new && saved.count == 2)
     }
 

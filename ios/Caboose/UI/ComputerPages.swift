@@ -202,9 +202,9 @@ private struct ConnectPage: View {
             Text(ComputerPageWords.compareHow).voice(.body)
             if let replaces { Text(ComputerPageWords.replaces(replaces)).voice(.body) }
             GoingLine(ComputerPageWords.waiting(ComputerWords.name(name)))
-        case .connected(_, let name, let old):
+        case .connected(let new, _, let old):
             Ended(words: ComputerPageWords.connected, color: Ink.green)
-            Text(ComputerPageWords.connected(ComputerWords.name(name))).voice(.body)
+            Text(ComputerPageWords.connected(shelf.name(new))).voice(.body)
             if let old {
                 let asks = ComputerPageWords.old(shelf.name(old))
                 VStack(alignment: .leading, spacing: 6) { Text(asks.title).voice(.strong); Text(asks.rest).voice(.body) }.accessibilityElement(children: .combine)
@@ -222,7 +222,7 @@ private struct ConnectPage: View {
         case .hold: Button(ComputerPageWords.later, action: onLater).buttonStyle(OutlineButton())
         case .asking, .words: Button(ComputerPageWords.stop, action: onLater).buttonStyle(OutlineButton())
         case .connected(_, _, let old?):
-            TwoButtons { Button(ComputerPageWords.keepBoth, action: onDone).buttonStyle(OutlineButton()) } main: { Button(ComputerPageWords.removeOld) { onRemove(old) }.buttonStyle(MainButton()) }.disabled(shelf.leaving)
+            TwoButtons { Button(ComputerPageWords.keepBoth, action: onDone).buttonStyle(MayBeOff(beside: true)) } main: { Button(ComputerPageWords.removeOld) { onRemove(old) }.buttonStyle(MainButton()) }.disabled(shelf.leaving)
         case .connected: Button(ComputerPageWords.done, action: onDone).buttonStyle(MainButton())
         case .not(let why) where !why.newCodeHelps: Button(ComputerPageWords.finished, action: onLater).buttonStyle(MainButton())
         case .not: TwoButtons { Button(ComputerPageWords.later, action: onLater).buttonStyle(OutlineButton()) } main: { Button(ComputerPageWords.scanNew) { pairing.again() }.buttonStyle(MainButton()) }
@@ -348,7 +348,7 @@ private struct LeavePage: View {
             Text(ComputerPageWords.disconnectHow(reached: desk.view.reached)).voice(.body)
             Leaving(shelf: shelf)
         } buttons: {
-            TwoButtons { Button(ComputerPageWords.stay, action: onStay).buttonStyle(OutlineButton()) } main: {
+            TwoButtons { Button(ComputerPageWords.stay, action: onStay).buttonStyle(MayBeOff(beside: true)) } main: {
                 Button(ComputerPageWords.disconnect, action: onLeave).buttonStyle(MainButton())
             }
             .disabled(shelf.leaving)
@@ -402,11 +402,15 @@ private struct FoldersOfComputer: View {
 
 /// An outline that looks as if it does nothing while it does nothing.
 private struct MayBeOff: ButtonStyle {
+    /// Left of a main button: as high as that one, and with its corners.
+    var beside = false
     @Environment(\.isEnabled) private var on
+    @Environment(\.dynamicTypeSize) private var type
     func makeBody(configuration: Configuration) -> some View {
+        let radius: CGFloat = beside && !type.isAccessibilitySize ? 25 : 20
         configuration.label.voice(.strong, on ? Ink.text : Ink.faint).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 20).padding(.vertical, 12)
-            .frame(maxWidth: .infinity, minHeight: 50).overlay { RoundedRectangle(cornerRadius: 20, style: .circular).strokeBorder(on ? Ink.text : Ink.edge, lineWidth: 2) }
-            .contentShape(.rect(cornerRadius: 20)).opacity(configuration.isPressed ? 0.6 : 1)
+            .frame(maxWidth: .infinity, minHeight: 50, maxHeight: beside ? .infinity : nil).overlay { RoundedRectangle(cornerRadius: radius, style: .circular).strokeBorder(on ? Ink.text : Ink.edge, lineWidth: 2) }
+            .contentShape(.rect(cornerRadius: radius)).opacity(configuration.isPressed ? 0.6 : 1)
     }
 }
 

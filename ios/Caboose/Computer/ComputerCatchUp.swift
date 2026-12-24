@@ -19,6 +19,22 @@ nonisolated extension ComputerLine {
     func have(_ contract: Int, _ parcel: ComputerId) async throws {}
 }
 
+/// How long the phone waits for a computer. Only a failure needs it, so that an answer that never comes holds nothing up.
+nonisolated enum ComputerBound {
+    static let answer = Duration.seconds(30)
+    /// What this phone says when it goes. The computer can do without it.
+    static let goodbye = Duration.seconds(10)
+
+    /// What `ask` gives. An answer that takes longer than `most` is a line that broke.
+    static func within<T: Sendable>(_ most: Duration, _ ask: @escaping @Sendable () async throws -> T) async throws -> T {
+        let work = Task { try await ask() }
+        let late = Task { try await Task.sleep(for: most); work.cancel() }
+        defer { late.cancel() }
+        do { return try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() } }
+        catch is CancellationError where !Task.isCancelled { throw URLError(.timedOut) }
+    }
+}
+
 /// What was left open at the end of the last connection: the ends of works that are not whole on the phone, and a `seen` that the computer has
 /// not confirmed. Without a connected computer it asks nobody. It reads and writes files, so it stays away from the main actor.
 nonisolated enum ComputerCatchUp {
@@ -28,11 +44,19 @@ nonisolated enum ComputerCatchUp {
         Task { try? await run(.shared, now: { Int(Date().timeIntervalSince1970) }, line: { ComputerBuild.line($0, $1) }) }
     }
 
-    @concurrent static func run(_ store: ComputerStore, now: @escaping @Sendable () -> Int, line: @Sendable (ComputerId, String) -> (any ComputerLine)?) async throws {
+    /// One that never answers does not keep the next one waiting.
+    private struct Bounded: ComputerLine {
+        let line: any ComputerLine, bound: Duration
+        func hello() async throws -> ComputerHello? { try await ComputerBound.within(bound) { try await line.hello() } }
+        func state(_ contract: Int) async throws -> ComputerState? { try await ComputerBound.within(bound) { try await line.state(contract) } }
+        func call(_ contract: Int, _ call: ComputerCall, id: String) async throws -> ComputerCallResult? { try await ComputerBound.within(bound) { try await line.call(contract, call, id: id) } }
+    }
+
+    @concurrent static func run(_ store: ComputerStore, now: @escaping @Sendable () -> Int, bound: Duration = ComputerBound.answer, line: @Sendable (ComputerId, String) -> (any ComputerLine)?) async throws {
         try store.tidy(now: now())
         for known in try store.book.computers where (!known.ends.isEmpty || known.seen > known.confirmed) && known.access == .in {
             guard case .text(let key) = try store.key(known.id), let line = line(known.id, key) else { continue }
-            do { try await of(known, store, now, line) } catch is URLError {} catch is PairingIsOver {}
+            do { try await of(known, store, now, Bounded(line: line, bound: bound)) } catch is URLError {} catch is PairingIsOver {}
             catch is ComputerNotVerified {} catch is ComputerRevoked {} catch is ComputerTooMuch {}
         }
     }

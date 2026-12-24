@@ -23,20 +23,42 @@ nonisolated enum ComputerFileRules {
 
     /// The name of a file on this phone: the last part of what the computer said, without anything that leads elsewhere, hides it or turns it around.
     static func name(_ given: String) -> String {
-        let last = given.split(whereSeparator: { $0 == "/" || $0 == "\\" }).last { !$0.allSatisfy(\.isWhitespace) }.map(String.init) ?? ""
-        let clean = ComputerText.clean(last, last.unicodeScalars.count + 1).trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+        // Cleaned first, because a sign that nobody sees can stand between the others. And sign by sign, not letter by letter: Swift takes a "/" and
+        // a mark after it for one letter, which is no "/".
+        let last = ComputerText.clean(given, given.unicodeScalars.count + 1).unicodeScalars.split { $0 == "/" || $0 == "\\" }.last { !$0.allSatisfy { $0 == " " } }
+        var clean = String.UnicodeScalarView()
+        for u in last ?? .init() where !(clean.isEmpty && leads(u)) && !(u == "." && clean.last == ".") { clean.append(u) }
+        while let u = clean.last, u == "." || u == " " { clean.removeLast() }
         if clean.isEmpty { return "File" }
-        if clean.utf8.count <= longest { return clean }
+        if String(clean).utf8.count <= longest { return String(clean) }
         let end = ending(clean)
-        var out = String.UnicodeScalarView(), room = longest - end.utf8.count - "\u{2026}".utf8.count
-        for u in clean.dropLast(end.count).unicodeScalars { room -= UTF8.width(u); if room < 0 { break }; out.append(u) }
+        var out = String.UnicodeScalarView(), room = longest - String(end).utf8.count - "\u{2026}".utf8.count
+        for u in clean[..<end.startIndex] { room -= UTF8.width(u); if room < 0 { break }; out.append(u) }
         while out.last == " " { out.removeLast() }
-        return String(out) + "\u{2026}" + end
+        return String(out) + "\u{2026}" + String(end)
+    }
+    /// No name begins with these. A mark belongs to the letter before it, and at the beginning of a name that is the "/" of its path.
+    private static func leads(_ u: Unicode.Scalar) -> Bool {
+        switch u.properties.generalCategory {
+        case .nonspacingMark, .enclosingMark, .spacingMark: true
+        default: u == "." || u == " " || u == "\u{200C}" || u == "\u{200D}"
+        }
     }
     /// With its dot, or empty.
-    private static func ending(_ name: String) -> String {
-        guard let i = name.lastIndex(of: "."), i > name.startIndex, (2...11).contains(name[i...].count) else { return "" }
-        return String(name[i...])
+    private static func ending(_ name: String.UnicodeScalarView) -> Substring.UnicodeScalarView {
+        guard let i = name.lastIndex(of: "."), i > name.startIndex, (2...11).contains(name[i...].count) else { return name[name.endIndex...] }
+        return name[i...]
+    }
+
+    /// Where `name` lies in `folder`. It throws when that is anywhere else, so nothing is written or deleted there, whatever the name holds.
+    static func place(_ name: String, in folder: URL) throws -> URL {
+        let to = folder.appending(component: name, directoryHint: .notDirectory), slash = UInt8(ascii: "/")
+        var home = Array(folder.path(percentEncoded: false).utf8)
+        while home.last == slash { home.removeLast() }
+        home.append(slash)
+        let path = Array(to.path(percentEncoded: false).utf8), rest = path.dropFirst(home.count)
+        guard path.starts(with: home), !rest.isEmpty, !rest.contains(slash), !rest.elementsEqual(".".utf8), !rest.elementsEqual("..".utf8) else { throw CocoaError(.fileWriteInvalidFileName) }
+        return to
     }
 
     /// By what is in it, because the ending is only a part of the name. `head` is the beginning of the file.
@@ -79,6 +101,8 @@ nonisolated enum ComputerFileRules {
 actor ComputerPart {
     private let dir: URL
     private var part: URL { dir.appending(path: "part") }
+    /// The folder of the whole file.
+    private var whole: URL { dir.appending(path: "file") }
     private var out: FileHandle?
 
     init(_ dir: URL) { self.dir = dir }
@@ -111,20 +135,20 @@ actor ComputerPart {
 
     /// The whole file under its name, and what shows it.
     func done(_ name: String) throws -> (URL, ComputerFileRules.Kind) {
-        let to = dir.appending(path: "file/\(name)")
-        try FileManager.default.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let to = try ComputerFileRules.place(name, in: whole)
+        try FileManager.default.createDirectory(at: whole, withIntermediateDirectories: true)
         try FileManager.default.moveItem(at: part, to: to)
         let kind = ComputerFileRules.kind(try Self.head(to, 4096))
         return (to, Self.opens(to, kind) ? kind : .other)
     }
 
-    /// Where the copy lies that the system takes into Files. It goes with the page when it is not taken.
-    nonisolated static func forFiles(_ file: URL) -> URL { file.deletingLastPathComponent().deletingLastPathComponent().appending(path: "files/\(file.lastPathComponent)") }
-    @concurrent nonisolated static func copyForFiles(_ file: URL) async throws {
-        let to = forFiles(file)
-        try? FileManager.default.removeItem(at: to)
-        try FileManager.default.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try FileManager.default.copyItem(at: file, to: to)
+    /// A copy of the whole file, which the system takes into Files. It goes with the page when it is not taken.
+    func copyForFiles(_ name: String) throws -> URL {
+        let folder = dir.appending(path: "files"), from = try ComputerFileRules.place(name, in: whole), to = try ComputerFileRules.place(name, in: folder)
+        try? FileManager.default.removeItem(at: folder)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: from, to: to)
+        return to
     }
 
     nonisolated static func head(_ file: URL, _ most: Int) throws -> Data {
@@ -178,11 +202,13 @@ actor ComputerPart {
     @ObservationIgnored private var parcel: ComputerParcel?
     /// The file that the part belongs to.
     @ObservationIgnored private var sum = ""
+    /// The size of that file, and until the computer named it the one in the list.
+    @ObservationIgnored private var total: Int64
 
     init(_ item: ComputerItem, ask: @escaping () async -> ComputerDesk.Said, bytes: @escaping (ComputerId, Int64, @escaping @MainActor (Data) async throws -> Void) async -> ComputerDesk.Said,
          have: @escaping (ComputerId) async -> Void, part: ComputerPart, free: @escaping () -> Int64, mobile: @escaping () async -> Bool) {
         self.item = item; self.ask = ask; self.bytes = bytes; self.have = have; self.part = part; self.free = free; self.mobile = mobile
-        name = ComputerFileRules.name(item.name)
+        name = ComputerFileRules.name(item.name); total = item.bytes
     }
     convenience init(_ desk: ComputerDesk, _ folder: ComputerId, _ item: ComputerItem) {
         self.init(item, ask: { await desk.open(folder, item.path) }, bytes: { await desk.bytes($0, from: $1, take: $2) }, have: { await desk.have($0) }, part: .new(),
@@ -215,6 +241,9 @@ actor ComputerPart {
     /// The app is in front again. A connection that broke while it was away goes on by itself. The phone can hear of the break only after this.
     func back() async { if run != nil { returned = true } else if brokeOff { await go() } }
 
+    /// See `ComputerPart`.
+    func copyForFiles() async throws -> URL { try await part.copyForFiles(name) }
+
     /// The page is left. Nothing of it stays.
     func close() async {
         left = true
@@ -228,12 +257,13 @@ actor ComputerPart {
         var anew = true
         while true {
             if parcel == nil {
-                if await part.size == 0 { step = .asking }
+                let has = await part.size
+                step = has == 0 ? .asking : .going(min(has, total), of: total)
                 let said = await ask()
-                guard case .ready(let new) = said else { return await not(said, item.bytes) }
+                guard case .ready(let new) = said else { return await not(said, total) }
                 guard new.bytes >= 0 else { return .not(.there(.failed)) }
                 if new.sha256 != sum { await part.drop(); sum = new.sha256 }
-                parcel = new
+                parcel = new; total = new.bytes
             }
             guard let p = parcel else { return .not(.there(.failed)) }
             var here = await part.size

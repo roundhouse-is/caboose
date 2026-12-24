@@ -150,8 +150,8 @@ nonisolated protocol ComputerFolderNews: Sendable {
     private(set) var trying = false
     private let store: ComputerStore, id: ComputerId, line: (ComputerId, String) -> (any ComputerLine)?, bound: Duration, now: () -> Int
 
-    /// `bound` is the longest that one answer may take. Only a failure needs it, so that one that never comes holds nothing up.
-    init(_ store: ComputerStore, _ id: ComputerId, line: @escaping (ComputerId, String) -> (any ComputerLine)?, bound: Duration = .seconds(30), now: @escaping () -> Int) {
+    /// `bound` is the longest that one answer may take, see `ComputerBound`.
+    init(_ store: ComputerStore, _ id: ComputerId, line: @escaping (ComputerId, String) -> (any ComputerLine)?, bound: Duration = ComputerBound.answer, now: @escaping () -> Int) {
         self.store = store; self.id = id; self.line = line; self.bound = bound; self.now = now
         view = View(computer: try? store.book[id], key: (try? store.keyIs(id)) ?? .notNow)
     }
@@ -299,13 +299,7 @@ nonisolated protocol ComputerFolderNews: Sendable {
         }
     }
 
-    /// An answer that is late is a `CancellationError` in a task that is not cancelled.
-    private func bounded<T: Sendable>(within: Duration? = nil, _ ask: @escaping () async throws -> T) async throws -> T {
-        let work = Task { try await ask() }
-        let late = Task { try await Task.sleep(for: within ?? bound); work.cancel() }
-        defer { late.cancel() }
-        return try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
-    }
+    private func bounded<T: Sendable>(within: Duration? = nil, _ ask: @escaping @MainActor () async throws -> T) async throws -> T { try await ComputerBound.within(within ?? bound) { try await ask() } }
 
     func addFolder() async -> Said { await call(.addFolder) }
 
@@ -363,7 +357,7 @@ nonisolated protocol ComputerFolderNews: Sendable {
     func disconnect() async throws -> Bool {
         try await Task {
             // A person waits for it, and the page says what to do when the computer was not told.
-            let told = await call(.disconnect, within: min(bound, .seconds(10))) == .done
+            let told = await call(.disconnect, within: min(bound, ComputerBound.goodbye)) == .done
             try store.disconnect(id)
             view = View()
             return told

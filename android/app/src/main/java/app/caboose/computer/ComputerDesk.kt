@@ -13,11 +13,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.net.SocketTimeoutException
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 
 /** A folder that this phone may see at the computer, as the pages show it. */
 data class SharedFolder(val id: ComputerId, val name: String, val files: Int, /** It is not there now, such as one on a disk that was pulled out. */ val away: Gone? = null) {
@@ -45,8 +43,8 @@ class ComputerDesk(
     private val store: ComputerStore,
     private val id: ComputerId,
     private val line: (ComputerId, String) -> ComputerLine?,
-    /** The longest that one answer may take. Only a failure needs it, so that one that never comes holds nothing up. */
-    private val bound: Duration = 30.seconds,
+    /** The longest that one answer may take, see [ComputerBound]. */
+    private val bound: Duration = ComputerBound.ANSWER,
     private val now: () -> Long,
 ) {
     enum class Reach {
@@ -200,10 +198,7 @@ class ComputerDesk(
         }
     }
 
-    private suspend fun <T> bounded(within: Duration = bound, ask: suspend () -> T): T {
-        val box = withTimeoutOrNull(within) { listOf(ask()) } ?: throw SocketTimeoutException()
-        return box[0]
-    }
+    private suspend fun <T> bounded(within: Duration = bound, ask: suspend () -> T): T = ComputerBound.within(within, ask)
 
     suspend fun addFolder() = call(ComputerCall.AddFolder)
 
@@ -248,7 +243,8 @@ class ComputerDesk(
      * when the page is left, because the computer may have forgotten this phone by then. [IOException] when this phone cannot take it away.
      */
     suspend fun disconnect(): Boolean = withContext(NonCancellable + Dispatchers.IO) {
-        val told = call(ComputerCall.Disconnect, within = minOf(bound, GOODBYE)) == Said.Done
+        // A person waits for it, and the page says what to do when the computer was not told.
+        val told = call(ComputerCall.Disconnect, within = minOf(bound, ComputerBound.GOODBYE)) == Said.Done
         store.disconnect(id)
         views.value = View(null, KeyIs.Gone)
         told
@@ -277,8 +273,6 @@ class ComputerDesk(
 
     companion object {
         private const val TRIES = 3
-        /** A person waits for it, and the page says what to do when the computer was not told. */
-        private val GOODBYE = 10.seconds
 
         /** [inside]: it was asked about something below the folder. [away]: the computer says that this folder is not there now. */
         fun said(result: ComputerCallResult?, inside: Boolean, away: SharedFolder.Gone?): Said = when (result) {

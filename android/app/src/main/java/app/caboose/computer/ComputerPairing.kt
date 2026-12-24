@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.net.URI
+import kotlin.time.Duration
 
 /**
  * The one that answered could not show that it is the computer of the code: a stranger, or a clock that is wrong by more than 5 minutes. The
@@ -65,9 +66,11 @@ class ComputerPairing(
     private val meeting: ComputerMeeting,
     private val line: (ComputerId, String) -> ComputerLine?,
     private val now: () -> Long,
-    /** For what goes on after the page is closed. */
     /** The computer that the person connects again. */
     private val again: ComputerId? = null,
+    /** The longest that the computer may take to answer the code, see [ComputerBound]. The yes there takes as long as it takes. */
+    private val bound: Duration = ComputerBound.ANSWER,
+    /** For what goes on after the page is closed. */
     private val after: (suspend () -> Unit) -> Unit,
 ) {
     sealed interface Step {
@@ -98,11 +101,12 @@ class ComputerPairing(
         steps.value = Step.Asking
         var open: ComputerMeeting.Answer.Met? = null
         try {
-            val met = when (val answer = withContext(Dispatchers.IO) { meeting.meet(code) }) {
+            // Remembered right where it comes: an answer to a page that was just left does not get any further.
+            val answer = withContext(Dispatchers.IO) { ComputerBound.within(bound) { meeting.meet(code).also { open = it as? ComputerMeeting.Answer.Met } } }
+            val met = when (answer) {
                 is ComputerMeeting.Answer.Not -> { steps.value = Step.Not(answer.why); return }
                 is ComputerMeeting.Answer.Met -> answer
             }
-            open = met
             val name = met.name?.let { ComputerText.clean(it, ComputerText.NAME) }
             fun not(why: NotConnected) { steps.value = Step.Not(why, name) }
             val words = met.words.map { ComputerText.clean(it, WORD) }.filter { it.isNotEmpty() }
@@ -145,7 +149,7 @@ class ComputerPairing(
     /** The one of before stays, when there was one. */
     private fun giveUp(met: ComputerMeeting.Answer.Met) {
         runCatching { store.unmet(met.id) }
-        after { runCatching { line(met.id, met.key)?.call(ContractRules.SPEAKS.newest, ComputerCall.Disconnect) } }
+        after { runCatching { ComputerBound.within(minOf(bound, ComputerBound.GOODBYE)) { line(met.id, met.key)?.call(ContractRules.SPEAKS.newest, ComputerCall.Disconnect) } } }
     }
 
     companion object { /** The longest word that is shown. */ const val WORD = 24 }

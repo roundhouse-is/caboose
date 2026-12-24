@@ -239,7 +239,10 @@ private fun ConnectPage(store: ComputerStore, note: String, first: Boolean, agai
                 }
                 is ComputerPairing.Step.Connected -> {
                     Row(Told, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { Lamp(C.green, 14.dp); Display(ComputerPageWords.CONNECTED, 32) }
-                    Text(ComputerPageWords.connected(ComputerWords.name(s.name)), style = T.body, color = C.text)
+                    // The new one has not said yet what it is, and only that tells two of the same name apart.
+                    val ctx = LocalContext.current
+                    if (s.old != null) LaunchedEffect(s.id) { ComputerDesk.of(ctx, s.id).refresh() }
+                    Text(ComputerPageWords.connected(names[s.id] ?: ComputerWords.name(s.name)), style = T.body, color = C.text)
                     s.old?.let { old ->
                         val asks = ComputerPageWords.old(names[old] ?: ComputerWords.name(null))
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { Text(asks.title, style = T.bold, color = C.text); Text(asks.rest, style = T.body, color = C.text) }

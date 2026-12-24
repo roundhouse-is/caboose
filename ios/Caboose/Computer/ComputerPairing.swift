@@ -93,8 +93,11 @@ protocol ComputerStandIn {
     /// Told as soon as a computer is connected, whatever the person does then.
     @ObservationIgnored private let joined: (ComputerId) -> Void
 
-    init(_ store: ComputerStore, _ meeting: any ComputerMeeting, line: @escaping (ComputerId, String) -> (any ComputerLine)?, now: @escaping () -> Int, again before: ComputerId? = nil, joined: @escaping (ComputerId) -> Void = { _ in }) {
-        self.store = store; self.meeting = meeting; self.line = line; self.now = now; self.before = before; self.joined = joined
+    /// The longest that the computer may take to answer the code, see `ComputerBound`. The yes there takes as long as it takes.
+    @ObservationIgnored private let bound: Duration
+
+    init(_ store: ComputerStore, _ meeting: any ComputerMeeting, line: @escaping (ComputerId, String) -> (any ComputerLine)?, now: @escaping () -> Int, again before: ComputerId? = nil, bound: Duration = ComputerBound.answer, joined: @escaping (ComputerId) -> Void = { _ in }) {
+        self.store = store; self.meeting = meeting; self.line = line; self.now = now; self.before = before; self.bound = bound; self.joined = joined
     }
 
     /// A code works once, so there is no way back to an old one.
@@ -110,7 +113,7 @@ protocol ComputerStandIn {
         }
         var open: ComputerMet.Met?
         do {
-            switch try await meeting.meet(code) {
+            switch try await ComputerBound.within(bound, { [meeting] in try await meeting.meet(code) }) {
             case .not(let why): step = .not(why)
             case .met(let met): open = met; if try await go(met) { open = nil }
             }
@@ -153,7 +156,7 @@ protocol ComputerStandIn {
     /// The one of before stays, when there was one.
     private func giveUp(_ met: ComputerMet.Met) {
         try? store.unmet(met.id)
-        let line = line(met.id, met.key)
-        Task { _ = try? await line?.call(ContractRules.speaks.newest, .disconnect) }
+        guard let line = line(met.id, met.key) else { return }
+        Task { [most = min(bound, ComputerBound.goodbye)] in _ = try? await ComputerBound.within(most) { try await line.call(ContractRules.speaks.newest, .disconnect) } }
     }
 }

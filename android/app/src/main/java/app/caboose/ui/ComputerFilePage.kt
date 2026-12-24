@@ -100,9 +100,12 @@ internal fun ComputerFilePage(desk: ComputerDesk, folder: String, item: Computer
 /** The file fills the page, and what can be done with it stands under it on its own ground. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FileHere(name: String, here: ComputerFetch.Step.Here, computer: String, copies: MutableList<CompletableDeferred<Unit>>, onBack: () -> Unit) {
+internal fun FileHere(name: String, here: ComputerFetch.Step.Here, computer: String, copies: MutableList<CompletableDeferred<Unit>>, onBack: () -> Unit) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     val mime = remember(here) { ComputerKept.mime(name, here.kind) }
+    val asked = remember(here) { asked(name, here.kind) }
+    // Its beginning is a picture, and the rest is not.
+    var broken by remember(here) { mutableStateOf(false) }
     var keep by remember(here) { mutableStateOf(Keep.Not) }
     var said by remember(here) { mutableStateOf("") }
     var handing by remember(here) { mutableStateOf(false) }
@@ -113,8 +116,8 @@ private fun FileHere(name: String, here: ComputerFetch.Step.Here, computer: Stri
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 empty -> Plain { Text(ComputerPageWords.EMPTY_FILE, style = T.body, color = C.text) }
-                here.kind == ComputerFileRules.Kind.Picture -> BoxWithConstraints(Modifier.fillMaxSize().background(Coal950), contentAlignment = Alignment.Center) {
-                    FileImage(here.file.path, Modifier.fillMaxWidth(), 2048, desc = name, maxHeight = maxHeight, ground = Color.Transparent)
+                here.kind == ComputerFileRules.Kind.Picture && !broken -> BoxWithConstraints(Modifier.fillMaxSize().background(Coal950), contentAlignment = Alignment.Center) {
+                    FileImage(here.file.path, Modifier.fillMaxWidth(), 2048, desc = name, maxHeight = maxHeight, ground = Color.Transparent, onMissing = { broken = true })
                 }
                 here.kind == ComputerFileRules.Kind.Pdf -> Sheets(here.file, false)
                 here.kind == ComputerFileRules.Kind.Text -> Words(here.file)
@@ -140,10 +143,24 @@ private fun FileHere(name: String, here: ComputerFetch.Step.Here, computer: Stri
                         withContext(Dispatchers.Main) { keep = if (done.isSuccess) Keep.Done else Keep.Failed }
                     }
                 }
-                OutlineButton(ComputerPageWords.SHARE, enabled = !handing) { hand { ShareFiles.hand(ctx) { ShareFiles.copy(ctx, ShareFiles.folder(ctx, null), name, mime, here.file) }.why } }
-                if (classify(mime, name) != FileKind.Unsupported) OutlineButton(ComputerPageWords.ASK_ABOUT, enabled = !handing) { hand { if (askAbout(ctx, here.file, name, mime)) "" else ComputerPageWords.FAILED } }
+                OutlineButton(ComputerPageWords.SHARE, enabled = !handing) { hand { ShareFiles.hand(ctx) { ShareFiles.folder(ctx, null).let { ComputerFileRules.place(name, it); ShareFiles.copy(ctx, it, name, mime, here.file) } }.why } }
+                if (asked != null) OutlineButton(ComputerPageWords.ASK_ABOUT, enabled = !handing) { hand { if (askAbout(ctx, here.file, asked, ComputerKept.mime(asked, here.kind))) "" else ComputerPageWords.FAILED } }
             }
         }
+    }
+}
+
+/**
+ * The name under which a chat reads it as what is inside, because the reader of attached files goes by the ending first. Null when it cannot read it.
+ * The iPhone app has the same rule, held by `computer/files.json`.
+ */
+internal fun asked(name: String, kind: ComputerFileRules.Kind): String? {
+    val reads = classify(ComputerKept.mime(name, kind), name)
+    return when (kind) {
+        ComputerFileRules.Kind.Picture -> name
+        ComputerFileRules.Kind.Pdf -> if (name.endsWith(".pdf", ignoreCase = true)) name else "$name.pdf"
+        ComputerFileRules.Kind.Text -> if (reads == FileKind.Text || reads == FileKind.Html) name else "$name.txt"
+        ComputerFileRules.Kind.Other -> name.takeIf { reads == FileKind.Word || reads == FileKind.OpenText || reads == FileKind.Sheet || reads == FileKind.Rich }
     }
 }
 
@@ -164,10 +181,11 @@ private fun Plain(content: @Composable ColumnScope.() -> Unit) = Column(Modifier
 /** The words as they are. They are a stranger's: nothing in them is a link or a picture. */
 @Composable
 private fun Words(file: File) {
-    val got by produceState<Pair<List<String>, Boolean>?>(null, file) {
-        value = withContext(Dispatchers.IO) { runCatching { val cut = file.length() > ComputerFileRules.SHOWN; ComputerFileRules.text(ComputerFetch.head(file, ComputerFileRules.SHOWN), cut).split('\n').flatMap { l -> l.trimEnd('\r').chunked(2000).ifEmpty { listOf("") } } to cut }.getOrNull() }
+    val got by produceState<Result<Pair<List<String>, Boolean>>?>(null, file) {
+        value = withContext(Dispatchers.IO) { runCatching { val cut = file.length() > ComputerFileRules.SHOWN; ComputerFileRules.text(ComputerFetch.head(file, ComputerFileRules.SHOWN), cut).split('\n').flatMap { l -> l.trimEnd('\r').chunked(2000).ifEmpty { listOf("") } } to cut } }
     }
-    val (lines, cut) = got ?: return
+    val read = got ?: return
+    val (lines, cut) = read.getOrNull() ?: return Plain { Text(ComputerPageWords.FAILED, style = T.bold, color = C.text) }
     SelectionContainer {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
             if (cut) item { Text(ComputerPageWords.TEXT_CUT, style = T.small, color = C.text2, modifier = Modifier.padding(bottom = 12.dp)) }

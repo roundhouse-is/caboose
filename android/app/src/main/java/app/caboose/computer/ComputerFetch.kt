@@ -34,8 +34,10 @@ object ComputerFileRules {
 
     /** The name of a file on this phone: the last part of what the computer said, without anything that leads elsewhere, hides it or turns it around. */
     fun name(given: String): String {
-        val last = given.split('/', '\\').lastOrNull { it.isNotBlank() }.orEmpty()
-        val clean = ComputerText.clean(last, last.length + 1).trimStart('.', ' ').trimEnd('.', ' ')
+        // Cleaned first, because a sign that nobody sees can stand between the others.
+        val last = ComputerText.clean(given, given.length + 1).split('/', '\\').lastOrNull { it.isNotBlank() }.orEmpty()
+        val lead = last.codePoints().toArray().takeWhile { it == '.'.code || it == ' '.code || it == 0x200C || it == 0x200D || Character.getType(it) in MARKS }.sumOf { Character.charCount(it) }
+        val clean = last.drop(lead).replace(DOTS, ".").trimEnd('.', ' ')
         if (clean.isEmpty()) return "File"
         if (size(clean) <= LONGEST) return clean
         val end = ending(clean)
@@ -43,7 +45,18 @@ object ComputerFileRules {
         for (c in clean.dropLast(end.length).codePoints()) { val one = String(Character.toChars(c)); room -= size(one); if (room < 0) break; out.append(one) }
         return out.trimEnd().toString() + "…" + end
     }
+    private val DOTS = Regex("\\.{2,}")
+    /** They belong to the letter before them, and at the beginning of a name that is the "/" of its path. */
+    private val MARKS = listOf(Character.NON_SPACING_MARK, Character.ENCLOSING_MARK, Character.COMBINING_SPACING_MARK).map { it.toInt() }
     private fun size(s: String) = s.toByteArray().size
+
+    /** Where [name] lies in [folder]. It throws when that is anywhere else, so nothing is written or deleted there, whatever the name holds. */
+    fun place(name: String, folder: File): File {
+        val to = File(folder, name)
+        if (to.canonicalFile.parentFile != folder.canonicalFile) throw IOException("It leads elsewhere.")
+        return to
+    }
+
     /** With its dot, or empty. */
     private fun ending(name: String) = name.lastIndexOf('.').let { i -> if (i > 0 && name.length - i in 2..11) name.substring(i) else "" }
 
@@ -122,6 +135,8 @@ class ComputerFetch(
     private var parcel: ComputerParcel? = null
     /** The file that the part belongs to. */
     private var sum = ""
+    /** The size of that file, and until the computer named it the one in the list. */
+    private var total = item.bytes
     private val part = File(dir, "part")
 
     /** Begins, or goes on from where it is. A second tap while it runs does nothing. [mobileToo]: the person said yes to mobile data. */
@@ -149,11 +164,11 @@ class ComputerFetch(
         var anew = true
         while (true) {
             val p = parcel ?: run {
-                if (part.length() == 0L) steps.value = Step.Asking
+                steps.value = if (part.length() == 0L) Step.Asking else Step.Going(minOf(part.length(), total), total)
                 val said = ask()
-                val new = (said as? ComputerDesk.Said.Ready)?.parcel ?: return not(said, item.bytes)
+                val new = (said as? ComputerDesk.Said.Ready)?.parcel ?: return not(said, total)
                 if (new.sha256 != sum) { part.delete(); sum = new.sha256 }
-                new.also { parcel = it }
+                new.also { parcel = it; total = it.bytes }
             }
             var here = part.length()
             if (p.bytes - here > ComputerFileRules.LARGE && !agreed && mobile()) return Step.Mobile(p.bytes - here)
@@ -176,8 +191,7 @@ class ComputerFetch(
                 if (here < p.bytes) return Step.Not(Why.BrokeOff(here, p.bytes))
             }
             if (part.length() != p.bytes || !sum(part).equals(p.sha256, ignoreCase = true)) { part.delete(); parcel = null; sum = ""; return Step.Not(Why.Damaged) }
-            val file = File(dir, "file/$name")
-            disk { file.parentFile!!.mkdirs(); if (!part.renameTo(file)) throw IOException("not moved") }
+            val file = disk { val own = File(dir, "file"); ComputerFileRules.place(name, own).also { own.mkdirs(); if (!part.renameTo(it)) throw IOException("not moved") } }
             val kind = ComputerFileRules.kind(disk { head(file, 4096) })
             return Step.Here(file, if (kind == ComputerFileRules.Kind.Picture && !opens(file)) ComputerFileRules.Kind.Other else kind, p.bytes)
         }

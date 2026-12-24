@@ -117,6 +117,29 @@ class ComputerPagesTest {
         assertEquals(listOf<ComputerCall>(ComputerCall.Disconnect), told)
     }
 
+    /** The answer to the code comes at the very moment in which the page is left. The computer would go on asking whether the words fit. */
+    @Test fun leavingJustAsTheComputerAnswersEndsItThereToo() = runBlocking {
+        val real = PretendComputers(""); val run = CompletableDeferred<Job>()
+        val odd = object : ComputerMeeting { override suspend fun meet(code: String) = real.meet(code).also { run.await().cancel() } }
+        val p = ComputerPairing(store, odd, line(real), { NOW }) { f -> runBlocking { f() } }
+        val job = CoroutineScope(Dispatchers.Default).launch { p.run(real.code) }; run.complete(job); job.join()
+        assertEquals(ComputerPairing.Step.Asking, p.step.value); assertEquals(listOf<ComputerCall>(ComputerCall.Disconnect), told)
+        assertTrue(store.book.met.isEmpty() && store.book.computers.isEmpty())
+    }
+
+    /** A computer that takes the code and then says nothing, and one that does not hear the goodbye. */
+    @Test fun aPairingWaitsForNobodyForever() = runBlocking {
+        withTimeout(10_000) {
+            val silent = object : ComputerMeeting { override suspend fun meet(code: String): ComputerMeeting.Answer = CompletableDeferred<ComputerMeeting.Answer>().await() }
+            val one = ComputerPairing(store, silent, { _, _ -> null }, { NOW }, bound = 50.milliseconds) { }
+            one.run(PretendComputers("").code); assertEquals(NotConnected.Lost, (one.step.value as ComputerPairing.Step.Not).why)
+            val pretend = PretendComputers("lost"); val asked = CompletableDeferred<Unit>()
+            val deaf = object : ComputerLine by pretend.line(PretendComputers.FIRST) { override suspend fun call(contract: Int, call: ComputerCall, id: String): ComputerCallResult? { asked.complete(Unit); return CompletableDeferred<ComputerCallResult>().await() } }
+            val two = ComputerPairing(store, pretend, { _, _ -> deaf }, { NOW }, bound = 50.milliseconds) { f -> runBlocking { f() } }
+            assertEquals(NotConnected.BrokeOff, (scan(pretend, two).second as ComputerPairing.Step.Not).why); assertTrue(asked.isCompleted)
+        }
+    }
+
     @Test fun wordsAreAStrangersText() = runBlocking {
         val odd = object : ComputerMeeting {
             override suspend fun meet(code: String) = ComputerMeeting.Answer.Met("pretend-1", "key", "Stu‮dio\n" + "x".repeat(200), listOf("ma\u0000ple", "river\nriver", "l".repeat(90))) { CompletableDeferred<ComputerHello?>().await() }

@@ -20,7 +20,7 @@ struct ComputerFilePage: View {
 
     @ViewBuilder private var page: some View {
         switch fetch.step {
-        case .here(let file, let kind, let bytes): FileHere(name: fetch.name, file: file, kind: kind, bytes: bytes, computer: computer, onAsked: onAsked)
+        case .here(let file, let kind, let bytes): FileHere(name: fetch.name, file: file, kind: kind, bytes: bytes, computer: computer, copy: fetch.copyForFiles, onAsked: onAsked)
         case .not(let why):
             ComputerFrame(title: fetch.name) {
                 let line = ComputerPageWords.not(why, computer, now: Int(Date().timeIntervalSince1970))
@@ -51,10 +51,12 @@ struct ComputerFilePage: View {
 
 /// The file fills the page, and what can be done with it stands under it on its own ground.
 private struct FileHere: View {
-    let name: String, file: URL, kind: ComputerFileRules.Kind, bytes: Int64, computer: String, onAsked: () -> Void
+    let name: String, file: URL, kind: ComputerFileRules.Kind, bytes: Int64, computer: String, copy: () async throws -> URL, onAsked: () -> Void
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
     @State private var saves = false
+    /// What the system takes into Files.
+    @State private var copied: URL?
     @State private var shares = false
     @State private var handing = false
     /// What the page says once it is saved.
@@ -75,7 +77,7 @@ private struct FileHere: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .safeAreaInset(edge: .bottom, spacing: 0) { below }
         .groundedFlush().navigationTitle(name).toolbarTitleDisplayMode(.inline)
-        .sheetUnderLock(isPresented: $saves, when: .closes) { SaveToFiles(file: ComputerPart.forFiles(file)) { kept = ComputerPageWords.kept($0); AccessibilityNotification.Announcement(ComputerPageWords.kept($0)).post() }.ignoresSafeArea() }
+        .sheetUnderLock(isPresented: $saves, when: .closes) { if let copied { SaveToFiles(file: copied) { kept = ComputerPageWords.kept($0); AccessibilityNotification.Announcement(ComputerPageWords.kept($0)).post() }.ignoresSafeArea() } }
         .sheetUnderLock(isPresented: $shares, when: .closes) { SystemShare(items: [file]).ignoresSafeArea() }
     }
 
@@ -103,7 +105,7 @@ private struct FileHere: View {
     private func save() {
         guard !handing else { return }
         handing = true; fault = ""
-        Task { do { try await ComputerPart.copyForFiles(file); saves = true } catch { fault = ComputerPageWords.failed }; handing = false }
+        Task { do { copied = try await copy(); saves = true } catch { fault = ComputerPageWords.failed }; handing = false }
     }
 
     private func ask(_ asked: String) {
@@ -122,14 +124,16 @@ private struct FileHere: View {
 /// It goes to a new chat as a file that another app shares does, and nothing is sent there before the person sends it.
 nonisolated enum ComputerFileAsk {
     @concurrent static func parcel(_ file: URL, _ kind: ComputerFileRules.Kind, as name: String) async -> Inbox? {
-        let named = URL.temporaryDirectory.appending(path: "named-\(UUID().uuidString)/\(name)"), inbox = Inbox(folder: URL.temporaryDirectory.appending(path: "asked-\(UUID().uuidString)"))
-        defer { try? FileManager.default.removeItem(at: named.deletingLastPathComponent()) }
+        let own = URL.temporaryDirectory.appending(path: "named-\(UUID().uuidString)"), inbox = Inbox(folder: URL.temporaryDirectory.appending(path: "asked-\(UUID().uuidString)"))
+        // Only the folder that was made here goes, and never one that is worked out from the name.
+        defer { try? FileManager.default.removeItem(at: own) }
         do {
             if kind == .picture {
                 guard let photo = await Pictures.photo(try Data(contentsOf: file)) else { return nil }
                 try inbox.put("", pictures: [photo])
             } else {
-                try FileManager.default.createDirectory(at: named.deletingLastPathComponent(), withIntermediateDirectories: true)
+                let named = try ComputerFileRules.place(name, in: own)
+                try FileManager.default.createDirectory(at: own, withIntermediateDirectories: true)
                 try FileManager.default.copyItem(at: file, to: named)
                 try inbox.put("", files: [named])
             }

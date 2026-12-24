@@ -2,11 +2,21 @@ package app.caboose.computer
 
 import android.app.Application
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.test.core.app.ApplicationProvider
 import app.caboose.agent.TempChat
 import app.caboose.data.mediaItems
 import app.caboose.mail.PlainBox
+import app.caboose.ui.CabooseTheme
+import app.caboose.ui.FileHere
+import app.caboose.ui.FileKind
 import app.caboose.ui.LibraryEntry
+import app.caboose.ui.asked
+import app.caboose.ui.classify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -15,6 +25,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -33,6 +48,7 @@ import kotlin.time.Duration.Companion.seconds
 @Config(application = Application::class)
 class ComputerFetchTest {
     @get:Rule val dir = TemporaryFolder()
+    @get:Rule val page = createComposeRule()
     private val store by lazy { ComputerStore(File(dir.root, "store"), PlainBox()) }
     private val pretend = PretendComputers("")
     private val opened = Collections.synchronizedList(mutableListOf<String>()); private val from = Collections.synchronizedList(mutableListOf<Long>())
@@ -153,6 +169,43 @@ class ComputerFetchTest {
         connect()
         val f = fetch(FILM, desk(200.milliseconds) { real -> object : ComputerLine by real { override suspend fun parcel(contract: Int, parcel: ComputerId, from: Long, take: suspend (ByteArray) -> Unit): Boolean? { take(ByteArray(1000)); CompletableDeferred<Unit>().await(); return true } } })
         withTimeout(10_000) { f.go() }; assertEquals(ComputerFetch.Why.BrokeOff(1000, 48 * MB), f.why)
+    }
+
+    /** Trying again shows at once that it goes on, also when the computer has to be asked for the file anew. */
+    @Test fun tryingAgainShowsHowFarItIsBeforeTheComputerAnswers() = runBlocking {
+        connect(); var gone = false; var asks: CompletableDeferred<Unit>? = null
+        val f = fetch(FILM, desk { real -> object : Watched(real) {
+            override suspend fun parcel(contract: Int, parcel: ComputerId, from: Long, take: suspend (ByteArray) -> Unit): Boolean? = if (gone) false else super.parcel(contract, parcel, from, take)
+            override suspend fun call(contract: Int, call: ComputerCall, id: String): ComputerCallResult? { if (gone) throw java.io.IOException("cut"); asks?.await(); return super.call(contract, call, id) }
+        } })
+        pretend.set("cut"); f.go(); gone = true; f.go(); assertEquals(ComputerFetch.Why.BrokeOff(24 * MB, 48 * MB), f.why)
+        gone = false; pretend.set(""); val go = CompletableDeferred<Unit>().also { asks = it }
+        val run = launch(Dispatchers.Default) { f.go() }
+        withTimeout(10_000) { f.step.first { it == ComputerFetch.Step.Going(24 * MB, 48 * MB) } }; assertEquals(1, opened.size)
+        go.complete(Unit); run.join(); assertEquals(48 * MB, f.here.file.length())
+    }
+
+    /** The rules make a name that leads nowhere. If one ever came through, it would still write and delete nothing outside of its own folder. */
+    @Test fun aNameThatLeadsElsewhereHasNoPlace() {
+        val own = File(dir.root, "own"); assertEquals(File(own, "x.txt"), ComputerFileRules.place("x.txt", own))
+        for (name in listOf("../x.txt", "../own/a/x.txt", "a/x.txt", "..", ".", "")) assertThrows(name, java.io.IOException::class.java) { ComputerFileRules.place(name, own) }
+    }
+
+    /** The reader of attached files goes by the ending, and the ending is a stranger's word. */
+    @Test fun aFileIsAskedAboutUnderANameThatFitsWhatIsInside() {
+        val all = Json.parseToJsonElement(javaClass.getResource("/computer/files.json")!!.readText()).jsonObject.getValue("asked").jsonArray.map { it.jsonObject }; assertTrue(all.isNotEmpty())
+        for (c in all) { val kind = ComputerFileRules.Kind.valueOf(c.getValue("kind").jsonPrimitive.content); assertEquals("$c", c.getValue("asked").jsonPrimitive.contentOrNull, asked(c.getValue("name").jsonPrimitive.content, kind)) }
+        val kinds = mapOf(ComputerFileRules.Kind.Text to setOf(FileKind.Text, FileKind.Html), ComputerFileRules.Kind.Pdf to setOf(FileKind.Pdf))
+        for ((kind, reads) in kinds) for (name in listOf("a", "a.pdf", "a.docx", "a.txt", "a.html")) asked(name, kind)!!.let { assertTrue("$name $kind", classify(ComputerKept.mime(it, kind), it) in reads) }
+    }
+
+    /** Its beginning is a picture or a text, and it cannot be read. */
+    @Test fun whatCannotBeShownIsSaid() {
+        val none = File(dir.root, "none"); var kind by mutableStateOf(ComputerFileRules.Kind.Picture)
+        page.setContent { CabooseTheme("light") { FileHere("a", ComputerFetch.Step.Here(none, kind, 5), "Studio", mutableListOf()) {} } }
+        page.waitUntil(10_000) { page.onAllNodesWithText(ComputerPageWords.NO_VIEW).fetchSemanticsNodes().isNotEmpty() }
+        kind = ComputerFileRules.Kind.Text
+        page.waitUntil(10_000) { page.onAllNodesWithText(ComputerPageWords.FAILED).fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test fun aKeptFileStandsInFilesWithItsNameAndWhereItCameFrom() = runBlocking {

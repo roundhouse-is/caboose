@@ -372,4 +372,20 @@ import Testing
         try await starts { id, _ in id == "c-1" ? far : near }
         #expect(far.all.isEmpty && near.all == ["hello", "state 3", "seen 5"])
     }
+
+    /// One falls silent at the greeting, one at its state and one at a call. Each time the next one has its turn.
+    @Test(.timeLimit(.minutes(1))) func aComputerThatNeverAnswersDoesNotKeepTheNextOneWaiting() async throws {
+        struct Silent: ComputerLine {
+            let id: String, line: Line
+            func never() async throws { try await Task.sleep(for: .seconds(3600)) }
+            func hello() async throws -> ComputerHello? { if id == "c-1" { try await never() }; return try await line.hello() }
+            func state(_ contract: Int) async throws -> ComputerState? { if id == "c-2" { try await never() }; return try await line.state(contract) }
+            func call(_ contract: Int, _ call: ComputerCall, id: String) async throws -> ComputerCallResult? { if case .showList = call { try await never() }; return try await line.call(contract, call, id: id) }
+        }
+        let all = ["c-1", "c-2", "c-3", "c-4"], store = opened()
+        for c in all { try hear(pair(store, c), c) { _ = $0.hears(c, self.ended(5, "w-1"), now: 110); $0.shown(c, news: 5) } }
+        let lines = Dictionary(uniqueKeysWithValues: all.map { ($0, Silent(id: $0, line: Line(hello(computer: $0), $0 == "c-3" ? [] : ["w-1"]))) })
+        try await ComputerCatchUp.run(opened(), now: { 200 }, bound: .milliseconds(200)) { id, _ in lines[id] }
+        #expect(all.map { lines[$0]?.line.all } == [[], ["hello"], ["hello", "state 3"], ["hello", "state 3", "seen 5"]])
+    }
 }
