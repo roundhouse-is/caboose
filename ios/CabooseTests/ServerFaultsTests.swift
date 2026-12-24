@@ -113,6 +113,30 @@ private final class ServerFaultsBundle {}
         #expect(SameHost.next(was, try ask("http://search.example/search")) == nil)
     }
 
+    /// Red while a POST went on as a GET, whose answer looked like success.
+    @Test func aPostStaysAPostOrIsNotSentOn() async throws {
+        let other = try StandIn(), away = other.url.replacingOccurrences(of: "127.0.0.1", with: "localhost")
+        for code in [301, 302] {
+            for p in ["/memories", "/v1/chat/completions"] { web.on(p) { _ in var r = StandIn.Reply.json(code, ""); r.headers["Location"] = away + p; return r } }
+            let mem = await #expect(throws: MemFault.self) { try await MemClient(url: web.url, key: "", space: "").save("The rope came on Monday.") }
+            #expect(mem?.words.contains(away + ".") == true)
+            #expect(await Server(url: web.url, key: "").test("m") == "The server sends Caboose on to \(away). If that is its address now, enter it in Settings.")
+        }
+        #expect(other.requests.isEmpty)
+        var post = URLRequest(url: try #require(URL(string: "http://mem.example/memories")))
+        post.httpMethod = "POST"; post.httpBody = Data("{}".utf8); post.setValue("k", forHTTPHeaderField: "X-NMEM-API-Key")
+        func get(_ s: String) throws -> URLRequest { URLRequest(url: try #require(URL(string: s))) }
+        // The task keeps the body, which the delegate needs.
+        let was = URLSession.shared.dataTask(with: post).originalRequest
+        for code in [301, 302] {
+            let again = SameHost.next(was, try get("https://mem.example/memories"), code, strict: false)
+            #expect(again?.httpMethod == "POST" && again?.httpBody == post.httpBody && again?.url?.scheme == "https" && again?.value(forHTTPHeaderField: "X-NMEM-API-Key") == "k")
+            for to in ["https://www.mem.example/memories", "http://mem.example/memories/"] { #expect(SameHost.next(was, try get(to), code, strict: false) == nil, "\(to)") }
+        }
+        #expect(SameHost.next(was, try get("http://mem.example/done"), 303)?.httpMethod == "GET", "a 303 asks for a GET")
+        #expect(SameHost.next(try get("http://mem.example/a"), try get("http://mem.example/there"), 301) != nil)
+    }
+
     @Test func aFaultOfMemIsNotCalledSilence() {
         #expect(MemFault.of(403).shown == "Mem does not allow this." && MemFault.of(500).shown == "Mem has a fault (500)." && MemFault.away.shown == "Mem did not answer." && MemFault.of(401).shown == "Mem refused the key.")
     }

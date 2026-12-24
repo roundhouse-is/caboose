@@ -81,7 +81,7 @@ nonisolated enum Web {
     static let session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
         c.timeoutIntervalForRequest = 20
-        return URLSession(configuration: c)
+        return URLSession(configuration: c, delegate: SameHost(strict: false), delegateQueue: nil)
     }()
 
     // MARK: Search
@@ -140,7 +140,7 @@ nonisolated enum Web {
     }
 
     /// A check for people comes as 202, or as a page with its own script. It is left alone.
-    static func refused(_ code: Int, _ html: String) -> Bool { code == 202 || (400..<500).contains(code) || html.contains("anomaly-modal") }
+    static func refused(_ code: Int, _ html: String) -> Bool { code == 202 || (300..<500).contains(code) || html.contains("anomaly-modal") }
 
     static func results(_ html: String) -> [WebHit] {
         let links = matches(#"class="result__a"[^>]*href="([^"]+)"[^>]*>(.*?)</a>"#, html)

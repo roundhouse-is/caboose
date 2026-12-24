@@ -6,7 +6,7 @@ import Foundation
     nonisolated private static let session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
         c.timeoutIntervalForRequest = 30; c.timeoutIntervalForResource = 30
-        return URLSession(configuration: c)
+        return URLSession(configuration: c, delegate: SameHost(strict: false), delegateQueue: nil)
     }()
 
     static func reset() { picks = [:] }

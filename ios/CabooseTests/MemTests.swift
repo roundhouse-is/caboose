@@ -139,6 +139,16 @@ import Testing
         #expect(mem.asked("/memories/new-1").map(\.method) == ["DELETE"])
     }
 
+    @Test func aSaveWithoutAnIdIsNoSuccess() async throws {
+        await connect()
+        for answer in ["[]", "{}", "<html></html>", #"{"memory":{"id":""}}"#] {
+            mem.server.on("/memories") { _ in .json(200, answer) }
+            let e = await #expect(throws: MemFault.self) { try await app.mem.call { try await $0.save("x") } }
+            #expect(e?.shown == MemFault.unsaved.words, "\(answer)")
+            await #expect(throws: MemFault.self) { try await app.mem.call { try await $0.decide("x", "y") } }
+        }
+    }
+
     // MARK: Spaces
 
     @Test func theDefaultSpaceIsNeverNamedAndAChosenOneAlways() async throws {

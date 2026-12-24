@@ -111,7 +111,7 @@ nonisolated struct Server: ChatBackend, Sendable {
         c.httpCookieStorage = nil
         // A model may think for minutes before it says anything.
         c.timeoutIntervalForRequest = 600
-        return URLSession(configuration: c)
+        return URLSession(configuration: c, delegate: SameHost(strict: false), delegateQueue: nil)
     }()
 
     private func request(_ path: String, intent: String = "interactive", timeout: TimeInterval? = nil) throws -> URLRequest {
@@ -134,6 +134,12 @@ nonisolated struct Server: ChatBackend, Sendable {
         return await ServiceFault.explain(e, service) { await OpenRouter.account(url, key: key) }
     }
 
+    private func refused(_ resp: URLResponse, _ body: Data) async -> ServerError {
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        if service == nil, let to = SameHost.elsewhere(resp, base: url) { return ServerError(kind: .refused, code: code, message: "The server sends Caboose on to \(to). If that is its address now, enter it in Settings.").by(name) }
+        return await explained(.refused(code, body: body))
+    }
+
     private func send(_ r: URLRequest) async throws -> (Data, HTTPURLResponse) {
         let data: Data, resp: URLResponse
         do { (data, resp) = try await Self.session.data(for: r) } catch {
@@ -141,7 +147,7 @@ nonisolated struct Server: ChatBackend, Sendable {
             throw ServerError.unreachable.by(name)
         }
         guard let http = resp as? HTTPURLResponse else { throw ServerError.unreachable.by(name) }
-        guard (200..<300).contains(http.statusCode) else { throw await explained(.refused(http.statusCode, body: data)) }
+        guard (200..<300).contains(http.statusCode) else { throw await refused(http, data) }
         return (data, http)
     }
 
@@ -424,7 +430,7 @@ nonisolated struct Server: ChatBackend, Sendable {
         if !(200..<300).contains(code) {
             var body = Data()
             for try await b in bytes { body.append(b); if body.count > 20_000 { break } }
-            throw await explained(.refused(code, body: body))
+            throw await refused(resp, body)
         }
         var reader = ResponsesReader()
         do {
@@ -457,7 +463,7 @@ nonisolated struct Server: ChatBackend, Sendable {
         if !(200..<300).contains(code) {
             var body = Data()
             for try await b in bytes { body.append(b); if body.count > 20_000 { break } }
-            throw await explained(.refused(code, body: body))
+            throw await refused(resp, body)
         }
         var stream = ChatStream(served: http?.value(forHTTPHeaderField: "x-roundhouse-served-model"))
         do {
@@ -556,7 +562,7 @@ nonisolated struct Server: ChatBackend, Sendable {
         }
         switch outcome {
         case .refused(let http, let data):
-            throw await explained(.refused(http.statusCode, body: data))
+            throw await refused(http, data)
         case .ok(let http):
             let rate = http.value(forHTTPHeaderField: "x-roundhouse-sample-rate").flatMap(Double.init) ?? 24_000
             let serverName = name

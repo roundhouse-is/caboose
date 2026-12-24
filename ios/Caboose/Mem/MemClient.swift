@@ -7,6 +7,7 @@ nonisolated struct MemFault: Told, Equatable {
     let kind: Kind, words: String
     var code = 0, lost = false
     var errorDescription: String? { words }
+    static let unsaved = MemFault(kind: .failed, words: "Mem gave no sign that it saved this. Look there before you try again.")
     static let away = MemFault(kind: .unreachable, words: "Cannot reach Mem.")
     /// What a chat says about it.
     var shown: String {
@@ -106,9 +107,15 @@ nonisolated struct MemClient: Sendable {
     }
     func search(_ words: String, _ most: Int = 5) async throws -> [MemHit] { MemParse.hits(try await ask("POST", "/memories/search", named([.init("query", .string(words)), .init("limit", .int(most))]))) }
     /// Both return the id of the new memory, which Undo needs.
-    @discardableResult func save(_ words: String) async throws -> String { MemParse.created(try await ask("POST", "/memories", named([.init("content", .string(words))] + Self.mark))) }
+    @discardableResult func save(_ words: String) async throws -> String { try await create([.init("content", .string(words))]) }
     func decide(_ title: String, _ words: String) async throws -> String {
-        MemParse.created(try await ask("POST", "/memories", named([.init("title", .string(title)), .init("content", .string(words)), .init("unit_type", .string("decision"))] + Self.mark)))
+        try await create([.init("title", .string(title)), .init("content", .string(words)), .init("unit_type", .string("decision"))])
+    }
+    /// Without an id nothing says that the memory is there.
+    private func create(_ fields: [JSON.Field]) async throws -> String {
+        let id = MemParse.created(try await ask("POST", "/memories", named(fields + Self.mark)))
+        if id.isBlank { throw MemFault.unsaved }
+        return id
     }
     /// An id is enough. Naming a space would only make Mem refuse a memory that is in another one.
     func delete(_ id: String) async throws { _ = try await ask("DELETE", "/memories/\(part(id))") }

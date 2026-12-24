@@ -120,7 +120,7 @@ final class DriveSend: NSObject, DriveCarrier, URLSessionDataDelegate {
         }
     }
     nonisolated func urlSession(_ s: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-        completionHandler(SameHost.next(task.originalRequest, newRequest))
+        completionHandler(SameHost.next(task.originalRequest, newRequest, response.statusCode))
     }
     nonisolated func urlSession(_ s: URLSession, task: URLSessionTask, didCompleteWithError e: Error?) {
         let response = task.response

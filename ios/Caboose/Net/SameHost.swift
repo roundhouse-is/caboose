@@ -1,14 +1,27 @@
 import Foundation
 
-/// Keeps a key with the server it is for: a redirect is followed only to the same host, and never from https to http.
+/// Keeps a key with the server it is for: a redirect is followed only to the same host, and never from https to http. Not `strict`, it is
+/// followed anywhere, for what carries no key of its own. Either way a POST stays one.
 nonisolated final class SameHost: NSObject, URLSessionTaskDelegate {
+    private let strict: Bool
+    init(strict: Bool = true) { self.strict = strict }
     // The async form of this method crashes the compiler of Xcode 27.2.
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-        completionHandler(Self.next(task.originalRequest, newRequest))
+        completionHandler(Self.next(task.originalRequest, newRequest, response.statusCode, strict: strict))
     }
-    static func next(_ was: URLRequest?, _ new: URLRequest) -> URLRequest? {
-        guard let was, let from = was.url, let to = new.url, from.host() == to.host(),
-              (from.scheme == to.scheme && from.port == to.port) || (from.scheme == "http" && to.scheme == "https") else { return nil }
+    /// Nil when it is not sent on. After a 301 or 302 URLSession sends a POST on as a GET without its body, and the answer to that looks
+    /// like success. So it goes again as it was when only http became https, and else not at all.
+    static func next(_ was: URLRequest?, _ new: URLRequest, _ code: Int = 307, strict: Bool = true) -> URLRequest? {
+        guard let was, let from = was.url, let to = new.url else { return nil }
+        let up = from.host() == to.host() && from.scheme == "http" && to.scheme == "https"
+        if (300...302).contains(code), was.httpMethod != new.httpMethod {
+            // A body that came from a file is not in `was`.
+            guard up, was.httpBody != nil || was.httpMethod != "POST" else { return nil }
+            var r = was
+            r.url = to
+            return r
+        }
+        guard up || from.host() == to.host() && from.scheme == to.scheme && from.port == to.port else { return strict ? nil : new }
         var r = new
         // URLSession drops this one by itself.
         r.setValue(was.value(forHTTPHeaderField: "Authorization"), forHTTPHeaderField: "Authorization")
