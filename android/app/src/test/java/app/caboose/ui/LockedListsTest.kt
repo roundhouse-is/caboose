@@ -132,6 +132,12 @@ class LockedListsTest {
         shut(); waits(HealthWords.LOCKED_FILES); assertTrue(there(HealthWords.UNLOCK)); assertFalse(there("NO DOCUMENTS OR FILES YET") || there("\u00b7 "))
         rule.runOnIdle { AppLock.unlock(ctx) }; waits("Paper on the Ferritin"); assertFalse(there(HealthWords.LOCKED_FILES))
     }
+    @Test fun theRowOfFilesSaysLockedWhenOnlyLockedOnesExist() {
+        runBlocking { db.documents().deleteOf("b") }
+        chats(); waits("1 kept"); shut(); waits("Locked"); assertFalse(there(" kept")); assertEquals("only Memory", 1, none())
+        runBlocking { db.documents().deleteOf("h") }; waits("Locked", false); assertEquals(2, none())
+    }
+    private fun none() = rule.onAllNodesWithText("None yet", substring = true).fetchSemanticsNodes().size
     @Test fun filesWithNothingLockedStaysAsItIs() {
         runBlocking { db.documents().deleteOf("h") }
         files(); waits("Paper on the Boiler quote"); shut(); rule.waitForIdle(); assertFalse(there(HealthWords.LOCKED_FILES))

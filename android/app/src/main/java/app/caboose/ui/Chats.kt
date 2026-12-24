@@ -402,7 +402,7 @@ fun ChatsScreen(
                     Column(Modifier.padding(bottom = 8.dp)) {
                         WayRow("Memory", if (mems.isEmpty()) "None yet" else "${mems.size} saved", onOpenMemory)
                         Rule()
-                        WayRow("Files", entries.count { it.chat !in lockedChats }.let { if (it == 0) "None yet" else "$it kept" }, onOpenFiles)
+                        WayRow("Files", entries.count { it.chat !in lockedChats }.let { if (it > 0) "$it kept" else if (entries.isEmpty()) "None yet" else "Locked" }, onOpenFiles)
                     }
                 }
                 item("folders") { if (convs.isNotEmpty() || tempActive || folders.isNotEmpty()) FolderShelf(home = true, modifier = Modifier.padding(bottom = 8.dp), snack = snack) }
