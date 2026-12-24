@@ -325,13 +325,14 @@
         </li>
         <li class="feat a i">
           <h3>Your bills</h3>
-          <p>Scan a bill, read invoice mail, or check a bank statement once to mark bills paid. See what is due this month, join reminders to their invoice, move a bill to another section, and open your bank app with the transfer filled in.</p>
+          <p>Open it and see what to pay next. Scan a bill, or turn on a mailbox and let Caboose find the bills in it. <b>Pay</b> opens the bill and hands it to your bank app, <b>I paid it</b> marks it paid.</p>
           <ul class="marks"><li>Android</li><li>iPhone</li><li class="needs">Needs no server for a bill with a payment code</li></ul>
           <details><summary>Details<span class="vh">: Your bills</span></summary>
-            <p><b>Mail.</b> Mailboxes start off until you turn them on. Payment confirmations mark matching bills paid, and a reminder after Paid offers <b>I paid, write to them</b>, which asks before sending.</p>
+            <p><b>Mail.</b> Mailboxes start off until you turn them on. The first look goes through all mails of the last 12 months, or since the day you choose, and can take a while. Payment confirmations mark matching bills paid, and a reminder after Paid offers <b>I paid, write to them</b>, which asks before sending.</p>
             <p><b>Bank statements.</b> Share a PDF, picture, text or CSV statement to match outgoing payments to open bills. It is read once and not kept; only the paid marks you confirm stay.</p>
-            <p><b>Checks.</b> Joins reminders, final notices and collector letters to their invoice, flags a changed account or a sum that does not add up, and asks <b>Same bill</b> or <b>Not the same</b> when unsure. Reminds you 3 days ahead, on the day, and once the day after.</p>
+            <p><b>Checks.</b> Joins reminders, final notices and collector letters to their invoice, flags a changed account or a sum that does not add up, and asks <b>Same bill</b> or <b>Not the same</b> when unsure. What could not be read stands under <b>Have a look</b>. Reminds you 3 days ahead, on the day, and once the day after.</p>
             <p><b>Leaves your phone.</b> The payees and accounts that Caboose remembers stay on your phone. To find bills in your mail, your server sees who wrote to you and the subjects, and of new mails also the first lines. It reads invoice and payment mails, and the words of a statement or of missing fields; for a picture or scanned page, the upright image may go to your server's text-reading or image-capable model when one is set up.</p>
+            <p><b>Medical bills.</b> Their papers open only after your screen lock, unless you turned the lock of the app off.</p>
             <p><b>Limit.</b> Caboose never pays. Only you can send the money.</p>
           </details>
         </li>
@@ -400,28 +401,32 @@
           <p>The day before a deadline, the folder reminds you. When no answer came, it has a short mail ready that asks for news.</p>
           <ul class="marks"><li>Android</li><li>iPhone</li><li class="needs">Needs tools and a mailbox</li></ul>
           <details><summary>Details<span class="vh">: Hear when it is your turn</span></summary>
-            <p><b>Limit.</b> At most one notice a day for each folder, and none between 22:00 and 7:00. It can come up to an hour late.</p>
+            <p><b>Limit.</b> At most one notice a day for each folder, and none between 22:00 and 7:00. It can come up to an hour late. The notices of what you booked do not count here, and may come at night when it is time to go.</p>
             <p><b>Your OK.</b> That mail is never sent by itself.</p>
           </details>
         </li>
         <li class="feat a i">
           <h3>See a trip day by day</h3>
-          <p>Say “Keep track of my Lisbon trip.” Flights, trains, hotels and rental cars from your mail stand in order, with what comes next on top and any gap under <b>Not booked yet</b>.</p>
+          <p>Say “Keep track of my Lisbon trip.” Flights, trains, hotels and rental cars from your mail stand in order. Your next booking is on top, with the time to leave, and gaps stand under <b>Not booked yet</b>.</p>
           <ul class="marks"><li>Android</li><li>iPhone</li><li class="needs">Needs tools and a mailbox</li></ul>
           <details><summary>Details<span class="vh">: See a trip day by day</span></summary>
+            <p><b>When to leave.</b> Caboose counts from where you are, from the booking before or from the place you stay at, and names it. Tap the travel time to go on foot, by car or by public transport. “About 25 min” is an estimate from the distance.</p>
             <p><b>On the way.</b> The page and its tickets open without a connection. In <b>Expenses</b>, tap <b>Pick</b> to check receipt mails from trip days before ticking which ones to add, sorted oldest first with a live total. Your server's decision model picks them; without one, none is offered.</p>
             <p><b>Numbers.</b> Each booking has its own: the booking number, and on the day the seats and the phone to call. Tap one to copy it or to call.</p>
             <p><b>A rental car.</b> You see the branch, its hours when known, and <b>Directions</b>. When the mail names only the town, Caboose looks the branch up on the web or the map, and says where the address is from. Check it before you go.</p>
             <p><b>What your ticket allows.</b> Bags, changes and refunds, read from the booking papers. Tap a line for the quote it came from, open <b>All terms</b>, or <b>Ask about this</b>.</p>
             <p><b>Limit.</b> There is no live flight data, so check the board.</p>
-            <p><b>Reminders.</b> The evening before a flight, a train or a stay. You also hear when a mail moves or cancels a booking.</p>
+            <p><b>Reminders.</b> One notice the evening before, and one when it is time to go, with a button for the way. You also hear when a mail moves or cancels a booking.</p>
+            <p><b>Leaves your phone.</b> For the time to leave, a travel service gets where you start and where the booking is, both to about 100 metres, the time and how you go. It is Transitous on Android and Apple Maps on iPhone.</p>
           </details>
         </li>
         <li class="feat a i">
-          <h3>Show your boarding pass</h3>
-          <p>Open a ticket or <code>.pkpass</code> file in your trip folder to show the code on a white screen at full brightness.</p>
+          <h3>Have the ticket ready</h3>
+          <p>On the day of travel, tap <b>Show ticket</b> on your next booking, or in the notice that says it is time to go. The code fills a bright screen.</p>
           <ul class="marks"><li>Android</li><li>iPhone</li><li class="needs">Needs a trip folder</li></ul>
-          <details><summary>Details<span class="vh">: Show your boarding pass</span></summary>
+          <details><summary>Details<span class="vh">: Have the ticket ready</span></summary>
+            <p><b>Any other day.</b> Open the ticket or <code>.pkpass</code> file in the papers of your trip.</p>
+            <p><b>Not covered.</b> When a ticket does not cover a train, the card says so.</p>
             <p><b>At the gate.</b> Works without a connection, keeps the screen on, lets you swipe between passes, and redraws a blurry decoded code sharply.</p>
             <p class="on-i"><b>On iPhone.</b> Valid <code>.pkpass</code> files show <b>Add to Wallet</b>.</p>
             <p class="on-a"><b>On Android.</b> No Add to Wallet button; the pass stays in Caboose.</p>
@@ -472,7 +477,7 @@
       <figure class="screen-shot">
         <picture>
           <source srcset="/assets/img/folder-trip-dark.webp" media="(prefers-color-scheme: dark)" width="800" height="1800">
-          <img src="/assets/img/folder-trip-light.webp" width="800" height="1800" loading="lazy" decoding="async" alt="The folder Selvhaven trip December 2026. The top card says Next: Wednesday 23 December, Flight NV 210 to Selvhaven leaves 08:15, after that check in at Hotel Brygga. A Not booked yet card warns No way from Kornmark to Tindvik yet, Mon 28 Dec. Below it the day-by-day plan begins with the flight. At the foot is a Message box.">
+          <img src="/assets/img/folder-trip-light.webp" width="800" height="1800" loading="lazy" decoding="async" alt="The trip folder Ammerfeld to Tindvik. The top card says Next: Today, Tuesday 9 February, 13:14, train ICE 9903 to Nordhafen Hbf, with the booking number, Photo ID to bring, and the next train at 18:09. Under it is the code of the ticket to scan, for 2 people in coach 23, seats 51 and 53. At the foot is a Message box.">
         </picture>
         <figcaption>A real screen of the Android app. The trip and bookings are made up.</figcaption>
       </figure>
@@ -808,7 +813,7 @@
           <p>Add the address of your library or your notes, sign in, and ask “Renew The Long Tide for me.”</p>
           <ul class="marks"><li>Android</li><li>iPhone</li><li class="needs">Needs tools</li></ul>
           <details><summary>Details<span class="vh">: Connect a service</span></summary>
-            <p><b>Which ones.</b> Services that offer an address for AI apps. On their website it is called MCP. alphaXiv and Readwise are suggested.</p>
+            <p><b>Which ones.</b> Services that offer an address for AI apps. On their website it is called MCP. alphaXiv, Readwise and Wolfram are suggested.</p>
             <p><b>Your OK.</b> Every new tool asks before it runs. You can let a tool run by itself, or switch it off.</p>
             <p><b>Leaves your phone.</b> What you ask of the service goes there from your phone. Its answer goes to your server.</p>
             <p><b>Limit.</b> What it can do is up to the service.</p>
