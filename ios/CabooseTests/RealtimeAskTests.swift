@@ -20,6 +20,18 @@ import Testing
         #expect(setup.config.tools == [Realtime.askTool])
     }
 
+    @Test func theWordsOfTheChatCarryTheirDay() async throws {
+        let server = try StandIn(.words("I will remind you."), models: Self.models)
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        try a.connect(url: server.url, key: "", list: ModelList.parse(Data(Self.models.utf8), url: server.url), chatModel: "auto")
+        let c = ChatModel(a), m = try #require(a.list?.models.first { $0.id == "talk-2b" })
+        c.submit("Call Alex tomorrow."); await c.wait()
+        let asked = try #require(c.entries.first { $0.role == .user })
+        asked.created = asked.created - 3 * 86_400
+        let setup = try #require(await c.realtimeSetup(m))
+        #expect(setup.config.history.map(\.text) == [Prompt.saidOn(asked.created) + "Call Alex tomorrow.", "I will remind you."])
+    }
+
     @Test func theSessionInstructionsSayThePersonIsSpoken() async throws {
         let server = try StandIn(models: Self.models)
         let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!)

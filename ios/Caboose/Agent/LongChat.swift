@@ -28,7 +28,7 @@ nonisolated enum Summary {
     /// Approvals are named so that the summary leaves them out: they are settings and not a part of the chat.
     static func request(_ words: Int, soFar: String, _ new: String) -> String {
         "Update the running summary of this conversation in at most \(words) words. Keep facts, decisions, names, numbers, open tasks and the user's preferences. "
-            + "Leave out which tools the user allowed or refused. No preamble.\n\n" + (soFar.isBlank ? "" : "Summary so far:\n\(soFar)\n\n") + "New messages:\n\(new)"
+            + "Write a day as its date, never as today or tomorrow. Leave out which tools the user allowed or refused. No preamble.\n\n" + (soFar.isBlank ? "" : "Summary so far:\n\(soFar)\n\n") + "New messages:\n\(new)"
     }
     /// `lines` in pieces of about `tokens` each, so that a long chat also fits a model with a small window. One piece when nobody knows its window.
     static func portions(_ lines: [String], _ tokens: Int) -> [String] {

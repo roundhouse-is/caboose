@@ -45,6 +45,11 @@ struct LongChatTests {
         #expect(Summary.request(100, soFar: "", "User: yes").contains("Leave out which tools the user allowed"))
         #expect(Summary.system("S", "") == "S" && Summary.system("S", "x").hasPrefix("S\n\nEarlier"))
     }
+    @Test func wordsReadAgainCarryTheirDay() throws {
+        let berlin = try #require(TimeZone(identifier: "Europe/Berlin")), at = try #require(ISO8601DateFormatter().date(from: "2026-12-23T23:30:00Z"))
+        #expect(Prompt.saidOn(at, berlin) == "[Thu 24 Dec 2026] ")
+        #expect(Summary.request(100, soFar: "", "x").contains("never as today or tomorrow"))
+    }
     @Test func aLongChatIsSummedUpInPiecesThatFit() {
         let l = (0..<10).map { "User: " + String(repeating: "word ", count: 70) + "\($0)" }, p = Summary.portions(l, 350)
         #expect(Summary.portions(l, 0) == [l.joined(separator: "\n")] && Summary.portions(l, 100_000).count == 1)
@@ -80,6 +85,8 @@ struct LongChatTests {
         }
         let chat = try #require(c.chat), words = try #require(summaries(s).first?.body)
         #expect(chat.summary == "They count parts." && chat.summed >= 0 && words.contains("User: Question 1") && !words.contains("\"tools\""))
+        let said = try #require(c.entries.first).created
+        #expect(words.contains(Prompt.saidOn(said) + "User: Question 1"), "the summary is made from words without their day")
         // Nothing is gone from the screen, and the line stands above a question.
         #expect(c.entries.count == asked * 2)
         let first = try #require(c.entries.first { $0.id == c.resumes })

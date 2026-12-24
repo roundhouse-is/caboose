@@ -28,7 +28,9 @@ extension ChatModel {
         let reserve = min(budget.maxOut, 4_096)
         let fixed = Budget.tokens(instructions) + Budget.tokens(JSON.array(spec).encoded) + reserve
         guard !budget.overflows(fixed) else { return nil }
-        var history = live.filter { ($0.role == .user || $0.role == .assistant) && $0.kind == .text && !$0.text.isBlank }.map { (role: $0.role == .user ? "user" : "assistant", text: LiveText.shown($0.text)) }
+        // The date stands before the person's words only, so that the model does not learn to say one.
+        var history = live.filter { ($0.role == .user || $0.role == .assistant) && $0.kind == .text && !$0.text.isBlank }
+            .map { (role: $0.role == .user ? "user" : "assistant", text: ($0.role == .user ? Prompt.saidOn($0.created) : "") + LiveText.shown($0.text)) }
         var size = history.reduce(0) { $0 + Budget.tokens($1.text) + 4 }
         // The oldest go first. The summary of what went before them is in the prompt.
         while budget.overflows(fixed + size), let first = history.first { size -= Budget.tokens(first.text) + 4; history.removeFirst() }

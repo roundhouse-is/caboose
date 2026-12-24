@@ -189,6 +189,9 @@ nonisolated enum Prompt {
     private static func words(_ s: String) -> Set<String> {
         Set(s.lowercased().split { !($0.isASCII && ($0.isLetter || $0.isNumber)) }.filter { $0.count >= 4 }.map(String.init))
     }
+    /// Stands before words that are read again without their tail, so that "tomorrow" in them still means a day. It is the day they were said,
+    /// so it never changes.
+    static func saidOn(_ d: Date, _ zone: TimeZone = .current) -> String { "[\(stamp(d, "EEE d MMM yyyy", zone))] " }
     private static func stamp(_ d: Date, _ format: String, _ zone: TimeZone) -> String {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = zone; f.dateFormat = format

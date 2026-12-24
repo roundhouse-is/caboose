@@ -1203,7 +1203,7 @@ import SwiftData
         let model = app.list?.helper ?? app.model(.chat), session = "\(chat.id.uuidString.lowercased())-sum"
         var text = Summary.text(chat.summary)
         // The rest of its window is for the summary so far and the new one.
-        for new in Summary.portions(all[..<at].map { Summary.said($0.turn) }, app.window(of: model) / 2) {
+        for new in Summary.portions(all[..<at].map { Prompt.saidOn($0.entry.created) + Summary.said($0.turn) }, app.window(of: model) / 2) {
             var said = ""
             do {
                 for try await e in app.server.chat(ChatRequest(model: model, messages: [Prompt.message(.user, Summary.request(budget.summaryWords, soFar: text, new))], session: session, maxOut: budget.maxOut, intent: "background")) { said.collect(e) }
