@@ -89,6 +89,8 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
     var sellerRead = false
     /// How often that reading gave nothing.
     var sellerTries = 0
+    /// How often the server failed at it, so that it goes behind the others the next time.
+    var sellerFails = 0
 
     private static let most = 40
     private static func newest(_ d: [String: String]) -> [String: String] {
@@ -127,7 +129,7 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
         closeSkip = try c.get(.closeSkip, "")
         pictureRests = try c.get(.pictureRests, [:])
         cancels = try c.get(.cancels, [])
-        numbersRead = try c.get(.numbersRead, []); sellerRead = try c.get(.sellerRead, false); sellerTries = try c.get(.sellerTries, 0)
+        numbersRead = try c.get(.numbersRead, []); sellerRead = try c.get(.sellerRead, false); sellerTries = try c.get(.sellerTries, 0); sellerFails = try c.get(.sellerFails, 0)
     }
     init(_ text: String) { self = (try? JSONDecoder().decode(Self.self, from: Data(text.utf8))) ?? Self() }
     var text: String { self == Self() ? "" : (try? JSONEncoder().encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? "" }

@@ -38,11 +38,13 @@ extension ShopDesk {
     /// An earlier version kept the sender of a mail as the shop of its order, so a payment service became the shop. Such orders are read once
     /// more, quietly. The shop changes only when the mail names another one, or when the payment service that it names sent it and it names none. A
     /// name that the person gave stays. An order whose answer cannot be read goes behind the others, and after three tries it is left as it is. A
-    /// server that fails is no try of the order. `read` is the order question about one mail, nil when its answer cannot be read.
+    /// server that fails is no try of the order. It only goes behind the others for the next time, so that orders at which the server always fails
+    /// hold up none. `read` is the order question about one mail, nil when its answer cannot be read.
     func sellersAgain(_ read: ((FolderMail) async throws -> OrderRead.Answer?)? = nil) async {
         guard !sorting, let (shopping, _) = app.store.shoppingFolder(), shopping.state == .kept else { return }
         let todo = app.store.orderPages(parent: shopping.id).filter { $0.0.state != .removed && !$0.0.told.sellerRead }
-            .enumerated().sorted { ($0.element.0.told.sellerTries, $0.offset) < ($1.element.0.told.sellerTries, $1.offset) }.map(\.element)
+            .enumerated().map { (told: $0.element.0.told, at: $0.offset, order: $0.element) }
+            .sorted { ($0.told.sellerFails, $0.told.sellerTries, $0.at) < ($1.told.sellerFails, $1.told.sellerTries, $1.at) }.map(\.order)
         guard !todo.isEmpty else { return }
         sorting = true
         defer { sorting = false }
@@ -55,7 +57,10 @@ extension ShopDesk {
                 let answer: OrderRead.Answer?
                 do { answer = try await ask(m) } catch {
                     // One failure can be about this mail, so the next order has its turn. After two in a row the rest waits for the next time.
-                    if failed || Task.isCancelled { break }
+                    if Task.isCancelled { break }
+                    f.told.sellerFails += 1
+                    try? app.store.context.save()
+                    if failed { break }
                     failed = true
                     continue
                 }

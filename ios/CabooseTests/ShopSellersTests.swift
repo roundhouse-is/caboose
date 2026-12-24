@@ -78,6 +78,25 @@ import Testing
         #expect(all.allSatisfy { $0.name.hasPrefix("Kornhaus: ") }, "it is read when the server is well")
     }
 
+    /// The two at the head go behind the third the next time, and are still read when the server can.
+    @Test func twoOrdersAtWhichTheServerAlwaysFailsHoldUpNoThird() async throws {
+        _ = ["Kettle", "Lamp", "Rug"].map { order("Payfold: \($0)", "You paid Kornhaus for a \($0)") }
+        let all = app.store.orderPages(parent: shopping).map(\.0), bad = all.prefix(2).map { $0.mails[0].text }, good = try #require(all.last)
+        var asked = 0, well = false
+        let answer: (FolderMail) async throws -> OrderRead.Answer? = { m in
+            asked += 1
+            if !well, bad.contains(m.text) { throw URLError(.badServerResponse) }
+            return read("Kornhaus", "Payfold")
+        }
+        await app.shop.sellersAgain(answer)
+        #expect(all.count == 3 && good.name.hasPrefix("Payfold: ") && asked == 2, "after two in a row the rest waits")
+        await app.shop.sellersAgain(answer)
+        #expect(good.name.hasPrefix("Kornhaus: "))
+        for _ in 0..<4 { await app.shop.sellersAgain(answer) }
+        well = true; await app.shop.sellersAgain(answer)
+        #expect(all.allSatisfy { $0.name.hasPrefix("Kornhaus: ") }, "no failure was a try")
+    }
+
     @Test func withoutAServerItWaitsAndGoesOnWhereItStopped() async {
         let kettle = order("Payfold: Kettle", "You paid Kornhaus for a Kettle"), lamp = order("Payfold: Lamp", "You paid Webhof for a Lamp")
         var asked = 0, left = 1
