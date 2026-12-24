@@ -108,6 +108,7 @@ object FolderFiles {
     suspend fun keep(ctx: Context, id: Long, begins: (String) -> Unit = {}): Boolean {
         tidy(ctx)
         val dao = FolderDesk.dao(ctx); if (dao.one(id)?.state != Folder.KEPT) return false
+        own(ctx, dao, id)
         val mails = dao.mailsOnce(id); val rows = mails.filter { it.isPaper }.map { it.file }.toSet()
         // Tickets that an earlier version kept.
         dao.allFiles().filter { it.folderId == id && it.id !in rows }.forEach { f -> mails.firstOrNull { it.id == f.mailId }?.let { m -> dao.insertMail(FolderPapers.of(m, f.name, f.id, "", 0)) } }
@@ -126,6 +127,20 @@ object FolderFiles {
             tidy(ctx)
         }
         return words(ctx, dao, id, begins)
+    }
+
+    /**
+     * A paper that the folder [id] shows has its file here. An earlier version took the file along when another mail with it was moved: it is
+     * copied back. When it went with a folder that was deleted, it comes with its mail once more, and what the person put in keeps its words.
+     */
+    internal suspend fun own(ctx: Context, dao: FolderDao, id: Long) = FolderWork.writing.withLock {
+        val files = dao.allFiles().associateBy { it.id }
+        val away = dao.mailsOnce(id).filter { it.isPaper && it.place == FolderMail.IN && it.file != 0L && files[it.file]?.folderId != id }
+        for ((file, rows) in away.groupBy { it.file }) {
+            val there = files[file]
+            if (there == null) rows.forEach { dao.setPaper(it.id, 0); if (it.part != 0L) dao.setFiles(it.part, 0) }
+            else withContext(Dispatchers.IO) { duplicate(ctx, there, id, FolderPapers.home(rows.first())) }.takeIf { it != 0L }?.let { new -> rows.forEach { dao.setPaper(it.id, new) } }
+        }
     }
 
     /** The papers [files] of the mail [m]. One that was there before, as after a restore, gets its row back and is not read again. */

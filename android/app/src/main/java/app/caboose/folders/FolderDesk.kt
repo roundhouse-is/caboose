@@ -130,7 +130,8 @@ object FolderDesk {
                 }
             },
             cursors = AppDb.get(ctx).mailReads(),
-            robots = app.caboose.shop.DbShopStore(app.caboose.shop.ShopDesk.dao(ctx)))
+            robots = app.caboose.shop.DbShopStore(app.caboose.shop.ShopDesk.dao(ctx)),
+            copied = { f, folder, mail -> withContext(Dispatchers.IO) { FolderFiles.duplicate(ctx, f, folder, mail) } })
         w.serverUnreachable = { down.get() }
         return w
     }

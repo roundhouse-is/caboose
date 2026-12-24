@@ -28,6 +28,9 @@ object FolderPapers {
     /** True when [m] can be read for entries: a mail always, a paper when its words are there and its mail was read, so that nothing is noted twice. */
     fun ready(m: FolderMail, all: List<FolderMail>) = !m.isPaper || m.filesAt > 0 && m.text.isNotBlank() && (m.added || all.any { it.id == m.part && it.place == FolderMail.IN && it.readAt > 0 })
 
+    /** The row that the file of the paper [m] names as its own, see [FolderFile.mailId]: the mail that it came with, or the paper itself. */
+    fun home(m: FolderMail) = if (m.part != 0L) m.part else m.id
+
     /** The row for the file [name] of the mail [m]. */
     fun of(m: FolderMail, name: String, file: Long, why: String, now: Long) = FolderMail(folderId = m.folderId, account = "", box = BOX, uid = 0, sender = m.sender, senderName = m.senderName, subject = name, at = m.at, text = "",
         own = m.own, failed = m.failed, newsletter = m.newsletter, place = FolderMail.IN, why = why, readAt = if (why.isEmpty()) 0 else now, filesAt = if (why.isEmpty()) 0 else now, foundAt = m.foundAt, paper = FolderMail.ATTACHED, part = m.id, file = file)

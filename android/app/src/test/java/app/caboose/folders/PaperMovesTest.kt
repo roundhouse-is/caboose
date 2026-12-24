@@ -7,6 +7,7 @@ import app.caboose.scan.PaperRead
 import app.caboose.scan.PictureLook
 import app.caboose.scan.Reader
 import app.caboose.ui.FolderWords
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -53,7 +54,8 @@ class PaperMovesTest {
                 .map { e -> buildJsonObject { put("mail", "1"); e.jsonObject.forEach { (k, v) -> put(k, v) } } })
             whileAsked?.also { whileAsked = null }?.invoke()
             JsonObject(mapOf("entries" to said)).toString()
-        } }, { clock++ }, zone, "English")
+        } }, { clock++ }, zone, "English", copied = { f, folder, mail -> FolderFiles.duplicate(ctx, f, folder, mail) })
+        var moved: FolderMoveReceipt? = null
 
         private suspend fun mail(n: Int): FolderMail {
             val id = dao.insertMail(FolderMail(folderId = here, account = "1", box = "INBOX", uid = n.toLong(), messageId = "<claim-$n@example>", sender = "office$n@example.test", senderName = "Office $n",
@@ -90,7 +92,9 @@ class PaperMovesTest {
                 s.startsWith("paper out") -> old = work.decide(here, papers.getValue(n), false)
                 s.startsWith("out") -> old = work.decide(here, mails.getValue(n), false)
                 s.startsWith("keep") -> work.decide(here, mails.getValue(n), true)
-                s.startsWith("move") -> assertTrue(work.move(here, mails = listOf(mails.getValue(n)), to = other) != null)
+                s.startsWith("move") -> { moved = work.move(here, mails = listOf(mails.getValue(n)), to = other); assertTrue(moved != null) }
+                s == "undo move" -> work.undoMove(moved!!)
+                s == "delete elsewhere" -> { dao.setState(other, Folder.REMOVED); dao.purge(other); FolderFiles.tidy(ctx, left = true) }
                 s == "undo" -> work.undo(here, mails = old)
                 s == "leave" -> FolderFiles.tidy(ctx, left = true)
                 s == "copy" -> copy()
@@ -112,11 +116,16 @@ class PaperMovesTest {
                 assertEquals("$name: no row is marked as being read", emptyList<String>(), all.filter { it.why == FolderMail.READING || it.why == FolderMail.UNREADABLE }.map { it.subject })
                 val inside = FolderState(all, emptyList(), zone).papers
                 for (p in inside) assertTrue("$name: the paper has its words", FolderPapers.words(p, all).startsWith("Dear customer"))
+                for (p in inside) assertTrue("$name: the paper can be opened", opens(id, p))
                 assertTrue("$name: one row has them", inside.count { it.text.isNotBlank() } <= 1)
                 assertEquals("$name: nothing is left to read", emptyList<FolderMail>(), all.filter { it.place == FolderMail.IN && it.readAt == 0L })
             }
+            c["files"]?.jsonPrimitive?.int?.let { FolderFiles.tidy(ctx); assertEquals("$name: files on the phone", it, onPhone()) }
         }
     }
+    /** The page of a folder has the files of that folder, see [FolderDao.files]. */
+    private suspend fun opens(folder: Long, p: FolderMail) = dao.files(folder).first().any { it.id == p.file && FolderFiles.file(ctx, it).isFile }
+    private fun onPhone() = FolderFiles.dir(ctx).listFiles().orEmpty().count { FolderFiles.managedName(it.name) }
 
     @Test fun thePaperKeepsItsWordsAndFactsWhateverWayItsRowsGo() = runBlocking {
         for (c in doc["cases"]!!.jsonArray.map { it.jsonObject }) {
@@ -149,6 +158,33 @@ class PaperMovesTest {
         assertEquals("nothing is left to read", emptyList<Long>(), dao.mailsOnce(case.here).filter { it.readAt == 0L }.map { it.id })
         assertEquals("the facts stay as they were", 2, dao.entriesOnce(case.here).count { it.sourceId == case.papers[1] })
         assertEquals("without reading them again", 1, case.asked)
+    }
+
+    /** What a move of an earlier version left: the file is in the other folder, or gone with it. */
+    @Test fun aFileThatAnEarlierVersionTookAlongComesBack() = runBlocking {
+        val case = Case(doc["cases"]!!.jsonArray[0].jsonObject); case.start()
+        case.step("words"); case.step("facts")
+        dao.updateFiles(dao.allFiles().map { it.copy(folderId = case.other) })
+        FolderFiles.own(ctx, dao, case.here)
+        for (p in dao.mailsOnce(case.here).filter { it.isPaper }) assertTrue("the file is here again", opens(case.here, p))
+        assertEquals("and stays in the other folder", 1, dao.files(case.other).first().size)
+
+        dao.dropFiles(dao.allFiles().map { it.id })
+        FolderFiles.own(ctx, dao, case.here)
+        val rows = dao.mailsOnce(case.here)
+        assertEquals("the mails are fetched with their files again", rows.filter { !it.isPaper }.map { it.id }, FolderFiles.missing(rows).map { it.id })
+        assertTrue("and the words stay", rows.any { it.isPaper && it.text.startsWith("Dear customer") })
+    }
+
+    @Test fun aFolderThatWasPutIntoAnotherLeavesItsFilesThere() = runBlocking {
+        val case = Case(doc["cases"]!!.jsonArray[0].jsonObject); case.start()
+        case.step("words"); case.step("facts")
+        val r = case.work.join(case.other, case.here)!!
+        suspend fun papers() = dao.mailsOnce(case.other).filter { it.isPaper }
+        assertEquals("both papers name one file", 1, papers().also { assertEquals(2, it.size) }.map { it.file }.distinct().size)
+        dao.purge(case.here); FolderFiles.tidy(ctx, left = true)
+        for (p in papers()) assertTrue("the paper can be opened", opens(case.other, p))
+        assertEquals(1, onPhone()); assertTrue(r.removedTo)
     }
 
     @Test fun aLockedPdfThatAnEarlierVersionTriedIsNotShownAsNotLookedAt() {

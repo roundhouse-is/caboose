@@ -126,6 +126,8 @@ class FolderWork(
     internal val links: suspend (TermFact, List<String>) -> Boolean? = { _, _ -> null },
     /** Whether two bring lines of one booking ask for the same thing, by the decision model. Null when it has no answer. */
     internal val sameBring: suspend (String, String) -> Boolean? = { _, _ -> null },
+    /** Keeps a copy of a file for another folder and the mail or paper there, see [FolderFiles.duplicate]. Gives its number, or 0 when it could not. */
+    internal val copied: suspend (file: FolderFile, folder: Long, mail: Long) -> Long = { _, _, _ -> 0L },
 ) {
     /** True when a question to the decision model could not reach the server. */
     var serverUnreachable: () -> Boolean = { false }
@@ -2087,7 +2089,7 @@ class FolderWork(
         if (oldFrom.kind == Folder.HEALTH && oldTo.kind != Folder.HEALTH) return@withLock null
         val fromMails = dao.mailsOnce(from); val toMails = dao.mailsOnce(to)
         val fromEntries = dao.entriesOnce(from); val toEntries = dao.entriesOnce(to)
-        val fromFiles = dao.allFiles().filter { it.folderId == from }; val toFiles = dao.allFiles().filter { it.folderId == to }
+        val files = dao.allFiles(); val fromFiles = files.filter { it.folderId == from }; val toFiles = files.filter { it.folderId == to }
         val byId = fromMails.associateBy { it.id }
         val explicitMails = LinkedHashSet<Long>(); val explicitPapers = LinkedHashSet<Long>(); val directEntries = LinkedHashSet<Long>()
         for (id in mails) {
@@ -2183,9 +2185,21 @@ class FolderWork(
         } else emptyList()
         val newFromTold = handedTold(fromTold.copy(moved = fromTold.moved - keysToMove.keys,
             notReceipts = (fromTold.notReceipts + movedReceiptKeys).distinct().takeLast(60)), outHand.handed)
-        val newToTold = toTold.copy(moved = toTold.moved + keysToMove)        // Files of a moved paper or mail follow them.
-        val movedFileIds = (movedMails + movedPapers).toSet()
-        val movedFiles = fromFiles.filter { it.mailId in movedFileIds }.map { it.copy(folderId = to) }
+        val newToTold = toTold.copy(moved = toTold.moved + keysToMove)
+        // A file belongs to one folder. It goes with its papers, and when one of the same file stays, the other folder gets a copy of its own.
+        val goes = newCopies.filter { it.isPaper && it.file != 0L }; val going = goes.map { it.id }.toSet()
+        val stay = outRows.filter { it.isPaper && it.file != 0L && it.id !in going }.groupBy { it.file }
+        val movedFiles = ArrayList<FolderFile>(); val copies = HashMap<Long, Long>()
+        for ((id, rows) in goes.groupBy { it.file }) {
+            val f = files.firstOrNull { it.id == id }?.takeIf { it.folderId != to } ?: continue; val home = FolderPapers.home(rows.first())
+            if (f.folderId == from && id !in stay) movedFiles += f.copy(folderId = to, mailId = home) else copied(f, to, home).takeIf { it != 0L }?.let { copies[id] = it }
+        }
+        for (f in fromFiles) {
+            val rows = stay[f.id]
+            if (rows != null) rows.firstOrNull { it.place == FolderMail.IN }?.let(FolderPapers::home)?.takeIf { it != f.mailId }?.let { movedFiles += f.copy(mailId = it) }
+            // A ticket of an earlier version, which no paper names yet.
+            else if (f.mailId in movedMails && goes.none { it.file == f.id }) movedFiles += f.copy(folderId = to, mailId = idMap.getValue(f.mailId))
+        }
         // Write it all: old mails updated in place, new copies inserted, papers moved with their row id kept when possible.
         val updates = outRows.filter { it != fromMails.first { o -> o.id == it.id } }
         if (updates.isNotEmpty()) dao.updateMails(updates)
@@ -2193,7 +2207,7 @@ class FolderWork(
         val mailCopies = newCopies.filter { !it.isPaper }
         if (mailCopies.isNotEmpty()) dao.insertMails(mailCopies)
         // Papers of a moved mail or put in by hand: move by updating the row (same id) to the new folder; if a target copy exists we leave the old row out.
-        val paperMoves = newCopies.filter { it.isPaper && it.part != 0L || it.added }
+        val paperMoves = newCopies.filter { it.isPaper && it.part != 0L || it.added }.map { it.copy(file = copies[it.file] ?: it.file) }
         for (p in paperMoves) {
             val oldRow = fromMails.firstOrNull { it.id == p.id }
             if (oldRow != null && movedPaperIdMap[p.id] == p.id) dao.updateMails(listOf(p.copy(id = p.id)))
@@ -2245,11 +2259,12 @@ class FolderWork(
         val keepFiles = dao.allFiles().filter { it.folderId == keep }; val otherFiles = dao.allFiles().filter { it.folderId == other }
         var nextMail = (dao.allMails().maxOfOrNull { it.id } ?: 0L) + 1
         var nextEntry = (dao.allEntries().maxOfOrNull { it.id } ?: 0L) + 1
-        var nextFile = (dao.allFiles().maxOfOrNull { it.id } ?: 0L) + 1
+        val files = dao.allFiles().associateBy { it.id }
         val mergedMails = keepMails.toMutableList()
         val mailMap = HashMap<Long, Long>()
-        val otherFilesByMail = otherFiles.associateBy { it.mailId }
         val fileMap = HashMap<Long, Long>()
+        /** The mails with a file that could not be copied, which are fetched with their files again. */
+        val lost = HashSet<Long>()
         // Mails first, then papers, so that a paper knows its mail's new number.
         for (pass in 0..1) for (m in otherMails) {
             if ((if (pass == 0) m.isPaper else !m.isPaper)) continue
@@ -2263,20 +2278,16 @@ class FolderWork(
                 }
             } else {
                 val id = nextMail++
-                val origFile = m.isPaper && m.file != 0L
-                val f = if (origFile) otherFilesByMail[m.file] else null
-                var fileId = 0L
-                if (f != null) { val fid = nextFile++; fileMap[f.id] = fid; fileId = fid }
                 val part = if (m.isPaper && m.part != 0L) mailMap[m.part] ?: m.part else m.part
-                mergedMails += m.copy(id = id, folderId = keep, part = part, file = fileId)
+                val row = m.copy(id = id, folderId = keep, part = part)
+                // The folder that is left goes, so each file is copied into the one that stays, once.
+                val fileId = if (m.file == 0L) 0L else fileMap.getOrPut(m.file) { files[m.file]?.let { copied(it, keep, FolderPapers.home(row)) } ?: 0L }
+                if (m.file != 0L && fileId == 0L && m.place == FolderMail.IN) lost += part
+                mergedMails += row.copy(file = fileId)
                 mailMap[m.id] = id
             }
         }
-        // Files of papers that were used are copied to the kept folder.
-        val newFiles = otherFiles.mapNotNull { f ->
-            val fid = fileMap[f.id] ?: return@mapNotNull null
-            f.copy(id = fid, folderId = keep, mailId = mailMap[f.mailId] ?: f.mailId)
-        }
+        for (i in mergedMails.indices) if (!mergedMails[i].isPaper && mergedMails[i].id in lost) mergedMails[i] = mergedMails[i].copy(filesAt = 0)
         val entryMap = HashMap<Long, Long>()
         val copiedFromOther = HashSet<Long>()
         val mergedEntries = keepEntries.toMutableList()
@@ -2346,7 +2357,6 @@ class FolderWork(
         val newKeep = k.copy(given = given, state = if (k.state == Folder.KEPT || o.state == Folder.KEPT) Folder.KEPT else Folder.CLOSED,
             said = "", told = FolderTold.write(mergedTold))
         if (mergedMails.size > keepMails.size) dao.insertMails(mergedMails.filter { it.id !in keepMails.map { m -> m.id }.toSet() })
-        if (newFiles.isNotEmpty()) { newFiles.forEach { dao.insertFile(it) } }
         if (settled.size > keepEntries.size) dao.insertEntries(settled.filter { it.id !in keepEntries.map { e -> e.id }.toSet() })
         dao.updateEntries(settled.filter { s -> keepEntries.any { it.id == s.id && it != s } })
         dao.updateMails(mergedMails.filter { m -> keepMails.any { it.id == m.id && it != m } })

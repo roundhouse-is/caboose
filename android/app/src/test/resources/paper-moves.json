@@ -1,5 +1,5 @@
 {
-  "about": "Every way a paper moves that came with two mails. Mail 1 has the paper that is read, mail 2 the same file again. 'do' are the steps, 'facts' what the folder then shows from the paper, 'elsewhere' what the other folder shows, and 'asked' how often the model read the paper for facts. After each case one row that is in the folder has the words, nothing counts as unread, and no fact is one to compare with the paper.",
+  "about": "Every way a paper moves that came with two mails. Mail 1 has the paper that is read, mail 2 the same file again. 'do' are the steps, 'facts' what the folder then shows from the paper, 'elsewhere' what the other folder shows, and 'asked' how often the model read the paper for facts. After each case one row that is in the folder has the words, nothing counts as unread, and no fact is one to compare with the paper. Every paper that a folder shows can be opened there, and 'files' is how many files are on the phone in the end.",
   "words": ["Dear customer,", "your claim KL-4471902 is open.", "The repair costs nothing."],
   "newWords": ["Dear customer,", "your claim KL-4471902 is closed."],
   "entries": [
@@ -25,6 +25,9 @@
     {"name": "the copy comes when the first is out", "late": true, "do": ["words", "facts", "out 1", "copy", "facts"], "facts": ["The claim is open", "The repair is free"], "asked": 1},
     {"name": "moved to another folder", "do": ["words", "facts", "correct", "move 1", "facts", "facts elsewhere"], "facts": [], "elsewhere": ["The claim is paid", "The repair is free"], "asked": 1},
     {"name": "moved to another folder before its facts were read", "do": ["words", "move 1", "facts", "facts elsewhere"], "facts": [], "elsewhere": ["The claim is open", "The repair is free"], "asked": 1},
-    {"name": "the copy moved to another folder", "do": ["words", "facts", "move 2", "facts", "facts elsewhere"], "facts": ["The claim is open", "The repair is free"], "elsewhere": [], "asked": 1}
+    {"name": "the copy moved to another folder", "do": ["words", "facts", "move 2", "facts", "facts elsewhere"], "facts": ["The claim is open", "The repair is free"], "elsewhere": [], "asked": 1},
+    {"name": "moved, and the other folder deleted", "do": ["words", "facts", "move 1", "delete elsewhere"], "facts": [], "asked": 1, "files": 1},
+    {"name": "the copy moved, and the other folder deleted", "do": ["words", "facts", "move 2", "delete elsewhere"], "facts": ["The claim is open", "The repair is free"], "asked": 1, "files": 1},
+    {"name": "moved, and Undo", "do": ["words", "facts", "correct", "move 1", "facts elsewhere", "undo move"], "facts": ["The claim is paid", "The repair is free"], "asked": 1, "files": 1}
   ]
 }
