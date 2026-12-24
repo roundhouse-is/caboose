@@ -26,7 +26,7 @@ nonisolated enum LookupSources {
 
     struct LetterSource: Sendable {
         let id: UUID, note: LetterNote
-        /// Its chat is on a health folder that is locked, or cannot be told.
+        /// Its chat is on a health folder that is locked, or the chat cannot be told.
         let locked: Bool
     }
 
@@ -56,11 +56,10 @@ nonisolated enum LookupSources {
                                      before: (@Sendable (String) async throws -> Void)? = nil) async throws -> Snapshot {
         let context = ModelContext(container)
         let folders: Loaded<[LookupFolder]>
-        var healthIds: Set<UUID> = [], removedHealth: Set<UUID> = [], known: Set<UUID> = []
+        var healthIds: Set<UUID> = [], removedHealth: Set<UUID> = []
         do {
             if let before { try await before("folder") }
             let all = try context.fetch(FetchDescriptor<Folder>(sortBy: [SortDescriptor(\.created, order: .reverse)]))
-            known = Set(all.map(\.id))
             healthIds = Set(all.filter(\.isHealth).map(\.id))
             removedHealth = Set(all.filter { $0.isHealth && $0.state == .removed }.map(\.id))
             let kept = all.filter { $0.state == .kept }, closed = all.filter { $0.state == .closed }
@@ -85,8 +84,8 @@ nonisolated enum LookupSources {
             let kind = Entry.Kind.letter.rawValue
             let all = try context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.kindName == kind }))
             letters = .read(all.compactMap { e in
-                let on = e.chat.map { access.chats[$0.id] ?? [] }, told = on?.isSubset(of: known) == true
-                let locked = told ? on?.isDisjoint(with: lockedHealth.union(removedHealth)) == false : access.on && access.canLock
+                // A folder that was deleted locks nothing. When the folders cannot be read, no letter is told, see above.
+                let locked = e.chat.map { !(access.chats[$0.id] ?? []).isDisjoint(with: lockedHealth.union(removedHealth)) } ?? (access.on && access.canLock)
                 return LetterNote(e.text).map { LetterSource(id: e.id, note: $0, locked: locked) }
             })
         } catch is CancellationError {

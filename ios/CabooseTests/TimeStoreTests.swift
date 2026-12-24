@@ -244,10 +244,18 @@ struct TimeStoreTests {
         let lock = AppLock(now: { self.now }, evaluate: { _ in false }, canEvaluate: { true })
         let got = try await run(store, access: .of(lock, about: nil, links: links))
         #expect(got.contains(head + "\n- Tue 15 Dec 2026 at 10:00: An appointment [private]\n- Tue 15 Dec 2026 at 11:00: Vaccination [letter:Harbour Clinic]\n" +
-            "- Tue 15 Dec 2026 at 12:00: An appointment [private]\n- Tue 15 Dec 2026 at 13:00: Haircut [letter:Harbour Clinic]\n- Tue 15 Dec 2026 at 14:00: An appointment [private]\n"), "\(got)")
-        for leak in ["Surgeon", "Cardiology", "Scan"] { #expect(!got.contains(leak)) }
+            "- Tue 15 Dec 2026 at 12:00: Cardiology [letter:Harbour Clinic]\n- Tue 15 Dec 2026 at 13:00: Haircut [letter:Harbour Clinic]\n- Tue 15 Dec 2026 at 14:00: An appointment [private]\n"), "\(got)")
+        for leak in ["Surgeon", "Scan"] { #expect(!got.contains(leak)) }
         let open = try await run(store, access: LookupSources.Access(on: false, chats: links.chats))
         for word in ["Surgeon", "Cardiology", "Scan"] { #expect(open.contains(word), "\(word) is not told with the lock off") }
+    }
+
+    /// A folder that is not found locks nothing, see above. One that cannot be read may be a health folder.
+    @Test func aLetterIsNotToldWhenItsFolderCannotBeRead() async throws {
+        let store = try Store.temporary(); defer { store.discard() }
+        try addLetter(store, sender: "Harbour Clinic", items: [LetterItem(kind: .appointment, words: "Surgeon", value: "\(day.iso)T10:00", quote: "Visit")])
+        let got = try await run(store, access: lockedAccess(), before: { source in if source == "folder" { throw GoodFault() } })
+        #expect(!got.contains("Surgeon") && got.contains("Not read: letters: Letters not read."), "\(got)")
     }
 
     @Test func finishedLetterFinishedStepAndDoubtfulDeadline() async throws {
