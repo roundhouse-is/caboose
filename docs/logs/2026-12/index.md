@@ -132,3 +132,4 @@ Entries from December 2026.
 - [Mail keeps a password that works, and finds Müller](24-mail-that-keeps-its-password.md)
 - [A mailbox login goes elsewhere only after a yes](24-calendar-login-asks-first.md)
 - [Keys that do not open are kept](24-keys-that-do-not-open.md)
+- [A scheduled run is told that it is one](24-a-run-is-told.md)

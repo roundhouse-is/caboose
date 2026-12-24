@@ -29,7 +29,20 @@ A draft of a reply that you asked for and did not send waits under **Today** for
 
 Approvals in **Your turn** keep the same gate choices as a chat (never **Allow all**). Future reminders wait for their own day instead of appearing in Tomorrow or Later. If a letter is kept in a folder and lists the same next step, **Your turn** keeps the letter step so it is not listed twice.
 
-A run is a saved instruction plus a repeat. Say it in plain words and Caboose drafts it; nothing runs until you add it.
+A run is a saved instruction plus a repeat. Say it in plain words and Caboose drafts it; nothing runs until you add it. The drafted instruction says what to do in one run and leaves out when and how often, which the repeat and the time hold.
+
+## What a run is told
+
+However it starts, at its time, late, by **Run now**, by Snooze or by Shortcuts, the model is told that the message is one run of a saved task: do it once, now, ask nothing in words, and say what is missing. A tool that asks first still asks. A message that you write in that chat later does not carry this, and you do not see it. Its place in the prompt is in [the context engine](../architecture/context-engine.md#rules).
+
+After the answer, a decision model is asked whether the answer did the task or only asks or refuses.
+
+| The answer | What happens |
+|---|---|
+| Did the task, also when it ends with a question such as "Shall I look further?" | Done |
+| Only asks, and the run has changed, sent and paid nothing | One more try in the same run, never a second one |
+| Only asks again, or asks after the run did something | The run **needs you**. The notice is titled "Morning reading needs you" and shows what is asked; Reply answers it. Your next message in that chat settles it |
+| Not sure, no answer in 10 seconds, or no decision model | Done, as the answer stands |
 
 ## Draft card
 
@@ -83,7 +96,7 @@ A reminder comes once. For something that repeats, or that has to look something
 
 ## History
 
-A saved run lists its last 20 runs, newest first, on a phone in the box its row opens and in a wide window beside the board. Each shows the time, `done` or `failed`, and the start of the result or the error. **Open chat** opens the chat that run wrote, and is absent when there is none or you deleted it. Older runs drop off the list; their chats stay in Library. Deleting the schedule deletes its list.
+A saved run lists its last 20 runs, newest first, on a phone in the box its row opens and in a wide window beside the board. Each shows the time, `done`, `failed` or `needs you`, and the start of the result or the error. **Open chat** opens the chat that run wrote, and is absent when there is none or you deleted it. Older runs drop off the list; their chats stay in Library. Deleting the schedule deletes its list.
 
 ## Notifications
 
@@ -126,7 +139,7 @@ Only the newest time that has passed is run, late. Earlier ones are not made up 
 |---|---|
 | WAITING | Its time has come and it has not started, for example because your server does not answer |
 | RUNNING | The answer is being written |
-| NEEDS YOU | It stopped for your OK, or iOS ended it. Open it and it goes on from there. What it did is not done again |
+| NEEDS YOU | It stopped for your OK, or iOS ended it. Open it and it goes on from there. What it did is not done again. Or [its answer only asks](#what-a-run-is-told), and then it waits for your words |
 
 The others are those of the board above. When the next time comes first, a run that still needs you ends as failed.
 
