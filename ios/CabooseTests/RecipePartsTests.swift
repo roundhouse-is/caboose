@@ -10,46 +10,36 @@ struct RecipePartsTests {
         BillCases.case(id, FolderBill.Info(payee: "Payee \(id)", amount: "10.00", currency: "EUR", due: due), paid: paid.flatMap(Day.init), today: today)
     }
     private var bills: Recipe { Recipes.builtin(Folder.bills)! }
-    private func ids(_ p: RecipeParts.Part) -> [Int] {
-        switch p {
-        case .due(let c), .bills(let c, _, _): c.map(\.id)
-        default: []
-        }
-    }
+    /// The names of the parts, in their order.
+    private func kinds(_ l: [RecipeParts.Part]?) -> [String] { (l ?? []).map { String(String(describing: $0).prefix { $0 != "(" }) } }
 
-    @Test func yourBillsShowsEachCaseOnceUnderToPayNextOrBills() throws {
-        let cases = [bill(1, "2026-12-30"), bill(2, "2026-12-21"), bill(3, "2026-12-15"), bill(4, "2026-12-01", paid: "2026-12-18"), bill(5, "2026-12-24"),
-                     bill(6, "2027-01-04"), bill(7, "")]
+    @Test func yourBillsDrawsToPayNextTheMonthAndOneRowForAllBills() throws {
+        let cases = [bill(1, "2026-12-30"), bill(2, "2026-12-21"), bill(3, "2026-12-15"), bill(4, "2026-12-01", paid: "2026-12-18"), bill(5, "2026-12-24"), bill(6, "2027-01-04"), bill(7, "")]
         let parts = try #require(RecipeParts.of(bills, cases, today: today))
-        #expect(parts.count == 5)
-        #expect(ids(parts[0]) == [3, 2, 5])
-        guard case .totals = parts[1] else { Issue.record("no month line"); return }
-        guard case .bills(let rest, let show, _) = parts[2] else { Issue.record("no Bills section"); return }
-        #expect(rest.map(\.id) == [1, 6, 7, 4])
-        #expect(show == 5)
-        #expect(Array(parts[3...]) == [.papers, .mails])
+        #expect(kinds(parts) == ["due", "look", "totals", "all"])
+        guard case .due(let due, let show, let card) = parts[0], case .look(let look, _) = parts[1] else { return }
+        #expect(due.map(\.id) == [3, 2, 5, 1, 6] && show == 3 && card, "every bill to pay, soonest first")
+        #expect(look.map(\.id) == [7], "a bill without a day needs a look")
     }
 
-    @Test func billsAllUnderToPayNextLeaveNoBillsSection() {
-        let parts = RecipeParts.of(bills, [bill(1, "2026-12-30"), bill(2, "2026-12-21")], today: today)
-        #expect(parts?.map(ids) == [[2, 1], [], [], []])
-        #expect(parts?.contains { if case .bills = $0 { true } else { false } } == false)
+    @Test func whileTheFirstLookGoesOnThereIsNoMonthAndNoQuestionAboutOldBills() throws {
+        let cases = [bill(1, "2026-12-30"), bill(4, "2026-01-30").asUnknown]
+        #expect(kinds(RecipeParts.of(bills, cases, today: today, first: true)) == ["due", "all"])
+        let after = try #require(RecipeParts.of(bills, cases, today: today))
+        #expect(kinds(after) == ["old", "due", "totals", "all"])
+        guard case .due(_, _, let card) = after[1] else { return }
+        #expect(!card, "one card stands out, not two")
     }
 
-    @Test func noBillWithAPayByDayLeavesOutToPayNext() throws {
-        let cases = [bill(1, ""), bill(2, "2026-12-01", paid: "2026-12-18")]
-        let parts = try #require(RecipeParts.of(bills, cases, today: today))
-        #expect(parts == [.totals(BillTotals.month(cases, today: today)), .bills(cases, show: 5, section: "one_off"), .papers, .mails])
+    @Test func noBillWithAPayByDayLeavesOutToPayNext() {
+        #expect(kinds(RecipeParts.of(bills, [bill(1, ""), bill(2, "2026-12-01", paid: "2026-12-18")], today: today)) == ["look", "totals", "all"])
     }
 
-    @Test func anEmptyYourBillsSaysSoOnceInPlaceOfTheBills() {
-        #expect(RecipeParts.of(bills, [], today: today) == [.empty, .papers, .mails])
-    }
+    @Test func anEmptyYourBillsSaysSoOnce() { #expect(RecipeParts.of(bills, [], today: today) == [.empty]) }
 
-    @Test func aFolderWithPapersButNoBillDoesNotSayNoBillsYet() {
-        // A paper was found, and gave no bill: the papers and the mails are shown, and no empty card says nothing was found.
-        #expect(RecipeParts.of(bills, [], today: today, none: false) == [.papers, .mails])
-    }
+    @Test func sendersThatMayHaveSentBillsAreAskedAboutAlsoBeforeThereIsABill() { #expect(RecipeParts.of(bills, [], today: today, senders: 2) == [.look([], senders: 2)]) }
+
+    @Test func theMonthIsDrawnOnlyWhenItHasSomethingToSay() { #expect(kinds(RecipeParts.of(bills, [bill(1, "2027-02-01")], today: today)) == ["due", "all"]) }
 
     @Test func blocksThatCannotBeDrawnYetAreLeftOut() {
         let r = Recipe(blocks: [RecipeBlock("summary"), RecipeBlock("turn"), RecipeBlock("steps"),
@@ -59,20 +49,5 @@ struct RecipePartsTests {
 
     @Test func aRecipeWithNothingTheAppCanDrawIsTheGeneralFolder() {
         #expect(RecipeParts.of(Recipe(blocks: [RecipeBlock("summary"), RecipeBlock("timeline")]), [], today: today) == nil)
-    }
-
-    @Test func theCasesSitInTheirSectionsInTheOrderOfThePageAndAnEmptySectionIsNotDrawn() throws {
-        func put(_ id: Int, _ due: String, _ section: String, paid: String? = nil) -> BillCase {
-            BillCases.case(id, FolderBill.Info(payee: "Payee \(id)", amount: "10.00", currency: "EUR", due: due), paid: paid.flatMap(Day.init), today: today, pick: BillSections.Pick(section: section, how: "model"))
-        }
-        let cases = [put(1, "", "taxes"), put(2, "", "medical"), put(3, "", "one_off"), put(4, "", "medical"), put(5, "2026-12-02", "one_off", paid: "2026-12-18")]
-        let sections = try #require(RecipeParts.of(bills, cases, today: today)).compactMap { p -> (String, [Int])? in if case .bills(let c, _, let s) = p { (s, c.map(\.id)) } else { nil } }
-        #expect(sections.map(\.0) == ["medical", "one_off", "taxes"])
-        #expect(sections.map(\.1) == [[2, 4], [3, 5], [1]])
-    }
-
-    @Test func theMonthLineIsDrawnOnlyWhenItHasSomethingToSay() throws {
-        let parts = try #require(RecipeParts.of(bills, [bill(1, "2027-02-01")], today: today))
-        #expect(parts == [.due([bill(1, "2027-02-01")]), .papers, .mails])
     }
 }

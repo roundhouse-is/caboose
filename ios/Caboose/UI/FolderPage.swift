@@ -83,6 +83,10 @@ struct FolderPage: View {
     private struct TicketsKey: Equatable {
         let turn: Int, told: [CancelTold], kind: String, shown: String, trip: TripData, events: [TripEvent], codes: [Int: [DetectedCode]], lost: Set<Int>, now: Date, today: Day, same: [String: Bool]
     }
+    /// Your bills as its page draws it, and whether this visit shows that the first look ended.
+    @State private var bills: BillsView?
+    @State private var billsDone = false
+    @State private var billsWork: BillsWork?
     /// The mails and papers of `state` that are under the lock though the folder is not, each with the name of its medical bill.
     @State private var medical: [Int: String] = [:]
     @State private var more = false
@@ -138,6 +142,7 @@ struct FolderPage: View {
     private struct Back: Identifiable { let id = UUID(), said: String, undo: (() -> Void)?; var open: (() -> Void)? = nil }
     /// The reminders as they are now. Nil while the folder is not open.
     @State private var remind: FolderRemind?
+    @State private var reminding: Task<Void, Never>?
     /// The silence that stands open, once the mailboxes have said that no answer is there.
     @State private var quiet: Nudge?
     @State private var writes: Nudge?
@@ -214,7 +219,7 @@ struct FolderPage: View {
     /// The message of a relook line, or nil when no old picture was looked at again.
     private var relookLine: String? {
         guard let folder, folder.state != .removed, !isHealthLocked else { return nil }
-        let n = Set(folder.mails.filter { $0.isPaper && $0.place == .inside && $0.photoBy == PhotoLook.byOld }.map { $0.file?.name ?? "row-\($0.id)" }).count
+        let n = Set((folder.isBills ? state.mails : folder.mails).filter { $0.isPaper && $0.place == .inside && $0.photoBy == PhotoLook.byOld }.map { $0.file?.name ?? "row-\($0.id)" }).count
         if n == 0 { return nil }
         return n == 1 ? "Some words on an older picture no longer count here." : "Some words on \(n) older pictures no longer count here."
     }
@@ -255,7 +260,8 @@ struct FolderPage: View {
     private static let top = "top"
     /// The bring summaries of the folder, for the one decision question that joins lines with one meaning.
     private var bringLines: [String] {
-        guard folder != nil else { return [] }
+        // The page of Your bills says nothing of what to bring, and reading the terms of many hundred bills at every drawing takes long.
+        guard let folder, !folder.isBills else { return [] }
         let lines = terms.agreements.flatMap { a in
             a.effective.filter { $0.fact.topic == "bring" }.map { $0.fact.summary.trimmingCharacters(in: .whitespacesAndNewlines) }
         }.filter { !$0.isEmpty }
@@ -347,7 +353,7 @@ struct FolderPage: View {
                                timePrefill: req.missing.map { String(format: "%02d:%02d", $0.time.hour, $0.time.minute) } ?? "",
                                titlePrefill: req.missing.map { $0.kind.prefix(1).uppercased() + $0.kind.dropFirst() } ?? "", bookingForm: req.missing != nil,
                                bookingType: req.missing?.kind ?? Leg.train,
-                               onCheckStatement: folder.isBills && folder.state == .kept ? { statementPick = true } : nil) { msg, undoId in
+                               onCheckStatement: folder.isBills && folder.state == .kept ? { statementPick = true } : nil, onFindMail: folder.isBills ? { router.path.append(.bills(BillsPlace(folder: folder.id, what: .find))) } : nil) { msg, undoId in
                     if let undoId {
                         back = Back(said: msg) { desk.word(folder) { $0.dropTyped(folder, [undoId]) } }
                     } else {
@@ -363,7 +369,7 @@ struct FolderPage: View {
                 router.path.append(.folder(id))
             })
         }
-        .sheetUnderLock(isPresented: $whereOpen) { if let folder { FolderWhereToLook(folder: folder) } }
+        .sheetUnderLock(isPresented: $whereOpen) { if let folder { if let bills, folder.isBills { BillsWhere(folder: folder, view: bills, state: state) { router.path.append(.bills(BillsPlace(folder: folder.id, what: .find))) } } else { FolderWhereToLook(folder: folder) } } }
         .sheetUnderLock(isPresented: $connecting) { AddMailView() }
         .sheetUnderLock(item: $statementState) { st in
             BillStatementSheet(state: st) { chosen in
@@ -441,6 +447,7 @@ struct FolderPage: View {
                 if let folder, folder.isHealth { app.lock.screenLeft(screenToken) }
             }
             .onChange(of: folder?.turns, initial: true) { show() }
+            .task(id: BillsView.stamp(app, folder?.isBills == true ? folder : nil)) { await showBills() }
             .onChange(of: isHealthLocked) { _, locked in
                 // The sheets stay with what was typed, under the lock. A question of iOS cannot be hidden.
                 if locked { instead = nil; openPass = nil }
@@ -841,8 +848,15 @@ struct FolderPage: View {
     private struct Moves: Equatable { let told: String?, state: Folder.State?, checked: Date?, runs: Bool?, phase: ScenePhase, card: Date? }
     /// Brings the reminders up to date. What the page shows is said with that.
     private func look() {
+        reminding?.cancel()
         guard let folder, folder.state == .kept else { remind = nil; quiet = nil; return }
-        let w = desk.work, r = w.remind(folder)
+        guard folder.isBills else { return look(folder, desk.work.remind(folder)) }
+        // Many hundred bills take a while, so their reminders come beside the main thread, as the page does. Before that there is nothing to say.
+        guard let state = billsWork?.state else { return }
+        reminding = Task { let r = await desk.work.remindApart(folder, state); if !Task.isCancelled { look(folder, r) } }
+    }
+    private func look(_ folder: Folder, _ r: FolderRemind) {
+        let w = desk.work
         remind = r
         quiet = desk.busy[id]?.runs == true ? nil : r.open(.silence).flatMap { w.looked(folder, $0) ? $0 : nil }
         // Only the card that stands on the page is seen: its clock can be behind when Caboose comes back, and another page can lie over it.
@@ -861,17 +875,33 @@ struct FolderPage: View {
         if let done = desk.closed(f, c) { back = Back(said: done.said, undo: done.undo) }
     }
     private func did(_ f: Folder, step: FolderEntry? = nil) {
-        let id = desk.word(f) { $0.done(f, step: step?.id) }
-        back = Back(said: "Done") { if let id { desk.word(f) { $0.untell(f, [id]) } } }
+        guard let id = desk.word(f, { $0.done(f, step: step?.id) }) else { return }
+        back = Back(said: "Done") { desk.word(f) { $0.untell(f, [id]) } }
     }
     private func show() {
-        guard let folder else { return }
-        let mails = folder.mails
-        state = FolderState(mails, folder.entries); turn += 1
-        medical = folder.medical
+        // Your bills is worked out beside the main thread, see `showBills`.
+        guard let folder, !folder.isBills else { return }
+        show(folder, FolderState(folder.mails, folder.entries))
+    }
+    private func show(_ folder: Folder, _ new: FolderState, _ locked: [Int: String] = [:]) {
+        let mails = new.mails
+        state = new; turn += 1
+        medical = locked
         if since == nil { since = .some(folder.seen) }
         look()
         if let newest = mails.compactMap(\.news).max(), newest > folder.seen ?? .distantPast { desk.saw(folder, newest) }
+    }
+    private func showBills() async {
+        guard let folder, folder.isBills, let work = await BillsWork.of(folder, billsWork) else { return }
+        if work.turns != billsWork?.turns || work.today != billsWork?.today { billsWork = work; show(folder, work.state, work.medical) }
+        let view = BillsView.of(app, folder, work), mail = view.mail
+        bills = view
+        // The box that says that all is read shows from the visit that sees it first until the page is left.
+        if !mail.on.isEmpty, !mail.first, !mail.failing, mail.reach.contains(where: \.whole), !view.cases.isEmpty, !folder.told.billsDone {
+            billsDone = true
+            var t = folder.told; t.billsDone = true; folder.told = t
+            try? app.store.context.save()
+        }
     }
     @ToolbarContentBuilder private var bar: some ToolbarContent {
         if picking || titleHidden, let folder {
@@ -880,6 +910,10 @@ struct FolderPage: View {
             }
         } else if !(type.isAccessibilitySize && folder.map(ticketDesk)?.deck.visible == true) {
             ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) }
+        }
+        // The pages that offer Add a bill themselves have no second one in the bar.
+        if let bills, folder?.state == .kept, bills.face != .nothing, bills.face != .noMail {
+            ToolbarItem(placement: .topBarTrailing) { Button("Add") { addRequest = AddRequest(choice: .bill) }.tint(Ink.text).accessibilityLabel("Add a bill") }
         }
         ToolbarItem(placement: .topBarTrailing) {
             if let folder, folder.state != .removed, !isHealthLocked { Button("More for this folder", systemImage: "ellipsis") { more = true }.tint(Ink.text) }
@@ -1233,9 +1267,13 @@ struct FolderPage: View {
 
     /// A folder with a kept recipe that passes is drawn by it; any other is the general folder.
     @ViewBuilder private func parts(_ f: Folder) -> some View {
-        if let drawn = shopPage == nil && !f.isHealth ? RecipeParts.of(f, state) : nil {
-            FolderRecipe(folder: f, parts: drawn, open: f.state == .kept, head: { title(f); readLine(f); if f.state == .closed { closed(f).plainRow().listRowSeparator(.hidden) } }, work: { FolderWorkPart(asking) }, add: { addRequest = AddRequest(choice: .menu) },
-                         addBill: { addRequest = AddRequest(choice: .photo) }, papers: { paperPart(f, nil, showAdd: $0) }, mails: { mailsPart(f.state == .kept, shortDates: f.isBills, mailLine: f.isBills ? { m in BillMail.mailLine(m, entries: state.given, today: Day(.now, state.zone), papers: f.mails) } : nil) })
+        let view = f.isBills ? bills : nil
+        if let drawn = shopPage == nil && !f.isHealth ? Recipes.of(f.recipe).flatMap({ RecipeParts.of($0, view?.cases ?? [], today: Day(.now, state.zone), senders: view?.maybes.count ?? 0, first: view?.mail.first == true) }) : nil {
+            // Your bills says on its own page how far the look is and when the mail was checked. A mailbox that fails stays on top.
+            let calm = f.isBills && { switch FolderReadStatus.shared.byFolder[f.id]?.state { case nil, .allWell, .reading: true; case .noneOn: view?.cases.isEmpty == true; default: false } }()
+            FolderRecipe(folder: f, parts: drawn, view: view, open: f.state == .kept, done: billsDone, add: { addRequest = AddRequest(choice: .bill) }, whereTo: { whereOpen = true }, connect: { connecting = true },
+                         say: { said, undo in back = Back(said: said, undo: undo) },
+                         head: { title(f); if !calm { readLine(f) }; if f.state == .closed { closed(f).plainRow().listRowSeparator(.hidden) } }, work: { FolderWorkPart(asking) }, papers: { paperPart(f, nil) }, mails: { mailsPart(f.state == .kept) })
         } else {
             general(f)
         }
@@ -1689,7 +1727,7 @@ struct FolderPage: View {
                     }
                 }
             }
-            let terms = settled(f)
+            let terms = f.isBills ? AgreementTerms.of([], mails: [], zone: state.zone) : settled(f)
             if trip(f) != nil || !terms.agreements.isEmpty {
                 let today = Day(.now, state.zone)
                 ForEach(Array(terms.agreements.enumerated()), id: \.offset) { _, a in

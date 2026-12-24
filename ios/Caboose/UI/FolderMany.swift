@@ -728,11 +728,13 @@ struct NewFolderPage: View {
 
     private var look: some View {
         VStack(alignment: .leading, spacing: 14) {
-            heading("Where to look?", boxes.isEmpty ? "" : (s.bills ? "Caboose looks for invoice and payment mails in the mailboxes you turn on. Each starts off." : "Caboose searches these mailboxes for the matter and keeps what fits."))
+            heading("Where to look?", boxes.isEmpty || s.bills ? "" : "Caboose searches these mailboxes for the matter and keeps what fits.")
             if boxes.isEmpty {
                 Text("Caboose can look in your mail once a mailbox is connected.").voice(.body).fixedSize(horizontal: false, vertical: true)
                 Button("Connect mail") { connecting = true }.buttonStyle(OutlineButton())
             } else {
+                // Read before a mailbox can be turned on.
+                if s.bills { Text(FolderWhereToLook.bills).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
                 MailboxRows(boxes: boxes, on: s.boxes, onChange: { id, on in
                     set { if on { $0.boxes.insert(id) } else { $0.boxes.remove(id) } }
                 }, usable: { desk.usable($0) }, showAddress: true).card()

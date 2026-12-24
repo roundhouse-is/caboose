@@ -91,6 +91,7 @@ struct MailboxRows: View {
 
 /// The folder menu's sheet of mailboxes: each with its switch and its state, and one line on what is read.
 struct FolderWhereToLook: View {
+    static let bills = "Your server sees who wrote to you and the subjects, to find bills. Of new mails it also sees the first lines. Caboose copies invoice and payment mails to this phone, and your server reads them. It looks for new ones until you close Your bills."
     let folder: Folder
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
@@ -98,7 +99,7 @@ struct FolderWhereToLook: View {
     var body: some View {
         let boxes = app.mail.all.filter(\.read), chosen = folder.boxIds
         let line: String = if folder.isBills {
-            "Caboose copies invoice and payment mails from these mailboxes to this phone, and your server reads them. It looks for new ones until you close Your bills."
+            Self.bills
         } else if folder.isHealth {
             "Caboose copies letters from your practice and pharmacy from these mailboxes to this phone, and your server reads them. It looks for new ones until you close Your health."
         } else if app.store.shopPage(for: folder.id)?.isShopping == true {

@@ -31,6 +31,7 @@
         "BillsJoinShotsUITests",
         "BillsMailShotsUITests",
         "BillsMedicalShotsUITests",
+        "BillsPageShotsUITests",
         "BillsSectionsShotsUITests",
         "BillsSubsShotsUITests",
         "BillsYoursShotsUITests",

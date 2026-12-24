@@ -39,7 +39,10 @@ enum BillFile {
 /// Each detail with a button of its own. The sheet stays, because a bank app asks for one after the other.
 struct BillCopy: View {
     struct Row { let title: String, shown: String, copy: String }
-    let bill: Bill, took: () -> Void
+    let bill: Bill
+    /// What speaks against paying it, or blank.
+    var warn = ""
+    let took: () -> Void
     @State private var copied: String?
     @State private var taps = 0
     static func noun(_ title: String) -> String { title == "Reference (CRN)" ? "CRN" : title.lowercased() }
@@ -70,6 +73,7 @@ struct BillCopy: View {
     private var rows: [Row] { Self.rows(bill) }
     var body: some View {
         SheetPage(title: "Copy details") {
+            if !warn.isEmpty { Text(warn).voice(.strong).fixedSize(horizontal: false, vertical: true) }
             Text("Copy one at a time, or all in order.").voice(.small, Ink.soft)
             VStack(spacing: 0) { ForEach(Array(rows.enumerated()), id: \.offset) { i, r in if i > 0 { Rule() }; row(r) } }.card(Ink.edge)
             if let d = BillWords.due(bill) { Text(d).voice(.body) }
@@ -97,8 +101,11 @@ struct BillCopy: View {
 /// The code for the camera of another phone.
 struct BillCodeView: View {
     let bill: Bill
+    /// What speaks against paying it, or blank.
+    var warn = ""
     var body: some View {
         SheetPage(title: "Payment code") {
+            if !warn.isEmpty { Text(warn).voice(.strong).fixedSize(horizontal: false, vertical: true) }
             if let i = PaymentPicture.code(bill).flatMap({ PaymentPicture.square($0, side: 1_200) }) {
                 Image(uiImage: i).resizable().interpolation(.none).scaledToFit().clipShape(.rect(cornerRadius: 14)).accessibilityLabel("Payment code")
             }

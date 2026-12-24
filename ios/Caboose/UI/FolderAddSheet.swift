@@ -2,7 +2,7 @@ import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
-enum FolderAddChoice: Hashable { case menu, mail, photo, event, place, expense, note }
+enum FolderAddChoice: Hashable { case bill, menu, mail, photo, event, place, expense, note }
 
 /// Unified Add sheet on the folder page: mail (when a mailbox is configured), photo/file, event/appointment,
 /// place, expense (typed or receipt photo), and note. Typed forms work offline with no model.
@@ -14,6 +14,8 @@ struct FolderAddSheet: View {
     var bookingForm = false
     var bookingType = Leg.train
     var onCheckStatement: (() -> Void)? = nil
+    /// Opens the search for a mail of Your bills that was missed.
+    var onFindMail: (() -> Void)? = nil
     let onAdded: (String, Int?) -> Void
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
@@ -55,7 +57,7 @@ struct FolderAddSheet: View {
     // Note form
     @State private var noteWords = ""
 
-    init(folder: Folder, initialChoice: FolderAddChoice = .menu, dayPrefill: Day? = nil, expenseDay: Day? = nil, timePrefill: String = "", titlePrefill: String = "", bookingForm: Bool = false, bookingType: String = Leg.train, onCheckStatement: (() -> Void)? = nil, onAdded: @escaping (String, Int?) -> Void) {
+    init(folder: Folder, initialChoice: FolderAddChoice = .menu, dayPrefill: Day? = nil, expenseDay: Day? = nil, timePrefill: String = "", titlePrefill: String = "", bookingForm: Bool = false, bookingType: String = Leg.train, onCheckStatement: (() -> Void)? = nil, onFindMail: (() -> Void)? = nil, onAdded: @escaping (String, Int?) -> Void) {
         self.folder = folder
         self.initialChoice = initialChoice
         self.dayPrefill = dayPrefill
@@ -63,7 +65,7 @@ struct FolderAddSheet: View {
         self.titlePrefill = titlePrefill
         self.bookingForm = bookingForm
         self.bookingType = bookingType
-        self.onCheckStatement = onCheckStatement
+        self.onCheckStatement = onCheckStatement; self.onFindMail = onFindMail
         self.onAdded = onAdded
         _step = State(initialValue: initialChoice)
         func noon(_ d: Day?) -> Date { d.flatMap { Self.gregorian.date(from: DateComponents(year: $0.year, month: $0.month, day: $0.day, hour: 12)) } ?? .now }
@@ -79,10 +81,11 @@ struct FolderAddSheet: View {
     private var hasMailbox: Bool { app.folders.mailboxes.contains(where: app.folders.usable) }
 
     var body: some View {
-        SheetPage(title: titleText, showClose: initialChoice == .menu) {
+        SheetPage(title: titleText, showClose: initialChoice == .menu || initialChoice == .bill) {
             if !fault.isEmpty { NoteCard(color: Ink.amber, title: fault) }
             if cameraOff { OpenSettings() }
             switch step {
+            case .bill: billBody
             case .menu: menuBody
             case .mail: mailBody
             case .photo: photoBody
@@ -91,7 +94,7 @@ struct FolderAddSheet: View {
             case .expense: expenseBody
             case .note: noteBody
             }
-            if step != .menu, !busy {
+            if step != .menu, step != .bill, !busy {
                 Button(initialChoice == .menu ? "Back" : "Cancel") {
                     fault = ""
                     if initialChoice == .menu { step = .menu } else { dismiss() }
@@ -109,6 +112,7 @@ struct FolderAddSheet: View {
 
     private var titleText: String {
         switch step {
+        case .bill: "Add a bill"
         case .menu: "Add to \(folder.shown)"
         case .mail: "Add a mail"
         case .photo: "Add a photo or file"
@@ -199,6 +203,20 @@ struct FolderAddSheet: View {
             }
             .padding(.horizontal, 14).card()
         }
+    }
+
+    @ViewBuilder private var billBody: some View {
+        if busy { HStack(spacing: 8) { Lamp(color: Ink.amber, pulse: true); Text("Putting the paper in").voice(.small, Ink.soft) } } else {
+            VStack(alignment: .leading, spacing: 0) {
+                if PageCamera.there { option("Scan a paper bill", "With the camera, page after page") { cameraOff = false; camera = true }; Rule() }
+                option("Photo", "One you took before") { photos = true }
+                Rule()
+                option("File", "A PDF or a picture") { files = true }
+                if hasMailbox, let onFindMail { Rule(); option("A mail", "One that Caboose missed") { dismiss(); onFindMail() } }
+            }
+            .padding(.horizontal, 14).card()
+        }
+        Text(PaperWords.add(app.readsPictures)).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder private var eventBody: some View {

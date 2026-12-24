@@ -1,609 +1,815 @@
+import PDFKit
 import SwiftData
 import SwiftUI
 
-extension RecipeParts {
-    /// The parts of the kept recipe of `f`, or nil when it has none, it fails, or nothing of it can be drawn: then the general folder is drawn.
-    @MainActor static func of(_ f: Folder, _ state: FolderState) -> [Part]? {
-        guard let r = Recipes.of(f.recipe) else { return nil }
-        let today = Day(.now, state.zone)
-        // A folder that holds papers, mails or entries has found something, even when none of them gave a bill.
-        let none = state.mails.isEmpty && state.timeline.isEmpty
-        return of(r, BillCases.of(state, zone: state.zone, today: today), today: today, none: none)
+/// One bill of Your bills, as its page is opened.
+nonisolated struct BillPlace: Hashable { let folder: UUID, step: Int }
+
+/// A page of Your bills behind its first one: every bill, the old ones that may be paid, the older ones of a subscription, the mails that may
+/// be bills, and the search for a mail that was missed.
+nonisolated struct BillsPlace: Hashable {
+    enum What: Hashable { case all, old, older(Int), maybe, find }
+    let folder: UUID, what: What
+}
+
+/// What the mailboxes of Your bills are doing: the `boxes` of the phone, which are `on`, how far each is read, and whether the `first` look goes on.
+struct BillsMail {
+    let boxes: [Mailbox], on: Set<Int>, reach: [BoxReach], first: Bool, status: ReadStatus?
+    var failing: Bool { switch status?.state { case .someFailing, .allFailingSame, .allFailingDifferent: true; default: false } }
+    func named(_ id: Int) -> String {
+        boxes.first { $0.id == id }.map { b in MailName.of(MailName.Box(address: b.address, provider: b.provider), boxes.map { MailName.Box(address: $0.address, provider: $0.provider) }) } ?? ""
     }
 }
 
-/// One case of Your bills, as the page of the case is opened.
-nonisolated struct BillPlace: Hashable { let folder: UUID, step: Int }
-
-/// A folder drawn by its kept recipe, block by block, see docs/design/generated-folders.md. It has no summary and no Your turn on top unless its
-/// recipe has them. The rows of the list stay those of the folder page, which brings its title, its papers and its mails.
-struct FolderRecipe<Head: View, Work: View, Papers: View, Mails: View>: View {
-    let folder: Folder, parts: [RecipeParts.Part], open: Bool
-    let head: () -> Head
-    let add: () -> Void, addBill: () -> Void
-    /// Work, the questions asked from the box at the foot of the page.
-    let work: () -> Work
-    let papers: (_ showAdd: Bool) -> Papers
-    let mails: () -> Mails
-    @Environment(Router.self) private var router
-    /// The sections whose Show all was tapped, and whether the month is open.
-    @State private var all = Set<String>()
-    @State private var month = false
-
-    init(folder: Folder, parts: [RecipeParts.Part], open: Bool, @ViewBuilder head: @escaping () -> Head, @ViewBuilder work: @escaping () -> Work, add: @escaping () -> Void,
-         addBill: @escaping () -> Void, @ViewBuilder papers: @escaping (_ showAdd: Bool) -> Papers, @ViewBuilder mails: @escaping () -> Mails) {
-        self.folder = folder; self.parts = parts; self.open = open; self.head = head; self.work = work; self.add = add; self.addBill = addBill
-        self.papers = papers; self.mails = mails
+/// Your bills as they follow from what the folder holds. All of it is of one reading, so no row is drawn before it is known whether it is under
+/// the lock. `turns` and `today` say of when it is.
+nonisolated struct BillsWork: Sendable {
+    let turns: Int, today: Day, state: FolderState, cases: [BillCase], medical: [Int: String], maybes: [BillsPage.Maybe]
+    /// Worked out beside the main thread, since a folder can hold many hundred bills. `kept` is given back when it still holds. Nil when the
+    /// folder changed meanwhile or the page is gone.
+    @MainActor static func of(_ f: Folder, _ kept: BillsWork?) async -> BillsWork? {
+        let turns = f.turns, today = Day(.now, .current), mails = f.mailData, entries = f.entryData
+        if let kept, kept.turns == turns, kept.today == today { return kept }
+        let w = await Task.detached(priority: .userInitiated) {
+            let state = FolderState(Folder.mails(mails), Folder.entries(entries)), cases = BillCases.of(state, zone: state.zone, today: today)
+            _ = state.unknownBills
+            return BillsWork(turns: turns, today: today, state: state, cases: cases, medical: BillCases.medical(state, zone: state.zone, today: today, cases: cases), maybes: BillsPage.maybes(state.mails))
+        }.value
+        return Task.isCancelled || f.turns != turns ? nil : w
     }
+}
+
+/// Your bills as its pages draw it. It is worked out when the folder or its mailboxes change and not at every drawing, so that many hundred bills open quickly.
+struct BillsView {
+    let cases: [BillCase], maybes: [BillsPage.Maybe], mail: BillsMail
+    /// The mails and papers under the lock, each with the name of its medical bill.
+    let medical: [Int: String]
+    var face: BillsPage.Face { BillsPage.face(any: !cases.isEmpty || !maybes.isEmpty, on: !mail.on.isEmpty, first: mail.first, failing: mail.failing) }
+
+    @MainActor static func of(_ app: AppModel, _ f: Folder, _ w: BillsWork) -> BillsView {
+        let boxes = app.mail.all.filter(\.read), on = Set(boxes.map(\.id)).intersection(f.boxIds), work = app.folders.work
+        return BillsView(cases: w.cases, maybes: w.maybes,
+                         mail: BillsMail(boxes: boxes, on: on, reach: work.reach(f.id).filter { on.contains($0.boxId) }, first: work.firstLook(f), status: FolderReadStatus.shared.byFolder[f.id]), medical: w.medical)
+    }
+    /// What `of` depends on.
+    struct Stamp: Equatable { let turns: Int?, boxes: String?, told: String?, status: ReadStatus?, mail: [Int], runs: Bool? }
+    @MainActor static func stamp(_ app: AppModel, _ f: Folder?) -> Stamp {
+        Stamp(turns: f?.turns, boxes: f?.boxes, told: f?.toldText, status: f.flatMap { FolderReadStatus.shared.byFolder[$0.id] }, mail: app.mail.all.filter(\.read).map(\.id), runs: f.flatMap { app.folders.busy[$0.id]?.runs })
+    }
+}
+
+/// A folder drawn by its kept recipe, block by block, see docs/design/generated-folders.md; the page of Your bills is in
+/// docs/design/bills-folder.md. Its parts are the rows of the list of the folder page, which brings the title, the papers and the mails.
+struct FolderRecipe<Head: View, Work: View, Papers: View, Mails: View>: View {
+    let folder: Folder, parts: [RecipeParts.Part], view: BillsView?, open: Bool
+    /// The first look ended and this visit shows it.
+    let done: Bool
+    let add: () -> Void, whereTo: () -> Void, connect: () -> Void
+    /// Tells what was done, with the way back.
+    let say: (String, @escaping () -> Void) -> Void
+    @ViewBuilder let head: () -> Head
+    /// Work, the questions asked from the box at the foot of the page.
+    @ViewBuilder let work: () -> Work
+    @ViewBuilder let papers: () -> Papers
+    @ViewBuilder let mails: () -> Mails
+    @Environment(Router.self) private var router
+    @Environment(AppModel.self) private var app
+    private var today: Day { Day(.now, .current) }
+    private var cases: [BillCase] { view?.cases ?? [] }
+    private var since: Day? { Day(folder.told.billsSince) }
+    private var looking: Bool { view.map { $0.mail.first && open && !$0.mail.failing } == true }
 
     var body: some View {
         head()
-        if open { Button("Add", action: add).buttonStyle(OutlineButton()).padding(.top, 8).plainRow().listRowSeparator(.hidden) }
-        work()
-        .sheet(isPresented: $month) {
-            if let m = parts.compactMap({ if case .totals(let m) = $0 { m } else { nil } }).first {
-                BillMonthSheet(month: m) { c in month = false; router.path.append(.bill(BillPlace(folder: folder.id, step: c.id))) }
+        if let view, looking { LookingBox(mail: view.mail, today: today).block() }
+        else if let view, done {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(BillsPage.done(cases, today)).voice(.strong).fixedSize(horizontal: false, vertical: true)
+                Text(BillsPage.doneLine(view.mail.reach, view.mail.reach.map { view.mail.named($0.boxId) }.filter { !$0.isEmpty }, since: since, today)).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
             }
+            .accessibilityElement(children: .combine).padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.green).block()
         }
         ForEach(Array(parts.enumerated()), id: \.offset) { _, p in part(p) }
+        if !parts.contains(.papers) { work() }
+        if let view, open, !view.mail.on.isEmpty, !view.mail.first, !view.mail.failing, view.face == .bills {
+            Button(action: whereTo) {
+                Text(view.mail.status?.state == .reading ? "Looking for new mails" : "Mail checked \(BillsPage.checked(folder.checked, .current, today))").voice(.small, Ink.soft).underline().multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect)
+            }
+            .buttonStyle(.plain).accessibilityHint("Opens where to look").block()
+        }
     }
+
+    private func go(_ c: BillCase) { router.path.append(.bill(BillPlace(folder: folder.id, step: c.id))) }
+    private func go(_ w: BillsPlace.What) { router.path.append(.bills(BillsPlace(folder: folder.id, what: w))) }
+    private func paid(_ l: [BillCase], _ said: String) { BillsPaid.mark(app, folder, l).map { say(said, $0) } }
 
     @ViewBuilder private func part(_ p: RecipeParts.Part) -> some View {
         switch p {
-        case .due(let cases):
-            heading("To pay next")
-            ForEach(cases) { row($0) }
-        case .totals(let m):
-            Button { month = true } label: {
-                Text(BillCasePage.keep(BillTotals.line(m) ?? "")).voice(.body).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                    .padding(14).frame(maxWidth: .infinity, minHeight: 56, alignment: .leading).card().contentShape(.rect)
-            }
-            .buttonStyle(.plain).accessibilityHint("Opens the month").padding(.top, 16).plainRow().listRowSeparator(.hidden)
-        case .bills(let cases, let show, let section):
-            let name = section.isEmpty ? "Bills" : BillSections.heading(section)
-            heading(name)
-            let shown = all.contains(section) ? cases : Array(cases.prefix(show))
-            // Cases of one treatment stand under their visit line.
-            if section == "medical" {
-                ForEach(Array(BillVisit.groups(shown, Day(.now, .current)).enumerated()), id: \.offset) { _, g in
-                    if let line = g.line {
-                        Text(line).voice(.small, Ink.soft).bold().fixedSize(horizontal: false, vertical: true).padding(.top, 10).plainRow().listRowSeparator(.hidden)
+        case .old(let l):
+            VStack(alignment: .leading, spacing: 8) {
+                Text(BillsPage.oldTitle(l.count)).voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                Text(BillsPage.oldLine(l, today)).voice(.body).fixedSize(horizontal: false, vertical: true)
+                if open {
+                    ActionPair {
+                        Button(l.count == 1 ? "It is paid" : "All paid") { paid(l, l.count == 1 ? "Marked paid" : "Marked \(l.count) bills paid") }.buttonStyle(OutlineButton())
+                    } main: {
+                        Button(l.count == 1 ? "Look at it" : "Look at them") { if l.count == 1 { go(l[0]) } else { go(.old) } }.buttonStyle(MainButton())
                     }
-                    ForEach(g.cases) { row($0) }
                 }
-            } else { ForEach(shown) { row($0) } }
-            if !all.contains(section), cases.count > show {
-                Button("Show all (\(cases.count))") { all.insert(section) }.buttonStyle(OutlineButton()).accessibilityLabel("Show all \(cases.count) bills of \(name)")
-                    .padding(.top, 8).plainRow().listRowSeparator(.hidden)
             }
-        case .subs(let subs, let show, let total):
-            heading(BillSections.heading(BillSections.subscriptions))
-            if !total.isEmpty {
-                Text(BillCasePage.keep(total)).voice(.body).fixedSize(horizontal: false, vertical: true).padding(14)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).card().plainRow().listRowSeparator(.hidden)
+            .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.text).block()
+        case .due(let l, let show, let card):
+            BillsHead("To pay next", looking ? "\(l.count) so far" : "", ruled: !card)
+            if card, let c = l.first { DueCard(c: c, today: today, open: open, tap: { go(c) }) { paid([c], "Marked paid") }.padding(.bottom, 6).plainRow().listRowSeparator(.hidden) }
+            Listed(all: Array(l.dropFirst(card ? 1 : 0)), most: card ? show - 1 : show, says: { BillsPage.days($0, today) }) { c in BillRow(c: c, today: today) { go(c) } }
+        case .look(let l, let senders):
+            BillsHead("Have a look")
+            Listed(all: l, most: BillsPage.looks) { c in GoRow(title: c.name, line: BillsPage.look(c)) { go(c) } }
+            if senders > 0 { GoRow(title: BillsPage.maybeTitle(senders), line: BillsPage.maybeLine(senders)) { go(.maybe) }.plainRow() }
+        case .totals(let m, let notCounted):
+            BillsHead(m.name)
+            VStack(alignment: .leading, spacing: 6) {
+                Sums(label: "To pay", sums: m.due); Sums(label: "Paid", sums: m.settled)
+                if !notCounted.isEmpty { Text(notCounted).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
             }
-            let shown = all.contains("|subs|") ? subs : Array(subs.prefix(show))
-            ForEach(Array(shown.enumerated()), id: \.element.id) { _, s in
-                SubscriptionRow(s: s, open: open, tap: { router.path.append(.bill(BillPlace(folder: folder.id, step: s.id))) }, addContract: addBill)
-                    .plainRow()
+            .padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading).plainRow().listRowSeparator(.hidden)
+        case .subs(let l):
+            BillsHead("Subscriptions", looking ? "\(l.count) so far" : "\(l.count)")
+            if !looking {
+                ForEach(Array(BillsPage.costs(l).enumerated()), id: \.offset) { _, c in
+                    VStack(alignment: .leading, spacing: 2) { Text(BillWords.glue(c.month)).voice(.strong).fixedSize(horizontal: false, vertical: true); Text(BillWords.glue(c.year)).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
+                        .accessibilityElement(children: .combine).padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading).plainRow()
+                }
             }
-            if shown.count < subs.count {
-                Button("Show all (\(subs.count))") { all.insert("|subs|") }.buttonStyle(OutlineButton()).accessibilityLabel("Show all \(subs.count) subscriptions")
-                    .padding(.top, 8).plainRow().listRowSeparator(.hidden)
+            Listed(all: l, most: BillsPage.rows) { s in
+                MoneyRow(name: s.sub.name, amount: s.sub.case.amount, line: s.line, lamp: s.lamp, spoken: [s.sub.name, BillCases.spokenAmount(s.sub.case.info) ?? "", s.line].filter { !$0.isEmpty }.joined(separator: ". ") + ".") { go(s.sub.case) }
             }
-        case .empty:
-            VStack(alignment: .leading, spacing: 10) {
-                Text("No bills yet").voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-                Text("Scan a bill or add a photo or PDF of one.").voice(.body).fixedSize(horizontal: false, vertical: true)
-                if open { Button("Add a bill", action: addBill).buttonStyle(MainButton()) }
-            }
-            .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.edge)
-            .padding(.top, 16).plainRow().listRowSeparator(.hidden)
-        case .papers: papers(!parts.contains(.empty))
+        case .all(let line): GoRow(title: "All bills", line: line) { go(.all) }.padding(.top, 18).plainRow().listRowSeparator(.visible)
+        case .empty: empty.block()
+        // What was asked comes before the papers, as on every folder page.
+        case .papers: work(); papers()
         case .mails: mails()
         }
     }
 
-    private func heading(_ name: String) -> some View {
-        Stencil(name).padding(.top, 24).accessibilityAddTraits(.isHeader).plainRow().listRowSeparator(.hidden)
-    }
-    private func row(_ c: BillCase) -> some View {
-        BillRow(c: c) { router.path.append(.bill(BillPlace(folder: folder.id, step: c.id))) }.plainRow()
-    }
-}
-
-/// A subscription row: name and what for, per month and per year, next charge and how to end it.
-struct SubscriptionRow: View {
-    let s: BillSubs.Sub, open: Bool, tap: () -> Void, addContract: () -> Void
-    private var spoken: String {
-        var parts = [s.displayName]
-        if !s.money.isEmpty { parts.append(s.money) }
-        if !s.next.isEmpty { parts.append("Next charge \(s.next)") }
-        parts.append(s.end)
-        return parts.joined(separator: ". ") + "."
-    }
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Button(action: tap) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(s.displayName).voice(.strong).fixedSize(horizontal: false, vertical: true)
-                    if !s.money.isEmpty { Text(s.money).voice(.body).fixedSize(horizontal: false, vertical: true) }
-                    if !s.next.isEmpty { Text("Next charge " + s.next.replacingOccurrences(of: " ", with: "\u{00A0}")).voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true) }
-                    Text(s.end).voice(.body).fixedSize(horizontal: false, vertical: true)
+    @ViewBuilder private var empty: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if let view {
+                switch view.face {
+                case _ where !open: words("No bills yet", "")
+                case .looking, .waiting, .bills: words("No bill yet", "Bills show here as they are found." + (looking ? " The first ones often take a few minutes." : ""))
+                case .nothing:
+                    words("No bills in your mail", BillsPage.nothing(since: since))
+                    VStack(spacing: 0) {
+                        ForEach(Array(view.mail.reach.enumerated()), id: \.offset) { i, r in
+                            if i > 0 { Rule() }
+                            NameAndSum(name: view.mail.named(r.boxId), sum: BillsPage.mails(r.of)).accessibilityElement(children: .combine).padding(.horizontal, 14).padding(.vertical, 12).frame(minHeight: 56)
+                        }
+                    }
+                    .card()
+                    Text("Do your bills go to another mailbox, or come on paper?").voice(.body).fixedSize(horizontal: false, vertical: true)
+                    VStack(spacing: 8) { Button("Add a bill", action: add).buttonStyle(MainButton()); Button("Where to look", action: whereTo).buttonStyle(OutlineButton()) }
+                    Text("New bills show here when they come.").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                case .noMail:
+                    if view.mail.boxes.isEmpty {
+                        words("Find your bills in your mail", "Connect the mailbox your bills come to. Then Caboose can look back 12 months.")
+                        Button("Connect mail", action: connect).buttonStyle(MainButton())
+                    } else {
+                        words("Find your bills in your mail", "Turn on the mailbox your bills come to. Caboose starts right away and looks back 12 months.")
+                        // Read before a mailbox can be turned on.
+                        Text(FolderWhereToLook.bills).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                        MailboxRows(boxes: view.mail.boxes, on: view.mail.on, onChange: { id, on in BillsMail.turn(app, folder, id, on) }).card()
+                    }
+                    Stencil("Or without mail").padding(.top, 6).accessibilityAddTraits(.isHeader)
+                    Button("Add a bill", action: add).buttonStyle(OutlineButton())
                 }
-                .multilineTextAlignment(.leading).padding(.vertical, 6).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect)
             }
-            .buttonStyle(.plain).accessibilityElement(children: .ignore).accessibilityLabel(spoken).accessibilityAddTraits(.isButton)
-            if s.end == "End date not known", open {
-                Button("Add \(s.name) contract", action: addContract).buttonStyle(OutlineButton())
-            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    private func words(_ title: String, _ line: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+            if !line.isEmpty { Text(line).voice(.body).fixedSize(horizontal: false, vertical: true) }
         }
     }
 }
 
-/// One case of Your bills, read as one sentence. At the largest text the amount goes under the name, and the state under the amount.
-struct BillRow: View {
-    let c: BillCase, hint: Bool, tap: () -> Void
-    init(c: BillCase, hint: Bool = true, tap: @escaping () -> Void) { self.c = c; self.hint = hint; self.tap = tap }
-    @Environment(\.dynamicTypeSize) private var type
+extension BillsMail {
+    /// Turns a mailbox of Your bills on or off. One that is on is looked through at once.
+    static func turn(_ app: AppModel, _ f: Folder, _ id: Int, _ on: Bool) {
+        var next = f.boxIds
+        if on { next.insert(id) } else { next.remove(id) }
+        f.setBoxes(next)
+        try? app.store.context.save()
+        app.folders.syncBillsReadStatus(f.id)
+        if on { app.folders.look(f.id, asked: true) }
+    }
+}
+
+/// "I paid it" and "All paid": only the bills that were shown, and one way back for all of them.
+@MainActor enum BillsPaid {
+    static func mark(_ app: AppModel, _ f: Folder, _ l: [BillCase]) -> (() -> Void)? {
+        let ids = app.folders.word(f) { w in w.oldPaid(f, Set(l.filter(\.unknown).map(\.id))) + l.filter { !$0.unknown }.compactMap { w.done(f, step: $0.id) } }
+        return ids.isEmpty ? nil : { app.folders.word(f) { $0.untell(f, ids) } }
+    }
+}
+
+// MARK: The rows of the page
+
+private extension View {
+    /// A part of the list that is no row of a list: no line above or below it.
+    func block() -> some View { padding(.top, 12).plainRow().listRowSeparator(.hidden) }
+}
+
+/// The heading of a part, with what stands at the end of its line and the rule under it.
+struct BillsHead: View {
+    let title: String, end: String, ruled: Bool
+    init(_ title: String, _ end: String = "", ruled: Bool = true) { self.title = title; self.end = end; self.ruled = ruled }
     var body: some View {
-        let showPayBy = !c.payBy.isEmpty && c.state != "Due today" && !c.state.hasPrefix("Due ")
-        Button(action: tap) {
-            VStack(alignment: .leading, spacing: 4) {
-                if type.isAccessibilitySize || c.amount.isEmpty {
-                    Text(c.name).voice(.strong).lineLimit(3).minimumScaleFactor(0.6).fixedSize(horizontal: false, vertical: true)
-                    if !c.amount.isEmpty { Text(BillCasePage.keep(c.amount)).voice(.strong).fixedSize(horizontal: false, vertical: true) }
-                } else {
-                    HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        Text(c.name).voice(.strong).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
-                        Text(BillCasePage.keep(c.amount)).voice(.strong).fixedSize()
-                    }
+        // One line while both fit on it, so that no word is broken to make room for the count.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                Stencil(title).accessibilityAddTraits(.isHeader).fixedSize()
+                Spacer(minLength: 0)
+                if !end.isEmpty { Stencil(end).fixedSize() }
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Stencil(title).accessibilityAddTraits(.isHeader).fixedSize(horizontal: false, vertical: true)
+                if !end.isEmpty { Stencil(end) }
+            }
+        }
+        .padding(.top, 18).frame(maxWidth: .infinity, alignment: .leading).plainRow().listRowSeparator(.hidden, edges: ruled ? .top : .all)
+    }
+}
+
+/// The first `most` of `all` and a row "3 more" that shows the next ones. `says` is what its second line tells of them.
+struct Listed<X: Identifiable, Row: View>: View {
+    let all: [X], most: Int
+    var says: ([X]) -> String = { _ in "" }
+    @ViewBuilder let row: (X) -> Row
+    @State private var n: Int?
+    var body: some View {
+        // One row is not worth a tap to see it.
+        let start = max(0, n ?? most), shown = all.count - start <= 1 ? all.count : start
+        ForEach(all.prefix(shown)) { row($0).plainRow() }
+        if shown < all.count {
+            GoRow(title: "\(all.count - shown) more", line: says(Array(all.dropFirst(shown)))) { n = shown + BillsPage.more }.accessibilityHint("Shows them").plainRow()
+        }
+    }
+}
+
+/// The soonest bill, which stands out with what to do about it. Pay opens the bill with its ways to pay and pays nothing.
+private struct DueCard: View {
+    let c: BillCase, today: Day, open: Bool, tap: () -> Void, paid: () -> Void
+    @Environment(AppModel.self) private var app
+    var body: some View {
+        let shut = app.lock.shutNow, about = BillsPage.about(c, today, shut: shut)
+        VStack(alignment: .leading, spacing: 10) {
+            Button(action: tap) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(c.name).voice(.strong).fixedSize(horizontal: false, vertical: true)
+                    BigMoney(c: c)
+                    LampLine(text: BillsPage.line(c) + (about.isEmpty ? "" : ". \(about)"), lamp: BillsPage.lamp(c))
                 }
-                BillState(c: c)
-                if showPayBy { PayBy(payBy: c.payBy) }
-                if c.compare != nil && hint { Text("May be the same bill. Compare.").voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true) }
+                .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
+            }
+            .buttonStyle(.plain).accessibilityElement(children: .ignore).accessibilityLabel(BillsPage.spoken(c, today, shut: shut)).accessibilityAddTraits(.isButton).accessibilityHint("Opens the bill")
+            if open {
+                ActionPair {
+                    Button("I paid it", action: paid).buttonStyle(OutlineButton()).accessibilityLabel("I paid it: \(c.name)")
+                } main: {
+                    Button("Pay", action: tap).buttonStyle(MainButton()).accessibilityLabel("Pay \(c.name)")
+                }
+            }
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.text)
+    }
+}
+
+/// "25.00 EUR" with the sum large. `per` is " a month" of a subscription.
+struct BigMoney: View {
+    let c: BillCase
+    var per = ""
+    @ScaledMetric(relativeTo: .title) private var large: CGFloat = 32
+    @ScaledMetric(relativeTo: .body) private var small: CGFloat = 17
+    var body: some View {
+        let sum = Text(c.info.amount).font(.system(size: min(large, 48), weight: .heavy)), money = Text((c.info.currency.isEmpty ? "" : "\u{00A0}\(c.info.currency)") + per).font(.system(size: min(small, 36), weight: .bold))
+        Text("\(sum)\(money)").foregroundStyle(Ink.text).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// One bill of a list, read as one sentence.
+struct BillRow: View {
+    let c: BillCase, today: Day
+    var about = false
+    let tap: () -> Void
+    @Environment(AppModel.self) private var app
+    var body: some View {
+        let shut = app.lock.shutNow
+        MoneyRow(name: c.name, amount: BillsPage.sum(c), line: BillsPage.line(c), lamp: BillsPage.lamp(c), third: about ? BillsPage.about(c, today, shut: shut) : "", spoken: BillsPage.spoken(c, today, shut: shut), tap: tap)
+    }
+}
+
+/// A name with its sum at the end, the state with its lamp, and one more line. At the largest text the sum goes under the name.
+struct MoneyRow: View {
+    let name: String, amount: String, line: String, lamp: BillCase.Lamp
+    var third = ""
+    let spoken: String, tap: () -> Void
+    var body: some View {
+        Button(action: tap) {
+            VStack(alignment: .leading, spacing: 3) {
+                NameAndSum(name: name, sum: BillWords.glue(amount))
+                if !line.isEmpty { LampLine(text: line, lamp: lamp) }
+                if !third.isEmpty { Text(third).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
             }
             .multilineTextAlignment(.leading).padding(.vertical, 6).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect)
         }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore).accessibilityLabel(c.spoken + (c.compare != nil ? " May be the same bill. Compare." : "")).accessibilityAddTraits(.isButton)
+        .buttonStyle(.plain).accessibilityElement(children: .ignore).accessibilityLabel(spoken).accessibilityAddTraits(.isButton).accessibilityHint("Opens the bill")
     }
 }
 
-/// The state in words, with its lamp before them. A state without a lamp has no dot.
-struct BillState: View {
-    let c: BillCase
+struct NameAndSum: View {
+    let name: String, sum: String
+    @Environment(\.dynamicTypeSize) private var type
+    var body: some View {
+        if type.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(name).voice(.strong).fixedSize(horizontal: false, vertical: true)
+                if !sum.isEmpty { Text(sum).voice(.strong).fixedSize(horizontal: false, vertical: true) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(name).voice(.strong).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                if !sum.isEmpty { Text(sum).voice(.strong).fixedSize() }
+            }
+        }
+    }
+}
+
+/// The words of a state with their lamp before them. One without a lamp has no dot.
+struct LampLine: View {
+    let text: String, lamp: BillCase.Lamp
     @ScaledMetric(relativeTo: .body) private var dotSize: CGFloat = 10
+    private var color: Color? { switch lamp { case .red: Ink.red; case .amber: Ink.amber; case .green: Ink.green; case .off: nil } }
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            if let color = Self.color(c.lamp) { Lamp(color: color, size: min(dotSize, 18)).firstLine(of: .body) }
-            Text(c.state).voice(.body).fixedSize(horizontal: false, vertical: true)
-        }
-    }
-    static func color(_ l: BillCase.Lamp) -> Color? {
-        switch l {
-        case .red: Ink.red
-        case .amber: Ink.amber
-        case .green: Ink.green
-        case .off: nil
+            if let color { Lamp(color: color, size: min(dotSize, 18)).firstLine(of: .body) }
+            Text(BillWords.days(text)).voice(.body).fixedSize(horizontal: false, vertical: true)
         }
     }
 }
 
-/// The page of one case: what is owed, to whom, from which paper, and Pay or Paid. Caboose's own page, so nothing here asks first.
+/// A row that opens something: what it is, one more line, and the arrow.
+struct GoRow: View {
+    let title: String
+    var line = ""
+    let tap: () -> Void
+    @ScaledMetric(relativeTo: .caption) private var arrow: CGFloat = 13
+    var body: some View {
+        Button(action: tap) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(BillWords.days(title)).voice(.strong).fixedSize(horizontal: false, vertical: true)
+                    if !line.isEmpty { Text(BillWords.glue(BillWords.days(line))).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
+                }
+                .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right").font(.system(size: min(arrow, 24), weight: .bold)).foregroundStyle(Ink.soft).accessibilityHidden(true)
+            }
+            .padding(.vertical, 6).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect)
+        }
+        .buttonStyle(.plain).accessibilityElement(children: .combine)
+    }
+}
+
+/// One label with a sum for each currency, one under the other.
+private struct Sums: View {
+    let label: String, sums: [BillTotals.Money]
+    @Environment(\.dynamicTypeSize) private var type
+    var body: some View {
+        if !sums.isEmpty {
+            let big = type.isAccessibilitySize, layout = big ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+            layout {
+                Text(label).voice(.body, Ink.soft)
+                if !big { Spacer(minLength: 0) }
+                VStack(alignment: big ? .leading : .trailing, spacing: 2) { ForEach(Array(sums.enumerated()), id: \.offset) { _, m in Text(BillWords.glue(BillTotals.text(m))).voice(.strong).fixedSize(horizontal: false, vertical: true) } }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
+        }
+    }
+}
+
+/// The first look through the mailboxes, with how far it is.
+private struct LookingBox: View {
+    let mail: BillsMail, today: Day
+    var body: some View {
+        let of = mail.reach.reduce(0) { $0 + $1.of }, judged = mail.reach.reduce(0) { $0 + $1.judged }, part = of == 0 ? 0 : min(1, Double(judged) / Double(of))
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Looking through your mail").voice(.strong).fixedSize(horizontal: false, vertical: true)
+            GeometryReader { g in ZStack(alignment: .leading) { Rectangle().fill(Ink.line); Rectangle().fill(Ink.amber).frame(width: g.size.width * part) } }.frame(height: 6).clipShape(.rect(cornerRadius: 3)).accessibilityHidden(true)
+            Text(BillsPage.progress(mail.reach, .current, today)).voice(.body).fixedSize(horizontal: false, vertical: true)
+            Text("You can leave this page. It goes on by itself or when you open this page.").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine).padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.amber)
+    }
+}
+
+extension BillWords {
+    /// Keeps a number with its currency and a sum's plus with the number before it, so that a line never breaks inside them.
+    nonisolated static func glue(_ s: String) -> String { s.replacingOccurrences(of: " + ", with: "\u{00A0}+ ").replacingOccurrences(of: #"(\d) ([A-Z]{3})\b"#, with: "$1\u{00A0}$2", options: .regularExpression) }
+    /// Keeps a day in one piece: "Mon 28 Dec".
+    nonisolated static func days(_ s: String) -> String { s.replacingOccurrences(of: #"\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun) (\d{1,2}) ([A-Z][a-z]{2})\b"#, with: "$1\u{00A0}$2\u{00A0}$3", options: .regularExpression) }
+}
+
+// MARK: The pages behind it
+
+/// Your bills for a page behind its first one, worked out anew when the folder or its mailboxes change.
+struct BillsHost<Content: View>: View {
+    @Query private var found: [Folder]
+    @Environment(AppModel.self) private var app
+    @State private var read: (view: BillsView, work: BillsWork)?
+    let content: (Folder, BillsView, FolderState) -> Content
+    init(folder id: UUID, @ViewBuilder content: @escaping (Folder, BillsView, FolderState) -> Content) { _found = Query(filter: #Predicate { $0.id == id }); self.content = content }
+    var body: some View {
+        Group {
+            if let f = found.first, let read { content(f, read.view, read.work.state) } else { Color.clear }
+        }
+        .task(id: BillsView.stamp(app, found.first)) { if let f = found.first, let w = await BillsWork.of(f, read?.work) { read = (BillsView.of(app, f, w), w) } }
+    }
+}
+
+struct BillsSubPage: View {
+    let place: BillsPlace
+    @Environment(AppModel.self) private var app
+    @Environment(Router.self) private var router
+    @Environment(\.dismiss) private var dismiss
+    @State private var back: Back?
+    private struct Back: Identifiable { let id = UUID(), said: String, undo: () -> Void }
+    private var today: Day { Day(.now, .current) }
+
+    var body: some View {
+        BillsHost(folder: place.folder) { f, view, state in
+            switch place.what {
+            case .all: page("All bills") { all(view.cases) }
+            case .old: page("Older bills") { old(f, BillsPage.old(view.cases)) }
+            case .older(let id):
+                let t = BillsPage.taken(view.cases, today).first { $0.sub.id == id }
+                page(t?.sub.name ?? "Older bills") { if let t { Listed(all: t.older, most: BillsPage.more) { c in BillRow(c: c, today: today) { go(c) } } } }
+            case .maybe: MaybePage(folder: f, view: view, state: state)
+            case .find: FindMailPage(folder: f, view: view, state: state)
+            }
+        }
+        .background(Ink.ground)
+    }
+    private func go(_ c: BillCase) { router.path.append(.bill(BillPlace(folder: place.folder, step: c.id))) }
+    private func page(_ title: String, @ViewBuilder _ rows: () -> some View) -> some View {
+        VStack(spacing: 0) {
+            List { rows() }.listStyle(.plain).scrollContentBackground(.hidden).grounded()
+            if let back { UndoBar(said: back.said, undo: { back.undo(); self.back = nil }) }
+        }
+        .task(id: back?.id) { if back != nil, (try? await Task.sleep(for: .seconds(FolderRenameSheet.undoSeconds))) != nil { back = nil } }
+        .background(Ink.ground).navigationTitle(title).toolbarTitleDisplayMode(.inline)
+    }
+
+    /// Every bill by section, the open ones first. Sections with few bills in a year are one row until they are tapped.
+    @ViewBuilder private func all(_ cases: [BillCase]) -> some View {
+        let shelves = BillsPage.shelves(cases, today)
+        ForEach(shelves.filter { !$0.folded || unfolded.contains($0.key) }) { s in
+            BillsHead(s.heading, "\(s.cases.count)")
+            Listed(all: s.cases, most: s.folded ? BillsPage.more : BillsPage.rows) { c in BillRow(c: c, today: today, about: true) { go(c) } }
+        }
+        let shut = shelves.filter { $0.folded && !unfolded.contains($0.key) }
+        ForEach(shut) { s in GoRow(title: s.heading, line: BillsPage.bills(s.cases.count)) { unfolded.insert(s.key) }.padding(.top, s.id == shut.first?.id ? 18 : 0).plainRow() }
+    }
+    @State private var unfolded = Set<String>()
+
+    @ViewBuilder private func old(_ f: Folder, _ l: [BillCase]) -> some View {
+        if l.isEmpty {
+            Text("Nothing to ask any more.").voice(.body).padding(.top, 12).plainRow().listRowSeparator(.hidden)
+        } else {
+            Text(BillsPage.oldLine(l, today)).voice(.body).fixedSize(horizontal: false, vertical: true).padding(.vertical, 8).plainRow().listRowSeparator(.visible)
+            Listed(all: l, most: BillsPage.more) { c in
+                MoneyRow(name: c.name, amount: BillsPage.sum(c), line: c.due.map { "Was due \(FolderBill.day($0, today))" } ?? c.state, lamp: .off, third: BillsPage.about(c, today, shut: app.lock.shutNow), spoken: BillsPage.spoken(c, today, shut: app.lock.shutNow)) { go(c) }
+            }
+            if f.state == .kept, l.count > 1 {
+                Button("All paid") { if let undo = BillsPaid.mark(app, f, l) { back = Back(said: "Marked \(l.count) bills paid", undo: undo) } }.buttonStyle(OutlineButton()).padding(.vertical, 12).plainRow().listRowSeparator(.hidden)
+            }
+        }
+    }
+}
+
+// MARK: One bill
+
+/// The page of one bill: what is owed and until when, the best way to pay it, other ways, and its papers. What is taken by itself has nothing to
+/// pay and says how to end it. Caboose's own page, so nothing here asks first.
 struct BillCasePage: View {
     let place: BillPlace
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
-    @Query private var found: [Folder]
+    @Environment(\.openURL) private var openURL
     /// Your health, for the visit of a medical bill.
     @Query(filter: #Predicate<Folder> { $0.kindName == "health" }) private var health: [Folder]
     @State private var ticket: FolderMail?
     @State private var back: Back?
+    @State private var more = false
     @State private var moving = false
     @State private var cancelSheet = false
     @State private var addContract = false
     @State private var writing = false
-    @Environment(\.dynamicTypeSize) private var type
+    @State private var copying = false
+    @State private var code = false
     private struct Back: Identifiable { let id = UUID(), said: String, undo: (() -> Void)? }
 
-    init(place: BillPlace) { self.place = place; let id = place.folder; _found = Query(filter: #Predicate { $0.id == id }) }
     private var desk: FolderDesk { app.folders }
+    private var today: Day { Day(.now, .current) }
+    /// iOS does not say which app opens a UPI link, so its code is shown to be scanned.
+    private func ways(_ c: BillCase) -> [BillsPage.Way] { BillsPage.ways(c, codeFirst: true) }
 
     var body: some View {
-        let f = found.first, state = f.map { FolderState($0.mails, $0.entries) } ?? FolderState([], []), today = Day(.now, state.zone)
-        let c = BillCases.of(state, zone: state.zone, today: today).first { $0.id == place.step }, medical = c?.section == "medical"
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                if let f, let c, let step = state.bills.first(where: { $0.0.id == c.id })?.0 {
-                    page(f, c, step, state, today)
-                } else {
-                    Text("This bill is no longer in the folder.").voice(.body).fixedSize(horizontal: false, vertical: true)
+        BillsHost(folder: place.folder) { f, view, state in
+            let c = view.cases.first { $0.id == place.step }, medical = c?.section == "medical"
+            ScrollViewReader { reader in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        if let c {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text(c.name).voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                                Rule(heavy: true)
+                            }
+                            .id("top")
+                            // The receipt stands in the page under the name, so it covers nothing and is seen with the state it changed.
+                            if let back { UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }, inline: true) }
+                            if BillsPage.asks(c), f.state == .kept {
+                                MissingPart(folder: f, bill: c, cases: view.cases, state: state, today: today, paper: { ticket = $0 }, mail: { read($0, medical) }) { said, undo in back = Back(said: said, undo: undo) } show: { reader.scrollTo($0) }.id(c.info.missing)
+                            } else { page(f, c, view, state) }
+                        } else { Text("This bill is no longer in the folder.").voice(.body).fixedSize(horizontal: false, vertical: true) }
+                    }
+                    .padding(20).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .scrollDismissesKeyboard(.interactively)
+                .onChange(of: back?.id) { if back != nil { withAnimation { reader.scrollTo("top", anchor: .top) } } }
+            }
+            .navigationTitle(c?.name ?? "Bill")
+            .toolbar {
+                // The name stands as the title of the page, as on the folder page, and not twice.
+                ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) }
+                ToolbarItem(placement: .topBarTrailing) { if c != nil, f.state == .kept { Button("More for this bill", systemImage: "ellipsis") { more = true }.tint(Ink.text) } }
+            }
+            .background { Color.clear.choices($more, "More for this bill") { c.map { menu(f, $0, state) } ?? [] } }
+            .background { Color.clear.choices($moving, "Move to") { c.map { c in BillSections.all.filter { $0.key != c.section }.map { s in Choice(label: s.heading, spoken: "Move the bill to \(s.heading)") { move(f, c, s.key) } } } ?? [] } }
+            .paperOpen($ticket, covered: medical) { read($0, medical) }
+            .sheet(isPresented: $cancelSheet) { CancelSubSheet(folder: f, stepId: place.step) { msg in cancelSheet = false; back = Back(said: msg, undo: nil) } }
+            .sheet(isPresented: $addContract) { FolderAddSheet(folder: f, initialChoice: .photo) { msg, _ in addContract = false; back = Back(said: msg, undo: nil); desk.look(f.id, asked: true) } }
+            .sheetUnderLock(isPresented: $copying) { if let c { BillCopy(bill: BillsPage.details(c.info), warn: BillsPage.noPay(c.info)) {} } }
+            .sheetUnderLock(isPresented: $code) { if let c, let b = BillsPage.code(c.info) { BillCodeView(bill: b, warn: BillsPage.noPay(c.info)) } }
+            .sheet(isPresented: $writing) {
+                if let c {
+                    let step = state.bills.first { $0.0.id == c.id }?.0
+                    let mail = step.flatMap { s in state.mails.first { $0.id == s.mail && !$0.isPaper && !$0.own } } ?? state.mails.last { m in !m.isPaper && !m.own && c.papers.contains { $0.mail == m.id } }
+                    let earlier = c.earlier, proof = earlier.flatMap(BillMail.paidOf)
+                    let day = proof.flatMap { $0.day.isEmpty ? nil : Day($0.day) } ?? (proof?.undated == true ? nil : earlier.map { Day($0.at, state.zone) })
+                    BillPaidMailSheet(folder: f, caseName: c.name, initial: BillMail.paidDraft(c, proof: proof, paid: day, replyTo: mail?.sender ?? "", today: today), boxId: mail?.box ?? 0) { msg in
+                        writing = false
+                        back = Back(said: msg, undo: nil)
+                    }
                 }
             }
-            .padding(20).frame(maxWidth: .infinity, alignment: .leading)
         }
-        .groundedFlush().navigationTitle(c?.name ?? "Bill").toolbarTitleDisplayMode(.inline)
-        // The name stands as the title of the page, as on the folder page, and not twice.
-        .toolbar { ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) } }
-        .paperOpen($ticket, covered: medical) { read($0, medical) }
-        .sheet(isPresented: $cancelSheet) { if let f = found.first { CancelSubSheet(folder: f, stepId: place.step) { msg in cancelSheet = false; back = Back(said: msg, undo: nil) } } }
-        .sheet(isPresented: $addContract) { if let f = found.first { FolderAddSheet(folder: f, initialChoice: .photo) { msg, _ in addContract = false; back = Back(said: msg, undo: nil); desk.look(f.id, asked: true) } } }
+        .groundedFlush().toolbarTitleDisplayMode(.inline)
         .task(id: back?.id) { if back != nil, (try? await Task.sleep(for: .seconds(FolderRenameSheet.undoSeconds))) != nil { back = nil } }
-        .sheet(isPresented: $writing) {
-            if let f = found.first,
-               let c = BillCases.of(FolderState(f.mails, f.entries), zone: TimeZone.current, today: Day(.now, .current)).first(where: { $0.id == place.step }) {
-                let state = FolderState(f.mails, f.entries)
-                let today = Day(.now, state.zone)
-                let step = state.bills.first { $0.0.id == c.id }?.0
-                let srcMail = step.flatMap { s in state.mails.first { $0.id == s.mail && !$0.isPaper && !$0.own } }
-                    ?? state.mails.last { m in !m.isPaper && !m.own && c.papers.contains { $0.mail == m.id } }
-                let earlierPaid = c.open && c.papers.count > 1 ? c.papers.dropLast().lazy.compactMap { p in state.bills.first { $0.0.id == p.step }?.0 }.compactMap { BillCases.paidBy($0, state) }.first : nil
-                let earlierProof = earlierPaid.flatMap(BillMail.paidOf)
-                let earlierDay = earlierProof.flatMap { $0.day.isEmpty ? nil : Day($0.day) } ?? earlierPaid.map { Day($0.at, state.zone) }
-                let draft = BillMail.paidDraft(c, proof: earlierProof, paid: earlierDay, replyTo: srcMail?.sender ?? "", today: today)
-                BillPaidMailSheet(folder: f, caseName: c.name, initial: draft, boxId: srcMail?.box ?? 0) { msg in
-                    writing = false
-                    back = Back(said: msg, undo: nil)
-                }
-            }
-        }
     }
 
     /// The mail page of a medical bill is under the lock, as its papers are.
     private func read(_ m: FolderMail, _ medical: Bool) { router.path.append(.mail(FolderPlace(folder: place.folder, mail: m.id, locked: medical))) }
 
-    @ViewBuilder private func page(_ f: Folder, _ c: BillCase, _ step: FolderEntry, _ state: FolderState, _ today: Day) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(c.name).voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-            Rule(heavy: true)
+    private func menu(_ f: Folder, _ c: BillCase, _ state: FolderState) -> [Choice] {
+        [Choice(label: "Move to another section", detail: "Now under \(BillSections.heading(c.section))", icon: "arrow.right.square") { moving = true }]
+            + (!c.open && !c.settledByPaper ? [Choice(label: "Not paid after all", detail: "It goes back to the bills to pay", icon: "arrow.uturn.backward") {
+                if let done = state.bills.first(where: { $0.0.id == c.id }).flatMap({ BillCases.paidBy($0.0, state) }) { unpaid(f, c, done) }
+            }] : [])
+    }
+
+    @ViewBuilder private func page(_ f: Folder, _ c: BillCase, _ view: BillsView, _ state: FolderState) -> some View {
+        let open = f.state == .kept, debit = c.info.paper == BillPaper.debit, locked = c.section == "medical" && app.lock.shutNow, about = BillsPage.about(c, today, shut: locked)
+        VStack(alignment: .leading, spacing: 4) {
+            if !c.info.amount.isEmpty { BigMoney(c: c, per: !debit ? "" : c.info.sub.billing == BillSubs.month ? " a month" : c.info.sub.billing == BillSubs.year ? " a year" : "") }
+            if !about.isEmpty { Text(about).voice(.body).fixedSize(horizontal: false, vertical: true) }
+            LampLine(text: debit ? c.paid.map { "\($0 < today ? "Taken" : "Will be taken") from your account on \(FolderBill.day($0, today))" } ?? "Taken from your account" : BillsPage.line(c), lamp: BillsPage.lamp(c))
+            ForEach([BillsPage.parts(c), BillsPage.typed(c.info), c.info.counted ? "The day is counted from the date of the bill." : "", c.sums, c.paidTo.isEmpty ? "" : "Paid to \(c.paidTo)",
+                     c.how == BillSections.unsure ? "Section not sure: \(BillSections.heading(c.section)). Move it if it is wrong." : ""].filter { !$0.isEmpty }, id: \.self) { Text(BillWords.glue($0)).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
         }
-        // The receipt of Paid stands in the page under the name, so it covers nothing and is seen with the state it changed.
-        if let back { UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }, inline: true) }
-        VStack(alignment: .leading, spacing: 14) {
-            let futureDebit = c.info.paper == BillPaper.debit && c.paid.map { $0 > today } == true
-            if !c.amount.isEmpty { line(c.open || futureDebit ? "Amount now" : "Amount paid") { Text(Self.keep(c.amount)).voice(.title).fixedSize(horizontal: false, vertical: true) } }
-            if c.info.paper == BillPaper.debit {
-                line("Taken on") {
-                    Text(c.paid.map { FolderBill.day($0, today).replacingOccurrences(of: " ", with: "\u{00A0}") } ?? "No pay-by day").voice(.body).fixedSize(horizontal: false, vertical: true)
-                    if c.info.counted { Text("Counted from the date of the bill").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
-                }
-            } else if !c.settledByPaper && (c.open || c.due != nil) {
-                line("Pay by") {
-                    Text(c.due.map { FolderBill.day($0, today).replacingOccurrences(of: " ", with: "\u{00A0}") } ?? "No pay-by day").voice(.body).fixedSize(horizontal: false, vertical: true)
-                    if c.info.counted { Text("Counted from the date of the bill").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
-                }
-            }
-            line("State") { BillState(c: c) }
-            if !c.again.isEmpty {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(c.again).voice(.body).fixedSize(horizontal: false, vertical: true)
-                    if f.state == .kept {
-                        ButtonPairView {
-                            Button("I paid, write to them") { writing = true }.buttonStyle(MainButton())
-                            if let prior = earlierPaid(c, state) {
-                                Button("Not paid after all") { notPaidEntry(f, prior) }.buttonStyle(OutlineButton())
-                            }
-                        }
-                    }
-                }
-            }
-            if !c.sums.isEmpty { line("Check the amount") { Text(Self.keep(c.sums)).voice(.strong).fixedSize(horizontal: false, vertical: true) } }
-            if let visit = BillVisit.line(c.info, today) { line("Visit") { Text(visit).voice(.body).fixedSize(horizontal: false, vertical: true) } }
-            line("Section") {
-                Text(BillSections.heading(c.section)).voice(.body).fixedSize(horizontal: false, vertical: true)
-                if c.how == BillSections.unsure { Text("Section not sure. Move it if it is wrong.").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
-            }
-        }
-        .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
-        if c.section == BillSections.subscriptions {
-            let sub = BillSubs.sub(c, today)
+        if debit { Text("Nothing to do").voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader) }
+        if c.open, !BillsPage.noPay(c.info).isEmpty { Text(BillsPage.noPay(c.info)).voice(.strong).fixedSize(horizontal: false, vertical: true) }
+        if open, let cmp = c.compare { CompareView(cmp: cmp, today: today) { join(f, c, $0) } }
+        if !c.again.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                Stencil("Subscription").padding(.top, 6).accessibilityAddTraits(.isHeader)
-                VStack(alignment: .leading, spacing: 14) {
-                    if !sub.what.isEmpty { line("What for") { Text(sub.what.prefix(1).uppercased() + sub.what.dropFirst()).voice(.body).fixedSize(horizontal: false, vertical: true) } }
-                    if !sub.money.isEmpty { line("Amount") { Text(sub.money).voice(.body).fixedSize(horizontal: false, vertical: true) } }
-                    if !sub.next.isEmpty { line("Next charge") { Text(sub.next.replacingOccurrences(of: " ", with: "\u{00A0}")).voice(.body).fixedSize(horizontal: false, vertical: true) } }
-                    line("How to end it") { Text(sub.howToEnd).voice(.body).fixedSize(horizontal: false, vertical: true) }
-                    if !sub.ends.isEmpty { line("Ends") { Text(sub.ends).voice(.body).fixedSize(horizontal: false, vertical: true) } }
-                    if !sub.sub.term.value.isEmpty { clauseLine("Term", sub.sub) }
-                    if !sub.sub.notice.value.isEmpty { clauseLine("Notice period", sub.sub, clause: sub.sub.notice) }
-                    if !sub.sub.renewal.value.isEmpty { clauseLine("Renewal", sub.sub, clause: sub.sub.renewal) }
-                }
-                .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
-            }
-            if f.state == .kept {
-                Button("Write to cancel") { if !sub.cancelUrl.isEmpty { openCancelPage(sub.cancelUrl) } else { cancelSheet = true } }
-                    .buttonStyle(OutlineButton()).accessibilityLabel("Write to cancel \(c.name)")
-                if sub.end == "End date not known" {
-                    Button("Add \(sub.name) contract") { addContract = true }.buttonStyle(OutlineButton())
+                Text(c.again).voice(.body).fixedSize(horizontal: false, vertical: true)
+                if open {
+                    ActionPair {
+                        if let prior = c.earlier { Button("Not paid after all") { unpaid(f, c, prior) }.buttonStyle(OutlineButton()) }
+                    } main: { Button("I paid, write to them") { writing = true }.buttonStyle(MainButton()) }
                 }
             }
         }
-        if f.state == .kept, let cmp = c.compare { compare(f, c, cmp, today) }
-        if f.state == .kept {
-            Button(moving ? "Keep it here" : "Move to another section") { moving.toggle() }.buttonStyle(OutlineButton())
-        }
-        if f.state == .kept, moving {
-            VStack(alignment: .leading, spacing: 10) {
-                Stencil("Move to").padding(.top, 6).accessibilityAddTraits(.isHeader)
-                VStack(alignment: .leading, spacing: 0) {
-                    let others = BillSections.all.filter { $0.key != c.section }
-                    ForEach(Array(others.enumerated()), id: \.element.key) { i, s in
-                        if i > 0 { Rule() }
-                        Button { move(f, c, s.key) } label: {
-                            Text(s.heading).voice(.body).fixedSize(horizontal: false, vertical: true)
-                                .padding(.horizontal, 14).padding(.vertical, 14).frame(maxWidth: .infinity, minHeight: 56, alignment: .leading).contentShape(.rect)
-                        }
-                        .buttonStyle(.plain).accessibilityLabel("Move the bill to \(s.heading)")
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading).card()
+        if open, c.unknown {
+            // Nobody knows whether it is paid, so that is the question, and how to pay it comes after the answer.
+            VStack(spacing: 8) {
+                // While two papers are compared, that question is the main one.
+                if c.compare != nil { Button("I paid it") { paid(f, c) }.buttonStyle(OutlineButton()) } else { Button("I paid it") { paid(f, c) }.buttonStyle(MainButton()) }
+                Button("Not paid yet") { owed(f, c) }.buttonStyle(OutlineButton())
+            }
+        } else if open, c.open, let main = ways(c).first {
+            VStack(alignment: .leading, spacing: 8) {
+                // While two papers are compared or a sender asks again, that question is the main one.
+                if c.compare != nil || !c.again.isEmpty { Button(name(main)) { go(main, f, c, state) }.buttonStyle(OutlineButton()) } else { Button(name(main)) { go(main, f, c, state) }.buttonStyle(MainButton()) }
+                Button("I paid it") { paid(f, c) }.buttonStyle(OutlineButton())
+                if let hint = hint(main, c) { Text(hint).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
             }
         }
+        if !locked, let visit = BillVisit.line(c.info, today) { Text(visit).voice(.body).fixedSize(horizontal: false, vertical: true) }
         // The visit is in Your health already: this links to it and holds no copy.
         if c.section == "medical", let h = health.first(where: { $0.state != .removed }),
            BillVisit.inHealth(c.info.treated, FolderPapers.counted(h.mails, h.entries).filter { !$0.gone && $0.kind == .appointment }.map { (id: Int64($0.id), value: $0.value) }) != nil {
-            Button("See the visit in Your health") { router.path.append(.folder(h.id)) }.buttonStyle(OutlineButton())
+            Panel { GoRow(title: "See the visit in Your health") { router.path.append(.folder(h.id)) }.inPanel() }
         }
-        let account = c.settledByPaper ? "" : c.info.account.filter { !$0.isWhitespace }, reference = c.settledByPaper ? "" : c.info.reference
-        if !account.isEmpty || !reference.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                Stencil(c.open ? "Pay to" : "Paid to").padding(.top, 6).accessibilityAddTraits(.isHeader)
-                VStack(alignment: .leading, spacing: 14) {
-                    Text(c.paidTo.isEmpty ? c.name : c.paidTo).voice(.strong).lineLimit(3).minimumScaleFactor(0.6).fixedSize(horizontal: false, vertical: true)
-                    if !account.isEmpty { copyable("Account", stride(from: 0, to: account.count, by: 4).map { i in String(Array(account)[i..<min(i + 4, account.count)]) }.joined(separator: " "), account) }
-                    if !reference.isEmpty { copyable("Reference", reference, reference) }
-                }
-                .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
-            }
-        }
-        let receiptMail: FolderMail? = {
-            guard let proof = c.paidProof, proof.how == BillMail.howMail, proof.mail > 0, let m = state.mails.first(where: { $0.id == proof.mail }),
-                  !c.papers.contains(where: { $0.mail == m.id }) else { return nil }
-            return m
-        }()
-        if c.papers.count > 1 || receiptMail != nil {
-            VStack(alignment: .leading, spacing: 10) {
-                Stencil("Steps").padding(.top, 6).accessibilityAddTraits(.isHeader)
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(c.papers.enumerated()), id: \.element.step) { i, p in
-                        if let m = state.mails.first(where: { $0.id == p.mail }) {
-                            if i > 0 { Rule() }
-                            let dateText = p.day.map { FolderBill.day($0, today) }
-                            let amtText = [p.info.amount, p.info.currency].filter { !$0.isEmpty }.joined(separator: " ").nilIfEmpty
-                            let detail = Self.keep(m.isPaper
-                                ? [dateText, amtText].compactMap(\.self).joined(separator: ", ")
-                                : [BillMail.stepMailSource(m), dateText, amtText].compactMap(\.self).joined(separator: ", "))
-                            Button {
-                                if m.isPaper { ticket = m } else { read(m, c.section == "medical") }
-                            } label: {
-                                HStack(spacing: 12) {
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text(p.label).voice(.strong).fixedSize(horizontal: false, vertical: true)
-                                        Text(detail).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
-                                    }
-                                    .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-                                    if !type.isAccessibilitySize { Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Ink.faint).accessibilityHidden(true) }
-                                }
-                                .padding(.horizontal, 14).padding(.vertical, 12).frame(maxWidth: .infinity, minHeight: 56, alignment: .leading).contentShape(.rect)
-                            }
-                            .buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityLabel(m.isPaper ? "Open the \(p.label) paper" : "Open the \(p.label) mail")
-                        }
-                    }
-                    if let rm = receiptMail {
-                        if !c.papers.isEmpty { Rule() }
-                        let rDay = c.paid.map { FolderBill.day($0, today) }
-                        let detail = Self.keep([BillMail.stepMailSource(rm), rDay].compactMap(\.self).joined(separator: ", "))
-                        Button {
-                            read(rm, c.section == "medical")
-                        } label: {
-                            HStack(spacing: 12) {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text("Payment confirmation").voice(.strong).fixedSize(horizontal: false, vertical: true)
-                                    Text(detail).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
-                                }
-                                .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-                                if !type.isAccessibilitySize { Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Ink.faint).accessibilityHidden(true) }
-                            }
-                            .padding(.horizontal, 14).padding(.vertical, 12).frame(maxWidth: .infinity, minHeight: 56, alignment: .leading).contentShape(.rect)
-                        }
-                        .buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityLabel("Open payment confirmation mail")
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading).card()
-            }
-        } else if let paper = state.mails.first(where: { $0.id == step.mail }) {
-            // The rows of a medical case stay open; its paper opens only after the lock, as health papers do.
-            let locked = c.section == "medical" && { _ = app.lock.revision; return app.lock.isShut }()
-            VStack(alignment: .leading, spacing: 10) {
-                Stencil("Steps").padding(.top, 6).accessibilityAddTraits(.isHeader)
-                if locked {
-                    Button { Task { _ = await app.lock.unlock() } } label: {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("Unlock to open the paper").voice(.strong).fixedSize(horizontal: false, vertical: true)
-                            Text("Papers of a medical bill are kept as safe as Your health.").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
-                        }
-                        .multilineTextAlignment(.leading).padding(14).frame(maxWidth: .infinity, minHeight: 56, alignment: .leading).card(Ink.edge).contentShape(.rect)
-                    }
-                    .buttonStyle(.plain).accessibilityHint("Asks for your screen lock")
-                } else {
-                Button {
-                    if paper.isPaper { ticket = paper } else { read(paper, c.section == "medical") }
-                } label: {
-                    HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(paper.subject.isBlank ? "The bill" : paper.subject).voice(.strong).fixedSize(horizontal: false, vertical: true)
-                            Text(paper.isPaper ? PaperWords.from(paper) : BillMail.stepMailSource(paper)).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
-                        }
-                        .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-                        if !type.isAccessibilitySize { Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Ink.faint).accessibilityHidden(true) }
-                    }
-                    .padding(14).frame(maxWidth: .infinity, minHeight: 56, alignment: .leading).card().contentShape(.rect)
-                }
-                .buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityHint(paper.isPaper ? "Opens its paper" : "Opens its mail")
+        let others = c.unknown ? [] : Array(ways(c).dropFirst())
+        if open, !others.isEmpty {
+            Titled("Other ways") {
+                ForEach(Array(others.enumerated()), id: \.element) { i, w in
+                    if i > 0 { Rule() }
+                    GoRow(title: w == .page ? "Pay on their page" : name(w), line: w == .page ? hostLine(c) : w == .code ? "To scan it with another phone" : w == .copy ? "Account, reference, amount" : "") { go(w, f, c, state) }.inPanel()
                 }
             }
         }
-        if f.state == .kept {
-            if c.open {
-                // Pay first at every size, and the two stacked full width when they do not fit side by side.
-                Pair { payButton(c, source(state, step)); paidButton(f, c) }
-            } else if !c.settledByPaper {
-                Button("Not paid after all") { notPaid(f, step, state) }.buttonStyle(OutlineButton())
+        if open, c.open, !c.unknown, ways(c).first == .page, !c.info.reference.isEmpty {
+            Titled("Their page may ask for") {
+                VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) { Text(c.info.reference).voice(.strong).textSelection(.enabled).fixedSize(horizontal: false, vertical: true); Text("Reference").voice(.small, Ink.soft) }.accessibilityElement(children: .combine)
+                    BillCopyButton(title: "Reference", value: c.info.reference, outline: true)
+                }
+                .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        let taken = BillsPage.taken(view.cases, today).first { $0.sub.id == c.id }
+        if open, let sub = taken?.sub ?? (c.section == BillSections.subscriptions ? BillSubs.sub(c, today) : nil) { ending(sub, debit) }
+        papers(c, taken, state)
+    }
+
+    // MARK: Paying
+
+    private func name(_ w: BillsPage.Way) -> String {
+        switch w { case .upi: "Pay with a UPI app"; case .bank: "Open in my bank app"; case .page: "Open their payment page"; case .code: "Show the code"; case .copy: "Copy details"; case .paper: "Open the paper" }
+    }
+    private func hostLine(_ c: BillCase) -> String { "\(BillsPage.host(c.info.link)), where the mail came from" }
+    private func hint(_ w: BillsPage.Way, _ c: BillCase) -> String? {
+        switch w {
+        case .upi, .copy: nil
+        case .bank: "Caboose shows you the payment first. You confirm it in your bank app."
+        case .page: "\(hostLine(c))."
+        case .code: "Scan it with the app that pays, from another phone."
+        case .paper: c.noAccount.isEmpty ? "No way to pay could be read. The paper says how." : c.noAccount
+        }
+    }
+    private func go(_ w: BillsPage.Way, _ f: Folder, _ c: BillCase, _ state: FolderState) {
+        switch w {
+        case .upi, .code: code = true
+        case .bank: pay(c, state.mails.first { $0.id == c.papers.last?.mail && $0.isPaper }, state.mails.first { $0.id == c.papers.last?.mail })
+        case .page: if let u = URL(string: c.info.link) { openURL(u) }
+        case .copy: copying = true
+        case .paper: if let m = state.mails.first(where: { $0.id == c.papers.last?.mail }) { look(m, c) }
+        }
+    }
+    /// The bill card of Pay a bill, read again from the paper of the bill, in a new chat.
+    private func pay(_ c: BillCase, _ paper: FolderMail?, _ mail: FolderMail?) {
+        let chat = ChatModel(app), file = paper?.file, data = file.flatMap { try? Data(contentsOf: FolderFiles.url(app.store, $0)) }
+        router.open(chat)
+        chat.payFrom(data, kind: file?.kind ?? "", words: (paper ?? mail)?.text ?? "", own: BillsPage.own(c.info))
+    }
+
+    // MARK: Its papers and its end
+
+    private func look(_ m: FolderMail, _ c: BillCase) { if m.isPaper { ticket = m } else { read(m, c.section == "medical") } }
+
+    @ViewBuilder private func papers(_ c: BillCase, _ taken: BillsPage.Taken?, _ state: FolderState) -> some View {
+        let receipt: FolderMail? = c.paidProof.flatMap { p in p.how == BillMail.howMail && p.mail > 0 && !c.papers.contains { $0.mail == p.mail } ? state.mails.first { $0.id == p.mail } : nil }
+        let mine = c.papers.reversed().compactMap { p in state.mails.first { $0.id == p.mail }.map { (paper: p, mail: $0) } }, older = taken?.older.count ?? 0
+        // The rows of a medical bill stay open; its papers open only after the lock, as health papers do.
+        if c.section == "medical" && app.lock.shutNow {
+            Titled("Papers") { GoRow(title: "Unlock to open the papers", line: "Papers of a medical bill are kept as safe as Your health.") { Task { _ = await app.lock.unlock() } }.accessibilityHint("Asks for your screen lock").inPanel() }
+        } else if receipt != nil || !mine.isEmpty || older > 0 {
+            Titled("Papers") {
+                if let m = receipt { GoRow(title: "Payment confirmation" + (c.paid.map { " of \(FolderBill.day($0, today))" } ?? ""), line: BillMail.stepMailSource(m)) { look(m, c) }.inPanel() }
+                ForEach(Array(mine.enumerated()), id: \.element.paper.step) { i, x in
+                    if i > 0 || receipt != nil { Rule() }
+                    PaperRow(title: BillsPage.paperTitle(x.paper, mail: !x.mail.isPaper, today), mail: x.mail) { look(x.mail, c) }
+                }
+                if older > 0 {
+                    if receipt != nil || !mine.isEmpty { Rule() }
+                    GoRow(title: older == 1 ? "1 older bill" : "\(older) older bills") { router.path.append(.bills(BillsPlace(folder: place.folder, what: .older(c.id)))) }.inPanel()
+                }
             }
         }
     }
 
-    /// Two papers side by side, and the question whether they are one bill. At the largest text they stand one above the other.
-    @ViewBuilder private func compare(_ f: Folder, _ c: BillCase, _ cmp: Compare, _ today: Day) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Is this the same bill?").voice(.strong).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-            if !cmp.why.isEmpty { Text(Self.keep(cmp.why)).voice(.body).fixedSize(horizontal: false, vertical: true) }
-            if type.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: 12) { side("Earlier", cmp.there, today); side("This paper", cmp.here, today) }
-            } else {
-                HStack(alignment: .top, spacing: 12) { side("Earlier", cmp.there, today); side("This paper", cmp.here, today) }
-            }
-            ActionPair {
-                Button("Not the same") { join(f, c, false) }.buttonStyle(OutlineButton()).accessibilityLabel("These papers are not the same bill")
-            } main: {
-                Button("Same bill") { join(f, c, true) }.buttonStyle(MainButton()).accessibilityLabel("These papers are the same bill")
+    /// How a subscription ends, in the words of its papers, and the letter that ends it. A bill of power or rent that names no contract is only a bill.
+    @ViewBuilder private func ending(_ sub: BillSubs.Sub, _ debit: Bool) -> some View {
+        let clauses = [sub.sub.term, sub.sub.notice, sub.sub.renewal, sub.sub.cancelBy]
+        if debit || !clauses.allSatisfy(\.value.isEmpty) || !sub.cancelUrl.isEmpty {
+            Titled("How to end it") {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(BillWords.days(sub.howToEnd)).voice(.body).fixedSize(horizontal: false, vertical: true)
+                    if !sub.ends.isEmpty { Text(BillWords.days(sub.ends)).voice(.body).fixedSize(horizontal: false, vertical: true) }
+                    ForEach(clauses.map(\.quote).filter { !$0.isEmpty }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }, id: \.self) { Text("\"\($0)\"").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
+                }
+                .accessibilityElement(children: .combine).padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                Rule()
+                GoRow(title: "Write to cancel") { if sub.cancelUrl.isEmpty { cancelSheet = true } else { openCancelPage(sub.cancelUrl) } }.accessibilityLabel("Write to cancel \(sub.name)").inPanel()
+                if sub.end == "End date not known" { Rule(); GoRow(title: "Add the contract", line: "Then Caboose can say until when to cancel") { addContract = true }.inPanel() }
             }
         }
     }
-    private func side(_ title: String, _ p: CasePaper, _ today: Day) -> some View {
+
+    // MARK: What the person says of it
+
+    private func paid(_ f: Folder, _ c: BillCase) { if let undo = BillsPaid.mark(app, f, [c]) { back = Back(said: "Marked paid", undo: undo) } }
+    private func owed(_ f: Folder, _ c: BillCase) {
+        if let old = desk.word(f, { $0.notPaidYet(f, step: c.id) }) { back = Back(said: "Marked not paid yet") { undo(f, [old]) } }
+    }
+    private func undo(_ f: Folder, _ old: [FolderEntry]) { Task { await desk.act(f) { await $0.undo(f, entries: old) } } }
+    private func move(_ f: Folder, _ c: BillCase, _ section: String) {
+        if let old = desk.word(f, { $0.moveBill(f, step: c.id, to: section) }) { back = Back(said: "Moved to \(BillSections.heading(section))") { undo(f, [old]) } }
+    }
+    private func join(_ f: Folder, _ c: BillCase, _ same: Bool) {
+        if let old = desk.word(f, { $0.joinBill(f, step: c.id, same: same) }) { back = Back(said: same ? "Joined to the bill" : "Kept apart") { undo(f, [old]) } }
+    }
+    private func unpaid(_ f: Folder, _ c: BillCase, _ done: FolderEntry) {
+        Task {
+            let old = await desk.act(f) { await $0.unpaid(f, c, done) }
+            if !old.isEmpty { back = Back(said: "Marked unpaid") { undo(f, old) } }
+        }
+    }
+
+    /// A sum, an amount and its currency stay on one line each. At display time only.
+    nonisolated static func keep(_ s: String) -> String { BillWords.glue(s) }
+}
+
+extension View {
+    /// A row inside a panel, at its margins.
+    func inPanel() -> some View { padding(.horizontal, 14).padding(.vertical, 6) }
+}
+struct Panel<Content: View>: View {
+    @ViewBuilder let content: Content
+    var body: some View { VStack(alignment: .leading, spacing: 0) { content }.frame(maxWidth: .infinity, alignment: .leading).card() }
+}
+/// A heading over a panel.
+struct Titled<Content: View>: View {
+    let title: String
+    let content: Content
+    init(_ title: String, @ViewBuilder _ content: () -> Content) { self.title = title; self.content = content() }
+    var body: some View { VStack(alignment: .leading, spacing: 8) { Stencil(title).accessibilityAddTraits(.isHeader); Panel { content } } }
+}
+
+/// What a paper is: "PDF, 2 pages, and the mail it came with". The pages are counted from the file.
+private struct PaperRow: View {
+    let title: String, mail: FolderMail, tap: () -> Void
+    @Environment(AppModel.self) private var app
+    @State private var pages: Int?
+    var body: some View {
+        GoRow(title: title, line: mail.isPaper ? BillsPage.paperLine(pdf: mail.file?.kind == PaperFile.pdf && mail.paper != .camera, pages: pages, scanned: mail.paper == .camera, withMail: mail.part != nil) : BillsPage.inMail, tap: tap)
+            .accessibilityHint(mail.isPaper ? "Opens its paper" : "Opens its mail").inPanel()
+            .task { if let file = mail.file, file.kind == PaperFile.pdf { pages = PDFDocument(url: FolderFiles.url(app.store, file))?.pageCount } }
+    }
+}
+
+/// Two papers side by side, and the question whether they are one bill. At the largest text they stand one above the other.
+private struct CompareView: View {
+    let cmp: Compare, today: Day, answer: (Bool) -> Void
+    @Environment(\.dynamicTypeSize) private var type
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Is this the same bill?").voice(.strong).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+            if !cmp.why.isEmpty { Text(BillWords.glue(cmp.why)).voice(.body).fixedSize(horizontal: false, vertical: true) }
+            let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+            layout { side("Earlier", cmp.there); side("This paper", cmp.here) }
+            ActionPair {
+                Button("Not the same") { answer(false) }.buttonStyle(OutlineButton()).accessibilityLabel("These papers are not the same bill")
+            } main: {
+                Button("Same bill") { answer(true) }.buttonStyle(MainButton()).accessibilityLabel("These papers are the same bill")
+            }
+        }
+    }
+    private func side(_ title: String, _ p: CasePaper) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title).voice(.small, Ink.soft)
-            Text(p.label + (p.day.map { ", " + FolderBill.day($0, today).replacingOccurrences(of: " ", with: "\u{00A0}") } ?? "")).voice(.strong).fixedSize(horizontal: false, vertical: true)
+            Text(p.label + (p.day.map { ", " + BillWords.days(FolderBill.day($0, today)) } ?? "")).voice(.strong).fixedSize(horizontal: false, vertical: true)
             let amount = [p.info.amount, p.info.currency].filter { !$0.isEmpty }.joined(separator: " ")
-            if !amount.isEmpty { Text(Self.keep(amount)).voice(.strong).fixedSize(horizontal: false, vertical: true) }
+            if !amount.isEmpty { Text(BillWords.glue(amount)).voice(.strong).fixedSize(horizontal: false, vertical: true) }
             if !p.info.number.isEmpty { Text("Number \(p.info.number)").voice(.body).fixedSize(horizontal: false, vertical: true) }
-            ForEach(Array(p.info.lines.enumerated()), id: \.offset) { _, l in
-                Text(Self.keep("\(l.label.prefix(1).uppercased() + l.label.dropFirst()) \(l.amount)")).voice(.body).fixedSize(horizontal: false, vertical: true)
-            }
-            if let d = Day(p.info.due) { Text("Pay by " + FolderBill.day(d, today).replacingOccurrences(of: " ", with: "\u{00A0}")).voice(.body).fixedSize(horizontal: false, vertical: true) }
+            ForEach(Array(p.info.lines.enumerated()), id: \.offset) { _, l in Text(BillWords.glue("\(l.label.prefix(1).uppercased() + l.label.dropFirst()) \(l.amount)")).voice(.body).fixedSize(horizontal: false, vertical: true) }
+            if let d = Day(p.info.due) { Text("Pay by " + BillWords.days(FolderBill.day(d, today))).voice(.body).fixedSize(horizontal: false, vertical: true) }
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading).card().accessibilityElement(children: .combine)
     }
-    /// A sum, an amount and its currency stay on one line each: no break before the plus or inside "1,257.50 EUR". At display time only.
-    static func keep(_ s: String) -> String {
-        s.replacingOccurrences(of: " + ", with: "\u{00A0}+ ").replacingOccurrences(of: #"(\d) (EUR|USD|GBP|CHF)"#, with: "$1\u{00A0}$2", options: .regularExpression)
-    }
-    private func join(_ f: Folder, _ c: BillCase, _ same: Bool) {
-        guard let old = desk.word(f, { $0.joinBill(f, step: c.id, same: same) }) else { return }
-        back = Back(said: same ? "Joined to the bill" : "Kept apart") { Task { await desk.act(f) { await $0.undo(f, entries: [old]) } } }
-    }
-
-    private func source(_ state: FolderState, _ step: FolderEntry) -> FolderMail? { state.mails.first { $0.id == step.mail && $0.isPaper } }
-    private func payButton(_ c: BillCase, _ paper: FolderMail?) -> some View {
-        Button("Pay") { pay(paper) }.buttonStyle(MainButton()).accessibilityLabel("Pay \(c.name)")
-    }
-    private func paidButton(_ f: Folder, _ c: BillCase) -> some View {
-        Button("Paid") { paid(f, c) }.buttonStyle(OutlineButton()).accessibilityLabel("Paid, mark it paid")
-    }
-
-    private func clauseLine(_ label: String, _ d: BillSubs.Data, clause: BillSubs.Clause? = nil) -> some View {
-        let c = clause ?? d.term
-        return line(label) {
-            Text(c.value).voice(.body).fixedSize(horizontal: false, vertical: true)
-            if !c.quote.isEmpty { Text(c.quote).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
-        }
-    }
-    private func line(_ label: String, @ViewBuilder _ value: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(label).voice(.small, Ink.soft)
-            value()
-        }
-        .frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
-    }
-    /// A value on its own line that wraps anywhere, with Copy under it.
-    private func copyable(_ label: String, _ shown: String, _ copied: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            line(label) { Text(shown).voice(.mono).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
-            BillCopyButton(title: label, value: copied, outline: true)
-        }
-    }
-
-    private func paid(_ f: Folder, _ c: BillCase) {
-        guard let done = desk.word(f, { $0.done(f, step: c.id) }) else { return }
-        back = Back(said: "Marked paid") { desk.word(f) { $0.untell(f, [done]) } }
-    }
-    private func move(_ f: Folder, _ c: BillCase, _ section: String) {
-        moving = false
-        guard let old = desk.word(f, { $0.moveBill(f, step: c.id, to: section) }) else { return }
-        back = Back(said: "Moved to \(BillSections.heading(section))") { Task { await desk.act(f) { await $0.undo(f, entries: [old]) } } }
-    }
-    private func earlierPaid(_ c: BillCase, _ state: FolderState) -> FolderEntry? {
-        guard c.open, c.papers.count > 1 else { return nil }
-        return c.papers.dropLast().lazy.compactMap { p in state.bills.first { $0.0.id == p.step }?.0 }.compactMap { BillCases.paidBy($0, state) }.first
-    }
-    private func notPaidEntry(_ f: Folder, _ done: FolderEntry) {
-        Task {
-            let old = await desk.act(f) { await $0.takeOut(f, done.id) }
-            if !old.isEmpty { back = Back(said: "Marked unpaid") { Task { await desk.act(f) { await $0.undo(f, entries: old) } } } }
-        }
-    }
-    private func notPaid(_ f: Folder, _ step: FolderEntry, _ state: FolderState) {
-        guard let done = BillCases.paidBy(step, state) else { return }
-        notPaidEntry(f, done)
-    }
-    /// The bill card of Pay a bill, unchanged, read again from the paper of the case, in a new chat.
-    private func pay(_ paper: FolderMail?) {
-        let chat = ChatModel(app)
-        let file = paper?.file
-        let data = file.flatMap { try? Data(contentsOf: FolderFiles.url(app.store, $0)) }
-        router.open(chat)
-        chat.payFrom(data, kind: file?.kind ?? "", words: paper?.text ?? "")
-    }
 }
-
-/// "Pay by Mon 28 Dec" with non-breaking spaces so the label and date stay together on one line.
-struct PayBy: View {
-    let payBy: String
-    var body: some View {
-        let label = "Pay by "
-        let date = payBy.hasPrefix(label) ? String(payBy.dropFirst(label.count)).replacingOccurrences(of: " ", with: "\u{00A0}") : payBy
-        if !payBy.hasPrefix(label) { Text(payBy).voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true) }
-        else { Text("Pay\u{00A0}by\u{00A0}\(date)").voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true) }
-    }
-}
-
-/// The month of the line under To pay next: what is open, what was paid and what is not counted, each case a row that opens its page.
-struct BillMonthSheet: View {
-    let month: BillTotals.Month, open: (BillCase) -> Void
-    @Environment(\.dismiss) private var dismiss
-    var body: some View {
-        VStack(spacing: 0) {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                Text(month.name).voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-                Text(BillTotals.body(month) ?? "").voice(.body).fixedSize(horizontal: false, vertical: true)
-                section("To pay", month.open.filter { c in !month.check.contains { $0.id == c.id } && c.compare == nil })
-                section("Paid", month.paid.filter { c in !month.check.contains { $0.id == c.id } && c.compare == nil })
-                section(month.waiting.isEmpty ? "Not counted: check the amount" : "Not counted", month.check, waiting: month.waiting)
-            }
-            .padding(20).frame(maxWidth: .infinity, alignment: .leading)
-        }
-        Button("Done") { dismiss() }.buttonStyle(OutlineButton()).padding(.horizontal, 20).padding(.vertical, 12)
-        }
-        .grounded()
-    }
-    @ViewBuilder private func section(_ title: String, _ cases: [BillCase], waiting: [BillCase] = []) -> some View {
-        if !cases.isEmpty || !waiting.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                Stencil(title).accessibilityAddTraits(.isHeader)
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array((cases.map { ($0, false) } + waiting.map { ($0, true) }).enumerated()), id: \.element.0.id) { i, x in
-                        if i > 0 { Rule() }
-                        BillRow(c: x.0, hint: !x.1) { open(x.0) }.padding(.horizontal, 14)
-                        if x.1 { Text(BillTotals.waiting).voice(.body).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 14).padding(.bottom, 12) }
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading).card()
-            }
-        }
-    }
-}
-
-private extension String { var nilIfEmpty: String? { isEmpty ? nil : self } }

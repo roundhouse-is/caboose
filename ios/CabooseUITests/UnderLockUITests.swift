@@ -139,26 +139,29 @@ final class UnderLockUITests: ScreenTest {
 
     private func bill(_ name: String) {
         seen("To pay next")
-        let row = button(name)
+        let row = button(name), more = app.buttons.matching(NSPredicate(format: "label MATCHES '[0-9]+ more.*'")).firstMatch
+        // To pay next shows three, the rest are one tap away.
+        if !row.exists { find(more).tap() }
         for _ in 0..<12 where !(row.exists && row.isHittable) { app.swipeUp() }
-        row.tap(); seen("Amount now")
-        for _ in 0..<6 where !(app.staticTexts["Steps"].exists && app.staticTexts["Steps"].isHittable) { app.swipeUp() }
+        row.tap(); XCTAssert(app.staticTexts["Papers"].waitForExistence(timeout: patience), "the page of \(name) has no papers")
+        for _ in 0..<6 where !(app.staticTexts["Papers"].isHittable && app.staticTexts["Papers"].frame.maxY < app.frame.height - 150) { app.swipeUp() }
     }
     /// Words of the scan that the page of the bill does not have.
     private let scan = "Verwendungszweck"
     func testThePaperOfAMedicalBillIsGoneWhenTheLockShut() async throws {
         launchBills("medical", away: 6)
-        bill("Zahnarztpraxis Beispiel"); tap("Unlock to open the paper")
-        tap("A bill from Zahnarztpraxis Beispiel")
+        bill("Zahnarztpraxis Beispiel"); tap("Unlock to open the papers")
+        paper.tap()
         let opened = try await comes(scan, within: patience)
         XCTAssert(opened, "the paper did not open"); shot("ios-bill-1-open")
         try await leaveAndReturn("ios-bill-2-back-after-six", without: scan)
-        seen("Unlock to open the paper")
+        seen("Unlock to open the papers")
     }
     func testAPaperOfAMedicalBillInSeveralStepsAsksForTheLock() async throws {
         launchBills("join", away: 0, ["CABOOSE_LOCK_PROMPT": "no"])
         bill("Praxis Dr. Muster")
-        tap("Open the")
+        tap("Unlock to open the papers")
+        XCTAssertFalse(paper.waitForExistence(timeout: 4), "a paper is offered without the lock")
         let opened = try await comes(scan, within: 4)
         shot("ios-bill-steps"); XCTAssertFalse(opened, "the paper opened without the lock")
     }
@@ -169,46 +172,45 @@ final class UnderLockUITests: ScreenTest {
         for _ in 0..<14 where !(e.exists && e.isHittable) { app.swipeUp() }
         return e
     }
-    /// The row of a paper: while the lock is shut it has the name of the bill alone.
-    private func papers(_ name: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label == %@", "A bill from \(name)", "\(name) Beispiel")).firstMatch }
-    private func paperRow(_ name: String) -> XCUIElement {
-        if papers(name).exists { return find(papers(name)) }
-        seen("To pay next"); _ = find(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'A bill from'")).firstMatch)
-        let all = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Show all'")).firstMatch
-        let row = papers(name)
-        if !row.exists { for _ in 0..<3 where !all.isHittable { app.swipeUp() }; if all.exists { all.tap() } }
-        return find(row)
-    }
+    /// The row of a paper or of the mail on the page of a bill. It is there only while the lock is open.
+    private var paper: XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Bill of' OR label BEGINSWITH 'Mail of'")).firstMatch }
     func testAMedicalPaperInTheListOfPapersIsGoneWhenTheLockShut() async throws {
         launchBills("medical", away: 6)
-        paperRow("Zahnarztpraxis").tap(); seen(" of 5")
+        bill("Zahnarztpraxis"); tap("Unlock to open the papers"); find(paper).tap()
+        let opened = try await comes(scan, within: patience)
+        XCTAssert(opened, "the paper did not open")
         try await leaveAndReturn("ios-list-paper-back-after-six", without: scan)
-        XCTAssert(text(" of 5").waitForNonExistence(timeout: patience), "the paper stayed open after the lock shut")
+        seen("Unlock to open the papers")
+        XCTAssertFalse(paper.exists, "the paper is offered after the lock shut")
     }
     func testAMedicalPaperInTheListOfPapersAsksForTheLock() async throws {
         launchBills("medical", away: 0, ["CABOOSE_LOCK_PROMPT": "no"])
-        paperRow("Zahnarztpraxis").tap()
+        bill("Zahnarztpraxis"); XCTAssertFalse(paper.exists, "the paper is offered without the lock")
+        tap("Unlock to open the papers")
         let opened = try await comes(scan, within: 4)
-        shot("ios-list-paper-asks"); XCTAssertFalse(opened, "the paper opened without the lock")
+        shot("ios-list-paper-asks"); XCTAssertFalse(opened || paper.exists, "the paper opened without the lock")
     }
     func testAnOrdinaryPaperInYourBillsStaysOpenAndASwipeMeetsNoMedicalOne() async throws {
         launchBills("medical", away: 6, ["CABOOSE_LOCK_PROMPT": "no"])
-        paperRow("Stromwerk").tap(); seen("1 of 1")
+        bill("Stromwerk"); find(paper).tap()
+        let opened = try await comes("Stromwerk", within: patience), scanned = try await comes(scan, within: patience)
+        XCTAssert(opened && scanned, "the paper did not open")
+        app.swipeLeft()
+        let other = try await comes("Zahnarztpraxis", within: 2)
+        XCTAssertFalse(other, "a swipe goes on to a medical paper")
         try await leaveAndReturn()
-        XCTAssertFalse(text("1 of 1").waitForNonExistence(timeout: 3), "the paper of an ordinary bill closed")
-    }
-    private func openMail() {
-        seen("To pay next")
-        find(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Ihre Untersuchung' OR label == 'Radiologie Beispiel'")).firstMatch).tap()
+        let stays = try await comes(scan, within: patience)
+        XCTAssert(stays, "the paper of an ordinary bill closed")
     }
     func testTheMailOfAMedicalBillAsksForTheLock() {
         launchBills("medical-mail", away: 0, ["CABOOSE_LOCK_PROMPT": "no"])
-        openMail(); seen("Your health is locked"); shot("ios-bill-mail-asks")
+        bill("Radiologie Beispiel"); tap("Unlock to open the papers"); shot("ios-bill-mail-asks")
+        XCTAssertFalse(paper.waitForExistence(timeout: 4), "the mail is offered without the lock")
         XCTAssertFalse(text("hier ist die Rechnung").exists, "the mail is read without the lock")
     }
     func testTheMailOfAMedicalBillIsHiddenWhenTheLockShut() async throws {
         launchBills("medical-mail", away: 6)
-        openMail(); seen("hier ist die Rechnung")
+        bill("Radiologie Beispiel"); tap("Unlock to open the papers"); find(paper).tap(); seen("hier ist die Rechnung")
         try await leaveAndReturn("ios-bill-mail-back-after-six", without: "hier ist die Rechnung")
         seen("Your health is locked")
     }
@@ -218,18 +220,30 @@ final class UnderLockUITests: ScreenTest {
         seen("Your health is locked"); shot("ios-bill-pdf-asks")
         XCTAssertFalse(text("Look at it").exists && text("Look at it").isHittable, "what goes in the PDF is seen without the lock")
     }
+    /// The rows and the page of a medical bill show the name, the amount and the day to pay by. What was done shows after the unlock.
+    func testWhatAMedicalBillIsForShowsOnlyWhileTheLockIsOpen() async throws {
+        launchBills("medical-mail", away: 6)
+        func told() -> Bool { ["Treatment on", "Untersuchung", ", treatment"].contains { text($0).exists } }
+        seen("To pay next"); XCTAssert(button("Zahnarztpraxis").waitForExistence(timeout: patience)); XCTAssertFalse(told(), "the page tells what was done")
+        find(button("1 sender may have sent a bill")).tap(); seen("Are these bills?"); seen("Radiologie Beispiel")
+        XCTAssertFalse(told(), "the question tells what was done"); shot("ios-bills-maybe-locked")
+        app.navigationBars.buttons.firstMatch.tap(); seen("1 sender may have sent a bill"); for _ in 0..<4 { app.swipeDown() }
+        bill("Zahnarztpraxis Beispiel"); XCTAssertFalse(told(), "the page of the bill tells what was done"); shot("ios-bill-about-locked")
+        tap("Unlock to open the papers"); XCTAssert(text("Treatment on").waitForExistence(timeout: patience), "nothing tells what was done after the unlock"); shot("ios-bill-about-unlocked")
+        try await leaveAndReturn("ios-bill-about-back-after-six", without: "Treatment on")
+    }
+    /// The page that asks for the missing sum shows the paper itself.
     func testARowOfAMedicalBillHasNoPictureAndOnlyTheNameOfItsBillWhileTheLockIsShut() async throws {
-        launchBills("medical", away: 6)
-        let row = paperRow("Zahnarztpraxis")
-        XCTAssertEqual(row.label, "Zahnarztpraxis Beispiel"); XCTAssertFalse(try pictured(row), "the paper is seen without the lock")
-        XCTAssert(try pictured(paperRow("Stromwerk")), "the ordinary bill has no picture"); shot("ios-bills-papers-locked")
-        find(row).tap(); seen(" of 5"); tap("Close")
-        XCTAssert(text("A bill from Zahnarztpraxis").waitForExistence(timeout: patience), "the row has no words after the unlock")
+        launchBills("medical-gap", away: 6)
+        seen("Have a look"); find(button("Zahnarztpraxis")).tap(); seen("What is the total?")
+        let page = app.buttons["The paper of Zahnarztpraxis Beispiel"]
+        XCTAssertFalse(page.exists, "the paper is seen without the lock"); shot("ios-bills-papers-locked")
+        tap("Unlock to see the paper"); XCTAssert(page.waitForExistence(timeout: patience), "the paper is not shown after the unlock")
         let end = Date.now + patience
-        while try !pictured(paperRow("Zahnarztpraxis")), Date.now < end {}
-        XCTAssert(try pictured(paperRow("Zahnarztpraxis")), "the row has no picture after the unlock"); shot("ios-bills-papers-unlocked")
-        try await leaveAndReturn("ios-bills-papers-back-after-six", without: "A bill from Zahnarztpraxis")
-        XCTAssertEqual(paperRow("Zahnarztpraxis").label, "Zahnarztpraxis Beispiel"); XCTAssertFalse(try pictured(paperRow("Zahnarztpraxis")), "the paper is seen after the lock shut")
+        while try !pictured(page), Date.now < end {}
+        XCTAssert(try pictured(page), "the paper has no picture after the unlock"); shot("ios-bills-papers-unlocked")
+        try await leaveAndReturn("ios-bills-papers-back-after-six", without: scan)
+        XCTAssertFalse(page.exists, "the paper is seen after the lock shut"); XCTAssert(button("Unlock to see the paper").exists)
     }
     /// Whether the row has the white of a page. The ground of the app is not white.
     private func pictured(_ e: XCUIElement) throws -> Bool {

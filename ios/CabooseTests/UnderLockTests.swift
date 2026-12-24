@@ -28,7 +28,7 @@ import Vision
         "AddWatchSheet(": "shopping", "choices(": "menus go through it in Pieces.swift",
     ]
     /// What a single file may open beside it, and why. The page of a bill shows its words without the lock.
-    private static let only = ["FolderRecipe.swift": ["BillMonthSheet(": "the totals of a month", "FolderAddSheet(folder: f, initialChoice: .photo)": "putting a contract in", "BillPaidMailSheet(": "a mail that a bill was paid"]]
+    private static let only = ["FolderRecipe.swift": ["FolderAddSheet(folder: f, initialChoice: .photo)": "putting a contract in", "BillPaidMailSheet(": "a mail that a bill was paid"]]
     private static func bad(_ text: String, in file: String) -> [String] { beside(text).filter { c in !views.keys.contains(where: c.contains) && !(only[file] ?? [:]).keys.contains(where: c.contains) } }
     /// The calls that open something beside the lock, each with what stands in it.
     nonisolated static func beside(_ text: String) -> [String] {
@@ -62,7 +62,7 @@ import Vision
         #expect(Self.files["FolderRecipe.swift"] == nil)
         let text = try String(contentsOf: Self.sources.appending(path: "UI/FolderRecipe.swift"), encoding: .utf8) + "\n  .quickLookPreview($paper)"
         #expect(Self.bad(text, in: "FolderRecipe.swift") == [".quickLookPreview($paper)"])
-        #expect(Self.bad(text, in: "FolderPage.swift").count == 4)
+        #expect(Self.bad(text, in: "FolderPage.swift").count == 3)
     }
     @Test func theGuardSeesASheetBesideTheLock() {
         let text = "a\n  .sheetUnderLock(item: $x) { A() }\n  // .sheet(item: $y) { B() }\n  .sheet(isPresented: $z, onDismiss: { c() }) { FolderShare() }\n  .quickLookPreview($u)"

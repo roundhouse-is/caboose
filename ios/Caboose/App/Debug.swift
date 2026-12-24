@@ -14,7 +14,7 @@ private nonisolated struct PictureExpected: Decodable { let kind: String, lines:
 
 /// What a debug build takes from its launch environment. A release build has none of this. The names are in docs/reference/debug-flags.md.
 enum Debug {
-    private nonisolated static let env = ProcessInfo.processInfo.environment
+    nonisolated static let env = ProcessInfo.processInfo.environment
     static var pictureLookDir: String? { env["CABOOSE_PICTURE_LOOK_DIR"] }
 
     private nonisolated static func wordTokens(_ lines: [String]) -> [String] {
@@ -2322,13 +2322,14 @@ enum Debug {
     /// With `yours`: Your bills with five invented bills around today, one of each state, as the `one-of-each` case of bills.json.
     @MainActor
     static func seedBill(_ app: AppModel, router: Router) {
+        if seedsBillsPage { return seedBillsPage(app, router: router) }
         if billSeed == "subscriptions" || billSeed == "subscriptions_turn" {
             seedYours(app, router: router, subs: true)
             if billSeed == "subscriptions_turn" { router.path = [.timetable] }
             return
         }
         if let billSeed, ["mail", "mail-slow", "mail-where", "statement", "statement-reading", "statement-empty", "statement-error", "start-mail"].contains(billSeed) { return seedMail(app, router: router, mode: billSeed) }
-        if billSeed == "yours" || ["medical", "medical-mail"].contains(billSeed) || billSeed == "join" || billSeed == "bills-paid" { return seedYours(app, router: router, medical: billSeed?.hasPrefix("medical") == true, join: billSeed == "join", paid: billSeed == "bills-paid") }
+        if billSeed == "yours" || ["medical", "medical-mail", "medical-gap"].contains(billSeed) || billSeed == "join" || billSeed == "bills-paid" { return seedYours(app, router: router, medical: billSeed?.hasPrefix("medical") == true, join: billSeed == "join", paid: billSeed == "bills-paid") }
         guard billSeed == "folder" || billSeed == "changed" else { return }
         // A UI test brings its own stand-in server, which Debug.connect sets once the app runs.
         if !app.ready, env["CABOOSE_SERVER_URL"] == nil { app.settings.servers = [ModelServer(url: "http://127.0.0.1:1", name: "Example AI")]; app.settings.out = false }
@@ -2435,7 +2436,7 @@ enum Debug {
         let medicals: [(payee: String, amount: String, due: Day?, paid: Day?, reference: String, section: String, how: String, check: Bool, visit: Visit)] = [
             ("Abrechnungsstelle Nord GmbH", "189.90", today.plus(days: 11), nil, "2026-118804", "medical", "model", false, muster),
             ("Labor Beispiel", "31.00", today.plus(days: 9), nil, "L-5530", "medical", "model", false, (creditor: "", doctor: muster.doctor, treated: muster.treated)),
-            ("Zahnarztpraxis Beispiel", "64.20", today.plus(days: 2), nil, "Z-1180", "medical", "model", false, (creditor: "", doctor: "Dr. Jörg Käfer", treated: today.plus(days: -12))),
+            ("Zahnarztpraxis Beispiel", billSeed == "medical-gap" ? "" : "64.20", today.plus(days: 2), nil, "Z-1180", "medical", "model", false, (creditor: "", doctor: "Dr. Jörg Käfer", treated: today.plus(days: -12))),
             ("Apotheke Beispiel", "12.80", today.plus(days: -3), nil, "A-0071", "medical", "model", false, none),
             ("Stromwerk Beispiel", "84.00", today.plus(days: 4), nil, "KD 40021-7", "subscriptions", "model", false, none),
         ]
@@ -2526,6 +2527,10 @@ enum Debug {
             info.payee = "Radiologie Beispiel"; info.reference = "R-77"
             step.id = f.numbered(); step.mail = mail.id; step.at = mail.at; step.plan = (try? encoder.encode(info)).map { String(decoding: $0, as: UTF8.self) }
             mails.append(mail); entries.append(step)
+            // A mail that may be a bill, in the conversation of the medical one.
+            var maybe = mail
+            maybe.id = f.numbered(); maybe.uid = 2; maybe.subject = "Re: Ihre Untersuchung"; maybe.at = .now.addingTimeInterval(-80_000); maybe.text = "Guten Tag, 58,00 EUR sind offen."; maybe.place = .waits
+            mails.append(maybe)
         }
         f.mails = mails
         f.entries = entries
@@ -2564,6 +2569,9 @@ enum Debug {
 
         let f = app.folders.work.startBills(boxes: Set([gId, pId].filter { $0 != 0 }), since: BillMail.sinceDate(today: today).iso)
         f.checked = .now
+        // Both mailboxes were looked through before, so the page is the one of every day.
+        for b in [gId, pId] { let s = MailBoxSpan(f.id, b); s.uidValidity = 1; s.doneAt = .now; s.open = false; ctx.insert(s) }
+        var told = f.told; told.billsAgain = true; told.billsDone = true; f.told = told
         if mode == "mail-slow" {
             let cursor = MailCursor(folderId: f.id, boxId: gId, cause: ReadCause.slow.rawValue, nextAt: Date.now.addingTimeInterval(30 * 60), failures: 1)
             ctx.insert(cursor)

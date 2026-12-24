@@ -1,0 +1,179 @@
+#if DEBUG
+import SwiftData
+import SwiftUI
+
+/// Your bills as its design shows it, with invented companies and sums, for the pictures of its page: `CABOOSE_SEED_BILL` with `page`,
+/// `page-started`, `page-halfway`, `page-done`, `page-nothing`, `page-no-mail` or `page-asked`. The same as `BillsPageSeed` of the Android app.
+extension Debug {
+    private static var pageSeed: String? { billSeed.flatMap { $0 == "page" || $0.hasPrefix("page-") ? $0 : nil } }
+    static var seedsBillsPage: Bool { pageSeed != nil }
+
+    /// What a search for "roof" finds, in place of a mail server.
+    @MainActor static var foundMails: [(Mailbox, Mail)]? {
+        guard seedsBillsPage, let box = seededBoxes.last else { return nil }
+        return [("Work done, second part", "2026-10-05"), ("When we come", "2026-09-24")].enumerated().map { i, x in
+            (box, Mail(uid: 900 - i, from: "office@gable.example", name: "Gable Roofing", to: "", subject: x.0, date: at(Day(x.1)!), id: "<roof\(i)@gable.example>", unread: false, parsed: Mime.parse(Data())))
+        }
+    }
+    @MainActor private static var seededBoxes: [Mailbox] = []
+
+    /// What reading a mail that the person called a bill leaves: a bill without a day.
+    @MainActor static func billRead(_ app: AppModel, _ f: Folder, _ m: FolderMail) {
+        guard seedsBillsPage, m.name == "Willow Vet" else { return }
+        add(f, FolderBill.Info(payee: "Willow Vet", amount: "58.00", currency: "EUR", section: "one_off", how: "model", paper: BillPaper.pay), mail: m.id, day: Day("2026-12-16")!)
+        app.folders.word(f) { _ in }
+        try? app.store.context.save()
+    }
+
+    private static func at(_ d: Day, _ minutes: Int = 540) -> Date { Moment(d, minutes).date(.current) }
+    @discardableResult private static func add(_ f: Folder, _ i: FolderBill.Info, mail: Int, day: Day) -> FolderEntry {
+        var e = FolderEntry(id: f.numbered(), kind: .step, label: FolderBill.pay, words: FolderBill.words(i), quote: "", mail: mail, at: at(day))
+        e.yours = true; e.due = i.due; e.plan = FolderBill.write(i)
+        f.entries.append(e)
+        return e
+    }
+
+    @MainActor static func seedBillsPage(_ app: AppModel, router: Router) {
+        guard let mode = pageSeed else { return }
+        app.settings.servers = [ModelServer(url: "http://127.0.0.1:1", name: "Roundhouse")]; app.settings.out = false; app.greeting = false
+        if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
+        for b in app.mail.all { app.mail.remove(b) }
+        for (address, name) in [("lena@harbour.example", "Harbour Mail"), ("lena.h@oakpost.example", "Oakpost")] {
+            var b = Mailbox(address, Provider(name: name, imap: "imap.example.com", smtp: "smtp.example.com"), user: address)
+            b.read = true; b.send = true
+            _ = try? app.mail.keep(b, "invented")
+        }
+        seededBoxes = app.mail.all
+        let ctx = app.store.context, today = Day(.now, .current)
+        for old in app.store.everyFolder where old.isBills { ctx.delete(old) }
+        FolderReadStatus.shared.clear()
+        let boxes = seededBoxes.map(\.id), harbour = boxes.first ?? 0, oakpost = boxes.last ?? 0
+        let f = app.folders.work.startBills(boxes: mode == "page-no-mail" ? [] : Set(boxes))
+        router.path = [.folder(f.id)]
+        guard mode != "page-no-mail" else { try? ctx.save(); return }
+        f.checked = at(today, 14 * 60 + 6)
+        var told = f.told; told.billsAgain = true; told.billsDone = mode != "page-done"; f.told = told
+        // The heads of 3,180 mails in two mailboxes, and how many of them are judged.
+        let judged = mode == "page-started" ? 80 : mode == "page-halfway" ? 1_240 : 3_180
+        for i in 0..<3_180 {
+            let h = MailHead(f.id, i % 318 < 241 ? harbour : oakpost, 10_000 + i, sender: "hello@club\(i % 60).example", name: "Club \(i % 60)", subject: "News of the week", at: at(today).addingTimeInterval(-Double(i) * 365 * 86_400 / 3_180))
+            if i < judged { h.close() }
+            ctx.insert(h)
+        }
+        for b in [harbour, oakpost] { let s = MailBoxSpan(f.id, b); s.uidValidity = 1; s.doneAt = judged == 3_180 ? .now : nil; s.open = judged < 3_180; ctx.insert(s) }
+        if mode == "page" || mode == "page-done" || mode == "page-halfway" || mode == "page-asked" { bills(app, f, mode, harbour, oakpost, today) }
+        f.settle(.current)
+        f.said = Folder.none
+        try? ctx.save()
+    }
+
+    @MainActor private static func bills(_ app: AppModel, _ f: Folder, _ mode: String, _ harbour: Int, _ oakpost: Int, _ today: Day) {
+        let iban = "DE89370400440532013000", power = BillSections.subscriptions, old = mode == "page-done"
+        func day(_ s: String) -> Day { Day(s)! }
+        func mail(_ name: String, _ domain: String, _ subject: String, _ d: Day, _ text: String, place: FolderMail.Place = .inside, box: Int? = nil, listed: Bool = false, found: Day? = nil) -> Int {
+            var m = FolderMail()
+            m.id = f.numbered(); m.box = box ?? harbour; m.uid = m.id; m.messageId = "<\(m.id)@\(domain)>"; m.sender = "service@\(domain)"; m.name = name; m.subject = subject
+            m.at = at(d); m.text = text; m.newsletter = listed; m.place = place; m.read = true; m.readAt = at(found ?? d, 600); m.filed = at(found ?? d); m.found = at(found ?? d)
+            if place == .waits { m.fits = .unsure }
+            f.mails.append(m)
+            return m.id
+        }
+        /// One bill that came by mail on a day, with a page as its paper unless `paper` is nil.
+        @discardableResult func bill(_ name: String, _ d: Day, _ info: FolderBill.Info, paper: [(String, String)]? = [], paid: Day? = nil, how: String = BillMail.howYou, found: Day? = nil, box: Int? = nil) -> Int {
+            let domain = String(name.lowercased().filter(\.isLetter).prefix(12)) + ".example"
+            var source = mail(name, domain, "Your bill", d, "Your bill is attached.", box: box, found: found)
+            if let paper {
+                let lines = paper.isEmpty ? [("Total, \(info.currency)", info.amount)] : paper
+                var p = FolderMail(id: f.numbered(), box: 0, uid: 0, subject: "Bill of \(name)", at: at(d), text: ([name] + lines.map { "\($0.0) \($0.1)" }).joined(separator: "\n"), place: .inside, read: true, readAt: at(found ?? d, 600), paper: .mail,
+                                   file: try? FolderFiles.put(app.store, page(name, lines), PaperFile.pdf), filed: at(found ?? d))
+                p.sender = "service@\(domain)"; p.name = name; p.part = source; p.found = at(found ?? d)
+                f.mails.append(p)
+                source = p.id
+            }
+            var i = info; i.payee = name; i.how = "model"
+            let e = add(f, i, mail: source, day: d)
+            if let paid {
+                var done = FolderEntry(id: f.numbered(), kind: .event, label: FolderEntry.done, words: FolderState.did(e.words), quote: "Done", mail: 0, message: UUID(), at: at(paid), fix: .mine, fixed: at(paid))
+                done.plan = BillMail.writePaid(.init(how: how, who: name, day: paid.iso))
+                f.entries.append(done)
+            }
+            return e.id
+        }
+        func pay(_ amount: String, _ currency: String, _ due: String, _ section: String, what: String = "") -> FolderBill.Info {
+            FolderBill.Info(amount: amount, currency: currency, due: due, section: section, sub: BillSubs.Data(what: what), paper: BillPaper.pay)
+        }
+        func with(_ i: FolderBill.Info, _ change: (inout FolderBill.Info) -> Void) -> FolderBill.Info { var i = i; change(&i); return i }
+
+        // A mail over 150.00 that the person said is paid, with a bill of 84.00 and one of 66.00 as its papers, and a bill to pay.
+        if mode == "page-asked" {
+            bill("Town of Ammerfeld", day("2026-12-01"), with(pay("25.00", "EUR", "2026-12-30", "one_off", what: "Library fee")) { $0.account = iban })
+            let both = [("84.00", "Electricity, November"), ("66.00", "Gas, November")].map { sum, what in bill("Riverside Energy", day("2026-12-10"), with(pay(sum, "EUR", "2026-12-29", power, what: what)) { $0.account = iban }) }
+            var done = FolderEntry(id: f.numbered(), kind: .event, label: FolderEntry.done, words: "Paid Riverside Energy, 150.00 EUR", quote: "Done", mail: 0, message: UUID(), at: at(day("2026-12-12")), fix: .mine, fixed: at(day("2026-12-12")))
+            var word = BillMail.PaidProof(step: BillMail.gone); word.of = .init(amount: "150.00", currency: "EUR"); word.asks = both
+            done.plan = BillMail.writePaid(word); f.entries.append(done)
+            return
+        }
+        bill("Town of Ammerfeld", day("2026-12-01"), with(pay("25.00", "EUR", "2026-12-22", "fines")) { $0.paperWord = "parking fine"; $0.account = iban; $0.reference = "AZ 77-120" })
+        bill("Riverside Energy", day("2026-12-10"), with(pay("84.00", "EUR", "2026-12-27", power, what: "Electricity, November")) { $0.account = iban; $0.reference = "KD 40021" })
+        let dental = with(pay("187.40", "EUR", "2026-11-28", "medical")) { $0.account = iban; $0.reference = "2026-118"; $0.number = "2026-118"; $0.treated = "2026-10-14" }
+        let first = bill("Alder Dental", day("2026-11-03"), dental)
+        bill("Alder Dental", day("2026-12-15"), with(dental) {
+            $0.amount = "189.90"; $0.due = "2026-12-28"; $0.kind = BillJoin.reminder; $0.join = BillJoin.same; $0.into = first; $0.rule = 1
+            $0.lines = [BillJoin.Line(label: "claim", amount: "187.40 EUR"), BillJoin.Line(label: "fee", amount: "2.50 EUR")]
+        })
+        bill("Bluebird Mobile", day("2026-12-16"), with(pay("799.00", "INR", "2026-12-30", power, what: "Phone bill for December")) { $0.codes = ["upi://pay?pa=bluebird@bank&pn=Bluebird%20Mobile&am=799.00&cu=INR"]; $0.link = "https://bluebird.example/pay" })
+        bill("Lakeside Storage", day("2026-12-15"), with(pay("48.00", "USD", "2026-12-31", power, what: "Storage unit 14, January")) { $0.reference = "LS-2048"; $0.link = "https://lakeside.example/pay" }, paper: nil)
+
+        func taken(_ name: String, _ d: String, _ amount: String, _ what: String, _ paid: String, _ change: (inout BillSubs.Data) -> Void = { _ in }) {
+            var s = BillSubs.Data(provider: name, what: what, billing: BillSubs.month); change(&s)
+            bill(name, day(d), FolderBill.Info(amount: amount, currency: "EUR", section: power, sub: s, paper: BillPaper.debit, paid: paid))
+        }
+        for k in 1...12 {
+            let here = "2026-\(k < 10 ? "0" : "")\(k)-04", next = k == 12 ? "2027-01-04" : "2026-\(k < 9 ? "0" : "")\(k + 1)-04"
+            taken("Tidewater Internet", here, "34.95", "Internet at home", next) { $0.term = .init(value: "none", quote: "Can be cancelled any time."); $0.notice = .init(value: "1 month", quote: "One month ahead, in writing.") }
+        }
+        taken("StreamBox", "2026-12-20", "12.99", "Films", "2027-01-03")
+        if mode == "page-halfway" { return }
+        taken("Harbour Gym", "2026-12-01", "29.90", "Gym", "2026-12-03") { $0.term = .init(value: "12 months", quote: "Runs for 12 months."); $0.cancelBy = .init(value: "2026-12-31", quote: "Cancel by 31 December.") }
+        taken("Lantern Cloud", "2026-12-05", "9.90", "Storage", "2026-12-05")
+        taken("Northline Insurance", "2026-12-07", "41.00", "Household", "2026-12-07")
+        bill("Fern Street Garage", day("2026-12-09"), pay("", "EUR", "2027-01-08", "one_off", what: "Visit on 9 Dec"), paper: [("Labour, 2 hours", "140.00"), ("Parts", "62.50"), ("Total with tax, EUR", "?40.98"), ("Please pay by 8 January 2027.", "")])
+        // Name, came, day, paid, sum, section, what for.
+        let paid: [(String, String, String, String, String, String, String)] = [
+            ("Millrace Lab", "2026-11-06", "2026-11-28", "2026-11-20", "31.00", "medical", "Blood test, 6 Nov"), ("Dr. Linde", "2026-08-12", "2026-09-05", "2026-09-02", "64.20", "medical", "Check-up"),
+            ("Dr. Linde", "2026-02-20", "2026-03-15", "2026-03-12", "42.10", "medical", "Check-up"), ("Millrace Lab", "2026-01-12", "2026-02-10", "2026-02-03", "18.50", "medical", "Blood test"),
+            ("Riverside Energy", "2026-11-10", "2026-11-27", "2026-11-26", "84.10", power, "Electricity, October"), ("Riverside Energy", "2026-10-10", "2026-10-27", "2026-10-25", "84.20", power, "Electricity, September"),
+            ("Riverside Energy", "2026-09-10", "2026-09-27", "2026-09-24", "84.30", power, "Electricity, August"), ("Lakeside Storage", "2026-06-10", "2026-06-30", "2026-06-24", "47.00", power, "Storage unit 14, July"),
+            ("Riverside Energy", "2025-12-27", "2026-01-20", "2026-01-15", "81.00", power, "Electricity, December"), ("Gable Roofing", "2026-09-28", "2026-10-12", "2026-10-09", "412.00", "one_off", "Gutter repair"),
+            ("Quill Books", "2026-07-28", "2026-08-12", "2026-08-04", "23.50", "one_off", "Books"), ("Copper Kettle", "2026-12-02", "2026-12-14", "2026-12-09", "110.34", "one_off", "Repair"),
+            ("Orchard Press", "2026-05-02", "2026-05-20", "2026-05-12", "19.80", "one_off", "Print"), ("Meadow Bikes", "2026-04-02", "2026-04-20", "2026-04-11", "76.00", "one_off", "Service"),
+            ("Lamp and Wire", "2026-03-02", "2026-03-20", "2026-03-09", "54.00", "one_off", "Lamp"), ("Birch Joinery", "2026-01-08", "2026-01-28", "2026-01-22", "140.00", "one_off", "Shelf"),
+            ("Town of Ammerfeld", "2026-05-28", "2026-06-15", "2026-06-11", "15.00", "fines", "Fee"), ("Ammerfeld tax office", "2026-07-20", "2026-08-15", "2026-08-14", "118.00", "taxes", "Property tax"),
+            ("Ammerfeld tax office", "2026-04-20", "2026-05-15", "2026-05-14", "118.10", "taxes", "Property tax"),
+        ]
+        for (n, l) in paid.enumerated() {
+            let unpaid = old && ["42.10", "18.50", "81.00", "19.80", "76.00", "54.00", "140.00", "15.00"].contains(l.4)
+            bill(l.0, day(l.1), pay(l.4, l.0.hasPrefix("Lakeside") ? "USD" : "EUR", l.2, l.5, what: l.6), paper: nil, paid: unpaid ? nil : day(l.3), how: n == 4 ? BillMail.howMail : BillMail.howYou, found: old ? today : nil, box: n < 4 ? oakpost : harbour)
+        }
+        _ = mail("Willow Vet", "willowvet.example", "Thank you for your visit", day("2026-12-16"), "Check-up on Wednesday\nTotal 58.00 EUR\nThank you for your visit.", place: .waits)
+        for d in ["19", "12", "05", "02"] { _ = mail("Harbour Choir", "choir.example", "Money for the trip", day("2026-12-\(d)"), "Please bring 40.00 EUR for the bus.", place: .waits) }
+        _ = mail("Cedar Music School", "cedar.example", "Spring term, please confirm", day("2026-12-14"), "Spring term from 01.03.2027\nFee 96.00 EUR", place: .waits, listed: true)
+        for k in 1...41 { _ = mail("Pine Street Shop \(k)", "pine\(k).example", "Your order is on its way", day("2026-11-30").plus(days: -k), "It comes on Friday.", box: k % 4 == 0 ? oakpost : harbour) }
+    }
+
+    /// One white page with lines, as a PDF. A sum that begins with "?" has a spot on it.
+    private static func page(_ name: String, _ lines: [(String, String)]) -> Data {
+        let box = CGRect(x: 0, y: 0, width: 420, height: 594)
+        return UIGraphicsPDFRenderer(bounds: box).pdfData { c in
+            c.beginPage()
+            func ink(_ bold: Bool) -> [NSAttributedString.Key: Any] { [.font: UIFont.systemFont(ofSize: 16, weight: bold ? .bold : .regular), .foregroundColor: UIColor.black] }
+            (name as NSString).draw(at: CGPoint(x: 24, y: 20), withAttributes: ink(true))
+            for (i, (a, b)) in lines.enumerated() {
+                let y = CGFloat(50 + i * 26), style = ink(a.hasPrefix("Total")), wide = (b as NSString).size(withAttributes: style).width
+                (a as NSString).draw(at: CGPoint(x: 24, y: y), withAttributes: style); (b as NSString).draw(at: CGPoint(x: 396 - wide, y: y), withAttributes: style)
+                if b.hasPrefix("?") { UIColor(red: 0.59, green: 0.43, blue: 0.31, alpha: 1).setFill(); c.cgContext.fillEllipse(in: CGRect(x: 300, y: y - 4, width: 104, height: 28)) }
+            }
+        }
+    }
+}
+#endif
