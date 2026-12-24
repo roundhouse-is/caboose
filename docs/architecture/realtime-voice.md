@@ -45,12 +45,12 @@ A session that Live opens is also its own check. Only an answer that says it is 
 | Refusal | Counts |
 |---|---|
 | 401, or an error event with the code `invalid_api_key` or the type `authentication_error` | Until the key is another one |
-| 403, 404, 405, 501 and other answers without an upgrade, a session without turn detection, or an error event that says the request or the model is not possible | A day |
+| 403, 404, 405, 501 and other answers without an upgrade, a session without turn detection that states no sound for its answers, takes no end of speech or answers by itself, or an error event that says the request or the model is not possible | A day |
 | No answer until the bound of 15 s | Until the model list of the server loads again |
 | 402, 408, 429, other 5xx, any other error event, no network | Not at all: the next Live tries again |
 | The server takes the socket and closes it before the session opens | Not at all, but from the third in a row on an hour. A session that opens starts the count again |
 
-An error event is judged by its code and its type (`errors` cases): the key and what passes, such as `rate_limit_exceeded`, first, then the types `invalid_request_error` and `not_found_error`, which count a day whatever the code. The memory holds for the key that was refused. It lives while the app runs, and an app restart asks again.
+An error event is judged by its code and its type (`errors` cases): the key and what passes, such as `rate_limit_exceeded`, first, then the types `invalid_request_error` and `not_found_error`, which count a day whatever the code. The memory holds for the key that was refused. It lives while the app runs, and an app restart or an update asks again. While it holds, the Live voice row and its list in Settings say so ("Talk 2B did not start, so Live goes one at a time.", or "Using ... for now." where another model steps in; never at the start of one at a time, as with Look on), and Live says it when it starts one at a time for that reason.
 
 ## The session
 
@@ -84,12 +84,32 @@ sequenceDiagram
 | Room | Prompt, `ask` and room for one answer (the tier's most output, at most 4096 tokens) must fit 85% of the model's window. The oldest history goes first. Where they do not fit, Live takes the loop |
 | History | The chat's replayed text as user and assistant items. Before the person's words stands the day they were said, like `[Thu 24 Dec 2026]`, so that "tomorrow" in them still means a day |
 | Turns | `turn_detection` is `server_vad` with `silence_duration_ms` 500 and `create_response` false, the same bytes in every session. Roundhouse's default of 200 ms split one spoken sentence at a short pause in the first real run; 500 ms is OpenAI's default for server VAD, so the app states it instead of taking each server's own. Over the loudspeaker, without a headset when the session opens, it also sends `interrupt_response` false: the server then never cancels an answer on its own VAD, and the app decides (see the next section). With a headset the server's default stays. The choice is made once per session, so the first event stays the same bytes; a headset that comes or goes later changes nothing in the session, since the app cuts on speech by itself where it has no doubt |
+| How turns end | As the server states in `session.updated`. With any other `turn_detection` than null, by the server, as above. With null, by the phone, see [A server without turn detection](#a-server-without-turn-detection) |
 | Tail | The time and the next six days, as the context engine writes them, in one user text item of its own. When the server says in `session.updated` that it waits to be asked (`create_response` false), the item goes in at each `input_audio_buffer.committed`, after the person's words, and `response.create` follows it: so the time is that of the question. A server that does not say so answers by itself, and the item goes in at the start and after each answer. Never in the instructions or the tools. It holds no memories and no language line: the words are not written down when it goes, so nothing can be matched to them, and the item is the same bytes apart from the time |
 | Answers that wait | Words said while an answer is made or cancelled are answered once it is done. Words said while a call waits are answered by the `response.create` after its results, with no tail of their own |
 | Transcription | The speech-to-text model of the same server, when it has one, so the person's words can be shown and saved |
 | Rounds | The tier's rounds of a turn. After the last, `response.create` carries `tool_choice: none` |
 
 `RtTalk` is the session as a pure state machine: server events, the ms heard and tool results go in, events to send and things to do come out. Both apps run the same cases, `realtime.json`, beside `chatgpt.json`.
+
+## A server without turn detection
+
+A server such as llama.cpp states `turn_detection` null: it takes every sound into the conversation at once, never finds the end of speech, and answers only when asked. The phone does that part (`RtTalk.own`). What the server states decides, never its name, and a server that states anything else gets the talk above unchanged.
+
+| Part | Rule |
+|---|---|
+| Opening | After the `session.updated` that states null, a second `session.update` goes before any sound, and the session is ready at its answer. It has no `turn_detection` and no transcription, and asks for text with the sound, since such a server writes its words down only as text. Where text and sound together are refused, sound alone is asked for |
+| History | Such a server takes no assistant items, so the chat's turns go at the end of the instructions: the newest that fit in 6000 characters, at most 800 of each |
+| Where words begin | `TurnEar` hears with the `Ear` of the loop, and only what `EchoGuard` says is not the answer. Six parts louder than the room (240 ms) with no pause of 500 ms between them begin the words; the 200 ms before them go too. Nothing is sent while nobody speaks |
+| Where words end | After 500 ms of quiet, or 60 s: `input_audio_buffer.commit`, then the tail and `response.create`. Sound that was no louder than the room after all, or that a mute cut off, gets `input_audio_buffer.clear` and no answer |
+| Going on after a pause | An answer that was asked for and has not begun is cancelled, and one answer is for both parts |
+| Speaking over | The sound stops when the guard confirms the person, or words begin with a headset. `conversation.item.truncate` is tried once; a server that does not know it is only told `response.cancel` from then on. The chat keeps what was heard by the ms, but the model still remembers what it made until the cancel |
+| While a call runs | What the person says is kept on the phone and goes in after the results, and one answer is for all of it |
+| The person's words | Where the server writes nothing down, Parakeet does on the phone, if it is the one that hears there today, and else the turn stays `[Spoken]`. The sound is not sent anywhere else for it |
+| Not possible | No sound stated (`no_sound_out`), an end of words that is refused, or an answer that nobody asked for (`turn_detection_off`): the loop, and the model rests for a day. Only an error that lasts by the `refusals` rules counts so, and only before the first answer |
+| Passing faults | A busy server at the first end of words ends the session with its own code: the loop, and the next Live tries again. Later an error costs one answer, and Live says so in the words a chat has for it. The second lost answer in a row ends the session: the loop, and nothing is kept. An answer that comes on top of the one asked for is dropped |
+
+The `own`, `ear` and `earlier` cases of `realtime.json` hold both phones to it.
 
 ## Speaking over, echo and captions
 
@@ -135,7 +155,7 @@ The voice model talks, the chat model acts. Every session has one tool, `ask`, w
 
 | Case | What Live does |
 |---|---|
-| The upgrade is refused, an `error` comes before `session.updated`, `session.updated` states `turn_detection` null, or nothing comes within the bound | The loop, with "Talk anytime did not start, so Live goes one at a time." The refusal is kept, see above |
+| The upgrade is refused, an `error` comes before `session.updated`, a server without turn detection cannot take the turns from the phone, or nothing comes within the bound | The loop, with "Talk anytime did not start, so Live goes one at a time." The refusal is kept, see above |
 | The socket goes after it opened | One new session with the saved history. If that fails too, the loop with "Talk anytime stopped, so Live goes one at a time." |
 | Look is turned on and the list does not state image input for the model | The loop, with "Live goes one at a time, so it can see." |
 | The loop cannot run either | The reason, and **Try again** |
@@ -149,9 +169,11 @@ The voice model talks, the chat model acts. Every session has one tool, `ask`, w
 | `realtime/RtSession.kt` | `Voice/RealtimeSocket.swift` | The socket (`OkHttp` WebSocket, `URLSessionWebSocketTask`), the pings and the bound |
 | `realtime/RtAudio.kt` | `Voice/RealtimeAudio.swift` | Call mode, microphone and streamed player that says when all was played and how loud it plays now. On iPhone both on one engine, so voice processing hears the answer |
 | `realtime/EchoGuard.kt` | `Voice/EchoGuard.swift` | What of the microphone the server gets while an answer sounds |
+| `realtime/TurnEar.kt` | `Voice/TurnEar.swift` | Where the person's words begin and end, for a server without turn detection |
 | `agent/RtSetup.kt` | `App/ChatRealtime.swift`, `App/Talker.swift` | Prompt, tools, room, tail, the gate and saving; route and refusals |
 | `ui/LiveRealtime.kt` | `Voice/RealtimeVoice.swift` | Captions, phases and falling back |
 | `realtime/RtProbe.kt`, `agent/RealtimeProbe.kt` | `Voice/RealtimeProbe.swift` | The server and model probes, their rules and caches |
 | `RealtimeStandIn` in `RtSessionTest.kt` | `StandIn/RealtimeStandIn.swift`, `RealtimeUITests` | A stand-in server on the GA events for tests |
+| `TurnlessServer` in `RtOwnTurnsTest.kt` | `RealtimeStandIn(hearsTurns: false)` | The same without turn detection, with the rules of llama.cpp |
 
 The chip names the way, "Talk anytime" or "One at a time", never the model, and is there only where both ways can run (`LiveWays.offered` on Android, `liveWayOffered` on iPhone). A tap opens the choice (`LiveWayUi.kt`, `LiveWayView.swift`), whose small print names the model by the name of the list, else by its id, without details in brackets at its end such as "(R9700 Vulkan Realtime)". A screen reader hears the whole name with the chip. Beside the clock the chip takes the width the status leaves and no more; in the largest text sizes it has a line of its own. The drawing tool is not offered in a session on iPhone.

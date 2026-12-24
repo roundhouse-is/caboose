@@ -134,3 +134,4 @@ Entries from December 2026.
 - [Keys that do not open are kept](24-keys-that-do-not-open.md)
 - [A scheduled run is told that it is one](24-a-run-is-told.md)
 - [The app says what is new](24-whats-new.md)
+- [Live with a server that hears no turns](24-live-without-turn-detection.md)
