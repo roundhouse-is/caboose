@@ -35,8 +35,8 @@ data class ChatFolder(val chat: String, val folder: Long, val createdAt: Long, v
         /** Only which chat belongs to which folder. Not even the order tells the Explain chats, which are all about health, from the others. */
         fun bare(rows: List<ChatFolder>): List<ChatFolder> = rows.map { ChatFolder(it.chat, it.folder, it.createdAt) }.distinct().sortedBy { it.chat }
 
-        /** Which chats of [d] are about which folder, where [there] are the folders after the restore and [held] is what the phone knew before it. */
-        fun of(d: BackupDoc, held: List<ChatFolder>, there: List<Folder>): Found {
+        /** Which chats of [d] are about which folder, where [there] are the folders after the restore, with their [mails], and [held] is what the phone knew before it. */
+        fun of(d: BackupDoc, held: List<ChatFolder>, there: List<Folder>, mails: List<FolderMail> = d.folders?.mails.orEmpty()): Found {
             val chats = d.conversations.map { it.id }.toSet()
             val mine = held.filter { it.chat in chats }
             // A backup without a password has no folders and no marks: what the phone knew says which chat is an Explain chat, or its own words do.
@@ -51,8 +51,9 @@ data class ChatFolder(val chat: String, val folder: Long, val createdAt: Long, v
                 }
             } ?: (mine + d.conversations.filter { c -> mine.none { it.chat == c.id } && explained(d, c) }.map { c ->
                 val health = there.filter(FolderTool::isHealth); val name = c.title.removePrefix(HealthWords.explainTitle(""))
-                val own = d.folders?.mails.orEmpty().filter { m -> m.subject == name && health.any { it.id == m.folderId } }.map { it.folderId }.distinct().singleOrNull()
-                val f = health.firstOrNull { it.id == own } ?: health.firstOrNull()
+                val own = mails.filter { m -> m.subject == name && health.any { it.id == m.folderId } }.map { it.folderId }.distinct().singleOrNull()
+                // Not sure whose it is: it goes under nobody's name, and the report counts it.
+                val f = health.firstOrNull { it.id == own } ?: health.singleOrNull()
                 ChatFolder(c.id, f?.id ?: 0, f?.createdAt ?: 0, true, health = true)
             })
             val (kept, lost) = rows.partition { r -> there.any { it.id == r.folder && it.createdAt == r.createdAt } }
@@ -70,7 +71,7 @@ data class ChatFolder(val chat: String, val folder: Long, val createdAt: Long, v
         /** In the place of what the phone had, since its chats go too. Returns [Found.lost]. Called before the chats are there, so none is seen without its lock. */
         suspend fun restore(ctx: Context, d: BackupDoc): Int {
             val there = d.folders?.folders ?: FolderDesk.dao(ctx).allOnce()
-            val found = of(d, held(ctx), there); val names = d.conversations.associate { it.id to it.title.removePrefix(HealthWords.explainTitle("")) }
+            val found = of(d, held(ctx), there, d.folders?.mails ?: FolderDesk.dao(ctx).allMails()); val names = d.conversations.associate { it.id to it.title.removePrefix(HealthWords.explainTitle("")) }
             val (explain, begun) = found.kept.partition { it.explains }
             FolderChats.replace(ctx, begun.associate { it.chat to "${it.folder} ${it.createdAt}" })
             ExplainChats.replace(ctx, explain.associate { r -> r.chat to ExplainInfo(r.folder, r.paper, there.first { it.id == r.folder }.name.ifBlank { HealthWords.TITLE }, names[r.chat].orEmpty()) })

@@ -34,8 +34,8 @@ fun notRestored(servers: Int, mediaIncluded: Boolean, hasImages: Boolean, needKe
     add(if (asked) "Keys for model servers. They are never written to a backup. The next page asks for the one your chats need." else if (needKeys) "Keys for model servers. They are never written to a backup. Enter them in Settings." else "Keys for model servers. They are never written to a backup, so they stay as you entered them on this phone.")
     if (searchKey.isNotEmpty()) add("The key for $searchKey. Enter it in Settings, Web search. Until then the built-in search answers.")
     if (servers > 0) add("The sign-in to ${plural(servers, "service")} in Tools. If one shows SIGN IN, sign in again or enter its key.")
-    if (lockless > 0) add("The lock on ${plural(lockless, "chat")} about ${app.caboose.folders.HealthWords.TITLE}. That folder is not in this backup.")
-    if (homeless > 0) add("${plural(homeless, "chat")} belonged to a folder that is not on this phone.")
+    if (lockless > 0) add("The lock on ${plural(lockless, "chat")} about ${app.caboose.folders.HealthWords.TITLE}. The folder is not in this backup, or the backup does not say which one it was.")
+    if (homeless > 0) add("${plural(homeless, "chat")} belonged to a folder that is not on this phone. ${if (homeless == 1) "It opens" else "They open"} like any other chat.")
     if (!mediaIncluded && hasImages) add("Pictures and files. This backup was made without them.")
 }
 
@@ -196,11 +196,11 @@ object Backup {
                 suggestionsOn = d.suggestionsOn ?: it.suggestionsOn, suggestionLedger = d.suggestionLedger ?: it.suggestionLedger,
                 restored = !it.onboarded, fromBackup = true)
         }
-        val hdr = BackupCodec.parseHeader(file)
+        val hdr = BackupCodec.parseHeader(file); val bare = d.folders == null && d.chatFolders != null
         RestoreReport(d.conversations.size, d.memories.size, d.automations.size, opened.media.size,
             notRestored(d.servers.count { it.token.isBlank() && tokens[it.url].isNullOrEmpty() }, hdr?.mediaIncluded ?: opened.media.isNotEmpty(), d.messages.any { it.kind == "image" }, needKeys = Prefs.get(ctx).value.servers.any { it.needsKey },
                 searchKey = Prefs.get(ctx).value.let { s -> s.searchKind.takeIf { it.needsKey && s.searchLogin(it).key.isEmpty() && s.searchShut != Opened.NotNow }?.label.orEmpty() }, asked = Prefs.get(ctx).value.let { it.restored && !it.asked.ready },
-                lockless = if (d.folders == null) 0 else lost, homeless = if (d.folders == null) lost else 0), documents.size)
+                lockless = if (bare) 0 else lost, homeless = if (bare) lost else 0), documents.size)
     }
 
     /** Makes a backup and writes it into the user's chosen folder (any document provider, a cloud drive's included). Keeps the newest three. */

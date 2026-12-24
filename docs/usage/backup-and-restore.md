@@ -52,8 +52,8 @@ Which folder a chat was begun about is always in it, without any words. So a cha
 |---|---|
 | Locked with a passphrase | Locked, on this phone and on another one |
 | Not locked, on a phone that has the folder | Locked |
-| Not locked, on another phone | Open, since folders are not in such a backup. The report after the restore says how many chats belonged to a folder that is not there |
-| From before the folder of a chat was in it | One made with **Explain this report** is locked. One begun with **Ask about this** is locked only on the phone that still knows it |
+| Not locked, on another phone | Open, since folders are not in such a backup. The report after the restore says how many chats belonged to a folder that is not there and open like any other chat |
+| From before the folder of a chat was in it | One made with **Explain this report** is locked when Caboose finds its folder: by the name of the paper, or because there is only one folder about health. The report says how many it did not find, and those open like any other chat. One begun with **Ask about this** is locked only on the phone that still knows it |
 
 The [papers of a folder](folders.md#papers-in-your-drive) can also go to the same place as readable files. That is a switch of each folder and no part of a backup.
 

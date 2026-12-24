@@ -13,6 +13,7 @@ import app.caboose.folders.Folder
 import app.caboose.folders.FolderChats
 import app.caboose.folders.FolderCopy
 import app.caboose.folders.FolderDesk
+import app.caboose.folders.FolderMail
 import app.caboose.folders.FolderTool
 import app.caboose.folders.HealthChats
 import kotlinx.coroutines.runBlocking
@@ -67,7 +68,7 @@ class ChatFolderBackupTest {
         chats.forEach { FolderChats.forget(ctx, it); ExplainChats.forget(ctx, it) }
         db.dao().clearMessages(); db.dao().clearConversations(); folders.clear()
     }
-    private suspend fun found(words: String) = PastChats.def.run(buildJsonObject { put("words", words) }, ToolEnv(ctx, db, prefs, show = {}, chat = "b"))
+    private suspend fun found(words: String) = PastChats.def.run(buildJsonObject { put("words", words) }, ToolEnv(ctx, db, prefs, show = {}, chat = "x"))
 
     @Test fun theLockIsThereAgainAfterARestore() = runBlocking {
         Backup.build(ctx, PASS, file); empty()
@@ -84,7 +85,7 @@ class ChatFolderBackupTest {
         assertEquals("the phone still knows the paper", 3L, ExplainChats.of(ctx, "e")!!.paperId)
         empty()
         val report = Backup.restore(ctx, file, null).notRestored
-        assertTrue(report.contains("3 chats belonged to a folder that is not on this phone.")); assertFalse(report.any { it.contains("Your health") }); assertEquals(emptySet<String>(), HealthChats.shut(ctx, chats))
+        assertTrue(report.contains("3 chats belonged to a folder that is not on this phone. They open like any other chat.")); assertFalse(report.any { it.contains("Your health") }); assertEquals(emptySet<String>(), HealthChats.shut(ctx, chats))
     }
     /** Anybody can open it. Red while a row had its mark, its paper or its place at the end. */
     @Test fun aFileThatIsNotLockedDoesNotSayWhichChatsAreAboutHealth() = runBlocking {
@@ -95,6 +96,12 @@ class ChatFolderBackupTest {
     /** A chat of a folder that was deleted opens on this phone, so it does so on the next. */
     @Test fun aDeletedFolderIsNotCarried() = runBlocking {
         folders.clear(); assertEquals(emptyList<ChatFolder>(), ChatFolder.carried(ctx, db.dao().allConversations(), locked = true))
+    }
+
+    @Test fun theReportSaysWhatFollows() {
+        fun of(lockless: Int, homeless: Int) = notRestored(0, mediaIncluded = true, hasImages = false, lockless = lockless, homeless = homeless).last()
+        assertEquals("1 chat belonged to a folder that is not on this phone. It opens like any other chat.", of(0, 1))
+        assertEquals("The lock on 1 chat about Your health. The folder is not in this backup, or the backup does not say which one it was.", of(1, 0))
     }
 
     @Test fun theSharedCases() {
@@ -110,7 +117,8 @@ class ChatFolderBackupTest {
             val d = BackupDoc(createdAt = 1, conversations = texts.map { Conversation(it.first, it.second, 1, 1) }, messages = texts.mapIndexed { i, t -> Message(i + 1L, t.first, "user", t.third, 1) },
                 memories = emptyList(), automations = emptyList(), servers = emptyList(), chatModel = "auto", imageModel = "image", sttModel = "t", ttsModel = "s", ttsVoice = "v", theme = "system", instructions = "",
                 toolOn = emptyMap(), toolPerm = emptyMap(), folders = if (c["in_file"]!!.jsonPrimitive.boolean) FolderCopy(there, emptyList(), emptyList()) else null, chatFolders = (c["sent"] as? JsonArray)?.let(::rows))
-            val got = ChatFolder.of(d, rows(c["held"]!!.jsonArray), there); val name = c["name"]!!.jsonPrimitive.content
+            val mails = (c["mails"] as? JsonArray).orEmpty().map { it.jsonObject }.map { FolderMail(folderId = it["folder"]!!.jsonPrimitive.long, account = "1", box = "", uid = 1, sender = "", subject = it["subject"]!!.jsonPrimitive.content, at = 1, text = "") }
+            val got = ChatFolder.of(d, rows(c["held"]!!.jsonArray), there, mails); val name = c["name"]!!.jsonPrimitive.content
             assertEquals(name, c["kept"]!!.jsonObject.mapValues { it.value.jsonPrimitive.long }, got.kept.associate { it.chat to it.folder })
             assertEquals(name, (c["papers"] as? JsonObject)?.mapValues { it.value.jsonPrimitive.long }.orEmpty(), got.kept.filter { it.paper > 0 }.associate { it.chat to it.paper })
             (c["explains"] as? JsonArray)?.let { l -> assertEquals(name, l.map { it.jsonPrimitive.content }, got.kept.filter { it.explains }.map { it.chat }) }
