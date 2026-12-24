@@ -120,7 +120,7 @@ struct FolderPage: View {
     @State private var stopAsks = false
     @State private var allDays = false
     @State private var adding: TripAdd?
-    /// The rental whose return was opened from the list of days, and what follows once its sheet is gone.
+    /// The rental or the stay whose end was opened from the list of days, and what follows once its sheet is gone.
     @State private var returning: FolderEntry?
     @State private var returned: (() -> Void)?
     private struct TripAdd: Identifiable { let id = UUID(), stops: [Stop] }
@@ -994,7 +994,7 @@ struct FolderPage: View {
         if acts.open { l.append(Choice(label: "Edit", detail: "Correct it or take it out", icon: "pencil") { fixing = s.entry }) }
         return l
     }
-    /// What the card on the day before says about the return, opened from its row.
+    /// What the card on the day before says about the return or the check-out, opened from its row.
     @ViewBuilder private func returnSheet(_ e: FolderEntry) -> some View {
         if let f = folder, let t = trip(f), let c = MomentCard.returns(t, AgreementTerms.of(state.given, mails: f.mails, zone: state.zone), entry: e.id) {
             let acts = tripActs(f.state == .kept), then = { (run: @escaping () -> Void) in returned = run; returning = nil }

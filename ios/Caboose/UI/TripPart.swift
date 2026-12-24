@@ -9,7 +9,7 @@ struct TripActs {
     var fix: ((FolderEntry) -> Void)? = nil
     var addOnDay: ((Day) -> Void)? = nil
     var openChat: ((UUID) -> Void)? = nil
-    /// Opens what the card says about the return of the car that the entry books.
+    /// Opens what the card says about the return of the car or the check-out that the entry books.
     var returns: (FolderEntry) -> Void = { _ in }
 }
 
@@ -309,13 +309,13 @@ private struct TripStopRow: View {
     var showFrom = true
     private var s: Stop { row.stop }
     private var l: Leg { s.leg }
-    var body: some View { if row.ends, l.type == Leg.car, !l.cancelled { back } else { booking } }
-    /// The return of a car, which one goes and looks for: its time and one word, and a tap has the rest, with **Call**.
+    var body: some View { if row.ends, l.type == Leg.car || l.type == Leg.stay, !l.cancelled { back } else { booking } }
+    /// The return of a car or the check-out of a stay, which one goes and looks for: its time and one word, and a tap has the rest, with **Call**.
     private var back: some View {
         Button { acts.returns(s.entry) } label: {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text([s.endTime.map(FolderTrip.shown) ?? "", "Return the car"].filter { !$0.isEmpty }.joined(separator: " ")).voice(.body)
+                    Text([s.endTime.map(FolderTrip.shown) ?? "", l.type == Leg.stay ? "Check out" : "Return the car"].filter { !$0.isEmpty }.joined(separator: " ")).voice(.body)
                     if s.doubtful { Text("Compare: it does not agree with its paper.").voice(.small, Ink.amberText).fontWeight(.bold) }
                 }
                 .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)

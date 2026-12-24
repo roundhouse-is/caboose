@@ -229,20 +229,23 @@ nonisolated enum MomentCard {
         return min(change ?? midnight, midnight)
     }
 
-    /// The return of a car comes up on the day before it, by the clock of its place. Until then it stands only on its own day in the list of
-    /// days. A rental of a day has its return at once. Nil for all else.
+    /// What ends on a later day and is looked for before that.
+    private static let lasting: Set = [Leg.car, Leg.stay]
+
+    /// The return of a car and the check-out of a stay come up on the day before, by the clock of the place. Until then they stand only on their
+    /// own day in the list of days. A rental of a day and a stay of one night have it at once. Nil for all else.
     private static func comes(_ trip: FolderTrip, _ m: TripMoment) -> Date? {
         let leg = m.stop.leg
-        guard leg.type == Leg.car, m.ends, m.day > m.stop.day.plus(days: 1) else { return nil }
+        guard lasting.contains(leg.type), m.ends, m.day > m.stop.day.plus(days: 1) else { return nil }
         return Moment(m.day.plus(days: -1), 0).date(Zones.of(leg.last.zone) ?? trip.home)
     }
-    /// When what is next changes: something is over, or a return comes up.
+    /// When what is next changes: something is over, or a return or a check-out comes up.
     static func changes(_ trip: FolderTrip, _ now: Date) -> Date? {
         ([trip.changes(now)] + trip.allMoments().map { comes(trip, $0) }).compactMap(\.self).filter { $0 > now }.min()
     }
-    /// The return of the car that `entry` books, for its row in the list of days.
+    /// The return of the car or the check-out that `entry` books, for its row in the list of days.
     static func returns(_ trip: FolderTrip, _ terms: AgreementTerms.Result, entry: Int) -> Card? {
-        all(trip, terms).first { $0.legType == Leg.car && $0.role == "end" && $0.sources.contains(entry) }
+        all(trip, terms).first { lasting.contains($0.legType) && $0.role == "end" && $0.sources.contains(entry) }
     }
 
     static func of(_ trip: FolderTrip, _ terms: AgreementTerms.Result, now: Date, today: Day, same: (String, String) -> Bool? = { _, _ in nil }) -> Card? {

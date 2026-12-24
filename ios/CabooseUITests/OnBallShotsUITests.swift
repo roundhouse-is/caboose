@@ -169,6 +169,26 @@ final class OnBallShotsUITests: ScreenTest {
             lightAndDark { shot("iphone-return-open-\($0)-\(size)") }
         }
     }
+    /// After Checked in no card is left for four nights, and the check-out opens from its own day.
+    func testTheCheckOutOpensFromItsDay() {
+        for size in ["normal", "largest"] {
+            launchExtra("onballstay", size)
+            seen("Check in")
+            reach("Checked in: Check in"); app.buttons["Checked in: Check in"].firstMatch.tap()
+            seen("Checked in at")
+            XCTAssertFalse(app.buttons["Checked out: Check out"].firstMatch.exists)
+            reach("Show the other 4 days"); app.buttons["Show the other 4 days"].firstMatch.tap()
+            reach("11:00 Check out")
+            // Clear of the message bar, so that the shot shows it.
+            if app.buttons["11:00 Check out"].firstMatch.frame.maxY > app.frame.height * 0.8 { app.swipeUp(velocity: .slow) }
+            lightAndDark { shot("iphone-checkout-row-\($0)-\(size)") }
+            app.buttons["11:00 Check out"].firstMatch.tap()
+            XCTAssertTrue(app.buttons["Call +49 30 5550 2214"].firstMatch.waitForExistence(timeout: patience))
+            for word in ["ST-4410", "1 Quay Lane, 7410 Selvhaven"] { XCTAssertTrue(app.staticTexts[word].firstMatch.exists, word) }
+            XCTAssertTrue(app.buttons["Open the mail"].firstMatch.exists && holding("Directions to Casa Azulina").firstMatch.exists)
+            lightAndDark { shot("iphone-checkout-open-\($0)-\(size)") }
+        }
+    }
     func testTheDayBeforeTheReturn() { extraFolder("onballeve", "eve", "Return the car") }
     /// Returned on the last day, after which nothing more is booked.
     func testReturnedAndUndo() {
@@ -194,7 +214,7 @@ final class OnBallShotsUITests: ScreenTest {
     /// The notices on the lock screen, as an unlocked iPhone shows them and as a locked one does. The simulator has no code and never hides, so
     /// Show Previews is set to Never for the second look, which takes the same way.
     func testNotices() throws { try locks { try notices("onballnotice", ["evening": "Tomorrow 11:30: pick up the car", "go": "Pick-up at 11:30"], open: "4 Harbour Road", $0, "Unlock to see where") } }
-    func testNoticesOfAVisit() throws { try locks { try notices("onballnoticehealth", ["evening": "Appointment tomorrow", "go": "Appointment, 09:30"], open: "Dr. Linde", $0, "Unlock to see more") } }
+    func testNoticesOfAVisit() throws { try locks { try notices("onballnoticehealth", ["evening": "Tomorrow: appointment", "go": "Appointment, 09:30"], open: "Dr. Linde", $0, "Unlock to see more") } }
     func testNoticeOfToday() throws { try locks { try notices("onballnoticetoday", ["today": "Today: a booking"], open: "2 Castle Hill", $0, "Unlock to see where") } }
     private func locks(_ look: (_ hides: Bool) throws -> Void) throws {
         // Settings has a page for the notices of an app that has asked for them.

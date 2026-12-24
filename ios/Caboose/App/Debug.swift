@@ -845,7 +845,7 @@ enum Debug {
     /// Towns the geocoder is said to know, for UI tests with invented places (`CABOOSE_SEED_PLACES=Selvhaven,Tindvik`).
     static var places: Set<String>? { env["CABOOSE_SEED_PLACES"].map { Set($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }) } }
     /// The nav seeds of trips: the page of one, step 1, 2 or 3 of a new one, a trip that asks When?, and one whose days a booking gave.
-    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "triptickets", "tripreceipts", "tripnomail", "tripfailmail", "tripboarding1", "tripboarding2", "tripboardingcutout", "trippass", "triprental", "terms", "termschat", "tripnumbers", "tripbybooking", "onball", "onballchats", "onballtrains", "onballafter", "onballreturn", "onballhealth", "onballsoon", "onballmerged", "onballflight", "onballvisits", "onballappointment", "onballcancelled", "onballmoved", "onballoneway", "onballhotel", "onballpaper", "onballearlier", "onballnotice", "onballnoticehealth", "onballnoticetoday", "onballeve"]
+    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "triptickets", "tripreceipts", "tripnomail", "tripfailmail", "tripboarding1", "tripboarding2", "tripboardingcutout", "trippass", "triprental", "terms", "termschat", "tripnumbers", "tripbybooking", "onball", "onballchats", "onballtrains", "onballafter", "onballreturn", "onballhealth", "onballsoon", "onballmerged", "onballflight", "onballvisits", "onballappointment", "onballcancelled", "onballmoved", "onballoneway", "onballhotel", "onballpaper", "onballearlier", "onballnotice", "onballnoticehealth", "onballnoticetoday", "onballeve", "onballstay"]
     static var navSeed: String? { env["CABOOSE_SEED_NAV"].flatMap { $0.isEmpty ? nil : $0 } }
     static var foldersSeed: String? { env["CABOOSE_SEED_FOLDERS"].flatMap { $0.isEmpty ? nil : $0 } }
     /// Invented data shared by the shell redesign screenshots on both phones (`home18`, `settings17`, `folders19`, `chat4`).
@@ -1235,7 +1235,7 @@ enum Debug {
             return
         }
         // On the ball extra shots: two trains under one booking number, tomorrow after a pick-up, the car return, and a locked health folder.
-        if ["onballtrains", "onballafter", "onballreturn", "onballhealth", "onballsoon", "onballmerged", "onballflight", "onballvisits", "onballappointment", "onballcancelled", "onballmoved", "onballoneway", "onballhotel", "onballpaper", "onballearlier", "onballnotice", "onballnoticehealth", "onballnoticetoday", "onballeve"].contains(navSeed) {
+        if ["onballtrains", "onballafter", "onballreturn", "onballhealth", "onballsoon", "onballmerged", "onballflight", "onballvisits", "onballappointment", "onballcancelled", "onballmoved", "onballoneway", "onballhotel", "onballpaper", "onballearlier", "onballnotice", "onballnoticehealth", "onballnoticetoday", "onballeve", "onballstay"].contains(navSeed) {
             // The notices of a day ahead are planned at any time of the day, see `CABOOSE_NOTICE_SECONDS`.
             let ctx = app.store.context, real = Date.now, today = navSeed == "onballnotice" || navSeed == "onballnoticehealth" ? Day(real, .current).plus(days: 2) : Debug.today ?? Day(real, .current)
             let names = Set(["Tindvik rail day", "Tindvik soon", "Brightwater pickup", "Brightwater car return", "Oslo flight day", "Selvhaven visits", "Selvhaven stay", "Brightwater one way", "Your health"])
@@ -1356,10 +1356,12 @@ enum Debug {
                 router.path = [.folder(f.id)]
                 return
             }
-            if navSeed == "onballhotel" {
-                let f = start("Selvhaven stay", today, today.plus(days: 2))
+            if navSeed == "onballhotel" || navSeed == "onballstay" {
+                // The first has only the town of the hotel, and the second an address and a telephone for four nights.
+                let long = navSeed == "onballstay", end = today.plus(days: long ? 4 : 2), f = start("Selvhaven stay", today, end)
+                let spot = long ? TripSpot(name: "Casa Azulina", address: "1 Quay Lane, 7410 Selvhaven", phone: "+49 30 5550 2214", zone: "Europe/Berlin") : TripSpot(name: "Selvhaven", zone: "Europe/Berlin")
                 let m = mail(f, 1, "stay@casa-azulina.example", "Casa Azulina", "Your room", "Casa Azulina in Selvhaven, check in from 15:00.")
-                let hotel = Leg(type: Leg.stay, name: "Casa Azulina", booking: "ST-4410", from: TripSpot(name: "Selvhaven", zone: "Europe/Berlin"), end: Moment(today.plus(days: 2), 11 * 60).iso)
+                let hotel = Leg(type: Leg.stay, name: "Casa Azulina", booking: "ST-4410", from: spot, end: Moment(end, 11 * 60).iso)
                 f.mails = [m]; f.entries = [plan(f, m, Moment(today, 15 * 60).iso, "Hotel", "Check in from 15:00.", hotel)]
                 try? ctx.save()
                 router.path = [.folder(f.id)]

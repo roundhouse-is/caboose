@@ -86,7 +86,7 @@ nonisolated enum Ahead {
         guard let first = l.first else { return nil }
         let c = first.card, then = l.dropFirst().map { o in "Then " + (o.hidden ? "an appointment" : later(o.card, zone)) + "." }
         let own = first.hidden ? [] : [place(c), c.gateCloses.isEmpty ? "" : "Gate closes \(c.gateCloses).", c.bring.isEmpty ? "" : "Bring: \(undotted(c.bring.joined(separator: "; "))).", clocks(c, zone)]
-        let on = (today ? "Today" : "Tomorrow") + (c.timed ? " \(by(c))\(there(c, zone))" : "") + ": ", short = first.doctor ? "Appointment \(today ? "today" : "tomorrow")" : on + thing(c)
+        let on = (today ? "Today" : "Tomorrow") + (c.timed ? " \(by(c))\(there(c, zone))" : "") + ": ", short = first.doctor ? "\(today ? "Today" : "Tomorrow"): appointment" : on + thing(c)
         let text = (own + then).filter { !$0.isEmpty }.joined(separator: "\n")
         return Say(of: l, title: first.hidden ? short : on + small(c), text: text.isEmpty && first.hidden ? open : text, locked: short, lockedText: first.doctor ? unlockHealth : unlock,
                    // The locked words of a visit leave the hour out as well.

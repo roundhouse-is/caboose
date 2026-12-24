@@ -23,7 +23,7 @@ struct AheadTests {
 
     @Test func eachLookGivesTheNoticesOfItsTime() throws {
         let cases = try cases()
-        #expect(cases.count == 30)
+        #expect(cases.count == 34)
         for c in cases {
             let zone = try #require(TimeZone(identifier: s(c, "zone"))), state = FolderState([], rows(c), zone: zone)
             let list = Ahead.of(state, zone, cards: Set(all(c, "cards")), ended: Set(all(c, "ended")), hidden: c["hidden"]?.flag == true)
@@ -399,6 +399,15 @@ struct AheadTests {
         }
     }
 
+    @Test func aQuestionAboutTheCheckOutFindsTimePlaceAndTelephone() throws {
+        let f = try folder("Selvhaven in March", Folder.tripKind)
+        f.entries = [entry(f, .plan, "Hotel", "2027-03-16T15:00", Leg(type: Leg.stay, name: "Casa Azulina", booking: "ST-4410", from: TripSpot(name: "Casa Azulina", address: "1 Quay Lane, Selvhaven", phone: "+49 30 5550 2214"), end: "2027-03-20T11:00"))]
+        let w = FolderWhole(f, zone: zone)
+        for text in [FolderAsk.card(w, room: 2_000), FolderAsk.page(w, room: 8_000)] {
+            for part in ["Saturday 20 March 2027 at 11:00", "1 Quay Lane, Selvhaven", "+49 30 5550 2214", "ST-4410"] { #expect(text.contains(part), "\(part): \(text)") }
+        }
+    }
+
     // MARK: Closing
 
     @Test func pickedUpFromTheNoticeThenUndo() async throws {
@@ -471,7 +480,7 @@ struct AheadTests {
         let f = try folder("Your health", Folder.healthKind)
         f.entries = [entry(f, .appointment, "Blood test with Dr. Linde", "2027-03-16T09:20")]
         await goes(to: "2027-03-15T17:00")
-        #expect(try words(await goes(to: "2027-03-15T18:00").first) == ["Appointment tomorrow", "09:20, Blood test with Dr. Linde.", "Unlock to see more"])
+        #expect(try words(await goes(to: "2027-03-15T18:00").first) == ["Tomorrow: appointment", "09:20, Blood test with Dr. Linde.", "Unlock to see more"])
         #expect(try words(await goes(to: "2027-03-16T08:20").first) == ["Appointment, 09:20", "Blood test with Dr. Linde.", "Unlock to see more", "Done"])
         flag.value = true
         #expect(app.lock.isEnabled)
