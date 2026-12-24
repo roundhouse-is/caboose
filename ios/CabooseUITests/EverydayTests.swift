@@ -86,7 +86,8 @@ final class EverydayTests: ScreenTest {
         for q in ["When do beans go in?", "And peas?", "And leeks?", "And kale?", "And mint?"] { say(q); XCTAssert(app.buttons["Regenerate"].waitForExistence(timeout: patience)) }
         say("How many beds?"); seen("Two beds."); settled(app.staticTexts["Two beds."])
         let answer = app.staticTexts["Two beds."].frame, bar = app.buttons["Regenerate"].frame, box = app.textFields["Message"].exists ? app.textFields["Message"] : app.textViews["Message"]
-        XCTAssertEqual(answer.minX, 16, accuracy: 1)
+        // The words stand at 16 points. The frame of an answer has the 3 points of room for the box of a chip on both sides, see ChipRenderer.
+        XCTAssertEqual(answer.minX + 3, 16, accuracy: 1)
         XCTAssert(bar.maxY < box.frame.minY && bar.maxY > box.frame.minY - 90, "the end of the thread is over the box")
         seen("Earlier messages summarized")
     }
