@@ -57,7 +57,7 @@ private final class Here {}
 
     @Test func whatTheComputerSaidDecidesHowItStands() throws {
         let base = try vector("standing"), now = try #require(base["now"]?.count), cases = try #require(base["cases"]?.items)
-        #expect(cases.count == 43)
+        #expect(cases.count == 48)
         for c in cases {
             let name = Comment(rawValue: c["name"]?.text ?? "")
             var book = ComputerBook()
@@ -69,6 +69,7 @@ private final class Here {}
                                          turn: c["turn"].map { try decoded(ComputerTurn.self, $0) }, key: c["key"]?.text.map { $0 == "gone" ? .gone : .notNow } ?? .there, now: now)
             #expect(try stands == standing(c["standing"]), name)
             #expect(stands.question.rawValue == c["question"]?.text, name)
+            #expect(stands.kept.rawValue == c["kept"]?.text, name)
             let line = ComputerWords.line(stands, name: known.name, ownAi: c["ownAi"]?.flag ?? true, now: now, zone: .gmt)
             #expect(line.map { [$0.title, $0.rest] } == c["line"]?.items?.compactMap(\.text), name)
             #expect(ComputerWords.setting([stands]) == .init(value: c["setting"]?.text ?? "none", amber: c["amber"] != nil), name)
@@ -95,7 +96,7 @@ private final class Here {}
 
     @Test func theBookKeepsWhatEachMessageChanges() throws {
         let base = try vector("standing"), cases = try #require(vector("book")["cases"]?.items)
-        #expect(cases.count == 29)
+        #expect(cases.count == 30)
         for c in cases {
             var book = ComputerBook()
             for (i, s) in (c["steps"]?.items ?? []).enumerated() {

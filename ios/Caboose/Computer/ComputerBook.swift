@@ -37,15 +37,20 @@ nonisolated struct KnownComputer: Sendable {
 nonisolated struct Since: Codable, Equatable, Sendable {
     static let day = 24 * 60 * 60
     let at: Int
-    /// When a look found first that the time is over.
+    /// Where the clock stood before it went back. When it is there again, it was right, and the time counts from here.
+    var before: Int?
+    /// The last look that found the time over, and how many did, each a day after the one before.
     var over: Int?
+    var looks = 0
 
-    /// Nil when `span` is over. Two looks a day apart have to find that, so one jump of the clock ends nothing.
+    /// Nil when `span` is over. Three looks on different days have to find that, so one jump of the clock ends nothing.
     func look(_ span: Int, now: Int) -> Since? {
-        if at > now { return Since(at: now) }
-        if now - at < span { return Since(at: at) }
-        guard let over, over <= now else { return Since(at: at, over: now) }
-        return now - over < Self.day ? self : nil
+        if at > now { return Since(at: now, before: max(at, before ?? at)) }
+        let from = before.flatMap { $0 <= now ? $0 : nil } ?? at
+        if now - from < span { return Since(at: at, before: before) }
+        guard let over, over <= now else { return Since(at: at, before: before, over: now, looks: 1) }
+        if now - over < Self.day { return self }
+        return looks < 2 ? Since(at: at, before: before, over: now, looks: looks + 1) : nil
     }
 }
 
@@ -69,7 +74,9 @@ nonisolated struct MetComputer: Equatable, Sendable {
     var yesHere: Bool
     var yesThere = false
     var name: String?
-    /// This phone knows a computer with this id already, under another key. The page says so before the yes.
+    /// This phone knows a computer with this id already, under another key of its own. The page may say that it replaces that one, and never
+    /// that it is a stranger: each pairing brings a new key, so this is true for the same computer too, until the lock hands over the
+    /// computer's own key.
     var replaces = false
 }
 
@@ -155,7 +162,7 @@ nonisolated struct ComputerBook: Sendable {
     /// Everything that the computer has of the end of this work is on the phone, see `WorkEnds`.
     mutating func stored(_ id: String, work: ComputerId) { change(id) { $0.ends = $0.ends.filter { $0.value.work != work } } }
 
-    /// The computer answered that it has neither the work nor its list. It keeps an end for 7 days, so 8 days after the first such answer the
+    /// The computer answered that it has neither the work nor its list. It keeps an end for 7 days, so from 8 days after the first such answer the
     /// phone gives up: the end holds back nothing any more, and a page says that it is not known.
     mutating func missing(_ id: String, work: ComputerId, now: Int) {
         change(id) { c in

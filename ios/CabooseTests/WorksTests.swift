@@ -141,7 +141,7 @@ private final class Here {}
         // The rest is gone there: what is here stays, and its number says that some are missing.
         #expect(try await ends(keep) { _, _ in self.fault(.notFound) }.fetch("w-1", nil) == .here)
         let part = try #require(onDisk()?.tried)
-        #expect(part.files.count == 200 && part.failed == 450 && part.more != nil)
+        #expect(try part.files.count == 200 && part.failed == 450 && part.more != nil && onDisk()?.unnamed == 250)
         // The state does not show it any more, but the list is there.
         #expect(try await ends(keep) { _, after in self.answers(after) }.fetch("w-2", nil) == .here)
         #expect(try onDisk("w-2")?.tried?.files.count == names.count)
@@ -193,12 +193,21 @@ private final class Here {}
         asked = 0
         #expect(try await list { one($0, "\($0)", failed: 3) }.fetch("w-4", nil) == .here)
         #expect(try asked == 3 && onDisk("w-4")?.tried?.more == nil)
-        // Always something new: a job has at most 500 files.
+        // More than one go takes: the next look goes on from there.
         asked = 0
-        #expect(try await list { n in
-            .init(asked: 100_000, worked: 0, failed: 100_000, files: (1...150).map { .init(file: self.file("\(n)-\($0).jpg"), why: .locked) }, more: "\(n)")
-        }.fetch("w-6", nil) == .here)
-        #expect(try asked == 4 && onDisk("w-6")?.tried?.files.count == 500)
+        let slow = ends(keep) { _, _ in asked += 1; return .tried(one(asked, "\(asked)", failed: 300)) }
+        #expect(try await slow.fetch("w-7", nil) == .notYet && asked == 200)
+        #expect(try await slow.fetch("w-7", nil) == .here && onDisk("w-7")?.tried?.files.count == 300)
+        // A sort takes a whole folder. Always something new ends far above that, and says how many are not named.
+        func full(_ n: Int, _ failed: Int, _ more: String?) -> ComputerTried {
+            .init(asked: failed, worked: 0, failed: failed, files: (1...200).map { .init(file: file("\(n)-\($0).jpg"), why: .locked) }, more: more)
+        }
+        asked = 0
+        #expect(try await list { full($0, 800, $0 < 4 ? "\($0)" : nil) }.fetch("w-8", nil) == .here)
+        #expect(try onDisk("w-8")?.tried?.files.count == 800 && onDisk("w-8")?.unnamed == 0)
+        asked = 0
+        #expect(try await ends(keep) { _, _ in asked += 1; return .tried(full(asked, 10_300, "\(asked)")) }.fetch("w-6", nil) == .here)
+        #expect(try asked == 50 && onDisk("w-6")?.tried?.files.count == 10_000 && onDisk("w-6")?.unnamed == 300)
         asked = 0
         #expect(try await list { one($0, "\($0)") }.fetch("w-5", work(failed, one(0, "0", failed: 1), id: "w-5")) == .here)
         #expect(asked == 0)
@@ -226,8 +235,11 @@ private final class Here {}
         #expect(try onDisk() != nil)
         try keep.change("c-2", "w-2", now: now + 604_800) { $0.whole = true }
         #expect(try onDisk() != nil)
-        try keep.change("c-2", "w-3", now: now + 604_800 + 86_400) { $0.whole = true }
-        #expect(try onDisk() == nil)
+        // The start of the app looks too, when no other work is written.
+        try keep.tidy(now: now + 604_800 + 86_400)
+        #expect(try onDisk() != nil)
+        try ComputerKeep(store).tidy(now: now + 604_800 + 2 * 86_400)
+        #expect(try onDisk() == nil && ComputerKeep(store)["c-2", "w-2"] != nil)
         try keep.change("c-1", "w-1", now: now + 604_800) { $0.whole = true }
         try keep.without("c-2")
         #expect(try onDisk() != nil && ComputerKeep(store)["c-2", "w-2"] == nil)
@@ -253,7 +265,7 @@ private final class Here {}
         #expect(try onDisk("w-3") != nil)
         // What was written while the clock was ahead counts from when it is right.
         try keep.change("c-1", "w-7", now: now + 100) { $0.whole = true }
-        #expect(try onDisk("w-4")?.noted == Since(at: now) && onDisk("w-6")?.noted == Since(at: now + 100))
+        #expect(try onDisk("w-4")?.noted == Since(at: now, before: now + 1_000_000_000) && onDisk("w-6")?.noted == Since(at: now + 100, before: now + 1_000_000_000))
     }
 
     /// An app that ends after the yes went out must still know the card.

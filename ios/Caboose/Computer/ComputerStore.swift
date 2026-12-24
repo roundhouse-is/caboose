@@ -1,12 +1,12 @@
 import Foundation
 
-/// Where the keys of computers are. A test has its own.
+/// Where the keys of computers are, each under the mark of its pairing. A test has its own.
 nonisolated struct ComputerKeys: Sendable {
-    var save: @Sendable (String, ComputerId) throws -> Void = { try Keychain.save($0, for: $1, in: .computer) }
-    var look: @Sendable (ComputerId) -> Keychain.Found = { Keychain.look($0, in: .computer) }
-    /// Whose keys are there. Nil when that cannot be read.
-    var all: @Sendable () -> [ComputerId]? = { Keychain.accounts(in: .computer) }
-    var remove: @Sendable (ComputerId) -> Void = { Keychain.remove($0, in: .computer) }
+    var save: @Sendable (String, String) throws -> Void = { try Keychain.save($0, for: $1, in: .computer) }
+    var look: @Sendable (String) -> Keychain.Found = { Keychain.look($0, in: .computer) }
+    /// The marks of all that are there. Nil when that cannot be read.
+    var all: @Sendable () -> [String]? = { Keychain.accounts(in: .computer) }
+    var remove: @Sendable (String) -> Void = { Keychain.remove($0, in: .computer) }
 }
 
 /// Disconnected, or connected anew: what still comes over the line of before changes nothing.
@@ -29,18 +29,21 @@ nonisolated final class ComputerStore: @unchecked Sendable {
             init(from d: Decoder) throws { saved = try? Saved(from: d) }
             func encode(to e: Encoder) throws { try saved?.encode(to: e) }
         }
-        let computers: [Entry], lost: Bool
+        let computers: [Entry], lost: Bool, lostWorks: Bool
     }
 
     static let shared = ComputerStore(Store.place.appending(path: "computer"))
 
-    private let keep: ComputerKeep, file: URL, keys: ComputerKeys, lock = NSRecursiveLock()
-    private var saved: [Saved] = [], lost = false, open: ComputerBook?
+    private let file: URL, keys: ComputerKeys, lock = NSRecursiveLock()
+    /// Set once, in `init`: it tells this store when its file was damaged.
+    private var keep: ComputerKeep!
+    private var saved: [Saved] = [], lost = false, worksLost = false, open: ComputerBook?
     /// Of those that are not connected yet. They are never written down, so a pairing that broke off begins anew.
     private var met: [ComputerId: String] = [:]
 
     init(_ folder: URL, keys: ComputerKeys = ComputerKeys()) {
-        file = folder.appending(path: "known.json"); keep = ComputerKeep(folder.appending(path: "works.json")); self.keys = keys
+        file = folder.appending(path: "known.json"); self.keys = keys
+        keep = ComputerKeep(folder.appending(path: "works.json")) { [unowned self] in try write(saved, lost: lost, lostWorks: true) }
     }
 
     /// A file that cannot be read is an error: written over, every connection would be lost, and no key is removed.
@@ -55,18 +58,19 @@ nonisolated final class ComputerStore: @unchecked Sendable {
         }
     }
 
-    /// A damaged entry costs only itself. Keys and works of a computer that is not there are left from a `disconnect` that broke off.
+    /// A damaged entry costs only itself. Keys and works that belong to none are left from a pairing or a `disconnect` that broke off.
     private func read() throws -> ComputerBook {
-        var known: Known? = Known(computers: [], lost: false)
+        var known: Known? = Known(computers: [], lost: false, lostWorks: false)
         if FileManager.default.fileExists(atPath: file.path) {
             let data = try Data(contentsOf: file)
             known = try? JSONDecoder().decode(Known.self, from: data)
         }
         let read = (known?.computers ?? []).compactMap(\.saved)
+        worksLost = known?.lostWorks == true
         if let known, read.count == known.computers.count { saved = read; lost = known.lost } else { try write(read, lost: true) }
-        let ids = Set(read.map(\.id))
-        try? keep.only(ids)
-        for id in keys.all() ?? [] where !ids.contains(id) { keys.remove(id) }
+        try? keep.only(Set(read.map(\.id)))
+        let pairings = Set(read.map(\.pairing))
+        for pairing in keys.all() ?? [] where !pairings.contains(pairing) { keys.remove(pairing) }
         return ComputerBook(read.map {
             KnownComputer(id: $0.id, pairing: $0.pairing, name: $0.name, access: $0.access, shown: $0.shown, ends: $0.ends, gaveUp: $0.gaveUp, confirmed: $0.confirmed,
                           contact: $0.contact, goodbye: $0.goodbye)
@@ -77,8 +81,15 @@ nonisolated final class ComputerStore: @unchecked Sendable {
     var lostOne: Bool { get throws { try lock.withLock { _ = try book; return lost } } }
     func toldLost() throws { try lock.withLock { _ = try book; if lost { try write(saved, lost: false) } } }
 
+    /// What was kept of the works was damaged and is gone. A page says so once too, and then `toldLostWorks`.
+    var lostWorks: Bool { get throws { try lock.withLock { _ = try book; return worksLost } } }
+    func toldLostWorks() throws { try lock.withLock { _ = try book; if worksLost { try write(saved, lost: lost, lostWorks: false) } } }
+
+    /// At each start. A file that cannot be read now waits for the next one.
+    func tidy(now: Int) throws { try lock.withLock { _ = try book; try? keep.tidy(now: now) } }
+
     /// The key of a connected computer, and only of one: so nothing but the pairing can go to another.
-    func key(_ id: ComputerId) throws -> Keychain.Found { try lock.withLock { try book[id] == nil ? .gone : keys.look(id) } }
+    func key(_ id: ComputerId) throws -> Keychain.Found { try lock.withLock { try book[id].map { keys.look($0.pairing) } ?? .gone } }
     func keyIs(_ id: ComputerId) throws -> KeyIs { switch try key(id) { case .text: .there; case .gone: .gone; case .notNow: .notNow } }
 
     /// What came over the line of this pairing, see `ComputerBook`. `PairingIsOver` when it is not the one of now.
@@ -121,10 +132,13 @@ nonisolated final class ComputerStore: @unchecked Sendable {
         try lock.withLock {
             var new = try book
             if f(&new) {
-                guard let key = met[id] else { return }
+                guard let key = met[id], let pairing = new[id]?.pairing else { return }
+                let old = try book[id]?.pairing
                 try keep.without(id)
-                try keys.save(key, id)
+                // The file decides which key counts, so an app that ends in between leaves the pairing of before with its own.
+                try keys.save(key, pairing)
                 try save(new)
+                if let old { keys.remove(old) }
             } else { open = new }
             if !new.met.contains(where: { $0.id == id }) { met[id] = nil }
         }
@@ -135,9 +149,10 @@ nonisolated final class ComputerStore: @unchecked Sendable {
         try lock.withLock {
             met[id] = nil
             var new = try book
+            let old = new[id]?.pairing
             new.remove(id)
             try save(new)
-            keys.remove(id)
+            if let old { keys.remove(old) }
             try keep.without(id)
         }
     }
@@ -153,8 +168,9 @@ nonisolated final class ComputerStore: @unchecked Sendable {
         open = new
     }
 
-    private func write(_ new: [Saved], lost: Bool) throws {
-        try file.replace(with: JSONEncoder().encode(Known(computers: new.map(Known.Entry.init), lost: lost)))
-        saved = new; self.lost = lost
+    private func write(_ new: [Saved], lost: Bool, lostWorks: Bool? = nil) throws {
+        let lostWorks = lostWorks ?? worksLost
+        try file.replace(with: JSONEncoder().encode(Known(computers: new.map(Known.Entry.init), lost: lost, lostWorks: lostWorks)))
+        saved = new; self.lost = lost; worksLost = lostWorks
     }
 }

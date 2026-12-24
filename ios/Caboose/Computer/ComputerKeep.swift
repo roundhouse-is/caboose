@@ -16,6 +16,8 @@ nonisolated struct KeptWork: Codable, Equatable, Sendable {
 
     /// The work as it ended, with all pages.
     var end: ComputerWork? { shown?.with(tried) }
+    /// How many more did not work than the list names, for "and 300 more".
+    var unnamed: Int { tried.map { max(0, $0.failed - $0.files.count) } ?? 0 }
 }
 
 nonisolated extension ComputerWork {
@@ -47,15 +49,16 @@ nonisolated struct KeptWorks: Sendable {
     subscript(work: ComputerId) -> KeptWork? { get throws { try get(work) } }
 }
 
-/// One file, which has to lie outside of the backup. Every change is on the disk when the call comes back.
+/// One file, which has to lie outside of the backup. Every change is on the disk when the call comes back. `damaged` hears that the file could
+/// not be understood, before it is written anew.
 nonisolated final class ComputerKeep: @unchecked Sendable {
     /// As long as the computer keeps the end of a work.
     private static let week = 7 * Since.day
-    private let file: URL
+    private let file: URL, damaged: @Sendable () throws -> Void
     private let lock = NSLock()
     private var known: [KeptWork]?
 
-    init(_ file: URL) { self.file = file }
+    init(_ file: URL, damaged: @escaping @Sendable () throws -> Void = {}) { self.file = file; self.damaged = damaged }
 
     /// A file that is damaged counts as empty: the computer still has everything that was not seen. One that cannot be read is an error.
     private func all() throws -> [KeptWork] {
@@ -63,7 +66,7 @@ nonisolated final class ComputerKeep: @unchecked Sendable {
         var read: [KeptWork] = []
         if FileManager.default.fileExists(atPath: file.path) {
             let data = try Data(contentsOf: file)
-            read = (try? JSONDecoder().decode([KeptWork].self, from: data)) ?? []
+            if let all = try? JSONDecoder().decode([KeptWork].self, from: data) { read = all } else { try damaged(); try file.replace(with: Data("[]".utf8)) }
         }
         known = read
         return read
@@ -84,16 +87,23 @@ nonisolated final class ComputerKeep: @unchecked Sendable {
             f(&it)
             if it == was { return was }
             it.noted = Since(at: now)
-            try save(all.compactMap { o in
-                guard o.whole else { return o }
-                var o = o
-                guard let still = o.noted.look(Self.week, now: now) else { return nil }
-                o.noted = still
-                return o
-            } + [it])
+            try save(Self.fresh(all, now) + [it])
             return it
         }
     }
+
+    private static func fresh(_ all: [KeptWork], _ now: Int) -> [KeptWork] {
+        all.compactMap { o in
+            guard o.whole else { return o }
+            var o = o
+            guard let still = o.noted.look(week, now: now) else { return nil }
+            o.noted = still
+            return o
+        }
+    }
+
+    /// Takes away what is over also when nothing new is written.
+    func tidy(now: Int) throws { try lock.withLock { try save(Self.fresh(all(), now)) } }
 
     /// Those of other computers go.
     func only(_ computers: Set<ComputerId>) throws { try lock.withLock { try save(all().filter { computers.contains($0.computer) }) } }

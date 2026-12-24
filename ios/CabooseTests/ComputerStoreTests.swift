@@ -94,7 +94,7 @@ import Testing
         #expect(try kept(opened()) == nil && kept(opened(), "c-2") != nil)
         #expect(try opened().key("c-1") == .text("key-2") && opened().book["c-1"]?.shown == 0)
         try card(store); try store.disconnect("c-1")
-        #expect(try opened().book["c-1"] == nil && opened().key("c-1") == .gone && keyed == ["c-2"])
+        #expect(try opened().book["c-1"] == nil && opened().key("c-1") == .gone && keyed == [pairing(store, "c-2")])
         #expect(try !text().contains("c-1") && !text("works.json").contains("c-1"))
     }
 
@@ -138,7 +138,7 @@ import Testing
         whole.replaceSubrange(at, with: #""shown":"x""#)
         try Data(whole.utf8).write(to: file)
         let left = try #require(opened().book.computers.first?.id), lost = left == "c-1" ? "c-2" : "c-1"
-        #expect(try opened().book.computers.count == 1 && opened().key(left) == .text("key-1") && keyed == [left])
+        #expect(try opened().book.computers.count == 1 && opened().key(left) == .text("key-1") && keyed == [pairing(opened(), left)])
         #expect(try !text("works.json").contains(lost) && text("works.json").contains(left))
         // The page says so once, also after another start.
         #expect(try opened().lostOne)
@@ -150,25 +150,59 @@ import Testing
         #expect(try opened().lostOne && opened().book.computers.isEmpty && keyed.isEmpty)
     }
 
+    /// The key of the new pairing is there and the file is not.
+    @Test func aPairingThatBreaksOffLeavesTheOneBeforeWithItsOwnKey() throws {
+        let store = try paired(), old = try pairing(store, "c-1"), next = folder.appending(path: "known.json.new")
+        try FileManager.default.createDirectory(at: next, withIntermediateDirectories: true)
+        #expect(throws: (any Error).self) { try self.pair(store, key: "key-2") }
+        try FileManager.default.removeItem(at: next)
+        #expect(keyed.count == 2)
+        #expect(try opened().key("c-1") == .text("key-1") && pairing(opened(), "c-1") == old && keyed == [old])
+        try pair(opened(), key: "key-2")
+        #expect(try opened().key("c-1") == .text("key-2") && keyed == [pairing(opened(), "c-1")])
+    }
+
+    @Test func damagedWorksAreSaidOnce() throws {
+        try card(paired())
+        #expect(try !opened().lostWorks)
+        try Data("[{".utf8).write(to: folder.appending(path: "works.json"))
+        #expect(try opened().lostWorks && opened().lostWorks)
+        let store = opened()
+        #expect(try !store.lostOne && kept(store) == nil)
+        try store.toldLostWorks()
+        #expect(try !store.lostWorks && !opened().lostWorks && opened().keyIs("c-1") == .there)
+    }
+
+    @Test func theStartTakesAwayWorksThatAreOver() async throws {
+        let store = try paired()
+        _ = try store.works("c-1", pairing(store, "c-1")).change("w-1", 100) { $0.whole = true }
+        for day in 7...9 {
+            #expect(try kept(opened()) != nil)
+            try await starts(100 + day * 86_400) { _, _ in Issue.record("asked"); return nil }
+        }
+        #expect(try kept(opened()) == nil)
+    }
+
     @Test func aDisconnectThatBrokeOffIsFinishedAtTheNextStart() throws {
         let store = try pair(paired(), "c-2"), next = folder.appending(path: "works.json.new")
         try card(store); try card(store, "c-2")
         try FileManager.default.createDirectory(at: next, withIntermediateDirectories: true)
         #expect(throws: (any Error).self) { try store.disconnect("c-1") }
-        drawer.keys.withLock { $0["c-1"] = "key-1" }
+        drawer.keys.withLock { $0["p-old"] = "key-1" }
         try FileManager.default.removeItem(at: next)
         #expect(try text("works.json").contains("c-1"))
-        #expect(try kept(opened(), "c-2") != nil && !text("works.json").contains("c-1") && keyed == ["c-2"] && !opened().lostOne)
+        #expect(try kept(opened(), "c-2") != nil && !text("works.json").contains("c-1") && keyed == [pairing(opened(), "c-2")] && !opened().lostOne)
     }
 
     @Test func aFileThatCannotBeReadIsNotWrittenOver() throws {
-        try card(paired())
+        let store = try paired(), mark = try pairing(store, "c-1")
+        try card(store)
         let before = try text()
         try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
         #expect(throws: (any Error).self) { try self.opened().book }
         #expect(throws: (any Error).self) { _ = try self.opened().meets("c-2", key: "key-2", typed: false) }
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
-        #expect(try text() == before && keyed == ["c-1"] && text("works.json").contains("c-1"))
+        #expect(try text() == before && keyed == [mark] && text("works.json").contains("c-1"))
     }
 
     /// The real drawer, with an id that no computer has.
@@ -254,7 +288,9 @@ import Testing
         #expect(try opened().book["c-1"]?.ends[7] == .init(work: "w-2", unknown: .init(at: 40 * day)))
         _ = try await looks(48 * day)
         #expect(try opened().book["c-1"]?.gaveUp.isEmpty == true)
-        #expect(try await looks(49 * day) == ["hello", "state 3", "list w-2", "seen 8"])
+        _ = try await looks(49 * day)
+        #expect(try opened().book["c-1"]?.gaveUp.isEmpty == true)
+        #expect(try await looks(50 * day) == ["hello", "state 3", "list w-2", "seen 8"])
         #expect(try opened().book["c-1"]?.ends.isEmpty == true && opened().book["c-1"]?.gaveUp == [7: .init(work: "w-2")])
         try await nobody()
         try hear(opened()) { $0.told("c-1", work: "w-2") }

@@ -146,8 +146,9 @@
       {"missing": "w-1", "at": 692199, "computer": {"seen": 4, "open": "5 w-1, 7 w-2", "gaveUp": ""}},
       {"missing": "w-1", "at": 692200, "computer": {"seen": 4, "open": "5 w-1, 7 w-2", "gaveUp": ""}},
       {"missing": "w-1", "at": 778599, "computer": {"seen": 4, "open": "5 w-1, 7 w-2", "gaveUp": ""}},
-      {"missing": "w-1", "at": 778600, "computer": {"seen": 6, "open": "7 w-2", "gaveUp": "5 w-1"}},
-      {"live": {"type": "news", "content": {"n": 5, "at": 100, "news": {"type": "workEnded", "content": {"work": "w-1"}}}}, "at": 778600, "news": null, "computer": {"open": "7 w-2"}}
+      {"missing": "w-1", "at": 778600, "computer": {"seen": 4, "open": "5 w-1, 7 w-2", "gaveUp": ""}},
+      {"missing": "w-1", "at": 865000, "computer": {"seen": 6, "open": "7 w-2", "gaveUp": "5 w-1"}},
+      {"live": {"type": "news", "content": {"n": 5, "at": 100, "news": {"type": "workEnded", "content": {"work": "w-1"}}}}, "at": 865000, "news": null, "computer": {"open": "7 w-2"}}
     ]},
     {"name": "the time before the first answer does not count", "steps": [
       {"in": {}, "at": 100},
@@ -156,7 +157,8 @@
       {"missing": "w-1", "at": 777600, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
       {"missing": "w-1", "at": 864000, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
       {"missing": "w-1", "at": 1468800, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
-      {"missing": "w-1", "at": 1555200, "computer": {"seen": 8, "open": "", "gaveUp": "5 w-1"}}
+      {"missing": "w-1", "at": 1555200, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
+      {"missing": "w-1", "at": 1641600, "computer": {"seen": 8, "open": "", "gaveUp": "5 w-1"}}
     ]},
     {"name": "a clock that jumps ahead gives nothing up", "steps": [
       {"in": {}, "at": 100},
@@ -167,7 +169,8 @@
       {"missing": "w-1", "at": 1000000001, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
       {"missing": "w-1", "at": 2000, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
       {"missing": "w-1", "at": 692200, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
-      {"missing": "w-1", "at": 778600, "computer": {"seen": 8, "open": "", "gaveUp": "5 w-1"}}
+      {"missing": "w-1", "at": 778600, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
+      {"missing": "w-1", "at": 865000, "computer": {"seen": 8, "open": "", "gaveUp": "5 w-1"}}
     ]},
     {"name": "a jump back in between does not count as a second look", "steps": [
       {"in": {}, "at": 100},
@@ -177,7 +180,22 @@
       {"missing": "w-1", "at": 1000000000, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
       {"missing": "w-1", "at": 692200, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
       {"missing": "w-1", "at": 778599, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
-      {"missing": "w-1", "at": 778600, "computer": {"seen": 8, "open": "", "gaveUp": "5 w-1"}}
+      {"missing": "w-1", "at": 778600, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
+      {"missing": "w-1", "at": 865000, "computer": {"seen": 8, "open": "", "gaveUp": "5 w-1"}}
+    ]},
+    {"name": "a clock that was set back once gives nothing up when it is right again", "steps": [
+      {"in": {}, "at": 100},
+      {"live": {"type": "news", "content": {"n": 5, "at": 100, "news": {"type": "workEnded", "content": {"work": "w-1"}}}}, "at": 110},
+      {"shown": 8},
+      {"missing": "w-1", "at": 100000000, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
+      {"missing": "w-1", "at": 97408000, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
+      {"missing": "w-1", "at": 100000100, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
+      {"missing": "w-1", "at": 100086500, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
+      {"missing": "w-1", "at": 100172900, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
+      {"missing": "w-1", "at": 100691200, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
+      {"missing": "w-1", "at": 100777600, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
+      {"missing": "w-1", "at": 100863999, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
+      {"missing": "w-1", "at": 100864000, "computer": {"seen": 8, "open": "", "gaveUp": "5 w-1"}}
     ]},
     {"name": "a first answer while the clock was ahead counts from when it is right", "steps": [
       {"in": {}, "at": 100},
@@ -187,7 +205,8 @@
       {"missing": "w-1", "at": 200, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
       {"missing": "w-1", "at": 691399, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
       {"missing": "w-1", "at": 691400, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
-      {"missing": "w-1", "at": 777800, "computer": {"seen": 8, "open": "", "gaveUp": "5 w-1"}}
+      {"missing": "w-1", "at": 777800, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
+      {"missing": "w-1", "at": 864200, "computer": {"seen": 8, "open": "", "gaveUp": "5 w-1"}}
     ]},
     {"name": "a work that shows up again counts anew", "steps": [
       {"in": {}, "at": 100},
@@ -198,16 +217,18 @@
       {"missing": "w-1", "at": 692200, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
       {"missing": "w-1", "at": 778600, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
       {"missing": "w-1", "at": 1383400, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
-      {"missing": "w-1", "at": 1469800, "computer": {"seen": 8, "open": "", "gaveUp": "5 w-1"}}
+      {"missing": "w-1", "at": 1469800, "computer": {"seen": 4, "open": "5 w-1", "gaveUp": ""}},
+      {"missing": "w-1", "at": 1556200, "computer": {"seen": 8, "open": "", "gaveUp": "5 w-1"}}
     ]},
     {"name": "an end that was given up does not open again, and is said once", "steps": [
       {"in": {}, "at": 100},
       {"live": {"type": "news", "content": {"n": 5, "at": 100, "news": {"type": "workEnded", "content": {"work": "w-1"}}}}, "at": 110},
       {"missing": "w-1", "at": 1000, "computer": {"seen": 0, "open": "5 w-1", "gaveUp": ""}},
       {"missing": "w-1", "at": 692200, "computer": {"seen": 0, "open": "5 w-1", "gaveUp": ""}},
-      {"missing": "w-1", "at": 778600, "computer": {"seen": 0, "open": "", "gaveUp": "5 w-1"}},
+      {"missing": "w-1", "at": 778600, "computer": {"seen": 0, "open": "5 w-1", "gaveUp": ""}},
+      {"missing": "w-1", "at": 865000, "computer": {"seen": 0, "open": "", "gaveUp": "5 w-1"}},
       {"told": "w-1", "computer": {"gaveUp": "5 w-1 told"}},
-      {"live": {"type": "news", "content": {"n": 5, "at": 100, "news": {"type": "workEnded", "content": {"work": "w-1"}}}}, "at": 778600, "news": 5, "computer": {"open": ""}},
+      {"live": {"type": "news", "content": {"n": 5, "at": 100, "news": {"type": "workEnded", "content": {"work": "w-1"}}}}, "at": 865000, "news": 5, "computer": {"open": ""}},
       {"shown": 8, "computer": {"seen": 8, "gaveUp": ""}}
     ]},
     {"name": "an answer to an earlier pairing counts for nothing", "steps": [

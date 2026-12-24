@@ -14,8 +14,10 @@ nonisolated enum EndOf: Sendable {
 /// asked for, so it goes on from there when the app was closed in between. `showList` asks the computer, with the work and `after`. `state`
 /// takes the works of its state anew, nil when none came.
 nonisolated struct WorkEnds {
-    /// A job has at most 500 files.
-    private static let most = 500
+    /// A job has at most 500 files, a zip 5,000, and a sort as many as lie in its folder. What is over it stays in `failed`.
+    private static let most = 10_000
+    /// In one go. Full ones would be 50.
+    private static let pages = 200
     let works: KeptWorks
     let now: () -> Int
     let state: () async throws -> [ComputerWork]?
@@ -43,6 +45,8 @@ nonisolated struct WorkEnds {
         var asked = Set<String?>()
         while kept?.whole != true {
             let after = kept?.tried?.more
+            // The rest comes with the next look.
+            if asked.count == Self.pages { return .notYet }
             asked.insert(after)
             switch try await showList(work, after) {
             case .tried(let page): kept = try works.change(work, now()) { Self.add(page, after, asked, to: &$0) }

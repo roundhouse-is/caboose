@@ -15,21 +15,21 @@ nonisolated enum ComputerWords {
 
     /// Nil when there is nothing to say, or when the app says it already. `ownAi` is whether this phone has an AI of its own.
     static func line(_ standing: Standing, name given: String?, ownAi: Bool, now: Int, zone: TimeZone = .current) -> Line? {
-        let name = name(given)
+        let name = name(given), instead = ownAi ? "The AI of this phone answers." : "Your question is not sent."
         switch standing {
         case .noNetwork, .noAi, .ready: return nil
-        case .removed: return Line(title: "This phone was removed at \(name).", rest: "Your chats are all here.")
-        case .visitOver: return Line(title: "\(name) no longer answers this phone.", rest: "Your chats are all here.")
-        case .waiting: return Line(title: "\(name) has not let this phone in yet.", rest: "Somebody there has to say yes.")
-        case .off(uninstalled: true): return Line(title: "Caboose was removed from \(name).", rest: "It does not answer any more. Your chats are all here.")
+        case .removed: return Line(title: "This phone was removed at \(name).", rest: "Your chats are all here. \(instead)")
+        case .visitOver: return Line(title: "\(name) no longer answers this phone.", rest: "Your chats are all here. \(instead)")
+        case .waiting: return Line(title: "\(name) has not let this phone in yet.", rest: "Somebody there has to say yes. \(instead)")
+        case .off(uninstalled: true): return Line(title: "Caboose was removed from \(name).", rest: "Your chats are all here. \(instead)")
         case .off(uninstalled: false): return Line(title: "Caboose is switched off on \(name).", rest: "Somebody there closed it. Your question is kept until it is opened again.")
-        case .connectAgain: return Line(title: "This phone has lost its key for \(name).", rest: "Connect it again. Your chats are all here.")
+        case .connectAgain: return Line(title: "This phone has lost its key for \(name).", rest: "Connect it again. \(instead)")
         case .keyShut: return Line(title: "The key for \(name) does not open right now.", rest: "Your question is kept.")
         case .paused(until: let until?): return Line(title: "\(name) is paused until \(clock(until, now, zone)).", rest: "Your question is kept until then.")
         case .paused(until: nil): return Line(title: "\(name) is paused.", rest: "Your question is kept.")
         case .away: return Line(title: "\(name) cannot be reached.", rest: "It may be asleep or off. Your question is kept and goes out when it is back.")
         case .gettingReady(let seconds): return Line(title: "\(name) is getting ready\(seconds.map { ", " + about($0) } ?? "").", rest: "You can ask already.")
-        case .noRoom: return Line(title: "\(name) has no memory free just now.", rest: ownAi ? "The AI of this phone answers." : "Your question is kept.")
+        case .noRoom: return Line(title: "\(name) has no memory free just now.", rest: ownAi ? instead : "Your question is kept.")
         case .busy(let before, let seconds):
             return Line(title: "\(name) is busy. " + (before <= 1 ? "You are next." : "\(before) questions are before yours."),
                         rest: seconds.map { let a = about($0); return a.prefix(1).uppercased() + a.dropFirst() + "." } ?? "")

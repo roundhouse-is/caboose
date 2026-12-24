@@ -40,17 +40,32 @@ nonisolated enum Standing: Equatable, Sendable {
         case waitsOrStandIn
         /// The phone's own AI answers. Without one it waits.
         case ownAi
-        /// The phone's own AI answers. Without one nobody does, and the question is not kept: this computer never comes back by itself.
+        /// The phone's own AI answers. Without one the question is not sent and not kept, because only a person can bring this computer back.
         case ownAiOrNone
+    }
+
+    /// What becomes of a question that was kept before it stood like this.
+    enum Kept: String, Sendable {
+        case goesOut, stays
+        /// Before what is typed there, and only then it is kept no longer. The person sends it anew.
+        case backInTheBox
+    }
+
+    var kept: Kept {
+        switch question {
+        case .goesOut: .goesOut
+        case .waits, .waitsOrStandIn, .ownAi: .stays
+        case .ownAiOrNone: .backInTheBox
+        }
     }
 
     var question: Question {
         switch self {
         case .gettingReady, .busy, .ready: .goesOut
-        case .off(uninstalled: true), .connectAgain: .ownAiOrNone
+        case .removed, .visitOver, .waiting, .off(uninstalled: true), .connectAgain: .ownAiOrNone
         case .noNetwork, .off, .keyShut, .paused: .waits
         case .away: .waitsOrStandIn
-        case .removed, .visitOver, .waiting, .noAi, .noRoom: .ownAi
+        case .noAi, .noRoom: .ownAi
         }
     }
 
