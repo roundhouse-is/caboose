@@ -133,7 +133,7 @@ class TicketCancelTest {
     @Test fun `the word of the person holds against what comes next, with any model`() = runBlocking {
         val doc = Json.parseToJsonElement(javaClass.getResource("/ticket-cancel-table.json")!!.readText()).jsonObject
         val base = doc.all("entries").map(::entry); val mails = doc.getValue("mails").jsonObject; val table = doc.all("cases"); val bad = ArrayList<String>()
-        assertEquals(58, table.size)
+        assertEquals(59, table.size)
         for (c in table) for ((name, paper) in listOf("sure" to 2L, "wrong" to 1L, "none" to 0L)) {
             val dao = FakeFolders(); var chosen = c.n("model"); val calls = ArrayList<Long>()
             // With a booking taken out one is left, which is no journey, so the model writes the sentences on top.

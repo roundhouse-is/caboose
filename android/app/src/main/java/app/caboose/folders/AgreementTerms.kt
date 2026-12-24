@@ -744,7 +744,8 @@ object AgreementTerms {
             when {
                 t.stands -> if (key != null) { stood += key; if (t.not) marks[key]?.remove(t.mail) }
                 !t.answers || says(t.mail).isEmpty() -> Unit
-                t.ticket == 0L -> marks.forEach { (k, l) -> if (other(k, t.mail)) l.remove(t.mail) }
+                // None of the tickets that the question named. What the mail marks by itself was not one of them.
+                t.ticket == 0L -> Unit
                 key != null -> { mark(key, t.mail); by[key to t.mail] = t.by; if (t.by == CancelTold.YOU) stood -= key }
             }
         }
@@ -792,7 +793,8 @@ object AgreementTerms {
             // A mail that marked a ticket of another paper, or the booking of a ticket itself that was changed, is no question.
             if (open == null && marks.any { (k, l) -> s in l && (other(k, s) || s !in cancelSources) }) continue
             val may = built.filter { a ->
-                a.kind in tickets && other(a.key, s) &&
+                // A ticket that this mail marks already is settled.
+                a.kind in tickets && other(a.key, s) && s !in marks[a.key].orEmpty() &&
                     if (open != null) a.key in open else a.kind in kinds && groups[a.key].orEmpty().any { it.entry.sourceId != s && ofTicket(it) && it.entry.at <= at }
             }.sortedWith(compareBy({ it.startDay }, { it.key }))
             // A ticket that is cancelled already can be the one that is meant, but with no other there is nothing to ask.

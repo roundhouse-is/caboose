@@ -91,6 +91,14 @@ class OnBallStoreTest {
             plan = Closing("start", Leg.of(museum)!!, listOf(1)).text)
         val trip = FolderTrip.of(FolderState(listOf(mail(1, 1000)), listOf(museum, tour, done), zone), zone, least = 1, doubts = true)!!
         assertEquals(listOf(2L), trip.lines(now.toInstant()).map { it.stop.entry.id })
+
+        // Without a time, and with one order number or none, only their words tell them apart.
+        for (booking in listOf("", "T-55")) {
+            val two = listOf(visit(1, "Harbour museum", booking), visit(2, "Fortress tour", "")).map { it.copy(value = "2026-03-17") }
+            val said = done.copy(value = "2026-03-17", plan = Closing("start", Leg.of(two[0])!!, listOf(1)).text)
+            val day = FolderTrip.of(FolderState(listOf(mail(1, 1000)), two + said, zone), zone, least = 1, doubts = true)!!
+            assertEquals("order \"$booking\"", listOf(1L), day.timeless().filter(day::closed).map { it.stop.entry.id })
+        }
     }
 
     @Test fun yesterdayTrainIsNotOnTheTopCardNorTermsOnThePage() {
