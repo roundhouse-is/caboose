@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -114,7 +115,10 @@ class WeatherUiTest {
         page.onNodeWithText("Next hours and 6 days").performScrollTo().performClick()
         page.onNodeWithText("COMING DAYS").performScrollTo()
         shot("android-chat-open-$tag")
-        page.onNodeWithText(WeatherWords.CREDIT).performScrollTo()
+        // The place under the last day is behind the message box after a scroll to it, so the way to the end shows the foot with its line.
+        page.onNodeWithText(WeatherWords.CREDIT).performScrollTo(); page.waitForIdle()
+        page.onNodeWithContentDescription("To the newest message").performClick()
+        page.waitForIdle(); page.onNodeWithText(WeatherWords.CREDIT).assertIsDisplayed()
         shot("android-chat-days-$tag")
     }
 
