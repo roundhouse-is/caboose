@@ -65,6 +65,7 @@ struct ServiceTests {
         }
         #expect(try await ask("localhost") == (302, "is.roundhouse.caboose:/signed-in?code=c&state=s"))
         #expect(try await ask("127.0.0.1").0 == 302)
+        await #expect(throws: (any Error).self, "it listens there alone") { _ = try await ask("[::1]") }
         let was = l.callback
         await l.reopen()
         #expect(was == l.callback, "the page knows the port already")

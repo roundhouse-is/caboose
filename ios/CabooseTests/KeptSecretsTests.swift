@@ -10,6 +10,13 @@ import Testing
         func look(_ account: String, _ drawer: Keychain.Drawer) -> Keychain.Found { shut ? .notNow : texts["\(drawer.rawValue)/\(account)"].map { .text($0) } ?? .gone }
         /// Each start of the app has remembered nothing.
         var secrets: Secrets { Secrets(keychain: { self.look($0.uuidString, .connection) }, drawer: { self.look($0, $1) }) }
+        /// The same with writes that go to `texts`, or fail while it is `broken`.
+        var broken = false
+        var both: Secrets { Secrets(keychain: { self.look($0.uuidString, .connection) }, drawer: { self.look($0, $1) }, write: write) }
+        func write(_ text: String, _ account: String, _ drawer: Keychain.Drawer) throws {
+            if broken { throw ToolFault("This iPhone did not keep the key. Try again.") }
+            texts["\(drawer.rawValue)/\(account)"] = text
+        }
         func put(_ v: some Encodable, _ account: String, _ drawer: Keychain.Drawer) throws { texts["\(drawer.rawValue)/\(account)"] = String(decoding: try JSONEncoder().encode(v), as: UTF8.self) }
     }
     private let phone = Moody(), defaults = UserDefaults(suiteName: UUID().uuidString)!
@@ -109,6 +116,44 @@ import Testing
         #expect(k.all[0].sealed == true)
         phone.shut = true
         #expect(Connections(folder: folder, secrets: phone.secrets).shut(c), "after a restart it waits for the Keychain")
+    }
+    /// The next start would not ask the Keychain for it, and the person would have to sign in again.
+    @Test func aFirstSignInThatCannotBeWrittenDownIsKeptLater() throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString), secrets = phone.both
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let k = Connections(folder: folder, secrets: secrets), c = try k.add(name: "Home", url: "https://home.example.org", key: ""), file = folder.appending(path: "connections.json")
+        let signIn = Secret(signIn: SignIn(resource: c.url, issuer: "i", authorize: "a", token: "t", access: "token-1"))
+        // A folder in the place of the file: nothing can be written there.
+        try FileManager.default.removeItem(at: file)
+        try FileManager.default.createDirectory(at: file.appending(path: "x"), withIntermediateDirectories: true)
+        secrets.renew(c.id, signIn)
+        #expect(k.all[0].sealed == false && secrets[c.id] == signIn && phone.texts.isEmpty, "it counts, and nothing is kept that the list does not name")
+        #expect(throws: (any Error).self) { try secrets.put(c.id, signIn) }
+        try FileManager.default.removeItem(at: file)
+        k.again()
+        #expect(k.all[0].sealed == true)
+        let next = phone.both
+        #expect(Connections(folder: folder, secrets: next).all.count == 1 && next[c.id] == signIn, "after a restart too")
+    }
+    /// The service has dropped the old token by then, so the new one may not be lost with the write that failed.
+    @Test func aRenewedSignInIsWrittenAgainUntilTheKeychainTakesIt() async throws {
+        let home = try ToolServer("one"), c = Connection(name: "s", url: home.url), secrets = phone.both, start = Date(timeIntervalSince1970: 1_000_000)
+        try secrets.put(c.id, Secret(signIn: SignIn(resource: home.url, issuer: "i", authorize: "a", token: "\(home.web.url)/as/token", client: "client-1", access: "access-1", refresh: "refresh-1", expires: start)))
+        let a = SignIns(secrets, [c.id], now: { start })
+        phone.broken = true
+        home.grants = [ToolServer.grant("access-2", "refresh-2")]
+        #expect(try await a.bearer(c.id).token(nil) == "access-2")
+        #expect(phone.both[c.id].signIn?.refresh == "refresh-1", "nothing was written")
+        phone.broken = false
+        #expect(try await a.bearer(c.id).token(nil) == "access-2")
+        #expect(phone.both[c.id].signIn?.refresh == "refresh-2", "after a restart too")
+        // The drawers of Drive and ChatGPT, and one that was removed or signed in to again meanwhile.
+        try secrets.put("one", in: .drive); try secrets.put("one", in: .chatgpt)
+        phone.broken = true; secrets.renew("two", in: .drive); secrets.renew("two", in: .chatgpt); secrets.renew(c.id, Secret(key: "late"))
+        #expect(secrets[.drive] == "two" && phone.both[.drive] == "one")
+        phone.broken = false; try secrets.put("three", in: .drive); secrets.remove(c.id); phone.texts["connection/\(c.id.uuidString)"] = nil
+        secrets.again()
+        #expect(phone.both[.drive] == "three" && phone.both[.chatgpt] == "two" && phone.both[c.id] == Secret())
     }
     /// One message that the Keychain is shut for costs that message the tools, and it is said.
     @Test func aServiceThatDoesNotOpenIsNamedAndComesBack() async throws {
@@ -242,5 +287,33 @@ import Testing
         let service = KeyShut.words("key of a service"), other = Backups(next, secrets: { let s = Secrets(saved: false); try? s.put("a good passphrase", in: .backup); return s }(), drive: Drive(Secrets(saved: false), client: ""))
         #expect(await other.forFiles() == nil && other.wrong == service, "\(other.wrong ?? "a file")")
         BackupFolder.clear()
+    }
+    /// Without a word the backups would stop, and nobody would know before the phone is lost.
+    @Test func backupsThatTheKeychainStopsForADayAreToldOnce() async throws {
+        final class Seen { var now = When.date("2026-12-12T02:14")!, told = 0 }
+        let seen = Seen(), app = try start(), folder = URL.temporaryDirectory.appending(path: "place-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        app.away = Away(open: { true }, longer: { _, _, _ in nil })
+        phone.texts["backup/backup"] = "a good passphrase"; phone.shut = true
+        let b = Backups(app, secrets: phone.secrets, drive: Drive(Secrets(saved: false), client: ""))
+        b.phone = BackupPhone(now: { seen.now }, wifi: { true }, unlocked: { true }, refresh: { true }, tell: { seen.told += 1 }, wake: { _ in })
+        try b.choose(folder); await b.wait()
+        #expect(b.state.failed == seen.now && b.state.fault.contains(Self.kept) && seen.told == 0, "it can pass in an hour")
+        seen.now += 23 * BackupPlan.hour; await b.serve()
+        #expect(seen.told == 0)
+        for _ in 0..<3 { seen.now += BackupPlan.hour; await b.serve() }
+        #expect(seen.told == 1 && b.state.failed == When.date("2026-12-12T02:14"))
+        phone.shut = false; seen.now += BackupPlan.hour; await b.serve()
+        #expect(b.state.failed == nil && !b.state.told && b.state.last != nil)
+    }
+    @Test func aRenewedTokenOfKagiIsWrittenAgain() async throws {
+        try phone.put(KagiSession(mcpURL: "m", resource: "r", issuer: "i", tokenEndpoint: "t", accessToken: "", refreshToken: ""), "session", .kagi)
+        phone.broken = true
+        let kagi = KagiSignIn(keychain: phone.look, write: phone.write)
+        #expect(kagi.lost)
+        kagi.dismissLost(); kagi.reopen()
+        #expect(phone.texts["kagi-auth/session"]?.contains(#""quiet":false"#) == true)
+        phone.broken = false; kagi.reopen()
+        #expect(phone.texts["kagi-auth/session"]?.contains(#""quiet":true"#) == true && !KagiSignIn(keychain: phone.look, write: phone.write).lost)
     }
 }

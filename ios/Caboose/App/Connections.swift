@@ -36,13 +36,14 @@ final class Secrets {
     /// Those that never had a secret, so that what the Keychain says about them does not matter.
     private var none: Set<UUID> = []
     /// Told before the first secret of one of those is kept.
-    var first: ((UUID) -> Void)?
+    var first: ((UUID) throws -> Void)?
     let saved: Bool
-    private let keychain: (UUID) -> Keychain.Found
+    private let keychain: (UUID) -> Keychain.Found, write: (String, String, Keychain.Drawer) throws -> Void
     /// How the drawers that hold no more than names are read.
     let drawer: (String, Keychain.Drawer) -> Keychain.Found
-    init(saved: Bool = true, keychain: @escaping (UUID) -> Keychain.Found = { Keychain.look($0.uuidString, in: .connection) }, drawer: @escaping (String, Keychain.Drawer) -> Keychain.Found = { Keychain.look($0, in: $1) }) {
-        self.saved = saved; self.keychain = keychain
+    init(saved: Bool = true, keychain: @escaping (UUID) -> Keychain.Found = { Keychain.look($0.uuidString, in: .connection) }, drawer: @escaping (String, Keychain.Drawer) -> Keychain.Found = { Keychain.look($0, in: $1) },
+         write: @escaping (String, String, Keychain.Drawer) throws -> Void = { try Keychain.save($0, for: $1, in: $2) }) {
+        self.saved = saved; self.keychain = keychain; self.write = write
         let shelf = shelf
         self.drawer = saved ? drawer : { shelf.texts["\($1.rawValue)/\($0)"].map { .text($0) } ?? .gone }
     }
@@ -75,19 +76,31 @@ final class Secrets {
     func shut(_ id: UUID) -> Bool { if case .notNow = look(id) { true } else { false } }
     func never(_ id: UUID) { none.insert(id) }
     func put(_ id: UUID, _ s: Secret) throws {
-        if none.remove(id) != nil { first?(id) }
         known[id] = s
-        if saved { try Keychain.save(String(decoding: JSONEncoder().encode(s), as: UTF8.self), for: id.uuidString, in: .connection) }
+        // Without that word the next start would not look for it.
+        if none.contains(id) { try first?(id); none.remove(id) }
+        if saved { try write(String(decoding: JSONEncoder().encode(s), as: UTF8.self), id.uuidString, .connection) }
+        late[id] = nil
     }
-    func remove(_ id: UUID) { known[id] = nil; if saved { Keychain.remove(id.uuidString, in: .connection) } }
+    func remove(_ id: UUID) { known[id] = nil; late[id] = nil; if saved { Keychain.remove(id.uuidString, in: .connection) } }
+
+    /// What a service renewed and the Keychain did not take. The service may have dropped the old token already, so the new one counts from
+    /// memory and is written again before each use, until it is taken or the app ends.
+    private var late: [UUID: Secret] = [:], lateSingle: [Keychain.Drawer: String] = [:]
+    func renew(_ id: UUID, _ s: Secret) { do { try put(id, s) } catch { late[id] = s } }
+    func renew(_ s: String, in d: Keychain.Drawer) { do { try put(s, in: d) } catch { single[d] = s; lateSingle[d] = s } }
+    func again() {
+        for (id, s) in late { renew(id, s) }
+        for (d, s) in lateSingle { renew(s, in: d) }
+    }
 
     private var single: [Keychain.Drawer: String] = [:]
     /// The one secret of a drawer that holds no more.
     subscript(_ d: Keychain.Drawer) -> String { if case .text(let s) = look(d) { s } else { "" } }
     func look(_ d: Keychain.Drawer) -> Keychain.Found { single[d].map { .text($0) } ?? (saved ? drawer(d.rawValue, d) : .gone) }
     func put(_ s: String, in d: Keychain.Drawer) throws {
-        if saved { try Keychain.save(s, for: d.rawValue, in: d) }
-        single[d] = s
+        if saved { try write(s, d.rawValue, d) }
+        single[d] = s; lateSingle[d] = nil
     }
 }
 
@@ -144,8 +157,7 @@ final class Secrets {
         if !chosen, secrets.shut(id) { return }
         var s = secrets[id]
         f(&s.signIn)
-        // A phone that cannot write the Keychain still has the sign-in until the app ends.
-        try? secrets.put(id, s)
+        secrets.renew(id, s)
     }
 
     /// Told after each list of tools and each call that failed.
@@ -229,6 +241,7 @@ final class Secrets {
 
     private func token(_ id: UUID, rejected: String?) async throws -> String? {
         if let t = renewing[id] { _ = try? await t.value }
+        secrets.again()
         // Asked without it, the service would say that nobody is signed in.
         if secrets.shut(id) { throw KeyShut("sign-in") }
         guard let s = secrets[id].signIn else { return nil }
@@ -296,11 +309,13 @@ final class Secrets {
             return MCPClient(url: c.url, key: key, bearer: bearer, speaks: c.speaks, heard: { heard.to?(c.id, $0) })
         }, report: { signIns.report($0.id, $1) }, keeps: { !heard.shut.contains($0.id) })
         heard.to = { [weak self] id, v in self?.speaks(id, v) }
-        secrets.first = { [weak self] id in self?.seal(id, true) }
+        secrets.first = { [weak self] id in
+            do { try self?.seal(id, true) } catch { throw ToolFault("This iPhone could not write this down. Free some space, then try again.") }
+        }
         for c in list where c.sealed == nil {
             switch secrets.look(c.id) {
-            case .there: seal(c.id, true)
-            case .gone: secrets.never(c.id); seal(c.id, false)
+            case .there: try? seal(c.id, true)
+            case .gone: secrets.never(c.id); try? seal(c.id, false)
             case .notNow: break
             }
         }
@@ -311,15 +326,19 @@ final class Secrets {
         /// Those whose client was made while their secret did not open.
         var shut: Set<UUID> = []
     }
-    private func seal(_ id: UUID, _ has: Bool) {
+    /// On a fault the entry stays as it is on the disk, so that the next call writes it.
+    private func seal(_ id: UUID, _ has: Bool) throws {
         guard let i = all.firstIndex(where: { $0.id == id }), all[i].sealed != has else { return }
-        all[i].sealed = has; save()
+        let was = all[i].sealed
+        all[i].sealed = has
+        do { try write() } catch { all[i].sealed = was; throw error }
     }
     private func speaks(_ id: UUID, _ version: String) {
         guard let i = all.firstIndex(where: { $0.id == id }), all[i].speaks != version else { return }
         all[i].speaks = version; save()
     }
-    private func save() { try? JSONEncoder().encode(all).write(to: file, options: .atomic) }
+    private func write() throws { try JSONEncoder().encode(all).write(to: file, options: .atomic) }
+    private func save() { try? write() }
 
     /// Two servers never share a name, because the names of their tools start with it.
     func add(name: String, url: String, key: String) throws -> Connection {
@@ -338,6 +357,8 @@ final class Secrets {
     }
     func remove(_ c: Connection) { all.removeAll { $0.id == c.id }; save(); tools.forget(c.id); signIns.forget(c.id); secrets.remove(c.id) }
     func key(_ c: Connection) -> String { secrets[c.id].key }
+    /// Writes the renewed sign-ins that the Keychain did not take, also those of mail, Drive and ChatGPT.
+    func again() { secrets.again() }
     /// Its key or sign-in is there and does not open now.
     func shut(_ c: Connection) -> Bool { secrets.shut(c.id) }
     func hasKey(_ c: Connection) -> Bool { !key(c).isEmpty }

@@ -52,12 +52,16 @@ nonisolated struct KagiSession: Codable, Equatable, CustomStringConvertible, Sen
     var isSignedIn: Bool { session?.signedIn == true }
     var deviceOffered: Bool { lastDiscovery?.deviceAuthorizationEndpoint != nil }
 
-    private let keychain: (String, Keychain.Drawer) -> Keychain.Found
+    private let keychain: (String, Keychain.Drawer) -> Keychain.Found, write: (String, String, Keychain.Drawer) throws -> Void
+    /// The Keychain did not take what `session` is now. Kagi may have dropped the token before it, so it is written again before the next use.
+    private var late = false
 
-    init(app: AppModel? = nil, onSearchBy: ((String) -> Void)? = nil, keychain: @escaping (String, Keychain.Drawer) -> Keychain.Found = { Keychain.look($0, in: $1) }) {
+    init(app: AppModel? = nil, onSearchBy: ((String) -> Void)? = nil, keychain: @escaping (String, Keychain.Drawer) -> Keychain.Found = { Keychain.look($0, in: $1) },
+         write: @escaping (String, String, Keychain.Drawer) throws -> Void = { try Keychain.save($0, for: $1, in: $2) }) {
         self.app = app
         self.onSearchBy = onSearchBy
         self.keychain = keychain
+        self.write = write
         load()
     }
 
@@ -68,16 +72,16 @@ nonisolated struct KagiSession: Codable, Equatable, CustomStringConvertible, Sen
         session = try? JSONDecoder().decode(KagiSession.self, from: Data(raw.utf8))
         lost = session.map { !$0.signedIn && !$0.quiet } ?? false
     }
-    func reopen() { if shut { load() } }
+    func reopen() { if shut { load() } else if late { saveSession(session) } }
 
-    private static func saveSession(_ s: KagiSession?) {
+    private func saveSession(_ s: KagiSession?) {
+        late = false
         guard let s else {
-            Keychain.remove(keyName, in: .kagi)
+            Keychain.remove(Self.keyName, in: .kagi)
             return
         }
-        if let data = try? JSONEncoder().encode(s), let str = String(data: data, encoding: .utf8) {
-            try? Keychain.save(str, for: keyName, in: .kagi)
-        }
+        guard let data = try? JSONEncoder().encode(s) else { return }
+        do { try write(String(decoding: data, as: UTF8.self), Self.keyName, .kagi) } catch { late = true }
     }
 
     private func setSearchBy(_ id: String) {
@@ -194,7 +198,7 @@ nonisolated struct KagiSession: Codable, Equatable, CustomStringConvertible, Sen
                 extraTools: extra.map { KagiExtraTool(name: $0.name, title: $0.title, description: $0.description) },
                 quiet: false
             )
-            Self.saveSession(saved)
+            saveSession(saved)
             session = saved
             lost = false; shut = false
             setSearchBy(SearchKind.kagi.id)
@@ -312,7 +316,7 @@ nonisolated struct KagiSession: Codable, Equatable, CustomStringConvertible, Sen
     func dismissLost() {
         if var s = session, !s.signedIn {
             s.quiet = true
-            Self.saveSession(s)
+            saveSession(s)
             session = s
         }
         lost = false
@@ -321,7 +325,7 @@ nonisolated struct KagiSession: Codable, Equatable, CustomStringConvertible, Sen
     func signOut(clearChoice: Bool = true) async {
         deviceTask?.cancel(); deviceTask = nil
         let cur = session
-        Self.saveSession(nil)
+        saveSession(nil)
         session = nil; shut = false
         lost = false
         if let cur, !cur.refreshToken.isEmpty {
@@ -357,7 +361,7 @@ nonisolated struct KagiSession: Codable, Equatable, CustomStringConvertible, Sen
             if !renews { s.refreshToken = "" }
             s.expiresAt = nil
             s.quiet = false
-            Self.saveSession(s)
+            saveSession(s)
             session = s
         }
         lost = true
@@ -385,7 +389,7 @@ nonisolated struct KagiSession: Codable, Equatable, CustomStringConvertible, Sen
                 updated.expiresAt = grant.seconds > 0 ? Date.now.addingTimeInterval(TimeInterval(grant.seconds)) : nil
                 if !grant.scope.isEmpty { updated.scope = grant.scope }
                 updated.quiet = false
-                Self.saveSession(updated)
+                saveSession(updated)
                 session = updated
                 if lost { lost = false; resetStatus() }
                 return updated.accessToken
@@ -434,7 +438,7 @@ nonisolated struct KagiSession: Codable, Equatable, CustomStringConvertible, Sen
 
     func seed(_ s: KagiSession?, state: State, lost: Bool = false, signOutNote: Bool = false) {
         deviceTask?.cancel(); deviceTask = nil
-        Self.saveSession(s)
+        saveSession(s)
         self.session = s
         self.lost = lost
         self.signOutNote = signOutNote

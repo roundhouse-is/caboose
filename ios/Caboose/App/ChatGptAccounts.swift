@@ -70,8 +70,7 @@ struct ChatGptAttempt { var state = PKCE.word(24), nonce = PKCE.word(24), verifi
         old.welcomed = old.welcomed || kept.welcomed
         kept = old
     }
-    /// What the Keychain does not take stays good until the app ends.
-    private func store() { reopen(); if !shut, let d = try? JSONEncoder().encode(kept) { try? secrets.put(String(decoding: d, as: UTF8.self), in: .chatgpt) } }
+    private func store() { reopen(); if !shut, let d = try? JSONEncoder().encode(kept) { secrets.renew(String(decoding: d, as: UTF8.self), in: .chatgpt) } }
 
     var all: [ChatGptAccount] { kept.accounts }
     /// Written down when it is first needed.
@@ -137,7 +136,7 @@ struct ChatGptAttempt { var state = PKCE.word(24), nonce = PKCE.word(24), verifi
     }
 
     private func ready(_ server: String) throws -> ChatGptAccount {
-        reopen()
+        secrets.again(); reopen()
         if shut, of(server) == nil { throw ChatGptFault.shut }
         guard let a = of(server), a.signedIn else { throw ChatGptFault.signedOut }
         guard a.mayChat else { throw ChatGptFault.planOff }

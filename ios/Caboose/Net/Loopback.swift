@@ -61,8 +61,10 @@ nonisolated final class Loopback: Sendable {
     private func listen() async -> Bool {
         let p = NWParameters.tcp
         p.requiredInterfaceType = .loopback
+        // On every address, iOS gives also a port that another program holds on 127.0.0.1, and that one would get the sign-in.
+        p.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: state.withLock { $0.port } ?? .any)
         p.allowLocalEndpointReuse = true
-        guard let l = try? NWListener(using: p, on: state.withLock { $0.port } ?? .any) else { return false }
+        guard let l = try? NWListener(using: p) else { return false }
         l.newConnectionHandler = { [weak self] c in guard let self else { return }; c.start(queue: queue); read(c, Data()) }
         nonisolated(unsafe) let listener = l
         let ready = await withCheckedContinuation { (done: CheckedContinuation<Bool, Never>) in

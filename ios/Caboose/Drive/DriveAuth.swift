@@ -59,6 +59,11 @@ nonisolated struct DriveAccount: Codable, Equatable, CustomStringConvertible {
         try secrets.put(a.map { String(decoding: try JSONEncoder().encode($0), as: UTF8.self) } ?? "", in: .drive)
         account = a; shut = false
     }
+    /// `keep` for what Google changed.
+    private func renewed(_ a: DriveAccount) throws {
+        secrets.renew(String(decoding: try JSONEncoder().encode(a), as: UTF8.self), in: .drive)
+        account = a; shut = false
+    }
     /// Without a client nobody can sign in, so Drive is not shown.
     var offered: Bool { !client.isEmpty || account != nil || shut }
     var ready: Bool { account.map(\.ended.isEmpty) ?? false }
@@ -119,7 +124,7 @@ nonisolated struct DriveAccount: Codable, Equatable, CustomStringConvertible {
     /// A token that works, renewed when it is about to end. `refused` is the one that Google just turned down.
     func token(refused: String = "") async throws -> String {
         if let renewing { return try await renewing.value }
-        reopen()
+        secrets.again(); reopen()
         if shut { throw DriveFault(.busy, KeyShut.words("sign-in for Google Drive")) }
         guard let a = account else { throw DriveFault(.signIn, "Google Drive is not connected. Sign in first.") }
         if a.access != refused, a.expires.timeIntervalSince(now()) > 120 { return a.access }
@@ -134,14 +139,14 @@ nonisolated struct DriveAccount: Codable, Equatable, CustomStringConvertible {
         do { new = try await grant(["grant_type": "refresh_token", "refresh_token": a.refresh], a) } catch let e as DriveFault where e.kind == .signIn { throw account?.refresh == a.refresh ? end(a) : Self.changed }
         // The person may have signed out, or in with another account, while Google was answering.
         guard account?.refresh == a.refresh else { throw Self.changed }
-        try keep(new)
+        try renewed(new)
         return new.access
     }
     private static let changed = DriveFault(.signIn, "The Google account was changed. Try again.")
     private func end(_ a: DriveAccount) -> DriveFault {
         var a = a
         a.access = ""; a.refresh = ""; a.expires = .distantPast; a.ended = Self.ended
-        try? keep(a)
+        try? renewed(a)
         return DriveFault(.signIn, Self.ended)
     }
 

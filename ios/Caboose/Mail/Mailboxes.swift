@@ -352,6 +352,7 @@ nonisolated struct MailServer: MailBackend {
     func freshCredential(for id: Int) async throws -> MailCredential {
         if let ongoing = renewing[id] { return try await ongoing.value }
         guard let b = self[id] else { throw MailFault(.notConnected, "Mail is not connected.") }
+        secrets.again()
         if case .notNow = secrets.look(b.key) {
             if b.shutSince == nil { change(id) { $0.shutSince = now() } }
             throw MailFault(.locked, "This iPhone cannot open the saved password just now. Caboose tries again.")
@@ -383,7 +384,7 @@ nonisolated struct MailServer: MailBackend {
                     throw MailFault(.notConnected, "Mail is not connected.")
                 }
                 let updated = MailOAuthToken(access: access, refresh: refresh, expiresAt: expiresAt, scope: scope, clientId: token.clientId, tenant: token.tenant)
-                try secrets.put(current.key, Secret(mailOAuth: updated))
+                secrets.renew(current.key, Secret(mailOAuth: updated))
                 return .oauth(access)
             case .signInAgain, .needsAdmin:
                 throw self.signInAgain(id, MailOAuth.endedNote, of: token)

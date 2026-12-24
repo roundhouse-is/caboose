@@ -102,7 +102,7 @@ extension AppModel {
     func reopen() {
         let open = states.again()
         for s in settings.servers where open.contains(s.url) { Task { await refresh(s) } }
-        chatGpt.reopen(); kagi.reopen(); backups.drive.reopen()
+        connections.again(); chatGpt.reopen(); kagi.reopen(); backups.drive.reopen()
     }
     func client(_ job: Job) -> Server { client(settings.of(job)) }
 

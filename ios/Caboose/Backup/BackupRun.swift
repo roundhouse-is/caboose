@@ -219,7 +219,10 @@ struct BackupPhone {
         state.again = phone.now() + (passes ? BackupPlan.hour : BackupPlan.day)
         if byHand { wrong = line + (kept ? " What was sent so far is kept, and the next try goes on from there." : ""); return }
         state.failed = state.failed ?? phone.now(); state.fault = line
-        if !passes, !state.told { state.told = true; await phone.tell() }
+        // A Keychain that stays shut for a day does not open by itself, and the backups would stop in silence.
+        let shut = (e as? BackupFault)?.passes == true || state.place == .drive && drive.shut
+        let lasts = state.failed.map { phone.now().timeIntervalSince($0) >= BackupPlan.day } == true
+        if !passes || shut && lasts, !state.told { state.told = true; await phone.tell() }
     }
     private func drop() {
         if state.upload != nil { drive.carrier.drop(); state.upload = nil }
