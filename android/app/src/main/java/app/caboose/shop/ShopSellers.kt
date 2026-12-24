@@ -6,35 +6,48 @@ import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderMail
 import app.caboose.folders.FolderTold
 import app.caboose.folders.FolderWork
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
 /**
  * An earlier version kept the sender of a mail as the shop of its order, so a payment service became the shop. Such orders are read once
- * more, quietly. The shop changes only when the mail names another one, or when a payment service sent it and names none. A name that the
- * person gave stays.
+ * more, quietly. The shop changes only when the mail names another one, or when the payment service that it names sent it and it names
+ * none. A name that the person gave stays.
  */
 object ShopSellers {
+    /** An order that could not be read this often is left as it is. */
+    private const val TRIES = 3
+
     suspend fun again(ctx: Context, shoppingId: Long) {
         val dao = ShopDesk.dao(ctx); val folders = FolderDesk.dao(ctx)
-        val todo = dao.ordersOnce(shoppingId).mapNotNull { p -> folders.one(p.folderId)?.takeIf { it.state != Folder.REMOVED && !FolderTold.of(it).sellerRead } }
+        val todo = dao.ordersOnce(shoppingId).mapNotNull { p -> folders.one(p.folderId)?.takeIf { it.state != Folder.REMOVED && !FolderTold.of(it).sellerRead } }.sortedBy { FolderTold.of(it).sellerTries }
         if (todo.isEmpty()) return
         val work = FolderDesk.work(ctx); val model = runCatching { work.model() }.getOrNull() ?: return
         for (f in todo) {
             val first = folders.mailsOnce(f.id).filter { !it.isPaper && !it.own && it.place == FolderMail.IN }.minByOrNull { it.at }
             val shop = f.name.substringBefore(":").trim()
             if (first == null || !ShopGate.stoodIn(shop, ShopGate.view(first.subject, first.sender, first.senderName, first.text))) { note(ctx, f.id); continue }
-            // The server is away or gave nothing that can be read: this order and the rest wait for the next time.
-            val r = runCatching { ShopReader.read(work, first) { s, u -> model.ask(s, u) } }.getOrNull() ?: return
+            val r = try { ShopReader.read(work, first) { s, u -> model.ask(s, u) } } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                // The server went away, so the rest waits as well. This order goes behind the others, in case it is the reason.
+                missed(ctx, f.id); return
+            }
+            if (r == null) { missed(ctx, f.id); continue }
             val paid = (r.answer["paid_with"] as? JsonPrimitive)?.contentOrNull.orEmpty()
-            val same = r.accepted.rejected || r.seller.isBlank() && paid.isBlank() || r.seller.equals(shop, ignoreCase = true)
+            // Who was paid with, a card for example, is not who sent the mail.
+            val service = paid.isNotBlank() && ShopGate.shopDomain(ShopGate.view(first.subject, first.sender, first.senderName, first.text), paid).isNotEmpty()
+            val same = r.accepted.rejected || r.seller.isBlank() && !service || r.seller.equals(shop, ignoreCase = true)
             note(ctx, f.id) {
                 if (same) return@note
                 folders.setName(f.id, (r.seller.ifBlank { ShopOrders.UNKNOWN } + f.name.substringAfter(":", "").let { if (it.isEmpty()) "" else ":$it" }).take(120))
                 dao.page(f.id)?.let { dao.setOrder(f.id, it.number, r.sellerDomain, it.parentId) }
             }
         }
+    }
+    private suspend fun missed(ctx: Context, id: Long) = FolderWork.writing.withLock {
+        val folders = FolderDesk.dao(ctx); val t = FolderTold.of(folders.one(id) ?: return@withLock); val tries = t.sellerTries + 1
+        folders.setTold(id, FolderTold.write(t.copy(sellerTries = tries, sellerRead = tries >= TRIES)))
     }
     /** Changes the order and notes that it is read, in one go. */
     private suspend fun note(ctx: Context, id: Long, change: suspend () -> Unit = {}) = FolderWork.writing.withLock {

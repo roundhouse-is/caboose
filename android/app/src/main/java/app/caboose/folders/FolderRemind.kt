@@ -87,6 +87,8 @@ data class FolderTold(
     val numbersRead: List<Long> = emptyList(),
     /** The shop of this order was read by the shop that the mail names, see [app.caboose.shop.ShopSellers]. */
     val sellerRead: Boolean = false,
+    /** How often that reading gave nothing. */
+    val sellerTries: Int = 0,
 ) {
     fun say(keys: Collection<String>, day: LocalDate) = copy(said = (said - keys.toSet() + keys.map { it to (said[it] ?: "$day") }).entries.toList().takeLast(MOST).associate { it.key to it.value })
     fun move(about: String, to: LocalDate) = copy(moved = (moved - about + (about to "$to")).entries.toList().takeLast(MOST).associate { it.key to it.value }, out = emptyList())

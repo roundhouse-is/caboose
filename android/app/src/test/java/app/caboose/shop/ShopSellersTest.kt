@@ -59,6 +59,32 @@ class ShopSellersTest {
         ShopSellers.again(app, s); assertEquals("once", 4, asked)
     }
 
+    /** A card that the order was paid with did not send the mail. */
+    @Test fun aShopStaysWhenTheMailNamesOnlyACard() = runBlocking {
+        val id = order(shopping(), "Kornhaus: Tea", "Kornhaus: your order of Tea", "orders@kornhaus.example", "Kornhaus", "kornhaus.example").also { answers = mapOf("of Tea" to read("", "Silverline card")) }
+        ShopSellers.again(app, db.shop().page(id)!!.parentId)
+        assertEquals("Kornhaus: Tea" to "kornhaus.example", shown(id)); assertEquals(1, asked)
+    }
+
+    @Test fun anOrderThatCannotBeReadHoldsUpNoOtherAndIsLeftAfterThreeTries() = runBlocking {
+        val s = shopping(); val bad = order(s, "Payfold: Kettle", "You paid Kornhaus for a Kettle"); val good = order(s, "Payfold: Lamp", "You paid Webhof for a Lamp")
+        answers = mapOf("a Kettle" to "no answer", "a Lamp" to read("Webhof", "Payfold"))
+        ShopSellers.again(app, s)
+        assertEquals("Webhof: Lamp", shown(good).first); assertEquals("Payfold: Kettle", shown(bad).first); assertEquals(2, asked)
+        repeat(4) { ShopSellers.again(app, s) }
+        assertEquals("three tries, then it is left", 4, asked)
+    }
+
+    @Test fun anOrderAtWhichTheServerFailsGoesBehindTheOthers() = runBlocking {
+        val s = shopping(); val kettle = order(s, "Payfold: Kettle", "You paid Kornhaus for a Kettle"); val lamp = order(s, "Payfold: Lamp", "You paid Webhof for a Lamp")
+        val first = db.shop().ordersOnce(s).first().folderId; val behind = if (first == kettle) lamp else kettle
+        answers = mapOf("a Kettle" to (if (first == kettle) "" else read("Kornhaus", "Payfold")), "a Lamp" to (if (first == lamp) "" else read("Webhof", "Payfold")))
+        ShopSellers.again(app, s); assertEquals("the rest waits when the server fails", 1, asked)
+        ShopSellers.again(app, s); assertEquals(3, asked)
+        assertEquals(if (behind == lamp) "Webhof: Lamp" else "Kornhaus: Kettle", shown(behind).first)
+        repeat(4) { ShopSellers.again(app, s) }; assertEquals(4, asked)
+    }
+
     @Test fun withoutAServerItWaitsAndGoesOnWhereItStopped() = runBlocking {
         val s = shopping(); val a = order(s, "Payfold: Kettle", "You paid Kornhaus for a Kettle"); val b = order(s, "Payfold: Lamp", "You paid Webhof for a Lamp")
         val first = db.shop().ordersOnce(s).first().folderId
