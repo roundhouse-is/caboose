@@ -89,6 +89,8 @@ data class FolderTold(
     val sellerRead: Boolean = false,
     /** How often that reading gave nothing. */
     val sellerTries: Int = 0,
+    /** How often the server failed at it, so that it goes behind the others the next time. */
+    val sellerFails: Int = 0,
 ) {
     fun say(keys: Collection<String>, day: LocalDate) = copy(said = (said - keys.toSet() + keys.map { it to (said[it] ?: "$day") }).entries.toList().takeLast(MOST).associate { it.key to it.value })
     fun move(about: String, to: LocalDate) = copy(moved = (moved - about + (about to "$to")).entries.toList().takeLast(MOST).associate { it.key to it.value }, out = emptyList())

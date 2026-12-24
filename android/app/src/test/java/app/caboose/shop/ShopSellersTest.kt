@@ -88,6 +88,18 @@ class ShopSellersTest {
         assertEquals("it is read when the server is well", "Kornhaus: $bad", shown(first).first)
     }
 
+    /** The two at the head go behind the third the next time, and are still read when the server can. */
+    @Test fun twoOrdersAtWhichTheServerAlwaysFailsHoldUpNoThird() = runBlocking {
+        val s = shopping(); val all = listOf("Kettle", "Lamp", "Rug").associateWith { order(s, "Payfold: $it", "You paid Kornhaus for a $it") }
+        val bad = db.shop().ordersOnce(s).take(2).map { p -> all.entries.first { it.value == p.folderId }.key }; val good = all.keys.single { it !in bad }
+        answers = all.keys.associate { "a $it" to if (it in bad) "" else read("Kornhaus", "Payfold") }
+        ShopSellers.again(app, s); assertEquals("after two in a row the rest waits", "Payfold: $good", shown(all.getValue(good)).first); assertEquals(2, asked)
+        ShopSellers.again(app, s); assertEquals("Kornhaus: $good", shown(all.getValue(good)).first)
+        repeat(4) { ShopSellers.again(app, s) }
+        answers = all.keys.associate { "a $it" to read("Kornhaus", "Payfold") }; ShopSellers.again(app, s)
+        for ((what, id) in all) assertEquals("no failure was a try", "Kornhaus: $what", shown(id).first)
+    }
+
     @Test fun withoutAServerItWaitsAndGoesOnWhereItStopped() = runBlocking {
         val s = shopping(); val a = order(s, "Payfold: Kettle", "You paid Kornhaus for a Kettle"); val b = order(s, "Payfold: Lamp", "You paid Webhof for a Lamp")
         val first = db.shop().ordersOnce(s).first().folderId
