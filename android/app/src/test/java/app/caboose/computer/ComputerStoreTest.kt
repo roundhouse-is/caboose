@@ -76,17 +76,19 @@ class ComputerStoreTest {
         assertEquals(700, opened().book["c-1"]!!.contact)
     }
 
+    /** Its id has letters that no random id has, so that one found in a file is its own. */
     @Test fun disconnectedOrConnectedAgainLeavesNothingOfItsWorks() {
-        val store = paired().pairs("c-2")
-        store.card("c-1"); store.card("c-2"); store.hear { it.shown("c-1", 8) }
-        val p = store.meets("c-1", "key-2", typed = true); store.connected("c-1", p, hello(), 200)
-        assertNotNull(opened().kept("c-1")); assertEquals(key, store.key("c-1"))
-        store.theyMatch("c-1", p, 200)
-        assertNull(opened().kept("c-1")); assertNotNull(opened().kept("c-2"))
-        assertEquals(Opened.Text("key-2"), opened().key("c-1")); assertEquals(0, opened().book["c-1"]!!.shown)
-        store.card("c-1"); store.disconnect("c-1")
-        assertNull(opened().book["c-1"]); assertEquals(Opened.Gone, opened().key("c-1"))
-        assertFalse(file.readText().contains("c-1")); assertFalse(works.contains("c-1"))
+        val id = "study-1"; val store = opened().pairs(id).pairs("c-2")
+        store.card(id); store.card("c-2"); store.hear(id) { it.shown(id, 8) }
+        val p = store.meets(id, "key-2", typed = true); store.connected(id, p, hello(computer = id), 200)
+        assertNotNull(opened().kept(id)); assertEquals(key, store.key(id))
+        store.theyMatch(id, p, 200)
+        assertNull(opened().kept(id)); assertNotNull(opened().kept("c-2"))
+        assertEquals(Opened.Text("key-2"), opened().key(id)); assertEquals(0, opened().book[id]!!.shown)
+        store.card(id); assertTrue(file.readText().contains(id)); assertTrue(works.contains(id)); store.disconnect(id)
+        // Before the next start, which would take away what was left.
+        assertFalse(file.readText().contains(id)); assertFalse(works.contains(id))
+        assertNull(opened().book[id]); assertEquals(Opened.Gone, opened().key(id))
     }
 
     @Test fun anAnswerOfAPairingThatIsOverChangesNothing() {

@@ -85,17 +85,21 @@ import Testing
         #expect(try opened().book["c-1"]?.contact == 700)
     }
 
+    /// Its id has letters that no random id has, so that one found in a file is its own.
     @Test func disconnectedOrConnectedAgainLeavesNothingOfItsWorks() throws {
-        let store = try pair(paired(), "c-2")
-        try card(store); try card(store, "c-2"); try hear(store) { $0.shown("c-1", news: 8) }
-        let p = try store.meets("c-1", key: "key-2", typed: true); try store.connected("c-1", p, hello(), now: 200)
-        #expect(try kept(opened()) != nil && store.key("c-1") == .text("key-1"))
-        try store.theyMatch("c-1", p, now: 200)
-        #expect(try kept(opened()) == nil && kept(opened(), "c-2") != nil)
-        #expect(try opened().key("c-1") == .text("key-2") && opened().book["c-1"]?.shown == 0)
-        try card(store); try store.disconnect("c-1")
-        #expect(try opened().book["c-1"] == nil && opened().key("c-1") == .gone && keyed == [pairing(store, "c-2")])
-        #expect(try !text().contains("c-1") && !text("works.json").contains("c-1"))
+        let id = "study-1", store = try pair(pair(opened(), id), "c-2")
+        try card(store, id); try card(store, "c-2"); try hear(store, id) { $0.shown(id, news: 8) }
+        let p = try store.meets(id, key: "key-2", typed: true); try store.connected(id, p, hello(computer: id), now: 200)
+        #expect(try kept(opened(), id) != nil && store.key(id) == .text("key-1"))
+        try store.theyMatch(id, p, now: 200)
+        #expect(try kept(opened(), id) == nil && kept(opened(), "c-2") != nil)
+        #expect(try opened().key(id) == .text("key-2") && opened().book[id]?.shown == 0)
+        try card(store, id)
+        #expect(try text().contains(id) && text("works.json").contains(id))
+        try store.disconnect(id)
+        // Before the next start, which would take away what was left.
+        #expect(try !text().contains(id) && !text("works.json").contains(id))
+        #expect(try opened().book[id] == nil && opened().key(id) == .gone && keyed == [pairing(store, "c-2")])
     }
 
     @Test func anAnswerOfAPairingThatIsOverChangesNothing() throws {
