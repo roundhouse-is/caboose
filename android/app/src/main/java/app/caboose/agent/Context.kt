@@ -10,8 +10,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.*
 import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /**
  * Keeps each turn small and the prompt prefix byte-stable, from what we learned about KV-cache reuse:
@@ -34,13 +32,12 @@ class ContextEngine(private val ctx: Context, private val db: AppDb = AppDb.get(
 
     private suspend fun freeze(convId: String, b: Budget, skillBlock: suspend () -> String): String {
         val s = prefs.value
-        val now = ZonedDateTime.now()
         // With Mem on, its Working Memory is written once here and the local list is left out. If Mem is down, local memory is used.
         val bundle = recall.bundle(convId)
         val mem = if (bundle != null || temporary) emptyList() else dao.memoriesOnce().take(b.memories).sortedBy { it.id }
         return buildString {
             append(head(b.tier, temporary, if (Catalog.lists.value[s.of(ModelJob.Chat).id]?.roundhouse == false) "model server" else "Roundhouse", PersonLanguage.name(s))).append('\n')
-            append("Chat started ").append(now.format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.ENGLISH))).append(" (").append(now.zone.id).append(").\n")
+            // No date: a server that keeps what it has read would read all of this again for the first question of each day. Each message has its own.
             if (s.instructions.isNotBlank()) append("\nUser instructions:\n").append(s.instructions.trim()).append('\n')
             if (bundle != null) append("\nWorking memory from the user's Nowledge Mem:\n").append(bundle.trim()).append('\n')
             if (mem.isNotEmpty()) {
@@ -134,7 +131,7 @@ class ContextEngine(private val ctx: Context, private val db: AppDb = AppDb.get(
                 else "When you learn a lasting fact or preference about the user, call memory_save with one short sentence. Do not save passing details."
         }
 
-        /** The template and the person's language, on a line of its own before the date. Both stay as they were for the life of the chat. */
+        /** The template and the person's language, on a line of its own at the end. Both stay as they were for the life of the chat. */
         fun head(tier: Tier, temporary: Boolean = false, server: String = "Roundhouse", language: String = "English") = template(tier, temporary, server) + "\n" + PersonLanguage.chat(language)
 
         private val lock = Mutex()
