@@ -27,10 +27,10 @@ object DaySources {
 
     data class Extra(val rows: Map<String, Moments.Read>, val orderIds: Set<Long>)
 
-    private class LetterSource(val messageId: Long, val note: LetterNote)
+    private class LetterSource(val messageId: Long, val chat: String, val note: LetterNote)
 
     private suspend fun letterSources(db: AppDb): List<LetterSource> =
-        db.dao().ofKind(LetterNote.KIND).mapNotNull { m -> LetterNote.of(m)?.let { LetterSource(m.id, it) } }
+        db.dao().ofKind(LetterNote.KIND).mapNotNull { m -> LetterNote.of(m)?.let { LetterSource(m.id, m.conversationId, it) } }
 
     private fun ownedReminders(letters: List<LetterSource>): Set<Long> {
         val out = HashSet<Long>()
@@ -48,14 +48,16 @@ object DaySources {
                     start = t.toLocalDate().toString() + "T" + t.toLocalTime().toString().take(5), zoneFrom = "guessed")
             }
 
-    private fun letterRows(letters: List<LetterSource>, scan: DayLookup.Scan, locked: (Folder) -> Boolean): List<Moments.Row> {
+    fun hides(f: Folder, locked: (Folder) -> Boolean) = f.kind == Folder.HEALTH && (f.state == Folder.REMOVED || locked(f))
+
+    private suspend fun letterRows(letters: List<LetterSource>, scan: DayLookup.Scan, locked: (Folder) -> Boolean, lockedChat: suspend (String) -> Boolean): List<Moments.Row> {
         val out = ArrayList<Moments.Row>()
         for (source in letters) {
             val m = source.messageId
             val note = source.note
             if (note.doneOn != null) continue
-            val home = if (note.kept && note.folder != 0L) scan.folderAny(note.folder) else null
-            val secret = home != null && home.kind == Folder.HEALTH && (home.state == Folder.REMOVED || locked(home))
+            // It is as secret as its chat, also when it was not kept in the folder.
+            val secret = scan.folderAny(note.folder)?.let { hides(it, locked) } == true || lockedChat(source.chat)
             val folderEntries = if (note.kept && note.folder != 0L) scan.folders.flatMap { it.rawEntries } else emptyList()
             for (i in note.letter.items) {
                 if (i.doneOn != null) continue
@@ -159,7 +161,8 @@ object DaySources {
         return orderRows(scan, zone, now, db.shop().orderPagesOnce())
     }
 
-    suspend fun extra(db: AppDb, zone: ZoneId, locked: (Folder) -> Boolean, now: ZonedDateTime, scan: DayLookup.Scan?,
+    /** [lockedChat]: whether a letter of this chat is told without its words. */
+    suspend fun extra(db: AppDb, zone: ZoneId, locked: (Folder) -> Boolean, now: ZonedDateTime, scan: DayLookup.Scan?, lockedChat: suspend (String) -> Boolean,
                       fromMs: Long = Long.MIN_VALUE, toMs: Long = Long.MAX_VALUE,
                       before: (suspend (String) -> Unit)? = null): Extra {
         val out = HashMap<String, Moments.Read>()
@@ -185,7 +188,7 @@ object DaySources {
         if (out["letter"] !is Moments.Read.Unread) {
             out["letter"] = try {
                 before?.invoke("letter")
-                Moments.Read.Rows(letterRows(letters, scan, locked))
+                Moments.Read.Rows(letterRows(letters, scan, locked, lockedChat))
             } catch (e: CancellationException) { throw e
             } catch (e: Exception) { Moments.Read.Unread(LETTER_UNREAD) }
         }

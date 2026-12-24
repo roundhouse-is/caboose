@@ -157,7 +157,13 @@ object CalendarRead {
             val mail = DayLookup.Mail.NotSearched("This chat is temporary.")
             return DayLookup.text(span, cal, folders, first, last, words, mail, from, to, today)
         }
-        val extra = DaySources.extra(env.db, zone, locked, now, scan, w.from.toInstant().toEpochMilli(), w.to.toInstant().toEpochMilli(), beforeRead)
+        val lockedChat: suspend (String) -> Boolean = { chat ->
+            val id = HealthChats.folderId(ctx, chat); val f = scan?.folderAny(id)
+            if (f != null) DaySources.hides(f, locked)
+            // A chat or a folder that is not found may have been one of a health folder.
+            else on && canLock && (id > 0L || env.db.dao().conversation(chat) == null)
+        }
+        val extra = DaySources.extra(env.db, zone, locked, now, scan, lockedChat, w.from.toInstant().toEpochMilli(), w.to.toInstant().toEpochMilli(), beforeRead)
         val orderIds = extra.orderIds
         val folderRows = (scan?.entries.orEmpty().filter { it.doubt != FolderEntry.NEW && it.grounded && it.folderId !in orderIds } +
             scan?.secret.orEmpty().filter { it.doubt != FolderEntry.NEW && it.grounded }).map(Moments::of)

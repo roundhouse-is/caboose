@@ -248,6 +248,30 @@ class TimeStoreTest {
         for (s in listOf("Train R 41 to Kornmark", "Desk fan delivery", "Dentist", "Take medicine")) assertEquals(s, 1, Regex(Regex.escape(s)).findAll(got).count())
     }
 
+    private suspend fun chatOn(id: String, folder: Long) {
+        db.dao().upsert(app.caboose.data.Conversation(id, "Ask", at, at))
+        if (folder > 0L) app.caboose.folders.FolderChats.mark(ctx, id, app.caboose.folders.FolderTool.card(Folder(id = folder, name = "", state = Folder.KEPT, createdAt = at, checkedAt = at, said = Folder.NONE)))
+    }
+    private suspend fun visit(words: String, hour: String, chat: String) =
+        letter(LetterNote(letter = Letter(sender = "Harbour Clinic", items = listOf(LetterItem(kind = LetterItem.APPOINTMENT, words = words, value = "${day}T$hour", place = "Ward 3", quote = "Visit")))), chat)
+
+    /** Red while only a letter that was kept in the folder was told without its words. */
+    @Test fun aLetterOfALockedChatIsToldWithoutItsWordsThoughItWasNotKept() = runBlocking {
+        lockPhone(open = false)
+        val health = folder("Your health", Folder.HEALTH, emptyList()); val trip = folder("Trip", entries = emptyList())
+        try {
+            chatOn("on-health", health); chatOn("on-trip", trip); chatOn("on-gone", 999); chatOn("on-none", 0)
+            visit("Surgeon", "10:00", "on-health"); visit("Vaccination", "11:00", "on-trip"); visit("Cardiology", "12:00", "on-gone")
+            visit("Haircut", "13:00", "on-none"); visit("Scan", "14:00", "no-such-chat")
+            val block = "- Tue 15 Dec 2026 at 10:00: An appointment [private]\n- Tue 15 Dec 2026 at 11:00: Vaccination [letter:Harbour Clinic]\n- Tue 15 Dec 2026 at 12:00: An appointment [private]\n" +
+                "- Tue 15 Dec 2026 at 13:00: Haircut [letter:Harbour Clinic]\n- Tue 15 Dec 2026 at 14:00: An appointment [private]\n"
+            val got = run(); assertTrue(got, got.contains(block))
+            for (leak in listOf("Surgeon", "Cardiology", "Scan")) assertFalse("leaked $leak: $got", got.contains(leak))
+            prefs.update { it.copy(lockOn = false) }
+            val open = run(); for (word in listOf("Surgeon", "Cardiology", "Scan")) assertTrue("$word is not told with the lock off: $open", open.contains(word))
+        } finally { for (c in listOf("on-health", "on-trip", "on-gone")) app.caboose.folders.FolderChats.forget(ctx, c) }
+    }
+
     @Test fun foldersCannotBeReadCalendarCan() = runBlocking {
         event("Stand-up", 9, 0, 9, 15, place = "Office")
         reminder("Take medicine", 16, 0)
