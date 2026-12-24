@@ -114,7 +114,19 @@ object Http {
         .connectTimeout(5, TimeUnit.SECONDS).callTimeout(20, TimeUnit.SECONDS).build()
 }
 
-suspend fun Call.await(): Response = suspendCancellableCoroutine { c ->
+/**
+ * For a request with a key that OkHttp does not know as one, in a header of its own or in the body: OkHttp takes both along when a server
+ * sends it elsewhere. A redirect is followed only to the same host and never from https to http, else its answer is the answer. The iPhone
+ * has the same rule in `SameHost`.
+ */
+fun OkHttpClient.Builder.sameHost(): OkHttpClient.Builder = addNetworkInterceptor { c ->
+    val r = c.proceed(c.request())
+    val from = c.call().request().url; val to = if (r.isRedirect) r.header("Location")?.let(c.request().url::resolve) else null
+    if (to == null || from.host == to.host && (from.scheme == to.scheme && from.port == to.port || !from.isHttps && to.isHttps)) r
+    else r.newBuilder().removeHeader("Location").build()
+}
+
+suspend fun Call.await(): Response =suspendCancellableCoroutine { c ->
     c.invokeOnCancellation { cancel() }
     enqueue(object : Callback {
         override fun onFailure(call: Call, e: IOException) { if (!c.isCancelled) c.resumeWithException(e) }

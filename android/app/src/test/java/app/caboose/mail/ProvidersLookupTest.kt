@@ -102,6 +102,23 @@ class ProvidersLookupTest {
     }
 
     @Test
+    fun aHostThatOnlyTheDomainNamedIsAskedAbout() {
+        val all = json.parseToJsonElement(javaClass.getResource("/mail-host-ask.json")!!.readText()).jsonObject
+        fun JsonObject.text(k: String) = getValue(k).jsonPrimitive.content
+        fun JsonObject.texts(k: String) = getValue(k).jsonArray.map { it.jsonPrimitive.content }
+        for (v in all["named"]!!.jsonArray.map { it.jsonObject })
+            assertEquals(v.text("name"), v.texts("named"), MailAsk.named(Provider("Other", v.text("imap"), v.text("smtp"), 465, false, emptySet()), v.text("domain")))
+        for (v in all["ask"]!!.jsonArray.map { it.jsonObject })
+            assertEquals(v.text("name"), v.texts("hosts"), MailAsk.of("alex@studio.example", v.texts("use"), v.texts("named"), v.texts("agreed"))?.hosts.orEmpty())
+        val one = MailAsk("alex@studio.example", listOf("mail.host.example"))
+        assertEquals("Send your mail password to mail.host.example?", one.title)
+        assertEquals("studio.example names this server for its mail. Caboose does not know it, so this may be another company. To read and send mail there, Caboose has to send it the password of alex@studio.example.", one.line)
+        val two = MailAsk("alex@studio.example", listOf("mail.host.example", "out.host.example"))
+        assertEquals("Send your mail password to mail.host.example and out.host.example?", two.title)
+        assertEquals("studio.example names these servers for its mail. Caboose does not know them, so this may be another company. To read and send mail there, Caboose has to send them the password of alex@studio.example.", two.line)
+    }
+
+    @Test
     fun kagiMailUsesAppPasswordAndEncryptedPorts() {
         val k = Providers.kagi
         assertEquals("Kagi Mail", k.name)

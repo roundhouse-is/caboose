@@ -38,6 +38,26 @@ sealed interface LookupResult {
 }
 
 /**
+ * The question before the mail password of [address] goes to [hosts], which only the website or the DNS of its domain named. As with
+ * [app.caboose.calendar.LoginHosts], a name below the domain is no exception. The shared cases are in `mail-host-ask.json`.
+ */
+data class MailAsk(val address: String, val hosts: List<String>) {
+    val title get() = "Send your mail password to ${hosts.joinToString(" and ")}?"
+    val line get() = if (hosts.size == 1) "${Providers.domain(address)} names this server for its mail. Caboose does not know it, so this may be another company. To read and send mail there, Caboose has to send it the password of $address."
+        else "${Providers.domain(address)} names these servers for its mail. Caboose does not know them, so this may be another company. To read and send mail there, Caboose has to send them the password of $address."
+
+    companion object {
+        /** The hosts of [p] that the domain named: neither of a provider in the table nor the usual names that Caboose guesses. */
+        fun named(p: Provider, domain: String): List<String> = listOf(p.imap, p.smtp).distinct()
+            .filter { h -> h != "imap.$domain" && h != "smtp.$domain" && Providers.table.none { it.imap == h || it.smtp == h } }
+
+        /** Null when the password goes to nobody the person did not type or agree to. [use]: the servers it is about to go to. */
+        fun of(address: String, use: List<String>, named: Collection<String>, agreed: Collection<String>): MailAsk? =
+            use.map { it.trim().lowercase() }.distinct().filter { it in named && it !in agreed }.ifEmpty { null }?.let { MailAsk(address.trim(), it) }
+    }
+}
+
+/**
  * Finds mail servers for custom domains using the phone's DNS resolver (MX and SRV) and the domain's own
  * HTTPS autoconfig XML (https://wiki.mozilla.org/Thunderbird:Autoconfiguration:ConfigFileFormat).
  * Never sends the user's email address in autoconfig URLs and never uses third-party databases.

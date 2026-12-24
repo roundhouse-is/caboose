@@ -1,0 +1,19 @@
+{
+  "named": [
+    {"name": "the website or DNS names another company", "domain": "studio.example", "imap": "mail.host.example", "smtp": "out.host.example", "named": ["mail.host.example", "out.host.example"]},
+    {"name": "one host for both is named once", "domain": "studio.example", "imap": "mail.host.example", "smtp": "mail.host.example", "named": ["mail.host.example"]},
+    {"name": "a name below the domain is no exception", "domain": "studio.example", "imap": "post.studio.example", "smtp": "smtp.studio.example", "named": ["post.studio.example"]},
+    {"name": "the usual names are a guess of Caboose", "domain": "studio.example", "imap": "imap.studio.example", "smtp": "smtp.studio.example", "named": []},
+    {"name": "the usual names of another domain are not", "domain": "studio.example", "imap": "imap.host.example", "smtp": "smtp.host.example", "named": ["imap.host.example", "smtp.host.example"]},
+    {"name": "a provider in the table", "domain": "studio.example", "imap": "imap.fastmail.com", "smtp": "smtp.fastmail.com", "named": []},
+    {"name": "a provider for reading and a stranger for sending", "domain": "studio.example", "imap": "imap.fastmail.com", "smtp": "smtp.fastmail.com.host.example", "named": ["smtp.fastmail.com.host.example"]}
+  ],
+  "ask": [
+    {"name": "both", "use": ["mail.host.example", "out.host.example"], "named": ["mail.host.example", "out.host.example"], "agreed": [], "hosts": ["mail.host.example", "out.host.example"]},
+    {"name": "asked once", "use": ["mail.host.example", "mail.host.example"], "named": ["mail.host.example"], "agreed": [], "hosts": ["mail.host.example"]},
+    {"name": "case and spaces are no way around it", "use": [" Mail.Host.example ", "smtp.studio.example"], "named": ["mail.host.example"], "agreed": [], "hosts": ["mail.host.example"]},
+    {"name": "typed by the person", "use": ["mx.mine.example", "mx.mine.example"], "named": ["mail.host.example"], "agreed": [], "hosts": []},
+    {"name": "agreed to", "use": ["mail.host.example", "mail.host.example"], "named": ["mail.host.example"], "agreed": ["mail.host.example"], "hosts": []},
+    {"name": "a yes to one is no yes to the other", "use": ["mail.host.example", "out.host.example"], "named": ["mail.host.example", "out.host.example"], "agreed": ["mail.host.example"], "hosts": ["out.host.example"]}
+  ]
+}

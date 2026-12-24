@@ -2,6 +2,7 @@ package app.caboose.mail
 
 import app.caboose.net.Http
 import app.caboose.net.OAuthEngine
+import app.caboose.net.sameHost
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -183,7 +184,7 @@ object MailOAuth {
     }
 
     private fun post(http: OkHttpClient, url: String, form: FormBody, now: Long, prevRefresh: String, prevScope: String, first: OAuthProvider? = null): TokenOutcome = try {
-        http.newBuilder().callTimeout(20, TimeUnit.SECONDS).build().newCall(Request.Builder().url(url).header("Accept", "application/json").post(form).build()).execute().use { r ->
+        http.newBuilder().callTimeout(20, TimeUnit.SECONDS).sameHost().build().newCall(Request.Builder().url(url).header("Accept", "application/json").post(form).build()).execute().use { r ->
             parseToken(r.code, r.body.string(), now, prevRefresh, prevScope, first)
         }
     } catch (e: IOException) { TokenOutcome.Transient("Could not reach the sign-in service.") }

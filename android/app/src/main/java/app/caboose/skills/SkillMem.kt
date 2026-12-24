@@ -7,6 +7,7 @@ import app.caboose.data.Settings
 import app.caboose.mem.MemException
 import app.caboose.mem.MemHub
 import app.caboose.net.Http
+import app.caboose.net.sameHost
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.serialization.json.*
@@ -22,7 +23,7 @@ data class MemSkill(val version: Int, val content: SkillContent)
 /** The two read-only skill calls of the Nowledge Mem REST API. Same address, key headers and timeout as [app.caboose.mem.MemClient], which has no skill calls. */
 class MemSkillsClient(baseUrl: String, private val key: String, http: OkHttpClient = Http.client) {
     private val base = baseUrl.trim().trimEnd('/')
-    private val http = http.newBuilder().callTimeout(8, TimeUnit.SECONDS).readTimeout(8, TimeUnit.SECONDS).build()
+    private val http = http.newBuilder().callTimeout(8, TimeUnit.SECONDS).readTimeout(8, TimeUnit.SECONDS).apply { if (key.isNotBlank()) sameHost() }.build()
 
     private suspend fun get(segments: List<String>, query: List<Pair<String, String>>): String = withContext(Dispatchers.IO) {
         val url = base.toHttpUrlOrNull()?.newBuilder()?.apply { segments.forEach { addPathSegment(it) }; query.forEach { (k, v) -> addQueryParameter(k, v) } }?.build()

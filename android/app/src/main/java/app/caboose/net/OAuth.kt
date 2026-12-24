@@ -176,9 +176,10 @@ class OAuthEngine(private val http: OkHttpClient, private val redirectUri: Strin
     private suspend fun fetchJson(url: String, server: HttpUrl): JsonObject? {
         val u = runCatching { url.toHttpUrl() }.getOrNull() ?: return null
         requireSecure(u, server)
-        return runCatching { call(Request.Builder().url(u).header("Accept", "application/json").get().build()).reading { r ->
-            if (!r.isSuccessful) null else reply(r)
-        } }.getOrNull()
+        val (end, o) = try { call(Request.Builder().url(u).header("Accept", "application/json").get().build()).reading { r -> r.request.url to if (r.isSuccessful) reply(r) else null } } catch (e: OAuthException) { return null }
+        // A redirect must not lead from https to http: what is read here says where the code and the tokens go.
+        if (o != null) requireSecure(end, server)
+        return o
     }
 
     /** RFC 7591 dynamic registration as a public client. */
@@ -193,7 +194,7 @@ class OAuthEngine(private val http: OkHttpClient, private val redirectUri: Strin
         }
         val rq = Request.Builder().url(endpoint).header("Accept", "application/json")
             .post(body.toString().toRequestBody("application/json".toMediaType())).build()
-        return call(rq).reading { r ->
+        return call(rq, there).reading { r ->
             if (!r.isSuccessful) throw OAuthException("The service did not accept Caboose (${r.code}).")
             val o = reply(r)
             val id = o?.str("client_id") ?: throw OAuthException("The service did not finish adding Caboose.")
@@ -224,7 +225,7 @@ class OAuthEngine(private val http: OkHttpClient, private val redirectUri: Strin
         f.add("client_id", v.clientId).add("resource", v.resource)
         if (v.clientSecret.isNotEmpty()) f.add("client_secret", v.clientSecret)
         val rq = Request.Builder().url(v.tokenEndpoint).header("Accept", "application/json").post(f.build()).build()
-        return call(rq).reading { r ->
+        return call(rq, there).reading { r ->
             val o = reply(r)
             if (!r.isSuccessful) {
                 val err = o?.str("error")
@@ -241,7 +242,10 @@ class OAuthEngine(private val http: OkHttpClient, private val redirectUri: Strin
     /** The answer as an object, null when it is none. A screen calls this class from the main thread, where Android refuses to read from the network. */
     private suspend fun reply(r: Response): JsonObject? = withContext(Dispatchers.IO) { runCatching { json.parseToJsonElement(r.body.string()).jsonObject }.getOrNull() }
 
-    private suspend fun call(rq: Request) = try { http.newCall(rq).await() } catch (e: IOException) {
+    /** For what carries a code or a token. */
+    private val there = http.newBuilder().sameHost().build()
+
+    private suspend fun call(rq: Request, by: OkHttpClient = http) = try { by.newCall(rq).await() } catch (e: IOException) {
         throw OAuthException("Could not reach the sign-in service.", OAuthException.Kind.Network)
     }
 

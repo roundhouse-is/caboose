@@ -5,6 +5,7 @@ import app.caboose.mail.MailOAuth
 import app.caboose.mail.TokenOutcome
 import app.caboose.mail.TokenPlan
 import app.caboose.net.OAuthEngine
+import app.caboose.net.sameHost
 import app.caboose.net.whole
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -48,7 +49,7 @@ object DriveAuth {
         post(http, hosts, FormBody.Builder().add("grant_type", "refresh_token").add("refresh_token", a.refresh).add("client_id", a.client), now, a.refresh, a.scope)
 
     private suspend fun post(http: OkHttpClient, hosts: DriveHosts, form: FormBody.Builder, now: Long, refresh: String, scope: String): TokenOutcome = try {
-        http.newBuilder().callTimeout(30, TimeUnit.SECONDS).build().newCall(Request.Builder().url(hosts.token).header("Accept", "application/json").post(form.build()).build())
+        http.newBuilder().callTimeout(30, TimeUnit.SECONDS).sameHost().build().newCall(Request.Builder().url(hosts.token).header("Accept", "application/json").post(form.build()).build())
             .whole { r -> MailOAuth.parseToken(r.code, r.body.string(), now, refresh, scope) }
     } catch (e: IOException) { TokenOutcome.Transient("Google cannot be reached. Check the network, then try again.") }
 }

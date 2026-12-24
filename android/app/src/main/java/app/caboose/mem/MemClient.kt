@@ -5,6 +5,7 @@ import app.caboose.data.words
 import app.caboose.net.Http
 import app.caboose.net.ServerKey
 import app.caboose.net.await
+import app.caboose.net.sameHost
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
@@ -38,7 +39,7 @@ class MemClient(
     private val shut: Opened? = null,
 ) {
     private val base = baseUrl.trim().trimEnd('/')
-    private val http = http.newBuilder().callTimeout(8, TimeUnit.SECONDS).readTimeout(8, TimeUnit.SECONDS).build()
+    private val http = http.newBuilder().callTimeout(8, TimeUnit.SECONDS).readTimeout(8, TimeUnit.SECONDS).apply { if (key.isNotBlank()) sameHost() }.build()
     private val json = "application/json".toMediaType()
 
     private fun req(path: String) = Request.Builder().also { b ->

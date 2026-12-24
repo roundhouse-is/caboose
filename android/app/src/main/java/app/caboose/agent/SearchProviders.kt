@@ -14,6 +14,7 @@ import app.caboose.net.McpClient
 import app.caboose.net.NeedsSignInException
 import app.caboose.net.RhException
 import app.caboose.net.SpikeRowState
+import app.caboose.net.sameHost
 import app.caboose.net.whole
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -263,13 +264,14 @@ internal object SearchNormal {
 class SearchProvider(
     val kind: SearchKind,
     val login: SearchLogin,
-    private val http: OkHttpClient = client,
+    http: OkHttpClient = client,
     private val bearer: McpBearer? = null,
     private val kagiMcpUrl: String = "",
 ) {
     private val baseText = login.url.ifBlank { kind.base }.trim().trimEnd('/')
     private val base: HttpUrl? = baseText.toHttpUrlOrNull()
     private val key = app.caboose.net.ServerKey.clean(login.key)
+    private val http = if (key.isEmpty()) http else http.newBuilder().sameHost().build()
 
     /** [where]: the country and language the search leans to, by default the phone's. */
     suspend fun hits(query: String, where: SearchWhere = SearchWhere.phone()): List<Builtins.Hit> {

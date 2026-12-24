@@ -149,6 +149,10 @@ fun MailAddScreen(account: String, onClose: (String) -> Unit) {
     var smtpHost by rememberSaveable { mutableStateOf("") }
     var smtpPort by rememberSaveable { mutableStateOf("465") }
     var user by rememberSaveable { mutableStateOf("") }
+    // Hosts that the domain named, in one line. Kept with the fields, or a return to this step would forget to ask.
+    var named by rememberSaveable { mutableStateOf("") }
+    var agreed by remember { mutableStateOf(emptySet<String>()) }
+    var asking by remember { mutableStateOf(false) }
     var lookupState by remember { mutableStateOf<Pair<String, LookupResult>?>(null) }
     var busyLookup by remember { mutableStateOf(false) }
     var protonName by remember { mutableStateOf("Proton calendar") }
@@ -210,6 +214,9 @@ fun MailAddScreen(account: String, onClose: (String) -> Unit) {
                     imapPort = p.imapPort.toString()
                     smtpHost = p.smtp
                     smtpPort = p.smtpPort.toString()
+                    // Where the mailbox is already, the password went before.
+                    named = MailAsk.named(p, Providers.domain(trimmed)).filter { it != old?.imapHost && it != old?.smtpHost }.joinToString(" ")
+                    asking = false
                     step = Step.Other
                 }
             }
@@ -319,11 +326,12 @@ fun MailAddScreen(account: String, onClose: (String) -> Unit) {
                     Stencil("User name"); Field(user, "Usually the address", mono = true, label = "User name") { user = it.trim() }
                     Field(secret, "Password or app password", secret = true, mono = true) { secret = it }
                     val ok = imapHost.isNotBlank() && smtpHost.isNotBlank() && user.isNotBlank() && secret.isNotBlank() && imapPort.toIntOrNull() != null
-                    ButtonPair {
+                    val sure = MailAsk.of(address, listOf(imapHost, smtpHost), named.split(' '), agreed)
+                    fun go() = connect(MailAccount(address = address, imapHost = imapHost, imapPort = imapPort.toInt(), smtpHost = smtpHost, smtpPort = smtpPort.toIntOrNull() ?: 465, smtpStarttls = smtpPort == "587", username = user, secret = secret))
+                    if (asking && ok && sure != null) PasswordQuestion(sure.title, sure.line, onNo = { asking = false }) { agreed = agreed + sure.hosts; asking = false; go() }
+                    else ButtonPair {
                         OutlineButton("Back") { step = Step.Address }
-                        PrimaryButton("Connect", enabled = ok) {
-                            connect(MailAccount(address = address, imapHost = imapHost, imapPort = imapPort.toInt(), smtpHost = smtpHost, smtpPort = smtpPort.toIntOrNull() ?: 465, smtpStarttls = smtpPort == "587", username = user, secret = secret))
-                        }
+                        PrimaryButton("Connect", enabled = ok) { if (sure == null) go() else asking = true }
                     }
                 }
                 Step.ProtonLink -> {
@@ -524,6 +532,19 @@ fun MailDetailScreen(app: AppVm, account: String, onBack: () -> Unit, onSignIn: 
         dismissButton = { TextAction("Cancel", C.text2) { confirm = false } })
 }
 
+/** Whether the mail password may go to a host that the person did not name. */
+@Composable
+private fun PasswordQuestion(title: String, line: String, onNo: () -> Unit, onYes: () -> Unit) = Panel(Modifier.padding(vertical = 6.dp)) {
+    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(title, style = T.bold, color = C.text)
+        Text(line, style = T.small, color = C.text2)
+        ButtonPair {
+            OutlineButton("No", Modifier.heightIn(min = 52.dp), onClick = onNo)
+            PrimaryButton("Send password", onClick = onYes)
+        }
+    }
+}
+
 /**
  * The calendars found with a mail account, each with a switch, and before them the question whether its login may go to another host.
  * [lookingAt] is the host that is being looked at after a yes. Also shown on its own for screenshots and tests.
@@ -533,16 +554,8 @@ fun AccountCalendarsSection(accountId: String, calendars: List<app.caboose.calen
     if (calendars.isEmpty() && note.isBlank() && ask == null && lookingAt.isBlank()) return
     Section("Calendar", modifier = Modifier.padding(top = 12.dp))
     if (lookingAt.isNotBlank()) TaskLine("Looking for calendars at $lookingAt")
-    else if (ask != null) Panel(Modifier.padding(vertical = 6.dp)) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(ask.title, style = T.bold, color = C.text)
-            Text(ask.line, style = T.small, color = C.text2)
-            ButtonPair {
-                OutlineButton("No", Modifier.heightIn(min = 52.dp)) { onAnswer(ask, false) }
-                PrimaryButton("Send password") { onAnswer(ask, true) }
-            }
-        }
-    } else if (calendars.isEmpty() && note.isNotBlank()) Text(note, style = T.small, color = C.accentText, modifier = Modifier.padding(bottom = 4.dp))
+    else if (ask != null) PasswordQuestion(ask.title, ask.line, onNo = { onAnswer(ask, false) }) { onAnswer(ask, true) }
+    else if (calendars.isEmpty() && note.isNotBlank()) Text(note, style = T.small, color = C.accentText, modifier = Modifier.padding(bottom = 4.dp))
     calendars.forEach { c ->
         val key = CalendarHub.calendarKey(accountId, c.id)
         SwitchRow(c.name, key !in off, if (c.writable) "Through this account" else "Shared with you, read only") { v ->

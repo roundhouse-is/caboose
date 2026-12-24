@@ -38,7 +38,7 @@ object OpenRouter {
     suspend fun key(http: OkHttpClient, api: String, code: String, verifier: String): String {
         val body = buildJsonObject { put("code", code); put("code_verifier", verifier); put("code_challenge_method", "S256") }
         val rq = Request.Builder().url("$api/v1/auth/keys").post(body.toString().toRequestBody("application/json".toMediaType())).build()
-        return try { http.newCall(rq).whole { r ->
+        return try { http.newBuilder().sameHost().build().newCall(rq).whole { r ->
             if (r.code in 400..499) throw OAuthException("OpenRouter did not take the code. It works once and for ten minutes. Start again.", OAuthException.Kind.InvalidGrant)
             if (!r.isSuccessful) throw OAuthException("OpenRouter has a fault (${r.code}). Try again in a moment.", OAuthException.Kind.Network)
             val text = withContext(Dispatchers.IO) { r.body.string() }
