@@ -56,6 +56,62 @@ class WorksTest {
         }
     }
 
+    @Test fun goOnAndUndoAfterAnyWork() {
+        for (c in cases("next", 10).map { it.jsonObject }) {
+            val what = Json.decodeFromJsonElement<ComputerWhat>(c["what"]!!)
+            val work = work(state(c["state"]!!), c["tried"]?.let { Json.decodeFromJsonElement<ComputerTried>(it) })
+            assertEquals(c.text("name"), c["next"]?.let { Json.decodeFromJsonElement<ComputerWhat>(it) }, WorkRules.next(work, what))
+            assertEquals(c.text("name"), c.text("undo"), WorkRules.undo(work))
+        }
+    }
+
+    @Test fun filesThatWereThereAlreadyAreNotNothing() {
+        for (c in cases("puts", 8).map { it.jsonArray })
+            assertEquals(c[2].jsonPrimitive.content, ComputerWords.put(ComputerOutcome(emptyList(), c[0].jsonPrimitive.int, emptyList(), alreadyThere = c[1].jsonPrimitive.intOrNull)))
+    }
+
+    @Test fun aKeptAnswerIsTakenUpAsLongAsThereIsSomethingNew() = runBlocking {
+        for (c in cases("takenUp", 5).map { it.jsonObject }) {
+            fun end(word: String) = when (word) { "whole" -> KeptAnswer.End.Whole; "brokeOff" -> KeptAnswer.End.BrokeOff; else -> KeptAnswer.End.Refused(Refusal(ComputerWhy.entries.first { it.string == word })) }
+            val tries = c["tries"]!!.jsonArray.map { it.jsonArray }.iterator(); val asked = mutableListOf<Long>()
+            val came = KeptAnswer.takeUp(c["here"]!!.jsonPrimitive.long) { from -> asked += from; tries.next().let { KeptAnswer.Piece(it[0].jsonPrimitive.long, end(it[1].jsonPrimitive.content)) } }
+            assertEquals(c.text("name"), c["asked"]!!.jsonArray.map { it.jsonPrimitive.long }, asked)
+            assertEquals(c.text("name"), end(c.text("end")!!), came)
+        }
+    }
+
+    private fun card(ok: String) = ComputerOkCard(ok, ComputerDeed.Move, "photos", ComputerPlace.Folder(ComputerPlaceFolderInner("f-1", "Holiday")), 3, null, emptyList(), 0)
+
+    /** Files are added while the person reads, so the second page belongs to another card. */
+    @Test fun aYesGoesOutOnlyForTheListThatWasRead() = runBlocking {
+        val asked = mutableListOf<String?>(); var now = "o-1"
+        fun move(n: Int) = ComputerMove("$n.jpg", "June/$n.jpg")
+        val lists = CardLists { _, after ->
+            asked += after
+            when (after) {
+                null -> ComputerCallResult.Moves(ComputerMoves(listOf(move(1), move(2)), 3, "$now:2", now))
+                "$now:2" -> ComputerCallResult.Moves(ComputerMoves(listOf(move(3)), 3, null, now))
+                else -> ComputerCallResult.Fault(ComputerFault(ComputerWhy.Changed))
+            }
+        }
+        val whole = lists.next("w-1", card("o-1"), lists.next("w-1", card("o-1")))!!
+        assertEquals(CardList("o-1", (1..3).map(::move), 3, null), whole)
+        assertEquals(whole, lists.next("w-1", card("o-1"), whole)); assertEquals(listOf(null, "o-1:2"), asked)
+        val part = lists.next("w-1", card("o-1")); now = "o-2"; asked.clear()
+        assertEquals(CardList("o-2", listOf(move(1), move(2)), 3, "o-2:2"), lists.next("w-1", card("o-1"), part)); assertEquals(listOf("o-1:2", null), asked)
+        // A page of another card is never put behind the ones of before.
+        val mixed = CardLists { _, after -> ComputerCallResult.Moves(ComputerMoves(listOf(move(4)), 1, null, if (after == null) "o-3" else "o-2")) }
+        assertEquals(CardList("o-3", listOf(move(4)), 1, null), mixed.next("w-1", card("o-1"), part))
+        // The newest card is not the one whose files were read.
+        val sent = mutableListOf<String>()
+        val cards = CardAnswers(ComputerKeep(store).of("c-1"), { 100 }) { sent += (it as ComputerCall.Allow).content.ok; ComputerCallResult.Done }
+        cards.answer("w-1", card("o-2"), part, yes = true, byItself = false); cards.answer("w-1", card("o-2"), null, yes = true, byItself = false)
+        assertEquals(listOf("o-1", "o-2"), sent)
+        // An older computer does not say whose list it is, and after the end there is none.
+        assertEquals("o-7", CardLists { _, _ -> ComputerCallResult.Moves(ComputerMoves(listOf(move(1)), 1)) }.next("w-1", card("o-7"))!!.ok)
+        for (none in listOf(null, ComputerCallResult.Tried(tried(1, emptyList())), ComputerCallResult.Fault(ComputerFault(ComputerWhy.Changed)))) assertNull(CardLists { _, _ -> none }.next("w-1", card("o-7")))
+    }
+
     @Test fun aWordThatIsNotKnownBreaksNothing() {
         fun answered(why: String) = """{"id":"k-1","result":{"type":"tried","content":{"asked":2,"worked":0,"failed":2,"files":[{"file":{"folder":"f-1","path":"why"},"why":"locked"},{"file":{"folder":"f-1","path":"b"},"why":"$why"}],"more":null}}}"""
         for ((why, says) in cases("reasons", 13).map(::words)) {
@@ -199,6 +255,26 @@ class WorksTest {
         assertEquals(EndOf.Here, list { one(it, "$it") }.fetch("w-5", work(failed, one(0, "0", failed = 1), "w-5"))); assertEquals(0, asked)
     }
 
+    /** Such as after an update of the computer. Without it the end would hold back `seen` for days. */
+    @Test fun aMarkOfAnotherListBeginsAnewOnce() = runBlocking {
+        val keep = ComputerKeep(store)
+        keep.change("c-1", "w-1", now) { it.copy(shown = work(failed), tried = page(null).copy(more = "old")) }
+        val list: suspend (String, String?) -> ComputerCallResult = { work, after -> if (after == "old") { asked += after; ComputerCallResult.Fault(ComputerFault(ComputerWhy.Changed)) } else answers(work, after) }
+        assertEquals(EndOf.Here, ends(keep, list = list).fetch("w-1", null))
+        assertEquals(listOf("old", null, "200", "400"), asked); assertEquals(names, onDisk()!!.tried!!.files.map { it.file.path })
+        // One that says so again and again is asked another time.
+        var count = 0
+        val never = ends(keep) { _, after -> count++; if (after == null) ComputerCallResult.Tried(page(null)) else ComputerCallResult.Fault(ComputerFault(ComputerWhy.Changed)) }
+        assertEquals(EndOf.NotYet, never.fetch("w-2", work(failed, page(null)))); assertEquals(3, count)
+    }
+
+    /** With contract 3 a list that is not there means that the work is gone, and an empty one that every file worked. */
+    @Test fun anEmptyListIsAWholeEnd() = runBlocking {
+        assertEquals(EndOf.Here, ends(ComputerKeep(store)) { _, _ -> ComputerCallResult.Tried(tried(5, emptyList())) }.fetch("w-1", null))
+        onDisk()!!.let { assertEquals(tried(5, emptyList()), it.tried); assertEquals(0, it.unnamed) }
+        assertEquals(EndOf.NotKnown, ends(ComputerKeep(store), list = fault(ComputerWhy.NotFound)).fetch("w-2", null))
+    }
+
     @Test fun aPageThatCameTwiceIsKeptOnce() = runBlocking {
         val keep = ComputerKeep(store)
         // The same work is fetched a second time in the middle of the first, which brings one page and then breaks off.
@@ -259,12 +335,12 @@ class WorksTest {
     @Test fun anAnsweredCardIsOnTheDiskBeforeTheComputerHearsIt() = runBlocking {
         val sent = mutableListOf<Pair<ComputerAllow, List<String>>>()
         fun cards() = CardAnswers(ComputerKeep(store).of("c-1"), { now }) { sent += (it as ComputerCall.Allow).content to onDisk()!!.cards.map { c -> c.ok }; throw IOException() }
-        for (ok in listOf("o-1", "o-2", "o-2", "o-3")) assertThrows(IOException::class.java) { runBlocking { cards().answer("w-1", ok, yes = true, byItself = true) } }
+        for (ok in listOf("o-1", "o-2", "o-2", "o-3")) assertThrows(IOException::class.java) { runBlocking { cards().answer("w-1", card(ok), null, yes = true, byItself = true) } }
         assertEquals(listOf(listOf("o-1"), listOf("o-1", "o-2"), listOf("o-1", "o-2"), listOf("o-1", "o-2", "o-3")), sent.map { it.second })
         // Auto mode has said yes to it twice again, so the person is asked. Their own yes always goes out.
-        assertNull(cards().answer("w-1", "o-4", yes = true, byItself = true))
+        assertNull(cards().answer("w-1", card("o-4"), null, yes = true, byItself = true))
         assertEquals(4, sent.size); assertEquals(3, onDisk()!!.cards.size)
-        assertThrows(IOException::class.java) { runBlocking { cards().answer("w-1", "o-4", yes = true, byItself = false) } }
+        assertThrows(IOException::class.java) { runBlocking { cards().answer("w-1", card("o-4"), null, yes = true, byItself = false) } }
         assertEquals(ComputerAllow("w-1", "o-4", yes = true, rule = false), sent.last().first)
         assertEquals(AnsweredCard("o-4", false), onDisk()!!.cards.last())
     }

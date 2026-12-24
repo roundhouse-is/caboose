@@ -102,6 +102,24 @@ class PretendComputerTest {
         expect("taken up after that", Refusal.Repeat.Tell, takeUp("c-5").refusal?.repeat)
         expect("one that never came", Refusal.Repeat.SendAgain, takeUp("c-9").refusal?.repeat)
 
+        // A slow line: each try brings only a piece.
+        cutAfter(100)
+        var here = ask("f-1"); val asked = mutableListOf<Int>()
+        fun taken(id: String, cut: Int?) = runBlocking {
+            KeptAnswer.takeUp(here.bytes.size.toLong()) { from ->
+                asked += from.toInt(); cut?.let(::cutAfter)
+                val piece = takeUp(id, from.toInt()); if (piece.refusal == null) here += piece
+                KeptAnswer.Piece(if (piece.refusal == null) piece.bytes.size.toLong() else 0, when { piece.refusal != null || piece.status !in listOf(null, 200) -> KeptAnswer.End.Refused(piece.refusal); here.whole -> KeptAnswer.End.Whole; else -> KeptAnswer.End.BrokeOff })
+            }
+        }
+        val step = size / 6
+        expect("taken up in pieces", listOf(KeptAnswer.End.Whole, true), listOf(taken("f-1", step), here.bytes.contentEquals(whole.bytes)))
+        expect("where each try began", (100 until size step step).toList(), asked)
+        cutAfter(100); here = ask("f-2"); asked.clear()
+        expect("a try that brings nothing", listOf(KeptAnswer.End.BrokeOff, listOf(100)), listOf(taken("f-2", 0), asked))
+        drop("f-2")
+        expect("a try that is refused", Refusal.Repeat.Tell, (taken("f-2", null) as? KeptAnswer.End.Refused)?.refusal?.repeat)
+
         // While it still grows.
         pace(holds = true); cutAfter(100)
         val begun = ask("g-1")
@@ -234,7 +252,7 @@ class PretendComputerTest {
         }
         expect("cards of the same work until the person is asked", listOf(4, listOf(5, 6, 7, 8), 1), listOf(cards.size, cards.map { it.count }, state().works.size))
         expect("the same yes to the card before", done, allow("w-1", cards[2].ok, yes = true, rule = true))
-        // The contract has no word for this. The computer of c780ae5 knows only the newest answer and says `changed`.
+        // The computer knows the last 50 answers.
         expect("the same yes to the first card", done, allow("w-1", cards[0].ok, yes = true, rule = true))
         expect("a no to the first card", ComputerWhy.Changed, why(allow("w-1", cards[0].ok, yes = false, rule = false)))
         expect("the yes of the person", done, allow("w-1", card.ok, yes = true, rule = false))
@@ -274,7 +292,7 @@ class PretendComputerTest {
         expect("Try these again", photos(9), again)
         breaks("IMG_0009.jpg", null); start("w-2", smaller(again))
         expect("the second try", listOf(1, 0), live.over("w-2").tried?.let { listOf(it.worked, it.failed) })
-        expect("the list when all worked", ComputerWhy.NotFound, why(list("w-2")))
+        (list("w-2") as? ComputerCallResult.Tried)?.content.let { expect("the list when all worked", listOf(1, 1, 0, 0, null), listOf(it?.asked, it?.worked, it?.failed, it?.files?.size, it?.more)) }
 
         adds("Film.mov"); folders("fileIsTakenAway", "folder" to "f-1", "path" to "IMG_0002.jpg")
         start("w-3", smaller(photos(1, 3) + picks("Film.mov") + photos(1)))
@@ -306,12 +324,14 @@ class PretendComputerTest {
         val newest = known().ends.keys.max()
         book = book.shown(met.computer, newest)
         fun ends(list: (String, String?) -> ComputerCallResult) = WorkEnds(ComputerKeep(file).of(met.computer), { now }, { state().works }) { work, after -> list(work, after) }
-        val died = runCatching { runBlocking { ends { work, after -> if (after == "400") throw CancellationException("the app ends") else list(work, after) }.fetch("w-1", work("w-1")) } }
+        var pages = 0
+        val died = runCatching { runBlocking { ends { work, after -> if (++pages == 2) throw CancellationException("the app ends") else list(work, after) }.fetch("w-1", work("w-1")) } }
         expect("the app ends after the second page", listOf(true, 400, false), listOf(died.isFailure, ComputerKeep(file)[met.computer, "w-1"]?.tried?.files?.size, ComputerKeep(file)[met.computer, "w-1"]?.whole))
         expect("may it say seen", true, known().seen < newest)
         expect("seen, as far as it may", done, seen(known().seen))
         expect("the list after that", 200, (list("w-1") as? ComputerCallResult.Tried)?.content?.files?.size)
 
+        val third = ComputerKeep(file)[met.computer, "w-1"]?.tried?.more
         // The app starts again.
         book = ComputerBook(); paired(hello())
         live = Live()
@@ -320,16 +340,144 @@ class PretendComputerTest {
         val asked = mutableListOf<String?>()
         if (runBlocking { ends { work, after -> asked += after; list(work, after) }.fetch("w-1", work("w-1")) } == EndOf.Here) book = book.stored(met.computer, "w-1")
         val kept = ComputerKeep(file)[met.computer, "w-1"]
-        expect("only the last page was asked for", listOf<String?>("400"), asked)
+        expect("only the last page was asked for", listOf(third), asked)
         expect("all pages are on the phone", photos(1, 450), kept?.end?.tried?.files?.map { it.file })
         expect("now it may", newest, known().seen)
         expect("seen", done, seen(known().seen))
         expect("the state has no such work any more", 0, state().works.size)
-        // The live line should say every change. The one of c780ae5 says nothing here.
         expect("the live line says so too", true, runCatching { live.until("a new state") { Unit.takeIf { work("w-1") == null } } }.isSuccess)
         expect("the list is gone there", ComputerWhy.NotFound, why(list("w-1")))
         expect("the same work again", ComputerWhy.Expired, why(start("w-1", smaller(photos(1, 450)))))
         file.delete()
+    }
+
+    /** The files behind a card come in pages, and the card changes while the person reads. */
+    @Test fun aListThatChangesWhileItIsRead() = talk("pages") {
+        hasPhotos(450)
+        val file = keep("pages"); val live = Live(); start("w-1", sort)
+        val card = live.card("w-1"); val lists = CardLists { work, after -> list(work, after) }
+        fun next(shown: CardList?) = runBlocking { lists.next("w-1", card, shown)!! }
+        fun answer(list: CardList?, yes: Boolean) = runBlocking { CardAnswers(ComputerKeep(file).of(met.computer), { now }) { call(it) }.answer("w-1", card, list, yes, byItself = false) }
+        val first = next(null)
+        expect("the first page", listOf(card.ok, 200, 450, true), listOf(first.ok, first.moves.size, first.count, first.more != null))
+        val whole = next(next(first))
+        expect("all pages", listOf(card.ok, 450, null), listOf(whole.ok, whole.moves.map { it.from }.toSet().size, whole.more))
+        // A file comes, so the yes makes a new card.
+        adds("New.jpg"); expect("a yes to what was read", done, answer(whole, true))
+        val newer = live.card("w-1", setOf(card.ok))
+        expect("the next page of the old list", ComputerWhy.Changed, why(list("w-1", first.more)))
+        val anew = next(first)
+        expect("the list begins anew", listOf(newer.ok, 200, 451), listOf(anew.ok, anew.moves.size, anew.count))
+        expect("a no with the list of the old card", ComputerWhy.Changed, why(answer(first, false)!!))
+        expect("the old card and the list of the new one", done, answer(next(next(anew)), true))
+        expect("the end", 451, (live.over("w-1").state as? ComputerWorkState.Ended)?.content?.moved)
+        expect("the list after the end", null, runBlocking { lists.next("w-1", card) })
+
+        // A job of which the list is read while it goes on.
+        folders("folderIsAdded", "name" to "Party", "photos" to 450)
+        val party = state().folders.first { it.name == "Party" }.folder
+        for (p in photos(1, 450, party)) folders("fileIsBroken", "folder" to party, "path" to p.path, "why" to "locked")
+        pace(holds = true); start("w-2", smaller(photos(1, 450, party))); atAFile()
+        val early = (list("w-2") as? ComputerCallResult.Moves)?.content
+        expect("the list while it goes on", listOf(200, 450, true, null), listOf(early?.moves?.size, early?.count, early?.more != null, early?.ok))
+        pace(holds = false); val over = live.over("w-2")
+        expect("its next page after the end", ComputerWhy.Changed, why(list("w-2", early?.more)))
+        ComputerKeep(file).change(met.computer, "w-2", now) { it.copy(shown = over, tried = over.tried!!.copy(files = emptyList(), more = early?.more)) }
+        val asked = mutableListOf<String?>()
+        val came = runBlocking { WorkEnds(ComputerKeep(file).of(met.computer), { now }, { state().works }) { work, after -> asked += after; list(work, after) }.fetch("w-2", null) }
+        expect("the end begins its list anew", listOf(EndOf.Here, 4, early?.more, null), listOf(came, asked.size) + asked.take(2))
+        expect("all of it", photos(1, 450, party), ComputerKeep(file)[met.computer, "w-2"]?.tried?.files?.map { it.file })
+        file.delete()
+    }
+
+    /** A stopped put or sort goes on as the same again. */
+    @Test fun theSameAgainAfterAStop() = talk("again") {
+        hasPhotos(5)
+        val live = Live(); start("w-1", smaller(photos(1, 5)))
+        val made = (live.over("w-1").state as ComputerWorkState.Ended).content.files
+        fun put(inside: String) = ComputerWhat.Put(ComputerWhatPutInner("w-1", "f-1", inside))
+        fun yes(work: String): Int = live.card(work).let { allow(work, it.ok, yes = true, rule = false); it.count }
+        fun outcome(work: String) = (live.over(work).state as? ComputerWorkState.Ended)?.content
+        for ((name, what) in listOf("put" to put("Small"), "sort" to sort)) {
+            pace(holds = true); start("$name-1", what); yes("$name-1"); atAFile()
+            endsOneFile(); pace(holds = true); intends("goOn"); atAFile()
+            stop("$name-1")
+            val ending = live.until("the stop") { work("$name-1")?.takeIf { it.state is ComputerWorkState.Stopped } }
+            if ((ending.state as ComputerWorkState.Stopped).content.ending == true) expect("$name: Undo while it is ending", listOf(null, null), listOf((ending.state as ComputerWorkState.Stopped).content.undo, WorkRules.undo(ending)))
+            pace(holds = false)
+            val work = live.over("$name-1"); val stopped = (work.state as ComputerWorkState.Stopped).content
+            expect("$name: stopped in the middle", listOf(5, true, stopped.undo), listOf(stopped.count + stopped.open, stopped.count > 0 && stopped.open > 0, live.did("$name-1").did))
+            val next = WorkRules.next(work, what)
+            expect("$name: Go on is the same again", what, next)
+            start("$name-2", next!!)
+            expect("$name: its card has only the rest", stopped.open, yes("$name-2"))
+            outcome("$name-2").let { expect("$name: the rest", listOf(stopped.open, if (name == "put") stopped.count else null), listOf(if (name == "put") it?.count else it?.moved, it?.alreadyThere)) }
+            start("$name-3", what)
+            outcome("$name-3").let { end ->
+                expect("$name: once more", listOf(0, if (name == "put") 5 else null, null), listOf(if (name == "put") end?.count else end?.moved, end?.alreadyThere, end?.undo))
+                if (name == "put") expect("in words", "5 files are there already.", end?.let(ComputerWords::put))
+            }
+            expect("$name: Undo of the stopped one", done, undo(WorkRules.undo(work)!!))
+            expect("$name: Undo of the other", done, undo(WorkRules.undo(live.over("$name-2"))!!))
+        }
+        // One is gone from the own folder, and then all.
+        fun goes(path: String) = folders("fileIsTakenAway", "folder" to "own", "path" to path)
+        fun failed(work: String) = live.over(work).tried?.files?.map { it.file.path to it.why }
+        goes(made[0].path); start("w-2", put("Two"))
+        expect("one is gone: the card", 4, yes("w-2")); live.over("w-2"); start("w-3", put("Two"))
+        outcome("w-3").let { expect("the others are there already", listOf(0, 4), listOf(it?.count, it?.alreadyThere)) }
+        expect("the one that is gone", listOf(made[0].path to ComputerWhy.Changed), failed("w-3"))
+        made.drop(1).forEach { goes(it.path) }; start("w-4", put("Four"))
+        expect("none is there any more", listOf(ComputerWhy.Changed, 5), listOf((live.over("w-4").state as? ComputerWorkState.Failed)?.content?.why, failed("w-4")?.size))
+    }
+
+    /** The computer takes no work before the phone has seen the ends of 20. */
+    @Test fun twentyEndsThatWereNotSeen() = talk("twenty") {
+        hasPhotos(30)
+        val dir = keep("twenty"); val store = stored(dir); val live = Live()
+        for (n in 1..19) { start("e-$n", smaller(photos(n))); live.over("e-$n") }
+        pace(holds = true)
+        for (n in 20..24) expect("work $n", true, start("e-$n", smaller(photos(n))) is ComputerCallResult.Work)
+        expect("a sixth open one", ComputerWhy.TooMany, why(start("e-25", smaller(photos(25)))))
+        val works = state().works
+        expect("the state has all, open ones first", listOf(24, (20..24).map { "e-$it" }, (1..19).map { "e-$it" }), listOf(works.size, works.take(5).map { it.work }, works.drop(5).map { it.work }))
+        pace(holds = false); for (n in 20..24) live.over("e-$n")
+        live.until("the news of all ends") { live.news.filterIsInstance<ComputerNews.WorkEnded>().takeIf { it.size == 24 } }
+        val newest = known().ends.keys.max(); val pairing = store.book[met.computer]!!.pairing
+        val calls = mutableListOf<Pair<String, String>>()
+        val line = PlainLine(door).with(met.key).let { real -> object : ComputerLine by real {
+            override suspend fun call(contract: Int, call: ComputerCall, id: String) = real.call(contract, call, id).also { calls += call::class.simpleName!! to id }
+        } }
+        fun starts() = runBlocking { WorkStarts(store, met.computer, pairing, contract, line) { now }.start(ComputerStart("w-1", ComputerWhat.Job(smaller(photos(26))))) }
+        store.heard(live, shown = 0)
+        expect("a start before the ends were shown", ComputerWhy.EndsNotSeen, why(starts()!!))
+        store.heard(live, shown = newest); calls.clear()
+        expect("a start after that", true, starts() is ComputerCallResult.Work)
+        expect("what went out", listOf(listOf("Start", "Seen", "Start"), 1), listOf(calls.map { it.first }.filter { it != "ShowList" }, calls.filter { it.first == "Start" }.map { it.second }.toSet().size))
+        expect("the ends are on the phone", 24, (1..24).count { store.works(met.computer, pairing)["e-$it"]?.whole == true })
+        expect("and gone there", listOf("w-1"), state().works.map { it.work })
+        store.disconnect(met.computer); dir.deleteRecursively()
+    }
+
+    /** The look at the start of the app, over the plain line and with the key of the store. */
+    @Test fun theAppStartsAgain() = talk("wakes") {
+        hasPhotos(250)
+        for (p in photos(1, 250)) breaks(p.path, "locked")
+        val dir = keep("wakes"); val live = Live()
+        stored(dir)
+        start("w-1", smaller(photos(1, 250))); live.over("w-1"); breaks("IMG_0001.jpg", null); start("w-2", smaller(photos(1))); live.over("w-2")
+        live.until("the news of both ends") { live.news.filterIsInstance<ComputerNews.WorkEnded>().takeIf { it.size == 2 } }
+        val newest = known().ends.keys.max()
+        ComputerStore(dir).heard(live, shown = newest)
+        val store = ComputerStore(dir)
+        expect("before the look", listOf(true, 2), listOf(store.book[met.computer]!!.seen < newest, state().works.size))
+        runBlocking { ComputerCatchUp.run(store, { now }) { _, key -> PlainLine(door).with(key) } }
+        val known = ComputerStore(dir).book[met.computer]!!
+        expect("seen and confirmed, on the disk", listOf(newest, newest, 0L), listOf(known.seen, known.confirmed, known.ends.size.toLong()))
+        val works = ComputerStore(dir).works(met.computer, known.pairing)
+        expect("both ends, on the disk", listOf(photos(1, 250), 1), listOf(works["w-1"]?.end?.tried?.files?.map { it.file }, works["w-2"]?.end?.tried?.worked))
+        expect("they are gone there", 0, state().works.size)
+        store.disconnect(met.computer); dir.deleteRecursively()
     }
 
     @Test fun joining() = talk("joins") {
@@ -372,6 +520,9 @@ class PretendComputerTest {
         expect("no time for a large one and those behind it", listOf(usual, BeforeStart.NotKnown, BeforeStart.NotKnown), look("Usual.pdf", "Large.pdf", "Locked.pdf"))
         expect("the same PDF twice, to split", listOf(usual, usual), look("Usual.pdf", "Usual.pdf", job = ComputerJob.SplitPdf(ComputerJobSplitPdfInner(listOf("1")))))
         expect("a look changes and keeps nothing", listOf(0, 0), listOf(state().works.size, own().size))
+        pace(holds = true, look = 50)
+        expect("the time for a look is up", listOf(BeforeStart.NotKnown, BeforeStart.NotKnown), look("Usual.pdf", "Plain.pdf"))
+        pace(holds = false)
         fun raw(folder: String, count: Int) = call(ComputerCall.LookInto(ComputerCallLookIntoInner(join, List(count) { ComputerPick(folder, "Plain.pdf") })))
         expect("a folder that is not there", ComputerWhy.NotFound, why(raw("f-99", 1)))
         expect("501 files", ComputerWhy.TooMany, why(raw("f-1", 501)))
@@ -419,13 +570,14 @@ class PretendComputerTest {
         pace(holds = true); allow("w-1", card.ok, yes = true, rule = false); atAFile()
         expect("stop in the middle of a move", done, stop("w-1"))
         var stopped = live.until("the stop") { (work("w-1")?.state as? ComputerWorkState.Stopped)?.content }
-        expect("it is ending", listOf(true, 0, 5, false), listOf(stopped.ending, stopped.count, stopped.open, WorkRules.isOver(work("w-1")!!)))
+        expect("it is ending", listOf(true, 0, 5, false, null), listOf(stopped.ending, stopped.count, stopped.open, WorkRules.isOver(work("w-1")!!), stopped.undo))
         expect("the same folder while it is ending", ComputerWhy.Busy, why(start("w-2", sort)))
         pace(holds = false)
         stopped = (live.over("w-1").state as ComputerWorkState.Stopped).content
         expect("the last file has arrived", listOf(null, 1, 4), listOf(stopped.ending, stopped.count, stopped.open))
         val did = live.did("w-1")
         expect("Undo is offered", true, WorkRules.mayUndo(did, known().state!!.works, did.undoUntil!! - 1))
+        expect("the state says the same Undo", did.did, WorkRules.undo(work("w-1")!!))
         expect("Undo", done, undo(did.did))
         expect("the refused work once more", true, start("w-2", sort) is ComputerCallResult.Work)
         allow("w-2", live.card("w-2").ok, yes = false, rule = false); live.over("w-2")

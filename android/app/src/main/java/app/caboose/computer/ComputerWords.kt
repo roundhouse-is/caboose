@@ -63,6 +63,19 @@ object ComputerWords {
     /** Before PDFs are joined or split, unless a look says for each of them what will be lost. */
     const val BEFORE_A_PDF = "A digital signature does not stay valid in the new PDF, and forms can no longer be filled in. Your PDFs stay as they are."
 
+    /** What came of putting files into a folder. Files that lay there already are never the same as nothing. */
+    fun put(outcome: ComputerOutcome): String {
+        val already = outcome.alreadyThere ?: 0
+        fun files(n: Int) = if (n == 1) "1 file" else "$n files"
+        fun are(n: Int) = if (n == 1) "is" else "are"
+        fun were(n: Int) = if (n == 1) "was" else "were"
+        return when {
+            outcome.count > 0 -> "${files(outcome.count)} ${were(outcome.count)} put there." + if (already > 0) " $already ${were(already)} there already." else ""
+            already > 0 -> "${files(already)} ${are(already)} there already."
+            else -> "Nothing was put there."
+        }
+    }
+
     /** Why one file of a work did not work. */
     fun notDone(why: ComputerWhy): String = when (why) {
         ComputerWhy.NotThisKind -> "This kind of file does not work yet."

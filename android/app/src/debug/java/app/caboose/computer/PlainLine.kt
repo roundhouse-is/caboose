@@ -37,9 +37,7 @@ class PlainLine(private val door: String) {
 
         override suspend fun hello() = ContractReading.read<ComputerHello>(ask("hello"))
         override suspend fun state(contract: Int) = ContractReading.read<ComputerState>(ask("$contract/state"))
-        override suspend fun call(contract: Int, call: ComputerCall): ComputerCallResult? {
-            val id = RequestId.new()
-            return ContractReading.read<ComputerAnswered>(ask("$contract/call", Json.encodeToString(ComputerCalled(id, call))))?.takeIf { it.id == id }?.result
-        }
+        override suspend fun call(contract: Int, call: ComputerCall, id: String) =
+            ContractReading.read<ComputerAnswered>(ask("$contract/call", Json.encodeToString(ComputerCalled(id, call))))?.takeIf { it.id == id }?.result
     }
 }

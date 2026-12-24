@@ -1,5 +1,5 @@
 {
-  "about": "What comes of a work at the computer, to what the phone may offer. Written here, not in the desktop project. 'from' are paths in one folder, 'goOn', 'again' and 'without' the files of the next work, missing when nothing is offered.",
+  "about": "What comes of a work at the computer, to what the phone may offer. Written here, not in the desktop project. 'from' are paths in one folder, 'goOn', 'again' and 'without' the files of the next work, missing when nothing is offered. 'next' is the whole next work after a stop, 'undo' what can be taken back, 'puts' are files put there, files there already, and the words, and 'takenUp' the bytes that each try of a kept answer brings.",
   "works": [
     {"name": "stopped after one that worked and one that did not", "job": {"type": "smallerPhotos", "content": {"side": 1600}}, "from": ["a", "b", "c", "d", "e"], "state": {"type": "stopped", "content": {"there": false, "done": [], "count": 1, "open": 3}}, "tried": {"asked": 5, "worked": 1, "failed": 1, "files": [["b", "damaged"]]}, "over": true, "goOn": ["c", "d", "e"]},
     {"name": "the last file is being finished", "job": {"type": "smallerPhotos", "content": {"side": 1600}}, "from": ["a", "b", "c", "d", "e"], "state": {"type": "stopped", "content": {"there": false, "done": [], "count": 1, "open": 4, "ending": true}}, "tried": {"asked": 5, "worked": 1, "failed": 0, "files": []}, "over": false},
@@ -67,5 +67,34 @@
     {"name": "more looks than files", "job": "splitPdf", "asks": true, "says": ["nothingIsLost"],
       "files": [{"type": "willLose", "content": {"leftBehind": []}}, {"type": "inTheWay", "content": {"why": "locked"}}]},
     {"name": "a job without PDFs is not asked about", "job": "zip", "asks": false, "says": ["notKnown"], "files": [{"type": "willLose", "content": {"leftBehind": []}}]}
+  ],
+  "next": [
+    {"name": "a put that was stopped is started as it was", "what": {"type": "put", "content": {"work": "w-1", "folder": "f-1", "inside": "Small"}}, "state": {"type": "stopped", "content": {"there": false, "done": [], "count": 2, "open": 3, "undo": "d-1"}}, "tried": {"asked": 5, "worked": 2, "failed": 0, "files": []}, "next": {"type": "put", "content": {"work": "w-1", "folder": "f-1", "inside": "Small"}}, "undo": "d-1"},
+    {"name": "so is a sort", "what": {"type": "sort", "content": {"folder": "f-1", "by": "day"}}, "state": {"type": "stopped", "content": {"there": false, "done": [], "count": 2, "open": 3, "undo": "d-2"}}, "tried": {"asked": 5, "worked": 2, "failed": 0, "files": []}, "next": {"type": "sort", "content": {"folder": "f-1", "by": "day"}}, "undo": "d-2"},
+    {"name": "not while the last file is being moved", "what": {"type": "sort", "content": {"folder": "f-1", "by": "day"}}, "state": {"type": "stopped", "content": {"there": false, "done": [], "count": 1, "open": 4, "ending": true}}, "tried": {"asked": 5, "worked": 1, "failed": 0, "files": []}},
+    {"name": "a sort that was stopped before its yes", "what": {"type": "sort", "content": {"folder": "f-1", "by": "day"}}, "state": {"type": "stopped", "content": {"there": false, "done": [], "count": 0, "open": 5}}, "next": {"type": "sort", "content": {"folder": "f-1", "by": "day"}}},
+    {"name": "nothing is left of it", "what": {"type": "put", "content": {"work": "w-1", "folder": "f-1", "inside": "Small"}}, "state": {"type": "stopped", "content": {"there": false, "done": [], "count": 4, "open": 0, "undo": "d-1"}}, "tried": {"asked": 5, "worked": 4, "failed": 1, "files": []}, "undo": "d-1"},
+    {"name": "an older computer might put the same files there twice", "what": {"type": "put", "content": {"work": "w-1", "folder": "f-1", "inside": "Small"}}, "state": {"type": "stopped", "content": {"there": false, "done": [], "count": 2, "open": 3}}},
+    {"name": "one that ended", "what": {"type": "put", "content": {"work": "w-1", "folder": "f-1", "inside": "Small"}}, "state": {"type": "ended", "content": {"files": [], "count": 5, "parcels": [], "undo": "d-3"}}, "tried": {"asked": 5, "worked": 5, "failed": 0, "files": []}, "undo": "d-3"},
+    {"name": "one that waits", "what": {"type": "sort", "content": {"folder": "f-1", "by": "day"}}, "state": {"type": "waiting", "content": {"place": 1}}},
+    {"name": "a job goes on with what was never tried", "what": {"type": "job", "content": {"job": {"type": "smallerPhotos", "content": {"side": 1600}}, "from": [{"folder": "f-1", "path": "a"}, {"folder": "f-1", "path": "b"}, {"folder": "f-1", "path": "c"}]}}, "state": {"type": "stopped", "content": {"there": false, "done": [], "count": 1, "open": 2}}, "tried": {"asked": 3, "worked": 1, "failed": 0, "files": []}, "next": {"type": "job", "content": {"job": {"type": "smallerPhotos", "content": {"side": 1600}}, "from": [{"folder": "f-1", "path": "b"}, {"folder": "f-1", "path": "c"}]}}},
+    {"name": "a job of which nothing is left", "what": {"type": "job", "content": {"job": {"type": "smallerPhotos", "content": {"side": 1600}}, "from": [{"folder": "f-1", "path": "a"}]}}, "state": {"type": "stopped", "content": {"there": false, "done": [], "count": 1, "open": 0}}, "tried": {"asked": 1, "worked": 1, "failed": 0, "files": []}}
+  ],
+  "puts": [
+    [5, null, "5 files were put there."],
+    [1, null, "1 file was put there."],
+    [2, 3, "2 files were put there. 3 were there already."],
+    [2, 1, "2 files were put there. 1 was there already."],
+    [0, 3, "3 files are there already."],
+    [0, 1, "1 file is there already."],
+    [0, null, "Nothing was put there."],
+    [0, 0, "Nothing was put there."]
+  ],
+  "takenUp": [
+    {"name": "the first try brings the rest", "here": 100, "tries": [[50, "whole"]], "asked": [100], "end": "whole"},
+    {"name": "each try brings only a piece", "here": 0, "tries": [[10, "brokeOff"], [1, "brokeOff"], [30, "brokeOff"], [5, "brokeOff"], [9, "brokeOff"], [2, "brokeOff"], [7, "whole"]], "asked": [0, 10, 11, 41, 46, 55, 57], "end": "whole"},
+    {"name": "a try without anything new ends it", "here": 20, "tries": [[10, "brokeOff"], [0, "brokeOff"]], "asked": [20, 30], "end": "brokeOff"},
+    {"name": "everything was here", "here": 20, "tries": [[0, "whole"]], "asked": [20], "end": "whole"},
+    {"name": "the computer gives a reason", "here": 20, "tries": [[10, "brokeOff"], [0, "expired"]], "asked": [20, 30], "end": "expired"}
   ]
 }

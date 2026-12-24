@@ -167,7 +167,7 @@ class ComputerStoreTest {
         override suspend fun hello() = hello.also { asked += "hello"; before() }
         override suspend fun state(contract: Int) =
             ComputerState(8, ComputerMachine("Study", ComputerSystem.Linux, null), ComputerYou("Priya", ComputerMay.OnlyAi, null, false), emptyList(), ai, emptyList(), emptyList(), emptyList(), null, works, emptyList()).also { asked += "state $contract" }
-        override suspend fun call(contract: Int, call: ComputerCall): ComputerCallResult? {
+        override suspend fun call(contract: Int, call: ComputerCall, id: String): ComputerCallResult? {
             asked += when (call) { is ComputerCall.ShowList -> "list ${call.content.work}"; is ComputerCall.Seen -> "seen ${call.content.news}"; else -> "?" }
             return if (call is ComputerCall.ShowList) list else seen
         }
@@ -190,7 +190,7 @@ class ComputerStoreTest {
     @Test fun theNextStartFetchesEveryOpenEndAndSaysSeenOnce() {
         twoEnds()
         starts { id, key -> assertEquals("c-1 key-1", "$id $key"); Line(hello(), listOf(work("w-1"), work("w-2")), gone) }
-        assertEquals(listOf("hello", "state 3", "state 3", "seen 8"), asked)
+        assertEquals(listOf("hello", "state 3", "seen 8"), asked)
         assertEquals(done, opened().kept(work = "w-2")!!.end!!.state); assertEquals(emptyMap<Long, OpenEnd>(), opened().book["c-1"]!!.ends)
         asked.clear(); starts { _, _ -> error("asked") }
     }
@@ -198,7 +198,7 @@ class ComputerStoreTest {
     @Test fun anEndThatIsNotKnownHoldsBackSeen() {
         twoEnds()
         starts { _, _ -> Line(hello(), listOf(work("w-1")), gone) }
-        assertEquals(listOf("hello", "state 3", "state 3", "list w-2", "seen 6"), asked)
+        assertEquals(listOf("hello", "state 3", "list w-2", "seen 6"), asked)
         assertEquals(mapOf(7L to OpenEnd("w-2", Since(200))), opened().book["c-1"]!!.ends)
     }
 
@@ -217,6 +217,31 @@ class ComputerStoreTest {
         opened().book["c-1"]!!.let { assertEquals(emptyMap<Long, OpenEnd>(), it.ends); assertEquals(mapOf(7L to GivenUp("w-2")), it.gaveUp) }
         starts(51 * day) { _, _ -> error("asked") }
         opened().hear { it.told("c-1", "w-2") }; assertEquals(emptyMap<Long, GivenUp>(), opened().book["c-1"]!!.gaveUp)
+    }
+
+    /** 20 works have ended, and the computer takes another one only after `seen`. */
+    @Test fun aStartThatIsRefusedForItsEndsFetchesThemAndGoesOutOnceMore() {
+        val sort = ComputerStart("w-9", ComputerWhat.Sort(ComputerWhatSortInner("f-1", ComputerSortBy.Day)))
+        val full = ComputerCallResult.Fault(ComputerFault(ComputerWhy.EndsNotSeen)); val taken = ComputerCallResult.Work(work("w-9"))
+        fun start(works: List<ComputerWork>, frees: Boolean = true): ComputerCallResult? = runBlocking {
+            val store = opened(); val ids = mutableSetOf<String>(); var seen = false; asked.clear()
+            val inner = Line(hello(), works, gone)
+            WorkStarts(store, "c-1", store.book["c-1"]!!.pairing, 3, object : ComputerLine by inner {
+                override suspend fun call(contract: Int, call: ComputerCall, id: String): ComputerCallResult? {
+                    if (call is ComputerCall.Start) { asked += "start"; ids += id; assertEquals(sort, call.content); return if (seen && frees) taken else full }
+                    return inner.call(contract, call, id).also { if (call is ComputerCall.Seen) seen = true }
+                }
+            }) { 200 }.start(sort).also { assertEquals(1, ids.size) }
+        }
+        twoEnds()
+        // Nothing may be said to be seen before the first end is here.
+        assertEquals(full, start(listOf(work("w-2")), frees = false)); assertEquals(listOf("start", "state 3", "list w-1", "seen 4", "start"), asked)
+        assertEquals(taken, start(listOf(work("w-1"), work("w-2"))))
+        assertEquals(listOf("start", "state 3", "seen 8", "start"), asked); assertEquals(done, opened().kept(work = "w-1")!!.end!!.state)
+        // Once, and not at all when there is nothing new to say.
+        assertEquals(full, start(emptyList())); assertEquals(listOf("start"), asked)
+        opened().hear { it.shown("c-1", 9) }
+        assertEquals(full, start(emptyList(), frees = false)); assertEquals(listOf("start", "seen 9", "start"), asked)
     }
 
     @Test fun seenIsSentUntilItIsConfirmed() {
@@ -251,7 +276,7 @@ class ComputerStoreTest {
         starts { id, _ -> if (id == "c-1") object : ComputerLine {
             override suspend fun hello(): ComputerHello = throw IOException()
             override suspend fun state(contract: Int) = null
-            override suspend fun call(contract: Int, call: ComputerCall) = null
+            override suspend fun call(contract: Int, call: ComputerCall, id: String) = null
         } else Line(hello(computer = "c-2"), listOf(work("w-1")), gone) }
         assertEquals(listOf("hello", "state 3", "seen 5"), asked)
     }

@@ -32,6 +32,23 @@ object WorkRules {
         return if (isOver(work) && fit(counts, all.size)) all.takeLast(stopped.open) else emptyList()
     }
 
+    /**
+     * "Go on" after a stop: what the next work is, null when that is not offered. A `put` or a `sort` is the same again, because the computer
+     * leaves out what is done. One before contract 3 does not say what it tried, and might put the same files there twice.
+     */
+    fun next(work: ComputerWork, what: ComputerWhat): ComputerWhat? {
+        val stopped = (work.state as? ComputerWorkState.Stopped)?.content
+        return if (what is ComputerWhat.Job) toGoOn(work, what.content).ifEmpty { null }?.let { ComputerWhat.Job(what.content.copy(from = it)) }
+            else what.takeIf { stopped != null && isOver(work) && stopped.open > 0 && (work.tried != null || stopped.count == 0) }
+    }
+
+    /** What `Undo` gets for this work, null when nothing can be taken back, and as long as a file is still being moved. */
+    fun undo(work: ComputerWork): ComputerId? = when (val state = work.state) {
+        is ComputerWorkState.Ended -> state.content.undo
+        is ComputerWorkState.Stopped -> state.content.undo.takeIf { isOver(work) }
+        else -> null
+    }
+
     /** "Try these again": of all reasons only this one can go away by itself. */
     fun toTryAgain(work: ComputerWork): List<ComputerPick> =
         if (isOver(work)) work.tried?.files.orEmpty().filter { it.why == ComputerWhy.TookTooLong }.map { it.file } else emptyList()

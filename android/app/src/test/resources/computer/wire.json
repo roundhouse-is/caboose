@@ -101,13 +101,14 @@
       "result": {
         "content": {
           "count": 212,
-          "more": "200",
+          "more": "o-1:200",
           "moves": [
             {
               "from": "Lake.jpg",
               "to": "June/Lake.jpg"
             }
-          ]
+          ],
+          "ok": "o-1"
         },
         "type": "moves"
       }
@@ -210,11 +211,47 @@
       "id": "k-13",
       "result": {
         "content": {
-          "count": 0,
+          "count": 212,
           "more": null,
-          "moves": []
+          "moves": [
+            {
+              "from": "Pier.jpg",
+              "to": "July/Pier.jpg"
+            }
+          ],
+          "ok": "o-1"
         },
         "type": "moves"
+      }
+    },
+    {
+      "id": "k-14",
+      "result": {
+        "content": {
+          "count": 1,
+          "more": null,
+          "moves": [
+            {
+              "from": "June/Lake.jpg",
+              "to": "Lake.jpg"
+            }
+          ],
+          "ok": null
+        },
+        "type": "moves"
+      }
+    },
+    {
+      "id": "k-15",
+      "result": {
+        "content": {
+          "asked": 48,
+          "failed": 0,
+          "files": [],
+          "more": null,
+          "worked": 48
+        },
+        "type": "tried"
       }
     }
   ],
@@ -514,7 +551,7 @@
     {
       "call": {
         "content": {
-          "after": "200",
+          "after": "o-1:200",
           "work": "w-3"
         },
         "type": "showList"
@@ -1043,6 +1080,11 @@
     {
       "seconds": null,
       "until": null,
+      "why": "endsNotSeen"
+    },
+    {
+      "seconds": null,
+      "until": null,
       "why": "failed"
     },
     {
@@ -1388,7 +1430,8 @@
                   "chapters"
                 ],
                 "open": 210,
-                "there": true
+                "there": true,
+                "undo": null
               },
               "type": "stopped"
             },
@@ -1420,6 +1463,7 @@
             "started": 1798047720,
             "state": {
               "content": {
+                "alreadyThere": 7,
                 "bytesBefore": 273678336,
                 "count": 5000,
                 "files": [
@@ -2992,7 +3036,7 @@
                   "why": "notThisKind"
                 }
               ],
-              "more": "200",
+              "more": "tried:200",
               "worked": 250
             },
             "work": "w-5"
@@ -3098,6 +3142,7 @@
             "started": 1798047720,
             "state": {
               "content": {
+                "alreadyThere": null,
                 "bytesBefore": null,
                 "count": 0,
                 "files": [],
@@ -3178,7 +3223,8 @@
                 "ending": true,
                 "leftBehind": null,
                 "open": 210,
-                "there": false
+                "there": false,
+                "undo": null
               },
               "type": "stopped"
             },
@@ -3198,6 +3244,49 @@
               "worked": 1
             },
             "work": "w-11"
+          },
+          {
+            "doing": null,
+            "kind": "sort",
+            "place": "Photos 2026",
+            "started": 1798047720,
+            "state": {
+              "content": {
+                "count": 1,
+                "done": [
+                  {
+                    "note": "to June",
+                    "title": "Lake.jpg"
+                  },
+                  {
+                    "note": null,
+                    "title": "Garden.jpg"
+                  }
+                ],
+                "ending": null,
+                "leftBehind": null,
+                "open": 210,
+                "there": false,
+                "undo": "d-2"
+              },
+              "type": "stopped"
+            },
+            "tried": {
+              "asked": 212,
+              "failed": 1,
+              "files": [
+                {
+                  "file": {
+                    "folder": "f-1",
+                    "path": "June/2.jpg"
+                  },
+                  "why": "damaged"
+                }
+              ],
+              "more": null,
+              "worked": 1
+            },
+            "work": "w-12"
           }
         ],
         "you": {
@@ -3742,7 +3831,8 @@
                 "chapters"
               ],
               "open": 210,
-              "there": true
+              "there": true,
+              "undo": null
             },
             "type": "stopped"
           },
@@ -3774,6 +3864,7 @@
           "started": 1798047720,
           "state": {
             "content": {
+              "alreadyThere": 7,
               "bytesBefore": 273678336,
               "count": 5000,
               "files": [
@@ -5346,7 +5437,7 @@
                 "why": "notThisKind"
               }
             ],
-            "more": "200",
+            "more": "tried:200",
             "worked": 250
           },
           "work": "w-5"
@@ -5452,6 +5543,7 @@
           "started": 1798047720,
           "state": {
             "content": {
+              "alreadyThere": null,
               "bytesBefore": null,
               "count": 0,
               "files": [],
@@ -5532,7 +5624,8 @@
               "ending": true,
               "leftBehind": null,
               "open": 210,
-              "there": false
+              "there": false,
+              "undo": null
             },
             "type": "stopped"
           },
@@ -5552,6 +5645,49 @@
             "worked": 1
           },
           "work": "w-11"
+        },
+        {
+          "doing": null,
+          "kind": "sort",
+          "place": "Photos 2026",
+          "started": 1798047720,
+          "state": {
+            "content": {
+              "count": 1,
+              "done": [
+                {
+                  "note": "to June",
+                  "title": "Lake.jpg"
+                },
+                {
+                  "note": null,
+                  "title": "Garden.jpg"
+                }
+              ],
+              "ending": null,
+              "leftBehind": null,
+              "open": 210,
+              "there": false,
+              "undo": "d-2"
+            },
+            "type": "stopped"
+          },
+          "tried": {
+            "asked": 212,
+            "failed": 1,
+            "files": [
+              {
+                "file": {
+                  "folder": "f-1",
+                  "path": "June/2.jpg"
+                },
+                "why": "damaged"
+              }
+            ],
+            "more": null,
+            "worked": 1
+          },
+          "work": "w-12"
         }
       ],
       "you": {

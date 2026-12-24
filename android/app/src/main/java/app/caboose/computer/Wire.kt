@@ -323,8 +323,9 @@ sealed class ComputerCall {
 	@SerialName("stop")
 	data class Stop(val content: ComputerCallStopInner): ComputerCall()
 	/// The whole list behind a card, answered with `Moves`. Once the work has ended: the files that
-	/// did not work, answered with `Tried`. `notFound` when there are none, when the phone has seen
-	/// the end, and in a contract before 3.
+	/// did not work, answered with `Tried`, also when there are none. An `after` that is not of this
+	/// list is `changed`. `notFound` when the work is not known or the phone has seen its end, and
+	/// for an ended work in a contract before 3.
 	@Serializable
 	@SerialName("showList")
 	data class ShowList(val content: ComputerCallShowListInner): ComputerCall()
@@ -470,6 +471,11 @@ enum class ComputerWhy(val string: String) {
 	/// call works once that is gone. Since contract 3.
 	@SerialName("busy")
 	Busy("busy"),
+	/// For `Start`: 20 works of this phone have ended, and it has not sent `Seen` for them. The same
+	/// call works after that, or once the oldest one is over 7 days old. Since contract 3, `tooMany`
+	/// before.
+	@SerialName("endsNotSeen")
+	EndsNotSeen("endsNotSeen"),
 	@SerialName("failed")
 	Failed("failed"),
 }
@@ -684,15 +690,19 @@ data class ComputerMove (
 	val to: String
 )
 
-/// The list behind "Show the list".
+/// The list behind "Show the list". All of its pages belong to one card.
 @Serializable
 data class ComputerMoves (
 	/// At most 200, and the rest with the next page.
 	val moves: List<ComputerMove>,
 	/// Of all pages.
 	val count: Int,
-	/// Send it as `after`. Missing on the last page.
-	val more: String? = null
+	/// Send it as `after`, just as it is. Missing on the last page. Once the work has another card or has
+	/// ended it is refused as `changed`: read the new list from the start.
+	val more: String? = null,
+	/// The `OkCard.ok` whose list this is. A yes to any other card is no yes to these files. Missing
+	/// for a `Job`, which has no card, in the answer to `Undo`, and before contract 3.
+	val ok: ComputerId? = null
 )
 
 /// A file in a folder that the phone may look into.
@@ -868,12 +878,15 @@ data class ComputerOutcome (
 	val moved: Int? = null,
 	/// How many folders they went to.
 	val folders: Int? = null,
-	/// The `did` that can be undone.
+	/// The `did` that can be undone, for 7 days from the first step: see `WorkState.Stopped.undo`.
 	val undo: ComputerId? = null,
 	/// What at least one of the old files had and the new ones have not: "chapters", "attachments",
 	/// "formFields", "readingMarks", "signatures", "media" for films, sounds and 3D. An unknown word
 	/// is ignored. Missing when nothing is lost, and before contract 3.
-	val leftBehind: List<String>? = null
+	val leftBehind: List<String>? = null,
+	/// How many files of a `Put` were left out because they lay there already. They are in no other
+	/// number. Missing when there are none, and before contract 3.
+	val alreadyThere: Int? = null
 )
 
 /// Caboose's folder for this phone. Its id is always "own".
@@ -967,10 +980,15 @@ sealed class ComputerWhat {
 	@Serializable
 	@SerialName("job")
 	data class Job(val content: ComputerWhatJobInner): ComputerWhat()
-	/// New files of an earlier work into a folder of the person.
+	/// New files of an earlier work into a folder of the person. Those that lie there already from
+	/// an earlier `Put` are left out, so the same again as a new work goes on after a stop. One that
+	/// is not in the own folder any more, or was replaced there, is not on the card and stands in
+	/// `tried` as `changed`.
 	@Serializable
 	@SerialName("put")
 	data class Put(val content: ComputerWhatPutInner): ComputerWhat()
+	/// Of the files that lie loose in the folder, so the same again as a new work goes on after a
+	/// stop.
 	@Serializable
 	@SerialName("sort")
 	data class Sort(val content: ComputerWhatSortInner): ComputerWhat()
@@ -1049,7 +1067,12 @@ data class ComputerWorkStateStoppedInner (
 	/// True as long as a file is still being moved, or parts are being taken away: the numbers
 	/// are not the last ones, and the same files cannot be worked on yet. Then it is missing.
 	/// Since contract 3.
-	val ending: Boolean? = null
+	val ending: Boolean? = null,
+	/// The `did` that can be undone, as in `Outcome`. Missing when nothing was done, as long as
+	/// `ending` is there, and before contract 3. It holds for 7 days from the first step, and
+	/// the work is there for 7 days from its end, so `Undo` can be `expired` shortly before the
+	/// work goes.
+	val undo: ComputerId? = null
 )
 
 @Serializable
@@ -1066,7 +1089,7 @@ sealed class ComputerWorkState {
 	@Serializable
 	@SerialName("stopped")
 	data class Stopped(val content: ComputerWorkStateStoppedInner): ComputerWorkState()
-	/// Something was done, or there was nothing to do. `Work.tried` has the files that did not
+	/// Something was done or there already, or there was nothing to do. `Work.tried` has the files that did not
 	/// work. A phone with a contract before 3 gets `Failed` when there are any.
 	@Serializable
 	@SerialName("ended")
@@ -1078,9 +1101,11 @@ sealed class ComputerWorkState {
 }
 
 /// Every file of a work counts once: those of a `Job` as the phone picked them, those of a `Put` or
-/// a `Sort` as they stood on the card. What `asked` has more than the two others is
+/// a `Sort` that were not done before. What `asked` has more than the two others is
 /// `WorkState.Stopped.open`. In a work that `Failed`, only `Job.JoinPdfs` can have more: `files`
-/// names what stands in the way. The other files are fine, but no new file was made.
+/// names what stands in the way. The other files are fine, but no new file was made. In the answer to
+/// `ShowList` it is there after every end: with an empty list when each file worked, and with nothing
+/// but `asked` when the work never began.
 @Serializable
 data class ComputerTried (
 	val asked: Int,
@@ -1122,7 +1147,8 @@ data class ComputerState (
 	/// Missing for a phone that may only use the AI.
 	val ownFolder: ComputerOwnFolder? = null,
 	/// What is going on for this phone, what waits, and what has ended until the phone has sent
-	/// `Seen` for the news of its end, at most 7 days. At most 20, those that have not ended first.
+	/// `Seen` for the news of its end, at most 7 days. At most 25, and so all there are. Those that
+	/// have not ended come first, then the ended ones, the oldest first.
 	val works: List<ComputerWork>,
 	val asks: List<ComputerAsk>
 )

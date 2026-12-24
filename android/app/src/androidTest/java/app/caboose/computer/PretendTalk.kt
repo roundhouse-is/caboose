@@ -12,6 +12,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import org.junit.Assume.assumeTrue
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -66,7 +67,8 @@ class PretendTalk(private val name: String, /** The contract in the path. */ var
     fun intends(kind: String, vararg more: Pair<String, Any?>) = does("intent", kind, more.toMap())
     fun happens(kind: String, vararg more: Pair<String, Any?>) = does("happen", kind, more.toMap())
     fun folders(kind: String, vararg more: Pair<String, Any?>) = does("door/folders", kind, mapOf("phone" to met.phone) + more)
-    fun pace(holds: Boolean) = atTheWindow("door/pace", """{"milliseconds":0,"holds":$holds}""")
+    /** [look] is the time in milliseconds for all files of a look. */
+    fun pace(holds: Boolean, look: Int = 30_000) = atTheWindow("door/pace", """{"milliseconds":0,"holds":$holds,"lookMilliseconds":$look}""")
     fun cutAfter(bytes: Int) = atTheWindow("door/cut", """{"phone":${met.phone},"after":$bytes}""")
     fun arrived(id: String) = view("door").jsonArray.map { it.jsonObject }.firstOrNull { it["request"]!!.jsonPrimitive.content == id }?.get("times")?.jsonPrimitive?.int ?: 0
     /** A work is in the middle of a file. */
@@ -146,6 +148,16 @@ class PretendTalk(private val name: String, /** The contract in the path. */ var
     fun ownFiles() = own().sumOf { it.files ?: 1 }
     fun why(r: ComputerCallResult) = (r as? ComputerCallResult.Fault)?.content?.why
 
+    /** What the app itself keeps of this computer, with the real key. */
+    fun stored(dir: File): ComputerStore = ComputerStore(dir.apply { deleteRecursively() }).also {
+        val pairing = it.meets(met.computer, met.key, typed = true)
+        it.connected(met.computer, pairing, hello(), now); it.theyMatch(met.computer, pairing, now)
+    }
+    /** What came over the live line, and was shown up to [shown]. */
+    fun ComputerStore.heard(live: Live, shown: Long) {
+        change(met.computer, book[met.computer]!!.pairing) { live.heard.fold(it) { b, l -> b.hears(met.computer, l, now).book }.shown(met.computer, shown) }
+    }
+
     fun known() = book[met.computer]!!
     fun stands(connected: Boolean = true) = Standing.of(known(), network = true, connected = connected, turn = null, key = KeyIs.There, now = now)
     fun work(id: String) = known().state?.works?.firstOrNull { it.work == id }
@@ -154,6 +166,7 @@ class PretendTalk(private val name: String, /** The contract in the path. */ var
     inner class Live {
         private val lines = LinkedBlockingQueue<String>()
         val news = mutableListOf<ComputerNews>()
+        val heard = mutableListOf<ComputerLive>()
         val turns = mutableListOf<ComputerTurn>()
         init {
             val r = send(inside("$contract/live?after=${known().seen}"), null)
@@ -169,9 +182,10 @@ class PretendTalk(private val name: String, /** The contract in the path. */ var
             val line = lines.poll(20, TimeUnit.SECONDS) ?: throw AssertionError("$name: the live line says nothing")
             if (line.isEmpty()) return false
             val live = ContractReading.read<ComputerLive>(line) ?: throw AssertionError("$name: a message cannot be read")
-            val heard = book.hears(met.computer, live, now)
-            book = heard.book
-            heard.news?.let { news += it.news }
+            heard += live
+            val now = book.hears(met.computer, live, now)
+            book = now.book
+            now.news?.let { news += it.news }
             (live as? ComputerLive.Turn)?.let { turns += it.content }
             return true
         }

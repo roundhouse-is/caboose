@@ -30,6 +30,7 @@ class WorkEnds(
         if (end != null && kept?.shown == null)
             kept = works.change(work, now()) { k -> k.copy(shown = end.copy(tried = null), tried = end.tried, whole = end.tried?.let { it.more == null || it.files.size >= minOf(it.failed, MOST) } != false) }
         val asked = mutableSetOf<String?>()
+        var anew = false
         while (kept?.whole != true) {
             val after = kept?.tried?.more
             // The rest comes with the next look.
@@ -38,7 +39,14 @@ class WorkEnds(
             kept = when (val said = showList(work, after)) {
                 is ComputerCallResult.Tried -> works.change(work, now()) { it.with(said.content, after, asked) }
                 is ComputerCallResult.Fault -> when (said.content.why) {
-                    // Nothing failed, or the list is gone there. An older computer has none.
+                    // The mark is of another list. That one cannot go on, so all of it is fetched once more.
+                    ComputerWhy.Changed -> {
+                        if (after == null || anew) return EndOf.NotYet
+                        anew = true
+                        asked.clear()
+                        works.change(work, now()) { it.copy(tried = null) }
+                    }
+                    // The computer does not have it any more: what is here is all. Before contract 3 it has no such list.
                     ComputerWhy.NotFound, ComputerWhy.Expired, ComputerWhy.CallNotKnown ->
                         if (kept?.shown == null) return EndOf.NotKnown else works.change(work, now()) { it.copy(whole = true) }
                     else -> return EndOf.NotYet

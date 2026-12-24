@@ -11,7 +11,8 @@ import java.io.IOException
 interface ComputerLine {
     suspend fun hello(): ComputerHello?
     suspend fun state(contract: Int): ComputerState?
-    suspend fun call(contract: Int, call: ComputerCall): ComputerCallResult?
+    /** The same [id] again is the same call. */
+    suspend fun call(contract: Int, call: ComputerCall, id: String = RequestId.new()): ComputerCallResult?
 }
 
 /**
@@ -36,16 +37,30 @@ object ComputerCatchUp {
         val id = known.id
         fun change(f: (ComputerBook) -> ComputerBook) = store.change(id, known.pairing, f)[id]!!
         val hello = line.hello()?.takeIf { it.computer == id } ?: return
-        var last = change { it.hears(id, hello, now()) }
+        change { it.hears(id, hello, now()) }
         if (hello.standing != ComputerStanding.In) return
         val contract = (ContractRules.common(ContractRules.SPEAKS, hello.contract) as? CommonContract.Use)?.number ?: return
-        val ends = WorkEnds(store.works(id, known.pairing), now, { line.state(contract)?.works }) { work, after -> line.call(contract, ComputerCall.ShowList(ComputerCallShowListInner(work, after))) }
+        settle(store, id, known.pairing, contract, line, now)
+    }
+
+    /**
+     * Brings every open end onto the phone, and then tells the computer what was seen. True when it has confirmed more than before: so many
+     * ended works are gone there.
+     */
+    suspend fun settle(store: ComputerStore, id: ComputerId, pairing: String, contract: Int, line: ComputerLine, now: () -> Long): Boolean {
+        fun change(f: (ComputerBook) -> ComputerBook) = store.change(id, pairing, f)[id]!!
+        var last = change { it }
+        // The state has every ended work, so one is enough for all of them.
+        var works: List<ComputerWork>? = null
+        val ends = WorkEnds(store.works(id, pairing), now, { works ?: line.state(contract)?.works.also { works = it } }) { work, after -> line.call(contract, ComputerCall.ShowList(ComputerCallShowListInner(work, after))) }
         for (work in last.ends.toSortedMap().values.map { it.work }.distinct()) when (ends.fetch(work, null)) {
             EndOf.Here -> last = change { it.stored(id, work) }
             EndOf.NotKnown -> last = change { it.missing(id, work, now()) }
             EndOf.NotYet -> {}
         }
         val seen = last.seen
-        if (seen > last.confirmed && line.call(contract, ComputerCall.Seen(ComputerCallSeenInner(seen))) == ComputerCallResult.Done) change { it.confirmed(id, seen) }
+        if (seen <= last.confirmed || line.call(contract, ComputerCall.Seen(ComputerCallSeenInner(seen))) != ComputerCallResult.Done) return false
+        change { it.confirmed(id, seen) }
+        return true
     }
 }
