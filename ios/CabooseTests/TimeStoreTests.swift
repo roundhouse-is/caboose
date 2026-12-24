@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 import Testing
 @testable import Caboose
 
@@ -225,6 +226,28 @@ struct TimeStoreTests {
         for leak in ["Dentist", "Dr Beispiel", "Clinic", "Surgeon", "Ward", "Harbour", "health"] {
             #expect(!got.contains(leak), "\(leak): \(got)")
         }
+    }
+
+    /// Red while only a letter that was kept in the folder was told without its words.
+    @Test func aLetterOfALockedChatIsToldWithoutItsWordsThoughItWasNotKept() async throws {
+        let store = try Store.temporary(); defer { store.discard() }
+        let health = try addFolder(store, "Your health", kind: Folder.healthKind, entries: []), trip = try addFolder(store, "Trip", entries: [])
+        let links = FolderLinks(store.home, moving: UserDefaults(suiteName: UUID().uuidString)!)
+        let all: [(String, Int, UUID?)] = [("Surgeon", 10, health.id), ("Vaccination", 11, trip.id), ("Cardiology", 12, UUID()), ("Haircut", 13, nil)]
+        for (words, hour, folder) in all {
+            let id = try addLetter(store, sender: "Harbour Clinic", items: [LetterItem(kind: .appointment, words: words, value: "\(day.iso)T\(hour):00", quote: "Visit", place: "Ward 3")])
+            let chat = try #require(try store.context.fetch(FetchDescriptor<Entry>()).first { $0.id == id }?.chat)
+            if let folder { FolderChats.mark(chat.id, folder, links) }
+        }
+        let lone = LetterNote(letter: Letter(sender: "Harbour Clinic", items: [LetterItem(kind: .appointment, words: "Scan", value: "\(day.iso)T14:00", quote: "Visit")]))
+        store.context.insert(Entry(order: 0, role: .system, kind: .letter, text: lone.text)); try store.context.save()
+        let lock = AppLock(now: { self.now }, evaluate: { _ in false }, canEvaluate: { true })
+        let got = try await run(store, access: .of(lock, about: nil, links: links))
+        #expect(got.contains(head + "\n- Tue 15 Dec 2026 at 10:00: An appointment [private]\n- Tue 15 Dec 2026 at 11:00: Vaccination [letter:Harbour Clinic]\n" +
+            "- Tue 15 Dec 2026 at 12:00: An appointment [private]\n- Tue 15 Dec 2026 at 13:00: Haircut [letter:Harbour Clinic]\n- Tue 15 Dec 2026 at 14:00: An appointment [private]\n"), "\(got)")
+        for leak in ["Surgeon", "Cardiology", "Scan"] { #expect(!got.contains(leak)) }
+        let open = try await run(store, access: LookupSources.Access(on: false, chats: links.chats))
+        for word in ["Surgeon", "Cardiology", "Scan"] { #expect(open.contains(word), "\(word) is not told with the lock off") }
     }
 
     @Test func finishedLetterFinishedStepAndDoubtfulDeadline() async throws {

@@ -16,14 +16,18 @@ nonisolated enum LookupSources {
     struct Access: Sendable {
         var on = true, canLock = false, shut = false
         var about: UUID? = nil
+        /// The folders that each chat is on.
+        var chats: [UUID: Set<UUID>] = [:]
         func locked(_ id: UUID) -> Bool { on && canLock && (shut || about != id) }
-        @MainActor static func of(_ lock: AppLock, about: UUID?) -> Access {
-            Access(on: lock.isOn(), canLock: lock.canUseDeviceLock, shut: lock.isShut, about: about)
+        @MainActor static func of(_ lock: AppLock, about: UUID?, links: FolderLinks? = nil) -> Access {
+            Access(on: lock.isOn(), canLock: lock.canUseDeviceLock, shut: lock.isShut, about: about, chats: links?.chats ?? [:])
         }
     }
 
     struct LetterSource: Sendable {
         let id: UUID, note: LetterNote
+        /// Its chat is on a health folder that is locked, or cannot be told.
+        let locked: Bool
     }
 
     struct OrderPage: Sendable {
@@ -52,10 +56,11 @@ nonisolated enum LookupSources {
                                      before: (@Sendable (String) async throws -> Void)? = nil) async throws -> Snapshot {
         let context = ModelContext(container)
         let folders: Loaded<[LookupFolder]>
-        var healthIds: Set<UUID> = [], removedHealth: Set<UUID> = []
+        var healthIds: Set<UUID> = [], removedHealth: Set<UUID> = [], known: Set<UUID> = []
         do {
             if let before { try await before("folder") }
             let all = try context.fetch(FetchDescriptor<Folder>(sortBy: [SortDescriptor(\.created, order: .reverse)]))
+            known = Set(all.map(\.id))
             healthIds = Set(all.filter(\.isHealth).map(\.id))
             removedHealth = Set(all.filter { $0.isHealth && $0.state == .removed }.map(\.id))
             let kept = all.filter { $0.state == .kept }, closed = all.filter { $0.state == .closed }
@@ -79,7 +84,11 @@ nonisolated enum LookupSources {
             if let before { try await before("letter") }
             let kind = Entry.Kind.letter.rawValue
             let all = try context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.kindName == kind }))
-            letters = .read(all.compactMap { e in LetterNote(e.text).map { LetterSource(id: e.id, note: $0) } })
+            letters = .read(all.compactMap { e in
+                let on = e.chat.map { access.chats[$0.id] ?? [] }, told = on?.isSubset(of: known) == true
+                let locked = told ? on?.isDisjoint(with: lockedHealth.union(removedHealth)) == false : access.on && access.canLock
+                return LetterNote(e.text).map { LetterSource(id: e.id, note: $0, locked: locked) }
+            })
         } catch is CancellationError {
             throw CancellationError()
         } catch {
@@ -112,10 +121,8 @@ nonisolated enum LookupSources {
         for source in letters {
             let note = source.note
             guard note.doneOn == nil else { continue }
-            let homeId = note.kept ? note.home : nil
-            let secret = homeId.map { id in
-                snapshot.healthIds.contains(id) && (snapshot.removedHealth.contains(id) || snapshot.lockedHealth.contains(id))
-            } ?? false
+            // It is as secret as its chat, also when it was not kept in the folder.
+            let secret = source.locked || note.home.map { snapshot.removedHealth.contains($0) || snapshot.lockedHealth.contains($0) } == true
             for i in note.letter.items {
                 if i.doneOn != nil { continue }
                 guard [.todo, .may, .appointment, .day].contains(i.kind) else { continue }

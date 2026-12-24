@@ -156,6 +156,13 @@ final class FolderLinks {
     var lines: [String: String] { held.lines }
     func chat(_ id: UUID) -> UUID? { held.chats[id.uuidString].flatMap(UUID.init(uuidString:)) }
     func explain(_ id: UUID) -> ExplainRef? { held.explains[id.uuidString] }
+    /// The folders that each chat is on.
+    var chats: [UUID: Set<UUID>] {
+        var all: [UUID: Set<UUID>] = [:]
+        for (k, v) in held.chats { if let c = UUID(uuidString: k), let f = UUID(uuidString: v) { all[c, default: []].insert(f) } }
+        for (k, v) in held.explains { if let c = UUID(uuidString: k) { all[c, default: []].insert(v.folder) } }
+        return all
+    }
     func giftChat(_ id: UUID) -> GiftTarget? { held.giftChats[id.uuidString] }
     func set(gift id: UUID, target: GiftTarget?) { held.giftChats[id.uuidString] = target; write() }
     func offer(_ marks: Set<String>, line: String, of id: UUID) { held.offered = Array(offered.union(marks)); held.lines[id.uuidString] = line; write() }

@@ -759,7 +759,7 @@ import SwiftData
                     c.notForMe = { [app] in NotSuggestedStore(context: app.store.context).all }
                     c.temporary = temporary
                     c.lookupSnapshot = { [app] in
-                        let access = LookupSources.Access.of(app.lock, about: self.about)
+                        let access = LookupSources.Access.of(app.lock, about: self.about, links: app.links)
                         return try await LookupSources.snapshot(container: app.store.container, zone: .current, now: .now, access: access)
                     }
                     c.lookupMail = { [app] _, last, words in
