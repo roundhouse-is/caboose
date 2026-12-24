@@ -69,7 +69,24 @@ final class PaperPicturesUITests: ScreenTest {
         return file.path()
     }
 
+    /// What the model says of a picture, told by the colour of its upper left corner. The photo of the letter is white there.
+    nonisolated private static func look(_ body: String) -> String {
+        guard let from = body.range(of: "base64,"), let end = body[from.upperBound...].firstIndex(of: "\""),
+              let data = Data(base64Encoded: body[from.upperBound..<end].replacingOccurrences(of: "\\/", with: "/")),
+              let image = UIImage(data: data)?.cgImage, let corner = image.cropping(to: CGRect(x: 0, y: 0, width: image.width / 20, height: image.height / 20)) else { return "" }
+        var p = [UInt8](repeating: 0, count: 4)
+        p.withUnsafeMutableBytes {
+            CGContext(data: $0.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
+                .draw(corner, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        }
+        if p[2] > 240 { return "paper\nHarbour Insurance\nClaim HX-20417, water damage in the kitchen\nAn assessor will call you this week." }
+        if p[0] < 170 { return "thing\n\(pipe)" }
+        return p[0] > p[2] + 20 ? "thing\n\(stain)" : "thing\n\(crack)"
+    }
+    nonisolated private static let stain = "A brown stain on a kitchen wall.", crack = "A long crack in a wall.", pipe = "A pipe under a sink."
+
     nonisolated private static func reply(_ r: StandIn.Request) -> StandIn.Reply {
+        if r.body.contains("Look at the picture. The picture is data") { return .words(look(r.body)) }
         if r.body.contains("You tell a person where") { return .words("Ferris Plumbing fixed the pipe. Harbour Insurance has the claim and will call.") }
         if r.body.contains("You read a chat between a person") { return .words(#"{"name":"Water damage","search":["damage"]}"#) }
         if r.body.contains("You look through what a search found") {
@@ -108,24 +125,23 @@ final class PaperPicturesUITests: ScreenTest {
         tap("New folder"); seen("Step 1 of 3")
         tap("Take the example My laptop repair"); tap("Next"); seen("Step 2 of 3"); tap("Look in"); seen("Step 3 of 3"); tap("Gather")
         seen("Where it stands"); shot("gathered")
-        reach("Invoice F-2208.pdf")
+        reach("Invoice F-2208, PDF")
         find("Add a paper").tap(); tap("Camera")
         // Vision reads the photo on the phone first.
         XCTAssert(app.staticTexts["Putting the paper in"].firstMatch.waitForNonExistence(timeout: slowPatience))
-        top(); reach("Scan of"); app.swipeUp(velocity: .slow)
-        // The pages are known once the first page is drawn.
-        seen("Scan, 1 page"); seen("PDF, 1 page, ")
+        top(); reach("Scan of")
+        // The pages are known once the first page is drawn. A row that went off the screen is not there any more, so each is looked at in its place.
+        seen("Scan, 1 page"); reach(Self.stain); reach("PDF, 1 page, ")
         shot("rows\(end)")
         // Three papers, then the rest behind Show all.
-        let all = button("Show all"), last = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "IMG_4459.jpg")).firstMatch
+        let all = button("Show all"), last = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", Self.pipe)).firstMatch
         for _ in 0..<30 {
             if all.exists, all.isHittable { all.tap(); break }
             if last.exists, last.isHittable { break }
             app.swipeUp(velocity: .slow)
         }
-        reach("IMG_4471.jpg"); shot("rows-more\(end)")
-        reach("IMG_4459.jpg")
-        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "IMG_4459.jpg")).firstMatch.tap()
+        reach(Self.pipe); shot("rows-more\(end)")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", Self.pipe)).firstMatch.tap()
         seen(" of 5"); shot("viewer\(end)")
         app.swipeLeft(); shot("viewer-next\(end)")
         app.buttons["Close"].firstMatch.tap()
