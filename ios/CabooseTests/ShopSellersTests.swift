@@ -43,6 +43,39 @@ import Testing
         #expect(asked == 4, "once")
     }
 
+    /// A card that the order was paid with did not send the mail.
+    @Test func aShopStaysWhenTheMailNamesOnlyACard() async {
+        let f = order("Kornhaus: Tea", "Kornhaus: your order of Tea", sender: "orders@kornhaus.example", from: "Kornhaus", shop: "kornhaus.example")
+        await app.shop.sellersAgain { _ in read("", "Silverline card") }
+        #expect(f.name == "Kornhaus: Tea" && domain(f) == "kornhaus.example" && f.told.sellerRead)
+    }
+
+    @Test func anOrderThatCannotBeReadHoldsUpNoOtherAndIsLeftAfterThreeTries() async {
+        let bad = order("Payfold: Kettle", "You paid Kornhaus for a Kettle"), good = order("Payfold: Lamp", "You paid Webhof for a Lamp")
+        var asked = 0
+        let answer: (FolderMail) async throws -> OrderRead.Answer? = { m in asked += 1; return m.text.contains("Kettle") ? nil : read("Webhof", "Payfold") }
+        await app.shop.sellersAgain(answer)
+        #expect(good.name == "Webhof: Lamp"); #expect(bad.name == "Payfold: Kettle"); #expect(asked == 2)
+        for _ in 0..<4 { await app.shop.sellersAgain(answer) }
+        #expect(asked == 4, "three tries, then it is left")
+    }
+
+    @Test func anOrderAtWhichTheServerFailsGoesBehindTheOthers() async {
+        let kettle = order("Payfold: Kettle", "You paid Kornhaus for a Kettle"), lamp = order("Payfold: Lamp", "You paid Webhof for a Lamp")
+        var asked = 0, first = ""
+        let answer: (FolderMail) async throws -> OrderRead.Answer? = { m in
+            asked += 1
+            if first.isEmpty { first = m.text }
+            if m.text == first { throw URLError(.badServerResponse) }
+            return m.text.contains("Kettle") ? read("Kornhaus", "Payfold") : read("Webhof", "Payfold")
+        }
+        await app.shop.sellersAgain(answer); #expect(asked == 1, "the rest waits when the server fails")
+        await app.shop.sellersAgain(answer); #expect(asked == 3)
+        #expect([kettle.name, lamp.name].filter { !$0.hasPrefix("Payfold") }.count == 1)
+        for _ in 0..<4 { await app.shop.sellersAgain(answer) }
+        #expect(asked == 4)
+    }
+
     @Test func withoutAServerItWaitsAndGoesOnWhereItStopped() async {
         let kettle = order("Payfold: Kettle", "You paid Kornhaus for a Kettle"), lamp = order("Payfold: Lamp", "You paid Webhof for a Lamp")
         var asked = 0, left = 1
