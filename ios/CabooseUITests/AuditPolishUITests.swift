@@ -151,6 +151,18 @@ final class AuditPolishUITests: ScreenTest {
     func testChatsListIsInsetByTheSearchBar() { chatsInset(size: "normal") }
     func testChatsListIsInsetByTheSearchBarLargest() { chatsInset(size: "largest") }
 
+    /// The words are in the second message of the chat, and the search is typed letter by letter.
+    func testTheSearchFindsWhatWasSaidAndKeepsUpWithTheTyping() {
+        relaunch(size: "normal", env: ["CABOOSE_SEED_SHELL": "home18"])
+        let search = app.searchFields["Search chats, files, memory"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: patience), "the search box is not on the screen")
+        write("quotes in", into: search)
+        seen("Chats · 1")
+        search.typeText("zz")
+        seen("Nothing found for \"quotes inzz\"")
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Chats · 1'")).firstMatch.exists)
+    }
+
     func testToolsStackAndEmailAccessibleAtLargestText() {
         relaunch(size: "largest", env: ["CABOOSE_SEED_CONNECTIONS": "demo", "CABOOSE_SEED_SCREEN": "settings"])
         let alexRow = button(containing: "alex@example.com")
