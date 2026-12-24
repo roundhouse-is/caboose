@@ -1,0 +1,64 @@
+package app.caboose.data
+
+import app.caboose.documents.DocKind
+import app.caboose.documents.DocWeb
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/** What the texts say to [query]: the line of each chat and the place in each document. [late] has the chats, and the documents as "p" with their id, that came after the first were shown. */
+data class TextHits(val query: String, val lines: Map<String, String>, val papers: List<DocHit>, val late: Set<String> = emptySet(), val done: Boolean = false)
+
+/** The texts of the one search. The texts are read once and kept folded while the search is open. Until that is done the database finds what was typed as it is written. */
+class SearchTexts(private val dao: ChatDao, private val docs: DocumentDao, private val scope: CoroutineScope) {
+    private class Text(val id: Long, val chat: String, val words: String)
+    private class Texts(val messages: List<Text>, val papers: List<Text>)
+    private var kept: Deferred<Texts>? = null
+    /** What is typed goes ahead of the reading, which holds this for a few messages at a time. */
+    private val turn = Mutex()
+
+    /** Begins to read. It goes on while more is typed. */
+    fun open() { texts() }
+    private fun texts(): Deferred<Texts> = kept ?: scope.async(Dispatchers.Default) { read() }.also { kept = it }
+    /** A text was written, so the next search reads again. */
+    fun changed() { kept = null }
+    fun close() { kept?.cancel(); kept = null }
+
+    private suspend fun read(): Texts {
+        val messages = mutableListOf<Text>(); var before = Long.MAX_VALUE
+        while (true) {
+            val some = turn.withLock { dao.messageTexts(before).also { l -> messages += sift(l) { Text(it.id, it.conversationId, Folded.words(it.content)) } } }
+            before = some.lastOrNull()?.id ?: break
+        }
+        return Texts(messages, sift(docs.allOnce()) { d -> (d.name + "\n" + d.about + "\n" + shown(d.id, d.kind)).let { Text(d.id, d.conversationId, Folded.words(it)) } })
+    }
+
+    /** What a person reads in the document. */
+    private suspend fun shown(id: Long, kind: String) = docs.newest(id)?.text.orEmpty().let { if (kind == DocKind.WEB) DocWeb.words(it) else it }
+    private suspend fun hit(d: DocItem, q: String): DocHit {
+        val t = shown(d.id, d.kind); val at = Folded.of(t).find(Folded.of(q))?.first
+        return DocHit(d.id, if (at == null) "" else t.substring(maxOf(0, at - 40), minOf(t.length, at + 80)))
+    }
+
+    private suspend fun typed(q: String, w: String, papers: List<DocItem>) =
+        TextHits(q, matchingLines(dao.searchMessageHits(likeEscape(q), likeEscape(w)), q), listOf(q, w).distinct().flatMap { docs.find(it, papers) }.distinctBy { it.id })
+
+    /** All at once when the texts are read by then. Else first what the database finds, and then the rest as well. */
+    fun find(words: String, papers: List<DocItem>): Flow<TextHits> = flow {
+        val q = words.trim(); val w = Folded.words(q); val texts = texts()
+        // A lone accent folds to nothing, which stands everywhere.
+        if (w.isEmpty()) return@flow emit(TextHits(q, emptyMap(), emptyList(), done = true))
+        val first = (if (texts.isCompleted) null else turn.withLock { typed(q, w, papers) }).takeIf { !texts.isCompleted }
+        first?.let { emit(it) }
+        val all = texts.await(); val had = first ?: TextHits(q, emptyMap(), emptyList()); val hadPapers = had.papers.map { it.id }.toSet(); val byId = papers.associateBy { it.id }
+        val found = sift(all.messages) { t -> t.takeIf { it.chat !in had.lines && w in it.words } }.distinctBy { it.chat }
+        val lines = matchingLines(found.map { it.id }.chunked(500).flatMap { dao.messageHits(it) }, q)
+        val more = sift(all.papers) { t -> if (t.id in hadPapers || w !in t.words) null else byId[t.id]?.let { hit(it, q) } }
+        emit(TextHits(q, had.lines + lines, had.papers + more, if (first == null) emptySet() else lines.keys + more.map { "p${it.id}" }, done = true))
+    }
+}

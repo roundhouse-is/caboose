@@ -45,7 +45,9 @@ In a chat, tap a photo or a picture and then **Delete**. For a picture that Cabo
 
 ## Search
 
-Type two letters or more. Chats are found by their name and by what was said, documents by their name and their words, memory by its words, and files by their name. A document that is found only by its words shows the place.
+Type two letters or more. Chats are found by their name and by what was said, documents by their name and their words, memory by its words, and files by their name. A document that is found only by its words shows the place. Accents do not matter: "cafe" finds "Café", and "strasse" finds "Straße".
+
+On Android a long history can take a moment the first time. What has your words as you typed them is there first, and what is written with other accents follows below it, under **More results**.
 
 If your server has a model that compares texts by meaning, **Similar** stands below that. It has up to two documents or files and two memories that fit although they use other words, or another language: "electricity bill" finds a letter about your "Stromabschlag". It also looks at the start of attached files. Some of it may not fit, as these are only the closest ones. New things are included a few minutes later. Without such a model, or with **Look in past chats** switched off, you see only what has your words.
 

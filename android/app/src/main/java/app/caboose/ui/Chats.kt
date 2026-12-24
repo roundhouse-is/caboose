@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -226,8 +227,11 @@ fun ChatsScreen(
     val markedFocus = remember { FocusRequester() }
     var q by rememberSaveable { mutableStateOf("") }
     val find = remember { FocusRequester() }
-    var hits by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var matchLines by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var finding by remember { mutableStateOf(false) }
+    val texts = remember { SearchTexts(dao, documents, scope) }
+    /** What is on the screen of the search. It stays until there is something for the next letter. */
+    var said by remember { mutableStateOf<TextHits?>(null) }
+    val asked = said?.query.orEmpty()
     val allPapers by remember { documents.items() }.collectAsStateWithLifecycle(null)
     val withFiles by remember { dao.withFiles() }.collectAsStateWithLifecycle(null)
     val files by dao.files().collectAsStateWithLifecycle(emptyList())
@@ -242,23 +246,16 @@ fun ChatsScreen(
             stored.orEmpty().filter { it.chat.isEmpty() || it.chat in titles }.map { LibraryEntry(null, it, titles[it.chat].orEmpty()) })
     }
     val media = remember(entries) { entries.mapNotNull { it.media } }
-    var paperHits by remember { mutableStateOf<List<DocHit>>(emptyList()) }
     val searching = q.trim().length >= 2
     LaunchedEffect(q, focusSearch) { if (focusSearch > 0 && q.isEmpty()) runCatching { find.requestFocus() } }
-    LaunchedEffect(q) {
-        if (searching) {
-            val rows = dao.messageHits(q.trim())
-            hits = rows.map { it.conversationId }.toSet()
-            matchLines = matchingLines(rows, q.trim())
-        } else {
-            hits = emptySet(); matchLines = emptyMap()
-        }
-    }
-    LaunchedEffect(q, allPapers) { paperHits = if (searching) documents.find(q.trim(), allPapers.orEmpty()) else emptyList() }
+    LaunchedEffect(Unit) { dao.lastMessageId().collect { texts.changed() } }
+    LaunchedEffect(allPapers) { texts.changed() }
+    LaunchedEffect(finding || q.isNotEmpty()) { if (finding || q.isNotEmpty()) texts.open() else texts.close() }
+    LaunchedEffect(q, allPapers) { if (searching) texts.find(q, allPapers.orEmpty()).collect { said = it } else said = null }
     var near by remember { mutableStateOf<Meaning.Near?>(null) }
     LaunchedEffect(q) { near = null; if (searching) { delay(SEARCH_PAUSE_MS); near = Meaning.near(AppDb.get(ctx).meanings(), Prefs.get(ctx).value, q.trim()) } }
-    val foundPapers = remember(q, allPapers, paperHits) { searchDocuments(q, allPapers.orEmpty(), paperHits) }
-    val found = remember(q, convs, hits, mems, media, folderNames) { search(q, convs, hits, mems, media, folderNames) }
+    val foundPapers = remember(allPapers, said) { searchDocuments(asked, allPapers.orEmpty(), said?.papers.orEmpty()) }
+    val found = remember(said, convs, mems, media, folderNames) { search(asked, convs, said?.lines.orEmpty().keys, mems, media, folderNames) }
     val storedLocked = remember(q, folders, lockRevision) {
         val shut = AppLock.applies(ctx) && AppLock.shut(ctx)
         if (!shut) emptySet() else folders.filter { it.kind == Folder.HEALTH }.map { it.id }.toSet()
@@ -267,24 +264,26 @@ fun ChatsScreen(
     val alikeChats = remember(near, convs, found) { val by = convs.associateBy { it.id }; similar(near?.chats.orEmpty(), by.keys, found.chats.map { it.id }).map(by::getValue) }
     val alikeMems = remember(near, mems, found) { val by = mems.associateBy { "m${it.id}" }; similar(near?.memories.orEmpty(), by.keys, found.memories.map { "m${it.id}" }).map(by::getValue) }
     val alikeEntries = remember(near, entries, found, foundPapers) { val by = entries.associateBy { it.key }; similar(near?.entries.orEmpty(), by.keys, found.media.map { it.key } + foundPapers.map { "p${it.first.id}" }).map(by::getValue) }
-    val foundHits = remember(q, convs, folders, mems, media, entries, folderNames, lockedChats, storedLocked, foundPapers, alikeChats, alikeMems, alikeEntries, matchLines) {
-        if (!searching) FoundHits() else {
+    val foundHits = remember(said, convs, folders, mems, media, entries, folderNames, lockedChats, storedLocked, foundPapers, alikeChats, alikeMems, alikeEntries) {
+        val texts = said
+        if (texts == null) FoundHits() else {
             val docLines = foundPapers.associate { it.first.id to it.second }
             FoundHits(
                 folders = folders.map { FoundHit("f${it.id}", it.shown, closed = it.state == Folder.CLOSED, locked = it.id in storedLocked) },
-                chats = convs.map { FoundHit(it.id, chatShownTitle(ctx, it), line = matchLines[it.id].orEmpty(), folder = folderNames[it.id].orEmpty(), at = it.updatedAt, locked = it.id in lockedChats) },
-                files = allPapers.orEmpty().filter { it.chat in titles }.map { FoundHit("p${it.id}", it.name, line = docLines[it.id] ?: it.about, at = it.updatedAt, locked = it.chat in lockedChats) } +
+                chats = convs.map { FoundHit(it.id, chatShownTitle(ctx, it), line = texts.lines[it.id].orEmpty(), folder = folderNames[it.id].orEmpty(), at = it.updatedAt, locked = it.id in lockedChats, late = it.id in texts.late) },
+                files = allPapers.orEmpty().filter { it.chat in titles }.map { FoundHit("p${it.id}", it.name, line = docLines[it.id].orEmpty().ifEmpty { it.about }, at = it.updatedAt, locked = it.chat in lockedChats, late = "p${it.id}" in texts.late && matchScore(it.about, asked) == 0) } +
                     entries.filter { it.media != null }.map { FoundHit(it.key, it.name, line = it.media!!.caption, at = it.at, locked = it.media!!.chat in lockedChats) },
                 memory = mems.map { FoundHit("m${it.id}", it.text, at = it.createdAt) },
-                similar = alikeChats.map { FoundHit(it.id, chatShownTitle(ctx, it), line = answerText[it.id].orEmpty(), at = it.updatedAt) } +
+                // They stand at the end, so they wait for all that goes above them.
+                similar = if (!texts.done) emptyList() else alikeChats.map { FoundHit(it.id, chatShownTitle(ctx, it), line = answerText[it.id].orEmpty(), at = it.updatedAt) } +
                     alikeMems.map { FoundHit("m${it.id}", it.text, at = it.createdAt) } +
                     alikeEntries.map { FoundHit(it.key, it.name, line = it.doc?.about ?: it.media?.caption.orEmpty(), at = it.at) },
             )
         }
     }
-    val groups = remember(q, foundHits) { Found.groups(q, foundHits) }
+    val groups = remember(foundHits) { Found.groups(asked, foundHits) }
     var expanded by rememberSaveable { mutableStateOf(emptySet<String>()) }
-    LaunchedEffect(q) { expanded = emptySet() }
+    LaunchedEffect(asked) { expanded = emptySet() }
     val folderById = remember(folders) { folders.associateBy { "f${it.id}" } }
     val docById = remember(allPapers) { allPapers.orEmpty().associateBy { "p${it.id}" } }
     val entryByKey = remember(entries) { entries.associateBy { it.key } }
@@ -302,7 +301,7 @@ fun ChatsScreen(
         { scope.launch { dao.deleteMemory(m.id); if (snack.offerUndo(ctx, "Forgot: " + app.caboose.agent.shorten(m.text, 40))) dao.insert(m) } },
         { t -> scope.launch { dao.update(m.copy(text = t)) } })
 
-    @Composable fun row(c: Conversation, match: String = matchLines[c.id].orEmpty()) = ChatRow(
+    @Composable fun row(c: Conversation, match: String) = ChatRow(
         c = c,
         subtitle = answerText[c.id].orEmpty(),
         folderName = folderNames[c.id].orEmpty(),
@@ -310,7 +309,7 @@ fun ChatsScreen(
         unseen = isUnseenAnswer(answerById[c.id], s.chatSeen[c.id], s.seenFloor),
         marked = c.id == markedId,
         match = match,
-        query = q.trim(),
+        query = asked,
         onOpen = { chat.open(c.id); onOpenChat(c.id) },
         onPin = { scope.launch { dao.setPinned(c.id, !c.pinned) } },
         onTrack = if (tracks) ({ chat.open(c.id); onOpenChat(c.id); chat.keepTrack() }) else null,
@@ -356,11 +355,11 @@ fun ChatsScreen(
                 }
             })
             Column(Modifier.padding(horizontal = 16.dp, vertical = if (squeezed) 4.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SearchField(q, if (bigText()) "Search" else "Search chats, files, memory", Modifier.focusRequester(find), spoken = "Search chats, folders, files and memory") { q = it }
+                SearchField(q, if (bigText()) "Search" else "Search chats, files, memory", Modifier.focusRequester(find).onFocusChanged { finding = it.hasFocus }, spoken = "Search chats, folders, files and memory") { q = it }
             }
             if (searching) {
                 val alike = groups.any { it.key == "similar" }
-                if (groups.isEmpty()) Empty("Nothing found for \"${q.trim()}\"", "Try other words.")
+                if (groups.isEmpty()) { if (said?.done == true) Empty("Nothing found for \"$asked\"", "Try other words.") else Text("Searching", style = T.body, color = C.text2, modifier = Modifier.padding(horizontal = 16.dp)) }
                 else Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     groups.forEachIndexed { gi, g ->
                         Section(g.title, modifier = Modifier.padding(top = if (gi == 0) 0.dp else 8.dp))

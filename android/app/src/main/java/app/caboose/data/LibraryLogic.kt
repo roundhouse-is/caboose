@@ -59,9 +59,8 @@ fun matchingLine(content: String, query: String): String? {
     }
 }
 
-/** The line to show of each chat among [hits], by chat: of its newest message that has one. */
-internal suspend fun matchingLines(hits: List<MessageHit>, query: String): Map<String, String> =
-    sift(hits.groupBy { it.conversationId }.entries.toList()) { (chat, all) -> chat to all.firstNotNullOfOrNull { matchingLine(it.content, query) }.orEmpty() }.toMap()
+/** The line to show of each chat, by chat. */
+internal suspend fun matchingLines(hits: List<MessageHit>, query: String): Map<String, String> = sift(hits) { it.conversationId to matchingLine(it.content, query).orEmpty() }.toMap()
 
 /** Where [query] or its words stand in [text], in order, for bolding in a search result. */
 fun matchRanges(text: String, query: String): List<IntRange> {
@@ -178,6 +177,8 @@ data class FoundHit(
     /** Inside a locked folder, so only its own name may match. */
     val locked: Boolean = false,
     val closed: Boolean = false,
+    /** Found when others were on the screen already, so it goes below them. */
+    val late: Boolean = false,
 )
 
 /** Everything one search looks through, before the groups are made. */
@@ -192,7 +193,7 @@ data class FoundHits(
 /** A group of search results, in the order both apps show them. [rows] holds at most three; [count] is the whole number. */
 data class FoundGroup(val key: String, val title: String, val rows: List<FoundHit>, val count: Int, val all: List<FoundHit> = rows)
 
-/** The one search: Folders, Chats, Files, Memory, Similar. Three rows per group, then Show all. */
+/** The one search: Folders, Chats, Files, Memory, More results, Similar. Three rows per group, then Show all. */
 object Found {
     const val SHOWN = 3
 
@@ -203,10 +204,16 @@ object Found {
         if (q.length < 2) return emptyList()
         fun hit(h: FoundHit) = h.name.holds(q) || h.line.holds(q)
         val folders = hits.folders.filter { Fold(it.name, q) }.sortedBy { it.name.lowercase() }
-        val chats = hits.chats.filter { !it.locked && (Fold(it.name, q) || Fold(it.line, q) || (it.folder.isNotBlank() && Fold(it.folder, q))) }
+        fun first(h: FoundHit) = !h.late || Fold(h.name, q) || Fold(h.folder, q)
+        // One that is there by its name keeps the line it has: another could be longer.
+        val allChats = hits.chats.map { if (it.late && first(it)) it.copy(line = "") else it }.filter { !it.locked && (Fold(it.name, q) || Fold(it.line, q) || (it.folder.isNotBlank() && Fold(it.folder, q))) }
             .sortedWith(compareByDescending<FoundHit> { it.at }.thenBy { it.id })
-        val files = hits.files.filter { !it.locked && hit(it) }.sortedWith(compareByDescending<FoundHit> { it.at }.thenBy { it.id })
+        val allFiles = hits.files.filter { !it.locked && hit(it) }.sortedWith(compareByDescending<FoundHit> { it.at }.thenBy { it.id })
         val memory = hits.memory.filter { !it.locked && Fold(it.name, q) }.sortedWith(compareByDescending<FoundHit> { it.at }.thenBy { it.id })
+        // Alone they are in their own place, as nothing stood there before them.
+        val alone = folders.isEmpty() && memory.isEmpty() && (allChats + allFiles).none(::first)
+        val (chats, lateChats) = allChats.partition { alone || first(it) }
+        val (files, lateFiles) = allFiles.partition { alone || first(it) }
         val similar = hits.similar
         fun group(key: String, label: String, all: List<FoundHit>, withCount: Boolean = true): FoundGroup? =
             all.takeIf { it.isNotEmpty() }?.let { FoundGroup(key, if (withCount) "$label \u00b7 ${it.size}" else label, it.take(SHOWN), it.size, it) }
@@ -215,6 +222,7 @@ object Found {
             group("chats", "Chats", chats),
             group("files", "Files", files),
             group("memory", "Memory", memory),
+            group("more", "More results", lateChats + lateFiles),
             group("similar", "Similar", similar, withCount = false),
         )
     }

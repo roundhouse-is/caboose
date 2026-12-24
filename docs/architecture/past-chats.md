@@ -40,6 +40,15 @@ Words miss a chat that says "Therme" when the question says "boiler". Where the 
 | In Library | 0.6 seconds after the last letter there is one request. Two chats, two documents or files and two memories that the words did not find stand below the rest, under "Similar". Each kind has its own order, and [what all rows have in common](../design/find-by-meaning.md#in-library) is taken out first |
 | Waiting | At most 10 seconds for the numbers of the question. After that, words alone |
 
+## Search on Chats
+
+The person's own search reads the texts of all messages once, without case and accents, when the search field is opened. They stay in memory until the search is closed or a message is saved, so a letter more only looks through what is there. What stands on the screen stays until the next result is ready.
+
+| Phone | Until the texts are read |
+|---|---|
+| Android | `SearchTexts` (`data/SearchTexts.kt`) asks the database for the words as typed and without accents, and shows that at once. What only the folded texts have comes below it as the group More results, so no row moves. Once the texts are read, everything comes at once in its own group |
+| iPhone | `SearchTexts` (`Data/SearchTexts.swift`) reads beside the screen, which says "Searching" the first time. Each chat shows the line with the words |
+
 ## What the model gets
 
 | Case | Result |

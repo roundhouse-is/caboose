@@ -29,8 +29,16 @@ internal class Folded private constructor(val words: String, private val at: Int
     companion object {
         /** The accents that are signs of their own. */
         private val accents = Char(0x300)..Char(0x36F)
-        /** For GLOB: finds the texts that write an accent as a sign of its own, or a syllable of Korean or Japanese in parts. */
-        val MARKS = "*[${Char(0x300)}-${Char(0x36F)}${Char(0x1100)}-${Char(0x11FF)}${Char(0x3099)}${Char(0x309A)}]*"
+        /** The words alone, for the many long texts of a search. */
+        fun words(s: String): String {
+            val from = s.toCharArray(); var to = CharArray(from.size + 16); var n = 0
+            for (c in from) {
+                val code = c.code
+                if (code < 128) { if (n == to.size) to = to.copyOf(n * 2); to[n++] = if (code in 65..90) (code + 32).toChar() else c }
+                else { val f = fold(c); if (n + f.length > to.size) to = to.copyOf(n * 2 + f.length); for (x in f) to[n++] = x }
+            }
+            return String(to, 0, n)
+        }
 
         fun of(s: String): Folded {
             if (s.all { it.code < 128 }) return Folded(s.lowercase(), null, s.length)
@@ -40,36 +48,14 @@ internal class Folded private constructor(val words: String, private val at: Int
             return Folded(out.toString(), at.copyOf(out.length), s.length)
         }
 
-        private fun fold(c: Char): String = when {
-            c.code < 128 -> c.lowercaseChar().toString()
+        /** The folded letters so far, since a text has the same few again and again. */
+        private val known = java.util.concurrent.atomic.AtomicReferenceArray<String>(0x3000)
+        private fun fold(c: Char): String = if (c.code >= known.length()) folded(c) else known[c.code] ?: folded(c).also { known[c.code] = it }
+        private fun folded(c: Char): String = when {
             c.isSurrogate() -> c.toString()
-            c in SHARP -> "ss"
+            // Written "ss" where a keyboard or a country has no such letter.
+            c == 'ß' || c == 'ẞ' -> "ss"
             else -> Normalizer.normalize(c.toString(), Normalizer.Form.NFD).filterNot { it in accents }.lowercase()
         }
-        /** Written "ss" where a keyboard or a country has no such letter. */
-        private const val SHARP = "ßẞ"
-
-        /** The letters that read the same without case and accents, by what they read as. */
-        private val alike: Map<String, String> by lazy {
-            (Char(1)..Char(0x2FFF)).filter { it.isLetter() }.groupBy(::fold).filter { it.key.length == 1 && it.value.size > 1 }.mapValues { it.value.joinToString("") }
-        }
-
-        /** A pattern for GLOB that finds the texts with [words] and perhaps a few more, so [find] has the last word. */
-        fun glob(words: String): String = words.nfc().take(PATTERN).let { w -> w.mapIndexed { i, c ->
-            val f = fold(c)
-            fun s(at: Int) = w.getOrNull(at)?.let { fold(it).startsWith("s") } == true
-            when {
-                // Two of them may be one letter in the text, or two where one was typed.
-                f == "ss" || f == "s" && (s(i - 1) || s(i + 1)) -> "*"
-                f == "s" -> "[${alike.getValue(f)}$SHARP]"
-                // A sign of two halves is one sign for GLOB.
-                f.isEmpty() || c.isLowSurrogate() -> ""
-                c.isHighSurrogate() -> "?"
-                f in alike -> "[${alike[f]}]"
-                c in "*?[" -> "[$c]"
-                else -> c.toString()
-            }
-        } }.joinToString("", "*", "*")
-        private const val PATTERN = 60
     }
 }
