@@ -82,7 +82,7 @@ internal fun MomentPart(folder: Folder, next: MomentHost, remind: FolderRemind?,
 /** The person says that the moment of [card] is done, with a way back. The words are as on the notice: "Picked up at 11:52". */
 internal fun closeMoment(id: Long, card: MomentCard.Card, away: Away) =
     away("${card.closing} at ${LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))}") { w ->
-        val e = FolderCare(w).close(id, card); { if (e != null) FolderCare(it).reopen(id, e) }
+        FolderCare(w).close(id, card)?.let { e -> { FolderCare(it).reopen(id, e) } }
     }
 
 /** What of today is past and nobody closed. It asks nothing: grey, and gone at midnight. */

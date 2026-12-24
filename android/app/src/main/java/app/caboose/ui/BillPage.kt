@@ -1,0 +1,212 @@
+package app.caboose.ui
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.caboose.bills.BankApps
+import app.caboose.data.AppLock
+import app.caboose.folders.*
+import app.caboose.share.ShareFiles
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
+/** The page of one bill: what is owed and until when, the best way to pay it, other ways, and its papers. What is taken by itself has nothing to pay and says how to end it. */
+@Composable
+internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: FolderEntry?, paper: FolderMail?, state: FolderState, files: List<FolderFile>, today: LocalDate, closed: Boolean, health: HealthLink?, onOpenFolder: (Long) -> Unit, startCancel: Boolean = false,
+    onAddContract: () -> Unit, onOlder: () -> Unit, onPaper: (Long) -> Unit, onPay: () -> Unit, onBack: () -> Unit) {
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val snack = remember { SnackbarHostState() }; val scroll = rememberScrollState()
+    val sub = remember(c, taken, today) { taken?.sub ?: if (c.section == BillSections.SUBSCRIPTIONS) BillSubs.sub(c, today) else null }
+    var cancelSheet by rememberSaveable(c.id) { mutableStateOf(startCancel && sub != null && sub.cancelUrl.isEmpty()) }
+    var cancelOpened by rememberSaveable(c.id) { mutableStateOf(false) }
+    LaunchedEffect(startCancel, sub?.cancelUrl) { if (startCancel && sub != null && sub.cancelUrl.isNotEmpty() && !cancelOpened) { cancelOpened = true; openCancelPage(ctx, sub.cancelUrl) } }
+    var moving by rememberSaveable(c.id) { mutableStateOf(false) }
+    var writing by rememberSaveable(c.id) { mutableStateOf(false) }
+    var copying by rememberSaveable(c.id) { mutableStateOf(false) }
+    var code by rememberSaveable(c.id) { mutableStateOf(false) }
+    /** Does what the person says of the bill, shows the top of the page where it is seen, and offers the way back. [word] gives null when there was nothing to change. */
+    fun say(said: String, word: suspend (FolderWork) -> (suspend (FolderWork) -> Unit)?) = FolderDesk.word(ctx, f.id) { w ->
+        val back = word(w) ?: return@word
+        scope.launch { scroll.animateScrollTo(0) }
+        scope.launch { if (snack.offerUndo(ctx, said)) FolderDesk.word(ctx, f.id) { back(it) } }
+    }
+    fun paid() { say("Marked paid") { w -> (if (c.unknown) w.oldPaid(f.id, setOf(c.id)) else listOfNotNull(FolderCare(w).done(f.id, c.id))).takeIf { it.isNotEmpty() }?.let { ids -> { x: FolderWork -> x.untell(f.id, ids) } } } }
+    fun owed() { say("Marked not paid yet") { w -> w.notPaidYet(f.id, c.id)?.let { old -> { x: FolderWork -> x.undo(f.id, entries = listOf(old)) } } } }
+    fun move(key: String) { moving = false; say("Moved to ${BillSections.heading(key)}") { w -> w.moveBill(f.id, c.id, key)?.let { old -> { x: FolderWork -> x.undo(f.id, entries = listOf(old)) } } } }
+    fun join(same: Boolean) { say(if (same) "Joined to the bill" else "Kept apart") { w -> w.joinBill(f.id, c.id, same)?.let { old -> { x: FolderWork -> x.undo(f.id, entries = listOf(old)) } } } }
+    fun unpaid(done: FolderEntry?) { if (done != null) say("Marked unpaid") { w -> w.unpaid(f.id, c, done).let { old -> { x: FolderWork -> x.undo(f.id, entries = old) } } } }
+    val earlierPaid = c.earlier
+    val receiptMail = remember(state, c.paidProof) {
+        c.paidProof?.takeIf { it.how == BillMail.HOW_MAIL && it.mail > 0L }?.let { proof -> state.mails.firstOrNull { it.id == proof.mail } }?.takeIf { m -> c.papers.none { it.mail == m.id } }
+    }
+    val locked = billLocked(c)
+    val ways = remember(c) { BillsPage.ways(c) }
+    fun openPaper() { (c.papers.lastOrNull()?.mail ?: paper?.id)?.let(onPaper) }
+    fun go(w: BillsPage.Way) { when (w) {
+        BillsPage.Way.UPI -> BillsPage.upi(c.info)?.let { (link, _) -> if (!BankApps.openPublic(ctx, link)) scope.launch { snack.showSnackbar("No app on this phone takes UPI payments.") } }
+        BillsPage.Way.BANK -> onPay()
+        BillsPage.Way.PAGE -> ShareFiles.startOrSay(ctx, Intent(Intent.ACTION_VIEW, Uri.parse(c.info.link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), false)
+        BillsPage.Way.CODE -> code = true
+        BillsPage.Way.COPY -> copying = true
+        BillsPage.Way.PAPER -> openPaper()
+    } }
+    Shown(c.name, onBack, actions = {
+        if (!closed) SheetMoreMenu(listOfNotNull(MsgAction("Move to another section", note = "Now under ${BillSections.heading(c.section)}") { moving = true },
+            if (!c.open && !c.settledByPaper) MsgAction("Not paid after all", note = "It goes back to the bills to pay") { unpaid(step?.let { BillCases.paidBy(state, it) }) } else null), C.text, "More for this bill", c.name)
+    }, scroll = scroll) {
+        // The receipt stands in the page under the name, so it covers nothing and is seen with the state it changed.
+        if (snack.currentSnackbarData != null) SnackbarHost(snack, Modifier.fillMaxWidth()) { Snackbar(it, actionOnNewLine = bigText()) }
+        val debit = c.info.paper == BillPaper.DEBIT
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (c.info.amount.isNotEmpty()) BigMoney(c, if (debit) when (c.info.sub.billing) { BillSubs.MONTH -> " a month"; BillSubs.YEAR -> " a year"; else -> "" } else "")
+            BillsPage.about(c, today, locked).takeIf { it.isNotEmpty() }?.let { Text(it, style = T.body, color = C.text) }
+            LampLine(if (debit) c.paid?.let { "${if (it < today) "Taken" else "Will be taken"} from your account on ${FolderBill.day(it, today)}" } ?: "Taken from your account" else BillsPage.line(c), BillsPage.lamp(c))
+            for (l in listOf(BillsPage.parts(c), BillsPage.typed(c.info), if (c.info.counted) "The day is counted from the date of the bill." else "", c.sums,
+                if (c.paidTo.isNotEmpty()) "Paid to ${c.paidTo}" else "", if (c.how == BillSections.UNSURE) "Section not sure: ${BillSections.heading(c.section)}. Move it if it is wrong." else "")) if (l.isNotEmpty()) Text(glue(l), style = T.small, color = C.text2)
+        }
+        if (debit) Text("Nothing to do", style = headText(), color = C.text)
+        val warn = if (c.open) BillsPage.noPay(c.info) else ""
+        if (warn.isNotEmpty()) Text(warn, style = T.bold, color = C.text)
+        c.compare?.let { cmp -> if (!closed) CompareView(cmp, today, ::join) }
+        if (c.again.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(c.again, style = T.body, color = C.text)
+            if (!closed) ButtonPair {
+                if (earlierPaid != null) OutlineButton("Not paid after all") { unpaid(earlierPaid) }
+                PrimaryButton("I paid, write to them") { writing = true }
+            }
+        }
+        // Nobody knows whether it is paid, so that is the question, and how to pay it comes after the answer.
+        if (!closed && c.unknown) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // While two papers are compared, that question is the main one.
+            if (c.compare != null) OutlineButton("I paid it", Modifier.fillMaxWidth()) { paid() } else PrimaryButton("I paid it", Modifier.fillMaxWidth()) { paid() }
+            OutlineButton("Not paid yet", Modifier.fillMaxWidth()) { owed() }
+        } else if (!closed && c.open) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // While two papers are compared or a sender asks again, that question is the main one.
+            val main = ways.first(); val quiet = c.compare != null || c.again.isNotEmpty(); val name = wayName(main)
+            if (quiet) OutlineButton(name, Modifier.fillMaxWidth()) { go(main) } else PrimaryButton(name, Modifier.fillMaxWidth()) { go(main) }
+            OutlineButton("I paid it", Modifier.fillMaxWidth()) { paid() }
+            wayHint(main, c)?.let { Text(it, style = T.small, color = C.text2) }
+        }
+        if (!locked) BillVisit.line(c.info, today)?.let { Text(it, style = T.body, color = C.text) }
+        // The visit is in Your health already: this links to it and holds no copy.
+        val visit = health?.takeIf { c.section == "medical" && BillVisit.inHealth(c.info.treated, it.appointments) != null }
+        if (visit != null) Panel { GoRow("See the visit in Your health") { onOpenFolder(visit.folderId) } }
+        val others = if (c.unknown) emptyList() else ways.drop(1)
+        if (!closed && others.isNotEmpty()) Titled("Other ways") { Panel { others.forEachIndexed { i, w -> if (i > 0) Rule(); GoRow(if (w == BillsPage.Way.PAGE) "Pay on their page" else wayName(w), when (w) { BillsPage.Way.PAGE -> hostLine(c); BillsPage.Way.CODE -> "To scan it with another phone"; BillsPage.Way.COPY -> "Account, reference, amount"; else -> "" }) { go(w) } } } }
+        if (!closed && c.open && !c.unknown && ways.first() == BillsPage.Way.PAGE && c.info.reference.isNotEmpty()) Titled("Their page may ask for") { Panel { CopyRow(c.info.reference, "Reference") } }
+        if (sub != null && !closed) EndPart(sub, debit, onAddContract) { if (sub.cancelUrl.isNotEmpty()) openCancelPage(ctx, sub.cancelUrl) else cancelSheet = true }
+        // The rows of a medical bill stay open; its papers open only after the lock, as health papers do.
+        if (locked) Titled("Papers") { Panel { GoRow("Unlock to open the papers", "Papers of a medical bill are kept as safe as Your health.", "unlock") { AppLockUi.ask(ctx, HealthWords.LOCK_REASON) { ok -> if (ok) AppLock.unlock(ctx) } } } }
+        else if (c.papers.isNotEmpty() || receiptMail != null || taken?.older?.isNotEmpty() == true) Titled("Papers") { Panel {
+            var n = 0
+            receiptMail?.let { m -> n++; GoRow("Payment confirmation" + c.paid?.let { " of ${FolderBill.day(it, today)}" }.orEmpty(), BillMail.stepMailSource(m)) { onPaper(m.id) } }
+            c.papers.reversed().forEach { p -> val m = state.mails.firstOrNull { it.id == p.mail } ?: return@forEach
+                if (n++ > 0) Rule()
+                GoRow(BillsPage.paperTitle(p, !m.isPaper, today), if (m.isPaper) paperLine(m, files.firstOrNull { it.id == m.file && m.file != 0L }) else BillsPage.IN_MAIL, if (m.isPaper) "open its paper" else "open its mail") { onPaper(m.id) } }
+            taken?.older?.takeIf { it.isNotEmpty() }?.let { if (n > 0) Rule(); GoRow(if (it.size == 1) "1 older bill" else "${it.size} older bills") { onOlder() } }
+        } }
+    }
+    if (moving) PickSheet("Move to", { moving = false }) { BillSections.all.filter { it.key != c.section }.forEach { s -> SheetRow(s.heading, "") { move(s.key) } } }
+    if (cancelSheet) CancelSubSheet(f.id, c.id, { cancelSheet = false }) { said -> cancelSheet = false; scope.launch { snack.showSnackbar(said) } }
+    if (copying) CopySheet(BillsPage.details(c.info), BillsPage.noPay(c.info)) { copying = false }
+    if (code) BillsPage.code(c.info)?.let { CodeScreen(it, BillsPage.noPay(c.info)) { code = false } }
+    if (writing) {
+        val mail = state.mails.firstOrNull { !it.isPaper && !it.own && it.id == paper?.id } ?: state.mails.lastOrNull { !it.isPaper && !it.own && c.papers.any { p -> p.mail == it.id } }
+        val proof = earlierPaid?.let(BillMail::paidOf)
+        val day = proof?.day?.takeIf { it.isNotEmpty() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: earlierPaid?.takeIf { proof?.undated != true }?.let { Instant.ofEpochMilli(it.at).atZone(ZoneId.systemDefault()).toLocalDate() }
+        BillPaidMailSheet(f.id, c.name, BillMail.paidDraft(c, proof, day, mail?.sender.orEmpty(), today), mail?.account.orEmpty(), onClose = { writing = false }) { msg -> writing = false; scope.launch { snack.showSnackbar(msg) } }
+    }
+}
+
+private fun wayName(w: BillsPage.Way) = when (w) {
+    BillsPage.Way.UPI -> "Pay with a UPI app"
+    BillsPage.Way.BANK -> "Open in my bank app"
+    BillsPage.Way.PAGE -> "Open their payment page"
+    BillsPage.Way.CODE -> "Show the code"
+    BillsPage.Way.COPY -> "Copy details"
+    BillsPage.Way.PAPER -> "Open the paper"
+}
+private fun hostLine(c: BillCase) = "${BillsPage.host(c.info.link)}, where the mail came from"
+private fun wayHint(w: BillsPage.Way, c: BillCase): String? = when (w) {
+    BillsPage.Way.UPI -> if (BillsPage.upi(c.info)?.second == true) "The amount is filled in. You confirm it in that app." else "You type the amount in that app."
+    BillsPage.Way.BANK -> "Caboose shows you the payment first. You confirm it in your bank app."
+    BillsPage.Way.PAGE -> "${hostLine(c)}."
+    BillsPage.Way.CODE -> "Scan it with the app that pays, from another phone."
+    BillsPage.Way.PAPER -> c.noAccount.ifEmpty { "No way to pay could be read. The paper says how." }
+    BillsPage.Way.COPY -> null
+}
+
+/** What a paper is: "PDF, 2 pages, and the mail it came with". The pages are counted from the file, which the phone keeps small pictures of. */
+@Composable
+private fun paperLine(m: FolderMail, file: FolderFile?): String {
+    val ctx = LocalContext.current
+    val pages by produceState<Int?>(null, file?.id) { value = file?.let { withContext(Dispatchers.IO) { runCatching { PaperMarkFiles.get(ctx, it, PaperMarkFiles.mark(it.mime), 64, 64)?.pages }.getOrNull() } } }
+    return BillsPage.paperLine(file?.mime == FolderFile.PDF && m.box != FolderMail.CAMERA, pages, m.box == FolderMail.CAMERA, m.part != 0L)
+}
+
+/** How a subscription ends, in the words of its papers, and the letter that ends it. */
+@Composable
+private fun EndPart(sub: BillSubs.Sub, debit: Boolean, onAddContract: () -> Unit, onCancel: () -> Unit) {
+    val clauses = listOf(sub.sub.term, sub.sub.notice, sub.sub.renewal, sub.sub.cancelBy)
+    // A bill of power or rent that names no contract is only a bill.
+    if (!debit && clauses.all { it.value.isEmpty() } && sub.cancelUrl.isEmpty()) return
+    Titled("How to end it") { Panel {
+        Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(horizontal = 14.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(days(sub.howToEnd), style = T.body, color = C.text)
+            if (sub.ends.isNotEmpty()) Text(days(sub.ends), style = T.body, color = C.text)
+            clauses.map { it.quote }.filter { it.isNotEmpty() }.distinct().forEach { Text("\"$it\"", style = T.small, color = C.text2) }
+        }
+        Rule(); GoRow("Write to cancel", "", "write to cancel", onCancel)
+        if (sub.end == "End date not known") { Rule(); GoRow("Add the contract", "Then Caboose can say until when to cancel", "add the contract", onAddContract) }
+    } }
+}
+
+@Composable
+private fun CopyRow(value: String, label: String) {
+    val ctx = LocalContext.current
+    HeadingAction(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), heading = { Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { Text(value, style = T.bold, color = C.text); Text(label, style = T.small, color = C.text2) } }) { OutlineButton("Copy", spoken = "Copy the ${label.lowercase()}") { copyText(ctx, value) } }
+}
+
+/** Two papers side by side, and the question whether they are one bill. At the largest text they stand one above the other. */
+@Composable
+private fun CompareView(cmp: Compare, today: LocalDate, answer: (Boolean) -> Unit) {
+    val big = bigText()
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Is this the same bill?", style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text)
+        if (cmp.why.isNotEmpty()) Text(glue(cmp.why), style = T.body, color = C.text)
+        if (big) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { CompareSide("Earlier", cmp.there, today); CompareSide("This paper", cmp.here, today) }
+        else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Box(Modifier.weight(1f)) { CompareSide("Earlier", cmp.there, today) }; Box(Modifier.weight(1f)) { CompareSide("This paper", cmp.here, today) } }
+        ButtonPair {
+            OutlineButton("Not the same", spoken = "These papers are not the same bill") { answer(false) }
+            PrimaryButton("Same bill", spoken = "These papers are the same bill") { answer(true) }
+        }
+    }
+}
+
+@Composable
+private fun CompareSide(title: String, p: CasePaper, today: LocalDate) = Panel { Column(Modifier.fillMaxWidth().padding(14.dp).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Text(title, style = T.small, color = C.text2)
+    Text(p.label + (p.day?.let { ", " + FolderBill.day(it, today).replace(' ', ' ') } ?: ""), style = T.bold, color = C.text)
+    val amount = listOf(p.info.amount, p.info.currency).filter(String::isNotEmpty).joinToString(" ")
+    if (amount.isNotEmpty()) Text(amount, style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text)
+    p.info.number.takeIf { it.isNotEmpty() }?.let { Text("Number $it", style = T.body, color = C.text) }
+    p.info.lines.forEach { l -> Text("${l.label.replaceFirstChar(Char::uppercase)} ${glue(l.amount)}", style = T.body, color = C.text) }
+    p.info.due.takeIf { it.isNotEmpty() }?.let { d -> runCatching { LocalDate.parse(d) }.getOrNull()?.let { Text("Pay by " + FolderBill.day(it, today).replace(' ', ' '), style = T.body, color = C.text) } }
+} }

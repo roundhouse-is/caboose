@@ -1,7 +1,6 @@
 package app.caboose.folders
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
+import org.junit.Assert.*
 import org.junit.Test
 import java.time.LocalDate
 
@@ -12,47 +11,39 @@ class RecipePartsTest {
         BillCases.case(id, FolderBill.Info("Payee $id", "10.00", "EUR", due), paid?.let(LocalDate::parse), today)
     private val bills = Recipes.builtin(Folder.BILLS)!!
 
-    @Test fun `Your bills draws to pay next, the bills, the papers and the mails`() {
+    @Test fun `Your bills draws to pay next, the month and one row for all bills`() {
         val cases = listOf(case(1, "2026-12-30"), case(2, "2026-12-21"), case(3, "2026-12-15"), case(4, "2026-12-01", "2026-12-18"), case(5, "2026-12-24"), case(6, "2027-01-04"), case(7, ""))
         val parts = RecipeParts.of(bills, cases, today)!!
-        assertEquals(listOf(RecipeParts.Due::class, RecipeParts.Totals::class, RecipeParts.Bills::class, RecipeParts.Papers::class, RecipeParts.Mails::class), parts.map { it::class })
-        assertEquals(listOf(3L, 2L, 5L), (parts[0] as RecipeParts.Due).cases.map { it.id })
-        val section = parts[2] as RecipeParts.Bills
-        assertEquals("each case once on the page", listOf(1L, 6L, 7L, 4L), section.cases.map { it.id })
-        assertEquals(5, section.show)
+        assertEquals(listOf(RecipeParts.Due::class, RecipeParts.Look::class, RecipeParts.Totals::class, RecipeParts.All::class), parts.map { it::class })
+        val due = parts[0] as RecipeParts.Due
+        assertEquals("every bill to pay, soonest first", listOf(3L, 2L, 5L, 1L, 6L), due.cases.map { it.id }); assertEquals(3, due.show); assertTrue(due.card)
+        assertEquals("a bill without a day needs a look", listOf(7L), (parts[1] as RecipeParts.Look).cases.map { it.id })
     }
 
-    @Test fun `with every case under To pay next there is no Bills section`() {
-        val parts = RecipeParts.of(bills, listOf(case(1, "2026-12-30"), case(2, "2026-12-21")), today)!!
-        assertEquals(listOf(RecipeParts.Due::class, RecipeParts.Totals::class, RecipeParts.Papers::class, RecipeParts.Mails::class), parts.map { it::class })
+    @Test fun `while the first look goes on there is no month and no question about old bills`() {
+        val old = case(4, "2026-01-30").copy(state = BillCases.UNKNOWN); val cases = listOf(case(1, "2026-12-30"), old)
+        assertEquals(listOf(RecipeParts.Due::class, RecipeParts.All::class), RecipeParts.of(bills, cases, today, first = true)!!.map { it::class })
+        val after = RecipeParts.of(bills, cases, today)!!
+        assertEquals(listOf(RecipeParts.Old::class, RecipeParts.Due::class, RecipeParts.Totals::class, RecipeParts.All::class), after.map { it::class })
+        assertFalse("one card stands out, not two", (after[1] as RecipeParts.Due).card)
     }
 
     @Test fun `no bill with a pay-by day leaves out To pay next`() {
         val parts = RecipeParts.of(bills, listOf(case(1, ""), case(2, "2026-12-01", "2026-12-18")), today)!!
-        assertEquals(listOf(RecipeParts.Totals::class, RecipeParts.Bills::class, RecipeParts.Papers::class, RecipeParts.Mails::class), parts.map { it::class })
+        assertEquals(listOf(RecipeParts.Look::class, RecipeParts.Totals::class, RecipeParts.All::class), parts.map { it::class })
     }
 
-    @Test fun `an empty Your bills says so once, in place of the bills`() {
-        assertEquals(listOf(RecipeParts.Empty, RecipeParts.Papers, RecipeParts.Mails), RecipeParts.of(bills, emptyList(), today))
+    @Test fun `an empty Your bills says so once`() {
+        assertEquals(listOf(RecipeParts.Empty), RecipeParts.of(bills, emptyList(), today))
     }
 
-    @Test fun `a folder with papers but no bill does not say No bills yet`() {
-        // A paper was found, and gave no bill: the papers and the mails are shown, and no empty card says nothing was found.
-        assertEquals(listOf(RecipeParts.Papers, RecipeParts.Mails), RecipeParts.of(bills, emptyList(), today, none = false))
+    @Test fun `senders that may have sent bills are asked about, also before there is a bill`() {
+        assertEquals(listOf(RecipeParts.Look(emptyList(), 2)), RecipeParts.of(bills, emptyList(), today, senders = 2))
     }
 
-    @Test fun `the cases sit in their sections, in the order of the page, and a section with nothing in it is not drawn`() {
-        fun in_(id: Long, due: String, section: String, paid: String? = null) =
-            BillCases.case(id, FolderBill.Info("Payee $id", "10.00", "EUR", due), paid?.let(LocalDate::parse), today, pick = BillSections.Pick(section, "model"))
-        val cases = listOf(in_(1, "", "taxes"), in_(2, "", "medical"), in_(3, "", "one_off"), in_(4, "", "medical"), in_(5, "2026-12-02", "one_off", "2026-12-18"))
-        val sections = RecipeParts.of(bills, cases, today)!!.filterIsInstance<RecipeParts.Bills>()
-        assertEquals(listOf("medical", "one_off", "taxes"), sections.map { it.section })
-        assertEquals(listOf(listOf(2L, 4L), listOf(3L, 5L), listOf(1L)), sections.map { s -> s.cases.map { it.id } })
-    }
-
-    @Test fun `the month line is drawn only when it has something to say`() {
+    @Test fun `the month is drawn only when it has something to say`() {
         val parts = RecipeParts.of(bills, listOf(case(1, "2027-02-01")), today)!!
-        assertEquals(listOf(RecipeParts.Due::class, RecipeParts.Papers::class, RecipeParts.Mails::class), parts.map { it::class })
+        assertEquals(listOf(RecipeParts.Due::class, RecipeParts.All::class), parts.map { it::class })
     }
 
     @Test fun `blocks that cannot be drawn yet are left out`() {

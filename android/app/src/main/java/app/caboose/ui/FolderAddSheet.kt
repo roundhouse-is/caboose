@@ -41,7 +41,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-internal enum class AddChoice { Menu, Mail, Photo, Event, Place, Expense, Note }
+internal enum class AddChoice { Bill, Menu, Mail, Photo, Event, Place, Expense, Note }
 
 /**
  * The phone's camera app for one picture, which [onShot] gets as a file. The permission is asked only when it is called, and
@@ -86,6 +86,7 @@ internal fun FolderAddSheet(
     hasMailbox: Boolean? = null,
     isBills: Boolean = false,
     onCheckStatement: (() -> Unit)? = null,
+    onFindMail: (() -> Unit)? = null,
     onClose: () -> Unit,
     onAdded: (message: String, undoEntryId: Long?) -> Unit,
     onFault: (String) -> Unit,
@@ -136,6 +137,16 @@ internal fun FolderAddSheet(
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 when (step) {
+                    AddChoice.Bill -> {
+                        Display("Add a bill", 28)
+                        if (busy) TaskLine("Putting the paper in") else Panel {
+                            GoRow("Scan a paper bill", "With the camera, page after page") { shoot() }; Rule()
+                            GoRow("Photo", "One you took before") { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }; Rule()
+                            GoRow("File", "A PDF or a picture") { filePick.launch(arrayOf("*/*")) }
+                            if (hasMail && onFindMail != null) { Rule(); GoRow("A mail", "One that Caboose missed") { onClose(); onFindMail() } }
+                        }
+                        Text(PaperWords.addLine(ctx), style = T.small, color = C.text2)
+                    }
                     AddChoice.Menu -> {
                         Display("Add to $folderName", 28)
                         if (hasMail) SheetRow("A mail", "Search your mailbox and add a thread") { step = AddChoice.Mail }
@@ -169,7 +180,7 @@ internal fun FolderAddSheet(
                 }
                 Spacer(Modifier.height(4.dp))
             }
-            if (step != AddChoice.Menu && !busy) {
+            if (step != AddChoice.Menu && step != AddChoice.Bill && !busy) {
                 OutlineButton(if (initialChoice == AddChoice.Menu) "Back" else "Cancel", Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
                     if (initialChoice == AddChoice.Menu) step = AddChoice.Menu else onClose()
                 }

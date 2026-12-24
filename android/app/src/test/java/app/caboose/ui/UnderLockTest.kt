@@ -90,6 +90,7 @@ class UnderLockTest {
         "ExpenseClaimShareSheet" to "the expenses of a trip",
         "FollowSheet" to "written inside the sheet that the folder page opens through the gate",
         "FolderAddHost" to "adds to a trip",
+        "FindMailPage" to "a page of Your bills that is shown in the place of the folder page, whose rows say nothing of a mail under the lock",
     )
     @Test fun whateverTakesAFolderGoesThroughTheGateInEveryFile() {
         val files = ui.listFiles()!!.filter { it.extension == "kt" }.sortedBy { it.name }

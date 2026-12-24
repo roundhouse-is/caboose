@@ -1,0 +1,211 @@
+package app.caboose.ui
+
+import android.app.DatePickerDialog
+import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.caboose.folders.*
+import app.caboose.folders.Folder
+import app.caboose.mail.*
+import app.caboose.net.told
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
+/** "Are these bills?": one card for each sender whose mails may be bills. An answer stays on the page with its Undo. */
+@Composable
+internal fun MaybePage(f: Folder, view: BillsView, nav: BillsNav, state: FolderState, today: LocalDate, /** Those of a medical bill while the lock is shut: they show no subject. */ locked: Map<Long, String>, onOpen: (FolderMail) -> Unit, onFill: (BillCase) -> Unit, onBack: () -> Unit) {
+    val ctx = LocalContext.current; val zone = remember { ZoneId.systemDefault() }
+    LaunchedEffect(view.maybes) { view.maybes.forEach { m -> if (nav.asked.none { it.sender == m.sender }) nav.asked += m } }
+    fun answer(m: BillsPage.Maybe, yes: Boolean) = FolderDesk.word(ctx, f.id) { w ->
+        val undo = w.answerBills(f.id, m.mails.map { it.id }.toSet(), yes)
+        withContext(Dispatchers.Main) { nav.answers[m.sender] = BillsNav.Answer(m, yes, undo) }
+        if (yes) FolderDesk.look(ctx, f.id, now = true)
+    }
+    fun undo(m: BillsPage.Maybe) { val a = nav.answers.remove(m.sender) ?: return; FolderDesk.word(ctx, f.id) { it.undoAnswer(f.id, a.undo) } }
+    Shown("Are these bills?", onBack) {
+        val open = nav.asked.filter { a -> a.sender in nav.answers || view.maybes.any { it.sender == a.sender } }
+        if (open.any { it.sender !in nav.answers }) Text("Tap a mail to read it first.", style = T.small, color = C.text2)
+        if (open.isEmpty()) Text("Nothing to ask any more.", style = T.body, color = C.text)
+        for (m in open) key(m.sender) {
+            val a = nav.answers[m.sender]
+            if (a != null) Panel(fill = C.surface2) { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val (title, line) = if (a.yes) BillsPage.saidYes(m) else BillsPage.saidNo(m)
+                Text(title, style = T.bold, color = C.text, modifier = Told); Text(glue(line), style = T.body, color = C.text)
+                // The bill is there once the server read the mail. What it could not find is asked right here.
+                val bill = view.cases.firstOrNull { c -> BillsPage.asks(c) && c.papers.any { p -> m.mails.any { it.id == p.mail } || state.mails.firstOrNull { it.id == p.mail }?.let { x -> m.mails.any { it.id == x.part } } == true } }
+                Row(Modifier.offset(x = (-8).dp)) {
+                    TextAction("Undo", C.text, "Undo: $title") { undo(m) }
+                    if (a.yes && bill != null) TextAction(if (FolderBill.AMOUNT in bill.info.missing || bill.info.check) "Add the amount" else "Add the day", C.text) { onFill(bill) }
+                }
+            } } else Panel { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val mail = m.mails.first()
+                Column(Modifier.fillMaxWidth().clickable(onClickLabel = "read the mail", role = Role.Button) { onOpen(mail) }.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(m.name, style = T.bold, color = C.text)
+                    if (mail.id !in locked) Text(MailText.header(mail.subject).ifBlank { "No subject" }, style = T.body, color = C.text, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Text(days(BillsPage.came(m, zone, today)), style = T.small, color = C.text2)
+                    Text(glue(BillsPage.names(mail)), style = T.body, color = C.text)
+                }
+                ButtonPair { OutlineButton("Not a bill", spoken = "Not a bill: ${m.name}") { answer(m, false) }; OutlineButton("It is a bill", spoken = "It is a bill: ${m.name}") { answer(m, true) } }
+            } }
+        }
+    }
+}
+
+/** The one thing of a bill that could not be read, beside its paper: the total, or the day to pay by. */
+@Composable
+internal fun MissingPage(f: Folder, c: BillCase, cases: List<BillCase>, state: FolderState, files: List<FolderFile>, today: LocalDate, onPaper: (Long) -> Unit, snack: SnackbarHostState, onBack: () -> Unit) {
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+    val sum = FolderBill.AMOUNT in c.info.missing || c.info.check
+    fun fill(said: String, more: Boolean, word: suspend (FolderWork) -> FolderEntry?) {
+        FolderDesk.word(ctx, f.id) { w -> val old = word(w) ?: return@word; scope.launch { if (snack.offerUndo(ctx, said)) FolderDesk.word(ctx, f.id) { it.undo(f.id, entries = listOf(old)) } } }
+        // With the day missing too the page goes on to that.
+        if (!more) onBack()
+    }
+    Shown(c.name, onBack) {
+        val paper = c.papers.lastOrNull(); val m = paper?.let { p -> state.mails.firstOrNull { it.id == p.mail } }
+        if (m != null && !billLocked(c)) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val file = files.firstOrNull { it.id == m.file && m.file != 0L }
+            Box(Modifier.fillMaxWidth().clickable(onClickLabel = "open it", role = Role.Button) { onPaper(m.id) }.semantics(mergeDescendants = true) { contentDescription = if (m.isPaper) "The paper of ${c.name}" else "The mail of ${c.name}" }) {
+                if (file != null) BoxWithConstraints(Modifier.fillMaxWidth()) { PaperMark(file, PaperLook.Size(maxWidth.value, if (bigText()) 130f else 200f, true)) }
+                else Panel { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(MailText.header(m.subject).ifBlank { "No subject" }, style = T.bold, color = C.text)
+                    Text(m.text.lines().map { it.trim() }.filter { it.isNotEmpty() }.take(5).joinToString("\n"), style = T.body, color = C.text, maxLines = 6, overflow = TextOverflow.Ellipsis)
+                } }
+            }
+            Text(if (m.isPaper) "Tap the paper to see it large." else "Tap the mail to read it.", style = T.small, color = C.text2)
+        } else if (m != null) Panel { GoRow("Unlock to see the paper", "", "unlock") { onPaper(m.id) } }
+        if (sum) {
+            var t by rememberSaveable(c.id) { mutableStateOf(c.info.amount) }
+            // The money of most bills, when the paper names none.
+            var currency by rememberSaveable(c.id) { mutableStateOf(c.info.currency.ifEmpty { cases.map { it.info.currency }.filter { it.isNotEmpty() }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key ?: runCatching { java.util.Currency.getInstance(java.util.Locale.getDefault()).currencyCode }.getOrNull() ?: "EUR" }) }
+            val known = c.info.currency.isNotEmpty(); val ok = BillMail.normalizeAmount(t)?.let { BillTotals.cents(it) }?.let { it > 0 } == true && currency.trim().length == 3
+            val focus = remember { FocusRequester() }; LaunchedEffect(c.id) { runCatching { focus.requestFocus() } }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("What is the total?", style = headText(), color = C.text)
+                if (c.info.check) Text(BillsPage.checkWhy(c.info), style = T.body, color = C.text)
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.surface).border(2.dp, C.text, RoundedCornerShape(14.dp)).padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val style = T.bold.copy(fontSize = 22.sp, lineHeight = 28.sp, color = C.text)
+                    BasicTextField(t, { n -> t = n.filter { it.isDigit() || it == '.' || it == ',' }.take(12) }, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = "The total" }, textStyle = style, singleLine = true, cursorBrush = SolidColor(C.accent), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    if (known) Text(currency, style = style) else BasicTextField(currency, { n -> currency = n.filter(Char::isLetter).take(3).uppercase() }, Modifier.width(if (bigText()) 110.dp else 64.dp).semantics { contentDescription = "The currency, three letters" }, textStyle = style, singleLine = true, cursorBrush = SolidColor(C.accent))
+                }
+                c.due?.let { Text(days("${if (FolderBill.DAY in c.info.typed) "You typed the day" else "Read from the paper"}: pay by ${FolderBill.day(it, today)}."), style = T.small, color = C.text2) }
+            }
+            ButtonPair {
+                OutlineButton("Later", onClick = onBack)
+                PrimaryButton("Save", enabled = ok) { fill("Saved: $t $currency", FolderBill.DAY in c.info.missing) { it.fillBill(f.id, c.id, amount = t, currency = currency) } }
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Until when do you have to pay?", style = headText(), color = C.text)
+                Text(if (m?.isPaper == false) "The mail names no day." else "The paper names no day.", style = T.body, color = C.text)
+            }
+            ButtonPair {
+                OutlineButton("There is no day") { fill("No day to pay by", false) { it.fillBill(f.id, c.id, noDay = true) } }
+                PrimaryButton("Pick a day") { DatePickerDialog(ctx, { _, y, mo, d -> val day = LocalDate.of(y, mo + 1, d); fill("Pay by ${FolderBill.day(day, today)}", false) { it.fillBill(f.id, c.id, day = day) } }, today.year, today.monthValue - 1, today.dayOfMonth).show() }
+            }
+            Text("Without a day it stands last under To pay next, and nothing reminds you.", style = T.small, color = C.text2)
+        }
+    }
+}
+
+/** What the mailboxes have for the words [q], the newest first, each with the id of its mailbox. The person asked for it. */
+private suspend fun searchMail(ctx: android.content.Context, q: String): List<Pair<String, Full>> = withContext(Dispatchers.IO) {
+    val pick = MailRoute.readable(MailHub.linkedAll(ctx), "", "Search mail") { it.read }
+    Fan.out(pick.use) { l -> l.open().list("all", ImapSearch.build(text = q), 15).map { l.id to it } }.got.flatMap { it.second }.sortedByDescending { it.second.header.dateMs }.take(20)
+}
+
+/**
+ * "Which mail is it?": the person looks for a mail in the mailboxes by its sender or a word. Before that it shows what was read and gave no
+ * bill, as far as it is kept: nothing is kept of a mail that was left out.
+ */
+@Composable
+internal fun FindMailPage(f: Folder, mail: BillsMail?, state: FolderState, today: LocalDate, /** Those under the lock now, each with the name of its bill, which is all that its row says. */ locked: Map<Long, String>, onOpen: (FolderMail) -> Unit, onAgain: (FolderMail) -> Unit, onNotThis: (FolderMail) -> Unit, snack: SnackbarHostState,
+    search: suspend (android.content.Context, String) -> List<Pair<String, Full>> = ::searchMail, onBack: () -> Unit) {
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val zone = remember { ZoneId.systemDefault() }
+    var q by rememberSaveable { mutableStateOf("") }; var busy by remember { mutableStateOf("") }; var fault by remember { mutableStateOf("") }
+    var found by remember { mutableStateOf<List<Pair<String, Full>>?>(null) }
+    val none = remember(state) { BillsPage.noBill(state) }
+    fun day(at: Long) = FolderBill.day(Instant.ofEpochMilli(at).atZone(zone).toLocalDate(), today)
+    fun work(what: String, wrong: String, job: suspend () -> Unit) { if (busy.isNotEmpty()) return; busy = what; fault = ""; scope.launch {
+        try { job() } catch (e: CancellationException) { throw e } catch (e: Exception) { fault = e.told(wrong) } finally { busy = "" }
+    } }
+    fun find() { val t = q.trim(); if (t.isNotEmpty()) work("Searching your mail", "The mailbox could not be searched.") { found = search(ctx, t) } }
+    fun add(box: String, m: Full) = work("Getting the mail", "The mail could not be added.") {
+        withContext(Dispatchers.IO) { FolderDesk.work(ctx).addBillMail(f.id, box, m) }
+        FolderDesk.look(ctx, f.id, now = true); onBack(); snack.showSnackbar("Caboose reads the mail now")
+    }
+    Shown("Which mail is it?", onBack) {
+        Field(q, "Sender or subject", label = "Search your mail") { q = it; found = null }
+        if (busy.isNotEmpty()) TaskLine(busy) else if (q.isNotBlank() && found == null) PrimaryButton("Search", Modifier.fillMaxWidth()) { find() }
+        if (fault.isNotEmpty()) Text(fault, style = T.body, color = C.accentText, modifier = Told)
+        val l = found
+        if (q.isBlank()) { if (none.isNotEmpty()) Titled("Read, but no bill", "${none.size}") {
+            var shown by remember { mutableIntStateOf(BillsPage.MORE) }
+            Panel { none.take(shown).forEachIndexed { i, m -> if (i > 0) Rule()
+                WithMenu(listOf(MsgAction("Read it again", note = "Your server looks for a bill once more") { onAgain(m) }, MsgAction("Take it out", note = "It goes from this folder") { onNotThis(m) }), "More for ${locked[m.id] ?: m.subject}") { mod -> Box(mod) { MailRow(locked[m.id] ?: BillMail.cleanWho(m.senderName).ifEmpty { "A paper" }, if (m.id in locked) "Unlock to read it" else m.subject, day(m.at)) { onOpen(m) } } }
+            }; if (none.size > shown) { Rule(); GoRow("${none.size - shown} more") { shown += BillsPage.MORE } } }
+        } } else if (l != null && l.isNotEmpty()) {
+            Panel { l.forEachIndexed { i, (box, m) -> if (i > 0) Rule(); m.header.let { h -> MailRow(BillMail.cleanWho(MailText.header(h.fromName), Mime.domain(h.from)).ifEmpty { "A mail" }, h.subject, listOf(day(h.dateMs), mail?.named(box).orEmpty()).filter { it.isNotEmpty() }.joinToString(", "), "take this mail") { add(box, m) } } } }
+            Text("Tap the mail that is a bill. Caboose reads it, and the other mails of this sender again.", style = T.small, color = C.text2)
+        } else if (l != null) Text("No mail has these words.", style = T.body, color = C.text)
+    }
+}
+
+@Composable
+private fun MailRow(who: String, subject: String, line: String, say: String = "open the mail", onOpen: () -> Unit) = Column(Modifier.opens(say, onOpen).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Text(who, style = T.bold, color = C.text); Text(MailText.header(subject).ifBlank { "No subject" }, style = T.body, color = C.text); Text(days(line), style = T.small, color = C.text2)
+}
+
+/** Where to look, for Your bills: each mailbox with what was looked at and found, and the way to a mail that was missed. */
+@Composable
+internal fun BillsWhere(f: Folder, view: BillsView, state: FolderState, today: LocalDate, onFind: () -> Unit, onClose: () -> Unit) {
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val mail = view.mail ?: return
+    val since = remember(f.told, f.createdAt) { FolderCheck.date(FolderTold.of(f).billsSince) ?: BillMail.sinceDate(Instant.ofEpochMilli(f.createdAt).atZone(ZoneId.systemDefault()).toLocalDate()) }
+    val of = remember(view.cases, state) { BillsPage.boxes(view.cases, state) }
+    PickSheet("Where to look", onClose) {
+        if (mail.boxes.isEmpty()) Text("Caboose can look in your mail once a mailbox is connected.", style = T.body, color = C.text)
+        else Panel { MailboxRows(mail.boxes, mail.on, onChange = { id, on -> scope.launch { turnMailbox(ctx, f, id, on) } }, showAddress = false, note = { b -> if (b.id !in mail.on) "Off" else mail.reach.firstOrNull { it.boxId == b.id }?.let { BillsPage.box(it, of[b.id] ?: 0, since) } ?: "On" }) }
+        val none = remember(state) { BillsPage.noBill(state).size }
+        Panel { GoRow(if (none > 0) "Read, but no bill" else "Is a bill missing?", if (none > 0) "${BillsPage.mails(none)}. Is one missing? Find it here" else "Find its mail here") { onClose(); onFind() } }
+        if (f.checkedAt > 0 && mail.on.isNotEmpty()) Text("Checked ${BillsPage.checked(f.checkedAt, ZoneId.systemDefault(), today)}.", style = T.small, color = C.text2)
+        Text(BILLS_MAIL, style = T.small, color = C.text2)
+    }
+}
+
+/** Turns a mailbox of Your bills on or off. One that is on is looked through at once. */
+internal suspend fun turnMailbox(ctx: Context, folder: Folder, id: String, on: Boolean) {
+    val chosen = folder.boxIds()
+    FolderDesk.dao(ctx).setBoxes(folder.id, (if (on) chosen + id else chosen - id).joinToString(","))
+    if (folder.kind == Folder.BILLS) {
+        FolderDesk.syncBillsReadStatus(ctx, folder.id)
+        if (on) FolderDesk.look(ctx, folder.id, now = true)
+    }
+}

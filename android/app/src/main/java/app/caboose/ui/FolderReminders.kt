@@ -40,8 +40,8 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** A decision that takes something away, with the words for it and a way back. */
-internal typealias Away = (String, suspend (FolderWork) -> suspend (FolderWork) -> Unit) -> Unit
+/** A decision that takes something away, with the words for it and a way back. With no way back nothing was kept, and nothing is said. */
+internal typealias Away = (String, suspend (FolderWork) -> (suspend (FolderWork) -> Unit)?) -> Unit
 
 /** The part of the page that a reminder leads to. It is scrolled to once, when the parts above it have their size, also when a mail then puts another booking in its place. */
 class PageSpot(val at: String, private val scroll: ScrollState) {
@@ -83,7 +83,11 @@ fun folderReminders(f: Folder?, state: FolderState): FolderRemind? {
     LaunchedEffect(f.id, state, seen) { if (seen > 0) FolderWatch.seen(ctx, f.id) }
     val cards by produceState<Set<String>?>(null, f.id, state, seen) { value = app.caboose.letters.LetterKeep.told(ctx, f.id) }
     val region = app.caboose.folders.HealthOrders.region()
-    return cards?.let { c -> remember(f.told, f.seenAt, state, seen, c, region) { FolderRemind(state, FolderTold.of(f), f.seenAt, ZonedDateTime.now(), c, region) } }
+    if (f.kind != Folder.BILLS) return cards?.let { c -> remember(f.told, f.seenAt, state, seen, c, region) { FolderRemind(state, FolderTold.of(f), f.seenAt, ZonedDateTime.now(), c, region) } }
+    // Your bills can hold many hundred of them, so this is not worked out on the thread that draws.
+    return produceState<FolderRemind?>(null, f.id, f.told, f.seenAt, state, seen, cards, region) {
+        value = cards?.let { c -> withContext(Dispatchers.Default) { FolderRemind(state, FolderTold.of(f), f.seenAt, ZonedDateTime.now(), c, region) } }
+    }.value
 }
 
 internal fun later(id: Long, n: Nudge, away: Away) = away("Moved to tomorrow") { w -> val c = FolderCare(w); var was = FolderTold(); c.tell(id) { was = it; it }; c.later(id, n.about); { FolderCare(it).tell(id) { t -> t.copy(moved = was.moved) } } }
@@ -95,7 +99,7 @@ internal fun TurnButtons(id: Long, n: NextStep, r: FolderRemind?, away: Away) {
     val turn = r?.open(Nudge.Kind.Turn)
     ButtonPair {
         if (turn != null) OutlineButton("Later", spoken = "Later, remind me tomorrow") { later(id, turn, away) }
-        OutlineButton("Done", spoken = "Done: ${n.words}") { away("Done") { w -> val e = FolderCare(w).done(id); { if (e != null) it.untell(id, listOf(e)) } } }
+        OutlineButton("Done", spoken = "Done: ${n.words}") { away("Done") { w -> FolderCare(w).done(id)?.let { e -> { it.untell(id, listOf(e)) } } } }
     }
 }
 

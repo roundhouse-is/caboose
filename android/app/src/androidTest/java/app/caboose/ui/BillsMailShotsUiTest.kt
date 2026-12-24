@@ -16,6 +16,7 @@ import app.caboose.mail.MailHub
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -126,11 +127,11 @@ class BillsMailShotsUiTest {
         waitText("Mail checked today")
         assertNoEmailSource()
         shot("android-mail-list-$tag")
-        page.onAllNodesWithText("Invoice M-2211", substring = true).onLast().performScrollTo()
+        page.onAllNodesWithText("All bills", substring = true).onLast().performScrollTo()
         assertNoEmailSource()
         assertFalse("Squashed mail body shown", page.onAllNodesWithText("Zahlungserinnerung Invoice", substring = true).fetchSemanticsNodes().isNotEmpty())
         assertFalse("Squashed receipt body shown", page.onAllNodesWithText("Thank you for your payment", substring = true).fetchSemanticsNodes().isNotEmpty())
-        waitText("Reminder, 189.90")
+        waitText("Reminder 1, pay by")
         shot("android-mail-list-mails-$tag")
 
         // mail-slow
@@ -148,7 +149,7 @@ class BillsMailShotsUiTest {
         page.onAllNodesWithText("Posteo", substring = true).onLast().performScrollTo().performClick()
         waitText("Off")
         shot("android-where-to-look-$tag-off")
-        page.onAllNodesWithContentDescription("Back").onLast().performClick()
+        shell("input keyevent KEYCODE_BACK")
         waitGone("Where to look")
 
         // statement (2 matches, reading, empty, error)
@@ -182,8 +183,10 @@ class BillsMailShotsUiTest {
         // case-paid-mail
         val idCases = BillBuild.mailFolder(ctx, "mail", t)
         folderId = idCases
+        waitText("All bills")
+        page.onAllNodesWithText("All bills", substring = true).onLast().performScrollTo().performClick()
         waitText("Stromwerk Beispiel")
-        page.onAllNodesWithText("Stromwerk Beispiel", substring = true).onFirst().performScrollTo().performClick()
+        page.onAllNodesWithText("Stromwerk Beispiel", substring = true).onLast().performScrollTo().performClick()
         waitText("Payment confirmation")
         assertNoEmailSource()
         shot("android-case-paid-mail-$tag")
@@ -195,12 +198,14 @@ class BillsMailShotsUiTest {
 
         // case-paid-statement
         waitText("Funkwelle Mobil")
-        page.onAllNodesWithText("Funkwelle Mobil", substring = true).onFirst().performScrollTo().performClick()
+        page.onAllNodesWithText("Funkwelle Mobil", substring = true).onLast().performScrollTo().performClick()
         waitText("in your statement")
         assertNoEmailSource()
-        waitText("Not in the papers yet")
+        assertFalse("A paid bill that names no contract says nothing of an end", page.onAllNodesWithText("How to end it", substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty())
         assertFalse("End date not known shown under How to end it", page.onAllNodes(hasText("End date not known", substring = true) and hasAnyAncestor(isDialog())).fetchSemanticsNodes().isNotEmpty())
         shot("android-case-paid-statement-$tag")
+        page.onAllNodesWithContentDescription("Back to Your bills").onLast().performClick()
+        page.waitUntil(8_000) { page.onAllNodesWithContentDescription("Back to Your bills").fetchSemanticsNodes().size == 1 }
         page.onAllNodesWithContentDescription("Back to Your bills").onLast().performClick()
         page.waitUntil(8_000) {
             page.onAllNodesWithContentDescription("Back to Your bills").fetchSemanticsNodes().isEmpty()
@@ -208,7 +213,7 @@ class BillsMailShotsUiTest {
 
         // case-again
         waitText("Praxis Dr. Muster")
-        page.onAllNodesWithText("Praxis Dr. Muster", substring = true).onFirst().performScrollTo().performClick()
+        page.onAllNodesWithText("Praxis Dr. Muster", substring = true).onLast().performScrollTo().performClick()
         waitText("I paid, write to them")
         assertNoEmailSource()
         shot("android-case-again-$tag")
@@ -229,6 +234,7 @@ class BillsMailShotsUiTest {
         BillBuild.mailFolder(ctx, "start-mail", t)
         mode = "start-mail"
         waitText("Start without mail")
+        assertTrue("what the server sees stands under the mailboxes", page.onNodeWithText(BILLS_MAIL).getUnclippedBoundsInRoot().bottom <= page.onAllNodes(isToggleable()).onFirst().getUnclippedBoundsInRoot().top)
         shot("android-start-mail-$tag")
     }
 

@@ -1,0 +1,99 @@
+package app.caboose.ui
+
+import android.graphics.Bitmap
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
+import androidx.compose.runtime.*
+import androidx.compose.ui.test.*
+import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.platform.app.InstrumentationRegistry
+import app.caboose.data.AppDb
+import app.caboose.folders.*
+import app.caboose.mail.MailHub
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import java.io.File
+import java.util.Locale
+import kotlin.math.abs
+
+/** Pictures of every screen of the page of Your bills, in the order of its design. One launch for each text size, light and dark inside it. */
+class BillsPageShotsUiTest {
+    @get:Rule val page = createAndroidComposeRule<ComponentActivity>()
+    private val inst = InstrumentationRegistry.getInstrumentation(); private val ctx = inst.targetContext
+    private val dao = FolderDesk.dao(ctx); private val seed = BillsPageSeed(ctx)
+    private var at by mutableStateOf(0L to ""); private var theme by mutableStateOf("light"); private var turn by mutableIntStateOf(0); private var tag = ""; private var sheet = false; private var finding by mutableStateOf(false)
+
+    @Before fun clean(): Unit = runBlocking { Locale.setDefault(Locale.US); dao.clear(); FolderReadStatus.clear() }
+    @After fun tidy(): Unit = runBlocking { scale(1f); dao.clear(); AppDb.get(ctx).mailReads().clear(); FolderReadStatus.clear(); MailHub.accounts(ctx).all.toList().forEach { MailHub.accounts(ctx).remove(it.id) } }
+
+    private fun scale(v: Float) {
+        ParcelFileDescriptor.AutoCloseInputStream(inst.uiAutomation.executeShellCommand("settings put system font_scale $v")).use { it.readBytes() }
+        val end = SystemClock.uptimeMillis() + 10_000
+        while (SystemClock.uptimeMillis() < end) { if (abs(ctx.resources.configuration.fontScale - v) < 0.05f) return; SystemClock.sleep(40) }
+        error("font_scale $v did not come")
+    }
+    private fun shot(name: String) = listOf("light", "dark").forEach { t ->
+        page.runOnIdle { theme = t }; page.waitForIdle(); runCatching { inst.uiAutomation.waitForIdle(400, 5_000) }; page.waitForIdle()
+        // The screen shows a new look some frames after the page is idle. The bar on top is behind no sheet but the darkened ones.
+        var b = inst.uiAutomation.takeScreenshot(); val end = SystemClock.uptimeMillis() + 5_000
+        fun looks() = b.getPixel(b.width / 90, b.height * (if (sheet) 85 else 9) / 100).let { android.graphics.Color.luminance(it) > 0.5f } == (t == "light")
+        while (!looks() && SystemClock.uptimeMillis() < end) { SystemClock.sleep(40); b = inst.uiAutomation.takeScreenshot() }
+        check(looks()) { "$name is not $t" }
+        File(ctx.getExternalFilesDir(null), "shots").apply { mkdirs() }.resolve("android-$name-$tag-$t.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+    private fun there(text: String) = page.onAllNodes(hasText(text, substring = true, ignoreCase = true) or hasContentDescription(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
+    private fun waits(text: String) = page.waitUntil("$text is there", 10_000) { there(text) }
+    private fun tap(text: String) { waits(text); page.onAllNodes(hasClickAction() and (hasText(text, substring = true) or hasContentDescription(text, substring = true) or hasAnyDescendant(hasText(text) or hasContentDescription(text)))).onLast().let { runCatching { it.performScrollTo() }; it.performClick() }; page.waitForIdle() }
+    private fun down(text: String) { page.onAllNodes(hasText(text, substring = true, ignoreCase = true)).onLast().performScrollTo(); page.waitForIdle() }
+    private fun back() { page.onAllNodesWithContentDescription("Back to Your bills").onLast().performClick(); page.waitForIdle() }
+    private fun open(mode: BillsPageSeed.Mode, bill: String? = null): Unit = runBlocking { val id = seed.folder(mode); page.runOnIdle { at = id to (bill?.let { "bill:${runBlocking { seed.step(it) }}" }.orEmpty()); turn++ }; page.waitForIdle() }
+
+    private fun all(size: Float, name: String) {
+        tag = name; scale(size)
+        page.runOnUiThread { page.activity.enableEdgeToEdge() }
+        page.setContent { CabooseTheme(theme) { val (id, spot) = at; if (id > 0) key(id, turn) { Box(id, spot) }; if (finding) Find(id) } }
+        open(BillsPageSeed.Mode.PAGE); waits("Mail checked today"); shot("01-page")
+        for ((n, s) in listOf("not counted", "All bills", "Mail checked").withIndex()) { down(s); shot("01-page-${n + 2}") }
+        tap("All bills"); waits("Fines and fees"); shot("02-all"); down("Taxes"); shot("02-all-2"); back()
+        tap("3 senders"); waits("Are these bills?"); shot("06-ask"); tap("It is a bill: Willow Vet"); tap("Not a bill: Harbour Choir"); waits("Willow Vet is a bill")
+        runBlocking { seed.read(dao.mailsOnce(at.first).first { it.senderName == "Willow Vet" }.id) }; waits("Add the day"); shot("07-asked"); tap("Add the day"); waits("Until when"); shot("09-day"); back(); back()
+        open(BillsPageSeed.Mode.PAGE, "Fern Street Garage"); waits("What is the total?"); shot("08-amount"); back()
+        for ((n, b) in listOf("10-upi" to "Bluebird Mobile", "11-link" to "Lakeside Storage", "12-reminder" to "Alder Dental", "13-taken" to "Tidewater Internet")) { open(BillsPageSeed.Mode.PAGE, b); waits("Papers"); shot(n); down("Papers"); shot("$n-2"); back() }
+        open(BillsPageSeed.Mode.PAGE); tap("Mail checked"); waits("Where to look"); sheet = true; shot("16-where"); down("until you close Your bills"); shot("16-where-2"); sheet = false; tap("Read, but no bill"); waits("Which mail is it?"); shot("18-find-before"); back()
+        tap("Add a bill"); waits("Scan a paper bill"); sheet = true; shot("17-add"); sheet = false; inst.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK); page.waitForIdle()
+        finding = true; waits("Which mail is it?"); page.onAllNodes(hasSetTextAction()).onLast().performTextInput("roof"); tap("Search"); waits("Work done"); shot("18-find"); finding = false; page.waitForIdle()
+        open(BillsPageSeed.Mode.STARTED); waits("No bill yet"); shot("03-started")
+        open(BillsPageSeed.Mode.HALFWAY); waits("so far"); shot("04-halfway"); down("StreamBox"); shot("04-halfway-2")
+        open(BillsPageSeed.Mode.DONE); waits("All read"); shot("05-done"); down("Have a look"); shot("05-done-2"); tap("Look at them"); waits("Older bills"); shot("05-old"); tap("Birch Joinery"); waits("Not paid yet"); shot("05-old-bill"); back()
+        open(BillsPageSeed.Mode.NOTHING); waits("No bills in your mail"); shot("14-nothing")
+        open(BillsPageSeed.Mode.NO_MAIL); waits("Find your bills"); above(); shot("15-no-mail"); down("Add a bill"); shot("15-no-mail-2")
+    }
+    /** What the server sees is read before a mailbox can be turned on. */
+    private fun above() = assertTrue("the words stand under the mailboxes", page.onNodeWithText(BILLS_MAIL).getUnclippedBoundsInRoot().bottom <= page.onAllNodes(isToggleable()).onFirst().getUnclippedBoundsInRoot().top)
+    @Composable private fun Box(id: Long, spot: String) = FolderPage(id, spot) {}
+
+    /** The page that looks for a mail, with two mails in place of a mail server. */
+    @Composable private fun Find(id: Long) = FindMailPage(remember { runBlocking { dao.one(id)!! } }, null, remember { FolderState(emptyList(), emptyList(), java.time.ZoneId.systemDefault()) }, java.time.LocalDate.now(), emptyMap(), {}, {}, {}, remember { androidx.compose.material3.SnackbarHostState() }, search = { _, _ -> seed.roof() }) {}
+
+    /** The bills of a mail that the person said is paid: the page asks which, and the page of each one has no way to pay before the answer. */
+    private fun asked(size: Float, name: String) {
+        tag = name; scale(size)
+        page.runOnUiThread { page.activity.enableEdgeToEdge() }
+        page.setContent { CabooseTheme(theme) { val (id, spot) = at; if (id > 0) key(id, turn) { Box(id, spot) } } }
+        open(BillsPageSeed.Mode.ASKED); waits("Have a look"); down("66.00"); shot("19-asked"); down("not counted"); shot("19-asked-2")
+        tap("84.00"); waits("Not paid yet"); assertTrue(!there("bank app") && !there("Other ways")); shot("20-asked-bill")
+        tap("I paid it"); waits("Paid 12 Dec, you said"); shot("20-asked-paid")
+        // The notice of the other one opens its page, with the question.
+        runBlocking { dao.entriesOnce(at.first).first { FolderBill.of(it)?.amount == "66.00" }.id }.let { step -> page.runOnIdle { at = at.first to FolderSpot.bill(step); turn++ } }; waits("Gas, November"); waits("Not paid yet")
+    }
+    @Test fun askedNormal() = asked(1f, "normal")
+    @Test fun askedLargest() = asked(2f, "large")
+    @Test fun normal() = all(1f, "normal")
+    @Test fun largest() = all(2f, "large")
+}

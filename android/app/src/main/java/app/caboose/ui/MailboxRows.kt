@@ -52,6 +52,9 @@ fun MailboxRows(
     }
 }
 
+/** What is copied and read for Your bills. */
+internal const val BILLS_MAIL = "Your server sees who wrote to you and the subjects, to find bills. Of new mails it also sees the first lines. Caboose copies invoice and payment mails to this phone, and your server reads them. It looks for new ones until you close Your bills."
+
 /** The folder menu's sheet of mailboxes: each with its switch and what is read, once. */
 @Composable
 fun FolderWhereToLook(folder: Folder, shopping: Boolean, onClose: () -> Unit) {
@@ -60,18 +63,9 @@ fun FolderWhereToLook(folder: Folder, shopping: Boolean, onClose: () -> Unit) {
     val accounts by MailHub.accounts(ctx).flow.collectAsStateWithLifecycle()
     val boxes = remember(accounts) { MailHub.linkedAll(ctx).filter { it.store.value.read } }
     val chosen = folder.boxIds()
-    fun turnOn(id: String, on: Boolean) {
-        val next = if (on) chosen + id else chosen - id
-        scope.launch {
-            FolderDesk.dao(ctx).setBoxes(folder.id, next.joinToString(","))
-            if (folder.kind == Folder.BILLS) {
-                FolderDesk.syncBillsReadStatus(ctx, folder.id)
-                if (on) FolderDesk.look(ctx, folder.id, now = true)
-            }
-        }
-    }
+    fun turnOn(id: String, on: Boolean) { scope.launch { turnMailbox(ctx, folder, id, on) } }
     val line = when {
-        folder.kind == Folder.BILLS -> "Caboose copies invoice and payment mails from these mailboxes to this phone, and your server reads them. It looks for new ones until you close Your bills."
+        folder.kind == Folder.BILLS -> BILLS_MAIL
         folder.kind == Folder.HEALTH -> "Caboose copies letters from your practice and pharmacy from these mailboxes to this phone, and your server reads them. It looks for new ones until you close Your health."
         shopping -> "Caboose copies order and shipping mails from these mailboxes to this phone, and your server reads them. It looks for new ones until you close Your shopping."
         else -> "Caboose copies mails from these mailboxes to this phone, and your server reads them. It looks for new ones while this folder is open."

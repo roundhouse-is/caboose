@@ -265,11 +265,13 @@ private fun NewFolder(s: FolderStart, previewBoxes: List<app.caboose.mail.Linked
                     }
                     2 -> {
                         Display("Where to look?", if (s.bills && bigText()) 36 else 28)
-                        if (boxes.isNotEmpty()) Text(if (s.bills) "Caboose looks for invoice and payment mails in the mailboxes you turn on. Each starts off." else "Caboose searches these mailboxes for the matter and keeps what fits.", style = T.body, color = C.text2)
+                        if (boxes.isNotEmpty() && !s.bills) Text("Caboose searches these mailboxes for the matter and keeps what fits.", style = T.body, color = C.text2)
                         if (boxes.isEmpty()) {
                             Text("Caboose can look in your mail once a mailbox is connected.", style = T.body, color = C.text)
                             OutlineButton("Connect mail") { Links.wanted.value = Place.Mail() }
                         } else {
+                            // Read before a mailbox can be turned on.
+                            if (s.bills) Text(BILLS_MAIL, style = T.small, color = C.text2)
                             Panel { MailboxRows(boxes, s.boxes, onChange = { id, on -> set { it.copy(boxes = if (on) it.boxes + id else it.boxes - id) } }) }
                             if (boxes.any { it.trouble != null }) OutlineButton("Sign in again") { Links.wanted.value = Place.Mail(boxes.first { it.trouble != null }.id) }
                         }

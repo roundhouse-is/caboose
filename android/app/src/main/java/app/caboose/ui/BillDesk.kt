@@ -135,10 +135,11 @@ class BillDesk(private val ctx: Context, private val scope: CoroutineScope, priv
         keepIn(now, f)?.let(say)
     } }
 
-    /** The card of the bill on a paper of Your bills, read again, for Pay on its case. It is in the folder already. */
-    fun payFrom(file: File?, words: String) = PaperSource(listOfNotNull(file), if (file == null) words else "").let { from -> again("the bill", from) { p ->
+    /** The card of the bill on a paper of Your bills, read again, for Pay on its case. It is in the folder already. [own] is the bill as its page holds it when the person typed its sum. */
+    fun payFrom(file: File?, words: String, own: Bill? = null) = PaperSource(listOfNotNull(file), if (file == null) words else "").let { from -> again("the bill", from) { p ->
         var poor = false; val made = safely { BillRun.read(ctx, from, prefs.value, if (p.temp) null else p.db.bills(), p.dir, poor = { poor = true }) }
-        if (made == null) say(if (poor) BillSay.POOR else BillSay.NOTHING) else show(p, made, made.note.copy(keepDone = true))
+        val card = made ?: own?.takeIf { it.account != null }?.let { BillRun.Made(BillNote(Bill(Bill.NOTHING)), null) }
+        if (card == null) say(if (poor) BillSay.POOR else BillSay.NOTHING) else show(p, card, (own?.let(card.note::yours) ?: card.note).copy(keepDone = true))
     } }
 
     /** Something was shared with the app. With a payment code in it the card comes by itself and nothing is sent. Otherwise [otherwise] goes on as with any other share. */

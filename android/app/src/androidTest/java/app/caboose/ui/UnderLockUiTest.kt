@@ -197,15 +197,18 @@ class UnderLockUiTest {
     private fun medicalCase() {
         val id = BillBuild.yoursFolder(ctx, "light", medical = true)
         show { FolderPage(id) {} }; open()
-        waits("the bill") { says("Zahnarztpraxis Beispiel") }
-        page.onAllNodes(does("open the bill") and hasContentDescription("Zahnarztpraxis Beispiel", substring = true)).onFirst().performScrollTo().performClick()
-        waits("the case") { says("Back to Your bills") }
+        openBill("Zahnarztpraxis Beispiel")
+    }
+    /** Opens the bill of [name] on Your bills. The papers of a bill stand on its own page. */
+    private fun openBill(name: String) {
+        val m = does("open the bill") and hasContentDescription(name, substring = true); waits(name) { page.onAllNodes(m).fetchSemanticsNodes().isNotEmpty() }
+        page.onAllNodes(m).onFirst().performScrollTo().performClick(); waits("the bill of $name") { says("Back to Your bills") }
     }
     private fun medicalPaper() { medicalCase(); act("open its paper"); waits("the paper") { says("Back to the folder") } }
     @Test fun thePaperOfAMedicalBillIsGoneWhenTheLockShut() {
         medicalPaper(); away(6, "android-bill-back-after-six")
         check(!says("Back to the folder")) { "the paper of the bill is open without the lock" }
-        check(text("Zahnarztpraxis Beispiel")) { "Your bills is not there" }
+        check(says("Back to Your bills")) { "the bill is not there" }
     }
     @Test fun thePaperOfAMedicalBillStaysWithinTheFiveMinutes() {
         medicalPaper(); away(4); check(says("Back to the folder")) { "the paper closed too early" }
@@ -222,46 +225,46 @@ class UnderLockUiTest {
 
     // MARK: the other ways to a paper of a medical bill
 
-    private fun bills(): Long { val id = BillBuild.yoursFolder(ctx, "light", medical = true); show { FolderPage(id) {} }; waits("the papers") { page.onAllNodes(does("open this paper")).fetchSemanticsNodes().isNotEmpty() }; return id }
-    private fun row(name: String, what: String) { val m = does(what) and hasText(name, substring = true); waits(name) { page.onAllNodes(m).fetchSemanticsNodes().isNotEmpty() }; page.onAllNodes(m).onFirst().performScrollTo().performClick(); page.waitForIdle() }
-    /** The papers show three at first. */
-    private fun allPapers() { runCatching { page.waitUntil("all the papers", 3_000) { text("Show all") } }; if (text("Show all")) page.onAllNodesWithText("Show all", substring = true).onFirst().performScrollTo().performClick(); page.waitForIdle() }
+    private fun bills(): Long { val id = BillBuild.yoursFolder(ctx, "light", medical = true); show { FolderPage(id) {} }; return id }
     private fun asksFirst(open: () -> Boolean) { waits("the lock of the phone, or the pages") { prompt() || open() }; check(!open()) { "it opened without the lock" }; refuse(); check(!open()) { "it opened though nobody unlocked" } }
+    /** The page of a paper or a mail is open. */
+    private fun paperOpen() = says("Back to the folder")
+    private fun rows(what: String) = page.onAllNodes(does(what)).fetchSemanticsNodes().isNotEmpty()
 
     @Test fun aMedicalPaperInTheListOfPapersAsksAndCloses() {
-        bills(); allPapers()
-        row("Zahnarztpraxis", "open this paper"); asksFirst { says("Close") }
-        open(); row("Zahnarztpraxis", "open this paper"); waits("the paper") { says("Close") }
-        away(4); check(says("Close")) { "the paper closed too early" }
-        away(6); check(!says("Close")) { "the paper is open without the lock" }
-        open(); check(!says("Close")) { "the paper opened by itself after the unlock" }
+        bills(); openBill("Zahnarztpraxis"); check(!rows("open its paper")) { "a paper is offered without the lock" }
+        act("unlock"); asksFirst { paperOpen() || rows("open its paper") }
+        open(); act("open its paper"); waits("the paper") { paperOpen() }
+        away(4); check(paperOpen()) { "the paper closed too early" }
+        away(6); check(!paperOpen()) { "the paper is open without the lock" }
+        open(); check(!paperOpen()) { "the paper opened by itself after the unlock" }
     }
     /** The page itself is not under the lock, so the five minutes run while it stays open. */
     @Test fun theLockShutsFiveMinutesAfterAMedicalPaperClosedOnTheOpenPage() {
-        bills(); allPapers(); open()
-        row("Zahnarztpraxis", "open this paper"); waits("the paper") { says("Close") }
+        bills(); openBill("Zahnarztpraxis"); open()
+        act("open its paper"); waits("the paper") { paperOpen() }
         check(AppLock.left() == null) { "the five minutes run while the paper is on view" }
-        page.onAllNodesWithContentDescription("Close").onFirst().performClick(); waits("the paper to close") { !says("Close") }
+        page.onAllNodesWithContentDescription("Back to the folder").onFirst().performClick(); waits("the paper to close") { !paperOpen() }
         check(AppLock.left() != null) { "the five minutes do not run on the open page" }
-        check(text("A bill from Zahnarztpraxis")) { "the row has no words while the lock is open" }
+        check(rows("open its paper")) { "the paper has no row while the lock is open" }
         val before = AppLock.clock; AppLock.clock = { before() + 6 * 60_000L }
         page.runOnIdle { AppLock.look() }; page.waitForIdle()
-        check(!text("A bill from Zahnarztpraxis")) { "the row shows its words though the lock shut" }
-        row("Zahnarztpraxis", "open this paper"); asksFirst { says("Close") }
+        check(!rows("open its paper")) { "the paper is offered though the lock shut" }
+        act("unlock"); asksFirst { paperOpen() || rows("open its paper") }
     }
     @Test fun anOrdinaryPaperInYourBillsStaysOpenAndASwipeMeetsNoMedicalOne() {
-        bills(); allPapers()
-        row("Stromwerk", "open this paper"); waits("the paper") { says("Close") }
+        bills(); openBill("Stromwerk"); act("open its paper"); waits("the paper") { paperOpen() }
         check(!prompt()) { "an ordinary bill asks for the lock" }
-        check(says("1 of 1")) { "a swipe goes on to a medical paper" }
-        away(6); check(says("Close")) { "the paper of an ordinary bill closed" }
+        page.onRoot().performTouchInput { swipeLeft() }; page.waitForIdle()
+        check(!text("Zahnarztpraxis") && !says("Zahnarztpraxis")) { "a swipe goes on to a medical paper" }
+        away(6); check(paperOpen()) { "the paper of an ordinary bill closed" }
     }
     @Test fun theMailOfAMedicalBillInTheListOfMailsAsksAndCloses() {
         val id = withMail()
         show { FolderPage(id) {} }
-        row("Radiologie Beispiel", "open this conversation"); asksFirst { says("Back to the folder") }
-        open(); row("Radiologie Beispiel", "open this conversation"); waits("the mail") { says("Back to the folder") }
-        away(6); check(!says("Back to the folder")) { "the mail is open without the lock" }
+        openBill("Radiologie Beispiel"); act("unlock"); asksFirst { paperOpen() || rows("open its mail") }
+        open(); act("open its mail"); waits("the mail") { paperOpen() }
+        away(6); check(!paperOpen()) { "the mail is open without the lock" }
     }
     /** Your bills with a medical bill that came as a mail. */
     private fun withMail(): Long {
@@ -274,34 +277,44 @@ class UnderLockUiTest {
         }
         return id
     }
-    /** Whether the row of the paper of [name] has its white page. The ground of the app is not white. */
-    private fun pictured(name: String): Boolean {
-        val row = page.onAllNodes(does("open this paper") and hasText(name, substring = true)).onFirst().performScrollTo(); page.waitForIdle()
-        val b = row.captureToImage().asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, false); val px = IntArray(b.width * b.height); b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
-        return px.count { it == Color.WHITE } > px.size / 50
+    /** The rows and the page of a medical bill show the name, the amount and the day to pay by. What was done shows after the unlock. */
+    @Test fun whatAMedicalBillIsForShowsOnlyWhileTheLockIsOpen() {
+        val id = withMail()
+        // A mail that may be a bill, in the conversation of the medical one.
+        runBlocking { dao.insertMail(FolderMail(folderId = id, account = "", box = "all", uid = 10, messageId = "<wieder@praxis.example>", sender = "rechnung@praxis.example", senderName = "Radiologie Beispiel",
+            subject = "Re: Ihre Untersuchung", at = now - 80_000_000L, text = "Guten Tag, 58,00 EUR sind offen.", place = FolderMail.WAITS, readAt = now, filesAt = now)) }
+        fun told() = listOf("Treatment on", "Untersuchung", ", treatment").any { text(it) || says(it) }
+        show { FolderPage(id) {} }
+        waits("the bills") { says("Zahnarztpraxis Beispiel") }; check(!told()) { "the page tells what was done" }
+        tap("1 sender may have sent a bill"); waits("the question") { text("Are these bills?") && text("Radiologie Beispiel") }
+        check(!told()) { "the question tells what was done" }; keep("android-bills-maybe-locked")
+        page.onNodeWithContentDescription("Back to Your bills").performClick(); page.waitForIdle()
+        openBill("Zahnarztpraxis"); check(!told()) { "the page of the bill tells what was done" }; keep("android-bill-about-locked")
+        open(); waits("what was done") { text("Treatment on") }; keep("android-bill-about-unlocked")
+        away(6); check(!told()) { "it is told after the lock shut" }
     }
+    /** The page that asks for the missing sum shows the paper itself, and the page of a bill names its papers. */
     @Test fun aRowOfAMedicalBillHasNoPictureAndOnlyTheNameOfItsBillWhileTheLockIsShut() {
         val id = withMail()
-        runBlocking { dao.mailsOnce(id).filter { it.isPaper }.forEach { m ->
+        runBlocking {
+            val step = dao.entriesOnce(id).first { FolderBill.of(it)?.payee == "Zahnarztpraxis Beispiel" }; val m = dao.mailsOnce(id).first { it.id == step.sourceId }
+            dao.updateEntries(listOf(step.copy(plan = FolderBill.write(FolderBill.of(step)!!.copy(amount = "")))))
             val row = FolderFile(folderId = id, mailId = m.id, name = "${m.id}.jpg", mime = "image/jpeg", size = m.id); val file = dao.insertFile(row)
             jpeg(FolderFiles.file(ctx, row.copy(id = file)), "Verwendungszweck"); dao.setPaper(m.id, file)
-        } }
-        fun secret() = text("A bill from Zahnarztpraxis") || text("Ihre Untersuchung") || says("Ihre Untersuchung") || says("A bill from Zahnarztpraxis")
+        }
+        fun secret() = text("A bill from Zahnarztpraxis") || text("Ihre Untersuchung") || says("Ihre Untersuchung") || says("A bill from Zahnarztpraxis") || says("The paper of")
         show { FolderPage(id) {} }
-        waits("the papers") { check(!secret()) { "the row shows it before the lock is known" }; page.onAllNodes(does("open this paper")).fetchSemanticsNodes().isNotEmpty() }
-        allPapers()
-        waits("the picture of the ordinary bill") { pictured("Stromwerk") }
-        check(!pictured("Zahnarztpraxis")) { "the paper is seen without the lock" }; check(!secret()) { "its words are read without the lock" }
+        waits("the bills") { check(!secret()) { "a row shows it before the lock is known" }; says("Radiologie Beispiel") }
+        tap("Zahnarztpraxis"); waits("the question") { text("What is the total?") }; check(!secret()) { "the paper is seen without the lock" }
         keep("android-bills-papers-locked")
-        open(); waits("the picture") { pictured("A bill from Zahnarztpraxis") }; check(text("Ihre Untersuchung")) { "the mail has no words after the unlock" }
-        page.onAllNodes(does("open this paper") and hasText("Zahnarztpraxis", substring = true)).onFirst().performScrollTo()
+        open(); waits("the paper") { says("The paper of Zahnarztpraxis Beispiel") }
         keep("android-bills-papers-unlocked")
-        away(6); check(!secret()) { "its words are read after the lock shut" }; check(!pictured("Zahnarztpraxis")) { "the paper is seen after the lock shut" }
-        page.runOnIdle { prefs.update { it.copy(lockOn = false) } }; waits("the picture with the lock turned off") { text("A bill from Zahnarztpraxis") && pictured("A bill from Zahnarztpraxis") }
+        away(6); check(!secret()) { "the paper is seen after the lock shut" }
+        page.runOnIdle { prefs.update { it.copy(lockOn = false) } }; waits("the paper with the lock turned off") { says("The paper of Zahnarztpraxis Beispiel") }
     }
     private fun keep(shot: String) { if (shots) inst.uiAutomation.takeScreenshot().let { b -> File(ctx.getExternalFilesDir(null), "shots").apply { mkdirs() }.resolve("$shot.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } } }
     @Test fun thePdfOfYourBillsWithAMedicalBillAsksAndCloses() {
-        bills()
+        bills(); waits("the bill") { says("Zahnarztpraxis Beispiel") }
         fun share() { page.onNodeWithContentDescription("More for this folder", substring = true).performClick(); tap("Share as PDF") }
         share(); asksFirst { text("Look at it") }
         open(); share(); waits("the sheet") { text("Look at it") }

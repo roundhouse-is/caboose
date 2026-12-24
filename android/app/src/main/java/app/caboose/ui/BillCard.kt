@@ -379,9 +379,10 @@ fun BankSheet(gone: String?, onClose: () -> Unit, onPick: (BankApp) -> Unit) {
 }
 
 @Composable
-private fun CopySheet(b: Bill, onClose: () -> Unit) = PaperSheet(onClose) {
+internal fun CopySheet(b: Bill, warn: String = "", onClose: () -> Unit) = PaperSheet(onClose) {
     PaperHead("Copy details")
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (warn.isNotEmpty()) Text(warn, style = T.bold, color = C.text)
         Text("Copy one field at a time, or all in order.", style = T.small, color = C.text2)
         BillSay.details(b).forEach { detail ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -398,7 +399,7 @@ private fun copy(ctx: Context, text: String) = ctx.getSystemService(ClipboardMan
 
 /** The code for the camera of a second device, as bright as the screen gets. */
 @Composable
-private fun CodeScreen(b: Bill, onClose: () -> Unit) = FullScreenDialog(Color.White, onClose) {
+internal fun CodeScreen(b: Bill, warn: String = "", onClose: () -> Unit) = FullScreenDialog(Color.White, onClose) {
     val window = (LocalView.current.parent as? DialogWindowProvider)?.window
     SideEffect { window?.attributes = window?.attributes?.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_FULL } }
     val code by produceState<Bitmap?>(null, b) { value = withContext(Dispatchers.Default) { PaymentPicture.code(b)?.let { PaymentPicture.code(it, 900) } } }
@@ -406,6 +407,7 @@ private fun CodeScreen(b: Bill, onClose: () -> Unit) = FullScreenDialog(Color.Wh
     Column(Modifier.fillMaxSize().background(Color.White).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
         code?.let { Image(it.asImageBitmap(), "Payment code", Modifier.fillMaxWidth().widthIn(max = 520.dp).aspectRatio(1f), filterQuality = FilterQuality.None) }
             ?: Text("No code can be made for this bill. Copy the details.", style = T.body, color = ink)
+        if (warn.isNotEmpty()) Text(warn, style = T.bold, color = ink, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         Text("For a second device. A camera cannot scan the screen it is on.", style = T.bold, color = ink, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         Text(listOfNotNull(b.payee, b.amount?.let { BillSay.amount(it, b.currency) }).joinToString(", "), style = T.body, color = ink, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         Box(Modifier.heightIn(min = 52.dp).clip(PillShape).background(ink).clickable(role = Role.Button, onClick = onClose).padding(horizontal = 32.dp), contentAlignment = Alignment.Center) { Text("Close", style = T.bold, color = Color.White) }
