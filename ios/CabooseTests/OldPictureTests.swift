@@ -434,6 +434,23 @@ private final class RecordingNotices: NoticeCenter {
         #expect(f.mails.count { $0.isPaper && $0.photoBy == PhotoLook.byOld } == 0)
     }
 
+    @Test func aHealthPaperWithoutValuesGetsThemFromItsNewWords() async throws {
+        let page = "Praxis Dr. Beispiel\nKöln, 03.11.2026\nDiagnosen:\nArterielle Hypertonie I10.90 G (Dauerdiagnose)"
+        let values = #"{"letter_date":"2026-11-03","date_quote":"Köln, 03.11.2026","diagnoses":[{"words":"Arterielle Hypertonie","translation":"High blood pressure","code":"I10.90","certainty":"G","chronic_quote":"Arterielle Hypertonie I10.90 G (Dauerdiagnose)","quote":"Arterielle Hypertonie I10.90 G"}]}"#
+        let s = try StandIn()
+        s.on("/v1/chat/completions") { r in
+            r.body.contains("Look at the picture") ? .words("paper\n\n" + page) : r.body.contains("health folder") ? .words(values) : .words("{}")
+        }
+        let app = try app(s), f = folder(app.store, "Your health", kind: Folder.healthKind)
+        let prev = Notices.center; Notices.center = KeptNotices(); defer { Notices.center = prev }
+        let row = try oldPicture(app.store, f, text: "Prxs Dr")
+        #expect(!f.told.health.contains(row.id))
+        #expect(await app.folders.reread(f.id, row.id) == nil)
+        await app.folders.settled(f.id)
+        #expect(f.mails.first { $0.id == row.id }?.text == page)
+        #expect(f.entries.count { $0.kind == .diagnosis } == 1, "the values of the new words")
+    }
+
     @Test func anUnreadableOldPictureCostsNoTrySoTheNextIsLooked() async throws {
         let store = try Store.temporary(), f = folder(store)
         var missing: [FolderMail] = []
