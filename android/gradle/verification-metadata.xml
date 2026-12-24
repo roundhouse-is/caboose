@@ -3,9 +3,11 @@
    <configuration>
       <verify-metadata>false</verify-metadata>
       <verify-signatures>false</verify-signatures>
-      <!-- Only what comes from a release page and not from a package repository is checked. -->
+      <!-- What comes from a release page and not from a package repository is checked, and the native code that calls the line to a computer. -->
       <trusted-artifacts>
-         <trust group="^(?!(com\.k2fsa|cz\.adaptech\.tesseract4android|org\.tesseract-ocr)$).*" regex="true"/>
+         <trust group="^(?!(com\.k2fsa|cz\.adaptech\.tesseract4android|org\.tesseract-ocr|net\.java\.dev\.jna)$).*" regex="true"/>
+         <!-- The build tools use these on the computer that builds. The app has only the .aar. -->
+         <trust group="net.java.dev.jna" file=".*\.jar" regex="true"/>
       </trusted-artifacts>
    </configuration>
    <components>
@@ -17,6 +19,11 @@
       <component group="cz.adaptech.tesseract4android" name="tesseract4android" version="4.9.0">
          <artifact name="tesseract4android-4.9.0.aar">
             <sha256 value="bce5d6413a1a5ae3d7240033fbbc851ba3217d0a08d9769400e17a077f42cb2a" origin="Build of the tag 4.9.0 on JitPack"/>
+         </artifact>
+      </component>
+      <component group="net.java.dev.jna" name="jna" version="5.19.1">
+         <artifact name="jna-5.19.1.aar">
+            <sha256 value="b57125cb7d16253f0d65a80f7d3a4c3664effa711b8bdbb7f87fb572ce1624ed" origin="File on Maven Central"/>
          </artifact>
       </component>
       <component group="org.tesseract-ocr" name="deu" version="4.1.0">

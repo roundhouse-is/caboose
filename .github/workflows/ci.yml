@@ -200,9 +200,21 @@ jobs:
           persist-credentials: false
       - name: XcodeGen
         run: command -v xcodegen || brew install xcodegen
-      # The line to a computer is written in Rust. rustup takes the version from line/rust-toolchain.toml.
+      # The line to a computer is written in Rust. rustup takes the version from line/rust-toolchain.toml. The machines of
+      # GitHub have it. One that has none gets this version, and a file with another sum ends the job here.
       - name: Rust
-        run: command -v rustup || { brew install rustup && echo "$(brew --prefix rustup)/bin" >> "$GITHUB_PATH"; }
+        env:
+          RUSTUP: "1.29.4"
+          RUSTUP_SHA256: 217d1f3386b158fa54c14e234bf59b060abfb955d511e2603e94ace0467796f8
+        run: |
+          set -euo pipefail
+          command -v rustup && exit 0
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/rustup-init" \
+            "https://static.rust-lang.org/rustup/archive/$RUSTUP/aarch64-apple-darwin/rustup-init"
+          echo "$RUSTUP_SHA256  $RUNNER_TEMP/rustup-init" | shasum -a 256 --check
+          chmod +x "$RUNNER_TEMP/rustup-init"
+          "$RUNNER_TEMP/rustup-init" -y --no-modify-path --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       # The speech runtime comes as two archives from GitHub releases. Kept here, they are fetched once per
       # version, and Swift Package Manager checks their sums either way.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -214,13 +226,13 @@ jobs:
       - name: Xcode version
         id: xcode
         run: echo "version=$(xcodebuild -version | tr -s ' \n' '--')" >> "$GITHUB_OUTPUT"
-      # What the compiler made. The key holds every file of ios/, WHATS-NEW.md and the shared fonts and test cases, and has no restore-keys: a build of
+      # What the compiler made. The key holds every file of ios/ and line/, WHATS-NEW.md and the shared fonts and test cases, and has no restore-keys: a build of
       # other sources is never taken, so a stale product cannot hide a break. A run of the same sources again,
       # such as the push to main of a pull request that was up to date, starts from the finished build.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ios/build/Build
-          key: derived-${{ runner.os }}-${{ steps.xcode.outputs.version }}-${{ hashFiles('ios/**', '!ios/build/**', 'android/app/src/test/resources/**', 'android/app/src/main/res/font/**', 'WHATS-NEW.md', 'Makefile') }}
+          key: derived-${{ runner.os }}-${{ steps.xcode.outputs.version }}-${{ hashFiles('ios/**', '!ios/build/**', 'android/app/src/test/resources/**', 'android/app/src/main/res/font/**', 'line/**', 'WHATS-NEW.md', 'Makefile') }}
       # Without Reduce Motion a lamp that blinks keeps the app from ever being idle, and the interface tests of
       # FirstRunTests wait a minute or more at each step until the 3 minutes of one test are gone. See
       # docs/contribution/iphone-app.md. The change needs a restart of the simulator.
