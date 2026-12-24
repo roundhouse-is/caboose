@@ -84,9 +84,9 @@ class OnBallStoreTest {
     }
 
     @Test fun closingOneOfTwoVisitsOfAMailLeavesTheOther() {
-        fun visit(id: Long, words: String) = FolderEntry(id = id, folderId = 1, kind = Leg.KIND, words = words, value = "2026-03-17T14:00", quote = words,
-            source = FolderEntry.MAIL, sourceId = 1, at = 1000, plan = Leg(type = Leg.OTHER, name = "Selvhaven Visits", booking = "T-55", from = Spot("Castle Square")).text)
-        val museum = visit(1, "Harbour museum"); val tour = visit(2, "Fortress tour")
+        fun visit(id: Long, words: String, booking: String) = FolderEntry(id = id, folderId = 1, kind = Leg.KIND, words = words, value = "2026-03-17T14:00", quote = words,
+            source = FolderEntry.MAIL, sourceId = 1, at = 1000, plan = Leg(type = Leg.OTHER, name = "Selvhaven Visits", booking = booking, from = Spot("Castle Square")).text)
+        val museum = visit(1, "Harbour museum", "T-55"); val tour = visit(2, "Fortress tour", "T-56")
         val done = FolderEntry(id = 3, folderId = 1, kind = Closing.KIND, words = museum.words, value = museum.value, quote = "", source = FolderEntry.SAID, at = 2000,
             plan = Closing("start", Leg.of(museum)!!, listOf(1)).text)
         val trip = FolderTrip.of(FolderState(listOf(mail(1, 1000)), listOf(museum, tour, done), zone), zone, least = 1, doubts = true)!!

@@ -55,7 +55,7 @@ object BookingTerms {
         return if (p.isNotEmpty() && p[0].none(Char::isDigit) && house(1)) p[1].trim() else s.street
     }
     /**
-     * One part of an address written two ways, only where that is sure: the same letters, or one word of a street with its number cut short,
+     * One part of an address written two ways, only where that is sure: the same letters, or the street word of a street with its number in its short form,
      * "4 Harbour Rd" and "4 Harbour Road" or "Hafenstr. 4" and "Hafenstraße 4". A [town] can stand with its postcode or without.
      */
     private fun onePart(a: String, b: String, town: Boolean = false): Boolean {
@@ -65,12 +65,13 @@ object BookingTerms {
         val i = x.indices.singleOrNull { x[it] != y.getOrNull(it) } ?: return false
         if (x.size != y.size || x.none { w -> w.any(Char::isDigit) } || !(x[i] + y[i]).all(Char::isLetter)) return false
         val (short, long) = listOf(x[i], y[i]).sortedBy { it.length }
-        if (short.length == long.length) return false
-        if (short.length > 4) return short.endsWith("str") && long.startsWith(short)
-        if (i != x.lastIndex || i < 2 || short.length < 2) return false
-        var n = 0; for (c in long) if (n < short.length && c == short[n]) n++
-        return long.startsWith(short) || n == short.length && short.last() == long.last()
+        // "Hafenstr." has the word in it, and "4 Harbour Rd" ends with it, after a number and a name.
+        if (short.endsWith("str") && long.removePrefix(short).let { it == "aße" || it == "asse" }) return true
+        return i == x.lastIndex && i >= 2 && streets[short] == long
     }
+    /** The short forms of a street word, as the post writes them. Any other two words are two streets: "Park" is not short for "Parkway". */
+    private val streets = mapOf("rd" to "road", "st" to "street", "ave" to "avenue", "av" to "avenue", "blvd" to "boulevard", "ln" to "lane", "dr" to "drive", "sq" to "square",
+        "ct" to "court", "pl" to "place", "ter" to "terrace", "hwy" to "highway", "pkwy" to "parkway", "cres" to "crescent", "cl" to "close", "gdns" to "gardens")
 
     /** One name inside the other is the same name: "Harbour museum" and "Harbour museum, Selvhaven". */
     private fun differ(a: String, b: String): Boolean {
@@ -78,9 +79,28 @@ object BookingTerms {
         return x.isNotEmpty() && y.isNotEmpty() && !x.contains(y) && !y.contains(x)
     }
 
-    /** True when one mail tells of two visits in different words. Then they are two, also with one name and at one time. */
-    fun apart(a: FolderEntry, b: FolderEntry): Boolean = a.id != b.id && a.sourceId != 0L && a.sourceId == b.sourceId && a.kind == Leg.KIND && b.kind == Leg.KIND &&
-        listOf(a, b).all { e -> Leg.of(e)?.type.let { it == Leg.TABLE || it == Leg.OTHER } } && differ(a.words, b.words)
+    /** The visits [a] and [b] when they are two entries of one mail. */
+    private fun ofOneMail(a: FolderEntry, b: FolderEntry): Pair<Leg, Leg>? {
+        if (a.id == b.id || a.sourceId == 0L || a.source != b.source || a.sourceId != b.sourceId || a.kind != Leg.KIND || b.kind != Leg.KIND) return null
+        fun visit(e: FolderEntry) = Leg.of(e)?.takeIf { it.type == Leg.TABLE || it.type == Leg.OTHER }
+        return visit(a)?.let { x -> visit(b)?.let { x to it } }
+    }
+
+    /**
+     * True when one mail was read twice for one visit, in whatever words: "Dinner" and "Table for two" at one time, in one place or with none
+     * told. Another seller or another number makes them two.
+     */
+    fun oneVisit(a: FolderEntry, b: FolderEntry): Boolean {
+        val (x, y) = ofOneMail(a, b) ?: return false
+        val time = FolderCheck.time(a.value)
+        if (time == null || time != FolderCheck.time(b.value) || FolderCheck.date(a.value) != FolderCheck.date(b.value)) return false
+        if (x.from.known && y.from.known && !sameSpot(x.from, y.from)) return false
+        fun other(p: String, q: String) = plain(p).isNotEmpty() && plain(q).isNotEmpty() && !sameBooking(p, q)
+        return !differ(x.name, y.name) && !other(x.number, y.number) && !other(x.booking, y.booking)
+    }
+
+    /** True when one mail tells of two visits in different words. Then they are two, also with one name, see [oneVisit] for one that it tells twice. */
+    fun apart(a: FolderEntry, b: FolderEntry): Boolean = ofOneMail(a, b) != null && differ(a.words, b.words) && !oneVisit(a, b)
 
     /**
      * True when two entries name the same moment: same day and kind with no contradiction; a different kind, number, name, from or to is

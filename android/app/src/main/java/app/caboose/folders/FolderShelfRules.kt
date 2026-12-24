@@ -131,7 +131,7 @@ object FolderShelfRules {
             // What the person closed is no thing of today any more.
             val begins = start == today && !closed(state, e, l, false, start)
             if (l.cancelled || !begins && !(ends && !closed(state, e, l, true, today))) continue
-            if (plans.none { (p, pl, day) -> !BookingTerms.apart(p, e) && BookingTerms.sameMoment(pl, day, time(p), p.words, l, start, time(e), e.words) }) plans += Triple(e, l, start)
+            if (plans.none { (p, pl, day) -> BookingTerms.oneVisit(p, e) || !BookingTerms.apart(p, e) && BookingTerms.sameMoment(pl, day, time(p), p.words, l, start, time(e), e.words) }) plans += Triple(e, l, start)
         }
         val others = current.count { e ->
             when (e.kind) {

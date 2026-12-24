@@ -101,7 +101,8 @@ object MomentCard {
     private fun plain(s: String) = s.filter(Char::isLetterOrDigit).lowercase()
 
     private fun sameMoment(a: Moment, b: Moment): Boolean =
-        a.role == b.role && !BookingTerms.apart(a.stop.entry, b.stop.entry) && BookingTerms.sameMoment(a.stop.leg, a.day, a.time, a.stop.entry.words, b.stop.leg, b.day, b.time, b.stop.entry.words)
+        a.role == b.role && (BookingTerms.oneVisit(a.stop.entry, b.stop.entry) || !BookingTerms.apart(a.stop.entry, b.stop.entry) &&
+            BookingTerms.sameMoment(a.stop.leg, a.day, a.time, a.stop.entry.words, b.stop.leg, b.day, b.time, b.stop.entry.words))
 
     private fun score(s: Stop): Int = listOf(
         s.entry.words.isNotBlank(), s.leg.name.isNotBlank(), s.leg.booking.isNotBlank(),
