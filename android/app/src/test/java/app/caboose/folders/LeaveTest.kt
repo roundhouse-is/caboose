@@ -15,7 +15,7 @@ class LeaveTest {
     private fun JsonObject.d(k: String) = getValue(k).jsonPrimitive.double
 
     @Test fun eachLookSaysWhenToLeave() {
-        val cases = file.getValue("cases").jsonArray.map { it.jsonObject }; assertEquals(42, cases.size); val wrong = ArrayList<String>()
+        val cases = file.getValue("cases").jsonArray.map { it.jsonObject }; assertEquals(44, cases.size); val wrong = ArrayList<String>()
         for (c in cases) {
             val zone = ZoneId.of(c.s("zone")); fun at(s: String) = LocalDateTime.parse(s).atZone(zone)
             val ones = Ahead.of(FolderState(emptyList(), VectorEntries.ofRows(c.getValue("entries").jsonArray), zone), zone).map { it.copy(hidden = it.card.legType == c.s("lock")) }
@@ -29,8 +29,8 @@ class LeaveTest {
             } ?: none
             for (l in c.getValue("looks").jsonArray.map { it.jsonObject }) {
                 val now = at(l.s("now")); val all = Leave.fill(ones, k, now.toInstant(), zone); val o = one(all, l.s("of")); val p = o.plan
-                val got = listOf(p?.let { Leave.leave(it, zone) }, p?.let { Leave.way(it, zone, now.toInstant()) }, o.alert.atZone(zone).toLocalDateTime().toString(), Ahead.go(all, now)?.let { listOf(it.title, it.text, it.locked, it.leave).joinToString(" | ") })
-                val want = listOf("leave", "way", "alert", "go").map { l[it]?.jsonPrimitive?.contentOrNull }
+                val got = listOf(p?.let { Leave.leave(it, zone) }, p?.let { Leave.way(it, zone, now.toInstant()) }, o.alert.atZone(zone).toLocalDateTime().toString(), Ahead.go(all, now)?.let { listOf(it.title, it.text, it.locked, it.leave).joinToString(" | ") }, Leave.stuck(o, all, k, now.toInstant(), zone)?.words)
+                val want = listOf("leave", "way", "alert", "go", "stuck").map { l[it]?.jsonPrimitive?.contentOrNull }
                 if (got != want) wrong += "${c.s("id")} ${l.s("now")}\n  want $want\n  got  $got"
                 assertTrue("${c.s("id")}: never later than without a way", o.alert <= o.card.at.minus(o.card.lead))
             }

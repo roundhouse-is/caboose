@@ -1,6 +1,7 @@
 package app.caboose.place
 
 import android.annotation.SuppressLint
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -80,10 +81,12 @@ object TripFollow {
 
     /** The notice names [to] another way from now on. */
     fun rename(t: Trip, to: String) { if (t.to.name != to) trip.compareAndSet(t, t.copy(to = t.to.copy(name = to))) }
-    /** The folder of the booking that "You are close to" stands for in the shade, or null. */
-    fun arrived(ctx: Context): Long? = ctx.getSystemService(NotificationManager::class.java).activeNotifications.orEmpty().firstOrNull { it.tag == null && it.id == TripService.ID_END }?.notification?.extras?.getLong(FOLDER, 0)?.takeIf { it != 0L }
+    /** The booking that "You are close to" stands for in the shade and what the notice says, or null. */
+    fun arrived(ctx: Context): Pair<Booking, String>? = ctx.getSystemService(NotificationManager::class.java).activeNotifications.orEmpty().firstOrNull { it.tag == null && it.id == TripService.ID_END }?.notification?.extras
+        ?.let { e -> e.getLong(FOLDER, 0).takeIf { it != 0L }?.let { Booking(it, e.getString(KEY).orEmpty()) to e.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty() } }
     fun clear(ctx: Context) = NotificationManagerCompat.from(ctx).cancel(TripService.ID_END)
     internal const val FOLDER = "app.caboose.trip.folder"
+    internal const val KEY = "app.caboose.trip.key"
 
     fun stop(ctx: Context): Boolean { val on = trip.value != null; trip.value = null; ctx.stopService(Intent(ctx, TripService::class.java)); return on }
 }
@@ -145,7 +148,7 @@ class TripService : Service() {
     /** The last word of a trip, which stays until it is read. */
     @SuppressLint("MissingPermission")
     private fun end(t: Trip, title: String, text: String, near: Boolean = false) {
-        if (Notif.canPost(this)) runCatching { NotificationManagerCompat.from(this).notify(ID_END, base(if (near) CH_NEAR else CH_TRIP, title, text, if (t.quiet) (if (near) "You are there" else title) else "").setAutoCancel(true).setPriority(NotificationCompat.PRIORITY_HIGH).addExtras(android.os.Bundle().apply { putLong(TripFollow.FOLDER, t.booking?.folder ?: 0) }).build()) }
+        if (Notif.canPost(this)) runCatching { NotificationManagerCompat.from(this).notify(ID_END, base(if (near) CH_NEAR else CH_TRIP, title, text, if (t.quiet) (if (near) "You are there" else title) else "").setAutoCancel(true).setPriority(NotificationCompat.PRIORITY_HIGH).addExtras(android.os.Bundle().apply { putLong(TripFollow.FOLDER, t.booking?.folder ?: 0); putString(TripFollow.KEY, t.booking?.key) }).build()) }
         TripFollow.trip.value = null
         stopSelf()
     }

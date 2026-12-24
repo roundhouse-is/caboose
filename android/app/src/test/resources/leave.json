@@ -2632,6 +2632,129 @@
      "now": "2026-03-17T10:30",
      "of": "car:start",
      "alert": "2026-03-17T10:30",
+     "go": "Pick up the car, 11:30 | Kestrel Cars, 4 Harbour Road. Booking KC-7719. | Pick-up at 11:30 | ",
+     "stuck": "No good connection by public transport"
+    }
+   ]
+  },
+  {
+   "id": "a-walk-of-many-hours-was-chosen",
+   "zone": "Europe/Berlin",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Rental car",
+     "value": "2026-03-17T11:30",
+     "quote": "Rental car.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "car",
+      "name": "Kestrel Cars",
+      "booking": "KC-7719",
+      "from": {
+       "name": "Kestrel Cars",
+       "address": "4 Harbour Road",
+       "zone": "Europe/Berlin",
+       "lat": 54.32,
+       "lon": 10.14
+      },
+      "end": "2026-03-21T17:00"
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel",
+     "value": "2026-03-16T15:00",
+     "quote": "Hotel.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "1 Quay Lane",
+       "zone": "Europe/Berlin",
+       "lat": 54.62,
+       "lon": 10.14
+      },
+      "end": "2026-03-19T11:00"
+     }
+    }
+   ],
+   "kept": {
+    "of": "car:start",
+    "by": "FOOT"
+   },
+   "looks": [
+    {
+     "now": "2026-03-17T10:30",
+     "of": "car:start",
+     "alert": "2026-03-17T10:30",
+     "go": "Pick up the car, 11:30 | Kestrel Cars, 4 Harbour Road. Booking KC-7719. | Pick-up at 11:30 | ",
+     "stuck": "Over 4 h on foot"
+    }
+   ]
+  },
+  {
+   "id": "nobody-chose-a-way-to-a-place-far-off",
+   "zone": "Europe/Berlin",
+   "entries": [
+    {
+     "id": 1,
+     "kind": "plan",
+     "words": "Rental car",
+     "value": "2026-03-17T11:30",
+     "quote": "Rental car.",
+     "at": 1001,
+     "mail": 1,
+     "plan": {
+      "type": "car",
+      "name": "Kestrel Cars",
+      "booking": "KC-7719",
+      "from": {
+       "name": "Kestrel Cars",
+       "address": "4 Harbour Road",
+       "zone": "Europe/Berlin",
+       "lat": 54.32,
+       "lon": 10.14
+      },
+      "end": "2026-03-21T17:00"
+     }
+    },
+    {
+     "id": 2,
+     "kind": "plan",
+     "words": "Hotel",
+     "value": "2026-03-16T15:00",
+     "quote": "Hotel.",
+     "at": 1002,
+     "mail": 2,
+     "plan": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "1 Quay Lane",
+       "zone": "Europe/Berlin",
+       "lat": 58.5,
+       "lon": 10.14
+      },
+      "end": "2026-03-19T11:00"
+     }
+    }
+   ],
+   "kept": {
+    "of": "car:start"
+   },
+   "looks": [
+    {
+     "now": "2026-03-17T10:30",
+     "of": "car:start",
+     "alert": "2026-03-17T10:30",
      "go": "Pick up the car, 11:30 | Kestrel Cars, 4 Harbour Road. Booking KC-7719. | Pick-up at 11:30 | "
     }
    ]

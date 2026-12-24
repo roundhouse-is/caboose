@@ -166,11 +166,14 @@ class LeaveNoticeTest {
         val f = folder("Your health", Folder.HEALTH); val e = dao.insertEntries(listOf(FolderEntry(folderId = f, kind = "appointment", words = "Blood test with Dr. Linde", value = "2026-03-17T11:20", quote = "x", source = FolderEntry.MAIL, sourceId = 0, at = ms, place = """{"at":"Praxis Linde","address":"7 Elm Street","lat":54.60,"lon":10.14}"""))).first()
         val c = AheadWatch.planned(ctx, at("10:00")).single().card; fun on() { TripFollow.trip.value = Trip(Target(Point(54.60, 10.14), "Praxis Linde"), 300.0, Long.MAX_VALUE, Booking(f, Ahead.One(c).key)) }
         on(); LeaveDesk.followed(ctx, at("10:00")); assertEquals("Praxis Linde", TripFollow.trip.value?.to?.name)
-        val said = Notification.Builder(ctx, Notif.CH_REMIND).setSmallIcon(1).setContentTitle("You are close to Praxis Linde").addExtras(android.os.Bundle().apply { putLong(TripFollow.FOLDER, f) }).build()
+        val said = Notification.Builder(ctx, Notif.CH_REMIND).setSmallIcon(1).setContentTitle("You are close to Praxis Linde").addExtras(android.os.Bundle().apply { putLong(TripFollow.FOLDER, f); putString("app.caboose.trip.key", Ahead.One(c).key) }).build()
         nm.notify(7811, said); LeaveDesk.followed(ctx, at("10:00")); assertEquals(1, nm.activeNotifications.size)
         shadowOf(ctx.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(true); Prefs.get(ctx).update { it.copy(lockOn = true) }; LeaveDesk.followed(ctx, at("10:01"))
         assertEquals("your appointment", TripFollow.trip.value?.to?.name); assertTrue("it named the practice", nm.activeNotifications.isEmpty())
-        dao.dropEntries(listOf(e)); LeaveDesk.followed(ctx, at("10:02")); assertNull("cancelled", TripFollow.trip.value)
+        // One that names nothing stays while its booking does.
+        nm.notify(7811, Notification.Builder(ctx, Notif.CH_REMIND).setSmallIcon(1).setContentTitle("You are close to your appointment").addExtras(android.os.Bundle().apply { putLong("app.caboose.trip.folder", f); putString("app.caboose.trip.key", Ahead.One(c).key) }).build())
+        for (t in listOf("10:01", "11:21", "18:00")) { LeaveDesk.followed(ctx, at(t)); assertEquals(t, 1, nm.activeNotifications.size) }
+        dao.dropEntries(listOf(e)); LeaveDesk.followed(ctx, at("10:02")); assertNull("cancelled", TripFollow.trip.value); assertTrue("cancelled", nm.activeNotifications.isEmpty())
         val t = trip(); val car = card(t, "10:00"); TripFollow.trip.value = Trip(Target(Point(54.32, 10.14), "Kestrel Cars"), 300.0, Long.MAX_VALUE, Booking(t, Ahead.One(car).key))
         LeaveDesk.followed(ctx, at("10:00")); assertNotNull(TripFollow.trip.value); FolderCare(FolderDesk.work(ctx)).close(t, car); LeaveDesk.followed(ctx, at("10:01")); assertNull("picked up", TripFollow.trip.value)
         TripFollow.booked(ctx, Target(Point(54.32, 10.14), "x"), Booking(t, "k"), 0); assertNull("over half an hour ago", TripFollow.trip.value)

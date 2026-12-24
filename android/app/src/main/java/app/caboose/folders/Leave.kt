@@ -176,6 +176,16 @@ object Leave {
         return Plan(start, by, minutes, said == null || !start.fresh(now), if (sooner != null && sooner < leave) sooner else leave, then = then, answered = said != null, zone = c.zoneId, far = changes(one, all, now))
     }
 
+    /** A way to go that takes too long to say when to leave, or whose last bus goes too long before. [words] are for the card, where another one can be chosen. */
+    data class Stuck(val by: By, val words: String, val answered: Boolean)
+    /** Null when there is a plan, or when nobody chose the way and no answer is there: then the place is far off, and the card says nothing of it. */
+    fun stuck(one: Ahead.One, all: List<Ahead.One>, k: Known, now: Instant, zone: ZoneId): Stuck? {
+        val c = one.card; if (c.closed || !c.timed || c.at <= now || c.at > now.plus(NEAR) || due(c, zone) == null || plan(one, all, k, now, zone) != null) return null
+        val to = to(c, k) ?: return null; val kept = k.kept[id(one, to)]; val start = start(one, all, to, k, kept, now, zone) ?: return null; val by = by(c, all.map { it.card }, start.metres, k, kept?.by)
+        val said = kept?.answer?.takeIf { it.by == by && it.before >= 0 && fits(it, start, k.asked[id(one, to)]) }
+        return if (said != null && said.minutes <= MOST) Stuck(by, "No good connection ${by.words}", true) else if (said != null || kept?.by == by) Stuck(by, "Over ${MOST / 60} h ${by.words}", said != null) else null
+    }
+
     /** Each moment with its plan. [near]: how far ahead it is worked out. */
     fun fill(all: List<Ahead.One>, k: Known, now: Instant, zone: ZoneId, near: Duration = NEAR): List<Ahead.One> =
         all.map { o -> if (o.card.closed || !o.card.timed || o.card.at <= now || o.card.at > now.plus(near)) o else o.copy(plan = plan(o, all, k, now, zone)) }

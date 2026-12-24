@@ -151,7 +151,7 @@ Without a start, or with a way of more than 4 hours, nothing is said of leaving,
 | Asked by itself | Once for each booking: 3 hours before it, or 1 hour before the estimated time to leave, at a minute that differs from phone to phone | Once when the app runs in the 30 hours before, and once more in the last 3 hours |
 | Asked again | When the time or place of the booking changed, or the person taps the travel time. Not twice in 10 minutes for one booking | The same |
 | The person starts from another place now | The answer is for the place it was asked from. There is an estimate with "About", and one more request in all | The same, and it asks for each new place, not twice in 10 minutes |
-| The last way there goes more than 4 hours before | Nothing is said of leaving | The same |
+| The last way there goes more than 4 hours before | No time to leave. The card says "No good connection by public transport", and a tap on it gives the other ways. A way the person chose that takes longer than that says "Over 4 h on foot" | The same |
 | No answer | "About 25 min", worked out from the distance and always on the long side. No error is shown | The same |
 
 The limits for Transitous are kept in a file that is written before a request is sent, so they hold when the app is killed, starts again or is updated: at most ten requests a day for the phone, one at a time, 8 seconds each, no repeat after an error, and no request while the service asks for a pause. When it names no length the pause is an hour, and doubles to a day. A file that cannot be read counts as a full day, and a day later it asks again. A request holds two points rounded to about 100 m, the time and how the person goes.
@@ -178,7 +178,7 @@ The first card that needs a start asks for the location, once: "Tell you when to
 | Begins with | **Directions** on the card or in the notice, on the day of the booking, with the precise location allowed | The same |
 | Who watches | Caboose, with a notice that stands all the time and has **Stop**. It asks for a position every 2 minutes, from the network. The satellites are on only where the phone has no such position, or for one sharp look near the place | iOS, 200 m around the place, also with the app closed. Caboose gets no position |
 | Ends | There, 30 minutes after the booking began, after 2 hours, or when the booking is closed or cancelled, whichever is first | The same. iOS knows no end for it, so Caboose takes it back when it runs next. Until then iOS can still say it |
-| A health folder with the lock on | "On the way to your appointment", also when the lock is turned on later | "You are there" and no place, also when the lock is turned on later |
+| A health folder with the lock on | "On the way to your appointment", also when the lock is turned on later. "You are close to your appointment" stays until that booking changes | "You are there" and no place, also when the lock is turned on later |
 
 ## Closing a booking
 

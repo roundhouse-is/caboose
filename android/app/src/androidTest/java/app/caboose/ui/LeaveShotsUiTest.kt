@@ -86,6 +86,16 @@ class LeaveShotsUiTest {
         open(f); shots("leave-answer", "Leave by 10:53")
         assertTrue(has("24 min by public transport from Hotel Brygga") && has("Transitous") && has("OpenStreetMap")); assertFalse(has("bout 2"))
     }
+    /** The last bus goes more than four hours before. Nothing is said of leaving, and another way can be chosen. */
+    @Test fun noGoodConnection() {
+        val f = trip(stay = true); val m = MockWebServer(); m.start(); val base = m.url("/").toString()
+        fun utc(h: Int, min: Int) = day.atTime(h, min).atZone(zone).withZoneSameInstant(ZoneOffset.UTC).toInstant().toString()
+        m.enqueue(MockResponse().setBody("""{"direct":[],"itineraries":[{"duration":1440,"startTime":"${utc(6, 0)}","endTime":"${utc(6, 24)}","legs":[]}]}""")); LeaveDesk.service = { Transitous(base) }
+        assertTrue(runBlocking { LeaveDesk.ask(ctx, card(f), now, tap = false) }); m.close(); LeaveDesk.service = { null }
+        open(f); shots("leave-stuck", "No good connection by public transport"); assertFalse(has("Leave by") || has("Allow location")); assertTrue(has("Transitous"))
+        page.runOnIdle { theme = "light"; scale = 1f }; page.onNodeWithText("No good connection by public transport").performScrollTo().performClick(); page.waitUntil(5_000) { has("On foot") }
+        page.onNodeWithText("On foot").performClick(); page.waitUntil(10_000) { has("on foot from Hotel Brygga") && has("Leave by") }
+    }
     @Test fun fromTheEstimate() {
         val f = trip(stay = true); open(f); shots("leave-about", "Leave by 11:00"); assertTrue(has("About 20 min by public transport from Hotel Brygga")); assertFalse("nobody was asked, so nobody is named", has("Transitous")); assertFalse("a start is known, so nothing is asked", has("Allow location"))
         page.runOnIdle { theme = "light"; scale = 1f }; page.onNodeWithText("About 20 min by public transport from Hotel Brygga").performScrollTo().performClick(); page.waitUntil(5_000) { has("On foot") }; assertFalse("nobody drives to the car", has("By car"))

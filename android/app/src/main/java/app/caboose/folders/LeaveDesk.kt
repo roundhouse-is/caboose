@@ -87,6 +87,8 @@ object LeaveDesk {
 
     /** What the page of a folder says of its [card]: the plan, worked out over all folders. Null where nothing true can be said. */
     suspend fun of(ctx: Context, card: MomentCard.Card, now: ZonedDateTime = ZonedDateTime.now()): Leave.Plan? = one(ctx, card, now)?.second?.plan
+    /** The way of [card] that leads to no plan, so that another one can be chosen. */
+    suspend fun stuck(ctx: Context, card: MomentCard.Card, now: ZonedDateTime): Leave.Stuck? = one(ctx, card, now)?.let { (all, o) -> Leave.stuck(o, all, known(ctx), now.toInstant(), now.zone) }
     private suspend fun one(ctx: Context, card: MomentCard.Card, now: ZonedDateTime): Pair<List<Ahead.One>, Ahead.One>? {
         val all = AheadWatch.planned(ctx, now, card.folderId); val c = if (card.role == "boarding" || card.role == "gate") "departure" else card.role
         return all.firstOrNull { it.card.folderId == card.folderId && it.card.legType == card.legType && it.card.role == c && it.card.sources.any(card.sources::contains) }?.let { all to it }
@@ -96,13 +98,15 @@ object LeaveDesk {
     suspend fun card(ctx: Context, folder: Long, entry: Long, key: String, now: ZonedDateTime = ZonedDateTime.now()): MomentCard.Card? = AheadWatch.planned(ctx, now).firstOrNull { it.key == key && it.card.folderId == folder && it.card.entryId == entry }?.card
     /** What the notice of the way calls the place of [card]. Of a health folder under the lock no notice says where it is, also while the lock is open. */
     suspend fun called(ctx: Context, card: MomentCard.Card): String =
-        if (locked(ctx, card.folderId)) "your appointment" else card.company.ifBlank { card.place }.ifBlank { card.title }
+        if (locked(ctx, card.folderId)) HIDDEN else card.company.ifBlank { card.place }.ifBlank { card.title }
+    private const val HIDDEN = "your appointment"
     /** So long after a booking began nobody is followed on the way there. */
     val LATE: Duration = Duration.ofMinutes(30)
     /** Ends the follow to a booking that is closed or cancelled, and takes the name of a place out of its notices once the health lock is on. */
     suspend fun followed(ctx: Context, now: ZonedDateTime = ZonedDateTime.now()) {
         TripFollow.trip.value?.let { t -> t.booking?.let { b -> val c = AheadWatch.open(ctx, now, b); if (c == null) TripFollow.stop(ctx) else TripFollow.rename(t, called(ctx, c)) } }
-        if (TripFollow.arrived(ctx)?.let { locked(ctx, it) } == true) TripFollow.clear(ctx)
+        // What names nothing stays until its booking is closed, cancelled or moved.
+        TripFollow.arrived(ctx)?.let { (b, title) -> if (locked(ctx, b.folder) && (!title.endsWith(HIDDEN) || AheadWatch.open(ctx, now, b) == null)) TripFollow.clear(ctx) }
     }
     private suspend fun locked(ctx: Context, folder: Long) = AppLock.applies(ctx) && FolderDesk.dao(ctx).one(folder)?.kind == Folder.HEALTH
     /** Where [card] is, as far as it is known already. */

@@ -79,7 +79,8 @@ object LocationAccess {
         if (!ensure(ctx, Need.Position, attended)) throw RhException(MISSING)
         if (!ensure(ctx, Need.Switch, attended)) throw RhException(SWITCHED_OFF)
         // Android would let the request run into the time limit without a word.
-        if (!withContext(Dispatchers.Main) { shown() } && TripFollow.trip.value == null) throw RhException(NOT_SHOWN)
+        // Only a trip that the person asked for in a chat counts. The way after Directions stays on the phone.
+        if (!withContext(Dispatchers.Main) { shown() } && TripFollow.trip.value.let { it == null || it.booking != null }) throw RhException(NOT_SHOWN)
     }
 
     suspend fun ensure(ctx: Context, need: Need, attended: Boolean): Boolean {
