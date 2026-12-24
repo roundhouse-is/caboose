@@ -58,6 +58,8 @@ nonisolated enum Sensor {
         }.sorted { score($0) > score($1) }
         return (namedPicked + other + rest).map(\.name)
     }
+    /// What a chat that starts with no tools gets for a message without a decision. None of them changes anything.
+    static let undecided = ["web_search", WebPages.name, "memory_search"]
     static let places = "places"
     /// Asked only when the person has said some places are not for them, so their list rides in the tail when it can matter.
     static let placesQuestion = Question(name: places, words: "Could the answer to this message suggest places, businesses or people to go to, such as doctors, shops, restaurants or services?")

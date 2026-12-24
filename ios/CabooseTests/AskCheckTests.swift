@@ -287,6 +287,23 @@ import Testing
         #expect(try hasCalendar(s, 1))
     }
 
+    /// The tools a request went out with, in the order of the block.
+    private func names(_ s: StandIn, _ n: Int) throws -> [String] {
+        let body = try #require(s.chats.count > n ? s.chats[n] : nil).body
+        return (JSON.parse(body)?["tools"]?.items ?? []).compactMap { $0["function"]?["name"]?.text }
+    }
+    /// Red while a message without a decision went out with no tools: unreadable, no such API, and late.
+    @Test(arguments: [200, 404, 0]) func aMessageWithoutADecisionGetsWhatChangesNothing(_ code: Int) async throws {
+        let (s, _, c) = try gatedChat { $0 == 1 && code > 0 ? .json(code, "{}") : Self.adds }
+        if code == 0 { s.hold("/v1/systemone") }
+        c.submit("Who leads the race?"); await c.wait()
+        if code == 0 { s.release("/v1/systemone") }
+        #expect(try Set(names(s, 0)) == Set(Sensor.undecided))
+        c.submit("Add dentist tomorrow"); await c.wait()
+        // The server without the API rests for ten minutes, and the chat keeps what it has.
+        #expect(try Set(names(s, 1)) == Set(Sensor.undecided + (code == 404 ? [] : ["calendar_add"])))
+    }
+
     @Test func minimalAndFullPromptsSayGreetingNeedsNoTool() {
         let minimal = Prompt.system(tier: .minimal, temporary: false, roundhouse: false, language: "English", instructions: "", memories: [])
         let full = Prompt.system(tier: .full, temporary: false, roundhouse: false, language: "English", instructions: "", memories: [])
