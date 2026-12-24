@@ -68,7 +68,10 @@ struct BrowserTaskRow: View {
                 Text(PrivateWords.card).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
             }
             if locked {
-                Button(HealthWords.unlock, systemImage: "lock.open") { Task { _ = await app?.lock.unlock() } }.buttonStyle(MainButton())
+                Pair {
+                    if task.mode.active { Button("Stop") { task.stop() }.buttonStyle(OutlineButton()).accessibilityLabel("Stop \(name)") }
+                    Button(HealthWords.unlock) { Task { _ = await app?.lock.unlock() } }.buttonStyle(MainButton())
+                }
             } else if let a = task.approval {
                 BrowserApprovalWords(a: a)
                 Pair {
@@ -86,15 +89,15 @@ struct BrowserTaskRow: View {
             } else {
                 Text(task.doing).voice(task.mode.needsYou ? .strong : .small).fixedSize(horizontal: false, vertical: true)
             }
-            Pair {
-                if !locked, task.drawn || task.mode == .yours {
+            if !locked { Pair {
+                if task.drawn || task.mode == .yours {
                     Button("Open") { onOpen() }.buttonStyle(OutlineButton())
                         .accessibilityLabel("Open \(name)")
                 }
                 if task.mode.active {
                     BrowserStopPill(height: 50, label: "Stop \(name)") { task.stop() }
                 }
-            }
+            } }
         }
         .padding(12).card(color, fill: Ink.surface)
         .accessibilityElement(children: .contain)
