@@ -109,7 +109,7 @@ object Http {
         .writeTimeout(60, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
         // A network interceptor runs only once there is a connection to write to.
-        .addNetworkInterceptor { c -> c.request().tag(Connected::class.java)?.yes = true; c.proceed(c.request()) }
+        .addNetworkInterceptor { c -> c.request().tag(Connected::class.java)?.yes = true; SameHost.pass(c, strict = false) }
         .build()
 
     /** Never reuses a connection, so it tells whether the gateway can be reached now. */
@@ -122,17 +122,29 @@ object Http {
  * sends it elsewhere. A redirect is followed only to the same host and never from https to http, else its answer is the answer, and
  * [elsewhere] says where it led. The iPhone has the same rule in `SameHost`.
  */
-fun OkHttpClient.Builder.sameHost(): OkHttpClient.Builder = addNetworkInterceptor { c ->
-    val was = c.call().request(); val r = c.proceed(SameHost.keyed(was, c.request()))
-    val to = if (r.isRedirect) r.header("Location")?.let(c.request().url::resolve) else null
-    val kept = r.newBuilder().removeHeader(SameHost.ELSEWHERE)
-    if (to != null && !SameHost.stays(was.url, to)) kept.removeHeader("Location").header(SameHost.ELSEWHERE, to.toString())
-    kept.build()
-}
+fun OkHttpClient.Builder.sameHost(): OkHttpClient.Builder = addNetworkInterceptor { SameHost.pass(it, strict = true) }
 
 object SameHost {
-    /** Set by the app alone, never taken from a server. */
-    const val ELSEWHERE = "X-Caboose-Elsewhere"
+    /** A new name in each run, so no server can write it. */
+    val ELSEWHERE = "X-Caboose-${java.util.UUID.randomUUID()}"
+    private val ASKS = setOf("GET", "HEAD", "PROPFIND")
+
+    fun pass(c: Interceptor.Chain, strict: Boolean): Response { val was = c.call().request(); return led(was.url, c.proceed(keyed(was, c.request())), strict) }
+    /**
+     * [r] as OkHttp should see it. After a 301 or 302 OkHttp sends a POST on as a GET without its body, and the answer to that looks like
+     * success. So it goes again as it was when only http became https, and else it is not sent on. [strict]: nothing leaves the host of [was].
+     */
+    fun led(was: HttpUrl, r: Response, strict: Boolean): Response {
+        val at = r.request.url; val to = (if (r.isRedirect) r.header("Location")?.let(at::resolve) else null) ?: return r
+        val lost = r.code in 300..302 && r.request.method !in ASKS
+        val up = at.host == to.host && !at.isHttps && to.isHttps
+        return when {
+            lost && !up || strict && !stays(was, to) -> r.newBuilder().removeHeader("Location").header(ELSEWHERE, to.toString()).build()
+            // OkHttp keeps the method and the body after this code.
+            lost -> r.newBuilder().code(308).build()
+            else -> r
+        }
+    }
     fun stays(from: HttpUrl, to: HttpUrl) = from.host == to.host && (from.scheme == to.scheme && from.port == to.port || !from.isHttps && to.isHttps)
     /** OkHttp drops this header on the way from http to https, also of one host. */
     fun keyed(was: Request, now: Request): Request =
@@ -219,6 +231,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
     }
 
     private suspend fun fail(r: Response): Nothing {
+        if (sv.service == null) r.elsewhere(base)?.let { throw RhException("$The sends Caboose on to $it. If that is its address now, enter it in Settings.", r.code) }
         val body = withContext(Dispatchers.IO) { r.body.string() }
         val error = runCatching { Json.parseToJsonElement(body).jsonObject.let { it["error"] ?: it["detail"] } }.getOrNull()
         val said = error?.let(::errorText) ?: body.take(200)

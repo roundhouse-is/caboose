@@ -62,7 +62,7 @@ fun MessageActions(m: Message, vm: ChatVm, last: Boolean, canSpeak: Boolean, spe
     var report by remember { mutableStateOf(false) }
     var sharing by remember { mutableStateOf(false) }
     var receipt by remember { mutableStateOf<String?>(null) }
-    var failed by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf<String?>(null) }
     var wrote by remember { mutableStateOf<String?>(null) }
     if (text.isBlank()) return
     val all = buildList {
@@ -107,8 +107,8 @@ fun MessageActions(m: Message, vm: ChatVm, last: Boolean, canSpeak: Boolean, spe
     if (sharing) ShareSheet(m, vm) { sharing = false }
     wrote?.let { AlertDialog(onDismissRequest = { wrote = null }, containerColor = C.surface, text = { Text(it, style = T.body, color = C.text) }, confirmButton = { TextAction("Close") { wrote = null } }) }
     if (report) ReportDialog(m) { report = false }
-    if (sheet) SaveDecisionDialog(mem, text, { sheet = false }, { id -> receipt = id; failed = false }, { failed = true })
-    if (receipt != null || failed) DecisionReceipt(mem, receipt, failed, { sheet = true }) { receipt = null; failed = false }
+    if (sheet) SaveDecisionDialog(mem, text, { sheet = false }, { id -> receipt = id; failed = null }, { failed = it })
+    if (receipt != null || failed != null) DecisionReceipt(mem, receipt, failed, { sheet = true }) { receipt = null; failed = null }
 }
 
 @Composable

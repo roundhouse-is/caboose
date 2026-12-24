@@ -95,8 +95,8 @@ object WebSearch {
         }
     }
 
-    /** A check for people comes as 202, or as a page with its own script. Any 4xx is a refusal as well. */
-    internal fun refused(code: Int, html: String) = code == 202 || code in 400..499 || "anomaly-modal" in html
+    /** A check for people comes as 202, or as a page with its own script. Any 4xx is a refusal as well, and a redirect holds no results. */
+    internal fun refused(code: Int, html: String) = code == 202 || code in 300..499 || "anomaly-modal" in html
 
     internal fun parse(html: String): List<Builtins.Hit> {
         val links = Regex("""class="result__a"[^>]*href="([^"]+)"[^>]*>(.*?)</a>""", RegexOption.DOT_MATCHES_ALL).findAll(html).toList()

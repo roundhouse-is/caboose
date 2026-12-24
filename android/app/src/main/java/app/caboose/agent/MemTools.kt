@@ -18,11 +18,7 @@ object MemTools {
         put("required", JsonArray(listOf(JsonPrimitive(prop))))
     }
 
-    private fun fail(e: MemException): Nothing = throw RhException(when (e.kind) {
-        MemException.Kind.KeyRefused -> "Mem refused the key."
-        MemException.Kind.Unreachable -> "Mem did not answer."
-        MemException.Kind.Failed -> e.message.orEmpty()
-    })
+    private fun fail(e: MemException): Nothing = throw RhException(e.shown)
 
     /** Offered only while the global switch is on. Defaults: search Auto, save Ask. */
     fun defs(): List<ToolDef> = listOf(

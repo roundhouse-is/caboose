@@ -25,7 +25,10 @@ class MemException(val kind: Kind, message: String, val code: Int = 0, val lost:
     enum class Kind { Unreachable, KeyRefused, Failed }
     /** True when no other request would do better now. */
     val stops get() = kind != Kind.Failed || code == 403
+    /** What a chat says about it. */
+    val shown get() = when (kind) { Kind.KeyRefused -> "Mem refused the key."; Kind.Unreachable -> "Mem did not answer."; Kind.Failed -> message.orEmpty() }
     companion object {
+        const val UNSAVED = "Mem gave no sign that it saved this. Look there before you try again."
         /** What Mem said no with. Only a 401 is about the key. [to]: the address it sends to, see [elsewhere]. */
         fun of(code: Int, to: String? = null) = when {
             to != null -> MemException(Kind.Failed, "Mem sends Caboose on to $to. If that is its address now, enter it in Settings.", code)
@@ -105,13 +108,15 @@ class MemClient(
             put("title", title); put("content", content); put("unit_type", "decision"); put("source", "caboose")
             put("labels", JsonArray(listOf(JsonPrimitive("caboose")))); space()
         }
-        val out = run(req("/memories").post(body.toString().toRequestBody(json)).build())
-        return MemParse.createdId(out) ?: ""
+        return create(body)
     }
+    /** Without an id nothing says that the memory is there. */
+    private suspend fun create(body: JsonObject): String = MemParse.createdId(run(req("/memories").post(body.toString().toRequestBody(json)).build()))?.ifBlank { null }
+        ?: throw MemException(MemException.Kind.Failed, MemException.UNSAVED)
 
     suspend fun save(content: String): String {
         val body = buildJsonObject { put("content", content); put("source", "caboose"); put("labels", JsonArray(listOf(JsonPrimitive("caboose")))); space() }
-        return MemParse.createdId(run(req("/memories").post(body.toString().toRequestBody(json)).build())) ?: ""
+        return create(body)
     }
 
     /** Imports a thread or a part of one and returns how many messages Mem now holds. Mem skips messages it already has. */
@@ -176,7 +181,7 @@ object MemParse {
     }
 
     fun createdId(body: String): String? =
-        ((runCatching { Json.parseToJsonElement(body) }.getOrNull() as? JsonObject)?.get("memory") as? JsonObject)?.get("id")?.jsonPrimitive?.contentOrNull
+        ((runCatching { Json.parseToJsonElement(body) }.getOrNull() as? JsonObject)?.get("memory") as? JsonObject)?.get("id")?.let { it as? JsonPrimitive }?.contentOrNull
 
     /** Import answers 200 even when it refused the thread, so the one result row must say it worked. */
     fun importCount(body: String): Long? {

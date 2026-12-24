@@ -14,6 +14,7 @@ import app.caboose.mem.MemException
 import app.caboose.skills.MemSkillsClient
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.mockwebserver.MockResponse
 import org.junit.After
 import org.junit.Assert.*
@@ -66,10 +67,31 @@ class SameHostTest {
         val search = runCatching { runBlocking { SearchProvider(SearchKind.Searxng, SearchLogin(base, "k"), http).hits("tides") } }.exceptionOrNull()
         assertTrue("$search", search is SearchFault && "to $to." in search.why && !search.refused)
         // A server cannot write this header itself.
-        home.enqueue(MockResponse().setResponseCode(304).setHeader(SameHost.ELSEWHERE, away))
+        home.enqueue(MockResponse().setResponseCode(304).setHeader("X-Caboose-Elsewhere", away))
         val forged = runCatching { runBlocking { MemClient(base, "nmem_testkey").search("tides") } }.exceptionOrNull()
         assertEquals("Mem answered 304.", forged?.message)
         assertEquals(0, stranger.requestCount)
+    }
+
+    /** Red while a POST went on as a GET, whose answer looked like success. */
+    @Test fun aPostStaysAPostOrIsNotSentOn() {
+        for (code in listOf(301, 302)) {
+            sent("$away/memories", code)
+            val e = runCatching { runBlocking { MemClient(base, "").save("The rope came on Monday.") } }.exceptionOrNull()
+            assertTrue("$e", e is MemException && "to $away." in e.message.orEmpty())
+            sent("$away/v1/chat/completions", code)
+            val m = runBlocking { Rh(app.caboose.data.ModelServer("x", base)).test("m") }
+            assertEquals("The server sends Caboose on to $away. If that is its address now, enter it in Settings.", m)
+        }
+        assertEquals(0, stranger.requestCount)
+        val post = okhttp3.Request.Builder().url("http://mem.example/memories").post("{}".toRequestBody()).build()
+        fun led(to: String, code: Int, was: okhttp3.Request = post) =
+            SameHost.led(was.url, okhttp3.Response.Builder().request(was).protocol(okhttp3.Protocol.HTTP_1_1).message("").code(code).header("Location", to).build(), strict = false)
+        // OkHttp sends the same request again after a 308.
+        for (code in listOf(301, 302)) led("https://mem.example/memories", code).let { assertEquals(308 to "https://mem.example/memories", it.code to it.header("Location")) }
+        for (to in listOf("https://www.mem.example/memories", "/memories/")) led(to, 301).let { assertEquals(to, 301 to null, it.code to it.header("Location")) }
+        assertEquals("a 303 asks for a GET", "/done", led("/done", 303).header("Location"))
+        assertEquals("/there", led("/there", 301, okhttp3.Request.Builder().url("http://mem.example/a").build()).header("Location"))
     }
 
     /** Red while OkHttp's own rule stood, which drops the key when the scheme changes. */

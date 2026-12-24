@@ -1,6 +1,7 @@
 package app.caboose.calendar
 
 import app.caboose.net.Http
+import app.caboose.net.SameHost
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Credentials
@@ -99,7 +100,7 @@ class CalDav(private val http: OkHttpClient = Http.client) {
     private suspend fun send(req: Request, by: OkHttpClient = still): Answer = withContext(Dispatchers.IO) {
         try {
             by.newCall(req).execute().use { r ->
-                Answer(r.code, r.body.string(), req.url.toString(), r.header("ETag").orEmpty(), r.header("Location"),
+                Answer(r.code, r.body.string(), req.url.toString(), r.header("ETag").orEmpty(), r.header(SameHost.ELSEWHERE) ?: r.header("Location"),
                     r.headers("DAV").joinToString(","), r.headers("WWW-Authenticate").joinToString(","), req.header("Authorization") != null)
             }
         } catch (e: IOException) {

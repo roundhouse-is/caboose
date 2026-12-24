@@ -68,7 +68,7 @@ fun MemSection(prefs: Prefs, s: Settings) {
 
 /** Save as decision: prefilled, editable, and nothing leaves the phone until "Save to Mem". */
 @Composable
-fun SaveDecisionDialog(s: Settings, text: String, onClose: () -> Unit, onSaved: (id: String) -> Unit, onFailed: () -> Unit) {
+fun SaveDecisionDialog(s: Settings, text: String, onClose: () -> Unit, onSaved: (id: String) -> Unit, onFailed: (why: String) -> Unit) {
     var title by remember { mutableStateOf(MemParse.decisionTitle(text)) }
     var body by remember { mutableStateOf(text) }
     var busy by remember { mutableStateOf(false) }
@@ -83,7 +83,7 @@ fun SaveDecisionDialog(s: Settings, text: String, onClose: () -> Unit, onSaved: 
             if (busy || body.isBlank()) return@TextAction
             busy = true
             scope.launch {
-                runCatching { MemHub.call(s) { it.saveDecision(title.trim().ifBlank { MemParse.decisionTitle(body) }, body.trim()) } }.onSuccess(onSaved).onFailure { onFailed() }
+                runCatching { MemHub.call(s) { it.saveDecision(title.trim().ifBlank { MemParse.decisionTitle(body) }, body.trim()) } }.onSuccess(onSaved).onFailure { onFailed("Not saved. " + ((it as? MemException)?.shown ?: "Mem did not answer.")) }
                 onClose()
             }
         } },
@@ -92,12 +92,12 @@ fun SaveDecisionDialog(s: Settings, text: String, onClose: () -> Unit, onSaved: 
 
 /** The line under the message after a save, with Undo for a while when Mem gave an id back. */
 @Composable
-fun DecisionReceipt(s: Settings, id: String?, failed: Boolean, onRetry: () -> Unit, onGone: () -> Unit) {
+fun DecisionReceipt(s: Settings, id: String?, failed: String?, onRetry: () -> Unit, onGone: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var undoable by remember(id) { mutableStateOf(!id.isNullOrEmpty()) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(id) { if (!id.isNullOrEmpty()) { delay(offerMs(ctx)); undoable = false } }
-    if (failed) Row(verticalAlignment = Alignment.CenterVertically) { Text("Not saved. Mem did not answer.", style = T.small, color = C.accentText); TextAction("Retry", onClick = onRetry) }
+    if (failed != null) Row(verticalAlignment = Alignment.CenterVertically) { Text(failed, Modifier.weight(1f, fill = false), style = T.small, color = C.accentText); TextAction("Retry", onClick = onRetry) }
     else Row(verticalAlignment = Alignment.CenterVertically) {
         Text("Saved to Mem as a decision.", style = T.small, color = C.green)
         if (undoable) TextAction("Undo", C.text2) { scope.launch { runCatching { MemHub.client(s).delete(id!!) }; onGone() } }

@@ -48,6 +48,14 @@ class MemClientTest {
         assertEquals("abc123", id)
     }
 
+    @Test fun aSaveWithoutAnIdIsNoSuccess() {
+        for (answer in listOf("[]", "{}", "<html></html>", """{"memory":{"id":""}}""", """{"memory":{"id":{}}}""")) {
+            repeat(2) { srv.enqueue(MockResponse().setBody(answer)) }
+            for (e in listOf(runCatching { runBlocking { MemClient(base(), "k").save("x") } }, runCatching { runBlocking { MemClient(base(), "k").saveDecision("x", "y") } }).map { it.exceptionOrNull() })
+                assertTrue("$answer: $e", e is MemException && e.shown == MemException.UNSAVED)
+        }
+    }
+
     @Test fun deleteUsesTheId() = runBlocking {
         srv.enqueue(MockResponse().setBody("{}"))
         MemClient(base(), "k").delete("abc 1")

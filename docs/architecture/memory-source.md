@@ -18,7 +18,7 @@ Code: `mem/MemClient.kt` (REST), `mem/MemHub.kt` (the one door, status and check
 | Spaces | `GET /spaces`, read as `spaces[].id` and `spaces[].name` | |
 | Working Memory | `GET /agent/working-memory`, text taken from `content`, `briefing`, `markdown`, `text` or `summary` | `space_id` in the query |
 | Search | `POST /memories/search` with `query` and `limit` | `space_id` in the body |
-| Save | `POST /memories` with `title`, `content`, `unit_type` and `source` | `space_id` in the body |
+| Save | `POST /memories` with `title`, `content`, `unit_type` and `source` | `space_id` in the body. An answer without the id of the new memory is a fault, not a save |
 | One memory, for a link in Working Memory | `GET /memories/{id}` | Not named. `space_id` is only a guard there |
 | Undo | `DELETE /memories/{id}` | Not named, for the same reason |
 | Skills | `GET /skills` and `GET /skills/{id}`, read only, made by `skills/SkillMem.kt`. See [Skills](skills.md). | Not named. The list takes a `space_id`, reading one skill takes none |
