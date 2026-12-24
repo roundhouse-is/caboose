@@ -49,7 +49,8 @@ struct BrowserTaskRow: View {
     @Environment(AppModel.self) private var app: AppModel?
 
     var body: some View {
-        let name = task.shownName(app)
+        // While the lock covers its chat the row says neither what the task does nor what it asks, and the unlock is on it.
+        let locked = task.lockedName(app) != nil, name = task.shownName(app)
         let color: Color = task.mode == .queued ? Ink.line : task.approval != nil || task.mode.needsYou || task.mode == .running ? Ink.amber : Ink.line
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 10) {
@@ -60,13 +61,15 @@ struct BrowserTaskRow: View {
                 }
                 Spacer(minLength: 0)
             }
-            if !task.site.isEmpty, task.approval == nil {
+            if !locked, !task.site.isEmpty, task.approval == nil {
                 Text(task.site).voice(.mono, Ink.soft).lineLimit(2)
             }
-            if task.privateTask, task.approval == nil {
+            if !locked, task.privateTask, task.approval == nil {
                 Text(PrivateWords.card).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
             }
-            if let a = task.approval {
+            if locked {
+                Button(HealthWords.unlock, systemImage: "lock.open") { Task { _ = await app?.lock.unlock() } }.buttonStyle(MainButton())
+            } else if let a = task.approval {
                 BrowserApprovalWords(a: a)
                 Pair {
                     Button("Not now") { task.answer(a, BrowserTask.no) }.buttonStyle(OutlineButton())
@@ -84,7 +87,7 @@ struct BrowserTaskRow: View {
                 Text(task.doing).voice(task.mode.needsYou ? .strong : .small).fixedSize(horizontal: false, vertical: true)
             }
             Pair {
-                if task.drawn || task.mode == .yours {
+                if !locked, task.drawn || task.mode == .yours {
                     Button("Open") { onOpen() }.buttonStyle(OutlineButton())
                         .accessibilityLabel("Open \(name)")
                 }

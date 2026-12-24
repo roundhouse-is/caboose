@@ -17,6 +17,8 @@ import Observation
     }
     @ObservationIgnored let store: BrowserStore
     let chatID: UUID?
+    /// The folder that a chat which is not saved is about.
+    private let about: UUID?
     var chatTitle: String
     let temporary: Bool
 
@@ -56,7 +58,8 @@ import Observation
         return j
     }
 
-    init(store: BrowserStore = .shared, privateTask: Bool = false, chatID: UUID? = nil, chatTitle: String = "", temporary: Bool = false) {
+    init(store: BrowserStore = .shared, privateTask: Bool = false, chatID: UUID? = nil, chatTitle: String = "", temporary: Bool = false, about: UUID? = nil) {
+        self.about = about
         self.store = store
         self.privateTask = privateTask
         self.chatID = chatID
@@ -68,11 +71,12 @@ import Observation
     var active: Bool { mode.active }
     var from: String { url.hasPrefix("http") ? url : "" }
     var name: String { temporary ? "Temporary chat" : chatTitle.isEmpty ? "A chat" : chatTitle }
-    /// `name`, or what stands for a chat of a health folder while the lock is shut.
-    func shownName(_ app: AppModel?) -> String {
-        guard let app, !temporary, let f = app.lock.lockedFolder(for: chatID, store: app.store, links: app.links) else { return name }
+    /// What stands for a chat of a health folder while the lock is shut, nil when the chat may be named.
+    func lockedName(_ app: AppModel?) -> String? {
+        guard let app, let f = app.lock.lockedFolder(for: chatID, about: about, store: app.store, links: app.links) else { return nil }
         return HealthWords.lockedPageTitle(f.shown)
     }
+    func shownName(_ app: AppModel?) -> String { lockedName(app) ?? name }
     /// The site to name on a card: the one that is asked for or waited for, before the page is there.
     var site: String {
         if let a = approval, !a.host.isEmpty { return a.host }

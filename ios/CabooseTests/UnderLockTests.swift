@@ -318,6 +318,22 @@ import Vision
         #expect(task.shownName(app) == "Your health is locked")
         #expect(other.shownName(app) == "Ferry")
     }
+    /// Red while only the name of the chat was hidden, and the name of the chat that is not saved was never looked at.
+    @Test func theListOfBrowserTasksSaysNothingOfALockedChat() async throws {
+        let stage = Stage(), (app, c) = try await chat(stage), folder = FolderChats.of(try #require(c.chat?.id), app.links)
+        #expect(BrowserTask(chatTitle: "Temporary chat", temporary: true, about: folder).lockedName(app) == nil)
+        let task = BrowserTask(chatID: c.chat?.id, chatTitle: "Befund Knie")
+        task.mode = .waiting
+        task.approval = BrowserApproval(title: "SEND", host: "praxis.example", lines: ["Send the blood values?"], consequence: "It cannot be taken back.", act: nil, always: false)
+        let w = try await window(BrowserTaskRow(task: task) {}.environment(app))
+        defer { w.isHidden = true }
+        try await reads(w, "the question is not there") { $0.contains("blood values") && $0.contains("Befund Knie") }
+        try await sixMinutes(stage, app.lock)
+        try await reads(w, "the question is read without the lock") { !$0.contains("blood") && !$0.contains("praxis") && !$0.contains("Allow") && $0.contains("is locked") && $0.contains("Unlock") }
+        #expect(BrowserTask(chatTitle: "Temporary chat", temporary: true, about: folder).lockedName(app) == "Your health is locked")
+        await app.lock.unlock()
+        try await reads(w, "the question did not come back") { $0.contains("blood values") }
+    }
     /// The app is not left, so only the end of the five minutes can hide the names on an open page.
     @Test func theEndOfTheFiveMinutesIsSeenOnAnOpenPage() async throws {
         let stage = Stage(), (app, _) = try await chat(stage)

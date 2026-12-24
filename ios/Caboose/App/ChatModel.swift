@@ -492,7 +492,7 @@ import SwiftData
         let fresh = browserTask == nil
         if fresh {
             let t = BrowserTask(privateTask: privateTask ?? (temporary || app.settings.privateBrowser), chatID: chat?.id,
-                                chatTitle: temporary ? "Temporary chat" : chat?.title ?? "New chat", temporary: temporary)
+                                chatTitle: temporary ? "Temporary chat" : chat?.title ?? "New chat", temporary: temporary, about: about)
             t.decide = { [weak self] q, s, seconds in
                 guard let self else { return .missing }
                 return await self.app.decide(q, s, seconds: seconds)
