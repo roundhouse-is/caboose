@@ -48,6 +48,8 @@ nonisolated enum RunEnd: String { case running, ok, fault, missed, open }
     var slot: Date?
     /// How many were missed in a row. They are one line, so a week without Caboose does not fill the list.
     var times = 1
+    /// It is open because its answer only asks. Opening the chat goes on with nothing then; the next message of the person settles it.
+    var asks = false
     var automation: Automation?
 
     /// What stands for it in the names of notices: the time that it ran for, so a result takes the place of "It is time".
@@ -55,6 +57,11 @@ nonisolated enum RunEnd: String { case running, ok, fault, missed, open }
 
     init(at: Date, _ end: RunEnd, _ text: String = "", slot: Date? = nil) { self.at = at; status = end.rawValue; self.text = String(text.prefix(Self.most)); self.slot = slot }
     var end: RunEnd { get { RunEnd(rawValue: status) ?? .fault } set { status = newValue.rawValue } }
+    /// The person went on in `chat`, so a run there that asked them something waits no longer.
+    static func answered(_ chat: UUID, _ context: ModelContext) {
+        let open = RunEnd.open.rawValue
+        for r in (try? context.fetch(FetchDescriptor<AutomationRun>(predicate: #Predicate { $0.chat == chat && $0.asks && $0.status == open }))) ?? [] { r.end = .ok; r.asks = false }
+    }
     /// When it was and how it ended.
     func line(_ zone: TimeZone = .current) -> String {
         let when = When.stamp(at, zone)

@@ -283,6 +283,116 @@ import UserNotifications
         #expect(a.last?.end == .fault && seen.posted.first?.title == "Morning did not run" && a.state(seen.now, next: a) == .failed && !s.chats.isEmpty)
     }
 
+    // MARK: What a run is told, and a run that only asks
+
+    private static let morning = "Every morning list the articles I saved yesterday", asks = "Shall I set this up for every morning at 7:30?"
+    private nonisolated static let deciding = StandIn.models.replacingOccurrences(of: #""data":["#, with: #""data":[{"id":"decision","owned_by":"roundhouse-alias","modality":"decision","roundhouse":{"caps":{"decision":true}}},"#)
+    /// A run of `morning` with the decision model of `deciding`, which says how sure it is that an answer only asks. Nil: it is busy.
+    private func morning(_ s: StandIn, tools: Set<String> = [], chance: @escaping @Sendable (String) -> Double? = { $0.hasPrefix("Shall I") || $0.hasPrefix("Please confirm") ? 0.95 : 0.05 }) throws -> (Router, Timetable, Seen, Automation) {
+        s.on("/v1/systemone") { r in
+            let body = JSON.parse(r.body)
+            guard body?["questions"]?[RunCheck.name] != nil, let p = chance(body?["state"]?["answer"]?.text ?? "") else { return .json(503, "{}") }
+            return .json(200, #"{"answers":{"asks":{"noul":\#(p)}}}"#)
+        }
+        let (r, t, seen) = try table(s)
+        var d = draft(tools: tools); d.prompt = Self.morning
+        let a = t.keep(d)
+        seen.now = at("2026-12-14T07:00"); seen.open = false
+        return (r, t, seen, a)
+    }
+    private func messages(_ s: StandIn, _ n: Int) throws -> [JSON] { try #require(s.chats.count > n ? JSON.parse(s.chats[n].body)?["messages"]?.items : nil) }
+    private func judged(_ s: StandIn) -> [JSON] { s.requests.filter { $0.path == "/v1/systemone" }.compactMap { JSON.parse($0.body) }.filter { $0["questions"]?[RunCheck.name] != nil } }
+
+    @Test func theRequestOfARunCarriesTheLineAndALaterMessageDoesNot() async throws {
+        let s = try StandIn(.words("Two articles were saved."), .words("You are welcome."), models: Self.deciding), (r, t, seen, a) = try morning(s)
+        await t.serve()
+        let sent = try messages(s, 0), line = try #require(try vectors("run-told")["line"]?.text), text = try #require(sent.last?["content"]?.text)
+        #expect(text.hasPrefix(Self.morning) && text.contains(line) && a.last?.end == .ok)
+        #expect(sent.first?["role"]?.text == "system" && sent.first?["content"]?.text?.contains("Scheduled run") == false)
+        seen.open = true
+        #expect(t.tapped(id("2026-12-14T07:00")))
+        let c = try #require(r.now)
+        #expect(c.entries.map(\.text) == [Self.morning, "Two articles were saved."], "the person sees the task only")
+        c.submit("Thank you"); await c.wait()
+        let later = try messages(s, 1)
+        #expect(Array(later.prefix(sent.count)).map(\.encoded) == sent.map(\.encoded), "what was sent is sent again byte for byte")
+        #expect(later.count { $0["content"]?.text?.contains(line) == true } == 1 && later.last?["content"]?.text?.hasPrefix("Thank you") == true)
+        #expect(judged(s).count == 1, "a message of the person is not judged")
+    }
+    @Test func anAnswerThatOnlyAsksTriesOnceMoreAndCanDoTheTask() async throws {
+        let s = try StandIn(.words(Self.asks), .call("memory_search", #"{"query":"articles"}"#), .words("Nothing was saved yesterday."), models: Self.deciding), (r, t, seen, a) = try morning(s, tools: ["memory_search"])
+        await t.serve()
+        #expect(a.last?.end == .ok && a.last?.text == "Nothing was saved yesterday." && s.chats.count == 3)
+        #expect(try messages(s, 1).suffix(2).map { $0["content"]?.text } == [Self.asks, RunCheck.again])
+        let chat = try #require(r.app.store.chat(a.last?.chat?.uuidString ?? ""))
+        #expect(chat.ordered.map(\.text) == [Self.morning, "Nothing was saved yesterday."], "nothing of the first try is kept in the chat")
+        #expect(seen.posted.map(\.title) == ["Morning"])
+        #expect(judged(s).first?["state"] == RunCheck.state(Self.morning, Self.asks))
+    }
+    @Test func aRunThatAsksTwiceNeedsThePersonUntilTheyAnswer() async throws {
+        let s = try StandIn(.words(Self.asks), .call("memory_search", #"{"query":"articles"}"#), .words("Please confirm the list first."), .words("Here is the list."), models: Self.deciding), (r, t, seen, a) = try morning(s, tools: ["memory_search"])
+        await t.serve()
+        #expect(a.last?.end == .open && a.state(seen.now, next: nil) == .needsYou && s.chats.count == 3)
+        #expect(seen.posted.count == 1 && seen.posted.first?.title == "Morning needs you" && seen.posted.first?.text == "Please confirm the list first." && seen.posted.first?.reply == true, "the notice says what is asked and can be answered")
+        seen.open = true
+        #expect(t.tapped(id("2026-12-14T07:00")))
+        let c = try #require(r.now)
+        #expect(!c.busy && s.chats.count == 3 && a.last?.end == .open, "opening it answers nothing")
+        #expect(t.reply(id("2026-12-14T07:00"), "Yes, that list")); await c.wait(); await t.serve()
+        #expect(a.last?.end == .ok && a.runs.count == 1 && s.chats.count == 4 && seen.posted.count == 1)
+        #expect(try messages(s, 3).last?["content"]?.text?.contains(RunCheck.line) == false)
+    }
+    @Test func aRunThatChangedSomethingAndThenAsksIsNotTriedAgain() async throws {
+        let s = try StandIn(.call("memory_save", #"{"text":"The library opens at ten."}"#), .words(Self.asks), models: Self.deciding), (r, t, _, a) = try morning(s, tools: ["memory_save"])
+        await t.serve()
+        #expect(a.last?.end == .open && s.chats.count == 2 && r.app.memories.all.count == 1)
+    }
+    @Test func aRunThatGoesOnAfterIOSEndedItGetsNoOtherTry() async throws {
+        let s = try StandIn(.words(String(repeating: "slow ", count: 100), gap: 0.05), .words(Self.asks), models: Self.deciding), (r, t, seen, a) = try morning(s, tools: ["memory_search"])
+        async let ios: Void = t.serve()
+        try await until { r.app.store.chats == 1 && t.running(a)?.chat.chat?.half?.hasPrefix("slow") == true }
+        t.timeUp(); await ios
+        #expect(a.last?.end == .open && a.last?.asks == false)
+        seen.open = true
+        #expect(t.tapped(id("2026-12-14T07:00")))
+        await r.now?.wait(); await t.serve()
+        #expect(a.last?.end == .open && a.last?.asks == true && s.chats.count == 2)
+    }
+    @Test func aToolThatAsksStillAsksAndANoIsNotTriedAgain() async throws {
+        let s = try StandIn(.call("reminder_add", #"{"title":"Water the plants"}"#), .words(Self.asks), models: Self.deciding), (r, t, seen, a) = try morning(s, tools: ["reminder_add"])
+        seen.open = true
+        // The list of the server, with its decision model.
+        await r.app.refresh(quiet: true)
+        let c = try #require(t.start(a, .person))
+        try await until { c.approval != nil }
+        c.resolve(.no); await c.wait(); await t.serve()
+        #expect(a.last?.end == .ok && judged(s).isEmpty && s.chats.count == 2, "the run keeps the end that a no gives it")
+    }
+    @Test(arguments: [nil, 0.6]) func withoutASureAnswerTheRunCountsAsToday(_ p: Double?) async throws {
+        let s = try StandIn(.words(Self.asks), models: Self.deciding), (_, t, seen, a) = try morning(s, chance: { _ in p })
+        await t.serve()
+        #expect(a.last?.end == .ok && s.chats.count == 1 && seen.posted.map(\.title) == ["Morning"] && judged(s).count == 1)
+    }
+    @Test func theWordsAndLimitsAreTheSameOnBothPhones() throws {
+        let v = try vectors("run-told")
+        #expect(v["line"]?.text == RunCheck.line && v["question"]?.text == RunCheck.question.words && v["again"]?.text == RunCheck.again && v["asksFrom"]?.double == RunCheck.asksFrom)
+        #expect(v["title"]?.text == RunCheck.title(v["name"]?.text ?? ""))
+        for c in try #require(v["scores"]?.items) {
+            let scored: Scored = c["p"]?.double.map { .of(.obj((RunCheck.name, .obj(("noul", .of($0)))))) } ?? .of(.obj())
+            #expect(RunCheck.asks(scored) == c["asks"]?.flag, "\(c.encoded)")
+        }
+        #expect(!RunCheck.asks(.missing) && !RunCheck.asks(.silent))
+        for c in try #require(v["states"]?.items) { #expect(RunCheck.state(c["task"]?.text ?? "", c["answer"]?.text ?? "") == c["state"]) }
+        for c in try #require(v["calls"]?.items) {
+            #expect(RunCheck.reads(c["tool"]?.text ?? "", op: c["op"]?.text ?? "", marked: c["marked"]?.flag == true, billed: c["billed"]?.flag == true) == c["reads"]?.flag, "\(c.encoded)")
+        }
+    }
+    @Test func theDraftOfARunAsksForNoWordAboutWhen() {
+        #expect(RunDraft.system(["web_search"], language: "en").contains("in any language, no word about when or how often it runs"))
+        let d = RunDraft.parse(#"{"name":"Saved yesterday","prompt":"Tell me what I saved yesterday.","kind":"daily","weekday":"","hour":7,"minute":0,"date":"","tools":[],"needs_place":false}"#, "every day at 7 tell me what I saved yesterday", [])
+        #expect(d?.prompt == "Tell me what I saved yesterday." && d?.times == .daily && d?.hour == 7)
+    }
+
     // MARK: What a run may change on its schedule
 
     @Test func aOneOffEndsWhenItsTimeCame() async throws {

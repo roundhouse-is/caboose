@@ -85,8 +85,12 @@ import SwiftData
         var title: String, tools: [String]?
         /// Asked while an approval waits. True when nobody can answer now, so the run has to end and go on later.
         var leaves: (UUID) -> Bool
+        /// It goes on after iOS ended it. What it did before is not known here, so it gets no other try.
+        var resumed = false
     }
     @ObservationIgnored var run: Run?
+    /// The answer of the run only asks.
+    @ObservationIgnored private(set) var asks = false
     /// The words of the turn that has just ended, unless somebody stopped it or it failed.
     var answer: Entry? { stopped ? nil : entries.last { !$0.beside }.flatMap { $0.role == .assistant && $0.kind == .text && !$0.text.isEmpty ? $0 : nil } }
     @ObservationIgnored private var waiting: CheckedContinuation<Approval.Answer, Never>?
@@ -515,6 +519,8 @@ import SwiftData
         QuietRead.forget(id.uuidString)
         app.warm.answer(in: id)
         spokenTurn = spoken
+        asks = false
+        if run == nil, !temporary, let chat { AutomationRun.answered(chat.id, store.context) }
         streaming = ""; full = ""; steps = []; looked = []; cards = []; papers = []; rounds = []; thought = ""; hint = nil; asking = another; askingAt = at; cut = nil; planned = nil; readBills = []; readLetters = []; readShopCards = []; slips = []
         let meter = CostMeter()
         self.meter = meter
@@ -672,7 +678,7 @@ import SwiftData
             if above.isEmpty {
                 let matches = !temporary && app.mem.active && !app.mem.sync.offline(chat) ? await app.mem.matches(question) : nil
                 try Task.checkCancellation()
-                let tail = Prompt.tail(question, system: sent, memories: matches ?? (temporary ? [] : app.memories.all.map(\.text)), ranked: matches != nil, now: .now, spoken: spokenTurn, phone: .phone(app.settings.language))
+                let tail = Prompt.tail(question, system: sent, memories: matches ?? (temporary ? [] : app.memories.all.map(\.text)), ranked: matches != nil, now: .now, spoken: spokenTurn, phone: .phone(app.settings.language), run: self.run != nil)
                 let reads = has(DocRead.name), before = entries.last { $0.role == .user && $0.kind == .text && $0 != asked }?.created ?? .distantPast
                 let written = DocRead.tail(chat.papers, open: reading?.doc, kept: reads && !app.plain(model, on: on) ? entries.compactMap(\.kept) : [], since: before, reads: reads, writes: has(DocWrite.name), pictures: DocPictures.of(chat).count)
                 let places = places(asked, budget, reads: reads && !app.plain(model, on: on))
@@ -812,6 +818,7 @@ import SwiftData
                     return c
                 },
                 level: { [app] in app.settings.level($0) }, autoMode: { [app] in app.settings.autoMode }, ask: { [weak self] in await self?.ask($0) ?? .stopped })
+            agent.scheduled = self.run.map { .init(tries: !$0.resumed, billed: app.settings.search.billed) }
             if self.run == nil {
                 agent.checkAsked = { [app, model, on, question, earlier, unrestrained] tool, summary in
                     let server = on ?? app.settings.of(.chat)
@@ -858,7 +865,7 @@ import SwiftData
                     case .added(_, _, _, _): break
                     case .usage(let u): if !temporary { app.last = LastTurn(model: model, usage: u, tools: tools.count) }
                     case .counted(let real, let est): app.counted(model, real: real, est: est, on: on)
-                    case .finished(let m, let cut): served = m; why = cut
+                    case .finished(let m, let cut, let asks): served = m; why = cut; self.asks = asks
                     }
                 } }
             }

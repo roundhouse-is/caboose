@@ -53,7 +53,8 @@ enum AgentEvent {
     case usage(Usage)
     /// What the server counted for the first request with tools, and what the app estimated for it, see `ToolRoom`.
     case counted(real: Int, est: Int)
-    case finished(model: String?, cut: String?)
+    /// `asks`: a scheduled run ended with an answer that only asks, so it waits for the person.
+    case finished(model: String?, cut: String?, asks: Bool)
 }
 
 /// The turn loop: stream the model, run its tools and ask first where needed, feed the results back.
@@ -85,6 +86,8 @@ struct Agent {
     var decide: ([Question], JSON, Double) async -> Scored = { _, _, _ in .missing }
     /// Quiet check before an approval card for a change-making tool, returning false to drop an unasked call.
     var checkAsked: (Tool, String) async -> Bool = { _, _ in true }
+    /// Set for a scheduled run.
+    var scheduled: RunCheck.Rules?
     /// The documents of this answer.
     var documents: DocTurn?
     /// The front of a chat that did not fit, after its older part was summed up, or nil when that cannot be done.
@@ -114,6 +117,15 @@ struct Agent {
         var routing = session, sameSignTried = false
         var round = 0, rounds = budget.rounds
         var net = CardNet(on: tools.contains { $0.name == Cards.name }, question: question)
+        // `touched`: a tool ran that may have changed, sent, paid or shown something.
+        var asks = false, tried = false, touched = false
+        /// Whether the answer of a scheduled run leaves its task undone. A run that was told no keeps its own end.
+        func asksOnly() async throws -> Bool {
+            guard scheduled != nil, !said.text.isBlank, !steps.contains(where: { $0.state == .skipped }) else { return false }
+            let scored = await decide([RunCheck.question], RunCheck.state(question, said.text), RunCheck.seconds)
+            try Task.checkCancellation()
+            return RunCheck.asks(scored)
+        }
         while round < rounds {
             round += 1
             var text = "", held = "", calls: [ToolCall] = [], thought = ""
@@ -229,6 +241,15 @@ struct Agent {
                     messages.append(Prompt.message(.user, more)); rounds = max(rounds, round + 2)
                     continue
                 }
+                asks = try await asksOnly()
+                // Once, and not when the run did something: a task must not be done twice.
+                if asks, scheduled?.tries == true, !tried, !touched, !spec.isEmpty || inWords, !steps.contains(where: { $0.decision == .once }) {
+                    tried = true
+                    emit(.unsay(said.unsay()))
+                    messages.append(Prompt.message(.assistant, text)); messages.append(Prompt.message(.user, RunCheck.again))
+                    rounds = max(rounds, round + 2)
+                    continue
+                }
                 if !said.any && steps.isEmpty { throw ServerError(kind: .refused, message: Self.empty(finish)) }
                 // A picture, a card or a document answers on its own. Other steps with no words after them still need some: blanks are no words.
                 answered = !text.isBlank || steps.allSatisfy { ["image_generate", Cards.name, DocWrite.name].contains($0.tool) && $0.state == .done }
@@ -258,6 +279,7 @@ struct Agent {
                     if kit.changed { emit(.added(added: kit.added, order: kit.order, marked: Array(kit.markedNames), pending: kit.pendingNames)) }
                     continue
                 }
+                if let rules = scheduled, let tool = kit.find(c.name), !RunCheck.reads(c.name, op: RunCheck.op(c.arguments), marked: tool.reads == true, billed: rules.billed) { touched = true }
                 if kit.called(c.name), kit.changed { emit(.added(added: kit.added, order: kit.order, marked: Array(kit.markedNames), pending: kit.pendingNames)) }
                 if c.name == Cards.name, let tool = kit.find(c.name), level(tool) != .off {
                     let out = net.turn.handle(c.arguments, Cards.Trust(steps))
@@ -289,6 +311,7 @@ struct Agent {
             said.round()
             let end = try await close(messages, spec, steps, routing, sameSignTried, &said, emit)
             served = end.model ?? served; finish = end.finish
+            asks = try await asksOnly()
         }
         let end = await net.end(said.text, Cards.Trust(steps), inDocument: wrote(steps), decide)
         if let words = end.text { emit(.reworded(words)) }
@@ -299,7 +322,7 @@ struct Agent {
         }
         end.cards.forEach { emit(.card($0)) }
         if !end.note.isEmpty { emit(.text("\n\n" + end.note)) }
-        emit(.finished(model: served, cut: Self.cut(finish)))
+        emit(.finished(model: served, cut: Self.cut(finish), asks: asks))
     }
 
     private func wrote(_ steps: [Step]) -> Bool { steps.contains { $0.tool == DocWrite.name && $0.state == .done } }

@@ -138,7 +138,8 @@ nonisolated enum Prompt {
     /// The volatile part of one message: the time, the iPhone's country and language, up to three memories it mentions, and which language to write in. Every message has the time: "the next train" needs it
     /// in any language. The offset is there because models get it wrong from the name of the zone, and the next days because they get the weekday
     /// of a date wrong. `ranked` memories come from a search that already matched them to this message.
-    static func tail(_ text: String, system: String, memories: [String], ranked: Bool = false, now: Date, zone: TimeZone = .current, spoken: Bool = false, phone: SearchWhere? = nil) -> String {
+    /// `run`: a scheduled run sent the message.
+    static func tail(_ text: String, system: String, memories: [String], ranked: Bool = false, now: Date, zone: TimeZone = .current, spoken: Bool = false, phone: SearchWhere? = nil, run: Bool = false) -> String {
         let place = zone.identifier == "GMT" ? "Z" : zone.identifier == "UTC" ? "UTC" : "\(zone.identifier) (\(stamp(now, "OOOO", zone)))"
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
@@ -156,7 +157,7 @@ nonisolated enum Prompt {
         // A photo alone has no words to go by.
         if text.contains(where: \.isLetter) { parts.append(tongue) }
         let background = "\n\n[Background, do not mention unless asked. \(parts.joined(separator: " "))]"
-        return spoken ? background + "\n\n" + LiveText.tail : background
+        return background + (spoken ? "\n\n" + LiveText.tail : "") + (run ? "\n\n" + RunCheck.line : "")
     }
 
     /// Adds `tail` to the text of a user message and leaves the rest of it alone.

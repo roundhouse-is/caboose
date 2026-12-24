@@ -103,13 +103,13 @@ import SwiftData
     }
     /// Goes on with a run that had to wait for a person, when its chat is opened.
     func opened(_ c: ChatModel) {
-        guard !c.busy, let id = c.chat?.id, let r = run(of: id), r.end == .open, let a = r.automation else { return }
+        guard !c.busy, let id = c.chat?.id, let r = run(of: id), r.end == .open, !r.asks, let a = r.automation else { return }
         r.end = .running
-        answer(r, of: a, in: c) { c.goOn() }
+        answer(r, of: a, in: c, resumed: true) { c.goOn() }
     }
-    private func answer(_ r: AutomationRun, of a: Automation, in c: ChatModel, _ begin: () -> Void) {
+    private func answer(_ r: AutomationRun, of a: Automation, in c: ChatModel, resumed: Bool = false, _ begin: () -> Void) {
         let id = r.id, once = a.once
-        c.run = .init(title: a.name, tools: a.tools) { [unowned self, unowned c] in leaves(c, r, a, $0) }
+        c.run = .init(title: a.name, tools: a.tools, leaves: { [unowned self, unowned c] in leaves(c, r, a, $0) }, resumed: resumed)
         begin()
         r.chat = c.chat?.id
         live[id] = c
@@ -189,17 +189,20 @@ import SwiftData
             c.run = nil
             if c.stopped { r.end = .fault; text = "You stopped it." }
             else if let e = c.entries.last, e.kind == .fault { r.end = .fault; text = e.text; title += " did not run" }
-            else { r.end = .ok; text = c.entries.last { $0.role == .assistant && $0.kind == .text }?.text ?? "" }
+            else {
+                r.end = c.asks ? .open : .ok; r.asks = c.asks; text = c.entries.last { $0.role == .assistant && $0.kind == .text }?.text ?? ""
+                if r.asks { title = RunCheck.title(a.name) }
+            }
         }
         if text.isEmpty { text = "The run ended without an answer." }
         r.text = NoticeText.plain(text, most: AutomationRun.most)
-        if let timed { phone.times.end(timed, r.end == .ok ? .done : r.end == .fault ? .failed : c.cut == .approval ? .waiting : .cut, now: phone.now()) }
+        if let timed { phone.times.end(timed, r.end == .ok ? .done : r.end == .fault ? .failed : c.cut == .approval || r.asks ? .waiting : .cut, now: phone.now()) }
         // One that comes once is over when its own time came, and not when it was moved or only tried.
         if r.slot != nil, a.times == .once, a.once == once { a.on = false }
         save()
         let notice = name(a, r.key)
         // Reply only on an end, and where there is a model to answer it.
-        let reply = (r.end == .ok || r.end == .fault) && !app.model(.chat).isEmpty
+        let reply = (r.end == .ok || r.end == .fault || r.asks) && !app.model(.chat).isEmpty
         if seen(c, a) || c.stopped && c.cut == nil { phone.drop(notice, true) } else { await phone.post(notice, thread(a), title, NoticeText.plain(text), reply) }
         plan()
     }
