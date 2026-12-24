@@ -157,6 +157,7 @@ private struct UnderLock: ViewModifier {
             .onChange(of: away) {
                 guard away else { return }
                 UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                closeShares()
                 guard when.ends else { return }
                 var now = Transaction(); now.disablesAnimations = true
                 withTransaction(now) { dismiss() }
@@ -167,6 +168,16 @@ private struct UnderLock: ViewModifier {
         lock.screenShowed(token, closes: when.ends && !lock.isShut)
     }
     private func unlock() { Task { _ = await app?.lock.unlock() } }
+    /// The share sheet of a `ShareLink` lies over the page and names what is shared. One in which another app is open stays, as the person may write there.
+    private func closeShares() {
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for window in scene.windows {
+                var top = window.rootViewController
+                while let next = top?.presentedViewController { top = next }
+                if let share = top as? UIActivityViewController { share.dismiss(animated: false) }
+            }
+        }
+    }
 
     private var locked: some View {
         ScrollView {

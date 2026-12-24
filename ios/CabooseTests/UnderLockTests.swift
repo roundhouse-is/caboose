@@ -18,7 +18,7 @@ import Vision
         "DealCardSheet.swift": "shopping", "GiftUi.swift": "shopping", "ShopAllOrdersView.swift": "shopping", "ShopOrderPart.swift": "shopping", "SpendPart.swift": "shopping",
         "BoardingPassView.swift": "a trip", "FolderCard.swift": "the days of a trip, and tidying, which leaves health out", "FolderExpensesView.swift": "a trip", "TripSetupCard.swift": "a trip",
         "ChatGptView.swift": "settings", "ConnectionsView.swift": "settings", "MailView.swift": "settings", "ServersView.swift": "settings", "SettingsView.swift": "settings", "SkillsView.swift": "settings", "ToolsView.swift": "settings", "SearchSourceView.swift": "settings", "DriveView.swift": "settings",
-        "FilesView.swift": "Library, which is not under the lock", "LiveView.swift": "the settings of a talk", "PageCamera.swift": "the camera", "TimetableView.swift": "tasks", "SetUpCardView.swift": "settings",
+        "LiveView.swift": "the settings of a talk", "PageCamera.swift": "the camera", "TimetableView.swift": "tasks", "SetUpCardView.swift": "settings",
         "ResearchCard.swift": "the model of a report",
     ]
     /// What the other files may open beside it, and why.
@@ -215,6 +215,80 @@ import Vision
         try await reads(w, "both are there") { $0.contains("Laborwerte") && $0.contains("Heizung") }
         try await sixMinutes(stage, app.lock)
         try await reads(w, "the other one stays") { !$0.contains("Laborwerte") && !$0.contains("Befund") && $0.contains("Heizung") }
+    }
+    /// Files, with a desk that opens what a tap would open.
+    private func files(_ stage: Stage, _ app: AppModel, _ router: Router) async throws -> (UIWindow, FileDesk) {
+        let desk = FileDesk(selects: true)
+        return (try await window(Shown(stage: stage, app: app, router: router, view: NavigationStack { FilesView(desk: desk) })), desk)
+    }
+    private func opened(_ w: UIWindow) async throws { try await until("nothing opened") { Self.viewer(w).map { !$0.isBeingPresented } == true } }
+    private static func field(_ v: UIView?) -> UIView? { v.flatMap { v in v is UITextView || v is UITextField ? v : v.subviews.lazy.compactMap { field($0) }.first } }
+
+    /// Without the line the page looks as if the files were lost.
+    @Test func filesSaysThatSomeAreLocked() async throws {
+        let stage = Stage(), (app, router, _, all) = try await papers(stage), (w, _) = try await files(stage, app, router); defer { w.isHidden = true }
+        app.store.context.delete(all[1]); try app.store.context.save()
+        try await reads(w, "the paper is not there") { $0.contains("Laborwerte") && !$0.contains("Heizung") && !$0.contains("are locked") }
+        try await sixMinutes(stage, app.lock)
+        try await reads(w, "it does not say that some are locked") { $0.contains("Some files are locked with Your health") && $0.contains("Unlock") && !$0.contains("Nothing here") && !$0.contains("Laborwerte") }
+        await app.lock.unlock()
+        try await reads(w, "the paper did not come back") { $0.contains("Laborwerte") && !$0.contains("are locked") }
+    }
+    @Test func filesWithNothingLockedStaysAsItIs() async throws {
+        let stage = Stage(), (app, router, _, all) = try await papers(stage), (w, _) = try await files(stage, app, router); defer { w.isHidden = true }
+        app.store.context.delete(all[0]); try app.store.context.save()
+        try await sixMinutes(stage, app.lock)
+        try await reads(w, "the other paper is not there") { $0.contains("Heizung") && !$0.contains("are locked") }
+        app.store.context.delete(all[1]); try app.store.context.save()
+        try await reads(w, "the empty page") { $0.contains("Nothing here yet") && !$0.contains("are locked") }
+    }
+    @Test func anOpenDocumentOfFilesWaitsBehindTheLockWithWhatWasTyped() async throws {
+        let stage = Stage(), (app, router, _, all) = try await papers(stage), (w, desk) = try await files(stage, app, router); defer { w.isHidden = true }
+        try await reads(w, "the papers are not there") { $0.contains("Laborwerte") }
+        desk.open(.document(all[0]), router); try await opened(w)
+        try await reads(w, "the document is not open") { $0.contains("Laborwerte") && !$0.contains("Heizung") }
+        #expect(app.lock.showing, "the app switcher shows it")
+        let field = try #require(Self.field(Self.viewer(w)?.view)); #expect(field.becomeFirstResponder())
+        (field as? any UIKeyInput)?.insertText("Kürzer bitte")
+        try await reads(w, "nothing was typed") { $0.contains("zer bitte") }
+        try await sixMinutes(stage, app.lock)
+        try await reads(w, "the document is read without the lock") { !$0.contains("Laborwerte") && !$0.contains("bitte") && $0.contains("Your health is locked") && $0.contains("Unlock") }
+        await app.lock.unlock()
+        try await reads(w, "the document did not come back as it was") { $0.contains("Laborwerte") && $0.contains("zer bitte") }
+    }
+    /// A swipe can lead from a picture without the lock to one with it.
+    @Test func anOpenPictureOfFilesWaitsBehindTheLock() async throws {
+        let stage = Stage(), (app, router, chats, _) = try await papers(stage)
+        let png = UIGraphicsImageRenderer(size: CGSize(width: 40, height: 40)).pngData { $0.fill(CGRect(x: 0, y: 0, width: 40, height: 40)) }
+        let all = try [chats[1], chats[0], chats[1]].enumerated().map { i, c in
+            let e = Entry(order: 9 + i, role: .assistant, kind: .picture, text: "Bild \(i + 1)"); e.file = "\(UUID().uuidString).png"; e.created = stage.now - Double(i)
+            try png.write(to: app.store.media.appending(path: e.file!)); app.store.context.insert(e); e.chat = c; return e
+        }
+        try app.store.context.save()
+        let (w, desk) = try await files(stage, app, router); defer { w.isHidden = true }
+        try await reads(w, "the page is not there") { $0.contains("Laborwerte") }
+        desk.open(.picture(all[1]), router); try await opened(w)
+        try await reads(w, "the picture is not open") { $0.contains("2 of 3") }
+        try await sixMinutes(stage, app.lock)
+        try await reads(w, "the picture is seen without the lock") { !$0.contains("of 3") && $0.contains("Your health is locked") }
+        await app.lock.unlock()
+        try await reads(w, "the picture did not come back") { $0.contains("2 of 3") }
+    }
+    @Test func theMenusAndTheShareSheetOfALockedFileCloseWithTheLock() async throws {
+        let stage = Stage(), (app, router, _, all) = try await papers(stage), (w, desk) = try await files(stage, app, router); defer { w.isHidden = true }
+        let ways: [(String, () -> Void)] = [("the menu", { desk.ask(.document(all[0])) }), ("Add to a folder", { desk.adding = .document(all[0]) }), ("Share", { desk.shared = .document(all[0]) })]
+        for (name, open) in ways {
+            open(); try await opened(w)
+            try await until("the lock does not count \(name)") { app.lock.showing }
+            try await sixMinutes(stage, app.lock)
+            try await until("\(name) stayed open") { Self.viewer(w) == nil }
+            await app.lock.unlock()
+            try await until("\(name) still counts") { !app.lock.showing }
+        }
+        // One of any other chat stays.
+        desk.adding = .document(all[1]); try await opened(w)
+        try await sixMinutes(stage, app.lock)
+        try await reads(w, "the menu of the other one") { $0.contains("New folder") }
     }
     @Test func whatIsSimilarLeavesWhenTheLockShuts() async throws {
         let stage = Stage(), (app, router, chats, all) = try await papers(stage)

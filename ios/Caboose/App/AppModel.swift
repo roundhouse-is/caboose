@@ -280,6 +280,8 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
 
     /// The chat stands behind the shut lock, so no list, search or tool gives anything of it but the title that Chats shows.
     func locked(_ c: Chat?) -> Bool { lock.isLocked(chatId: c?.id, store: store, links: links) }
+    /// The chat is on a health folder, whether the lock is shut or open.
+    func onHealth(_ c: Chat?) -> Bool { c.map { lock.covers(chatId: $0.id, store: store, links: links) } ?? false }
     func lockedChats() -> Set<UUID> { lock.isShut ? Set(((try? store.context.fetch(FetchDescriptor<Chat>())) ?? []).filter(locked).map(\.id)) : [] }
     /// The document of any chat with this name, or else one that has it in its name.
     func paper(_ name: String) -> Document? {

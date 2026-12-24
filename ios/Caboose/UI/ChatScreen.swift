@@ -806,6 +806,8 @@ struct PictureSheet: View {
     var toChat: ((Entry) -> Void)?
     /// Puts the picture into the message box, to say what shall be different.
     var change: (() -> Void)?
+    /// Hears which picture is in view.
+    var onShow: ((Entry) -> Void)?
     /// The pictures to swipe through, in the order of the list, `entry` among them. Empty for the picture alone.
     var all: [Entry] = []
     @Environment(\.dismiss) private var dismiss
@@ -813,14 +815,19 @@ struct PictureSheet: View {
     @GestureState private var pinch = 1.0
     @State private var turns = false
     @State private var adding: Filed?
-    @State private var at: Int?
+    /// The picture in view, which stays the same one when others leave the list.
+    @State private var at: PersistentIdentifier?
     @State private var reading = false
     @State private var told = ""
     /// What was read of the pictures, by file, once it was asked for.
     @State private var read: [String: FileText] = [:]
     @Environment(AppModel.self) private var app
-    private var list: [Entry] { all.count > 1 && all.contains(entry) ? all : [entry] }
-    private var shown: Entry { let l = list; return l[min(max(at ?? l.firstIndex(of: entry) ?? 0, 0), l.count - 1)] }
+    private var shown: Entry { all.first { $0.persistentModelID == at } ?? entry }
+    /// While the lock is shut a swipe goes past the pictures behind it. With one of those in view the list stays, for after the unlock.
+    private var list: [Entry] {
+        let s = shown, l = app.locked(s.chat) ? all : all.filter { !app.locked($0.chat) }
+        return l.count > 1 && l.contains(s) ? l : [s]
+    }
     private func turn(_ file: String) {
         guard !turns else { return }
         turns = true
@@ -840,7 +847,7 @@ struct PictureSheet: View {
     private func go(_ by: Int) {
         let l = list, n = (l.firstIndex(of: shown) ?? 0) + by
         guard l.indices.contains(n) else { return }
-        withAnimation { at = n }
+        withAnimation { at = l[n].persistentModelID }
         AccessibilityNotification.Announcement(spoken(n)).post()
     }
     private func spoken(_ i: Int) -> String { "\(Filed.picture(list[i]).name), \(PaperMarks.says(i, list.count))" }
@@ -857,10 +864,10 @@ struct PictureSheet: View {
                 if l.count > 1 {
                     // A swipe goes to the next picture. While one is zoomed in, it moves that picture instead.
                     ScrollView(.horizontal) {
-                        LazyHStack(spacing: 0) { ForEach(l.indices, id: \.self) { i in picture(l[i], g.size.width).containerRelativeFrame(.horizontal).accessibilityHidden(l[i] != e) } }.scrollTargetLayout()
+                        LazyHStack(spacing: 0) { ForEach(l, id: \.persistentModelID) { p in picture(p, g.size.width).containerRelativeFrame(.horizontal).accessibilityHidden(p != e) } }.scrollTargetLayout()
                     }
                     .scrollTargetBehavior(.paging).scrollPosition(id: $at).scrollIndicators(.hidden).scrollDisabled(zoom > 1)
-                    .onAppear { if at == nil { at = l.firstIndex(of: entry) } }
+                    .onAppear { if at == nil { at = entry.persistentModelID } }
                     .onChange(of: at) { zoom = 1 }
                 } else { picture(e, g.size.width) }
             }
@@ -893,6 +900,7 @@ struct PictureSheet: View {
                 if let f = e.file { ToolbarItem(placement: .primaryAction) { ShareLink(item: store.media.appending(path: f)).tint(Ink.text) } }
             }
             .addsToFolder($adding) { dismiss() }
+            .onChange(of: e, initial: true) { onShow?(e) }
         }
     }
 }

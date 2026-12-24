@@ -110,7 +110,9 @@ extension ChatModel: Hashable {
     var deleted: Chat? { if case .chat(let c) = removal.thing { c } else { nil } }
     /// What goes with a deleted chat is out of sight like the chat.
     /// Nothing of a chat behind the shut lock is listed or found.
-    func shows(_ f: Filed) -> Bool { !removal.things.contains(f) && f.chat != nil && f.chat != deleted && !app.locked(f.chat) }
+    func shows(_ f: Filed) -> Bool { there(f) && !app.locked(f.chat) }
+    /// It is kept, though the lock can hide it.
+    func there(_ f: Filed) -> Bool { !removal.things.contains(f) && f.chat != nil && f.chat != deleted }
 
     /// How often a Shortcut has changed what is open, so that a sheet over the chats gets out of the way.
     private(set) var granted = 0

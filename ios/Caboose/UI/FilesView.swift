@@ -8,7 +8,7 @@ struct FilesView: View {
     @Query(sort: \Document.changed, order: .reverse) private var documents: [Document]
     @Query(filter: #Predicate<Entry> { $0.file != nil }, sort: \Entry.created, order: .reverse) private var pictures: [Entry]
     @Query(filter: #Predicate<Attached> { !$0.gone && $0.entry != nil }, sort: \Attached.created, order: .reverse) private var attached: [Attached]
-    @State private var desk = FileDesk(selects: true)
+    @State var desk = FileDesk(selects: true)
     /// The long lists that are shown as a whole. They would hide that there is more below them.
     @State private var whole: Set<String> = []
     @Environment(\.dynamicTypeSize) private var type
@@ -16,10 +16,17 @@ struct FilesView: View {
 
     var body: some View {
         let papers = documents.map(Filed.document).filter(router.shows), files = attached.map(Filed.file).filter(router.shows), drawn = pictures.map(Filed.picture).filter(router.shows)
+        let locked = (documents.map(Filed.document) + attached.map(Filed.file) + pictures.map(Filed.picture)).contains { app.locked($0.chat) && router.there($0) }
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 10) { Display("Files", 44); Rule(heavy: true) }.padding(.bottom, 8)
-                if papers.isEmpty, files.isEmpty, drawn.isEmpty { Text("Nothing here yet. Documents that an answer writes are kept here, and the files and pictures of your chats.").voice(.body, Ink.soft).padding(.vertical, 20) }
+                if locked {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(HealthWords.lockedFiles).voice(.body).fixedSize(horizontal: false, vertical: true)
+                        Button(HealthWords.unlock) { Task { await app.lock.unlock() } }.buttonStyle(WordButton())
+                    }
+                    .padding(.top, 12)
+                } else if papers.isEmpty, files.isEmpty, drawn.isEmpty { Text("Nothing here yet. Documents that an answer writes are kept here, and the files and pictures of your chats.").voice(.body, Ink.soft).padding(.vertical, 20) }
                 list("Documents", papers, last: files.isEmpty && drawn.isEmpty)
                 list("Attached files", files, last: drawn.isEmpty)
                 section("Pictures", drawn.count, drawn, tiles)
@@ -30,7 +37,7 @@ struct FilesView: View {
         .navigationTitle("Files").toolbarTitleDisplayMode(.inline).toolbar { bar(papers + files + drawn) }.navigationBarBackButtonHidden(desk.chosen != nil)
         .safeAreaInset(edge: .bottom, spacing: 0) { together(papers + files + drawn) }
         .undoes().files(desk)
-        .onChange(of: drawn.map(\.id), initial: true) { desk.pictures = pictures.filter { router.shows(Filed.picture($0)) } }
+        .onChange(of: pictures.filter { router.there(.picture($0)) }.map(\.id), initial: true) { desk.pictures = pictures.filter { router.there(.picture($0)) } }
     }
 
     /// While files are chosen the bar says how many and has the ways out.
@@ -83,17 +90,19 @@ struct FilesView: View {
     fileprivate var picture: Entry?
     /// The pictures of the list, in its order, for the viewer to swipe through.
     fileprivate var pictures: [Entry] = []
+    /// The one of them that the viewer shows now.
+    fileprivate(set) var shown: Entry?
     fileprivate var reader: ChatModel?
     fileprivate var words: Attached?
-    fileprivate var shared: Filed?
+    var shared: Filed?
     fileprivate var more: Filed?
     /// What is asked for a folder to go into.
-    fileprivate var adding: Filed?
+    var adding: Filed?
     fileprivate var asks = false
     /// The files that are chosen for something together. Nil while nobody chooses.
     fileprivate(set) var chosen: Set<Filed>?
     fileprivate var parcel: Parcel?
-    fileprivate struct Parcel: Identifiable { let id = UUID(), urls: [URL] }
+    fileprivate struct Parcel: Identifiable { let id = UUID(), urls: [URL], chats: [Chat] }
     /// Whether the list can choose several.
     fileprivate let selects: Bool
     init(selects: Bool = false) { self.selects = selects }
@@ -101,18 +110,18 @@ struct FilesView: View {
     @ObservationIgnored fileprivate var next: (() -> Void)?
 
     fileprivate func share(_ some: [Filed], _ media: URL) {
-        Task { let urls = await DocFile.make(some, media: media); if !urls.isEmpty { parcel = Parcel(urls: urls) } }
+        Task { let urls = await DocFile.make(some, media: media); if !urls.isEmpty { parcel = Parcel(urls: urls, chats: some.compactMap(\.chat)) } }
     }
-    fileprivate func open(_ f: Filed, _ router: Router) {
+    func open(_ f: Filed, _ router: Router) {
         if let c = chosen { chosen = c.symmetricDifference([f]); return }
         switch f {
         case .chat(let c): router.open(c)
-        case .picture(let e): picture = e
+        case .picture(let e): shown = e; picture = e
         case .file(let f): words = f
         case .document(let d): if let c = d.chat { let m = router.model(c); m.reading = .init(doc: d.id); reader = m }
         }
     }
-    fileprivate func ask(_ f: Filed) { more = f; asks = true }
+    func ask(_ f: Filed) { more = f; asks = true }
     fileprivate func done() { let act = next; next = nil; act?() }
 }
 
@@ -122,17 +131,17 @@ private struct FileSheets: ViewModifier {
     @Environment(AppModel.self) private var app
     func body(content: Content) -> some View {
         content
-            .background { Color.clear.choices($desk.asks, desk.more?.name ?? "") { desk.more.map(actions) ?? [] } }
-            .addsToFolder($desk.adding)
-            .background { Color.clear.sheet(item: $desk.picture, onDismiss: desk.done) { e in PictureSheet(store: app.store, entry: e, removal: router.removal, toChat: { p in desk.next = { router.open(.picture(p)) } }, all: desk.pictures) } }
+            .background { Color.clear.choices($desk.asks, desk.more?.name ?? "") { desk.more.map(actions) ?? [] }.environment(\.underLock, app.onHealth(desk.more?.chat)) }
+            .background { Color.clear.addsToFolder($desk.adding).environment(\.underLock, app.onHealth(desk.adding?.chat)) }
+            .background { Color.clear.sheetUnderLock(item: $desk.picture, onDismiss: desk.done) { FilePicture(desk: desk, entry: $0) } }
             .background {
-                Color.clear.sheet(item: $desk.reader, onDismiss: desk.done) { c in
+                Color.clear.sheetUnderLock(item: $desk.reader, onDismiss: desk.done, covered: { app.onHealth($0.chat) }) { c in
                     DocumentSheet(chat: c, removal: router.removal) { if let d = c.chat?.paper(c.reading?.doc) { desk.next = { router.open(.document(d)) } } }
                 }
             }
-            .background { Color.clear.sheet(item: $desk.words, onDismiss: desk.done) { f in FileSheet(file: f, removal: router.removal) { desk.next = { router.open(.file(f)) } } } }
+            .background { Color.clear.sheetUnderLock(item: $desk.words, onDismiss: desk.done, covered: { app.onHealth($0.entry?.chat) }) { f in FileSheet(file: f, removal: router.removal) { desk.next = { router.open(.file(f)) } } } }
             .background {
-                Color.clear.sheet(item: $desk.shared) { f in
+                Color.clear.sheetUnderLock(item: $desk.shared, covered: { app.onHealth($0.chat) }, when: .closes) { f in
                     switch f {
                     case .document(let d): DocumentShare(name: d.name, kind: d.kind, text: d.newest?.text ?? "", store: app.store)
                     case .picture(let e): if let file = e.file { SystemShare(items: [app.store.media.appending(path: file)]).ignoresSafeArea() }
@@ -141,7 +150,7 @@ private struct FileSheets: ViewModifier {
                     }
                 }
             }
-            .background { Color.clear.sheet(item: $desk.parcel, onDismiss: DocFile.clear, content: several) }
+            .background { Color.clear.sheetUnderLock(item: $desk.parcel, onDismiss: DocFile.clear, covered: { $0.chats.contains(where: app.onHealth) }, when: .closes, content: several) }
             // An answer that changes the document goes on when the reader is closed.
             .onChange(of: desk.reader) { old, _ in if let old { old.reading = nil; router.left(old) } }
     }
@@ -153,6 +162,16 @@ private struct FileSheets: ViewModifier {
             + (Self.folders(f) ? [Choice(label: "Add to a folder", detail: "A copy goes into the folder", icon: "folder.badge.plus") { desk.adding = f }] : [])
             + (desk.selects ? [Choice(label: "Select", icon: "checkmark.circle") { desk.chosen = [f] }] : []) +
         [Choice(label: "Delete", icon: "trash", red: true) { desk.more = nil; router.removal.start(f) }]
+    }
+}
+/// The viewer of the pictures. A swipe can lead from a picture without the lock to one of a health folder, so the one in view decides.
+private struct FilePicture: View {
+    let desk: FileDesk, entry: Entry
+    @Environment(Router.self) private var router
+    @Environment(AppModel.self) private var app
+    var body: some View {
+        PictureSheet(store: app.store, entry: entry, removal: router.removal, toChat: { p in desk.next = { router.open(.picture(p)) } }, onShow: { desk.shown = $0 }, all: desk.pictures)
+            .underLock(app.onHealth((desk.shown ?? entry).chat))
     }
 }
 extension View {
