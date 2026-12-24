@@ -94,9 +94,9 @@ class RealtimeProbeTest {
     @Before fun reset() {
         Catalog.lists.value.keys.forEach { Catalog.forget(it) }
         RtRoutes.forget(); RealtimeProbe.forget()
-        RealtimeProbe.timeoutMs = 250; RealtimeProbe.spreadMs = 0
+        RealtimeProbe.timeoutMs = RtProbe.TIMEOUT_MS; RealtimeProbe.spreadMs = 0
     }
-    @After fun clear() { RealtimeProbe.forget() }
+    @After fun clear() { RealtimeProbe.forget(); RealtimeProbe.timeoutMs = RtProbe.TIMEOUT_MS }
 
     private fun list(body: String, url: String) = parseList(body)!!.copy(url = url)
     private fun sv(fake: Fake, key: String = "k") = ModelServer("first", fake.url, "Local", key)
@@ -149,6 +149,7 @@ class RealtimeProbeTest {
     }
 
     @Test fun aTimeoutIsUnknownAndTheNextListAsksAgain() = Fake(chat, Endpoint.SILENT).use { fake ->
+        RealtimeProbe.timeoutMs = 250
         val sv = sv(fake); val l = list(chat, fake.url)
         assertTrue(run(sv, l).isEmpty())
         assertEquals(1, fake.probes.size)
