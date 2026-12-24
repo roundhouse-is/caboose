@@ -793,8 +793,8 @@ nonisolated enum AgreementTerms {
                 if !stood.contains(key) { stood.append(key) }
                 if t.not { marks[key]?.remove(t.mail) }
             } else if !t.answers || says(t.mail).isEmpty { continue }
-            else if t.ticket == 0 { for k in marks.keys where other(k, t.mail) { marks[k]?.remove(t.mail) } }
-            else if let key {
+            // With 0 it is none of the tickets that the question named. What the mail marks by itself was not one of them.
+            else if t.ticket != 0, let key {
                 mark(key, t.mail); by["\(t.mail) \(key)"] = t.by
                 if t.by == CancelTold.you { stood.removeAll { $0 == key } }
             }
@@ -853,7 +853,8 @@ nonisolated enum AgreementTerms {
             // A mail that marked a ticket of another paper, or the booking of a ticket itself that was changed, is no question.
             if open == nil && marks.contains(where: { $0.value.contains(s) && (other($0.key, s) || !cancelSources.contains(s)) }) { continue }
             let may = built.filter { a in
-                guard tickets.contains(a.kind), other(a.key, s) else { return false }
+                // A ticket that this mail marks already is settled.
+                guard tickets.contains(a.kind), other(a.key, s), marks[a.key]?.contains(s) != true else { return false }
                 if let open { return open.contains(a.key) }
                 return kinds.contains(a.kind) && (groups[a.key] ?? []).contains { $0.entry.mail != s && ofTicket($0) && $0.entry.at <= at }
             }.sorted { (meta[$0.key]?.startDay ?? "", $0.key) < (meta[$1.key]?.startDay ?? "", $1.key) }

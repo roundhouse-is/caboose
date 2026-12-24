@@ -170,7 +170,7 @@ import Testing
     /// Every row of the table with a sure model, a wrong one and none, through the store as the app does it.
     @Test func theWordOfThePersonHoldsAgainstWhatComesNextWithAnyModel() async throws {
         let doc = try vectors("ticket-cancel-table"), base = list(doc, "entries").map(entry), table = list(doc, "cases")
-        #expect(table.count == 58)
+        #expect(table.count == 59)
         for c in table {
             for (name, paper) in [("sure", 2), ("wrong", 1), ("none", 0)] {
                 let store = try Store.temporary(), f = Folder(name: "Trip", at: Date(milliseconds: 1))

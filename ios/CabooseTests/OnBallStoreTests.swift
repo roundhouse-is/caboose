@@ -76,6 +76,15 @@ struct OnBallStoreTests {
         let done = FolderEntry(id: 3, kind: .closed, words: museum.words, value: museum.value, quote: "", mail: 0, at: at + 1000, plan: Closing(role: "start", leg: leg, entries: [1]).text)
         let trip = try #require(FolderTrip.of(FolderState([mail(1, at)], [museum, tour, done], zone: zone), zone, least: 1, doubts: true))
         #expect(trip.lines(now).map(\.stop.entry.id) == [2])
+
+        // Without a time, and with one order number or none, only their words tell them apart.
+        for booking in ["", "T-55"] {
+            var first = visit(1, "Harbour museum", booking), second = visit(2, "Fortress tour", ""), said = done
+            first.value = "2026-03-17"; second.value = "2026-03-17"; said.value = "2026-03-17"
+            said.plan = Closing(role: "start", leg: try #require(Leg.of(first)), entries: [1]).text
+            let day = try #require(FolderTrip.of(FolderState([mail(1, at)], [first, second, said], zone: zone), zone, least: 1, doubts: true))
+            #expect(day.timeless().filter(day.closed).map(\.stop.entry.id) == [1], "order \(booking)")
+        }
     }
 
     @Test func yesterdayTrainIsNotOnTheTopCardNorTermsOnThePage() {
