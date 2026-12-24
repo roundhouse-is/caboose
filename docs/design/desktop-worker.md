@@ -303,7 +303,7 @@ sequenceDiagram
 
 > **No longer holds:** The computer may also do what the person allowed for that place. Everything else still comes back as **Needs you**. How a lasting yes works is [open](your-computer.md#still-open).
 
-The computer only reads. The first step that would change or send something (a form submit, a download, a file write, a message) ends the computer's part. It hands the steps done so far and the waiting step back to the phone. The run becomes **NEEDS YOU** on the phone exactly like a run that stopped on iPhone today ([A run that cannot end alone](../architecture/scheduling.md#a-run-that-cannot-end-alone)): it shows under **Waiting for your OK**, opening it asks as any run does, and a tool set to always, or auto mode, goes on without a question on the phone. What the computer did is not done again. The desktop grants still apply to anything that then runs on the computer.
+The computer only reads. The first step that would change or send something (a form submit, a download, a file write, a message) ends the computer's part. It hands the steps done so far and the waiting step back to the phone. The run becomes **NEEDS YOU** on the phone exactly like a run that stopped on iPhone today ([A run that cannot end alone](../architecture/scheduling.md#a-run-that-cannot-end-alone)): it shows under **Waiting for you**, opening it asks as any run does, and a tool set to always, or auto mode, goes on without a question on the phone. What the computer did is not done again. The desktop grants still apply to anything that then runs on the computer.
 
 #### Coming back
 
