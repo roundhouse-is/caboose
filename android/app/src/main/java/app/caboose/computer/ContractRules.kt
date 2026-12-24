@@ -34,7 +34,7 @@ object ContractRules {
         val off = (news.news as? ComputerNews.SwitchedOff)?.content ?: return true
         if (state == null || state.news < news.n) return true
         if (off.service != null) return state.services.none { it.service == off.service }
-        return state.ai.computer_switched_off == true
+        return state.ai.ownIsSwitchedOff
     }
 
     /** What the phone signs when the person picked a file. Null when an id has another form: it could move a mark to another place. */
@@ -45,3 +45,6 @@ object ContractRules {
     fun answerPath(request: ComputerId) = if (RequestId.fits(request)) "answer/$request" else null
     fun parcelPath(parcel: ComputerId) = if (RequestId.fits(parcel)) "parcel/$parcel" else null
 }
+
+/** The computer's own AI is switched off for this phone, whoever answers in the meantime. */
+internal val ComputerAi.ownIsSwitchedOff get() = computerSwitchedOff == true

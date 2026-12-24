@@ -90,7 +90,7 @@ data class ComputerAi (
 	/// Somebody at the computer switched its own AI off for this phone, also while a service
 	/// answers. It is true or missing, and missing only means "not switched off for you". It does
 	/// not say that there is an AI, or that it is ready. Since contract 3.
-	val computer_switched_off: Boolean? = null
+	val computerSwitchedOff: Boolean? = null
 )
 
 /// The answer to a card, `Done` at once. The computer looks at the folder when the work begins. If it

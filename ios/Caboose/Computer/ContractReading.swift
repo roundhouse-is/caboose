@@ -21,7 +21,7 @@ nonisolated enum ContractReading {
             let service = j["service"] != nil
             let looked = j["type"]?.text == "looked"
             return .object(fields.map { f in
-                if f.key == "computer_switched_off" { return .init(f.key, f.value.flag == true ? .bool(true) : .null) }
+                if f.key == "computerSwitchedOff" { return .init(f.key, f.value.flag == true ? .bool(true) : .null) }
                 if let n = number(f.key, f.value) { return .init(f.key, .int(n)) }
                 if texts.contains(f.key), let text = cleaned(f.value, most(f.key, j)) { return .init(f.key, text) }
                 if looked, f.key == "content", case .object(let content) = f.value { return .init(f.key, Self.looked(content)) }
@@ -104,6 +104,9 @@ nonisolated enum ComputerCan: String, CaseIterable, Sendable {
     case chat, services, folders, fetch, jobs, sort, lookInto
 
     static func read(_ words: [String]) -> Set<ComputerCan> { Set(words.compactMap(Self.init)) }
+    /// What the app shows. The phone has an AI of its own, so that of a computer, with the services there, is left out until the person has turned
+    /// it on. A computer that gets one later changes nothing here by itself.
+    static func offered(_ words: [String], aiTurnedOn: Bool = false) -> Set<ComputerCan> { aiTurnedOn ? read(words) : read(words).subtracting([.chat, .services]) }
 }
 
 /// What an old file had and the new one has not.

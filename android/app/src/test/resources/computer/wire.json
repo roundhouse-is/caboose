@@ -1203,7 +1203,7 @@
           "answers": {
             "type": "computer"
           },
-          "computer_switched_off": true,
+          "computerSwitchedOff": true,
           "photos": {
             "content": {
               "service": "4"
@@ -3646,7 +3646,7 @@
         "answers": {
           "type": "computer"
         },
-        "computer_switched_off": true,
+        "computerSwitchedOff": true,
         "photos": {
           "content": {
             "service": "4"
@@ -5790,7 +5790,7 @@
           },
           "type": "service"
         },
-        "computer_switched_off": null,
+        "computerSwitchedOff": null,
         "photos": {
           "type": "thisPhone"
         },
@@ -5848,7 +5848,7 @@
         "answers": {
           "type": "thisPhone"
         },
-        "computer_switched_off": null,
+        "computerSwitchedOff": null,
         "photos": {
           "type": "nobody"
         },
@@ -5903,7 +5903,7 @@
         "answers": {
           "type": "nobody"
         },
-        "computer_switched_off": null,
+        "computerSwitchedOff": null,
         "photos": {
           "type": "computer"
         },
@@ -5955,7 +5955,7 @@
         "answers": {
           "type": "computer"
         },
-        "computer_switched_off": null,
+        "computerSwitchedOff": null,
         "photos": {
           "content": {
             "service": "4"
@@ -6018,7 +6018,7 @@
           },
           "type": "service"
         },
-        "computer_switched_off": null,
+        "computerSwitchedOff": null,
         "photos": {
           "type": "thisPhone"
         },
@@ -6071,7 +6071,7 @@
         "answers": {
           "type": "thisPhone"
         },
-        "computer_switched_off": true,
+        "computerSwitchedOff": true,
         "photos": {
           "type": "nobody"
         },
@@ -6128,7 +6128,7 @@
         "answers": {
           "type": "nobody"
         },
-        "computer_switched_off": null,
+        "computerSwitchedOff": null,
         "photos": {
           "type": "computer"
         },

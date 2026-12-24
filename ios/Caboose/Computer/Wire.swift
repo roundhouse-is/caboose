@@ -184,9 +184,9 @@ nonisolated public struct ComputerAi: Codable, Sendable, Equatable, Hashable {
 	/// Somebody at the computer switched its own AI off for this phone, also while a service
 	/// answers. It is true or missing, and missing only means "not switched off for you". It does
 	/// not say that there is an AI, or that it is ready. Since contract 3.
-	public let computer_switched_off: Bool?
+	public let computerSwitchedOff: Bool?
 
-	public init(state: ComputerAiState, room: Int, answers: ComputerDoer, photos: ComputerDoer, voice: ComputerDoer, aloud: ComputerDoer, pictures: ComputerDoer, computer_switched_off: Bool?) {
+	public init(state: ComputerAiState, room: Int, answers: ComputerDoer, photos: ComputerDoer, voice: ComputerDoer, aloud: ComputerDoer, pictures: ComputerDoer, computerSwitchedOff: Bool?) {
 		self.state = state
 		self.room = room
 		self.answers = answers
@@ -194,7 +194,7 @@ nonisolated public struct ComputerAi: Codable, Sendable, Equatable, Hashable {
 		self.voice = voice
 		self.aloud = aloud
 		self.pictures = pictures
-		self.computer_switched_off = computer_switched_off
+		self.computerSwitchedOff = computerSwitchedOff
 	}
 }
 

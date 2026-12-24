@@ -100,6 +100,6 @@ sealed interface Standing {
         }
 
         /** The one that would answer is the computer's own, and somebody there switched it off. */
-        private val ComputerAi.itsOwnIsOff get() = computer_switched_off == true && answers == ComputerDoer.Computer
+        private val ComputerAi.itsOwnIsOff get() = ownIsSwitchedOff && answers == ComputerDoer.Computer
     }
 }

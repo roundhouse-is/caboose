@@ -34,7 +34,7 @@ object ContractReading {
      */
     fun known(e: JsonElement): JsonElement = when (e) {
         is JsonObject -> JsonObject(e.mapValues { (key, value) ->
-            if (key == "computer_switched_off") value.takeIf { it is JsonPrimitive && !it.isString && it.content == "true" } ?: JsonNull
+            if (key == SWITCHED_OFF) value.takeIf { it is JsonPrimitive && !it.isString && it.content == "true" } ?: JsonNull
             else if (value is JsonPrimitive && !value.isString && value.doubleOrNull != null) number(key, value)
             else if (key in TEXTS && value is JsonPrimitive && value.isString) JsonPrimitive(ComputerText.clean(value.content, most(key, e)))
             else if (key in TEXTS && value is JsonArray) JsonArray(value.map { if (it is JsonPrimitive && it.isString) JsonPrimitive(ComputerText.clean(it.content, ComputerText.FILE)) else known(it) })
@@ -45,6 +45,8 @@ object ContractReading {
         else -> e
     }
 
+    /** The one name of a field that this app looks for by itself. */
+    private val SWITCHED_OFF = ComputerAi::computerSwitchedOff.name
     /** What is only shown. `from` and `to` are texts where a file is moved. */
     private val TEXTS = setOf("name", "thing", "place", "inside", "title", "note", "by", "from", "to", "words", "app", "language")
     /** A file has a longer name than a person or a computer. */
@@ -100,7 +102,14 @@ val ComputerItem.shown get() = ComputerText.clean(path, ComputerText.FILE)
 enum class ComputerCan(val word: String) {
     Chat("chat"), Services("services"), Folders("folders"), Fetch("fetch"), Jobs("jobs"), Sort("sort"), LookInto("lookInto");
 
-    companion object { fun read(words: List<String>): Set<ComputerCan> = entries.filterTo(mutableSetOf()) { it.word in words } }
+    companion object {
+        fun read(words: List<String>): Set<ComputerCan> = entries.filterTo(mutableSetOf()) { it.word in words }
+        /**
+         * What the app shows. The phone has an AI of its own, so that of a computer, with the services there, is left out until the person has
+         * turned it on. A computer that gets one later changes nothing here by itself.
+         */
+        fun offered(words: List<String>, aiTurnedOn: Boolean = false): Set<ComputerCan> = if (aiTurnedOn) read(words) else read(words) - setOf(Chat, Services)
+    }
 }
 
 /** What an old file had and the new one has not. */

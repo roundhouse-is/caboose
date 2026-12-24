@@ -33,7 +33,7 @@ nonisolated enum ContractRules {
     static func isStillNews(_ news: ComputerNumbered, _ state: ComputerState?) -> Bool {
         guard case .switchedOff(let off) = news.news, let state, state.news >= news.n else { return true }
         if let service = off.service { return !state.services.contains { $0.service == service } }
-        return state.ai.computer_switched_off == true
+        return state.ai.ownIsSwitchedOff
     }
 
     /// What the phone signs when the person picked a file. Nil when an id has another form: it could move a mark to another place.
@@ -44,4 +44,9 @@ nonisolated enum ContractRules {
     /// Where an answer or a file is fetched, below the number of the contract. Nil when the id has another form and could lead elsewhere.
     static func answerPath(_ request: ComputerId) -> String? { RequestId.fits(request) ? "answer/\(request)" : nil }
     static func parcelPath(_ parcel: ComputerId) -> String? { RequestId.fits(parcel) ? "parcel/\(parcel)" : nil }
+}
+
+nonisolated extension ComputerAi {
+    /// The computer's own AI is switched off for this phone, whoever answers in the meantime.
+    var ownIsSwitchedOff: Bool { computerSwitchedOff == true }
 }

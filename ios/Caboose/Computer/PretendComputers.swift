@@ -129,7 +129,7 @@ import UIKit
             news: 1, computer: .init(name: name(id), system: id == Self.second ? .linux : .mac, paused: going.contains("paused") ? .init(until: Int64(hour + 7200)) : nil),
             you: .init(name: "Phone", may: .ownThings(.init(fetch: false)), leaves: nil, paused: false),
             others: going.contains("others") ? [.init(name: "Anna", fetch: false), .init(name: "Ben", fetch: false)] : [],
-            ai: .init(state: .notTurnedOn, room: 0, answers: .nobody, photos: .nobody, voice: .nobody, aloud: .nobody, pictures: .nobody, computer_switched_off: nil),
+            ai: .init(state: .notTurnedOn, room: 0, answers: .nobody, photos: .nobody, voice: .nobody, aloud: .nobody, pictures: .nobody, computerSwitchedOff: nil),
             can: ["folders", "jobs"], services: [], folders: none ? [] : folders.map { .init(folder: $0.folder, name: $0.name, files: $0.files, away: gone($0.folder)) }, ownFolder: .init(things: none ? 0 : 12, bytes: none ? 0 : 48_000_000, largest: nil, short: false), works: [], asks: [])
     }
 
