@@ -236,6 +236,64 @@ class TripReceiptsTest {
         assertTrue("a receipt with no merchant matches on amount and currency", covered(offer("", "14.20 EUR", "2027-03-19T10:00:00+00:00")))
     }
 
+    /** A mail with a payment of [amount], and the entry read from it. */
+    private fun fromMail(id: Long, entryId: Long, amount: String, day: String, merchant: String) =
+        FolderMail(id = 900 + entryId, folderId = id, account = "1", box = "all", uid = 900 + entryId, sender = "billing@rides.example", senderName = merchant, subject = "Your receipt", at = ms("${day}T19:00:00+00:00"), text = "Total paid: $amount.", place = FolderMail.IN) to
+            handAdded(id, entryId, amount, day, merchant).copy(source = FolderEntry.MAIL, sourceId = 900 + entryId)
+
+    @Test fun aTypedPaymentAndTheSameOneFromAMailCountOnceAfterThePersonSaidSo() = runBlocking {
+        val dao = FakeFolders(); val id = tripFolder(dao)
+        val (mail, read) = fromMail(id, 21, "24.80 EUR", "2027-03-20", "Taxi Rank Lisboa")
+        val state = FolderState(listOf(mail), dao.entriesOnce(id) + handAdded(id, 20, "24.80 EUR", "2027-03-19", "Taxi Rank") + read, zone)
+        fun total(items: List<FolderExpenses.ExpenseItem>) = FolderExpenses.totals(items).single().total
+        val open = FolderExpenses.items(state, zone)
+        assertEquals("both count until it is answered", BigDecimal("49.60"), total(open))
+        val twin = FolderExpenses.twins(open, emptyMap()).single()
+        assertEquals(20L to 21L, twin.typed.id to twin.read.id)
+
+        val care = FolderCare(work(dao, Backend(own, emptyList())))
+        suspend fun said() = FolderTold.of(dao.one(id)!!).movedSame
+        care.samePayment(id, twin.key, true)
+        val once = FolderExpenses.items(state, zone, said())
+        assertEquals(BigDecimal("24.80"), total(once))
+        assertEquals("the one with the mail stays", listOf(21L), once.map { it.id })
+        assertEquals("Added by hand too", once.single().duplicateNote)
+        assertTrue(FolderExpenses.twins(once, said()).isEmpty())
+
+        care.samePayment(id, twin.key, false)
+        val two = FolderExpenses.items(state, zone, said())
+        assertEquals(BigDecimal("49.60"), total(two))
+        assertTrue("it is asked once", FolderExpenses.twins(two, said()).isEmpty())
+
+        care.samePayment(id, twin.key, null)
+        assertEquals("Undo asks again", 1, FolderExpenses.twins(FolderExpenses.items(state, zone, said()), said()).size)
+    }
+
+    @Test fun twoRealPaymentsOfOneSumStayTwo() = runBlocking {
+        val dao = FakeFolders(); val id = tripFolder(dao)
+        val (mail, read) = fromMail(id, 22, "24.80 EUR", "2027-03-19", "Taxi Rank")
+        val state = FolderState(listOf(mail), dao.entriesOnce(id) + handAdded(id, 20, "24.80 EUR", "2027-03-19", "Taxi Rank") + handAdded(id, 21, "24.80 EUR", "2027-03-19", "Taxi Rank") + read, zone)
+        val same = mapOf(FolderState.pairKey(20, 22) to true, FolderState.pairKey(21, 22) to true)
+        val items = FolderExpenses.items(state, zone, same)
+        assertEquals("one mail stands for one typed payment", setOf(21L, 22L), items.map { it.id }.toSet())
+        assertEquals(BigDecimal("49.60"), FolderExpenses.totals(items).single().total)
+        assertTrue(FolderExpenses.twins(items, same).isEmpty())
+    }
+
+    @Test fun onlyALikePaymentIsAskedAbout() = runBlocking {
+        val dao = FakeFolders(); val id = tripFolder(dao)
+        fun asked(amount: String, day: String, merchant: String): Int {
+            val (mail, read) = fromMail(id, 21, amount, day, merchant)
+            val state = FolderState(listOf(mail), runBlocking { dao.entriesOnce(id) } + handAdded(id, 20, "24.80 EUR", "2027-03-18", "Taxi Rank") + read, zone)
+            return FolderExpenses.twins(FolderExpenses.items(state, zone), emptyMap()).size
+        }
+        assertEquals(1, asked("24.80 EUR", "2027-03-21", "Taxi Rank"))
+        assertEquals("another sum", 0, asked("24.90 EUR", "2027-03-18", "Taxi Rank"))
+        assertEquals("another currency", 0, asked("24.80 GBP", "2027-03-18", "Taxi Rank"))
+        assertEquals("another seller", 0, asked("24.80 EUR", "2027-03-18", "Cafe Aurora"))
+        assertEquals("four days later", 0, asked("24.80 EUR", "2027-03-22", "Taxi Rank"))
+    }
+
     @Test fun aLookDoesNotOfferAReceiptTheFolderAlreadyHasAsAnExpense() = runBlocking {
         val hotel = full(1L, "billing@stays.example", "Hotel Miradouro", "Hotel Miradouro receipt", "2027-03-18T15:05:00+00:00", "<stay@stays.example>", "Hotel Miradouro receipt.\nTotal paid: 450.30 EUR.")
         val taxi = full(2L, "receipts@taxis.example", "Taxis Lisboa", "Your ride receipt", "2027-03-18T21:15:00+00:00", "<taxi@rides.example>", "Taxi ride receipt.\nTotal paid: 14.20 EUR.")

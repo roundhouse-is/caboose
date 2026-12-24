@@ -43,6 +43,8 @@ class FolderCare(private val work: FolderWork) {
     }
     private suspend fun note(id: Long, to: (FolderTold) -> FolderTold) { val f = dao.one(id) ?: return; val old = FolderTold.of(f); val new = to(old); if (new != old) dao.setTold(id, FolderTold.write(new)) }
     suspend fun tell(id: Long, to: (FolderTold) -> FolderTold) = FolderWork.writing.withLock { note(id, to) }
+    /** The person says whether the two payments of [key] are one, see [FolderExpenses.twins]. Null takes the answer back. */
+    suspend fun samePayment(id: Long, key: String, yes: Boolean?) = tell(id) { t -> t.copy(movedSame = if (yes == null) t.movedSame - key else t.movedSame + (key to yes)) }
 
     /** A notice for a folder: its [lines], the first [lead] is what it opens at and what its buttons mean. [mail]: a follow-up can be read. [quiet]: it takes the place of the one that is out. [write]: a follow-up can be written. [keys]: the notices it says. */
     class Notice(val folder: Folder, val lines: List<String>, val lead: Nudge, val canMove: Boolean, val mail: Boolean, val quiet: Boolean, val write: Boolean, val keys: List<String> = emptyList())

@@ -655,7 +655,8 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                     Text(if (news.waiting == 1) "1 new mail waits under Not sure about." else "${news.waiting} new mails wait under Not sure about.", style = T.body, color = C.text, modifier = Modifier.padding(14.dp))
                 }
             } }
-            val expenses: @Composable () -> Unit = { ExpensesPart(f, state, files, closed = closed, busy = now?.running == true, onAddExpense = { addingAt = AddChoice.Expense to null }, onFix = { fixing = it.id }, onSnack = { scope.launch { snack.showSnackbar(it) } }) }
+            val expenses: @Composable () -> Unit = { ExpensesPart(f, state, files, closed = closed, busy = now?.running == true, onAddExpense = { addingAt = AddChoice.Expense to null }, onFix = { fixing = it.id }, onSnack = { scope.launch { snack.showSnackbar(it) } },
+                onSame = { t, yes -> away(if (yes) "Counted once" else "Both are counted") { w -> FolderCare(w).samePayment(id, t.key, yes); { FolderCare(it).samePayment(id, t.key, null) } } }) }
             val afterTrip = phase?.name == TripPhase.AFTER
             if (afterTrip) expenses()
             if (trip != null && clock != null) CompositionLocalProvider(LocalChips provides chips) {

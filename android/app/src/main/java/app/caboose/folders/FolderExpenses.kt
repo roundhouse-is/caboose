@@ -41,9 +41,23 @@ object FolderExpenses {
         val fileId: Long,
         val duplicateNote: String = "",
         val refund: Boolean = false,
+        /** The entries that this row speaks for besides its own. */
+        val with: List<Long> = emptyList(),
+        /** The person typed or said the same payment, and it is this row. */
+        val alsoTyped: Boolean = false,
     ) {
         val counted: Boolean get() = !needsCompare && !refund
         val shown: String get() = shownAmount(amount, currency)
+        val line: String get() = listOf(merchant.ifBlank { "Expense" }, shown, FolderTrip.on(day)).joinToString(", ")
+        /** Only the person says that it was paid, no mail and no receipt. */
+        internal val typed get() = (entry.added || entry.said) && !isMail && !isPaper
+        internal val read get() = (isMail || isPaper) && !alsoTyped
+    }
+
+    /** A payment that the person typed or said and one from a mail or a receipt that may be the same. */
+    class Twin(val typed: ExpenseItem, val read: ExpenseItem) {
+        /** Under this the answer is kept in [FolderTold.movedSame]. */
+        val key: String get() = FolderState.pairKey(typed.id, read.id)
     }
 
     data class CurrencyTotal(val currency: String, val total: BigDecimal) {
@@ -109,9 +123,10 @@ object FolderExpenses {
 
     /**
      * Extracts live paid expenses from [state], deduplicating when a mail receipt and a photo receipt share
-     * day + merchant + amount. Items marked Compare are excluded from totals until resolved.
+     * day + merchant + amount. Items marked Compare are excluded from totals until resolved. A typed payment and one that was read are one
+     * row only when the person said so in [same], see [FolderTold.movedSame] and [twins].
      */
-    fun items(state: FolderState, zone: ZoneId): List<ExpenseItem> {
+    fun items(state: FolderState, zone: ZoneId, same: Map<String, Boolean> = emptyMap()): List<ExpenseItem> {
         // A trip counts what is dated from its first day to the day after its last. What the person typed or said they paid always
         // counts: people pay before and after a trip.
         val tripWindow = state.trip?.let(::tripWindow)
@@ -184,10 +199,44 @@ object FolderExpenses {
                     duplicateNote = note,
                     fileId = if (kept.fileId != 0L) kept.fileId else extra.fileId,
                     refund = kept.refund || extra.refund,
+                    with = kept.with + extra.id + extra.with,
                 )
             }
         }
+        for (typed in out.filter { it.typed }) {
+            val i = out.indexOfFirst { it.read && samePayment(typed, it) && said(typed, it, same) == true }
+            if (i < 0) continue
+            val read = out[i]; val with = read.with + typed.id
+            // While the amount of the receipt is not checked, what the person typed counts.
+            out[i] = if (read.needsCompare) typed.copy(isPaper = read.isPaper, isMail = read.isMail, mailId = read.mailId, fileId = read.fileId, alsoTyped = true, with = read.with + read.id,
+                duplicateNote = "Also matched ${if (read.isMail) "mail" else "photo"}: ${read.sourceLabel}")
+            else read.copy(paidWith = read.paidWith.ifBlank { typed.paidWith }, alsoTyped = true, with = with,
+                duplicateNote = listOf(read.duplicateNote, if (typed.entry.said) "You said this too" else "Added by hand too").filter { it.isNotEmpty() }.joinToString(" · "))
+            out.removeAll { it === typed }
+        }
         return out
+    }
+
+    /** Days between which a typed payment and one that was read may be the same: a mail often comes later, or the person typed another day. */
+    private const val NEAR = 3L
+
+    private fun samePayment(a: ExpenseItem, b: ExpenseItem) = a.currency == b.currency && a.amount.compareTo(b.amount) == 0 && !a.refund && !b.refund
+    /** What the person said about two rows, by any of the entries that they speak for. Null when nothing. */
+    private fun said(a: ExpenseItem, b: ExpenseItem, same: Map<String, Boolean>): Boolean? {
+        val l = (a.with + a.id).flatMap { x -> (b.with + b.id).mapNotNull { y -> same[FolderState.pairKey(x, y)] } }
+        return if (l.isEmpty()) null else l.any { it }
+    }
+
+    /**
+     * What the person is asked about: a typed and a read payment that both count, of one sum and one seller and near in time, about which
+     * they said nothing yet in [same]. Only the person can tell, since two rides can cost the same.
+     */
+    fun twins(items: List<ExpenseItem>, same: Map<String, Boolean>): List<Twin> = items.filter { it.typed && it.counted }.mapNotNull { t ->
+        val name = normMerchant(t.merchant)
+        items.firstOrNull { r ->
+            r.read && r.counted && samePayment(t, r) && Math.abs(java.time.temporal.ChronoUnit.DAYS.between(t.day, r.day)) <= NEAR && said(t, r, same) == null &&
+                normMerchant(r.merchant).let { m -> name.isEmpty() || m.isEmpty() || m in name || name in m }
+        }?.let { Twin(t, it) }
     }
 
     fun totals(items: List<ExpenseItem>): List<CurrencyTotal> {

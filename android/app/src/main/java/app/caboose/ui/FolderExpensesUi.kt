@@ -59,10 +59,12 @@ internal fun ExpensesPart(
     onAddExpense: () -> Unit,
     onFix: (FolderEntry) -> Unit,
     onSnack: (String) -> Unit,
+    onSame: (FolderExpenses.Twin, Boolean) -> Unit = { _, _ -> },
 ) {
     val ctx = LocalContext.current
     val told = remember(f.told) { FolderTold.of(f) }
-    val items = remember(state) { FolderExpenses.items(state, ZoneId.systemDefault()) }
+    val items = remember(state, told.movedSame) { FolderExpenses.items(state, ZoneId.systemDefault(), told.movedSame) }
+    val twin = remember(items, closed) { if (closed) null else FolderExpenses.twins(items, told.movedSame).firstOrNull() }
     var hidden by remember(f.id) { mutableStateOf(emptySet<String>()) }
     val zone = remember { ZoneId.systemDefault() }
     val offers = if (closed) emptyList() else told.receipts.filterNot { o ->
@@ -112,6 +114,7 @@ internal fun ExpensesPart(
                     }
                 }
             }
+            twin?.let { t -> SamePaymentCard(t) { yes -> onSame(t, yes) } }
             byDay.forEach { dayGroup ->
                 val dayHeading = FolderTrip.on(dayGroup.day)
                 val dayTotal = dayGroup.totals.joinToString(", ") { it.shown }
@@ -186,6 +189,26 @@ private fun ReceiptOffersCard(
                     if (offers.size > 1) TextAction("Pick", C.text) { if (!busy) onPick() }
                     TextAction(addLabel, C.accentText) { if (!busy) onAddAll() }
                 }
+            }
+        }
+    }
+}
+
+/** One question at a time, as about two papers of one bill. Both count until it is answered. */
+@Composable
+private fun SamePaymentCard(t: FolderExpenses.Twin, answer: (Boolean) -> Unit) {
+    Panel(border = C.amber, fill = C.amberBg) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Is this the same payment?", style = T.bold, color = C.text, modifier = Modifier.semantics { heading() })
+            for ((label, item) in listOf(t.typed.sourceLabel to t.typed, (if (t.read.isMail) "From a mail" else "From a receipt") to t.read)) {
+                Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(label, style = T.small, color = C.text2)
+                    Text(item.line, style = T.body, color = C.text)
+                }
+            }
+            ButtonPair {
+                PrimaryButton("Same payment", spoken = "These two are the same payment") { answer(true) }
+                OutlineButton("Not the same", spoken = "These two are not the same payment") { answer(false) }
             }
         }
     }

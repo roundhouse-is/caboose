@@ -50,7 +50,7 @@ data class FolderTold(
     val said: Map<String, String> = emptyMap(),
     /** What the person moved with Later, and to which day. */
     val moved: Map<String, String> = emptyMap(),
-    /** Answers whether two appointment or deadline entries are the same one moved, by their ids as "a:b". */
+    /** Answers whether two appointment or deadline entries are the same one moved, and what the person said about two payments, by their ids as "a:b". */
     val movedSame: Map<String, Boolean> = emptyMap(),
     /** What the notice says that is out now. */
     val out: List<String> = emptyList(),
