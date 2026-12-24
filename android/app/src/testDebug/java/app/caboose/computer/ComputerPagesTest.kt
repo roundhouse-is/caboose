@@ -23,6 +23,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Rule
@@ -300,6 +303,16 @@ class ComputerPagesTest {
     private fun odd(pretend: PretendComputers, bound: Duration = 30.seconds, now: () -> Long = { NOW }, change: (ComputerLine) -> ComputerLine) =
         ComputerDesk(store, PretendComputers.FIRST, { id, _ -> change(pretend.line(id)) }, bound, now)
     private fun fullDisk() = File(dir.root, "known.json.new").mkdirs()
+
+    /** The page says which of the two, and the row that it does not go on like this. */
+    @Test fun theRowSaysThatOneOfThemNeedsAnUpdate() = runBlocking {
+        val said = Json.parseToJsonElement(javaClass.getResource("/computer/pages.json")!!.readText()).jsonObject.getValue("needsUpdate").jsonPrimitive.content
+        val pretend = PretendComputers(""); scan(pretend); val desk = desk(pretend)
+        fun row(network: Boolean = true) = ComputerPageWords.setting(desk.view.value, network, NOW)
+        for (word in listOf("old", "new")) { pretend.set(word); desk.refresh(); assertEquals(word, ComputerWords.Setting(said, amber = true), row()) }
+        assertEquals("Cannot be reached", row(network = false).value)
+        pretend.set(""); desk.refresh(); assertEquals("Ready", row().value)
+    }
 
     /** A full disk is said, and the computer is still there after it. */
     @Test fun aFullDiskIsNoCrashAndTakesNothingAway() = runBlocking {

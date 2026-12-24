@@ -66,7 +66,7 @@ final class ComputerShotsUITests: ScreenTest {
         connected("paused"); seen("is paused until"); shots("33-computer-paused")
         connected("off"); seen("cannot be reached"); shots("34-computer-away")
         tap("Disconnect"); seen("It cannot be reached right now"); shots("35-disconnect-away"); tap("Stay")
-        connected("old"); seen("Update Caboose on the computer first."); shots("36-computer-update")
+        connected("old"); seen("Update Caboose on the computer first."); shots("36-computer-update"); back(); seen("Needs an update"); shots("09-settings-update")
         connected("clock"); seen("could not be checked."); shots("41-computer-not-checked")
         for _ in 0..<3 { tap("Try again") }
         XCTAssert(button("Connect again").waitForExistence(timeout: patience)); if large { app.swipeDown() }; shots("44-computer-new-code"); tap("Connect again"); seen("Hold this phone")

@@ -459,6 +459,15 @@ private final class Here {}
         #expect(desk.view.reach == .failed && ComputerPageWords.setting(desk.view, network: true, now: now).value == "Something went wrong")
     }
 
+    /// The page says which of the two needs it, and the row that it does not go on like this.
+    @Test(.timeLimit(.minutes(1))) func theRowSaysThatOneOfThemNeedsAnUpdate() async throws {
+        let pretend = PretendComputers(""); await scan(pretend); let desk = desk(pretend), said = try #require(pages()["needsUpdate"]?.text)
+        func row(_ network: Bool = true) -> ComputerWords.Setting { ComputerPageWords.setting(desk.view, network: network, now: now) }
+        for word in ["old", "new"] { pretend.set(word); await desk.refresh(); #expect(row() == .init(value: said, amber: true), "\(word)") }
+        #expect(row(false).value == "Cannot be reached")
+        pretend.set(""); await desk.refresh(); #expect(row().value == "Ready")
+    }
+
     /// Connected and then back instead of Continue: the row in Settings and the list have it.
     @Test(.timeLimit(.minutes(1))) func aComputerIsInTheListAsSoonAsItIsConnected() async throws {
         let pretend = PretendComputers(""), shelf = ComputerShelf(store, line: { id, _ in pretend.line(id) })

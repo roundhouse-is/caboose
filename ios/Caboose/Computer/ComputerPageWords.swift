@@ -17,6 +17,8 @@ nonisolated enum ComputerPageWords {
     static let compareHow = "Are they the same? Then say yes on the computer. If not, say no on the computer."
     /// The value in Settings before there is a computer.
     static let needs = "Needs Caboose on your computer"
+    /// The value when this phone or the computer has to be updated first. Its page says which.
+    static let needsUpdate = "Needs an update"
     static let needsHow = "For this, Caboose has to be on your computer too."
     static let finished = "Done", removeOld = "Remove the old one", keepBoth = "Keep both", failed = "That did not work.", disconnecting = "Disconnecting"
     static let later = "Later", stop = "Stop", done = "Continue", connected = "Connected", notConnected = "Not connected", scanNew = "Scan a new code"
@@ -136,6 +138,7 @@ nonisolated enum ComputerPageWords {
     /// The value of one computer in Settings and in the list of all. Blank until it was asked.
     @MainActor static func setting(_ view: ComputerDesk.View, network: Bool, now: Int) -> ComputerWords.Setting {
         guard view.reach != .asking, let stands = view.standing(network: network, now: now)?.worker else { return .init(value: "") }
+        if view.reach == .updatePhone || view.reach == .updateComputer, stands != .noNetwork { return .init(value: needsUpdate, amber: true) }
         return view.reach == .failed && stands == .ready ? .init(value: "Something went wrong") : ComputerWords.setting([stands])
     }
 

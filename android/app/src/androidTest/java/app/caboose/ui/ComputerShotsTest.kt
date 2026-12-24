@@ -130,6 +130,7 @@ class ComputerShotsTest {
         tap(ComputerPageWords.STAY)
         open("paused"); wait("is paused until"); shot("33-computer-paused")
         open("old"); wait("Update Caboose on the computer first."); shot("36-computer-update")
+        page.runOnIdle { settings.value = true }; wait(ComputerPageWords.NEEDS_UPDATE); shot("09-settings-update"); page.runOnIdle { settings.value = false }
         open("clock"); wait("could not be checked."); shot("41-computer-not-checked")
         // Taps while a try is under way are the same try.
         repeat(3) { page.waitUntil(5_000) { has(ComputerPageWords.TRY_AGAIN) }; tap(ComputerPageWords.TRY_AGAIN); page.waitForIdle() }; wait(ComputerPageWords.CONNECT_AGAIN); shot("44-computer-new-code")

@@ -21,6 +21,8 @@ object ComputerPageWords {
     const val COMPARE_HOW = "Are they the same? Then say yes on the computer. If not, say no on the computer."
     /** The value in Settings before there is a computer. */
     const val NEEDS = "Needs Caboose on your computer"
+    /** The value when this phone or the computer has to be updated first. Its page says which. */
+    const val NEEDS_UPDATE = "Needs an update"
     const val NEEDS_HOW = "For this, Caboose has to be on your computer too."
     const val LATER = "Later"
     const val FINISHED = "Done"
@@ -181,7 +183,9 @@ object ComputerPageWords {
     /** The value of one computer in Settings and in the list of all. Blank until it was asked. */
     fun setting(view: ComputerDesk.View, network: Boolean, now: Long): ComputerWords.Setting {
         val standing = view.standing(network, now)?.worker
+        val update = view.reach == ComputerDesk.Reach.UpdatePhone || view.reach == ComputerDesk.Reach.UpdateComputer
         return if (standing == null || view.reach == ComputerDesk.Reach.Asking) ComputerWords.Setting("")
+            else if (update && standing != Standing.NoNetwork) ComputerWords.Setting(NEEDS_UPDATE, amber = true)
             else if (view.reach == ComputerDesk.Reach.Failed && standing == Standing.Ready) ComputerWords.Setting("Something went wrong") else ComputerWords.setting(listOf(standing))
     }
 

@@ -19,6 +19,7 @@
     "old": "Remove the old one?",
     "oldHow": "Studio is still on this phone from before. If it is a computer that you still use, keep both."
   },
+  "needsUpdate": "Needs an update",
   "newCodeDoesNotHelp": ["UpdatePhone", "UpdateComputer"],
   "not": [
     { "why": "UsedByAnother", "title": "Somebody else used this code.", "rest": "Was that not you or someone you know? Then take that phone out at the computer." },
