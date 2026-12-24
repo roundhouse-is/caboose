@@ -279,6 +279,9 @@ interface FolderDao {
     @Query("SELECT * FROM folder_mails WHERE folderId = :id ORDER BY at DESC, id DESC") suspend fun mailsOnce(id: Long): List<FolderMail>
     @Query("SELECT * FROM folder_entries WHERE folderId = :id ORDER BY at DESC, id DESC") fun entries(id: Long): Flow<List<FolderEntry>>
     @Query("SELECT * FROM folder_entries WHERE folderId = :id ORDER BY at DESC, id DESC") suspend fun entriesOnce(id: Long): List<FolderEntry>
+    /** The bills that ask the person to look at a sum, see [FolderWork.recheckBills]. */
+    @Query("SELECT * FROM folder_entries WHERE plan LIKE '%\"check\":true%'") suspend fun asking(): List<FolderEntry>
+    @Query("SELECT * FROM folder_mails WHERE id IN (:ids)") suspend fun mailsOf(ids: List<Long>): List<FolderMail>
     @Insert suspend fun insert(f: Folder): Long
     @Update suspend fun updateFolder(f: Folder)
     @Insert suspend fun insertMails(l: List<FolderMail>)

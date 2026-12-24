@@ -189,7 +189,12 @@ object BillRead {
 
     private val EURO = "AD AT BE BG CY DE EE ES FI FR GR HR IE IT LT LU LV MC MT NL PT SI SK SM".split(" ").toSet()
 
-    internal class Total(val money: Money, val mark: Mark, val currency: String?)
+    internal class Total(val money: Money, val mark: Mark, val currency: String?, /** The largest sum on the line of the total, when the others there are its net sum and its tax. */ val gross: Money?)
+    private fun total(text: String) = Words(text.lines().map { it.trim() }.filter { it.isNotEmpty() }, LocalDate.ofEpochDay(0)).total
+    /** The total with its tax, when both stand on one line, such as "Gesamtbetrag 48,50 EUR inkl. 7,74 EUR MwSt". The card of a bill asks about such a line. */
+    fun gross(text: String): String? = total(text)?.gross?.text
+    /** What the sums on [text] say of each other. */
+    internal fun sums(text: String): BillSums = Words(text.lines().map { it.trim() }.filter { it.isNotEmpty() }, LocalDate.ofEpochDay(0)).paper
 
     /** The fields that the words of a bill give, each by its own rule of docs/design/pay-a-bill.md. */
     internal class Words(private val lines: List<String>, private val today: LocalDate) {
@@ -197,6 +202,7 @@ object BillRead {
         val accounts = BillCheck.accounts(raw)
         private val sums = lines.map(Amounts::of)
         val money = sums.flatten()
+        internal val paper = BillSums(lines, lines.indices.map { i -> sums[i].map { m -> m.value.movePointRight(2).toLong().let { if (MINUS.containsMatchIn(lines[i].take(m.at.first)) || LESS.containsMatchIn(lines[i].drop(m.at.last + 1))) -it else it } } })
 
         private fun labelled(re: Regex): String? = lines.indices.firstNotNullOfOrNull { i ->
             val m = re.find(lines[i]) ?: return@firstNotNullOfOrNull null
@@ -218,10 +224,9 @@ object BillRead {
         val total: Total? = run {
             var best = Int.MAX_VALUE; val hits = mutableListOf<Pair<Int, Money>>(); val named = mutableListOf<Pair<Int, Money>>()
             lines.forEachIndexed { i, l ->
-                val rank = TOTALS.indexOfFirst { it.containsMatchIn(l) }
-                if (rank < 0 || NOT_TOTAL.containsMatchIn(l)) return@forEachIndexed
+                val rank = paper.rank(l) ?: return@forEachIndexed
                 val at = if (sums[i].isEmpty() && lines.getOrNull(i + 1)?.let { n -> sums[i + 1].size == 1 && n.count(Char::isLetter) <= 4 } == true) i + 1 else i
-                val m = sums[at].lastOrNull() ?: return@forEachIndexed
+                val m = sums[at].lastOrNull()?.takeIf { it.value.signum() > 0 } ?: return@forEachIndexed
                 named += at to m
                 if (rank < best) { best = rank; hits.clear() }
                 if (rank == best) hits += at to m
@@ -230,7 +235,8 @@ object BillRead {
             val one = hits.distinctBy { it.second.value }.size == 1
             val again = named.any { it.first != at && it.second.value == m.value }
             val currencies = money.mapNotNull { it.currency }.distinct()
-            Total(m, if (one && sums[at].size == 1 && (again || adds(sums.take(hits.first().first).mapNotNull { it.lastOrNull()?.value }, m.value))) Mark.adds else Mark.compare, m.currency ?: lines[at].let(::currencyIn) ?: lines.getOrNull(at - 1)?.let(::currencyIn) ?: currencies.singleOrNull())
+            Total(m, if (one && sums[at].size == 1 && (again || adds(sums.take(hits.first().first).mapNotNull { it.lastOrNull()?.value }, m.value))) Mark.adds else Mark.compare, m.currency ?: lines[at].let(::currencyIn) ?: lines.getOrNull(at - 1)?.let(::currencyIn) ?: currencies.singleOrNull(),
+                gross = if (TAXED.containsMatchIn(lines[at])) sums[at].maxByOrNull { it.value } else null)
         }
 
         private fun currencyIn(l: String) = when { Regex("\\bCHF\\b").containsMatchIn(l) -> "CHF"; Regex("€|\\bEUR\\b|\\bEuro\\b").containsMatchIn(l) -> "EUR"; else -> null }
@@ -327,12 +333,9 @@ object BillRead {
     /** The edge of a word, spelled out: Android and the JVM do not agree whether a word can start with "Ü". */
     private const val EDGE = "(?:(?<![\\p{L}\\d])(?=[\\p{L}\\d])|(?<=[\\p{L}\\d])(?![\\p{L}\\d]))"
     private fun r(s: String) = Regex(s.replace("\\b", EDGE), RegexOption.IGNORE_CASE)
-    private val TOTALS = listOf(
-        r("\\bzahlbetrag|\\bzahlungsbetrag|\\bzu zahlen(de[rn]?)?\\b|\\boffener betrag|\\b(amount|total|balance) (due|payable)\\b|\\bamount to pay"),
-        r("\\brechnungsbetrag|\\bgesamtbetrag|\\bgesamtsumme|\\bendbetrag|\\bendsumme|\\bbruttobetrag|\\brechnungssumme|\\b(invoice|grand) total\\b|\\btotal amount\\b|\\bgesamt\\b"),
-        r("\\bsumme\\b|\\btotal\\b|\\bbetrag\\b|\\bamount\\b"),
-    )
-    private val NOT_TOTAL = r("zwischensumme|sub-?total|\\bnetto|\\bnet\\b|\\bsteuerbetrag|\\bskonto|\\bdiscount|\\bmindest|\\bbereits gezahlt|\\balready paid")
+    private val TAXED = r("mwst|mehrwertsteuer|umsatzsteuer|\\bust\\b|\\bsteuer|\\bvat\\b|\\btax\\b|\\btva\\b|\\bnetto\\b|\\bnet\\b|\\bht\\b")
+    /** A minus before a sum, or right after it. */
+    private val MINUS = Regex("(^|\\s)[-\u2212\u2013]\\s?$"); private val LESS = Regex("^\\s?-(\\s|$)")
     /** [Bill.CREDIT] or [Bill.COLLECTED] when the words of a paper say that there may be nothing to pay, else blank. The cases are in bills-ways.json. */
     fun noPay(text: String): String = noPay(text.lines().map { it.trim() }.filter { it.isNotEmpty() })
     private fun noPay(lines: List<String>): String {

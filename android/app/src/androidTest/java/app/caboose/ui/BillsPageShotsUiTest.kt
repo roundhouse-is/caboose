@@ -92,6 +92,16 @@ class BillsPageShotsUiTest {
         // The notice of the other one opens its page, with the question.
         runBlocking { dao.entriesOnce(at.first).first { FolderBill.of(it)?.amount == "66.00" }.id }.let { step -> page.runOnIdle { at = at.first to FolderSpot.bill(step); turn++ } }; waits("Gas, November"); waits("Not paid yet")
     }
+    /** A plain bill is to pay next, and each reason to look at a sum has its own sentence. */
+    private fun checks(size: Float, name: String) {
+        tag = name; scale(size)
+        page.runOnUiThread { page.activity.enableEdgeToEdge() }
+        page.setContent { CabooseTheme(theme) { val (id, spot) = at; if (id > 0) key(id, turn) { Box(id, spot) } } }
+        open(BillsPageSeed.Mode.CHECKS); waits("Have a look"); shot("21-page"); down("not counted"); shot("21-page-2")
+        for ((n, bill, says) in listOf(Triple("21-plain", "Fennel Dental", "Papers"), Triple("22-readings", "Marsh Energy", "two different totals"), Triple("23-currency", "Cliff Telecom", "two different currencies"), Triple("24-totals", "Stone Builders", "more than one total"), Triple("29-sums", "Oak Kennels", "more than one sum"), Triple("25-several", "Vale Water", "more than one payment"), Triple("26-account", "Reed Insurance", "two different accounts"), Triple("27-credit", "Dune Books", "credit note"), Triple("28-collected", "Moor Gym", "taken from your account"))) { open(BillsPageSeed.Mode.CHECKS, bill); waits(says); shot(n) }
+    }
+    @Test fun checksNormal() = checks(1f, "normal")
+    @Test fun checksLargest() = checks(2f, "large")
     @Test fun askedNormal() = asked(1f, "normal")
     @Test fun askedLargest() = asked(2f, "large")
     @Test fun normal() = all(1f, "normal")

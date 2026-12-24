@@ -19,7 +19,14 @@ object BillsPage {
     /** What the words of the paper say against paying [i], also when the person typed the sum, else blank. */
     fun noPay(i: FolderBill.Info): String = when (i.noPay) { app.caboose.bills.Bill.CREDIT -> "This may be a credit note."; app.caboose.bills.Bill.COLLECTED -> "This may be taken from your account by itself."; else -> "" }
     /** Why the person is asked to look at the sum of [i]. */
-    fun checkWhy(i: FolderBill.Info): String = noPay(i).ifEmpty { "Caboose read two different totals, so look at the paper." }
+    fun checkWhy(i: FolderBill.Info): String = noPay(i).ifEmpty { when (i.why) {
+        app.caboose.bills.Bill.SEVERAL -> "The paper has codes for more than one payment, so look at the paper."
+        FolderBill.ACCOUNT -> "The code and the print name two different accounts, so look at the paper."
+        FolderBill.CURRENCY -> "Caboose read two different currencies, so look at the paper."
+        FolderBill.TOTALS -> "The paper names more than one total, so look which one is to pay."
+        FolderBill.SUMS -> "The paper names more than one sum, so look which one is to pay."
+        else -> "Caboose read two different totals, so look at the paper."
+    } }
 
     /** Rows of a list before "3 more". */
     const val ROWS = 2
@@ -50,7 +57,7 @@ object BillsPage {
         !c.open || c.unknown -> null
         c.compare != null -> "May be the same bill as another one"
         FolderBill.AMOUNT in c.info.missing -> "The amount could not be read"
-        c.info.check -> "The amount needs a check"
+        c.info.check -> if (c.info.why == FolderBill.ACCOUNT) "The account needs a check" else "The amount needs a check"
         FolderBill.DAY in c.info.missing -> "The day to pay by could not be read"
         else -> null
     }

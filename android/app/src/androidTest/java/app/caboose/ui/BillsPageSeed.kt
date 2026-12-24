@@ -13,7 +13,7 @@ import java.time.ZoneId
 
 /** Your bills as its design shows it, with invented companies and sums, for the pictures of its page. */
 internal class BillsPageSeed(private val ctx: Context) {
-    enum class Mode { PAGE, STARTED, HALFWAY, DONE, NOTHING, NO_MAIL, ASKED }
+    enum class Mode { PAGE, STARTED, HALFWAY, DONE, NOTHING, NO_MAIL, ASKED, CHECKS }
 
     private val dao = AppDb.get(ctx).folders(); private val heads = AppDb.get(ctx).mailHeads()
     private val zone = ZoneId.systemDefault(); private val today = LocalDate.now(); private val iban = "DE89370400440532013000"
@@ -24,13 +24,13 @@ internal class BillsPageSeed(private val ctx: Context) {
         dao.insertMail(FolderMail(folderId = folder, account = box, box = "all", uid = ++uid, messageId = "<$uid@$domain>", sender = "service@$domain", senderName = name, subject = subject, at = ms(day), text = text, newsletter = listed, place = place, why = if (place == FolderMail.WAITS) FolderFit.UNSURE else "", readAt = ms(found, 10), filesAt = ms(found), foundAt = ms(found)))
 
     /** One bill that came by mail on [day], with a page as its paper unless [paper] is null. */
-    private suspend fun bill(name: String, day: LocalDate, info: FolderBill.Info, paper: List<Pair<String, String>>? = emptyList(), paid: LocalDate? = null, how: String = BillMail.HOW_YOU, found: LocalDate = day, box: String = harbour): Long {
+    private suspend fun bill(name: String, day: LocalDate, info: FolderBill.Info, paper: List<Pair<String, String>>? = emptyList(), paid: LocalDate? = null, how: String = BillMail.HOW_YOU, found: LocalDate = day, box: String = harbour, codes: List<String> = emptyList()): Long {
         val domain = name.lowercase().filter(Char::isLetter).take(12) + ".example"
         val m = mail(name, domain, "Your bill", day, "Your bill is attached.", box = box, found = found)
         val source = if (paper == null) m else {
             val lines = paper.ifEmpty { listOf("Total, ${info.currency}" to info.amount) }
             val row = FolderMail(folderId = folder, account = "", box = "", paper = FolderMail.ATTACHED, uid = 0, sender = "service@$domain", senderName = name, subject = "Bill of $name", at = ms(day), text = (listOf(name) + lines.map { "${it.first} ${it.second}" }).joinToString("\n"), place = FolderMail.IN, readAt = ms(found, 10), filesAt = ms(found), foundAt = ms(found), part = m)
-            val id = dao.insertMail(row); val bytes = page(name, lines); val f = FolderFile(folderId = folder, mailId = id, name = "bill.pdf", mime = FolderFile.PDF, size = bytes.size.toLong()); val file = dao.insertFile(f)
+            val id = dao.insertMail(row.copy(codes = if (codes.isEmpty()) "" else FolderBill.keepCodes(codes))); val bytes = page(name, lines); val f = FolderFile(folderId = folder, mailId = id, name = "bill.pdf", mime = FolderFile.PDF, size = bytes.size.toLong()); val file = dao.insertFile(f)
             FolderFiles.dir(ctx).mkdirs(); FolderFiles.file(ctx, f.copy(id = file)).writeBytes(bytes); dao.setPaper(id, file); id
         }
         val i = info.copy(payee = name, how = "model")
@@ -64,6 +64,7 @@ internal class BillsPageSeed(private val ctx: Context) {
         look(mode, now)
         if (mode == Mode.PAGE || mode == Mode.DONE || mode == Mode.HALFWAY) bills(mode)
         if (mode == Mode.ASKED) asked()
+        if (mode == Mode.CHECKS) checks()
         dao.updateEntries(FolderState.settle(dao.entriesOnce(folder), dao.mailsOnce(folder), zone))
         return folder
     }
@@ -113,6 +114,21 @@ internal class BillsPageSeed(private val ctx: Context) {
         val both = listOf(bill("Riverside Energy", LocalDate.of(2026, 12, 10), i("84.00", 29, BillSections.SUBSCRIPTIONS, "Electricity, November")), bill("Riverside Energy", LocalDate.of(2026, 12, 10), i("66.00", 29, BillSections.SUBSCRIPTIONS, "Gas, November")))
         val at = ms(LocalDate.of(2026, 12, 12))
         dao.insertEntries(listOf(FolderEntry(folderId = folder, kind = "event", label = FolderEntry.DONE, words = "Paid Riverside Energy, 150.00 EUR", quote = "Done", source = FolderEntry.SAID, sourceId = -at, at = at, fix = FolderEntry.MINE, fixedAt = at, plan = BillMail.writePaid(BillMail.PaidProof(step = BillMail.GONE, of = FolderBill.Of(amount = "150.00", currency = "EUR"), asks = both)))))
+    }
+
+    /** Bills as version 0.18.1 kept them, each with a check that gave no reason: one plain bill, and one for each reason to look. The app looks at them again. Only a new bill is asked about for its two totals. */
+    private suspend fun checks() {
+        fun code(amount: String, account: String = iban) = "BCD\n002\n1\nSCT\n\nBill\n$account\n$amount\n\n\nR-7"
+        suspend fun kept(name: String, amount: String, paper: List<Pair<String, String>>, currency: String = "EUR", codes: List<String> = emptyList(), why: String = "") =
+            bill(name, LocalDate.of(2026, 12, 10), FolderBill.Info("", amount, currency, "2026-12-30", section = "one_off", paper = "pay", account = iban, check = true, why = why), paper + ("IBAN" to iban), codes = codes)
+        val one = listOf("Total, EUR" to "84.00")
+        kept("Fennel Dental", "48.50", listOf("Total, EUR" to "48.50"))
+        kept("Marsh Energy", "48.00", one); kept("Cliff Telecom", "84.00", one, currency = "CHF")
+        kept("Stone Builders", "66.00", one + ("Total, EUR" to "66.00"), why = FolderBill.TOTALS)
+        kept("Oak Kennels", "84.00", one + ("Already paid" to "84.00"))
+        kept("Vale Water", "84.00", one, codes = listOf(code("EUR84"), code("EUR66"))); kept("Reed Insurance", "84.00", one, codes = listOf(code("EUR84", "FR1420041010050500013M02606")))
+        kept("Dune Books", "84.00", listOf("Credit note" to "") + one); kept("Moor Gym", "84.00", one + ("It will be collected by direct debit." to ""))
+        FolderDesk.work(ctx).recheckBills()
     }
 
     /** What a search for "roof" finds. */

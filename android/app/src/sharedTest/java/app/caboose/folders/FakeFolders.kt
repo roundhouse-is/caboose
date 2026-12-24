@@ -13,6 +13,10 @@ class FakeFolders : FolderDao {
     override fun flow(id: Long): Flow<Folder?> = flowOf(folders[id])
     override suspend fun one(id: Long) = folders[id]
     override fun mails(id: Long) = flowOf(mails.values.toList())
+    /** The papers that a recheck of bills loaded. */
+    val loaded = mutableListOf<Long>()
+    override suspend fun asking() = entries.values.filter { "\"check\":true" in it.plan }
+    override suspend fun mailsOf(ids: List<Long>) = ids.distinct().mapNotNull { mails[it] }.also { l -> loaded += l.map { it.id } }
     override suspend fun mailsOnce(id: Long) = mails.values.filter { it.folderId == id }.sortedByDescending { it.at }
     override fun entries(id: Long) = flowOf(entries.values.toList())
     override suspend fun entriesOnce(id: Long) = entries.values.filter { it.folderId == id }.sortedByDescending { it.at }

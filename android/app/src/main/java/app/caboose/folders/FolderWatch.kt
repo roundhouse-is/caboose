@@ -74,6 +74,7 @@ object FolderWatch {
     fun watch(ctx: Context) { val app = ctx.applicationContext; ContextEngine.scope.launch { FolderDesk.dao(app).shelf().distinctUntilChanged().debounce(500).collect { runCatching { refresh(app) } } } }
 
     suspend fun refresh(ctx: Context) {
+        FolderDesk.work(ctx).recheckBills()
         FolderDesk.work(ctx).trips(FolderDesk.dao(ctx).keptOnce())
         care(ctx).closeAfterTrips(FolderDesk.dao(ctx).keptOnce())
         val open = FolderDesk.dao(ctx).keptOnce()

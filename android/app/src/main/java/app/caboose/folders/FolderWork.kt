@@ -350,6 +350,13 @@ class FolderWork(
         }
     }
 
+    /** Looks once at the kept bills of an earlier version that ask about their sum, see [FolderBill.rechecked]. Nothing is asked, and nothing is written when there are none. */
+    suspend fun recheckBills() = writing.withLock {
+        val l = dao.asking().filter { e -> FolderBill.of(e)?.let(FolderBill::unsaid) == true }
+        // Only their own papers, a few at a time.
+        for (some in l.chunked(50)) dao.updateEntries(FolderBill.rechecked(some, dao.mailsOf(some.filter { it.source == FolderEntry.MAIL }.map { it.sourceId })))
+    }
+
     /** Not a trip, or This is a trip, from the menu. Gives back the kind and data before, for Undo. */
     suspend fun setTrip(id: Long, on: Boolean): Pair<String, String>? = writing.withLock {
         val f = dao.one(id) ?: return null
@@ -1728,7 +1735,7 @@ class FolderWork(
     suspend fun fillBill(id: Long, entry: Long, amount: String = "", currency: String = "", day: java.time.LocalDate? = null, noDay: Boolean = false): FolderEntry? = writing.withLock {
         val old = dao.entriesOnce(id).firstOrNull { it.id == entry && !it.gone } ?: return@withLock null
         var info = FolderBill.of(old) ?: return@withLock null
-        if (amount.isNotBlank()) info = info.copy(amount = BillMail.normalizeAmount(amount) ?: return@withLock null, currency = currency.trim().uppercase(), check = false, typed = (info.typed + FolderBill.AMOUNT).distinct()).let { FolderBill.own(it, FolderBill.AMOUNT) }
+        if (amount.isNotBlank()) info = info.copy(amount = BillMail.normalizeAmount(amount) ?: return@withLock null, currency = currency.trim().uppercase(), check = false, why = "", typed = (info.typed + FolderBill.AMOUNT).distinct()).let { FolderBill.own(it, FolderBill.AMOUNT) }
         if (day != null || noDay) info = FolderBill.own(info, FolderBill.DAY, FolderBill.NO_DAY)
         if (day != null) info = info.copy(due = "$day", counted = false, noDay = false, typed = (info.typed + FolderBill.DAY).distinct())
         else if (noDay) info = info.copy(due = "", counted = false, noDay = true, typed = info.typed - FolderBill.DAY)
