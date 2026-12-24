@@ -312,7 +312,7 @@
    "turns": []
   },
   {
-   "name": "a session that turns off the server's hearing of turns is a refusal",
+   "name": "a session that turns off the server's hearing of turns is opened again for the phone's own hearing",
    "config": {
     "instructions": "You are Caboose.",
     "tools": [],
@@ -385,11 +385,34 @@
        }
       }
      }
+    },
+    {
+     "type": "session.update",
+     "session": {
+      "type": "realtime",
+      "instructions": "You are Caboose.",
+      "output_modalities": [
+       "text",
+       "audio"
+      ],
+      "audio": {
+       "input": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        }
+       },
+       "output": {
+        "format": {
+         "type": "audio/pcm",
+         "rate": 1000
+        }
+       }
+      }
+     }
     }
    ],
-   "effects": [
-    "failed turn_detection_off"
-   ],
+   "effects": [],
    "turns": []
   },
   {
@@ -11104,6 +11127,411 @@
    ]
   }
  ],
+ "own": {
+  "about": "A server that states turn_detection null, as llama.cpp does: the phone finds the end of speech. Each talk starts with open, whose sent and effects are opened, unless it has an open of its own; then its sent and effects are for all of it. spoke, sound (bytes) and ended are what the ear of the phone tells, see the ear cases.",
+  "config": { "instructions": "You are Caboose.", "tools": [], "history": [{ "role": "user", "text": "Hi" }, { "role": "assistant", "text": "Hello." }], "rate": 1000, "max_rounds": 3, "transcribe": "whisper-1" },
+  "open": [
+   { "server": { "type": "session.created", "session": { "id": "s1", "audio": { "input": { "turn_detection": null } } } } },
+   { "server": { "type": "session.updated", "session": { "id": "s1", "audio": { "input": { "format": { "type": "audio/pcm", "rate": 1000 }, "turn_detection": null }, "output": { "format": { "type": "audio/pcm", "rate": 1000 } } } } } },
+   { "server": { "type": "session.updated", "session": { "id": "s1", "audio": { "input": { "format": { "type": "audio/pcm", "rate": 1000 }, "turn_detection": null }, "output": { "format": { "type": "audio/pcm", "rate": 1000 } } } } } }
+  ],
+  "opened": {
+   "sent": [
+    { "type": "session.update", "session": { "type": "realtime", "instructions": "You are Caboose.", "output_modalities": ["audio"], "audio": { "input": { "format": { "type": "audio/pcm", "rate": 1000 }, "turn_detection": { "type": "server_vad", "silence_duration_ms": 500, "create_response": false }, "transcription": { "model": "whisper-1" } }, "output": { "format": { "type": "audio/pcm", "rate": 1000 } } } } },
+    { "type": "session.update", "session": { "type": "realtime", "instructions": "You are Caboose.\n\nWhat was said in this chat before, oldest first. \"You\" is you:\nUser: Hi\nYou: Hello.", "output_modalities": ["text", "audio"], "audio": { "input": { "format": { "type": "audio/pcm", "rate": 1000 } }, "output": { "format": { "type": "audio/pcm", "rate": 1000 } } } } }
+   ],
+   "effects": ["ready"]
+  },
+  "talks": [
+   {
+    "name": "nobody speaks: nothing is sent",
+    "events": [],
+    "sent": [], "effects": [], "turns": []
+   },
+   {
+    "name": "a turn is committed, asked for after the tail, and saved; the words come later from the phone's own ear",
+    "events": [
+     { "spoke": true }, { "sound": 40 }, { "sound": 40 }, { "ended": true },
+     { "server": { "type": "input_audio_buffer.committed", "item_id": "u1" } },
+     { "tail": "Now: 10:00." },
+     { "server": { "type": "response.created", "response": { "id": "r1" } } },
+     { "server": { "type": "response.output_item.added", "response_id": "r1", "item": { "id": "i1", "type": "message" } } },
+     { "server": { "type": "response.output_audio.delta", "response_id": "r1", "item_id": "i1", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA=" } },
+     { "server": { "type": "response.output_text.delta", "response_id": "r1", "item_id": "i1", "delta": "Es ist zehn, Müller." } },
+     { "server": { "type": "response.done", "response": { "id": "r1", "status": "completed", "output": [{ "type": "message", "id": "i1" }] } } },
+     { "played_all": true },
+     { "server": { "type": "conversation.item.input_audio_transcription.completed", "item_id": "u1", "transcript": "Wie spät ist es in 東京?" } }
+    ],
+    "sent": [
+     { "type": "input_audio_buffer.commit" },
+     { "type": "conversation.item.create", "item": { "type": "message", "role": "user", "content": [{ "type": "input_text", "text": "Now: 10:00." }] } },
+     { "type": "response.create" }
+    ],
+    "effects": ["sound 40", "sound 40", "write u1 80", "tail", "play 20", "turn", "reheard u1: Wie spät ist es in 東京?"],
+    "turns": [{ "user": "[Spoken]", "assistant": "Es ist zehn, Müller.", "calls": [], "cut": false, "key": "u1" }]
+   },
+   {
+    "name": "sound that was nobody's words asks for no answer",
+    "events": [{ "spoke": true }, { "sound": 40 }, { "ended": false }],
+    "sent": [{ "type": "input_audio_buffer.clear" }],
+    "effects": ["sound 40"], "turns": []
+   },
+   {
+    "name": "speaking over an answer stops it, keeps what was heard, and cancels again when the answer goes on; a server that cannot shorten is asked once",
+    "events": [
+     { "spoke": true }, { "sound": 40 }, { "ended": true },
+     { "server": { "type": "input_audio_buffer.committed", "item_id": "u1" } },
+     { "tail": "" },
+     { "server": { "type": "response.created", "response": { "id": "r1" } } },
+     { "server": { "type": "response.output_item.added", "response_id": "r1", "item": { "id": "i1", "type": "message" } } },
+     { "server": { "type": "response.output_audio.delta", "response_id": "r1", "item_id": "i1", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA=" } },
+     { "server": { "type": "response.output_text.delta", "response_id": "r1", "item_id": "i1", "delta": "It is ten past six." } },
+     { "played_ms": 5 }, { "spoke": true }, { "sound": 40 },
+     { "server": { "type": "error", "error": { "type": "invalid_request_error", "code": null, "message": "unknown event type: conversation.item.truncate" } } },
+     { "server": { "type": "response.output_audio.delta", "response_id": "r1", "item_id": "i1", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA=" } },
+     { "server": { "type": "response.output_audio.delta", "response_id": "r1", "item_id": "i1", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA=" } },
+     { "server": { "type": "response.done", "response": { "id": "r1", "status": "cancelled", "output": [] } } },
+     { "ended": true },
+     { "server": { "type": "input_audio_buffer.committed", "item_id": "u2" } },
+     { "tail": "" },
+     { "server": { "type": "response.created", "response": { "id": "r2" } } },
+     { "server": { "type": "response.output_item.added", "response_id": "r2", "item": { "id": "i2", "type": "message" } } },
+     { "server": { "type": "response.output_audio.delta", "response_id": "r2", "item_id": "i2", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA=" } },
+     { "server": { "type": "response.output_text.delta", "response_id": "r2", "item_id": "i2", "delta": "Yes." } },
+     { "server": { "type": "response.done", "response": { "id": "r2", "status": "completed", "output": [{ "type": "message", "id": "i2" }] } } },
+     { "played_ms": 10 }, { "spoke": true }
+    ],
+    "sent": [
+     { "type": "input_audio_buffer.commit" },
+     { "type": "response.create" },
+     { "type": "conversation.item.truncate", "item_id": "i1", "content_index": 0, "audio_end_ms": 5 },
+     { "type": "response.cancel" },
+     { "type": "response.cancel" },
+     { "type": "input_audio_buffer.commit" },
+     { "type": "response.create" }
+    ],
+    "effects": ["sound 40", "write u1 40", "tail", "play 20", "stop", "sound 40", "turn", "write u2 40", "tail", "play 20", "stop", "turn"],
+    "turns": [
+     { "user": "[Spoken]", "assistant": "It is ten", "calls": [], "cut": true, "key": "u1" },
+     { "user": "[Spoken]", "assistant": "Yes.", "calls": [], "cut": true, "key": "u2" }
+    ]
+   },
+   {
+    "name": "the person goes on after a pause, before the answer begins: that answer is cancelled and one answer is for both",
+    "events": [
+     { "spoke": true }, { "sound": 40 }, { "ended": true },
+     { "server": { "type": "input_audio_buffer.committed", "item_id": "u1" } },
+     { "tail": "" },
+     { "spoke": true }, { "sound": 40 },
+     { "server": { "type": "response.created", "response": { "id": "r1" } } },
+     { "server": { "type": "response.output_audio.delta", "response_id": "r1", "item_id": "i1", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA=" } },
+     { "server": { "type": "response.done", "response": { "id": "r1", "status": "cancelled", "output": [] } } },
+     { "ended": true },
+     { "server": { "type": "input_audio_buffer.committed", "item_id": "u2" } },
+     { "tail": "" },
+     { "server": { "type": "response.created", "response": { "id": "r2" } } },
+     { "server": { "type": "response.output_item.added", "response_id": "r2", "item": { "id": "i2", "type": "message" } } },
+     { "server": { "type": "response.output_audio.delta", "response_id": "r2", "item_id": "i2", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA=" } },
+     { "server": { "type": "response.output_text.delta", "response_id": "r2", "item_id": "i2", "delta": "Yes." } },
+     { "server": { "type": "response.done", "response": { "id": "r2", "status": "completed", "output": [{ "type": "message", "id": "i2" }] } } },
+     { "played_all": true }
+    ],
+    "sent": [
+     { "type": "input_audio_buffer.commit" }, { "type": "response.create" }, { "type": "response.cancel" }, { "type": "response.cancel" },
+     { "type": "input_audio_buffer.commit" }, { "type": "response.create" }
+    ],
+    "effects": ["sound 40", "write u1 40", "tail", "sound 40", "write u2 40", "tail", "play 20", "turn"],
+    "turns": [{ "user": "[Spoken]", "assistant": "Yes.", "calls": [], "cut": false, "key": "u1" }]
+   },
+   {
+    "name": "a noise before the answer is asked for holds it up and does not lose it",
+    "events": [
+     { "spoke": true }, { "sound": 40 }, { "ended": true },
+     { "server": { "type": "input_audio_buffer.committed", "item_id": "u1" } },
+     { "spoke": true }, { "tail": "Now: 10:00." }, { "sound": 40 }, { "ended": false }, { "tail": "Now: 10:01." }
+    ],
+    "sent": [
+     { "type": "input_audio_buffer.commit" }, { "type": "input_audio_buffer.clear" },
+     { "type": "conversation.item.create", "item": { "type": "message", "role": "user", "content": [{ "type": "input_text", "text": "Now: 10:01." }] } },
+     { "type": "response.create" }
+    ],
+    "effects": ["sound 40", "write u1 40", "tail", "sound 40", "tail"], "turns": []
+   },
+   {
+    "name": "what the person says while a call runs goes after its result, and one answer is for both; the call waits for no words",
+    "events": [
+     { "spoke": true }, { "sound": 40 }, { "ended": true },
+     { "server": { "type": "input_audio_buffer.committed", "item_id": "u1" } },
+     { "tail": "" },
+     { "server": { "type": "response.created", "response": { "id": "r1" } } },
+     { "server": { "type": "response.done", "response": { "id": "r1", "status": "completed", "output": [{ "type": "function_call", "call_id": "c1", "name": "ask", "arguments": "{\"question\":\"Café?\"}" }] } } },
+     { "spoke": true }, { "sound": 60 }, { "ended": true }, { "spoke": true }, { "sound": 20 }, { "ended": false },
+     { "results": [{ "call_id": "c1", "output": "Open." }] },
+     { "server": { "type": "input_audio_buffer.committed", "item_id": "u2" } },
+     { "tail": "" },
+     { "server": { "type": "response.created", "response": { "id": "r2" } } },
+     { "server": { "type": "response.output_item.added", "response_id": "r2", "item": { "id": "i2", "type": "message" } } },
+     { "server": { "type": "response.output_audio.delta", "response_id": "r2", "item_id": "i2", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA=" } },
+     { "server": { "type": "response.output_text.delta", "response_id": "r2", "item_id": "i2", "delta": "It is open." } },
+     { "server": { "type": "response.done", "response": { "id": "r2", "status": "completed", "output": [{ "type": "message", "id": "i2" }] } } },
+     { "played_all": true }
+    ],
+    "sent": [
+     { "type": "input_audio_buffer.commit" }, { "type": "response.create" },
+     { "type": "conversation.item.create", "item": { "type": "function_call_output", "call_id": "c1", "output": "Open." } },
+     { "type": "input_audio_buffer.commit" }, { "type": "response.create" }
+    ],
+    "effects": ["sound 40", "write u1 40", "tail", "calls ask", "sound 60", "write u2 60", "tail", "play 20", "turn"],
+    "turns": [{ "user": "[Spoken]", "assistant": "It is open.", "calls": [{ "call_id": "c1", "name": "ask", "arguments": "{\"question\":\"Café?\"}", "output": "Open." }], "cut": false, "key": "u1" }]
+   },
+   {
+    "name": "an answer in text alone is saved at once",
+    "events": [
+     { "spoke": true }, { "sound": 40 }, { "ended": true },
+     { "server": { "type": "input_audio_buffer.committed", "item_id": "u1" } },
+     { "tail": "" },
+     { "server": { "type": "response.created", "response": { "id": "r1" } } },
+     { "server": { "type": "response.output_item.added", "response_id": "r1", "item": { "id": "i1", "type": "message" } } },
+     { "server": { "type": "response.output_text.delta", "response_id": "r1", "item_id": "i1", "delta": "Yes." } },
+     { "server": { "type": "response.done", "response": { "id": "r1", "status": "completed", "output": [{ "type": "message", "id": "i1" }] } } }
+    ],
+    "sent": [{ "type": "input_audio_buffer.commit" }, { "type": "response.create" }],
+    "effects": ["sound 40", "write u1 40", "tail", "turn"],
+    "turns": [{ "user": "[Spoken]", "assistant": "Yes.", "calls": [], "cut": false, "key": "u1" }]
+   },
+   {
+    "name": "a server that takes no end of words from the phone is a refusal",
+    "events": [
+     { "spoke": true }, { "sound": 40 }, { "ended": true },
+     { "server": { "type": "error", "error": { "type": "invalid_request_error", "code": null, "message": "unknown event type: input_audio_buffer.commit" } } }
+    ],
+    "sent": [{ "type": "input_audio_buffer.commit" }],
+    "effects": ["sound 40", "failed turn_detection_off"], "turns": []
+   },
+   {
+    "name": "a model that cannot answer in text and sound is asked for sound, and refused when it cannot do that",
+    "events": [
+     { "spoke": true }, { "sound": 40 }, { "ended": true },
+     { "server": { "type": "input_audio_buffer.committed", "item_id": "u1" } },
+     { "tail": "" },
+     { "server": { "type": "error", "error": { "type": "invalid_request_error", "code": null, "message": "response.create: the model cannot generate text" } } },
+     { "server": { "type": "error", "error": { "type": "invalid_request_error", "code": null, "message": "response.create: the model cannot generate audio" } } }
+    ],
+    "sent": [{ "type": "input_audio_buffer.commit" }, { "type": "response.create" }, { "type": "response.create", "response": { "output_modalities": ["audio"] } }],
+    "effects": ["sound 40", "write u1 40", "tail", "failed invalid_request_error"], "turns": []
+   },
+   {
+    "name": "a server that is busy at the first end of words is no refusal, though it calls the request invalid",
+    "events": [
+     { "spoke": true }, { "sound": 40 }, { "ended": true },
+     { "server": { "type": "error", "error": { "type": "invalid_request_error", "code": "rate_limit_exceeded", "message": "busy" } } }
+    ],
+    "sent": [{ "type": "input_audio_buffer.commit" }],
+    "effects": ["sound 40", "failed rate_limit_exceeded"],
+    "turns": []
+   },
+   {
+    "name": "a fault of the server at the first end of words is no refusal",
+    "events": [
+     { "spoke": true }, { "sound": 40 }, { "ended": true },
+     { "server": { "type": "error", "error": { "type": "server_error", "code": null, "message": "failed to decode the conversation" } } }
+    ],
+    "sent": [{ "type": "input_audio_buffer.commit" }],
+    "effects": ["sound 40", "failed server_error"],
+    "turns": []
+   },
+   {
+    "name": "a passing fault before the first answer costs that answer, and the next is asked for in text and sound",
+    "events": [
+     { "spoke": true }, { "sound": 40 }, { "ended": true },
+     { "server": { "type": "input_audio_buffer.committed", "item_id": "u1" } },
+     { "tail": "" },
+     { "server": { "type": "error", "error": { "type": "server_error", "code": null, "message": "failed to decode the conversation" } } },
+     { "spoke": true }, { "sound": 40 }, { "ended": true },
+     { "server": { "type": "input_audio_buffer.committed", "item_id": "u2" } },
+     { "tail": "" },
+     { "server": { "type": "response.created", "response": { "id": "r2" } } },
+     { "server": { "type": "response.output_item.added", "response_id": "r2", "item": { "id": "i2", "type": "message" } } },
+     { "server": { "type": "response.output_audio.delta", "response_id": "r2", "item_id": "i2", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA=" } },
+     { "server": { "type": "response.output_text.delta", "response_id": "r2", "item_id": "i2", "delta": "Ja." } },
+     { "server": { "type": "response.done", "response": { "id": "r2", "status": "completed", "output": [{ "type": "message", "id": "i2" }] } } },
+     { "played_all": true }
+    ],
+    "sent": [{ "type": "input_audio_buffer.commit" }, { "type": "response.create" }, { "type": "input_audio_buffer.commit" }, { "type": "response.create" }],
+    "effects": ["sound 40", "write u1 40", "tail", "turn", "sound 40", "write u2 40", "tail", "play 20", "turn"],
+    "turns": [{ "user": "[Spoken]", "assistant": "", "calls": [], "cut": false, "key": "u1" }, { "user": "[Spoken]", "assistant": "Ja.", "calls": [], "cut": false, "key": "u2" }]
+   },
+   {
+    "name": "an answer that comes after the passing fault it was given up for is dropped, and is no refusal",
+    "events": [
+     { "spoke": true }, { "sound": 40 }, { "ended": true },
+     { "server": { "type": "input_audio_buffer.committed", "item_id": "u1" } },
+     { "tail": "" },
+     { "server": { "type": "error", "error": { "type": "server_error", "code": null, "message": "failed to decode the conversation" } } },
+     { "server": { "type": "response.created", "response": { "id": "r1" } } },
+     { "server": { "type": "response.done", "response": { "id": "r1", "status": "cancelled", "output": [] } } },
+     { "spoke": true }, { "sound": 40 }, { "ended": true },
+     { "server": { "type": "input_audio_buffer.committed", "item_id": "u2" } },
+     { "tail": "" },
+     { "server": { "type": "response.created", "response": { "id": "r2" } } },
+     { "server": { "type": "response.output_item.added", "response_id": "r2", "item": { "id": "i2", "type": "message" } } },
+     { "server": { "type": "response.output_audio.delta", "response_id": "r2", "item_id": "i2", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA=" } },
+     { "server": { "type": "response.output_text.delta", "response_id": "r2", "item_id": "i2", "delta": "Ja." } },
+     { "server": { "type": "response.done", "response": { "id": "r2", "status": "completed", "output": [{ "type": "message", "id": "i2" }] } } },
+     { "played_all": true }
+    ],
+    "sent": [{ "type": "input_audio_buffer.commit" }, { "type": "response.create" }, { "type": "response.cancel" }, { "type": "input_audio_buffer.commit" }, { "type": "response.create" }],
+    "effects": ["sound 40", "write u1 40", "tail", "turn", "sound 40", "write u2 40", "tail", "play 20", "turn"],
+    "turns": [{ "user": "[Spoken]", "assistant": "", "calls": [], "cut": false, "key": "u1" }, { "user": "[Spoken]", "assistant": "Ja.", "calls": [], "cut": false, "key": "u2" }]
+   },
+   {
+    "name": "an error that was not for the answer brings a second one, which is dropped, and is no refusal",
+    "events": [
+     { "spoke": true }, { "sound": 40 }, { "ended": true },
+     { "server": { "type": "input_audio_buffer.committed", "item_id": "u1" } },
+     { "tail": "" },
+     { "server": { "type": "error", "error": { "type": "invalid_request_error", "code": null, "message": "conversation.item.create: not taken" } } },
+     { "server": { "type": "response.created", "response": { "id": "r1" } } },
+     { "server": { "type": "response.output_item.added", "response_id": "r1", "item": { "id": "i1", "type": "message" } } },
+     { "server": { "type": "response.output_audio.delta", "response_id": "r1", "item_id": "i1", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA=" } },
+     { "server": { "type": "response.output_text.delta", "response_id": "r1", "item_id": "i1", "delta": "Ja, Müller." } },
+     { "server": { "type": "response.done", "response": { "id": "r1", "status": "completed", "output": [{ "type": "message", "id": "i1" }] } } },
+     { "server": { "type": "response.created", "response": { "id": "r2" } } },
+     { "played_all": true },
+     { "server": { "type": "response.done", "response": { "id": "r2", "status": "cancelled", "output": [] } } }
+    ],
+    "sent": [{ "type": "input_audio_buffer.commit" }, { "type": "response.create" }, { "type": "response.create", "response": { "output_modalities": ["audio"] } }, { "type": "response.cancel" }],
+    "effects": ["sound 40", "write u1 40", "tail", "play 20", "turn"],
+    "turns": [{ "user": "[Spoken]", "assistant": "Ja, Müller.", "calls": [], "cut": false, "key": "u1" }]
+   },
+   {
+    "name": "a server that is busy at every answer ends the session at the second",
+    "events": [
+     { "spoke": true }, { "sound": 40 }, { "ended": true },
+     { "server": { "type": "input_audio_buffer.committed", "item_id": "u1" } },
+     { "tail": "" },
+     { "server": { "type": "error", "error": { "type": "invalid_request_error", "code": "rate_limit_exceeded", "message": "not now" } } },
+     { "spoke": true }, { "sound": 40 }, { "ended": true },
+     { "server": { "type": "input_audio_buffer.committed", "item_id": "u2" } },
+     { "tail": "" },
+     { "server": { "type": "error", "error": { "type": "invalid_request_error", "code": "rate_limit_exceeded", "message": "not now" } } }
+    ],
+    "sent": [{ "type": "input_audio_buffer.commit" }, { "type": "response.create" }, { "type": "input_audio_buffer.commit" }, { "type": "response.create" }],
+    "effects": ["sound 40", "write u1 40", "tail", "turn", "sound 40", "write u2 40", "tail", "turn", "failed rate_limit_exceeded"],
+    "turns": [{ "user": "[Spoken]", "assistant": "", "calls": [], "cut": false, "key": "u1" }, { "user": "[Spoken]", "assistant": "", "calls": [], "cut": false, "key": "u2" }],
+    "lost": "rate_limit_exceeded"
+   },
+   {
+    "name": "an answer between two lost ones starts the count again",
+    "events": [
+     { "spoke": true }, { "sound": 40 }, { "ended": true },
+     { "server": { "type": "input_audio_buffer.committed", "item_id": "u1" } },
+     { "tail": "" },
+     { "server": { "type": "error", "error": { "type": "invalid_request_error", "code": "rate_limit_exceeded", "message": "not now" } } },
+     { "spoke": true }, { "sound": 40 }, { "ended": true },
+     { "server": { "type": "input_audio_buffer.committed", "item_id": "u2" } },
+     { "tail": "" },
+     { "server": { "type": "response.created", "response": { "id": "r2" } } },
+     { "server": { "type": "response.output_item.added", "response_id": "r2", "item": { "id": "i2", "type": "message" } } },
+     { "server": { "type": "response.output_audio.delta", "response_id": "r2", "item_id": "i2", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA=" } },
+     { "server": { "type": "response.output_text.delta", "response_id": "r2", "item_id": "i2", "delta": "Ja." } },
+     { "server": { "type": "response.done", "response": { "id": "r2", "status": "completed", "output": [{ "type": "message", "id": "i2" }] } } },
+     { "played_all": true },
+     { "spoke": true }, { "sound": 40 }, { "ended": true },
+     { "server": { "type": "input_audio_buffer.committed", "item_id": "u3" } },
+     { "tail": "" },
+     { "server": { "type": "error", "error": { "type": "server_error", "code": null, "message": "not now" } } }
+    ],
+    "sent": [{ "type": "input_audio_buffer.commit" }, { "type": "response.create" }, { "type": "input_audio_buffer.commit" }, { "type": "response.create" }, { "type": "input_audio_buffer.commit" }, { "type": "response.create" }],
+    "effects": ["sound 40", "write u1 40", "tail", "turn", "sound 40", "write u2 40", "tail", "play 20", "turn", "sound 40", "write u3 40", "tail", "turn"],
+    "turns": [{ "user": "[Spoken]", "assistant": "", "calls": [], "cut": false, "key": "u1" }, { "user": "[Spoken]", "assistant": "Ja.", "calls": [], "cut": false, "key": "u2" }, { "user": "[Spoken]", "assistant": "", "calls": [], "cut": false, "key": "u3" }],
+    "lost": "server_error"
+   },
+   {
+    "name": "a server that takes no more ends of words ends the session at the second",
+    "events": [
+     { "spoke": true }, { "sound": 40 }, { "ended": true },
+     { "server": { "type": "input_audio_buffer.committed", "item_id": "u1" } },
+     { "tail": "" },
+     { "server": { "type": "response.created", "response": { "id": "r1" } } },
+     { "server": { "type": "response.output_item.added", "response_id": "r1", "item": { "id": "i1", "type": "message" } } },
+     { "server": { "type": "response.output_audio.delta", "response_id": "r1", "item_id": "i1", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA=" } },
+     { "server": { "type": "response.output_text.delta", "response_id": "r1", "item_id": "i1", "delta": "Ja." } },
+     { "server": { "type": "response.done", "response": { "id": "r1", "status": "completed", "output": [{ "type": "message", "id": "i1" }] } } },
+     { "played_all": true },
+     { "spoke": true }, { "sound": 40 }, { "ended": true },
+     { "server": { "type": "error", "error": { "type": "invalid_request_error", "code": null, "message": "not now" } } },
+     { "spoke": true }, { "sound": 40 }, { "ended": true },
+     { "server": { "type": "error", "error": { "type": "invalid_request_error", "code": null, "message": "not now" } } }
+    ],
+    "sent": [{ "type": "input_audio_buffer.commit" }, { "type": "response.create" }, { "type": "input_audio_buffer.commit" }, { "type": "input_audio_buffer.commit" }],
+    "effects": ["sound 40", "write u1 40", "tail", "play 20", "turn", "sound 40", "sound 40", "failed invalid_request_error"],
+    "turns": [{ "user": "[Spoken]", "assistant": "Ja.", "calls": [], "cut": false, "key": "u1" }],
+    "lost": "invalid_request_error"
+   },
+   {
+    "name": "a model that answers while it listens is a refusal",
+    "events": [
+     { "spoke": true }, { "sound": 40 },
+     { "server": { "type": "response.created", "response": { "id": "r1" } } }
+    ],
+    "sent": [], "effects": ["sound 40", "failed turn_detection_off"], "turns": []
+   },
+   {
+    "name": "a model that makes no sound is a refusal",
+    "open": [
+     { "server": { "type": "session.created", "session": { "id": "s1" } } },
+     { "server": { "type": "session.updated", "session": { "id": "s1", "audio": { "input": { "format": { "type": "audio/pcm", "rate": 1000 }, "turn_detection": null } } } } }
+    ],
+    "events": [],
+    "sent": [
+     { "type": "session.update", "session": { "type": "realtime", "instructions": "You are Caboose.", "output_modalities": ["audio"], "audio": { "input": { "format": { "type": "audio/pcm", "rate": 1000 }, "turn_detection": { "type": "server_vad", "silence_duration_ms": 500, "create_response": false }, "transcription": { "model": "whisper-1" } }, "output": { "format": { "type": "audio/pcm", "rate": 1000 } } } } }
+    ],
+    "effects": ["failed no_sound_out"], "turns": []
+   },
+   {
+    "name": "the sound is played at the rate the server states, and a server that takes text beside the sound no more than that opens with sound alone",
+    "open": [
+     { "server": { "type": "session.created", "session": { "id": "s1" } } },
+     { "server": { "type": "session.updated", "session": { "id": "s1", "audio": { "input": { "turn_detection": null }, "output": { "format": { "type": "audio/pcm", "rate": 500 } } } } } },
+     { "server": { "type": "error", "error": { "type": "invalid_request_error", "code": "invalid_value", "message": "output_modalities" } } },
+     { "server": { "type": "session.updated", "session": { "id": "s1", "audio": { "input": { "turn_detection": null }, "output": { "format": { "type": "audio/pcm", "rate": 500 } } } } } }
+    ],
+    "events": [
+     { "spoke": true }, { "sound": 40 }, { "ended": true },
+     { "server": { "type": "input_audio_buffer.committed", "item_id": "u1" } },
+     { "tail": "" },
+     { "server": { "type": "response.created", "response": { "id": "r1" } } },
+     { "server": { "type": "response.output_audio.delta", "response_id": "r1", "item_id": "i1", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA=" } }
+    ],
+    "sent": [
+     { "type": "session.update", "session": { "type": "realtime", "instructions": "You are Caboose.", "output_modalities": ["audio"], "audio": { "input": { "format": { "type": "audio/pcm", "rate": 1000 }, "turn_detection": { "type": "server_vad", "silence_duration_ms": 500, "create_response": false }, "transcription": { "model": "whisper-1" } }, "output": { "format": { "type": "audio/pcm", "rate": 1000 } } } } },
+     { "type": "session.update", "session": { "type": "realtime", "instructions": "You are Caboose.\n\nWhat was said in this chat before, oldest first. \"You\" is you:\nUser: Hi\nYou: Hello.", "output_modalities": ["text", "audio"], "audio": { "input": { "format": { "type": "audio/pcm", "rate": 1000 } }, "output": { "format": { "type": "audio/pcm", "rate": 1000 } } } } },
+     { "type": "session.update", "session": { "type": "realtime", "instructions": "You are Caboose.\n\nWhat was said in this chat before, oldest first. \"You\" is you:\nUser: Hi\nYou: Hello.", "output_modalities": ["audio"], "audio": { "input": { "format": { "type": "audio/pcm", "rate": 1000 } }, "output": { "format": { "type": "audio/pcm", "rate": 1000 } } } } },
+     { "type": "input_audio_buffer.commit" }, { "type": "response.create", "response": { "output_modalities": ["audio"] } }
+    ],
+    "effects": ["ready", "sound 40", "write u1 40", "tail", "play 40"], "turns": []
+   }
+  ]
+ },
+ "ear": [
+  { "name": "a quiet room", "frames": [{ "mic": -50, "out": -100, "n": 100 }], "heard": [], "sounds": 0 },
+  { "name": "words begin, with the parts before them, and end after half a second of quiet", "frames": [{ "mic": -50, "out": -100, "n": 20 }, { "mic": -25, "out": -100, "n": 10 }, { "mic": -50, "out": -100, "n": 20 }], "heard": ["start 25", "end 42"], "sounds": 28 },
+  { "name": "a click or a short cough", "frames": [{ "mic": -50, "out": -100, "n": 20 }, { "mic": -20, "out": -100, "n": 5 }, { "mic": -50, "out": -100, "n": 40 }], "heard": [], "sounds": 0 },
+  { "name": "a pause within a sentence", "frames": [{ "mic": -50, "out": -100, "n": 20 }, { "mic": -25, "out": -100, "n": 10 }, { "mic": -50, "out": -100, "n": 11 }, { "mic": -25, "out": -100, "n": 10 }, { "mic": -50, "out": -100, "n": 20 }], "heard": ["start 25", "end 63"], "sounds": 49 },
+  { "name": "a noisy room, then words over it", "frames": [{ "mic": -30, "out": -100, "n": 100 }, { "mic": -15, "out": -100, "n": 10 }, { "mic": -30, "out": -100, "n": 20 }], "heard": ["start 105", "end 122"], "sounds": 28 },
+  { "name": "a fan that starts was nobody, and does not begin again", "frames": [{ "mic": -50, "out": -100, "n": 50 }, { "mic": -25, "out": -100, "n": 200 }], "heard": ["start 55", "nobody 101"], "sounds": 57 },
+  { "name": "the answer's own sound coming back, also after it", "frames": [{ "mic": -65, "out": -100, "n": 20 }, { "mic": -30, "out": -20, "n": 60 }, { "mic": -30, "out": -100, "n": 8 }, { "mic": -65, "out": -100, "n": 30 }], "heard": [], "sounds": 0 },
+  { "name": "an echo in bursts that the guard lets through and takes back", "frames": [{ "mic": -65, "out": -100, "n": 20 }, { "mic": -45, "out": -20, "n": 30 }, { "mic": -9, "out": -20, "n": 4 }, { "mic": -45, "out": -20, "n": 11 }, { "mic": -9, "out": -20, "n": 4 }, { "mic": -45, "out": -20, "n": 30 }, { "mic": -65, "out": -100, "n": 20 }], "heard": [], "sounds": 0 },
+  { "name": "a voice over the answer begins when the guard is sure, from its first part", "frames": [{ "mic": -65, "out": -100, "n": 20 }, { "mic": -45, "out": -20, "n": 30 }, { "mic": -10, "out": -20, "n": 15 }, { "mic": -10, "out": -100, "n": 5 }, { "mic": -65, "out": -100, "n": 20 }], "heard": ["start 64", "end 82"], "sounds": 34 },
+  { "name": "words that begin as the answer ends keep their first parts", "frames": [{ "mic": -65, "out": -100, "n": 20 }, { "mic": -45, "out": -20, "n": 30 }, { "mic": -45, "out": -100, "n": 6 }, { "mic": -10, "out": -100, "n": 20 }, { "mic": -65, "out": -100, "n": 20 }], "heard": ["start 65", "end 88"], "sounds": 34 },
+  { "name": "a headset hears the person over the answer at once", "frames": [{ "mic": -50, "out": -10, "headset": true, "n": 20 }, { "mic": -25, "out": -10, "headset": true, "n": 10 }, { "mic": -50, "out": -10, "headset": true, "n": 20 }], "heard": ["start 25", "end 42"], "sounds": 28 },
+  { "name": "a mute drops what was said up to it", "frames": [{ "mic": -50, "out": -100, "n": 20 }, { "mic": -25, "out": -100, "n": 10 }, { "mic": -25, "out": -100, "muted": true, "n": 5 }, { "mic": -50, "out": -100, "n": 20 }], "heard": ["start 25", "nobody 30"], "sounds": 15 }
+ ],
+ "earlier": [
+  { "name": "nothing was said", "history": [], "text": "" },
+  { "name": "each turn on one line, blank ones left out", "history": [{ "role": "user", "text": "Café Müller,\r\n  Straße 5?" }, { "role": "assistant", "text": " \n" }, { "role": "assistant", "text": "Ja, in\t東京 🙂" }], "text": "\n\nWhat was said in this chat before, oldest first. \"You\" is you:\nUser: Café Müller, Straße 5?\nYou: Ja, in 東京 🙂" }
+ ],
  "acts": [
   { "name": "two words", "heard": "Look up", "before": "", "acts": true },
   { "name": "one word with nothing before", "heard": "Yes.", "before": "", "acts": false },
@@ -12034,6 +12462,12 @@
   { "name": "no network", "status": 0, "code": "unreachable", "lasts": "passes" },
   { "name": "a dropped connection", "status": 0, "code": "closed", "lasts": "passes" }
  ],
+ "lost_lines": [
+  { "code": "", "line": "" },
+  { "code": "rate_limit_exceeded", "line": "Too many requests at once, or a budget is used up. Try again later." },
+  { "code": "insufficient_quota", "line": "Too many requests at once, or a budget is used up. Try again later." },
+  { "code": "server_error", "line": "The server reported a fault." }
+ ],
  "errors": [
   { "name": "a code that only its type tells to last", "error": { "type": "invalid_request_error", "code": "invalid_value" }, "lasts": "day" },
   { "name": "a model it does not take, with its type", "error": { "type": "invalid_request_error", "code": "invalid_model" }, "lasts": "day" },
@@ -12580,6 +13014,14 @@
     "note": "",
     "row": "Chosen by Caboose"
    }
+  ],
+  "refused_line": [
+   { "name": "nothing refused", "models": [{ "id": "a", "name": "Talk A", "realtime": true, "probed": false }], "picked": "", "refused": [], "line": "" },
+   { "name": "the only model refused", "models": [{ "id": "a", "name": "Talk A (local)", "realtime": true, "probed": false }], "picked": "", "refused": ["a"], "line": "Talk A did not start, so Live goes one at a time." },
+   { "name": "the picked model refused, another one there", "models": [{ "id": "a", "name": "Talk A", "realtime": true, "probed": false }, { "id": "b", "name": "Talk B", "realtime": true, "probed": false }], "picked": "b", "refused": ["b"], "line": "Talk B did not start. Using Talk A for now." },
+   { "name": "the picked model refused, another one there that cannot talk now", "models": [{ "id": "a", "name": "Talk A", "realtime": true, "probed": false }, { "id": "b", "name": "Talk B", "realtime": true, "probed": false }], "picked": "b", "refused": ["b"], "turns": true, "line": "Talk B did not start, so Live goes one at a time." },
+   { "name": "a refused model that is not the one that would talk", "models": [{ "id": "a", "name": "Talk A", "realtime": true, "probed": false }, { "id": "b", "name": "Talk B", "realtime": true, "probed": false }], "picked": "a", "refused": ["b"], "line": "" },
+   { "name": "no realtime model", "models": [{ "id": "a", "name": "Chat A", "realtime": false, "probed": false }], "picked": "", "refused": ["a"], "line": "" }
   ]
  }
 }

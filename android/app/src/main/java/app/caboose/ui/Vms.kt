@@ -1810,7 +1810,7 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
 
     /** Which way runs: realtime where the chat server has a model for it and the person did not pick the loop, else the loop. */
     val drive = LiveDrive(prefs, route = { RtRoutes.pick(prefs.value)?.takeUnless { look.state.value.camera && it.model.vision != true } },
-        turnsCan = { Caps.of(prefs.value).let { it.stt && it.tts } }, anytime = ::runRealtime, turns = ::runTurns)
+        turnsCan = { Caps.of(prefs.value).let { it.stt && it.tts } }, anytime = ::runRealtime, turns = ::runTurns, refused = { RtRoutes.refusedLine(prefs.value, turns = true) })
 
     private suspend fun runLive() {
         val why = try { drive.run { wait.value = it } } catch (e: CancellationException) { throw e } catch (e: Exception) { error.value = e.told("The microphone is not available."); phase.value = LivePhase.Error; clock?.cancel(); return }

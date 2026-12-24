@@ -284,7 +284,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
         403 -> "$The does not allow this." + Reason.quote(msg)
         402 -> "You are out of credit on ${if (named) the else "this server"}." + Reason.quote(msg)
         404 -> if (named) "That model or path is not on $the." else "That model or path is not on this server."
-        429 -> "Too many requests at once, or a budget is used up. Try again later."
+        429 -> BUSY
         else -> msg.takeUnless(Reason::machine) ?: run { if (code > 0) (if (named) "$the error $code" else "Server error $code") else "$The reported an error." }
     }, code, msg)
 
@@ -834,11 +834,13 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
         Http.fresh.newCall(req("/v1/audio/voices").get().build()).await().reading { if (it.isSuccessful) Voices.parse(withContext(Dispatchers.IO) { it.body.string() }) else emptyList() }
     } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
 
-    private companion object {
+    internal companion object {
+        const val BUSY = "Too many requests at once, or a budget is used up. Try again later."
+        const val FAULT = "The server reported a fault."
         /** When the plan behind a server was used up, and what was said. What nobody is waiting for leaves it alone for a while. */
-        val paused = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, ServiceFault>>()
+        private val paused = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, ServiceFault>>()
         /** The session of what belongs to no chat: a look, a key check. */
-        const val NO_CHAT = "caboose"
-        const val PAUSE_MS = 10 * 60_000L
+        private const val NO_CHAT = "caboose"
+        private const val PAUSE_MS = 10 * 60_000L
     }
 }

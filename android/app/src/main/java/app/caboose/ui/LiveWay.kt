@@ -60,6 +60,8 @@ class LiveDrive internal constructor(
     private val turnsCan: () -> Boolean,
     private val anytime: suspend (RtRoute) -> RtSwitch,
     private val turns: suspend () -> Unit,
+    /** Why the way the person chose cannot run now, empty where there is nothing to say. */
+    private val refused: () -> String = { "" },
 ) {
     /** The way that runs now, null before and after. */
     val now = MutableStateFlow<LiveWay?>(null)
@@ -86,7 +88,9 @@ class LiveDrive internal constructor(
         var was: LiveWay? = null
         try {
             while (true) {
-                val r = if (!broken && LiveWays.chosen(prefs.value) == LiveWay.Anytime) route() else null
+                val wanted = !broken && LiveWays.chosen(prefs.value) == LiveWay.Anytime
+                val r = if (wanted) route() else null
+                if (wanted && r == null) refused().ifEmpty { null }?.let(told)
                 val mark = picks.value
                 val way = if (r != null) LiveWay.Anytime else LiveWay.Turns
                 val restartNote = pendingNote?.also { pendingNote = null }

@@ -13,4 +13,23 @@ object LiveText {
 
     fun shown(text: String) = if (text == NO_TRANSCRIPT) SPOKEN_TURN else text
     fun instructions(system: String) = "$system\n\n$INSTRUCTIONS"
+
+    /** The line before [earlier]. */
+    const val EARLIER = "What was said in this chat before, oldest first. \"You\" is you:"
+    /** The most of [earlier] and of one turn in it, in code points. */
+    const val EARLIER_MOST = 6_000
+    const val EARLIER_TURN = 800
+
+    /**
+     * The turns of the chat as a part of the instructions, for a realtime server that takes no answers as items. Only what the session
+     * would send as items: the newest that fit, each on one line.
+     */
+    fun earlier(history: List<Pair<String, String>>): String {
+        var room = EARLIER_MOST
+        val lines = history.map { (role, text) -> role to text.split(' ', '\n', '\r', '\t').filter { it.isNotEmpty() }.joinToString(" ") }.filter { it.second.isNotEmpty() }
+            .asReversed().map { (role, text) -> (if (role == "user") "User: " else "You: ") + short(text) }
+            .takeWhile { room -= it.codePointCount(0, it.length); room >= 0 }.asReversed()
+        return if (lines.isEmpty()) "" else "\n\n$EARLIER\n" + lines.joinToString("\n")
+    }
+    private fun short(s: String) = if (s.codePointCount(0, s.length) <= EARLIER_TURN) s else s.substring(0, s.offsetByCodePoints(0, EARLIER_TURN)) + "…"
 }

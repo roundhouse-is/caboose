@@ -22,6 +22,7 @@ import app.caboose.LiveService
 import app.caboose.MainActivity
 import app.caboose.MockWebServer
 import app.caboose.agent.Catalog
+import app.caboose.agent.RtRoutes
 import app.caboose.audio.pcmToWav
 import app.caboose.data.AppDb
 import app.caboose.data.JobPick
@@ -68,6 +69,8 @@ class LiveVoicePickShotsTest {
         {"id":"tts","owned_by":"roundhouse-alias","modality":"speech"}
     ]}"""
     private var savedPrefs: Settings? = null
+    /** The model whose session the server does not open. */
+    @Volatile private var refuses = ""
     private var current: ActivityScenario<MainActivity>? = null
 
     @Before fun up() {
@@ -87,7 +90,8 @@ class LiveVoicePickShotsTest {
                                 webSocket.send("""{"type":"session.created","session":{"id":"s1"}}""")
                             }
                             override fun onMessage(webSocket: WebSocket, text: String) {
-                                if (text.contains("\"session.update\"")) webSocket.send("""{"type":"session.updated","session":{"id":"s1","type":"realtime"}}""")
+                                if (refuses.isNotEmpty() && path.endsWith("model=$refuses")) webSocket.send("""{"type":"error","error":{"type":"invalid_request_error","code":"not_implemented"}}""")
+                                else if (text.contains("\"session.update\"")) webSocket.send("""{"type":"session.updated","session":{"id":"s1","type":"realtime"}}""")
                             }
                             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null) }
                         })
@@ -110,6 +114,7 @@ class LiveVoicePickShotsTest {
         server.shutdown()
         savedPrefs?.let { p -> Prefs.get(ctx).update { p } }
         Catalog.forget(ModelServer.FIRST)
+        RtRoutes.forget()
     }
 
     private fun shell(cmd: String): String {
@@ -270,6 +275,36 @@ class LiveVoicePickShotsTest {
         }
     }
 
+    /** A model that the server lists and does not start: Live says it, and Settings says it in the row and over the list. */
+    private fun refused(theme: String, size: String, fontScale: Float, density: Int) {
+        setSystem(fontScale, density)
+        refuses = "lfm3-audio-2b"
+        seed(theme, server.url("/").toString().trimEnd('/'))
+        launch().use {
+            clickTab("Live")
+            waitText("Talk anytime did not start", substring = true)
+            ctx.stopService(Intent(ctx, LiveService::class.java))
+        }
+        val line = "LFM3 Audio 2B did not start. Using Talk 2B for now."
+        launch().use {
+            waitText("CHATS")
+            if (fontScale >= 1.5f) { clickDesc("More for Chats"); clickText("Settings") } else clickDesc("Settings")
+            waitText("Server"); clickText("Server")
+            waitDesc("Live voice. Chosen by Caboose.")
+            val row = rule.onAllNodes(hasContentDescription("Live voice. Chosen by Caboose.", substring = true)).onFirst()
+            runCatching { row.performScrollTo() }; rule.waitForIdle()
+            waitFor("the line in the row") { rule.onAllNodes(hasContentDescription(line, substring = true)).fetchSemanticsNodes().isNotEmpty() || rule.onAllNodesWithText(line, substring = true).fetchSemanticsNodes().isNotEmpty() }
+            shot("android-refused-models-$theme-$size")
+            row.performClick(); rule.waitForIdle()
+            waitText("Listed by your server"); waitText(line, substring = true)
+            shot("android-refused-picker-$theme-$size")
+        }
+    }
+
+    @Test fun refusedLightNormal() = refused("light", "normal", 1f, 420)
+    @Test fun refusedDarkNormal() = refused("dark", "normal", 1f, 420)
+    @Test fun refusedLightLargest() = refused("light", "largest", 2f, 630)
+    @Test fun refusedDarkLargest() = refused("dark", "largest", 2f, 630)
     @Test fun lightNormal() = corner("light", "normal", 1f, 420)
     @Test fun darkNormal() = corner("dark", "normal", 1f, 420)
     @Test fun lightLargest() = corner("light", "largest", 2f, 630)

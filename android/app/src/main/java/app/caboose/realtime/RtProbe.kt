@@ -44,7 +44,7 @@ object RtProbe {
     /** Codes and types of the realtime API's error event: a refused key, what passes though the request is called invalid, and what the server cannot do. Any other one may pass. */
     private val keys = setOf("invalid_api_key", "authentication_error")
     private val passing = setOf("rate_limit_exceeded", "rate_limit_error", "insufficient_quota")
-    private val cannot = setOf("invalid_request_error", "not_found_error", "not_implemented", "unsupported_model", "model_not_found", RtTalk.TURNS_OFF)
+    private val cannot = setOf("invalid_request_error", "not_found_error", "not_implemented", "unsupported_model", "model_not_found", RtTalk.TURNS_OFF, RtTalk.NO_SOUND)
 
     /**
      * The one rule for what a refusal is worth. [status] is that of a refused upgrade, 0 without one; [code] is that of an error event, see
@@ -66,6 +66,9 @@ object RtProbe {
         val said = listOf("code", "type").mapNotNull { e.obj("error")?.str(it)?.ifEmpty { null } }
         return said.firstOrNull { it in keys || it in passing } ?: said.firstOrNull { it in cannot } ?: said.firstOrNull() ?: "error"
     }
+
+    /** What the person reads when an answer was lost to the error [code], in the words a chat has for it. */
+    fun lostLine(code: String): String = when (code) { "" -> ""; in passing -> app.caboose.net.Rh.BUSY; else -> app.caboose.net.Rh.FAULT }
 
     private fun kept(no: RtNo) = when (no) { RtNo.KEY -> RtProbeAnswer.REFUSED; RtNo.DAY -> RtProbeAnswer.NO; RtNo.LIST, RtNo.PASSES -> RtProbeAnswer.UNKNOWN }
 

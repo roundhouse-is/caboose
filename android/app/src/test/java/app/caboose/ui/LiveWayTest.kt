@@ -118,6 +118,28 @@ class LiveWayTest {
         }
     }
 
+    /** Red while the next Live went one at a time without a word, and while Settings showed the model as if it would talk. */
+    @Test fun aModelThatRefusedIsSaidInSettingsAndAtTheStartOfTheNextLive() = runBlocking {
+        val lists = lists(home, chat, talk); val use = app.caboose.agent.Jobs.use(home, ModelJob.Live, lists)
+        assertEquals("", ServerLogic.gone(home, ModelJob.Live, use, lists))
+        RtRoutes.refuse(route, 0, app.caboose.realtime.RtTalk.TURNS_OFF)
+        val line = "LFM3 Audio 2B did not start, so Live goes one at a time."
+        assertEquals(line, ServerLogic.gone(home, ModelJob.Live, use, lists))
+        assertEquals("another job says nothing of it", "", ServerLogic.gone(home, ModelJob.Tts, app.caboose.agent.Jobs.use(home, ModelJob.Tts, lists), lists))
+        val prefs = Prefs(FakePrefs(), PlainBox()).also { p -> p.update { home } }; val s = Session()
+        fun drive() = LiveDrive(prefs, { RtRoutes.pick(home, lists) }, { true }, { fail("it was asked again"); RtSwitch.NotStarted }, { s.turnsStarted.complete(Unit); awaitCancellation() }, { RtRoutes.refusedLine(home, lists) })
+        withTimeout(5_000) {
+            val run = launch { drive().run { s.lines += it } }
+            s.turnsStarted.await(); run.cancelAndJoin()
+            assertEquals(listOf(line), s.lines)
+            // Somebody who wants one at a time is told nothing.
+            prefs.update { LiveWays.choose(it, LiveWay.Turns) }; s.turnsStarted = CompletableDeferred()
+            val second = launch { drive().run { s.lines += it } }
+            s.turnsStarted.await(); second.cancelAndJoin()
+            assertEquals(1, s.lines.size)
+        }
+    }
+
     @Test fun aPickOfTheWayThatRunsChangesNothing() = runBlocking {
         val prefs = Prefs(FakePrefs(), PlainBox()).also { p -> p.update { home } }
         val s = Session(); val d = drive(prefs, s)

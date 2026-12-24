@@ -32,22 +32,27 @@ object RtWire {
         }
     }
 
-    fun sessionUpdate(c: RtConfig): JsonObject = buildJsonObject {
+    /**
+     * What a session is opened with. [own]: the server stated that it hears no turns. Such a server takes no answers as items either, so
+     * the chat goes in the instructions, and it writes its words down only as text beside the sound, so both are asked for, unless [text]
+     * is false because it refused that.
+     */
+    fun sessionUpdate(c: RtConfig, own: Boolean = false, text: Boolean = true): JsonObject = buildJsonObject {
         put("type", "session.update")
         putJsonObject("session") {
             put("type", "realtime")
-            put("instructions", c.instructions)
-            putJsonArray("output_modalities") { add("audio") }
+            put("instructions", if (own) c.instructions + app.caboose.agent.LiveText.earlier(c.history) else c.instructions)
+            putJsonArray("output_modalities") { if (own && text) add("text"); add("audio") }
             putJsonObject("audio") {
                 putJsonObject("input") {
                     putJsonObject("format") { put("type", "audio/pcm"); put("rate", c.rate) }
                     // The app asks for each answer itself, so that the time goes in after the person's words and before the answer.
-                    putJsonObject("turn_detection") {
+                    if (!own) putJsonObject("turn_detection") {
                         put("type", "server_vad"); put("silence_duration_ms", SILENCE_MS); put("create_response", false)
                         // Over the loudspeaker the app decides what stops an answer, see [RtConfig.interrupt].
                         if (!c.interrupt) put("interrupt_response", false)
                     }
-                    c.transcribe?.let { m -> putJsonObject("transcription") { put("model", m) } }
+                    if (!own) c.transcribe?.let { m -> putJsonObject("transcription") { put("model", m) } }
                 }
                 putJsonObject("output") { putJsonObject("format") { put("type", "audio/pcm"); put("rate", c.rate) } }
             }
@@ -117,9 +122,21 @@ object RtWire {
         putJsonObject("item") { put("type", "function_call_output"); put("call_id", callId); put("output", output) }
     }
 
-    fun responseCreate(toolsLeft: Boolean): JsonObject = buildJsonObject {
+    /** [soundOnly]: the server refused an answer in text and sound. */
+    fun responseCreate(toolsLeft: Boolean, soundOnly: Boolean = false): JsonObject = buildJsonObject {
         put("type", "response.create")
-        if (!toolsLeft) putJsonObject("response") { put("tool_choice", "none") }
+        if (!toolsLeft || soundOnly) putJsonObject("response") {
+            if (!toolsLeft) put("tool_choice", "none")
+            if (soundOnly) putJsonArray("output_modalities") { add("audio") }
+        }
+    }
+
+    /** The end of the person's words, and words that are none, where the phone hears the turns: see [TurnEar]. */
+    fun commit(): JsonObject = buildJsonObject { put("type", "input_audio_buffer.commit") }
+    fun clear(): JsonObject = buildJsonObject { put("type", "input_audio_buffer.clear") }
+    /** Words that this phone wrote down, as the server would tell them. */
+    fun written(itemId: String, text: String): JsonObject = buildJsonObject {
+        put("type", "conversation.item.input_audio_transcription.completed"); put("item_id", itemId); put("transcript", text)
     }
 
     fun truncate(itemId: String, ms: Long): JsonObject = buildJsonObject {

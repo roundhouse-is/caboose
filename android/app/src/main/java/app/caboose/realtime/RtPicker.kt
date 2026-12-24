@@ -40,4 +40,12 @@ object RtPicker {
         val note = if (auto != null) "$picked is not listed. Using ${displayName(auto)} for now." else "$picked is not listed."
         return RtResolved(auto, gone = picked, note = note)
     }
+
+    /** Said in Settings and at the start of Live while the model that would talk is one that [refused]. Empty while it does not. [turns]: Live goes one at a time now, also where another model could talk, as with Look on and a model that cannot see. */
+    fun refusedLine(models: List<RhModel>, picked: String, refused: Set<String>, turns: Boolean = false): String {
+        val all = options(models)
+        val wanted = (all.firstOrNull { it.id == picked } ?: all.firstOrNull())?.takeIf { it.id in refused } ?: return ""
+        val other = all.firstOrNull { it.id !in refused }.takeUnless { turns }
+        return "${displayName(wanted)} did not start" + if (other != null) ". Using ${displayName(other)} for now." else ", so Live goes one at a time."
+    }
 }

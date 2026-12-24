@@ -28,6 +28,9 @@ class RtTalkTest {
         "since_ms" in e -> RtIn.Since(e["since_ms"]!!.jsonPrimitive.long)
         "sounding" in e -> RtIn.Sounding(e["sounding"]!!.jsonPrimitive.boolean)
         "guard" in e -> when (e.s("guard")) { "open" -> RtIn.Loud; "confirm" -> RtIn.Confirmed; else -> RtIn.Quiet }
+        "spoke" in e -> RtIn.Spoke
+        "sound" in e -> RtIn.Sound(ByteArray(e["sound"]!!.jsonPrimitive.int))
+        "ended" in e -> RtIn.Ended(e["ended"]!!.jsonPrimitive.boolean)
         "results" in e -> RtIn.Results(e["results"]!!.jsonArray.map { it.jsonObject.let { r -> r.s("call_id") to r.s("output") } })
         else -> RtIn.Tail(e.s("tail"))
     }
@@ -42,27 +45,71 @@ class RtTalkTest {
 
     @Test fun everyTalkSendsAndSavesWhatItsCaseSays() {
         assertEquals(50, each("talks").size)
-        for (case in each("talks")) {
-            val name = case.s("name")
-            val talk = RtTalk(config(case["config"]!!.jsonObject))
-            val sent = mutableListOf<JsonElement>(); val effects = mutableListOf<String>(); val turns = mutableListOf<JsonElement>()
-            for (e in case["events"]!!.jsonArray) for (o in talk.step(input(e.jsonObject))) when (o) {
-                is RtOut.Send -> sent += o.event
-                RtOut.Ready -> effects += "ready"
-                RtOut.NeedTail -> effects += "tail"
-                is RtOut.Play -> effects += "play ${o.pcm.size}"
-                RtOut.Stop -> effects += "stop"
-                is RtOut.Duck -> effects += if (o.on) "duck" else "restore"
-                is RtOut.Calls -> effects += "calls " + o.calls.joinToString(",") { it.name }
-                is RtOut.Saved -> { effects += "turn"; turns += turnJson(o.turn) }
-                is RtOut.Reheard -> effects += "reheard ${o.key}: ${o.user}"
-                is RtOut.Failed -> effects += "failed ${o.code}"
-            }
-            assertEquals(name, case["sent"]!!.jsonArray.toList(), sent)
-            assertEquals(name, case["effects"]!!.jsonArray.map { it.jsonPrimitive.content }, effects)
-            val want = case["turns"]!!.jsonArray.toList()
-            assertEquals(name, want, turns.mapIndexed { i, t -> want.getOrNull(i)?.let { w -> like(w, t.jsonObject) } ?: t })
+        each("talks").forEach(::holds)
+    }
+
+    /** Red while a session that states no turn detection was refused. */
+    @Test fun aTalkWithAServerThatHearsNoTurnsSendsAndSavesWhatItsCaseSays() {
+        val own = cases["own"]!!.jsonObject; val opened = own["opened"]!!.jsonObject
+        val talks = own["talks"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(21, talks.size)
+        for (c in talks) {
+            fun all(k: String) = if ("open" in c) c[k]!!.jsonArray else JsonArray(opened[k]!!.jsonArray + c[k]!!.jsonArray)
+            holds(JsonObject(c + mapOf("config" to own["config"]!!, "events" to JsonArray((c["open"] ?: own["open"]!!).jsonArray + c["events"]!!.jsonArray), "sent" to all("sent"), "effects" to all("effects"))))
         }
+    }
+
+    @Test fun theEarOfThePhoneHearsWhatItsCaseSays() {
+        assertEquals(12, each("ear").size)
+        for (case in each("ear")) {
+            val guard = EchoGuard(); val ear = TurnEar(); val heard = mutableListOf<String>(); var sounds = 0; var part = 0
+            for (f in case["frames"]!!.jsonArray.map { it.jsonObject }) repeat(f["n"]!!.jsonPrimitive.int) {
+                val mic = f["mic"]!!.jsonPrimitive.float
+                val go = guard.hear(byteArrayOf(1, 0), mic, f["out"]!!.jsonPrimitive.float, f["headset"]?.jsonPrimitive?.boolean ?: false); val sig = guard.signal()
+                for (o in if ("muted" in f) ear.mute() else ear.hear(go, mic, guard.whose, sig)) when (o) {
+                    TurnEar.Out.Start -> heard += "start $part"
+                    is TurnEar.Out.Sound -> { sounds++; assertEquals(case.s("name") + ": never silence in place of the answer's sound", 1.toByte(), o.pcm[0]) }
+                    is TurnEar.Out.End -> heard += (if (o.real) "end " else "nobody ") + part
+                }
+                part++
+            }
+            assertEquals(case.s("name"), case["heard"]!!.jsonArray.map { it.jsonPrimitive.content }, heard)
+            assertEquals(case.s("name"), case["sounds"]!!.jsonPrimitive.int, sounds)
+        }
+    }
+
+    @Test fun earlierTurnsGoInTheInstructionsCutToALength() {
+        assertEquals(2, each("earlier").size)
+        for (c in each("earlier")) assertEquals(c.s("name"), c.s("text"), LiveText.earlier(c["history"]!!.jsonArray.map { it.jsonObject.let { h -> h.s("role") to h.s("text") } }))
+        assertTrue(LiveText.earlier(listOf("user" to "🙂".repeat(801))).endsWith("\nUser: " + "🙂".repeat(800) + "…"))
+        // The newest that fit: 800 letters and "User: " each.
+        val many = LiveText.earlier(List(10) { "user" to "$it".repeat(800) }).lines().filter { it.startsWith("User: ") }
+        assertEquals(listOf("3", "4", "5", "6", "7", "8", "9"), many.map { it.takeLast(1) })
+    }
+
+    private fun holds(case: JsonObject) {
+        val name = case.s("name")
+        val talk = RtTalk(config(case["config"]!!.jsonObject))
+        val sent = mutableListOf<JsonElement>(); val effects = mutableListOf<String>(); val turns = mutableListOf<JsonElement>()
+        for (e in case["events"]!!.jsonArray) for (o in talk.step(input(e.jsonObject))) when (o) {
+            is RtOut.Send -> sent += o.event
+            RtOut.Ready -> effects += "ready"
+            RtOut.NeedTail -> effects += "tail"
+            is RtOut.Play -> effects += "play ${o.pcm.size}"
+            RtOut.Stop -> effects += "stop"
+            is RtOut.Duck -> effects += if (o.on) "duck" else "restore"
+            is RtOut.Calls -> effects += "calls " + o.calls.joinToString(",") { it.name }
+            is RtOut.Saved -> { effects += "turn"; turns += turnJson(o.turn) }
+            is RtOut.Reheard -> effects += "reheard ${o.key}: ${o.user}"
+            is RtOut.Failed -> effects += "failed ${o.code}"
+            is RtOut.Sound -> effects += "sound ${o.pcm.size}"
+            is RtOut.Write -> effects += "write ${o.id} ${o.pcm.size}"
+        }
+        assertEquals(name, case["sent"]!!.jsonArray.toList(), sent)
+        if ("lost" in case) assertEquals(name, case.s("lost"), talk.lost)
+        assertEquals(name, case["effects"]!!.jsonArray.map { it.jsonPrimitive.content }, effects)
+        val want = case["turns"]!!.jsonArray.toList()
+        assertEquals(name, want, turns.mapIndexed { i, t -> want.getOrNull(i)?.let { w -> like(w, t.jsonObject) } ?: t })
     }
 
     @Test fun aCallRunsOnARequestOrOnAWordAfterAQuestion() {
@@ -73,6 +120,11 @@ class RtTalkTest {
     @Test fun aRefusalCountsAsLongAsItsCauseLasts() {
         assertTrue(each("refusals").isNotEmpty())
         for (c in each("refusals")) assertEquals(c.s("name"), c.s("lasts"), RtProbe.no(c["status"]!!.jsonPrimitive.int, c.s("code")).name.lowercase())
+    }
+
+    @Test fun aLostAnswerIsToldInTheWordsOfAChat() {
+        assertEquals(4, each("lost_lines").size)
+        for (c in each("lost_lines")) assertEquals(c.s("line"), RtProbe.lostLine(c.s("code")))
     }
 
     /** Red while only the code of an error counted. */
@@ -307,5 +359,8 @@ class RtTalkTest {
             assertEquals(c.s("name") + " note", c.s("note"), got.note)
             assertEquals(c.s("name") + " row", c.s("row"), RtPicker.rowValue(models, picked, got))
         }
+        assertEquals(6, picker["refused_line"]!!.jsonArray.size)
+        for (c in picker["refused_line"]!!.jsonArray.map { it.jsonObject })
+            assertEquals(c.s("name"), c.s("line"), RtPicker.refusedLine(parse(c["models"]!!.jsonArray), c.s("picked"), c["refused"]!!.jsonArray.map { it.jsonPrimitive.content }.toSet(), "turns" in c))
     }
 }

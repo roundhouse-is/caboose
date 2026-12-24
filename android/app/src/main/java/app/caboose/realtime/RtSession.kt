@@ -47,6 +47,8 @@ interface RtHost {
     /** The talk changed: captions and phases are read from it. */
     fun changed(talk: RtTalk, playing: Boolean)
     fun muted(): Boolean
+    /** The words of [pcm], at the rate of the session, where the phone writes them down by itself and the server does not. Empty for none. */
+    suspend fun write(pcm: ByteArray): String = ""
 }
 
 /** How a session ended. */
@@ -54,6 +56,8 @@ sealed interface RtEnd {
     data object Closed : RtEnd
     /** It never opened. [status] is the HTTP status of a refused upgrade, 0 when there was none. */
     data class Refused(val code: String, val status: Int) : RtEnd
+    /** It opened, and then the server answered no more, each time with an error: the last one's code. It is no refusal to keep. */
+    data class Stopped(val code: String) : RtEnd
     /** It opened and then the socket went. */
     data object Dropped : RtEnd
 }
@@ -118,7 +122,7 @@ class RtSession(
             for (box in inbox) {
                 val outs = when (box) {
                     is Box.Gone -> return@coroutineScope if (box.opened) RtEnd.Dropped else RtEnd.Refused(if (box.status > 0) "http_${box.status}" else box.reason, box.status)
-                    is Box.In -> { if (box.input == RtIn.PlayedAll) answered = clock(); talk.step(box.input) }
+                    is Box.In -> { if (box.input == RtIn.PlayedAll) answered = clock(); if (box.input == RtIn.Spoke) talk.step(RtIn.Played(sink.playedMs())); talk.step(box.input) }
                     Box.Tap -> { talk.step(RtIn.Played(sink.playedMs())); talk.step(RtIn.Interrupt).also { log.event("tap") } }
                     is Box.Guard -> when (box.sig) {
                         EchoGuard.Sig.OPEN -> talk.step(RtIn.Loud)
@@ -138,11 +142,18 @@ class RtSession(
                     is RtOut.Send -> socket?.send(o.event.toString())
                     RtOut.Ready -> {
                         opened = true; bound.cancel()
+                        val ear = if (talk.own) TurnEar() else null
                         mic = launch(Dispatchers.IO) {
                             source.run { part ->
-                                val go = guard.hear(part, EchoGuard.db(part), sink.outDb, source.headset)
+                                val db = EchoGuard.db(part)
+                                val go = guard.hear(part, db, sink.outDb, source.headset)
                                 val sig = guard.signal()
-                                if (!host.muted()) {
+                                if (ear != null) {
+                                    val heard = if (host.muted()) ear.mute() else ear.hear(go, db, guard.whose, sig)
+                                    // The guard's word goes first: it stops the answer that the person speaks over.
+                                    if (!host.muted()) sig?.let { inbox.trySend(Box.Guard(it)) }
+                                    for (h in heard) inbox.trySend(Box.In(when (h) { TurnEar.Out.Start -> RtIn.Spoke; is TurnEar.Out.Sound -> RtIn.Sound(h.pcm); is TurnEar.Out.End -> RtIn.Ended(h.real) }))
+                                } else if (!host.muted()) {
                                     // The voice goes out before the stop it starts: the server has the person's first syllables before the cancel.
                                     go.forEach { socket?.send(RtWire.append(it)) }
                                     sig?.let { inbox.trySend(Box.Guard(it)) }
@@ -152,13 +163,18 @@ class RtSession(
                     }
                     // An answer may wait for it, so a tail that fails is an empty one.
                     RtOut.NeedTail -> launch { val t = try { host.tail() } catch (e: CancellationException) { throw e } catch (e: Exception) { "" }; inbox.send(Box.In(RtIn.Tail(t))) }
+                    is RtOut.Sound -> socket?.send(RtWire.append(o.pcm))
+                    is RtOut.Write -> launch {
+                        val words = try { host.write(o.pcm).trim() } catch (e: CancellationException) { throw e } catch (e: Exception) { "" }
+                        if (words.isNotEmpty()) inbox.send(Box.In(RtIn.Server(RtWire.written(o.id, words))))
+                    }
                     is RtOut.Play -> sink.play(o.pcm)
                     RtOut.Stop -> { sink.stop(); log.event("stop") }
                     is RtOut.Duck -> { sink.duck(o.on); log.event(if (o.on) "duck" else "restore") }
                     is RtOut.Calls -> launch { inbox.send(Box.In(RtIn.Results(host.run(o.calls)))) }
                     is RtOut.Saved -> { answered = clock(); turns++; log.end(talk); host.saved(o.turn) }
                     is RtOut.Reheard -> host.reheard(o.key, o.user)
-                    is RtOut.Failed -> { socket?.close(1000, null); return@coroutineScope RtEnd.Refused(o.code, 0) }
+                    is RtOut.Failed -> { socket?.close(1000, null); return@coroutineScope if (talk.lost.isEmpty()) RtEnd.Refused(o.code, 0) else RtEnd.Stopped(o.code) }
                 }
                 log.rule(talk)
                 host.changed(talk, sink.playing)

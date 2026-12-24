@@ -196,9 +196,9 @@ object ServerLogic {
         else -> s.servers.isEmpty() || s.servers.any { can(it, lists[it.id], job) }
     }
 
-    /** Said under a job whose chosen model is gone. */
+    /** Said under a job whose chosen model is gone, or under Live voice when its model did not start. */
     fun gone(s: Settings, job: ModelJob, use: Use?, lists: Map<String, SavedList> = emptyMap()): String = when {
-        use == null || use.gone.isEmpty() -> ""
+        use == null || use.gone.isEmpty() -> if (job == ModelJob.Live) app.caboose.agent.RtRoutes.refusedLine(s, lists) else ""
         job == ModelJob.Chat -> "${s.label(use.server).ifBlank { "Your server" }} does not list ${use.gone}."
         job == ModelJob.Second -> "${s.label(use.server).ifBlank { "Your server" }} does not list ${use.gone}, so Ask another model shows the list."
         job == ModelJob.Research -> "${s.label(use.server).ifBlank { "Your server" }} does not list ${use.gone}, so research uses your chat model."

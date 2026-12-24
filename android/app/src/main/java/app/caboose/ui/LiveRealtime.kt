@@ -8,6 +8,9 @@ import app.caboose.data.ModelJob
 import app.caboose.data.SavedSteps
 import app.caboose.net.told
 import app.caboose.realtime.*
+import app.caboose.speech.PhoneEar
+import app.caboose.speech.Who
+import app.caboose.speech.WhoHears
 import app.caboose.turns.Away
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,7 +22,7 @@ import kotlinx.coroutines.flow.update
 enum class RtSwitch(val line: String) {
     /** It never opened. */
     NotStarted("Talk anytime did not start, so Live goes one at a time."),
-    /** It dropped twice. */
+    /** It dropped twice, or gave no answer twice. */
     Dropped("Talk anytime stopped, so Live goes one at a time."),
     /** Look was turned on, and the model reads no pictures. */
     Looks("Live goes one at a time, so it can see."),
@@ -37,6 +40,8 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
     /** What the tools of the turn that is answered now did. */
     private val turnSteps = mutableListOf<ToolStep>()
     private var plan: RtPlan? = null
+    /** Why the last answer did not come, as the screen says it now. */
+    private var lost = ""
     /** The rows of the person's words of the saved turns, by the turn's key, for words that are written down only after it. */
     private val userRows = HashMap<String, Long>()
     /** The session that runs now: whether a tap speaks over its answer changes when a headset comes or goes. */
@@ -53,6 +58,7 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
             when (end) {
                 null -> return RtSwitch.Looks
                 is RtEnd.Refused -> if (!again) { RtRoutes.refuse(route, end.status, end.code); return RtSwitch.NotStarted } else return RtSwitch.Dropped
+                is RtEnd.Stopped -> return RtSwitch.Dropped
                 RtEnd.Dropped, RtEnd.Closed -> if (again) return RtSwitch.Dropped
             }
             // One new session goes on with what was said so far. A second fault is the end of realtime for this Live.
@@ -78,6 +84,9 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
             override suspend fun reheard(key: String, user: String) = rewrite(key, user)
             override fun changed(talk: RtTalk, playing: Boolean) { show(talk, playing); vm.speakOver.value = current?.takeIf { it.tapToSpeak }?.let { it::interrupt } }
             override fun muted() = vm.muted.value
+            // Only Parakeet, where it is the one that hears today: the sound stays on this phone.
+            override suspend fun write(pcm: ByteArray): String = if (WhoHears.now(vm.prefs.value).firstOrNull() != Who.Phone) "" else
+                PhoneEar.hear(app.caboose.audio.pcmToWav(app.caboose.audio.Pcm.resample(pcm, p.config.rate, 16_000), 16_000))
         }
         val session = RtSession(route.server.url, route.server.key, route.model.id, p.config.copy(interrupt = call.headset), mic, player, host,
             path = RtProbe.realtimePath(route.server.path(ModelJob.Chat)))
@@ -143,6 +152,7 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
 
     private fun show(talk: RtTalk, playing: Boolean) {
         if (talk.ready) RtRoutes.opened(route)
+        RtProbe.lostLine(talk.lost).let { if (it != lost) { lost = it; vm.wait.value = it } }
         // The last words stay on the screen until the next turn has some.
         val question = talk.question
         if (question.isNotEmpty() && question != vm.heard.value) { vm.heard.value = question; if (talk.said.isEmpty()) { vm.said.value = ""; vm.saying.value = ""; vm.steps.value = emptyList() } }

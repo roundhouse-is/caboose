@@ -23,6 +23,10 @@ import kotlin.math.sqrt
  */
 class EchoGuard {
     enum class Sig { OPEN, CONFIRM, CLOSE }
+    /** Whose sound a part is: the person's, or the room's while no answer sounds; not known yet, while the guard is open; or the answer's. */
+    enum class Whose { PERSON, MAYBE, ECHO }
+    /** Whose the parts are that [hear] gave last. */
+    val whose get() = if (since > 0 || person) Whose.PERSON else if (open) Whose.MAYBE else Whose.ECHO
 
     /** Played levels of the last [DELAY] + 1 parts, newest last. */
     private val played = ArrayDeque<Float>()

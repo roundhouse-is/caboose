@@ -31,13 +31,21 @@ object RtRoutes {
 
     private fun id(sv: ModelServer, model: String) = sv.url.trimEnd('/') + "|" + model
 
-    fun route(s: Settings, lists: Map<String, SavedList> = Catalog.lists.value, now: Long = System.currentTimeMillis()): Pair<ModelServer, RtResolved>? {
+    fun route(s: Settings, lists: Map<String, SavedList> = Catalog.lists.value, now: Long = System.currentTimeMillis()): Pair<ModelServer, RtResolved>? =
+        open(s, lists, now)?.let { (sv, models, blocked) -> sv to RtPicker.resolve(models, s.pick(ModelJob.Live).model, blocked) }
+
+    /** That the model Live would talk to did not start lately, see [RtPicker.refusedLine]. */
+    fun refusedLine(s: Settings, lists: Map<String, SavedList> = Catalog.lists.value, now: Long = System.currentTimeMillis(), turns: Boolean = false): String =
+        open(s, lists, now)?.let { (_, models, blocked) -> RtPicker.refusedLine(models, s.pick(ModelJob.Live).model, blocked, turns) }.orEmpty()
+
+    /** The server of Live, its open models, and those that refused. */
+    private fun open(s: Settings, lists: Map<String, SavedList>, now: Long): Triple<ModelServer, List<RhModel>, Set<String>>? {
         val sv = s.of(ModelJob.Live)
         if (sv.login.isNotEmpty()) return null
         val models = lists[sv.id]?.let { l -> l.models.filter { !l.closed(it.id) } }.orEmpty()
         val listed = lists[sv.id]?.at ?: 0
         val blocked = models.filter { m -> refused[id(sv, m.id)].let { n -> n != null && n.key == sv.key.hashCode() && n.until > now && (n.listed == null || n.listed == listed) } }.map { it.id }.toSet()
-        return sv to RtPicker.resolve(models, s.pick(ModelJob.Live).model, blocked)
+        return Triple(sv, models, blocked)
     }
 
     fun pick(s: Settings, lists: Map<String, SavedList> = Catalog.lists.value, now: Long = System.currentTimeMillis()): RtRoute? =

@@ -36,14 +36,22 @@ internal fun capture(
 }
 
 /**
- * Tells speech from the noise of the room, one 50 ms level at a time. The noise is what the quiet moments of the last two seconds
+ * Tells speech from the noise of the room, one level of [frameMs] at a time. The noise is what the quiet moments of the last two seconds
  * sound like, so somebody who talks from the first moment is not taken for noise: the first short pause gives them away.
  */
-internal class Ear {
+internal class Ear(private val frameMs: Int = 50) {
     private val last = ArrayDeque<Float>()
     private var frames = 0
     var spoke = false; private set
     var quietMs = 0; private set
+    /** What a level must be above to be louder than the room, as far as the room is known. */
+    var limit = 0.02f; private set
+
+    /** Somebody is known to speak now. */
+    fun begin() { spoke = true; quietMs = 0 }
+
+    /** Listens for the next words in the same room: what was quiet at the end is kept as its noise. */
+    fun next() { val quiet = quietMs / frameMs; while (last.size > quiet) last.removeFirst(); spoke = false; quietMs = 0 }
 
     fun hear(l: Float) {
         // A microphone may start with empty buffers, which say nothing about the room.
@@ -52,11 +60,11 @@ internal class Ear {
         last.addLast(l); if (last.size > WINDOW) last.removeFirst()
         // Speech has few pauses, so while it lasts the quietest of them is the room.
         val noise = maxOf(0.01f, if (spoke) last.min() else last.sorted()[last.size / 5])
-        val limit = maxOf(0.02f, noise * 2.2f)
+        limit = maxOf(0.02f, noise * 2.2f)
         if (l > limit && frames > START) { spoke = true; quietMs = 0; return }
-        if (spoke) { quietMs += 50; return }
+        if (spoke) { quietMs += frameMs; return }
         // What was loud before the room was known. A click or the tail of a sound is shorter than a word.
-        if (last.count { it > limit } >= WORD) { spoke = true; quietMs = 50 * last.reversed().takeWhile { it <= limit }.size }
+        if (last.count { it > limit } >= WORD) { spoke = true; quietMs = frameMs * last.reversed().takeWhile { it <= limit }.size }
     }
 
     private companion object { const val START = 6; const val WINDOW = 40; const val WORD = 5 }

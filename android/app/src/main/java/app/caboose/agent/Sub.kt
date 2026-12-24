@@ -167,7 +167,7 @@ object SubAgent {
 
     /** In a few words of the app. What a server says by itself can be long, and is not for the line of a part. */
     private fun why(e: Exception): String = when {
-        e is RhException && e !is ServiceFault && e.code !in setOf(401, 403, 404, 429) -> "The server reported a fault."
+        e is RhException && e !is ServiceFault && e.code !in setOf(401, 403, 404, 429) -> Rh.FAULT
         else -> clip(e.told("It did not work."), 100)
     }
 
