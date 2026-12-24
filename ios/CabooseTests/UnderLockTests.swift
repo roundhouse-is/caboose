@@ -69,6 +69,20 @@ import Vision
         #expect(Self.beside(text) == [".sheet(isPresented: $z, onDismiss: { c() }) { FolderShare() }", ".quickLookPreview($u)"])
     }
 
+    /// A paper of a chat, of its cards and of Library asks where it opens, and not only where it is tapped: each opens through the way with what
+    /// it covers.
+    @Test(arguments: [("ChatScreen.swift", 1), ("FileView.swift", 1), ("FilesView.swift", 3), ("LetterCard.swift", 1), ("BillCard.swift", 2)])
+    func theViewersOfAChatAndOfLibrarySayWhatIsPrivate(_ file: String, _ most: Int) throws {
+        let text = try String(contentsOf: Self.sources.appending(path: "UI/\(file)"), encoding: .utf8)
+        // What each says is asked of the words of the person. One that answers with a fixed word covers nothing.
+        let covers = text.matches(of: /UnderLock\([^\n]*covered: ?(\{(?:[^{}\n]|\{[^{}\n]*\})*\}|[\w.]+)/).map(\.1)
+        #expect(covers.count { $0.contains("asks") } == most)
+        // A document that Caboose wrote is no paper. The picture in view says itself what it is, see `FilePicture`.
+        let library = file == "FilesView.swift"
+        #expect(covers.count { !$0.contains("asks") } == (library ? 1 : 0) && (!library || text.contains("app.asks(desk.shown ?? entry, in: app.store), .closes, paper: true)")))
+        #expect(Self.files[file] == nil && !text.contains(".looksUnderLock("))
+    }
+
     // MARK: The viewer of iOS, in a window
 
     @Observable @MainActor final class Stage {
@@ -245,7 +259,7 @@ import Vision
     @Test func anOpenDocumentOfFilesWaitsBehindTheLockWithWhatWasTyped() async throws {
         let stage = Stage(), (app, router, _, all) = try await papers(stage), (w, desk) = try await files(stage, app, router); defer { w.isHidden = true }
         try await reads(w, "the papers are not there") { $0.contains("Laborwerte") }
-        desk.open(.document(all[0]), router); try await opened(w)
+        desk.open(.document(all[0]), router, app); try await opened(w)
         try await reads(w, "the document is not open") { $0.contains("Laborwerte") && !$0.contains("Heizung") }
         #expect(app.lock.showing, "the app switcher shows it")
         let field = try #require(Self.field(Self.viewer(w)?.view)); #expect(field.becomeFirstResponder())
@@ -275,7 +289,7 @@ import Vision
     @Test func anOpenPictureOfFilesWaitsBehindTheLock() async throws {
         let stage = Stage(), (app, router, chats, _) = try await papers(stage), all = try pictures(app, stage, chats), (w, desk) = try await files(stage, app, router); defer { w.isHidden = true }
         try await reads(w, "the page is not there") { $0.contains("Laborwerte") }
-        desk.open(.picture(all[1]), router); try await opened(w)
+        desk.open(.picture(all[1]), router, app); try await opened(w)
         try await reads(w, "the picture is not open") { $0.contains("2 of 3") }
         try await sixMinutes(stage, app.lock)
         try await reads(w, "the picture is seen without the lock") { !$0.contains("of 3") && $0.contains("Your health is locked") }
@@ -286,7 +300,7 @@ import Vision
     @Test func aSwipeAwayFromALockedPictureLetsTheFiveMinutesBegin() async throws {
         let stage = Stage(), (app, router, chats, _) = try await papers(stage), all = try pictures(app, stage, chats), (w, desk) = try await files(stage, app, router); defer { w.isHidden = true }
         try await reads(w, "the page is not there") { $0.contains("Laborwerte") }
-        desk.open(.picture(all[1]), router); try await opened(w)
+        desk.open(.picture(all[1]), router, app); try await opened(w)
         try await until("the lock does not count the picture") { app.lock.showing }
         let pager = try #require(Self.pager(Self.viewer(w)?.view))
         pager.delegate?.scrollViewWillBeginDragging?(pager)

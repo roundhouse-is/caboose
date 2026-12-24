@@ -14,7 +14,7 @@ struct WaitingRow: View {
     var body: some View {
         VStack(alignment: .trailing, spacing: 2) {
             ForEach(w.photos, id: \.self) { f in PictureView(store: chat.store, file: f, label: "Attached photo", most: 800).frame(maxWidth: 220) }
-            ForEach(w.files) { FileChip(name: $0.name, line: $0.status) }
+            ForEach(w.files) { f in Covered(covered: chat.app.store.privates.asks(f)) { FileChip(name: f.name, line: f.status) } shut: { FileChip(name: f.name, line: "", locked: true) } }
             if !w.text.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     if !w.part.isEmpty { PartQuote(part: w.part, lines: 3) }

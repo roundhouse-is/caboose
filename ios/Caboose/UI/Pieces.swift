@@ -498,7 +498,15 @@ struct PictureView: View {
     @State private var missing = false
     private struct Seen: Equatable { let file: String, turns: Int }
     private var seen: Seen { Seen(file: file, turns: Pictures.turned.times[file] ?? 0) }
+    @Environment(AppModel.self) private var app: AppModel?
+    @Environment(\.dynamicTypeSize) private var type
     var body: some View {
+        // Here and not where it is shown, so that no page can show a private one while the lock is shut.
+        Covered(covered: app?.store.privates.asks(store.media.appending(path: file)) == true) { picture } shut: {
+            if fills { LockTile(name: PrivacyWords.photo) } else { LockTile(name: PrivacyWords.photo).frame(width: type.isAccessibilitySize ? 250 : 190).frame(minHeight: 150) }
+        }
+    }
+    private var picture: some View {
         Group {
             if let image { Image(uiImage: image).resizable().aspectRatio(contentMode: fills ? .fill : .fit) } else {
                 Ink.raised.aspectRatio(1, contentMode: .fit).overlay { if missing { Text("This picture is gone.").voice(.small, Ink.soft) } }

@@ -9,7 +9,8 @@ extension ChatModel {
             let photos = photos(at: at), files = entries[at].files.filter { !$0.gone }, said = typed(entries[at].text) ? [entries[at].text] : []
             guard !photos.isEmpty || !files.isEmpty || !said.isEmpty else { continue }
             all.append((at, true, false, nil, false, { [self] in
-                let pdf = photos.isEmpty ? nil : await BillEye.pages(photos.compactMap(store.data))
+                let taken = photos.compactMap(store.data), pdf = photos.isEmpty ? nil : await BillEye.pages(taken)
+                if let pdf, !temporary { store.privates.copied(taken, pdf) }
                 return (try await look(pdf) + Paper(pages: (files.flatMap { $0.text?.parts ?? [] } + said).map { $0.components(separatedBy: .newlines) }, codes: files.flatMap(\.codes)), pdf)
             }))
         }

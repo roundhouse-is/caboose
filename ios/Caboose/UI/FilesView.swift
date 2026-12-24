@@ -36,7 +36,7 @@ struct FilesView: View {
         .groundedFlush()
         .navigationTitle("Files").toolbarTitleDisplayMode(.inline).toolbar { bar(papers + files + drawn) }.navigationBarBackButtonHidden(desk.chosen != nil)
         .safeAreaInset(edge: .bottom, spacing: 0) { together(papers + files + drawn) }
-        .undoes().files(desk)
+        .undoes().saysPrivate().files(desk)
         .onChange(of: pictures.filter { router.there(.picture($0)) }.map(\.id), initial: true) { desk.pictures = pictures.filter { router.there(.picture($0)) } }
     }
 
@@ -55,7 +55,8 @@ struct FilesView: View {
         let some: [Filed] = all.filter { desk.chosen?.contains($0) == true }
         if !some.isEmpty {
             Pair {
-                Button("Share") { desk.share(some, app.store.media) }.buttonStyle(OutlineButton())
+                // Asked once, however many of them are private.
+                Button("Share") { let asks = some.contains(where: app.asks); app.unlocked(asks) { desk.share(some, app.store.media, asks: asks) } }.buttonStyle(OutlineButton())
                 Button("Delete") { desk.chosen = nil; router.removal.start(some) }.buttonStyle(OutlineButton())
             }
             .padding(.horizontal, 16).padding(.vertical, 10).background(Ink.ground).overlay(alignment: .top) { Rule() }
@@ -102,22 +103,22 @@ struct FilesView: View {
     /// The files that are chosen for something together. Nil while nobody chooses.
     fileprivate(set) var chosen: Set<Filed>?
     fileprivate var parcel: Parcel?
-    fileprivate struct Parcel: Identifiable { let id = UUID(), urls: [URL], chats: [Chat] }
+    fileprivate struct Parcel: Identifiable { let id = UUID(), urls: [URL], chats: [Chat], asks: Bool }
     /// Whether the list can choose several.
     fileprivate let selects: Bool
     init(selects: Bool = false) { self.selects = selects }
     /// Starts when what is open is gone from the screen.
     @ObservationIgnored fileprivate var next: (() -> Void)?
 
-    fileprivate func share(_ some: [Filed], _ media: URL) {
-        Task { let urls = await DocFile.make(some, media: media); if !urls.isEmpty { parcel = Parcel(urls: urls, chats: some.compactMap(\.chat)) } }
+    fileprivate func share(_ some: [Filed], _ media: URL, asks: Bool) {
+        Task { let urls = await DocFile.make(some, media: media); if !urls.isEmpty { parcel = Parcel(urls: urls, chats: some.compactMap(\.chat), asks: asks) } }
     }
-    func open(_ f: Filed, _ router: Router) {
+    func open(_ f: Filed, _ router: Router, _ app: AppModel) {
         if let c = chosen { chosen = c.symmetricDifference([f]); return }
         switch f {
         case .chat(let c): router.open(c)
-        case .picture(let e): shown = e; picture = e
-        case .file(let f): words = f
+        case .picture(let e): app.unlocked(app.asks(f)) { self.shown = e; self.picture = e }
+        case .file(let a): app.unlocked(app.asks(f)) { self.words = a }
         case .document(let d): if let c = d.chat { let m = router.model(c); m.reading = .init(doc: d.id); reader = m }
         }
     }
@@ -129,19 +130,21 @@ private struct FileSheets: ViewModifier {
     @Bindable var desk: FileDesk
     @Environment(Router.self) private var router
     @Environment(AppModel.self) private var app
+    @State private var privacy = Privacy()
     func body(content: Content) -> some View {
         content
             .background { Color.clear.choices($desk.asks, desk.more?.name ?? "") { desk.more.map(actions) ?? [] }.environment(\.underLock, app.onHealth(desk.more?.chat)) }
             .background { Color.clear.addsToFolder($desk.adding).environment(\.underLock, app.onHealth(desk.adding?.chat)) }
+            .background { Color.clear.asksForLock(privacy) }
             .background { Color.clear.sheetUnderLock(item: $desk.picture, onDismiss: desk.done) { FilePicture(desk: desk, entry: $0) } }
             .background {
                 Color.clear.sheetUnderLock(item: $desk.reader, onDismiss: desk.done, covered: { app.onHealth($0.chat) }) { c in
                     DocumentSheet(chat: c, removal: router.removal) { if let d = c.chat?.paper(c.reading?.doc) { desk.next = { router.open(.document(d)) } } }
                 }
             }
-            .background { Color.clear.sheetUnderLock(item: $desk.words, onDismiss: desk.done, covered: { app.onHealth($0.entry?.chat) }) { f in FileSheet(file: f, removal: router.removal) { desk.next = { router.open(.file(f)) } } } }
+            .background { Color.clear.sheetUnderLock(item: $desk.words, onDismiss: desk.done, covered: { alone($0.entry?.chat, app.store.privates.asks($0)) }, paper: true, when: .closes) { f in FileSheet(file: f, removal: router.removal) { desk.next = { router.open(.file(f)) } }.underLock(app.onHealth(f.entry?.chat)) } }
             .background {
-                Color.clear.sheetUnderLock(item: $desk.shared, covered: { app.onHealth($0.chat) }, when: .closes) { f in
+                Color.clear.sheetUnderLock(item: $desk.shared, covered: { app.onHealth($0.chat) || app.asks($0) }, paper: desk.shared.map { alone($0.chat, true) } == true, when: .closes) { f in
                     switch f {
                     case .document(let d): DocumentShare(name: d.name, kind: d.kind, text: d.newest?.text ?? "", store: app.store)
                     case .picture(let e): if let file = e.file { SystemShare(items: [app.store.media.appending(path: file)]).ignoresSafeArea() }
@@ -150,15 +153,18 @@ private struct FileSheets: ViewModifier {
                     }
                 }
             }
-            .background { Color.clear.sheetUnderLock(item: $desk.parcel, onDismiss: DocFile.clear, covered: { $0.chats.contains(where: app.onHealth) }, when: .closes, content: several) }
+            .background { Color.clear.sheetUnderLock(item: $desk.parcel, onDismiss: DocFile.clear, covered: { $0.asks || $0.chats.contains(where: app.onHealth) }, paper: desk.parcel?.chats.contains(where: app.onHealth) == false, when: .closes, content: several) }
             // An answer that changes the document goes on when the reader is closed.
             .onChange(of: desk.reader) { old, _ in if let old { old.reading = nil; router.left(old) } }
     }
+    /// A private file closes when the lock shuts. One of a chat on a health folder waits there for the unlock, private or not.
+    private func alone(_ c: Chat?, _ asks: Bool) -> Bool { asks && !app.onHealth(c) }
     /// A chat is no paper.
     static func folders(_ f: Filed) -> Bool { if case .chat = f { false } else { true } }
     private func several(_ p: FileDesk.Parcel) -> some View { SystemShare(items: p.urls).ignoresSafeArea() }
     private func actions(_ f: Filed) -> [Choice] {
-        [Choice(label: "Open chat", icon: "bubble.left") { router.open(f) }, Choice(label: "Share", icon: "square.and.arrow.up") { desk.shared = f }]
+        [Choice(label: "Open chat", icon: "bubble.left") { router.open(f) }, Choice(label: "Share", icon: "square.and.arrow.up") { app.unlocked(app.asks(f)) { desk.shared = f } }]
+            + (app.key(f) == nil ? [] : [privacy.choice(app, on: app.asks(f)) { [app.key(f)].compactMap(\.self) }])
             + (Self.folders(f) ? [Choice(label: "Add to a folder", detail: "A copy goes into the folder", icon: "folder.badge.plus") { desk.adding = f }] : [])
             + (desk.selects ? [Choice(label: "Select", icon: "checkmark.circle") { desk.chosen = [f] }] : []) +
         [Choice(label: "Delete", icon: "trash", red: true) { desk.more = nil; router.removal.start(f) }]
@@ -172,6 +178,8 @@ private struct FilePicture: View {
     var body: some View {
         PictureSheet(store: app.store, entry: entry, removal: router.removal, toChat: { p in desk.next = { router.open(.picture(p)) } }, onShow: { desk.shown = $0 }, all: desk.pictures)
             .underLock(app.onHealth((desk.shown ?? entry).chat))
+            // A private one closes. One that is on a health folder too waits for the unlock, as the others there.
+            .underLock(!app.onHealth((desk.shown ?? entry).chat) && app.asks(desk.shown ?? entry, in: app.store), .closes, paper: true)
     }
 }
 extension View {
@@ -197,15 +205,25 @@ struct FileRow: View {
     private var on: Bool? { desk.chosen?.contains(file) }
     private var icon: String { if case .file = file { "doc" } else { "doc.text" } }
     var body: some View {
+        let asks = app.asks(file)
+        Covered(covered: asks) { row(asks, shut: false) } shut: { row(asks, shut: true) }
+    }
+    /// While the lock is shut nothing of what is in it, also not the words around what was looked for.
+    private func about(_ asks: Bool, _ shut: Bool) -> String? {
+        let line = near ?? (file.line.isBlank ? nil : file.line)
+        return shut ? PrivacyWords.private : asks ? PrivacyWords.line(line ?? "") : line
+    }
+    private func row(_ asks: Bool, shut: Bool) -> some View {
         HStack(spacing: 4) {
-            Button { desk.open(file, router) } label: {
+            Button { desk.open(file, router, app) } label: {
                 HStack(spacing: 12) {
                     if let on { ChosenMark(on: on) }
                     if case .picture(let e) = file, let f = e.file { PictureTile(store: app.store, file: f).frame(width: 48, height: 48).accessibilityHidden(true) }
-                    else if !type.isAccessibilitySize { Image(systemName: icon).foregroundStyle(Ink.soft).frame(minWidth: 24).accessibilityHidden(true) }
+                    else if !type.isAccessibilitySize { Image(systemName: shut ? "lock.fill" : icon).foregroundStyle(shut ? Ink.text : Ink.soft).frame(minWidth: 24).accessibilityHidden(true) }
                     VStack(alignment: .leading, spacing: 3) {
+                        if shut, type.isAccessibilitySize, case .file = file { Image(systemName: "lock.fill").foregroundStyle(Ink.text).accessibilityHidden(true) }
                         Text(file.name).voice(.strong).fixedSize(horizontal: false, vertical: true)
-                        if let line = near ?? (file.line.isBlank ? nil : file.line) { Text(line).voice(.small, Ink.soft).lineLimit(4) }
+                        if let line = about(asks, shut) { Text(line).voice(.small, Ink.soft).lineLimit(4).accessibilityHidden(shut) }
                         Text(file.from.replacingOccurrences(of: #"(\d{1,2}) ([A-Za-z]{3}) (\d{4})"#, with: "$1\u{00A0}$2\u{00A0}$3", options: .regularExpression)).voice(.small, Ink.faint).fixedSize(horizontal: false, vertical: true)
                     }
                     .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
@@ -213,6 +231,7 @@ struct FileRow: View {
                 .frame(minHeight: 48).padding(.vertical, 8).contentShape(.rect)
             }
             .buttonStyle(.plain).accessibilityAddTraits(on == true ? .isSelected : [])
+            .accessibilityValue(shut ? PrivacyWords.lockedValue : "").accessibilityHint(shut && on == nil ? PrivacyWords.lockedHint : "")
             if on == nil { Button("More for \(file.name)", systemImage: "ellipsis") { desk.ask(file) }.labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(Ink.soft).target() }
         }
     }
@@ -224,13 +243,14 @@ private struct FileTile: View {
     @Environment(AppModel.self) private var app
     var body: some View {
         if case .picture(let e) = file, let f = e.file {
-            let on = desk.chosen?.contains(file), traits: AccessibilityTraits = on == true ? [.isButton, .isImage, .isSelected] : [.isButton, .isImage]
+            let on = desk.chosen?.contains(file), shut = app.hides(app.asks(file)), traits: AccessibilityTraits = on == true ? [.isButton, .isImage, .isSelected] : [.isButton, .isImage]
             PictureTile(store: app.store, file: f)
                 .overlay { if on == true { RoundedRectangle(cornerRadius: 10).strokeBorder(Ink.text, lineWidth: 4) } }
                 .overlay(alignment: .topTrailing) { if let on { ChosenMark(on: on).padding(6) } }
                 .contentShape(.rect)
-                .onTapGesture { desk.open(file, router) }.onLongPressGesture { if on == nil { desk.ask(file) } }
-                .accessibilityElement().accessibilityLabel("\(file.name). \(file.from)").accessibilityAddTraits(traits).accessibilityAction { desk.open(file, router) }.accessibilityAction(named: "More") { desk.ask(file) }
+                .onTapGesture { desk.open(file, router, app) }.onLongPressGesture { if on == nil { desk.ask(file) } }
+                .accessibilityElement().accessibilityLabel("\(file.name). \(file.from)").accessibilityAddTraits(traits).accessibilityAction { desk.open(file, router, app) }.accessibilityAction(named: "More") { desk.ask(file) }
+                .accessibilityValue(shut ? PrivacyWords.lockedValue : "").accessibilityHint(shut && on == nil ? PrivacyWords.lockedHint : "")
         }
     }
 }

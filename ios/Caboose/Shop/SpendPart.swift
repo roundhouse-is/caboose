@@ -22,11 +22,12 @@ struct SpendPart: View {
             }
             .accessibilityElement(children: .combine)
             details(s)
-            Button("Share for an expense claim") { share(s) }
+            // The receipt itself goes out, so a private one asks first.
+            Button("Share for an expense claim") { app.unlocked(s.paper?.file.map { app.store.privates.asks(FolderFiles.url(app.store, $0)) } == true) { share(s) } }
                 .buttonStyle(OutlineButton())
             if !fault.isEmpty { NoteCard(color: Ink.amber, title: fault) }
         }
-        .sheet(item: Binding(get: { sharing.map(Shared.init) }, set: { if $0 == nil { sharing = nil } })) { shared in
+        .sheetUnderLock(item: Binding(get: { sharing.map(Shared.init) }, set: { if $0 == nil { sharing = nil } }), covered: { app.store.privates.asks($0.url) }, paper: true, when: .closes) { shared in
             SystemShare(items: [shared.url]).ignoresSafeArea()
         }
     }

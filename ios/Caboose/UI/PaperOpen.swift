@@ -4,16 +4,18 @@ import SwiftUI
 extension View {
     /// Opens the paper that `paper` is set to, from the phone alone: a PDF or a picture in the viewer of iOS, under its own name, and a pass with
     /// its code to scan. A paper without a file shows what was read in it, by `words`.
-    /// A `covered` paper, or one of a page under the lock, asks for the lock first and closes when it shuts.
-    func paperOpen(_ paper: Binding<FolderMail?>, covered: Bool = false, words: @escaping (FolderMail) -> Void) -> some View { modifier(PaperOpen(paper: paper, own: covered, words: words)) }
+    /// A `covered` or private paper, or one of a page under the lock, asks for the lock first and closes when it shuts.
+    func paperOpen(_ paper: Binding<FolderMail?>, covered: @escaping (FolderMail) -> Bool = { _ in false }, words: @escaping (FolderMail) -> Void) -> some View { modifier(PaperOpen(paper: paper, covered: covered, words: words)) }
 }
 
 private struct PaperOpen: ViewModifier {
     @Binding var paper: FolderMail?
-    let own: Bool
+    let covered: (FolderMail) -> Bool
     let words: (FolderMail) -> Void
     @Environment(AppModel.self) private var app
     @Environment(\.underLock) private var above
+    /// The paper that was opened last is covered itself, on a page that need not be.
+    @State private var own = false
     @State private var looks: URL?
     @State private var pass: Shown?
     struct Shown: Identifiable { let id = UUID(), pass: Pass?, name: String }
@@ -25,8 +27,9 @@ private struct PaperOpen: ViewModifier {
             .onChange(of: paper?.id) { if let p = paper { paper = nil; show(p) } }
     }
     private func show(_ p: FolderMail) {
+        own = covered(p) || app.store.privates.asks(p)
         guard own || above, app.lock.isShut else { return open(p) }
-        Task { if await app.lock.unlock() { open(p) } }
+        Task { if await app.lock.unlock(reason: above ? HealthWords.lockReason : PrivacyWords.unlock) { open(p) } }
     }
     private func open(_ p: FolderMail) {
         guard let f = p.file else { return words(p) }

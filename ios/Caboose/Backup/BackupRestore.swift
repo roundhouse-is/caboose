@@ -26,12 +26,19 @@ struct BackupRestore {
         defer { try? FileManager.default.removeItem(at: folder) }
         let header = try await BackupFile.look(url).header, opened = try await BackupFile.open(url, pass: pass, to: folder)
         guard let doc = try? JSONDecoder().decode(BackupDoc.self, from: opened.doc) else { throw BackupFile.notOurs }
+        try await app.store.privates.settled()
         try ready()
-        return try BackupRestore(app: app, doc: doc, media: Set(opened.media), folder: folder).put(pictures: header?.mediaIncluded ?? !opened.media.isEmpty)
+        let done = try BackupRestore(app: app, doc: doc, media: Set(opened.media), folder: folder).put(pictures: header?.mediaIncluded ?? !opened.media.isEmpty)
+        // It is on the phone by now. What could not be read asks until it is.
+        try? await app.store.privates.settled()
+        return done
     }
 
     private func put(pictures: Bool) throws -> BackupReport {
         let context = store.context, files = FileManager.default, held = ChatFolders.held(store, app.links)
+        // Before any file, so that none is seen without the lock that it asks for. With those of the phone, as a file without folders leaves its
+        // papers here.
+        if let rows = doc.privatePapers { try store.privates.merge(rows) }
         var old = Set(try context.fetch(FetchDescriptor<Entry>()).flatMap(named))
         for c in try context.fetch(FetchDescriptor<Chat>()) { old.formUnion(c.waiting.flatMap { $0.photos + $0.files.flatMap(\.shots) }); context.delete(c) }
         for m in try context.fetch(FetchDescriptor<Memory>()) { context.delete(m) }
@@ -63,7 +70,7 @@ struct BackupRestore {
             }
             try context.save()
         } catch {
-            context.rollback()
+            context.rollback(); store.privates.reread()
             store.removeMedia(moved)
             throw BackupFile.full(error) ? ToolFault("This iPhone has too little free space to open the backup.") : error
         }
@@ -282,6 +289,8 @@ struct BackupRestore {
         for (i, f) in q.files.enumerated() {
             let words = f.file.flatMap { media.contains($0) ? try? Data(contentsOf: folder.appending(path: $0)) : nil }, text = words.flatMap { FileText($0) }
             let a = Attached(order: i, name: f.name, text: text ?? FileText(unit: FileText.part, parts: [], total: 0))
+            // As they came, because a private file is known by these bytes.
+            if text != nil, let words { a.words = words }
             a.status = f.status; a.sent = f.sent; a.whole = f.whole; a.gone = text == nil; a.created = Date(milliseconds: m.createdAt)
             if let o = f.file?.replacing(".txt", with: ".orig"), media.contains(o), let d = try? Data(contentsOf: folder.appending(path: o)) { a.original = (try? store.keep(d, as: "pdf")) ?? "" }
             a.shots = Array(shots.prefix(text?.shown.count ?? 0)); shots = shots.dropFirst(a.shots.count)

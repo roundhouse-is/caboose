@@ -16,7 +16,8 @@ extension AppModel {
         guard !f.original.isEmpty, FileManager.default.fileExists(atPath: url.path) else { return PaperWords.fileGone }
         guard let old = f.text, let got = try? await FileReader.read(url, as: f.name, sees: nil, eye: pageEye(), step: { _, _ in }),
               let new = old.refilled(by: got.text, reader: got.text.by ?? .phone) else { return PaperWords.keptWords }
-        f.words = new.data; f.status = new.status
+        if !old.parts.allSatisfy(\.isBlank) { store.privates.reread(url, f.words, new.data) }
+        f.words = new.data; f.status = new.status; store.privates.know(f)
         try? store.context.save()
         return nil
     }

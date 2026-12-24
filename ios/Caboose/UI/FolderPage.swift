@@ -87,7 +87,7 @@ struct FolderPage: View {
     @State private var bills: BillsView?
     @State private var billsDone = false
     @State private var billsWork: BillsWork?
-    /// The mails and papers of `state` that are under the lock though the folder is not, each with the name of its medical bill.
+    /// The mails and papers of `state` that are under the lock though the folder is not, each with the name that its row shows, see `PrivatePapers`.
     @State private var medical: [Int: String] = [:]
     @State private var more = false
     /// The letter that was tapped is gone.
@@ -306,9 +306,11 @@ struct FolderPage: View {
         }
         .choices($missing, "This letter is not on this iPhone any more.")
         .refreshable { if folder?.state == .kept && !isHealthLocked { desk.look(id, asked: true) } }
-        // The rows of medical bills hide again when the five minutes end while the page is open.
-        .task(id: app.lock.revision) {
-            guard folder?.isBills == true, let left = app.lock.left, (try? await Task.sleep(for: .seconds(left))) != nil else { return }
+        // Your bills is worked out again by itself, see `showBills`.
+        .onChange(of: app.store.privates.turn) { if let folder, !folder.isBills { medical = app.store.privates.covered(folder) } }
+        // The rows of private papers and of medical bills hide again when the five minutes end while the page is open.
+        .task(id: [app.lock.revision, medical.isEmpty ? 0 : 1]) {
+            guard !medical.isEmpty, let left = app.lock.left, (try? await Task.sleep(for: .seconds(left))) != nil else { return }
             app.lock.look()
         }
         .background { Color.clear.choices($more, "Folder options") { folder.map(choices) ?? [] } }
@@ -344,10 +346,10 @@ struct FolderPage: View {
             }
         }
         .sheetUnderLock(item: $walletPass) { AddToWalletSheet(pass: $0.pass) }
-        .sheetUnderLock(isPresented: $sharing, covered: !medical.isEmpty, when: .closes) { if let folder { FolderShare(folder: folder, state: state) } }
+        .sheetUnderLock(isPresented: $sharing, covered: !medical.isEmpty, paper: sharing && !ofHealth(), when: .closes) { if let folder { FolderShare(folder: folder, state: state) } }
         .sheetUnderLock(isPresented: $renaming) { if let folder { FolderRenameSheet(folder: folder) { said, old in back = Back(said: said) { app.folders.restoreGiven(folder, old) } } } }
-        .paperOpen($ticket, words: read)
-        .sheetUnderLock(item: $fixing) { e in FolderFix(entry: e, mail: state.mail(e), out: { takeOut(e, "Taken out") }) { new in if let folder { Task { let old = await desk.act(folder) { await $0.correct(folder, new) }; back = Back(said: "Saved") { Task { await desk.act(folder) { await $0.undo(folder, entries: old) } } } } } } }
+        .paperOpen($ticket, covered: { medical[$0.id] != nil }, words: read)
+        .sheetUnderLock(item: $fixing) { e in FolderFix(entry: e, mail: state.mail(e), covered: under(e), out: { takeOut(e, "Taken out") }) { new in if let folder { Task { let old = await desk.act(folder) { await $0.correct(folder, new) }; back = Back(said: "Saved") { Task { await desk.act(folder) { await $0.undo(folder, entries: old) } } } } } } }
         .sheetUnderLock(item: $addRequest) { req in
             if let folder {
                 FolderAddSheet(folder: folder, initialChoice: req.choice, dayPrefill: req.day,
@@ -401,7 +403,7 @@ struct FolderPage: View {
             FolderTidyView(focusId: id, onClose: { tidyOpen = false }, onOpenFolder: { tid in tidyOpen = false; router.path.append(.folder(tid)) }, onOpenMail: { fid, mid in tidyOpen = false; router.path.append(.mail(FolderPlace(folder: fid, mail: mid))) })
         }
         .sheetUnderLock(item: $replying) { e in if let folder { FolderReplySheet(folder: folder, entry: e) { back = Back(said: $0, undo: nil) } } }
-        .sheetUnderLock(item: $termSource) { t in
+        .sheetUnderLock(item: $termSource, covered: { under($0.row.line.entry) }, paper: !ofHealth(), when: folder?.isHealth == true ? .hides : .closes) { t in
             let mail = folder?.mails.first { $0.id == t.row.line.entry.mail }
             let canOpen = t.row.line.entry.mail > 0 && mail != nil && !t.row.line.mine && !t.row.line.entry.posted
             TermsSourceSheet(target: t, openLabel: mail?.isPaper == true ? "Open the paper" : "Open the mail",
@@ -411,15 +413,14 @@ struct FolderPage: View {
             TermsAllSheet(target: t, today: Day(.now, state.zone),
                           onRow: { row in
                               DispatchQueue.main.async {
-                                  if let c = row.conflict { termCompare = TermCompareTarget(conflict: c) }
-                                  else { termSource = TermSourceTarget(row: row, kind: t.agreement.kind) }
+                                  if let c = row.conflict { compare(c) } else { source(row, t.agreement.kind) }
                               }
                           },
-                          onCompare: { c in DispatchQueue.main.async { termCompare = TermCompareTarget(conflict: c) } },
+                          onCompare: { c in DispatchQueue.main.async { compare(c) } },
                           onAsk: folder.map { f in { DispatchQueue.main.async { ask(f) } } },
                           onRetry: { mid in Task { if let f = folder { await desk.work.retryTerms(f.id, mailId: mid); show() } } })
         }
-        .sheetUnderLock(item: $termCompare) { t in
+        .sheetUnderLock(item: $termCompare, covered: { under($0.conflict.first.entry) || under($0.conflict.second.entry) }, paper: !ofHealth(), when: folder?.isHealth == true ? .hides : .closes) { t in
             let c = t.conflict
             TermsCompareSheet(target: t,
                 onUse: { keep in
@@ -886,7 +887,7 @@ struct FolderPage: View {
     private func show() {
         // Your bills is worked out beside the main thread, see `showBills`.
         guard let folder, !folder.isBills else { return }
-        show(folder, FolderState(folder.mails, folder.entries))
+        show(folder, FolderState(folder.mails, folder.entries), app.store.privates.covered(folder))
     }
     private func show(_ folder: Folder, _ new: FolderState, _ locked: [Int: String] = [:]) {
         let mails = new.mails
@@ -897,8 +898,8 @@ struct FolderPage: View {
         if let newest = mails.compactMap(\.news).max(), newest > folder.seen ?? .distantPast { desk.saw(folder, newest) }
     }
     private func showBills() async {
-        guard let folder, folder.isBills, let work = await BillsWork.of(folder, billsWork) else { return }
-        if work.turns != billsWork?.turns || work.today != billsWork?.today { billsWork = work; show(folder, work.state, work.medical) }
+        guard let folder, folder.isBills, let work = await BillsWork.of(folder, app.store.privates, billsWork) else { return }
+        if work.turns != billsWork?.turns || work.words != billsWork?.words || work.today != billsWork?.today { billsWork = work; show(folder, work.state, work.medical) }
         let view = BillsView.of(app, folder, work), mail = view.mail
         bills = view
         // The box that says that all is read shows from the visit that sees it first until the page is left.
@@ -1297,7 +1298,14 @@ struct FolderPage: View {
             .plainRow().listRowSeparator(.hidden)
         }
     }
-    /// The mails and papers of medical bills whose rows show nothing of them now, each with the name of its bill.
+    /// True for a fact with a sentence out of a row under the lock.
+    private func under(_ e: FolderEntry) -> Bool { !e.posted && medical[e.mail] != nil }
+    /// True when the lock over the whole folder is that of Your health, and not of private papers.
+    private func ofHealth() -> Bool { folder.map { app.store.privates.ofHealth($0) } == true }
+    /// Both sheets show the sentence that a fact was read from, so one out of a private paper asks as the paper does.
+    private func source(_ row: TermsView.Row, _ kind: String) { app.unlocked(under(row.line.entry)) { termSource = TermSourceTarget(row: row, kind: kind) } }
+    private func compare(_ c: AgreementTerms.TermConflict) { app.unlocked(under(c.first.entry) || under(c.second.entry)) { termCompare = TermCompareTarget(conflict: c) } }
+    /// Those whose rows show nothing of them now.
     private var lockedRows: [Int: String] { medical.isEmpty ? [:] : app.lock.hides(medical, away: phase == .background) }
     private func name(_ t: Conversation, _ locked: [Int: String]) -> String? { t.mails.lazy.compactMap { locked[$0.id] }.first }
     private func rowTitle(_ r: FolderItem) -> String { if case .conversation(let t) = r, let name = name(t, lockedRows) { name } else { r.title } }
@@ -1335,7 +1343,12 @@ struct FolderPage: View {
             bring: f.isHealth ? desk.bring[f.id] : nil,
             onBring: f.isHealth && f.state == .kept ? { startBring() } : nil,
             findDoctor: find,
-            findLabel: findLabel
+            findLabel: findLabel,
+            privacy: f.isHealth ? nil : { p, g, close in
+                // A pass opens at the gate, and a paper with neither a file nor words has nothing to lock.
+                g.file?.kind == PaperFile.pass || g.file == nil && g.words == nil ? nil
+                    : p.choice(app, on: g.rows.contains { medical[$0.id] != nil }, close: close, said: { back = Back(said: $0, undo: $1) }) { g.rows.compactMap(app.store.privates.key) }
+            }
         )
     }
     @ViewBuilder private func mailsPart(_ open: Bool, shortDates: Bool = false, mailLine: ((FolderMail) -> String)? = nil) -> some View {
@@ -1741,8 +1754,7 @@ struct FolderPage: View {
                     if card.count > 0 {
                         TermsCardView(card: card,
                             onRow: { row in
-                                if let c = row.conflict { termCompare = TermCompareTarget(conflict: c) }
-                                else { termSource = TermSourceTarget(row: row, kind: a.kind) }
+                                if let c = row.conflict { compare(c) } else { source(row, a.kind) }
                             },
                             onAll: { termAll = TermAllTarget(agreement: a) },
                             onAsk: f.state == .kept ? { ask(f) } : nil,

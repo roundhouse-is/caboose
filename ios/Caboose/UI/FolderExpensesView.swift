@@ -23,6 +23,8 @@ struct FolderExpensesView: View {
         return folder.told.receipts.filter { !FolderExpenses.covered($0, items: all, trip: trip, zone: zone) }
     }
     private var items: [FolderExpenses.ExpenseItem] { FolderExpenses.items(state: state, same: folder.told.movedSame) }
+    /// The PDF of a claim holds the receipts.
+    private var asks: Bool { items.contains { i in i.file.map { app.store.privates.asks(FolderFiles.url(app.store, $0)) } == true } }
 
     var body: some View {
         if !offers.isEmpty || !items.isEmpty {
@@ -32,7 +34,7 @@ struct FolderExpensesView: View {
             }
             .padding(.top, 16).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
             .sheet(isPresented: $picking) { ReceiptOffersPickSheet(folder: folder, offers: offers, mails: state.mails, zone: receiptZone(state)) }
-            .sheet(isPresented: $sharing) { ExpenseClaimShareSheet(folder: folder, items: items) }
+            .sheetUnderLock(isPresented: $sharing, covered: asks, paper: true, when: .closes) { ExpenseClaimShareSheet(folder: folder, items: items) }
         }
     }
 
@@ -142,7 +144,7 @@ struct FolderExpensesView: View {
                 .padding(.horizontal, 14).padding(.vertical, 6).card()
             }
         }
-        Button("Share for an expense claim") { sharing = true }.buttonStyle(OutlineButton())
+        Button("Share for an expense claim") { app.unlocked(asks) { sharing = true } }.buttonStyle(OutlineButton())
     }
 
     private func expenseRow(_ item: FolderExpenses.ExpenseItem) -> some View {

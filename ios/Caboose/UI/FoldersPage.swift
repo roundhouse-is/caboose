@@ -38,7 +38,7 @@ struct FoldersPage: View {
         .sheetUnderLock(item: $renaming, covered: { $0.isHealth }) { f in
             FolderRenameSheet(folder: f) { said, old in back = Back(said: said) { app.folders.restoreGiven(f, old) } }
         }
-        .sheetUnderLock(item: $sharing, covered: { $0.pdfUnderLock }, when: .closes) { f in FolderShare(folder: f, state: FolderState(f.mails, f.entries)) }
+        .sheetUnderLock(item: $sharing, covered: { $0.pdfUnderLock(app.store) }, paper: sharing.map { !app.store.privates.ofHealth($0) } == true, when: .closes) { f in FolderShare(folder: f, state: FolderState(f.mails, f.entries)) }
         .fullScreenCover(isPresented: $tidying) {
             FolderTidyView(focusId: UUID(), all: true, onClose: { tidying = false }, onMade: { r in
                 tidying = false

@@ -105,16 +105,20 @@ struct PaperViewer: View {
     let groups: [PaperGroup], open: Bool, words: (FolderMail) -> Void, out: ([FolderMail]) -> Void
     let explain: ((FolderMail) -> Void)?
     let canExplain: ((FolderMail) -> Bool)?
+    let privacy: FolderPaperPart.PrivacyEntry?, isPrivate: (PaperGroup) -> Bool
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
+    @State private var asking = Privacy()
+    /// The pages of the PDF in view, once they are counted.
+    @State private var count: [Int: Int] = [:]
     @State private var at: Int?
     @State private var shared: Shared?
     private struct Shared: Identifiable { let id = UUID(), url: URL }
     private let items: [Int]
 
-    init(groups: [PaperGroup], start: Int, open: Bool, words: @escaping (FolderMail) -> Void, out: @escaping ([FolderMail]) -> Void, explain: ((FolderMail) -> Void)? = nil, canExplain: ((FolderMail) -> Bool)? = nil) {
-        self.groups = groups; self.open = open; self.words = words; self.out = out; self.explain = explain; self.canExplain = canExplain
+    init(groups: [PaperGroup], start: Int, open: Bool, words: @escaping (FolderMail) -> Void, out: @escaping ([FolderMail]) -> Void, explain: ((FolderMail) -> Void)? = nil, canExplain: ((FolderMail) -> Bool)? = nil, privacy: FolderPaperPart.PrivacyEntry? = nil, isPrivate: @escaping (PaperGroup) -> Bool = { _ in false }) {
+        self.groups = groups; self.open = open; self.words = words; self.out = out; self.explain = explain; self.canExplain = canExplain; self.privacy = privacy; self.isPrivate = isPrivate
         items = PaperMarks.items(groups.map { PaperMarks.Paper(file: Self.file($0) != nil, words: $0.words != nil) })
         _at = State(initialValue: PaperMarks.at(start, in: items))
     }
@@ -137,6 +141,11 @@ struct PaperViewer: View {
             .background((picture ? Ink.coal : Ink.ground).ignoresSafeArea())
             .environment(\.colorScheme, picture ? .dark : scheme)
             .sheetUnderLock(item: $shared, onDismiss: { FolderFiles.clearShare("papers") }, when: .closes) { SystemShare(items: [$0.url]).ignoresSafeArea() }
+            .asksForLock(asking)
+            .task(id: g.id) {
+                guard isPrivate(g), count[g.id] == nil, let f = Self.file(g)?.file, f.kind == PaperFile.pdf else { return }
+                count[g.id] = PDFDocument(url: FolderFiles.url(app.store, f))?.pageCount
+            }
         }
     }
 
@@ -157,7 +166,10 @@ struct PaperViewer: View {
                     switch d { case .increment: go(1); case .decrement: go(-1); @unknown default: break }
                 }
             Menu {
-                ForEach(PaperMarks.menu(file: Self.file(g) != nil, words: g.words != nil, open: open, explain: explainTarget(g) != nil), id: \.self) { a in Button(a) { act(a, g) } }
+                let all = PaperMarks.menu(file: Self.file(g) != nil, words: g.words != nil, open: open, explain: explainTarget(g) != nil), late = all.firstIndex { $0 == PaperMarks.out || $0 == PaperMarks.share } ?? all.count
+                ForEach(all[..<late], id: \.self) { a in Button(a) { act(a, g) } }
+                if let c = privacy?(asking, g, { dismiss() }) { Button(c.label, action: c.act) }
+                ForEach(all[late...], id: \.self) { a in Button(a) { act(a, g) } }
             } label: { Image(systemName: "ellipsis").font(.title3).foregroundStyle(Ink.text).target() }
             .accessibilityLabel("More for the paper \(ManyWords.title(g))")
         }
@@ -184,6 +196,7 @@ struct PaperViewer: View {
         VStack(alignment: .leading, spacing: 10) {
             // As many lines as they need: the paper above gives way.
             Text(ManyWords.title(g)).voice(.strong).fixedSize(horizontal: false, vertical: true)
+            if isPrivate(g) { Text(PrivacyWords.line(ManyWords.detail(g, pages: count[g.id]))).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
             Text(ManyWords.from(g)).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
             Pair {
                 ForEach(PaperMarks.bar(file: Self.file(g) != nil, words: g.words != nil, explain: explainTarget(g) != nil), id: \.self) { a in Button(a) { act(a, g) }.buttonStyle(OutlineButton()) }
@@ -202,6 +215,54 @@ struct PaperViewer: View {
         default: if let p = Self.file(g), let f = p.file, let u = PaperCopy.named(app.store, p, f) { shared = Shared(url: u) }
         }
     }
+}
+
+/// The pages of the paper that a letter or bill card of a chat was made from, as the viewer of a folder shows them.
+struct CardPages: View {
+    struct Paper: Identifiable {
+        let id = UUID()
+        let name: String, file: String, store: Store
+        /// In a health folder, which has the lock as a whole.
+        let health: Bool
+        init(name: String, file: String, store: Store, health: Bool = false) { self.name = name; self.file = file; self.store = store; self.health = health }
+        var url: URL { store.media.appending(path: file) }
+    }
+    let paper: Paper
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    @State private var asking = Privacy()
+    @State private var shared: Shared?
+    private struct Shared: Identifiable { let id = UUID(), url: URL }
+    var body: some View {
+        let on = app.store.privates.asks(paper.url), about = PaperMarks.detail(name: nil, kind: "PDF", pages: PDFDocument(url: paper.url)?.pageCount, size: ByteCountFormatter.string(fromByteCount: Int64((try? FileManager.default.attributesOfItem(atPath: paper.url.path))?[.size] as? Int ?? 0), countStyle: .file))
+        NavigationStack {
+            PdfSheets(url: paper.url).accessibilityLabel("The pages of the \(paper.name.lowercased())").grounded()
+                .navigationTitle(paper.name).toolbarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.tint(Ink.text) }
+                    ToolbarItem(placement: .primaryAction) {
+                        Menu {
+                            if !paper.store.temporary, !paper.health {
+                                let c = asking.choice(app, on: on, close: { dismiss() }) { [app.store.privates.key(paper.url)].compactMap(\.self) }
+                                Button(c.label, action: c.act)
+                            }
+                            Button(PaperMarks.share, action: share)
+                        } label: { Image(systemName: "ellipsis").foregroundStyle(Ink.text) }
+                        .accessibilityLabel("More for the \(paper.name.lowercased())")
+                    }
+                }
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(on ? PrivacyWords.line(about) : about).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                        Button(PaperMarks.share, action: share).buttonStyle(OutlineButton())
+                    }
+                    .padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Ink.surface.ignoresSafeArea(edges: .bottom)).overlay(alignment: .top) { Rule() }
+                }
+        }
+        .sheetUnderLock(item: $shared, when: .closes) { SystemShare(items: [$0.url]).ignoresSafeArea() }
+        .asksForLock(asking)
+    }
+    private func share() { shared = (try? Data(contentsOf: paper.url)).flatMap { BillFile.write($0, "\(paper.name).pdf") }.map { Shared(url: $0) } }
 }
 
 /// One paper in the viewer: a picture as a whole, the pages of a PDF from top to bottom, a pass with its code, or the words that were read.

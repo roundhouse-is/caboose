@@ -81,6 +81,7 @@ extension ChatModel {
         shared = nil; self.photos = []
         reads("Reading the paper") { [self] in
             let pdf = await BillEye.joined((photos.isEmpty ? [] : [BillEye.pages(photos)]) + files.map(\.pdf))
+            if let pdf, !temporary { store.privates.copied(photos + files.compactMap(\.pdf), pdf) }
             let rest = files.filter { $0.pdf == nil }
             try await take(pdf, and: Paper(pages: rest.flatMap(\.text.parts).map { $0.components(separatedBy: .newlines) }, codes: rest.flatMap(\.codes)))
         }
@@ -132,7 +133,10 @@ extension ChatModel {
     func payFrom(_ file: Data?, kind: String, words: String, own: Bill? = nil) {
         reads("Reading the bill") { [self] in
             var pdf = file
-            if let file, kind != PaperFile.pdf { pdf = await BillEye.pages([file]) }
+            if let file, kind != PaperFile.pdf {
+                pdf = await BillEye.pages([file])
+                if let pdf, !temporary { store.privates.copied([file], pdf) }
+            }
             let paper = try await pdf == nil ? Paper(pages: [words.components(separatedBy: .newlines)]) : look(pdf)
             var b = paper.bill(today: Self.today())
             if let own, b.kind != .nothing || own.account.value != nil { b = b.yours(own) }
@@ -178,7 +182,10 @@ extension ChatModel {
         let fields: [(String, WritableKeyPath<Bill, Bill.Field>)] = [("payee", \.payee), ("account", \.account), ("amount", \.amount), ("reference", \.reference)]
         let want = fields.compactMap { n, at in b[keyPath: at].mark == .compare ? b[keyPath: at].value.map { (n, $0) } : nil }
         let cuts = await BillEye.cuts(pdf, Dictionary(uniqueKeysWithValues: want))
-        for (n, at) in fields { if let d = cuts[n] { b[keyPath: at].cut = try? store.keep(d, as: "jpg") } }
+        for (n, at) in fields { if let d = cuts[n] {
+            if !temporary { store.privates.copied(PrivatePapers.key(pdf), PrivatePapers.key(d)) }
+            b[keyPath: at].cut = try? store.keep(d, as: "jpg")
+        } }
     }
     private func ask(_ b: inout Bill, _ lines: [String]) async {
         let open = BillAsk.open(b, lines, today: Self.today())

@@ -141,7 +141,7 @@ nonisolated enum HealthWords {
     // Slice 5: The lock
     static let lockSettingsTitle = "Lock"
     static let lockSwitch = "Ask for the screen lock"
-    static let lockUnder = "For Your health. It stays open for 5 minutes after you leave it."
+    static let lockUnder = "For Your health and private papers. They stay open for 5 minutes after you leave them."
     static let lockStateOn = "On"
     static let lockStateOff = "Off"
     static let lockStateNone = "No screen lock"

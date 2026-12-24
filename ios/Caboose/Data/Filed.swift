@@ -67,12 +67,12 @@ enum Filed: Hashable, Identifiable {
 extension Store {
     func delete(_ f: Filed) { switch f { case .chat(let c): delete(c); case .picture(let e): deletePicture(e); case .document(let d): delete(d); case .file(let f): delete(f) } }
 
-    /// The documents, files and pictures that hold the words, newest first.
+    /// The documents, files and pictures that hold the words, newest first. A private file is found by its name alone, also while the lock is open.
     func files(_ words: String) -> [Filed] {
         let q = words.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return [] }
         let papers = ((try? context.fetch(FetchDescriptor<Document>())) ?? []).filter { d in [d.name, d.about, d.kind.words(d.newest?.text ?? "")].contains { $0.localizedStandardContains(q) } }
-        let files = ((try? context.fetch(FetchDescriptor<Attached>(predicate: #Predicate { !$0.gone && $0.entry != nil }))) ?? []).filter { f in f.name.localizedStandardContains(q) || f.text?.parts.contains { $0.localizedStandardContains(q) } == true }
+        let files = ((try? context.fetch(FetchDescriptor<Attached>(predicate: #Predicate { !$0.gone && $0.entry != nil }))) ?? []).filter { f in f.name.localizedStandardContains(q) || f.text?.parts.contains { $0.localizedStandardContains(q) } == true && !privates.asks(f) }
         let pictures = (try? context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.file != nil && $0.text.localizedStandardContains(q) }))) ?? []
         return (papers.map(Filed.document) + files.map(Filed.file) + pictures.map(Filed.picture)).sorted { $0.at > $1.at }
     }

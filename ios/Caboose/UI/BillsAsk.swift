@@ -79,6 +79,8 @@ struct MaybePage: View {
 /// The one thing of a bill that could not be read, beside its paper: the total, or the day to pay by.
 struct MissingPart: View {
     let folder: Folder, bill: BillCase, cases: [BillCase], state: FolderState, today: Day
+    /// The rows under the lock, see `PrivatePapers`.
+    let covered: Set<Int>
     let paper: (FolderMail) -> Void, mail: (FolderMail) -> Void
     /// Tells what was kept, with the way back.
     let say: (String, @escaping () -> Void) -> Void
@@ -98,16 +100,15 @@ struct MissingPart: View {
     private var ok: Bool { BillMail.typedAmount(total).flatMap(BillTotals.cents).map { $0 > 0 } == true && currency.count == 3 }
 
     var body: some View {
-        let m = bill.papers.last.flatMap { p in state.mails.first { $0.id == p.mail } }, locked = bill.section == "medical" && app.lock.shutNow
+        let m = bill.papers.last.flatMap { p in state.mails.first { $0.id == p.mail } }
         if let m {
-            if locked { Panel { GoRow(title: "Unlock to see the paper") { Task { _ = await app.lock.unlock() } }.inPanel() } }
-            else {
+            Covered(covered: PaperLock.page([m.id], covered, shut: true).unlock) {
                 VStack(alignment: .leading, spacing: 8) {
                     Button { if m.isPaper { paper(m) } else { mail(m) } } label: { MissingPaper(mail: m) }
                         .buttonStyle(.plain).accessibilityElement(children: .ignore).accessibilityLabel(m.isPaper ? "The paper of \(bill.name)" : "The mail of \(bill.name)").accessibilityAddTraits(.isButton)
                     Text(m.isPaper ? "Tap the paper to see it large." : "Tap the mail to read it.").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
                 }
-            }
+            } shut: { Panel { UnlockRow(title: "Unlock to see the paper") } }
         }
         if sum {
             VStack(alignment: .leading, spacing: 8) {
@@ -245,7 +246,7 @@ struct FindMailPage: View {
         }
         .task(id: back?.id) { if back != nil, (try? await Task.sleep(for: .seconds(FolderRenameSheet.undoSeconds))) != nil { back = nil } }
         .background { Color.clear.choices(Binding { about != nil } set: { if !$0 { about = nil } }, about.map { locked[$0.id] ?? MailText.header($0.subject) } ?? "") { about.map(choices) ?? [] } }
-        .paperOpen($ticket) { router.path.append(.mail(FolderPlace(folder: folder.id, mail: $0.id))) }
+        .paperOpen($ticket, covered: { view.medical[$0.id] != nil }) { router.path.append(.mail(FolderPlace(folder: folder.id, mail: $0.id, locked: view.medical[$0.id] != nil))) }
         .background(Ink.ground).navigationTitle("Which mail is it?").toolbarTitleDisplayMode(.inline)
     }
     private func day(_ at: Date) -> String { FolderBill.day(Day(at, .current), today) }

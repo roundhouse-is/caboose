@@ -161,6 +161,7 @@ enum FolderFiles {
 
     /// Deletes each file that no paper of a folder holds any more, whatever way it went.
     static func tidy(_ store: Store) {
+        store.privates.settle()
         let held = Set(store.everyFolder.flatMap { $0.mails.compactMap(\.file?.name) })
         let there = (try? FileManager.default.contentsOfDirectory(atPath: folder(store).path)) ?? []
         for n in there where !held.contains(n) { try? FileManager.default.removeItem(at: folder(store).appending(path: n)) }
@@ -211,6 +212,8 @@ extension FolderWork {
             }
             guard kept(id) != nil else { return false }
         }
+        // A file that came back belongs to the words that were here meanwhile.
+        if !todo.isEmpty { store.privates.settle() }
         let new = await words(id, begins)
         await codes(id)
         return new
@@ -352,6 +355,7 @@ extension FolderWork {
         guard cur.isPaper, cur.place == .inside, cur.file == row.file, cur.filed == expected.filed, cur.lookedAt == expected.lookedAt, cur.photoKind == expected.photoKind, cur.text == expected.text else { return false }
         var x = cur; x.text = said.text; x.reader = said.by; x.filed = at; x.photoKind = said.kind; x.shows = said.shows; if cur.photoBy == PhotoLook.byOld { x.photoBy = "" }; x.lookedAt = said.kind.isEmpty ? nil : at
         if said.text.isEmpty { x.read = true; x.readAt = at }
+        if let file = cur.file { store.privates.reread(FolderFiles.url(store, file), Data(cur.text.utf8), Data(said.text.utf8)) }
         f.mails[i] = x
         return true
     }
@@ -387,6 +391,7 @@ extension FolderWork {
             save(); any = any || !said.text.isEmpty
             if Task.isCancelled { break }
         }
+        if any { store.privates.settle() }
         return any
     }
     @discardableResult func readOnePaper(_ id: UUID, paperId: Int) async -> Bool { await words(id, { _ in }, only: paperId) }
@@ -408,6 +413,7 @@ extension FolderWork {
         guard !reading.couldNotLook, !reading.damaged, !said.text.isEmpty, said.by != .poor else { return "Nothing could be read in it as a paper." }
         if reading.covered, !f.told.covered.contains(cur.id) { var told = f.told; told.covered.append(cur.id); f.told = told }
         if cur.text != said.text { forgetValues(f, cur.id) }
+        store.privates.reread(FolderFiles.url(store, file), Data(cur.text.utf8), Data(said.text.utf8))
         var x = cur
         x.text = said.text; x.reader = said.by; x.filed = now(); x.photoKind = PhotoLook.paper; x.shows = ""; x.lookedAt = now(); x.photoBy = PhotoLook.byPerson
         x.read = false; x.readAt = nil; x.termsAt = .distantPast; x.termsWhy = ""
@@ -484,6 +490,7 @@ extension FolderWork {
         let title = String(MailText.header(name).prefix(120)), at = now()
         let file: PaperFile
         do { file = try FolderFiles.put(store, d, kind, complete: f.isHealth) } catch { throw ToolFault("This iPhone has too little free space for the paper.") }
+        store.privates.copied(came, d)
         add(f, FolderPapers.added(how, title.isBlank ? FolderPapers.name(Day(at, zone), Set(f.mails.map(\.subject))) : title, file, now: at))
         // The poor paper has nothing made from it. It leaves when the new one is there, and comes back with Undo until the page is left.
         var swap: PaperSwap?

@@ -417,6 +417,7 @@ extension Store {
         }
         freeExchanges()
         try? context.save()
+        privates.settle()
         FolderFiles.tidy(self)
         FolderFiles.raise(self)
     }

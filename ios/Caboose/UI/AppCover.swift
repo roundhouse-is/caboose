@@ -105,13 +105,14 @@ nonisolated enum WhenShut {
 /// so each of these looks again when the app comes back, and the cover stays until those that close are gone.
 extension View {
     /// `page` is one with a way back of its own, so it needs no Close.
-    func underLock(_ covered: Bool = false, _ when: WhenShut = .hides, page: Bool = false) -> some View { modifier(UnderLock(own: covered, when: when, page: page)) }
+    /// `paper` is one that the person made private, and not of Your health.
+    func underLock(_ covered: Bool = false, _ when: WhenShut = .hides, page: Bool = false, paper: Bool = false) -> some View { modifier(UnderLock(own: covered, when: when, page: page, paper: paper)) }
 
-    func sheetUnderLock<V: View>(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil, covered: Bool = false, when: WhenShut = .hides, @ViewBuilder content: @escaping () -> V) -> some View {
-        sheet(isPresented: isPresented, onDismiss: onDismiss) { content().underLock(covered, when) }
+    func sheetUnderLock<V: View>(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil, covered: Bool = false, paper: Bool = false, when: WhenShut = .hides, @ViewBuilder content: @escaping () -> V) -> some View {
+        sheet(isPresented: isPresented, onDismiss: onDismiss) { content().underLock(covered, when, paper: paper) }
     }
-    func sheetUnderLock<I: Identifiable, V: View>(item: Binding<I?>, onDismiss: (() -> Void)? = nil, covered: @escaping (I) -> Bool = { _ in false }, when: WhenShut = .hides, @ViewBuilder content: @escaping (I) -> V) -> some View {
-        sheet(item: item, onDismiss: onDismiss) { i in content(i).underLock(covered(i), when) }
+    func sheetUnderLock<I: Identifiable, V: View>(item: Binding<I?>, onDismiss: (() -> Void)? = nil, covered: @escaping (I) -> Bool = { _ in false }, paper: Bool = false, when: WhenShut = .hides, @ViewBuilder content: @escaping (I) -> V) -> some View {
+        sheet(item: item, onDismiss: onDismiss) { i in content(i).underLock(covered(i), when, paper: paper) }
     }
     func viewerUnderLock<V: View>(isPresented: Binding<Bool>, covered: Bool = false, @ViewBuilder content: @escaping () -> V) -> some View {
         fullScreenCover(isPresented: isPresented) { content().underLock(covered, .closes) }
@@ -124,7 +125,7 @@ extension View {
 }
 
 private struct UnderLock: ViewModifier {
-    let own: Bool, when: WhenShut, page: Bool
+    let own: Bool, when: WhenShut, page: Bool, paper: Bool
     @Environment(\.underLock) private var above
     @Environment(AppModel.self) private var app: AppModel?
     @Environment(\.scenePhase) private var phase
@@ -153,6 +154,7 @@ private struct UnderLock: ViewModifier {
                 if hidden { unlock() }
             }
             .onDisappear { shows = false; leave() }
+            // A paper that is not private any more stays open, and does not hold the lock open.
             .onChange(of: covered) { if !covered { leave() } else if shows { enter() } }
             .onChange(of: shut) { if !shut, shows { enter() } }
             .onChange(of: phase) { if phase == .active, shows { enter() } }
@@ -173,7 +175,8 @@ private struct UnderLock: ViewModifier {
         guard counts else { return }
         counts = false; app?.lock.screenLeft(token)
     }
-    private func unlock() { Task { _ = await app?.lock.unlock() } }
+    private var ofPaper: Bool { paper && !above }
+    private func unlock() { Task { _ = await app?.lock.unlock(reason: ofPaper ? PrivacyWords.unlock : HealthWords.lockReason) } }
     /// The share sheet of a `ShareLink` lies over the page and names what is shared. One in which another app is open stays, as the person may write there.
     private func closeShares() {
         for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
@@ -189,7 +192,7 @@ private struct UnderLock: ViewModifier {
         ScrollView {
             VStack(spacing: 16) {
                 Image(systemName: "lock.fill").font(.largeTitle).foregroundStyle(Ink.soft).accessibilityHidden(true)
-                Text(HealthWords.lockedPageTitle(HealthWords.yourHealth)).voice(.title).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                Text(ofPaper ? PrivacyWords.lockedTitle : HealthWords.lockedPageTitle(HealthWords.yourHealth)).voice(.title).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 Button(HealthWords.unlock) { unlock() }.buttonStyle(MainButton())
                 if !page { Button("Close") { dismiss() }.buttonStyle(OutlineButton()) }
             }

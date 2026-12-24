@@ -97,7 +97,7 @@ struct ChatsView: View {
         let keptFolders = (folders.filter { $0.state == .kept } + folders.filter { $0.state == .closed }).filter { !orderIds.contains($0.id) }
         let matters = keptFolders.filter { typed.isEmpty || $0.shown.localizedStandardContains(typed) || $0.name.localizedStandardContains(typed) }, none = found.isEmpty && files.isEmpty && known.isEmpty && matters.isEmpty
         let closest = asked == typed ? near : nil
-        let closeFiles = closest.map { Meanings.similar($0.files, (documents.map(Filed.document) + attached.map(Filed.file)).filter(router.shows), found: files) } ?? []
+        let closeFiles = closest.map { Meanings.similar($0.files, (documents.map(Filed.document) + attached.map(Filed.file)).filter { router.shows($0) && !app.asks($0) }, found: files) } ?? []
         let closeChats = closest.map { Meanings.similar($0.chats, there.filter { !hiddenChats.contains($0.id) }, found: found) } ?? [], closeMemories = closest.map { Meanings.similar($0.memories, memories, found: known) } ?? []
         let close = !closeFiles.isEmpty || !closeChats.isEmpty || !closeMemories.isEmpty
         let hits = searchHits(asked, hiddenChats: hiddenChats, chats: there, files: files, known: known, folders: keptFolders,
@@ -205,14 +205,14 @@ struct ChatsView: View {
         .sheetUnderLock(item: $renaming, covered: { $0.isHealth }) { f in
             FolderRenameSheet(folder: f) { said, old in back = Back(said: said) { app.folders.restoreGiven(f, old) } }
         }
-        .sheetUnderLock(item: $sharing, covered: { $0.pdfUnderLock }, when: .closes) { f in FolderShare(folder: f, state: FolderState(f.mails, f.entries)) }
+        .sheetUnderLock(item: $sharing, covered: { $0.pdfUnderLock(app.store) }, paper: sharing.map { !app.store.privates.ofHealth($0) } == true, when: .closes) { f in FolderShare(folder: f, state: FolderState(f.mails, f.entries)) }
         .fullScreenCover(isPresented: $tidying) {
             FolderTidyView(focusId: UUID(), all: true, onClose: { tidying = false }, onMade: { r in
                 tidying = false
                 back = Back(said: FolderTidy.doneLine(made: r.made, skipped: r.skipped)) { app.folders.work.undoMake(r) }
             }, onOpenFolder: { tid in tidying = false; router.path.append(.folder(tid)) }, onOpenMail: { fid, mid in tidying = false; router.path.append(.mail(FolderPlace(folder: fid, mail: mid))) })
         }
-        .undoes().files(desk)
+        .undoes().saysPrivate().files(desk)
     }
 
     /// The way to what is kept beside the chats.
@@ -290,7 +290,7 @@ struct ChatsView: View {
             FoundHit(id: c.id.uuidString, name: shownTitle(c), line: said?.lines[c.id] ?? "",
                 folder: ChatListRules.folderName(for: c.id, folders: self.folders, links: app.links) ?? "", at: Int64(c.changed.timeIntervalSince1970))
         }
-        let fi = files.map { f in FoundHit(id: f.id.uuidString, name: f.name, line: f.near(asked) ?? f.line, at: Int64(f.at.timeIntervalSince1970)) }
+        let fi = files.map { f in FoundHit(id: f.id.uuidString, name: f.name, line: app.asks(f) ? "" : f.near(asked) ?? f.line, at: Int64(f.at.timeIntervalSince1970)) }
         let me = known.map { m in FoundHit(id: m.id.uuidString, name: m.text, at: Int64(m.created.timeIntervalSince1970)) }
         let similar = closeChats.map { c in FoundHit(id: c.id.uuidString, name: c.title, line: detail(c), at: Int64(c.changed.timeIntervalSince1970)) }
             + closeFiles.map { f in FoundHit(id: f.id.uuidString, name: f.name, line: f.line, at: Int64(f.at.timeIntervalSince1970)) }

@@ -1,4 +1,3 @@
-import QuickLook
 import SwiftUI
 
 /// A bill to pay, drawn by the app from what was read and checked on the phone. Caboose never pays: the last step is always in the bank app.
@@ -14,7 +13,7 @@ struct BillCard: View {
     @State private var asksReminder = false
     @State private var bellOff = false
     @State private var copied = false
-    @State private var looks: URL?
+    @State private var pages: CardPages.Paper?
     @State private var more = false
 
     private var open: Bool { bill.kind == .pay && !bill.ready }
@@ -31,8 +30,8 @@ struct BillCard: View {
         }
         .background(Ink.surface).clipShape(.rect(cornerRadius: 14)).overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(edge, lineWidth: 2) }
         .accessibilityElement(children: .contain)
-        .sheetUnderLock(item: $sheet, onDismiss: closed, content: shown)
-        .looksUnderLock($looks)
+        .sheetUnderLock(item: $sheet, onDismiss: closed, covered: { if case .share(let u) = $0 { app.store.privates.asks(u) } else { false } }, paper: true, when: .closes, content: shown)
+        .viewerUnderLock(item: $pages, covered: { app.store.privates.asks($0.url) }) { CardPages(paper: $0) }
         .choices($explains, "Pick your bank app in the next list.", note: "If it is missing, tap Save Image and open the picture in your bank app.", explained)
         .choices($otherWays, "Try another way", ways)
         .choices($more, "More for this bill", mores)
@@ -163,7 +162,11 @@ struct BillCard: View {
             .padding(12).background(Ink.amberFill, in: .rect(cornerRadius: 10)).accessibilityElement(children: .combine)
     }
     @ViewBuilder private var shows: some View { if bill.original != nil { Button("Show the bill", action: look).buttonStyle(OutlineButton()) } }
-    private func look() { looks = bill.original.flatMap(chat.store.data).flatMap { BillFile.write($0, "Bill.pdf") } }
+    private func look() {
+        guard let file = bill.original else { return }
+        let p = CardPages.Paper(name: "Bill", file: file, store: chat.store)
+        if FileManager.default.fileExists(atPath: p.url.path) { app.unlocked(app.store.privates.asks(p.url)) { pages = p } }
+    }
     private func differ(_ d: Bill.Differ) -> some View {
         Group {
             Text("The code and the print do not match. \(BillWords.differ(d, bill.currency))").voice(.strong, Ink.redText)
@@ -271,7 +274,7 @@ struct BillCard: View {
     private func closed() { if copied { copied = false; chat.handed(entry) } }
     private func ways() -> [Choice] {
         var all = [Choice(label: "Save picture", detail: "Open it in your bank app from Photos", icon: "square.and.arrow.down", act: save), Choice(label: "Copy details", icon: "doc.on.doc", act: copyAll)]
-        if let f = bill.original, let d = chat.store.data(f) { all.insert(Choice(label: "Send the original bill", icon: "doc") { if let u = BillFile.write(d, "Bill.pdf") { sheet = .share(u) } }, at: 0) }
+        if let f = bill.original, let d = chat.store.data(f) { all.insert(Choice(label: "Send the original bill", icon: "doc") { app.unlocked(app.store.privates.asks(chat.store.media.appending(path: f))) { if let u = BillFile.write(d, "Bill.pdf") { sheet = .share(u) } } }, at: 0) }
         return all
     }
     private func save() {

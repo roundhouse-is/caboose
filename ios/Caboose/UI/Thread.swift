@@ -416,12 +416,12 @@ struct EntryView: View {
         let removed = chat.removal.things.contains(.picture(entry))
         if entry.gone || removed {
             DeletedLine(what: name, undo: removed ? { chat.removal.undo() } : nil)
-        } else if let f = entry.file { Button { show(entry) } label: { view(f) }.buttonStyle(.plain).accessibilityHint("Opens the picture") }
+        } else if let f = entry.file { Button { show(entry) } label: { view(f) }.buttonStyle(.plain).accessibilityHint(chat.app.hides(chat.app.asks(entry, in: chat.store)) ? PrivacyWords.lockedHint : "Opens the picture") }
     }
 
     private var question: some View {
         VStack(alignment: .trailing, spacing: 6) {
-            picture("Photo") { PictureView(store: chat.store, file: $0, label: "Attached photo", most: 800).frame(maxWidth: 220) }
+            picture("Photo") { PictureView(store: chat.store, file: $0, label: "Attached photo", most: 800).frame(maxWidth: type.isAccessibilitySize && chat.app.asks(entry, in: chat.store) ? 250 : 220) }
             FileChips(files: entry.files, chat: chat)
             if !entry.text.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {

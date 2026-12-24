@@ -15,6 +15,8 @@ struct BackupMake {
     static func write(_ app: AppModel, pass: String, pictures: Bool, to url: URL, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> BackupHeader {
         // A backup that leaves out a key looks whole, and nobody would know.
         if !pass.isEmpty, app.connections.all.contains(where: app.connections.shut) { throw BackupFault(KeyShut.words("key of a service"), passes: true) }
+        // A file may stay behind. Then the word on it goes with what is left of its paper.
+        try await app.store.privates.settled()
         var make = BackupMake(app)
         let doc = make.doc(keys: !pass.isEmpty), media = pictures ? make.media : []
         var h = doc.header
@@ -194,7 +196,7 @@ struct BackupMake {
                 .init(skillId: k.key, v: v.number, description: t.about, body: t.body, allowedTools: JSON.array(t.tools.map { .string($0) }).encoded, extra: JSON.object(t.extra.map { .init($0.key, .string($0.value)) }).encoded, contentHash: v.mark, origin: v.originName, rationale: v.why, createdAt: v.created.milliseconds)
             },
             skillFiles: texts.flatMap { k, v, t in t.files.map { .init(skillId: k.key, v: v.number, path: $0.path, kind: $0.kind, text: $0.text, bytes: $0.bytes) } },
-            memSkip: app.mem.sync.skipped.sorted(), runs: runs, runTools: Dictionary(uniqueKeysWithValues: plans.compactMap { a in a.tools.map { ("\(a.number)", $0) } }), runToolsForHelpers: true, reminders: reminders, folders: keys ? folders.copy : nil, shop: keys ? ShopCopy.of(store) : nil, suggestionsOn: s.suggestionsOn, suggestionLedger: s.suggestionLedger, notSuggested: keys ? NotSuggestedStore(context: store.context).copy : nil, chatFolders: about, app: BackupDoc.iPhone)
+            memSkip: app.mem.sync.skipped.sorted(), runs: runs, runTools: Dictionary(uniqueKeysWithValues: plans.compactMap { a in a.tools.map { ("\(a.number)", $0) } }), runToolsForHelpers: true, reminders: reminders, folders: keys ? folders.copy : nil, shop: keys ? ShopCopy.of(store) : nil, suggestionsOn: s.suggestionsOn, suggestionLedger: s.suggestionLedger, notSuggested: keys ? NotSuggestedStore(context: store.context).copy : nil, chatFolders: about, privatePapers: store.privates.all, app: BackupDoc.iPhone)
     }
 }
 

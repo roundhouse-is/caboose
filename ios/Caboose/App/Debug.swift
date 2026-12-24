@@ -92,6 +92,7 @@ enum Debug {
     /// The weather tool answers with the invented Ostrelde card, without the network.
     static var weatherSeed: Bool { env["CABOOSE_WEATHER_SEED"] == "1" }
     static var tidySeed: String? { env["CABOOSE_SEED_TIDY"]?.lowercased() }
+    static var privateSeed: String? { env["CABOOSE_SEED_PRIVATE"]?.lowercased() }
     static var pictureSeed: String? { env["CABOOSE_SEED_PICTURES"]?.lowercased() }
     static var lookupSeed: String? { env["CABOOSE_SEED_LOOKUP"]?.lowercased() }
     static var healthSeed: String? { env["CABOOSE_SEED_HEALTH"] }
@@ -3747,6 +3748,64 @@ enum Debug {
         unsure.photoKind = PhotoLook.unsure; unsure.shows = "A blurry photo of a receipt or a label."; unsure.text = ""; unsure.lookedAt = now
         f.mails = [parent, chair, letter, unsure]; try? ctx.save()
         router.path = mode == "thing" ? [.folder(f.id), .mail(FolderPlace(folder: f.id, mail: chair.id))] : mode == "paper" ? [.folder(f.id), .mail(FolderPlace(folder: f.id, mail: letter.id))] : [.folder(f.id)]
+    }
+
+    /// Seeds an invented folder with two papers, and a chat with a photo, a file and a letter card, for the pages that show private papers
+    /// (`CABOOSE_SEED_PRIVATE=folder|chat|files`). With `-on` after it they are private already, all but the second paper of the folder;
+    /// with `-facts` the first one also has an expense and a term.
+    @MainActor
+    static func seedPrivate(_ app: AppModel, router: Router) {
+        guard let mode = privateSeed else { return }
+        if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
+        if lockMode == "off" { app.settings.lockOn = false }
+        if !app.ready { app.settings.servers = [ModelServer(url: "http://127.0.0.1:1", name: "Example AI")]; app.settings.out = false }
+        app.greeting = false
+        let ctx = app.store.context, zone = TimeZone.current, today = Day(.now, zone), contract = "Work contract, Nordlicht Werke", inner = "Probezeit sechs Monate"
+        for old in app.store.everyFolder { ctx.delete(old) }
+        func pdf(_ title: String, _ pages: Int) -> Data {
+            UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 595, height: 842)).pdfData { c in
+                for _ in 0..<pages { c.beginPage(); for (n, l) in ["Nordlicht Werke", title, "Beispielstadt"].enumerated() { (l as NSString).draw(at: CGPoint(x: 60, y: 70 + n * 40), withAttributes: [.font: UIFont.systemFont(ofSize: 22)]) } }
+            }
+        }
+        let f = Folder(name: "New job", at: .now); f.state = .kept; f.said = Folder.none
+        ctx.insert(f); app.store.number(f)
+        func paper(_ name: String, _ ago: Int, _ pages: Int) -> FolderMail {
+            let at = Moment(today.plus(days: -ago), 600).date(zone)
+            var p = FolderPapers.added(.document, name, try? FolderFiles.put(app.store, pdf(name, pages), PaperFile.pdf), now: at, text: "\(name)\n\(inner)")
+            p.id = f.numbered(); p.place = .inside; p.read = true; p.readAt = at
+            return p
+        }
+        let work = paper(contract, 3, 2)
+        f.mails = [work, paper("Welcome letter, Nordlicht Werke", 6, 1)]
+        var trial = FolderEntry(kind: .deadline, words: "Trial period ends", quote: inner, mail: work.id, at: work.at); trial.id = f.numbered(); trial.value = "2027-06-30"
+        f.entries = [trial]
+        if mode.contains("facts") {
+            var paid = FolderEntry(kind: .money, label: "paid", words: "Moving van", value: "80.00 EUR", quote: inner, mail: work.id, at: work.at); paid.id = f.numbered()
+            var term = FolderEntry(kind: .term, label: "Trial period", words: "Trial period", value: "Six months", quote: inner, mail: work.id, at: work.at); term.id = f.numbered()
+            term.plan = TermFact(agreementKind: "work", agreementId: "NW-2207", parties: "Nordlicht Werke", topic: "duration", label: "Trial period", summary: "Six months", quote: inner).text
+            f.entries += [paid, term]
+        }
+        f.settle(zone)
+        let chat = Chat(title: "New job", system: "")
+        ctx.insert(chat)
+        func add(_ e: Entry) { e.order = chat.entries.count; ctx.insert(e); e.chat = chat }
+        let size = CGSize(width: 1_000, height: 750), format = UIGraphicsImageRendererFormat(); format.scale = 1; format.opaque = true
+        let jpeg = UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.9) { c in
+            UIColor.white.setFill(); c.fill(CGRect(origin: .zero, size: size))
+            for (n, l) in ["Nordlicht Werke", "Work contract", "Beispielstadt"].enumerated() { (l as NSString).draw(at: CGPoint(x: 80, y: 90 + n * 90), withAttributes: [.font: UIFont.systemFont(ofSize: 44)]) }
+        }
+        let photo = Entry(order: 0, role: .user, text: "What is the notice period?", file: try? app.store.keep(jpeg, as: "jpg")); add(photo)
+        let file = Attached(order: 0, name: "Contract.pdf", text: FileText(lines: "Work contract\n\(inner)")); ctx.insert(file); file.entry = photo
+        add(Entry(order: 0, role: .assistant, text: "It is four weeks to the end of a month."))
+        let letter = pdf("Welcome letter", 1), card = Entry(order: 0, role: .assistant, kind: .letter, text: "")
+        var note = LetterNote(letter: Letter(sender: "Nordlicht Werke", date: today.plus(days: -3).iso, country: "DE", says: "It asks for the form.", items: [LetterItem(kind: .todo, words: "Send the form back", value: today.plus(days: 26).iso, quote: "Bitte antworten Sie.")]))
+        note.files = (try? app.store.keep(letter, as: "pdf")).map { [$0] } ?? []; card.letter = note; add(card)
+        if mode.hasSuffix("-on") {
+            let p = app.store.privates
+            p.say([p.key(work), PrivatePapers.key(jpeg), p.key(file), PrivatePapers.key(letter)].compactMap(\.self), true)
+        }
+        try? ctx.save()
+        router.path = mode.hasPrefix("chat") ? [.chat(router.model(chat))] : mode.hasPrefix("files") ? [.files] : [.folder(f.id)]
     }
 
     /// Seeds invented folders for the tidy-folder UI tests and screenshots (`CABOOSE_SEED_TIDY=move|pick|join|tidy`).

@@ -82,6 +82,9 @@ nonisolated struct BackupDoc: Codable, Sendable {
     /// The folders that chats were begun about, also in a file that is not locked, which does not say which of them are about health. It
     /// holds no words. Nil in a file from before.
     var chatFolders: [TalkFolder]?
+    /// What the person made private, also in a file that is not locked, because that one has files too. It holds hashes and no words. Nil in a
+    /// file from before there were any.
+    var privatePapers: [PrivateRow]?
     /// The app that made it, since a tool can do more on one phone than on the other. Android writes none.
     var app: String?
     static let iPhone = "iphone"
@@ -195,6 +198,18 @@ nonisolated enum BackupWords {
         let (part, words) = Quote.split(marks.first.map { t.substring(to: $0.range.location) } ?? content)
         return (part, words, found)
     }
+    /// What stands of a file in a message, from after its first line to its end. The same on Android, as a private file is known by it there.
+    static func body(_ sent: String) -> String {
+        let body = head.first(sent).map { (sent as NSString).substring(from: $0.range.upperBound) } ?? sent
+        return body.range(of: end).map { String(body[..<$0.upperBound]) } ?? body
+    }
+    /// True for such a body without a word of the file, as of a scan that nobody has read.
+    static func blank(_ body: String) -> Bool {
+        let words = open.first(body).map { (body as NSString).substring(from: $0.range.upperBound) } ?? body
+        return none.replacing(words.replacing(end, with: ""), with: "").isBlank
+    }
+    private static let end = "\n</attached_file>"
+    private static let open = Pattern(#"<attached_file name="[^"\n]*" \w+="\d+" trust="\w+">\n?"#), none = Pattern(#"(?m)^\[(?:part|page) \d+\]\n?|\(no words (?:yet|on this (?:page|part))\)"#)
     /// `sent` as Android keeps it, with the name of the file that holds the words.
     static func sent(_ f: File) -> String {
         // What went out says itself how much of the file was read.

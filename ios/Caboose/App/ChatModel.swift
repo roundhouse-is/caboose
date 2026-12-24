@@ -208,7 +208,9 @@ import SwiftData
     static func original(_ d: FileDrafts.Draft) -> Data? { d.text.by != nil || !d.text.bare.isEmpty ? d.pdf : nil }
     private func kept(_ files: [FileDrafts.Draft]) -> [Attached] {
         let protected = app.lock.covers(chatId: chat?.id, about: about, store: store, links: app.links)
-        return files.map { $0.seen(app.caps.vision) }.enumerated().map { let a = Attached(order: $0.offset, name: $0.element.name, text: $0.element.text); a.codes = $0.element.codes; a.shots = $0.element.pictures.compactMap { try? store.keep($0, as: "jpg", complete: protected) }; a.original = Self.original($0.element).flatMap { try? store.keep($0, as: "pdf", complete: protected) } ?? ""; store.context.insert(a); return a }
+        // Of a PDF whose words are all there only those are kept, and what was said of the PDF counts for them.
+        if !temporary { for d in files where Self.original(d) == nil { if let pdf = d.pdf, !d.text.data.isEmpty { store.privates.copied(PrivatePapers.key(pdf), PrivatePapers.key(d.text.data)) } } }
+        return files.map { $0.seen(app.caps.vision) }.enumerated().map { let a = Attached(order: $0.offset, name: $0.element.name, text: $0.element.text); a.codes = $0.element.codes; a.shots = $0.element.pictures.compactMap { try? store.keep($0, as: "jpg", complete: protected) }; a.original = Self.original($0.element).flatMap { try? store.keep($0, as: "pdf", complete: protected) } ?? ""; store.context.insert(a); if !temporary { store.privates.know(a) }; return a }
     }
 
     /// `waits` is false for what somebody is waiting for aloud. `look` is a picture of the camera in Live. `spoken` is a loop Live turn, whose words came from speech recognition.
@@ -1034,7 +1036,7 @@ import SwiftData
     private func compose(_ e: Entry, _ budget: Budget) {
         guard e.files.contains(where: { !$0.gone && $0.sent.isEmpty }) else { return }
         let all = e.files.compactMap { f in f.text.map { (file: f, text: $0) } }
-        for (f, out) in zip(all, FileMessage.compose(all.map { ($0.file.name, $0.text) }, budget)) { f.file.sent = out.sent; f.file.whole = out.whole }
+        for (f, out) in zip(all, FileMessage.compose(all.map { ($0.file.name, $0.text) }, budget)) { f.file.sent = out.sent; f.file.whole = out.whole; if !temporary { store.privates.know(f.file) } }
     }
     /// The places that the app looks up by itself, see `FileMessage.places`.
     private func places(_ asked: Entry?, _ budget: Budget, reads: Bool) -> String {

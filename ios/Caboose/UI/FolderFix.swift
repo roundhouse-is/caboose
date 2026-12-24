@@ -13,8 +13,10 @@ struct FolderFix: View {
     private let initialInfo: ExpenseInfo
     private var isExpense: Bool { entry.kind == .money && (entry.label == "paid" || initialInfo != ExpenseInfo()) }
 
-    init(entry: FolderEntry, mail: FolderMail?, out: @escaping () -> Void, save: @escaping (FolderEntry) -> Void) {
-        self.entry = entry; self.mail = mail; self.out = out; self.save = save
+    /// `mail` is under the lock though its folder is not, so its sentence goes with the lock.
+    private let covered: Bool
+    init(entry: FolderEntry, mail: FolderMail?, covered: Bool = false, out: @escaping () -> Void, save: @escaping (FolderEntry) -> Void) {
+        self.entry = entry; self.mail = mail; self.covered = covered; self.out = out; self.save = save
         let p = Leg.of(entry)
         self.plan = p
         var initial = entry
@@ -76,7 +78,7 @@ struct FolderFix: View {
         if entry.added { Text("You added this").voice(.small, Ink.soft) }
         else if entry.said { Text(FolderWords.said(entry)).voice(.small, Ink.soft) }
         if entry.posted, !entry.quote.isBlank { Text("The letter says: \"\(entry.quote)\"").voice(.small, Ink.soft) }
-        if let mail, FolderCheck.find(mail.text, entry.quote) != nil { Text("The mail says: \"\(entry.quote)\"").voice(.small, Ink.soft) }
+        if let mail, FolderCheck.find(mail.text, entry.quote) != nil { Covered(covered: covered) { Text("The mail says: \"\(entry.quote)\"").voice(.small, Ink.soft) } shut: { EmptyView() } }
     }
     /// A model takes one for another now and then.
     private var kind: String { FolderWords.kinds.contains { $0.0 == new.label } ? new.label : "other" }

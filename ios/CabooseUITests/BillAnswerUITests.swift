@@ -66,6 +66,16 @@ final class BillAnswerUITests: ScreenTest {
         XCTAssert(app.buttons["Save picture"].waitForNonExistence(timeout: patience))
         tap("Paid"); seen("Noted as paid on")
     }
+    /// A bill that the person made private goes to no other app without the screen lock.
+    func testTheOriginalOfAPrivateBillAsksForTheLock() throws {
+        app.launchEnvironment.merge(["CABOOSE_LOCK": "on", "CABOOSE_LOCK_PROMPT": "no"]) { $1 }
+        try back {
+            bring("More for this bill"); tap("More for this bill"); tap("Show the bill"); tap("More for the bill"); tap("Make private")
+            XCTAssert(app.navigationBars["Bill"].waitForNonExistence(timeout: patience), "the pages of the bill are open without the lock")
+        }
+        bring("It did not work"); tap("It did not work"); tap("Send the original bill")
+        XCTAssertFalse(app.otherElements["ActivityListView"].waitForExistence(timeout: 3), "the bill goes out without the lock")
+    }
     /// Both looks. The ground is checked too, because a page can keep the old look for a moment.
     private func looks(_ name: String, _ size: String) {
         lightAndDark { ground(isDark: $0 == "dark"); shot("ios-bill-\(name)-\($0)-\(size)") }

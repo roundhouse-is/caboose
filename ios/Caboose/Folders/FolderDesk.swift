@@ -359,7 +359,10 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         do {
             switch thing {
             case .document(let d): try work.addWords(f.id, .document, d.name, FolderPapers.words(d.kind, d.newest?.text ?? ""))
-            case .file(let a): try work.addWords(f.id, .document, a.name, a.text?.parts.joined(separator: "\n\n") ?? "")
+            case .file(let a):
+                let text = a.text?.parts.joined(separator: "\n\n") ?? "", papers = app.store.privates
+                if let from = papers.key(a), !text.isBlank { papers.copied(from, PrivatePapers.key(MailText.clean(text))) }
+                try work.addWords(f.id, .document, a.name, text)
             case .picture(let e):
                 guard let file = e.file, let d = try? Data(contentsOf: app.store.media.appending(path: file)) else { return "This picture is not on this iPhone any more." }
                 try await work.addPaper(f.id, .shared, [d], name: thing.name)

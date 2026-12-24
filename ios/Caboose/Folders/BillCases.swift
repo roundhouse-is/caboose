@@ -117,18 +117,24 @@ nonisolated enum BillCases {
     /// The mails and papers of the medical bills in Your bills, which are under the lock like a health folder: those of each case, the mail that a
     /// paper came with and its whole conversation, their other papers, and the same paper from another mail with that mail. The
     /// paper of a bill of another section is not, also when it came along with a medical one. Each with the name of its bill, which
-    /// is all that a row says of it while the lock is shut.
-    static func medical(_ state: FolderState, zone: TimeZone, today: Day, cases: [BillCase]? = nil) -> [Int: String] {
+    /// is all that a row says of it while the lock is shut. `said` has what the person said about a paper, which counts before this rule: one that
+    /// is not private any more is left out, and so are the mails of a bill once all its papers are.
+    static func medical(_ state: FolderState, zone: TimeZone, today: Day, cases: [BillCase]? = nil, said: [Int: Bool] = [:]) -> [Int: String] {
         let cases = cases ?? of(state, zone: zone, today: today), sick = cases.filter { $0.section == "medical" }
         guard !sick.isEmpty else { return [:] }
         let threads = Conversations.of(state.mails.filter { !$0.isPaper }).map { $0.mails.map(\.id) }, same = FolderPapers.groups(state.papers).map { $0.rows.map(\.id) }
         func twins(_ l: Set<Int>) -> Set<Int> { l.union(same.filter { !l.isDisjoint(with: $0) }.joined()) }
         func own(_ c: BillCase) -> Set<Int> { twins(Set(c.papers.map(\.mail) + [c.paidProof, c.asked, c.earlier.flatMap(BillMail.paidOf)].compactMap { $0?.mail }).subtracting([0])) }
         let bills = sick.map { (name: $0.name, own: own($0)) }
-        let free = cases.filter { $0.section != "medical" }.reduce(into: Set<Int>()) { $0.formUnion(own($1)) }.intersection(state.papers.map(\.id)).subtracting(bills.reduce(into: Set<Int>()) { $0.formUnion($1.own) })
+        let papers = Set(state.papers.map(\.id))
+        let free = cases.filter { $0.section != "medical" }.reduce(into: Set<Int>()) { $0.formUnion(own($1)) }.intersection(papers).subtracting(bills.reduce(into: Set<Int>()) { $0.formUnion($1.own) })
+        let all = bills.map { twins(around(state, $0.own, threads)).subtracting(free) }
+        func asking(_ l: Set<Int>, _ whole: Set<Int>) -> Set<Int> {
+            l.filter { papers.contains($0) ? PaperLock.asks(said[$0], medical: true, bills: true) : PaperLock.mailAsks(papers.intersection(whole).map { said[$0] }) }
+        }
         var names: [Int: String] = [:]
-        for b in bills { for id in b.own where names[id] == nil { names[id] = b.name } }
-        for b in bills { for id in twins(around(state, b.own, threads)).subtracting(free) where names[id] == nil { names[id] = b.name } }
+        for (b, l) in zip(bills, all) { for id in asking(b.own, b.own.union(l)) where names[id] == nil { names[id] = b.name } }
+        for (b, l) in zip(bills, all) { for id in asking(l, b.own.union(l)) where names[id] == nil { names[id] = b.name } }
         return names
     }
     private static func around(_ state: FolderState, _ own: Set<Int>, _ threads: [[Int]]) -> Set<Int> {
@@ -271,8 +277,6 @@ nonisolated enum BillCases {
 }
 
 extension Folder {
-    /// The mails and papers here that are under the lock though the folder is not: those of a medical bill in Your bills, each with its name.
-    var medical: [Int: String] { isBills ? BillCases.medical(FolderState(mails, entries), zone: .current, today: Day(.now, .current)) : [:] }
     /// A PDF of the folder can hold its papers and mails.
-    var pdfUnderLock: Bool { isHealth || !medical.isEmpty }
+    @MainActor func pdfUnderLock(_ store: Store) -> Bool { isHealth || !store.privates.covered(self).isEmpty }
 }

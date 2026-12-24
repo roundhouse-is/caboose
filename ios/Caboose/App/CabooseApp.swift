@@ -619,6 +619,9 @@ struct CabooseApp: App {
         if Debug.tidySeed != nil {
             Debug.seedTidy(app, router: router)
         }
+        if Debug.privateSeed != nil {
+            Debug.seedPrivate(app, router: router)
+        }
         if Debug.lookupSeed != nil {
             Debug.seedLookup(app, router: router)
         }

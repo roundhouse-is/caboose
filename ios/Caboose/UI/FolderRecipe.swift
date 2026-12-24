@@ -22,27 +22,32 @@ struct BillsMail {
 }
 
 /// Your bills as they follow from what the folder holds. All of it is of one reading, so no row is drawn before it is known whether it is under
-/// the lock. `turns` and `today` say of when it is.
+/// the lock. `turns`, `words` and `today` say of when it is.
 nonisolated struct BillsWork: Sendable {
-    let turns: Int, today: Day, state: FolderState, cases: [BillCase], medical: [Int: String], maybes: [BillsPage.Maybe]
+    let turns: Int, words: Int, today: Day, state: FolderState, cases: [BillCase], maybes: [BillsPage.Maybe]
+    /// The rows under the lock, each with the name that it shows, see `PrivatePapers`.
+    let medical: [Int: String]
     /// Worked out beside the main thread, since a folder can hold many hundred bills. `kept` is given back when it still holds. Nil when the
     /// folder changed meanwhile or the page is gone.
-    @MainActor static func of(_ f: Folder, _ kept: BillsWork?) async -> BillsWork? {
-        let turns = f.turns, today = Day(.now, .current), mails = f.mailData, entries = f.entryData
-        if let kept, kept.turns == turns, kept.today == today { return kept }
-        let w = await Task.detached(priority: .userInitiated) {
+    @MainActor static func of(_ f: Folder, _ papers: PrivatePapers, _ kept: BillsWork?) async -> BillsWork? {
+        let turns = f.turns, words = papers.turn, today = Day(.now, .current), mails = f.mailData, entries = f.entryData
+        if let kept, kept.turns == turns, kept.words == words, kept.today == today { return kept }
+        let (state, cases, maybes) = await Task.detached(priority: .userInitiated) {
             let state = FolderState(Folder.mails(mails), Folder.entries(entries)), cases = BillCases.of(state, zone: state.zone, today: today)
             _ = state.unknownBills
-            return BillsWork(turns: turns, today: today, state: state, cases: cases, medical: BillCases.medical(state, zone: state.zone, today: today, cases: cases), maybes: BillsPage.maybes(state.mails))
+            return (state, cases, BillsPage.maybes(state.mails))
         }.value
-        return Task.isCancelled || f.turns != turns ? nil : w
+        guard !Task.isCancelled, f.turns == turns, papers.turn == words else { return nil }
+        let said = papers.said(state)
+        let medical = await Task.detached(priority: .userInitiated) { PaperLock.rows(state, BillCases.medical(state, zone: state.zone, today: today, cases: cases, said: said), said) }.value
+        return Task.isCancelled || f.turns != turns || papers.turn != words ? nil : BillsWork(turns: turns, words: words, today: today, state: state, cases: cases, maybes: maybes, medical: medical)
     }
 }
 
 /// Your bills as its pages draw it. It is worked out when the folder or its mailboxes change and not at every drawing, so that many hundred bills open quickly.
 struct BillsView {
     let cases: [BillCase], maybes: [BillsPage.Maybe], mail: BillsMail
-    /// The mails and papers under the lock, each with the name of its medical bill.
+    /// The mails and papers under the lock, each with the name that its row shows.
     let medical: [Int: String]
     var face: BillsPage.Face { BillsPage.face(any: !cases.isEmpty || !maybes.isEmpty, on: !mail.on.isEmpty, first: mail.first, failing: mail.failing) }
 
@@ -52,9 +57,9 @@ struct BillsView {
                          mail: BillsMail(boxes: boxes, on: on, reach: work.reach(f.id).filter { on.contains($0.boxId) }, first: work.firstLook(f), status: FolderReadStatus.shared.byFolder[f.id]), medical: w.medical)
     }
     /// What `of` depends on.
-    struct Stamp: Equatable { let turns: Int?, boxes: String?, told: String?, status: ReadStatus?, mail: [Int], runs: Bool? }
+    struct Stamp: Equatable { let turns: Int?, words: Int, boxes: String?, told: String?, status: ReadStatus?, mail: [Int], runs: Bool? }
     @MainActor static func stamp(_ app: AppModel, _ f: Folder?) -> Stamp {
-        Stamp(turns: f?.turns, boxes: f?.boxes, told: f?.toldText, status: f.flatMap { FolderReadStatus.shared.byFolder[$0.id] }, mail: app.mail.all.filter(\.read).map(\.id), runs: f.flatMap { app.folders.busy[$0.id]?.runs })
+        Stamp(turns: f?.turns, words: app.store.privates.turn, boxes: f?.boxes, told: f?.toldText, status: f.flatMap { FolderReadStatus.shared.byFolder[$0.id] }, mail: app.mail.all.filter(\.read).map(\.id), runs: f.flatMap { app.folders.busy[$0.id]?.runs })
     }
 }
 
@@ -436,7 +441,7 @@ struct BillsHost<Content: View>: View {
         Group {
             if let f = found.first, let read { content(f, read.view, read.work.state) } else { Color.clear }
         }
-        .task(id: BillsView.stamp(app, found.first)) { if let f = found.first, let w = await BillsWork.of(f, read?.work) { read = (BillsView.of(app, f, w), w) } }
+        .task(id: BillsView.stamp(app, found.first)) { if let f = found.first, let w = await BillsWork.of(f, app.store.privates, read?.work) { read = (BillsView.of(app, f, w), w) } }
     }
 }
 
@@ -514,6 +519,7 @@ struct BillCasePage: View {
     @State private var ticket: FolderMail?
     @State private var back: Back?
     @State private var more = false
+    @State private var privacy = Privacy()
     @State private var moving = false
     @State private var cancelSheet = false
     @State private var addContract = false
@@ -529,7 +535,7 @@ struct BillCasePage: View {
 
     var body: some View {
         BillsHost(folder: place.folder) { f, view, state in
-            let c = view.cases.first { $0.id == place.step }, medical = c?.section == "medical"
+            let c = view.cases.first { $0.id == place.step }
             ScrollViewReader { reader in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
@@ -542,7 +548,7 @@ struct BillCasePage: View {
                             // The receipt stands in the page under the name, so it covers nothing and is seen with the state it changed.
                             if let back { UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }, inline: true) }
                             if BillsPage.asks(c), f.state == .kept {
-                                MissingPart(folder: f, bill: c, cases: view.cases, state: state, today: today, paper: { ticket = $0 }, mail: { read($0, medical) }) { said, undo in back = Back(said: said, undo: undo) } show: { reader.scrollTo($0) }.id(c.info.missing)
+                                MissingPart(folder: f, bill: c, cases: view.cases, state: state, today: today, covered: Set(view.medical.keys), paper: { ticket = $0 }, mail: { read($0, view) }) { said, undo in back = Back(said: said, undo: undo) } show: { reader.scrollTo($0) }.id(c.info.missing)
                             } else { page(f, c, view, state) }
                         } else { Text("This bill is no longer in the folder.").voice(.body).fixedSize(horizontal: false, vertical: true) }
                     }
@@ -557,9 +563,10 @@ struct BillCasePage: View {
                 ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) }
                 ToolbarItem(placement: .topBarTrailing) { if c != nil, f.state == .kept { Button("More for this bill", systemImage: "ellipsis") { more = true }.tint(Ink.text) } }
             }
-            .background { Color.clear.choices($more, "More for this bill") { c.map { menu(f, $0, state) } ?? [] } }
+            .background { Color.clear.choices($more, "More for this bill") { c.map { menu(f, $0, view, state) } ?? [] } }
             .background { Color.clear.choices($moving, "Move to") { c.map { c in BillSections.all.filter { $0.key != c.section }.map { s in Choice(label: s.heading, spoken: "Move the bill to \(s.heading)") { move(f, c, s.key) } } } ?? [] } }
-            .paperOpen($ticket, covered: medical) { read($0, medical) }
+            .asksForLock(privacy)
+            .paperOpen($ticket, covered: { view.medical[$0.id] != nil }) { read($0, view) }
             .sheet(isPresented: $cancelSheet) { CancelSubSheet(folder: f, stepId: place.step) { msg in cancelSheet = false; back = Back(said: msg, undo: nil) } }
             .sheet(isPresented: $addContract) { FolderAddSheet(folder: f, initialChoice: .photo) { msg, _ in addContract = false; back = Back(said: msg, undo: nil); desk.look(f.id, asked: true) } }
             .sheetUnderLock(isPresented: $copying) { if let c { BillCopy(bill: BillsPage.details(c.info), warn: BillsPage.noPay(c.info)) {} } }
@@ -582,14 +589,17 @@ struct BillCasePage: View {
     }
 
     /// The mail page of a medical bill is under the lock, as its papers are.
-    private func read(_ m: FolderMail, _ medical: Bool) { router.path.append(.mail(FolderPlace(folder: place.folder, mail: m.id, locked: medical))) }
+    private func read(_ m: FolderMail, _ view: BillsView) { router.path.append(.mail(FolderPlace(folder: place.folder, mail: m.id, locked: view.medical[m.id] != nil))) }
 
-    private func menu(_ f: Folder, _ c: BillCase, _ state: FolderState) -> [Choice] {
+    private func menu(_ f: Folder, _ c: BillCase, _ view: BillsView, _ state: FolderState) -> [Choice] {
         [Choice(label: "Move to another section", detail: "Now under \(BillSections.heading(c.section))", icon: "arrow.right.square") { moving = true }]
             + (!c.open && !c.settledByPaper ? [Choice(label: "Not paid after all", detail: "It goes back to the bills to pay", icon: "arrow.uturn.backward") {
                 if let done = state.bills.first(where: { $0.0.id == c.id }).flatMap({ BillCases.paidBy($0.0, state) }) { unpaid(f, c, done) }
             }] : [])
+            + (own(c, state).isEmpty ? [] : [privacy.choice(app, on: own(c, state).contains { view.medical[$0.id] != nil }, said: { back = Back(said: $0, undo: $1) }) { own(c, state).compactMap(app.store.privates.key) }])
     }
+    /// The papers of the bill. A page of bills has no list of papers, so the word about them is said here.
+    private func own(_ c: BillCase, _ state: FolderState) -> [FolderMail] { c.papers.compactMap { p in state.mails.first { $0.id == p.mail && $0.isPaper } } }
 
     @ViewBuilder private func page(_ f: Folder, _ c: BillCase, _ view: BillsView, _ state: FolderState) -> some View {
         let open = f.state == .kept, debit = c.info.paper == BillPaper.debit, locked = c.section == "medical" && app.lock.shutNow, about = BillsPage.about(c, today, shut: locked)
@@ -623,7 +633,7 @@ struct BillCasePage: View {
         } else if open, c.open, let main = ways(c).first {
             VStack(alignment: .leading, spacing: 8) {
                 // While two papers are compared or a sender asks again, that question is the main one.
-                if c.compare != nil || !c.again.isEmpty { Button(name(main)) { go(main, f, c, state) }.buttonStyle(OutlineButton()) } else { Button(name(main)) { go(main, f, c, state) }.buttonStyle(MainButton()) }
+                if c.compare != nil || !c.again.isEmpty { Button(name(main)) { go(main, f, c, view, state) }.buttonStyle(OutlineButton()) } else { Button(name(main)) { go(main, f, c, view, state) }.buttonStyle(MainButton()) }
                 Button("I paid it") { paid(f, c) }.buttonStyle(OutlineButton())
                 if let hint = hint(main, c) { Text(hint).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
             }
@@ -639,7 +649,7 @@ struct BillCasePage: View {
             Titled("Other ways") {
                 ForEach(Array(others.enumerated()), id: \.element) { i, w in
                     if i > 0 { Rule() }
-                    GoRow(title: w == .page ? "Pay on their page" : name(w), line: w == .page ? hostLine(c) : w == .code ? "To scan it with another phone" : w == .copy ? "Account, reference, amount" : "") { go(w, f, c, state) }.inPanel()
+                    GoRow(title: w == .page ? "Pay on their page" : name(w), line: w == .page ? hostLine(c) : w == .code ? "To scan it with another phone" : w == .copy ? "Account, reference, amount" : "") { go(w, f, c, view, state) }.inPanel()
                 }
             }
         }
@@ -653,8 +663,8 @@ struct BillCasePage: View {
             }
         }
         let taken = BillsPage.taken(view.cases, today).first { $0.sub.id == c.id }
-        if open, let sub = taken?.sub ?? (c.section == BillSections.subscriptions ? BillSubs.sub(c, today) : nil) { ending(sub, debit) }
-        papers(c, taken, state)
+        if open, let sub = taken?.sub ?? (c.section == BillSections.subscriptions ? BillSubs.sub(c, today) : nil) { ending(c, view, sub, debit) }
+        papers(c, view, taken, state)
     }
 
     // MARK: Paying
@@ -672,13 +682,13 @@ struct BillCasePage: View {
         case .paper: c.noAccount.isEmpty ? "No way to pay could be read. The paper says how." : c.noAccount
         }
     }
-    private func go(_ w: BillsPage.Way, _ f: Folder, _ c: BillCase, _ state: FolderState) {
+    private func go(_ w: BillsPage.Way, _ f: Folder, _ c: BillCase, _ view: BillsView, _ state: FolderState) {
         switch w {
         case .upi, .code: code = true
         case .bank: pay(c, state.mails.first { $0.id == c.papers.last?.mail && $0.isPaper }, state.mails.first { $0.id == c.papers.last?.mail })
         case .page: if let u = URL(string: c.info.link) { openURL(u) }
         case .copy: copying = true
-        case .paper: if let m = state.mails.first(where: { $0.id == c.papers.last?.mail }) { look(m, c) }
+        case .paper: if let m = state.mails.first(where: { $0.id == c.papers.last?.mail }) { look(m, view) }
         }
     }
     /// The bill card of Pay a bill, read again from the paper of the bill, in a new chat.
@@ -690,38 +700,43 @@ struct BillCasePage: View {
 
     // MARK: Its papers and its end
 
-    private func look(_ m: FolderMail, _ c: BillCase) { if m.isPaper { ticket = m } else { read(m, c.section == "medical") } }
+    private func look(_ m: FolderMail, _ view: BillsView) { if m.isPaper { ticket = m } else { read(m, view) } }
 
-    @ViewBuilder private func papers(_ c: BillCase, _ taken: BillsPage.Taken?, _ state: FolderState) -> some View {
+    @ViewBuilder private func papers(_ c: BillCase, _ view: BillsView, _ taken: BillsPage.Taken?, _ state: FolderState) -> some View {
         let receipt: FolderMail? = c.paidProof.flatMap { p in p.how == BillMail.howMail && p.mail > 0 && !c.papers.contains { $0.mail == p.mail } ? state.mails.first { $0.id == p.mail } : nil }
         let mine = c.papers.reversed().compactMap { p in state.mails.first { $0.id == p.mail }.map { (paper: p, mail: $0) } }, older = taken?.older.count ?? 0
-        // The rows of a medical bill stay open; its papers open only after the lock, as health papers do.
-        if c.section == "medical" && app.lock.shutNow {
-            Titled("Papers") { GoRow(title: "Unlock to open the papers", line: "Papers of a medical bill are kept as safe as Your health.") { Task { _ = await app.lock.unlock() } }.accessibilityHint("Asks for your screen lock").inPanel() }
-        } else if receipt != nil || !mine.isEmpty || older > 0 {
+        // The rows of a bill stay open; a private paper of it, or one of a medical bill, opens only after the lock.
+        let ids = [receipt?.id].compactMap(\.self) + mine.map(\.mail.id), covered = Set(view.medical.keys)
+        if !ids.isEmpty || older > 0 {
             Titled("Papers") {
-                if let m = receipt { GoRow(title: "Payment confirmation" + (c.paid.map { " of \(FolderBill.day($0, today))" } ?? ""), line: BillMail.stepMailSource(m)) { look(m, c) }.inPanel() }
-                ForEach(Array(mine.enumerated()), id: \.element.paper.step) { i, x in
-                    if i > 0 || receipt != nil { Rule() }
-                    PaperRow(title: BillsPage.paperTitle(x.paper, mail: !x.mail.isPaper, today), mail: x.mail) { look(x.mail, c) }
-                }
+                Covered(covered: !covered.isDisjoint(with: ids)) { rows(c, view, receipt, mine, PaperLock.page(ids, covered, shut: false)) } shut: { rows(c, view, receipt, mine, PaperLock.page(ids, covered, shut: true)) }
                 if older > 0 {
-                    if receipt != nil || !mine.isEmpty { Rule() }
+                    if !ids.isEmpty { Rule() }
                     GoRow(title: older == 1 ? "1 older bill" : "\(older) older bills") { router.path.append(.bills(BillsPlace(folder: place.folder, what: .older(c.id)))) }.inPanel()
                 }
             }
         }
     }
+    @ViewBuilder private func rows(_ c: BillCase, _ view: BillsView, _ receipt: FolderMail?, _ mine: [(paper: CasePaper, mail: FolderMail)], _ page: PaperLock.Page) -> some View {
+        if page.unlock { UnlockRow(title: "Unlock to open the papers") } else {
+            if let m = receipt { GoRow(title: "Payment confirmation" + (c.paid.map { " of \(FolderBill.day($0, today))" } ?? ""), line: page.shut.contains(m.id) ? PrivacyWords.private : BillMail.stepMailSource(m)) { look(m, view) }.inPanel() }
+            ForEach(Array(mine.enumerated()), id: \.element.paper.step) { i, x in
+                if i > 0 || receipt != nil { Rule() }
+                PaperRow(title: BillsPage.paperTitle(x.paper, mail: !x.mail.isPaper, today), mail: x.mail, shut: page.shut.contains(x.mail.id)) { look(x.mail, view) }
+            }
+        }
+    }
 
     /// How a subscription ends, in the words of its papers, and the letter that ends it. A bill of power or rent that names no contract is only a bill.
-    @ViewBuilder private func ending(_ sub: BillSubs.Sub, _ debit: Bool) -> some View {
+    @ViewBuilder private func ending(_ c: BillCase, _ view: BillsView, _ sub: BillSubs.Sub, _ debit: Bool) -> some View {
         let clauses = [sub.sub.term, sub.sub.notice, sub.sub.renewal, sub.sub.cancelBy]
         if debit || !clauses.allSatisfy(\.value.isEmpty) || !sub.cancelUrl.isEmpty {
             Titled("How to end it") {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(BillWords.days(sub.howToEnd)).voice(.body).fixedSize(horizontal: false, vertical: true)
                     if !sub.ends.isEmpty { Text(BillWords.days(sub.ends)).voice(.body).fixedSize(horizontal: false, vertical: true) }
-                    ForEach(clauses.map(\.quote).filter { !$0.isEmpty }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }, id: \.self) { Text("\"\($0)\"").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
+                    // The sentences go with the lock of the papers that they are out of. What they say stays.
+                    Covered(covered: !PaperLock.page(c.papers.map(\.mail), Set(view.medical.keys), shut: true).words) { ForEach(clauses.map(\.quote).filter { !$0.isEmpty }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }, id: \.self) { Text("\"\($0)\"").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) } } shut: { EmptyView() }
                 }
                 .accessibilityElement(children: .combine).padding(14).frame(maxWidth: .infinity, alignment: .leading)
                 Rule()
@@ -771,13 +786,36 @@ struct Titled<Content: View>: View {
     var body: some View { VStack(alignment: .leading, spacing: 8) { Stencil(title).accessibilityAddTraits(.isHeader); Panel { content } } }
 }
 
+/// Stands in the place of papers of a bill that are under the lock, and opens the lock.
+struct UnlockRow: View {
+    let title: String
+    @Environment(AppModel.self) private var app
+    var body: some View {
+        Button { app.unlocked(true) {} } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "lock.fill").font(.title3).foregroundStyle(Ink.text).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).voice(.strong).fixedSize(horizontal: false, vertical: true)
+                    Text(PrivacyWords.private).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                }
+                .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(minHeight: 44).contentShape(.rect)
+        }
+        .buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityHint("Asks for your screen lock").inPanel()
+    }
+}
+
 /// What a paper is: "PDF, 2 pages, and the mail it came with". The pages are counted from the file.
 private struct PaperRow: View {
-    let title: String, mail: FolderMail, tap: () -> Void
+    let title: String, mail: FolderMail
+    /// It is under the lock now.
+    let shut: Bool
+    let tap: () -> Void
     @Environment(AppModel.self) private var app
     @State private var pages: Int?
     var body: some View {
-        GoRow(title: title, line: mail.isPaper ? BillsPage.paperLine(pdf: mail.file?.kind == PaperFile.pdf && mail.paper != .camera, pages: pages, scanned: mail.paper == .camera, withMail: mail.part != nil) : BillsPage.inMail, tap: tap)
+        GoRow(title: title, line: shut ? PrivacyWords.private : mail.isPaper ? BillsPage.paperLine(pdf: mail.file?.kind == PaperFile.pdf && mail.paper != .camera, pages: pages, scanned: mail.paper == .camera, withMail: mail.part != nil) : BillsPage.inMail, tap: tap)
             .accessibilityHint(mail.isPaper ? "Opens its paper" : "Opens its mail").inPanel()
             .task { if let file = mail.file, file.kind == PaperFile.pdf { pages = PDFDocument(url: FolderFiles.url(app.store, file))?.pageCount } }
     }

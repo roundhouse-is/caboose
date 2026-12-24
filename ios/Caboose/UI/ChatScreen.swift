@@ -73,7 +73,7 @@ struct ChatScreen: View {
             .onChange(of: lockedHealthFolder == nil, initial: true) { _, open in if open { wasOpen = true } else { chatMenu = false } }
             .grounded()
             .safeAreaInset(edge: .top, spacing: 0) { if lockedHealthFolder == nil { notices } }
-            .safeAreaInset(edge: .bottom, spacing: 0) { if lockedHealthFolder == nil { Composer(chat: chat, typing: $typing, toEnd: follows || chat.empty || approvalAnchor != nil ? nil : { follow(); withAnimation { toEnd() } }, onConnections: { chat.watchSettings(); settingsFocus = .connections; settings = true }) { router.startLive(in: chat, origin: .chat) } } }
+            .safeAreaInset(edge: .bottom, spacing: 0) { if lockedHealthFolder == nil { PrivateSaid(); Composer(chat: chat, typing: $typing, toEnd: follows || chat.empty || approvalAnchor != nil ? nil : { follow(); withAnimation { toEnd() } }, onConnections: { chat.watchSettings(); settingsFocus = .connections; settings = true }) { router.startLive(in: chat, origin: .chat) } } }
             .navigationBarTitleDisplayMode(.inline).navigationTitle(shownTitle)
             .toolbar {
               if let sheet {
@@ -98,7 +98,7 @@ struct ChatScreen: View {
               }
             }
             .choices($chatMenu, untitled ? "Chat" : shownTitle) { chatMenuChoices }
-            .sheetUnderLock(item: $picture, content: opened)
+            .sheetUnderLock(item: $picture, covered: { app.asks($0, in: chat.store) }, paper: true, when: healthFolder == nil ? .closes : .hides, content: opened)
             .sheetUnderLock(item: $chat.reading) { _ in DocumentSheet(chat: chat, removal: chat.removal) }
             .sheet(isPresented: $settings, onDismiss: { settingsFocus = nil }) { SettingsView(focus: settingsFocus) }
             .sheet(isPresented: $readySheet) { ReadySheet { readySheet = false } }
@@ -179,7 +179,7 @@ struct ChatScreen: View {
 
     private func opened(_ e: Entry) -> PictureSheet {
         let can = app.caps.images && !chat.busy && e.kind == .picture && PictureSource(e) != nil
-        return PictureSheet(store: chat.store, entry: e, removal: chat.removal, change: can ? { chat.change(e) } : nil)
+        return PictureSheet(store: chat.store, entry: e, removal: chat.removal, change: can ? { chat.change(e) } : nil, marks: healthFolder == nil)
     }
     /// What holds until it is turned off, in the menu of the chat.
     private var chatMenuChoices: [Choice] {
@@ -484,7 +484,7 @@ struct ChatScreen: View {
             VStack(alignment: .leading, spacing: 20) {
                 if e.id == chat.resumes { SummedUp() }
                 if e.id == sheet?.newAt { NewLine() }
-                EntryView(entry: e, chat: chat, aloud: aloud, newest: chat.takes(e).last?.id == chat.entries.last { !$0.beside }?.id, composerFocused: typing) { picture = $0 }
+                EntryView(entry: e, chat: chat, aloud: aloud, newest: chat.takes(e).last?.id == chat.entries.last { !$0.beside }?.id, composerFocused: typing) { e in app.unlocked(app.asks(e, in: chat.store)) { picture = e } }
             }
         }
     }
@@ -648,7 +648,10 @@ private struct Composer: View {
             picks = []
             Task {
                 var read: [Data] = []
-                for p in all { if let data = try? await p.loadTransferable(type: Data.self), let small = await Pictures.photo(data) { read.append(small) } }
+                for p in all { if let data = try? await p.loadTransferable(type: Data.self), let small = await Pictures.photo(data) {
+                    if !chat.temporary { chat.app.store.privates.copied(PrivatePapers.key(data), PrivatePapers.key(small)) }
+                    read.append(small)
+                } }
                 chat.attach(photos: read)
                 let bad = all.count - read.count
                 note = bad == 0 ? nil : bad == 1 ? "That photo could not be read." : "\(bad) photos could not be read."
@@ -811,6 +814,9 @@ struct PictureSheet: View {
     var onShow: ((Entry) -> Void)?
     /// The pictures to swipe through, in the order of the list, `entry` among them. Empty for the picture alone.
     var all: [Entry] = []
+    /// Offers to make a photo private. Not in Your health, which is locked as a whole.
+    var marks = true
+    @State private var privacy = Privacy()
     @Environment(\.dismiss) private var dismiss
     @State private var zoom = 1.0
     @GestureState private var pinch = 1.0
@@ -824,15 +830,18 @@ struct PictureSheet: View {
     @State private var read: [String: FileText] = [:]
     @Environment(AppModel.self) private var app
     private var shown: Entry { all.first { $0.persistentModelID == at } ?? entry }
-    /// While the lock is shut a swipe goes past the pictures behind it. With one of those in view the list stays, for after the unlock.
+    /// While the lock is shut a swipe goes past the pictures behind it. With one of those in view the list stays, for after the unlock. A swipe
+    /// from an open picture meets no private one, which asks for the lock when it is tapped.
     private var list: [Entry] {
-        let s = shown, l = app.locked(s.chat) ? all : all.filter { !app.locked($0.chat) }
+        let s = shown, chats = app.locked(s.chat), papers = app.asks(entry, in: store)
+        let l = all.filter { $0 == s || (chats || !app.locked($0.chat)) && (papers || !app.asks($0, in: store)) }
         return l.count > 1 && l.contains(s) ? l : [s]
     }
     private func turn(_ file: String) {
         guard !turns else { return }
         turns = true
-        Task { if await Pictures.turn(store.media.appending(path: file)) { AccessibilityNotification.Announcement("Turned to the right").post() }; turns = false }
+        let url = store.media.appending(path: file), papers = app.store.privates, was = papers.key(url), linked = !store.temporary
+        Task { if await Pictures.turn(url, { next in if linked, let was { papers.copied(was, PrivatePapers.key(next)) } }) { AccessibilityNotification.Announcement("Turned to the right").post() }; turns = false }
     }
     /// The words that were read of a photo, who read them, and the way to read it or to read it again. A picture is read only when it is asked for.
     @ViewBuilder private func words(_ file: String) -> some View {
@@ -881,6 +890,10 @@ struct PictureSheet: View {
                     VStack(alignment: .leading, spacing: 4) {
                         if e.role == .user, let f = e.file { words(f) }
                         if !e.text.isEmpty { Text(e.text).voice(.small, Ink.soft).lineLimit(4) }
+                        if marks, !store.temporary, e.role == .user, let f = e.file {
+                            let c = privacy.choice(app, on: app.asks(e, in: store), close: { dismiss() }) { [app.store.privates.key(store.media.appending(path: f))].compactMap(\.self) }
+                            Button(c.label, action: c.act).buttonStyle(WordButton()).accessibilityHint(c.detail ?? "")
+                        }
                         if let change { Button("Change this image") { change(); dismiss() }.buttonStyle(WordButton()) }
                         if let toChat { Text(Filed.picture(e).from).voice(.small, Ink.faint).lineLimit(2); Button("Open chat") { toChat(e); dismiss() }.buttonStyle(WordButton()) }
                     }
@@ -903,5 +916,6 @@ struct PictureSheet: View {
             .addsToFolder($adding) { dismiss() }
             .onChange(of: e, initial: true) { onShow?(e) }
         }
+        .asksForLock(privacy)
     }
 }

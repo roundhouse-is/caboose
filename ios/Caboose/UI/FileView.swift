@@ -6,11 +6,19 @@ struct FileChip: View {
     var busy = false
     /// In a row that scrolls, where the words would otherwise be measured on one line and then cut.
     var width: CGFloat?
+    /// Private, while the lock is shut: its name and a lock, also in large text, where that stands above the name.
+    var locked = false
     @Environment(\.dynamicTypeSize) private var type
     var body: some View {
-        HStack(spacing: 10) {
-            if busy { ProgressView().accessibilityHidden(true) } else if !type.isAccessibilitySize { Image(systemName: "doc").foregroundStyle(Ink.soft).accessibilityHidden(true) }
-            VStack(alignment: .leading, spacing: 1) { Text(name).voice(.smallStrong).lineLimit(2); if !line.isEmpty { Text(line).voice(.small, Ink.soft) } }.multilineTextAlignment(.leading)
+        let row = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 10))
+        row {
+            if locked { Image(systemName: "lock.fill").foregroundStyle(Ink.text).accessibilityHidden(true) }
+            else if busy { ProgressView().accessibilityHidden(true) } else if !type.isAccessibilitySize { Image(systemName: "doc").foregroundStyle(Ink.soft).accessibilityHidden(true) }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(name).voice(.smallStrong).lineLimit(locked ? nil : 2)
+                if locked { Text(PrivacyWords.private).voice(.small, Ink.soft).accessibilityHidden(true) } else if !line.isEmpty { Text(line).voice(.small, Ink.soft) }
+            }
+            .multilineTextAlignment(.leading)
         }
         .padding(.horizontal, 12).padding(.vertical, 8).frame(width: width, alignment: .leading).frame(minHeight: 44).card().contentShape(.rect).accessibilityElement(children: .combine)
     }
@@ -72,17 +80,26 @@ struct FileChips: View {
         ForEach(files) { f in
             let removed = chat.removal.things.contains(.file(f))
             if f.gone || removed { DeletedLine(what: "File", undo: removed ? { chat.removal.undo() } : nil) }
-            else { Button { open = f } label: { FileChip(name: f.name, line: f.status) }.buttonStyle(.plain).accessibilityHint("Shows what was read") }
+            else { Covered(covered: chat.app.store.privates.asks(f)) { chip(f) } shut: { chip(f, locked: true) } }
         }
-        .sheetUnderLock(item: $open) { FileSheet(file: $0, removal: chat.removal) }
+        .sheetUnderLock(item: $open, covered: { chat.app.store.privates.asks($0) }, paper: true, when: health ? .hides : .closes) { FileSheet(file: $0, removal: chat.removal, marks: !health && !chat.temporary) }
+    }
+    /// In a chat about Your health, which is locked as a whole.
+    @Environment(\.underLock) private var health
+    private func chip(_ f: Attached, locked: Bool = false) -> some View {
+        Button { chat.app.unlocked(chat.app.store.privates.asks(f)) { open = f } } label: { FileChip(name: f.name, line: f.status, locked: locked) }
+            .buttonStyle(.plain).accessibilityValue(locked ? PrivacyWords.lockedValue : "").accessibilityHint(locked ? PrivacyWords.lockedHint : "Shows what was read")
     }
 }
 
 /// What was read of a file, page by page. The file itself is not kept.
 struct FileSheet: View {
     let file: Attached, removal: Removal<Filed>
+    /// Offers to make it private.
+    var marks = true
     /// The way to its chat, when it is not open under it. It is called before this closes.
     var toChat: (() -> Void)?
+    @State private var privacy = Privacy()
     private enum Line { case head(String), words(String), none }
     @State private var lines: [Line] = []
     @State private var text: FileText?
@@ -101,7 +118,7 @@ struct FileSheet: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
                     Text(file.name).voice(.title).accessibilityAddTraits(.isHeader)
-                    Text(file.status).voice(.small, Ink.soft)
+                    Text(app.store.privates.asks(file) ? PrivacyWords.line(file.status) : file.status).voice(.small, Ink.soft)
                     if let line = text?.by?.line { Text(line).voice(.small, Ink.soft) }
                     if !file.original.isEmpty {
                         if reading { HStack(spacing: 8) { Lamp(color: Ink.amber, pulse: true); Text("Reading again").voice(.small, Ink.soft) }.accessibilityElement(children: .combine) }
@@ -120,7 +137,17 @@ struct FileSheet: View {
             }
             .grounded()
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if let toChat { Button("Open chat") { toChat(); dismiss() }.buttonStyle(WordButton()).padding(.horizontal, 16).frame(maxWidth: .infinity, alignment: .leading).background(Ink.ground).overlay(alignment: .top) { Rule() } }
+                let mark = marks && app.store.privates.key(file) != nil
+                if toChat != nil || mark {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if mark {
+                            let c = privacy.choice(app, on: app.store.privates.asks(file), close: { dismiss() }) { [app.store.privates.key(file)].compactMap(\.self) }
+                            Button(c.label, action: c.act).buttonStyle(WordButton()).accessibilityHint(c.detail ?? "")
+                        }
+                        if let toChat { Button("Open chat") { toChat(); dismiss() }.buttonStyle(WordButton()) }
+                    }
+                    .padding(.horizontal, 16).frame(maxWidth: .infinity, alignment: .leading).background(Ink.ground).overlay(alignment: .top) { Rule() }
+                }
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.tint(Ink.text) }
@@ -130,6 +157,7 @@ struct FileSheet: View {
             }
         }
         .addsToFolder($adding) { dismiss() }
+        .asksForLock(privacy)
         .onAppear(perform: load)
     }
 }

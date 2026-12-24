@@ -191,6 +191,8 @@ struct ConversationRow: View {
 struct PaperMark: View {
     let file: PaperFile?
     var large = false
+    /// Under the lock, which is shut: a lock and no picture.
+    var locked = false
     /// Told how many pages a PDF has once its first page is drawn.
     var pages: (Int) -> Void = { _ in }
     @Environment(AppModel.self) private var app
@@ -206,6 +208,8 @@ struct PaperMark: View {
             if let picture {
                 // A letter is never cut in the middle: its letterhead is at the top.
                 Image(uiImage: picture).resizable().aspectRatio(contentMode: .fill).frame(width: size.width, height: size.height, alignment: page ? .top : .center).clipped()
+            } else if locked {
+                Image(systemName: "lock.fill").font(.title3).foregroundStyle(Ink.text)
             } else {
                 Image(systemName: image ? "photo" : file?.kind == PaperFile.pass ? "wallet.pass" : "doc.text").font(.title3).foregroundStyle(Ink.soft)
             }
@@ -230,21 +234,23 @@ struct PaperGroupLine: View {
     /// What every paper says about why it is not here, when it is said once above the list instead of on each row.
     var said: String? = nil
     var noBill = false
-    /// The name of its medical bill while the lock is shut: all that the row says then, and it has no picture.
+    /// Its name, or that of its medical bill, while the lock is shut: beside "Private" all that the row says then, and it has no picture.
     var locked: String? = nil
+    /// Under the lock, which is open.
+    var isPrivate = false
     @Environment(\.dynamicTypeSize) private var type
     @Environment(AppModel.self) private var app
     /// Known once the first page is drawn, and kept with its picture.
     @State private var pages: Int?
     var body: some View {
-        let g = group, gone = said != nil ? nil : PaperWords.missing(g.latest), detail = ManyWords.detail(g, pages: pages)
+        let g = group, gone = said != nil ? nil : PaperWords.missing(g.latest), about = ManyWords.detail(g, pages: pages), detail = isPrivate ? PrivacyWords.line(about) : about
         // In large text the picture goes above the words, which need the whole line.
         let line = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
         line {
-            PaperMark(file: locked == nil ? g.file : nil, large: type.isAccessibilitySize) { pages = $0 }.id(locked == nil)
+            PaperMark(file: locked == nil ? g.file : nil, large: type.isAccessibilitySize, locked: locked != nil) { pages = $0 }.id(locked == nil)
             VStack(alignment: .leading, spacing: 3) {
                 Text(locked ?? ManyWords.title(g)).voice(.strong).fixedSize(horizontal: false, vertical: true)
-                if locked == nil {
+                if locked != nil { Text(PrivacyWords.private).voice(.small, Ink.soft).accessibilityHidden(true) } else {
                 if !detail.isEmpty { Text(detail).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
                 Text(ManyWords.from(g)).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
                 if noBill { Text(BillMail.noBill).voice(.small, Ink.text).fixedSize(horizontal: false, vertical: true) }
@@ -277,12 +283,12 @@ struct FolderReading: View {
             if let conversation { ConversationPage(folder: place.folder, conversation: conversation, target: place.mail, quote: place.quote, papers: papers, locked: covered) } else if looked { FolderMailPage(place: place) } else { Ink.ground }
         }
         .onAppear(perform: load)
-        .underLock(covered, page: true)
+        .underLock(covered, page: true, paper: app.store.folder(place.folder).map { !app.store.privates.ofHealth($0, place.mail) } == true)
     }
-    /// Asked here and not where the page is opened, so that every way to a mail of a medical bill has the lock.
+    /// Asked here and not where the page is opened, so that every way to a private paper and to a mail of a medical bill has the lock.
     private var covered: Bool {
         guard !place.locked, let f = app.store.folder(place.folder) else { return place.locked }
-        return f.isHealth || f.medical[place.mail] != nil
+        return f.isHealth || app.store.privates.covered(f)[place.mail] != nil
     }
     private func load() {
         defer { looked = true }
@@ -384,18 +390,22 @@ struct ConversationPage: View {
     /// A paper of a mail as a button: a small picture or its kind, its name, kind and size. One that an earlier mail of the conversation showed,
     /// on the day `again`, says so instead.
     private func paperButton(_ p: FolderMail, _ again: Date?) -> some View {
+        let covered = app.store.privates.asks(p)
+        return Covered(covered: covered) { paperButton(p, again, shut: false) } shut: { paperButton(p, again, shut: true) }
+    }
+    private func paperButton(_ p: FolderMail, _ again: Date?, shut: Bool) -> some View {
         Button { opening = p } label: {
             HStack(spacing: 12) {
-                if again != nil { Image(systemName: "paperclip").font(.title3).foregroundStyle(Ink.soft).frame(width: 48, height: 48).accessibilityHidden(true) } else { PaperMark(file: p.file) }
+                if shut { PaperMark(file: nil, locked: true) } else if again != nil { Image(systemName: "paperclip").font(.title3).foregroundStyle(Ink.soft).frame(width: 48, height: 48).accessibilityHidden(true) } else { PaperMark(file: p.file) }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(p.subject.isBlank ? "Paper" : p.subject).voice(.strong).fixedSize(horizontal: false, vertical: true)
-                    if let f = p.file { Text(again.map { "\(PaperWords.kind(f)), also in the mail of \(FolderWords.day($0))" } ?? "\(PaperWords.kind(f)), \(PaperWords.size(f))").voice(.small, Ink.soft) }
+                    if shut { Text(PrivacyWords.private).voice(.small, Ink.soft).accessibilityHidden(true) } else if let f = p.file { Text(again.map { "\(PaperWords.kind(f)), also in the mail of \(FolderWords.day($0))" } ?? "\(PaperWords.kind(f)), \(PaperWords.size(f))").voice(.small, Ink.soft) }
                 }
                 .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(6).frame(minHeight: 56).card(Ink.edge).contentShape(.rect)
         }
-        .buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityHint("Opens this paper")
+        .buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityValue(shut ? PrivacyWords.lockedValue : "").accessibilityHint(shut ? PrivacyWords.lockedHint : "Opens this paper")
     }
 }
 
