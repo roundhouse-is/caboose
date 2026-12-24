@@ -121,6 +121,7 @@ nonisolated struct FolderCopy: Codable {
             let there = Set(f.entries.map(\.id))
             f.entries = f.entries.map { e in var e = e; if let r = e.replaced, !there.contains(r) { e.replaced = nil }; return e }
             if links != true { f.entries = FolderBill.mended(f.entries, f.mails) }
+            if let l = FolderBill.rechecked(f.entries, f.mails) { f.entries = l }
             f.said = r.said ?? ""; f.told = FolderTold(r.told ?? "")
             f.next = ((mails[r.id] ?? []).map(\.id) + (entries[r.id] ?? []).map(\.id)).max().map { $0 + 1 } ?? 1
             var letters: [Int: Int] = [:]

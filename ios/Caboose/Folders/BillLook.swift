@@ -413,7 +413,7 @@ extension FolderWork {
         func typed(_ s: String) -> [String] { i.typed.contains(s) ? i.typed : i.typed + [s] }
         if !amount.isBlank {
             guard let sum = BillMail.typedAmount(amount) else { return nil }
-            i.amount = sum; i.currency = currency.trimmingCharacters(in: .whitespaces).uppercased(); i.check = false; i.typed = typed(FolderBill.amount); i = FolderBill.own(i, FolderBill.amount)
+            i.amount = sum; i.currency = currency.trimmingCharacters(in: .whitespaces).uppercased(); i.check = false; i.why = ""; i.typed = typed(FolderBill.amount); i = FolderBill.own(i, FolderBill.amount)
         }
         if let day { i.due = day.iso; i.counted = false; i.noDay = false; i.typed = typed(FolderBill.day) }
         else if noDay { i.due = ""; i.counted = false; i.noDay = true; i.typed.removeAll { $0 == FolderBill.day } }

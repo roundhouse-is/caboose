@@ -59,6 +59,23 @@ final class BillsPageShotsUITests: BillsWalk {
         tap("84.00", then: "Not paid yet"); XCTAssert(!any("bank app").exists && !any("Other ways").exists, "a way to pay before the answer"); shot("20-asked-bill")
         app.buttons["I paid it"].firstMatch.tap(); seen("Paid 12 Dec, you said"); shot("20-asked-paid")
     }
+    /// A plain bill is to pay next, and each reason to look at a sum has its own sentence.
+    private func checks(_ size: String) {
+        tag = size
+        open("page-checks", "To pay next"); shot("21-page"); bring(any("not counted")); shot("21-page-2")
+        for (name, bill, says) in [("21-plain", "Fennel Dental", "Papers"),
+                                   ("22-readings", "Marsh Energy", "two different totals"),
+                                   ("23-currency", "Cliff Telecom", "two different currencies"),
+                                   ("24-totals", "Stone Builders", "more than one total"),
+                                   ("29-sums", "Oak Kennels", "more than one sum"), ("25-several", "Vale Water", "more than one payment"),
+                                   ("26-account", "Reed Insurance", "two different accounts"),
+                                   ("27-credit", "Dune Books", "credit note"),
+                                   ("28-collected", "Moor Gym", "taken from your account")] {
+            open("page-checks", "To pay next"); self.bill(bill, then: says); shot(name)
+        }
+    }
+    func testChecksNormal() { checks("normal") }
+    func testChecksLargest() { checks("large") }
     func testAskedNormal() { asked("normal") }
     func testAskedLargest() { asked("large") }
     func testBillsNormal() { bills("normal") }

@@ -254,24 +254,32 @@ nonisolated enum BillRead {
 
     // MARK: Amount
 
-    private static let totals = [
-        #"zu zahlen\w*|zahlbetrag|offener betrag|noch offen|amount due|total due|balance due|amount payable|to pay\b"#,
-        #"gesamtbetrag|rechnungsbetrag|endbetrag|gesamtsumme|bruttobetrag|rechnungssumme|grand total|invoice total|total amount"#,
-        #"(?<!zwischen)(?<!sub)(?<!sub-)\b(total|summe|betrag|gesamt|amount)\b"#,
-    ].map { Finder("(?i)(\($0))") }
-    /// The labelled total, and whether the bill confirms it: the lines before it add up to it, or it stands on a second place.
-    static func total(_ lines: [String]) -> (cents: Int, adds: Bool, currency: String)? {
+    /// Whether the paper prints a currency at all. Without one the rules say euro.
+    static func coined(_ text: String) -> Bool { coins.hit(text) }
+    /// What the sums on `text` say of each other.
+    static func sums(_ text: String) -> BillSums { BillSums(text.components(separatedBy: "\n").map(tidy).filter { !$0.isEmpty }) }
+    /// The total with its tax, when both stand on one line, such as "Gesamtbetrag 48,50 EUR inkl. 7,74 EUR MwSt". The card of a bill asks about such a line.
+    static func gross(_ text: String) -> String? { total(text)?.gross.map { BillCheck.amount(cents: $0) } }
+    private static func total(_ text: String) -> (cents: Int, adds: Bool, currency: String, gross: Int?)? { total(text.components(separatedBy: "\n").map(tidy).filter { !$0.isEmpty }) }
+    /// The labelled total, and whether the bill confirms it: the lines before it add up to it, or it stands on a second place. `gross` is the largest sum on its line, when the others there are its net sum and its tax.
+    static func total(_ lines: [String]) -> (cents: Int, adds: Bool, currency: String, gross: Int?)? {
         let francs = lines.contains { $0.contains("CHF") }, each = lines.map { BillCheck.amounts($0, spaces: francs) }
-        for label in totals {
-            for (i, l) in lines.enumerated() {
-                guard let at = label.places(l).first else { continue }
-                let after = (l as NSString).substring(from: at.upperBound), lineAt = i + 1 < lines.count && each[i].isEmpty ? i + 1 : i, next = lineAt != i ? lines[lineAt] : ""
-                guard let c = BillCheck.amounts(after, spaces: francs).last ?? BillCheck.amounts(next, spaces: francs).first, c > 0 else { continue }
+        let paper = BillSums(lines), ranks = lines.map(paper.rank)
+        for rank in 0...3 {
+            var hits: [(cents: Int, at: Int, after: String, next: String)] = []
+            for (i, l) in lines.enumerated() where ranks[i] == rank {
+                guard let at = BillSums.place(rank, l) else { continue }
+                let after = (l as NSString).substring(from: at.upperBound)
+                let below = each[i].isEmpty && i + 1 < lines.count && each[i + 1].count == 1 && lines[i + 1].count(where: \.isLetter) <= 4, lineAt = below ? i + 1 : i, next = below ? lines[lineAt] : ""
+                if let c = BillCheck.amounts(after, spaces: francs).last ?? (below ? each[lineAt].first : each[i].last ?? (coins.hit(after) ? BillCheck.one(after) : nil)), c > 0 { hits.append((c, lineAt, after, next)) }
+            }
+            if let (c, lineAt, after, next) = hits.last {
+                let l = lines[lineAt]
                 let all = each.flatMap(\.self), first = all.firstIndex(of: c) ?? 0
                 var sum = 0, adds = all.count { $0 == c } > 1
                 for (n, a) in all[..<first].reversed().enumerated() { sum += a; if n > 0, sum == c { adds = true } }
                 if each[lineAt].count > 1 { adds = false }
-                return (c, adds, currency(after + " " + next) ?? currency(l) ?? currency(lines.joined(separator: " ")) ?? "EUR")
+                return (c, adds, currency(after + " " + next) ?? currency(l) ?? currency(lines.joined(separator: " ")) ?? "EUR", BillSums.taxed.hit(l) ? each[lineAt].max() : nil)
             }
         }
         return nil

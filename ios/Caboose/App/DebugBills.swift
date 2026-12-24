@@ -3,7 +3,7 @@ import SwiftData
 import SwiftUI
 
 /// Your bills as its design shows it, with invented companies and sums, for the pictures of its page: `CABOOSE_SEED_BILL` with `page`,
-/// `page-started`, `page-halfway`, `page-done`, `page-nothing`, `page-no-mail` or `page-asked`. The same as `BillsPageSeed` of the Android app.
+/// `page-started`, `page-halfway`, `page-done`, `page-nothing`, `page-no-mail`, `page-asked` or `page-checks`. The same as `BillsPageSeed` of the Android app.
 extension Debug {
     private static var pageSeed: String? { billSeed.flatMap { $0 == "page" || $0.hasPrefix("page-") ? $0 : nil } }
     static var seedsBillsPage: Bool { pageSeed != nil }
@@ -61,7 +61,7 @@ extension Debug {
             ctx.insert(h)
         }
         for b in [harbour, oakpost] { let s = MailBoxSpan(f.id, b); s.uidValidity = 1; s.doneAt = judged == 3_180 ? .now : nil; s.open = judged < 3_180; ctx.insert(s) }
-        if mode == "page" || mode == "page-done" || mode == "page-halfway" || mode == "page-asked" { bills(app, f, mode, harbour, oakpost, today) }
+        if mode == "page" || mode == "page-done" || mode == "page-halfway" || mode == "page-asked" || mode == "page-checks" { bills(app, f, mode, harbour, oakpost, today) }
         f.settle(.current)
         f.said = Folder.none
         try? ctx.save()
@@ -79,14 +79,14 @@ extension Debug {
             return m.id
         }
         /// One bill that came by mail on a day, with a page as its paper unless `paper` is nil.
-        @discardableResult func bill(_ name: String, _ d: Day, _ info: FolderBill.Info, paper: [(String, String)]? = [], paid: Day? = nil, how: String = BillMail.howYou, found: Day? = nil, box: Int? = nil) -> Int {
+        @discardableResult func bill(_ name: String, _ d: Day, _ info: FolderBill.Info, paper: [(String, String)]? = [], paid: Day? = nil, how: String = BillMail.howYou, found: Day? = nil, box: Int? = nil, codes: [String]? = nil) -> Int {
             let domain = String(name.lowercased().filter(\.isLetter).prefix(12)) + ".example"
             var source = mail(name, domain, "Your bill", d, "Your bill is attached.", box: box, found: found)
             if let paper {
                 let lines = paper.isEmpty ? [("Total, \(info.currency)", info.amount)] : paper
                 var p = FolderMail(id: f.numbered(), box: 0, uid: 0, subject: "Bill of \(name)", at: at(d), text: ([name] + lines.map { "\($0.0) \($0.1)" }).joined(separator: "\n"), place: .inside, read: true, readAt: at(found ?? d, 600), paper: .mail,
                                    file: try? FolderFiles.put(app.store, page(name, lines), PaperFile.pdf), filed: at(found ?? d))
-                p.sender = "service@\(domain)"; p.name = name; p.part = source; p.found = at(found ?? d)
+                p.sender = "service@\(domain)"; p.name = name; p.part = source; p.codes = codes; p.found = at(found ?? d)
                 f.mails.append(p)
                 source = p.id
             }
@@ -111,6 +111,21 @@ extension Debug {
             var done = FolderEntry(id: f.numbered(), kind: .event, label: FolderEntry.done, words: "Paid Riverside Energy, 150.00 EUR", quote: "Done", mail: 0, message: UUID(), at: at(day("2026-12-12")), fix: .mine, fixed: at(day("2026-12-12")))
             var word = BillMail.PaidProof(step: BillMail.gone); word.of = .init(amount: "150.00", currency: "EUR"); word.asks = both
             done.plan = BillMail.writePaid(word); f.entries.append(done)
+            return
+        }
+        // Bills as version 0.18.1 kept them, each with a check that gave no reason: one plain bill, and one for each reason to look. The app looks at them again. Only a new bill is asked about for its two totals.
+        if mode == "page-checks" {
+            func code(_ amount: String, _ account: String = "DE89370400440532013000") -> String { "BCD\n002\n1\nSCT\n\nBill\n\(account)\n\(amount)\n\n\nR-7" }
+            func kept(_ name: String, _ amount: String, _ paper: [(String, String)], _ currency: String = "EUR", codes: [String]? = nil, why: String = "") {
+                bill(name, day("2026-12-10"), with(pay(amount, currency, "2026-12-30", "one_off")) { $0.account = iban; $0.check = true; $0.why = why }, paper: paper + [("IBAN", iban)], codes: codes)
+            }
+            let one = [("Total, EUR", "84.00")]
+            kept("Fennel Dental", "48.50", [("Total, EUR", "48.50")])
+            kept("Marsh Energy", "48.00", one); kept("Cliff Telecom", "84.00", one, "CHF"); kept("Stone Builders", "66.00", one + [("Total, EUR", "66.00")], why: FolderBill.totals)
+            kept("Oak Kennels", "84.00", one + [("Already paid", "84.00")])
+            kept("Vale Water", "84.00", one, codes: [code("EUR84"), code("EUR66")]); kept("Reed Insurance", "84.00", one, codes: [code("EUR84", "FR1420041010050500013M02606")])
+            kept("Dune Books", "84.00", [("Credit note", "")] + one); kept("Moor Gym", "84.00", one + [("It will be collected by direct debit.", "")])
+            app.folders.work.recheckBills()
             return
         }
         bill("Town of Ammerfeld", day("2026-12-01"), with(pay("25.00", "EUR", "2026-12-22", "fines")) { $0.paperWord = "parking fine"; $0.account = iban; $0.reference = "AZ 77-120" })

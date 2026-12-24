@@ -22,7 +22,18 @@ nonisolated enum BillsPage {
         }
     }
     /// Why the person is asked to look at the sum of `i`.
-    static func checkWhy(_ i: FolderBill.Info) -> String { let s = noPay(i); return s.isEmpty ? "Caboose read two different totals, so look at the paper." : s }
+    static func checkWhy(_ i: FolderBill.Info) -> String {
+        let s = noPay(i)
+        if !s.isEmpty { return s }
+        return switch i.why {
+        case Bill.Kind.several.rawValue: "The paper has codes for more than one payment, so look at the paper."
+        case FolderBill.account: "The code and the print name two different accounts, so look at the paper."
+        case FolderBill.currency: "Caboose read two different currencies, so look at the paper."
+        case FolderBill.totals: "The paper names more than one total, so look which one is to pay."
+        case FolderBill.sums: "The paper names more than one sum, so look which one is to pay."
+        default: "Caboose read two different totals, so look at the paper."
+        }
+    }
 
     /// What the page is: its bills, or what it says when there are none.
     enum Face { case bills, looking, waiting, nothing, noMail }
@@ -44,7 +55,7 @@ nonisolated enum BillsPage {
         if !c.open || c.unknown { return nil }
         if c.compare != nil { return "May be the same bill as another one" }
         if c.info.missing.contains(FolderBill.amount) { return "The amount could not be read" }
-        if c.info.check { return "The amount needs a check" }
+        if c.info.check { return c.info.why == FolderBill.account ? "The account needs a check" : "The amount needs a check" }
         return c.info.missing.contains(FolderBill.day) ? "The day to pay by could not be read" : nil
     }
     /// `need` on a row of Have a look. Several bills of one mail ask the same, so their sums tell them apart.

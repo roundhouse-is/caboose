@@ -1381,6 +1381,13 @@ struct FolderWork {
         if open(id)?.isHealth == true { try await readHealth(id) }
     }
 
+    /// Looks once at the kept bills of an earlier version that ask about their sum, see `FolderBill.rechecked`. Nothing is asked, and nothing is written when there are none.
+    func recheckBills() {
+        var any = false
+        for f in store.everyFolder where f.asks { if let l = FolderBill.rechecked(f.entries, f.mails) { f.entries = l; any = true } }
+        if any { save() }
+    }
+
     /// Goes once through the numbers that an earlier version read, when register numbers, hotlines and penalties of a terms paper still counted
     /// as the person's. The questions are those of a new reading, see `FolderRead.own`. What the person wrote, corrected or confirmed is not
     /// asked about. One paper after the other is settled and noted, so it goes on where it stopped, and without an answer it waits.

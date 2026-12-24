@@ -87,6 +87,8 @@ import SwiftData
         get { Self.entries(entryData) }
         set { entryData = (try? JSONEncoder().encode(newValue)) ?? entryData; turns += 1 }
     }
+    /// Whether a bill in it asks the person to look at a sum, without reading all its entries.
+    var asks: Bool { entryData.range(of: Data(#"\"check\":true"#.utf8)) != nil }
     /// Opens the steps that a step had replaced only for being newer, see `FolderState.misplaced`. The sentences go only when the page shows
     /// other steps or another headline after it. Gives the steps with another link, or nothing when all stays.
     func relink(_ zone: TimeZone) -> [FolderEntry] {
