@@ -69,7 +69,7 @@ extension ChatModel {
         case .of:
             guard let p = said.chance(FolderOffer.question.name) else { return }
             if p < FolderOffer.enough { offers.refuse(marks); return }
-        case .missing: guard FolderOffer.plain(m, by) else { return }
+        case .missing, .unread: guard FolderOffer.plain(m, by) else { return }
         case .silent: return
         }
         // The person may have written on meanwhile.

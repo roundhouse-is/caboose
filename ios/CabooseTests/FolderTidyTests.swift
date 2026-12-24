@@ -6,6 +6,13 @@ import Testing
 @MainActor struct FolderTidyTests {
     let zone = TimeZone(identifier: "Europe/Berlin")!
 
+    /// Red while an answer that cannot be read was a server that cannot be reached, or a folder that looks right.
+    @Test func saysWhyThereIsNothingToShow() {
+        let unread = FolderDesk.tidyFault(away: false, unread: true, [])
+        #expect(unread?.contains("cannot read") == true && unread?.contains("reached") == false)
+        #expect(FolderDesk.tidyFault(away: true, unread: true, [])?.contains("cannot be reached") == true && FolderDesk.tidyFault(away: false, unread: false, []) == nil)
+    }
+
     @Test func followsTheSharedCases() async throws {
         let doc = try vectors("folder-tidy")
         let cases = try #require(doc["tidy"]?.items)

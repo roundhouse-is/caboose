@@ -93,7 +93,7 @@ nonisolated struct ResearchPlan: Equatable, Sendable {
     static func asks(_ said: Scored, _ ask: () async -> String) async -> [String] {
         switch said {
         case .of: if (said.chance(vague.name) ?? 1.0) < limit { return [] }
-        case .missing: break
+        case .missing, .unread: break
         case .silent: return []
         }
         return questions(await ask())

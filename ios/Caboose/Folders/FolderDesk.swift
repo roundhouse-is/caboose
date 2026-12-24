@@ -66,14 +66,14 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         tidyAll = .reading(done: 0, total: app.store.folders.count)
         tidyAllTask = Task { [weak self] in
             guard let self else { return }
-            let w = self.work
+            let unread = Down(), w = self.work(unread)
             let list = await w.tidy(UUID(), all: true, progress: { [weak self] done, total in
                 Task { @MainActor in
                     if let self, case .reading = self.tidyAll { self.tidyAll = .reading(done: done, total: total) }
                 }
             })
             guard !Task.isCancelled else { return }
-            self.tidyAll = w.serverUnreachable() ? .failed("Your server cannot be reached. Moving by hand works.") : .ready(list)
+            self.tidyAll = Self.tidyFault(away: w.serverUnreachable(), unread: unread.value, list).map { .failed($0) } ?? .ready(list)
         }
     }
     func clearTidyAllIfReady() { if case .ready = tidyAll { tidyAll = .idle } }
@@ -81,7 +81,11 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
     /// The line under an answer that offers a folder.
     @ObservationIgnored private(set) lazy var offers = FolderOffers(app.links)
 
-    private final class Down: @unchecked Sendable { var value = false }
+    final class Down: @unchecked Sendable { var value = false }
+    /// Why what was `found` cannot be shown. "Looks right" would be untrue when an answer could not be read.
+    static func tidyFault(away: Bool, unread: Bool, _ found: [TidyProposal]) -> String? {
+        away ? "Your server cannot be reached. Moving by hand works." : unread && found.isEmpty ? "Your server gave an answer that Caboose cannot read. Moving by hand works." : nil
+    }
     /// Whether two bring lines ask for the same thing, by the decision model, or nil without an answer.
     func sameBring(_ a: String, _ b: String) async -> Bool? { await work.sameBring(a, b) }
     /// When this version first ran. What was read before may have the faults of an earlier version, see `FolderWork.numbersAgain`.
@@ -91,10 +95,12 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         app.defaults.set(at, forKey: "oldReads")
         return at
     }
-    var work: FolderWork {
+    var work: FolderWork { work(Down()) }
+    /// `unread` is set when the decision model gave an answer that cannot be read.
+    func work(_ unread: Down) -> FolderWork {
         let down = Down()
         var w = FolderWork(store: app.store, mail: app.mail.desk, model: model, now: now, language: app.settings.spoken)
-        func note(_ r: Scored) -> Scored { if r == .silent { down.value = true }; return r }
+        func note(_ r: Scored) -> Scored { if r == .silent { down.value = true }; if r == .unread { unread.value = true }; return r }
         w.owner = { [app] line, task in await app.decide([FolderRead.owner], FolderRead.owned(line, task), seconds: FolderDesk.wait).chance(FolderRead.owner.name).map { $0 >= FolderRead.ownerEnough } }
         w.generic = { [app] state in await app.decide([FolderRead.generic], state, seconds: FolderDesk.wait).chance(FolderRead.generic.name).map { $0 >= FolderRead.genericEnough } }
         w.personal = { [app] state in await app.decide([FolderRead.personal], state, seconds: FolderDesk.wait).chance(FolderRead.personal.name).map { $0 >= FolderRead.personalEnough } }

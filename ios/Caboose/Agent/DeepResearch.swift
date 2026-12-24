@@ -331,7 +331,7 @@ nonisolated enum DeepResearch {
                     return .unsure
                 case .silent:
                     return .unsure
-                case .missing:
+                case .missing, .unread:
                     break
                 }
             }

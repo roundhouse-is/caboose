@@ -304,6 +304,15 @@ import Testing
         #expect(try Set(names(s, 1)) == Set(Sensor.undecided + (code == 404 ? [] : ["calendar_add"])))
     }
 
+    /// Red while such an answer was the same as none in time, so no feature asked the chat model instead.
+    @Test func anAnswerThatCannotBeReadIsNoSilence() async throws {
+        let s = try StandIn(), ask = { (d: Server) in await d.decide([Question(name: "a", words: "Is it?")], .obj(("message", .string("m"))), model: "d", seconds: 5) }
+        for (code, body, want) in [(200, "<html>", Scored.unread), (200, #"{"answers":{}}"#, .unread), (503, "{}", .silent), (404, "{}", .missing)] {
+            s.on("/v1/systemone") { _ in .json(code, body) }
+            #expect(await ask(Server(url: s.url, key: "")) == want, "\(code) \(body)")
+        }
+    }
+
     @Test func minimalAndFullPromptsSayGreetingNeedsNoTool() {
         let minimal = Prompt.system(tier: .minimal, temporary: false, roundhouse: false, language: "English", instructions: "", memories: [])
         let full = Prompt.system(tier: .full, temporary: false, roundhouse: false, language: "English", instructions: "", memories: [])

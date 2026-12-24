@@ -184,7 +184,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         switch await decide([q], .obj(("words", .string(words))), seconds: 8) {
         case .of(let answers): return (Scored.of(answers).chance(q.name) ?? 0) >= 0.6
         case .silent: return nil
-        case .missing:
+        case .missing, .unread:
             let small = list?.helper ?? model(.chat)
             guard !small.isEmpty else { return nil }
             switch await server.decideWord(small, question: PhotoLook.documentQuestion, data: words, seconds: 8) {

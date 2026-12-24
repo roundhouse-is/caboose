@@ -181,12 +181,12 @@ struct FolderTidyView: View {
                     return
                 }
                 loading = true; done = nil; noModel = false; fault = ""; proposals = []; ticks = []; seen = 0; of = 1
-                let w = app.folders.work
+                let unread = FolderDesk.Down(), w = app.folders.work(unread)
                 let list = await w.tidy(focusId, progress: { d, t in
                     Task { @MainActor in seen = d; of = t }
                 })
-                if w.serverUnreachable() {
-                    fault = "Your server cannot be reached. Moving by hand works."; proposals = []; ticks = []
+                if let why = FolderDesk.tidyFault(away: w.serverUnreachable(), unread: unread.value, list) {
+                    fault = why; proposals = []; ticks = []
                 } else if !tidyAvailable(app) { noModel = true; proposals = [] } else { proposals = list; ticks = Set(list.map(\.key)); if of <= 0 { of = 1 }; seen = of }
                 loading = false
             }

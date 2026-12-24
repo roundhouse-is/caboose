@@ -46,7 +46,7 @@ nonisolated enum AskCheck {
             return !drop(said)
         case .silent:
             return true
-        case .missing:
+        case .missing, .unread:
             guard unrestrained else { return true }
             return !drop(await word(question.words, st.encoded, wordSeconds))
         }

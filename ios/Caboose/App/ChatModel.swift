@@ -1125,7 +1125,7 @@ import SwiftData
         let said = await app.decide(Sensor.questions(missing.map { ($0.name, $0.description) }, checkMissingMail: checkMail, services: Sensor.services(missing)) + (askPlaces ? [Sensor.placesQuestion] : []), Sensor.state(asked.text), seconds: Sensor.seconds)
         if !Task.isCancelled {
             if askPlaces, Sensor.wantsPlaces(said) { suggestsPlaces.insert(asked.id) }
-            let none = said == .silent || said == .missing
+            let none = [.silent, .missing, .unread].contains(said)
             let order = none && gated ? Sensor.undecided.filter { n in missing.contains { $0.name == n } } : Sensor.ordered(said, missing, all: tools)
             // Those that the chat has from the start stay before what comes now, so that it cannot push them out.
             let had = carried, names = kit.added + kit.add(order)

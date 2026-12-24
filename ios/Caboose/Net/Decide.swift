@@ -5,7 +5,9 @@ nonisolated enum Scored: Sendable, Equatable {
     case of(JSON)
     /// No decision model, or the server does not have the API.
     case missing
-    /// Late, busy, broken or not to be read. It says nothing about the API.
+    /// An answer that cannot be read. The chat model may be asked as when it is `missing`, for this one question.
+    case unread
+    /// Late, busy or broken. It says nothing about the API.
     case silent
 
     /// The chance, 0 to 1, that the answer to a question is yes. Nil when it got no readable answer.
@@ -82,9 +84,9 @@ nonisolated extension Server {
             : .obj(("type", .string("choice")), ("instructions", .string(q.words)), ("criteria", .object(q.options.map { JSON.Field($0.0, .string($0.1)) })))) }
         do {
             let (data, _) = try await post(Self.decisions, .obj(("model", .string(model)), ("state", state), ("questions", .object(asked))), timeout: 60)
-            guard let answers = JSON.parse(String(decoding: data, as: UTF8.self))?["answers"], answers.fields != nil else { return .silent }
+            guard let answers = JSON.parse(String(decoding: data, as: UTF8.self))?["answers"], answers.fields != nil else { return .unread }
             let said = Scored.of(answers)
-            return questions.contains { said.chance($0.name) != nil || said.odds($0.name) != nil } ? said : .silent
+            return questions.contains { said.chance($0.name) != nil || said.odds($0.name) != nil } ? said : .unread
         } catch { return [404, 405, 501].contains((error as? ServerError)?.code) ? .missing : .silent }
     }
 
