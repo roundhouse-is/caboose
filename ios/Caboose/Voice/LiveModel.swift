@@ -156,6 +156,13 @@ nonisolated enum LiveBack {
         } onCancel: { Task { @MainActor in self.wake() } }
     }
     private func wake() { unmuted?.resume(); unmuted = nil }
+    /// Words that the server heard. They can come after a call took the microphone.
+    func heard(_ words: String) {
+        guard !words.isEmpty else { return }
+        said = words; quiet.word = now(); tell(nil)
+    }
+    /// Another line under the circle, or none. What stopped for a call stands until the person goes on.
+    private func tell(_ line: String?) { if !muted || note != Self.called { note = line } }
     /// A call took the microphone. iOS gives no word about its end that can be relied on, so a person goes on.
     func interrupted() {
         guard !over, phase != .fault else { return }
@@ -209,7 +216,7 @@ nonisolated enum LiveBack {
             routeServer = r.server; return r.model
         } },
                                    turnsCan: { app.caps.loop }, anytime: { [unowned self] in await talk($0, on: routeServer) }, turns: { [unowned self] in await turns() },
-                                   told: { [unowned self] in note = $0 })
+                                   told: { [unowned self] in tell($0) })
         // The loop cannot run either: nobody hears or speaks but the model that did not answer.
         if let line, !Task.isCancelled { problem = line; phase = .fault }
     }
@@ -252,8 +259,8 @@ nonisolated enum LiveBack {
                     if chat.app.hearers.first == .phone || chat.app.hearers.first == .system { chat.app.settings.phoneHearsTold = true }
                     first = nil
                 }
-                said = text; caption = ""; problem = nil; note = nil
-                if instead, !heardInstead { heardInstead = true; note = Who.heardInstead }
+                said = text; caption = ""; problem = nil; tell(nil)
+                if instead, !heardInstead { heardInstead = true; tell(Who.heardInstead) }
                 await turn(text, look: look.state.camera ? seen : nil)
             } catch {
                 look.sent(false)
@@ -270,7 +277,7 @@ nonisolated enum LiveBack {
         v.muted = { [unowned self] in muted }
         v.show = .init(phase: { [unowned self] p in phase = p; if p == .speaking { quiet.word = now() } },
                        caption: { [unowned self] in caption = $0 },
-                       heard: { [unowned self] w in if !w.isEmpty { said = w; quiet.word = now(); note = nil } })
+                       heard: { [unowned self] in heard($0) })
         realtime = v; talker = m.named ?? m.id; opened = true; show()
         let end = await v.run()
         realtime = nil; talker = nil; caption = ""
@@ -290,7 +297,7 @@ nonisolated enum LiveBack {
     func turn(_ text: String, look seen: Data? = nil) async {
         let name = chat.app.voice, own = chat.app.phone.own
         let language = LanguageSoFar { PhoneVoices.language(of: $0, question: text, own: own) }
-        let voice = LiveVoice(chat.app.voiceStreamMaker(language.of) { [unowned self] in if !stepped { stepped = true; note = Who.steppedIn } }, words: {
+        let voice = LiveVoice(chat.app.voiceStreamMaker(language.of) { [unowned self] in if !stepped { stepped = true; tell(Who.steppedIn) } }, words: {
             Speakable.Stream(before: text) { LocalNumbers.of(PhoneVoices.tell($0, own: own), own: own) }
         }, play: { [unowned self] words, sound in
             try await speaker.play(sound, speed: chat.app.settings.speed) {

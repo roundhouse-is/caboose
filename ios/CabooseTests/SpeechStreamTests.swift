@@ -46,6 +46,57 @@ import Testing
         func stop() { stopped = true }
     }
 
+    /// Notes the order of the session and the sink, and holds the start of the session until the test lets it go.
+    private final class Call {
+        final class Sink: SpeechSink {
+            let call: Call
+            init(_ call: Call) { self.call = call }
+            func start(rate: Double, speed: Double) throws { call.log.append("start") }
+            func schedule(_ pcm: Data, onPlayed: @escaping @Sendable () -> Void) throws { call.parts.append(onPlayed) }
+            func pause() { call.log.append("pause") }
+            func resume() { call.log.append("resume") }
+            func stop() {}
+        }
+        var log: [String] = [], parts: [@Sendable () -> Void] = [], opens: [CheckedContinuation<Void, any Error>] = []
+        func session() async throws { log.append("session"); try await withCheckedThrowingContinuation { opens.append($0) } }
+    }
+    /// A speaker that reads one part aloud, held as by a call.
+    private func held(_ c: Call) async throws -> (Speaker, Task<Void, any Error>) {
+        let speaker = Speaker(makeSink: { Call.Sink(c) }, session: { try await c.session() }), sound = Sound(pcm: pcm(100), rate: 24_000)
+        let reading = Task { try await speaker.play(sound, speed: 1) }
+        try #require(await waitFor { c.parts.count == 1 })
+        speaker.hold(true); #expect(c.log == ["start", "pause"])
+        return (speaker, reading)
+    }
+
+    @Test func afterACallReadingGoesOnOnlyWhenTheSessionStarted() async throws {
+        let c = Call(), (speaker, reading) = try await held(c)
+        speaker.hold(false); try #require(await waitFor { c.opens.count == 1 })
+        #expect(c.log == ["start", "pause", "session"], "nothing plays before the session")
+        c.opens[0].resume()
+        try #require(await waitFor { c.log.last == "resume" }); #expect(!speaker.held)
+        c.parts[0](); try await reading.value
+    }
+
+    @Test func aSecondCallBeforeTheSessionStartedKeepsItHeld() async throws {
+        let c = Call(), (speaker, reading) = try await held(c)
+        speaker.hold(false); try #require(await waitFor { c.opens.count == 1 })
+        speaker.hold(true); c.opens[0].resume()
+        speaker.hold(false); try #require(await waitFor { c.opens.count == 2 })
+        #expect(!c.log.contains("resume"), "the first one is not wanted any more")
+        c.opens[1].resume(); try #require(await waitFor { c.log.last == "resume" })
+        c.parts[0](); try await reading.value
+    }
+
+    @Test func itStaysHeldWhereTheSessionDoesNotAnswer() async throws {
+        let c = Call(), (speaker, reading) = try await held(c)
+        var settled = false
+        speaker.hold(false) { settled = true }; try #require(await waitFor { c.opens.count == 1 })
+        c.opens[0].resume(throwing: AudioSession.stalled)
+        try #require(await waitFor { settled }); #expect(speaker.held && !c.log.contains("resume"), "the rest is not read as if it had played")
+        reading.cancel(); speaker.reset(); _ = try? await reading.value
+    }
+
     private func pcm(_ size: Int, seed: UInt8 = 1) -> Data {
         Data((0..<size).map { seed &+ UInt8($0 & 0xff) })
     }

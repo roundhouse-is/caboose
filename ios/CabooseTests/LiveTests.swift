@@ -50,6 +50,12 @@ private nonisolated final class LiveEar: EarEngine { func hear(_ pcm: [Int16]) -
         l.interrupted(); #expect(l.muted && l.note == LiveModel.called && !l.over)
         l.mute(false); #expect(!l.muted && l.note == nil)
     }
+    @Test func aLateWordOfTheServerLeavesTheLineOfTheCall() throws {
+        let (_, c) = try saved(try StandIn()), (l, _, _) = live(c)
+        l.interrupted(); l.heard("and then we")
+        #expect(l.said == "and then we" && l.note == LiveModel.called, "the microphone stays closed until the person goes on")
+        l.mute(false); l.heard("go on"); #expect(l.note == nil)
+    }
     @Test func whatIsHeardDuringAnAnswerIsDropped() async {
         let g = Gate(); g.give(Data([1]))
         let first = g.open(); g.give(Data([2])); g.close(); g.give(Data([3]))

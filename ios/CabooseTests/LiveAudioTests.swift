@@ -148,6 +148,17 @@ private nonisolated final class Tally: @unchecked Sendable {
         #expect(player.plays == 0)
     }
 
+    @Test func aPartThatArrivesWhilePausedWaitsForTheResume() throws {
+        let engine = EngineStub(), player = PlayerStub(), sink = EngineSink(engine: engine, player: player)
+        try sink.start(rate: 24_000, speed: 1.0)
+        sink.pause(); player.plays = 0
+        let played = Tally()
+        try sink.schedule(Data(count: 480), onPlayed: { played.add() })
+        #expect(player.plays == 0 && played.value == 0, "it stays paused")
+        sink.resume()
+        #expect(player.plays == 1)
+    }
+
     @Test func aPartOnAStoppedEngineCountsAsPlayed() async throws {
         let pcm = Data([0, 0, 0, 1])
         let (engine, audio) = try manualAudio()

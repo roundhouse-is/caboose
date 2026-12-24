@@ -178,6 +178,7 @@ private nonisolated func listen(_ node: AVAudioInputNode, _ tap: Tap) {
     private var format: AVAudioFormat?
     private var pitch: AVAudioUnitTimePitch?
     private var running = false
+    private var paused = false
     private var next = 0
     private var waiting: [Int: @Sendable () -> Void] = [:]
 
@@ -222,7 +223,7 @@ private nonisolated func listen(_ node: AVAudioInputNode, _ tap: Tap) {
         next += 1
         waiting[id] = onPlayed
         player.scheduleBuffer(b, completionCallbackType: .dataPlayedBack, completionHandler: afterBufferPlayed { [weak self] in self?.played(id) })
-        if running, !engine.isRunning || !player.isPlaying { go() }
+        if running, !paused, !engine.isRunning || !player.isPlaying { go() }
     }
 
     private func go() {
@@ -238,8 +239,8 @@ private nonisolated func listen(_ node: AVAudioInputNode, _ tap: Tap) {
         all.forEach { $0() }
     }
 
-    func pause() { player.pause() }
-    func resume() { if running { go() } }
+    func pause() { paused = true; player.pause() }
+    func resume() { paused = false; if running { go() } }
     func stop() {
         running = false
         waiting.removeAll()
@@ -283,11 +284,14 @@ private nonisolated func listen(_ node: AVAudioInputNode, _ tap: Tap) {
     /// Paused from the Lock Screen, a headset or a call.
     private(set) var held = false
     @ObservationIgnored private let makeSink: @MainActor () -> SpeechSink
+    @ObservationIgnored private let session: @MainActor () async throws -> Void
     @ObservationIgnored private var active: Playback?
     @ObservationIgnored private var waiting: [CheckedContinuation<Void, Never>] = []
+    /// Counts the calls of `hold` and `reset`, so that only the newest one goes on after the audio session started.
+    @ObservationIgnored private var asked = 0
 
-    init(makeSink: @escaping @MainActor () -> SpeechSink = { EngineSink() }) {
-        self.makeSink = makeSink
+    init(makeSink: @escaping @MainActor () -> SpeechSink = { EngineSink() }, session: @escaping @MainActor () async throws -> Void = { try await AudioSession.start(.listen) }) {
+        self.makeSink = makeSink; self.session = session
     }
 
     /// Plays as iOS plays a podcast, also while the iPhone is set to silent and with the screen off.
@@ -297,21 +301,31 @@ private nonisolated func listen(_ node: AVAudioInputNode, _ tap: Tap) {
 
     func play(aloud stream: SpeechStream, speed: Double, onStart: @escaping @MainActor () -> Void = {}) async throws {
         // Only a stall stops it: a refusal of iOS leaves the sound as it was set, as Remote.listen does.
-        do { try await AudioSession.start(.listen) } catch let f as ToolFault { throw f } catch {}
+        do { try await session() } catch let f as ToolFault { throw f } catch {}
         await going()
         try Task.checkCancellation()
         try await play(stream, speed: speed, onStart: onStart)
     }
 
-    func hold(_ on: Bool) {
-        held = on
+    /// After a call the audio session has to start again before the sound can, so playing on waits for it. It stays held where iOS does not
+    /// answer, as `play(aloud:)` does not start then, and `settled` tells when that is clear.
+    func hold(_ on: Bool, settled: @escaping @MainActor () -> Void = {}) {
+        held = on; asked += 1
         guard let active, active.started else { if !on { release() }; return }
-        if on { active.sink.pause() } else { Remote.listen(); active.sink.resume(); release() }
+        if on { active.sink.pause(); return }
+        let mine = asked
+        Task {
+            var stalled = false
+            do { try await session() } catch { stalled = error is ToolFault }
+            guard mine == asked, self.active === active, !active.stopped else { return }
+            if stalled { held = true } else { active.sink.resume(); release() }
+            settled()
+        }
     }
 
     /// Ends playback or a pause without playing on, as when the reading is stopped.
     func reset() {
-        held = false
+        held = false; asked += 1
         active?.cancel()
         release()
     }
@@ -441,7 +455,7 @@ nonisolated func spoken(_ text: String) -> String { text.replacingOccurrences(of
         let question = chat.entries.prefix { $0.id != e.id }.last { $0.role == .user }?.text ?? ""
         let language = PhoneVoices.language(of: Speakable.of(text), question: question, own: app.phone.own)
         let title = ReadOut.title(ofAnswer: text)
-        token = Remote.shared.take(.init(play: { [weak self] in self?.speaker.hold(false); self?.shown(title) }, pause: { [weak self] in self?.speaker.hold(true); self?.shown(title) },
+        token = Remote.shared.take(.init(play: { [weak self] in self?.speaker.hold(false) { self?.shown(title) }; self?.shown(title) }, pause: { [weak self] in self?.speaker.hold(true); self?.shown(title) },
                                          stop: { [weak self] in self?.stop() }, playing: { [weak self] in self?.speaker.held == false }))
         shown(title)
         work = Task {
