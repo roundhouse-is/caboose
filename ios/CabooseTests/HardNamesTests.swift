@@ -83,11 +83,12 @@ import Testing
             return all
         }
         let search = Task { await reads.find("cafe", in: store.container) }
-        #expect(await step.next() == "starts")
+        // A missing step would be waited for without an end.
+        try #require(await step.next() == "starts")
         reads.drop()
-        #expect(await step.next() == "ended, 0", "the cancel ends the reading and what it reads")
-        #expect(await step.next() == "starts")
-        #expect(await step.next() == "read, 1")
+        try #require(await step.next() == "ended, 0", "the cancel ends the reading and what it reads")
+        try #require(await step.next() == "starts")
+        try #require(await step.next() == "read, 1")
         #expect(await search.value?.values.first == "Zum Café.")
         #expect(await reads.find("zum", in: store.container)?.count == 1)
         steps.continuation.finish()
