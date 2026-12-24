@@ -27,6 +27,8 @@ import app.caboose.agent.Catalog
 import app.caboose.agent.SearchHub
 import app.caboose.automation.ScreenLane
 import app.caboose.calls.CallLane
+import app.caboose.computer.ComputerPageWords
+import app.caboose.computer.ComputerSwitch
 import app.caboose.connections.ConnRules
 import app.caboose.connections.ConnSnapshot
 import app.caboose.data.*
@@ -202,6 +204,7 @@ fun SettingsHomePanes(win: Win, app: AppVm, start: String, onBack: () -> Unit, o
         }
     }
     val voiceLine = if (caps.tts) voiceState(s, models).ifBlank { "Heart" } else ""
+    val computer = if (ComputerSwitch.on) computerSetting(network) else null
     val input = SettingsInput(
         platform = "android", hasServer = s.servers.isNotEmpty(), server = serverValue, connectionsNeed = needsYou,
         tools = caps.tools, autoMode = s.autoMode, instructionsSet = s.instructions.isNotBlank(),
@@ -210,6 +213,7 @@ fun SettingsHomePanes(win: Win, app: AppVm, start: String, onBack: () -> Unit, o
         bank = true, replyHelp = caps.drafting && canListen(ctx), calls = CallLane.available,
         callsNeed = callState == "Needs access", screenControl = caps.research && ScreenLane.available, python = true, about = true,
         version = remember { News.row(News.of(ctx)) },
+        computer = computer?.value, computerAmber = computer?.amber == true,
     )
     val rawResult = remember(input) { SettingsRows.result(input) }
     val result = remember(rawResult) {
@@ -242,6 +246,7 @@ fun SettingsHomePanes(win: Win, app: AppVm, start: String, onBack: () -> Unit, o
             page == "server" -> ServerSettingsPage(app, { pop() }, onServer)
             page == "more" -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) { MoreSettingsPage(result, s.googleScanner) { p -> push(p) } }
             page == "whats-new" -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding()) { WhatsNewPage() }
+            page == "computer" && ComputerSwitch.on -> ComputerPages(onBack = { pop() })
             page == "skills" -> SkillsScreen(onBack = { pop() }, onSettings = { push("section:Skills") })
             page.startsWith("section:") -> LegacySection(page.removePrefix("section:"), app, { pop() }, onServer)
             else -> Column(Modifier.fillMaxWidth().padding(16.dp)) { Text("Unknown page", style = T.body, color = C.text2) }
@@ -267,11 +272,12 @@ fun SettingsHomePanes(win: Win, app: AppVm, start: String, onBack: () -> Unit, o
                             page == "more" -> "More settings"
                             page == "whats-new" -> News.TITLE
                             page == "skills" -> "Skills"
+                            page == "computer" -> ComputerPageWords.TITLE
                             page.startsWith("section:") -> page.removePrefix("section:")
                             else -> "Settings"
                         }
                         if (page.isEmpty()) ScreenBar(title, calm = true, leading = { IconBtn(Ic.Back, "Back", onClick = onBack) })
-                        else if (page != "connections" && page != "may-do" && page != "server" && page != "skills" && !page.startsWith("section:")) ScreenBar(title, calm = true, leading = { IconBtn(Ic.Back, "Back", onClick = { pop() }) })
+                        else if (page != "connections" && page != "may-do" && page != "server" && page != "skills" && page != "computer" && !page.startsWith("section:")) ScreenBar(title, calm = true, leading = { IconBtn(Ic.Back, "Back", onClick = { pop() }) })
                         Box(Modifier.weight(1f)) { content() }
                     }
                 }
@@ -287,11 +293,12 @@ fun SettingsHomePanes(win: Win, app: AppVm, start: String, onBack: () -> Unit, o
                 page == "more" -> "More settings"
                 page == "whats-new" -> News.TITLE
                 page == "skills" -> "Skills"
+                page == "computer" -> ComputerPageWords.TITLE
                 page.startsWith("section:") -> page.removePrefix("section:")
                 else -> "Settings"
             }
             if (page.isEmpty()) ScreenBar(title, calm = true, leading = { IconBtn(Ic.Back, "Back", onClick = { pop() }) })
-            else if (page != "connections" && page != "may-do" && page != "server" && page != "skills" && !page.startsWith("section:")) ScreenBar(title, calm = true, leading = { IconBtn(Ic.Back, "Back", onClick = { pop() }) })
+            else if (page != "connections" && page != "may-do" && page != "server" && page != "skills" && page != "computer" && !page.startsWith("section:")) ScreenBar(title, calm = true, leading = { IconBtn(Ic.Back, "Back", onClick = { pop() }) })
             Box(Modifier.weight(1f)) { content() }
         }
     }

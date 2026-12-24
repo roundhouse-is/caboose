@@ -14,6 +14,7 @@ object ComputerWords {
     data class Setting(val value: String, val amber: Boolean = false)
 
     private val time = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
+    private val day = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
     private val dayAndTime = DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", Locale.ENGLISH)
 
     fun name(given: String?) = given?.trim().orEmpty().ifEmpty { "Home computer" }
@@ -100,12 +101,14 @@ object ComputerWords {
     }
 
     /** With its day when that is not today. */
-    private fun clock(at: Long, now: Long, zone: ZoneId): String {
+    internal fun clock(at: Long, now: Long, zone: ZoneId): String {
         val then = Instant.ofEpochSecond(at).atZone(zone)
         return then.format(if (then.toLocalDate() == Instant.ofEpochSecond(now).atZone(zone).toLocalDate()) time else dayAndTime)
     }
 
-    private fun about(seconds: Int): String {
+    internal fun day(at: Long, zone: ZoneId) = Instant.ofEpochSecond(at).atZone(zone).format(day)
+
+    internal fun about(seconds: Int): String {
         val minutes = (seconds + 59) / 60
         return if (seconds < 60) "less than a minute" else if (minutes == 1) "about 1 minute" else "about $minutes minutes"
     }

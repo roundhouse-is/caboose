@@ -4,6 +4,8 @@ import android.content.Context
 import app.caboose.data.Opened
 import app.caboose.data.SecretBox
 import app.caboose.data.VaultBox
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -33,6 +35,10 @@ class ComputerStore(private val dir: File, private val box: SecretBox = VaultBox
     private var lost = false
     private var worksLost = false
     private var open: ComputerBook? = null
+        set(new) { field = new; turns.value++ }
+    private val turns = MutableStateFlow(0)
+    /** Another number each time the [book] is another one, for a page that shows it. */
+    val changes: StateFlow<Int> = turns
     /** Of those that are not connected yet. They are never written down, so a pairing that broke off begins anew. */
     private val met = mutableMapOf<ComputerId, String>()
 
@@ -76,8 +82,9 @@ class ComputerStore(private val dir: File, private val box: SecretBox = VaultBox
 
     private fun check(id: ComputerId, pairing: String) { if (book[id]?.pairing != pairing) throw PairingIsOver() }
 
-    /** The mark of this pairing. Each has its own, so that an answer to an earlier one counts for nothing. */
+    /** The mark of this pairing. Each has its own, so that an answer to an earlier one counts for nothing. No page takes a [typed] code, so a release refuses one. */
     @Synchronized fun meets(id: ComputerId, key: String, typed: Boolean): String {
+        require(!typed || ComputerBuild.TYPED_CODES) { "A code is only scanned." }
         val pairing = RequestId.new()
         val new = book.meets(id, pairing, typed, sameKey = (key(id) as? Opened.Text)?.plain == key)
         if (new.met.any { it.pairing == pairing }) met[id] = key

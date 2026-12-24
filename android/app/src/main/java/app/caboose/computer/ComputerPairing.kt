@@ -1,0 +1,128 @@
+package app.caboose.computer
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.net.URI
+
+/**
+ * The one that answered could not show that it is the computer of the code: a stranger, or a clock that is wrong by more than 5 minutes. The
+ * line cannot tell which, and it says nothing about a removal.
+ */
+class ComputerNotVerified : IOException("The computer is not verified.")
+
+/** What the square on a computer says. Everything after the # is for the [ComputerMeeting] and is not looked into here, but for its number. */
+object ConnectCode {
+    enum class Read { Fits, /** Of a newer Caboose. */ Newer, /** The code of something else. */ Other }
+
+    fun read(text: String): Read {
+        val link = text.takeIf { it.length <= 4096 }?.let { t -> runCatching { URI(t.trim()) }.getOrNull() } ?: return Read.Other
+        if (link.scheme != "https" || link.rawPath?.trimEnd('/')?.endsWith("/connect") != true) return Read.Other
+        val number = link.rawFragment?.substringBefore('&')?.takeIf { it.startsWith("v=") }?.drop(2)?.toIntOrNull() ?: return Read.Other
+        return if (number == 1) Read.Fits else if (number > 1) Read.Newer else Read.Other
+    }
+}
+
+/** Why a pairing came to nothing. */
+enum class NotConnected { UsedByAnother, CodeOver, NoSuchComputer, /** See [ComputerNotVerified]. */ NotChecked, SaidNo, TooManyTries, UpdatePhone, UpdateComputer, Lost, NotKept, Other }
+
+/**
+ * The way from a scanned code to a computer. It takes the key of the computer from the code and breaks off by itself at any other, so nobody
+ * is asked here whether it is the right one.
+ */
+interface ComputerMeeting {
+    /** The pairing has gone through when this is [Answer.Met], so the words are never there before. [IOException] when it broke off. */
+    suspend fun meet(code: String): Answer
+
+    sealed interface Answer {
+        /** [key] is that of this phone, for this computer alone. [said] returns once somebody there has said yes or no, and null when that cannot be read. */
+        class Met(val id: ComputerId, val key: String, val name: String?, val words: List<String>, val said: suspend () -> ComputerHello?) : Answer
+        data class Not(val why: NotConnected) : Answer
+    }
+}
+
+/** In place of a camera and of a person at the computer, for a phone that has neither. Only a debug build has one. */
+interface ComputerStandIn {
+    val code: String
+    val noCamera: Boolean
+    fun yes()
+}
+
+/** One page of connecting, from the code to "Connected" or "Not connected". Nothing is written down before the yes, so what broke off begins anew. */
+class ComputerPairing(
+    private val store: ComputerStore,
+    private val meeting: ComputerMeeting,
+    private val line: (ComputerId, String) -> ComputerLine?,
+    private val now: () -> Long,
+    /** For what goes on after the page is closed. */
+    private val after: (suspend () -> Unit) -> Unit,
+) {
+    sealed interface Step {
+        /** [other]: the camera saw a code, and it is not that of a computer. */
+        data class Hold(val other: Boolean = false) : Step
+        data object Asking : Step
+        /** [replaces] is the name of the computer that this phone has under the same id. */
+        data class Words(val name: String?, val words: List<String>, val replaces: String?) : Step
+        data class Connected(val id: ComputerId, val name: String?) : Step
+        data class Not(val why: NotConnected, val name: String? = null) : Step
+    }
+
+    private val steps = MutableStateFlow<Step>(Step.Hold())
+    val step: StateFlow<Step> = steps
+
+    /** A code works once, so there is no way back to an old one. */
+    fun again() { if (steps.value is Step.Not) steps.value = Step.Hold() }
+
+    /** Cancelled when the page is left: then it is over here, and the computer hears of it. */
+    suspend fun run(code: String) {
+        if (steps.value !is Step.Hold) return
+        when (ConnectCode.read(code)) {
+            ConnectCode.Read.Other -> { steps.value = Step.Hold(other = true); return }
+            ConnectCode.Read.Newer -> { steps.value = Step.Not(NotConnected.UpdatePhone); return }
+            ConnectCode.Read.Fits -> {}
+        }
+        steps.value = Step.Asking
+        var open: ComputerMeeting.Answer.Met? = null
+        try {
+            val met = when (val answer = withContext(Dispatchers.IO) { meeting.meet(code) }) {
+                is ComputerMeeting.Answer.Not -> { steps.value = Step.Not(answer.why); return }
+                is ComputerMeeting.Answer.Met -> answer
+            }
+            open = met
+            val name = met.name?.let { ComputerText.clean(it, ComputerText.NAME) }
+            fun not(why: NotConnected) { steps.value = Step.Not(why, name) }
+            val words = met.words.map { ComputerText.clean(it, WORD) }.filter { it.isNotEmpty() }
+            if (words.size != 3 || !RequestId.fits(met.id)) return not(NotConnected.Other)
+            val pairing = kept { store.meets(met.id, met.key, typed = false) } ?: return not(NotConnected.NotKept)
+            val old = store.book[met.id]?.takeIf { store.book.met.any { m -> m.pairing == pairing && m.replaces } }
+            steps.value = Step.Words(name, words, old?.let { ComputerWords.name(it.name) })
+            val hello = met.said() ?: return not(NotConnected.Other)
+            (ContractRules.common(ContractRules.SPEAKS, hello.contract) as? CommonContract.Update)?.let {
+                return not(if (it.who == ComputerWhy.UpdatePhone) NotConnected.UpdatePhone else NotConnected.UpdateComputer)
+            }
+            val book = kept { store.connected(met.id, pairing, hello, now()) } ?: return not(NotConnected.NotKept)
+            val new = book[met.id]?.takeIf { it.pairing == pairing } ?: run { open = null; return not(NotConnected.SaidNo) }
+            open = null
+            steps.value = Step.Connected(new.id, new.name)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: IOException) {
+            steps.value = Step.Not(if (e is ComputerNotVerified) NotConnected.NotChecked else NotConnected.Lost, open?.name?.let { ComputerText.clean(it, ComputerText.NAME) })
+        } finally {
+            open?.let(::giveUp)
+        }
+    }
+
+    private suspend fun <T : Any> kept(f: () -> T): T? = withContext(Dispatchers.IO) { runCatching(f).getOrNull() }
+
+    /** The one of before stays, when there was one. */
+    private fun giveUp(met: ComputerMeeting.Answer.Met) {
+        runCatching { store.unmet(met.id) }
+        after { runCatching { line(met.id, met.key)?.call(ContractRules.SPEAKS.newest, ComputerCall.Disconnect) } }
+    }
+
+    companion object { /** The longest word that is shown. */ const val WORD = 24 }
+}

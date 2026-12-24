@@ -1,0 +1,97 @@
+{
+  "codes": [
+    { "text": "https://caboose.example/connect#v=1&host=abc", "read": "Fits" },
+    { "text": " https://caboose.example/connect/?l=de#v=1 ", "read": "Fits" },
+    { "text": "https://caboose.example/connect#v=2&host=abc", "read": "Newer" },
+    { "text": "https://caboose.example/connect", "read": "Other" },
+    { "text": "https://caboose.example/connect#host=abc&v=1", "read": "Other" },
+    { "text": "https://caboose.example/connect#v=0", "read": "Other" },
+    { "text": "https://caboose.example/other#v=1", "read": "Other" },
+    { "text": "http://caboose.example/connect#v=1", "read": "Other" },
+    { "text": "BCD\n002\n1\nSCT\n\nExample GmbH\nDE00", "read": "Other" },
+    { "text": "", "read": "Other" }
+  ],
+  "not": [
+    { "why": "UsedByAnother", "title": "Somebody else used this code.", "rest": "Was that not you or someone you know? Then take that phone out at the computer." },
+    { "why": "CodeOver", "title": "This code no longer works.", "rest": "The computer shows a new one." },
+    { "why": "NoSuchComputer", "title": "There is no such computer in this network.", "rest": "Is it on, and is this phone in the same network?" },
+    { "why": "NotChecked", "title": "The computer could not be checked.", "rest": "A clock may be wrong, or another computer answered. Check that the time is right on both." },
+    { "why": "SaidNo", "title": "The computer said no.", "rest": "Nothing was connected." },
+    { "why": "TooManyTries", "title": "Too many tries.", "rest": "Ask for a new code at the computer." },
+    { "why": "UpdatePhone", "title": "Update Caboose on this phone first.", "rest": "The computer has a newer one." },
+    { "why": "UpdateComputer", "title": "Update Caboose on the computer first.", "rest": "This phone has a newer one." },
+    { "why": "Lost", "title": "The computer stopped answering.", "rest": "Nothing was connected." },
+    { "why": "NotKept", "title": "This phone could not store the connection.", "rest": "Nothing was connected. Is there room on this phone?" },
+    { "why": "Other", "title": "That did not work.", "rest": "Nothing was connected." }
+  ],
+  "names": [
+    { "computers": [{}], "shown": ["Home computer"] },
+    { "computers": [{ "system": "mac" }, { "system": "windows" }], "shown": ["Home computer, Mac", "Home computer, Windows"] },
+    { "computers": [{ "system": "linux" }, { "system": "linux" }, { "name": "Studio", "system": "linux" }], "shown": ["Home computer, Linux 1", "Home computer, Linux 2", "Studio"] },
+    { "computers": [{}, { "system": "mac" }], "shown": ["Home computer", "Home computer, Mac"] },
+    { "computers": [{ "name": "Studio" }, { "name": "Studio" }], "shown": ["Studio 1", "Studio 2"] }
+  ],
+  "top": [
+    { "standing": "NoNetwork", "title": "This phone is offline.", "rest": "This is how it was at 18:40." },
+    { "standing": "Away", "title": "Studio cannot be reached.", "rest": "It may be asleep or off. This is how it was at 18:40." },
+    { "standing": "Closed", "title": "Caboose is switched off on Studio.", "rest": "Somebody there closed it. This is how it was at 18:40." },
+    { "standing": "Paused", "until": 1766603400, "title": "Studio is paused until 19:10.", "rest": "" },
+    { "standing": "Paused", "title": "Studio is paused.", "rest": "" },
+    { "standing": "Waiting", "title": "Studio has not let this phone in yet.", "rest": "Somebody there has to say yes." },
+    { "standing": "ConnectAgain", "title": "This phone has lost its key for Studio.", "rest": "Connect it again." },
+    { "standing": "KeyShut", "title": "The key for Studio does not open right now.", "rest": "Try again in a moment." },
+    { "standing": "Ready", "title": null }
+  ],
+  "last": 1766601600,
+  "now": 1766602800,
+  "gone": [
+    { "standing": "Removed", "until": 1767121200, "title": "This phone was removed at Studio. Your chats are all here.", "rest": "Somebody there can put it back until Tue 30 Dec." },
+    { "standing": "Removed", "title": "This phone was removed at Studio. Your chats are all here.", "rest": "" },
+    { "standing": "VisitOver", "title": "Studio no longer answers this phone. Your chats are all here.", "rest": "" },
+    { "standing": "Uninstalled", "title": "Caboose was removed from Studio. Your chats are all here.", "rest": "" },
+    { "standing": "Closed", "title": null },
+    { "standing": "Ready", "title": null }
+  ],
+  "folders": [
+    { "files": 0, "shown": "Empty" },
+    { "files": 1, "shown": "1 file" },
+    { "files": 1204, "shown": "1,204 files" },
+    { "files": 5000, "away": true, "shown": "Not there now" },
+    { "files": 5000, "away": true, "since": 1766601600, "shown": "Not there since 18:40" }
+  ],
+  "sizes": [
+    { "bytes": 0, "shown": "0 KB" },
+    { "bytes": 900, "shown": "1 KB" },
+    { "bytes": 182000, "shown": "178 KB" },
+    { "bytes": 3400000, "shown": "3.2 MB" },
+    { "bytes": 1500000000, "shown": "1.4 GB" }
+  ],
+  "own": [
+    { "things": 0, "shown": "What Caboose made for you. Nothing yet" },
+    { "things": 1, "shown": "What Caboose made for you. 1 thing" },
+    { "things": 1200, "shown": "What Caboose made for you. 1,200 things" }
+  ],
+  "row": [
+    { "own": true, "folders": 0, "shown": "Caboose's folder" },
+    { "own": true, "folders": 2, "shown": "Caboose's folder and 2 more" },
+    { "own": false, "folders": 0, "shown": "None yet" },
+    { "own": false, "folders": 3, "shown": "3" }
+  ],
+  "also": [
+    { "names": [], "shown": "" },
+    { "names": ["Anna"], "shown": "Anna is connected there too." },
+    { "names": ["Anna", "Ben", "Cem"], "shown": "Anna, Ben and Cem are connected there too." }
+  ],
+  "said": [
+    { "why": "notFound", "title": "This phone may not see this folder any more.", "rest": "To show it again, choose it at Studio." },
+    { "why": "notAllowed", "title": "This phone may not see this folder any more.", "rest": "To show it again, choose it at Studio." },
+    { "why": "notFound", "inside": true, "title": "This is gone or was moved.", "rest": "Go back to see what is there now." },
+    { "why": "failed", "title": "That did not work.", "rest": "" },
+    { "why": "failed", "away": true, "title": "This folder is not there now.", "rest": "It may be on a disk that is not plugged in. It shows up again by itself." },
+    { "why": "failed", "away": true, "since": 1766601600, "title": "This folder is not there now.", "rest": "Not there since 18:40. It may be on a disk that is not plugged in. It shows up again by itself." },
+    { "why": "paused", "title": "Studio is paused.", "rest": "" },
+    { "why": "paused", "until": 1766603400, "title": "Studio is paused until 19:10.", "rest": "" },
+    { "why": "busy", "title": "Studio answers later.", "rest": "It is busy right now." },
+    { "why": "noRoom", "seconds": 240, "title": "Studio answers later.", "rest": "It is busy, for about 4 minutes." }
+  ]
+}

@@ -1,0 +1,412 @@
+package app.caboose.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.border
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import app.caboose.agent.ContextEngine
+import app.caboose.computer.ComputerBuild
+import app.caboose.computer.ComputerCan
+import app.caboose.computer.ComputerDesk
+import app.caboose.computer.ComputerItem
+import app.caboose.computer.ComputerMeeting
+import app.caboose.computer.ComputerPageWords
+import app.caboose.computer.ComputerPairing
+import app.caboose.computer.ComputerStore
+import app.caboose.computer.ComputerSwitch
+import app.caboose.computer.ComputerWords
+import app.caboose.computer.KnownComputer
+import app.caboose.computer.NotConnected
+import app.caboose.computer.Standing
+import app.caboose.computer.worker
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private fun seconds() = System.currentTimeMillis() / 1000
+
+/** The computers of this phone. [read] is false until they are read, and [failed] when they cannot be, which is not the same as none. */
+private data class Known(val all: List<KnownComputer> = emptyList(), val read: Boolean = false, val failed: Boolean = false, val lostOne: Boolean = false)
+
+@Composable
+private fun known(store: ComputerStore): Known {
+    val turn by store.changes.collectAsStateWithLifecycle()
+    return produceState(Known(), turn) {
+        value = withContext(Dispatchers.IO) { runCatching { Known(store.book.computers, read = true, lostOne = store.lostOne) }.getOrElse { Known(read = true, failed = true) } }
+    }.value
+}
+
+/** What the row in Settings says. It is blank until the computer was asked. */
+@Composable
+internal fun computerSetting(network: Boolean): ComputerWords.Setting {
+    val ctx = LocalContext.current
+    val known = known(remember { ComputerStore.get(ctx) })
+    val only = known.all.singleOrNull() ?: return if (known.failed || !known.read) ComputerWords.Setting("") else ComputerWords.setting(known.all.map { Standing.Ready })
+    val desk = remember(only.id) { ComputerDesk.of(ctx, only.id) }
+    val view by desk.view.collectAsStateWithLifecycle()
+    LaunchedEffect(desk, only.pairing) { desk.refresh() }
+    val standing = view.standing(network, seconds())?.worker
+    return if (standing == null || view.reach == ComputerDesk.Reach.Asking) ComputerWords.Setting("") else ComputerWords.setting(listOf(standing))
+}
+
+/** Connecting a computer, and its folders. No release has a way here, see [ComputerSwitch]. */
+@Composable
+fun ComputerPages(onBack: () -> Unit) {
+    if (!ComputerSwitch.on) return
+    val ctx = LocalContext.current
+    val store = remember { ComputerStore.get(ctx) }
+    val known = known(store)
+    val names = remember(known) { known.all.map { it.id }.zip(ComputerPageWords.names(known.all)).toMap() }
+    var stack by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var note by rememberSaveable { mutableStateOf("") }
+    fun push(p: String) { note = ""; stack = stack + p }
+    fun pop() { note = ""; if (stack.isEmpty()) onBack() else stack = stack.dropLast(1) }
+    // The first connection makes this phone know a computer while its page still has to say so.
+    var connecting by rememberSaveable { mutableStateOf(false) }
+    fun home() { stack = emptyList(); connecting = false }
+    BackHandler(enabled = stack.isNotEmpty()) { pop() }
+    if (!known.read) { ComputerPage(ComputerPageWords.TITLE, ::pop) {}; return }
+    if (known.failed) {
+        ComputerPage(ComputerPageWords.TITLE, ::pop) { Said(ComputerPageWords.Line(ComputerPageWords.UNREAD, ComputerPageWords.UNREAD_HOW)) }
+        return
+    }
+    val page = stack.lastOrNull() ?: when { connecting || known.all.isEmpty() -> "connect"; known.all.size == 1 -> "one:${known.all[0].id}"; else -> "all" }
+    if (page == "connect" && stack.isEmpty()) LaunchedEffect(Unit) { connecting = true }
+    val told = note.ifEmpty { if (known.lostOne) ComputerPageWords.LOST else "" }
+    val id = page.split(':').getOrNull(1).orEmpty(); val folder = page.split(':').getOrNull(2).orEmpty()
+    val name = names[id] ?: ComputerWords.name(null)
+    key(page) {
+        when (page.substringBefore(':')) {
+            "connect" -> ConnectPage(store, told, ::pop) { home() }
+            "all" -> AllPage(known.all, names, told, ::pop, onOpen = { push("one:$it") }) { push("connect") }
+            "one" -> OnePage(id, name, told, ::pop, onOpen = ::push, onGone = ::home) { push("connect") }
+            "folders" -> FoldersPage(id, name, ::pop) { push("folder:$id:$it") }
+            "folder" -> FolderPage(id, folder, name, ::pop)
+            "leave" -> LeavePage(id, name, ::pop) { toldThere -> home(); note = if (toldThere) "" else ComputerPageWords.notTold(name) }
+        }
+    }
+    if (known.lostOne) LaunchedEffect(Unit) { note = ComputerPageWords.LOST; withContext(Dispatchers.IO) { runCatching { store.toldLost() } } }
+}
+
+/** A page of this part. The buttons stand at the thumb, and at the end of the words when large text needs the room. */
+@Composable
+private fun ComputerPage(title: String, onBack: () -> Unit, buttons: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+    val big = bigText()
+    Column(Modifier.fillMaxSize().background(C.bg)) {
+        ScreenBar(title, calm = true, leading = { IconBtn(Ic.Back, "Back", onClick = onBack) })
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp).then(if (big || buttons == null) Modifier.navigationBarsPadding() else Modifier), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            content()
+            if (big) buttons?.invoke()
+        }
+        if (!big && buttons != null) Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp)) { buttons() }
+    }
+}
+
+@Composable
+private fun Said(line: ComputerPageWords.Line, amber: Boolean = true, button: String? = null, onClick: () -> Unit = {}) =
+    Panel(border = if (amber) C.amber else C.line, fill = if (amber) C.amberBg else C.surface) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Told, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(line.title, style = T.bold, color = C.text)
+                if (line.rest.isNotEmpty()) Text(line.rest, style = T.small, color = C.text)
+            }
+            if (button != null) OutlineButton(button, onClick = onClick)
+        }
+    }
+
+/** A line that leads on. */
+@Composable
+private fun RowInto(title: String, detail: String = "", dim: Boolean = false, onClick: () -> Unit) =
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).focusRing(CardShape).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = T.bold, color = if (dim) C.text2 else C.text)
+            if (detail.isNotEmpty()) Text(detail, style = T.small, color = C.text2)
+        }
+        Image(rememberVectorPainter(Ic.Chevron), null, colorFilter = ColorFilter.tint(C.text3), modifier = Modifier.size(iconSize(18)))
+    }
+
+// ---------- Connecting ----------
+
+private object NoMeeting : ComputerMeeting { override suspend fun meet(code: String) = ComputerMeeting.Answer.Not(NotConnected.Other) }
+
+@Composable
+private fun ConnectPage(store: ComputerStore, note: String, onBack: () -> Unit, onDone: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val pairing = remember { ComputerPairing(store, ComputerBuild.meeting ?: NoMeeting, ComputerBuild::line, ::seconds) { f -> ContextEngine.scope.launch(Dispatchers.IO) { f() } } }
+    val step by pairing.step.collectAsStateWithLifecycle()
+    val buttons: (@Composable () -> Unit) = {
+        when (step) {
+            is ComputerPairing.Step.Hold -> OutlineButton(ComputerPageWords.LATER, Modifier.fillMaxWidth(), onClick = onBack)
+            ComputerPairing.Step.Asking, is ComputerPairing.Step.Words -> OutlineButton(ComputerPageWords.STOP, Modifier.fillMaxWidth(), onClick = onBack)
+            is ComputerPairing.Step.Connected -> PrimaryButton(ComputerPageWords.DONE, Modifier.fillMaxWidth(), onClick = onDone)
+            is ComputerPairing.Step.Not -> ButtonPair { OutlineButton(ComputerPageWords.LATER, Modifier.heightIn(min = 52.dp), onClick = onBack); PrimaryButton(ComputerPageWords.SCAN_NEW) { pairing.again() } }
+        }
+    }
+    key(step::class) {
+        ComputerPage(ComputerPageWords.CONNECT, onBack, buttons) {
+            when (val s = step) {
+                is ComputerPairing.Step.Hold -> {
+                    if (note.isNotEmpty()) Said(ComputerPageWords.Line(note))
+                    Display(ComputerPageWords.HOLD, 28)
+                    Text(ComputerPageWords.HOLD_HOW, style = T.body, color = C.text)
+                    if (s.other) Said(ComputerPageWords.Line(ComputerPageWords.OTHER_CODE))
+                    ComputerCamera(ComputerBuild.standIn) { code -> scope.launch { pairing.run(code) } }
+                    Text(ComputerPageWords.HOLD_CAMERA, style = T.small, color = C.text2)
+                }
+                ComputerPairing.Step.Asking -> TaskLine(ComputerPageWords.ASKING)
+                is ComputerPairing.Step.Words -> {
+                    val standIn = ComputerBuild.standIn
+                    Display(ComputerPageWords.COMPARE, 28)
+                    Panel(if (standIn != null) Modifier.clickable { standIn.yes() } else Modifier, border = C.text) {
+                        Column(Modifier.fillMaxWidth().padding(18.dp).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(8.dp)) { s.words.forEach { Text(it, style = T.display(if (bigText()) 24 else 34), color = C.text) } }
+                    }
+                    Text(ComputerPageWords.COMPARE_HOW, style = T.body, color = C.text)
+                    s.replaces?.let { Text(ComputerPageWords.replaces(it), style = T.body, color = C.text) }
+                    TaskLine(ComputerPageWords.waiting(ComputerWords.name(s.name)))
+                }
+                is ComputerPairing.Step.Connected -> {
+                    Row(Told, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { Lamp(C.green, 14.dp); Display(ComputerPageWords.CONNECTED, 32) }
+                    Text(ComputerPageWords.connected(ComputerWords.name(s.name)), style = T.body, color = C.text)
+                }
+                is ComputerPairing.Step.Not -> {
+                    val why = ComputerPageWords.not(s.why)
+                    Row(Told, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { Lamp(C.accent, 14.dp); Display(ComputerPageWords.NOT_CONNECTED, 32) }
+                    Column(Told, verticalArrangement = Arrangement.spacedBy(6.dp)) { Text(why.title, style = T.bold, color = C.text); Text(why.rest, style = T.body, color = C.text) }
+                }
+            }
+        }
+    }
+}
+
+// ---------- The computers ----------
+
+@Composable
+private fun AllPage(all: List<KnownComputer>, names: Map<String, String>, note: String, onBack: () -> Unit, onOpen: (String) -> Unit, onAdd: () -> Unit) {
+    val ctx = LocalContext.current
+    val network by GatewayLink.network.collectAsStateWithLifecycle()
+    ComputerPage(ComputerPageWords.ALL, onBack) {
+        if (note.isNotEmpty()) Said(ComputerPageWords.Line(note))
+        Panel {
+            all.forEachIndexed { i, c ->
+                key(c.id) {
+                    val view = desk(ComputerDesk.of(ctx, c.id))
+                    if (i > 0) Rule()
+                    val standing = view.standing(network, seconds())?.worker
+                    RowInto(names[c.id].orEmpty(), if (view.reach == ComputerDesk.Reach.Asking || standing == null) "" else ComputerWords.setting(listOf(standing)).value) { onOpen(c.id) }
+                }
+            }
+        }
+        OutlineButton(ComputerPageWords.ADD_COMPUTER, Modifier.fillMaxWidth(), onClick = onAdd)
+    }
+}
+
+/** Asked anew as long as the page is open. */
+@Composable
+private fun desk(desk: ComputerDesk): ComputerDesk.View {
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(desk, owner) { owner.repeatOnLifecycle(Lifecycle.State.RESUMED) { desk.watch() } }
+    return desk.view.collectAsStateWithLifecycle().value
+}
+
+/** How it stands, above everything else on a page of this computer. Nothing when all is well. */
+@Composable
+private fun Top(view: ComputerDesk.View, standing: Standing?, name: String, onAgain: () -> Unit) {
+    if (view.reach == ComputerDesk.Reach.Asking) { TaskLine(ComputerPageWords.asking(name)); return }
+    val update = when (view.reach) { ComputerDesk.Reach.UpdatePhone -> NotConnected.UpdatePhone; ComputerDesk.Reach.UpdateComputer -> NotConnected.UpdateComputer; else -> null }
+    if (update != null) { Said(ComputerPageWords.not(update)); return }
+    if (view.reach == ComputerDesk.Reach.NotChecked) { Said(ComputerPageWords.notChecked(name), button = ComputerPageWords.TRY_AGAIN, onClick = onAgain); return }
+    val last = if (view.folders != null) view.computer?.contact ?: 0 else 0
+    ComputerPageWords.top(standing ?: return, name, last, seconds())?.let { line ->
+        Said(line, button = if (standing is Standing.Paused || standing == Standing.Waiting || standing == Standing.ConnectAgain) null else ComputerPageWords.TRY_AGAIN, onClick = onAgain)
+    }
+}
+
+@Composable
+private fun OnePage(id: String, name: String, note: String, onBack: () -> Unit, onOpen: (String) -> Unit, onGone: () -> Unit, onAdd: () -> Unit) {
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+    val desk = remember(id) { ComputerDesk.of(ctx, id) }
+    val view = desk(desk)
+    val network by GatewayLink.network.collectAsStateWithLifecycle()
+    val standing = view.standing(network, seconds())?.worker
+    val gone = standing?.let { ComputerPageWords.gone(it, name, seconds()) }
+    if (gone != null) {
+        ComputerPage(ComputerPageWords.TITLE, onBack, { ButtonPair { OutlineButton(ComputerPageWords.DELETE_NOW, Modifier.heightIn(min = 52.dp), C.accentText) { scope.launch { desk.disconnect(); onGone() } }; PrimaryButton(ComputerPageWords.CONNECT_AGAIN, onClick = onAdd) } }) {
+            Display(ComputerPageWords.NOT_CONNECTED, 32)
+            Text(gone.title, style = T.body, color = C.text)
+            if (gone.rest.isNotEmpty()) Text(gone.rest, style = T.body, color = C.text)
+        }
+        return
+    }
+    ComputerPage(name, onBack) {
+        if (note.isNotEmpty()) Said(ComputerPageWords.Line(note))
+        Top(view, standing, name) { scope.launch { desk.refresh() } }
+        if (view.reach == ComputerDesk.Reach.Here && standing == Standing.Ready) Row(Told, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { Lamp(C.green, 10.dp); Text(ComputerPageWords.READY, style = T.bold, color = C.text) }
+        if (standing == Standing.ConnectAgain) PrimaryButton(ComputerPageWords.CONNECT_AGAIN, Modifier.fillMaxWidth(), onClick = onAdd)
+        val folders = view.folders
+        if (folders != null && ComputerCan.Folders in view.can) Panel { RowInto(ComputerPageWords.FOLDERS, ComputerPageWords.foldersRow(view.computer?.state?.ownFolder != null, folders.size)) { onOpen("folders:$id") } }
+        ComputerPageWords.also(view.computer?.state?.others.orEmpty().map { it.name }).takeIf { it.isNotEmpty() }?.let { Text(it, style = T.small, color = C.text2) }
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlineButton(ComputerPageWords.ADD_COMPUTER, Modifier.fillMaxWidth(), onClick = onAdd)
+            OutlineButton(ComputerPageWords.DISCONNECT, Modifier.fillMaxWidth(), C.accentText) { onOpen("leave:$id") }
+        }
+    }
+}
+
+@Composable
+private fun LeavePage(id: String, name: String, onBack: () -> Unit, onLeft: (Boolean) -> Unit) {
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+    val desk = remember(id) { ComputerDesk.of(ctx, id) }
+    val view = desk(desk)
+    var going by remember { mutableStateOf(false) }
+    ComputerPage(ComputerPageWords.DISCONNECT, onBack, {
+        ButtonPair {
+            OutlineButton(ComputerPageWords.STAY, Modifier.heightIn(min = 52.dp), enabled = !going, onClick = onBack)
+            PrimaryButton(ComputerPageWords.DISCONNECT, enabled = !going) { going = true; scope.launch { onLeft(desk.disconnect()) } }
+        }
+    }) {
+        Display(ComputerPageWords.disconnect(name), 28)
+        Text(ComputerPageWords.disconnectHow(view.reached), style = T.body, color = C.text)
+    }
+}
+
+// ---------- Its folders ----------
+
+@Composable
+private fun FoldersPage(id: String, name: String, onBack: () -> Unit, onOpen: (String) -> Unit) {
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+    val desk = remember(id) { ComputerDesk.of(ctx, id) }
+    val view = desk(desk)
+    val network by GatewayLink.network.collectAsStateWithLifecycle()
+    val standing = view.standing(network, seconds())?.worker
+    var said by remember { mutableStateOf<ComputerPageWords.Line?>(null) }
+    var going by remember { mutableStateOf(false) }
+    val here = view.reach == ComputerDesk.Reach.Here
+    val folders = view.folders
+    // A new folder has come, so the words that ask for one are over.
+    LaunchedEffect(folders?.size) { said = null }
+    ComputerPage(ComputerPageWords.FOLDERS, onBack) {
+        Top(view, standing, name) { scope.launch { desk.refresh() } }
+        val gone = standing?.let { ComputerPageWords.gone(it, name, seconds()) }
+        if (gone != null) { Said(ComputerPageWords.Line(gone.title, gone.rest)); return@ComputerPage }
+        said?.let { Said(it) }
+        if (folders == null) return@ComputerPage
+        view.computer?.state?.ownFolder?.let { own -> Panel { RowInto(ComputerPageWords.OWN, ComputerPageWords.own(own.things), dim = !here) { onOpen("own") } } }
+        if (folders.isEmpty()) Panel {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(ComputerPageWords.NO_FOLDERS, style = T.bold, color = C.text); Text(ComputerPageWords.NO_FOLDERS_HOW, style = T.small, color = C.text2)
+            }
+        } else Panel {
+            folders.forEachIndexed { i, f -> key(f.id) { if (i > 0) Rule(); RowInto(f.name, ComputerPageWords.detail(f, seconds()), dim = !here || f.away != null) { onOpen(f.id) } } }
+        }
+        OutlineButton(ComputerPageWords.ADD_FOLDER, Modifier.fillMaxWidth(), enabled = here && !going) {
+            going = true; scope.launch { said = ComputerPageWords.said(desk.addFolder(), name, seconds()); going = false }
+        }
+        Text(ComputerPageWords.ASKS, style = T.small, color = C.text2)
+    }
+}
+
+/** What lies in a folder. A step into another one stays on this page, so the way back goes up first. */
+@Composable
+private fun FolderPage(id: String, folder: String, name: String, onBack: () -> Unit) {
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+    val desk = remember(id) { ComputerDesk.of(ctx, id) }
+    val view = desk(desk)
+    val network by GatewayLink.network.collectAsStateWithLifecycle()
+    val shared = view.folders?.firstOrNull { it.id == folder }
+    var path by rememberSaveable { mutableStateOf(listOf<ComputerStep>()) }
+    var find by rememberSaveable { mutableStateOf("") }
+    var items by remember { mutableStateOf<List<ComputerItem>?>(null) }
+    var more by remember { mutableStateOf<String?>(null) }
+    var said by remember { mutableStateOf<ComputerDesk.Said?>(null) }
+    var asks by remember { mutableStateOf(false) }
+    var round by remember { mutableStateOf(0) }
+    var going by remember { mutableStateOf(false) }
+    val own = folder == "own"
+    val title = path.lastOrNull()?.name ?: if (own) ComputerPageWords.OWN else shared?.name ?: ComputerPageWords.FOLDERS
+    fun up() { if (path.isEmpty()) onBack() else { path = path.dropLast(1); find = "" } }
+    fun take(answer: ComputerDesk.Said, before: List<ComputerItem>) {
+        said = answer
+        if (answer is ComputerDesk.Said.Page) { items = before + answer.items; more = answer.more } else if (before.isEmpty()) items = null
+    }
+    BackHandler(enabled = path.isNotEmpty()) { up() }
+    LaunchedEffect(path, find, round, shared?.away != null) { items = null; more = null; said = null; take(desk.list(folder, path.lastOrNull()?.path.orEmpty(), find), emptyList()) }
+    ComputerPage(title, ::up) {
+        if (view.reached) ComputerPageWords.top(view.standing(network, seconds())?.worker ?: Standing.Ready, name, 0, seconds())?.let { Said(it) }
+        val many = (if (own) view.computer?.state?.ownFolder?.things else shared?.files) ?: 0
+        val list = items; val line = said?.let { ComputerPageWords.said(it, name, seconds()) }
+        if (shared?.away == null && (many >= ComputerPageWords.FIND_FROM && list?.isEmpty() != true && said?.again != false || find.isNotEmpty())) FindBox(find) { find = it }
+        line?.let { Said(it, button = if (said?.again == true) ComputerPageWords.TRY_AGAIN else null) { round++; scope.launch { desk.refresh() } } }
+        if (list == null && line == null) TaskLine(ComputerPageWords.asking(name))
+        if (list != null && list.isEmpty()) Text(if (find.isBlank()) ComputerPageWords.EMPTY else ComputerPageWords.NOTHING_FOUND, style = T.body, color = C.text)
+        if (!list.isNullOrEmpty()) Panel {
+            list.forEachIndexed { i, item ->
+                key(item.path) {
+                    if (i > 0) Rule()
+                    val inside = item.files
+                    if (inside != null) RowInto(item.name, ComputerPageWords.files(inside)) { path = path + ComputerStep(item.name, item.path); find = "" }
+                    else TitleAndDetail(item.name, ComputerPageWords.size(item.bytes), Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 10.dp))
+                }
+            }
+        }
+        more?.let { after -> OutlineButton(ComputerPageWords.MORE, Modifier.fillMaxWidth(), enabled = !going) { going = true; scope.launch { take(desk.list(folder, path.lastOrNull()?.path.orEmpty(), find, after), items.orEmpty()); going = false } } }
+        // One that this phone may not see any more is not in the list, so there is nothing to stop.
+        if (path.isEmpty() && shared != null) OutlineButton(ComputerPageWords.STOP_SHOWING, Modifier.fillMaxWidth(), C.accentText, enabled = !going && view.reach == ComputerDesk.Reach.Here) { asks = true }
+    }
+    if (asks) AlertDialog(onDismissRequest = { asks = false }, title = { Text("${ComputerPageWords.STOP_SHOWING}?", style = T.bold, color = C.text) }, text = { Text(ComputerPageWords.STOP_SHOWING_HOW, style = T.body, color = C.text) },
+        confirmButton = { TextAction(ComputerPageWords.STOP_IT) { asks = false; going = true; scope.launch { val answer = desk.remove(folder); if (answer == ComputerDesk.Said.Done) onBack() else said = answer; going = false } } },
+        dismissButton = { TextAction(ComputerPageWords.KEEP, C.text) { asks = false } })
+}
+
+/** One step into a folder. The path goes back to the computer as it came, and only the name is for the eye. */
+@kotlinx.serialization.Serializable
+private data class ComputerStep(val name: String, val path: String) : java.io.Serializable
+
+@Composable
+private fun FindBox(words: String, onWords: (String) -> Unit) =
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).background(C.surface, CardShape).border(2.dp, C.edge, CardShape).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Image(rememberVectorPainter(Ic.Search), null, colorFilter = ColorFilter.tint(C.text2), modifier = Modifier.size(iconSize(20)))
+        Box(Modifier.weight(1f)) {
+            if (words.isEmpty()) Text(ComputerPageWords.FIND, style = T.body, color = C.text3)
+            BasicTextField(words, onWords, textStyle = T.body.copy(color = C.text), singleLine = true, cursorBrush = SolidColor(C.accent), modifier = Modifier.fillMaxWidth().semantics { contentDescription = ComputerPageWords.FIND })
+        }
+    }

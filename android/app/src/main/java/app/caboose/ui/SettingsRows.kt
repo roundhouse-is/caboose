@@ -1,5 +1,7 @@
 package app.caboose.ui
 
+import app.caboose.computer.ComputerPageWords
+
 data class SettingsEntry(val id: String, val title: String, val value: String = "", val amber: Boolean = false)
 
 data class SettingsResult(val top: List<SettingsEntry>, val more: List<SettingsEntry>, val moreValue: String, val moreAmber: Boolean)
@@ -31,6 +33,9 @@ data class SettingsInput(
     val about: Boolean = true,
     /** The version of the app, empty when it cannot say what is new in it. */
     val version: String = "",
+    /** The value of "Your computer". Null where this app does not have it, see [app.caboose.computer.ComputerSwitch]. */
+    val computer: String? = null,
+    val computerAmber: Boolean = false,
 )
 
 object SettingsRows {
@@ -62,6 +67,7 @@ object SettingsRows {
         }
         val top = buildList {
             add(SettingsEntry("server", "Server", if (i.hasServer) i.server else "Not set up"))
+            i.computer?.let { add(SettingsEntry("computer", ComputerPageWords.TITLE, it, amber = i.computerAmber)) }
             add(SettingsEntry("connections", "Connections", connectionValue(i.connectionsNeed), amber = i.connectionsNeed > 0))
             if (i.tools) add(SettingsEntry("may-do", "What Caboose may do", if (i.autoMode) "Auto mode on" else "Asks first", amber = i.autoMode))
             if (i.healthFolder) add(SettingsEntry("lock", "Lock", i.lockState))

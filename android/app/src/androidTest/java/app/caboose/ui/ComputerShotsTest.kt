@@ -1,0 +1,162 @@
+package app.caboose.ui
+
+import android.content.Intent
+import android.graphics.Bitmap
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.test.platform.app.InstrumentationRegistry
+import app.caboose.computer.ComputerBuild
+import app.caboose.computer.ComputerPageWords
+import app.caboose.computer.ComputerStore
+import app.caboose.data.Prefs
+import app.caboose.data.Settings
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import java.io.File
+
+/**
+ * The pages of a computer from the row in Settings on, over the real store and its sealed keys, with the pretend computers of a debug build.
+ * Each state is walked to as a person gets there, and has its picture. The look comes from the argument `look`, the size of the text from the phone.
+ */
+class ComputerShotsTest {
+    @get:Rule val page = createComposeRule()
+    private val inst = InstrumentationRegistry.getInstrumentation()
+    private val ctx = inst.targetContext
+    private val app get() = ctx.applicationContext as android.app.Application
+    private val look = InstrumentationRegistry.getArguments().getString("look") ?: "light"
+    private val store get() = ComputerStore.get(ctx)
+    private val round = mutableStateOf(0)
+    private val settings = mutableStateOf(false)
+    private val left = mutableStateOf(0)
+
+    private fun door(words: String) = ComputerBuild.read(ctx, Intent().putExtra("computer_door", if (words == "off") "" else "pretend:$words"))
+    private fun forget() = store.book.computers.map { it.id }.forEach(store::disconnect)
+    @Before fun setUp() { runBlocking { Prefs.get(ctx).update { Settings(theme = look, onboarded = true) } }; GatewayLink.network.value = true; forget() }
+    @After fun tidy() { forget(); door("off") }
+
+    private fun has(text: String) = page.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+    private fun wait(text: String) = page.waitUntil("$text did not come", 10_000) { has(text) }
+    private fun tap(text: String) { val n = page.onAllNodesWithText(text).onFirst(); runCatching { n.performScrollTo() }; n.performClick() }
+    private fun save(name: String, b: Bitmap) = File(ctx.getExternalFilesDir(null), "shots").apply { mkdirs() }.resolve("$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+
+    /** One picture, and one for each further screen of it. */
+    private fun shot(name: String) {
+        page.waitForIdle()
+        val size = if (ctx.resources.configuration.fontScale > 1.5f) "largest" else "normal"
+        fun take(n: Int) = save("android-$name-$look-$size" + if (n > 1) "-$n" else "", page.onRoot().captureToImage().asAndroidBitmap())
+        take(1)
+        val list = page.onAllNodes(hasScrollAction()).fetchSemanticsNodes().firstOrNull()?.config?.getOrNull(SemanticsProperties.VerticalScrollAxisRange) ?: return
+        for (n in 2..6) {
+            if (list.value() >= list.maxValue() - 1) return
+            page.onAllNodes(hasScrollAction()).onFirst().performTouchInput { swipeUp() }; page.waitForIdle(); take(n)
+        }
+    }
+
+    private fun start() = page.setContent {
+        CabooseTheme(look) { Box(Modifier.fillMaxSize()) { key(round.value) { if (settings.value) SettingsHomePanes(rememberWin(), AppVm(app), "", {}, {}, {}) else ComputerPages(onBack = { left.value++ }) } } }
+    }
+    private fun open(words: String) { page.runOnIdle { door(words); round.value++ } }
+    private fun scan() { page.waitUntil("no square", 10_000) { page.onAllNodesWithContentDescription("The square on the computer").fetchSemanticsNodes().isNotEmpty() }; page.onNodeWithContentDescription("The square on the computer").apply { runCatching { performScrollTo() } }.performClick() }
+    private fun yes() { wait("maple"); tap("maple") }
+    private fun connect(words: String, then: String = words) { open(words); if (store.book.computers.isNotEmpty()) tap(ComputerPageWords.ADD_COMPUTER); scan(); yes(); wait(ComputerPageWords.DONE); page.runOnIdle { ComputerBuild.pretend!!.set(then) }; tap(ComputerPageWords.DONE) }
+
+    @Test fun a1_connecting() {
+        door(""); settings.value = true; start()
+        wait(ComputerPageWords.TITLE); wait(ComputerPageWords.NOT_CONNECTED); shot("01-settings")
+        tap(ComputerPageWords.TITLE); wait(ComputerPageWords.HOLD_HOW); shot("02-hold")
+        settings.value = false
+        open("camera"); wait(ComputerPageWords.CAMERA_ASK); shot("03-camera-ask")
+        open("nocamera"); wait(ComputerPageWords.CAMERA_OFF); shot("04-camera-off")
+        open("othercode"); scan(); wait(ComputerPageWords.OTHER_CODE); shot("05-other-code")
+        open("asking"); scan(); wait(ComputerPageWords.ASKING); shot("06-asking")
+        open(""); scan(); wait("maple"); shot("07-words")
+        tap("maple"); wait(ComputerPageWords.DONE); shot("08-connected")
+        assertEquals(1, store.book.computers.size)
+        page.runOnIdle { forget() }
+        for ((i, word) in listOf("used" to "Somebody else used this code.", "over" to "This code no longer works.", "nobody" to "There is no such computer", "clock" to "The computer could not be checked.", "no" to "The computer said no.",
+            "lost" to "The computer stopped answering.", "tries" to "Too many tries.", "new" to "Update Caboose on this phone first.", "old" to "Update Caboose on the computer first.", "failed" to "That did not work.").withIndex()) {
+            open(word.first); scan()
+            if (word.first in setOf("no", "lost", "new", "old")) yes()
+            wait(word.second); shot("%02d-not-%s".format(10 + i, word.first)); assertTrue(store.book.computers.isEmpty())
+        }
+        tap(ComputerPageWords.SCAN_NEW); wait(ComputerPageWords.HOLD_HOW)
+        tap(ComputerPageWords.LATER); page.waitForIdle(); assertEquals(1, left.value)
+    }
+
+    @Test fun a2_theComputer() {
+        door(""); start()
+        connect("", "quiet"); wait("Asking Home computer"); shot("32-computer-asking")
+        open("others"); wait(ComputerPageWords.READY); wait("Anna and Ben"); shot("30-computer")
+        tap(ComputerPageWords.ADD_COMPUTER); scan(); wait("It replaces"); shot("31-replaces")
+        tap(ComputerPageWords.STOP); wait(ComputerPageWords.READY); assertEquals(1, store.book.computers.size)
+        open("off+x"); wait("cannot be reached"); shot("34-computer-away")
+        tap(ComputerPageWords.DISCONNECT); wait("It cannot be reached right now"); shot("35-disconnect-away")
+        tap(ComputerPageWords.STAY)
+        open("paused"); wait("is paused until"); shot("33-computer-paused")
+        open("old"); wait("Update Caboose on the computer first."); shot("36-computer-update")
+        open("clock"); wait("could not be checked."); shot("41-computer-not-checked")
+        open("removed"); wait(ComputerPageWords.DELETE_NOW); shot("37-removed")
+        open("second"); wait(ComputerPageWords.ADD_COMPUTER); tap(ComputerPageWords.ADD_COMPUTER); scan(); yes(); wait(ComputerPageWords.DONE); tap(ComputerPageWords.DONE)
+        wait(ComputerPageWords.ALL); wait("Home computer, Linux"); wait(ComputerPageWords.READY); shot("38-two-computers")
+        tap("Home computer, Linux"); wait(ComputerPageWords.DISCONNECT); tap(ComputerPageWords.DISCONNECT); wait(ComputerPageWords.STAY); shot("39-disconnect")
+        page.runOnIdle { ComputerBuild.pretend!!.set("off") }
+        page.onAllNodesWithText(ComputerPageWords.DISCONNECT).let { all -> all[all.fetchSemanticsNodes().lastIndex].performClick() }
+        wait("could not be told"); assertEquals(1, store.book.computers.size); shot("40-not-told")
+    }
+
+    @Test fun a3_itsFolders() {
+        door(""); start(); connect("")
+        fun folders(words: String) { open(words); wait(ComputerPageWords.FOLDERS); tap(ComputerPageWords.FOLDERS); wait(ComputerPageWords.ADD_FOLDER) }
+        folders(""); wait("Photos 2026"); shot("50-folders")
+        tap(ComputerPageWords.ADD_FOLDER); wait("Choose it at Home computer"); shot("51-folders-choose")
+        folders("empty"); wait(ComputerPageWords.NO_FOLDERS); shot("52-folders-empty")
+        folders("folderaway"); wait("Not there since"); shot("53-folders-one-away")
+        tap("Holiday slides"); wait("This folder is not there now."); shot("60-folder-away")
+        folders("paused"); wait("is paused until"); shot("54-folders-paused")
+        folders("later"); tap(ComputerPageWords.ADD_FOLDER); wait("answers later"); shot("55-folders-later")
+        folders("away"); page.runOnIdle { ComputerBuild.pretend!!.set("off") }; wait("cannot be reached"); shot("56-folders-away")
+        folders(""); tap("Photos 2026"); wait("Lake in summer"); shot("61-folder")
+        tap("Lake in summer"); wait("Picture 1.jpg"); wait(ComputerPageWords.MORE); page.onNodeWithText(ComputerPageWords.MORE).performScrollTo(); shot("62-folder-more")
+        tap(ComputerPageWords.MORE); wait("Picture 60.jpg")
+        page.onNodeWithContentDescription("Back").performClick(); wait("Old scans"); tap("Old scans"); wait(ComputerPageWords.EMPTY); shot("63-folder-empty")
+        folders(""); tap("Photos 2026"); wait("Lake in summer"); page.runOnIdle { ComputerBuild.pretend!!.set("notallowed") }; tap("Lake in summer"); wait("This is gone or was moved."); shot("64-folder-gone")
+        page.onNodeWithContentDescription("Back").performClick(); wait("This phone may not see this folder any more."); shot("65-folder-not-allowed")
+        folders(""); tap("Photos 2026"); wait("Lake in summer"); tap(ComputerPageWords.STOP_SHOWING); wait(ComputerPageWords.STOP_IT)
+        page.waitForIdle(); inst.uiAutomation.waitForIdle(300, 5_000)
+        save("android-66-folder-stop-$look-" + if (ctx.resources.configuration.fontScale > 1.5f) "largest" else "normal", inst.uiAutomation.takeScreenshot())
+        tap(ComputerPageWords.STOP_IT); wait(ComputerPageWords.ADD_FOLDER); page.waitUntil(5_000) { !has("Photos 2026") }
+    }
+
+    /** Without the switch there is no row, and the pages draw nothing. That is all a release has. */
+    @Test fun a4_withoutTheSwitchThereIsNoWayIn() {
+        door("off"); settings.value = true; start()
+        wait("Connections"); page.waitForIdle(); assertTrue(!has(ComputerPageWords.TITLE))
+        page.runOnIdle { settings.value = false }; page.waitForIdle()
+        assertEquals(0, page.onAllNodes(hasText("", substring = true)).fetchSemanticsNodes().size)
+    }
+}
