@@ -57,6 +57,15 @@ nonisolated enum ComputerWords {
     /// Before PDFs are joined or split, unless a look says for each of them what will be lost.
     static let beforeAPdf = "A digital signature does not stay valid in the new PDF, and forms can no longer be filled in. Your PDFs stay as they are."
 
+    /// What came of putting files into a folder. Files that lay there already are never the same as nothing.
+    static func put(_ outcome: ComputerOutcome) -> String {
+        let count = outcome.count, already = outcome.alreadyThere ?? 0
+        func files(_ n: Int) -> String { n == 1 ? "1 file" : "\(n) files" }
+        func were(_ n: Int) -> String { n == 1 ? "was" : "were" }
+        if count > 0 { return "\(files(count)) \(were(count)) put there." + (already > 0 ? " \(already) \(were(already)) there already." : "") }
+        return already > 0 ? "\(files(already)) \(already == 1 ? "is" : "are") there already." : "Nothing was put there."
+    }
+
     /// Why one file of a work did not work.
     static func notDone(_ why: ComputerWhy) -> String {
         switch why {

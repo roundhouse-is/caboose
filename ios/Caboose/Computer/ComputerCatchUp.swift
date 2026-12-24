@@ -4,7 +4,12 @@ import Foundation
 nonisolated protocol ComputerLine: Sendable {
     func hello() async throws -> ComputerHello?
     func state(_ contract: Int) async throws -> ComputerState?
-    func call(_ contract: Int, _ call: ComputerCall) async throws -> ComputerCallResult?
+    /// The same `id` again is the same call.
+    func call(_ contract: Int, _ call: ComputerCall, id: String) async throws -> ComputerCallResult?
+}
+
+nonisolated extension ComputerLine {
+    func call(_ contract: Int, _ call: ComputerCall) async throws -> ComputerCallResult? { try await self.call(contract, call, id: RequestId.new()) }
 }
 
 /// What was left open at the end of the last connection: the ends of works that are not whole on the phone, and a `seen` that the computer has
@@ -25,14 +30,23 @@ nonisolated enum ComputerCatchUp {
 
     private static func of(_ known: KnownComputer, _ store: ComputerStore, _ now: @escaping @Sendable () -> Int, _ line: any ComputerLine) async throws {
         let id = known.id
+        guard let hello = try await line.hello(), hello.computer == id else { return }
+        try store.change(id, known.pairing) { $0.hears(id, hello, now: now()) }
+        guard hello.standing == .in, case .use(let contract) = ContractRules.common(phone: ContractRules.speaks, computer: hello.contract) else { return }
+        _ = try await settle(store, id, known.pairing, contract, line, now)
+    }
+
+    /// Brings every open end onto the phone, and then tells the computer what was seen. True when it has confirmed more than before: so many
+    /// ended works are gone there.
+    @concurrent static func settle(_ store: ComputerStore, _ id: ComputerId, _ pairing: String, _ contract: Int, _ line: any ComputerLine, _ now: @escaping @Sendable () -> Int) async throws -> Bool {
         func change(_ f: (inout ComputerBook) -> Void) throws -> KnownComputer {
-            guard let new = try store.change(id, known.pairing, { f(&$0); return $0[id] }) else { throw PairingIsOver() }
+            guard let new = try store.change(id, pairing, { f(&$0); return $0[id] }) else { throw PairingIsOver() }
             return new
         }
-        guard let hello = try await line.hello(), hello.computer == id else { return }
-        var last = try change { $0.hears(id, hello, now: now()) }
-        guard hello.standing == .in, case .use(let contract) = ContractRules.common(phone: ContractRules.speaks, computer: hello.contract) else { return }
-        let ends = WorkEnds(works: store.works(id, known.pairing), now: now, state: { try await line.state(contract)?.works }) { work, after in
+        var last = try change { _ in }
+        // The state has every ended work, so one is enough for all of them.
+        var works: [ComputerWork]?
+        let ends = WorkEnds(works: store.works(id, pairing), now: now, state: { if works == nil { works = try await line.state(contract)?.works }; return works }) { work, after in
             try await line.call(contract, .showList(.init(work: work, after: after)))
         }
         var done = Set<ComputerId>()
@@ -44,6 +58,8 @@ nonisolated enum ComputerCatchUp {
             }
         }
         let seen = last.seen
-        if seen > last.confirmed, try await line.call(contract, .seen(.init(news: Int64(seen)))) == .done { _ = try change { $0.confirmed(id, seen: seen) } }
+        guard seen > last.confirmed, try await line.call(contract, .seen(.init(news: Int64(seen)))) == .done else { return false }
+        _ = try change { $0.confirmed(id, seen: seen) }
+        return true
     }
 }

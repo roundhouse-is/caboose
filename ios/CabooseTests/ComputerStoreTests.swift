@@ -222,9 +222,11 @@ import Testing
         let said: ComputerHello?, works: [ComputerWork], list: ComputerCallResult
         let asked = Mutex<[String]>([])
         let seen: ComputerCallResult?, before: @Sendable () throws -> Void
-        init(_ said: ComputerHello?, _ works: [String] = [], list: ComputerCallResult = .fault(.init(why: .notFound, seconds: nil, until: nil)), seen: ComputerCallResult? = .done,
+        /// A start is refused until `seen` has come, or for good.
+        let frees: Bool, told = Mutex(false), ids = Mutex<Set<String>>([])
+        init(_ said: ComputerHello?, _ works: [String] = [], list: ComputerCallResult = .fault(.init(why: .notFound, seconds: nil, until: nil)), seen: ComputerCallResult? = .done, frees: Bool = true,
              before: @escaping @Sendable () throws -> Void = {}) {
-            self.said = said; self.list = list; self.seen = seen; self.before = before
+            self.said = said; self.list = list; self.seen = seen; self.frees = frees; self.before = before
             self.works = works.map { .init(work: $0, kind: .job, place: "Holiday", started: 90, doing: nil, state: ComputerStoreTests.done, tried: nil) }
         }
         private func add(_ s: String) { asked.withLock { $0.append(s) } }
@@ -236,15 +238,18 @@ import Testing
             return .init(news: 8, computer: .init(name: "Study", system: .linux, paused: nil), you: .init(name: "Priya", may: .onlyAi, leaves: nil, paused: false), others: [], ai: ai,
                          can: [], services: [], folders: [], ownFolder: nil, works: works, asks: [])
         }
-        func call(_ contract: Int, _ call: ComputerCall) async throws -> ComputerCallResult? {
+        func call(_ contract: Int, _ call: ComputerCall, id: String) async throws -> ComputerCallResult? {
             switch call {
             case .showList(let l): add("list \(l.work)"); return list
-            case .seen(let s): add("seen \(s.news)"); return seen
+            case .seen(let s): add("seen \(s.news)"); told.withLock { $0 = true }; return seen
+            case .start(let s):
+                add("start \(s.work)"); ids.withLock { _ = $0.insert(id) }
+                return frees && told.withLock { $0 } ? .work(works[0]) : .fault(.init(why: .endsNotSeen, seconds: nil, until: nil))
             default: add("?"); return .done
             }
         }
     }
-    private nonisolated static let done = ComputerWorkState.ended(.init(files: [], count: 1, parcels: [], bytesBefore: nil, moved: nil, folders: nil, undo: nil, leftBehind: nil))
+    private nonisolated static let done = ComputerWorkState.ended(.init(files: [], count: 1, parcels: [], bytesBefore: nil, moved: nil, folders: nil, undo: nil, leftBehind: nil, alreadyThere: nil))
     private func starts(_ now: Int = 200, _ line: @Sendable (String, String) -> (any ComputerLine)?) async throws { try await ComputerCatchUp.run(opened(), now: { now }, line: line) }
     private func nobody() async throws { try await starts { _, _ in Issue.record("asked"); return nil } }
     private func twoEnds() throws {
@@ -264,7 +269,7 @@ import Testing
         try twoEnds()
         let line = Line(hello(), ["w-1", "w-2"])
         try await starts { id, key in #expect(id == "c-1" && key == "key-1"); return line }
-        #expect(line.all == ["hello", "state 3", "state 3", "seen 8"])
+        #expect(line.all == ["hello", "state 3", "seen 8"])
         #expect(try kept(opened(), "c-1", "w-2")?.end?.state == Self.done && opened().book["c-1"]?.ends.isEmpty == true)
         try await nobody()
     }
@@ -273,7 +278,7 @@ import Testing
         try twoEnds()
         let line = Line(hello(), ["w-1"])
         try await starts { _, _ in line }
-        #expect(line.all == ["hello", "state 3", "state 3", "list w-2", "seen 6"])
+        #expect(line.all == ["hello", "state 3", "list w-2", "seen 6"])
         #expect(try opened().book["c-1"]?.ends == [7: .init(work: "w-2", unknown: .init(at: 200))])
     }
 
@@ -295,6 +300,27 @@ import Testing
         try await nobody()
         try hear(opened()) { $0.told("c-1", work: "w-2") }
         #expect(try opened().book["c-1"]?.gaveUp.isEmpty == true)
+    }
+
+    /// 20 works have ended, and the computer takes another one only after `seen`.
+    @Test func aStartThatIsRefusedForItsEndsFetchesThemAndGoesOutOnceMore() async throws {
+        func start(_ works: [String], frees: Bool = true) async throws -> (Bool, [String]) {
+            let store = opened(), line = Line(hello(), works, frees: frees)
+            let said = try await WorkStarts(store: store, computer: "c-1", pairing: pairing(store, "c-1"), contract: 3, line: line, now: { 200 }).start(.init(work: "w-9", what: .sort(.init(folder: "f-1", by: .day))))
+            #expect(line.ids.withLock { $0.count } == 1)
+            if case .work = said { return (true, line.all) }
+            guard case .fault(let f) = said, f.why == .endsNotSeen else { Issue.record("another answer"); return (false, line.all) }
+            return (false, line.all)
+        }
+        try twoEnds()
+        // Nothing may be said to be seen before the first end is here.
+        #expect(try await start(["w-2"], frees: false) == (false, ["start w-9", "state 3", "list w-1", "seen 4", "start w-9"]))
+        #expect(try await start(["w-1", "w-2"]) == (true, ["start w-9", "state 3", "seen 8", "start w-9"]))
+        #expect(try kept(opened(), "c-1", "w-1")?.end?.state == Self.done)
+        // Once, and not at all when there is nothing new to say.
+        #expect(try await start([]) == (false, ["start w-9"]))
+        try hear(opened()) { $0.shown("c-1", news: 9) }
+        #expect(try await start([], frees: false) == (false, ["start w-9", "seen 9", "start w-9"]))
     }
 
     @Test func seenIsSentUntilItIsConfirmed() async throws {

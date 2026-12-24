@@ -38,6 +38,26 @@ nonisolated enum WorkRules {
         return fit([work.tried?.worked ?? 0, work.tried?.failed ?? 0, stopped.open], all.count) ? all.suffix(stopped.open) : []
     }
 
+    /// "Go on" after a stop: what the next work is, nil when that is not offered. A `put` or a `sort` is the same again, because the computer
+    /// leaves out what is done. One before contract 3 does not say what it tried, and might put the same files there twice.
+    static func next(_ work: ComputerWork, _ what: ComputerWhat) -> ComputerWhat? {
+        if case .job(let job) = what {
+            let open = toGoOn(work, job)
+            return open.isEmpty ? nil : .job(.init(job: job.job, from: open))
+        }
+        guard case .stopped(let stopped) = work.state, isOver(work), stopped.open > 0, work.tried != nil || stopped.count == 0 else { return nil }
+        return what
+    }
+
+    /// What `Undo` gets for this work, nil when nothing can be taken back, and as long as a file is still being moved.
+    static func undo(_ work: ComputerWork) -> ComputerId? {
+        switch work.state {
+        case .ended(let o): o.undo
+        case .stopped(let s): isOver(work) ? s.undo : nil
+        default: nil
+        }
+    }
+
     /// "Try these again": of all reasons only this one can go away by itself.
     static func toTryAgain(_ work: ComputerWork) -> [ComputerPick] {
         isOver(work) ? (work.tried?.files ?? []).filter { $0.why == .tookTooLong }.map(\.file) : []

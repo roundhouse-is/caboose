@@ -58,6 +58,77 @@ private final class Here {}
         }
     }
 
+    @Test func goOnAndUndoAfterAnyWork() throws {
+        func what(_ j: JSON?) -> ComputerWhat? { j.flatMap { ContractReading.read(ComputerWhat.self, $0.encoded) } }
+        func same(_ a: ComputerWhat?, _ b: ComputerWhat?) throws -> Bool { let e = JSONEncoder(); e.outputFormatting = .sortedKeys; return try e.encode(a) == e.encode(b) }
+        for c in try cases("next", 10) {
+            let name = Comment(rawValue: c["name"]?.text ?? "")
+            let work = try work(state(c["state"]), c["tried"].flatMap { ContractReading.read(ComputerTried.self, $0.encoded) })
+            #expect(try same(WorkRules.next(work, #require(what(c["what"]))), what(c["next"])), name)
+            #expect(WorkRules.undo(work) == c["undo"]?.text, name)
+        }
+    }
+
+    @Test func filesThatWereThereAlreadyAreNotNothing() throws {
+        for c in try cases("puts", 8) {
+            let n = c.items ?? []
+            #expect(ComputerWords.put(.init(files: [], count: n[0].count ?? -1, parcels: [], bytesBefore: nil, moved: nil, folders: nil, undo: nil, leftBehind: nil, alreadyThere: n[1].count)) == n[2].text)
+        }
+    }
+
+    @Test func aKeptAnswerIsTakenUpAsLongAsThereIsSomethingNew() async throws {
+        func end(_ word: String?) throws -> KeptAnswer.End {
+            switch word { case "whole": .whole; case "brokeOff": .brokeOff; default: .refused(Refusal(why: try #require(word.flatMap(ComputerWhy.init)))) }
+        }
+        for c in try cases("takenUp", 5) {
+            let name = Comment(rawValue: c["name"]?.text ?? "")
+            var tries = (c["tries"]?.items ?? [])[...], asked: [Int] = []
+            let came = try await KeptAnswer.takeUp(c["here"]?.count ?? -1) { from in
+                asked.append(from)
+                let t = try #require(tries.popFirst()?.items)
+                return .init(bytes: t[0].count ?? -1, end: try end(t[1].text))
+            }
+            #expect(asked == c["asked"]?.items?.compactMap(\.count), name)
+            #expect(try came == end(c["end"]?.text), name)
+        }
+    }
+
+    private func card(_ ok: String) -> ComputerOkCard { .init(ok: ok, deed: .move, thing: "photos", place: .folder(.init(folder: "f-1", name: "Holiday", inside: nil)), count: 3, folders: nil, items: [], until: 0) }
+
+    /// Files are added while the person reads, so the second page belongs to another card.
+    @Test func aYesGoesOutOnlyForTheListThatWasRead() async throws {
+        var asked: [String?] = [], now = "o-1"
+        func move(_ n: Int) -> ComputerMove { .init(from: "\(n).jpg", to: "June/\(n).jpg") }
+        let lists = CardLists { _, after in
+            asked.append(after)
+            switch after {
+            case nil: return .moves(.init(moves: [move(1), move(2)], count: 3, more: "\(now):2", ok: now))
+            case "\(now):2": return .moves(.init(moves: [move(3)], count: 3, more: nil, ok: now))
+            default: return self.fault(.changed)
+            }
+        }
+        let first = try await lists.next("w-1", card("o-1")), whole = try #require(await lists.next("w-1", card("o-1"), first))
+        #expect(whole == CardList(ok: "o-1", moves: (1...3).map(move), count: 3, more: nil))
+        #expect(try await lists.next("w-1", card("o-1"), whole) == whole)
+        #expect(asked == [nil, "o-1:2"])
+        now = "o-2"; asked = []
+        #expect(try await lists.next("w-1", card("o-1"), first) == CardList(ok: "o-2", moves: [move(1), move(2)], count: 3, more: "o-2:2"))
+        #expect(asked == ["o-1:2", nil])
+        // A page of another card is never put behind the ones of before.
+        let mixed = CardLists { _, after in .moves(.init(moves: [move(4)], count: 1, more: nil, ok: after == nil ? "o-3" : "o-2")) }
+        #expect(try await mixed.next("w-1", card("o-1"), first) == CardList(ok: "o-3", moves: [move(4)], count: 1, more: nil))
+        // The newest card is not the one whose files were read.
+        var sent: [String] = []
+        let cards = CardAnswers(works: ComputerKeep(store).of("c-1"), now: { 100 }) { if case .allow(let a) = $0 { sent.append(a.ok) }; return .done }
+        _ = try await cards.answer("w-1", card("o-2"), first, yes: true, byItself: false); _ = try await cards.answer("w-1", card("o-2"), nil, yes: true, byItself: false)
+        #expect(sent == ["o-1", "o-2"])
+        // An older computer does not say whose list it is, and after the end there is none.
+        #expect(try await CardLists { _, _ in .moves(.init(moves: [move(1)], count: 1, more: nil, ok: nil)) }.next("w-1", card("o-7"))?.ok == "o-7")
+        for none in [nil, .tried(.init(asked: 1, worked: 1, failed: 0, files: [], more: nil)), fault(.changed)] as [ComputerCallResult?] {
+            #expect(try await CardLists { _, _ in none }.next("w-1", card("o-7")) == nil)
+        }
+    }
+
     @Test func aWordThatIsNotKnownBreaksNothing() throws {
         for c in try cases("reasons", 13).map(words) {
             let text = #"{"id":"k-1","result":{"type":"tried","content":{"asked":2,"worked":0,"failed":2,"files":[{"file":{"folder":"f-1","path":"why"},"why":"locked"},{"file":{"folder":"f-1","path":"b"},"why":"\#(c[0])"}],"more":null}}}"#
@@ -146,20 +217,20 @@ private final class Here {}
         #expect(try await ends(keep) { _, after in self.answers(after) }.fetch("w-2", nil) == .here)
         #expect(try onDisk("w-2")?.tried?.files.count == names.count)
         // Nothing failed, and an older computer has no list at all.
-        let done = ComputerWorkState.ended(.init(files: [], count: 3, parcels: [], bytesBefore: nil, moved: nil, folders: nil, undo: nil, leftBehind: nil))
+        let done = ComputerWorkState.ended(.init(files: [], count: 3, parcels: [], bytesBefore: nil, moved: nil, folders: nil, undo: nil, leftBehind: nil, alreadyThere: nil))
         for (id, tried) in [("w-3", ComputerTried(asked: 3, worked: 3, failed: 0, files: [], more: nil)), ("w-4", nil)] {
             #expect(try await ends(keep) { _, _ in self.fault(.failed) }.fetch(id, work(done, tried, id: id)) == .here)
             #expect(try onDisk(id)?.end?.state == done)
         }
         // The last file is being finished: nothing is kept yet.
-        let ending = ComputerWorkState.stopped(.init(there: false, done: [], count: 1, open: 2, leftBehind: nil, ending: true))
+        let ending = ComputerWorkState.stopped(.init(there: false, done: [], count: 1, open: 2, leftBehind: nil, ending: true, undo: nil))
         #expect(try await ends(keep) { _, after in self.answers(after) }.fetch("w-6", work(ending, id: "w-6")) == .notYet)
         #expect(try onDisk("w-6") == nil)
     }
 
     @Test func anEndThatTheComputerDoesNotHaveIsNotKnownInsteadOfWhole() async throws {
         let keep = ComputerKeep(store)
-        let done = ComputerWorkState.ended(.init(files: [], count: 3, parcels: [], bytesBefore: nil, moved: nil, folders: nil, undo: nil, leftBehind: nil))
+        let done = ComputerWorkState.ended(.init(files: [], count: 3, parcels: [], bytesBefore: nil, moved: nil, folders: nil, undo: nil, leftBehind: nil, alreadyThere: nil))
         // The last state did not show the work, and there is no list. The state is taken again and has it.
         #expect(try await ends(keep, state: [work(done)]) { _, _ in self.fault(.notFound) }.fetch("w-1", nil) == .here)
         #expect(try onDisk()?.end?.state == done)
@@ -211,6 +282,30 @@ private final class Here {}
         asked = 0
         #expect(try await list { one($0, "\($0)") }.fetch("w-5", work(failed, one(0, "0", failed: 1), id: "w-5")) == .here)
         #expect(asked == 0)
+    }
+
+    /// Such as after an update of the computer. Without it the end would hold back `seen` for days.
+    @Test func aMarkOfAnotherListBeginsAnewOnce() async throws {
+        let keep = ComputerKeep(store), old = page(nil)
+        try keep.change("c-1", "w-1", now: now) {
+            $0.shown = self.work(self.failed); $0.tried = .init(asked: old.asked, worked: old.worked, failed: old.failed, files: old.files, more: "old")
+        }
+        let list = ends(keep) { _, after in if after == "old" { self.asked.after.append(after); return self.fault(.changed) }; return self.answers(after) }
+        #expect(try await list.fetch("w-1", nil) == .here)
+        #expect(try asked.after == ["old", nil, "200", "400"] && onDisk()?.tried?.files.map(\.file.path) == names)
+        // One that says so again and again is asked another time.
+        var count = 0
+        let never = ends(keep) { _, after in count += 1; return after == nil ? .tried(self.page(nil)) : self.fault(.changed) }
+        #expect(try await never.fetch("w-2", work(failed, page(nil))) == .notYet)
+        #expect(count == 3)
+    }
+
+    /// With contract 3 a list that is not there means that the work is gone, and an empty one that every file worked.
+    @Test func anEmptyListIsAWholeEnd() async throws {
+        let none = ComputerTried(asked: 5, worked: 5, failed: 0, files: [], more: nil), keep = ComputerKeep(store)
+        #expect(try await ends(keep) { _, _ in .tried(none) }.fetch("w-1", nil) == .here)
+        #expect(try onDisk()?.tried == none && onDisk()?.unnamed == 0)
+        #expect(try await ends(keep) { _, _ in self.fault(.notFound) }.fetch("w-2", nil) == .notKnown)
     }
 
     @Test func aPageThatCameTwiceIsKeptOnce() async throws {
@@ -277,12 +372,12 @@ private final class Here {}
                 throw Ends()
             }
         }
-        for ok in ["o-1", "o-2", "o-2", "o-3"] { await #expect(throws: Ends.self) { _ = try await cards().answer("w-1", ok, yes: true, byItself: true) } }
+        for ok in ["o-1", "o-2", "o-2", "o-3"] { await #expect(throws: Ends.self) { _ = try await cards().answer("w-1", self.card(ok), nil, yes: true, byItself: true) } }
         #expect(known == [["o-1"], ["o-1", "o-2"], ["o-1", "o-2"], ["o-1", "o-2", "o-3"]])
         // Auto mode has said yes to it twice again, so the person is asked. Their own yes always goes out.
-        #expect(try await cards().answer("w-1", "o-4", yes: true, byItself: true) == nil)
+        #expect(try await cards().answer("w-1", card("o-4"), nil, yes: true, byItself: true) == nil)
         #expect(try sent.count == 4 && onDisk()?.cards.count == 3)
-        await #expect(throws: Ends.self) { _ = try await cards().answer("w-1", "o-4", yes: true, byItself: false) }
+        await #expect(throws: Ends.self) { _ = try await cards().answer("w-1", self.card("o-4"), nil, yes: true, byItself: false) }
         #expect(sent.last == ComputerAllow(work: "w-1", ok: "o-4", yes: true, rule: false))
         #expect(try onDisk()?.cards.last == .init(ok: "o-4", byItself: false))
     }

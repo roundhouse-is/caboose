@@ -77,7 +77,10 @@ import Testing
     func intends(_ kind: String, _ more: [String: Any] = [:]) async throws { try await atTheWindow("intent", more.merging(["kind": kind]) { a, _ in a }) }
     func happens(_ kind: String, _ more: [String: Any] = [:]) async throws { try await atTheWindow("happen", more.merging(["kind": kind]) { a, _ in a }) }
     func folders(_ kind: String, _ more: [String: Any]) async throws { try await atTheWindow("door/folders", more.merging(["kind": kind, "phone": try met.phone]) { a, _ in a }) }
-    func pace(holds: Bool) async throws { try await atTheWindow("door/pace", ["milliseconds": 0, "holds": holds]) }
+    /// `look` is the time in milliseconds for all files of a look.
+    func pace(holds: Bool, look: Int = 30_000) async throws {
+        try await atTheWindow("door/pace", ["milliseconds": 0, "holds": holds, "lookMilliseconds": look])
+    }
     func cut(after bytes: Int) async throws { try await atTheWindow("door/cut", ["phone": try met.phone, "after": bytes]) }
     func arrived(_ id: String) async throws -> Int { try await JSON.parse(view("door"))?.items?.first { $0["request"]?.text == id }?["times"]?.count ?? 0 }
     func comes(_ id: String) async throws { try await soon("the question \(id)") { try await arrived(id) > 0 ? true : nil } }
@@ -194,6 +197,18 @@ import Testing
     func ownFiles() async throws -> Int { try await own().reduce(0) { $0 + ($1.files ?? 1) } }
     func why(_ r: ComputerCallResult) -> ComputerWhy? { if case .fault(let f) = r { f.why } else { nil } }
 
+    /// What the app itself keeps of this computer, with the real key.
+    func stored(_ folder: URL) async throws -> ComputerStore {
+        let store = ComputerStore(folder), id = try met.computer, pairing = try store.meets(id, key: met.key, typed: true)
+        try await store.connected(id, pairing, hello(), now: now); try store.theyMatch(id, pairing, now: now)
+        return store
+    }
+    /// What came over the live line, and was shown up to `shown`.
+    func heard(_ store: ComputerStore, _ live: Live, shown: Int) throws {
+        let id = try met.computer, now = now
+        try store.change(id, #require(store.book[id]).pairing) { b in for l in live.heard { _ = b.hears(id, l, now: now) }; b.shown(id, news: shown) }
+    }
+
     func computer() throws -> KnownComputer { try #require(book[try met.computer]) }
     func stands(connected: Bool = true) throws -> Standing { Standing.of(try computer(), network: true, connected: connected, turn: nil, key: .there, now: now) }
     func work(_ id: String) throws -> ComputerWork? { try computer().state?.works.first { $0.work == id } }
@@ -211,7 +226,7 @@ import Testing
         private let into: AsyncStream<Came>.Continuation, reader: Task<Void, Never>
         private var lines: AsyncStream<Came>.AsyncIterator
         private var waits = 0
-        private(set) var news: [ComputerNews] = [], turns: [ComputerTurn] = []
+        private(set) var news: [ComputerNews] = [], heard: [ComputerLive] = [], turns: [ComputerTurn] = []
 
         init(_ talk: PretendTalk, _ bytes: URLSession.AsyncBytes) {
             self.talk = talk
@@ -234,6 +249,7 @@ import Testing
                 case .end: return false
                 case .line(let line):
                     let live = try #require(ContractReading.read(ComputerLive.self, line))
+                    heard.append(live)
                     if let n = talk.book.hears(try talk.met.computer, live, now: talk.now) { news.append(n.news) }
                     if case .turn(let t) = live { turns.append(t) }
                     return true
@@ -256,7 +272,7 @@ import Testing
         func did(_ work: String) async throws -> ComputerDid {
             try await until("the record of \(work)") { news.lazy.compactMap { if case .did(let d) = $0, d.work == work { d } else { nil } }.first }
         }
-        func workEnded() async throws { try await until("the news of its end") { news.contains { if case .workEnded = $0 { true } else { false } } ? true : nil } }
+        func workEnded(_ count: Int = 1) async throws { try await until("the news of \(count) ends") { news.filter { if case .workEnded = $0 { true } else { false } }.count >= count ? true : nil } }
         func untilItEnds() async throws { while try await hears() {} }
     }
 }

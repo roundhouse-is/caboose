@@ -42,8 +42,8 @@ nonisolated struct PlainLine {
         }
         func hello() async throws -> ComputerHello? { ContractReading.read(ComputerHello.self, try await ask("hello")) }
         func state(_ contract: Int) async throws -> ComputerState? { ContractReading.read(ComputerState.self, try await ask("\(contract)/state")) }
-        func call(_ contract: Int, _ call: ComputerCall) async throws -> ComputerCallResult? {
-            let id = RequestId.new(), said = try await ask("\(contract)/call", JSONEncoder().encode(ComputerCalled(id: id, call: call)))
+        func call(_ contract: Int, _ call: ComputerCall, id: String) async throws -> ComputerCallResult? {
+            let said = try await ask("\(contract)/call", JSONEncoder().encode(ComputerCalled(id: id, call: call)))
             return ContractReading.read(ComputerAnswered.self, said).flatMap { $0.id == id ? $0.result : nil }
         }
     }

@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import Synchronization
 import Testing
 @testable import Caboose
 
@@ -96,6 +97,28 @@ import Testing
         t.expect("the phone has it all", 204, try await t.drop("c-5"))
         t.expect("taken up after that", .tell, try await t.takeUp("c-5").refusal?.repeat)
         t.expect("one that never came", .sendAgain, try await t.takeUp("c-9").refusal?.repeat)
+
+        // A slow line: each try brings only a piece.
+        try await t.cut(after: 100)
+        var here = try await t.ask("f-1"), asked: [Int] = []
+        func taken(_ id: String, _ cut: Int?) async throws -> KeptAnswer.End {
+            try await KeptAnswer.takeUp(here.bytes.count) { from in
+                asked.append(from)
+                if let cut { try await t.cut(after: cut) }
+                let piece = try await t.takeUp(id, from: from)
+                if let status = piece.status, status != 200 { return .init(bytes: 0, end: .refused(piece.refusal)) }
+                here = here + piece
+                return .init(bytes: piece.bytes.count, end: here.whole ? .whole : .brokeOff)
+            }
+        }
+        let step = size / 6, end = try await taken("f-1", step)
+        t.expect("taken up in pieces", all: [true, true], [end == .whole, here.bytes == whole.bytes])
+        t.expect("where each try began", true, asked.count > 1 && zip(asked, asked.dropFirst()).allSatisfy(<))
+        try await t.cut(after: 100); here = try await t.ask("f-2"); asked = []
+        // When a line ends before the first byte, URLSession asks again by itself, so this try is a whole one.
+        t.expect("a line that ends before its first byte", all: [true, true, 1], [try await taken("f-2", 0) == .whole, here.bytes == whole.bytes, asked.count])
+        _ = try await t.drop("f-2")
+        if case .refused(let r) = try await taken("f-2", nil) { t.expect("a try that is refused", .tell, r?.repeat) } else { t.expect("a try that is refused", true, false) }
 
         // While it still grows.
         try await t.pace(holds: true); try await t.cut(after: 100)
@@ -241,7 +264,7 @@ import Testing
         }
         t.expect("cards of the same work until the person is asked", all: [4, [5, 6, 7, 8], 1], [cards.count, cards.map(\.count), try await t.state().works.count])
         t.expect("the same yes to the card before", .done, try await t.allow("w-1", cards[2].ok, yes: true, rule: true))
-        // The contract has no word for this. The computer of c780ae5 knows only the newest answer and says `changed`.
+        // The computer knows the last 50 answers.
         t.expect("the same yes to the first card", .done, try await t.allow("w-1", cards[0].ok, yes: true, rule: true))
         t.expect("a no to the first card", .changed, t.why(try await t.allow("w-1", cards[0].ok, yes: false)))
         t.expect("the yes of the person", .done, try await t.allow("w-1", card.ok, yes: true))
@@ -283,7 +306,9 @@ import Testing
         t.expect("Try these again", t.photos(9...9), again)
         try await t.breaks("IMG_0009.jpg", nil); try await t.start("w-2", t.smaller(again)); work = try await live.over("w-2")
         t.expect("the second try", all: [1, 0], [work.tried?.worked, work.tried?.failed])
-        t.expect("the list when all worked", .notFound, t.why(try await t.list("w-2")))
+        var none: ComputerTried?
+        if case .tried(let l) = try await t.list("w-2") { none = l }
+        t.expect("the list when all worked", ComputerTried(asked: 1, worked: 1, failed: 0, files: [], more: nil), none)
 
         try await t.adds("Film.mov"); try await t.takesAway("IMG_0002.jpg")
         try await t.start("w-3", t.smaller(t.photos(1...3) + t.picks("Film.mov") + t.photos(1...1))); work = try await live.over("w-3")
@@ -317,8 +342,8 @@ import Testing
         let newest = try #require(t.computer().ends.keys.max())
         t.book.shown(me, news: newest)
         func ends(_ list: @escaping (String, String?) async throws -> ComputerCallResult) -> WorkEnds { WorkEnds(works: ComputerKeep(file).of(me), now: { t.now }, state: { try await t.state().works }, showList: list) }
-        var died = false
-        do { _ = try await ends { work, after in if after == "400" { throw CancellationError() }; return try await t.list(work, after: after) }.fetch("w-1", t.work("w-1")) } catch is CancellationError { died = true }
+        var died = false, pages = 0
+        do { _ = try await ends { work, after in pages += 1; if pages == 2 { throw CancellationError() }; return try await t.list(work, after: after) }.fetch("w-1", t.work("w-1")) } catch is CancellationError { died = true }
         var kept = try ComputerKeep(file)[me, "w-1"]
         t.expect("the app ends after the second page", all: [true, 400, false], [died, kept?.tried?.files.count, kept?.whole])
         t.expect("may it say seen", true, try t.computer().seen < newest)
@@ -327,6 +352,7 @@ import Testing
         if case .tried(let page) = try await t.list("w-1") { again = page.files.count }
         t.expect("the list after that", 200, again)
 
+        let third = kept?.tried?.more
         // The app starts again.
         t.book = ComputerBook()
         try await t.paired(t.hello())
@@ -336,15 +362,174 @@ import Testing
         var asked: [String?] = []
         if try await ends({ work, after in asked.append(after); return try await t.list(work, after: after) }).fetch("w-1", t.work("w-1")) == .here { t.book.stored(me, work: "w-1") }
         kept = try ComputerKeep(file)[me, "w-1"]
-        t.expect("only the last page was asked for", ["400"], asked)
+        t.expect("only the last page was asked for", [third], asked)
         t.expect("all pages are on the phone", all, kept?.end?.tried?.files.map(\.file))
         t.expect("now it may", newest, try t.computer().seen)
         t.expect("seen", .done, try await t.seen(t.computer().seen))
         t.expect("the state has no such work any more", 0, try await t.state().works.count)
-        // The live line should say every change. The one of c780ae5 says nothing here.
         t.expect("the live line says so too", true, await (try? live.until("a new state") { try t.work("w-1") == nil ? true : nil }) != nil)
         t.expect("the list is gone there", .notFound, t.why(try await t.list("w-1")))
         t.expect("the same work again", .expired, t.why(try await t.start("w-1", t.smaller(all))))
+    }
+
+    /// The files behind a card come in pages, and the card changes while the person reads.
+    @Test(has("pages")) func aListThatChangesWhileItIsRead() async throws {
+        let t = try PretendTalk("pages"), file = keep("pages")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try await t.hasPhotos(450)
+        let live = try await t.live(), me = try t.met.computer
+        try await t.sort("w-1")
+        let card = try await live.card("w-1"), lists = CardLists { try await t.list($0, after: $1) }
+        func next(_ shown: CardList?) async throws -> CardList { try #require(await lists.next("w-1", card, shown)) }
+        func answer(_ list: CardList?, _ yes: Bool) async throws -> ComputerCallResult? {
+            try await CardAnswers(works: ComputerKeep(file).of(me), now: { t.now }) { try await t.call($0) }.answer("w-1", card, list, yes: yes, byItself: false)
+        }
+        let first = try await next(nil)
+        t.expect("the first page", all: [card.ok, 200, 450, true], [first.ok, first.moves.count, first.count, first.more != nil])
+        let whole = try await next(next(first))
+        t.expect("all pages", all: [card.ok, 450, nil], [whole.ok, Set(whole.moves.map(\.from)).count, whole.more])
+        // A file comes, so the yes makes a new card.
+        try await t.adds("New.jpg")
+        t.expect("a yes to what was read", .done, try await answer(whole, true))
+        let newer = try await live.card("w-1", not: [card.ok])
+        t.expect("the next page of the old list", .changed, t.why(try await t.list("w-1", after: first.more)))
+        let anew = try await next(first)
+        t.expect("the list begins anew", all: [newer.ok, 200, 451], [anew.ok, anew.moves.count, anew.count])
+        t.expect("a no with the list of the old card", .changed, try await answer(first, false).flatMap(t.why))
+        t.expect("the old card and the list of the new one", .done, try await answer(next(next(anew)), true))
+        t.expect("the end", 451, try await live.over("w-1").ended?.moved)
+        t.expect("the list after the end", nil, try await lists.next("w-1", card))
+
+        // A job of which the list is read while it goes on.
+        try await t.folders("folderIsAdded", ["name": "Party", "photos": 450])
+        let party = try #require(await t.state().folders.first { $0.name == "Party" }).folder
+        let all = t.photos(1...450).map { ComputerPick(folder: party, path: $0.path) }
+        for p in all { try await t.folders("fileIsBroken", ["folder": party, "path": p.path, "why": "locked"]) }
+        try await t.pace(holds: true); try await t.start("w-2", t.smaller(all)); try await t.atAFile()
+        let early = moves(try await t.list("w-2"))
+        t.expect("the list while it goes on", all: [200, 450, true, nil], [early?.moves.count, early?.count, early?.more != nil, early?.ok])
+        try await t.pace(holds: false)
+        let over = try await live.over("w-2")
+        t.expect("its next page after the end", .changed, t.why(try await t.list("w-2", after: early?.more)))
+        try ComputerKeep(file).change(me, "w-2", now: t.now) { $0.shown = over; $0.tried = .init(asked: 450, worked: 0, failed: 450, files: [], more: early?.more) }
+        var asked: [String?] = []
+        let came = try await WorkEnds(works: ComputerKeep(file).of(me), now: { t.now }, state: { try await t.state().works }) { asked.append($1); return try await t.list($0, after: $1) }.fetch("w-2", nil)
+        t.expect("the end begins its list anew", all: [true, 4, early?.more, nil], [came == .here, asked.count] + asked.prefix(2).map { $0 as AnyHashable? })
+        t.expect("all of it", all, try ComputerKeep(file)[me, "w-2"]?.tried?.files.map(\.file))
+    }
+
+    /// A stopped put or sort goes on as the same again.
+    @Test(has("again")) func theSameAgainAfterAStop() async throws {
+        let t = try PretendTalk("again")
+        try await t.hasPhotos(5)
+        let live = try await t.live()
+        try await t.start("w-1", t.smaller(t.photos(1...5)))
+        let made = try #require(await live.over("w-1").ended).files
+        func put(_ inside: String) -> ComputerWhat { .put(.init(work: "w-1", folder: "f-1", inside: inside)) }
+        func yes(_ work: String) async throws -> Int { let c = try await live.card(work); try await t.allow(work, c.ok, yes: true); return c.count }
+        func text(_ w: ComputerWhat?) throws -> String { let e = JSONEncoder(); e.outputFormatting = .sortedKeys; return String(decoding: try e.encode(w), as: UTF8.self) }
+        for (name, what) in [("put", put("Small")), ("sort", .sort(.init(folder: "f-1", by: .day)))] {
+            let puts = name == "put"
+            try await t.pace(holds: true); try await t.start("\(name)-1", what: what); _ = try await yes("\(name)-1"); try await t.atAFile()
+            try await t.endsOneFile(); try await t.goesOnToTheNext()
+            try await t.stop("\(name)-1")
+            let ending = try await live.until("the stop") { try t.work("\(name)-1").flatMap { $0.stopped == nil ? nil : $0 } }
+            if ending.stopped?.ending == true { t.expect("\(name): Undo while it is ending", all: [nil, nil], [ending.stopped?.undo, WorkRules.undo(ending)]) }
+            try await t.pace(holds: false)
+            let work = try await live.over("\(name)-1"), stopped = try #require(work.stopped)
+            t.expect("\(name): stopped in the middle", all: [5, true, stopped.undo], [stopped.count + stopped.open, stopped.count > 0 && stopped.open > 0, try await live.did("\(name)-1").did])
+            let next = try #require(WorkRules.next(work, what))
+            t.expect("\(name): Go on is the same again", try text(what), try text(next))
+            try await t.start("\(name)-2", what: next)
+            t.expect("\(name): its card has only the rest", stopped.open, try await yes("\(name)-2"))
+            let rest = try await live.over("\(name)-2")
+            t.expect("\(name): the rest", all: [stopped.open, puts ? stopped.count : nil], [puts ? rest.ended?.count : rest.ended?.moved, rest.ended?.alreadyThere])
+            try await t.start("\(name)-3", what: what)
+            let end = try await live.over("\(name)-3").ended
+            t.expect("\(name): once more", all: [0, puts ? 5 : nil, nil], [puts ? end?.count : end?.moved, end?.alreadyThere, end?.undo])
+            if puts { t.expect("in words", "5 files are there already.", end.map(ComputerWords.put)) }
+            t.expect("\(name): Undo of the stopped one", .done, try await t.undo(#require(WorkRules.undo(work))))
+            t.expect("\(name): Undo of the other", .done, try await t.undo(#require(WorkRules.undo(rest))))
+        }
+        // One is gone from the own folder, and then all.
+        func goes(_ path: String) async throws { try await t.folders("fileIsTakenAway", ["folder": "own", "path": path]) }
+        try await goes(made[0].path); try await t.start("w-2", what: put("Two"))
+        t.expect("one is gone: the card", 4, try await yes("w-2"))
+        try await live.over("w-2"); try await t.start("w-3", what: put("Two"))
+        let three = try await live.over("w-3")
+        t.expect("the others are there already", all: [0, 4], [three.ended?.count, three.ended?.alreadyThere])
+        t.expect("the one that is gone", ["\(made[0].path) changed"], reasons(three))
+        for m in made.dropFirst() { try await goes(m.path) }
+        try await t.start("w-4", what: put("Four"))
+        let four = try await live.over("w-4")
+        t.expect("none is there any more", all: [ComputerWhy.changed, 5], [four.failed, reasons(four)?.count])
+    }
+
+    private nonisolated final class Watched: ComputerLine {
+        let line: any ComputerLine, calls = Mutex<[(String, String)]>([])
+        init(_ line: any ComputerLine) { self.line = line }
+        func hello() async throws -> ComputerHello? { try await line.hello() }
+        func state(_ contract: Int) async throws -> ComputerState? { try await line.state(contract) }
+        func call(_ contract: Int, _ call: ComputerCall, id: String) async throws -> ComputerCallResult? {
+            let name = switch call { case .start: "start"; case .seen: "seen"; default: "" }
+            if !name.isEmpty { calls.withLock { $0.append((name, id)) } }
+            return try await line.call(contract, call, id: id)
+        }
+    }
+
+    /// The computer takes no work before the phone has seen the ends of 20.
+    @Test(has("twenty")) func twentyEndsThatWereNotSeen() async throws {
+        let t = try PretendTalk("twenty"), folder = keep("twenty")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try await t.hasPhotos(30)
+        let store = try await t.stored(folder), live = try await t.live(), me = try t.met.computer
+        defer { try? store.disconnect(me) }
+        for n in 1...19 { try await t.start("e-\(n)", t.smaller(t.photos(n...n))); try await live.over("e-\(n)") }
+        try await t.pace(holds: true)
+        for n in 20...24 { t.expect("work \(n)", nil, t.why(try await t.start("e-\(n)", t.smaller(t.photos(n...n))))) }
+        t.expect("a sixth open one", .tooMany, t.why(try await t.start("e-25", t.smaller(t.photos(25...25)))))
+        t.expect("the state has all, open ones first", (Array(20...24) + Array(1...19)).map { "e-\($0)" }, try await t.state().works.map(\.work))
+        try await t.pace(holds: false); for n in 20...24 { try await live.over("e-\(n)") }
+        try await live.workEnded(24)
+        let newest = try #require(t.computer().ends.keys.max()), pairing = try #require(store.book[me]).pairing
+        let line = Watched(PlainLine(door: t.door).with(try t.met.key))
+        let starts = WorkStarts(store: store, computer: me, pairing: pairing, contract: t.contract, line: line, now: { Int(Date().timeIntervalSince1970) })
+        let one = ComputerStart(work: "w-1", what: .job(t.smaller(t.photos(26...26))))
+        try t.heard(store, live, shown: 0)
+        t.expect("a start before the ends were shown", .endsNotSeen, try await starts.start(one).flatMap(t.why))
+        try t.heard(store, live, shown: newest); line.calls.withLock { $0 = [] }
+        var taken = false
+        if case .work = try await starts.start(one) { taken = true }
+        t.expect("a start after that", true, taken)
+        let calls = line.calls.withLock { $0 }
+        t.expect("what went out", all: [["start", "seen", "start"], 1], [calls.map(\.0), Set(calls.filter { $0.0 == "start" }.map(\.1)).count])
+        t.expect("the ends are on the phone", 24, try (1...24).filter { try store.works(me, pairing)["e-\($0)"]?.whole == true }.count)
+        t.expect("and gone there", ["w-1"], try await t.state().works.map(\.work))
+    }
+
+    /// The look at the start of the app, over the plain line and with the key of the store.
+    @Test(has("wakes")) func theAppStartsAgain() async throws {
+        let t = try PretendTalk("wakes"), folder = keep("wakes"), all = t.photos(1...250)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try await t.hasPhotos(250)
+        for p in all { try await t.breaks(p.path, "locked") }
+        let live = try await t.live(), me = try t.met.computer
+        _ = try await t.stored(folder)
+        try await t.start("w-1", t.smaller(all)); try await live.over("w-1")
+        try await t.breaks("IMG_0001.jpg", nil); try await t.start("w-2", t.smaller(t.photos(1...1))); try await live.over("w-2")
+        try await live.workEnded(2)
+        let newest = try #require(t.computer().ends.keys.max())
+        try t.heard(ComputerStore(folder), live, shown: newest)
+        let store = ComputerStore(folder), door = t.door
+        defer { try? store.disconnect(me) }
+        t.expect("before the look", all: [true, 2], [try #require(store.book[me]).seen < newest, try await t.state().works.count])
+        try await ComputerCatchUp.run(store, now: { Int(Date().timeIntervalSince1970) }, line: { PlainLine(door: door).with($1) })
+        let known = try #require(ComputerStore(folder).book[me])
+        t.expect("seen and confirmed, on the disk", [newest, newest, 0], [known.seen, known.confirmed, known.ends.count])
+        let disk = ComputerStore(folder), works = disk.works(me, known.pairing)
+        t.expect("the end that did not work, on the disk", all, try works["w-1"]?.end?.tried?.files.map(\.file))
+        t.expect("and the other", 1, try works["w-2"]?.end?.tried?.worked)
+        t.expect("they are gone there", 0, try await t.state().works.count)
     }
 
     @Test(has("joins")) func joining() async throws {
@@ -390,6 +575,9 @@ import Testing
         t.expect("no time for a large one and those behind it", [usual, .notKnown, .notKnown], try await look("Usual.pdf", "Large.pdf", "Locked.pdf"))
         t.expect("the same PDF twice, to split", [usual, usual], try await look("Usual.pdf", "Usual.pdf", job: .splitPdf(.init(pages: ["1"]))))
         t.expect("a look changes and keeps nothing", [0, 0], [try await t.state().works.count, try await t.own().count])
+        try await t.pace(holds: true, look: 50)
+        t.expect("the time for a look is up", [.notKnown, .notKnown], try await look("Usual.pdf", "Plain.pdf"))
+        try await t.pace(holds: false)
         func raw(_ folder: String, _ count: Int) async throws -> ComputerCallResult {
             try await t.call(.lookInto(.init(job: join, from: Array(repeating: ComputerPick(folder: folder, path: "Plain.pdf"), count: count))))
         }
@@ -441,13 +629,14 @@ import Testing
         try await t.pace(holds: true); try await t.allow("w-1", card.ok, yes: true); try await t.atAFile()
         t.expect("stop in the middle of a move", .done, try await t.stop("w-1"))
         var stopped = try await live.until("the stop") { try t.work("w-1")?.stopped }
-        t.expect("it is ending", all: [true, 0, 5, false], [stopped.ending, stopped.count, stopped.open, try t.work("w-1").map(WorkRules.isOver)])
+        t.expect("it is ending", all: [true, 0, 5, false, nil], [stopped.ending, stopped.count, stopped.open, try t.work("w-1").map(WorkRules.isOver), stopped.undo])
         t.expect("the same folder while it is ending", .busy, t.why(try await t.sort("w-2")))
         try await t.pace(holds: false)
         stopped = try #require(await live.over("w-1").stopped)
         t.expect("the last file has arrived", all: [nil, 1, 4], [stopped.ending, stopped.count, stopped.open])
         let did = try await live.did("w-1")
         t.expect("Undo is offered", true, WorkRules.mayUndo(did, try t.computer().state?.works ?? [], now: Int(did.undoUntil ?? 0) - 1))
+        t.expect("the state says the same Undo", did.did, try t.work("w-1").flatMap(WorkRules.undo))
         t.expect("Undo", .done, try await t.undo(did.did))
         t.expect("the refused work once more", nil, t.why(try await t.sort("w-2")))
         try await t.allow("w-2", live.card("w-2").ok, yes: false); try await live.over("w-2")

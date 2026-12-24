@@ -7,9 +7,10 @@ nonisolated struct CardAnswers {
     let now: () -> Int
     let call: (ComputerCall) async throws -> ComputerCallResult?
 
-    /// `byItself` is the yes of auto mode or "always". Nil when that may not answer this card any more: then nothing was sent, and the person
+    /// `list` is what the person has read of the files, nil when only the card was shown. `byItself` is the yes of auto mode or "always". Nil when that may not answer this card any more: then nothing was sent, and the person
     /// is asked.
-    func answer(_ work: ComputerId, _ ok: ComputerId, yes: Bool, byItself: Bool) async throws -> ComputerCallResult? {
+    func answer(_ work: ComputerId, _ card: ComputerOkCard, _ list: CardList?, yes: Bool, byItself: Bool) async throws -> ComputerCallResult? {
+        let ok = list?.ok ?? card.ok
         var may = true
         _ = try works.change(work, now()) { w in
             may = !byItself || WorkRules.byItself(w.cards, ok: ok)
