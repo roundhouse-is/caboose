@@ -1,0 +1,27 @@
+package app.caboose.computer
+
+/** Which contract number both sides use, or who has to update first. */
+sealed interface CommonContract {
+    data class Use(val number: Int) : CommonContract
+    data class Update(val who: ComputerWhy) : CommonContract
+}
+
+/** What the contract asks of the phone beside its types. The iPhone app has the same rules, held by the vectors in `computer/`. */
+object ContractRules {
+    private const val LETTERS = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
+
+    /** The 12 letters and digits of a code as somebody typed it, or null. Only a to z are made large: a sharp s would become two letters. */
+    fun typedCode(typed: String): String? = typed.filterNot { it.isWhitespace() || it == '-' }
+        .map { if (it in 'a'..'z') it - 32 else it }.joinToString("")
+        .takeIf { code -> code.length == 12 && code.all { it in LETTERS } }
+
+    /** The highest number that both speak. */
+    fun common(phone: ComputerVersions, computer: ComputerVersions): CommonContract = when {
+        phone.newest < computer.oldest -> CommonContract.Update(ComputerWhy.UpdatePhone)
+        computer.newest < phone.oldest -> CommonContract.Update(ComputerWhy.UpdateComputer)
+        else -> CommonContract.Use(minOf(phone.newest, computer.newest))
+    }
+
+    /** What the phone signs when the person picked a file. */
+    fun pickText(computer: ComputerId, list: ComputerId, file: ComputerId) = "caboose-pick-1|$computer|$list|$file"
+}
