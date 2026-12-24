@@ -27,6 +27,12 @@ nonisolated enum ContractRules {
         return .use(min(phone.newest, computer.newest))
     }
 
-    /// What the phone signs when the person picked a file.
-    static func pickText(computer: ComputerId, list: ComputerId, file: ComputerId) -> String { "caboose-pick-1|\(computer)|\(list)|\(file)" }
+    /// What the phone signs when the person picked a file. Nil when an id has another form: it could move a mark to another place.
+    static func pickText(computer: ComputerId, list: ComputerId, file: ComputerId) -> String? {
+        [computer, list, file].allSatisfy(RequestId.fits) ? "caboose-pick-1|\(computer)|\(list)|\(file)" : nil
+    }
+
+    /// Where an answer or a file is fetched, below the number of the contract. Nil when the id has another form and could lead elsewhere.
+    static func answerPath(_ request: ComputerId) -> String? { RequestId.fits(request) ? "answer/\(request)" : nil }
+    static func parcelPath(_ parcel: ComputerId) -> String? { RequestId.fits(parcel) ? "parcel/\(parcel)" : nil }
 }

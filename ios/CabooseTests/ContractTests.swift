@@ -56,6 +56,38 @@ private final class Here {}
         }
     }
 
+    private func read<T: Codable>(_ type: T.Type, _ j: JSON) throws -> JSON {
+        let it = try #require(ContractReading.read(type, j.encoded)), data = try JSONEncoder().encode(it)
+        return try #require(JSON.parse(String(decoding: data, as: UTF8.self)))
+    }
+
+    @Test func numbersAndNamesAreMadeFitWhenTheyAreRead() throws {
+        let doc = try vector("reading"), texts = try #require(doc["texts"]?.items), messages = try #require(doc["messages"]?.items)
+        #expect(texts.count == 11 && messages.count == 6)
+        for c in texts {
+            #expect(ComputerText.clean(c["given"]?.text ?? "", c["most"]?.text == "name" ? ComputerText.name : ComputerText.file) == c["clean"]?.text, "\(c.encoded)")
+        }
+        for c in messages {
+            let type = try #require(types[c["type"]?.text ?? ""]), given = try #require(c["given"]), want = try #require(c["want"])
+            #expect(try meaning(read(type, given)) == meaning(want), "\(c["name"]?.text ?? "")")
+        }
+        // What the computer says in earnest stays as it is.
+        for f in try #require(vector("wire").fields) where f.key != "Called" {
+            let type = try #require(types[f.key])
+            for (i, e) in (f.value.items ?? []).enumerated() { #expect(try meaning(read(type, e)) == meaning(e), "\(f.key) \(i)") }
+        }
+        #expect(ComputerPick(folder: "f-1", path: "a\u{202E}\n.jpg").shown == "a .jpg")
+    }
+
+    @Test func anIdOfAnotherFormGoesNowhere() {
+        #expect(ContractRules.answerPath("q-1") == "answer/q-1" && ContractRules.parcelPath("p-1") == "parcel/p-1")
+        for id in ["../state", "q-1?from=0", "q|1", ""] {
+            #expect(ContractRules.answerPath(id) == nil && ContractRules.parcelPath(id) == nil, "\(id)")
+            #expect(ContractRules.pickText(computer: id, list: "a-1", file: "a-1") == nil && ContractRules.pickText(computer: "a-1", list: id, file: "a-1") == nil)
+            #expect(ContractRules.pickText(computer: "a-1", list: "a-1", file: id) == nil)
+        }
+    }
+
     /// The computer leaves out what a later contract added, so such a message is an error and not something to guess at.
     @Test func aCaseThatIsNotKnownYetIsRefused() {
         for e in [#"{"type":"later"}"#, #"{"type":"news","content":{"n":1,"at":1,"news":{"type":"later"}}}"#] {
@@ -123,7 +155,7 @@ private final class Here {}
         let der = try #require(Data(base64Encoded: doc["public"]?.text ?? "")), key = try P256.Signing.PublicKey(derRepresentation: der)
         #expect(cases.map { $0["fits"]?.flag } == [true, false, false, false, false])
         for c in cases {
-            let text = ContractRules.pickText(computer: c["computer"]?.text ?? "", list: c["list"]?.text ?? "", file: c["file"]?.text ?? "")
+            let text = try #require(ContractRules.pickText(computer: c["computer"]?.text ?? "", list: c["list"]?.text ?? "", file: c["file"]?.text ?? ""))
             #expect(text == c["text"]?.text)
             let proof = try P256.Signing.ECDSASignature(derRepresentation: #require(Data(base64Encoded: c["proof"]?.text ?? "")))
             #expect(key.isValidSignature(proof, for: Data(text.utf8)) == c["fits"]?.flag, "\(c)")

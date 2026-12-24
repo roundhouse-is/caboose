@@ -22,8 +22,7 @@ nonisolated enum BeforeStart: Equatable, Sendable {
         switch look {
         case .willLose(let l):
             let what = LeftBehind.read(l.leftBehind)
-            // Something is lost that this app has no word for.
-            return l.leftBehind.isEmpty ? .nothingIsLost : what.isEmpty ? .notKnown : .willLose(what)
+            return what.isEmpty ? .nothingIsLost : .willLose(what)
         case .inTheWay(let l): return .inTheWay(l.why)
         case .notLookedAt: return .notKnown
         }

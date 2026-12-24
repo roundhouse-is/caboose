@@ -48,7 +48,7 @@ nonisolated struct Refusal: Equatable, Sendable {
     /// From the body of an answer, under `/caboose/` or `/v1/`. Nil when it is not from Caboose, such as the fault of a service. A reason that
     /// this app does not know counts as `failed`.
     static func read(_ body: String) -> Refusal? {
-        guard let all = JSON.parse(body), all.fields != nil else { return nil }
+        guard let all = JSON.parse(body).map(ContractReading.known), all.fields != nil else { return nil }
         let error = all["error"].flatMap { $0.fields == nil ? nil : $0 }
         if let error, error["type"]?.text != "caboose" { return nil }
         let fault = error ?? all

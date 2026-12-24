@@ -160,11 +160,11 @@ import Testing
         if let purpose { headers["Caboose-For"] = purpose }
         return try await got(request("\(door)/v1/chat/completions", #"{"model":"answers","stream":true,"messages":[{"role":"user","content":"Pack for three rainy days in March"}]}"#, headers: headers))
     }
-    func takeUp(_ id: String, from: Int = 0) async throws -> Got { try await got(request(inside("\(contract)/answer/\(id)?from=\(from)"))) }
+    func takeUp(_ id: String, from: Int = 0) async throws -> Got { try await got(request(inside("\(contract)/\(ContractRules.answerPath(id) ?? "")?from=\(from)"))) }
     /// The phone has it all, or somebody pressed Stop.
-    func drop(_ id: String) async throws -> Int? { try await got(request(inside("\(contract)/answer/\(id)"), method: "DELETE")).status }
+    func drop(_ id: String) async throws -> Int? { try await got(request(inside("\(contract)/\(ContractRules.answerPath(id) ?? "")"), method: "DELETE")).status }
     func parcel(_ id: String, range: String? = nil, method: String? = nil) async throws -> Got {
-        try await got(request(inside("\(contract)/parcel/\(id)"), method: method, headers: range.map { ["Range": "bytes=\($0)"] } ?? [:]))
+        try await got(request(inside("\(contract)/\(ContractRules.parcelPath(id) ?? "")"), method: method, headers: range.map { ["Range": "bytes=\($0)"] } ?? [:]))
     }
 
     // Works

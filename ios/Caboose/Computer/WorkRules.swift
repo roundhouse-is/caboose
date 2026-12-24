@@ -22,13 +22,20 @@ nonisolated enum WorkRules {
         return joins(job) ? job.from : job.from.filter { seen.insert($0).inserted }
     }
 
+    /// Numbers of a computer: none is below zero, and together they are `all`.
+    private static func fit(_ counts: [Int], _ all: Int) -> Bool {
+        var rest = all
+        for c in counts { guard c >= 0, c <= rest else { return false }; rest -= c }
+        return rest == 0
+    }
+
     /// "Go on" after a stop: the files that were never tried, for a new work. A job takes its files in their order, so they are the last ones.
     /// Empty when there is nothing to go on with, or when the numbers do not say which: a computer before contract 3 counts those that did
     /// not work among the open ones.
     static func toGoOn(_ work: ComputerWork, _ job: ComputerWhatJobInner) -> [ComputerPick] {
         guard case .stopped(let stopped) = work.state, isOver(work) else { return [] }
-        let all = asked(job), tried = work.tried.map { $0.worked + $0.failed } ?? 0
-        return tried + stopped.open == all.count ? all.suffix(stopped.open) : []
+        let all = asked(job)
+        return fit([work.tried?.worked ?? 0, work.tried?.failed ?? 0, stopped.open], all.count) ? all.suffix(stopped.open) : []
     }
 
     /// "Try these again": of all reasons only this one can go away by itself.
@@ -41,7 +48,7 @@ nonisolated enum WorkRules {
     static func withoutThoseInTheWay(_ work: ComputerWork, _ job: ComputerWhatJobInner) -> [ComputerPick] {
         guard let tried = work.tried, joins(job), case .failed = work.state else { return [] }
         let inTheWay = Set(tried.files.map(\.file)), fine = job.from.filter { !inTheWay.contains($0) }
-        return fine.count == tried.asked - tried.worked - tried.failed ? fine : []
+        return fit([tried.worked, tried.failed, fine.count], tried.asked) ? fine : []
     }
 
     /// `works` are those of the state.

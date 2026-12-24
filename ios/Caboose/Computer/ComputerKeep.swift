@@ -22,6 +22,24 @@ nonisolated extension ComputerWork {
     func with(_ tried: ComputerTried?) -> ComputerWork { .init(work: work, kind: kind, place: place, started: started, doing: doing, state: state, tried: tried) }
 }
 
+nonisolated extension URL {
+    /// Writes a file anew. It is on the disk when the call comes back, and the old one stays until then. Its folder is in no backup.
+    func replace(with data: Data) throws {
+        var folder = deletingLastPathComponent(), out = URLResourceValues()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        out.isExcludedFromBackup = true
+        try folder.setResourceValues(out)
+        let next = appendingPathExtension("new")
+        // iOS starts the app in the background only after the first unlock.
+        try data.write(to: next, options: .completeFileProtectionUntilFirstUserAuthentication)
+        let h = try FileHandle(forWritingTo: next)
+        defer { try? h.close() }
+        // `synchronize` alone may leave it in the memory of the disk.
+        if fcntl(h.fileDescriptor, F_FULLFSYNC) == -1 { try h.synchronize() }
+        guard rename(next.path, path) == 0 else { throw CocoaError(.fileWriteUnknown) }
+    }
+}
+
 /// One file, which has to lie outside of the backup. Every change is on the disk when the call comes back.
 nonisolated final class ComputerKeep: @unchecked Sendable {
     /// As long as the computer keeps the end of a work.
@@ -48,15 +66,18 @@ nonisolated final class ComputerKeep: @unchecked Sendable {
         get throws { try lock.withLock { try all().first { $0.computer == computer && $0.work == work } } }
     }
 
-    /// `f` gets what is there, or an empty one.
+    /// `f` gets what is there, or an empty one. Others go after a week, but only when nothing is missing any more: a clock that is wrong for a
+    /// moment must not take an end away that is still on its way.
     @discardableResult func change(_ computer: ComputerId, _ work: ComputerId, now: Int, _ f: (inout KeptWork) -> Void) throws -> KeptWork {
         try lock.withLock {
             var all = try all()
             let i = all.firstIndex { $0.computer == computer && $0.work == work }
-            var it = i.map { all.remove(at: $0) } ?? KeptWork(computer: computer, work: work, at: now)
+            let was = i.map { all.remove(at: $0) } ?? KeptWork(computer: computer, work: work, at: now)
+            var it = was
             f(&it)
+            if it == was { return was }
             it.at = now
-            try save(all.filter { $0.at > now - Self.week } + [it])
+            try save(all.filter { !($0.whole && $0.at <= now - Self.week) } + [it])
             return it
         }
     }
@@ -65,8 +86,8 @@ nonisolated final class ComputerKeep: @unchecked Sendable {
     func without(_ computer: ComputerId) throws { try lock.withLock { try save(all().filter { $0.computer != computer }) } }
 
     private func save(_ new: [KeptWork]) throws {
-        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try JSONEncoder().encode(new).write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        if try new == all() { return }
+        try file.replace(with: JSONEncoder().encode(new))
         known = new
     }
 }

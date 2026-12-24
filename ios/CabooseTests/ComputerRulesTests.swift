@@ -75,7 +75,7 @@ private final class Here {}
 
     @Test func aQuestionIsSentAgainOnlyWhenItNeverCame() throws {
         let doc = try vector("refusals"), cases = try #require(doc["refusals"]?.items), ids = try #require(doc["ids"]?.items)
-        #expect(cases.count == 17 && ids.count == 10)
+        #expect(cases.count == 19 && ids.count == 10)
         for c in cases {
             let name = Comment(rawValue: c["name"]?.text ?? ""), got = try Refusal.read(#require(c["body"]?.text))
             #expect(got?.why.rawValue == c["refusal"]?["why"]?.text, name)

@@ -199,7 +199,8 @@ import Testing
         guard case .found(let found) = try await find() else { throw PretendTalk.Stuck(description: "nothing found") }
         t.expect("find the contract", ["Rent increase.pdf", "Rental contract 2024.pdf"], found.files.map(\.name))
         func proof(_ file: String, _ key: SecureEnclave.P256.Signing.PrivateKey) throws -> String {
-            try key.signature(for: Data(ContractRules.pickText(computer: t.met.computer, list: found.list, file: file).utf8)).derRepresentation.base64EncodedString()
+            let text = try #require(ContractRules.pickText(computer: t.met.computer, list: found.list, file: file))
+            return try key.signature(for: Data(text.utf8)).derRepresentation.base64EncodedString()
         }
         func take(_ file: String, _ proof: String, list: String? = nil) async throws -> ComputerCallResult { try await t.call(.take(.init(list: list ?? found.list, file: file, proof: proof))) }
         let file = found.files[0].file, other = found.files[1].file
@@ -315,7 +316,7 @@ import Testing
         try await live.workEnded()
         let newest = try #require(t.computer().ends.keys.max())
         t.book.shown(me, news: newest)
-        func ends(_ list: @escaping (String, String?) async throws -> ComputerCallResult) -> WorkEnds { WorkEnds(keep: ComputerKeep(file), computer: me, now: { t.now }, showList: list) }
+        func ends(_ list: @escaping (String, String?) async throws -> ComputerCallResult) -> WorkEnds { WorkEnds(keep: ComputerKeep(file), computer: me, now: { t.now }, state: { try await t.state().works }, showList: list) }
         var died = false
         do { _ = try await ends { work, after in if after == "400" { throw CancellationError() }; return try await t.list(work, after: after) }.fetch("w-1", t.work("w-1")) } catch is CancellationError { died = true }
         var kept = try ComputerKeep(file)[me, "w-1"]
@@ -333,7 +334,7 @@ import Testing
         try await live.workEnded()
         t.book.shown(me, news: newest)
         var asked: [String?] = []
-        if try await ends({ work, after in asked.append(after); return try await t.list(work, after: after) }).fetch("w-1", t.work("w-1")) { t.book.stored(me, work: "w-1") }
+        if try await ends({ work, after in asked.append(after); return try await t.list(work, after: after) }).fetch("w-1", t.work("w-1")) == .here { t.book.stored(me, work: "w-1") }
         kept = try ComputerKeep(file)[me, "w-1"]
         t.expect("only the last page was asked for", ["400"], asked)
         t.expect("all pages are on the phone", all, kept?.end?.tried?.files.map(\.file))
@@ -506,8 +507,8 @@ import Testing
             t.expect("contract \(older): one of 5 damaged", all: [ComputerWhy.failed, nil], [work.failed, work.tried])
             t.expect("contract \(older): the list", .notFound, t.why(try await t.list(job)))
             t.expect("contract \(older): how much was done", 4, try await live.did(job).count)
-            let file = keep("older-\(older)"), ends = WorkEnds(keep: ComputerKeep(file), computer: try t.met.computer, now: { t.now }) { _, _ in throw PretendTalk.Stuck(description: "asked") }
-            t.expect("contract \(older): the end is whole at once", true, try await ends.fetch(job, work))
+            let file = keep("older-\(older)"), ends = WorkEnds(keep: ComputerKeep(file), computer: try t.met.computer, now: { t.now }, state: { throw PretendTalk.Stuck(description: "asked") }) { _, _ in throw PretendTalk.Stuck(description: "asked") }
+            t.expect("contract \(older): the end is whole at once", .here, try await ends.fetch(job, work))
             try FileManager.default.removeItem(at: file)
             try await t.sort(sort)
             let card = try await live.card(sort)

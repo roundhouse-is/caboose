@@ -25,7 +25,7 @@ private final class Here {}
     private func state(_ j: JSON?) throws -> ComputerWorkState { try #require(ContractReading.read(ComputerWorkState.self, j?.encoded ?? "")) }
 
     @Test func aWorkOffersOnlyWhatFitsItsEnd() throws {
-        for c in try cases("works", 16) {
+        for c in try cases("works", 18) {
             let name = Comment(rawValue: c["name"]?.text ?? "")
             let kind = try #require(ContractReading.read(ComputerJob.self, c["job"]?.encoded ?? "")), job = ComputerWhatJobInner(job: kind, from: words(c["from"]).map(file))
             let tried = try c["tried"].map { t in
@@ -92,8 +92,8 @@ private final class Here {}
         return .init(asked: 500, worked: 50, failed: 450, files: names[from..<to].map { .init(file: file($0), why: .locked) }, more: to < names.count ? "\(to)" : nil)
     }
     private func fault(_ why: ComputerWhy) -> ComputerCallResult { .fault(.init(why: why, seconds: nil, until: nil)) }
-    private func ends(_ keep: ComputerKeep, _ list: @escaping (String, String?) async throws -> ComputerCallResult) -> WorkEnds {
-        WorkEnds(keep: keep, computer: "c-1", now: { self.now }, showList: list)
+    private func ends(_ keep: ComputerKeep, state: [ComputerWork]? = [], _ list: @escaping (String, String?) async throws -> ComputerCallResult?) -> WorkEnds {
+        WorkEnds(keep: keep, computer: "c-1", now: { self.now }, state: { state }, showList: list)
     }
     private func answers(_ after: String?) -> ComputerCallResult { asked.after.append(after); return .tried(page(after)) }
     /// What the phone would know after the app was closed and opened again.
@@ -123,40 +123,79 @@ private final class Here {}
         asked.after = []
         book = opened()
         #expect(book["c-1"]?.seen == 4)
-        if try await ends(ComputerKeep(store), { _, after in self.answers(after) }).fetch("w-1", shown) { book.stored("c-1", work: "w-1") }
+        if try await ends(ComputerKeep(store), { _, after in self.answers(after) }).fetch("w-1", shown) == .here { book.stored("c-1", work: "w-1") }
         #expect(asked.after == ["400"])
         #expect(book["c-1"]?.seen == 5)
         #expect(try onDisk()?.end?.tried?.files.map(\.file.path) == names && onDisk()?.end?.state == failed)
         // What is whole is not asked for again.
-        #expect(try await ends(ComputerKeep(store)) { _, _ in self.fault(.failed) }.fetch("w-1", nil))
+        #expect(try await ends(ComputerKeep(store)) { _, _ in self.fault(.failed) }.fetch("w-1", nil) == .here)
     }
 
     @Test func anEndIsWholeOnlyWhenTheComputerHasNoMoreOfIt() async throws {
         let keep = ComputerKeep(store)
         // No answer, or one that may be another tomorrow.
         await #expect(throws: URLError.self) { _ = try await self.ends(keep) { _, _ in throw URLError(.timedOut) }.fetch("w-1", self.work(self.failed, self.page(nil))) }
-        #expect(try await !ends(keep) { _, _ in self.fault(.paused) }.fetch("w-1", nil))
+        #expect(try await ends(keep) { _, _ in self.fault(.paused) }.fetch("w-1", nil) == .notYet)
+        #expect(try await ends(keep) { _, _ in nil }.fetch("w-1", nil) == .notYet)
         #expect(try onDisk()?.whole == false)
         // The rest is gone there: what is here stays, and its number says that some are missing.
-        #expect(try await ends(keep) { _, _ in self.fault(.notFound) }.fetch("w-1", nil))
+        #expect(try await ends(keep) { _, _ in self.fault(.notFound) }.fetch("w-1", nil) == .here)
         let part = try #require(onDisk()?.tried)
         #expect(part.files.count == 200 && part.failed == 450 && part.more != nil)
         // The state does not show it any more, but the list is there.
-        #expect(try await ends(keep) { _, after in self.answers(after) }.fetch("w-2", nil))
+        #expect(try await ends(keep) { _, after in self.answers(after) }.fetch("w-2", nil) == .here)
         #expect(try onDisk("w-2")?.tried?.files.count == names.count)
         // Nothing failed, and an older computer has no list at all.
         let done = ComputerWorkState.ended(.init(files: [], count: 3, parcels: [], bytesBefore: nil, moved: nil, folders: nil, undo: nil, leftBehind: nil))
         for (id, tried) in [("w-3", ComputerTried(asked: 3, worked: 3, failed: 0, files: [], more: nil)), ("w-4", nil)] {
-            #expect(try await ends(keep) { _, _ in self.fault(.failed) }.fetch(id, work(done, tried, id: id)))
+            #expect(try await ends(keep) { _, _ in self.fault(.failed) }.fetch(id, work(done, tried, id: id)) == .here)
             #expect(try onDisk(id)?.end?.state == done)
         }
-        #expect(try await ends(keep) { _, _ in self.fault(.callNotKnown) }.fetch("w-5", nil))
         // The last file is being finished: nothing is kept yet.
         let ending = ComputerWorkState.stopped(.init(there: false, done: [], count: 1, open: 2, leftBehind: nil, ending: true))
-        #expect(try await !ends(keep) { _, after in self.answers(after) }.fetch("w-6", work(ending, id: "w-6")))
+        #expect(try await ends(keep) { _, after in self.answers(after) }.fetch("w-6", work(ending, id: "w-6")) == .notYet)
         #expect(try onDisk("w-6") == nil)
-        // A page that leads to itself does not go on for ever.
-        #expect(try await ends(keep) { _, _ in .tried(self.page(nil)) }.fetch("w-7", nil))
+    }
+
+    @Test func anEndThatTheComputerDoesNotHaveIsNotKnownInsteadOfWhole() async throws {
+        let keep = ComputerKeep(store)
+        let done = ComputerWorkState.ended(.init(files: [], count: 3, parcels: [], bytesBefore: nil, moved: nil, folders: nil, undo: nil, leftBehind: nil))
+        // The last state did not show the work, and there is no list. The state is taken again and has it.
+        #expect(try await ends(keep, state: [work(done)]) { _, _ in self.fault(.notFound) }.fetch("w-1", nil) == .here)
+        #expect(try onDisk()?.end?.state == done)
+        #expect(try await ends(keep, state: [work(.going, id: "w-2")]) { _, after in self.answers(after) }.fetch("w-2", nil) == .notYet)
+        #expect(try await ends(keep, state: nil) { _, after in self.answers(after) }.fetch("w-2", nil) == .notYet)
+        #expect(try onDisk("w-2") == nil)
+        for why in [ComputerWhy.notFound, .expired, .callNotKnown] {
+            #expect(try await ends(keep) { _, _ in self.fault(why) }.fetch("w-3", nil) == .notKnown)
+            #expect(try onDisk("w-3") == nil)
+        }
+    }
+
+    @Test func pagesComeToAnEndWhateverTheComputerSays() async throws {
+        let keep = ComputerKeep(store)
+        var asked = 0
+        func list(_ page: @escaping (Int) -> ComputerTried) -> WorkEnds { ends(keep) { _, _ in asked += 1; if asked > 20 { throw Ends() }; return .tried(page(asked)) } }
+        func one(_ n: Int, _ more: String?, failed: Int = 1000) -> ComputerTried {
+            .init(asked: 1000, worked: 1000 - failed, failed: failed, files: [.init(file: file("\(n).jpg"), why: .locked)], more: more)
+        }
+        // The next page is always the same one, or two lead to each other: then the files of the page seen before are here once.
+        #expect(try await list { _ in one(1, "a") }.fetch("w-1", nil) == .here)
+        #expect(try asked == 2 && onDisk("w-1")?.tried?.files.count == 1)
+        asked = 0
+        #expect(try await list { one($0 % 2, $0 % 2 == 1 ? "a" : "b") }.fetch("w-2", nil) == .here)
+        #expect(try asked == 3 && onDisk("w-2")?.tried?.files.count == 2)
+        // A page with nothing in it.
+        asked = 0
+        #expect(try await list { .init(asked: 1000, worked: 0, failed: 1000, files: [], more: "\($0)") }.fetch("w-3", nil) == .here)
+        #expect(asked == 1)
+        // As many as failed are here.
+        asked = 0
+        #expect(try await list { one($0, "\($0)", failed: 3) }.fetch("w-4", nil) == .here)
+        #expect(try asked == 3 && onDisk("w-4")?.tried?.more == nil)
+        asked = 0
+        #expect(try await list { one($0, "\($0)") }.fetch("w-5", work(failed, one(0, "0", failed: 1), id: "w-5")) == .here)
+        #expect(asked == 0)
     }
 
     @Test func aPageThatCameTwiceIsKeptOnce() async throws {
@@ -168,20 +207,20 @@ private final class Here {}
             if again { again = false; await #expect(throws: Ends.self) { _ = try await other.fetch("w-1", nil) } }
             return self.answers(after)
         }
-        #expect(try await ends.fetch("w-1", work(failed, page(nil))))
+        #expect(try await ends.fetch("w-1", work(failed, page(nil))) == .here)
         #expect(try onDisk()?.tried?.files.map(\.file.path) == names)
         #expect(asked.after == ["200", "200", "400"])
     }
 
     @Test func whatIsKeptLastsAWeekAndGoesWithItsComputer() throws {
         let keep = ComputerKeep(store)
-        try keep.change("c-1", "w-1", now: now) { $0.cards.append(.init(ok: "o-1", byItself: true)) }
+        try keep.change("c-1", "w-1", now: now) { $0.whole = true; $0.cards.append(.init(ok: "o-1", byItself: true)) }
         #expect(try onDisk()?.cards == [.init(ok: "o-1", byItself: true)])
-        try keep.change("c-2", "w-1", now: now + 604_799) { _ in }
+        try keep.change("c-2", "w-1", now: now + 604_799) { $0.whole = true }
         #expect(try onDisk() != nil)
-        try keep.change("c-2", "w-2", now: now + 604_800) { _ in }
+        try keep.change("c-2", "w-2", now: now + 604_800) { $0.whole = true }
         #expect(try onDisk() == nil)
-        try keep.change("c-1", "w-1", now: now + 604_800) { _ in }
+        try keep.change("c-1", "w-1", now: now + 604_800) { $0.whole = true }
         try keep.without("c-2")
         #expect(try onDisk() != nil && ComputerKeep(store)["c-2", "w-2"] == nil)
         // A damaged file counts as empty, and one that cannot be read is an error and is not written over.
@@ -190,6 +229,40 @@ private final class Here {}
         try FileManager.default.removeItem(at: store)
         try FileManager.default.createDirectory(at: store, withIntermediateDirectories: true)
         #expect(throws: (any Error).self) { try self.onDisk() }
-        #expect(throws: (any Error).self) { try ComputerKeep(self.store).change("c-1", "w-1", now: self.now) { _ in } }
+        #expect(throws: (any Error).self) { try ComputerKeep(self.store).change("c-1", "w-1", now: self.now) { $0.whole = true } }
+    }
+
+    @Test func aClockFarAheadTakesNothingAwayThatIsStillOpen() throws {
+        let keep = ComputerKeep(store)
+        try keep.change("c-1", "w-1", now: now) { $0.shown = self.work(self.failed); $0.tried = self.page(nil) }
+        try keep.change("c-1", "w-2", now: now) { $0.cards = [.init(ok: "o-1", byItself: true)] }
+        try keep.change("c-1", "w-3", now: now) { $0.whole = true }
+        try keep.change("c-1", "w-4", now: now + 1_000_000_000) { $0.whole = true }
+        #expect(try onDisk("w-1")?.tried?.files.count == 200 && onDisk("w-2")?.cards.count == 1 && onDisk("w-3") == nil)
+    }
+
+    /// An app that ends after the yes went out must still know the card.
+    @Test func anAnsweredCardIsOnTheDiskBeforeTheComputerHearsIt() async throws {
+        var sent: [ComputerAllow] = [], known: [[String]] = []
+        func cards() -> CardAnswers {
+            CardAnswers(keep: ComputerKeep(store), computer: "c-1", now: { self.now }) { call in
+                if case .allow(let a) = call { sent.append(a); known.append(try self.onDisk()?.cards.map(\.ok) ?? []) }
+                throw Ends()
+            }
+        }
+        for ok in ["o-1", "o-2", "o-2", "o-3"] { await #expect(throws: Ends.self) { _ = try await cards().answer("w-1", ok, yes: true, byItself: true) } }
+        #expect(known == [["o-1"], ["o-1", "o-2"], ["o-1", "o-2"], ["o-1", "o-2", "o-3"]])
+        // Auto mode has said yes to it twice again, so the person is asked. Their own yes always goes out.
+        #expect(try await cards().answer("w-1", "o-4", yes: true, byItself: true) == nil)
+        #expect(try sent.count == 4 && onDisk()?.cards.count == 3)
+        await #expect(throws: Ends.self) { _ = try await cards().answer("w-1", "o-4", yes: true, byItself: false) }
+        #expect(sent.last == ComputerAllow(work: "w-1", ok: "o-4", yes: true, rule: false))
+        #expect(try onDisk()?.cards.last == .init(ok: "o-4", byItself: false))
+    }
+
+    @Test func whatIsKeptIsInNoBackup() throws {
+        try ComputerKeep(store).change("c-1", "w-1", now: now) { $0.whole = true }
+        #expect(try store.deletingLastPathComponent().resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: store.deletingLastPathComponent().path) == ["works.json"])
     }
 }
