@@ -11,6 +11,7 @@ import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.workDataOf
 import app.caboose.MockWebServer
 import app.caboose.TestKeyStore
+import app.caboose.actions.ActionTarget
 import app.caboose.actions.ActionsStore
 import app.caboose.agent.Agent
 import app.caboose.agent.AgentEvent
@@ -18,6 +19,7 @@ import app.caboose.agent.Catalog
 import app.caboose.agent.RunCheck
 import app.caboose.agent.RunDraft
 import app.caboose.agent.SavedList
+import app.caboose.agent.SelfHelpApp
 import app.caboose.agent.ToolRegistry
 import app.caboose.data.AppDb
 import app.caboose.data.Automation
@@ -28,6 +30,7 @@ import app.caboose.data.Message
 import app.caboose.data.ModelJob
 import app.caboose.data.ModelServer
 import app.caboose.data.Prefs
+import app.caboose.data.RunHistory
 import app.caboose.data.Settings
 import app.caboose.net.Decide
 import app.caboose.net.Scored
@@ -85,6 +88,7 @@ class RunToldTest {
                 return when (request.path?.substringBefore('?')) {
                     "/v1/chat/completions" -> { val n = synchronized(chats) { chats += body; chats.size - 1 }; answers.getOrNull(n) ?: MockResponse().setResponseCode(500) }
                     "/v1/systemone" -> decide(body)
+                    "/v1/images/generations" -> json("""{"data":[{"b64_json":"AQI="}]}""")
                     "/mcp/articles" -> mcp(raw, body)
                     else -> MockResponse().setResponseCode(404)
                 }
@@ -183,7 +187,7 @@ class RunToldTest {
         answers = listOf(words(ASKS), calls(LIST), words("Please confirm the list first."))
         val id = plan(EVERY_MORNING)
         val r = run(id)
-        assertEquals("open", r.status)
+        assertEquals(RunHistory.ASKS, r.status)
         assertEquals("three requests: the first try, the second with its tool", 3, chats.size)
         val n = notice(id)
         assertEquals("Morning reading needs you", n.title())
@@ -201,7 +205,64 @@ class RunToldTest {
         val r = run(plan("Save the article of the day"))
         assertEquals(listOf("save"), toolCalls.toList())
         assertEquals(2, chats.size)
-        assertEquals("open", r.status)
+        assertEquals(RunHistory.ASKS, r.status)
+    }
+
+    @Test fun aRunThatWroteADocumentAndThenAsksIsDoneAndWritesNoSecondOne() = runBlocking {
+        answers = listOf(calls(DOCUMENT), words(ASKS), calls(DOCUMENT), words("Written."))
+        val r = run(plan("Write the list of the day"))
+        assertEquals("no second try", 2, chats.size)
+        assertEquals("one document", 1, db.dao().messagesOnce(r.conversationId!!).count { it.kind == "document" })
+        assertEquals(listOf("ok", ASKS), listOf(r.status, r.text))
+        assertTrue("a question under something to look at is an offer", judged.isEmpty())
+    }
+
+    @Test fun aRunThatDrewAPictureAndThenAsksIsDone() = runBlocking {
+        serve(DECISION, DRAWS)
+        answers = listOf(calls("image_generate" to """{"prompt":"A slow train"}"""), words(ASKS), words("Again."))
+        val r = run(plan("Draw a slow train"))
+        assertTrue("the picture is there", db.dao().messagesOnce(r.conversationId!!).any { it.kind == "image" })
+        assertEquals(listOf("ok", 2, 0), listOf(r.status, chats.size, judged.size))
+    }
+
+    @Test fun aRunWhoseDocumentFailedIsNotTriedAgain() = runBlocking {
+        answers = listOf(calls(DOCUMENT_BAD), words(ASKS), words("Again."))
+        val r = run(plan("Write the list of the day"))
+        assertEquals(listOf<Any>(RunHistory.ASKS, 2), listOf(r.status, chats.size))
+    }
+
+    @Test fun aSecondTryThatFailsAtTheServerLeavesTheFirstQuestion() = runBlocking {
+        articles()
+        answers = listOf(words(ASKS), calls(LIST), MockResponse().setResponseCode(400).setBody("""{"error":{"message":"broken"}}"""))
+        val id = plan(EVERY_MORNING)
+        val r = run(id)
+        assertEquals(listOf(RunHistory.ASKS, ASKS), listOf(r.status, r.text))
+        assertEquals(listOf("Morning reading needs you", ASKS), notice(id).let { listOf(it.title(), it.big()) })
+        assertEquals("the chat ends with the question", ASKS, db.dao().messagesOnce(r.conversationId!!).last().content)
+    }
+
+    @Test fun yourTurnAndAppStatusSayThatItAskedAndReplyLeadsToItsChat() = runBlocking {
+        answers = listOf(calls(DOCUMENT_BAD), words(ASKS))
+        val id = plan(EVERY_MORNING)
+        val first = run(id)
+        suspend fun row() = ActionsStore.snapshot(app, db).rows.single { (it.input.target as? ActionTarget.RunStop)?.automationId == id }
+        assertEquals("Morning reading needs you" to "Reply", row().let { it.title to it.button })
+        val status = SelfHelpApp.report(app, "runs")!!
+        assertTrue(status, "needs you. " + v.text("waits") in status)
+        assertFalse(status, "your OK" in status)
+        assertEquals(first.conversationId, ActionsStore.runToAnswer(db, id))
+        assertEquals("opening it settles nothing", RunHistory.ASKS, db.runs().latestPerAutomationOnce().single { it.automationId == id }.status)
+        // The next run asks too. An answer in the older chat settles that run only.
+        chats.clear()
+        val second = run(id)
+        ActionsStore.runAnswered(db, first.conversationId!!)
+        assertEquals(mapOf(first.id to "ok", second.id to RunHistory.ASKS), db.runs().allOnce().filter { it.automationId == id }.associate { it.id to it.status })
+        // Its chat was deleted: it is made again with the question in it.
+        db.dao().deleteMessages(second.conversationId!!); db.dao().deleteConversation(second.conversationId!!)
+        val chat = ActionsStore.runToAnswer(db, id)!!
+        assertEquals(listOf(EVERY_MORNING, ASKS), db.dao().messagesOnce(chat).map { it.content })
+        ActionsStore.runAnswered(db, chat)
+        assertTrue(ActionsStore.snapshot(app, db).rows.none { (it.input.target as? ActionTarget.RunStop)?.automationId == id })
     }
 
     @Test fun aToolThatAsksStillAsksAndAMissedOkIsNotTriedAgain() = runBlocking {
@@ -214,13 +275,17 @@ class RunToldTest {
         assertEquals(2, chats.size)
         assertEquals("open", r.status)
         assertTrue("the run keeps the end of a missed OK", judged.isEmpty())
+        ActionsStore.runAnswered(db, r.conversationId!!)
+        assertEquals("words in its chat are no OK", "open", db.runs().latestPerAutomationOnce().single { it.id == r.id }.status)
+        val status = SelfHelpApp.report(app, "runs")!!
+        assertTrue(status, "It waited for your OK, and nobody answered in 5 minutes." in status)
     }
 
     @Test fun aRunStartedAgainAfterItWasKilledGetsNoOtherTry() = runBlocking {
         val id = plan(EVERY_MORNING); val work = UUID.randomUUID()
         assertTrue("the first process took the try and was killed in it", SecondTry.take(app, id, work.toString()))
         answers = listOf(words(ASKS))
-        assertEquals("open", run(id, work).status)
+        assertEquals(RunHistory.ASKS, run(id, work).status)
         assertEquals(1, chats.size)
         // The run of the next day is another work.
         chats.clear(); answers = listOf(words(ASKS), words("Nothing was saved yesterday."))
@@ -241,7 +306,7 @@ class RunToldTest {
     @Test fun theWordsAndLimitsAreTheSameOnBothPhones() {
         assertEquals(v.text("line"), RunCheck.LINE); assertEquals(v.text("question"), RunCheck.QUESTION); assertEquals(v.text("again"), RunCheck.AGAIN)
         assertEquals(v["asksFrom"]!!.jsonPrimitive.double, RunCheck.ASKS_FROM, 0.0)
-        assertEquals(v.text("title"), RunCheck.title(v.text("name")))
+        assertEquals(v.text("title"), RunCheck.title(v.text("name"))); assertEquals(v.text("waits"), RunCheck.WAITS)
         for (c in v["scores"]!!.jsonArray.map { it.jsonObject }) {
             val p = c["p"]!!.jsonPrimitive.doubleOrNull
             val s = Scored.Of(buildJsonObject { putJsonObject(RunCheck.NAME) { put("noul", p) } })
@@ -275,7 +340,10 @@ class RunToldTest {
         const val ASKS = "Shall I set this up for every morning at 7:30?"
         val LIST = "articles__list" to "{}"
         val SAVE = "articles__save" to "{}"
-        const val CHAT = """{"id":"deepseek","owned_by":"roundhouse-alias","modality":"text","context_length":128000,"supported_parameters":["max_tokens","temperature"],"roundhouse":{"kind":"alias","target":{"kind":"cloud","model":"go/deepseek"},"runs":"cloud","caps":{"vision":true,"reasoning":true}}}"""
+        val DOCUMENT = "document_write" to """{"name":"List","text":"Two articles"}"""
+        val DOCUMENT_BAD = "document_write" to """{"name":"List","kind":"docx","text":"Two articles"}"""
+        const val CHAT = """{"id":"deepseek","owned_by":"roundhouse-alias","modality":"text","context_length":128000,"supported_parameters":["tools","max_tokens","temperature"],"roundhouse":{"kind":"alias","target":{"kind":"cloud","model":"go/deepseek"},"runs":"cloud","caps":{"vision":true,"reasoning":true}}}"""
+        const val DRAWS = """{"id":"image","owned_by":"roundhouse-alias","modality":"image_generation","name":"image","roundhouse":{"kind":"alias","target":{"kind":"model","model":"small-painter"}}}"""
         const val DECISION = """{"id":"decision","owned_by":"roundhouse-alias","modality":"text","name":"decision","context_length":6000,"supported_parameters":["encoding_format"],"roundhouse":{"kind":"alias","target":{"kind":"model","model":"small-judge"},"caps":{"decision":true}}}"""
 
         fun JsonObject.text(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull.orEmpty()

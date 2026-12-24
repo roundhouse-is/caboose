@@ -15,12 +15,15 @@ data class AutomationRun(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val automationId: Long,
     val at: Long,
-    /** ok | fault */
+    /** ok | fault | open, an OK that nobody gave | [RunHistory.ASKS] */
     val status: String,
     val text: String,
     /** The chat the run wrote, when it got far enough to start one. */
     val conversationId: String? = null,
 )
+
+/** The run waits for the person: for an OK or for an answer. */
+val AutomationRun.needsYou get() = status == "open" || status == RunHistory.ASKS
 
 @Dao
 interface RunDao {
@@ -33,6 +36,8 @@ interface RunDao {
     @Query("SELECT * FROM automation_runs WHERE id IN (SELECT MAX(id) FROM automation_runs GROUP BY automationId)")
     suspend fun latestPerAutomationOnce(): List<AutomationRun>
     @Query("UPDATE automation_runs SET status = :status WHERE id = :id") suspend fun setStatus(id: Long, status: String)
+    /** Settles the runs that wrote [chat] and have [was]. Returns how many. */
+    @Query("UPDATE automation_runs SET status = 'ok' WHERE conversationId = :chat AND status = :was") suspend fun answered(chat: String, was: String): Int
     @Query("UPDATE automations SET lastStatus = :status WHERE id = :id") suspend fun setAutomationStatus(id: Long, status: String)
     @Insert suspend fun insert(r: AutomationRun): Long
     @Insert suspend fun insertAll(r: List<AutomationRun>)
@@ -50,6 +55,8 @@ interface RunDao {
 object RunHistory {
     const val KEEP = 20
     const val MAX_TEXT = 600
+    /** The answer of the run only asks. */
+    const val ASKS = "asks"
 
     /** The runs a backup brings back. A backup made before runs were kept has only each schedule's last one. */
     fun restored(d: BackupDoc): List<AutomationRun> {

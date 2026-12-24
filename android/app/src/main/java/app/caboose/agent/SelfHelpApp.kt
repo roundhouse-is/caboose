@@ -15,6 +15,8 @@ import app.caboose.data.ModelJob
 import app.caboose.data.ModelJob.*
 import app.caboose.data.ModelServer
 import app.caboose.data.Prefs
+import app.caboose.data.RunHistory
+import app.caboose.data.needsYou
 import app.caboose.data.Settings
 import app.caboose.mail.Fault
 import app.caboose.mail.MailException
@@ -314,17 +316,18 @@ object SelfHelpApp {
             rows += "${a.name}: ${if (a.enabled) "on" else "off"}, ${rhythm(a)}. Next: ${next ?: "none"}."
             val r = runs[a.id]
             if (r != null) {
-                val word = when (r.status) { "fault" -> "failed"; "open" -> "stopped"; else -> "done" }
+                val word = when (r.status) { "fault" -> "failed"; "open" -> "stopped"; RunHistory.ASKS -> "needs you"; else -> "done" }
                 val reason = when (r.status) {
-                    "open" -> "It waited for your OK to send a mail, and nobody answered in 5 minutes."
+                    "open" -> "It waited for your OK, and nobody answered in 5 minutes."
+                    RunHistory.ASKS -> RunCheck.WAITS
                     "fault" -> "The run reported a fault."
                     else -> "It finished."
                 }
                 lastLine = "Last: ${at(r.at, System.currentTimeMillis())}, $word. $reason"
                 rows += lastLine
-                val rank = if (r.status == "fault") 3 else if (r.status == "open") 2 else 0
+                val rank = if (r.status == "fault") 3 else if (r.needsYou) 2 else 0
                 if (rank > worst) {
-                    worst = rank; primary = a; tone = if (r.status == "fault") "red" else "amber"; status = if (r.status == "fault") "Failed" else "Stopped"; why = reason
+                    worst = rank; primary = a; tone = if (r.status == "fault") "red" else "amber"; status = word.replaceFirstChar { it.uppercase() }; why = reason
                     cardState = "${status} ${at(r.at, System.currentTimeMillis())}"
                 }
             }

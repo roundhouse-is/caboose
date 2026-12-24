@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import app.caboose.calendar.CalendarText
 import app.caboose.data.Automation
 import app.caboose.data.AutomationRun
+import app.caboose.data.needsYou
 import app.caboose.surfaces.Plan
 import app.caboose.surfaces.Repeat
 import java.time.Instant
@@ -31,7 +32,7 @@ private val Stamp = DateTimeFormatter.ofPattern("EEE d MMM HH:mm", Locale.ENGLIS
 
 /** The line above a run's text: when it ran and how it ended. */
 fun runLine(r: AutomationRun, zone: ZoneId = ZoneId.systemDefault()): String =
-    Stamp.format(Instant.ofEpochMilli(r.at).atZone(zone)) + when (r.status) { "fault" -> " · failed"; "open" -> " · needs you"; else -> " · done" }
+    Stamp.format(Instant.ofEpochMilli(r.at).atZone(zone)) + if (r.status == "fault") " · failed" else if (r.needsYou) " · needs you" else " · done"
 
 /** The kept runs of a schedule, newest first. The newest shows more of its text than the rest. */
 @Composable
@@ -41,7 +42,7 @@ fun RunHistoryList(runs: List<AutomationRun>, onOpenChat: (String) -> Unit) {
     runs.forEachIndexed { i, r ->
         Column(Modifier.fillMaxWidth()) {
             Row(Modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Lamp(when (r.status) { "fault" -> C.accent; "open" -> C.amber; else -> C.green })
+                Lamp(if (r.status == "fault") C.accent else if (r.needsYou) C.amber else C.green)
                 Text(runLine(r), style = T.mono, color = C.text)
             }
             val text = remember(r.text) { CalendarText.shown(r.text) }

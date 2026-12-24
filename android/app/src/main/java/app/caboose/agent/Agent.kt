@@ -86,6 +86,9 @@ private class TurnRoute(val base: String) {
     var tried = false
 }
 
+/** An answer that only asked, as it was when the run tried again. */
+private class Asked(val text: String, val served: String?, val finish: String?)
+
 /** The turn loop: stream the model, run tools (asking first when required), feed results back. */
 class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), private val temporary: Boolean = false, private val tempDir: java.io.File? = null) {
     private val prefs = Prefs.get(ctx)
@@ -181,7 +184,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         private val spoken: Boolean,
         private val docs: DocTurn,
         private val begun: (KeptLog) -> Unit,
-        private val emit: suspend (AgentEvent) -> Unit,
+        private val out: suspend (AgentEvent) -> Unit,
         private val warm: Boolean,
         private val again: suspend () -> Boolean,
     ) {
@@ -266,7 +269,13 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         private var wrote: String? = null
         /** A tool ran that may have changed, sent, paid or shown something. */
         private var touched = false
+        /** A card, a picture or the like came, see [RunCheck.shows]. */
+        private var drew = false
         private var asks = false
+        /** The first answer of a run that tries once more. */
+        private var asked: Asked? = null
+        /** Every event of the turn passes here. */
+        private val emit: suspend (AgentEvent) -> Unit = { ev -> if (RunCheck.shows(ev)) drew = true; out(ev) }
 
         suspend fun runTurn() {
             if (!prepare()) return
@@ -669,6 +678,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 val result: String
                 var t0 = System.currentTimeMillis()
                 var dropped = false
+                // Before the branches: a document is written in one of its own.
+                if (!more && def != null && !RunCheck.reads(def.name, RunCheck.op(c.args), def.reads == true, prefs.value.searchKind.billed)) touched = true
                 if (more) {
                     // Answered here too: what it adds is in the block of the next round. One such round per turn is on the house.
                     if (kit.answers == 0) maxRounds++
@@ -691,7 +702,6 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     step = s; result = r
                 } else {
                     val u = use(def, c, step)
-                    if (!u.dropped && !RunCheck.reads(def.name, RunCheck.op(c.args), def.reads == true, prefs.value.searchKind.billed)) touched = true
                     step = u.step; result = u.result; t0 = u.since; dropped = u.dropped
                 }
                 if (dropped) steps.removeAt(steps.lastIndex) else {
@@ -724,9 +734,10 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             if (sendTools != null) sendTools = kit.next() else if (protocol) kit.next()
         }
 
-        /** Whether the answer of a scheduled run leaves its task undone. A run that was told no keeps its own end. */
+        /** Whether the answer of a scheduled run leaves its task undone. A run that was told no, or that made something to look at, keeps its own end. */
         private suspend fun asksOnly(): Boolean {
-            asks = action == Action.Scheduled && said.text.isNotBlank() && steps.none { it.status == "denied" } &&
+            asks = action == Action.Scheduled && said.text.isNotBlank() && !drew && app.caboose.weather.WeatherTool.cardOf(steps) == null &&
+                steps.none { it.status == "denied" || it.name == DocWrite.LABEL && it.status == "done" } &&
                 RunCheck.asks(Decide.of(usual).scores(RunCheck.questions(), RunCheck.state(userTexts.lastOrNull().orEmpty(), said.text.toString()), RunCheck.WAIT_MS, "background"))
             return asks
         }
@@ -734,9 +745,21 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         /** Takes an answer that only asks back and lets the model go on once, unless the run did something: a task must not be done twice. */
         private suspend fun tryAgain(): Boolean {
             if (!tooled() || touched || steps.any { it.decision == "once" } || !again()) return false
+            asked = Asked(text.toString(), served, finish)
             emit(AgentEvent.Unsay(said.unsay()))
             msgs += buildJsonObject { put("role", "assistant"); put("content", text.toString()) }
             msgs += buildJsonObject { put("role", "user"); put("content", RunCheck.AGAIN) }
+            return true
+        }
+
+        /** The second try failed at the server before it did anything: the first answer stands again, with its question. False when there is none to go back to. */
+        private suspend fun backToFirst(): Boolean {
+            val a = asked ?: return false
+            if (touched) return false
+            emit(AgentEvent.Unsay(said.unsay()))
+            said.round(); say(a.text)
+            text = StringBuilder(a.text); thought = StringBuilder(); served = a.served; finish = a.finish
+            asks = true; answered = true
             return true
         }
 
@@ -748,7 +771,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 // What the model wrote when its calls came in words.
                 wrote = null
                 said.round(); docs.round()
-                if (!sendRound()) { round--; continue }
+                val sent = try { sendRound() } catch (e: java.io.IOException) { if (backToFirst()) break else throw e }
+                if (!sent) { round--; continue }
                 // A call in words comes before the call the app would make in its place.
                 if (protocol && written()) continue
                 if (first.reports(calls, steps.any { it.name == Wish.Report.tool })) { text = StringBuilder(); calls = listOf(FirstTool.call(Wish.Report, if (elsewhere) usual else s, userTexts, session)) }

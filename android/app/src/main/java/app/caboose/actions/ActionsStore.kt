@@ -12,6 +12,10 @@ import app.caboose.data.AppDb
 import app.caboose.data.Automation
 import app.caboose.data.AutomationRun
 import app.caboose.data.Prefs
+import app.caboose.data.RunHistory
+import app.caboose.data.needsYou
+import app.caboose.agent.RunCheck
+import app.caboose.work.RunReply
 import app.caboose.folders.BillCases
 import app.caboose.folders.BillSubs
 import app.caboose.folders.Folder
@@ -167,20 +171,22 @@ object ActionsStore {
         val autos = db.dao().automationsOnce().associateBy { it.id }
         val latestRuns = db.runs().latestPerAutomationOnce()
         for (r in latestRuns) {
-            if (r.status != "open") continue
+            if (!r.needsYou) continue
+            val asks = r.status == RunHistory.ASKS
             if (r.conversationId != null && r.conversationId in openGateChats) continue
             val a = autos[r.automationId] ?: continue
             val zdt = Instant.ofEpochMilli(r.at).atZone(zone)
             out += ActionInput(
                 id = "run:${r.id}",
                 kind = ActionKind.RUN,
-                title = "${a.name} stopped for your OK",
+                title = if (asks) RunCheck.title(a.name) else "${a.name} stopped for your OK",
                 fromKind = "Run",
                 fromName = a.name,
                 at = r.at,
                 dueDay = zdt.toLocalDate(),
                 dueTime = zdt.toLocalTime().withSecond(0).withNano(0),
-                target = ActionTarget.RunStop(a.id, r.conversationId),
+                primaryButton = if (asks) RunReply.LABEL else "",
+                target = ActionTarget.RunStop(a.id, r.conversationId, asks),
             )
         }
 
@@ -1079,13 +1085,24 @@ object ActionsStore {
         bump()
     }
 
-    /** The person wrote in [chat], so a run there that waited for them waits no longer. */
+    /** The person wrote in [chat], so a run there that asked them something waits no longer. One that missed an OK still does. */
     suspend fun runAnswered(db: AppDb, chat: String) {
-        db.runs().latestPerAutomationOnce().firstOrNull { it.status == "open" && it.conversationId == chat }?.let { clearRunOpen(db, it.automationId) }
+        val latest = db.runs().latestPerAutomationOnce().firstOrNull { it.status == RunHistory.ASKS && it.conversationId == chat }
+        if (db.runs().answered(chat, RunHistory.ASKS) == 0) return
+        latest?.let { db.runs().setAutomationStatus(it.automationId, "ok") }
+        bump()
+    }
+
+    /** The chat to answer the question of a run in. A deleted one is made again with the question in it, as for a reply on its notice. The run waits until the person writes there. */
+    suspend fun runToAnswer(db: AppDb, automationId: Long): String? {
+        val r = db.runs().latestPerAutomationOnce().firstOrNull { it.automationId == automationId && it.status == RunHistory.ASKS } ?: return null
+        val id = RunHistory.chatId(automationId, r.at)
+        if (db.dao().conversation(id) != null) return id
+        return RunReply.chat(db, RunReply.About(automationId, r.at, db.dao().automation(automationId)?.name.orEmpty(), r.text), "", System.currentTimeMillis())
     }
 
     suspend fun clearRunOpen(db: AppDb, automationId: Long) {
-        val runs = db.runs().latestPerAutomationOnce().filter { it.automationId == automationId && it.status == "open" }
+        val runs = db.runs().latestPerAutomationOnce().filter { it.automationId == automationId && it.needsYou }
         runs.forEach { db.runs().setStatus(it.id, "ok") }
         db.runs().setAutomationStatus(automationId, "ok")
         bump()

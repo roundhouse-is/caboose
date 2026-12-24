@@ -667,6 +667,7 @@ class MainActivity : ComponentActivity() {
                                 onOpenFolder = { fid, at -> ChatNav.openFolder(nav, fid, at) },
                                 onOpenMail = { _ -> goConnectionsRoute() },
                                 onGoOnRun = { _, conv -> if (conv != null) { chat.goOnRun(conv); goChat() } },
+                                onReply = { id -> chat.open(id); goChat(); ComposerFocus.wanted.value = true },
                             )
                         }
                         composable("folder/{id}?at={at}") { e -> val id = e.arguments?.getString("id")?.toLongOrNull() ?: 0; Constrained(win) { key(id) { FolderPage(id, e.arguments?.getString("at").orEmpty(), exchange, app, onExplain = { paper, files -> chat.explainPaper(id, paper, files); goChat() }, onPay = { file, words -> chat.payPaper(file, words); goChat() }, onOpenFolder = { nav.navigate("folder/$it") }) { nav.popBackStack() } } } }

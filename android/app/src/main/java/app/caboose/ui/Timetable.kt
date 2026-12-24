@@ -115,6 +115,8 @@ fun TimetableScreen(
     onOpenFolder: (Long, String) -> Unit = { _, _ -> },
     onOpenMail: (String) -> Unit = {},
     onGoOnRun: (Long, String?) -> Unit = { _, chat -> if (chat != null) onOpenChat(chat) },
+    /** Opens a chat to write in it at once. */
+    onReply: (String) -> Unit = onOpenChat,
 ) {
     val ctx = LocalContext.current
     val dao = remember { AppDb.get(ctx).dao() }
@@ -302,7 +304,7 @@ fun TimetableScreen(
     fun openSource(row: ActionRow) {
         when (val t = row.input.target) {
             is ActionTarget.ChatGate -> if (t.chatId != null) onOpenChat(t.chatId)
-            is ActionTarget.RunStop -> {
+            is ActionTarget.RunStop -> if (t.asks) scope.launch { (ActionsStore.runToAnswer(AppDb.get(ctx), t.automationId) ?: t.chatId)?.let(onReply) } else {
                 scope.launch { ActionsStore.clearRunOpen(AppDb.get(ctx), t.automationId) }
                 onGoOnRun(t.automationId, t.chatId)
             }

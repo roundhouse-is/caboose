@@ -25,10 +25,16 @@ object RunCheck {
 
     /** The heading of the notice; what is asked stands under it. */
     fun title(run: String) = "$run needs you"
+    /** What App status says of it. */
+    const val WAITS = "It asked you something and waits for your answer."
 
     fun questions(): JsonObject = buildJsonObject { put(NAME, Decide.noul(QUESTION)) }
     fun state(task: String, answer: String): JsonObject = buildJsonObject { put("task", task.trim().take(1_500)); put("answer", answer.trim().take(2_500)) }
     fun asks(scored: Scored): Boolean = ((scored as? Scored.Of)?.p(NAME) ?: 0.0) >= ASKS_FROM
+
+    /** What the person can look at besides the words, so a question under it is an offer. A document and the weather are told by their steps. */
+    fun shows(ev: AgentEvent): Boolean = ev is AgentEvent.Card || ev is AgentEvent.Image || ev is AgentEvent.Clip || ev is AgentEvent.Events || ev is AgentEvent.Bill || ev is AgentEvent.Letter ||
+        ev is AgentEvent.ShopDraft || ev is AgentEvent.ShopListing || ev is AgentEvent.ShopIdeas
 
     /** Tools that change, send, pay and show nothing. What is not named here may do one of it, so after such a call nothing is tried again. */
     private val reading = setOf("web_search", "web_fetch", "weather", "calendar_read", "contacts_read", "location_read", "messages_read", "email_search", "email_read",

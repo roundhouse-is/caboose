@@ -232,7 +232,7 @@ class AutomationWorker(private val ctx: Context, p: WorkerParameters) : Coroutin
                 toolJson = SavedSteps.encode(steps.filter { it.parts.isNotEmpty() })))
             made.forEach { dao.insert(it.row(convId, System.currentTimeMillis())) }
             done = true
-            if (missedOk || asks) status = "open"
+            if (asks) status = RunHistory.ASKS else if (missedOk) status = "open"
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
