@@ -118,8 +118,7 @@ nonisolated enum Ahead {
             return o.hidden ? [] : [o.plan.map { Leave.way($0, zone) + "." } ?? "", place(c), c.gateCloses.isEmpty ? "" : "Gate closes \(c.gateCloses).", c.booking.isEmpty ? "" : "Booking \(c.booking).", clocks(c, zone)].filter { !$0.isEmpty }
         }
         func leaves(_ o: One) -> String {
-            guard !o.hidden, let line = o.plan.map({ Leave.leave($0, zone) }), !line.isEmpty else { return "" }
-            return line + (here(o.card, zone) == nil ? "" : " on your phone")
+            o.hidden ? "" : o.plan.map { Leave.leave($0, zone) } ?? ""
         }
         let others = l.dropFirst(), more = others.map { o in "\n" + ([title(o) + ".", leaves(o).isEmpty ? "" : leaves(o) + "."].filter { !$0.isEmpty } + rest(o)).joined(separator: " ") }.joined()
         // The one behind it is named once: as a line of its own in this notice, or here.

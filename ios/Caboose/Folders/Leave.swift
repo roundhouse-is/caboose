@@ -19,19 +19,23 @@ nonisolated enum Leave {
     struct Here: Equatable, Sendable { let spot: Spot, within: Double, read: Date }
 
     /// What a service said: `minutes` on the way, and `before` the time to be there the person has to go. `from` is the place it began at, or
-    /// blank for a position.
-    struct Answer: Codable, Equatable, Sendable { var by: By, minutes: Int, before: Int, from = "", asked = Date.distantPast }
+    /// blank for a position, and `read` is then when that was read: the answer is for that one and for no later one.
+    struct Answer: Codable, Equatable, Sendable { var by: By, minutes: Int, before: Int, from = "", asked = Date.distantPast; var read: Date? = nil }
     /// What is kept for one booking. Of a position there is only when it was `read` and how `far` it was, to 100 m: enough for the notice, and
     /// nobody can read from it where the person was. `by` is the way that the person chose for this one.
     struct Kept: Codable, Equatable, Sendable { var until: Date, answer: Answer? = nil, read: Date? = nil, far = 0, by: By? = nil }
     /// Everything the rules look at beside the bookings. `spots`: where the addresses are. `last`: the way the person chose last.
-    struct Known: Sendable { var spots: [String: Spot] = [:], kept: [String: Kept] = [:], last: By?, here: Here? }
-    /// `leave` is when to go. With `there` the person is at the place, and nothing else counts. `then` is the next booking close behind.
-    struct Plan: Equatable, Sendable { let start: Start, by: By, minutes: Int, about: Bool, leave: Date; var there = false, then = "" }
+    /// `asked`: the position that the answer of a way is for, in memory only like `here`.
+    struct Known: Sendable { var spots: [String: Spot] = [:], kept: [String: Kept] = [:], last: By?, here: Here?, asked: [String: Spot] = [:] }
+    /// `leave` is when to go, on the clocks of `zone`, the place of the booking, or of the phone when that is blank. `far`: the trip changes its
+    /// clocks, so the place is named. With `there` the person is at the place, and nothing else counts. `then` is the next booking close behind.
+    /// `answered`: a service said it, also when it is `about`.
+    struct Plan: Equatable, Sendable { let start: Start, by: By, minutes: Int; var about: Bool; let leave: Date; var there = false, then = "", answered = false, zone = "", far = false }
 
     /// So long after it was read a position is where the person is.
     static let fresh: TimeInterval = 30 * 60
-    /// And so long the way from there is still the best that is known, "from where you were at 09:12". The same as `fresh` takes that away.
+    /// And so long the way from there counts where no other start is known, with "about" and "from where you were at 09:12". The same as `fresh` takes
+    /// that away.
     static let holds: TimeInterval = 4 * 3_600
     /// So long after a booking the person is taken to come from there.
     private static let after: TimeInterval = 4 * 3_600
@@ -112,8 +116,15 @@ nonisolated enum Leave {
             if let s = known?.spot, h.within <= close, PlaceText.distance(s, h.spot) <= close { return known }
             return Start(kind: .here, name: "", spot: h.spot, metres: PlaceText.distance(h.spot, to) + (h.within > sharp ? h.within : 0), read: h.read)
         }
-        if let kept, let read = kept.read, read <= now, now.timeIntervalSince(read) <= holds, free(read, true) { return Start(kind: .here, name: "", spot: nil, metres: Double(kept.far), read: read) }
-        return known
+        guard let kept, let read = kept.read, read <= now, now.timeIntervalSince(read) <= holds, free(read, true) else { return known }
+        let was = Start(kind: .here, name: "", spot: nil, metres: Double(kept.far), read: read)
+        return isFresh(was, now) ? was : known ?? was
+    }
+    private static func isFresh(_ s: Start, _ now: Date) -> Bool { s.read.map { now.timeIntervalSince($0) <= fresh } ?? true }
+    /// Whether `a` is for the way from `s`. A position is the one it was asked from, or one that is read at the same place.
+    static func fits(_ a: Answer, _ s: Start, _ asked: Spot?) -> Bool {
+        guard s.kind == .here else { return s.spot.map(place) == a.from }
+        return a.from.isEmpty && (a.read == s.read || asked.flatMap { at in s.spot.map { PlaceText.distance(at, $0) <= close } } == true)
     }
     /// By time, and what is equal in the order it had.
     private static func sorted(_ l: [Ahead.One]) -> [Ahead.One] { l.enumerated().sorted { ($0.element.card.at, $0.offset) < ($1.element.card.at, $1.offset) }.map(\.element) }
@@ -140,6 +151,21 @@ nonisolated enum Leave {
 
     // MARK: All of it
 
+    /// Whether a start is known for `one`, also when nothing can be said of the way.
+    static func starts(_ one: Ahead.One, _ all: [Ahead.One], _ k: Known, _ now: Date, _ zone: TimeZone) -> Bool {
+        guard let to = to(one.card, k) else { return false }
+        return start(one, all, to, k, k.kept[id(one, to)], now, zone) != nil
+    }
+
+    /// The clocks of the phone and those of the booking are not the same, or they will not be by then: the trip goes from one to the other.
+    private static func changes(_ one: Ahead.One, _ all: [Ahead.One], _ now: Date) -> Bool {
+        let c = one.card
+        guard let own = Zones.of(c.zoneId)?.secondsFromGMT(for: c.at) else { return false }
+        return all.filter { $0.folder == one.folder || $0.card.at > now && $0.card.at <= c.at }.contains { o in
+            [o.card.zoneId, o.card.arrives?.zoneId ?? ""].compactMap(Zones.of).contains { $0.secondsFromGMT(for: c.at) != own }
+        }
+    }
+
     /// When to leave for `one`, or nil when nothing true can be said.
     static func plan(_ one: Ahead.One, _ all: [Ahead.One], _ k: Known, _ now: Date, _ zone: TimeZone) -> Plan? {
         let c = one.card
@@ -148,11 +174,9 @@ nonisolated enum Leave {
         guard let start = start(one, all, to, k, kept, now, zone) else { return nil }
         let by = by(c, all, start.metres, k, kept?.by)
         if start.kind == .here, start.spot != nil, start.metres <= close, k.here?.within ?? 0 <= close { return Plan(start: start, by: by, minutes: 0, about: false, leave: due, there: true) }
-        let said = kept?.answer.flatMap { a -> Answer? in
-            guard let kept, a.by == by, (0...most).contains(a.before) else { return nil }
-            if start.kind == .here { return a.from.isEmpty && abs(Double(kept.far) - start.metres) <= close ? a : nil }
-            return start.spot.map(place) == a.from ? a : nil
-        }
+        let said = kept?.answer.flatMap { a in a.by == by && a.before >= 0 && fits(a, start, k.asked[id(one, to)]) ? a : nil }
+        // The last bus goes so long before that an estimate would send the person to one that does not go.
+        if let said, said.before > most { return nil }
         let minutes = said?.minutes ?? estimate(start.metres, by)
         guard minutes <= most else { return nil }
         let leave = due - Double((said?.before ?? minutes) * 60)
@@ -164,7 +188,7 @@ nonisolated enum Leave {
             sooner = d - desk - Double((estimate(m, self.by(next.card, all, m, k, nil)) + minutes) * 60)
         }
         let then = next.map { "Then \($0.card.time ?? $0.card.times.first ?? ""): \($0.hidden ? "an appointment" : $0.card.title)." } ?? ""
-        return Plan(start: start, by: by, minutes: minutes, about: said == nil, leave: min(leave, sooner ?? leave), then: then)
+        return Plan(start: start, by: by, minutes: minutes, about: said == nil || !isFresh(start, now), leave: min(leave, sooner ?? leave), then: then, answered: said != nil, zone: c.zoneId, far: changes(one, all, now))
     }
 
     /// Each moment with its plan. `near`: how far ahead it is worked out. `later`: for notices, which iOS shows without Caboose. By then a
@@ -174,8 +198,12 @@ nonisolated enum Leave {
             guard !o.card.closed, o.card.timed, o.card.at > now, o.card.at <= now + near else { return o }
             var o = o
             o.plan = plan(o, all, k, now, zone)
-            // Two rounds: the plan of then can have another time to go, and that one another start.
-            if later { for _ in 0..<2 where o.plan?.start.read != nil && o.alert > now { o.plan = plan(o, all, k, o.alert, zone) } }
+            guard later, let read = o.plan?.start.read, o.alert > read + fresh, o.alert > now else { return o }
+            // By its time that position is old. The start of then can ask for more time, and then the notice comes sooner.
+            let first = o.plan
+            o.plan = plan(o, all, k, o.alert, zone)
+            // That time is over already: it stays as it is, and is not certain.
+            if o.plan != nil, o.alert <= now { o.plan = first; o.plan?.about = true }
             return o
         }
     }
@@ -194,7 +222,12 @@ nonisolated enum Leave {
         if let now, now.timeIntervalSince(read) <= fresh { return "where you are" }
         return "where you were at \(FolderTrip.shown(Moment(read, zone).minute))"
     }
-    static func leave(_ p: Plan, _ zone: TimeZone) -> String { p.there ? "" : "Leave by \(FolderTrip.shown(Moment(p.leave, zone).minute))" }
+    /// "Leave by 10:55", or "Leave by 10:55 Lisbon time" where the phone, which is in `zone` now, shows another hour or can show one by then.
+    static func leave(_ p: Plan, _ zone: TimeZone) -> String {
+        if p.there { return "" }
+        let z = Zones.of(p.zone) ?? zone, named = p.far || z.secondsFromGMT(for: p.leave) != zone.secondsFromGMT(for: p.leave)
+        return "Leave by \(FolderTrip.shown(Moment(p.leave, z).minute))\(named ? " \(Zones.shown(p.zone))" : "")"
+    }
 
     /// How far a position was, as it is kept: up to the next 100 m.
     static func far(_ metres: Double) -> Int { Int((metres / 100).rounded(.up)) * 100 }

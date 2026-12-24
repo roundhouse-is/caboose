@@ -25,6 +25,11 @@ import UserNotifications
     /// Counts what is new, for a page that shows it.
     private(set) var news = 0
     @ObservationIgnored var here: Leave.Here?
+    /// When the position was read last. It can be older than that.
+    @ObservationIgnored private var looked: Date?
+    /// Where the position was that an answer is for, by the name of the way. In memory only too: after a start of the app only the same reading is
+    /// the same place.
+    @ObservationIgnored private var asked: [String: Spot] = [:]
     /// False: no address is looked up and no travel time is asked by itself, and the estimate stands. The app that the person opened turns it on.
     @ObservationIgnored var live = false
     @ObservationIgnored var eta: (Spot, Spot, Date, Leave.By) async -> Reply = LeaveDesk.apple
@@ -38,7 +43,7 @@ import UserNotifications
     }
     private func known() -> Leave.Known {
         let m = memory
-        return .init(spots: m.spots.compactMapValues { f in f.lat.flatMap { lat in f.lon.map { Spot(lat: lat, lon: $0) } } }, kept: m.kept, last: m.last, here: here)
+        return .init(spots: m.spots.compactMapValues { f in f.lat.flatMap { lat in f.lon.map { Spot(lat: lat, lon: $0) } } }, kept: m.kept, last: m.last, here: here, asked: asked)
     }
     private func keep(_ id: String, _ now: Date, _ until: Date, _ change: (inout Leave.Kept) -> Void) {
         var m = memory
@@ -53,9 +58,11 @@ import UserNotifications
     /// `all` with the plans of the next days, as the notices need them.
     func filled(_ all: [Ahead.One], _ now: Date) -> [Ahead.One] { Leave.fill(all, known(), now, .current, near: Self.ahead, later: true) }
     /// The moment of a card on the page of `f`, with its plan, worked out over all folders.
-    private func one(_ f: Folder, _ c: MomentCard.Card, _ now: Date) -> Ahead.One? {
+    private func one(_ f: Folder, _ c: MomentCard.Card, _ now: Date) -> Ahead.One? { one(f, c, all(f, now)) }
+    private func all(_ f: Folder, _ now: Date) -> [Ahead.One] { Leave.fill(app.folders.moments(page: f.id), known(), now, .current) }
+    private func one(_ f: Folder, _ c: MomentCard.Card, _ all: [Ahead.One]) -> Ahead.One? {
         let role = ["boarding", "gate"].contains(c.role) ? "departure" : c.role
-        return Leave.fill(app.folders.moments(page: f.id), known(), now, .current).first { $0.folder == f.id && $0.card.legType == c.legType && $0.card.role == role && $0.card.sources.contains(where: c.sources.contains) }
+        return all.first { $0.folder == f.id && $0.card.legType == c.legType && $0.card.role == role && $0.card.sources.contains(where: c.sources.contains) }
     }
     func plan(_ f: Folder, _ c: MomentCard.Card, _ now: Date) -> Leave.Plan? { one(f, c, now)?.plan }
 
@@ -63,8 +70,10 @@ import UserNotifications
 
     /// The first card that needs the location asks for it: it is timed, its place is known, it is near, and no start is. An answer is for good.
     func wants(_ f: Folder, _ c: MomentCard.Card, _ now: Date) -> Bool {
-        guard !memory.asked, app.position.undecided(), let o = one(f, c, now), o.plan == nil, !o.card.closed, o.card.at > now, Leave.due(o.card, .current) != nil else { return false }
-        return Moment(Day(o.card.at, .current).plus(days: -1), Ahead.evening).date(.current) <= now && Leave.to(o.card, known()) != nil
+        guard !memory.asked, app.position.undecided() else { return false }
+        let all = all(f, now), k = known()
+        guard let o = one(f, c, all), o.plan == nil, !Leave.starts(o, all, k, now, .current), !o.card.closed, o.card.at > now, Leave.due(o.card, .current) != nil else { return false }
+        return Moment(Day(o.card.at, .current).plus(days: -1), Ahead.evening).date(.current) <= now && Leave.to(o.card, k) != nil
     }
     func answered() { var m = memory; m.asked = true; memory = m; news += 1 }
     /// The person allows it, and iOS asks its question now.
@@ -74,24 +83,27 @@ import UserNotifications
         take(got)
         _ = started(f, c, app.folders.now())
     }
-    private func take(_ got: Position.Got) { here = .init(spot: got.at.spot, within: got.at.within, read: app.folders.now() - max(0, got.at.age)) }
+    private func take(_ got: Position.Got) { here = .init(spot: got.at.spot, within: got.at.within, read: app.folders.now() - max(0, got.at.age)); looked = app.folders.now() }
 
     /// Reads the position for `c` when it is of today, with Caboose on the screen and at most once in ten minutes, and keeps of it how far it was.
     func look(_ f: Folder, _ c: MomentCard.Card) async {
         let now = app.folders.now()
         guard c.timed, !c.address.isBlank, c.at > now, Day(c.at, .current) == Day(now, .current), app.position.allowed() else { return }
-        if here.map({ (0..<Self.again).contains(now.timeIntervalSince($0.read)) }) != true {
+        if here == nil || looked.map({ (0..<Self.again).contains(now.timeIntervalSince($0)) }) != true {
             guard let got = try? await app.position.now() else { return }
             take(got)
         }
         _ = started(f, c, app.folders.now())
     }
     @discardableResult func started(_ f: Folder, _ c: MomentCard.Card, _ now: Date) -> Bool {
-        guard let o = one(f, c, now), let p = o.plan else { return false }
-        if let read = p.start.read, p.start.spot != nil, let to = Leave.to(o.card, known()) {
-            let far = Leave.far(p.start.metres), id = Leave.id(o, to), was = memory.kept[id]
-            guard was?.read != read || was?.far != far else { return true }
-            keep(id, now, o.card.at) { $0.read = read; $0.far = far }
+        guard let o = one(f, c, now), let p = o.plan, let to = Leave.to(o.card, known()) else { return false }
+        let id = Leave.id(o, to), was = memory.kept[id], read = p.start.read, far = read == nil ? 0 : Leave.far(p.start.metres)
+        // Only what is new is news, else a card on the screen would begin again and again. At a place with a name, the position of before is no start
+        // any more.
+        guard p.start.read == nil || p.start.spot != nil, was?.read != read || was?.far ?? 0 != far else { return true }
+        keep(id, now, o.card.at) { [at = asked[id]] k in
+            k.read = read; k.far = far
+            if let a = k.answer, read != nil, a.from.isEmpty, Leave.fits(a, p.start, at) { k.answer?.read = read }
         }
         news += 1
         PlannedNotices.soon()
@@ -148,14 +160,16 @@ import UserNotifications
         guard [id, o.key].allSatisfy({ m.tries[$0].map { abs(now.timeIntervalSince($0)) >= Self.again } ?? true }) else { return false }
         if !tap {
             if m.none.contains(id) { return false }
-            if !p.about, let asked = m.kept[id]?.answer?.asked, asked >= o.card.at - Self.near || now < o.card.at - Self.near { return false }
+            if p.answered, let asked = m.kept[id]?.answer?.asked, asked >= o.card.at - Self.near || now < o.card.at - Self.near { return false }
         }
         m.tries[id] = now; m.tries[o.key] = now; memory = m
         switch await eta(Leave.rounded(from), Leave.rounded(to), due, p.by) {
         case .found(let minutes, let before):
+            asked[id] = mine ? from : nil
             keep(id, now, o.card.at) { k in
-                k.answer = .init(by: p.by, minutes: minutes, before: max(minutes, before), from: mine ? "" : Leave.place(from), asked: now)
-                if mine { k.read = p.start.read; k.far = Leave.far(p.start.metres) }
+                k.answer = .init(by: p.by, minutes: minutes, before: max(minutes, before), from: mine ? "" : Leave.place(from), asked: now, read: p.start.read)
+                // The person can have been read at another place while the answer was on its way.
+                if let read = p.start.read, read > k.read ?? .distantPast { k.read = read; k.far = Leave.far(p.start.metres) }
             }
             return true
         case .nothing: var m = memory; m.none.insert(id); memory = m; return false
@@ -190,12 +204,15 @@ import UserNotifications
 
     // MARK: Arrival
 
+    /// Two hours after Directions, and not longer than half an hour after the booking began.
+    private static func watched(_ c: MomentCard.Card, _ now: Date) -> Date { min(now + 2 * 3_600, c.at + 1_800) }
+
     /// The person is on the way to `c`. iOS says once when they are there, also with Caboose closed. It needs the precise location that was
-    /// allowed before, and asks for nothing. Nothing is marked done by it.
+    /// allowed before, and asks for nothing. Nothing is marked done by it. It is over at the end of `watched`, or when the booking is.
     func follow(_ f: Folder?, _ c: MomentCard.Card) async {
         let now = app.folders.now()
-        guard let f, let o = one(f, c, now), !o.card.closed, now < o.card.past, app.near.phone.location() == .exact, let to = Leave.to(o.card, known()) else { return }
+        guard let f, let o = one(f, c, now), !o.card.closed, now < Self.watched(o.card, now), app.near.phone.location() == .exact, let to = Leave.to(o.card, known()) else { return }
         if let h = here, now.timeIntervalSince(h.read) <= Leave.fresh, PlaceText.distance(h.spot, to) <= Self.there { return }
-        await AheadBell.follow(o, to)
+        await AheadBell.follow(o, to, until: Self.watched(o.card, now))
     }
 }

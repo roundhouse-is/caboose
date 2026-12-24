@@ -196,6 +196,7 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
         let near = n.request.content.userInfo[NearPhone.chat] != nil
         if near { MainActor.assumeIsolated { Router.arrived() } }
         // What only changed in a folder is in the list and calls nobody.
+        if AheadBell.over(n.request, .now) { return done([]) }
         if n.request.identifier.hasPrefix(FolderBell.front) || AheadBell.mine(n.request.identifier) { return done(n.request.content.sound == nil ? [.list] : [.banner, .list, .sound]) }
         done(near || n.request.identifier.hasPrefix(BillBell.front) || n.request.identifier.hasPrefix(LetterBell.front) || n.request.identifier.hasPrefix(MorningBell.front) || n.request.identifier.hasPrefix("shopreturn:") || n.request.identifier.hasPrefix(ShopBell.front) || n.request.identifier.hasPrefix(RunBell.front) && n.request.trigger == nil ? [.banner, .list, .sound] : [])
     }

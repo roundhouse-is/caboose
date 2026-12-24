@@ -8,7 +8,7 @@ struct LeaveTests {
 
     @Test func eachLookSaysWhenToLeave() throws {
         let cases = try #require(try vectors("leave")["cases"]?.items)
-        #expect(cases.count == 35)
+        #expect(cases.count == 42)
         for c in cases {
             let zone = try #require(TimeZone(identifier: s(c, "zone")))
             func at(_ t: String) throws -> Date { try #require(When.date(t, zone: zone)) }
@@ -24,7 +24,7 @@ struct LeaveTests {
             if let h = c["here"] { k.here = .init(spot: Spot(lat: h["lat"]?.double ?? 0, lon: h["lon"]?.double ?? 0), within: h["within"]?.double ?? 0, read: try at(s(h, "read"))) }
             if let w = c["kept"] {
                 let o = try one(ones, s(w, "of")), by = Leave.By(rawValue: s(w, "by"))
-                let answer = w["minutes"]?.count.flatMap { m in by.map { Leave.Answer(by: $0, minutes: m, before: w["before"]?.count ?? 0, from: s(w, "from")) } }
+                let answer = w["minutes"]?.count.flatMap { m in by.map { Leave.Answer(by: $0, minutes: m, before: w["before"]?.count ?? 0, from: s(w, "from")) } }.map { a in var a = a; a.read = s(w, "asked").isEmpty ? nil : try? at(s(w, "asked")); return a }
                 k.kept[Leave.id(o, try #require(Leave.to(o.card, k)))] = .init(until: .distantFuture, answer: answer, read: s(w, "read").isEmpty ? nil : try at(s(w, "read")), far: w["far"]?.count ?? 0, by: by)
             }
             for l in c["looks"]?.items ?? [] {

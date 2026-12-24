@@ -26,7 +26,7 @@ nonisolated enum BringLines {
 /// about one booking: the fuller entry wins and takes what it lacks from the other. Two times for one moment stay a conflict until the
 /// last of them.
 nonisolated enum MomentCard {
-    nonisolated struct Arrival: Equatable, Sendable { let name: String, address: String, lat: Double, lon: Double, at: Date }
+    nonisolated struct Arrival: Equatable, Sendable { let name: String, address: String, lat: Double, lon: Double, at: Date, zoneId: String }
 
     nonisolated struct Card: Equatable, Sendable {
         var day: Day, time: String? = nil, times: [String] = [], conflict = false
@@ -193,7 +193,7 @@ nonisolated enum MomentCard {
     private static func arrival(_ trip: FolderTrip, _ stops: [Stop]) -> Arrival? {
         let ids = Set(stops.map(\.entry.id)), all = trip.allMoments().filter { $0.role == "arrival" && ids.contains($0.stop.entry.id) }
         func fuller(_ a: TripMoment, _ b: TripMoment) -> Bool { a.at != b.at ? a.at < b.at : a.stop.leg.to.address.isBlank && !b.stop.leg.to.address.isBlank }
-        return all.max(by: fuller).map { m in let to = m.stop.leg.to; return Arrival(name: to.name.isEmpty ? to.code : to.name, address: to.address, lat: to.lat, lon: to.lon, at: m.at) }
+        return all.max(by: fuller).map { m in let to = m.stop.leg.to; return Arrival(name: to.name.isEmpty ? to.code : to.name, address: to.address, lat: to.lat, lon: to.lon, at: m.at, zoneId: to.zone) }
     }
 
     /// When a moment is past for one who said nothing about it.

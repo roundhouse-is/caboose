@@ -142,6 +142,32 @@ import UserNotifications
         #expect(!app.leave.wants(f, try card(f, "09:00"), at("09:00")))
         await app.leave.look(f, try card(f, "09:00")); #expect(service.reads == 0, "it is not allowed, so it is not read")
     }
+    /// At the hotel a look finds nothing new, else the card on the screen would begin again and again.
+    @Test func aLookAtTheHotelEnds() async throws {
+        let f = try trip(); await goes(to: "09:00"); stands(Spot(lat: 54.336, lon: 10.14), "09:00")
+        let c = try card(f, "09:00")
+        await app.leave.look(f, c); await app.leave.work?.value; let news = app.leave.news, reads = service.reads
+        for _ in 0..<3 { await app.leave.look(f, c) }
+        #expect(app.leave.news == news && service.reads == reads && reads == 1)
+        // A place that iOS had for a while is read again, and is no news either.
+        app.position.now = { [service] in service.reads += 1; return .init(at: Fix(spot: Spot(lat: 54.336, lon: 10.14), within: 12, age: 1_200)) }; app.folders.now = { [clock = at("09:15")] in clock }
+        await app.leave.look(f, c); let later = app.leave.news
+        for _ in 0..<3 { await app.leave.look(f, c) }
+        #expect(app.leave.news == later && service.reads == reads + 1)
+    }
+    /// An answer is for the place it was asked from: from another one there is an estimate, and Apple Maps is asked anew.
+    @Test func whoMovedIsNotToldTheTravelTimeOfBefore() async throws {
+        let f = try trip(stay: false)
+        func way(_ t: String) throws -> String? { app.leave.plan(f, try card(f, t), at(t)).map { Leave.way($0, zone, at(t)) } }
+        await goes(to: "08:38"); stands(Spot(lat: 54.35, lon: 10.14), "08:38"); await app.leave.look(f, try card(f, "08:38")); await goes(to: "08:40")
+        #expect(service.asked.map(\.from.lat) == [54.35]); #expect(try way("08:41") == "24 min by public transport from where you are")
+        // As far away as before, and on the other side of it.
+        stands(Spot(lat: 54.29, lon: 10.14), "08:55"); await app.leave.look(f, try card(f, "08:55"))
+        #expect(try way("08:55") == "About 30 min by public transport from where you are")
+        await goes(to: "08:56"); #expect(service.asked.map(\.from.lat) == [54.35, 54.29]); #expect(try way("08:56") == "24 min by public transport from where you are")
+        stands(Spot(lat: 54.2901, lon: 10.14), "09:07"); await app.leave.look(f, try card(f, "09:07"))
+        #expect(try way("09:07") == "24 min by public transport from where you are", "a new look at the same place")
+    }
     @Test func whoIsThereIsNotSentOff() async throws {
         let f = try trip(); service.says = .failed
         await goes(to: "10:20"); stands(Spot(lat: 54.3203, lon: 10.1402), "10:21")
@@ -161,7 +187,7 @@ import UserNotifications
         await goes(to: "08:40"); try store.context.save()
         #expect(service.asked.last?.from == Spot(lat: 47.123, lon: 8.654))
         let go = try #require(await goes(to: "10:30").last)
-        #expect(go.content.body.hasPrefix("Leave by 10:53. 24 min by public transport from where you were at 08:38."))
+        #expect(go.content.body.hasPrefix("Leave by 10:53. About 24 min by public transport from where you were at 08:38."))
         let w = FolderWhole(f, zone: zone), logs = try OSLogStore(scope: .currentProcessIdentifier)
         var all = ["log": try logs.getEntries(at: logs.position(date: from)).map(\.composedMessage).joined(separator: "\n"), "defaults": "\(defaults.dictionaryRepresentation().mapValues { ($0 as? Data).map { String(decoding: $0, as: UTF8.self) } ?? "\($0)" })",
                    "notices": (kept.waiting + kept.posted + [go]).map { "\($0.content.title) \($0.content.body) \($0.content.userInfo)" }.joined(), "prompt": FolderAsk.card(w, room: 8_000) + FolderAsk.page(w, room: 8_000)]
@@ -185,6 +211,10 @@ import UserNotifications
         #expect(AheadBell.Info(go.content.userInfo).to.isEmpty)
         app.near.phone.location = { .exact }; let hidden = try #require(app.folders.moments().first { $0.hidden }); await app.leave.follow(f, hidden.card)
         #expect(kept.waiting.last { $0.identifier.hasPrefix(AheadBell.arrived) }?.content.body == "")
+        // One that was set while the lock was off says nothing more either, once it is on.
+        flag.value = false; await app.leave.follow(f, hidden.card); #expect(kept.waiting.last { $0.identifier.hasPrefix(AheadBell.arrived) }?.content.body.contains("Praxis Linde") == true)
+        flag.value = true; await goes(to: "10:21"); let there = kept.waiting.filter { $0.identifier.hasPrefix(AheadBell.arrived) }
+        #expect(there.count == 1 && there[0].content.body == "" && there[0].trigger is UNLocationNotificationTrigger)
     }
 
     @Test func iosSaysWhenThePersonIsThereAndNothingIsMarkedDone() async throws {
@@ -198,5 +228,14 @@ import UserNotifications
         await goes(to: "10:41"); #expect(kept.waiting.contains { $0.identifier.hasPrefix(AheadBell.arrived) } && f.entries == was, "it waits, and nothing is marked")
         _ = app.folders.closed(f, c); await goes(to: "10:42")
         #expect(!kept.waiting.contains { $0.identifier.hasPrefix(AheadBell.arrived) }, "picked up, so iOS watches no longer")
+    }
+    /// It is over two hours after Directions, and half an hour after the booking began.
+    @Test(arguments: [("08:00", "09:59", "10:01"), ("11:00", "11:59", "12:01")]) func iosDoesNotWatchForLong(_ from: String, _ still: String, _ over: String) async throws {
+        let f = try trip(), c = try card(f, "08:00")
+        await goes(to: from); app.near.phone.location = { .exact }; await app.leave.follow(f, c)
+        func waits() -> Bool { kept.waiting.contains { $0.identifier.hasPrefix(AheadBell.arrived) } }
+        await goes(to: still); #expect(waits())
+        await goes(to: over); #expect(!waits())
+        if from == "11:00" { await app.leave.follow(f, c); #expect(!waits(), "nor is it begun then") }
     }
 }

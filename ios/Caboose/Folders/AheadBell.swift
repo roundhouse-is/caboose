@@ -9,6 +9,7 @@ enum AheadBell {
     nonisolated static let front = "ahead:", done = "aheaddone", closed = "ahead closed", undo = "ahead undo", way = "ahead way"
     /// The notice at the place, which iOS shows by itself. It is not one that is planned for a time.
     nonisolated static let arrived = "arrived:"
+    nonisolated private static let until = "until"
     nonisolated private static let evening = front + "evening:", morning = front + "today:", go = front + "go:", stack = front + "all", told = "ahead"
     private static var center: any NoticeCenter { Notices.center }
 
@@ -69,9 +70,7 @@ enum AheadBell {
     /// sound, and one that is due and was never said comes at once.
     static func stand(_ app: AppModel, _ all: [Ahead.One], now: Date) async {
         guard let there = await center.shown()?.filter({ $0.hasPrefix(front) }) else { return }
-        // Who is on the way to what is over or cancelled is told nothing there.
-        let open = Set(all.filter { !$0.card.closed && now < $0.card.past }.map { arrived + $0.key })
-        center.drop(pending: (await center.pending() ?? []).map(\.identifier).filter { $0.hasPrefix(arrived) && !open.contains($0) })
+        await arrivals(app, now)
         let zone = TimeZone.current, today = Day(now, zone), tomorrow = today.plus(days: 1)
         var m = memory(app)
         m.caughtUp(now)
@@ -208,13 +207,28 @@ enum AheadBell {
         }
     }
 
+    /// Who is on the way to what is over or cancelled is told nothing there, and once the health lock is on nothing names a practice.
+    private static func arrivals(_ app: AppModel, _ now: Date) async {
+        for r in (await center.pending() ?? []).filter({ $0.identifier.hasPrefix(arrived) }) {
+            let i = Info(r.content.userInfo), one = app.folders.moments(page: i.folder).first { $0.folder == i.folder && arrived + $0.key == r.identifier && !$0.card.closed }
+            guard let one, !over(r, now) else { center.drop(pending: [r.identifier]); continue }
+            if one.hidden, !r.content.body.isEmpty, let c = r.content.mutableCopy() as? UNMutableNotificationContent {
+                c.body = ""
+                _ = await center.add(UNNotificationRequest(identifier: r.identifier, content: c, trigger: r.trigger))
+            }
+        }
+        center.drop(shown: app.folders.moments().filter(\.hidden).map { arrived + $0.key })
+    }
+    /// The time in which iOS watches for the arrival is over. iOS itself knows no end for it, so with Caboose closed it can still say it.
+    nonisolated static func over(_ r: UNNotificationRequest, _ now: Date) -> Bool { (r.content.userInfo[until] as? Double).map { now.timeIntervalSince1970 >= $0 } ?? false }
+
     /// iOS shows it at `spot`, once.
-    static func follow(_ o: Ahead.One, _ spot: Spot) async {
+    static func follow(_ o: Ahead.One, _ spot: Spot, until end: Date) async {
         let c = UNMutableNotificationContent(), id = arrived + o.key
         c.title = "You are there"
         if !o.hidden { c.body = [o.card.placeLine, o.card.booking.isEmpty ? "" : "Booking \(o.card.booking)"].filter { !$0.isEmpty }.map { $0 + "." }.joined(separator: " ") }
         c.interruptionLevel = .active; c.threadIdentifier = stack; c.categoryIdentifier = kind("", "", o.doctor)
-        c.userInfo = Info(folder: o.folder, entry: o.card.entryId, keys: [o.key], day: "arrived").fields
+        c.userInfo = Info(folder: o.folder, entry: o.card.entryId, keys: [o.key], day: "arrived").fields.merging([until: end.timeIntervalSince1970]) { a, _ in a }
         let around = CLCircularRegion(center: .init(latitude: spot.lat, longitude: spot.lon), radius: LeaveDesk.there, identifier: id)
         around.notifyOnEntry = true; around.notifyOnExit = false
         _ = await center.add(UNNotificationRequest(identifier: id, content: c, trigger: UNLocationNotificationTrigger(region: around, repeats: false)))
