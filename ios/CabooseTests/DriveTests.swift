@@ -88,6 +88,19 @@ import Testing
         google.first = { $0.hasPrefix("POST /upload") ? .init(headers: ["Location": "https://elsewhere.example/session"], pieces: []) : nil }
         #expect(await fault { try await self.keep() }?.kind == .refused)
     }
+    /// Red while one in about 50 of such tasks ended without an answer and the person read the code 0.
+    @Test func anUploadThatIsSentOnToAnotherHostSaysTheRealCode() async throws {
+        let paths = ["/one", "/two"], to = ["/two", "http://localhost:9/there"]
+        for (path, to) in zip(paths, to) { web.on(path) { _ in .init(code: 307, headers: ["Location": to], pieces: []) } }
+        var r = URLRequest(url: try #require(URL(string: web.url + "/one")))
+        r.httpMethod = "PUT"
+        let small = folder.appending(path: "small")
+        try Data([1, 2, 3]).write(to: small)
+        for n in 0..<300 {
+            let a = try await carrier.put(r, n.isMultiple(of: 2) ? small : file) { _ in }
+            #expect(DriveFault.of(a.code, a.data).message == "Google Drive refused the request (307).")
+        }
+    }
     /// The session of iOS that goes on without the app. The simulator has it, but never ends the app for it.
     @Test func theSessionInTheBackgroundSendsTheSame() async throws {
         let c = URLSessionConfiguration.background(withIdentifier: "test-\(UUID().uuidString)")

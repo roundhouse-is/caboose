@@ -42,6 +42,8 @@ final class DriveSend: NSObject, DriveCarrier, URLSessionDataDelegate {
     }
 
     private var waits: [Int: Wait] = [:], data: [Int: Data] = [:]
+    /// The last redirect of a task.
+    private var led: [Int: URLResponse] = [:]
     /// What ended while nobody waited for it.
     private var over: Set<Int> = []
     nonisolated private let sessionLock = NSLock()
@@ -122,15 +124,17 @@ final class DriveSend: NSObject, DriveCarrier, URLSessionDataDelegate {
     nonisolated func urlSession(_ s: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         var was = task.currentRequest
         was?.url = response.url; was?.httpBodyStream = nil
-        // One task has to do here, since only that goes on without the app. When it ends without an answer, `DriveAnswer` has the code 0.
+        // One task has to do here, since only that goes on without the app. One that followed a redirect and is refused the next can end
+        // without an answer, so the redirect is kept for it.
+        MainActor.assumeIsolated { led[task.taskIdentifier] = response }
         completionHandler(SameHost.next(was, newRequest, response.statusCode))
     }
     nonisolated func urlSession(_ s: URLSession, task: URLSessionTask, didCompleteWithError e: Error?) {
         let response = task.response
         MainActor.assumeIsolated {
-            let id = task.taskIdentifier, body = data.removeValue(forKey: id) ?? Data()
+            let id = task.taskIdentifier, body = data.removeValue(forKey: id) ?? Data(), last = led.removeValue(forKey: id)
             guard let w = waits.removeValue(forKey: id) else { over.insert(id); return }
-            if let e { w.finish(.failure(e)) } else { w.finish(.success(DriveAnswer(response, body))) }
+            if let e { w.finish(.failure(e)) } else { w.finish(.success(DriveAnswer(response ?? last, body))) }
         }
     }
     nonisolated func urlSession(_ s: URLSession, didBecomeInvalidWithError e: Error?) {
@@ -138,6 +142,7 @@ final class DriveSend: NSObject, DriveCarrier, URLSessionDataDelegate {
             let all = waits
             waits.removeAll()
             data.removeAll()
+            led.removeAll()
             for w in all.values { w.finish(.failure(e ?? DriveFault(.offline))) }
         }
     }
