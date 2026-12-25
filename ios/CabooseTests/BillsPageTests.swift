@@ -46,6 +46,7 @@ struct BillsPageTests {
             let shelves = BillsPage.shelves(l, today)
             #expect(shelves.map(\.key) == e["shelves"]?.fields?.map(\.key) && shelves.map { $0.cases.map { "\($0.id)" } } == e["shelves"]?.fields?.map { ids($0.value) }, "\(id)")
             #expect(BillsPage.allLine(l, today) == e["all"]?.text && BillsPage.done(l, today) == e["done"]?.text && BillsPage.notCounted(l) == e["notCounted"]?.text, "\(id)")
+            if let month = e["month"]?.text { #expect(BillTotals.line(BillTotals.month(l, today: today)) == month, "\(id)") }
             for (k, first) in [("ways", false), ("waysCodeFirst", true)] { for x in e[k]?.fields ?? [] { #expect(BillsPage.ways(try #require(by[x.key]), codeFirst: first).map(\.rawValue) == x.value.items?.compactMap(\.text), "\(id) \(k) \(x.key)") } }
         }
     }

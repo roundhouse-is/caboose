@@ -37,6 +37,7 @@ class BillsPageTest {
             assertEquals(id, e.getValue("costs").jsonArray.map { r -> r.jsonArray.map { it.jsonPrimitive.content } }, BillsPage.costs(taken).map { it.toList() })
             assertEquals(id, e.getValue("shelves").jsonObject.map { (k, v) -> k to v.jsonArray.map { it.jsonPrimitive.long } }, BillsPage.shelves(l, today).map { s -> s.key to s.cases.map { it.id } })
             assertEquals(id, e.str("all"), BillsPage.allLine(l, today)); assertEquals(id, e.str("done"), BillsPage.done(l, today)); assertEquals(id, e.str("notCounted"), BillsPage.notCounted(l))
+            e.str("month")?.let { assertEquals(id, it, BillTotals.line(BillTotals.month(l, today))) }
             for ((k, first) in listOf("ways" to false, "waysCodeFirst" to true)) e[k]?.jsonObject?.forEach { (n, w) -> assertEquals("$id $k $n", w.jsonArray.map { it.jsonPrimitive.content }, BillsPage.ways(by.getValue(n), first).map { it.name }) }
         }
     }

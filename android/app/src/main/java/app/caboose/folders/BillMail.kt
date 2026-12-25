@@ -240,6 +240,8 @@ object BillMail {
         val who = cleanWho(mail.senderName)
         val title = settled?.value?.trim().orEmpty()
         val quote = (settled ?: paid)!!.quote
+        // "If you have already paid" is no payment, and without a number the last payment is not one of this bill.
+        if (BillUnpaid.conditional(mail.text, quote) || number.isEmpty() && BillUnpaid.earlier(mail.text, quote)) return null
         return PaidRead(how, who, amount, currency, number, dayEntry ?: mailDay, title, quote, mail.id)
     }
 

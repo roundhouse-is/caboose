@@ -28,10 +28,13 @@ object BillTotals {
             !c.open && c.paid != null && YearMonth.from(c.paid) == here &&
                 (c.info.paper != BillPaper.DEBIT || c.paid <= today)
         }
-        fun sure(c: BillCase) = !c.info.check && cents(c.info.amount) != null && c.compare == null
+        // A bill to pay that nothing names stands under Have a look, and what stands there is in no sum.
+        fun sure(c: BillCase) = !c.info.check && cents(c.info.amount) != null && c.compare == null && !(c.open && BillsPage.nameless(c))
+        // Whether there is anything to pay is asked about an old bill too.
+        val (doubt, old) = unknown.filter { it.asked == null && it.compare == null }.partition { BillsPage.doubted(it.info) }
         fun sum(l: List<BillCase>) = l.filter(::sure).groupBy { it.info.currency }.toSortedMap().map { (cur, v) -> Money(cur, v.sumOf { cents(it.info.amount)!! }) }
-        return Month(today.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH), BillCases.order(open), BillCases.order(paid), BillCases.order((open + paid).filter { !sure(it) && it.compare == null }), BillCases.order((open + paid).filter { it.compare != null } + unknown.filter { it.asked != null || it.compare != null }),
-            sum(open), sum(paid), BillCases.order(unknown.filter { it.asked == null && it.compare == null }))
+        return Month(today.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH), BillCases.order(open), BillCases.order(paid), BillCases.order((open + paid).filter { !sure(it) && it.compare == null } + doubt), BillCases.order((open + paid).filter { it.compare != null } + unknown.filter { it.asked != null || it.compare != null }),
+            sum(open), sum(paid), BillCases.order(old))
     }
 
     /** "December: 234.89 EUR due, 211.85 EUR paid. 1 bill still needs a check, so it is not in this total." Null when there is nothing to say. */

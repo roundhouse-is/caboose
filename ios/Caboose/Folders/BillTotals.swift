@@ -25,11 +25,14 @@ nonisolated enum BillTotals {
             guard !c.open, let d = c.paid, here(d) == 0 else { return false }
             return c.info.paper != BillPaper.debit || d <= today
         }
-        func sure(_ c: BillCase) -> Bool { !c.info.check && cents(c.info.amount) != nil && c.compare == nil }
+        // A bill to pay that nothing names stands under Have a look, and what stands there is in no sum.
+        func sure(_ c: BillCase) -> Bool { !c.info.check && cents(c.info.amount) != nil && c.compare == nil && !(c.open && BillsPage.nameless(c)) }
+        // Whether there is anything to pay is asked about an old bill too.
+        let lone = all.filter { $0.unknown && $0.asked == nil && $0.compare == nil }, doubt = lone.filter { BillsPage.doubted($0.info) }
         func sum(_ l: [BillCase]) -> [Money] {
             Dictionary(grouping: l.filter(sure), by: { $0.info.currency }).sorted { $0.key < $1.key }.map { Money(currency: $0.key, cents: $0.value.reduce(0) { $0 + cents($1.info.amount)! }) }
         }
-        return Month(name: months[today.month - 1], open: BillCases.order(open), paid: BillCases.order(paid), check: BillCases.order((open + paid).filter { !sure($0) && $0.compare == nil }), waiting: BillCases.order((open + paid).filter { $0.compare != nil } + all.filter { $0.unknown && ($0.asked != nil || $0.compare != nil) }), due: sum(open), settled: sum(paid), unknown: BillCases.order(all.filter { $0.unknown && $0.asked == nil && $0.compare == nil }))
+        return Month(name: months[today.month - 1], open: BillCases.order(open), paid: BillCases.order(paid), check: BillCases.order((open + paid).filter { !sure($0) && $0.compare == nil } + doubt), waiting: BillCases.order((open + paid).filter { $0.compare != nil } + all.filter { $0.unknown && ($0.asked != nil || $0.compare != nil) }), due: sum(open), settled: sum(paid), unknown: BillCases.order(lone.filter { !BillsPage.doubted($0.info) }))
     }
 
     /// "December: 234.89 EUR due, 211.85 EUR paid. 1 bill still needs a check, so it is not in this total." Nil when there is nothing to say.

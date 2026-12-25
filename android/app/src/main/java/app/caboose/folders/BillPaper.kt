@@ -44,6 +44,8 @@ object BillPaper {
         val link: Field = Field(),
         /** Who has to pay the paper, as it names them. */
         val billedTo: Field = Field(),
+        /** The model called it paid, and the paper speaks against that, see [BillUnpaid]. So it is one to pay, and the person is asked. */
+        val doubted: Boolean = false,
     ) {
         /** The day the paper gives for what it is: taken for a direct debit, paid for a receipt or a paid invoice, else the pay-by day. */
         val day: String get() = when (kind) {
@@ -129,13 +131,15 @@ object BillPaper {
         return Regex(before + Regex.escape(w) + after, RegexOption.IGNORE_CASE).containsMatchIn(text)
     }
 
-    /** The entries of kind [KIND] of the paper [paper] that the checks of the reading kept. */
-    fun read(entries: List<FolderEntry>, paper: Long): Read {
+    /** The entries of kind [KIND] of the paper [paper] with the words [text] that the checks of the reading kept. [mail]: one brought it. */
+    fun read(entries: List<FolderEntry>, paper: Long, text: String = "", mail: Boolean = false): Read {
         val mine = entries.filter { it.kind == KIND && it.sourceId == paper && it.doubt.isEmpty() && !it.gone }
         val what = mine.firstOrNull { it.label in kinds }
         fun field(label: String) = mine.firstOrNull { it.label == label && it.value.isNotBlank() }?.let { Field(it.value.trim(), it.quote) } ?: Field()
-        return Read(what?.label.orEmpty(), what?.value?.trim().orEmpty(), field("payee"), field("amount"), field("currency"),
-            field("due"), field("paid_day"), field("account"), field("number"), field("reference"), field("pay_url"), field("billed_to"))
+        val kind = what?.label.orEmpty()
+        val doubted = (kind == PAID || kind == RECEIPT) && BillUnpaid.against(text, what!!.quote.takeIf { kind == RECEIPT || BillUnpaid.speaks(it) }.orEmpty(), BillMail.splitMoney(field("amount").value).first, field("number").value, receipt = kind == RECEIPT, mail = mail)
+        return Read(if (doubted) PAY else kind, what?.value?.trim().orEmpty(), field("payee"), field("amount"), field("currency"),
+            field("due"), field("paid_day"), field("account"), field("number"), field("reference"), field("pay_url"), field("billed_to"), doubted)
     }
 
     /**

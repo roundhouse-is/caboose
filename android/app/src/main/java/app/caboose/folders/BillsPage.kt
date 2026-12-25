@@ -43,6 +43,8 @@ object BillsPage {
         i.check || FolderBill.AMOUNT in i.missing -> Ask.SUM
         else -> Ask.DAY
     }
+    /** Nobody knows whether there is anything to pay, so nothing is offered to pay with until the person answers, however old the bill is. */
+    fun doubted(i: FolderBill.Info): Boolean = i.check && ask(i) == Ask.PAY
     /** The question of [ask] as the heading of the page. */
     fun question(i: FolderBill.Info): String = when (ask(i)) {
         Ask.SENT -> "Did you send this invoice?"
@@ -82,8 +84,8 @@ object BillsPage {
         !c.open -> null
         BillSide.asks(c.info) -> "Did you send this invoice?"
         c.compare != null -> "May be the same bill as another one"
+        doubted(c.info) -> "There may be nothing to pay"
         c.unknown -> null
-        c.info.check && ask(c.info) == Ask.PAY -> "There may be nothing to pay"
         c.info.check && ask(c.info) == Ask.ACCOUNT -> "The account needs a check"
         FolderBill.AMOUNT in c.info.missing -> "The amount could not be read"
         c.info.check -> "The amount needs a check"
@@ -145,7 +147,7 @@ object BillsPage {
 
     /** What the sums of the month leave out, or blank. */
     fun notCounted(cases: List<BillCase>, /** Those of the month that may be paid already. The page asks about them and lists them by themselves. */ unknown: Int = 0): String {
-        val open = cases.filter { it.open && (!it.unknown || need(it) != null) }; val none = open.count { FolderBill.AMOUNT in it.info.missing }; val other = open.count { FolderBill.AMOUNT !in it.info.missing && (it.info.check || it.compare != null || it.asked != null) }
+        val open = cases.filter { it.open && (!it.unknown || need(it) != null) }; val none = open.count { FolderBill.AMOUNT in it.info.missing }; val other = open.count { FolderBill.AMOUNT !in it.info.missing && (it.info.check || it.compare != null || it.asked != null || nameless(it)) }
         return listOfNotNull(if (none == 0) null else if (none == 1) "1 bill without an amount is not counted." else "$none bills without an amount are not counted.",
             if (other == 0) null else if (other == 1) "1 bill that needs a look is not counted." else "$other bills that need a look are not counted.",
             if (unknown == 0) null else if (unknown == 1) "1 older bill may be paid already, so it is not counted." else "$unknown older bills may be paid already, so they are not counted.").joinToString(" ")
@@ -292,7 +294,7 @@ object BillsPage {
      * shown to be scanned, for a phone that does not say which app opens its link.
      */
     fun ways(c: BillCase, codeFirst: Boolean = false): List<Way> {
-        if (!c.open || c.held != null || BillSide.asks(c.info)) return emptyList(); val i = c.info; val upi = upi(i) != null; val page = Way.PAGE.takeIf { i.link.isNotEmpty() }; val code = Way.CODE.takeIf { code(i) != null }
+        if (!c.open || c.held != null || BillSide.asks(c.info) || doubted(c.info)) return emptyList(); val i = c.info; val upi = upi(i) != null; val page = Way.PAGE.takeIf { i.link.isNotEmpty() }; val code = Way.CODE.takeIf { code(i) != null }
         val l = when {
             upi -> listOfNotNull(if (codeFirst) Way.CODE else Way.UPI, page, Way.CODE.takeIf { !codeFirst })
             i.account.isNotEmpty() -> listOfNotNull(Way.BANK, code, Way.COPY, page)

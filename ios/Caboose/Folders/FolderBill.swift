@@ -436,14 +436,14 @@ nonisolated enum FolderBill {
         let visit = BillVisit.of(model, paper: paper.id), said = BillJoin.read(model, paper: paper.id), subs = BillSubs.read(model, paper: paper.id, sender: paper.sender)
         let settled = saidPaper.map { BillPaper.settled.contains($0.kind) } ?? false, own = BillSubs.url(saidPaper?.link.value ?? "", paper.sender)
         let read = saidPaper.map { !BillMail.splitMoney($0.amount.value).0.isEmpty } ?? false
-        let why = settled ? "" : reason(paper.text, codes(paper), bill.amount.value ?? "", bill.currency, server: read)
+        let doubted = saidPaper?.doubted == true, why = settled ? "" : doubted ? paid : reason(paper.text, codes(paper), bill.amount.value ?? "", bill.currency, server: read)
         var info = Info(payee: bill.payee.value ?? "", amount: bill.amount.value ?? "", currency: bill.currency, due: bill.due.value ?? "",
                         counted: bill.due.mark == .counted, account: bill.account.value ?? "", reference: bill.reference.value ?? "", check: !why.isEmpty, why: why,
                         doctor: visit?.doctor ?? "", treated: visit?.day ?? "",
-                        kind: said.kind, word: said.word, number: said.number, names: said.names, collector: said.collector, lines: said.lines, sub: subs,
+                        kind: doubted ? "" : said.kind, word: said.word, number: said.number, names: said.names, collector: said.collector, lines: said.lines, sub: subs,
                         paper: saidPaper?.kind ?? "", paperWord: saidPaper?.word ?? "", paid: saidPaper.flatMap { BillPaper.settled.contains($0.kind) ? $0.day : nil } ?? "",
                         codes: settled ? [] : codes(paper), link: settled ? "" : own.isEmpty ? link : own,
-                        noPay: settled ? "" : BillRead.noPay(paper.text)?.rawValue ?? "", billedTo: who(saidPaper?.billedTo.value ?? ""))
+                        noPay: settled ? "" : doubted ? paid : BillRead.noPay(paper.text)?.rawValue ?? "", billedTo: who(saidPaper?.billedTo.value ?? ""))
         info.marked = true
         func entry(_ kind: FolderEntry.Kind, _ label: String, _ words: String, _ quote: String) -> FolderEntry {
             FolderEntry(kind: kind, label: label, words: words, quote: quote, mail: paper.id, at: paper.at)

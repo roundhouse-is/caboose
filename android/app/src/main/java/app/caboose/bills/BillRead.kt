@@ -193,6 +193,8 @@ object BillRead {
     private fun total(text: String) = Words(text.lines().map { it.trim() }.filter { it.isNotEmpty() }, LocalDate.ofEpochDay(0)).total
     /** The total with its tax, when both stand on one line, such as "Gesamtbetrag 48,50 EUR inkl. 7,74 EUR MwSt". The card of a bill asks about such a line. */
     fun gross(text: String): String? = total(text)?.gross?.text
+    /** The sums of a line in cents, one with a minus below zero. */
+    internal fun cents(line: String): List<Long> = Amounts.of(line).map { m -> m.value.movePointRight(2).toLong().let { if (MINUS.containsMatchIn(line.take(m.at.first)) || LESS.containsMatchIn(line.drop(m.at.last + 1))) -it else it } }
     /** What the sums on [text] say of each other. */
     internal fun sums(text: String): BillSums = Words(text.lines().map { it.trim() }.filter { it.isNotEmpty() }, LocalDate.ofEpochDay(0)).paper
 
@@ -202,7 +204,7 @@ object BillRead {
         val accounts = BillCheck.accounts(raw)
         private val sums = lines.map(Amounts::of)
         val money = sums.flatten()
-        internal val paper = BillSums(lines, lines.indices.map { i -> sums[i].map { m -> m.value.movePointRight(2).toLong().let { if (MINUS.containsMatchIn(lines[i].take(m.at.first)) || LESS.containsMatchIn(lines[i].drop(m.at.last + 1))) -it else it } } })
+        internal val paper = BillSums(lines, lines.map(::cents))
 
         private fun labelled(re: Regex): String? = lines.indices.firstNotNullOfOrNull { i ->
             val m = re.find(lines[i]) ?: return@firstNotNullOfOrNull null

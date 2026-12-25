@@ -111,6 +111,7 @@ object FolderDesk {
             receipt = { q, st -> when (val s = note(Decide.of(prefs()).score(q, st, WAIT_MS, "background"))) { is Scored.Of -> s.p()?.let { it >= FolderRead.RECEIPT_ENOUGH }; else -> null } },
             section = { f -> (Decide.of(prefs()).scores(buildJsonObject { put(Decide.ONE, Decide.choice(BillSections.QUESTION, BillSections.options)) }, BillSections.state(f), WAIT_MS, "background") as? Scored.Of)?.odds() },
             creditor = { f -> BillVisit.options(f)?.let { o -> (Decide.of(prefs()).scores(buildJsonObject { put(Decide.ONE, Decide.choice(BillVisit.QUESTION, o)) }, BillVisit.state(f), WAIT_MS, "background") as? Scored.Of)?.odds() } },
+            proven = { q, words -> (Decide.of(prefs()).score(q, buildJsonObject { put("words", words) }, WAIT_MS, "background") as? Scored.Of)?.p()?.let { it >= BillSide.PROVEN } == true },
             follows = { cases, info -> BillJoin.options(cases)?.let { o -> (Decide.of(prefs()).scores(buildJsonObject { put(Decide.ONE, Decide.choice(BillJoin.QUESTION, o)) }, BillJoin.state(info), WAIT_MS, "background") as? Scored.Of)?.odds() } },
             needed = { st -> (Decide.of(prefs()).score(TripNumbers.NEED, st, WAIT_MS, "background") as? Scored.Of)?.p() },
             billMail = { f ->

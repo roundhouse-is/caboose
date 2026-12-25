@@ -49,6 +49,8 @@ nonisolated enum BillsPage {
         if i.check, i.why == FolderBill.account { return .account }
         return i.check || i.missing.contains(FolderBill.amount) ? .sum : .day
     }
+    /// Nobody knows whether there is anything to pay, so nothing is offered to pay with until the person answers, however old the bill is.
+    static func doubted(_ i: FolderBill.Info) -> Bool { i.check && ask(i) == .pay }
     /// The question of `ask` as the heading of the page.
     static func question(_ i: FolderBill.Info) -> String {
         switch ask(i) {
@@ -81,8 +83,8 @@ nonisolated enum BillsPage {
         if !c.open { return nil }
         if BillSide.asks(c.info) { return "Did you send this invoice?" }
         if c.compare != nil { return "May be the same bill as another one" }
+        if doubted(c.info) { return "There may be nothing to pay" }
         if c.unknown { return nil }
-        if c.info.check, ask(c.info) == .pay { return "There may be nothing to pay" }
         if c.info.check, ask(c.info) == .account { return "The account needs a check" }
         if c.info.missing.contains(FolderBill.amount) { return "The amount could not be read" }
         if c.info.check { return "The amount needs a check" }
@@ -146,7 +148,7 @@ nonisolated enum BillsPage {
     /// What the sums of the month leave out, or blank. `unknown` are those of the month that may be paid already. The page asks about them and lists them by themselves.
     static func notCounted(_ cases: [BillCase], unknown: Int = 0) -> String {
         let open = cases.filter { $0.open && (!$0.unknown || need($0) != nil) }, none = open.count { $0.info.missing.contains(FolderBill.amount) }
-        let other = open.count { !$0.info.missing.contains(FolderBill.amount) && ($0.info.check || $0.compare != nil || $0.asked != nil) }
+        let other = open.count { !$0.info.missing.contains(FolderBill.amount) && ($0.info.check || $0.compare != nil || $0.asked != nil || nameless($0)) }
         return [none == 0 ? nil : none == 1 ? "1 bill without an amount is not counted." : "\(none) bills without an amount are not counted.",
                 other == 0 ? nil : other == 1 ? "1 bill that needs a look is not counted." : "\(other) bills that need a look are not counted.",
                 unknown == 0 ? nil : unknown == 1 ? "1 older bill may be paid already, so it is not counted." : "\(unknown) older bills may be paid already, so they are not counted."].compactMap(\.self).joined(separator: " ")
@@ -330,7 +332,7 @@ nonisolated enum BillsPage {
     /// asked which of two accounts is right. With `codeFirst` a UPI code is
     /// shown to be scanned, for a phone that does not say which app opens its link.
     static func ways(_ c: BillCase, codeFirst: Bool = false) -> [Way] {
-        if !c.open || c.held != nil || BillSide.asks(c.info) { return [] }
+        if !c.open || c.held != nil || BillSide.asks(c.info) || doubted(c.info) { return [] }
         let l = known(c.info, codeFirst)
         return nameless(c) ? [.paper] + l.filter { $0 != .paper } : l
     }

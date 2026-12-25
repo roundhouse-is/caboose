@@ -92,6 +92,8 @@ class FolderWork(
     internal val section: suspend (BillSections.Facts) -> Map<String, Double>? = { null },
     /** The chances that the decision model gives whom a bill is owed to: `paid_to` or a line on top of the paper. Null when it has no answer. */
     internal val creditor: suspend (BillSections.Facts) -> Map<String, Double>? = { null },
+    /** Whether the words of a paper say what a question of [BillSide.proof] asks, by the decision model. False when it has no answer. */
+    internal val proven: suspend (question: String, words: String) -> Boolean = { _, _ -> false },
     /** The chances that a paper of Your bills follows one of the open cases, by [BillJoin.options], or null when the model gave none. */
     internal val follows: suspend (List<BillJoin.Group>, FolderBill.Info) -> Map<String, Double>? = { _, _ -> null },
     /** The chances that a mail belongs in Your bills as a bill, a payment confirmation, or neither. Null when the model gave none. */
@@ -678,7 +680,10 @@ class FolderWork(
             val head = mail?.let { x -> runCatching { held.of(x.account)?.get(x.box, x.uid) }.getOrNull()?.takeIf { it.header.messageId == x.messageId } }
             val facts = BillSide.Facts(paper.text, own, Instant.ofEpochMilli(paper.at).atZone(zone).toLocalDate(), mail?.sender.orEmpty(), mail?.senderName.orEmpty(),
                 BillSide.addresses(head?.to.orEmpty()), BillSide.addresses(head?.parsed?.header("cc").orEmpty()), mail?.subject.orEmpty(), if (paper.isPaper) mail?.text.orEmpty() else "")
-            val said = BillSide.parsed(try { m.ask(BillSide.READING, BillSide.input(facts, m.room)) } catch (e: CancellationException) { throw e } catch (_: Exception) { return }, facts) ?: BillSide.Said()
+            val read = BillSide.parsed(try { m.ask(BillSide.READING, BillSide.input(facts, m.room)) } catch (e: CancellationException) { throw e } catch (_: Exception) { return }, facts) ?: BillSide.Said()
+            // Words that do not say it prove nothing, and neither do those that nobody could judge: the person is asked then.
+            val unproven = read.says.isNotEmpty() && FolderBill.of(first)?.paper !in BillPaper.settled && BillSide.proof(read.money)?.let { proven(it, read.says) } == false
+            val said = if (unproven) read.copy(says = "") else read
             writing.withLock {
                 // Not when the person said something of it while the model was asked.
                 val entries = dao.entriesOnce(id); val now = entries.firstOrNull { it.id == first.id && !it.gone && it.plan == first.plan && !it.confirmed } ?: return@withLock
@@ -715,17 +720,19 @@ class FolderWork(
             val state = FolderState(mails.values.toList(), entries, zone); val lock = if (sent) locked(state) else emptySet(); val own = accounts().map { it.address }.filter { it.isNotBlank() }
             // A reminder of the person is about the same invoice, so a case goes as a whole.
             val case = if (sent) BillJoin.groups(state.bills).firstOrNull { g -> g.items.any { it.id == entry } }?.items?.map { it.id }.orEmpty().toSet() else setOf(entry)
+            // The one who wrote the invoice itself is the company of the person, and not a collector whose letter is about it.
+            val issuer = entries.filter { it.id in case }.mapNotNull(FolderBill::of).let { l -> l.firstOrNull { it.kind.isEmpty() } ?: l.firstOrNull { it.kind != BillJoin.COLLECTOR } }?.let { BillSections.payeeKey(it.payee) }
             fun told(e: FolderEntry): FolderEntry? {
                 val i = FolderBill.of(e)
-                if (sent) return i?.takeIf { it.paper !in BillPaper.settled }?.let { BillSide.sent(e, it, by = true, lock = e.id in lock) }
+                if (sent) return i?.takeIf { it.paper !in BillPaper.settled }?.let { BillSide.sent(e, it, by = true, lock = e.id in lock, issuer = it.kind != BillJoin.COLLECTOR && BillSections.payeeKey(it.payee) == issuer) }
                 return if (i != null) BillSide.pays(e, FolderBill.unmatched(i), text(e), codes(e)) else BillSide.back(e, text(e), codes(e))
             }
             fun untold(e: FolderEntry) = e.copy(plan = FolderBill.write(FolderBill.of(e)!!.copy(side = "")))
             val now = entries.filter { it.id in case }.mapNotNull(::told).ifEmpty { return emptyList() }
-            val known = BillSide.known(entries.map { x -> now.firstOrNull { it.id == x.id } ?: x })
+            val known = BillSide.known(entries.map { x -> now.firstOrNull { it.id == x.id } ?: x }); val here = entries.first { it.id == entry }.let { BillSide.of(it) ?: FolderBill.of(it) }
             val more = entries.mapNotNull { o ->
-                // One that the person did not answer themselves rests on their yes for its company.
-                if (!sent && o.id !in case) BillSide.of(o)?.takeIf { it.side.isEmpty() }?.let { x -> return@mapNotNull if (BillSide.answered(x, known, own) == BillSide.Side.SENT) null else if (BillSide.answered(x, known, own) == BillSide.Side.PAY) BillSide.back(o, text(o), codes(o))?.let(::untold) else BillSide.askedAgain(o) }
+                // One that the person did not answer themselves rests on their yes for its company, and the letter of somebody else on that for its invoice.
+                if (!sent && o.id !in case) BillSide.of(o)?.takeIf { it.side.isEmpty() || it.side == BillSide.WITH && here != null && BillSide.about(it, here) }?.let { x -> return@mapNotNull if (BillSide.answered(x, known, own) == BillSide.Side.SENT) null else if (BillSide.answered(x, known, own) == BillSide.Side.PAY) BillSide.back(o, text(o), codes(o))?.let(::untold) else BillSide.askedAgain(o) }
                 val x = FolderBill.of(o)?.takeIf { o.id !in case && !o.gone && BillSide.asks(it) } ?: return@mapNotNull null
                 when (BillSide.answered(x, known, own)) { BillSide.Side.SENT -> BillSide.sent(o, x, by = false, lock = o.id in lock); BillSide.Side.PAY -> untold(BillSide.pays(o, x, text(o), codes(o))); else -> null }
             }
@@ -1356,7 +1363,7 @@ class FolderWork(
                         else -> raw
                     }
                     // A paper is a bill when the model said so: a debit, a paid invoice and a receipt need no account, and code checked its fields.
-                    val saidPaper = BillPaper.read(checked, m.id)
+                    val saidPaper = BillPaper.read(checked, m.id, m.text, mail = m.part != 0L)
                     if (isBills) BillMail.readPaid(checked, m, zone)?.let { pendingPaid += it }
                     val readBill = if ((m.isPaper || isBills) && FolderPapers.terms(m)) FolderBill.read(m.text, Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate(), saidPaper, FolderBill.codes(m), alone = isBills) else null
                     // A mail that is read again: what it gave before goes with the new answer, except a bill, what says that one was paid, and what the person put a word on.
@@ -1869,6 +1876,8 @@ class FolderWork(
         val old = dao.entriesOnce(id).firstOrNull { it.id == entry && !it.gone } ?: return@withLock null
         var info = FolderBill.of(old) ?: return@withLock null
         if (amount.isNotBlank()) info = info.copy(amount = BillMail.normalizeAmount(amount) ?: return@withLock null, currency = currency.trim().uppercase(), check = false, why = "", typed = (info.typed + FolderBill.AMOUNT).distinct()).let { FolderBill.own(it, FolderBill.AMOUNT) }
+        // An old bill of which they say that it has to be paid is not paid yet, and that is asked no more.
+        if (owed && (info.why == FolderBill.PAID || entry in FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone).unknownBills)) info = info.copy(owed = true)
         if (account.isNotEmpty() || owed) { val m = dao.mailsOnce(id).firstOrNull { it.id == old.sourceId }; info = FolderBill.answered(info, m?.text.orEmpty(), m?.let(FolderBill::codes).orEmpty(), account) }
         if (taken) info = FolderBill.taken(info)
         if (day != null || noDay) info = FolderBill.own(info, FolderBill.DAY, FolderBill.NO_DAY)

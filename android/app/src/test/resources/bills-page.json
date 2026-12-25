@@ -61,6 +61,20 @@
         "all": "2 since December 2026", "done": "All read: 2 bills", "notCounted": "2 bills that need a look are not counted."
       }
     },
+    {
+      "id": "an-old-doubt-and-a-bill-without-a-name",
+      "why": "Whether there is anything to pay is asked about an old bill too, and no bank is offered before. A bill that nothing names stands under Have a look, so it is in no sum.",
+      "bills": [
+        {"id": 1, "day": "2026-09-01", "unknown": true, "info": {"payee": "Gable Roofing", "amount": "412.00", "currency": "EUR", "due": "2026-09-20", "account": "DE89370400440532013000", "section": "one_off", "how": "model", "paper": "pay", "check": true, "why": "paid", "noPay": "paid"}},
+        {"id": 2, "day": "2026-09-02", "unknown": true, "info": {"payee": "Quill Books", "amount": "23.50", "currency": "EUR", "due": "2026-09-21", "account": "DE89370400440532013000", "section": "one_off", "how": "model", "paper": "pay"}},
+        {"id": 3, "day": "2026-12-02", "info": {"amount": "31.00", "currency": "EUR", "due": "2026-12-30", "account": "DE89370400440532013000", "section": "one_off", "how": "model", "paper": "pay"}}
+      ],
+      "expect": {
+        "next": [], "needs": [1, 3], "old": [2], "taken": [], "costs": [], "shelves": {"one_off": [3, 1, 2]}, "lines": {"1": "There may be nothing to pay"},
+        "all": "3 since September 2026", "done": "All read: 3 bills", "notCounted": "2 bills that need a look are not counted.", "ways": {"1": []},
+        "month": "December: 2 bills still need a check, so they are not in this total. 1 old bill may be paid already, so it is not in this total."
+      }
+    },
     {"id": "nothing", "bills": [], "expect": {"next": [], "needs": [], "old": [], "taken": [], "costs": [], "shelves": {}, "all": null, "done": "All read: 0 bills", "notCounted": ""}}
   ],
   "progress": [

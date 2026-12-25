@@ -417,6 +417,8 @@ extension FolderWork {
             guard let sum = BillMail.typedAmount(amount) else { return nil }
             i.amount = sum; i.currency = currency.trimmingCharacters(in: .whitespaces).uppercased(); i.check = false; i.why = ""; i.typed = typed(FolderBill.amount); i = FolderBill.own(i, FolderBill.amount)
         }
+        // An old bill of which they say that it has to be paid is not paid yet, and that is asked no more.
+        if owed, i.why == FolderBill.paid || FolderState(f.mails, f.entries, zone: zone).unknownBills.contains(entry) { i.owed = true }
         if !account.isEmpty || owed { let m = f.mails.first { $0.id == f.entries[at].mail }; i = FolderBill.answered(i, m?.text ?? "", m.map(FolderBill.codes) ?? [], account: account) }
         if taken { i = FolderBill.taken(i) }
         if let day { i.due = day.iso; i.counted = false; i.noDay = false; i.typed = typed(FolderBill.day) }

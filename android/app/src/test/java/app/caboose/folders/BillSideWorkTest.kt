@@ -18,6 +18,8 @@ class BillSideWorkTest {
     private val mails = ArrayList<Full>()
     /** What the decision model says of the section of a bill. */
     private var sections: Map<String, Double>? = null
+    /** What the decision model says of the words that a paper is called paid by. */
+    private var proves: (String) -> Boolean = { "charged" in it }
 
     private inner class Box : MailBackend {
         override val own = this@BillSideWorkTest.own
@@ -30,7 +32,7 @@ class BillSideWorkTest {
         override fun replies(messageId: String): List<Header> = emptyList()
     }
     private val work = FolderWork(dao, { listOf(Linked("g1", own, MailStore(MapKv()).also { it.update { p -> p.copy(read = true) } }, null) { Box() }) },
-        { FolderModel(100_000) { system, user -> assertEquals(BillSide.READING, system); asked += user; answers.entries.last { it.key in user }.value } }, clock = { now }, zone = zone, section = { sections })
+        { FolderModel(100_000) { system, user -> assertEquals(BillSide.READING, system); asked += user; answers.entries.last { it.key in user }.value } }, clock = { now }, zone = zone, section = { sections }, proven = { _, words -> proves(words) })
 
     /** A mail with one paper whose bill the reading kept. */
     private suspend fun bill(id: Long, n: Int, info: FolderBill.Info, to: String, from: String = "studio@beispiel-studio.example", text: String = "Invoice BS-$n Total 23575.00 EUR", step: FolderEntry.() -> FolderEntry = { this }): Long {
@@ -98,6 +100,33 @@ class BillSideWorkTest {
         work.sideBills(id, emptySet())
         assertEquals(setOf(listOf("Lantern Cloud Ltd", "170.00 EUR", "Paid 17 Dec, by mail"), listOf("Seeblick", "23,575.00 EUR", "Paid, by mail")), cases(id).map { listOf(it.name, it.amount, it.state) }.toSet())
         assertTrue(state(id).openSteps.isEmpty())
+    }
+
+    private suspend fun unproven(money: String, why: String, says: String, sure: Boolean) {
+        val id = work.bills(boxes = setOf("g1")); if (!sure) proves = { false }
+        bill(id, 1, info.copy(billedTo = "Lena Beispiel", amount = "1.00"), own, text = "Invoice BS-1, $says"); answers["Invoice BS-1"] = """{"name":"billed_to","owner":"payer","money":"$money","says":"$says"}"""
+        work.sideBills(id, emptySet()); val c = cases(id).single()
+        assertEquals("$money $says", listOf("There may be nothing to pay", why, true), listOf(BillsPage.need(c), BillsPage.checkWhy(c.info), c.open)); assertTrue(BillsPage.ways(c).isEmpty())
+    }
+    @Test fun `words that do not say that it was paid close no bill, and neither do those that nobody could judge`() = runBlocking {
+        for ((money, why) in listOf("taken" to "This may be paid already.", "will_be_taken" to "This may be taken from your account by itself.")) for ((says, sure) in listOf("Total 1.00 EUR" to true, "charged to your card" to false)) BillSideWorkTest().unproven(money, why, says, sure)
+    }
+
+    @Test fun `an old bill in doubt is asked about, and has to be paid once the person says so`() = runBlocking {
+        val id = work.bills(boxes = setOf("g1")); answers["Invoice BS-"] = """{"name":"billed_to","owner":"payer","money":"taken","says":"Total 23575.00 EUR"}"""
+        val e = bill(id, 1, info.copy(billedTo = "Lena Beispiel", due = "2026-10-01"), own); work.sideBills(id, emptySet())
+        var c = cases(id).single(); assertEquals("There may be nothing to pay", BillsPage.need(c)); assertTrue(BillsPage.ways(c).isEmpty()); assertTrue(BillsPage.old(cases(id)).isEmpty())
+        work.fillBill(id, e, owed = true); c = cases(id).single(); assertFalse(c.unknown); assertNull(BillsPage.need(c)); assertTrue(BillsPage.ways(c).isNotEmpty())
+    }
+
+    @Test fun `a collector who writes about an invoice of the person is no company of theirs`() = runBlocking {
+        val id = work.bills(boxes = setOf("g1")); answers["Invoice BS-"] = unsure()
+        val e = bill(id, 1, info.copy(looked = true), "accounts@muster.example")
+        bill(id, 2, info.copy(payee = "Nordwest Inkasso", account = "DE89370400440532013000", kind = BillJoin.COLLECTOR, names = "BS-1", number = "77", join = BillJoin.SAME, into = e, rule = 1, looked = true), own)
+        work.sentBill(id, e, sent = true); assertEquals(2, BillsPage.sent(state(id), zone, today).size)
+        assertEquals(setOf(BillSections.payeeKey("Beispiel Studio OU")), BillSide.known(dao.entriesOnce(id)).issuers.keys)
+        // Taken back, both are bills again.
+        work.sentBill(id, e, sent = false); assertTrue(BillsPage.sent(state(id), zone, today).isEmpty())
     }
 
     @Test fun `without an answer of the server a bill waits as it is`() = runBlocking {

@@ -20,7 +20,7 @@ class BillSideTest {
         val mail = if ("mail" in c) m.copy(id = 2, paper = "", part = 0, text = c.words("mail").joinToString("\n")) else null
         val pieces = listOfNotNull(mail, if (mail == null) m else m.copy(part = 2)).map { FolderRead.Piece(it, it.text) }
         val got = FolderRead.parsed(c.getValue("answer").toString(), pieces, ZoneOffset.UTC)!!
-        val said = BillPaper.read(got, 1); val kept = FolderBill.merge(m, got, FolderBill.read(m.text, today, said, alone = true), said)
+        val said = BillPaper.read(got, 1, m.text, mail != null); val kept = FolderBill.merge(m, got, FolderBill.read(m.text, today, said, alone = true), said)
         val i = kept.firstNotNullOfOrNull(FolderBill::of) ?: error("no bill: ${c.str("id")}"); val case = BillCases.case(1, i, null, today)
         assertEquals(c.str("id"), fields(i).mapValues { expect.str(it.key) } + ("name" to expect.str("name")) + ("state" to expect.str("state")) + ("shown" to expect.str("shown")),
             fields(i) + ("name" to case.name) + ("state" to case.state) + ("shown" to case.amount))
@@ -39,6 +39,10 @@ class BillSideTest {
         val i = BillSide.filled(info(c.getValue("bill").jsonObject), said, f)
         assertEquals(c.str("id"), expect.str("side"), BillSide.side(i, said, f, known).name.lowercase())
         for ((k, v) in expect - "side") assertEquals("${c.str("id")} $k", v.jsonPrimitive.content, (fields(i) + ("why" to i.why)).getValue(k))
+    }
+
+    @Test fun `a paper that speaks against being paid is asked about`() = all.getValue("unpaid").jsonArray.map { it.jsonObject }.forEach { c ->
+        assertEquals(c.str("id"), c.getValue("expect").jsonPrimitive.boolean, BillUnpaid.against(c.words("lines").joinToString("\n"), c.str("words"), c.str("amount"), c.str("number"), "receipt" in c, "mail" in c))
     }
 
     @Test fun `nothing readable is no answer, and the question names the addresses last`() {

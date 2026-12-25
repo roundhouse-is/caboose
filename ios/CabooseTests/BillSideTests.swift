@@ -39,7 +39,7 @@ import Testing
                 let words = words(c, "mail").joined(separator: "\n"), mail = FolderMail(id: 2, box: 1, uid: 2, messageId: "<2@x.example>", sender: "a@x.example", name: "", subject: "", at: came, text: words, place: .inside)
                 m.part = 2; pieces = [.init(mail: mail, text: words), .init(mail: m, text: text)]
             }
-            let got = try #require(FolderRead.parsed(c["answer"]?.encoded ?? "", pieces, zone: zone), "\(id)"), said = BillPaper.read(got, paper: 1)
+            let got = try #require(FolderRead.parsed(c["answer"]?.encoded ?? "", pieces, zone: zone), "\(id)"), said = BillPaper.read(got, paper: 1, text: text, mail: mailed)
             let i = try #require(FolderBill.merge(m, got, FolderBill.read(text, today: today, said: said, alone: true), said).lazy.compactMap(FolderBill.of).first, "\(id)")
             let shown = BillCases.case(1, i, paid: nil, today: today), want = c["expect"]
             #expect(fields(i) == fields(i).reduce(into: [:]) { $0[$1.key] = s(want, $1.key) }, "\(id)")
@@ -57,6 +57,15 @@ import Testing
             let bill = info(try #require(c["bill"])), i = BillSide.filled(bill, said, f)
             #expect(BillSide.side(i, said, f, known).rawValue == s(c["expect"], "side"), "\(id)")
             for x in c["expect"]?.fields ?? [] where x.key != "side" { #expect((x.key == "why" ? i.why : fields(i)[x.key]) == x.value.text, "\(id) \(x.key)") }
+        }
+    }
+
+    @Test func aPaperThatSpeaksAgainstBeingPaidIsAskedAbout() throws {
+        let cases = try #require(vectors("bills-side")["unpaid"]?.items)
+        #expect(cases.count > 30)
+        for c in cases {
+            let text = (c["lines"]?.items ?? []).compactMap(\.text).joined(separator: "\n")
+            #expect(BillUnpaid.against(text, s(c, "words"), amount: s(c, "amount"), number: s(c, "number"), receipt: c["receipt"]?.flag == true, mail: c["mail"]?.flag == true) == c["expect"]?.flag, "\(s(c, "id"))")
         }
     }
 
@@ -106,6 +115,8 @@ import Testing
         var work: FolderWork, answers: [(String, String)] = [], asked: [String] = [], offline = false
         /// What the decision model says of the section of a bill.
         var sections: [String: Double]?
+        /// What it says of the words that a paper is called paid by.
+        var proves: (String) -> Bool = { $0.contains("charged") }
         init(_ own: String, _ now: Date, _ zone: TimeZone) throws {
             store = try Store.temporary(); box = Box(own)
             var b = Mailbox(own, Provider(name: "Gmail", imap: "imap.example.com", smtp: "smtp.example.com"))
@@ -116,6 +127,7 @@ import Testing
             let model = FolderModel(room: 100_000) { system, user in try await MainActor.run { try self.answer(system, user) } }
             work = FolderWork(store: store, mail: work.mail, model: { model }, now: { now }, zone: zone, language: "English")
             work.section = { [unowned self] _ in sections }
+            work.proven = { [unowned self] _, words in proves(words) }
         }
         func answer(_ system: String, _ user: String) throws -> String {
             #expect(system == BillSide.reading)
@@ -206,6 +218,37 @@ import Testing
         try await side(b)
         #expect(Set(cases(b).map { [$0.name, $0.amount, $0.state] }) == [["Lantern Cloud Ltd", "170.00 EUR", "Paid 17 Dec, by mail"], ["Seeblick", "23,575.00 EUR", "Paid, by mail"]])
         #expect(state(b).openSteps.isEmpty)
+    }
+
+    @Test func wordsThatDoNotSayThatItWasPaidCloseNoBillAndNeitherDoThoseThatNobodyCouldJudge() async throws {
+        for (money, why) in [("taken", "This may be paid already."), ("will_be_taken", "This may be taken from your account by itself.")] { for (says, sure) in [("Total 1.00 EUR", true), ("charged to your card", false)] {
+            let b = try Bench(own, now, zone); if !sure { b.proves = { _ in false } }
+            bill(b, 1, with(info) { $0.billedTo = "Lena Beispiel"; $0.amount = "1.00" }, to: own, text: "Invoice BS-1, \(says)")
+            b.answers = [("Invoice BS-1", #"{"name":"billed_to","owner":"payer","money":"\#(money)","says":"\#(says)"}"#)]
+            try await side(b)
+            let c = try #require(cases(b).first)
+            #expect(BillsPage.need(c) == "There may be nothing to pay" && BillsPage.checkWhy(c.info) == why && c.open && BillsPage.ways(c).isEmpty, "\(money) \(says)")
+        } }
+    }
+
+    @Test func anOldBillInDoubtIsAskedAboutAndHasToBePaidOnceThePersonSaysSo() async throws {
+        let b = try Bench(own, now, zone); b.answers = [("Invoice BS-", #"{"name":"billed_to","owner":"payer","money":"taken","says":"Total 23575.00 EUR"}"#)]
+        let e = bill(b, 1, with(info) { $0.billedTo = "Lena Beispiel"; $0.due = "2026-10-01" }, to: own); try await side(b)
+        var c = try #require(cases(b).first)
+        #expect(BillsPage.need(c) == "There may be nothing to pay" && BillsPage.ways(c).isEmpty && BillsPage.old(cases(b)).isEmpty)
+        _ = b.work.fillBill(b.folder, step: e, owed: true); c = try #require(cases(b).first)
+        #expect(!c.unknown && BillsPage.need(c) == nil && !BillsPage.ways(c).isEmpty)
+    }
+
+    @Test func aCollectorWhoWritesAboutAnInvoiceOfThePersonIsNoCompanyOfTheirs() async throws {
+        let b = try Bench(own, now, zone); b.answers = [("Invoice BS-", unsure)]
+        let e = bill(b, 1, with(info) { $0.looked = true }, to: "accounts@muster.example")
+        bill(b, 2, with(info) { $0.payee = "Nordwest Inkasso"; $0.account = "DE89370400440532013000"; $0.kind = BillJoin.collector; $0.names = "BS-1"; $0.number = "77"; $0.join = BillJoin.same; $0.into = e; $0.rule = 1; $0.looked = true }, to: own)
+        await b.work.sentBill(b.folder, e, sent: true)
+        #expect(BillsPage.sent(state(b), zone, today).count == 2 && Set(BillSide.known(b.folder.entries).issuers.keys) == [BillSections.payeeKey("Beispiel Studio OU")])
+        // Taken back, both are bills again.
+        await b.work.sentBill(b.folder, e, sent: false)
+        #expect(BillsPage.sent(state(b), zone, today).isEmpty)
     }
 
     @Test func withoutAnAnswerOfTheServerABillWaitsAsItIs() async throws {

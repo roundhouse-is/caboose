@@ -366,11 +366,11 @@ object FolderBill {
         val lines = paper.text.lines().map { it.trim() }.filter { it.isNotEmpty() }
         val due = bill.due?.let(LocalDate::parse)
         val visit = BillVisit.of(model, paper.id); val said = BillJoin.read(model, paper.id); val subs = BillSubs.read(model, paper.id, paper.sender)
-        val why = if (saidPaper?.kind in BillPaper.settled) "" else reason(paper.text, codes(paper), bill.amount.orEmpty(), bill.currency.orEmpty(), server = saidPaper != null && BillMail.splitMoney(saidPaper.amount.value).first.isNotEmpty())
+        val why = if (saidPaper?.kind in BillPaper.settled) "" else if (saidPaper?.doubted == true) PAID else reason(paper.text, codes(paper), bill.amount.orEmpty(), bill.currency.orEmpty(), server = saidPaper != null && BillMail.splitMoney(saidPaper.amount.value).first.isNotEmpty())
         val info = Info(bill.payee.orEmpty(), bill.amount.orEmpty(), bill.currency.orEmpty(), bill.due.orEmpty(), bill.marks.due == Mark.counted, bill.account.orEmpty(), bill.reference.orEmpty(), check = why.isNotEmpty(), why = why,
-            noPay = if (saidPaper?.kind in BillPaper.settled) "" else BillRead.noPay(paper.text),
+            noPay = if (saidPaper?.kind in BillPaper.settled) "" else if (saidPaper?.doubted == true) PAID else BillRead.noPay(paper.text),
             doctor = visit?.doctor.orEmpty(), treated = visit?.day.orEmpty(),
-            kind = said.kind, word = said.word, number = said.number, names = said.names, collector = said.collector, lines = said.lines, sub = subs,
+            kind = if (saidPaper?.doubted == true) "" else said.kind, word = said.word, number = said.number, names = said.names, collector = said.collector, lines = said.lines, sub = subs,
             billedTo = who(saidPaper?.billedTo?.value.orEmpty()), marked = true,
             paper = saidPaper?.kind.orEmpty(), paperWord = saidPaper?.word.orEmpty(),
             paid = saidPaper?.takeIf { it.kind in BillPaper.settled }?.day.orEmpty(),

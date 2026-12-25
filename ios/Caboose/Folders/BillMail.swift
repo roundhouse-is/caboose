@@ -293,6 +293,8 @@ nonisolated enum BillMail {
         let who = cleanWho(mail.name)
         let title = settled?.value.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let quote = (settled ?? paid)!.quote
+        // "If you have already paid" is no payment, and without a number the last payment is not one of this bill.
+        if BillUnpaid.conditional(mail.text, quote) || number.isEmpty && BillUnpaid.earlier(mail.text, quote) { return nil }
         return PaidRead(how: how, who: who, amount: money.amount, currency: money.currency, number: number, day: dayEntry ?? mailDay, title: title, quote: quote, mailId: mail.id)
     }
 

@@ -76,6 +76,8 @@ struct FolderWork {
     var moved: (_ a: FolderEntry, _ b: FolderEntry) async -> Bool? = { _, _ in nil }
     /// The chances that the decision model gives the sections of a bill, by key. Nil when it has no answer: the reading rules decide then.
     var section: (_ facts: BillSections.Facts) async -> [String: Double]? = { _ in nil }
+    /// Whether the words of a paper say what a question of `BillSide.proof` asks, by the decision model. False when it has no answer.
+    var proven: (_ question: String, _ words: String) async -> Bool = { _, _ in false }
     /// The chances that the decision model gives whom a bill is owed to: `paid_to` or a line on top of the paper. Nil when it has no answer.
     var creditor: (_ facts: BillSections.Facts) async -> [String: Double]? = { _ in nil }
     /// The chances that a paper of Your bills follows one of the open cases, by `BillJoin.question`, or nil when the model gave none.
@@ -1824,7 +1826,9 @@ struct FolderWork {
             let facts = BillSide.Facts(paper: paper.text, own: own, day: Day(paper.at, zone), from: mail?.sender ?? "", name: mail?.name ?? "", to: head?.to ?? [], cc: head?.cc ?? [], subject: mail?.subject ?? "", words: paper.isPaper ? mail?.text ?? "" : "")
             let raw: String
             do { raw = try await m.ask(BillSide.reading, BillSide.input(facts, room: m.room)) } catch { try Task.checkCancellation(); return }
-            let said = BillSide.parsed(raw, facts) ?? BillSide.Said()
+            var said = BillSide.parsed(raw, facts) ?? BillSide.Said()
+            // Words that do not say it prove nothing, and neither do those that nobody could judge: the person is asked then.
+            if !said.says.isEmpty, FolderBill.of(first).map({ BillPaper.settled.contains($0.paper) }) != true, let q = BillSide.proof(said.money), await !proven(q, said.says) { said.says = "" }
             guard let f = self.open(id) else { return }
             // Not when the person said something of it while the model was asked.
             guard let at = f.entries.firstIndex(where: { $0.id == first.id && !$0.gone && $0.plan == first.plan && !$0.confirmed }), let kept = FolderBill.of(f.entries[at]) else { continue }
@@ -1872,9 +1876,12 @@ struct FolderWork {
         let state = FolderState(f.mails, old, zone: zone), lock = sent ? locked(state) : [], own = mail.boxes().map(\.address).filter { !$0.isBlank }
         // A reminder of the person is about the same invoice, so a case goes as a whole.
         let all = sent ? BillJoin.groups(state.bills).first { $0.items.contains { $0.id == entry } }?.items.map(\.id) ?? [] : [entry], whole = Set(all)
+        // The one who wrote the invoice itself is the company of the person, and not a collector whose letter is about it.
+        let bills = old.filter { whole.contains($0.id) }.compactMap(FolderBill.of)
+        let issuer = (bills.first { $0.kind.isEmpty } ?? bills.first { $0.kind != BillJoin.collector }).map { BillSections.payeeKey($0.payee) }
         func told(_ e: FolderEntry) -> FolderEntry? {
             let i = FolderBill.of(e)
-            if sent { return i.flatMap { BillPaper.settled.contains($0.paper) ? nil : BillSide.sent(e, $0, by: true, lock: lock.contains(e.id)) } }
+            if sent { return i.flatMap { BillPaper.settled.contains($0.paper) ? nil : BillSide.sent(e, $0, by: true, lock: lock.contains(e.id), issuer: $0.kind != BillJoin.collector && BillSections.payeeKey($0.payee) == issuer) } }
             return i.map { BillSide.paying(e, FolderBill.unmatched($0), text(e), codes(e)) } ?? BillSide.back(e, text(e), codes(e))
         }
         func untold(_ e: FolderEntry) -> FolderEntry {
@@ -1884,9 +1891,10 @@ struct FolderWork {
         var changed = Dictionary(old.filter { whole.contains($0.id) }.compactMap(told).map { ($0.id, $0) }) { a, _ in a }
         guard !changed.isEmpty else { return [] }
         let known = BillSide.known(old.map { changed[$0.id] ?? $0 })
+        let here = old.first { $0.id == entry }.flatMap { BillSide.of($0) ?? FolderBill.of($0) }
         for o in old where !whole.contains(o.id) && !o.gone {
-            // One that the person did not answer themselves rests on their yes for its company.
-            if !sent, let x = BillSide.of(o), x.side.isEmpty {
+            // One that the person did not answer themselves rests on their yes for its company, and the letter of somebody else on that for its invoice.
+            if !sent, let x = BillSide.of(o), x.side.isEmpty || x.side == BillSide.with && here.map({ BillSide.about(x, $0) }) == true {
                 switch BillSide.answered(x, known, own) {
                 case .sent?: break
                 case .pay?: changed[o.id] = BillSide.back(o, text(o), codes(o)).map(untold)
@@ -1901,9 +1909,9 @@ struct FolderWork {
             default: break
             }
         }
-        let here = changed.values.filter { FolderBill.of($0) != nil }, gone = Set(changed.values.filter { BillSide.of($0) != nil }.map(\.id))
+        let back = changed.values.filter { FolderBill.of($0) != nil }, gone = Set(changed.values.filter { BillSide.of($0) != nil }.map(\.id))
         var entries = Self.left(old.map { changed[$0.id] ?? $0 }, gone)
-        Self.rematch(&entries, here)
+        Self.rematch(&entries, back)
         f.entries = entries
         settle(f)
         let new = Dictionary(entries.map { ($0.id, $0) }) { a, _ in a }
@@ -2479,7 +2487,7 @@ struct FolderWork {
                 default: checked = raw
                 }
                 // A paper is a bill when the model said so: a debit, a paid invoice and a receipt need no account, and code checked its fields.
-                let saidPaper = BillPaper.read(checked, paper: m.id)
+                let saidPaper = BillPaper.read(checked, paper: m.id, text: m.text, mail: m.part != nil)
                 if isBills, let paidRead = BillMail.readPaid(checked, mail: m, zone: zone) { pendingPaid.append(paidRead) }
                 let readBill = ((m.isPaper || isBills) && FolderPapers.terms(m)) ? FolderBill.read(m.text, today: Day(at, zone), said: saidPaper, codes: FolderBill.codes(m), alone: isBills) : nil
                 // A mail that is read again: what it gave before goes with the new answer, except a bill, what says that one was paid, and what the person put a word on.
