@@ -1,7 +1,7 @@
 import Foundation
 
 /// The bill of Your bills that a card in a chat is of. A card of version 0.19.0 or before does not say whether its paper is of a medical bill, so
-/// it is asked of Your bills each time, and so is one that the page of a bill made, as its bill may move to another section. A closed Your bills
+/// it is asked of Your bills each time, and so is every one whose paper is there, as its bill may move to another section. A closed Your bills
 /// counts too, since its papers are still private. The cases are under `cards` in lock.json, which both apps are held to.
 nonisolated enum BillLink {
     /// What a card says of its bill in `info`. `paper` is the paper that it notes in `folder`. `from`: it was made on the page of a bill, or taken out of Your bills.
@@ -13,7 +13,8 @@ nonisolated enum BillLink {
     /// `noted` that of the paper that it notes, both in `folder`. `sure` is 2 for its bill, 1 for one that it may be, 0 for nothing. `open`: that folder is.
     /// `held` is the page that asks which of two accounts is right, for the card to wait: that of the noted bill, also
     /// in a closed folder, or else that of the one found in an open folder.
-    struct Found: Equatable, Sendable { var medical = false, bill: BillCase?, sure = 0, folder: UUID?, noted: BillCase?, open = true, held: Held? }
+    /// `here`: the paper of the card is there, the one that it notes or one with the bytes of its file.
+    struct Found: Equatable, Sendable { var medical = false, bill: BillCase?, sure = 0, folder: UUID?, here = false, noted: BillCase?, open = true, held: Held? }
     struct Held: Equatable, Sendable { let folder: UUID?, step: Int }
 
     /// `same` are the papers there with the bytes of the card's file, and `under` the rows that ask as those of a medical bill. When only the account
@@ -29,20 +30,20 @@ nonisolated enum BillLink {
         // The surest that is found counts, as among the bills.
         let out = sure.isEmpty ? sent.filter { infos($0).contains { exact(card.info, $0) || !into.isEmpty && BillJoin.payInto($0) == into } } : []
         let medical = !rows.isDisjoint(with: under) || (like.isEmpty && out.isEmpty ? card.from && (cases + sent).contains(where: \.medical) : (like + out).contains { BillCases.hidden($0, under) })
-        return Found(medical: medical, bill: sure.count == 1 ? sure[0] : nil, sure: !sure.isEmpty ? 2 : like.isEmpty ? 0 : 1, noted: card.paper.flatMap { p in cases.first { $0.papers.contains { $0.mail == p } } })
+        return Found(medical: medical, bill: sure.count == 1 ? sure[0] : nil, sure: !sure.isEmpty ? 2 : like.isEmpty ? 0 : 1, here: rows.contains { r in under.contains(r) || cases.contains { $0.papers.contains { $0.mail == r } } }, noted: card.paper.flatMap { p in cases.first { $0.papers.contains { $0.mail == p } } })
     }
     /// What several folders say, the open one first: the surest counts, and one that is medical is enough among those.
     static func among(_ l: [Found]) -> Found {
         let top = l.map(\.sure).max() ?? 0, best = l.filter { $0.sure == top }, one = l.first { $0.noted != nil } ?? best.first { $0.bill != nil }
         let asked = l.first { $0.noted != nil } ?? l.first { $0.open && $0.bill != nil }
         let held = (asked?.noted ?? asked?.bill).flatMap { $0.held == nil ? nil : Held(folder: asked?.folder, step: $0.id) }
-        return Found(medical: best.contains(where: \.medical), bill: one?.bill, sure: top, folder: one?.folder, noted: one?.noted, held: held)
+        return Found(medical: best.contains(where: \.medical), bill: one?.bill, sure: top, folder: one?.folder, here: best.contains(where: \.here), noted: one?.noted, held: held)
     }
-    /// Whether the paper asks. A `mark` is what the card said when it was made, and the bill it is surely of says it better when it came from the
-    /// `page` of one.
-    static func asks(_ mark: Bool?, page: Bool, _ f: Found) -> Bool { mark.map { page && f.sure == 2 ? f.medical : $0 } ?? f.medical }
-    /// The card came from the page of a bill.
-    static func page(_ b: Bill) -> Bool { b.keepDone == true && b.keptPaper != nil }
+    /// Whether the paper asks. A `mark` is what the card said when it was made. Its bill says it better: that of its paper, and for one that notes a
+    /// paper of Your bills, see `page`, also the one that it surely is of.
+    static func asks(_ mark: Bool?, page: Bool, _ f: Found) -> Bool { mark.map { f.here || page && f.sure == 2 ? f.medical : $0 } ?? f.medical }
+    /// The card notes a paper of Your bills: a scan that went there, or one that the page of a bill made.
+    static func page(_ b: Bill) -> Bool { b.keptPaper != nil }
     /// From one sender, with the same number, or with the same sum and day.
     private static func exact(_ a: FolderBill.Info, _ b: FolderBill.Info) -> Bool {
         func key(_ s: String) -> String { BillJoin.key(s).uppercased() }
@@ -63,7 +64,7 @@ nonisolated enum BillLink {
 /// What Your bills says of the cards on the screen. It holds many hundred bills, so it is worked out once beside the main thread and kept until they
 /// change or something is said about a paper.
 @Observable final class CardBills {
-    /// The card and the file of its paper. `looks` is false for one that says itself what it is: its bill is only that of the paper it notes.
+    /// The card and the file of its paper. `looks` is false for one that never went to Your bills: it has no bill there, only its paper may be private.
     nonisolated struct Ask: Hashable, Sendable { let card: BillLink.Card, file: URL?, looks: Bool }
     private struct Stamp: Equatable { let turns: [UUID: Int], open: Set<UUID>, words: Int, today: Day }
     @ObservationIgnored private unowned let app: AppModel
@@ -128,27 +129,22 @@ nonisolated enum BillLink {
 }
 
 extension AppModel {
-    /// What Your bills says of the bill of a card, nil when the card does not depend on that.
-    func ask(_ b: Bill, _ media: Store) -> CardBills.Ask? {
-        guard b.medical == nil || b.keptPaper != nil else { return nil }
-        return CardBills.Ask(card: BillLink.card(b), file: b.original.map { media.media.appending(path: $0) }, looks: b.medical == nil || BillLink.page(b))
+    /// What is asked of Your bills about a card.
+    func ask(_ b: Bill, _ media: Store) -> CardBills.Ask {
+        CardBills.Ask(card: BillLink.card(b), file: b.original.map { media.media.appending(path: $0) }, looks: b.medical == nil || BillLink.page(b))
     }
     /// The bill of a card as Your bills has it now, and the page that asks about its account. `known` is false until that was looked up once.
     func live(_ b: Bill, in media: Store) -> (bill: BillCase?, held: BillLink.Held?, known: Bool) {
-        guard b.paid == nil, let a = ask(b, media) else { return (nil, nil, true) }
-        let f = cardBills.found(a).found
+        guard b.paid == nil, b.medical == nil || BillLink.page(b) else { return (nil, nil, true) }
+        let f = cardBills.found(ask(b, media)).found
         return (f?.bill, f?.held, f != nil)
     }
-    /// Whether the paper of a card asks as one of a medical bill: as it says itself, or as Your bills says of an old one and of one that the page of
-    /// a bill made. Nil while that is being looked up.
+    /// Whether the paper of a card asks as one of a medical bill: as Your bills says of its bill, or as it says itself. Nil while that is being looked up.
     func medical(_ b: Bill, in media: Store) -> Bool? {
-        let page = BillLink.page(b)
-        guard b.medical == nil || page, let a = ask(b, media) else { return b.medical }
-        let f = cardBills.found(a)
-        return f.holds ? f.found.map { BillLink.asks(b.medical, page: page, $0) } : nil
+        let f = cardBills.found(ask(b, media))
+        return f.holds ? f.found.map { BillLink.asks(b.medical, page: BillLink.page(b), $0) } : nil
     }
     func medical(_ n: LetterNote, in media: Store) async -> Bool {
-        if let m = n.medical { return m }
-        return await cardBills.sure(.init(card: BillLink.card(n), file: n.files.first.map { media.media.appending(path: $0) }, looks: true)).medical
+        BillLink.asks(n.medical, page: false, await cardBills.sure(.init(card: BillLink.card(n), file: n.files.first.map { media.media.appending(path: $0) }, looks: true)))
     }
 }

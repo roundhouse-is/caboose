@@ -19,7 +19,7 @@ import java.time.ZoneId
 
 /**
  * The bill of Your bills that a card in a chat is of. A card of version 0.19.0 or before does not say whether its paper is of a medical bill, so
- * it is asked of Your bills each time, and so is one that the page of a bill made, as its bill may move to another section. A closed Your bills
+ * it is asked of Your bills each time, and so is every one whose paper is there, as its bill may move to another section. A closed Your bills
  * counts too, since its papers are still private. The cases are under `cards` in lock.json, which both apps are held to.
  */
 object BillLink {
@@ -27,6 +27,7 @@ object BillLink {
     data class Card(val info: FolderBill.Info, val paper: Long = 0, val from: Boolean = false, val folder: Long = 0)
     /** [medical]: the paper of the card asks for the lock while the person said nothing about it. [bill] is the one bill that it surely is, or null. [sure]: 2 for its bill, 1 for one that it may be, 0 for nothing. */
     data class Found(val medical: Boolean, val bill: BillCase?, val sure: Int = 0, /** The folder of [bill]. */ val folder: Long = 0, /** Whether that folder is open. */ val open: Boolean = true,
+        /** The paper of the card is there: the one that it notes, or one with the bytes of its file. */ val here: Boolean = false,
         /** The bill of the paper that the card notes. */ val noted: BillCase? = null,
         /** The bill whose page asks which of two accounts is right, for the card to wait: the noted one, also in a closed folder, or else the one found in an open folder. */ val held: Found? = null)
     /** One Your bills as it is now. */
@@ -45,18 +46,18 @@ object BillLink {
         // The surest that is found counts, as among the bills.
         val out = if (sure.isNotEmpty()) emptyList() else sent.filter { c -> infos(c).any { exact(card.info, it) || into.isNotEmpty() && BillJoin.payInto(it) == into } }
         val medical = rows.any { it in under } || if (like.isEmpty() && out.isEmpty()) card.from && (cases + sent).any { it.medical } else (like + out).any { BillCases.hidden(it, under) }
-        return Found(medical, sure.singleOrNull(), if (sure.isNotEmpty()) 2 else if (like.isNotEmpty()) 1 else 0, noted = cases.firstOrNull { c -> card.paper != 0L && c.papers.any { it.mail == card.paper } })
+        return Found(medical, sure.singleOrNull(), if (sure.isNotEmpty()) 2 else if (like.isNotEmpty()) 1 else 0, here = rows.any { r -> r in under || cases.any { c -> c.papers.any { it.mail == r } } }, noted = cases.firstOrNull { c -> card.paper != 0L && c.papers.any { it.mail == card.paper } })
     }
     /** What several folders say, the open one first: the surest counts, and one that is medical is enough among those. */
     fun among(l: List<Found>): Found {
         val best = l.filter { f -> f.sure == l.maxOf { it.sure } }; val one = best.firstOrNull { it.bill != null }
         val asked = (l.firstOrNull { it.noted != null } ?: l.firstOrNull { it.open && it.bill != null })?.let { it.copy(bill = it.noted ?: it.bill) }
-        return Found(best.any { it.medical }, one?.bill, best.firstOrNull()?.sure ?: 0, one?.folder ?: 0, held = asked?.takeIf { it.bill?.held != null })
+        return Found(best.any { it.medical }, one?.bill, best.firstOrNull()?.sure ?: 0, one?.folder ?: 0, here = best.any { it.here }, held = asked?.takeIf { it.bill?.held != null })
     }
-    /** Whether the paper asks. A [mark] is what the card said when it was made, and the bill it is surely of says it better when it came from the [page] of one. */
-    fun asks(mark: Boolean?, page: Boolean, f: Found): Boolean = if (mark == null || page && f.sure == 2) f.medical else mark
-    /** The card came from the page of a bill. */
-    fun page(n: BillNote): Boolean = n.keepDone && n.keptPaper != 0L
+    /** Whether the paper asks. A [mark] is what the card said when it was made. Its bill says it better: that of its paper, and for one that notes a paper of Your bills, see [page], also the one that it surely is of. */
+    fun asks(mark: Boolean?, page: Boolean, f: Found): Boolean = if (mark == null || f.here || page && f.sure == 2) f.medical else mark
+    /** The card notes a paper of Your bills: a scan that went there, or one that the page of a bill made. */
+    fun page(n: BillNote): Boolean = n.keptPaper != 0L
     /** From one sender, with the same number, or with the same sum and day. */
     private fun exact(a: FolderBill.Info, b: FolderBill.Info): Boolean {
         fun key(s: String) = BillJoin.key(s).uppercase()
@@ -86,7 +87,7 @@ object BillLink {
     fun bills(dao: FolderDao): Flow<List<Bills>> = dao.shelf().map { l -> l.filter { it.kind == Folder.BILLS }.map { it.id to (it.state == Folder.KEPT) } }.distinctUntilChanged().flatMapLatest { ids ->
         if (ids.isEmpty()) flowOf(emptyList()) else combine(ids.map { (id, open) -> combine(dao.mails(id), dao.entries(id), dao.files(id)) { m, e, f -> Bills(id, open, m, e, f) } }) { it.toList() }
     }
-    /** Whether a card asks that has the [mark], or none when it is an old one. */
+    /** Whether the card of a letter asks that has the [mark], or none when it is an old one. */
     suspend fun medical(ctx: Context, mark: Boolean?, card: Card, papers: List<File>): Boolean =
-        mark ?: withContext(Dispatchers.IO) { find(ctx, card, papers, bills(FolderDesk.dao(ctx)).first()).medical }
+        withContext(Dispatchers.IO) { asks(mark, page = false, find(ctx, card, papers, bills(FolderDesk.dao(ctx)).first())) }
 }

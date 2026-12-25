@@ -262,19 +262,20 @@ private data class LiveBill(val bill: BillCase?, val asks: Boolean?, val page: P
 @Composable
 private fun liveBill(n: BillNote, file: String?): LiveBill {
     val linked = n.keptIn != 0L && n.keptPaper != 0L && n.paidOn == null; val made = BillLink.page(n); val looks = n.medical == null || made
-    if (!linked && !looks) return LiveBill(null, false, null, n.medical)
     val ctx = LocalContext.current; val card = remember(n) { BillLink.card(n) }; val words = PrivatePapers.turn
     val now by remember(card, n.paidOn == null, n.medical, looks, file, words) {
         BillLink.bills(FolderDesk.dao(ctx)).map { all ->
             val zone = ZoneId.systemDefault(); val today = LocalDate.now()
             val own = if (linked) all.firstOrNull { it.id == n.keptIn }?.let { b -> BillCases.of(FolderState(b.mails, FolderPapers.counted(b.mails, b.entries), zone), zone, today).firstOrNull { c -> c.papers.any { it.mail == n.keptPaper } } } else null
-            val found = if (looks) BillLink.find(ctx, card, listOfNotNull(file?.let(::File)), all, zone, today) else null
+            val there = BillLink.find(ctx, card, listOfNotNull(file?.let(::File)), all, zone, today)
+            // One that never went there has no bill there: only its paper may be private.
+            val found = there.takeIf { looks }
             val bill = if (n.paidOn != null) null else own ?: found?.bill
             val asked = if (n.paidOn != null) null else if (own != null) own.takeIf { it.held != null }?.let { n.keptIn to it.id } else found?.held?.let { f -> f.bill?.let { f.folder to it.id } }
             val page = asked?.let { (id, step) -> Place.Folder(id, "bill:$step") }
-            LiveBill(bill, page != null, page, found?.let { BillLink.asks(n.medical, made, it) } ?: n.medical)
+            LiveBill(bill, page != null, page, BillLink.asks(n.medical, made, there))
         }.flowOn(Dispatchers.IO)
-    }.collectAsState(LiveBill(null, if (n.paidOn == null) null else false, null, null))
+    }.collectAsState(LiveBill(null, if (n.paidOn == null && looks) null else false, null, null))
     return now
 }
 

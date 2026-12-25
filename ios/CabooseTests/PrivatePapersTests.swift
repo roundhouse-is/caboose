@@ -198,17 +198,26 @@ import UIKit
     }
     /// The page that the card waits for, once Your bills was looked through as it is now.
     private func held(_ a: AppModel, _ b: Bill) async throws -> BillLink.Held? {
-        _ = await a.cardBills.sure(try #require(a.ask(b, a.store)))
+        _ = await a.cardBills.sure(a.ask(b, a.store))
         return a.live(b, in: a.store).held
     }
-    /// A card that the page of a bill made looks at that bill, wherever the person moved it. One of a scan does not.
+    /// A card that the page of a bill made looks at that bill, wherever the person moved it, and so does one of a scan that went into Your bills.
     @Test func aCardFromThePageOfABillFollowsItsSection() async throws {
         let a = try phone(), f = a.folders.work.startBills(), p = try paper(a, f); f.mails = [p]
         var b = try dentist(a); b.original = try file(a, "%PDF another").lastPathComponent; b.medical = false; b.keptIn = f.id; b.keptPaper = p.id
-        f.entries = [try dental("medical", p)]; #expect(await !asks(a, b), "a scan that went into Your bills")
+        f.entries = [try dental("medical", p)]; #expect(await asks(a, b), "a scan that went into Your bills")
         b.keepDone = true; #expect(await asks(a, b), "moved to Medical")
         b.medical = true; f.entries = [try dental("one_off", p)]; #expect(await !asks(a, b), "and out of it")
         f.mails = []; f.entries = []; #expect(await asks(a, b), "gone, so what it said counts")
+    }
+    /// A card of a scan or a letter that notes no paper there is known by its file.
+    @Test func aCardWhosePaperIsInYourBillsFollowsItsSection() async throws {
+        let a = try phone(), f = a.folders.work.startBills(), p = try paper(a, f); f.mails = [p]; f.entries = [try dental("medical", p)]
+        var b = try dentist(a), n = LetterNote(letter: Letter(sender: "Zahnarztpraxis Beispiel")); b.medical = false; n.medical = false
+        let same = try file(a, "%PDF the bill").lastPathComponent; b.original = same; n.files = [same]
+        #expect(await asks(a, b)); #expect(await a.medical(n, in: a.store))
+        let other = try file(a, "%PDF another").lastPathComponent
+        b.original = other; n.files = [other]; #expect(await !asks(a, b), "another file"); #expect(await !a.medical(n, in: a.store), "another letter")
     }
     /// A drawing of the card costs the screen nothing to speak of, also with many bills.
     @Test func aCardIsDrawnFastWithFiveHundredBills() async throws {
