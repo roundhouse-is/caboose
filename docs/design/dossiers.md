@@ -269,7 +269,7 @@ A person who wants to put something in looks in the menu at the top and along th
 
 | Where | What |
 |---|---|
-| **Add** on a trip's day view and on its expenses | The same sheet at its form. From a day the day is filled in, from the expenses it is the form of an expense |
+| **Add** on a trip's day view and on its expenses | The same sheet. From a day the day is filled in, and it asks first: a place to go or a booking, see [A plan for a day](day-plan.md). From the expenses it is the form of an expense |
 | A typed entry | A short form, no model: event with what, day, time, place and address; place with name and address; expense with amount, currency, day, where, what for; note as text. Source "You added this" |
 | A photo or a paper | Read by the server as any paper, with the checks above |
 | A tap on any entry | The same form, filled, with **Save**, **Cancel** and **Take it out of the folder**. Saving is a correction: the person's value wins, the old one stays struck through |

@@ -160,3 +160,4 @@ Entries from December 2026.
 - [An answer about a bill counts for the next one](25-an-answer-counts-for-the-next-bill.md)
 - [One Add at the top of a folder](25-one-add-in-a-folder.md)
 - [A passing message moves nothing](25-a-passing-message-moves-nothing.md)
+- [Your own stops on a day of a trip](25-your-own-stops.md)

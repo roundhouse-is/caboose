@@ -151,7 +151,7 @@ Say "Keep track of my Lisbon trip". When the mails hold at least two bookings wi
 |---|---|
 | **Next** | What comes first from now on, such as "Gate closes 06:50, terminal 1" or "Check in at Casa Azulina from 15:00", and what comes after it |
 | Below it | Which mail says so and of which day, with **Map** when it has an address. Caboose has no live flight data, so check the board at the airport |
-| The days | Each day with its times, places, addresses, booking numbers, seats and where each came from, plus **Add** to put another booking or note on that day. Days that are over are folded away |
+| The days | Each day with its times, places, addresses, booking numbers, seats and where each came from, when the sun sets there if the time zone of the place is known, and **Add** for that day: a booking, or [a place to go](#a-place-to-go). Days that are over are folded away |
 | **Less time between two parts** | A change left you less time for the next flight or train. Both times are there, and you judge |
 | **Expenses** | Typed or read from receipts, with per-currency and per-day totals and **Share for an expense claim**, see [Expenses](#expenses) |
 | **Papers** | The tickets and passes from the mails, see [Papers](#papers) |
@@ -176,6 +176,24 @@ The [reminders](#reminders) tell you of each booking the evening before and when
 Tap **Picked up**, **Returned**, **On board**, **Checked in**, **Checked out** or **Done** on the first card, or in the notice, when you are through with a booking. The next booking takes its place. The return of a car comes up on the day before it. Until then it is a row on its own day, **Return the car**: tap it for the time, the place, the fuel and **Call**, for example to keep the car longer, or ask in the chat of the folder. The check-out of a stay does the same with **Check out**, and a stay of one night has it on the card at once. **Undo** is there for a few seconds. You need not tap: a booking of today that is over moves to **Earlier today** in grey.
 
 When Caboose knows where you start, the first card and the notice say when to leave: "Leave by 10:53", with "24 min by public transport from Hotel Brygga" under it. The start is where you are, the booking before, or the place you stay at that night, and it is always named. Tap the travel time to go on foot, by car or by public transport instead. "About 25 min" is an estimate from the distance. If no start is known, the card asks once for your location. **Not now** is fine: the notice then comes at its usual time, without a time to leave. After **Directions**, the phone tells you when you are there, if Caboose may use your precise location.
+
+### A place to go
+
+Tap **Add** on a day of the trip, then **A place to go**, for a lighthouse or a market that you want to see and that nobody booked. Give its name and, if you like, an address and a time. It stands on that day as "Planned" among what is "Booked", and works without a connection.
+
+| | What happens |
+|---|---|
+| Notices | None. A planned place never rings, and nothing turns red when you skip it. For something fixed, choose **A booking or an appointment** instead: it rings the evening before and when it is time to go |
+| Time | "about 11:10", or none. Without a time, Caboose puts it where it makes your way the shortest |
+| Ways | "About 40 min by car" between the lines is an estimate from the distance. Caboose asks no travel service for it |
+| **Directions** | Opens your map app with the way there |
+| **Open the day in Maps** | Hands what is left of the day to your map app, in order. A day with many places, or with a train in it, has a button for each part |
+
+The menu beside the place has **Earlier** and **Later**, which say what comes out of it, **Change** for its name, address, day or time, and **Take it out**. When it rains, give it another day of the trip. Each of them can be undone for a few seconds.
+
+An older Caboose that opens a [backup](backup-and-restore.md) with planned places shows them as addresses in **Numbers**. It does not ring for them either.
+
+### After the trip
 
 From the day after the last one, the page offers **Close folder**. It does not close by itself, since a refund may still come.
 
@@ -215,7 +233,7 @@ Tap **Add** in the bar at the top of a folder. It lists everything that can go i
 | **Expense** | Every folder but Your shopping | Merchant, amount, currency, day and card or payment note, or take/pick a receipt photo |
 | **Note** | Every folder but Your shopping | What happened or what to remember |
 
-Events, places, expenses and notes work without a connection and need no model. Everything you add can be changed or taken out later from its menu, with **Undo** when taken out. A day of a trip has its own **Add**, with the day filled in.
+Events, places, expenses and notes work without a connection and need no model. Everything you add can be changed or taken out later from its menu, with **Undo** when taken out. A day of a trip has its own **Add**, with the day filled in. It asks first whether it is [a place to go](#a-place-to-go) or a booking.
 
 A folder that is closed or locked has no **Add**. Tap **Open again**, or unlock it, first. To attach something to a question, tap **Message** and use the + there.
 

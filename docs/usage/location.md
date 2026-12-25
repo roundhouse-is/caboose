@@ -57,7 +57,7 @@ After **Directions** for a booking of today, the phone also looks whether you ar
 |---|---|
 | Your server | The position and the address, as part of the answer to your question |
 | The travel service, for when to leave for a booking | Where you start and where the booking is, rounded to about 100 m, the time to be there and how you go. Transitous on Android, Apple Maps on iPhone. You start from your position, from the booking before or from the place you stay at. The place of a booking or a stay is sent also when the folder is closed and without the location allowed. With **Reminders** of the folder off, only when you tap the travel time |
-| The address lookup of your phone | The coordinates or the place you asked about. On most phones Google runs this service |
+| The address lookup of your phone | The coordinates or the place you asked about. For the ways and the sunset on the days of a trip, the places you planned, your bookings on those days and the towns of the trip. On most phones Google runs this service |
 | Web searches and pages | The town or area. The assistant is told not to send coordinates unless your question needs them |
 | The maps app | The place you want to go to, not where you are |
 | Logs | Nothing |
