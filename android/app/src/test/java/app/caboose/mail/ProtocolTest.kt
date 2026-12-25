@@ -1,5 +1,6 @@
 package app.caboose.mail
 
+import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
 import java.util.Base64
@@ -136,6 +137,47 @@ class ImapTest {
         assertEquals(Fault.Cert, Faults.classify(javax.net.ssl.SSLHandshakeException("PKIX path building failed")).fault)
         assertEquals(Fault.Cert, Faults.classify(java.io.IOException("x", java.security.cert.CertificateException("self signed"))).fault)
         assertEquals(Fault.Offline, Faults.classify(java.net.UnknownHostException("imap.example")).fault)
+    }
+
+    private val home = Json.parseToJsonElement(javaClass.getResource("/home-certs.json")!!.readText()).jsonObject
+
+    /** `home-certs.json`: whose certificates can be trusted by hand. The iPhone runs the same cases. */
+    @Test fun onlyAServerAtHomeMayBeTrustedByHand() {
+        for ((k, near) in listOf("near" to true, "far" to false)) for (h in home.getValue(k).jsonArray.map { it.jsonPrimitive.content }) assertEquals("'$h'", near, HomeMail.near(h))
+    }
+
+    /** A TLS server with one of the two certificates of `home-certs.json`. */
+    private fun server(which: String): Pair<java.net.ServerSocket, String> {
+        val c = home.getValue(which).jsonObject; val word = home.getValue("open").jsonPrimitive.content.toCharArray()
+        val store = java.security.KeyStore.getInstance("PKCS12").apply { load(java.io.ByteArrayInputStream(Base64.getDecoder().decode(c.getValue("file").jsonPrimitive.content)), word) }
+        val keys = javax.net.ssl.KeyManagerFactory.getInstance(javax.net.ssl.KeyManagerFactory.getDefaultAlgorithm()).apply { init(store, word) }
+        val srv = javax.net.ssl.SSLContext.getInstance("TLS").apply { init(keys.keyManagers, null, null) }.serverSocketFactory.createServerSocket(0)
+        Thread { while (!srv.isClosed) runCatching { srv.accept().use { it.soTimeout = 10_000; it.getOutputStream().write("* OK hi\r\n".toByteArray()); it.getInputStream().readAllBytes() } } }.apply { isDaemon = true }.start()
+        return srv to c.getValue("print").jsonPrimitive.content
+    }
+
+    /** Red while every certificate that the phone does not know was refused for good. */
+    @Test fun aCertificateOfAServerAtHomeIsTrustedOnceAndExactly() {
+        val (srv, print) = server("first"); val port = srv.localPort
+        fun fault(certs: Map<String, String>, host: String = "localhost") = assertThrows(MailException::class.java) { Transport.tls(host, port, certs) }
+        val first = fault(emptyMap()); assertEquals(Fault.Cert, first.fault)
+        assertEquals(OwnCert("localhost:$port", print, "mail.lan"), first.cert)
+        Transport.tls("localhost", port, mapOf("localhost:$port" to print)).use { assertEquals("* OK hi", it.readLine()) }
+        Transport.tls("localhost", port, mapOf("localhost:1" to print)).use { assertEquals("the same one at another port of the host", "* OK hi", it.readLine()) }
+        assertNotNull("trusted for another host", fault(mapOf("nas:$port" to print)).cert)
+        val (other, new) = server("second"); val at = "localhost:${other.localPort}"
+        val changed = assertThrows(MailException::class.java) { Transport.tls("localhost", other.localPort, mapOf(at to print)) }
+        assertEquals(OwnCert(at, new, "mail.lan", changed = true), changed.cert)
+        srv.close(); other.close()
+    }
+
+    /** The answer survives, and the mailbox waits for it until then. */
+    @Test fun aTrustedCertificateIsKeptWithTheMailbox() {
+        val core = MailAccounts(MapKv(), MapKv(), PlainBox()).save(MailAccount(address = "me@mail.lan", imapHost = "mail.lan", smtpHost = "mail.lan"), "", 1L)
+        val c = OwnCert("mail.lan:993", "AA:BB")
+        core.fault(MailException(Fault.Cert, HomeMail.ASK, c)); assertEquals(c, core.store.value.cert)
+        core.trust(c); assertEquals(mapOf("mail.lan:993" to "AA:BB"), core.auth.get()!!.certs)
+        core.fault(MailException(Fault.Offline, "x")); assertNull(core.store.value.cert)
     }
 
     @Test fun tlsToAServerThatSpeaksNoTlsFails() {

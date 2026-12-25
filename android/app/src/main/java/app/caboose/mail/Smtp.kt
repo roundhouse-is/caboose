@@ -116,15 +116,18 @@ class SmtpClient(private var wire: Wire, private val startTls: (() -> Wire)? = n
 
     private fun say(s: String): Reply { wire.writeLine(s); return reply() }
 
+    private fun greet(clientName: String): Reply {
+        expect(reply(), 220)
+        val ehlo = say("EHLO $clientName"); expect(ehlo, 250)
+        if (startTls == null) return ehlo
+        expect(say("STARTTLS"), 220)
+        wire = startTls.invoke()
+        return say("EHLO $clientName").also { expect(it, 250) }
+    }
+
     /** With [oauth] the "password" is an access token and the login is AUTH XOAUTH2. */
     fun send(clientName: String, user: String, pass: String, from: String, to: List<String>, message: ByteArray, oauth: Boolean = false) {
-        expect(reply(), 220)
-        var ehlo = say("EHLO $clientName"); expect(ehlo, 250)
-        if (startTls != null) {
-            expect(say("STARTTLS"), 220)
-            wire = startTls.invoke()
-            ehlo = say("EHLO $clientName"); expect(ehlo, 250)
-        }
+        val ehlo = greet(clientName)
         val caps = ehlo.lines.joinToString(" ").uppercase()
         val b64 = Base64.getEncoder()
         if (oauth) {
@@ -154,10 +157,17 @@ class SmtpClient(private var wire: Wire, private val startTls: (() -> Wire)? = n
             return (s.trimEnd('\r', '\n') + "\r\n.\r\n").toByteArray(Charsets.ISO_8859_1)
         }
 
-        fun open(host: String, port: Int, starttls: Boolean): SmtpClient {
-            if (!starttls) return SmtpClient(Transport.tls(host, port))
-            val (sock, w) = Transport.plain(host, port)
-            return SmtpClient(w) { SocketWire(Transport.upgrade(sock, host, port)) }
+        fun open(a: MailAccount): SmtpClient {
+            if (!a.smtpStarttls) return SmtpClient(Transport.tls(a.smtpHost, a.smtpPort, a.certs))
+            val (sock, w) = Transport.plain(a.smtpHost, a.smtpPort)
+            return SmtpClient(w) { SocketWire(Transport.upgrade(sock, a.smtpHost, a.smtpPort, a.certs)) }
+        }
+
+        /** Throws only when a server at home shows a certificate that is not trusted yet, so that this is asked before the first mail. */
+        fun look(a: MailAccount) {
+            if (!HomeMail.near(a.smtpHost)) return
+            var c: SmtpClient? = null
+            try { c = open(a); c.greet("localhost") } catch (e: java.io.IOException) { if ((e as? MailException)?.cert != null) throw e } finally { c?.close() }
         }
     }
 }

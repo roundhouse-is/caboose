@@ -76,6 +76,8 @@ data class MailPrefs(
     val shutSince: Long = 0,
     /** Since when the server hung up at the sign-in or did not say whether the password is right, 0 when it did. */
     val silentSince: Long = 0,
+    /** A certificate that waits for the person, with the fault that it made. */
+    val cert: OwnCert? = null,
 )
 
 class MailStore(private val kv: Kv, id: String = MailKeys.FIRST) {
@@ -131,7 +133,7 @@ class MailCore(val auth: MailAuthStore, val store: MailStore, private val secret
         var new = false
         val kept = result(began) { p ->
             new = (f.fault.refused || f.fault == Fault.Cert) && Sync.shouldNotifyFault(p.faultNotified, f.fault.name)
-            more(p).copy(state = MailState.write(MailState.of(f.fault)), checkedAt = now(), faultNotified = if (new) f.fault.name else p.faultNotified)
+            more(p).copy(state = MailState.write(MailState.of(f.fault)), checkedAt = now(), faultNotified = if (new) f.fault.name else p.faultNotified, cert = f.cert)
         }
         if (new) tell(this, f)
         return kept
@@ -183,9 +185,12 @@ class MailCore(val auth: MailAuthStore, val store: MailStore, private val secret
         // The answers were about the login of the old mail server. They end before the new one is there, so it never goes where they allowed.
         if (!same) store.update { it.copy(calendarYes = emptySet(), calendarNo = emptySet(), calendarAsk = "", calendarState = "", calendarNote = "") }
         auth.put(a)
-        store.update { epoch++; it.copy(state = MailState.write(MailState.Connected), checkedAt = now, backoffMin = 0, nextAt = 0, faultNotified = "", signInNote = "", refusals = 0, refusedAt = 0, shutSince = 0, silentSince = 0, calendarRefused = emptyMap()) }
+        store.update { epoch++; it.copy(state = MailState.write(MailState.Connected), checkedAt = now, backoffMin = 0, nextAt = 0, faultNotified = "", signInNote = "", cert = null, refusals = 0, refusedAt = 0, shutSince = 0, silentSince = 0, calendarRefused = emptyMap()) }
         door.forget()
     }
+
+    /** The person looked at [c]. The next try goes by it. */
+    fun trust(c: OwnCert) { auth.get()?.let { auth.replace(it.copy(certs = it.certs + (c.place to c.print))) } }
 
     fun setState(s: MailState, now: Long) = store.update { it.copy(state = MailState.write(s), checkedAt = now) }
 

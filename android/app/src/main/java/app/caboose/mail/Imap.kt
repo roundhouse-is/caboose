@@ -300,15 +300,15 @@ class ImapClient(private val wire: Wire) : AutoCloseable {
 
         /** Connects with implicit TLS and signs in with a password, or with the access token of an OAuth account. */
         fun open(a: MailAccount): ImapClient {
-            if (a.kind != AccountKind.imap_oauth) return open(a.imapHost, a.imapPort, a.imapUser.ifBlank { a.username }, a.secret)
-            val c = ImapClient(Transport.tls(a.imapHost, a.imapPort))
+            if (a.kind != AccountKind.imap_oauth) return open(a.imapHost, a.imapPort, a.imapUser.ifBlank { a.username }, a.secret, a.certs)
+            val c = ImapClient(Transport.tls(a.imapHost, a.imapPort, a.certs))
             try { c.greeting(); c.authenticateXoauth2(a.username, a.secret) } catch (e: Exception) { c.close(); throw Faults.classify(e) }
             return c
         }
 
         /** Connects with implicit TLS and logs in with a password. */
-        fun open(host: String, port: Int, user: String, pass: String): ImapClient {
-            val c = ImapClient(Transport.tls(host, port))
+        fun open(host: String, port: Int, user: String, pass: String, certs: Map<String, String> = emptyMap()): ImapClient {
+            val c = ImapClient(Transport.tls(host, port, certs))
             try { c.greeting(); c.login(user, pass) } catch (e: Exception) { c.close(); throw Faults.classify(e) }
             return c
         }

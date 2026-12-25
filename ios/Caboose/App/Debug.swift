@@ -3427,7 +3427,8 @@ enum Debug {
     @MainActor
     static func seedConnections(app: AppModel, router: Router) {
         guard let kind = connSeed else { return }
-        let url = "http://127.0.0.1:1/"
+        // A chat has to get its answer for the card about a mail to many.
+        let url = (kind == "mail-send" ? env["CABOOSE_SERVER_URL"] : nil) ?? "http://127.0.0.1:1/"
         app.settings.servers = [ModelServer(id: ModelServer.first, url: url, name: "Roundhouse")]
         app.settings.out = false
         app.greeting = false
@@ -3706,7 +3707,7 @@ enum Debug {
 
     /// A test put the mailboxes there and they have no server.
     static var staged: Bool { mail == nil && env.keys.contains { $0.hasPrefix("CABOOSE_") } }
-    /// A mailbox in one state, for the pictures of its page (`CABOOSE_SEED_CONNECTIONS=mail-refused|mail-once|mail-silent|mail-gone|mail-old`).
+    /// A mailbox in one state, for the pictures of its page (`CABOOSE_SEED_CONNECTIONS=mail-refused|mail-once|mail-silent|mail-gone|mail-old|mail-cert|mail-cert-new|mail-send`).
     @MainActor private static func seedMailbox(_ app: AppModel, _ kind: String) {
         guard let id = try? app.mail.keep(Mailbox("alex@gmail.com", Providers.gmail), kind == "mail-gone" ? "" : "abcdefghijklmnop") else { return }
         app.mail.change(id) {
@@ -3715,6 +3716,10 @@ enum Debug {
             case "mail-refused": $0.state = .failed(.passwordRefused); $0.refusals = 2
             case "mail-once": $0.state = .failed(.refusedOnce); $0.refusals = 1; $0.refusedAt = .now
             case "mail-silent": $0.state = .failed(.other); $0.silentSince = .now.addingTimeInterval(-9 * 3_600); $0.checked = .now
+            case "mail-cert", "mail-cert-new":
+                $0.state = .failed(.cert); $0.address = "alex@mail.lan"; $0.provider = "Other"
+                $0.cert = OwnCert(place: "mail.lan:993", print: (0..<32).map { String(format: "%02X", $0 * 7 % 256) }.joined(separator: ":"), name: "mail.lan", changed: kind == "mail-cert-new")
+            case "mail-send": $0.send = true
             case "mail-old": $0.state = .failed(.passwordRefused); $0.checked = .now.addingTimeInterval(-86_400)
             default: break
             }

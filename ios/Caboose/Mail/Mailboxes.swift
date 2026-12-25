@@ -46,6 +46,8 @@ nonisolated struct Mailbox: Codable, Identifiable, Equatable, Hashable, Sendable
     var shutSince: Date?
     /// Since when the server hung up at the sign-in or did not say whether the password is right.
     var silentSince: Date?
+    /// The certificates that the person trusted, by host and port, see `HomeMail`, and one that waits for the answer.
+    var certs: [String: String] = [:], cert: OwnCert?
     /// The same once it lasts for hours. A server may never say that a password is wrong, so then a new one is offered too.
     var silent: Date? { state == .failed(.other) && silentSince.map { (checked ?? $0).timeIntervalSince($0) >= MailDoor.silent } == true ? silentSince : nil }
 
@@ -86,6 +88,8 @@ nonisolated struct Mailbox: Codable, Identifiable, Equatable, Hashable, Sendable
         refusedAt = try c.decodeIfPresent(Date.self, forKey: .refusedAt)
         shutSince = try c.decodeIfPresent(Date.self, forKey: .shutSince)
         silentSince = try c.decodeIfPresent(Date.self, forKey: .silentSince)
+        certs = try c.decodeIfPresent([String: String].self, forKey: .certs) ?? [:]
+        cert = try c.decodeIfPresent(OwnCert.self, forKey: .cert)
     }
 
     /// The calendars of the mailbox this one replaces. The answers about its login end with its mail server.
@@ -162,7 +166,7 @@ nonisolated struct MailServer: MailBackend {
     let credentialProvider: @Sendable () async throws -> MailCredential
     /// For a stored mailbox. What was just typed goes to the server without it and is wrong at once.
     var turn: MailTurn?
-    var connect: @Sendable (Mailbox) async throws -> MailWire = { try await MailSocket.open($0.imap, $0.imapPort) }
+    var connect: @Sendable (Mailbox) async throws -> MailWire = { try await MailSocket.open($0.imap, $0.imapPort, certs: $0.certs) }
 
     init(box: Mailbox, password: String) {
         self.box = box
@@ -217,7 +221,12 @@ nonisolated struct MailServer: MailBackend {
         }
     }
     /// Signs in and looks into the inbox.
-    @concurrent func check() async throws { try await open { try await $0.examine() } }
+    @concurrent func check() async throws {
+        try await open { try await $0.examine() }
+        // A certificate of a server at home that is not trusted yet is asked about now and not at the first mail. Anything else about sending is not.
+        guard HomeMail.near(box.smtp) else { return }
+        do { try await MailSocket.open(box.smtp, box.smtpPort, startTLS: box.startTLS, certs: box.certs).close() } catch let f as MailFault where f.cert != nil { throw f } catch { try Task.checkCancellation() }
+    }
     /// One connection for the whole pass: one OR search for UIDs, then fetched in kept steps.
     @concurrent func look(_ criteria: [String], _ limit: Int, cursor: ReadPlan.Cursor?, since: String) async throws -> BackendLook {
         try await open { c in
@@ -282,7 +291,7 @@ nonisolated struct MailServer: MailBackend {
     @concurrent func saveDraft(_ raw: Data) async throws { try await open { c in try await c.append(try await c.special("\\Drafts", or: "Drafts"), raw) } }
     @concurrent func send(_ to: [String], _ raw: Data) async throws {
         let cred = try await credentialProvider()
-        let c = SmtpClient(try await MailSocket.open(box.smtp, box.smtpPort, startTLS: box.startTLS))
+        let c = SmtpClient(try await MailSocket.open(box.smtp, box.smtpPort, startTLS: box.startTLS, certs: box.certs))
         defer { c.close() }
         do { try await c.send(greets: !box.startTLS, box.user, cred.secret, from: box.address, to: to, raw, oauth: cred.isOAuth) } catch var f as MailFault {
             f.sending = f.refused
@@ -302,7 +311,7 @@ nonisolated struct MailServer: MailBackend {
     @ObservationIgnored private var renewing: [Int: Task<MailCredential, Error>] = [:]
     @ObservationIgnored private var doors: [Int: MailDoor] = [:]
     /// How a stored mailbox is reached. A test has a server of its own.
-    @ObservationIgnored var connect: @Sendable (Mailbox) async throws -> MailWire = { try await MailSocket.open($0.imap, $0.imapPort) }
+    @ObservationIgnored var connect: @Sendable (Mailbox) async throws -> MailWire = { try await MailSocket.open($0.imap, $0.imapPort, certs: $0.certs) }
     let found = FoundAddresses(), opened = OpenedFile()
 
     init(folder: URL, secrets: Secrets, oauthHosts: MailOAuthHosts = .init(), now: @escaping () -> Date = { .now }, oauthSession: URLSession = MailOAuth.defaultSession) {
@@ -345,7 +354,7 @@ nonisolated struct MailServer: MailBackend {
     func keep(_ new: Mailbox, _ password: String) throws -> Int {
         var b = new
         b.kind = .password; b.oauthProvider = ""; b.state = .ready; b.checked = .now; b.signInNote = ""
-        b.refusals = 0; b.refusedAt = nil; b.shutSince = nil; b.silentSince = nil
+        b.refusals = 0; b.refusedAt = nil; b.shutSince = nil; b.silentSince = nil; b.cert = nil
         if let old = find(new.address) {
             b.id = old.id; b.key = old.key; b.read = old.read; b.send = old.send; b.asksFound = old.asksFound
             b.takeCalendars(of: old)
@@ -358,7 +367,7 @@ nonisolated struct MailServer: MailBackend {
     func keepOAuth(_ new: Mailbox, token: MailOAuthToken, send: Bool = false) throws -> Int {
         var b = new
         b.kind = .oauth; b.state = .ready; b.checked = .now; b.signInNote = ""
-        b.refusals = 0; b.refusedAt = nil; b.shutSince = nil; b.silentSince = nil
+        b.refusals = 0; b.refusedAt = nil; b.shutSince = nil; b.silentSince = nil; b.cert = nil
         if let old = find(new.address) {
             b.id = old.id; b.key = old.key; b.read = old.read; b.send = old.send || send; b.asksFound = old.asksFound
             b.takeCalendars(of: old)
@@ -524,12 +533,19 @@ nonisolated struct MailServer: MailBackend {
         }
     }
 
+    /// The person looked at `c` and trusts it.
+    func trust(_ id: Int, _ c: OwnCert) async {
+        change(id) { $0.certs[c.place] = c.print }
+        if let b = self[id] { await check(b) }
+    }
+
     /// How a connection went. Stopping one, a mail in doubt or a search that a server would not do says nothing about the mailbox.
     func heard(_ b: Mailbox, _ e: Error?) {
         guard self[b.id] != nil, e == nil || e is MailFault, (e as? MailFault)?.passing != true else { return }
         change(b.id) {
             let kind = (e as? MailFault)?.kind
             $0.state = kind.map { .failed($0) } ?? .ready
+            $0.cert = (e as? MailFault)?.cert
             if kind == nil { $0.signInNote = "" }
             $0.checked = now()
         }

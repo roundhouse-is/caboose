@@ -80,6 +80,7 @@ object MailLogic {
             }
             core.lost() -> MailRowView(LampTone.Amber, "SIGN IN", "This phone can no longer open the saved password or sign-in. Add it again.", "Sign in")
             p.shutSince > 0 && state.hasCredentials && state != MailState.Checking -> MailRowView(LampTone.Amber, "WAITING", "This phone cannot open the saved password just now. Caboose tries again.", again = true)
+            p.cert != null && state == MailState.Failed(Fault.Cert) -> MailRowView(LampTone.Amber, "NEEDS YOU", p.cert.row)
             else -> rowView(state, who?.label ?: "Mail", p.checkedAt, now)
         }
     }

@@ -10,6 +10,8 @@ nonisolated struct MailFault: Told, Equatable {
     let kind: Kind, errorDescription: String?
     /// The server for sending said it. A mailbox can still be read then.
     var sending = false
+    /// One that the person may trust, see `HomeMail`.
+    var cert: OwnCert?
     init(_ kind: Kind, _ words: String) { self.kind = kind; errorDescription = words }
     static let offline = MailFault(.offline, "No connection.")
     /// The text of a mail was on its way and the server never said what became of it.
@@ -96,13 +98,13 @@ extension MailWire {
     nonisolated func say(_ s: String) async throws { try await write(Data((s + "\r\n").utf8)) }
 }
 
-/// The connection of the phone to one mail server. The certificate and the name of the server are checked, and there is no way around either.
+/// The connection of the phone to one mail server. The certificate and the name of the server are checked, and there is no way around either but `certs`, see `HomeMail`.
 nonisolated final class MailSocket: MailWire {
     private let connection: NWConnection
     private var had = Data()
 
     /// With `startTLS` the server is asked in the clear to change to TLS, and nothing else is said before it has.
-    static func open(_ host: String, _ port: Int, startTLS: Bool = false) async throws -> MailSocket {
+    static func open(_ host: String, _ port: Int, startTLS: Bool = false, certs: [String: String] = [:]) async throws -> MailSocket {
         #if DEBUG
         if let p = Debug.mail { return try await connected(NWConnection(host: "127.0.0.1", port: port == 993 ? p.imap : p.smtp, using: .tcp)) }
         #endif
@@ -111,7 +113,13 @@ nonisolated final class MailSocket: MailWire {
         sec_protocol_options_set_min_tls_protocol_version(tls.securityProtocolOptions, .TLSv12)
         let how = NWParameters(tls: tls, tcp: .init())
         if startTLS { how.defaultProtocolStack.applicationProtocols.append(NWProtocolFramer.Options(definition: StartTLS.definition)) }
-        return try await connected(NWConnection(host: NWEndpoint.Host(host), port: at, using: how))
+        let home = HomeMail.near(host) ? HomeMailTrust(tls.securityProtocolOptions, host, port, certs) : nil
+        do { return try await connected(NWConnection(host: NWEndpoint.Host(host), port: at, using: how)) } catch {
+            guard let own = home?.own else { throw error }
+            var f = MailFault(.cert, HomeMail.ask)
+            f.cert = own
+            throw f
+        }
     }
     #if DEBUG
     /// A server of a test on this machine, in the clear.

@@ -34,6 +34,8 @@ data class MailAccount(
     val refresh: String = "",
     val expiresAt: Long = 0,
     val scope: String = "",
+    /** The certificates that the person trusted, by host and port, see [HomeMail]. */
+    val certs: Map<String, String> = emptyMap(),
 ) {
     override fun toString() = "MailAccount(kind=$kind, provider=$provider, host=$imapHost, secret=${if (secret.isEmpty()) "none" else "***"})"
     val label get() = provider

@@ -179,7 +179,7 @@ The lamp is a colour plus a text tag. A fault shows one line of reason and the a
 | App passwords off | Red, FAULT | "This account does not let mail apps in with an app password. In an organisation, an administrator can allow it." | Try again, Learn more |
 | Normal password used | Red, FAULT | "Gmail wants an app password, not your normal one." | Try again, Replace password |
 | Unreachable | Amber, OFFLINE | "No connection. Rules resume when it returns." | Try again |
-| Certificate problem | Red, FAULT | "The server's certificate did not check out. Caboose will not connect." | None. There is no bypass |
+| Certificate problem | Red, FAULT | "The server's certificate did not check out. Caboose will not connect." | None. There is no bypass, but for a [server at home](../architecture/email.md#a-server-at-home) |
 | Provider limit | Amber, SLOW | "Gmail asked Caboose to slow down." | Waits, backs off |
 | Paused | Grey, OFF | Switched off | Switch on |
 

@@ -88,7 +88,7 @@ class ImapBackend(address: String, private val fakeOpen: (() -> ImapClient)? = n
 
     override fun send(to: List<String>, raw: ByteArray) {
         val a = account()
-        val s = SmtpClient.open(a.smtpHost, a.smtpPort, a.smtpStarttls)
+        val s = SmtpClient.open(a)
         try { s.send("localhost", a.username, a.secret, a.address, to, raw, a.kind == AccountKind.imap_oauth) } catch (e: Exception) { throw Faults.classify(e) } finally { s.close() }
     }
 
@@ -180,7 +180,7 @@ object MailHub {
 
     /** Logs in and counts the inbox. Throws a classified [MailException] and writes no state. */
     suspend fun verify(acct: MailAccount): Int = withContext(Dispatchers.IO) {
-        try { ImapClient.open(acct).use { it.examine("INBOX").exists } }
+        try { ImapClient.open(acct).use { it.examine("INBOX").exists }.also { SmtpClient.look(acct) } }
         catch (e: Exception) { throw Faults.classify(e) }
     }
 
@@ -193,8 +193,8 @@ object MailHub {
         val began = core.epoch; val before = core.store.value.state
         if (!core.result(began) { it.copy(state = MailState.write(MailState.Checking), checkedAt = core.now()) }) throw MailException(Fault.NotConnected, "Mail is not connected.")
         try {
-            val n = try { core.door.open(tap).use { it.examine("INBOX").exists } } catch (e: Exception) { throw Faults.classify(e) }
-            if (core.result(began) { it.copy(state = MailState.write(MailState.Connected), checkedAt = core.now(), inbox = n, backoffMin = 0, nextAt = 0, faultNotified = "") }) works()
+            val n = try { core.door.open(tap).use { it.examine("INBOX").exists }.also { core.auth.get()?.let(SmtpClient::look) } } catch (e: Exception) { throw Faults.classify(e) }
+            if (core.result(began) { it.copy(state = MailState.write(MailState.Connected), checkedAt = core.now(), inbox = n, backoffMin = 0, nextAt = 0, faultNotified = "", cert = null) }) works()
             n
         } catch (e: MailException) {
             if (e.fault.passing) core.result(began) { it.copy(state = before) } else core.fault(e, began)

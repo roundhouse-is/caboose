@@ -40,7 +40,9 @@ import app.caboose.agent.ToolLevels
 import app.caboose.agent.ToolNames
 import app.caboose.data.Prefs
 import app.caboose.mail.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 private fun tone(t: LampTone): Color = when (t) { LampTone.Green -> C.green; LampTone.Amber -> C.amber; LampTone.Red -> C.accent; LampTone.Grey -> C.text3 }
@@ -93,6 +95,7 @@ private sealed interface Step {
     data object Working : Step
     /** [from]: the step to go back to. [refused]: the server answered and said no. */
     data class Fault(val line: String, val from: Step, val refused: Boolean) : Step
+    data class Cert(val cert: OwnCert, val account: MailAccount, val from: Step) : Step
     data class Perms(val account: String) : Step
 }
 
@@ -108,6 +111,7 @@ private val StepSaver = Saver<Step, String>(
             is Step.OAuth -> "oauth:" + s.provider.id
             Step.ProtonLink -> "proton"
             is Step.Fault -> line(s.from)
+            is Step.Cert -> line(s.from)
             is Step.Perms -> "perms:" + s.account
             Step.Address, Step.Working -> "address"
         }
@@ -174,8 +178,7 @@ fun MailAddScreen(account: String, ownBack: Boolean = true, onOpen: (String) -> 
     }
     val there = if (route == AddressRoute.Invalid) null else accounts.find(address)?.takeIf { it.id != account }
 
-    fun connect(a: MailAccount) {
-        val from = step
+    fun connect(a: MailAccount, from: Step = step) {
         step = Step.Working
         scope.launch {
             try {
@@ -186,7 +189,7 @@ fun MailAddScreen(account: String, ownBack: Boolean = true, onOpen: (String) -> 
                 CalendarHub.syncAccount(ctx, core)
                 MailHub.sync(ctx)
                 step = Step.Perms(core.id)
-            } catch (e: MailException) { step = Step.Fault(if (e.fault == Fault.Offline) "No connection. Nothing was saved." else e.message.orEmpty(), from, e.fault in MailLogic.refusals) }
+            } catch (e: MailException) { step = e.cert?.let { Step.Cert(it, a, from) } ?: Step.Fault(if (e.fault == Fault.Offline) "No connection. Nothing was saved." else e.message.orEmpty(), from, e.fault in MailLogic.refusals) }
             catch (e: NotStored) { step = Step.Fault(e.message.orEmpty(), from, false) }
         }
     }
@@ -320,7 +323,7 @@ fun MailAddScreen(account: String, ownBack: Boolean = true, onOpen: (String) -> 
                 }
                 Step.Other -> {
                     Display("Mail server", 24, caps = false)
-                    Text("Both connections use TLS. A certificate that does not check out is refused and there is no way around it.", style = T.small, color = C.text2)
+                    Text("Both connections use TLS. A certificate that does not check out is refused. One of a server in your own network is shown to you first.", style = T.small, color = C.text2)
                     Section("Incoming (IMAP)"); Field(imapHost, "imap.example.com", mono = true, label = "Incoming mail server") { imapHost = it.trim() }; Field(imapPort, "993", mono = true, label = "Port for incoming mail") { imapPort = it.filter(Char::isDigit) }
                     Section("Outgoing (SMTP)"); Field(smtpHost, "smtp.example.com", mono = true, label = "Outgoing mail server") { smtpHost = it.trim() }
                     Segmented(listOf("TLS 465", "STARTTLS 587"), if (smtpPort == "587") "STARTTLS 587" else "TLS 465") { smtpPort = if (it.startsWith("STARTTLS")) "587" else "465" }
@@ -328,7 +331,7 @@ fun MailAddScreen(account: String, ownBack: Boolean = true, onOpen: (String) -> 
                     Field(secret, "Password or app password", secret = true, mono = true) { secret = it }
                     val ok = imapHost.isNotBlank() && smtpHost.isNotBlank() && user.isNotBlank() && secret.isNotBlank() && imapPort.toIntOrNull() != null
                     val sure = MailAsk.of(address, listOf(imapHost, smtpHost), named.split(' '), agreed)
-                    fun go() = connect(MailAccount(address = address, imapHost = imapHost, imapPort = imapPort.toInt(), smtpHost = smtpHost, smtpPort = smtpPort.toIntOrNull() ?: 465, smtpStarttls = smtpPort == "587", username = user, secret = secret))
+                    fun go() = connect(MailAccount(address = address, imapHost = imapHost, imapPort = imapPort.toInt(), smtpHost = smtpHost, smtpPort = smtpPort.toIntOrNull() ?: 465, smtpStarttls = smtpPort == "587", username = user, secret = secret, certs = old?.certs.orEmpty()))
                     if (asking && ok && sure != null) PasswordQuestion(sure.title, sure.line, onNo = { asking = false }) { agreed = agreed + sure.hosts; asking = false; go() }
                     else ButtonPair {
                         OutlineButton("Back") { step = Step.Address }
@@ -370,6 +373,7 @@ fun MailAddScreen(account: String, ownBack: Boolean = true, onOpen: (String) -> 
                     if (st.refused && (st.from as? Step.Password)?.provider == Providers.gmail) NoAppPassword()
                     PrimaryButton("Try again", Modifier.fillMaxWidth()) { step = st.from }
                 }
+                is Step.Cert -> CertQuestion(st.cert, onNo = { step = st.from }) { connect(st.account.copy(certs = st.account.certs + (st.cert.place to st.cert.print)), st.from) }
                 is Step.Perms -> accounts.get(st.account)?.let { core ->
                     accounts.nameOf(core.id)?.let { Text(it, style = T.mono, color = C.text3) }
                     MailPermissions(core, ctx); PrimaryButton("Done", Modifier.fillMaxWidth(), onClick = leave)
@@ -461,6 +465,7 @@ fun MailDetailScreen(app: AppVm, account: String, ownBack: Boolean = true, onBac
             if (act != null && v.again) ButtonPair(even = false) { OutlineButton("Try again", onClick = tryAgain); PrimaryButton(v.action.orEmpty(), onClick = act) }
             else if (act != null) TextAction(v.action.orEmpty(), onClick = act)
             else if (v.again) Box(Modifier.offset(x = (-8).dp)) { TextAction("Try again", onClick = tryAgain) }
+            p.cert?.takeIf { state == MailState.Failed(Fault.Cert) }?.let { c -> CertQuestion(c) { scope.launch { withContext(Dispatchers.IO) { core.trust(c) }; tryAgain() } } }
             Rule()
             MailPermissions(core, ctx, detail = true)
 
@@ -550,6 +555,25 @@ private fun PasswordQuestion(title: String, line: String, onNo: () -> Unit, onYe
         ButtonPair {
             OutlineButton("No", Modifier.heightIn(min = 52.dp), onClick = onNo)
             PrimaryButton("Send password", onClick = onYes)
+        }
+    }
+}
+
+/** Whether to trust the certificate of a mail server at home. Without [onNo] it stays until the person says yes. Also shown on its own for tests. */
+@Composable
+fun CertQuestion(cert: OwnCert, onNo: (() -> Unit)? = null, onYes: () -> Unit) = Panel(Modifier.padding(vertical = 6.dp)) {
+    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(cert.title, style = T.bold, color = C.text, modifier = Told)
+        Text(cert.line, style = T.small, color = C.text2)
+        if (cert.name.isNotBlank()) Column { Text("Name in the certificate", style = T.small, color = C.text3); Text(cert.name, style = T.mono, color = C.text) }
+        Column {
+            Text("Fingerprint, SHA-256", style = T.small, color = C.text3)
+            Text(cert.print.replace(":", ":\u200B"), style = T.mono, color = C.text, modifier = Modifier.clearAndSetSemantics { contentDescription = "Fingerprint " + cert.print.replace(':', ' ') })
+        }
+        if (onNo == null) PrimaryButton("Trust this certificate", Modifier.fillMaxWidth(), onClick = onYes)
+        else ButtonPair {
+            OutlineButton("No", Modifier.heightIn(min = 52.dp), onClick = onNo)
+            PrimaryButton("Trust it", onClick = onYes)
         }
     }
 }

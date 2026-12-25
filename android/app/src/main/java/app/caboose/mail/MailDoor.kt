@@ -46,7 +46,7 @@ class MailDoor(private val core: MailCore, private val clock: () -> Long, privat
         // Whatever job got in: the page must not say that Caboose still tries.
         val waited = MailState.parse(p.state).let { it is MailState.Failed || it == MailState.Offline || it == MailState.Slow }
         if (p.refusals > 0 || p.silentSince > 0 || waited) core.result(began) {
-            it.copy(refusals = 0, refusedAt = 0, silentSince = 0, state = if (waited) MailState.write(MailState.Connected) else it.state, checkedAt = if (waited) clock() else it.checkedAt)
+            it.copy(refusals = 0, refusedAt = 0, silentSince = 0, state = if (waited) MailState.write(MailState.Connected) else it.state, checkedAt = if (waited) clock() else it.checkedAt, cert = if (waited) null else it.cert)
         }
     }
 

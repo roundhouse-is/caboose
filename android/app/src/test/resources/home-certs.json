@@ -1,0 +1,56 @@
+{
+  "about": "Two invented certificates for mail.lan, each with its key as PKCS12. They protect nothing.",
+  "open": "invented",
+  "first": {
+    "print": "9E:36:0B:07:38:96:EE:A0:3A:89:67:CC:EE:0F:15:86:A1:43:8F:F5:32:CC:C1:10:92:10:D3:90:50:4F:B6:3E",
+    "file": "MIIDrwIBAzCCA20GCSqGSIb3DQEHAaCCA14EggNaMIIDVjCCAi8GCSqGSIb3DQEHBqCCAiAwggIcAgEAMIICFQYJKoZIhvcNAQcBMBwGCiqGSIb3DQEMAQYwDgQIbpDcUn5kO38CAggAgIIB6GUwBcI9exEPpGm4EiRpRSL3nrddlc0nTEi0LYLygdz0iYMN0mD/SwMTrlBJQAZFoB52nlMbyrhdP0xUPZd17ffoNCwyhhbQONjUwbVqy8DDy8rxOASLXcJZHewVcCRk8pC/wjtlxv9zz2XeY1rxw2Cx/Zf1ssbyr0GT4Vw7M+8seamZLLMLvYk+vucOqidn8CF0ITAPy7RdAw2EXS9OQRJvstqwCQfEUlhQiDhE+NTbFtkualoVxsC8urR4GkBexJQUYDCqr6RY2IxXoUUsI0iAEhvgEOJCfc2hozL8pWV//9yd5Qk3HkfPGh4wvdPfYRk/35EWWeeRF2QG56484k8FUaNPPSAnf0Q3YoYALp/9ExeIhRredAMkXTXd8xYWo38sr9MLmLeFuiQxGO/dxN5758D+QaU1pXhFTC2d4X2A4QnxEnXAgZTYWOl9uZmrhNgUOMf5yLI/LsOnpp7lgKPixKGXmV3AXIRkAO4NnH0W4Lkk3STaw5YVmnzU86oDzsa+TsJsDpWcx9QG917QQOoA0nVGwk2YzcMd0sTuz6RrR0QCtCXbmbJb0ct1VZDEwuu5/BnwPqDdEXR5wlSdzlHwo8TGZsKVYtkDpsf2LUVjNCmgXFSY1uwhrr0rFq7M40VZg+xyNK2xMIIBHwYJKoZIhvcNAQcBoIIBEASCAQwwggEIMIIBBAYLKoZIhvcNAQwKAQKggbQwgbEwHAYKKoZIhvcNAQwBAzAOBAhWvbzX00nLuAICCAAEgZCshAvUn4UEwL9o3x+MOoENw38xiYxYwh4PrPMJZCEOlFkCBBPPc0g3U7AhIGEahlwSB9sGJPk5gHIJ+0kjVLyh5XX6DROSfWVHG8r0Nx4CNN+b8jQY4dMyQStHqhw1jMHUZTxw+Mjy+mlsDaTpWNnWacEiT7CM05lTs49lQ+4tbOL5ru0lYQ30X7F47JPdbb4xPjAXBgkqhkiG9w0BCRQxCh4IAGgAbwBtAGUwIwYJKoZIhvcNAQkVMRYEFDLx9K2WbzF+RdccVL2IMJDoRn7gMDkwITAJBgUrDgMCGgUABBTqmzzjZqlYXVTiNr5CKuvwywZegwQQR8MEhu+GRgH5+13K1x0H0wICCAA="
+  },
+  "second": {
+    "print": "26:E5:C9:79:52:69:ED:B4:D7:72:98:7C:AC:18:05:73:A8:01:D5:F5:0D:C3:0E:C9:45:03:B1:EB:EC:7A:DD:32",
+    "file": "MIIDrwIBAzCCA20GCSqGSIb3DQEHAaCCA14EggNaMIIDVjCCAi8GCSqGSIb3DQEHBqCCAiAwggIcAgEAMIICFQYJKoZIhvcNAQcBMBwGCiqGSIb3DQEMAQYwDgQI/jSnuwM7tKMCAggAgIIB6Fqh49a8SuIZQ3q7h8a9NsCZRY/xxbK5yBrpV4g8S1PzJ9WL2tz2AEGJHsYmSich0CGTwSjmZfmlrqjXY1nFt6d+nJZwkXeyOjOGI3Jo9cNEp0kRqBC/XED/DC40mSlTniAGoBWIUjMurtEgDsWl08Iwgw2bSAuK2bstdm1yjYdA24NlkHXY9bWMZLsy+khvLzKktiXMqdeGRXruY4hCwAPE+6XaMvNQYPPHBHW8RSUJeB7JBfC0jM/qPXorRRn/KiHb3JUGA2Cyj1UfIQi0tkRwZnytCIpui7sO2IIIsMuCZxDd5tOBNq3scKJc4kr9HgOsvbbP4H1yDZ+GrOTWLa9RwMJFLBzkIokxAZO52sRXq3T2LKWBhC2kzno4wdJMp+3pt4gB0clCT6YNP/e9a0a0iWv9y5HOumJIDWTNNqaKZ5cwqak16O2EpXzb2GCHEETUr3YOoLPmYk/e2b/PjissqYkhV3YUVayL3wjY4Yz1jcFdORoi6jzVivkpftdIrMy4OT2+lQP7QYVSd9UUkwndjboMOPfIqsqDq82Xf1XPHnfYT1CfKx4upEp1G7zTbpYsMB6mlYRt0c+EyeCGe//VP2l4QM6y1yo3PZgv6wkVN8WHL54Xj0dLowSC+zlyFDy1HOnSTGU4MIIBHwYJKoZIhvcNAQcBoIIBEASCAQwwggEIMIIBBAYLKoZIhvcNAQwKAQKggbQwgbEwHAYKKoZIhvcNAQwBAzAOBAjy8guDAAtp1gICCAAEgZBUiES0krUOsX4Qn27WMQGVVXuSJ6ebU5yvDB5B+il4FBWQCwZ6mArOiq4Xw4+LsnR9DD2S+E630Yy25WTEDbKK1onWNn4okIM96AQ07duj7RkvtsVukgb15sUej7vwJGyG+qrrcLhM85LBY/hWVtUc7M4TCohZ3a4BGpyIB6xa3jmYqDSALDpTK/37JWepkXsxPjAXBgkqhkiG9w0BCRQxCh4IAGgAbwBtAGUwIwYJKoZIhvcNAQkVMRYEFDxHrMMSnD3L9ayVaI/9huF0+LpGMDkwITAJBgUrDgMCGgUABBTJyAS7uck+BjSHL3jDG3w7a+35uQQQzUqrnXodJH68hLChzwZhKQICCAA="
+  },
+  "near": [
+    "192.168.1.10",
+    "10.0.0.2",
+    "172.16.0.1",
+    "172.31.255.1",
+    "169.254.3.4",
+    "100.64.0.1",
+    "100.127.9.9",
+    "127.0.0.1",
+    "localhost",
+    "nas",
+    "mail.lan",
+    "nas.local",
+    "NAS.Local.",
+    "box.fritz.box",
+    "mail.home.arpa",
+    "pi.internal",
+    "pi.home",
+    "nas.example-net.ts.net",
+    "fd12:3456::1",
+    "[fe80::1]",
+    "::1"
+  ],
+  "far": [
+    "",
+    "imap.gmail.com",
+    "mail.example.org",
+    "8.8.8.8",
+    "172.32.0.1",
+    "172.15.0.1",
+    "100.128.0.1",
+    "100.63.0.1",
+    "192.169.1.1",
+    "192.168.1.1.example.org",
+    "192.168.1",
+    "192.168.1.300",
+    "134744072",
+    "0x08080808",
+    "local.example.org",
+    "ts.net.example.org",
+    "notlan.example",
+    "2001:db8::1",
+    "lan.example"
+  ]
+}

@@ -41,6 +41,7 @@ nonisolated struct MailShown: Equatable {
         case .failed(.passwordRefused): (line, act) = ("\(name) refused the app password. It may have been revoked.", .password)
         case .failed(.needsAppPassword): (line, act) = ("\(name) wants an app password, not your normal one.", .password)
         case .failed(.appPasswordsOff): (line, act) = ("This account does not let mail apps in with an app password. In an organisation, an administrator can allow it.", .password)
+        case .failed(.cert) where b.cert != nil: (light, line) = (.amber, b.cert?.row ?? "")
         case .failed(.cert): (line, act) = ("The server's certificate did not check out. Caboose will not connect.", .again)
         case .failed(.other), .failed(.unsure), .failed(.locked), .failed(.notConnected), .failed(.noSearch):
             (light, line, act) = (.amber, "The mail server did not do what Caboose asked. Caboose tries again.", .again)
@@ -139,6 +140,7 @@ struct AddMailView: View {
     @State private var named: [String] = []
     @State private var agreed: Set<String> = []
     @State private var asking = false
+    @State private var trusted: [String: String] = [:]
     @State private var bad = false
     @State private var job: Task<Void, Never>?
     @State private var lookedUp: (address: String, route: Providers.Route)?
@@ -603,7 +605,7 @@ struct AddMailView: View {
     private var sure: MailAsk? { MailAsk.of(address, use: [imap, smtp], named: named, agreed: agreed) }
     private var servers: some View {
         SetupPage(title: "Mail servers") {
-            Text("Your mail provider's help page lists them. Both connections are encrypted.").voice(.body, Ink.soft)
+            Text("Your mail provider's help page lists them. Both connections are encrypted. The certificate of a server in your own network is shown to you first.").voice(.body, Ink.soft)
             line("Server for reading, IMAP", $imap, 1); line("Its port", $imapPort, 2, .numberPad)
             line("Server for sending, SMTP", $smtp, 3); line("Its port", $smtpPort, 4, .numberPad, spoken: "Port for sending")
             line("User name", $user, 5, .emailAddress)
@@ -626,7 +628,8 @@ struct AddMailView: View {
         if sure != nil { asking = true; move(.password); return }
         secret = isGoogle ? AppPassword.of(secret) ?? secret.trimmed : secret
         let servers = Provider(name: provider.name, imap: imap.trimmed, smtp: smtp.trimmed, imapPort: port(imapPort) ?? 993, smtpPort: port(smtpPort) ?? 465)
-        let box = Mailbox(address, servers, user: user.trimmed, imapPort: port(imapPort) ?? 993)
+        var box = Mailbox(address, servers, user: user.trimmed, imapPort: port(imapPort) ?? 993)
+        box.certs = (old?.certs ?? [:]).merging(trusted) { $1 }
         field = nil; job?.cancel()
         job = Task {
             await Keyboard.away()
@@ -640,7 +643,12 @@ struct AddMailView: View {
             } catch is CancellationError {} catch { stage = .failed(error as? MailFault ?? MailFault(.other, error.told("The mail connection failed."))) }
         }
     }
-    private func failed(_ why: MailFault) -> some View {
+    @ViewBuilder private func failed(_ why: MailFault) -> some View {
+        if let c = why.cert {
+            SetupPage(title: "Your mail server") { CertQuestion(cert: c, no: { move(ask) }) { trusted[c.place] = c.print; connect() } }
+        } else { fault(why) }
+    }
+    private func fault(_ why: MailFault) -> some View {
         SetupPage(title: "Not connected") {
             NoteCard(color: Ink.red, title: why.told(""), line: why.kind == .passwordRefused ? "Copy all of it, or make a new one." : provider.page.isEmpty && !isGoogle && !why.refused ? "Check the names of the mail servers too." : "")
             if why.refused, isGoogle { NoAppPasswords { go(Self.twoStep) }; Button("Google's help") { go(Self.help) }.buttonStyle(OutlineButton()) }
@@ -749,6 +757,28 @@ private struct PasswordQuestion: View {
     }
 }
 
+/// Whether to trust the certificate of a mail server at home. Without `no` it stays until the person says yes.
+struct CertQuestion: View {
+    let cert: OwnCert
+    var no: (() -> Void)?
+    let yes: () -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(cert.title).voice(.strong).accessibilityAddTraits(.isHeader)
+            Text(WrapWords.hostBreaks(cert.line)).voice(.small, Ink.soft).accessibilityLabel(cert.line)
+            if !cert.name.isEmpty { fact("Name in the certificate", Text(WrapWords.hostBreaks(cert.name)), cert.name) }
+            fact("Fingerprint, SHA-256", Text(cert.print.replacing(":", with: ":\u{200B}")), cert.print.replacing(":", with: " "))
+            if let no { ActionPair { Button("No", action: no).buttonStyle(OutlineButton()) } main: { Button("Trust it", action: yes).buttonStyle(MainButton()) } }
+            else { Button("Trust this certificate", action: yes).buttonStyle(MainButton()) }
+        }
+        .fixedSize(horizontal: false, vertical: true).padding(.vertical, 6)
+    }
+    private func fact(_ name: String, _ value: Text, _ spoken: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) { Text(name).voice(.small, Ink.soft); value.voice(.mono) }
+            .accessibilityElement(children: .ignore).accessibilityLabel("\(name), \(spoken)")
+    }
+}
+
 struct MailboxView: View {
     let id: Int
     @Environment(AppModel.self) private var app
@@ -784,6 +814,7 @@ struct MailboxView: View {
                             }.voice(.strong, Ink.redText)
                         }
                     }
+                    if let c = b.cert, b.state == .failed(.cert), !app.mail.checking.contains(id) { Section { CertQuestion(cert: c) { Task { await app.mail.trust(id, c) } } } }
                     Section {
                         MailSwitches(id: id) {
                             upgradingSend = true
@@ -849,7 +880,7 @@ struct MailboxView: View {
                 .sheet(isPresented: $replacing) { AddMailView(old: b, requestSend: upgradingSend) }
                 .task {
                     #if DEBUG
-                    if Debug.calendarSeed != nil { return }
+                    if Debug.calendarSeed != nil || Debug.connSeed?.hasPrefix("mail-cert") == true { return }
                     #endif
                     await app.mail.visit(id)
                     #if DEBUG

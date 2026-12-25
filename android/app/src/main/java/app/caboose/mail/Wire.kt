@@ -27,8 +27,8 @@ enum class Fault {
     val passing get() = this == Locked || this == NotConnected || this == NoSearch
 }
 
-/** [message] never carries an address, a subject or a secret. */
-class MailException(val fault: Fault, message: String) : IOException(message)
+/** [message] never carries an address, a subject or a secret. [cert] is one that the person may trust. */
+class MailException(val fault: Fault, message: String, val cert: OwnCert? = null) : IOException(message)
 
 object Faults {
     private val throttle = Regex("(?i)(\\[LIMIT\\]|too many|throttl|rate.?limit|try again later|\\[UNAVAILABLE\\]|temporar)")
@@ -144,13 +144,13 @@ object Transport {
     private const val CONNECT_MS = 15_000
     private const val READ_MS = 30_000
 
-    /** Implicit TLS. The certificate chain and the host name are both checked, and there is no way around either. */
-    fun tls(host: String, port: Int, factory: SSLSocketFactory = SSLSocketFactory.getDefault() as SSLSocketFactory): SocketWire {
+    /** Implicit TLS. The certificate chain and the host name are both checked, and there is no way around either but [certs], see [HomeMail]. */
+    fun tls(host: String, port: Int, certs: Map<String, String> = emptyMap()): SocketWire {
         val plain = Socket()
         try {
             plain.connect(java.net.InetSocketAddress(host, port), CONNECT_MS)
             plain.soTimeout = READ_MS
-            return SocketWire(upgrade(plain, host, port, factory))
+            return SocketWire(upgrade(plain, host, port, certs))
         } catch (e: Exception) { runCatching { plain.close() }; throw Faults.classify(e) }
     }
 
@@ -160,11 +160,17 @@ object Transport {
         catch (e: Exception) { runCatching { s.close() }; throw Faults.classify(e) }
     }
 
-    fun upgrade(socket: Socket, host: String, port: Int, factory: SSLSocketFactory = SSLSocketFactory.getDefault() as SSLSocketFactory): SSLSocket {
-        val ssl = factory.createSocket(socket, host, port, true) as SSLSocket
+    fun upgrade(socket: Socket, host: String, port: Int, certs: Map<String, String> = emptyMap()): SSLSocket {
+        val home = HomeMail.trust(host, certs)
+        val ssl = (home?.factory ?: SSLSocketFactory.getDefault() as SSLSocketFactory).createSocket(socket, host, port, true) as SSLSocket
         ssl.sslParameters = ssl.sslParameters.apply { endpointIdentificationAlgorithm = "HTTPS" }
         ssl.soTimeout = READ_MS
-        ssl.startHandshake()
+        try { ssl.startHandshake() } catch (e: IOException) {
+            val own = home?.own ?: throw e
+            val at = HomeMail.place(host, port)
+            val name = Regex("CN=([^,]+)").find(own.subjectX500Principal.name)?.groupValues?.get(1).orEmpty().filterNot(Char::isISOControl).take(80)
+            throw MailException(Fault.Cert, HomeMail.ASK, OwnCert(at, HomeMail.print(own), name, at in certs))
+        }
         return ssl
     }
 }
