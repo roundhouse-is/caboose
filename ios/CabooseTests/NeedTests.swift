@@ -192,7 +192,7 @@ struct NeedTests {
         a.settings.levels["web_fetch"] = .ask
         a.page = { url in Web.Page(url: url, title: "The new ferry", text: "# The new ferry\n\nThe ferry to the island runs again from Monday.", links: [], cut: false) }
         c.submit("Read me https://example.org/harbour")
-        try await until(within: .seconds(3)) { c.approval != nil }
+        try await until { c.approval != nil }
         let asked = try #require(c.approval, "web_fetch on ask still asks for the swapped read_out")
         #expect(asked.step.tool == ReadOut.name)
         c.resolve(.no)
@@ -211,7 +211,7 @@ struct NeedTests {
         a.settings.levels["web_fetch"] = .ask
         a.page = { url in Web.Page(url: url, title: "The new ferry", text: "# The new ferry\n\nThe ferry to the island runs again from Monday.", links: [], cut: false) }
         c.submit("Read me https://example.org/harbour")
-        try await until(within: .seconds(3)) { c.approval != nil }
+        try await until { c.approval != nil }
         _ = try #require(c.approval)
         c.resolve(.always)
         await c.wait()
@@ -234,7 +234,7 @@ struct NeedTests {
         a.settings.levels[ReadOut.name] = .ask
         a.page = { url in Web.Page(url: url, title: "The new ferry", text: "# The new ferry\n\nThe ferry to the island runs again from Monday.", links: [], cut: false) }
         c.submit("Read me https://example.org/harbour")
-        try await until(within: .seconds(3)) { c.approval != nil }
+        try await until { c.approval != nil }
         let asked = try #require(c.approval)
         #expect(Set(asked.saves) == ["web_fetch", ReadOut.name])
         #expect(asked.alwaysLabel == "Always for Read out a page or file and Read a web page")

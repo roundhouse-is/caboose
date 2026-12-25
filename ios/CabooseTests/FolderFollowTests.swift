@@ -549,10 +549,10 @@ extension FolderTests {
         let asked = intBox()
         f.work.moved = { _, _ in asked.value += 1; try? await Task.sleep(for: .seconds(30)); return nil }
         let edited = folder.entries[0]
-        try await done("correct", within: .seconds(1)) { _ = await f.work.correct(folder, { var e = edited; e.value = "2027-01-13"; return e }()) }
-        try await done("take out", within: .seconds(1)) { _ = await f.work.takeOut(folder, 2) }
-        try await done("undo", within: .seconds(1)) { await f.work.undo(folder, entries: [folder.entries[0]]) }
-        try await done("confirm", within: .seconds(1)) { await f.work.confirm(folder, 1) }
+        try await done("correct") { _ = await f.work.correct(folder, { var e = edited; e.value = "2027-01-13"; return e }()) }
+        try await done("take out") { _ = await f.work.takeOut(folder, 2) }
+        try await done("undo") { await f.work.undo(folder, entries: [folder.entries[0]]) }
+        try await done("confirm") { await f.work.confirm(folder, 1) }
         #expect(asked.value == 0 && folder.entries.contains { $0.value == "2027-01-13" })
     }
     private func intBox() -> IntBox { IntBox() }

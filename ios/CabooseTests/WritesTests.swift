@@ -19,11 +19,11 @@ import Testing
                 return got.before["a"].map { "before \($0)" } ?? "new \(got.new["a"] ?? "")"
             } catch { return error.told("") }
         }
-        #expect(try await done("a write that stalls", within: .seconds(20)) { await save() } == fault.errorDescription, "it answers while the write still hangs")
-        #expect(try await done("a try while it stalls", within: .seconds(20)) { await save() } == fault.errorDescription && writes.n == 1, "it waits for the first")
+        #expect(try await done("a write that stalls") { await save() } == fault.errorDescription, "it answers while the write still hangs")
+        #expect(try await done("a try while it stalls") { await save() } == fault.errorDescription && writes.n == 1, "it waits for the first")
         stuck.free()
-        #expect(try await done("a try after it landed", within: .seconds(20)) { await save() } == "before id" && writes.n == 1, "it is not written twice")
-        #expect(try await done("a save after that", within: .seconds(20)) { await save() } == "new id" && writes.n == 2, "once it was looked at, the same can be saved again")
+        #expect(try await done("a try after it landed") { await save() } == "before id" && writes.n == 1, "it is not written twice")
+        #expect(try await done("a save after that") { await save() } == "new id" && writes.n == 2, "once it was looked at, the same can be saved again")
     }
 
     /// An earlier write that failed late, or whose result is gone again, is written once more. One that cannot be looked at is not.
@@ -40,9 +40,9 @@ import Testing
                 return (got.before.values.sorted().map { "before \($0)" } + got.new.values.sorted().map { "new \($0)" }).joined(separator: ", ")
             } catch { return error.told("") }
         }
-        #expect(try await done("a write that fails late", within: .seconds(20)) { await save(fails: true) } == Phone.unsureEvents.errorDescription)
+        #expect(try await done("a write that fails late") { await save(fails: true) } == Phone.unsureEvents.errorDescription)
         stuck.free()
-        #expect(try await done("a try after it failed", within: .seconds(20)) { await save() } == "new a2, new b2" && writes.n == 2)
+        #expect(try await done("a try after it failed") { await save() } == "new a2, new b2" && writes.n == 2)
 
         let gone = Unsure<String>(Phone.unsureEvents), held = Stuck(), more = Count()
         defer { held.free() }
@@ -52,11 +52,11 @@ import Testing
                 return "before \(got.before.keys.sorted()), new \(got.new.keys.sorted())"
             } catch { return error.told("") }
         }
-        #expect(try await done("a stall", within: .seconds(20)) { await put(["a", "b"]) { Set($0) } } == Phone.unsureEvents.errorDescription)
+        #expect(try await done("a stall") { await put(["a", "b"]) { Set($0) } } == Phone.unsureEvents.errorDescription)
         held.free()
-        #expect(try await done("a look that stalls", within: .seconds(20)) { await put(["a", "b"]) { _ in try? await hang(); return nil } } == Phone.unsureEvents.errorDescription && more.n == 1,
+        #expect(try await done("a look that stalls") { await put(["a", "b"]) { _ in try? await hang(); return nil } } == Phone.unsureEvents.errorDescription && more.n == 1,
                 "what cannot be looked at is not written")
-        #expect(try await done("a try with one more", within: .seconds(20)) { await put(["a", "b", "c"]) { $0.contains("b") ? ["b"] : [] } } == "before [\"b\"], new [\"a\", \"c\"]" && more.n == 2,
+        #expect(try await done("a try with one more") { await put(["a", "b", "c"]) { $0.contains("b") ? ["b"] : [] } } == "before [\"b\"], new [\"a\", \"c\"]" && more.n == 2,
                 "only what is not there is written")
     }
 
@@ -72,10 +72,10 @@ import Testing
         CalendarRead.queue.async { held.wait() }
         defer { held.signal() }
         func add() async -> String { do { return try await Phone.addEvents(call, within: .milliseconds(500)) { _ in } } catch { return error.told("") } }
-        #expect(try await done("an add that stalls", within: .seconds(20)) { await add() } == Phone.unsureEvents.errorDescription, "it answers while the calendar still hangs")
-        #expect(try await done("a try while it stalls", within: .seconds(20)) { await add() } == Phone.unsureEvents.errorDescription)
+        #expect(try await done("an add that stalls") { await add() } == Phone.unsureEvents.errorDescription, "it answers while the calendar still hangs")
+        #expect(try await done("a try while it stalls") { await add() } == Phone.unsureEvents.errorDescription)
         held.signal()
-        let late = try await done("a try after it landed", within: .seconds(20)) { await add() }
+        let late = try await done("a try after it landed") { await add() }
         #expect(late.hasPrefix("Added \"\(name)\"") && late.contains("after all"), "\(late)")
         let count = try await CalendarRead.bounded {
             let store = EKEventStore(), all = store.events(matching: store.predicateForEvents(withStart: at, end: at + 3_600, calendars: nil)).filter { $0.title == name }
@@ -93,9 +93,9 @@ import Testing
         CalendarRead.queue.async { held.wait() }
         defer { held.signal() }
         func add() async -> String { do { return try await Phone.addReminder(call, within: .milliseconds(500)) } catch { return error.told("") } }
-        #expect(try await done("a reminder that stalls", within: .seconds(20)) { await add() } == Phone.unsureReminder.errorDescription, "it answers while the calendar still hangs")
+        #expect(try await done("a reminder that stalls") { await add() } == Phone.unsureReminder.errorDescription, "it answers while the calendar still hangs")
         held.signal()
-        let late = try await done("a try after it landed", within: .seconds(20)) { await add() }
+        let late = try await done("a try after it landed") { await add() }
         #expect(late.contains("after all"), "\(late)")
         #expect(await Self.takeOut(name) == 1, "the reminder is there once")
     }
@@ -173,7 +173,7 @@ import Testing
         let held = DispatchSemaphore(value: 0)
         AudioSession.queue.async { held.wait() }
         defer { held.signal() }
-        let said = try await done("the sound", within: .seconds(20)) { () async -> String in
+        let said = try await done("the sound") { () async -> String in
             do { try await AudioSession.start(.listen, within: .milliseconds(300)); return "started" } catch { return error.told("") }
         }
         #expect(said == AudioSession.stalled.errorDescription, "it answers while the audio queue still hangs")

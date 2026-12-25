@@ -126,7 +126,7 @@ nonisolated final class SlowCancel: SystemRun, @unchecked Sendable {
     @Test func aRecognizerThatHangsIsCancelledDestroyedAndTold() async throws {
         let run = HangRun()
         await #expect(throws: EarFault(text: SystemEar.didNotHear)) {
-            _ = try await done("the limit", within: .seconds(20)) { try await SystemEar.bounded(limit: 0.05) { _ in run } }
+            _ = try await done("the limit") { try await SystemEar.bounded(limit: 0.05) { _ in run } }
         }
         #expect(run.cancelled && run.destroyed, "the answer comes while the recognizer still hangs")
     }
@@ -138,26 +138,26 @@ nonisolated final class SlowCancel: SystemRun, @unchecked Sendable {
             catch is CancellationError { return "cancelled" }
             catch { return error.told("other") }
         }
-        try await until(within: .seconds(5)) { gate.entered }
-        let answer = try await done("the limit while start hangs", within: .seconds(20)) { await task.value }
+        try await until { gate.entered }
+        let answer = try await done("the limit while start hangs") { await task.value }
         #expect(answer == SystemEar.didNotHear, "the answer comes while start still hangs")
         #expect(!gate.returned && !gate.run.cancelled && !gate.run.destroyed, "start has not given the run back yet")
         gate.release()
-        try await until(within: .seconds(5)) { gate.returned && gate.run.cancelled && gate.run.destroyed }
+        try await until { gate.returned && gate.run.cancelled && gate.run.destroyed }
     }
     /// Which recognizer to use is asked of iOS first, and that can hang too.
     @Test nonisolated func aQuestionToIOSThatHangsIsBoundedAndStartsNothingLater() async throws {
         let (go, letGo) = AsyncStream<Void>.makeStream(), started = Mutex(0), back = Mutex(false)
         defer { letGo.finish() }
         let start: SystemEar.Start = { _ in started.withLock { $0 += 1 }; return HeldRun() }
-        let answer = try await done("the limit while the question hangs", within: .seconds(20)) {
+        let answer = try await done("the limit while the question hangs") {
             do {
                 return try await SystemEar.asked(limit: 0.05, { await Task { for await _ in go { break } }.value; back.withLock { $0 = true }; changed(); return true }, yes: start, no: start)
             } catch { return error.told("other") }
         }
         #expect(answer == SystemEar.didNotHear && !back.withLock { $0 }, "the answer comes while the question still hangs")
         letGo.finish()
-        try await until(within: .seconds(5)) { back.withLock { $0 } }
+        try await until { back.withLock { $0 } }
         #expect(started.withLock { $0 } == 0, "nothing starts for a question that nobody waits for")
     }
     @Test nonisolated func theAnswerOfIOSPicksTheRecognizer() async throws {
@@ -174,13 +174,13 @@ nonisolated final class SlowCancel: SystemRun, @unchecked Sendable {
             catch is CancellationError { return "cancelled" }
             catch { return error.told("other") }
         }
-        try await until(within: .seconds(5)) { gate.entered }
+        try await until { gate.entered }
         task.cancel()
-        let answer = try await done("the stop while start hangs", within: .seconds(20)) { await task.value }
+        let answer = try await done("the stop while start hangs") { await task.value }
         #expect(answer == "cancelled", "a stop ends the wait while start still hangs")
         #expect(!gate.returned && !gate.run.cancelled && !gate.run.destroyed)
         gate.release()
-        try await until(within: .seconds(5)) { gate.returned && gate.run.cancelled && gate.run.destroyed }
+        try await until { gate.returned && gate.run.cancelled && gate.run.destroyed }
     }
     @Test nonisolated func aStopEndsTheWaitBeforeAHangingCancelReturns() async throws {
         let run = SlowCancel()
@@ -191,16 +191,16 @@ nonisolated final class SlowCancel: SystemRun, @unchecked Sendable {
             catch is CancellationError { return "cancelled" }
             catch { return error.told("other") }
         }
-        try await until(within: .seconds(5)) { entered.withLock { $0 } }
+        try await until { entered.withLock { $0 } }
         await Task.yield()
         let stopped = Task.detached { task.cancel() }
-        let answer = try await done("the stop with a hanging cancel", within: .seconds(20)) { await task.value }
+        let answer = try await done("the stop with a hanging cancel") { await task.value }
         #expect(answer == "cancelled", "the stop ends the wait while cancel hangs")
-        try await until(within: .seconds(5)) { run.cancelled && !run.cameBack }
+        try await until { run.cancelled && !run.cameBack }
         #expect(!run.destroyed, "the caller ends before cancel is over")
         run.release()
         await stopped.value
-        try await until(within: .seconds(5)) { run.cameBack && run.destroyed }
+        try await until { run.cameBack && run.destroyed }
     }
     @Test func anAnswerIsReturnedAndTheRecognizerIsDestroyed() async throws {
         let run = HangRun()
@@ -326,7 +326,7 @@ nonisolated final class SlowCancel: SystemRun, @unchecked Sendable {
             let e = ear(s, dir, d, box: box)
             #expect(e.at == .none && e.can == .load && s.requests.isEmpty, "nothing without a tap")
             e.load(mobile: true)
-            try await until(within: .seconds(10)) { e.done == 200_000 }
+            try await until { e.done == 200_000 }
             e.stop(); #expect(e.at == .none && e.done == 200_000)
             // The app starts again, when the last try of the first one is over.
             await e.settled()
@@ -335,7 +335,7 @@ nonisolated final class SlowCancel: SystemRun, @unchecked Sendable {
         serve(s2)
         let again = ear(s2, dir, d, box: box)
         #expect(again.done == 200_000)
-        again.load(mobile: true); try await until(within: .seconds(10)) { again.at == .ready }
+        again.load(mobile: true); try await until { again.at == .ready }
         #expect(again.ready && s2.paths == ["/m/two"] && box.made == 1, "only what was missing")
         #expect(ear(s2, dir, d, box: box).ready, "also after a start")
 
@@ -351,7 +351,7 @@ nonisolated final class SlowCancel: SystemRun, @unchecked Sendable {
         post(UIApplication.didReceiveMemoryWarningNotification)
         #expect(try await again.hear(wav) == "1600 samples" && box.made == 4, "it goes when iOS says that memory is short, and comes back with the next words")
         freed = true; box.free.signal()
-        again.hold(false); try await until(within: .seconds(10)) { box.gone == 4 }
+        again.hold(false); try await until { box.gone == 4 }
         #expect(box.gone == 4, "all the memory comes back")
         again.delete(); #expect(again.at == .none && again.done == 0 && !FileManager.default.fileExists(atPath: dir.path()))
     }
@@ -359,7 +359,7 @@ nonisolated final class SlowCancel: SystemRun, @unchecked Sendable {
         let s = try StandIn(), d = UserDefaults(suiteName: UUID().uuidString)!, dir = URL.temporaryDirectory.appending(path: UUID().uuidString)
         serve(s)
         let e = ear(s, dir, d) { _ in throw EarFault(text: "No.") }
-        e.load(mobile: true); try await until(within: .seconds(10)) { e.at == .broken }
+        e.load(mobile: true); try await until { e.at == .broken }
         #expect(e.at == .broken && e.note == "No." && !ear(s, dir, d).ready)
         d.set(true, forKey: "earTrying")
         let next = ear(s, dir, d)
@@ -386,7 +386,7 @@ nonisolated final class SlowCancel: SystemRun, @unchecked Sendable {
         let s = try StandIn(), (a, _) = try saved(s)
         serve(s)
         a.ear.attach(.temporaryDirectory.appending(path: UUID().uuidString), model: EarModel(base: s.url + "/m/", files: [pin("two", two)]) { _ in Still() }, defaults: UserDefaults(suiteName: UUID().uuidString)!, memory: 8_000_000_000) { .ephemeral }
-        a.ear.load(mobile: true); try await until(within: .seconds(10)) { a.ear.ready }
+        a.ear.load(mobile: true); try await until { a.ear.ready }
         let wav = Wave.wav(Data(count: 3_200), rate: Wave.rate)
         s.on("/v1/audio/transcriptions") { _ in .json(503, "{}") }
         var told = 0
@@ -420,7 +420,7 @@ nonisolated final class SlowCancel: SystemRun, @unchecked Sendable {
         let stuck = Stuck()
         let hung = EarLine(f, base: s.url + "/m/", .ephemeral, timeout: .milliseconds(250), allTasks: { await stuck.here(); return [] }) { _ in }
         defer { hung.invalidate(); stuck.free() }
-        try await done("stalled ear tasks", within: .seconds(5)) {
+        try await done("stalled ear tasks") {
             await hung.ask(mobile: true, fresh: false, all: false)
             await hung.stop()
         }

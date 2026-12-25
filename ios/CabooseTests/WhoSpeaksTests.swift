@@ -117,7 +117,7 @@ import Testing
         a.phone.patience = EnginePatience(list: 0.3, least: 0.3, perCharacter: 0)
         a.phone.make = { _, _, _ in await stuck.here(); return (Data(count: 200), 24_000) }
         await #expect(throws: ToolFault.self) {
-            do { _ = try await done("the engine", within: .seconds(10)) { try await a.phone.speak("Hello.", language: "en", chosen: [:]) } } catch { #expect(error.told("") == PhoneVoices.stalled.errorDescription); throw error }
+            do { _ = try await done("the engine") { try await a.phone.speak("Hello.", language: "en", chosen: [:]) } } catch { #expect(error.told("") == PhoneVoices.stalled.errorDescription); throw error }
         }
         a.settings.phoneSpeaks = true
         #expect(a.speakers == [.phone, .server])

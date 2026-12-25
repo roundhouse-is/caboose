@@ -41,7 +41,7 @@ private nonisolated final class CafeEar: EarEngine { func hear(_ pcm: [Int16]) -
         }
         func speak() { hear(-50, 20); hear(-25, 10); hear(-50, 20) }
         /// Until all of it was heard.
-        func done() async throws { try await until(within: .seconds(20)) { self.heard >= self.given } }
+        func done() async throws { try await until { self.heard >= self.given } }
     }
     /// The parts of one `speak` that go: five before the words, the words and half a second after them.
     private let spoken = 28
@@ -63,7 +63,7 @@ private nonisolated final class CafeEar: EarEngine { func hear(_ pcm: [Int16]) -
         v.muted = { room.muted }
         v.show.phase = { if $0 == .listening { room.ready = true } }
         let run = Task { await v.run() }
-        try await until(within: .seconds(20)) { room.ready }
+        try await until { room.ready }
         try await body()
         run.cancel()
         #expect(await run.value == .ended)
@@ -84,8 +84,8 @@ private nonisolated final class CafeEar: EarEngine { func hear(_ pcm: [Int16]) -
         let room = Room(), answers = ["Guten Morgen, Müller.", "It is open.", "Bye 🙂"]
         try await live(c, s, room) {
             // The chat model's own answer is in the chat for a moment too, so the words are waited for, not a number of them.
-            for n in 1...3 { room.speak(); try await until(within: .seconds(20)) { self.texts(c, .assistant) == Array(answers.prefix(n)) } }
-            try await until(within: .seconds(20)) { !self.texts(c, .user).contains(LiveText.noTranscript) }
+            for n in 1...3 { room.speak(); try await until { self.texts(c, .assistant) == Array(answers.prefix(n)) } }
+            try await until { !self.texts(c, .user).contains(LiveText.noTranscript) }
         }
         #expect(talks.errors.isEmpty, "the server said no to nothing")
         #expect(texts(c, .assistant) == answers)
@@ -95,7 +95,7 @@ private nonisolated final class CafeEar: EarEngine { func hear(_ pcm: [Int16]) -
         #expect(!s.paths.contains("/v1/audio/transcriptions"))
 
         let next = Room()
-        try await live(c, s, next) { next.speak(); try await until(within: .seconds(20)) { self.texts(c, .assistant).count == 4 } }
+        try await live(c, s, next) { next.speak(); try await until { self.texts(c, .assistant).count == 4 } }
         let told = try #require(talks.sessions.last.flatMap(JSON.parse)?["session"]?["instructions"]?.text)
         #expect(told.contains("Ist das Café in 東京 offen? 🙂\nYou: Guten Morgen, Müller.\nUser: "))
         #expect(talks.errors.isEmpty)
@@ -105,10 +105,10 @@ private nonisolated final class CafeEar: EarEngine { func hear(_ pcm: [Int16]) -
         let talks = RealtimeStandIn(.init(heard: "", answer: "One two three four.", seconds: 0.1, open: true), .init(heard: "", answer: "Five six nine ten.", seconds: 0.1, open: true), .init(heard: "", answer: "Yes.", seconds: 0.1, open: true), hearsTurns: false)
         let (c, s) = try await chat(talks), room = Room(headset: true, stays: true)
         try await live(c, s, room) {
-            room.speak(); try await until(within: .seconds(20)) { room.began == 1 }
+            room.speak(); try await until { room.began == 1 }
             for n in 1...2 {
                 room.speak()
-                try await until(within: .seconds(20)) { self.texts(c, .assistant).count == n && room.began == n + 1 }
+                try await until { self.texts(c, .assistant).count == n && room.began == n + 1 }
             }
             // Half of the 100 ms that came was heard.
             #expect(texts(c, .assistant) == ["One two", "Five six"])
@@ -124,7 +124,7 @@ private nonisolated final class CafeEar: EarEngine { func hear(_ pcm: [Int16]) -
         try await live(c, s, room) {
             room.hear(-50, 100); room.hear(-20, 4); room.hear(-50, 40); try await room.done()
             #expect(talks.sound == 0)
-            room.speak(); try await until(within: .seconds(20)) { room.began == 1 }
+            room.speak(); try await until { room.began == 1 }
             // The answer comes back, evenly and in bursts.
             room.hear(-26, 60)
             for _ in 0..<4 { room.hear(-9, 4); room.hear(-26, 11) }
@@ -141,7 +141,7 @@ private nonisolated final class CafeEar: EarEngine { func hear(_ pcm: [Int16]) -
         try await live(c, s, room) {
             room.hear(-50, 20); room.hear(-25, 10); try await room.done()
             room.muted = true; room.hear(-25, 40); try await room.done(); room.muted = false
-            room.speak(); try await until(within: .seconds(20)) { self.texts(c, .assistant) == ["Yes."] }
+            room.speak(); try await until { self.texts(c, .assistant) == ["Yes."] }
         }
         #expect(talks.events == ["session.update", "session.update", "input_audio_buffer.append", "input_audio_buffer.clear", "input_audio_buffer.append", "input_audio_buffer.commit", "conversation.item.create", "response.create"])
     }
@@ -155,8 +155,8 @@ private nonisolated final class CafeEar: EarEngine { func hear(_ pcm: [Int16]) -
         v.show.phase = { if $0 == .listening { room.ready = true } }
         v.show.lost = { lines.append($0) }
         let run = Task { await v.run() }
-        try await until(within: .seconds(20)) { room.ready }
-        room.speak(); try await until(within: .seconds(20)) { self.texts(c, .user).count == 1 }
+        try await until { room.ready }
+        room.speak(); try await until { self.texts(c, .user).count == 1 }
         room.speak()
         #expect(await run.value == .fallback(RealtimeVoice.switched))
         #expect(texts(c, .user).count == 2 && lines == [ServerError.busy])
@@ -171,7 +171,7 @@ private nonisolated final class CafeEar: EarEngine { func hear(_ pcm: [Int16]) -
         let v = RealtimeVoice(chat: c, model: m, server: r.server, audio: room)
         v.show.phase = { if $0 == .listening { room.ready = true } }
         let run = Task { await v.run() }
-        try await until(within: .seconds(20)) { room.ready }
+        try await until { room.ready }
         room.speak()
         #expect(await run.value == .fallback(RealtimeVoice.didNotStart))
         #expect(Refusals.shared.refused(s.url, m.id, key: ""))

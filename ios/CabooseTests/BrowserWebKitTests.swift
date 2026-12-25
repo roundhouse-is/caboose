@@ -85,7 +85,7 @@ import WebKit
             catch { clickError = error; changed(); throw error }
         }
         defer { sending.cancel(); withExtendedLifetime(s) {} }
-        try await until(within: .seconds(15)) { clickError != nil || t.approval != nil }
+        try await until { clickError != nil || t.approval != nil }
         if let clickError { throw clickError }
         let card = try #require(t.approval)
         #expect(card.title == "SEND - NEEDS YOUR OK" && card.act == .send && card.host == "127.0.0.1")
@@ -112,7 +112,7 @@ import WebKit
             catch { clickError = error; changed(); throw error }
         }
         defer { sending.cancel(); withExtendedLifetime(s) {} }
-        try await until(within: .seconds(15)) { clickError != nil || t.approval != nil }
+        try await until { clickError != nil || t.approval != nil }
         if let clickError { throw clickError }
         t.answer(try #require(t.approval), BrowserTask.no)
         let failed = await #expect(throws: ToolFault.self) { _ = try await sending.value }
@@ -135,7 +135,7 @@ import WebKit
             catch { openError = error; changed(); throw error }
         }
         defer { opening.cancel() }
-        try await until(within: .seconds(25)) { openError != nil || (t.mode == .yours && t.turn == .signIn) }
+        try await until { openError != nil || (t.mode == .yours && t.turn == .signIn) }
         if let openError { throw openError }
         try #require(
             t.mode == .yours && t.turn == .signIn,
@@ -167,7 +167,7 @@ import WebKit
             catch { openError = error; changed(); throw error }
         }
         defer { opening.cancel() }
-        try await until(within: .seconds(25)) { openError != nil || t.mode == .yours }
+        try await until { openError != nil || t.mode == .yours }
         if let openError { throw openError }
         try #require(
             t.mode == .yours,
@@ -194,7 +194,7 @@ import WebKit
             catch { clickError = error; changed(); throw error }
         }
         defer { sending.cancel(); withExtendedLifetime(s) {} }
-        try await until(within: .seconds(15)) { clickError != nil || t.approval != nil }
+        try await until { clickError != nil || t.approval != nil }
         if let clickError { throw clickError }
         t.stop()
         _ = await #expect(throws: ToolFault.self) { _ = try await sending.value }
@@ -234,9 +234,9 @@ import WebKit
         let p2 = t2.page
         let stuck = Task { @MainActor in await p2.load(URL(string: "\(s.url)/slow")!, timeout: .seconds(20)) }
         defer { stuck.cancel() }
-        try await until(within: .seconds(15)) { s.waiting("/slow") == 1 }
+        try await until { s.waiting("/slow") == 1 }
         p2.discard()
-        let ended = try await done("discard ends load", within: .seconds(3)) { await stuck.value }
+        let ended = try await done("discard ends load") { await stuck.value }
         #expect(ended == false)
         #expect(p2.lastLoadError == "discarded")
         #expect(p2.loadDiagnostic.contains("discarded") && p2.loadDiagnostic.contains("callbacks:"))

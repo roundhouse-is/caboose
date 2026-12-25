@@ -159,7 +159,7 @@ struct LookTests {
         let s = try StandIn(.call("timer_set", #"{"minutes_n":20}"#), .words("No timer was set."))
         let (_, c) = try saved(s)
         c.submit("Set a 20 minute timer")
-        try await done("the turn ends", within: .seconds(8)) { await c.wait() }
+        try await done("the turn ends") { await c.wait() }
         #expect(c.approval == nil)
         let step = try #require(c.entries.flatMap(\.steps).first { $0.tool == "timer_set" })
         #expect(step.state == .failed)

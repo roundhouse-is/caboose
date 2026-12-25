@@ -52,7 +52,7 @@ import WebKit
             catch { openError = error; changed(); throw error }
         }
         defer { s.release("/alpha"); s.release("/beta"); first.cancel(); second.cancel(); withExtendedLifetime(s) {} }
-        try await until(within: .seconds(20)) { openError != nil || (s.waiting("/alpha") == 1 && s.waiting("/beta") == 1) }
+        try await until { openError != nil || (s.waiting("/alpha") == 1 && s.waiting("/beta") == 1) }
         if let openError { throw openError }
         // Both are on their way before either answers, so they really run at once.
         #expect(a.mode == .running && b.mode == .running)
@@ -138,7 +138,7 @@ import WebKit
             catch { errorA = error; changed(); throw error }
         }
         defer { sendingA.cancel(); withExtendedLifetime(s) {} }
-        try await until(within: .seconds(15)) { errorA != nil || (a.mode == .waiting && a.approval != nil) }
+        try await until { errorA != nil || (a.mode == .waiting && a.approval != nil) }
         if let errorA { throw errorA }
         // The second task opens and reads while the first waits for its answer.
         let beta = try await b.read()
@@ -151,7 +151,7 @@ import WebKit
             catch { errorB = error; changed(); throw error }
         }
         defer { sendingB.cancel() }
-        try await until(within: .seconds(15)) { errorB != nil || (b.mode == .waiting && b.approval != nil) }
+        try await until { errorB != nil || (b.mode == .waiting && b.approval != nil) }
         if let errorB { throw errorB }
         let cardA = try #require(a.approval), cardB = try #require(b.approval)
         #expect(cardA.id != cardB.id && cardA.host == "127.0.0.1" && cardB.host == "localhost")
@@ -187,7 +187,7 @@ import WebKit
             catch { errorA = error; changed(); throw error }
         }
         defer { sending.cancel(); withExtendedLifetime(s) {} }
-        try await until(within: .seconds(15)) { errorA != nil || (a.mode == .waiting && a.approval != nil) }
+        try await until { errorA != nil || (a.mode == .waiting && a.approval != nil) }
         if let errorA { throw errorA }
 
         let c = task(jar, "Waits for Beta")
@@ -197,7 +197,7 @@ import WebKit
             catch { errorC = error; changed(); throw error }
         }
         defer { waiting.cancel() }
-        try await until(within: .seconds(15)) { errorC != nil || (c.mode == .queued && c.wait == .site("localhost")) }
+        try await until { errorC != nil || (c.mode == .queued && c.wait == .site("localhost")) }
         if let errorC { throw errorC }
         #expect(Browser.shared.sortedActive.map(\.chatTitle) == ["Alpha", "Beta", "Waits for Beta"])
 

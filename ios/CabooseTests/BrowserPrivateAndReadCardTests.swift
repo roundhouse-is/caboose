@@ -107,12 +107,12 @@ import Testing
             removeAllData: { await stuck.here() }
         )
 
-        let sites = try await done("signedInSites", within: .seconds(5)) { await jar.signedInSites() }
+        let sites = try await done("signedInSites") { await jar.signedInSites() }
         #expect(sites.isEmpty)
-        let has = try await done("hasCookies", within: .seconds(5)) { await jar.hasCookies("alpha.example") }
+        let has = try await done("hasCookies") { await jar.hasCookies("alpha.example") }
         #expect(!has)
-        try await done("signOut", within: .seconds(5)) { await jar.signOut("alpha.example") }
-        try await done("clearAll", within: .seconds(5)) { await jar.clearAll() }
+        try await done("signOut") { await jar.signOut("alpha.example") }
+        try await done("clearAll") { await jar.clearAll() }
     }
 
     @Test func readCardsFollowSharedRecoveryVectors() throws {

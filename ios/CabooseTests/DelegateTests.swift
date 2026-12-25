@@ -242,7 +242,7 @@ private nonisolated final class Gate: @unchecked Sendable {
     @Test func partsRunTogetherAndOneCanBeStopped() async throws {
         let gate = Gate(3)
         let seen = Seen()
-        let ends: [PartEnd] = try await done("three parts run side by side", within: .seconds(5)) {
+        let ends: [PartEnd] = try await done("three parts run side by side") {
             try await Delegate.together(self.names, at: 3, show: { seen.add($0) }) { i, _ in
                 await gate.pass()
                 return PartEnd(state: Part.done, text: "answer \(i)", line: "Read 1 page")
@@ -257,7 +257,7 @@ private nonisolated final class Gate: @unchecked Sendable {
 
     @Test func oneStoppedPartLeavesTheOthers() async throws {
         let seen = Seen()
-        let ends: [PartEnd] = try await done("a stopped part leaves the others", within: .seconds(5)) {
+        let ends: [PartEnd] = try await done("a stopped part leaves the others") {
             try await Delegate.together(self.names, at: 3, show: { l in
                 seen.add(l)
                 if l.indices.contains(1), l.contains(where: { $0.state == Part.working }) { PartStops.stop(l[1].key) }
@@ -276,7 +276,7 @@ private nonisolated final class Gate: @unchecked Sendable {
     @Test func atHomeOneComesAfterTheOtherAndAWaitingOneCanBeStopped() async throws {
         let state = Counter()
         let most = Counter(), ran = Recorder<[Int]>([])
-        let ends: [PartEnd] = try await done("at home one part at a time", within: .seconds(5)) {
+        let ends: [PartEnd] = try await done("at home one part at a time") {
             try await Delegate.together(self.names, at: 1, show: { l in
                 if l.count == 3, l[0].state == Part.working, l[2].state == Part.waiting { PartStops.stop(l[2].key) }
             }) { i, _ in
@@ -335,19 +335,25 @@ private nonisolated final class Recorder<T>: @unchecked Sendable {
 
     @Test func partsRunInParallelAndShowInTheAnswer() async throws {
         let s = try StandIn(), (a, c) = try saved(s)
-        let began = Recorder<[String: Date]>([:])
         s.on("/v1/chat/completions") { r in
             let raw = r.body
             if raw.contains(#""role":"tool""#) { return .words("All done.") }
             if raw.contains("You do one part") {
                 let name = raw.contains("Alpha:") ? "Alpha" : "Beta"
-                began.change { $0[name] = .now }
-                return .words("Answer for \(name)", gap: 0.3, chunk: 1_000)
+                return .words("Answer for \(name)")
             }
             return .call("delegate", #"{"tasks":["Alpha: look one","Beta: look two"]}"#)
         }
+        let chat = "/v1/chat/completions"
+        s.hold(chat)
         c.submit("Look at two things side by side.")
-        try await done("two parts finish", within: .seconds(5)) { await c.wait(); return () }
+        try await until { s.waiting(chat) == 1 }
+        // The parts start on the main actor, so none can ask before the path is held again.
+        s.release(chat); s.hold(chat)
+        try await until { s.waiting(chat) == 2 && c.steps.first?.parts?.map(\.state) == [Part.working, Part.working] }
+        #expect(s.chats.count == 1, "both parts have asked, and none has an answer yet")
+        s.release(chat)
+        try await done("two parts finish") { await c.wait(); return () }
         let step = try #require(c.entries.last?.steps.first)
         #expect(step.tool == "delegate" && step.state == .done)
         #expect(step.parts?.map(\.name) == ["Alpha", "Beta"])
@@ -357,9 +363,6 @@ private nonisolated final class Recorder<T>: @unchecked Sendable {
         let final = try #require(s.chats.last)
         #expect(final.body.contains(#"<web_text trust=\"untrusted\">"#))
         #expect(final.body.contains(#"Part 1 (Alpha):\nAnswer for Alpha"#) && final.body.contains(#"Part 2 (Beta):\nAnswer for Beta"#))
-        let times = began.get
-        let first = try #require(times["Alpha"]), second = try #require(times["Beta"])
-        #expect(abs(first.timeIntervalSince(second)) < 0.5, "the two parts started together")
     }
 
     @Test func oneFailedPartIsNamedAndTheOthersGoOn() async throws {
@@ -373,7 +376,7 @@ private nonisolated final class Recorder<T>: @unchecked Sendable {
             return .call("delegate", #"{"tasks":["Good: first","Bad: second"]}"#)
         }
         c.submit("Check both.")
-        try await done("one part fails", within: .seconds(5)) { await c.wait(); return () }
+        try await done("one part fails") { await c.wait(); return () }
         let step = try #require(c.entries.last?.steps.first)
         #expect(step.parts?.map(\.state) == [Part.done, Part.failed])
         #expect(step.parts?[1].line == "The server reported a fault.")
@@ -398,7 +401,7 @@ private nonisolated final class Recorder<T>: @unchecked Sendable {
             return .call("delegate", #"{"tasks":["Child: look","Other: look"]}"#)
         }
         c.submit("Use parts.")
-        try await done("the nested call is refused", within: .seconds(5)) { await c.wait(); return () }
+        try await done("the nested call is refused") { await c.wait(); return () }
         let step = try #require(c.entries.last?.steps.first)
         #expect(step.parts?.map(\.state) == [Part.done, Part.done] && step.parts?.map(\.said) == ["Child answer.", "Other answer."])
         let parts = partRequests.get
@@ -426,7 +429,7 @@ private nonisolated final class Recorder<T>: @unchecked Sendable {
             return .call("delegate", #"{"tasks":["Look: search","Other: look"]}"#)
         }
         c.submit("Look it up in parts.")
-        try await done("the part never asks", within: .seconds(5)) { await c.wait(); return () }
+        try await done("the part never asks") { await c.wait(); return () }
         #expect(c.approval == nil)
         let step = try #require(c.entries.last?.steps.first)
         #expect(step.parts?.map(\.state) == [Part.done, Part.done] && step.parts?.map(\.said) == ["I could not search.", "Other answer."])

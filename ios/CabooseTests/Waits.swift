@@ -2,9 +2,13 @@ import Foundation
 import Observation
 import Testing
 
+/// How long `until` and `done` wait before the test fails. It is no measure of the app: what takes 0.15 s took over 5 s on a hosted Mac that was
+/// busy with itself. So no test gives a shorter one, and what has to be quick or side by side is shown by the order of events.
+nonisolated let failureBound: Duration = .seconds(30)
+
 /// Waits until `what` holds. It looks again whenever a value that it read changes, as Observation sees it, and whenever a stand-in says
 /// that something happened there. `within` only bounds a test that fails.
-@MainActor func until(within: Duration = .seconds(5), _ what: @escaping @MainActor () -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+@MainActor func until(within: Duration = failureBound, _ what: @escaping @MainActor () -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async throws {
     let end = ContinuousClock.now + within
     while !what() {
         guard await change(what, before: end) else { continue }
@@ -16,7 +20,7 @@ import Testing
 
 /// The answer of `work`. One that has not come within `within` fails the test with `what`, and the work is cancelled and left behind, also when
 /// it never ends. `within` only bounds a test that fails.
-@MainActor func done<T: Sendable>(_ what: String, within: Duration = .seconds(30), sourceLocation: SourceLocation = #_sourceLocation,
+@MainActor func done<T: Sendable>(_ what: String, within: Duration = failureBound, sourceLocation: SourceLocation = #_sourceLocation,
     _ work: @escaping @MainActor () async throws -> T) async throws -> T {
     let first = First<T>(), task = Task { @MainActor in
         do { first.give(.success(try await work())) } catch { first.give(.failure(error)) }

@@ -165,7 +165,7 @@ import WebKit
         let discarded = t.page
         t.finish()
 
-        try await done("discarded page checks", within: .seconds(3)) {
+        try await done("discarded page checks") {
             #expect(discarded.isDiscarded)
             #expect(await discarded.cookieNames().isEmpty)
             #expect(await discarded.js("1+1") == "null")
@@ -176,7 +176,7 @@ import WebKit
         defer { live.closePage() }
         live.begin()
         _ = try await live.open("\(s.url)/plain")
-        let stalled = try await done("stalled script", within: .seconds(5)) {
+        let stalled = try await done("stalled script") {
             await live.page.js("(() => { for (;;) {} })()", timeout: .milliseconds(300))
         }
         #expect(stalled == "null")

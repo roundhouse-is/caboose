@@ -64,7 +64,7 @@ import Testing
         pace.limit = .seconds(30); pace.cap = .milliseconds(500)
         let s = Stage([.growing], pace: pace)
         let error = await #expect(throws: Stall.self) {
-            _ = try await done("the read", within: .seconds(20)) { try await s.reader.read(url, most: 10_000) }
+            _ = try await done("the read") { try await s.reader.read(url, most: 10_000) }
         }
         #expect(error.map { "\($0)" }?.contains("over the cap") == true, "the cap ends the read, not its 30 s limit")
         try await until { s.doings.all.last == "close 1" }

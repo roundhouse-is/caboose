@@ -130,7 +130,7 @@ import Testing
         r.startLive(in: c, origin: .chat)
         c.talking = r.live
         c.submit("Set a 10 minute timer", waits: false)
-        try await until(within: .seconds(15)) { c.approval != nil }
+        try await until { c.approval != nil }
         #expect(c.approval?.step.tool == "timer_set")
 
         r.endLive()

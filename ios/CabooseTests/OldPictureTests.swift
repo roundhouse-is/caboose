@@ -409,7 +409,7 @@ private final class RecordingNotices: NoticeCenter {
         f.entries = [e]
         try app.store.context.save()
         let task = Task { await app.folders.pass() }
-        try await until(within: .seconds(10)) { s.waiting("/v1/chat/completions") == 1 }
+        try await until { s.waiting("/v1/chat/completions") == 1 }
         let said = rec.requests.map { $0.content.title + "\n" + $0.content.body }.joined(separator: "\n")
         #expect(said.contains("Send the form"), "the due reminder is out while the old picture look still waits: \(said)")
         s.release("/v1/chat/completions")
@@ -489,7 +489,7 @@ private final class RecordingNotices: NoticeCenter {
         f.entries = [e]
         try app.store.context.save()
         let task = Task { await app.folders.pass() }
-        try await until(within: .seconds(10)) { s.waiting("/v1/models") == 1 }
+        try await until { s.waiting("/v1/models") == 1 }
         let said = rec.requests.map { $0.content.title + "\n" + $0.content.body }.joined(separator: "\n")
         #expect(said.contains("Send the form"), "the due reminder is out while the slow refresh still waits: \(said)")
         s.release("/v1/models")

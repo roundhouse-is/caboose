@@ -103,7 +103,7 @@ import Testing
     @Test func aCalendarThatStallsLeavesTheCardBlindInTime() async throws {
         let held = DispatchSemaphore(value: 0), asked = Count()
         defer { for _ in 0..<3 { held.signal() } }
-        let p = try await done("the look", within: .seconds(20)) {
+        let p = try await done("the look") {
             try await self.looked(self.one("2026-12-17T15:00"), self.one("2026-12-18T15:00"), self.one("2026-12-19T15:00")) { _, _ in
                 asked.add()
                 return try? await CalendarRead.bounded(within: .milliseconds(300)) { () -> [Occurrence]? in held.wait(); return [] }

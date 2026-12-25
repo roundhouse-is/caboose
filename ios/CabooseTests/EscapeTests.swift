@@ -143,7 +143,7 @@ struct EscapeTests {
         let loads = web.observe(\.isLoading) { _, _ in NotificationCenter.default.post(name: StandIn.changed, object: nil) }
         defer { loads.invalidate() }
         web.load(URLRequest(url: URL(string: CodeRoom.origin)!))
-        try await until(within: .seconds(10)) { !web.isLoading && web.url != nil }
+        try await until { !web.isLoading && web.url != nil }
         return try await web.callAsyncJavaScript(CodeRoom.start, arguments: ["code": code, "text": NSNull()], contentWorld: .page) as? String ?? ""
     }
     private final class Free: NSObject, WKURLSchemeHandler {

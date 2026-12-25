@@ -151,14 +151,14 @@ import Testing
     @Test func aSameSignTripClosesAnEndlessReply() async throws {
         let s = try StandIn(.forever(String(repeating: "/", count: 100)))
         let server = Server(url: s.url, key: "")
-        let tripped = try await done("the endless reply ends", within: .seconds(5)) {
+        let tripped = try await done("the endless reply ends") {
             do {
                 for try await _ in server.chat(ChatRequest(model: "auto", messages: [Prompt.message(.user, "Hi")], session: "s", maxOut: 100)) {}
                 return false
             } catch is SameSignFault { return true }
         }
         #expect(tripped, "the guard trips")
-        try await until(within: .seconds(2)) { s.closed >= 1 }
+        try await until { s.closed >= 1 }
         #expect(s.closed >= 1, "the endless transfer was closed when the guard tripped")
     }
 

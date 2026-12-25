@@ -113,7 +113,7 @@ import Testing
 
         let stalled = DriveSend(.ephemeral, quiet: .milliseconds(250))
         defer { stalled.invalidate() }
-        let putError = try await done("stalled put", within: .seconds(5)) {
+        let putError = try await done("stalled put") {
             await self.fault { _ = try await stalled.put(req, self.file) { _ in } }
         }
         #expect(putError?.kind == .offline)
@@ -121,12 +121,12 @@ import Testing
         let stuck = Stuck()
         let hung = DriveSend(.ephemeral, quiet: .milliseconds(250), allTasks: { await stuck.here(); return [] })
         defer { hung.invalidate(); stuck.free() }
-        try await done("stalled settle", within: .seconds(5)) {
+        try await done("stalled settle") {
             await hung.settle(try #require(URL(string: session))) { _ in }
         }
 
         let before = web.waiting(path)
-        let inv = DriveSend(.ephemeral, quiet: .seconds(30))
+        let inv = DriveSend(.ephemeral, quiet: .seconds(600))
         defer { inv.invalidate() }
         let pending = Task { () -> Bool in
             do { _ = try await inv.put(req, self.file) { _ in }; return false }
@@ -134,7 +134,7 @@ import Testing
         }
         try await until { self.web.waiting(path) == before + 1 }
         inv.invalidate()
-        #expect(try await done("invalidated put", within: .seconds(5)) { await pending.value })
+        #expect(try await done("invalidated put") { await pending.value })
     }
 
     // MARK: What stays

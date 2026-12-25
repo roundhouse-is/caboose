@@ -9,7 +9,7 @@ import Testing
         openCancelPage("http://127.0.0.1:1/cancel")
         let task = Browser.shared.shown
         // Let the page load finish, so the reset removes its view from the window.
-        if let task { try? await until(within: .seconds(10)) { task.drawn } }
+        if let task { try? await until { task.drawn } }
         defer { Browser.shared.reset() }
         #expect(task != nil, "the browser panel opens")
         #expect(task?.errand?.what == "Do what the page asks, then go back to the bill.")

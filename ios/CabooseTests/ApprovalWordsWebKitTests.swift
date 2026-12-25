@@ -52,7 +52,7 @@ import Testing
             catch { clickError = error; changed(); throw error }
         }
         defer { pressing.cancel() }
-        try await until(within: .seconds(15)) { clickError != nil || t.approval != nil }
+        try await until { clickError != nil || t.approval != nil }
         if let clickError { throw clickError }
         let card = try #require(t.approval)
         #expect(card.title == "SUBMIT A FORM - NEEDS YOUR OK")
@@ -78,7 +78,7 @@ import Testing
             catch { clickError = error; changed(); throw error }
         }
         defer { buying.cancel() }
-        try await until(within: .seconds(15)) { clickError != nil || t.approval != nil }
+        try await until { clickError != nil || t.approval != nil }
         if let clickError { throw clickError }
         let card = try #require(t.approval)
         #expect(card.title == "BUY - NEEDS YOUR OK")
@@ -104,7 +104,7 @@ import Testing
             catch { openError = error; changed(); throw error }
         }
         defer { opening.cancel() }
-        try await until(within: .seconds(25)) { openError != nil || (t.mode == .yours && t.turn == .signIn) }
+        try await until { openError != nil || (t.mode == .yours && t.turn == .signIn) }
         if let openError { throw openError }
         try #require(
             t.mode == .yours && t.turn == .signIn,
@@ -121,7 +121,7 @@ import Testing
             catch { clickError = error; changed(); throw error }
         }
         defer { clicking.cancel() }
-        try await until(within: .seconds(15)) { clickError != nil || t.approval != nil }
+        try await until { clickError != nil || t.approval != nil }
         if let clickError { throw clickError }
         let card = try #require(t.approval)
         #expect(card.title == "SEND - NEEDS YOUR OK")
