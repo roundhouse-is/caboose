@@ -17,11 +17,11 @@ object Closing {
     /** A user message, because some chat templates refuse a system message after the first one. It is not stored. */
     const val ASK = "[No more tool calls in this reply. Answer the user now from what you have. Say what was done and what was not done. Do not claim anything a tool result does not confirm. Keep to the language the user writes in.]"
 
-    /** Sends the request and passes on what comes back, except tool calls. When no words come, the app says what it knows itself. */
+    /** Sends the request and passes on what comes back, except tool calls. When no words come, the app says what it knows itself, and this is false. */
     suspend fun run(
         rh: Rh, model: String, msgs: List<JsonElement>, tools: JsonArray?, session: String, intent: String, maxOut: Int?,
         steps: List<ToolStep>, on: suspend (ChatEvent) -> Unit,
-    ) {
+    ): Boolean {
         val all = JsonArray(msgs + buildJsonObject { put("role", "user"); put("content", ASK) })
         var said = false
         suspend fun ask(t: JsonArray?) = rh.chat(model, all, t, session, intent, maxOut, toolChoice = "none") { ev ->
@@ -36,6 +36,7 @@ object Closing {
             try { if (e.code == 400 && tools != null) ask(null) else throw e } catch (e: RhException) { if (e is app.caboose.net.SameSign || said) throw e; why = e.message.orEmpty() }
         }
         if (!said) on(ChatEvent.Delta(fallback(steps, why)))
+        return said
     }
 
     fun fallback(steps: List<ToolStep>, why: String = ""): String {

@@ -375,6 +375,21 @@ import UserNotifications
         let chat = try #require(r.app.store.chat(a.last?.chat?.uuidString ?? ""))
         #expect(chat.ordered.map(\.text) == [Self.morning, Self.asks])
     }
+    @Test(arguments: [0, 1, 2]) func aSecondTryThatSaysNothingLeavesTheFirstQuestion(_ n: Int) async throws {
+        let step = StandIn.Reply.call("memory_search", #"{"query":"articles"}"#), broken = StandIn.Reply.json(503, #"{"error":{"message":"busy"}}"#)
+        // No words and no step; a step, and the closing request fails; a step, and the closing request says nothing.
+        let s = switch n {
+        case 0: try StandIn(.words(Self.asks), .words(""), models: Self.deciding)
+        case 1: try StandIn(.words(Self.asks), step, .words(""), broken, broken, broken, models: Self.deciding)
+        default: try StandIn(.words(Self.asks), step, .words(""), .words(""), models: Self.deciding)
+        }
+        let (r, t, seen, a) = try morning(s, tools: ["memory_search"])
+        await t.serve()
+        #expect(a.last?.end == .open && a.last?.asks == true && a.last?.text == Self.asks)
+        #expect(seen.posted.map(\.title) == ["Morning needs you"] && seen.posted.first?.text == Self.asks && seen.posted.first?.reply == true)
+        let chat = try #require(r.app.store.chat(a.last?.chat?.uuidString ?? ""))
+        #expect(chat.ordered.map(\.text) == [Self.morning, Self.asks])
+    }
     @Test func theQuestionOfARunStaysWhenTheNextOneBegins() async throws {
         let s = try StandIn(.words(Self.asks), .words("Two articles were saved."), .words("You are welcome."), models: Self.deciding), (r, t, seen, a) = try morning(s)
         await t.serve()
@@ -423,6 +438,8 @@ import UserNotifications
         try await until { r.app.store.chats == 1 && t.running(a)?.chat.chat?.half?.hasPrefix("slow") == true }
         t.timeUp(); await ios
         #expect(a.last?.end == .open && a.last?.asks == false)
+        let status = try #require(await r.app.selfHelpStatus("runs"))
+        #expect(status.contains("stopped. iOS ended it before it was finished.") && !status.contains("your OK"))
         seen.open = true
         #expect(t.tapped(id("2026-12-14T07:00")))
         await r.now?.wait(); await t.serve()

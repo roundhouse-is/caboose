@@ -21,6 +21,7 @@ import app.caboose.agent.RunDraft
 import app.caboose.agent.SavedList
 import app.caboose.agent.SelfHelpApp
 import app.caboose.agent.ToolRegistry
+import app.caboose.agent.ToolStep
 import app.caboose.data.AppDb
 import app.caboose.data.Automation
 import app.caboose.data.AutomationRun
@@ -241,6 +242,25 @@ class RunToldTest {
         assertEquals("the chat ends with the question", ASKS, db.dao().messagesOnce(r.conversationId!!).last().content)
     }
 
+    @Test fun aSecondTryThatSaysNothingLeavesTheFirstQuestion() = runBlocking {
+        articles()
+        val broken = MockResponse().setResponseCode(503).setBody("""{"error":{"message":"busy"}}""")
+        val cases = mapOf(
+            "no words and no step" to listOf(words("")),
+            "a step, and the closing request fails" to listOf(calls(LIST), words(""), broken, broken, broken),
+            "a step, and the closing request says nothing" to listOf(calls(LIST), words(""), words("")),
+        )
+        for ((name, second) in cases) {
+            chats.clear(); answers = listOf(words(ASKS)) + second
+            val id = plan(EVERY_MORNING)
+            val r = run(id)
+            assertEquals(name, listOf(RunHistory.ASKS, ASKS), listOf(r.status, r.text))
+            assertEquals(name, listOf("Morning reading needs you", ASKS), notice(id).let { listOf(it.title(), it.big()) })
+            assertTrue(name, notice(id).actions.any { it.title == RunReply.LABEL })
+            assertEquals("$name: the chat ends with the question", ASKS, db.dao().messagesOnce(r.conversationId!!).last().content)
+        }
+    }
+
     @Test fun yourTurnAndAppStatusSayThatItAskedAndReplyLeadsToItsChat() = runBlocking {
         answers = listOf(calls(DOCUMENT_BAD), words(ASKS))
         val id = plan(EVERY_MORNING)
@@ -276,6 +296,8 @@ class RunToldTest {
         assertEquals(2, chats.size)
         assertEquals("open", r.status)
         assertTrue("the run keeps the end of a missed OK", judged.isEmpty())
+        val kept = db.dao().messagesOnce(r.conversationId!!).last().toolJson?.let { Json.decodeFromString<List<ToolStep>>(it) }.orEmpty()
+        assertEquals("Go on finds the step", listOf("denied"), kept.map { it.status })
         ActionsStore.runAnswered(db, r.conversationId!!)
         assertEquals("words in its chat are no OK", "open", db.runs().latestPerAutomationOnce().single { it.id == r.id }.status)
         val status = SelfHelpApp.report(app, "runs")!!

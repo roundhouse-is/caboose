@@ -752,7 +752,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             return true
         }
 
-        /** The second try failed at the server before it did anything: the first answer stands again, with its question. False when there is none to go back to. */
+        /** The second try failed or said nothing, and did nothing: the first answer stands again, with its question. False when there is none to go back to. */
         private suspend fun backToFirst(): Boolean {
             val a = asked ?: return false
             if (touched) return false
@@ -781,7 +781,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 if (calls.isEmpty()) {
                     if (tooled() && net.again(text.toString(), steps, usual, msgs) { emit(AgentEvent.Unsay(said.unsay())) }) { maxRounds = maxOf(maxRounds, round + 2); continue }
                     if (asksOnly() && tryAgain()) { maxRounds = maxOf(maxRounds, round + 2); continue }
-                    if (!said.any && steps.isEmpty()) throw RhException(Fault.empty(finish))
+                    if (!said.any && steps.isEmpty()) { if (backToFirst()) break else throw RhException(Fault.empty(finish)) }
                     // A card or a picture answers on its own. Other steps with no words after them still need some.
                     answered = text.isNotBlank() || steps.none { it.name !in Builtins.shown }
                     log.answered(thought.toString())
@@ -809,11 +809,13 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     else if (ev is ChatEvent.Unsaid) emit(AgentEvent.Unsay(said.unsay()))
                     else if (ev is ChatEvent.Done) { served = ev.model ?: served; finish = ev.finish }
                 }
-                try { closing(route.at) } catch (e: SameSign) {
-                    if (route.tried) throw e
-                    closing(route.base + ".retry")
-                }
-                asksOnly()
+                val spoke = try {
+                    try { closing(route.at) } catch (e: SameSign) {
+                        if (route.tried) throw e
+                        closing(route.base + ".retry")
+                    }
+                } catch (e: java.io.IOException) { if (asked == null || touched) throw e else false }
+                if (spoke || !backToFirst()) asksOnly()
             }
             net.close(said.text.toString(), steps, usual, log.takeIf { hasSendTools }, SkillGuard.pending(skillNamedBefore, skillOk).let { if (it.isEmpty()) "" else SkillGuard.correction(it) }, { docs.spill(emit) }, emit)
             firstUsage?.let { u -> firstEst?.takeIf { it > 0 && u.prompt > 0 }?.let { ToolRoom.record(ctx, s.url, useModel, u.prompt, it) } }

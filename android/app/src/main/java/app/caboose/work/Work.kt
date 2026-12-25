@@ -200,7 +200,8 @@ class AutomationWorker(private val ctx: Context, p: WorkerParameters) : Coroutin
         var chat: String? = null
         var out = StringBuilder()
         var status = "ok"
-        var missedOk = false
+        // The steps that waited for an OK which nobody gave.
+        val missed = mutableSetOf<String>()
         var asks = false
         var done = false
         var steps: List<app.caboose.agent.ToolStep> = emptyList()
@@ -220,7 +221,7 @@ class AutomationWorker(private val ctx: Context, p: WorkerParameters) : Coroutin
                     // A day in doubt is picked on the card, so nothing here can allow it.
                     is AgentEvent.Gate -> {
                         Gates.outside(ev) { if (ev.picks != null) app.caboose.agent.Answer.CannotAsk else Approvals.ask(ctx, a.name, ev.summary, yes = ev.yes) }
-                        if (ev.answer == app.caboose.agent.Answer.Late || ev.answer == app.caboose.agent.Answer.Unseen || ev.answer == app.caboose.agent.Answer.CannotAsk) missedOk = true
+                        if (ev.answer == app.caboose.agent.Answer.Late || ev.answer == app.caboose.agent.Answer.Unseen || ev.answer == app.caboose.agent.Answer.CannotAsk) missed += ev.step.id
                     }
                     is AgentEvent.Steps -> steps = ev.steps
                     is AgentEvent.Doc -> made += ev.card
@@ -229,10 +230,10 @@ class AutomationWorker(private val ctx: Context, p: WorkerParameters) : Coroutin
             }
             out = StringBuilder(app.caboose.calendar.CalendarAccess.report(app.caboose.surfaces.PhoneStart.report(out.toString().trim(), steps), steps))
             dao.insert(Message(conversationId = convId, role = "assistant", content = out.toString().trim(), createdAt = System.currentTimeMillis(),
-                toolJson = SavedSteps.encode(steps.filter { it.parts.isNotEmpty() })))
+                toolJson = SavedSteps.encode(steps.filter { it.parts.isNotEmpty() || it.id in missed })))
             made.forEach { dao.insert(it.row(convId, System.currentTimeMillis())) }
             done = true
-            if (asks) status = RunHistory.ASKS else if (missedOk) status = "open"
+            if (asks) status = RunHistory.ASKS else if (missed.isNotEmpty()) status = "open"
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

@@ -126,6 +126,14 @@ struct Agent {
             try Task.checkCancellation()
             return RunCheck.asks(scored)
         }
+        /// The second try failed or said nothing, and did nothing: the first answer stands again, with its question. False when there is none to go back to.
+        func backToFirst() -> Bool {
+            guard let a = asked, !touched else { return false }
+            emit(.unsay(said.unsay()))
+            said.round(); say(a.text, &said, emit)
+            served = a.served; finish = a.finish; asks = true; answered = true
+            return true
+        }
         while round < rounds {
             round += 1
             var text = "", held = "", calls: [ToolCall] = [], thought = ""
@@ -156,11 +164,7 @@ struct Agent {
                 try Task.checkCancellation()
                 if strictly, !strictTold { strictTold = true; emit(.strict(true)) }
             } catch where asked != nil && !touched && !Task.isCancelled && !(error is CancellationError) && (sameSignTried || !(error is SameSignFault)) {
-                // The second try failed before it did anything: the first answer stands again, with its question.
-                guard let a = asked else { throw error }
-                emit(.unsay(said.unsay()))
-                said.round(); say(a.text, &said, emit)
-                served = a.served; finish = a.finish; asks = true; answered = true
+                guard backToFirst() else { throw error }
                 break
             } catch let e as SameSignFault {
                 if sameSignTried { throw e }
@@ -257,7 +261,7 @@ struct Agent {
                     rounds = max(rounds, round + 2)
                     continue
                 }
-                if !said.any && steps.isEmpty { throw ServerError(kind: .refused, message: Self.empty(finish)) }
+                if !said.any && steps.isEmpty { if backToFirst() { break }; throw ServerError(kind: .refused, message: Self.empty(finish)) }
                 // A picture, a card or a document answers on its own. Other steps with no words after them still need some: blanks are no words.
                 answered = !text.isBlank || steps.allSatisfy { ["image_generate", Cards.name, DocWrite.name].contains($0.tool) && $0.state == .done }
                 if !thought.isEmpty { emit(.thought(thought)) }
@@ -316,9 +320,12 @@ struct Agent {
         }
         if !answered {
             said.round()
-            let end = try await close(messages, spec, steps, routing, sameSignTried, &said, emit)
-            served = end.model ?? served; finish = end.finish
-            asks = try await asksOnly()
+            var spoke = false
+            do {
+                let end = try await close(messages, spec, steps, routing, sameSignTried, &said, emit)
+                served = end.model ?? served; finish = end.finish; spoke = end.spoke
+            } catch where asked != nil && !touched && !Task.isCancelled && !(error is CancellationError) {}
+            if spoke || !backToFirst() { asks = try await asksOnly() }
         }
         let end = await net.end(said.text, Cards.Trust(steps), inDocument: wrote(steps), decide)
         if let words = end.text { emit(.reworded(words)) }
@@ -336,7 +343,7 @@ struct Agent {
     private func say(_ t: String, _ said: inout Said, _ emit: (AgentEvent) -> Void) { let t = said.add(t); if !t.isEmpty { emit(.text(t)) } }
 
     /// The tools stay in this request, because they sit at the head of the prompt and the server would read the whole chat again without them.
-    private func close(_ messages: [JSON], _ spec: [JSON], _ steps: [Step], _ routing: String, _ sameSignTried: Bool, _ said: inout Said, _ emit: (AgentEvent) -> Void) async throws -> (finish: String?, model: String?) {
+    private func close(_ messages: [JSON], _ spec: [JSON], _ steps: [Step], _ routing: String, _ sameSignTried: Bool, _ said: inout Said, _ emit: (AgentEvent) -> Void) async throws -> (finish: String?, model: String?, spoke: Bool) {
         var text = "", finish: String?, model: String?
         let ask = ChatRequest(model: self.model, messages: messages + [Prompt.message(.user, Prompt.closing)], tools: spec, toolChoice: "none", session: routing, maxOut: budget.maxOut)
         do {
@@ -356,10 +363,10 @@ struct Agent {
         } catch let e as ServerError where text.isEmpty {
             // A server that does not know `tool_choice`: once more without the tools.
             if e.code == 400, !spec.isEmpty { return try await close(messages, [], steps, routing, sameSignTried, &said, emit) }
-            say(Self.fallback(steps, e.message), &said, emit); return (nil, nil)
+            say(Self.fallback(steps, e.message), &said, emit); return (nil, nil, false)
         }
         if text.isBlank { say(Self.fallback(steps, ""), &said, emit) }
-        return (finish, model)
+        return (finish, model, !text.isBlank)
     }
 
     /// Runs one call, after the user's answer where it needs one, and returns what the model reads.

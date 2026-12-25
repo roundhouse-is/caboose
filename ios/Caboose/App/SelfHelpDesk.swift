@@ -246,7 +246,7 @@ extension AppModel {
             rows.append("\(a.name): \(a.on ? "on" : "off"), \(a.rhythm). Next: \(next ?? "none").")
             if let r = a.last {
                 let word = r.end == .fault ? "failed" : r.end == .open ? (r.asks ? "needs you" : "stopped") : r.end == .missed ? "did not run" : "done"
-                let reason = r.end == .open ? (r.asks ? RunCheck.waits : "It waited for your OK, and nobody answered in 5 minutes.") : r.end == .fault ? "The run reported a fault." : "It finished."
+                let reason = r.end == .open ? (r.asks ? RunCheck.waits : r.text) : r.end == .fault ? "The run reported a fault." : "It finished."
                 rows.append("Last: \(shAt(r.at)), \(word). \(reason)")
                 let rank = r.end == .fault ? 3 : r.end == .open ? 2 : 0
                 if rank > worst { worst = rank; primary = a; tone = r.end == .fault ? "red" : "amber"; statusWord = r.end == .fault ? "Failed" : r.asks ? "Needs you" : "Stopped"; why = reason; cardState = "\(statusWord) \(shAt(r.at))" }
