@@ -23,7 +23,7 @@ import Vision
     ]
     /// What the other files may open beside it, and why.
     private static let views = [
-        "SettingsView(": "settings", "SearchView(": "settings", "AddMailView(": "settings", "ReadySheet": "settings", "ModelPicker(": "settings", "BackupView(": "settings", "AnotherServer(": "settings", "$power": "settings",
+        "SettingsView(": "settings", "LockSheet(": "settings", "SearchView(": "settings", "AddMailView(": "settings", "ReadySheet": "settings", "ModelPicker(": "settings", "BackupView(": "settings", "AnotherServer(": "settings", "$power": "settings",
         "AskAnotherSheet(": "models by name", "ExchangeSheet(": "a chat, which has the lock itself", "FolderTidyView(": "tidying leaves health out", "CancelSubSheet(": "a subscription",
         "AddWatchSheet(": "shopping", "choices(": "menus go through it in Pieces.swift",
     ]

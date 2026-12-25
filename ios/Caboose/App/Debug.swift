@@ -2329,7 +2329,7 @@ enum Debug {
             if billSeed == "subscriptions_turn" { router.path = [.timetable] }
             return
         }
-        if let billSeed, ["mail", "mail-slow", "mail-where", "statement", "statement-reading", "statement-empty", "statement-error", "start-mail"].contains(billSeed) { return seedMail(app, router: router, mode: billSeed) }
+        if let billSeed, ["mail", "mail-slow", "mail-where", "statement", "statement-reading", "statement-empty", "statement-error", "start-mail", "start-mail-out"].contains(billSeed) { return seedMail(app, router: router, mode: billSeed) }
         if billSeed == "yours" || ["medical", "medical-mail", "medical-gap", "medical-card", "medical-card-closed"].contains(billSeed) || billSeed == "join" || billSeed == "bills-paid" { return seedYours(app, router: router, medical: billSeed?.hasPrefix("medical") == true, join: billSeed == "join", paid: billSeed == "bills-paid") }
         guard billSeed == "folder" || billSeed == "changed" else { return }
         // A UI test brings its own stand-in server, which Debug.connect sets once the app runs.
@@ -2573,8 +2573,9 @@ enum Debug {
         FolderReadStatus.shared.clear()
         try? ctx.save()
 
-        if mode == "start-mail" {
-            app.folders.start = FolderStart(step: 2, boxes: [], months: 12, bills: true)
+        if mode == "start-mail" || mode == "start-mail-out" {
+            if mode == "start-mail-out" { app.mail.change(gId) { $0.state = .failed(.signInAgain) } }
+            app.folders.start = FolderStart(step: 2, boxes: mode == "start-mail-out" ? [pId] : [], months: 12, bills: true)
             router.path = [.newFolder]
             return
         }

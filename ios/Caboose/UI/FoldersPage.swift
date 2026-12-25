@@ -8,7 +8,6 @@ struct FoldersPage: View {
     @Query(sort: \Folder.created, order: .reverse) private var all: [Folder]
     @State private var renaming: Folder?
     @State private var sharing: Folder?
-    @State private var tidying = false
     @State private var back: Back?
     private struct Back: Identifiable { let id = UUID(), said: String, undo: () -> Void }
 
@@ -24,7 +23,7 @@ struct FoldersPage: View {
                     }.frame(minHeight: 48)
                 }.plainRow()
             }
-            FolderShelf(folders: folders, home: false, rename: { renaming = $0 }, share: { sharing = $0 }, tidy: { tidying = true })
+            FolderShelf(folders: folders, home: false, rename: { renaming = $0 }, share: { sharing = $0 }, tidy: { router.path.append(.tidy(nil)) })
         }
         .listStyle(.plain).scrollContentBackground(.hidden).groundedFlush()
         .navigationTitle("Folders").toolbarTitleDisplayMode(.inline)
@@ -39,11 +38,11 @@ struct FoldersPage: View {
             FolderRenameSheet(folder: f) { said, old in back = Back(said: said) { app.folders.restoreGiven(f, old) } }
         }
         .sheetUnderLock(item: $sharing, covered: { $0.pdfUnderLock(app.store) }, paper: sharing.map { !app.store.privates.ofHealth($0) } == true, when: .closes) { f in FolderShare(folder: f, state: FolderState(f.mails, f.entries)) }
-        .fullScreenCover(isPresented: $tidying) {
-            FolderTidyView(focusId: UUID(), all: true, onClose: { tidying = false }, onMade: { r in
-                tidying = false
-                back = Back(said: FolderTidy.doneLine(made: r.made, skipped: r.skipped)) { app.folders.work.undoMake(r) }
-            }, onOpenFolder: { tid in tidying = false; router.path.append(.folder(tid)) }, onOpenMail: { fid, mid in tidying = false; router.path.append(.mail(FolderPlace(folder: fid, mail: mid))) })
+        // Its page is gone when it is done, so the line with Undo stands here.
+        .onChange(of: app.folders.tidied != nil && router.path.last == .folders, initial: true) { _, here in
+            guard here, let r = app.folders.tidied else { return }
+            app.folders.tidied = nil
+            back = Back(said: FolderTidy.doneLine(made: r.made, skipped: r.skipped)) { app.folders.work.undoMake(r) }
         }
     }
 }

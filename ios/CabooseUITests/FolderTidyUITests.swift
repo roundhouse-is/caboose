@@ -99,6 +99,19 @@ final class FolderTidyUITests: ScreenTest {
         seen("2 changes made.")
     }
 
+    /// A look at the mail of a row is a way out of the list: back leads to it, with the answers that were given.
+    func testALookAtAMailKeepsTheAnswers() {
+        launch()
+        openTidyMenu()
+        choice(true, "takeout:").tap()
+        seen("Make 1 change, keep 1")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Dated 2 November 2026'")).firstMatch.tap()
+        let make = button("Make 1 change")
+        XCTAssert(make.waitForNonExistence(timeout: patience), "the mail is not on the screen")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        seen("Make 1 change, keep 1")
+    }
+
     func testHiddenWithoutADecisionModel() {
         launch(decision: false)
         tap("More for this folder")

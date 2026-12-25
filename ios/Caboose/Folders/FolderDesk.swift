@@ -77,6 +77,8 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         }
     }
     func clearTidyAllIfReady() { if case .ready = tidyAll { tidyAll = .idle } }
+    /// What Tidy up of all folders just made, for the list of folders it leads back to.
+    var tidied: TidyReceipt?
     func resetTidyAll() { tidyAllTask?.cancel(); tidyAllTask = nil; tidyAll = .idle }
     /// The line under an answer that offers a folder.
     @ObservationIgnored private(set) lazy var offers = FolderOffers(app.links)

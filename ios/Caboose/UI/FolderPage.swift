@@ -136,7 +136,6 @@ struct FolderPage: View {
     @State private var picking = false
     @State private var picked = Set<Int>()
     @State private var joinPick = false
-    @State private var tidyOpen = false
     /// What was seen before this visit. What came after it stays pointed out until the page is left.
     @State private var since: Date??
     private struct Back: Identifiable { let id = UUID(), said: String, undo: (() -> Void)?; var open: (() -> Void)? = nil }
@@ -399,9 +398,6 @@ struct FolderPage: View {
             }
         }
         .sheetUnderLock(isPresented: $joinPick) { if let folder { FolderJoinSheet(from: folder) { other, name in performJoin(other, name) } } }
-        .fullScreenCover(isPresented: $tidyOpen) {
-            FolderTidyView(focusId: id, onClose: { tidyOpen = false }, onOpenFolder: { tid in tidyOpen = false; router.path.append(.folder(tid)) }, onOpenMail: { fid, mid in tidyOpen = false; router.path.append(.mail(FolderPlace(folder: fid, mail: mid))) })
-        }
         .sheetUnderLock(item: $replying) { e in if let folder { FolderReplySheet(folder: folder, entry: e) { back = Back(said: $0, undo: nil) } } }
         .sheetUnderLock(item: $termSource, covered: { under($0.row.line.entry) }, paper: !ofHealth(), when: folder?.isHealth == true ? .hides : .closes) { t in
             let mail = folder?.mails.first { $0.id == t.row.line.entry.mail }
@@ -1030,8 +1026,7 @@ struct FolderPage: View {
                 } else if app.mail.all.contains(where: \.read) {
                     whereOpen = true
                 } else {
-                    router.settingsFocus = .mailAdd
-                    router.showSettings = true
+                    connecting = true
                 }
             },
             Choice(label: HealthWords.bringInPapers, detail: "Add PDFs or pictures from this iPhone or Drive", icon: "square.and.arrow.down") {
@@ -1041,7 +1036,7 @@ struct FolderPage: View {
         let whereChoice: [Choice] = app.mail.all.contains(where: \.read) && f.state == .kept ? [Choice(label: "Where to look", detail: "Turn mailboxes on or off for this folder", icon: "envelope") { whereOpen = true }] : []
         let statementChoice: [Choice] = f.isBills && f.state == .kept ? [Choice(label: "Check a bank statement", detail: "Read once to mark bills paid; not kept", icon: "doc.text.magnifyingglass") { statementPick = true }] : []
         // The page has Add the trip to your calendar, so the menu does not repeat it; the order is that of Android.
-        let tidy = app.store.shopPage(for: f.id) == nil && !f.isHealth && tidyAvailable(app) ? [Choice(label: "Tidy up this folder", detail: "Caboose reads it again and shows what to change", icon: "wand.and.stars") { tidyOpen = true }] : []
+        let tidy = app.store.shopPage(for: f.id) == nil && !f.isHealth && tidyAvailable(app) ? [Choice(label: "Tidy up this folder", detail: "Caboose reads it again and shows what to change", icon: "wand.and.stars") { router.path.append(.tidy(f.id)) }] : []
         let moveSome = app.store.shopPage(for: f.id) == nil && !f.isHealth ? [Choice(label: "Move some to another folder", detail: "Pick some to move or split", icon: "checklist") { picking = true; picked = [] }, Choice(label: "Put together with another folder", detail: "Combine both into one folder", icon: "arrow.triangle.merge") { joinPick = true }] : []
         return orderChoices + healthMailChoice + whereChoice + statementChoice + tidy + moveSome + [Choice(label: "Rename", detail: "Give it a name of your own", icon: "pencil", spoken: "Rename folder \(f.shown)") { renaming = true }] + kindChoice + [Choice(label: "Share as PDF", detail: "One document. You see it first", icon: "square.and.arrow.up") { sharing = true }] + [turn, Choice(label: "Delete folder", detail: "Your mailbox and chats stay as they are", icon: "trash", red: true) { desk.remove(f) }]
     }
@@ -1533,10 +1528,7 @@ struct FolderPage: View {
             case .connectTrip:
                 VStack(alignment: .leading, spacing: 2) {
                     Text(ReadLine.connectTrip).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
-                    Button("Connect mail") {
-                        router.settingsFocus = .mailAdd
-                        router.showSettings = true
-                    }.buttonStyle(WordButton(color: Ink.text))
+                    Button("Connect mail") { connecting = true }.buttonStyle(WordButton(color: Ink.text))
                 }
                 .padding(.top, 12).plainRow().listRowSeparator(.hidden)
             case .checked:

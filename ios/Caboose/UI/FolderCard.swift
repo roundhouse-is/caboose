@@ -803,11 +803,10 @@ struct TidyChatCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(count == 0 ? "Your folders look right. Nothing to change." : "Tidy up: \(count) \(count == 1 ? "change" : "changes") to look at").voice(.strong).fixedSize(horizontal: false, vertical: true)
-            Button("Look at the changes") { open = true }.buttonStyle(OutlineButton())
+            Button("Look at the changes") { if router.exchange == nil { router.path.append(.tidy(nil)) } else { open = true } }.buttonStyle(OutlineButton())
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
-        .fullScreenCover(isPresented: $open) {
-            FolderTidyView(focusId: UUID(), all: true, onClose: { open = false }, onOpenFolder: { fid in open = false; router.path.append(.folder(fid)) }, onOpenMail: { fid, mid in open = false; router.path.append(.mail(FolderPlace(folder: fid, mail: mid))) })
-        }
+        // The sheet of a question hides the pages under it, so there the list lies over the sheet.
+        .fullScreenCover(isPresented: $open) { NavigationStack { FolderTidyView(focus: nil) { open = false } } }
     }
 }

@@ -69,7 +69,6 @@ struct ChatsView: View {
     @State private var back: Back?
     @State private var renaming: Folder?
     @State private var sharing: Folder?
-    @State private var tidying = false
     /// The room of the line about an update, kept after its cross for as long as Chats stays open.
     @State private var newsRoom = false
     private var updated: Bool { WhatsNew.line(WhatsNew.here, seen: app.settings.newsSeen) }
@@ -141,7 +140,7 @@ struct ChatsView: View {
                     if !typed.isEmpty {
                         searchSection(foundGroups, words: asked)
                     } else {
-                        FolderShelf(folders: keptFolders, home: true, inTurn: inTurn, rename: { renaming = $0 }, share: { sharing = $0 }, tidy: { tidying = true })
+                        FolderShelf(folders: keptFolders, home: true, inTurn: inTurn, rename: { renaming = $0 }, share: { sharing = $0 }, tidy: { router.path.append(.tidy(nil)) })
                         ForEach(groups(found), id: \.0) { name, rows in
                             Section { ForEach(rows) { row($0) } } header: { PlainSectionHeader(name) }
                         }
@@ -196,7 +195,7 @@ struct ChatsView: View {
             near = nil
             if typed.count >= 2, (try? await Task.sleep(for: Self.typing)) != nil, let found = await (nearby ?? app.near)(typed), !Task.isCancelled { near = found }
         }
-        .onChange(of: router.granted) { settings = false }
+        .onChange(of: router.granted) { settings = false; router.showSettings = false }
         .onChange(of: "\(board.count):\(board.overdueCount)", initial: true) { router.actions.sync(board: board) }
         .task(id: turnUndo?.id) {
             if turnUndo != nil, (try? await Task.sleep(for: .seconds(5))) != nil { turnUndo = nil }
@@ -206,11 +205,11 @@ struct ChatsView: View {
             FolderRenameSheet(folder: f) { said, old in back = Back(said: said) { app.folders.restoreGiven(f, old) } }
         }
         .sheetUnderLock(item: $sharing, covered: { $0.pdfUnderLock(app.store) }, paper: sharing.map { !app.store.privates.ofHealth($0) } == true, when: .closes) { f in FolderShare(folder: f, state: FolderState(f.mails, f.entries)) }
-        .fullScreenCover(isPresented: $tidying) {
-            FolderTidyView(focusId: UUID(), all: true, onClose: { tidying = false }, onMade: { r in
-                tidying = false
-                back = Back(said: FolderTidy.doneLine(made: r.made, skipped: r.skipped)) { app.folders.work.undoMake(r) }
-            }, onOpenFolder: { tid in tidying = false; router.path.append(.folder(tid)) }, onOpenMail: { fid, mid in tidying = false; router.path.append(.mail(FolderPlace(folder: fid, mail: mid))) })
+        // Its page is gone when it is done, so the line with Undo stands here.
+        .onChange(of: app.folders.tidied != nil && router.path.isEmpty, initial: true) { _, here in
+            guard here, let r = app.folders.tidied else { return }
+            app.folders.tidied = nil
+            back = Back(said: FolderTidy.doneLine(made: r.made, skipped: r.skipped)) { app.folders.work.undoMake(r) }
         }
         .undoes().saysPrivate().files(desk)
     }

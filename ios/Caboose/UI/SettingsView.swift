@@ -472,6 +472,17 @@ private struct LockPage: View {
     }
 }
 
+/// The lock of Settings over a page that needs it, so that Done leads back to that page.
+struct LockSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            LockPage().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.tint(Ink.text) } }
+        }
+        .presentationBackground(Ink.ground)
+    }
+}
+
 private struct AboutPage: View {
     @Environment(AppModel.self) private var app
     @State private var tester = false

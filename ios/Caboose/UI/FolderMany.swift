@@ -484,6 +484,7 @@ struct NewFolderPage: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var type
     @State private var connecting = false
+    @State private var locking = false
     @State private var again: Mailbox?
     /// The place in the line, as the geocoder knows it.
     @State private var tripPlace: String?
@@ -549,6 +550,7 @@ struct NewFolderPage: View {
             if !type.isAccessibilitySize { buttons.padding(.horizontal, 20).padding(.vertical, 12).background(Ink.ground).overlay(alignment: .top) { Rule() } }
         }
         .sheet(isPresented: $connecting) { AddMailView() }
+        .sheet(isPresented: $locking) { LockSheet() }
         .sheet(item: $again) { AddMailView(old: $0) }
         .onAppear { if desk.start == nil { desk.start = FolderStart() } }
         // Left before gathering, it starts from the first step next time.
@@ -685,11 +687,7 @@ struct NewFolderPage: View {
                     if !hasLock {
                         OpenSettings(title: HealthWords.openSettings).buttonStyle(OutlineButton())
                     } else {
-                        Button(HealthWords.openSettings) {
-                            router.settingsFocus = nil
-                            router.showSettings = true
-                        }
-                        .buttonStyle(OutlineButton())
+                        Button(HealthWords.openSettings) { locking = true }.buttonStyle(OutlineButton())
                     }
                 }
             }
@@ -710,11 +708,7 @@ struct NewFolderPage: View {
                 if !hasLock {
                     OpenSettings(title: HealthWords.openSettings).buttonStyle(OutlineButton())
                 } else {
-                    Button(HealthWords.openSettings) {
-                        router.settingsFocus = nil
-                        router.showSettings = true
-                    }
-                    .buttonStyle(OutlineButton())
+                    Button(HealthWords.openSettings) { locking = true }.buttonStyle(OutlineButton())
                 }
             }
         }

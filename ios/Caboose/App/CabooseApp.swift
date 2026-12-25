@@ -17,7 +17,7 @@ extension ChatModel: Hashable {
     var settingsFocus: ConnectionsFocus? = nil
     var live: LiveModel?
     let app: AppModel
-    enum Page: Hashable { case files, timetable, run(Int), chat(ChatModel), folder(UUID), mail(FolderPlace), newFolder, bill(BillPlace), bills(BillsPlace), folders, work(UUID) }
+    enum Page: Hashable { case files, timetable, run(Int), chat(ChatModel), folder(UUID), mail(FolderPlace), newFolder, bill(BillPlace), bills(BillsPlace), folders, work(UUID), /** One folder, or all of them. */ tidy(UUID?) }
     var path: [Page] = [] {
         didSet {
             let openChats = path.compactMap { if case .chat(let c) = $0 { c } else { nil } }
@@ -701,7 +701,7 @@ struct RootView: View {
         Group {
             if app.ready, !app.greeting {
                 NavigationStack(path: $router.path) {
-                    ChatsView().navigationDestination(for: Router.Page.self) { switch $0 { case .files: FilesView(); case .timetable: TimetableView(); case .run(let n): RunView(number: n); case .chat(let c): ChatScreen(chat: c).id(c.id); case .folder(let id): FolderPage(id: id); case .mail(let p): FolderReading(place: p); case .newFolder: NewFolderPage(); case .bill(let p): BillCasePage(place: p); case .bills(let p): BillsSubPage(place: p); case .folders: FoldersPage(); case .work(let id): FolderWorkAll(router.asking(id)) } }
+                    ChatsView().navigationDestination(for: Router.Page.self) { switch $0 { case .files: FilesView(); case .timetable: TimetableView(); case .run(let n): RunView(number: n); case .chat(let c): ChatScreen(chat: c).id(c.id); case .folder(let id): FolderPage(id: id); case .mail(let p): FolderReading(place: p); case .newFolder: NewFolderPage(); case .bill(let p): BillCasePage(place: p); case .bills(let p): BillsSubPage(place: p); case .folders: FoldersPage(); case .work(let id): FolderWorkAll(router.asking(id)); case .tidy(let id): FolderTidyView(focus: id) } }
                 }
                 .onAppear {
                     #if DEBUG

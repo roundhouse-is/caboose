@@ -116,6 +116,12 @@ struct LockTile: View {
             if before == nil { go() }
         }
     }
+    /// Back from the settings of iOS. With a lock there the question goes on, at what is still missing. True when nothing is.
+    fileprivate func look(_ app: AppModel) -> Bool {
+        guard before == .noLock, app.lock.canUseDeviceLock else { return false }
+        before = app.settings.lockOn ? nil : .off
+        return before == nil
+    }
     /// The lock is there now.
     fileprivate func go() { let act = waiting; waiting = nil; act?() }
     fileprivate func stop() { waiting = nil; before = nil }
@@ -141,6 +147,7 @@ private struct AsksForLock: ViewModifier {
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.openURL) private var open
+    @Environment(\.scenePhase) private var phase
     @State private var turned = false
     @State private var high: CGFloat = 220
     func body(content: Content) -> some View {
@@ -164,5 +171,6 @@ private struct AsksForLock: ViewModifier {
             // As tall as what is in it, as every other question of the app.
             .presentationDetents(type.isAccessibilitySize ? [.large] : [.height(high)]).presentationBackground(Ink.ground)
         }
+        .onChange(of: phase) { if phase == .active, privacy.look(app) { turned = true } }
     }
 }
