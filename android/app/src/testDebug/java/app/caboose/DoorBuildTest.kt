@@ -60,6 +60,17 @@ class DoorBuildTest {
         assertEquals(setOf("server", "onboarded", "drive", "services", "listener", "computer", "travel", "ear", "words", "mic"), changed())
     }
 
+    /** These put an invented list in the place of the person's servers or keys. Every other seed counts at both entries. */
+    @Test fun onlyAdbStartsASeedThatReplacesServersOrKeys() {
+        val replacing = setOf("seed_browser_approval", "seed_browser_private", "seed_calendars", "seed_connections", "seed_order", "seed_pages", "seed_parts",
+            "seed_probe", "seed_screen_route", "seed_search", "seed_selfhelp", "seed_shop", "seed_slash", "seed_work")
+        val adding = setOf("seed_actions", "seed_bill", "seed_trip", "seed_weather", "news_had")
+        fun left(name: String?) = Intent().apply { name?.let { setClassName(ctx, it) }; (replacing + adding).forEach { putExtra(it, "demo") } }
+            .also { DoorBuild.read(ctx, it) }.extras!!.keySet()
+        for (other in listOf(null, "app.caboose.MainActivity")) assertEquals("$other", adding, left(other))
+        assertEquals(replacing + adding, left(DoorBuild.DOOR))
+    }
+
     /** An app that somebody installs cannot have this permission, and adb has it. */
     @Test fun theEntryIsForAdbAlone() {
         val door = ctx.packageManager.getActivityInfo(ComponentName(ctx, DoorBuild.DOOR), 0)

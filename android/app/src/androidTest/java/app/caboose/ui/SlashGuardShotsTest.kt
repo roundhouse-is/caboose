@@ -9,6 +9,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
+import app.caboose.DoorBuild
 import app.caboose.MainActivity
 import app.caboose.data.ModelServer
 import app.caboose.data.Prefs
@@ -49,7 +50,7 @@ class SlashGuardShotsTest {
         scenario?.close()
         GatewayLink.forget(ModelServer.FIRST)
         Prefs.get(ctx).update { it.copy(theme = theme, onboarded = true) }
-        val i = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        val i = Intent().setClassName(ctx, DoorBuild.DOOR).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
             .putExtra("seed_slash", "row").putExtra("seed_slash_theme", theme)
         val s = ActivityScenario.launch<MainActivity>(i)
         scenario = s

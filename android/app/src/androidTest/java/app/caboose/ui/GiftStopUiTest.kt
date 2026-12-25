@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
+import app.caboose.DoorBuild
 import app.caboose.MainActivity
 import app.caboose.shop.GiftDesk
 import app.caboose.shop.ShopGift
@@ -50,7 +51,7 @@ class GiftStopUiTest {
         scenario?.close()
         // The seed sets the look too; set before the launch, so the first screen is not made again under the test.
         app.caboose.data.Prefs.get(ctx).update { it.copy(theme = theme, onboarded = true) }
-        val i = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        val i = Intent().setClassName(ctx, DoorBuild.DOOR).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
             .putExtra("seed_shop", seed).putExtra("seed_shop_theme", theme)
         val s = ActivityScenario.launch<MainActivity>(i)
         scenario = s

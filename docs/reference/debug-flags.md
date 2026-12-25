@@ -14,7 +14,7 @@ A new flag goes in its feature's section, in name order.
 
 Debug builds read these `am start` extras. Release builds ignore them. They are read at cold start only, so force-stop the app first.
 
-Any app and any link can start the main page. So the extras that name where the app sends something, what it hears, or work on the data that is there count only at an entry of their own, `app.caboose.DebugDoor`. Its permission adb has, and no installed app can have:
+Any app and any link can start the main page. So the extras that name where the app sends something, what it hears, work on the data that is there, or replace the servers or keys of the person count only at an entry of their own, `app.caboose.DebugDoor`. Its permission adb has, and no installed app can have:
 
 ```sh
 adb shell am start -n is.roundhouse.caboose/app.caboose.DebugDoor --es rh_url http://127.0.0.1:8080 --es rh_key test
@@ -23,9 +23,10 @@ adb shell am start -n is.roundhouse.caboose/app.caboose.DebugDoor --es rh_url ht
 | Extras | Count at |
 |---|---|
 | `computer_door`, `drive_base`, `ear_fail_start`, `ear_fit`, `ear_unfit`, `ear_url`, `mic_wav`, `picture_look_dir`, `rh_compact`, `rh_key`, `rh_url`, `svc_base`, `svc_no_listener`, `system_ear_none`, `system_ear_words`, `travel_times` | `DebugDoor` only |
-| All others, such as the seeds with invented data | `MainActivity` and `DebugDoor` |
+| `seed_browser_approval`, `seed_browser_private`, `seed_calendars`, `seed_connections`, `seed_order`, `seed_pages`, `seed_parts`, `seed_probe`, `seed_screen_route`, `seed_search`, `seed_selfhelp`, `seed_shop`, `seed_slash`, `seed_work` | `DebugDoor` only, because they replace the servers or keys in the app |
+| All others, such as the seeds that only add or show invented data | `MainActivity` and `DebugDoor` |
 
-Some seeds take the place of the servers, mail accounts or folders in the app, so use them on test devices only.
+Some of these seeds also remove mail accounts or folders, so use them on test devices only.
 
 ### Bills
 
