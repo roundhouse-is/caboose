@@ -416,7 +416,7 @@ nonisolated enum BillMail {
                 default: kind = "Invoice"
                 }
             }
-            let money = [bill.amount, bill.currency].filter { !$0.isEmpty }.joined(separator: " ")
+            let money = BillTotals.shown(bill.amount, bill.currency)
             let due = BillPaper.settled.contains(bill.paper) || bill.due.isEmpty ? "" : Day(bill.due).map { "pay by \(shortDay($0, today))" } ?? ""
             return [kind, money, due].filter { !$0.isEmpty }.joined(separator: ", ")
         }

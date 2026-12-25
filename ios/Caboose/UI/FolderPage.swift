@@ -1269,7 +1269,7 @@ struct FolderPage: View {
     /// A folder with a kept recipe that passes is drawn by it; any other is the general folder.
     @ViewBuilder private func parts(_ f: Folder) -> some View {
         let view = f.isBills ? bills : nil
-        if let drawn = shopPage == nil && !f.isHealth ? Recipes.of(f.recipe).flatMap({ RecipeParts.of($0, view?.cases ?? [], today: Day(.now, state.zone), senders: view?.maybes.count ?? 0, first: view?.mail.first == true) }) : nil {
+        if let drawn = shopPage == nil && !f.isHealth ? Recipes.of(f.recipe).flatMap({ RecipeParts.of($0, view?.cases ?? [], today: Day(.now, state.zone), senders: view?.maybes.count ?? 0, first: view?.mail.first == true, sent: view?.sent.count ?? 0) }) : nil {
             // Your bills says on its own page how far the look is and when the mail was checked. A mailbox that fails stays on top.
             let calm = f.isBills && { switch FolderReadStatus.shared.byFolder[f.id]?.state { case nil, .allWell, .reading: true; case .noneOn: view?.cases.isEmpty == true; default: false } }()
             FolderRecipe(folder: f, parts: drawn, view: view, open: f.state == .kept, done: billsDone, add: { addRequest = AddRequest(choice: .bill) }, whereTo: { whereOpen = true }, connect: { connecting = true },

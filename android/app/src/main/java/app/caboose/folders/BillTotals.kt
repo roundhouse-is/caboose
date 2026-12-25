@@ -64,6 +64,9 @@ object BillTotals {
         return units * 100 + cents
     }
 
+    /** The [amount] of a bill with its [currency] as it is shown, or as the paper has it when it is no plain number. */
+    fun shown(amount: String, currency: String): String = cents(amount)?.takeIf { '.' in amount }?.let { text(Money(currency, it)) } ?: listOf(amount, currency).filter(String::isNotEmpty).joinToString(" ")
+
     /** "1,250.00 EUR": thousands apart by a comma, two decimals, then the currency when there is one. */
     fun text(m: Money): String {
         val units = (m.cents / 100).toString().reversed().chunked(3).joinToString(",").reversed()

@@ -121,12 +121,30 @@ final class BillsPageShotsUITests: BillsWalk {
         open("page-medical", "Have a look", shut); tap("May be the same bill", then: "The account is another one. Check it before you pay."); shot("35-medical-letter")
         let yes = app.buttons["These papers are the same bill"]; bring(yes); shot("35-medical-letter-2"); closed("the letter"); shot("35-medical-letter-3")
         open("page-medical", "Have a look", shut); tap("Look at the bill of Alder Dental", then: "Is this the same bill?"); shot("35-medical-bill"); closed("the bill")
+        open("page-medical", "Have a look", shut); bring(any("1 invoice, nothing to pay")); tap("Invoices you sent", then: "Others pay these to you"); seen("187.40"); XCTAssert(!any("Ann Muster").exists && !any("Alder").exists, "the invoice that was sent names somebody"); shot("35-medical-sent")
         open("page-medical", "Have a look", ["CABOOSE_LOCK": "on"]); tap("May be the same bill", then: "Is this the same bill?"); bring(unlock); unlock.tap()
         bring(with("Bill of")); for _ in 0..<4 where !any("Is this about the same treatment?").exists { app.swipeDown() }; seen("Is this about the same treatment?")
         // The person answers, and the letter is a bill of its own section.
         open("page-medical", "Have a look", shut); tap("May be the same bill", then: "Is this the same bill?")
         let no = app.buttons.matching(NSPredicate(format: "label CONTAINS 'not the same bill'")).firstMatch; bring(no); no.tap(); bring(with("Bill of")); XCTAssertFalse(unlock.exists, "it is still under the lock")
     }
+    /// An invoice that the person may have sent: the question, both answers and the way back, and a bill that names nobody.
+    private func sent(_ size: String) {
+        tag = size
+        open("page-sent", "To pay next"); XCTAssert(any("12,450.00").exists); shot("36-page"); bring(any("not counted")); shot("36-page-2"); bring(any("1 invoice, nothing to pay")); shot("36-page-3")
+        open("page-sent", "To pay next"); bring(any("Did you send this invoice?")); tap("Did you send this invoice?", then: "Yes, I sent it"); XCTAssert(!any("Open in my bank app").exists && !any("I paid it").exists, "a way to pay before the answer"); shot("37-question")
+        let yes = app.buttons["Yes, I sent it"].firstMatch, no = app.buttons["No, I have to pay it"].firstMatch
+        bring(no); shot("37-question-2"); no.tap(); seen("Open in my bank app"); shot("37-no"); app.buttons["Undo"].firstMatch.tap(); seen("Did you send this invoice?")
+        bring(yes); yes.tap(); seen("Kept under Invoices you sent"); back(); bring(any("2 invoices, nothing to pay")); tap("Invoices you sent", then: "From Beispiel Studio OU"); shot("38-sent")
+        app.buttons["The invoice to Muster GmbH is a bill I have to pay"].firstMatch.tap(); seen("It is a bill to pay"); shot("38-sent-back")
+        open("page-sent", "To pay next"); bring(any("Caboose could not read who it is from")); tap("Caboose could not read who it is from", then: "Papers"); shot("39-nameless"); app.swipeUp(); shot("39-nameless-2")
+        open("page-sent", "To pay next"); bring(any("There may be nothing to pay")); tap("There may be nothing to pay", then: "Do you have to pay this?"); seen("This may be paid already."); XCTAssert(!any("Open in my bank app").exists, "a way to pay before the answer"); shot("41-paid-already")
+        let paid = app.buttons["It is paid"].firstMatch; bring(paid); shot("41-paid-already-2"); paid.tap(); seen("Marked paid")
+        open("page-sent", "To pay next"); tap("Gable Roofing", then: "Papers"); shot("40-large"); app.buttons["More for this bill"].firstMatch.tap(); seen("I sent this invoice"); shot("40-menu")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'I sent this invoice'")).firstMatch.tap(); seen("Kept under Invoices you sent")
+    }
+    func testSentNormal() { sent("normal") }
+    func testSentLargest() { sent("large") }
     func testMedicalNormal() { medical("normal") }
     func testMedicalLargest() { medical("large") }
     func testAccountNormal() { account("normal") }

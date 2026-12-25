@@ -13,7 +13,7 @@ import java.time.ZoneId
 
 /** Your bills as its design shows it, with invented companies and sums, for the pictures of its page. */
 internal class BillsPageSeed(private val ctx: Context) {
-    enum class Mode { PAGE, STARTED, HALFWAY, DONE, NOTHING, NO_MAIL, ASKED, CHECKS }
+    enum class Mode { PAGE, STARTED, HALFWAY, DONE, NOTHING, NO_MAIL, ASKED, CHECKS, SENT }
 
     private val dao = AppDb.get(ctx).folders(); private val heads = AppDb.get(ctx).mailHeads()
     private val zone = ZoneId.systemDefault(); private val today = LocalDate.now(); private val iban = "DE89370400440532013000"
@@ -65,6 +65,7 @@ internal class BillsPageSeed(private val ctx: Context) {
         if (mode == Mode.PAGE || mode == Mode.DONE || mode == Mode.HALFWAY) bills(mode)
         if (mode == Mode.ASKED) asked()
         if (mode == Mode.CHECKS) checks()
+        if (mode == Mode.SENT) sent()
         dao.updateEntries(FolderState.settle(dao.entriesOnce(folder), dao.mailsOnce(folder), zone))
         return folder
     }
@@ -116,6 +117,19 @@ internal class BillsPageSeed(private val ctx: Context) {
         dao.insertEntries(listOf(FolderEntry(folderId = folder, kind = "event", label = FolderEntry.DONE, words = "Paid Riverside Energy, 150.00 EUR", quote = "Done", source = FolderEntry.SAID, sourceId = -at, at = at, fix = FolderEntry.MINE, fixedAt = at, plan = BillMail.writePaid(BillMail.PaidProof(step = BillMail.GONE, of = FolderBill.Of(amount = "150.00", currency = "EUR"), asks = both)))))
     }
 
+    /** An invoice that the person may have sent, an earlier one that they did send, a large bill, and one that names nobody. */
+    private suspend fun sent() {
+        fun i(amount: String, due: String) = FolderBill.Info("", amount, "EUR", due, section = "one_off", paper = "pay", looked = true)
+        bill("Gable Roofing", LocalDate.of(2026, 12, 9), i("12450.00", "2026-12-30").copy(account = iban, sub = BillSubs.Data(what = "New roof")))
+        bill("Harbour Print", LocalDate.of(2026, 12, 10), i("96.00", "2027-01-08").copy(account = iban, check = true, why = FolderBill.PAID, noPay = FolderBill.PAID), listOf("Invoice 5531" to "", "Flyers" to "96.00", "Total, EUR" to "96.00"))
+        bill("", LocalDate.of(2026, 12, 11), i("64.00", "2027-01-05").copy(account = iban))
+        val own = { n: Int, day: LocalDate, due: String -> i("23575.00", due).copy(billedTo = "Muster GmbH", number = "BS-2026-$n", account = "EE382200221020145685") }
+        val lines = { n: Int -> listOf("Invoice BS-2026-$n" to "", "Sent by" to "Beispiel Studio OU", "Sent to" to "Muster GmbH", "20 days of work" to "23575.00", "Total, EUR" to "23575.00") }
+        val old = LocalDate.of(2026, 11, 14); val new = LocalDate.of(2026, 12, 14)
+        val first = bill("Beispiel Studio OU", old, own(13, old, "2026-12-14"), lines(13)); bill("Beispiel Studio OU", new, BillSide.asked(own(14, new, "2027-01-14")), lines(14))
+        dao.entriesOnce(folder).first { it.id == first }.let { dao.updateEntries(listOf(BillSide.sent(it, FolderBill.of(it)!!, by = false))) }
+    }
+
     /** Bills as version 0.18.1 kept them, each with a check that gave no reason: one plain bill, and one for each reason to look. The app looks at them again. */
     private suspend fun checks() {
         fun code(amount: String, account: String = iban) = "BCD\n002\n1\nSCT\n\nBill\n$account\n$amount\n\n\nR-7"
@@ -149,10 +163,12 @@ internal class BillsPageSeed(private val ctx: Context) {
         val first = step(name); val i = dao.entriesOnce(folder).first { it.id == first }.let { FolderBill.of(it) }!!
         later.forEachIndexed { n, change -> change(i.copy(number = "R-7", join = BillJoin.ASK, ask = first, rule = 1)).let { bill(name, LocalDate.of(2026, 12, 12 + 2 * n), it, listOf("Total, EUR" to it.amount)) } }
     }
-    /** A bill of a dentist, and a letter about the same treatment day that names another account and is no medical bill by its section. Gives both steps. */
+    /** An invoice of a dentist that the person sent, a bill of a dentist, and a letter about the same treatment day that names another account and is no medical bill by its section. Gives both steps. */
     suspend fun medical(): Pair<Long, Long> {
         val i = FolderBill.Info("", "187.40", "EUR", "2026-12-30", section = "medical", paper = "pay", account = iban, number = "2026-118", treated = "2026-10-14", join = BillJoin.NEW)
         val first = bill("Alder Dental", LocalDate.of(2026, 12, 10), i)
+        val sent = bill("Alder Dental", LocalDate.of(2026, 12, 9), i.copy(billedTo = "Ann Muster", number = "2026-90", account = "EE382200221020145685"))
+        dao.entriesOnce(folder).first { it.id == sent }.let { dao.updateEntries(listOf(BillSide.sent(it, FolderBill.of(it)!!, by = true, lock = true))) }
         return first to bill("Alder Dental", LocalDate.of(2026, 12, 14), i.copy(section = "one_off", number = "", account = "FR1420041010050500013M02606", join = BillJoin.ASK, ask = first, rule = 3), listOf("Total, EUR" to "187.40", "Second letter" to ""))
     }
     /** The receipt of the bill of [name], which names no number. Gives the step of the bill. */

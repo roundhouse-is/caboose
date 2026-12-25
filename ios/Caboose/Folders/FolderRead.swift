@@ -422,7 +422,14 @@ nonisolated enum FolderRead {
     static func parsed(_ raw: String, _ pieces: [Piece], zone: TimeZone = .current) -> [FolderEntry]? {
         guard let all = items(raw, "entries") else { return nil }
         var seen = Set<FolderEntry>()
-        let read = all.compactMap { entry($0, pieces, zone) }
+        let mails = pieces.map(\.mail)
+        // The fields of a paper are keys of its entry. An entry of its own for one of them counts too.
+        let read = all.flatMap { o -> [JSON] in
+            guard word(o, "kind").lowercased() == BillPaper.kind.rawValue, let n = Int(word(o, "mail")), pieces.indices.contains(n - 1) else { return [o] }
+            let sent = Day(pieces[n - 1].mail.at, zone), home = BillPaper.home(o, n - 1, mails, sent)
+            let own = home == n - 1 ? o : .object((o.fields ?? []).filter { $0.key != "mail" } + [JSON.Field("mail", .string("\(home + 1)"))])
+            return BillPaper.entries(own, mails[home].text, sent, from: BillPaper.together(mails[home], mails))
+        }.compactMap { entry($0, pieces, zone) }
         // An absence asks nothing and promises nothing: it only says that somebody is away, and who to go to instead.
         let kept = read.filter { e in !pieces.contains { $0.mail.id == e.mail && FolderState.absent(e, $0.mail, read) } }
         return covers(Leg.once(linked(kept))).filter { seen.insert($0).inserted }
@@ -446,7 +453,7 @@ nonisolated enum FolderRead {
         let value = String(word(o, "value").prefix(120)), words = MailText.header(word(o, "words")), quote = String(word(o, "quote").prefix(600))
         guard let kind = kinds[k] ?? FolderEntry.Kind(rawValue: k), !quote.isEmpty else { return nil }
         let valued = kind != .event && kind != .step
-        guard !(valued ? value : words).isEmpty else { return nil }
+        guard !(valued ? value : words).isEmpty || kind == BillPaper.kind && BillPaper.kinds.contains(word(o, "label")) else { return nil }
         // A step whose sentence is not in its mail has nothing that the person could hold it against, and would only ask them to look.
         if kind == .step, FolderCheck.find(m.text, quote) == nil { return nil }
         // An amount is money, never a number of the matter.

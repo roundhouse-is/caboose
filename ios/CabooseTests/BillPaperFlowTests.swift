@@ -93,12 +93,12 @@ import Testing
         #expect(bill.account.value == nil)
     }
 
-    @Test func aReceiptWithoutModelFieldsIsNotCountedFromTheBillRules() throws {
+    @Test func aReceiptWithoutModelFieldsTakesTheOneTotalOfItsPageAndNoName() throws {
         let today = try #require(Day("2026-12-22"))
         let text = "StreamBox\nIhre Monatsübersicht\nGesamtbetrag 12,99 EUR"
         let said = BillPaper.Read(kind: BillPaper.receipt)
         let bill = try #require(FolderBill.read(text, today: today, said: said))
-        #expect(bill.amount.value == nil && bill.payee.value == nil)
+        #expect(bill.amount.value == "12.99" && bill.payee.value == nil)
     }
 
     /// The cases of bill-differ.json, which the Android app runs too.

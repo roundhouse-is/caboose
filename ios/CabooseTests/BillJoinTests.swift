@@ -122,11 +122,9 @@ import Testing
         #expect(g.map(\.newest.id) == [2, 3])
     }
 
-    @Test func bothPromptsNameEveryKindOfPaperIncludingNotBill() {
-        let kinds = ["invoice", "reminder", "final", "collector", "debit", "receipt", "paid_invoice", "not_bill"]
-        for prompt in [BillJoin.reading, BillPaper.reading] {
-            for k in kinds { #expect(prompt.contains(k), "missing \(k)") }
-        }
+    @Test func thePromptsNameEveryKindOfPaperAndEveryField() {
+        for k in ["invoice", "reminder", "final", "collector", "debit", "receipt", "paid_invoice", "not_bill"] { #expect(BillJoin.reading.contains(k), "missing \(k)") }
+        for k in BillPaper.fields { #expect(BillPaper.reading.contains(k), "missing \(k)") }
     }
 
     @Test func aMonthlyDebitOrTheReceiptOfTheMonthBeforeStartsANewCaseAndAReceiptThatMayBeOfThisBillAsks() {

@@ -17,7 +17,7 @@ import java.util.Locale
  */
 object BillsPage {
     /** What the words of the paper say against paying [i], also when the person typed the sum, else blank. */
-    fun noPay(i: FolderBill.Info): String = when (i.noPay) { app.caboose.bills.Bill.CREDIT -> "This may be a credit note."; app.caboose.bills.Bill.COLLECTED -> "This may be taken from your account by itself."; else -> "" }
+    fun noPay(i: FolderBill.Info): String = when (i.noPay) { app.caboose.bills.Bill.CREDIT -> "This may be a credit note."; app.caboose.bills.Bill.COLLECTED -> "This may be taken from your account by itself."; FolderBill.PAID -> "This may be paid already."; else -> "" }
     /**
      * What stands beside the account of the bill [c] where it is copied or shown as a code, else blank: what the paper says against paying, and that
      * the account is new, as the payment card says it. The account that this payee had among the bills [seen] counts before those of its papers.
@@ -34,16 +34,18 @@ object BillsPage {
         else -> "Caboose read two different totals, so look at the paper."
     } }
 
-    /** What the page of a bill asks before it can be paid: whether it has to be paid, which account is right, its sum, or its day. */
-    enum class Ask { PAY, ACCOUNT, SUM, DAY }
+    /** What the page of a bill asks before it can be paid: whether the person sent it, whether it has to be paid, which account is right, its sum, or its day. */
+    enum class Ask { SENT, PAY, ACCOUNT, SUM, DAY }
     fun ask(i: FolderBill.Info): Ask = when {
-        i.check && i.why in setOf(app.caboose.bills.Bill.CREDIT, app.caboose.bills.Bill.COLLECTED) -> Ask.PAY
+        BillSide.asks(i) -> Ask.SENT
+        i.check && i.why in setOf(app.caboose.bills.Bill.CREDIT, app.caboose.bills.Bill.COLLECTED, FolderBill.PAID) -> Ask.PAY
         i.check && i.why == FolderBill.ACCOUNT -> Ask.ACCOUNT
         i.check || FolderBill.AMOUNT in i.missing -> Ask.SUM
         else -> Ask.DAY
     }
     /** The question of [ask] as the heading of the page. */
     fun question(i: FolderBill.Info): String = when (ask(i)) {
+        Ask.SENT -> "Did you send this invoice?"
         Ask.PAY -> "Do you have to pay this?"
         Ask.ACCOUNT -> "Which account is right?"
         // With several payments on one paper there is no total.
@@ -78,6 +80,7 @@ object BillsPage {
     fun need(c: BillCase): String? = when {
         c.asked != null -> when (c.asked.how) { BillMail.HOW_YOU -> "You said you paid the bill of this mail"; BillMail.HOW_STATEMENT -> "Your statement says the bill of this mail is paid"; else -> "A mail says the bill of this mail is paid" }
         !c.open -> null
+        BillSide.asks(c.info) -> "Did you send this invoice?"
         c.compare != null -> "May be the same bill as another one"
         c.unknown -> null
         c.info.check && ask(c.info) == Ask.PAY -> "There may be nothing to pay"
@@ -85,6 +88,7 @@ object BillsPage {
         FolderBill.AMOUNT in c.info.missing -> "The amount could not be read"
         c.info.check -> "The amount needs a check"
         FolderBill.DAY in c.info.missing -> "The day to pay by could not be read"
+        nameless(c) -> "Caboose could not read who it is from"
         else -> null
     }
 
@@ -92,7 +96,9 @@ object BillsPage {
     fun look(c: BillCase): String = listOf(if (c.asked == null) "" else sum(c), need(c).orEmpty()).filter(String::isNotEmpty).joinToString(". ")
 
     /** True when the page of [c] asks the person for its amount or its day before anything else. */
-    fun asks(c: BillCase): Boolean = need(c) != null && c.compare == null && c.asked == null
+    fun asks(c: BillCase): Boolean = need(c) != null && c.compare == null && c.asked == null && (c.info.check || c.info.missing.isNotEmpty())
+    /** Nothing names who sent the bill. The person looks at its paper before they pay anybody. */
+    fun nameless(c: BillCase): Boolean = c.name == BillCases.NAMELESS
 
     /** Every bill to pay that needs no look, by its day. Those of which the person said that there is no day are last. */
     fun next(cases: List<BillCase>): List<BillCase> = BillCases.order(cases.filter { it.open && !it.unknown && need(it) == null })
@@ -200,6 +206,24 @@ object BillsPage {
     }
     fun bills(n: Int) = if (n == 1) "1 bill" else "${count(n)} bills"
 
+    // Invoices of the person
+
+    /** An invoice that the person sent, with its entry [id], the [mail] or paper it is in and the [day] that it came. */
+    data class Sent(val id: Long, val mail: Long, val name: String, val amount: String, val line: String, val day: String = "", /** Its papers are those of a medical bill. */ val medical: Boolean = false) {
+        /** True while the lock hides its names: [covered] are the rows that ask. */
+        fun hidden(covered: Set<Long>): Boolean = medical && mail in covered
+        /** The row while its papers are under the lock. It names nobody. */
+        val shut: Sent get() = copy(name = BillSide.NAMELESS, line = day)
+    }
+
+    /** The invoices that the person sent, the newest first. The same one in two mailboxes is one. */
+    fun sent(state: FolderState, zone: ZoneId, today: LocalDate): List<Sent> { val medical = BillCases.sent(state, zone, today).filter { it.medical }.map { it.id }.toSet()
+        return state.timeline.mapNotNull { e -> BillSide.of(e)?.let { e to it } }.sortedByDescending { it.first.at }
+        .distinctBy { (e, i) -> BillJoin.key(i.number).ifEmpty { "${e.id}" } to BillSections.payeeKey(i.payee) }
+        .map { (e, i) -> val day = FolderBill.day(Instant.ofEpochMilli(e.at).atZone(zone).toLocalDate(), today)
+            Sent(e.id, e.sourceId, i.billedTo.ifEmpty { BillSide.NAMELESS }, BillTotals.shown(i.amount, i.currency), listOf(if (i.payee.isEmpty()) "" else "From ${i.payee}", day).filter(String::isNotEmpty).joinToString(", "), day, e.id in medical) } }
+    fun sentLine(n: Int) = if (n == 1) "1 invoice, nothing to pay" else "${count(n)} invoices, nothing to pay"
+
     // The look through the mail
 
     /** What the box on top says while the first look goes on: how many mails, and how far back it is. */
@@ -225,7 +249,7 @@ object BillsPage {
     }
     /** The mails and papers of the folder that were read and gave no bill, the newest first. A mail whose paper is a bill is not among them. */
     fun noBill(state: FolderState): List<FolderMail> {
-        val used = state.bills.mapTo(HashSet()) { it.first.sourceId } + state.timeline.mapNotNull { e -> BillMail.paidOf(e)?.mail?.takeIf { it > 0 } }
+        val used = state.bills.mapTo(HashSet()) { it.first.sourceId } + state.timeline.mapNotNull { e -> BillMail.paidOf(e)?.mail?.takeIf { it > 0 } ?: e.sourceId.takeIf { BillSide.of(e) != null } }
         val by = state.mails.filter { it.part != 0L }.groupBy { it.part }
         return state.mails.filter { m -> m.place == FolderMail.IN && !m.own && m.readAt > 0L && m.id !in used && by[m.id].orEmpty().none { it.id in used } && m.part !in used && by[m.part].orEmpty().none { it.id in used } && !(m.isPaper && m.part != 0L) }.sortedByDescending { it.at }
     }
@@ -268,14 +292,15 @@ object BillsPage {
      * shown to be scanned, for a phone that does not say which app opens its link.
      */
     fun ways(c: BillCase, codeFirst: Boolean = false): List<Way> {
-        if (!c.open || c.held != null) return emptyList(); val i = c.info; val upi = upi(i) != null; val page = Way.PAGE.takeIf { i.link.isNotEmpty() }; val code = Way.CODE.takeIf { code(i) != null }
-        return when {
+        if (!c.open || c.held != null || BillSide.asks(c.info)) return emptyList(); val i = c.info; val upi = upi(i) != null; val page = Way.PAGE.takeIf { i.link.isNotEmpty() }; val code = Way.CODE.takeIf { code(i) != null }
+        val l = when {
             upi -> listOfNotNull(if (codeFirst) Way.CODE else Way.UPI, page, Way.CODE.takeIf { !codeFirst })
             i.account.isNotEmpty() -> listOfNotNull(Way.BANK, code, Way.COPY, page)
             page != null -> listOfNotNull(page, code)
             code != null -> listOf(code)
             else -> listOf(Way.PAPER)
         }
+        return if (nameless(c)) (listOf(Way.PAPER) + l).distinct() else l
     }
     /** A code on the bill that asks for the same sum as the bill, or for none, and pays into its account. After a fee was added the old code asks for too little. */
     private fun printed(i: FolderBill.Info): Pair<String, PayCode>? = i.codes.firstNotNullOfOrNull { r -> BillCode.read(r)?.takeIf { c -> !c.misread && (c.amount == null || i.amount.isEmpty() || BillTotals.cents(c.amount) == BillTotals.cents(i.amount)) && sameCoin(c, i) && (c.kind == BillCode.UPI || c.account == null || i.account.isEmpty() || c.account == i.account) }?.let { r to it } }

@@ -136,7 +136,8 @@ enum FolderAsk {
             for x in [l.from.address, l.from.phone, back(l), who] where !x.isEmpty { out += ", " + MailText.header(x) }
         }
         if let d = FolderCheck.date(e.due) { out += ", by \(d.full)" }
-        if e.kind == .step, w.unknown.contains(e.id) { out += " (nobody knows whether it is paid: not open, not late)" }
+        if FolderBill.of(e).map(BillSide.asks) == true { out += " (nobody knows whether the person sent this invoice or has to pay it: not open, not late)" }
+        else if e.kind == .step, w.unknown.contains(e.id) { out += " (nobody knows whether it is paid: not open, not late)" }
         out += " [\(source(w, e))] [e\(e.id)]"
         if e.mine, !e.said || !(e.was ?? "").isEmpty { out += " CORRECTED BY THE USER" }
         if e.kind != .step, let old = w.state.before(e) { out += " Before: \(MailText.header(FolderState.shown(old)))." }

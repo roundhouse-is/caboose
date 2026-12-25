@@ -3,7 +3,7 @@ import SwiftData
 import SwiftUI
 
 /// Your bills as its design shows it, with invented companies and sums, for the pictures of its page: `CABOOSE_SEED_BILL` with `page`,
-/// `page-started`, `page-halfway`, `page-done`, `page-nothing`, `page-no-mail`, `page-asked`, `page-same`, `page-account`, `page-sum`, `page-day`, `page-card`, `page-medical`, `page-paid`, `page-paid-card`, `page-waits`, `page-back` or `page-checks`. The same as `BillsPageSeed` of the Android app.
+/// `page-started`, `page-halfway`, `page-done`, `page-nothing`, `page-no-mail`, `page-asked`, `page-same`, `page-account`, `page-sum`, `page-day`, `page-card`, `page-medical`, `page-paid`, `page-paid-card`, `page-waits`, `page-back`, `page-sent` or `page-checks`. The same as `BillsPageSeed` of the Android app.
 extension Debug {
     private static var pageSeed: String? { billSeed.flatMap { $0 == "page" || $0.hasPrefix("page-") ? $0 : nil } }
     static var seedsBillsPage: Bool { pageSeed != nil }
@@ -65,7 +65,7 @@ extension Debug {
             ctx.insert(h)
         }
         for b in [harbour, oakpost] { let s = MailBoxSpan(f.id, b); s.uidValidity = 1; s.doneAt = judged == 3_180 ? .now : nil; s.open = judged < 3_180; ctx.insert(s) }
-        if mode == "page" || mode == "page-done" || mode == "page-halfway" || mode == "page-asked" || mode == "page-checks" || same.contains(mode) || three.contains(mode) { bills(app, f, mode, harbour, oakpost, today) }
+        if mode == "page" || mode == "page-done" || mode == "page-halfway" || mode == "page-asked" || mode == "page-sent" || mode == "page-checks" || same.contains(mode) || three.contains(mode) { bills(app, f, mode, harbour, oakpost, today) }
         // The card of the first bill in a chat, as Pay on its page leaves it, or that of the last one beside a paid bill.
         let owing = f.entries.filter { FolderBill.of($0) != nil }
         if let e = mode == "page-card" ? owing.first : mode == "page-paid-card" ? owing.last : nil, let i = FolderBill.of(e) {
@@ -116,6 +116,19 @@ extension Debug {
         }
         func with(_ i: FolderBill.Info, _ change: (inout FolderBill.Info) -> Void) -> FolderBill.Info { var i = i; change(&i); return i }
 
+        // An invoice that the person may have sent, an earlier one that they did send, a large bill, and one that names nobody.
+        if mode == "page-sent" {
+            func looked(_ amount: String, _ due: String, _ change: (inout FolderBill.Info) -> Void) -> FolderBill.Info { with(pay(amount, "EUR", due, "one_off")) { $0.looked = true; $0.join = BillJoin.new; change(&$0) } }
+            func own(_ n: Int, _ due: String) -> FolderBill.Info { looked("23575.00", due) { $0.billedTo = "Muster GmbH"; $0.number = "BS-2026-\(n)"; $0.account = "EE382200221020145685" } }
+            func lines(_ n: Int) -> [(String, String)] { [("Invoice BS-2026-\(n)", ""), ("Sent by", "Beispiel Studio OU"), ("Sent to", "Muster GmbH"), ("20 days of work", "23575.00"), ("Total, EUR", "23575.00")] }
+            bill("Gable Roofing", day("2026-12-09"), looked("12450.00", "2026-12-30") { $0.account = iban; $0.sub.what = "New roof" })
+            bill("Harbour Print", day("2026-12-10"), looked("96.00", "2027-01-08") { $0.account = iban; $0.check = true; $0.why = FolderBill.paid; $0.noPay = FolderBill.paid }, paper: [("Invoice 5531", ""), ("Flyers", "96.00"), ("Total, EUR", "96.00")])
+            bill("", day("2026-12-11"), looked("64.00", "2027-01-05") { $0.account = iban })
+            let first = bill("Beispiel Studio OU", day("2026-11-14"), own(13, "2026-12-14"), paper: lines(13))
+            bill("Beispiel Studio OU", day("2026-12-14"), BillSide.asked(own(14, "2027-01-14")), paper: lines(14))
+            if let n = f.entries.firstIndex(where: { $0.id == first }), let i = FolderBill.of(f.entries[n]) { f.entries[n] = BillSide.sent(f.entries[n], i, by: false) }
+            return
+        }
         // A mail over 150.00 that the person said is paid, with a bill of 84.00 and one of 66.00 as its papers, and a bill to pay.
         if mode == "page-asked" {
             bill("Town of Ammerfeld", day("2026-12-01"), with(pay("25.00", "EUR", "2026-12-30", "one_off", what: "Library fee")) { $0.account = iban })
@@ -129,6 +142,8 @@ extension Debug {
         if mode == "page-medical" {
             // A letter about the same treatment day that names another account and is no medical bill by its section.
             let i = with(pay("187.40", "EUR", "2026-12-30", "medical")) { $0.account = iban; $0.number = "2026-118"; $0.treated = "2026-10-14"; $0.join = BillJoin.new }
+            let sent = bill("Alder Dental", day("2026-12-09"), with(i) { $0.billedTo = "Ann Muster"; $0.number = "2026-90"; $0.account = "EE382200221020145685" })
+            if let n = f.entries.firstIndex(where: { $0.id == sent }) { f.entries[n] = BillSide.sent(f.entries[n], FolderBill.of(f.entries[n]) ?? i, by: true, lock: true) }
             let first = bill("Alder Dental", day("2026-12-10"), i)
             bill("Alder Dental", day("2026-12-14"), with(i) { $0.section = "one_off"; $0.number = ""; $0.account = "FR1420041010050500013M02606"; $0.join = BillJoin.ask; $0.ask = first; $0.rule = 3 }, paper: [("Total, EUR", "187.40"), ("Second letter", "")])
             return

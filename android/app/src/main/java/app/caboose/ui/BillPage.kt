@@ -59,6 +59,12 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
     val asked = c.question
     fun join(same: Boolean) { say(if (same) "Joined to the bill" else "Kept apart") { w -> w.joinBill(f.id, asked?.step ?: c.id, same, asked?.there?.step ?: 0)?.let { old -> { x: FolderWork -> x.undo(f.id, entries = listOf(old)) } } } }
     fun unpaid(done: FolderEntry?) { if (done != null) say("Marked unpaid") { w -> w.unpaid(f.id, c, done).let { old -> { x: FolderWork -> x.undo(f.id, entries = old) } } } }
+    // The bill is none any more, so its page closes.
+    fun sent() = FolderDesk.word(ctx, f.id) { w ->
+        val old = w.sentBill(f.id, c.id, sent = true).ifEmpty { return@word }
+        scope.launch { onBack() }
+        scope.launch { if (snack.offerUndo(ctx, "Kept under Invoices you sent")) FolderDesk.word(ctx, f.id) { it.undo(f.id, entries = old) } }
+    }
     val earlierPaid = c.earlier
     val receiptMail = remember(state, c.paidProof) {
         c.paidProof?.takeIf { it.how == BillMail.HOW_MAIL && it.mail > 0L }?.let { proof -> state.mails.firstOrNull { it.id == proof.mail } }?.takeIf { m -> c.papers.none { it.mail == m.id } }
@@ -83,6 +89,7 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
     Shown(c.name, onBack, actions = {
         if (!closed) SheetMoreMenu(listOfNotNull(MsgAction("Move to another section", note = "Now under ${BillSections.heading(c.section)}") { moving = true },
             if (!c.open && !c.settledByPaper) MsgAction("Not paid after all", note = "It goes back to the bills to pay") { unpaid(step?.let { BillCases.paidBy(state, it) }) } else null,
+            if (c.open) MsgAction("I sent this invoice", note = "Somebody else pays it, so it is no bill of yours") { sent() } else null,
             if (own.isEmpty()) null else privacy.action(own.any { it.id in covered }) { own.mapNotNull { PrivatePapers.key(ctx, it, files) }.distinctBy { it.hash } }), C.text, "More for this bill", c.name)
     }, scroll = scroll) {
         // The receipt stands in the page under the name, so it covers nothing and is seen with the state it changed.
@@ -164,7 +171,7 @@ private fun wayHint(w: BillsPage.Way, c: BillCase): String? = when (w) {
     BillsPage.Way.BANK -> "Caboose shows you the payment first. You confirm it in your bank app."
     BillsPage.Way.PAGE -> "${hostLine(c)}."
     BillsPage.Way.CODE -> "Scan it with the app that pays, from another phone."
-    BillsPage.Way.PAPER -> c.noAccount.ifEmpty { "No way to pay could be read. The paper says how." }
+    BillsPage.Way.PAPER -> if (BillsPage.nameless(c)) "See on the paper who gets the money before you pay." else c.noAccount.ifEmpty { "No way to pay could be read. The paper says how." }
     BillsPage.Way.COPY -> null
 }
 
@@ -220,7 +227,7 @@ private fun CompareView(cmp: Compare, why: String, today: LocalDate, answer: (Bo
 private fun CompareSide(title: String, p: CasePaper, into: String, today: LocalDate, differs: List<BillJoin.Differ>) = Panel { Column(Modifier.fillMaxWidth().padding(14.dp).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(6.dp)) {
     Text(title, style = T.small, color = C.text2)
     Text(p.label + (p.day?.let { ", " + FolderBill.day(it, today).replace(' ', ' ') } ?: ""), style = T.bold, color = C.text)
-    val amount = listOf(p.info.amount, p.info.currency).filter(String::isNotEmpty).joinToString(" ")
+    val amount = glue(BillTotals.shown(p.info.amount, p.info.currency))
     if (amount.isNotEmpty()) Line(amount, T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), BillJoin.Differ.sum in differs)
     p.info.number.takeIf { it.isNotEmpty() }?.let { Text("Number $it", style = T.body, color = C.text) }
     p.info.lines.forEach { l -> Text("${l.label.replaceFirstChar(Char::uppercase)} ${glue(l.amount)}", style = T.body, color = C.text) }

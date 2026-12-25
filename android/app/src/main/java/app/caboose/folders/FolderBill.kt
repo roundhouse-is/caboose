@@ -48,7 +48,19 @@ object FolderBill {
         /** The words of a bill to pay say that there may be nothing to pay: [Bill.CREDIT] or [Bill.COLLECTED], else blank. */
         val noPay: String = "",
         /** The account that the person took where the print and the code of the paper name two, so that the payment card does not ask again. */
-        val chosen: String = "") {
+        val chosen: String = "",
+        /** Who has to pay the paper, as it names them. */
+        val billedTo: String = "",
+        /** What the person answered to "Did you send this invoice?", see [BillSide]: [BillSide.SENT] or [BillSide.PAYS], blank when nobody asked. */
+        val side: String = "",
+        /** The model was asked whose bill it is and whether its money was taken, or the person said something of it, see [BillSide]. */
+        val looked: Boolean = false,
+        /** Kept by a version that keeps every word of the person on the bill. Of an older one nobody knows whether they said that it is not paid after all. */
+        val marked: Boolean = false,
+        /** Nothing shows that the mail of it went to somebody else, so an answer about another invoice of its issuer is not enough to call it sent, see [BillSide.answered]. */
+        val direct: Boolean = false,
+        /** The papers of this invoice that the person sent were under the lock as those of a medical bill, or of what may be one, see [BillCases.medical]. */
+        val lock: Boolean = false) {
         /** All the ways to pay that stand on it, the best first: [ACCOUNT], [CODE], [LINK], and always [PAPER]. */
         val ways: List<String> get() = listOfNotNull(ACCOUNT.takeIf { account.isNotEmpty() }, CODE.takeIf { codes.isNotEmpty() }, LINK.takeIf { link.isNotEmpty() }, PAPER)
         /** What a bill to pay does not say, never guessed: [AMOUNT], [DAY]. */
@@ -67,7 +79,9 @@ object FolderBill {
     @Serializable
     data class Of(val number: String = "", val amount: String = "", val currency: String = "", val loose: Boolean = false)
     fun mark(i: Info) = Of(i.number, i.amount, i.currency, AMOUNT in i.typed || i.check || BillTotals.cents(i.amount) == null)
-    const val NO_DAY = "noDay"; const val OWED = "owed"
+    const val NO_DAY = "noDay"; const val OWED = "owed"; const val SIDE = "side"
+    /** The reason of [Info.why] and [Info.noPay] when a bill may be paid already, see [BillSide.filled]. */
+    const val PAID = "paid"
     const val ACCOUNT = "account"; const val CODE = "code"; const val LINK = "link"; const val PAPER = "paper"
     const val AMOUNT = "amount"; const val DAY = "day"
     /** The reasons of [Info.why], besides [Bill.CREDIT], [Bill.COLLECTED], [Bill.SEVERAL] and [ACCOUNT]: two readings with other sums or currencies, a paper with several totals, and one with other sums that the one to pay does not explain, or with something paid before. */
@@ -91,35 +105,58 @@ object FolderBill {
      * kept with the amount [Info.missing]. An account is one way to pay, others are in [Info.ways]. A direct debit, a paid invoice and a receipt need no
      * account either. Without a model's word, only a bill to pay with an account and an amount counts. [codes] are the payment codes on it.
      */
-    fun read(text: String, today: LocalDate, said: BillPaper.Read? = null, codes: List<String> = emptyList()): Bill? {
+    fun read(text: String, today: LocalDate, said: BillPaper.Read? = null, codes: List<String> = emptyList(), alone: Boolean = false): Bill? {
         val rule = ruled(text, codes, today)
         if (said?.kind == BillPaper.OTHER) return null
         val kind = said?.kind?.takeIf { it in BillPaper.kinds }
-        // Without a kind from the model, the bill's own rule still decides: a bill to pay only, with account and amount.
-        if (said == null || kind == null) return rule.takeIf { it.kind == Bill.PAY && it.account != null && it.amount != null }?.let(::bank)
+        // Without a kind from the model, the bill's own rule still decides: a bill to pay only, with account and amount. A name that it lacks is the model's.
+        if (said == null || kind == null) return rule.takeIf { it.kind == Bill.PAY && it.account != null && it.amount != null }?.let(::bank)?.let { b -> if (b.payee != null) b else b.copy(payee = who(said?.payee?.value.orEmpty()).ifEmpty { null }) }
         val (modelAmount, modelCurrency) = BillMail.splitMoney(said.amount.value)
         val currencyModel = said.currency.value.trim().ifEmpty { modelCurrency }
         if (kind != BillPaper.PAY) {
-            // A direct debit, a paid invoice and a receipt take their fields from the model's checked reading alone: no account to pay into.
-            return Bill(kind = Bill.PAY, payee = said.payee.value.ifEmpty { null }, amount = modelAmount.ifEmpty { null },
-                currency = currencyModel.ifEmpty { null }, reference = said.reference.value.ifEmpty { null }, due = said.due.value.ifEmpty { null })
+            // A direct debit, a paid invoice and a receipt name no account to pay into.
+            // What the model left out is taken from the page only where that says one total, or names the payee as such.
+            val sum = if (modelAmount.isEmpty()) total(text) else null
+            return Bill(kind = Bill.PAY, payee = who(said.payee.value).ifEmpty { rule.payee }, amount = modelAmount.ifEmpty { sum?.first },
+                currency = (sum?.second ?: currencyModel).ifEmpty { coin(text, modelAmount) }.ifEmpty { null }, reference = said.reference.value.ifEmpty { null }, due = said.due.value.ifEmpty { null })
         }
-        val currency = currencyModel.ifEmpty { rule.currency.orEmpty() }.ifEmpty { null }
+        val sum = if (modelAmount.isEmpty() && rule.amount == null) total(text) else null
+        val currency = currencyModel.ifEmpty { rule.currency.orEmpty() }.ifEmpty { sum?.second ?: coin(text, modelAmount) }.ifEmpty { null }
         val account = said.account.value.filterNot(Char::isWhitespace).uppercase().ifEmpty { bank(rule).account }
         val otherDay = said.due.value.isNotEmpty() && said.due.value != rule.due
         val bill = rule.copy(
             marks = rule.marks.copy(due = if (otherDay) Mark.printed else rule.marks.due),
             kind = Bill.PAY,
-            payee = said.payee.value.ifEmpty { rule.payee },
+            payee = who(said.payee.value).ifEmpty { rule.payee },
             account = account,
-            amount = modelAmount.ifEmpty { rule.amount },
+            amount = modelAmount.ifEmpty { rule.amount ?: sum?.first },
             currency = currency,
             reference = said.reference.value.ifEmpty { rule.reference },
             due = said.due.value.ifEmpty { rule.due },
         )
         // Nothing is made up: a bill without an account or an amount is kept as such, and says so. One without an amount needs a payee and a day or a way to pay.
+        // The sum [alone] is enough in Your bills, where the model is asked once more about each bill, see [BillSide].
         val way = bill.account != null || codes.isNotEmpty() || said.link.value.isNotEmpty()
-        return bill.takeIf { if (it.amount != null) it.account != null || it.payee != null || it.due != null else it.payee != null && (it.due != null || way) }
+        return bill.takeIf { if (it.amount != null) it.account != null || it.payee != null || it.due != null || alone else it.payee != null && (it.due != null || way) }
+    }
+
+    /** The one total that [text] names, with its currency, or null when it names none or several. */
+    private fun total(text: String): Pair<String, String>? {
+        val cents = BillRead.sums(text).totals.singleOrNull()?.takeIf { it > 0 } ?: return null
+        val amount = "${cents / 100}.${(cents % 100).toString().padStart(2, '0')}"
+        return amount to coin(text, amount)
+    }
+    /** The currency that stands at the sum [amount] in [text], or blank. */
+    private fun coin(text: String, amount: String): String {
+        val cents = BillTotals.cents(amount) ?: return ""
+        return text.lines().flatMap(app.caboose.scan.Amounts::of).firstOrNull { it.currency != null && BillTotals.cents(it.text) == cents }?.currency.orEmpty()
+    }
+
+    /** The name in [raw] alone, where a whole address came with it: what stands before the first part with a number in it. A name with a number, such as 1&1, is one all the same. */
+    fun who(raw: String): String {
+        val l = raw.split(Regex("[\\n|·•,]|\\s{2,}")).map { it.trim() }.filter { it.isNotEmpty() }
+        val at = l.drop(1).indexOfFirst { p -> p.any(Char::isDigit) }
+        return if (at < 0) raw.trim() else l.take(at + 1).joinToString(", ")
     }
 
     /** What the rules read on [text]. */
@@ -196,6 +233,9 @@ object FolderBill {
         }
     }
 
+    /** The account that the rules read on [text] as the one to pay into, or blank. */
+    fun account(text: String): String = bank(ruled(text, emptyList(), LocalDate.ofEpochDay(0))).account.orEmpty()
+
     /** What a UPI code names is no bank account: it stays in the code, which is the way to pay. */
     private fun bank(b: Bill) = if (b.scheme == Bill.UPI) b.copy(account = null) else b
 
@@ -208,24 +248,25 @@ object FolderBill {
         if (new.paper in BillPaper.settled) return moved
         val sum = if (AMOUNT in old.typed) moved.copy(amount = old.amount, currency = old.currency, check = false, why = "") else moved
         val day = if (DAY in old.typed) sum.copy(due = old.due, counted = false) else if (old.noDay && sum.due.isEmpty()) sum.copy(noDay = true) else sum
-        return day.copy(typed = old.typed, owed = old.owed, apart = old.apart)
+        return day.copy(typed = old.typed, owed = old.owed, apart = old.apart).let { if (old.side.isEmpty()) it else it.copy(side = old.side, looked = true) }
     }
     /** [carried] for the paper that has the bill of its mail, see [one], with what it said itself kept for [released]. [alone] is false for any other: nobody knows whether a sum, a day or a word was about it. */
     fun carry(new: Info, old: Info, alone: Boolean, of: Of = mark(old)): Info {
         val i = carried(new, old)
         if (!alone) return new.copy(section = i.section, how = i.how)
-        val fields = listOfNotNull(AMOUNT.takeIf { it in i.typed }, DAY.takeIf { it in i.typed }, NO_DAY.takeIf { i.noDay && !new.noDay }, OWED.takeIf { i.owed })
+        val fields = listOfNotNull(AMOUNT.takeIf { it in i.typed }, DAY.takeIf { it in i.typed }, NO_DAY.takeIf { i.noDay && !new.noDay }, OWED.takeIf { i.owed }, SIDE.takeIf { i.side.isNotEmpty() })
         return i.copy(held = if (fields.isEmpty()) null else Held(fields, new.amount, new.currency, new.due, new.counted, new.check, new.why, of))
     }
 
     /** What the bill [i] of a paper holds of the words about the bill of its mail, and nothing that was said of [i] itself. */
-    fun heldOf(i: Info): Info { val f = i.held?.fields.orEmpty(); return i.copy(typed = i.typed.filter { it in f }, noDay = i.noDay && NO_DAY in f, owed = i.owed && OWED in f) }
+    fun heldOf(i: Info): Info { val f = i.held?.fields.orEmpty(); return i.copy(typed = i.typed.filter { it in f }, noDay = i.noDay && NO_DAY in f, owed = i.owed && OWED in f, side = if (SIDE in f) i.side else "") }
     /** [i] as its paper said it, when another bill has more of the bill of the mail. What the person said of [i] itself after that stays. */
     fun released(i: Info): Info {
         val h = i.held ?: return i
         var o = i.copy(held = null)
         if (AMOUNT in h.fields) o = o.copy(amount = h.amount, currency = h.currency, check = h.check, why = h.why, typed = o.typed - AMOUNT)
         if (DAY in h.fields || NO_DAY in h.fields) o = o.copy(due = h.due, counted = h.counted, noDay = false, typed = o.typed - DAY)
+        if (SIDE in h.fields) o = o.copy(side = "", looked = false)
         return if (OWED in h.fields) o.copy(owed = false) else o
     }
     /** [i] after the person said something of its [fields] themselves. */
@@ -289,7 +330,7 @@ object FolderBill {
             }
         }
     }
-    private fun unmatched(i: Info) = i.copy(join = "", into = 0, ask = 0, rule = 0)
+    internal fun unmatched(i: Info) = i.copy(join = "", into = 0, ask = 0, rule = 0)
 
     /**
      * The [entries] of one folder from a backup of before the links between bills went along: one that names something else than a bill of the
@@ -311,8 +352,10 @@ object FolderBill {
     /** [i] as it is kept on its step. */
     fun write(i: Info): String = json.encodeToString(Info.serializer(), i)
 
+    /** What the plan of [e] holds of a bill, whatever [e] is. */
+    fun kept(e: FolderEntry): Info? = if (e.plan.isEmpty()) null else runCatching { json.decodeFromString<Info>(e.plan) }.getOrNull()
     /** The bill of a step that this reading made, or null for any other entry. */
-    fun of(e: FolderEntry): Info? = if (e.kind != "step" || e.label != PAY || e.plan.isEmpty()) null else runCatching { json.decodeFromString<Info>(e.plan) }.getOrNull()?.takeIf { it.paper != BillPaper.OTHER }
+    fun of(e: FolderEntry): Info? = if (e.kind != "step" || e.label != PAY) null else kept(e)?.takeIf { it.paper != BillPaper.OTHER }
 
     /**
      * What the folder keeps of [paper]: the bill's own step and account take the place of what the model read for them, since they were
@@ -328,6 +371,7 @@ object FolderBill {
             noPay = if (saidPaper?.kind in BillPaper.settled) "" else BillRead.noPay(paper.text),
             doctor = visit?.doctor.orEmpty(), treated = visit?.day.orEmpty(),
             kind = said.kind, word = said.word, number = said.number, names = said.names, collector = said.collector, lines = said.lines, sub = subs,
+            billedTo = who(saidPaper?.billedTo?.value.orEmpty()), marked = true,
             paper = saidPaper?.kind.orEmpty(), paperWord = saidPaper?.word.orEmpty(),
             paid = saidPaper?.takeIf { it.kind in BillPaper.settled }?.day.orEmpty(),
             codes = if (saidPaper?.kind in BillPaper.settled) emptyList() else codes(paper), link = if (saidPaper?.kind in BillPaper.settled) "" else BillSubs.url(saidPaper?.link?.value.orEmpty(), paper.sender).ifEmpty { link })
@@ -378,6 +422,7 @@ object FolderBill {
         if (readsMail(f, state.mails) && f.said.isNotBlank()) return null
         val (e, i) = newest(state) ?: return null
         val head = (i.payee.ifEmpty { null }?.let { "A bill from $it" } ?: "A bill") + (money(i)?.let { ", $it" } ?: "")
+        if (BillSide.asks(i)) return "$head. It is not known whether you sent it."
         if (state.askedBills.any { it.id == e.id }) return "$head. It is not known whether it is paid."
         val open = state.stepCards.any { it.id == e.id }
         val due = i.due.ifEmpty { null }?.let(LocalDate::parse)

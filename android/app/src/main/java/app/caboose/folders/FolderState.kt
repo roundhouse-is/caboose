@@ -93,11 +93,16 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     val asked: Map<Long, FolderEntry> by lazy { words.sortedBy { it.first.at }.flatMap { (e, p) -> p.asks.map { it to e } }.toMap() }
     /** The word about the bill of a mail that the bills [steps] of its papers have now, the newest, or null. */
     fun paidOver(steps: Set<Long>): FolderEntry? = words.filter { (_, p) -> p.of != null && (p.step in steps || p.asks.any { it in steps }) }.maxByOrNull { it.first.at }?.first
+    /** The papers, and the mails they came with, that are invoices of the person or may be: nothing on them is to pay, see [BillSide]. */
+    private val notOwed: Set<Long> by lazy {
+        val l = entries.filter { !it.gone && it.source == FolderEntry.MAIL && (BillSide.of(it) != null || FolderBill.of(it)?.let(BillSide::asks) == true) }.map { it.sourceId }.toSet()
+        if (l.isEmpty()) l else l + mails.filter { it.id in l && it.part != 0L }.map { it.part }
+    }
     /** An account that the person did not choose for the bill of its paper, or has not chosen yet: nothing gives it as the one to pay into. */
     private fun rejected(e: FolderEntry): Boolean {
         fun plain(a: String) = a.filterNot(Char::isWhitespace).uppercase()
-        return e.kind == "number" && e.label == FolderBill.ACCOUNT && e.source == FolderEntry.MAIL && e.fix.isEmpty() &&
-            bills.any { (b, i) -> b.source == e.source && b.sourceId == e.sourceId && i.account.isNotEmpty() && (plain(i.account) != plain(e.value) || i.check && i.why == FolderBill.ACCOUNT) }
+        return e.kind == "number" && e.label == FolderBill.ACCOUNT && e.source == FolderEntry.MAIL && e.fix.isEmpty() && (e.sourceId in notOwed ||
+            bills.any { (b, i) -> b.source == e.source && b.sourceId == e.sourceId && (i.account.isEmpty() && i.looked || i.account.isNotEmpty() && (plain(i.account) != plain(e.value) || i.check && i.why == FolderBill.ACCOUNT)) })
     }
     val numbers: List<FolderEntry> = newest.filter { (it.kind == "number" || it.kind == "person") && (it.replacedBy == null || !it.sure) && !rejected(it) }.sortedWith(compareBy({ it.at }, { it.id }))
 
@@ -233,7 +238,7 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
                 same(part.from, l.from.name.ifEmpty { l.from.code }) && same(part.to, l.to.name.ifEmpty { l.to.code })
         }
     }
-    private val activeSteps = now.filter { it.kind == "step" && !over(it) && it.id !in taken && it.id !in settledCases && !covered(it) }
+    private val activeSteps = now.filter { it.kind == "step" && !over(it) && it.id !in taken && it.id !in settledCases && !covered(it) && !(it.label == FolderBill.PAY && it.source == FolderEntry.MAIL && it.sourceId in notOwed && FolderBill.of(it) == null) }
     private val pendingSteps = newest.filter { it.kind == "step" && it.who == "person" && it.doubt == FolderEntry.NEW && !it.sure }
     private val endedSteps = (activeSteps + pendingSteps).mapNotNull { e -> (ended(e) ?: redone(e))?.let { e.id to it } }.toMap()
     /** Every open step of the folder, the person's first and then the others, soonest first. */
@@ -245,8 +250,8 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     }.sortedWith(compareBy({ if (it.who == "person") 0 else 1 }, { it.due.ifEmpty { "9999" } }, { it.id }))
     /** The steps of the bills of which nobody knows whether they are paid, see [BillCases.unknown]. They stay on the page, and nothing calls them open, due or late. */
     val unknownBills: Set<Long> by lazy { unknownCases.flatMap { c -> c.papers.map { it.step } }.toSet() }
-    /** Also what may be a second copy of a bill that is listed: that one asks for the money, or is paid, and the page asks whether they are the same. */
-    private val unknownCases by lazy { if (bills.isEmpty()) emptyList() else BillCases.of(this, zone, today).filter { it.unknown || it.open && it.compare?.rule == BillJoin.COPY } }
+    /** Also what may be a second copy of a bill that is listed: that one asks for the money, or is paid, and the page asks whether they are the same. And what the person may have sent themselves. */
+    private val unknownCases by lazy { if (bills.isEmpty()) emptyList() else BillCases.of(this, zone, today).filter { it.unknown || it.open && (it.compare?.rule == BillJoin.COPY || BillSide.asks(it.info)) } }
     /** The open bills that are not called late on the day after theirs, because a direct debit may have paid them and the page asks that then. Notices are planned ahead. */
     val collectedBills: Set<Long> by lazy {
         if (bills.none { it.second.paper in BillPaper.settled }) emptySet()

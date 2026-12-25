@@ -186,11 +186,29 @@ class BillsPageShotsUiTest {
             fun shut(what: String) { waits("Unlock to open the papers"); assertTrue("$what names the treatment", !there("treatment")); assertTrue("$what opens a paper", !there("Bill of ")) }
             go(letter); shut("the letter"); waits("The account is another one. Check it before you pay."); shot("35-medical-letter"); down("Same bill"); shot("35-medical-letter-2"); down("Unlock to open the papers"); shot("35-medical-letter-3")
             go(bill); shut("the bill"); shot("35-medical-bill")
+            page.runOnIdle { at = at.first to ""; turn++ }; down("Invoices you sent"); tap("Invoices you sent"); waits("Others pay these to you"); waits("187.40"); shot("35-medical-sent"); assertTrue("the invoice that was sent names somebody", !there("Ann Muster") && !there("From Alder"))
             page.runOnIdle { AppLock.unlock(ctx) }; go(letter); waits("Is this about the same treatment?"); down("Papers"); assertTrue(!there("Unlock to open the papers")); page.runOnIdle { AppLock.forgetOpen() }
             // The person answers, and the letter is a bill of its own section.
             go(letter); tap("Not the same"); page.waitUntil("its papers are open", 10_000) { !there("Unlock to open the papers") }
         } finally { shell("locksettings clear --old 1379"); prefs.update { it.copy(lockOn = before) }; AppLock.forgetOpen() }
     }
+    /** An invoice that the person may have sent: the question, both answers and the way back, and a bill that names nobody. */
+    private fun sent(size: Float, name: String) {
+        tag = name; scale(size)
+        page.runOnUiThread { page.activity.enableEdgeToEdge() }
+        page.setContent { CabooseTheme(theme) { val (id, spot) = at; if (id > 0) key(id, turn) { Box(id, spot) } } }
+        open(BillsPageSeed.Mode.SENT); waits("Have a look"); waits("12,450.00"); shot("36-page"); down("not counted"); shot("36-page-2"); down("Invoices you sent"); waits("1 invoice, nothing to pay"); shot("36-page-3")
+        open(BillsPageSeed.Mode.SENT, "Beispiel Studio OU"); waits("Did you send this invoice?"); assertTrue(!there("bank app") && !there("Other ways")); shot("37-question"); down("Yes, I sent it"); shot("37-question-2")
+        tap("No, I have to pay it"); waits("Pay by Thu 14 Jan 2027"); shot("37-no"); tap("Undo"); waits("Did you send this invoice?")
+        tap("Did you send this invoice?"); tap("Yes, I sent it"); waits("2 invoices, nothing to pay"); assertTrue(!there("Did you send this invoice?")); down("Invoices you sent"); tap("Invoices you sent"); waits("From Beispiel Studio OU"); shot("38-sent")
+        page.onAllNodesWithContentDescription("The invoice to Muster GmbH is a bill I have to pay").onFirst().performScrollTo().performClick(); waits("It is a bill to pay"); shot("38-sent-back"); back(); waits("Beispiel Studio OU")
+        open(BillsPageSeed.Mode.SENT, ""); waits("Caboose could not read who it is from"); shot("39-nameless"); down("Other ways"); shot("39-nameless-2")
+        open(BillsPageSeed.Mode.SENT, "Harbour Print"); waits("Do you have to pay this?"); waits("This may be paid already."); assertTrue(!there("bank app")); shot("41-paid-already"); down("I have to pay it"); shot("41-paid-already-2")
+        tap("I have to pay it"); waits("It is a bill to pay"); open(BillsPageSeed.Mode.SENT, "Harbour Print"); tap("It is paid"); waits("Marked paid")
+        open(BillsPageSeed.Mode.SENT, "Gable Roofing"); waits("12,450.00"); shot("40-large"); tap("More for this bill"); waits("I sent this invoice"); sheet = true; shot("40-menu"); sheet = false; tap("I sent this invoice"); waits("2 invoices, nothing to pay")
+    }
+    @Test fun sentNormal() = sent(1f, "normal")
+    @Test fun sentLargest() = sent(2f, "large")
     @Test fun medicalNormal() = medical(1f, "normal")
     @Test fun medicalLargest() = medical(2f, "large")
     @Test fun differsNormal() = differs(1f, "normal")

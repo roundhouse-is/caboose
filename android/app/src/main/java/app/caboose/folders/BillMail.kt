@@ -353,7 +353,7 @@ object BillMail {
                 bill.kind == BillJoin.COLLECTOR -> "Collector's letter"
                 else -> "Invoice"
             }
-            val money = listOf(bill.amount, bill.currency).filter(String::isNotEmpty).joinToString(" ")
+            val money = BillTotals.shown(bill.amount, bill.currency)
             val due = if (bill.paper in BillPaper.settled) "" else bill.due.takeIf { it.isNotEmpty() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }?.let { "pay by ${shortDay(it, today)}" }.orEmpty()
             return listOf(kind, money, due).filter(String::isNotEmpty).joinToString(", ")
         }

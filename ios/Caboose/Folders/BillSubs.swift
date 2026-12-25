@@ -101,7 +101,7 @@ nonisolated enum BillSubs {
         let money: String
         if let pm = perMonth, let py = perYear {
             money = "\(BillTotals.text(BillTotals.Money(currency: i.currency, cents: pm))) a month, \(BillTotals.text(BillTotals.Money(currency: i.currency, cents: py))) a year"
-        } else { money = [i.amount, i.currency].filter { !$0.isEmpty }.joined(separator: " ") }
+        } else { money = BillTotals.shown(i.amount, i.currency) }
         let due = Day(i.due)
         let next = due.map { shortDay($0, today) } ?? ""
         let termNone = d.term.value.lowercased() == none

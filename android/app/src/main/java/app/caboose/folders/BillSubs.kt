@@ -129,7 +129,7 @@ object BillSubs {
         val perMonth = when { cents == null -> null; d.billing == MONTH -> cents; d.billing == YEAR -> (cents + 6) / 12; else -> null }
         val perYear = when { cents == null -> null; d.billing == MONTH -> cents * 12; d.billing == YEAR -> cents; else -> null }
         val money = when {
-            perMonth == null || perYear == null -> listOf(i.amount, i.currency).filter(String::isNotEmpty).joinToString(" ")
+            perMonth == null || perYear == null -> BillTotals.shown(i.amount, i.currency)
             else -> "${BillTotals.text(BillTotals.Money(i.currency, perMonth))} a month, ${BillTotals.text(BillTotals.Money(i.currency, perYear))} a year"
         }
         val due = i.due.ifEmpty { null }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }

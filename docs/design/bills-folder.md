@@ -168,13 +168,42 @@ A billing service (a medical billing office, a collection agency) collects for s
 
 ### What a paper is
 
-What a paper is comes from the server's model, never from a word list: a bill to pay, a direct debit, a paid invoice, a receipt, or not a bill at all. It gives each field with the sentence it stands in, and code keeps only what stands on the paper: the amount among its amounts, a day among its days, the account among its accounts that check out, and every other value in its quote. A bill to pay needs an amount, and a payee or a day. An account is one way to pay: many bills have only a code or a link, so a bill without an account is kept, and says how it is paid. See [Ways to pay](../architecture/folders.md#ways-to-pay).
+What a paper is comes from the server's model, never from a word list: a bill to pay, a direct debit, a paid invoice, a receipt, or not a bill at all. It gives the fields of the paper with it, and code finds the line that each stands in and keeps only what is on the paper: the amount among its amounts, a day among its days, the account among its accounts that check out, and every other value in its line. A field that the model gave for the mail, but that stands on the paper that came with it, counts for the paper. A bill to pay needs an amount, and a payee or a day; in Your bills the amount alone is enough, because each bill is [looked at once more](#an-invoice-that-you-sent). An account is one way to pay: many bills have only a code or a link, so a bill without an account is kept, and says how it is paid. See [Ways to pay](../architecture/folders.md#ways-to-pay).
 
 The person is asked to look at the sum only for a reason, and the page names it: two readings that differ, a sum from before a payment was taken off, a paper with other sums that nothing explains when the server read none, words of a credit note or a direct debit, or codes that do not fit the print or each other. A paper with one sum is not asked about, also when nothing else on it confirms it.
 
-A direct debit is a case whose money is taken on its day: "Collected on 2 Jan", no Pay button and no reminder to pay. A receipt or a paid invoice with no bill to join is a paid case of its own, "Paid 21 Dec, by mail", counted in the month's sum. And when an invoice, its receipt and the mail about it are all there, they are one bill, not two or three: a receipt that names the invoice's number joins it by row 1.
+A direct debit is a case whose money is taken on its day: "Collected on 2 Jan", no Pay button and no reminder to pay. An invoice that was charged to a card or a wallet, or paid online, is a paid invoice, also when only the mail that it came with says so. One that will be charged by itself is a direct debit with its day. A link to pay with, or a payment that failed, leaves it a bill to pay. A receipt or a paid invoice with no bill to join is a paid case of its own, "Paid 21 Dec, by mail", counted in the month's sum. And when an invoice, its receipt and the mail about it are all there, they are one bill, not two or three: a receipt that names the invoice's number joins it by row 1.
 
 A mail or paper that gave no bill says so on its row, "No bill found in it.", and offers **Read it again**, which drops what it gave and reads it once more with the newest reading. The empty card, "No bills yet", shows only when the folder holds nothing at all: with papers found but no bill, the papers are shown without it.
+
+### An invoice that you sent
+
+Not every invoice in a mailbox is one to pay. A person who works for themselves has the invoices that they sent, often as a copy at another address. By such a paper somebody owes the person.
+
+Caboose knows the addresses of the person, and no company of theirs. So the server's model is asked about each open bill once, with the paper, its mail, to whom that mail went, and the addresses: who is paid, who is billed, where the person's own name stands, and whether the money was taken already. Its word alone hides no bill: only an answer of the person makes an invoice one that they sent.
+
+| What is known | The bill |
+|---|---|
+| The person is billed by name, whatever they answered before. A word that any mailbox may have, such as info or office, is no name | To pay |
+| The mail went to the person and nothing speaks against it | To pay |
+| The mail went to somebody else and the paper bills somebody else, or the model takes the person for the sender | One question: "Did you send this invoice?" |
+| The person said yes for this company before | An invoice that they sent, when it is to the same customer, or has the known account and its mail went to somebody else. Any other is asked about, also one with a new account |
+| The person said no for this company, or for a bill to the one who is billed now | To pay |
+
+| Answer | What follows |
+|---|---|
+| **Yes, I sent it** | The paper and its reminders leave the bills. Later invoices of that company to its customers ask nothing, and a bill to that company is one to pay |
+| **No, I have to pay it** | A bill to pay. Later ones of that company ask nothing, also with a new account, which the payment card still points out. That the person has to pay for a company does not make its own bills ones that they sent. What counted as sent by an earlier yes comes back. Another doubt, such as a credit note, is the next question |
+
+Until the answer the bill stands under **Have a look**, is in no sum, gives no notice and has no **Pay**. Both answers have **Undo**.
+
+An invoice that the person sent is never to pay, late, counted, a subscription or part of another bill, and its account is not offered to pay into. One quiet row at the end of the page, **Invoices you sent**, opens them, each with its paper and **This is a bill I have to pay**. The menu of a bill has **I sent this invoice** for one that nobody asked about.
+
+The papers of a [medical bill](#medical-bills) stay under the lock when the person sent it, with their mail. While the lock is shut its row says "An invoice" and names nobody, since the customer is a patient.
+
+The same look fills what a receipt or a bill lacks, such as its name. When the model names nobody, the sender of the mail does, if the paper has that name and the mailbox is one of that company, and else the title of the paper. It is never a person who passed the paper on, nor the one who is billed. An account that the paper gives as that of the one who pays is not the one to pay into.
+
+That money was taken, or will be, counts only with the words of the paper or the mail that say so. Without them, and for an invoice that was read as paid and looks open, the page asks "Do you have to pay this?" with **It is paid**, or **It is taken by itself**, and **I have to pay it**. A paper that gives money back is asked about as a possible credit note before it can be paid. A bill that nothing names is called "A bill", stands under **Have a look**, and its main button opens the paper. Bills of an earlier version are looked at once too, a few at each reading, and none that the person already said something about. The look changes no answer of the person: paid, not paid after all, the same bill or another one, no bill, the right account, a sum or a day. Earlier versions did not keep every such word, so a bill of theirs that is open is never called paid by the look.
 
 ### Medical bills
 
@@ -232,6 +261,7 @@ The state follows the papers and the person. Caboose never says "late" for a bil
 | With a collector | A collection agency writes for the creditor | red, "With Inkasso Beispiel" |
 | Disputed | The person marked it | none, "You disputed it" |
 | Direct debit | The paper says the money is collected | none, "Collected on 2 Jan" |
+| Not known | The person may have [sent it themselves](#an-invoice-that-you-sent) | amber, "Sent by you? Not known" |
 | Paid | See below | green, "Paid 21 Dec" |
 | Credit | A credit note or a refund | green, "Credit 12.40 EUR" |
 

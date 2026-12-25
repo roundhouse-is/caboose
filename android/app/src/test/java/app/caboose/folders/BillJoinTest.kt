@@ -102,11 +102,9 @@ class BillJoinTest {
         assertEquals(null, BillJoin.options(emptyList()))
     }
 
-    @Test fun `both prompts name every kind of paper, including not_bill`() {
-        val kinds = listOf("invoice", "reminder", "final", "collector", "debit", "receipt", "paid_invoice", "not_bill")
-        for (prompt in listOf(BillJoin.READING, BillPaper.READING)) for (k in kinds) {
-            assertTrue("missing $k in $prompt", prompt.contains(k))
-        }
+    @Test fun `the prompts name every kind of paper and every field`() {
+        for (k in listOf("invoice", "reminder", "final", "collector", "debit", "receipt", "paid_invoice", "not_bill")) assertTrue("missing $k", BillJoin.READING.contains(k))
+        for (k in BillPaper.FIELDS) assertTrue("missing $k", BillPaper.READING.contains(k))
     }
 
     @Test fun `a monthly debit or the receipt of the month before starts a new case, a receipt that may be of this bill asks`() {

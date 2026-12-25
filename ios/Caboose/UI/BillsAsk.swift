@@ -61,7 +61,7 @@ struct MaybePage: View {
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(fill: Ink.raised)
     }
-    private func add(_ i: FolderBill.Info) -> String { switch BillsPage.ask(i) { case .sum: "Add the amount"; case .day: "Add the day"; case .pay, .account: "Have a look" } }
+    private func add(_ i: FolderBill.Info) -> String { switch BillsPage.ask(i) { case .sum: "Add the amount"; case .day: "Add the day"; case .sent, .pay, .account: "Have a look" } }
     private func answer(_ m: BillsPage.Maybe, _ yes: Bool) {
         let undo = app.folders.word(folder) { $0.answerBills(folder, Set(m.mails.map(\.id)), bill: yes) }
         answers[m.sender] = Answer(yes: yes, undo: undo)
@@ -77,7 +77,7 @@ struct MaybePage: View {
     }
 }
 
-/// The one thing of a bill that could not be read or is in doubt, beside its paper: whether it has to be paid, the account, the total, or the day to pay by.
+/// The one thing of a bill that could not be read or is in doubt, beside its paper: whether the person sent it, whether it has to be paid, the account, the total, or the day to pay by.
 struct MissingPart: View {
     let folder: Folder, bill: BillCase, cases: [BillCase], state: FolderState, today: Day
     /// The rows under the lock, see `PrivatePapers`.
@@ -111,7 +111,16 @@ struct MissingPart: View {
             } shut: { Panel { UnlockRow(title: "Unlock to see the paper") } }
         }
         let ask = BillsPage.ask(bill.info)
-        if ask == .pay || ask == .account {
+        if ask == .sent {
+            // Who is billed by a medical paper is under the lock with it.
+            let shut = app.hides(BillCases.hidden(bill, covered)), told = { var i = bill.info; if shut { i.billedTo = "" }; return i }()
+            VStack(alignment: .leading, spacing: 8) {
+                Text(BillsPage.question(bill.info)).voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                Text(BillWords.glue(BillSide.line(told))).voice(.body).fixedSize(horizontal: false, vertical: true)
+            }
+            // Nobody knows which one is likely, so none stands out.
+            ActionPair { Button("No, I have to pay it") { sent(false) }.buttonStyle(OutlineButton()) } main: { Button("Yes, I sent it") { sent(true) }.buttonStyle(OutlineButton()) }
+        } else if ask == .pay || ask == .account {
             VStack(alignment: .leading, spacing: 8) {
                 Text(BillsPage.question(bill.info)).voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 Text(BillsPage.checkWhy(bill.info)).voice(.body).fixedSize(horizontal: false, vertical: true)
@@ -126,6 +135,7 @@ struct MissingPart: View {
             } else {
                 ActionPair {
                     if bill.info.why == Bill.Kind.collected.rawValue { Button("It is taken by itself") { fill("Taken by itself") { $0.fillBill(folder, step: bill.id, taken: true) } }.buttonStyle(OutlineButton()) }
+                    else if bill.info.why == FolderBill.paid { Button("It is paid", action: paid).buttonStyle(OutlineButton()) }
                     else { Button("Nothing to pay") { fill("Nothing to pay") { $0.fillBill(folder, step: bill.id, nothing: true) } }.buttonStyle(OutlineButton()) }
                 } main: { Button("I have to pay it") { fill("It is a bill to pay") { $0.fillBill(folder, step: bill.id, owed: true) } }.buttonStyle(MainButton()) }
             }
@@ -174,11 +184,54 @@ struct MissingPart: View {
                 }
         }
     }
+    private func paid() {
+        let ids = app.folders.word(folder) { $0.oldPaid(folder, [bill.id]) }
+        if !ids.isEmpty { say("Marked paid") { app.folders.word(folder) { $0.untell(folder, ids) } } }
+    }
+    /// The page stays after both answers: it asks what else is in doubt, or says that this is no bill any more.
+    private func sent(_ yes: Bool) {
+        Task {
+            let old = await app.folders.act(folder) { await $0.sentBill(folder, bill.id, sent: yes) }
+            guard !old.isEmpty else { return }
+            say(yes ? "Kept under Invoices you sent" : "It is a bill to pay") { Task { await app.folders.act(folder) { await $0.undo(folder, entries: old) } } }
+        }
+    }
     private func right(_ account: String) { fill("Account saved") { $0.fillBill(folder, step: bill.id, account: account) } }
     private func save() { typing = false; fill("Saved: \(total) \(currency)") { $0.fillBill(folder, step: bill.id, amount: total, currency: currency) } }
     private func fill(_ said: String, _ word: (FolderWork) -> FolderEntry?) {
         guard let old = app.folders.word(folder, word) else { return }
         say(said) { Task { await app.folders.act(folder) { await $0.undo(folder, entries: [old]) } } }
+    }
+}
+
+/// The invoices that the person sent: nothing on them is to pay. Each one opens its paper, and can go back to the bills.
+struct SentRows: View {
+    let folder: Folder, sent: [BillsPage.Sent]
+    /// The rows under the lock, see `PrivatePapers`.
+    let covered: Set<Int>
+    let open: (Int) -> Void
+    let say: (String, @escaping () -> Void) -> Void
+    @Environment(AppModel.self) private var app
+    @State private var shown = BillsPage.more
+    var body: some View {
+        Text(sent.isEmpty ? "Nothing here any more." : "Others pay these to you, so there is nothing to pay.").voice(.body).fixedSize(horizontal: false, vertical: true).padding(.vertical, 8).plainRow().listRowSeparator(.hidden)
+        ForEach(sent.prefix(shown)) { one in
+            let s = app.hides(one.hidden(covered)) ? one.shut : one, named = s.name != BillSide.nameless
+            VStack(alignment: .leading, spacing: 8) {
+                MoneyRow(name: s.name, amount: s.amount, line: s.line, lamp: .off, spoken: [named ? "Invoice to \(s.name)" : s.name, s.amount, s.line].filter { !$0.isEmpty }.joined(separator: ". ") + ".") { open(s.mail) }
+                if folder.state == .kept {
+                    Button("This is a bill I have to pay") { back(s) }.buttonStyle(OutlineButton()).accessibilityLabel("\(named ? "The invoice to \(s.name)" : "This invoice") is a bill I have to pay")
+                }
+            }
+            .padding(.vertical, 8).plainRow().listRowSeparator(.visible)
+        }
+        if sent.count > shown { GoRow(title: "\(sent.count - shown) more") { shown += BillsPage.more }.plainRow() }
+    }
+    private func back(_ s: BillsPage.Sent) {
+        Task {
+            let old = await app.folders.act(folder) { await $0.sentBill(folder, s.id, sent: false) }
+            if !old.isEmpty { say("It is a bill to pay") { Task { await app.folders.act(folder) { await $0.undo(folder, entries: old) } } } }
+        }
     }
 }
 

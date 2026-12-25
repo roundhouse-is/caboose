@@ -62,6 +62,12 @@ nonisolated enum BillTotals {
         return units * 100 + (Int(fraction) ?? 0)
     }
 
+    /// The `amount` of a bill with its `currency` as it is shown, or as the paper has it when it is no plain number.
+    static func shown(_ amount: String, _ currency: String) -> String {
+        if amount.contains("."), let c = cents(amount) { return text(.init(currency: currency, cents: c)) }
+        return [amount, currency].filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
     /// "1,250.00 EUR": thousands apart by a comma, two decimals, then the currency when there is one.
     static func text(_ m: Money) -> String {
         let units = String(m.cents / 100), grouped = stride(from: units.count, to: 0, by: -3).reversed().map { end -> String in

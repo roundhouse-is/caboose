@@ -6,7 +6,8 @@ nonisolated struct BillCase: Equatable, Identifiable, Sendable {
     /// The light beside the words of a state. Always with words; red only for what is late.
     enum Lamp: String, Sendable { case off = "", amber, red, green }
     let id: Int, info: FolderBill.Info, due: Day?, paid: Day?, open: Bool
-    let name: String, amount: String, payBy: String, state: String, lamp: Lamp, spoken: String
+    var name: String
+    let amount: String, payBy: String, state: String, lamp: Lamp, spoken: String
     /// The section it is drawn in and how it came there, see `BillSections`.
     var section = BillSections.oneOff, how = BillSections.rule
     /// Whose account the bill is paid to, when that is not the creditor named in `name`: a billing service. Blank otherwise.
@@ -82,6 +83,10 @@ nonisolated enum BillCases {
     /// A bill that came to the folder more than this many days past its day may have been paid long ago.
     private static let longPast = 30
     static let unknownState = "Paid? Not known"
+    /// Nobody knows whether the person has to pay the bill or sent it, see `BillSide`.
+    static let notKnown = "Sent by you? Not known"
+    /// The name of a bill when neither the paper, its title nor its mail names who sent it.
+    static let nameless = "A bill"
 
     /// True for a bill that was found long past its day, with no reminder after it: most likely it was paid, and nothing says so. It is not
     /// called late and gives no notice. A bill that got late while the folder knew it stays late, and so does one that the person said is not paid.
@@ -91,13 +96,13 @@ nonisolated enum BillCases {
     }
 
     /// The case of the bill `info` of step `id`, which the person said was paid on `paid`, or that is still open when that is nil.
-    static func `case`(_ id: Int, _ info: FolderBill.Info, paid: Day?, today: Day, open: Bool? = nil, pick: BillSections.Pick? = nil, reminders: Int = 1, paidProof: BillMail.PaidProof? = nil) -> BillCase {
+    static func `case`(_ id: Int, _ info: FolderBill.Info, paid: Day?, today: Day, open: Bool? = nil, pick: BillSections.Pick? = nil, reminders: Int = 1, paidProof: BillMail.PaidProof? = nil, title: String = "") -> BillCase {
         let pick = pick ?? BillSections.of(info, "")
         let open = open ?? (paid == nil)
         let due = info.due.isEmpty ? nil : Day(info.due)
-        let name = !info.creditor.isEmpty ? info.creditor : info.payee.isEmpty ? "A bill" : info.payee
+        let name = [FolderBill.who(info.creditor.isEmpty ? info.payee : info.creditor), title, nameless].first { !$0.isEmpty }!, asks = BillSide.asks(info)
         let paidTo = !info.creditor.isEmpty && BillSections.payeeKey(info.creditor) != BillSections.payeeKey(info.payee) ? info.payee : ""
-        let amount = [info.amount, info.currency].filter { !$0.isEmpty }.joined(separator: " ")
+        let amount = BillTotals.shown(info.amount, info.currency)
         // A direct debit names the day it takes the money, and a receipt the day it was paid: neither is a day to pay by.
         let settledByPaper = BillPaper.settled.contains(info.paper)
         let own = settledByPaper ? Day(info.paid) : nil
@@ -105,7 +110,9 @@ nonisolated enum BillCases {
         let proof = paidProof ?? (settledByPaper && info.paper != BillPaper.debit && !info.paid.isEmpty ? BillMail.PaidProof(how: BillMail.howMail, who: info.payee, day: info.paid) : nil)
         let left = due.map { today.days(to: $0) }
         let state: String, said: String, lamp: BillCase.Lamp
-        if settledByPaper {
+        if open, asks {
+            (state, said, lamp) = (notKnown, notKnown, .amber)
+        } else if settledByPaper {
             let w = info.paper == BillPaper.debit ? (own.map { $0 < today ? "Collected \(short($0, today)), not checked" : "Collected on \(short($0, today))" } ?? "Direct debit")
                 : (own.map { "Paid \(short($0, today)), by mail" } ?? "Paid, by mail")
             (state, said, lamp) = (w, w, info.paper == BillPaper.debit ? .off : .green)
@@ -131,7 +138,7 @@ nonisolated enum BillCases {
             (state, said, lamp) = ("To pay", "To pay", .off)
         }
         let payBy: String, payBySaid: String?
-        if !open || settledByPaper { (payBy, payBySaid) = ("", nil) }
+        if !open || settledByPaper || asks { (payBy, payBySaid) = ("", nil) }
         else if let due, let left {
             (payBy, payBySaid) = left == 0 ? ("Pay by today", "Pay by today.") : ("Pay by \(FolderBill.day(due, today))", "Pay by \(long(due, today)).")
         } else { (payBy, payBySaid) = ("No pay-by day", "No pay-by day.") }
@@ -147,9 +154,10 @@ nonisolated enum BillCases {
     /// paper came with and its whole conversation, their other papers, and the same paper from another mail with that mail. The
     /// paper of a bill of another section is not, also when it came along with a medical one. Each with the name of its bill, which
     /// is all that a row says of it while the lock is shut. `said` has what the person said about a paper, which counts before this rule: one that
-    /// is not private any more is left out, and so are the mails of a bill once all its papers are.
+    /// is not private any more is left out, and so are the mails of a bill once all its papers are. A medical invoice that the person sent is
+    /// locked as any medical bill, see `sent`.
     static func medical(_ state: FolderState, zone: TimeZone, today: Day, cases: [BillCase]? = nil, said: [Int: Bool] = [:]) -> [Int: String] {
-        let cases = cases ?? of(state, zone: zone, today: today), sick = cases.filter(\.medical)
+        let cases = (cases ?? of(state, zone: zone, today: today)) + sent(state, today), sick = cases.filter(\.medical)
         guard !sick.isEmpty else { return [:] }
         let reach = Reach(state), papers = reach.papers, bills = sick.map { (name: $0.name, own: reach.own($0)) }
         let free = cases.filter { !$0.medical }.reduce(into: Set<Int>()) { $0.formUnion(reach.own($1)) }.intersection(papers).subtracting(bills.reduce(into: Set<Int>()) { $0.formUnion($1.own) })
@@ -162,10 +170,23 @@ nonisolated enum BillCases {
         for (b, l) in zip(bills, all) { for id in asking(l, b.own.union(l)) where names[id] == nil { names[id] = b.name } }
         return names
     }
+    /// The invoices that the person sent as the cases that the lock knows, each with the one name that a row may show of it. They are no bills.
+    static func sent(_ state: FolderState, _ today: Day) -> [BillCase] {
+        let kept = state.timeline.compactMap { e in BillSide.of(e).map { (e, $0) } }
+        if kept.isEmpty { return [] }
+        let mails = Dictionary(state.mails.map { ($0.id, $0) }) { a, _ in a }
+        return kept.map { e, i in
+            let text = mails[e.mail].map { FolderPapers.speaker($0, state.mails).text } ?? ""
+            var c = `case`(e.id, i, paid: nil, today: today, open: false, pick: BillSections.of(i, text))
+            c.name = BillSide.nameless; c.besideMedical = i.lock
+            c.papers = [CasePaper(step: e.id, mail: e.mail, label: label(i, 1), day: Day(e.at, state.zone), info: i)]
+            return c
+        }
+    }
     /// The papers that Make private and Not private any more on the page of each bill are about: its own, those that say it is paid, and for a
     /// medical one everything that `medical` puts under the lock with it, so that one word opens it all. A paper of another bill stays out.
-    static func papers(_ state: FolderState, _ cases: [BillCase]) -> [Int: Set<Int>] {
-        let reach = Reach(state), own = cases.map { (bill: $0, papers: reach.own($0)) }
+    static func papers(_ state: FolderState, _ cases: [BillCase], sent: [BillCase] = []) -> [Int: Set<Int>] {
+        let reach = Reach(state), own = (cases + sent).map { (bill: $0, papers: reach.own($0)) }
         return Dictionary(uniqueKeysWithValues: own.map { c, mine in
             guard c.medical else { return (c.id, mine.intersection(reach.papers)) }
             let others = own.reduce(into: Set<Int>()) { if $1.bill.id != c.id { $0.formUnion($1.papers) } }
@@ -260,7 +281,9 @@ nonisolated enum BillCases {
             }
             let text = state.mails.first { $0.id == steps[controller.id]!.mail }.map { FolderPapers.words($0, state.mails) } ?? ""
             let reminders = g.claims.filter { $0.info.kind == BillJoin.reminder }.count
-            var c = `case`(newest.id, info, paid: paid, today: today, open: isOpen, pick: BillSections.of(info, text), reminders: reminders, paidProof: paidProof)
+            // The paper's own title names a bill whose payee nobody could read.
+            let title = !info.creditor.isEmpty || !info.payee.isEmpty ? "" : g.items.reversed().lazy.compactMap { x in state.mails.first { $0.id == steps[x.id]!.mail }?.title }.first { !$0.isBlank } ?? ""
+            var c = `case`(newest.id, info, paid: paid, today: today, open: isOpen, pick: BillSections.of(info, text), reminders: reminders, paidProof: paidProof, title: title)
             c.papers = papers(g)
             c.sums = BillJoin.message(g)
             if isOpen { c.otherAccount = BillJoin.otherAccount(g) }

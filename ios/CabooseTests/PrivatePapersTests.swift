@@ -117,11 +117,12 @@ import UIKit
                 let steps = try bills.map { b in
                     var i = info(b); let mail = try #require(b["mail"]?.count)
                     if let ask = b["ask"]?.count { i.join = BillJoin.ask; i.ask = ask; i.rule = 1 }
-                    return try step(i, mail, id: try #require(b["id"]?.count))
+                    let e = try step(i, mail, id: try #require(b["id"]?.count))
+                    return b["sent"] == nil ? e : BillSide.sent(e, i, by: true)
                 }
                 let state = FolderState(mails, steps, zone: zone), cases = BillCases.of(state, zone: zone, today: today)
                 let card = BillLink.Card(info: info(o), paper: (o["in"]?.text ?? "bills") == key ? o["paper"]?.count : nil, from: o["from"]?.flag == true)
-                var f = BillLink.of(card, same: Set((o[same]?.items ?? []).compactMap(\.count)), cases, under: Set(BillCases.medical(state, zone: zone, today: today, cases: cases, said: said).keys)); f.open = key == "bills"
+                var f = BillLink.of(card, same: Set((o[same]?.items ?? []).compactMap(\.count)), cases, under: Set(BillCases.medical(state, zone: zone, today: today, cases: cases, said: said).keys), sent: BillCases.sent(state, today)); f.open = key == "bills"
                 return f
             })
             let asks = BillLink.asks(o["mark"]?.flag, page: o["page"]?.flag == true, found)

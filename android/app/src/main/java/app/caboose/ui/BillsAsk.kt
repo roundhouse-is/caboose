@@ -87,10 +87,15 @@ internal fun MaybePage(f: Folder, view: BillsView, nav: BillsNav, state: FolderS
 internal fun MissingPage(f: Folder, c: BillCase, cases: List<BillCase>, state: FolderState, files: List<FolderFile>, covered: Set<Long>, today: LocalDate, onPaper: (Long) -> Unit, snack: SnackbarHostState, /** Not one of this page, which an answer closes. */ scope: CoroutineScope, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val ask = BillsPage.ask(c.info)
-    fun fill(said: String, more: Boolean, word: suspend (FolderWork) -> FolderEntry?) {
-        FolderDesk.word(ctx, f.id) { w -> val old = word(w) ?: return@word; scope.launch { if (snack.offerUndo(ctx, said)) FolderDesk.word(ctx, f.id) { it.undo(f.id, entries = listOf(old)) } } }
+    fun say(said: String, more: Boolean, word: suspend (FolderWork) -> List<FolderEntry>) {
+        FolderDesk.word(ctx, f.id) { w -> val old = word(w).ifEmpty { return@word }; scope.launch { if (snack.offerUndo(ctx, said)) FolderDesk.word(ctx, f.id) { it.undo(f.id, entries = old) } } }
         // With the day missing too the page goes on to that.
         if (!more) onBack()
+    }
+    fun fill(said: String, more: Boolean, word: suspend (FolderWork) -> FolderEntry?) = say(said, more) { listOfNotNull(word(it)) }
+    fun paid() {
+        FolderDesk.word(ctx, f.id) { w -> val ids = w.oldPaid(f.id, setOf(c.id)).ifEmpty { return@word }; scope.launch { if (snack.offerUndo(ctx, "Marked paid")) FolderDesk.word(ctx, f.id) { it.untell(f.id, ids) } } }
+        onBack()
     }
     Shown(c.name, onBack) {
         // What was said before this question came up can still be taken back.
@@ -108,7 +113,18 @@ internal fun MissingPage(f: Folder, c: BillCase, cases: List<BillCase>, state: F
             }
             Text(if (m.isPaper) "Tap the paper to see it large." else "Tap the mail to read it.", style = T.small, color = C.text2)
         } else if (m != null) Panel { UnlockRow("Unlock to see the paper") { onPaper(m.id) } }
-        if (ask == BillsPage.Ask.PAY || ask == BillsPage.Ask.ACCOUNT) {
+        if (ask == BillsPage.Ask.SENT) {
+            // What else is in doubt is asked on this page after a no.
+            val then = remember(c, m) { state.bills.firstOrNull { it.first.id == c.id }?.first?.let { e -> FolderBill.of(BillSide.pays(e, c.info, m?.text.orEmpty(), m?.let(FolderBill::codes).orEmpty())) } }
+            fun answer(sent: Boolean) = say(if (sent) "Kept under Invoices you sent" else "It is a bill to pay", !sent && (then?.check == true || then?.missing?.isNotEmpty() == true)) { it.sentBill(f.id, c.id, sent) }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(BillsPage.question(c.info), style = headText(), color = C.text)
+                // Who is billed by a medical paper is under the lock with it.
+                Text(glue(BillSide.line(if (billLocked(c, covered)) c.info.copy(billedTo = "") else c.info)), style = T.body, color = C.text)
+            }
+            // Nobody knows which one is likely, so none stands out.
+            ButtonPair { OutlineButton("No, I have to pay it") { answer(false) }; OutlineButton("Yes, I sent it") { answer(true) } }
+        } else if (ask == BillsPage.Ask.PAY || ask == BillsPage.Ask.ACCOUNT) {
             val codes = remember(m) { m?.let(FolderBill::codes).orEmpty() }
             // What else is in doubt is asked on this page next.
             fun answer(said: String, account: String = "") { val then = FolderBill.answered(c.info, m?.text.orEmpty(), codes, account); fill(said, then.check || then.missing.isNotEmpty()) { it.fillBill(f.id, c.id, account = account, owed = account.isEmpty()) } }
@@ -125,6 +141,7 @@ internal fun MissingPage(f: Folder, c: BillCase, cases: List<BillCase>, state: F
                 OutlineButton("Later", Modifier.fillMaxWidth(), onClick = onBack)
             } else ButtonPair {
                 if (c.info.why == app.caboose.bills.Bill.COLLECTED) OutlineButton("It is taken by itself") { fill("Taken by itself", false) { it.fillBill(f.id, c.id, taken = true) } }
+                else if (c.info.why == FolderBill.PAID) OutlineButton("It is paid") { paid() }
                 else OutlineButton("Nothing to pay") { fill("Nothing to pay", false) { it.takeOut(f.id, c.id).firstOrNull() } }
                 PrimaryButton("I have to pay it") { answer("It is a bill to pay") }
             }
@@ -159,6 +176,25 @@ internal fun MissingPage(f: Folder, c: BillCase, cases: List<BillCase>, state: F
             }
             Text("Without a day it stands last under To pay next, and nothing reminds you.", style = T.small, color = C.text2)
         }
+    }
+}
+
+/** The invoices that the person sent: nothing on them is to pay. Each one opens its paper, and can go back to the bills. */
+@Composable
+internal fun SentPage(f: Folder, sent: List<BillsPage.Sent>, /** The rows under the lock, see [PrivatePapers.covered]. */ covered: Set<Long>, closed: Boolean, snack: SnackbarHostState, scope: CoroutineScope, onPaper: (Long) -> Unit, onBack: () -> Unit) {
+    val ctx = LocalContext.current; var shown by remember { mutableIntStateOf(BillsPage.MORE) }
+    fun back(s: BillsPage.Sent) = FolderDesk.word(ctx, f.id) { w ->
+        val old = w.sentBill(f.id, s.id, sent = false).ifEmpty { return@word }
+        scope.launch { if (snack.offerUndo(ctx, "It is a bill to pay")) FolderDesk.word(ctx, f.id) { it.undo(f.id, entries = old) } }
+    }
+    Shown("Invoices you sent", onBack) {
+        if (snack.currentSnackbarData != null) SnackbarHost(snack, Modifier.fillMaxWidth()) { Snackbar(it, actionOnNewLine = bigText()) }
+        Text(if (sent.isEmpty()) "Nothing here any more." else "Others pay these to you, so there is nothing to pay.", style = T.body, color = C.text)
+        for (one in sent.take(shown)) key(one.id) { val s = if (lockHides(one.hidden(covered))) one.shut else one; Panel { Column(Modifier.fillMaxWidth()) {
+            MoneyRow(s.name, s.amount, s.line, Lamp.none, "", listOf(if (s.name == BillSide.NAMELESS) s.name else "Invoice to ${s.name}", s.amount, s.line).filter { it.isNotEmpty() }.joinToString(". ") + ".") { onPaper(s.mail) }
+            if (!closed) { Rule(); Box(Modifier.fillMaxWidth().padding(14.dp)) { OutlineButton("This is a bill I have to pay", Modifier.fillMaxWidth(), spoken = "${if (s.name == BillSide.NAMELESS) "This invoice" else "The invoice to ${s.name}"} is a bill I have to pay") { back(s) } } }
+        } } }
+        if (sent.size > shown) Panel { GoRow("${sent.size - shown} more", "", "show them") { shown += BillsPage.MORE } }
     }
 }
 

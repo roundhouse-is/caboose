@@ -16,6 +16,8 @@ nonisolated enum RecipeParts {
         case subs([BillsPage.Taken])
         /// The way to every bill, with how many there are.
         case all(String)
+        /// The one quiet row that opens the invoices that the person sent.
+        case sent(String)
         /// A folder whose bills would be drawn has none yet.
         case empty
         case papers, mails
@@ -23,12 +25,12 @@ nonisolated enum RecipeParts {
 
     /// The parts of `r` for a folder with `cases`, or nil when nothing of it can be drawn. `senders` are those whose mails may be bills. While the
     /// `first` look goes on there is no month and no question about old bills: half a sum is a wrong sum, and a reminder may still come.
-    static func of(_ r: Recipe, _ cases: [BillCase], today: Day, senders: Int = 0, first: Bool = false) -> [Part]? {
+    static func of(_ r: Recipe, _ cases: [BillCase], today: Day, senders: Int = 0, first: Bool = false, sent: Int = 0) -> [Part]? {
         // A bill holds its papers and mails, so a page of bills has no lists of them.
         let bills = r.blocks.contains { $0.block == "due" || isBills($0) }
         var parts: [Part] = [], all: Part?
         func add(_ p: Part) { if !parts.contains(p) { parts.append(p) } }
-        if bills, cases.isEmpty, senders == 0 { add(.empty) }
+        if bills, cases.isEmpty, senders == 0, sent == 0 { add(.empty) }
         for b in r.blocks {
             if b.block == "due" {
                 let old = first ? [] : BillsPage.old(cases), next = BillsPage.next(cases), needs = BillsPage.needs(cases)
@@ -43,6 +45,7 @@ nonisolated enum RecipeParts {
             else if b.block == "papers", !bills { add(.papers) } else if b.block == "mails", !bills { add(.mails) }
         }
         if let all { add(all) }
+        if bills, sent > 0 { add(.sent(BillsPage.sentLine(sent))) }
         return parts.isEmpty ? nil : parts
     }
 

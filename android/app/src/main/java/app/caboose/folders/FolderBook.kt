@@ -35,7 +35,7 @@ internal class FolderBook(private val name: String, said: String, private val s:
         return if (e.source == FolderEntry.LETTER) "A letter on paper" + if (e.mine) ", corrected by hand" else "" else if (e.said || n == null) "Noted by hand on ${day(e.at)}" else if (e.mine) "$n, corrected by hand" else "$n"
     }
     private fun what(e: FolderEntry): String = Leg.of(e)?.let { it.title(e.words) + if (it.cancelled) ", cancelled" else "" }
-        ?: (e.words + (if (e.kind == "money") ": " + FolderState.shown(e) else if (e.kind == "step") " (${if (e.id in s.unknownBills) "not known if paid" else if (e.who == "person") "to do" else "the others do it"}${FolderCheck.date(e.due)?.let { ", by ${it.format(short)}" }.orEmpty()})" else if (FolderCheck.date(e.value) != null) ": " + day(e.value) else ""))
+        ?: (e.words + (if (e.kind == "money") ": " + FolderState.shown(e) else if (e.kind == "step") " (${if (FolderBill.of(e)?.let(BillSide::asks) == true) "not known if the person sent it" else if (e.id in s.unknownBills) "not known if paid" else if (e.who == "person") "to do" else "the others do it"}${FolderCheck.date(e.due)?.let { ", by ${it.format(short)}" }.orEmpty()})" else if (FolderCheck.date(e.value) != null) ": " + day(e.value) else ""))
 
     /** What is ahead, soonest first. */
     private fun ahead(): List<List<String>> {

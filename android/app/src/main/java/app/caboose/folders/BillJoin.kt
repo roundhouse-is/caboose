@@ -32,13 +32,14 @@ object BillJoin {
     /** The labels of an entry of kind [KIND] whose value is an amount, and those whose value is a number. */
     val AMOUNTS = setOf("claim", "fee", "interest", "costs")
     val NUMBERS = setOf("number", "earlier")
-    private val WHAT = setOf("invoice", REMINDER, FINAL, COLLECTOR, DEBIT, RECEIPT, PAID, NOT_BILL)
+    val WHAT = setOf("invoice", REMINDER, FINAL, COLLECTOR, DEBIT, RECEIPT, PAID, NOT_BILL)
 
     /** The words that the reading is asked with, after the entry kinds. Static, so that the prefix of a turn stays as it was. */
     const val READING = "bill: for a paper about a debt. label says what the paper is: invoice, reminder (it asks again for a bill that came earlier), final (the last paper before collection, court or other steps), collector (an agency writes for the creditor), " +
-        "debit (the money is taken from the person's account by direct debit, so nothing has to be paid), receipt (a confirmation that a payment was made), paid_invoice (an invoice that is already paid) or not_bill (not a bill: a statement, a contract, an advert or general terms). " +
+        "debit (the money is taken by direct debit or automatic payment, or will be, so nothing has to be paid), receipt (a confirmation that a payment was made), paid_invoice (an invoice that is already paid, also one that was charged to a card or a wallet or paid online) or not_bill (not a bill: a statement, a contract, an advert or general terms). " +
+        "A payment that failed or was declined, or a link to pay with, leaves it an invoice. " +
         "value is the paper's own word for it, copied sign by sign, like Zahlungserinnerung, and the agency's name for a collector. Never take a reminder from a higher amount alone. " +
-        "More entries of kind bill, each with its own quote, say what the paper lists: number (the invoice number of the paper, or of the bill it asks for again, never a customer, contract or account number), " +
+        "More entries of kind bill, each with its own quote, say what the paper lists: " +
         "earlier (the number of an earlier invoice that the paper names), claim (the amount of that earlier invoice, when the paper lists it), and fee, interest or costs (a line that adds to the total). The value of those four is the amount and its currency."
 
     /** A line of a paper that adds to its total. [label] is claim, fee, interest or costs. */

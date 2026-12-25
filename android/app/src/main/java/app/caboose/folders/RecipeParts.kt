@@ -17,6 +17,8 @@ object RecipeParts {
     data class Subs(val subs: List<BillsPage.Taken>) : Part
     /** The one row that opens every bill by section. */
     data class All(val line: String) : Part
+    /** The one quiet row that opens the invoices that the person sent. */
+    data class Sent(val line: String) : Part
     /** A folder whose bills would be drawn has none yet. */
     data object Empty : Part
     data object Papers : Part
@@ -26,11 +28,11 @@ object RecipeParts {
      * The parts of [r] for a folder with [cases], or null when nothing of it can be drawn. [senders] are those whose mails may be bills. While the
      * [first] look goes on there is no month and no question about old bills: half a sum is a wrong sum, and a reminder may still come.
      */
-    fun of(r: Recipe, cases: List<BillCase>, today: java.time.LocalDate, senders: Int = 0, first: Boolean = false): List<Part>? {
+    fun of(r: Recipe, cases: List<BillCase>, today: java.time.LocalDate, senders: Int = 0, first: Boolean = false, sent: Int = 0): List<Part>? {
         // A bill holds its papers and mails, so a page of bills has no lists of them.
         val bills = r.blocks.any { it.block == "due" || it.isBills }
         val parts = buildList {
-            if (bills && cases.isEmpty() && senders == 0) add(Empty)
+            if (bills && cases.isEmpty() && senders == 0 && sent == 0) add(Empty)
             var all: All? = null
             for (b in r.blocks) when {
                 b.block == "due" -> {
@@ -46,6 +48,7 @@ object RecipeParts {
                 b.block == "mails" -> if (!bills) add(Mails)
             }
             all?.let(::add)
+            if (bills && sent > 0) add(Sent(BillsPage.sentLine(sent)))
         }
         return parts.distinct().takeIf { it.isNotEmpty() }
     }

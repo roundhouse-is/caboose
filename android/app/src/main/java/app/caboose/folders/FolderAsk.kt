@@ -117,7 +117,8 @@ object FolderAsk {
         FolderState.shown(e).let { if (it.isNotEmpty()) append(if (e.words.isEmpty()) "" else ": ").append(MailText.header(it)) }
         Leg.of(e)?.let { l -> listOf(l.from.address, l.from.phone, back(l), l.people.joinToString("; ") { "${it.name} ${it.seat}".trim() }).filter { it.isNotEmpty() }.forEach { append(", ").append(MailText.header(it)) } }
         FolderCheck.date(e.due)?.let { append(", by ").append(FolderState.on(it)) }
-        if (e.id in s.unknownBills) append(" (nobody knows whether it is paid: not open, not late)")
+        if (FolderBill.of(e)?.let(BillSide::asks) == true) append(" (nobody knows whether the person sent this invoice or has to pay it: not open, not late)")
+        else if (e.id in s.unknownBills) append(" (nobody knows whether it is paid: not open, not late)")
         append(" [").append(source(w, e)).append("] [e").append(e.id).append(']')
         if (e.mine && (!e.said || e.was.isNotEmpty())) append(" CORRECTED BY THE USER")
         if (e.kind != "step") s.before(e)?.let { append(" Before: ").append(MailText.header(FolderState.shown(it))).append('.') }

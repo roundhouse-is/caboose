@@ -37,12 +37,14 @@ object BillLink {
      * is the same it may be another bill, so one medical bill with it is enough. A card that came from Your bills and finds nothing there asks while
      * a medical bill is there, as it may be of one that is gone. Any other was never of a bill in Your bills.
      */
-    fun of(card: Card, same: Set<Long>, cases: List<BillCase>, under: Set<Long>): Found {
+    fun of(card: Card, same: Set<Long>, cases: List<BillCase>, under: Set<Long>, /** The invoices that the person sent, see [BillCases.sent]. A card may be of one from when it was a bill. */ sent: List<BillCase> = emptyList()): Found {
         val rows = same.ifEmpty { setOf(card.paper) - 0L }; val into = BillJoin.payInto(card.info)
         fun infos(c: BillCase) = c.papers.map { it.info } + c.info
         val sure = cases.filter { c -> c.papers.any { it.mail in rows } }.ifEmpty { cases.filter { c -> infos(c).any { exact(card.info, it) } } }
         val like = sure.ifEmpty { cases.filter { c -> into.isNotEmpty() && infos(c).any { BillJoin.payInto(it) == into } } }
-        val medical = rows.any { it in under } || if (like.isEmpty()) card.from && cases.any { it.medical } else like.any { BillCases.hidden(it, under) }
+        // The surest that is found counts, as among the bills.
+        val out = if (sure.isNotEmpty()) emptyList() else sent.filter { c -> infos(c).any { exact(card.info, it) || into.isNotEmpty() && BillJoin.payInto(it) == into } }
+        val medical = rows.any { it in under } || if (like.isEmpty() && out.isEmpty()) card.from && (cases + sent).any { it.medical } else (like + out).any { BillCases.hidden(it, under) }
         return Found(medical, sure.singleOrNull(), if (sure.isNotEmpty()) 2 else if (like.isNotEmpty()) 1 else 0, noted = cases.firstOrNull { c -> card.paper != 0L && c.papers.any { it.mail == card.paper } })
     }
     /** What several folders say, the open one first: the surest counts, and one that is medical is enough among those. */
@@ -76,7 +78,7 @@ object BillLink {
         return among(bills.map { b ->
             val state = FolderState(b.mails, FolderPapers.counted(b.mails, b.entries), zone); val cases = BillCases.of(state, zone, today)
             val said = PrivatePapers.said(ctx, state, b.files); val twins = b.files.filter { f -> FolderFiles.file(ctx, f).let { it.length() in sizes && hash(it) in hashes } }.map { it.id }.toSet()
-            of(if (b.id == card.folder) card else card.copy(paper = 0), state.papers.filter { it.file in twins }.map { it.id }.toSet(), cases, PaperLock.rows(state, BillCases.medical(state, b.files, zone, today, said, cases), said).keys).copy(folder = b.id, open = b.open)
+            of(if (b.id == card.folder) card else card.copy(paper = 0), state.papers.filter { it.file in twins }.map { it.id }.toSet(), cases, PaperLock.rows(state, BillCases.medical(state, b.files, zone, today, said, cases), said).keys, BillCases.sent(state, zone, today)).copy(folder = b.id, open = b.open)
         })
     }
     /** Every Your bills that the person has, the open one first, each time one of them changes. */

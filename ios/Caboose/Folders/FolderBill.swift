@@ -36,6 +36,18 @@ nonisolated enum FolderBill {
         var noPay = ""
         /// The account that the person took where the print and the code of the paper name two, so that the payment card does not ask again.
         var chosen = ""
+        /// Who has to pay the paper, as it names them.
+        var billedTo = ""
+        /// What the person answered to "Did you send this invoice?", see `BillSide`: `sent` or `pays`, blank when nobody asked.
+        var side = ""
+        /// The model was asked whose bill it is and whether its money was taken, or the person said something of it, see `BillSide`.
+        var looked = false
+        /// Kept by a version that keeps every word of the person on the bill. Of an older one nobody knows whether they said that it is not paid after all.
+        var marked = false
+        /// Nothing shows that the mail of it went to somebody else, so an answer about another invoice of its issuer is not enough to call it sent, see `BillSide.answered`.
+        var direct = false
+        /// The papers of this invoice that the person sent were under the lock as those of a medical bill, or of what may be one, see `BillCases.medical`.
+        var lock = false
         /// All the ways to pay that stand on it, the best first: `account`, `code`, `link`, and always `paper`.
         var ways: [String] { [account.isEmpty ? nil : FolderBill.account, codes.isEmpty ? nil : FolderBill.code, link.isEmpty ? nil : FolderBill.link, FolderBill.paper].compactMap(\.self) }
         /// What a bill to pay does not say, never guessed: `amount`, `day`.
@@ -48,13 +60,13 @@ nonisolated enum FolderBill {
         init(payee: String = "", amount: String = "", currency: String = "", due: String = "", counted: Bool = false, account: String = "", reference: String = "",
              section: String = "", how: String = "", check: Bool = false, why: String = "", creditor: String = "", doctor: String = "", treated: String = "",
              kind: String = "", word: String = "", number: String = "", names: String = "", collector: String = "", lines: [BillJoin.Line] = [],
-             join: String = "", into: Int = 0, ask: Int = 0, rule: Int = 0, sub: BillSubs.Data = BillSubs.Data(), paper: String = "", paperWord: String = "", paid: String = "", codes: [String] = [], link: String = "", owed: Bool = false, typed: [String] = [], noDay: Bool = false, held: Held? = nil, noPay: String = "", chosen: String = "", apart: Bool = false) {
+             join: String = "", into: Int = 0, ask: Int = 0, rule: Int = 0, sub: BillSubs.Data = BillSubs.Data(), paper: String = "", paperWord: String = "", paid: String = "", codes: [String] = [], link: String = "", owed: Bool = false, typed: [String] = [], noDay: Bool = false, held: Held? = nil, noPay: String = "", chosen: String = "", apart: Bool = false, billedTo: String = "", side: String = "") {
             self.payee = payee; self.amount = amount; self.currency = currency; self.due = due; self.counted = counted; self.account = account
             self.reference = reference; self.section = section; self.how = how; self.check = check; self.why = why
             self.creditor = creditor; self.doctor = doctor; self.treated = treated
             self.kind = kind; self.word = word; self.number = number; self.names = names; self.collector = collector; self.lines = lines
             self.join = join; self.into = into; self.ask = ask; self.rule = rule; self.sub = sub
-            self.paper = paper; self.paperWord = paperWord; self.paid = paid; self.codes = codes; self.link = link; self.owed = owed; self.typed = typed; self.noDay = noDay; self.held = held; self.noPay = noPay; self.chosen = chosen; self.apart = apart
+            self.paper = paper; self.paperWord = paperWord; self.paid = paid; self.codes = codes; self.link = link; self.owed = owed; self.typed = typed; self.noDay = noDay; self.held = held; self.noPay = noPay; self.chosen = chosen; self.apart = apart; self.billedTo = billedTo; self.side = side
         }
         /// A step kept before a field was there has none of it.
         init(from d: Decoder) throws {
@@ -71,8 +83,10 @@ nonisolated enum FolderBill {
                       typed: try c.decodeIfPresent([String].self, forKey: .typed) ?? [], noDay: try c.decodeIfPresent(Bool.self, forKey: .noDay) ?? false,
                       held: try c.decodeIfPresent(Held.self, forKey: .held), noPay: try text(.noPay), chosen: try text(.chosen), apart: try c.decodeIfPresent(Bool.self, forKey: .apart) ?? false)
             refused = try c.decodeIfPresent([String].self, forKey: .refused) ?? []
+            billedTo = try text(.billedTo); side = try text(.side); looked = try c.decodeIfPresent(Bool.self, forKey: .looked) ?? false
+            marked = try c.decodeIfPresent(Bool.self, forKey: .marked) ?? false; direct = try c.decodeIfPresent(Bool.self, forKey: .direct) ?? false; lock = try c.decodeIfPresent(Bool.self, forKey: .lock) ?? false
         }
-        private enum Keys: String, CodingKey { case refused, payee, amount, currency, due, counted, account, reference, section, how, check, why, creditor, doctor, treated, kind, word, number, names, collector, lines, join, into, ask, rule, sub, paper, paperWord, paid, codes, link, owed, typed, noDay, held, noPay, chosen, apart }
+        private enum Keys: String, CodingKey { case marked, direct, lock, refused, payee, amount, currency, due, counted, account, reference, section, how, check, why, creditor, doctor, treated, kind, word, number, names, collector, lines, join, into, ask, rule, sub, paper, paperWord, paid, codes, link, owed, typed, noDay, held, noPay, chosen, apart, billedTo, side, looked }
     }
     /// What `carry` put something else in place of: the fields that came from the bill of the mail, and what the paper said there.
     struct Held: Codable, Equatable, Sendable {
@@ -101,7 +115,9 @@ nonisolated enum FolderBill {
         }
         private enum CodingKeys: String, CodingKey { case number, amount, currency, loose }
     }
-    static let noDay = "noDay", owed = "owed"
+    static let noDay = "noDay", owed = "owed", side = "side"
+    /// The reason of `Info.why` and `Info.noPay` when a bill may be paid already, see `BillSide.filled`.
+    static let paid = "paid"
     static let account = "account", code = "code", link = "link", paper = "paper", amount = "amount", day = "day"
     /// The reasons of `Info.why`, besides `credit`, `collected` and `several` of `Bill.Kind` and `account`: two readings with other sums or currencies, a paper with several totals, and one with other sums that the one to pay does not explain, or with something paid before.
     static let readings = "readings", currency = "currency", totals = "totals", sums = "sums"
@@ -120,31 +136,41 @@ nonisolated enum FolderBill {
     /// the code checked what it gave against the page. A bill to pay needs an amount, and a payee or a day; one whose amount is not on it is
     /// kept with the amount `Info.missing`. An account is one way to pay, others are in `Info.ways`. A direct debit, a paid invoice and a receipt
     /// need no account either. Without a model's word, only a bill to pay with an account and an amount counts. `codes` are the payment codes on it.
-    static func read(_ text: String, today: Day, said: BillPaper.Read? = nil, codes: [String] = []) -> Bill? {
+    static func read(_ text: String, today: Day, said: BillPaper.Read? = nil, codes: [String] = [], alone: Bool = false) -> Bill? {
         let rule = ruled(text, codes, today: today.iso)
         if said?.kind == BillPaper.other { return nil }
-        // Without a kind from the model, the bill's own rule still decides: a bill to pay only, with account and amount.
-        guard let said, BillPaper.kinds.contains(said.kind) else { return rule.kind == .pay && rule.account.value != nil && rule.amount.value != nil ? rule : nil }
+        // Without a kind from the model, the bill's own rule still decides: a bill to pay only, with account and amount. A name that it lacks is the model's.
+        guard let said, BillPaper.kinds.contains(said.kind) else {
+            guard rule.kind == .pay, rule.account.value != nil, rule.amount.value != nil else { return nil }
+            var bill = rule
+            let named = who(said?.payee.value ?? "")
+            if bill.payee.value == nil, !named.isEmpty { bill.payee.value = named }
+            return bill
+        }
         let kind = said.kind
         let (modelAmount, modelCurrency) = BillMail.splitMoney(said.amount.value)
         let cur = said.currency.value.trimmingCharacters(in: .whitespacesAndNewlines)
         let currencyModel = cur.isEmpty ? modelCurrency : cur
         if kind != BillPaper.pay {
-            // A direct debit, a paid invoice and a receipt take their fields from the model's checked reading alone: no account to pay into.
+            // A direct debit, a paid invoice and a receipt name no account to pay into.
+            // What the model left out is taken from the page only where that says one total, or names the payee as such.
             var bill = Bill()
             bill.kind = .pay
-            bill.currency = currencyModel
-            if !said.payee.value.isEmpty { bill.payee.value = said.payee.value }
-            if !modelAmount.isEmpty { bill.amount.value = modelAmount }
+            let sum = modelAmount.isEmpty ? total(text) : nil, named = who(said.payee.value)
+            bill.currency = [sum?.currency ?? currencyModel, coin(text, modelAmount)].first { !$0.isEmpty } ?? ""
+            bill.payee.value = named.isEmpty ? rule.payee.value : named
+            bill.amount.value = sum?.amount ?? (modelAmount.isEmpty ? nil : modelAmount)
             if !said.reference.value.isEmpty { bill.reference.value = said.reference.value }
             if !said.due.value.isEmpty { bill.due.value = said.due.value }
             return bill
         }
         var bill = rule
         bill.kind = .pay
-        if !said.payee.value.isEmpty { bill.payee.value = said.payee.value }
-        if !modelAmount.isEmpty { bill.amount.value = modelAmount }
-        let currency = [currencyModel, rule.currency].first { !$0.isEmpty }
+        let named = who(said.payee.value)
+        if !named.isEmpty { bill.payee.value = named }
+        let sum = modelAmount.isEmpty && rule.amount.value == nil ? total(text) : nil
+        if let a = modelAmount.isEmpty ? sum?.amount : modelAmount { bill.amount.value = a }
+        let currency = [currencyModel, rule.currency, sum?.currency ?? coin(text, modelAmount)].first { !$0.isEmpty }
         bill.currency = currency ?? ""
         if !said.due.value.isEmpty, said.due.value != rule.due.value { bill.due.mark = .printed }
         let account = said.account.value.filter { $0.isLetter || $0.isNumber }.uppercased()
@@ -152,8 +178,29 @@ nonisolated enum FolderBill {
         if !said.reference.value.isEmpty { bill.reference.value = said.reference.value }
         if !said.due.value.isEmpty { bill.due.value = said.due.value }
         // Nothing is made up: a bill without an account or an amount is kept as such, and says so. One without an amount needs a payee and a day or a way to pay.
+        // The sum `alone` is enough in Your bills, where the model is asked once more about each bill, see `BillSide`.
         let way = bill.account.value != nil || !codes.isEmpty || !said.link.value.isEmpty, who = bill.payee.value != nil, dated = bill.due.value != nil
-        return bill.amount.value != nil ? (bill.account.value != nil || who || dated ? bill : nil) : who && (dated || way) ? bill : nil
+        return bill.amount.value != nil ? (bill.account.value != nil || who || dated || alone ? bill : nil) : who && (dated || way) ? bill : nil
+    }
+
+    /// The one total that `text` names, with its currency, or nil when it names none or several.
+    private static func total(_ text: String) -> (amount: String, currency: String)? {
+        let l = BillRead.sums(text).totals
+        guard l.count == 1, let cents = l.first, cents > 0 else { return nil }
+        let amount = "\(cents / 100)." + String(format: "%02d", cents % 100)
+        return (amount, coin(text, amount))
+    }
+    /// The currency that stands at the sum `amount` in `text`, or blank.
+    private static func coin(_ text: String, _ amount: String) -> String {
+        guard let cents = BillTotals.cents(amount) else { return "" }
+        return text.components(separatedBy: .newlines).flatMap(Amounts.of).first { $0.currency != nil && BillTotals.cents($0.text) == cents }?.currency ?? ""
+    }
+
+    /// The name in `raw` alone, where a whole address came with it: what stands before the first part with a number in it. A name with a number, such as 1&1, is one all the same.
+    static func who(_ raw: String) -> String {
+        let l = raw.replacing(/[\n|·•,]|\s{2,}/, with: "\n").split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        guard let at = l.dropFirst().firstIndex(where: { $0.contains(where: \.isNumber) }) else { return raw.trimmingCharacters(in: .whitespacesAndNewlines) }
+        return l[..<at].joined(separator: ", ")
     }
 
     /// What the rules read on `text`.
@@ -167,6 +214,8 @@ nonisolated enum FolderBill {
         if rule.amount.value != nil, codes.isEmpty, let sum = BillRead.gross(text) { rule.amount.value = sum }
         return rule
     }
+    /// The account that the rules read on `text` as the one to pay into, or blank.
+    static func account(on text: String) -> String { ruled(text, [], today: "1970-01-01").account.value ?? "" }
     /// Why the person has to look at the sum `sum` of the bill on `text` before any money goes, or blank. Two readings that agree are enough. When the
     /// `server` read no sum, that of the rules is enough only when the paper explains each other sum on it. It is nil for a kept bill, of which nobody
     /// knows. With `answered`, the reason that the person just answered, only what comes after it counts. The cases are in bills-check.json.
@@ -243,6 +292,7 @@ nonisolated enum FolderBill {
         if old.typed.contains(amount) { i.amount = old.amount; i.currency = old.currency; i.check = false; i.why = "" }
         if old.typed.contains(day) { i.due = old.due; i.counted = false } else if old.noDay, i.due.isEmpty { i.noDay = true }
         i.typed = old.typed; i.owed = old.owed; i.apart = old.apart
+        if !old.side.isEmpty { i.side = old.side; i.looked = true }
         return i
     }
 
@@ -250,14 +300,14 @@ nonisolated enum FolderBill {
     static func carry(_ new: Info, _ old: Info, alone: Bool, of: Of) -> Info {
         var i = carried(new, old)
         if !alone { var n = new; n.section = i.section; n.how = i.how; return n }
-        let fields = [i.typed.contains(amount) ? amount : nil, i.typed.contains(day) ? day : nil, i.noDay && !new.noDay ? noDay : nil, i.owed ? owed : nil].compactMap(\.self)
+        let fields = [i.typed.contains(amount) ? amount : nil, i.typed.contains(day) ? day : nil, i.noDay && !new.noDay ? noDay : nil, i.owed ? owed : nil, i.side.isEmpty ? nil : side].compactMap(\.self)
         i.held = fields.isEmpty ? nil : Held(fields, new, of)
         return i
     }
     /// What the bill `i` of a paper holds of the words about the bill of its mail, and nothing that was said of `i` itself.
     static func heldOf(_ i: Info) -> Info {
         let f = i.held?.fields ?? []; var o = i
-        o.typed = i.typed.filter(f.contains); o.noDay = i.noDay && f.contains(noDay); o.owed = i.owed && f.contains(owed)
+        o.typed = i.typed.filter(f.contains); o.noDay = i.noDay && f.contains(noDay); o.owed = i.owed && f.contains(owed); o.side = f.contains(side) ? i.side : ""
         return o
     }
     /// `i` as its paper said it, when another bill has more of the bill of the mail. What the person said of `i` itself after that stays.
@@ -267,6 +317,7 @@ nonisolated enum FolderBill {
         if h.fields.contains(amount) { o.amount = h.amount; o.currency = h.currency; o.check = h.check; o.why = h.why; o.typed.removeAll { $0 == amount } }
         if h.fields.contains(day) || h.fields.contains(noDay) { o.due = h.due; o.counted = h.counted; o.noDay = false; o.typed.removeAll { $0 == day } }
         if h.fields.contains(owed) { o.owed = false }
+        if h.fields.contains(side) { o.side = ""; o.looked = false }
         return o
     }
     /// `i` after the person said something of its `fields` themselves.
@@ -350,7 +401,7 @@ nonisolated enum FolderBill {
             return x
         }
     }
-    private static func unmatched(_ i: Info) -> Info { var o = i; o.join = ""; o.into = 0; o.ask = 0; o.rule = 0; return o }
+    static func unmatched(_ i: Info) -> Info { var o = i; o.join = ""; o.into = 0; o.ask = 0; o.rule = 0; return o }
 
     /// The `entries` of one folder from a backup of before the links between bills went along: one that names something else than a bill of the
     /// same payee or number is matched again, also when only the payee fits though a number decided, as with a bill of every month, and a word that a bill is paid names no mail that is another one.
@@ -369,10 +420,12 @@ nonisolated enum FolderBill {
     /// `i` as it is kept on its step.
     static func write(_ i: Info) -> String { (try? encoder.encode(i)).flatMap { String(data: $0, encoding: .utf8) } ?? "" }
 
+    /// What the plan of `e` holds of a bill, whatever `e` is.
+    static func kept(_ e: FolderEntry) -> Info? { e.plan.flatMap { $0.isEmpty ? nil : $0.data(using: .utf8) }.flatMap { try? JSONDecoder().decode(Info.self, from: $0) } }
     /// The bill of a step that this reading made, or nil for any other entry. A paper the model said is no bill has no case.
     static func of(_ e: FolderEntry) -> Info? {
-        guard e.kind == .step, e.label == pay, let p = e.plan, !p.isEmpty, let d = p.data(using: .utf8) else { return nil }
-        return (try? JSONDecoder().decode(Info.self, from: d)).flatMap { $0.paper == BillPaper.other ? nil : $0 }
+        guard e.kind == .step, e.label == pay, let i = kept(e) else { return nil }
+        return i.paper == BillPaper.other ? nil : i
     }
 
     /// What the folder keeps of `paper`: the bill's own step and account take the place of what the model read for them, since they were checked
@@ -384,13 +437,14 @@ nonisolated enum FolderBill {
         let settled = saidPaper.map { BillPaper.settled.contains($0.kind) } ?? false, own = BillSubs.url(saidPaper?.link.value ?? "", paper.sender)
         let read = saidPaper.map { !BillMail.splitMoney($0.amount.value).0.isEmpty } ?? false
         let why = settled ? "" : reason(paper.text, codes(paper), bill.amount.value ?? "", bill.currency, server: read)
-        let info = Info(payee: bill.payee.value ?? "", amount: bill.amount.value ?? "", currency: bill.currency, due: bill.due.value ?? "",
+        var info = Info(payee: bill.payee.value ?? "", amount: bill.amount.value ?? "", currency: bill.currency, due: bill.due.value ?? "",
                         counted: bill.due.mark == .counted, account: bill.account.value ?? "", reference: bill.reference.value ?? "", check: !why.isEmpty, why: why,
                         doctor: visit?.doctor ?? "", treated: visit?.day ?? "",
                         kind: said.kind, word: said.word, number: said.number, names: said.names, collector: said.collector, lines: said.lines, sub: subs,
                         paper: saidPaper?.kind ?? "", paperWord: saidPaper?.word ?? "", paid: saidPaper.flatMap { BillPaper.settled.contains($0.kind) ? $0.day : nil } ?? "",
                         codes: settled ? [] : codes(paper), link: settled ? "" : own.isEmpty ? link : own,
-                        noPay: settled ? "" : BillRead.noPay(paper.text)?.rawValue ?? "")
+                        noPay: settled ? "" : BillRead.noPay(paper.text)?.rawValue ?? "", billedTo: who(saidPaper?.billedTo.value ?? ""))
+        info.marked = true
         func entry(_ kind: FolderEntry.Kind, _ label: String, _ words: String, _ quote: String) -> FolderEntry {
             FolderEntry(kind: kind, label: label, words: words, quote: quote, mail: paper.id, at: paper.at)
         }
@@ -454,6 +508,7 @@ nonisolated enum FolderBill {
         if i.paper == BillPaper.receipt || i.paper == BillPaper.paid {
             return "\(head), " + (paid.map { "paid \(BillCases.short($0, today)), by mail." } ?? "paid, by mail.")
         }
+        if BillSide.asks(i) { return "\(head). It is not known whether you sent it." }
         if state.askedBills.contains(where: { $0.id == e.id }) { return "\(head). It is not known whether it is paid." }
         guard state.stepCards.contains(where: { $0.id == e.id }) else { return "\(head), paid, you said." }
         guard let d = Day(i.due) else { return "\(head). It names no day." }

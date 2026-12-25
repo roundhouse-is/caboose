@@ -43,7 +43,7 @@ struct FolderBook {
     private func what(_ e: FolderEntry) -> String {
         switch e.kind {
         case .money: return "\(e.words): \(FolderState.shown(e))"
-        case .step: return "\(e.words) (\(unknown.contains(e.id) ? "not known if paid" : e.yours ? "to do" : "the others do it")\(FolderCheck.date(e.due).map { ", by \($0.long)" } ?? ""))"
+        case .step: return "\(e.words) (\(FolderBill.of(e).map(BillSide.asks) == true ? "not known if the person sent it" : unknown.contains(e.id) ? "not known if paid" : e.yours ? "to do" : "the others do it")\(FolderCheck.date(e.due).map { ", by \($0.long)" } ?? ""))"
         default: return FolderCheck.date(e.value) != nil ? "\(e.words): \(day(e.value))" : e.words
         }
     }

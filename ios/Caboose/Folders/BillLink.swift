@@ -19,13 +19,16 @@ nonisolated enum BillLink {
     /// `same` are the papers there with the bytes of the card's file, and `under` the rows that ask as those of a medical bill. When only the account
     /// is the same it may be another bill, so one medical bill with it is enough. A card that came from Your bills and finds nothing there asks while
     /// a medical bill is there, as it may be of one that is gone. Any other was never of a bill in Your bills.
-    static func of(_ card: Card, same: Set<Int>, _ cases: [BillCase], under: Set<Int>) -> Found {
+    /// `sent` are the invoices that the person sent, see `BillCases.sent`: a card may be of one from when it was a bill.
+    static func of(_ card: Card, same: Set<Int>, _ cases: [BillCase], under: Set<Int>, sent: [BillCase] = []) -> Found {
         let rows = same.isEmpty ? Set([card.paper].compactMap(\.self)) : same, into = BillJoin.payInto(card.info)
         func infos(_ c: BillCase) -> [FolderBill.Info] { c.papers.map(\.info) + [c.info] }
         var sure = cases.filter { $0.papers.contains { rows.contains($0.mail) } }
         if sure.isEmpty { sure = cases.filter { infos($0).contains { exact(card.info, $0) } } }
         let like = sure.isEmpty ? cases.filter { !into.isEmpty && infos($0).contains { BillJoin.payInto($0) == into } } : sure
-        let medical = !rows.isDisjoint(with: under) || (like.isEmpty ? card.from && cases.contains(where: \.medical) : like.contains { BillCases.hidden($0, under) })
+        // The surest that is found counts, as among the bills.
+        let out = sure.isEmpty ? sent.filter { infos($0).contains { exact(card.info, $0) || !into.isEmpty && BillJoin.payInto($0) == into } } : []
+        let medical = !rows.isDisjoint(with: under) || (like.isEmpty && out.isEmpty ? card.from && (cases + sent).contains(where: \.medical) : (like + out).contains { BillCases.hidden($0, under) })
         return Found(medical: medical, bill: sure.count == 1 ? sure[0] : nil, sure: !sure.isEmpty ? 2 : like.isEmpty ? 0 : 1, noted: card.paper.flatMap { p in cases.first { $0.papers.contains { $0.mail == p } } })
     }
     /// What several folders say, the open one first: the surest counts, and one that is medical is enough among those.
@@ -115,7 +118,7 @@ nonisolated enum BillLink {
                 let (id, w) = one, here = a.card.folder == id
                 let same = own.map { k in (there[k.size] ?? []).filter { PrivatePapers.read($0.file)?.hash == k.hash }.map(\.id) } ?? []
                 var card = a.card; if !here { card.paper = nil }
-                var f = BillLink.of(card, same: Set(same), w.cases, under: Set(w.medical.keys))
+                var f = BillLink.of(card, same: Set(same), w.cases, under: Set(w.medical.keys), sent: BillCases.sent(w.state, w.today))
                 f.folder = id; f.open = open.contains(id);
                 f.bill = f.noted ?? (a.looks ? f.bill : nil)
                 return f

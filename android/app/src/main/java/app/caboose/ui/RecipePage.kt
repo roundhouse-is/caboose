@@ -51,9 +51,9 @@ internal class BillsMail(val boxes: List<Linked>, val on: Set<String>, val reach
 }
 
 /** Your bills as its page draws it. [mail] is null until it is read, and the page draws its bills before that. */
-internal class BillsView(val cases: List<BillCase>, val maybes: List<BillsPage.Maybe>, val mail: BillsMail?, /** The papers of each bill, see [BillCases.papers]. */ val papers: Map<Long, Set<Long>> = emptyMap()) {
+internal class BillsView(val cases: List<BillCase>, val maybes: List<BillsPage.Maybe>, val mail: BillsMail?, /** The papers of each bill, see [BillCases.papers]. */ val papers: Map<Long, Set<Long>> = emptyMap(), /** The invoices that the person sent. */ val sent: List<BillsPage.Sent> = emptyList()) {
     val first get() = mail?.first == true
-    val face get() = if (mail == null && cases.isEmpty() && maybes.isEmpty()) null else BillsPage.face(cases.isNotEmpty() || maybes.isNotEmpty(), mail?.on?.isNotEmpty() == true, first, mail?.failing == true)
+    val face get() = if (mail == null && cases.isEmpty() && maybes.isEmpty() && sent.isEmpty()) null else BillsPage.face(cases.isNotEmpty() || maybes.isNotEmpty() || sent.isNotEmpty(), mail?.on?.isNotEmpty() == true, first, mail?.failing == true)
 }
 
 /** Where the person is inside Your bills, and what they answered while the page is open. It outlives a paper that is opened over it. */
@@ -76,8 +76,9 @@ internal class BillsWork(val mails: List<FolderMail>, val entriesRead: List<Fold
     /** The rows under the lock, each with the name that it shows, see [PrivatePapers.covered]. */
     val medical = say(state).let { said -> PaperLock.rows(state, BillCases.medical(state, files, zone, today, said, cases), said) }
     /** What a word on the page of each bill is about, see [BillCases.papers]. */
-    val ofBill = BillCases.papers(state, files, cases)
+    val ofBill = BillCases.papers(state, files, cases, BillCases.sent(state, zone, today))
     val maybes = BillsPage.maybes(mails)
+    val sent = BillsPage.sent(state, zone, today)
     /** Its conversations, those of [threads] with the mails that wait for the person, and its papers. */
     val inside = Conversations.of(state.inside); val threads = Conversations.of(state.inside + state.waiting.filter { !it.isPaper }); val papers = FolderPapers.groups(state.papers, files)
     init { state.unknownBills }
@@ -101,7 +102,7 @@ internal fun rememberBillsView(f: Folder?, work: BillsWork?): BillsView? {
     val accounts by produceState<List<Linked>?>(null, ctx) { val a = withContext(Dispatchers.IO) { MailHub.accounts(ctx) }; a.flow.collect { value = withContext(Dispatchers.IO) { MailHub.linkedAll(ctx).filter { it.store.value.read } } } }
     val far by produceState<Pair<List<BoxReach>, Boolean>?>(null, f.boxes, status, accounts) { value = withContext(Dispatchers.IO) { FolderDesk.work(ctx).let { w -> w.reach(f.id).filter { it.boxId in f.boxIds() } to w.firstLook(f) } } }
     val boxes = accounts; val reach = far
-    return BillsView(cases, maybes, if (work == null || boxes == null || reach == null) null else BillsMail(boxes, f.boxIds().filter { id -> boxes.any { it.id == id } }.toSet(), reach.first, reach.second, status), work?.ofBill.orEmpty())
+    return BillsView(cases, maybes, if (work == null || boxes == null || reach == null) null else BillsMail(boxes, f.boxIds().filter { id -> boxes.any { it.id == id } }.toSet(), reach.first, reach.second, status), work?.ofBill.orEmpty(), work?.sent.orEmpty())
 }
 
 /**
@@ -120,7 +121,8 @@ internal fun RecipePage(
     val ctx = LocalContext.current
     val recipe = remember(f.recipe) { Recipes.of(f.recipe) } ?: return false
     val cases = view?.cases.orEmpty(); val senders = view?.maybes.orEmpty().size; val first = view?.first == true
-    val parts = remember(recipe, cases, today, senders, first) { RecipeParts.of(recipe, cases, today, senders, first) } ?: return false
+    val sent = view?.sent.orEmpty()
+    val parts = remember(recipe, cases, today, senders, first, sent.size) { RecipeParts.of(recipe, cases, today, senders, first, sent.size) } ?: return false
     LaunchedEffect(startCase) { if (startCase != null && nav.at.isEmpty()) nav.go("bill:$startCase") }
     val open = { c: BillCase -> nav.go("bill:${c.id}") }
     fun paid(steps: Set<Long>, said: String) = FolderDesk.word(ctx, f.id) { w ->
@@ -172,6 +174,7 @@ internal fun RecipePage(
                 Listed(nav, "subs", p.subs, BillsPage.ROWS) { s -> MoneyRow(s.sub.name, s.sub.case.amount, s.line, s.lamp, "", "${s.sub.name}. ${BillCases.spokenAmount(s.sub.case.info).orEmpty()}. ${s.line}.") { open(s.sub.case) } }
             } }
             is RecipeParts.All -> Panel { GoRow("All bills", p.line) { nav.go("all") } }
+            is RecipeParts.Sent -> Panel { GoRow("Invoices you sent", p.line) { nav.go("sent") } }
             RecipeParts.Empty -> when (view?.face) {
                 BillsPage.Face.LOOKING, BillsPage.Face.WAITING -> Say("No bill yet", "Bills show here as they are found. The first ones often take a few minutes.".takeIf { view.first && !closed && mail?.failing != true } ?: "Bills show here as they are found.")
                 BillsPage.Face.NOTHING -> if (closed) Say("No bills yet", "") else NothingFound(mail!!, since, today, onAdd, onWhere)
@@ -199,6 +202,7 @@ internal fun RecipePage(
                 }) { nav.back() }
         }
         at == "all" -> AllBills(cases, nav, today, covered, open) { nav.back() }
+        at == "sent" -> SentPage(f, sent, covered, closed, snack, scope, onPaper = onOpenPaper) { nav.back() }
         at == "old" -> { val old = BillsPage.old(cases); LaunchedEffect(old.isEmpty()) { if (old.isEmpty()) nav.back() }
             Shown("Older bills", { nav.back() }) {
                 Text(BillsPage.oldLine(old, today), style = T.body, color = C.text)
@@ -289,7 +293,7 @@ private fun DueCard(c: BillCase, today: LocalDate, covered: Set<Long>, closed: B
 internal fun BigMoney(c: BillCase, per: String = "") {
     val big = bigText()
     Text(buildAnnotatedString {
-        withStyle(SpanStyle(fontSize = if (big) 24.sp else 32.sp, fontWeight = FontWeight.ExtraBold)) { append(c.info.amount) }
+        withStyle(SpanStyle(fontSize = if (big) 24.sp else 32.sp, fontWeight = FontWeight.ExtraBold)) { append(BillTotals.shown(c.info.amount, "")) }
         withStyle(SpanStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold)) { append((if (c.info.currency.isEmpty()) "" else (if (big) " " else " ") + c.info.currency) + per) }
     }, style = T.bold.copy(fontSize = 17.sp, lineHeight = if (big) 30.sp else 38.sp), color = C.text)
 }
@@ -392,7 +396,10 @@ internal fun days(s: String) = s.replace(Regex("\\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun)
 
 /** True while the lock hides the treatment and the visit of [c], see [BillCases.hidden]. It follows the lock and the setting that turns it off. */
 @Composable
-internal fun billLocked(c: BillCase, covered: Set<Long>): Boolean {
+internal fun billLocked(c: BillCase, covered: Set<Long>): Boolean = lockHides(BillCases.hidden(c, covered))
+/** True while the lock hides what is [under] it. */
+@Composable
+internal fun lockHides(under: Boolean): Boolean {
     val on by app.caboose.data.Prefs.get(LocalContext.current).flow.collectAsState()
-    return AppLockUi.hides(BillCases.hidden(c, covered)) && on.lockOn
+    return AppLockUi.hides(under) && on.lockOn
 }

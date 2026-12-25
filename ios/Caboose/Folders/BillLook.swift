@@ -422,6 +422,7 @@ extension FolderWork {
         if let day { i.due = day.iso; i.counted = false; i.noDay = false; i.typed = typed(FolderBill.day) }
         else if noDay { i.due = ""; i.counted = false; i.noDay = true; i.typed.removeAll { $0 == FolderBill.day } }
         if day != nil || noDay { i = FolderBill.own(i, FolderBill.day, FolderBill.noDay) }
+        i.looked = true
         let old = f.entries[at]
         f.entries[at].plan = FolderBill.write(i); f.entries[at].words = FolderBill.words(i); f.entries[at].due = i.due
         if nothing { f.entries[at].fix = .gone; f.entries[at].fixed = now(); f.entries[at].confirmed = false }
@@ -461,6 +462,16 @@ extension FolderWork {
         await joinBills(f.id, byModel: false)
         return true
     }
+    /// Makes the papers among `entries` that came after one of the bills `here`, and were matched without it, wait to be matched again.
+    static func rematch(_ entries: inout [FolderEntry], _ here: [FolderEntry]) {
+        let all = entries.compactMap(FolderBill.of), heads = Set(all.map(\.into) + all.map(\.ask))
+        for n in entries.indices where !entries[n].gone && !heads.contains(entries[n].id) {
+            guard var i = FolderBill.of(entries[n]), i.join == BillJoin.new, i.rule == 0 else { continue }
+            let before = here.filter { ($0.at, $0.id) < (entries[n].at, entries[n].id) }.compactMap { e in FolderBill.of(e).map { (e, $0) } }
+            i.join = ""
+            if !before.isEmpty, BillJoin.match(i, BillJoin.groups(before)) != .none { entries[n].plan = FolderBill.write(i) }
+        }
+    }
     private func cameBack(_ f: Folder) -> Bool {
         guard f.isBills, f.hasEvents else { return false }
         var entries = f.entries
@@ -475,13 +486,8 @@ extension FolderWork {
         for (n, i) in back { entries[n].kind = .step; entries[n].label = FolderBill.pay; entries[n].yours = true; entries[n].due = i.due }
         // One of 0.18.1 has its check without the reason.
         entries = FolderBill.rechecked(entries, mails) ?? entries
-        let here = back.map { entries[$0.0] }, all = entries.compactMap(FolderBill.of), heads = Set(all.map(\.into) + all.map(\.ask))
-        for n in entries.indices where !entries[n].gone && !heads.contains(entries[n].id) {
-            guard var i = FolderBill.of(entries[n]), i.join == BillJoin.new, i.rule == 0 else { continue }
-            let before = here.filter { ($0.at, $0.id) < (entries[n].at, entries[n].id) }.compactMap { e in FolderBill.of(e).map { (e, $0) } }
-            i.join = ""
-            if !before.isEmpty, BillJoin.match(i, BillJoin.groups(before)) != .none { entries[n].plan = FolderBill.write(i) }
-        }
+        let here = back.map { entries[$0.0] }
+        Self.rematch(&entries, here)
         f.entries = entries
         if !here.isEmpty { settle(f) }
         save()

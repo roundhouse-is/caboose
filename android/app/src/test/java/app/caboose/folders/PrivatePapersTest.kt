@@ -120,10 +120,10 @@ class PrivatePapersTest {
                 val bills = c[key]?.jsonArray?.map { it.jsonObject } ?: return@mapNotNull null
                 val mails = bills.map { b -> FolderMail(id = b.n("mail"), folderId = 1, account = "", box = "", uid = 0, sender = "", subject = b.s("payee"), at = b.n("mail") * 1_000, text = "Bill of ${b.s("payee")}", place = FolderMail.IN, messageId = "", paper = FolderMail.ATTACHED, readAt = 1) }
                 val steps = bills.map { b -> val i = info(b).let { if ("ask" in b) it.copy(join = BillJoin.ASK, ask = b.n("ask"), rule = 1) else it }
-                    FolderEntry(id = b.n("id"), folderId = 1, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(i), due = i.due, quote = "Bill", source = FolderEntry.MAIL, sourceId = b.n("mail"), at = b.n("mail") * 1_000, plan = FolderBill.write(i)) }
+                    FolderEntry(id = b.n("id"), folderId = 1, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(i), due = i.due, quote = "Bill", source = FolderEntry.MAIL, sourceId = b.n("mail"), at = b.n("mail") * 1_000, plan = FolderBill.write(i)).let { if ("sent" in b) BillSide.sent(it, i, by = true) else it } }
                 val state = FolderState(mails, steps, zone); val cases = BillCases.of(state, zone, today)
                 val card = BillLink.Card(info(o), if (place == key) o.n("paper") else 0, o["from"]?.jsonPrimitive?.boolean == true)
-                BillLink.of(card, o[same]?.jsonArray.orEmpty().map { it.jsonPrimitive.long }.toSet(), cases, BillCases.medical(state, emptyList(), zone, today, said, cases).keys).copy(open = key == "bills")
+                BillLink.of(card, o[same]?.jsonArray.orEmpty().map { it.jsonPrimitive.long }.toSet(), cases, BillCases.medical(state, emptyList(), zone, today, said, cases).keys, BillCases.sent(state, zone, today)).copy(open = key == "bills")
             })
             assertEquals(c.s("name"), c.b("asks") to c.n("bill"), BillLink.asks(o["mark"]?.jsonPrimitive?.boolean, o["page"]?.jsonPrimitive?.boolean == true, found) to (found.bill?.id ?: 0L))
             assertEquals("${c.s("name")}: held", c["held"]?.jsonPrimitive?.boolean == true, found.held != null)

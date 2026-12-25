@@ -1221,7 +1221,7 @@ struct FolderWork {
     func readAgain(_ id: UUID, _ mailId: Int) {
         guard let f = open(id), let mail = f.mails.first(where: { $0.id == mailId && $0.read && $0.place == .inside }) else { return }
         // Its attached paper already gave the bill: reading the mail body again would make a second bill.
-        let paperBill = !mail.isPaper && f.mails.contains { p in p.part == mailId && f.entries.contains { e in e.mail == p.id && !e.gone && FolderBill.of(e) != nil } }
+        let paperBill = !mail.isPaper && f.mails.contains { p in p.part == mailId && f.entries.contains { e in e.mail == p.id && !e.gone && (FolderBill.of(e) != nil || BillSide.of(e) != nil) } }
         if paperBill { return }
         let mine = f.entries.filter { $0.mail == mailId && ($0.fix == nil || $0.fix == .gone) }
         if !mine.isEmpty { f.entries.removeAll { e in mine.contains { $0.id == e.id } } }
@@ -1369,7 +1369,7 @@ struct FolderWork {
             let files = try await copy(id, todo)
             pendingPaid = try await entries(id, todo.map(\.id), files, progress)
         }
-        if open(id)?.isBills == true { await joinBills(id); settlePaid(id, pendingPaid); await sectionBills(id); subscribeBills(id) }
+        if open(id)?.isBills == true { try await sideBills(id, fresh: Set(todo.map(\.id))); await joinBills(id); settlePaid(id, pendingPaid); await sectionBills(id); subscribeBills(id) }
         if let cur = open(id) {
             let st = FolderState(cur.mails, cur.entries, zone: zone)
             if cur.kindName == Folder.tripKind || !st.plans.isEmpty || st.trip != nil || st.dayTrip != nil {
@@ -1674,9 +1674,9 @@ struct FolderWork {
         guard let f = open(id) else { return }
         let todo = f.entries.filter { !$0.gone && FolderBill.of($0)?.join.isEmpty == true }.sorted { ($0.at, $0.id) < ($1.at, $1.id) }
         for first in todo {
-            guard let f = open(id), let info = f.entries.first(where: { $0.id == first.id && !$0.gone }).flatMap(FolderBill.of), info.join.isEmpty else { continue }
+            guard let f = open(id), let info = f.entries.first(where: { $0.id == first.id && !$0.gone }).flatMap(FolderBill.of), info.join.isEmpty, !BillSide.asks(info) else { continue }
             let groups = BillJoin.groups(f.entries.filter { !$0.gone && $0.id != first.id && ($0.at, $0.id) < (first.at, first.id) }
-                .sorted { ($0.at, $0.id) < ($1.at, $1.id) }.compactMap { e in FolderBill.of(e).map { (e, $0) } })
+                .sorted { ($0.at, $0.id) < ($1.at, $1.id) }.compactMap { e in FolderBill.of(e).flatMap { BillSide.asks($0) ? nil : (e, $0) } })
             var got = info
             switch BillJoin.match(info, groups) {
             case .same(let head, let rule): got.join = BillJoin.same; got.into = head; got.rule = rule
@@ -1764,22 +1764,151 @@ struct FolderWork {
     /// section until one comes.
     func sectionBills(_ id: UUID) async {
         guard let f = open(id) else { return }
-        let todo = f.entries.filter { !$0.gone && FolderBill.of($0)?.section.isEmpty == true }.sorted { ($0.at, $0.id) < ($1.at, $1.id) }
+        let todo = f.entries.filter { !$0.gone && (FolderBill.of($0) ?? BillSide.of($0))?.section.isEmpty == true }.sorted { ($0.at, $0.id) < ($1.at, $1.id) }
         for first in todo {
-            guard let f = open(id), let info = FolderBill.of(first) else { return }
+            // An invoice that the person sent has one for the lock alone, as it may be of a treatment.
+            guard let f = open(id), let info = FolderBill.of(first) ?? BillSide.of(first) else { return }
+            let out = BillSide.of(first) != nil
             let earlier = f.entries.filter { !$0.gone && $0.id != first.id && ($0.at, $0.id) < (first.at, first.id) }.sorted { ($0.at, $0.id) < ($1.at, $1.id) }.compactMap(FolderBill.of)
             let pick: BillSections.Pick
             let facts = BillSections.facts(info.payee, f.mails.first { $0.id == first.mail }.map { FolderPapers.speaker($0, f.mails).text } ?? "")
             if let followed = BillSections.follow(info.payee, earlier) { pick = followed }
             else if let said = BillSections.pick(await section(facts)) { pick = said }
             else { continue }
-            let owed = info.creditor.isEmpty ? BillVisit.creditor(facts, await creditor(facts)) : info.creditor
+            let owed = !out && info.creditor.isEmpty ? BillVisit.creditor(facts, await creditor(facts)) : info.creditor
             // Not when the person moved it while the model was asked.
-            guard let f = open(id), let at = f.entries.firstIndex(where: { $0.id == first.id && !$0.gone }), var kept = FolderBill.of(f.entries[at]), kept.section.isEmpty else { continue }
+            guard let f = open(id), let at = f.entries.firstIndex(where: { $0.id == first.id && !$0.gone }), var kept = FolderBill.of(f.entries[at]) ?? BillSide.of(f.entries[at]), kept.section.isEmpty else { continue }
             kept.section = pick.section; kept.how = pick.how; kept.creditor = owed
+            if BillSide.of(f.entries[at]) != nil { f.entries[at].words = BillSide.words(kept) }
             f.entries[at].plan = FolderBill.write(kept)
             save()
         }
+    }
+
+    /// How many bills of an earlier version are asked about in one reading, see `sideBills`.
+    private static let oldSides = 5
+
+    /// Asks the server's model once about each open bill of Your bills whose side the person is on and whether its money was taken, and about a
+    /// paid one that lacks its name, sum or day, see `BillSide`. All that came with the mails and papers `fresh`, and of those that an earlier
+    /// version kept a few at a time. Without an answer a bill waits for the next reading.
+    func sideBills(_ id: UUID, fresh: Set<Int>) async throws {
+        guard let f = open(id) else { return }
+        let state = FolderState(f.mails, f.entries, zone: zone), texts = Dictionary(f.mails.map { ($0.id, $0.text) }) { a, _ in a }
+        /// The bills whose case is not paid.
+        func unpaid(_ s: FolderState) -> Set<Int> {
+            let open = Set(s.stepCards.map(\.id))
+            return Set(BillJoin.groups(s.bills).filter { open.contains($0.newest.id) }.flatMap { $0.items.map(\.id) })
+        }
+        let cases = unpaid(state)
+        let want = state.bills.filter { e, i in e.mail > 0 && e.fix == nil && !e.confirmed && BillSide.wants(i, texts[e.mail] ?? "") && (BillPaper.settled.contains(i.paper) || cases.contains(e.id)) }.map(\.0)
+        let todo = want.filter { fresh.contains($0.mail) } + want.filter { !fresh.contains($0.mail) }.suffix(Self.oldSides)
+        guard !todo.isEmpty else { return }
+        let m: FolderModel
+        do { m = try await model() } catch { try Task.checkCancellation(); return }
+        let mails = Dictionary(f.mails.map { ($0.id, $0) }) { a, _ in a }, own = mail.boxes().map(\.address).filter { !$0.isBlank }
+        func home(_ e: FolderEntry) -> FolderMail? { mails[e.mail].flatMap { p in p.isPaper ? p.part.flatMap { mails[$0] } : p } }
+        // On one connection for each mailbox. To whom a mail went is not kept in the folder.
+        final class Heads { var all: [Int: (to: [String], cc: [String])] = [:] }
+        let heads = Heads()
+        let senders = Dictionary(todo.compactMap(home).map { ($0.id, $0) }) { a, _ in a }
+        for (box, l) in Dictionary(grouping: senders.values, by: \.box) where mail.reads(box) {
+            do {
+                try await mail.session(box) { server in
+                    for m in l { if let got = try await server.get(all: true, m.uid), got.id == m.messageId { heads.all[m.id] = (BillSide.addresses(got.to), BillSide.addresses(got.parsed.header("cc"))) } }
+                }
+            } catch { try Task.checkCancellation() }
+        }
+        for first in todo {
+            guard let paper = mails[first.mail], !paper.text.isBlank else { continue }
+            let mail = home(first), head = mail.flatMap { heads.all[$0.id] }
+            let facts = BillSide.Facts(paper: paper.text, own: own, day: Day(paper.at, zone), from: mail?.sender ?? "", name: mail?.name ?? "", to: head?.to ?? [], cc: head?.cc ?? [], subject: mail?.subject ?? "", words: paper.isPaper ? mail?.text ?? "" : "")
+            let raw: String
+            do { raw = try await m.ask(BillSide.reading, BillSide.input(facts, room: m.room)) } catch { try Task.checkCancellation(); return }
+            let said = BillSide.parsed(raw, facts) ?? BillSide.Said()
+            guard let f = self.open(id) else { return }
+            // Not when the person said something of it while the model was asked.
+            guard let at = f.entries.firstIndex(where: { $0.id == first.id && !$0.gone && $0.plan == first.plan && !$0.confirmed }), let kept = FolderBill.of(f.entries[at]) else { continue }
+            let here = FolderState(f.mails, f.entries, zone: zone), now = f.entries[at], settled = BillPaper.settled.contains(kept.paper)
+            // Paid by a word of the person that came meanwhile.
+            if !settled, !unpaid(here).contains(first.id) { continue }
+            // The person said that it is not paid after this paper of it had come.
+            let days = Dictionary(f.entries.map { ($0.id, $0.at) }) { a, _ in a }
+            let owed = BillJoin.groups(here.bills).first { $0.items.contains { $0.id == now.id } }?.items.contains { x in x.info.owed && (days[x.id] ?? now.at, x.id) >= (now.at, now.id) } == true
+            var base = kept, entries = f.entries
+            base.marked = kept.marked && !owed
+            var i = BillSide.filled(base, said, facts)
+            i.looked = true; i.marked = kept.marked
+            if settled, !BillPaper.settled.contains(i.paper) { i.codes = FolderBill.codes(paper) }
+            let side = BillSide.side(i, said, facts, BillSide.known(entries))
+            if side == .sent {
+                entries[at] = BillSide.sent(entries[at], i, by: false, lock: locked(here).contains(now.id))
+                entries = Self.left(entries, [first.id])
+            } else {
+                if side == .doubt, !BillPaper.settled.contains(i.paper) { i = BillSide.asked(i) }
+                entries[at].plan = FolderBill.write(i); entries[at].words = FolderBill.words(i); entries[at].due = i.due
+            }
+            f.entries = entries
+            settle(f)
+        }
+    }
+    /// The steps of the bills whose papers are under the lock, see `BillCase.medical`.
+    private func locked(_ s: FolderState) -> Set<Int> { Set(BillCases.of(s, zone: zone, today: Day(now(), zone)).filter(\.medical).flatMap { $0.papers.map(\.step) }) }
+    /// `entries` with the bills that were matched with one of `gone`, which is no bill any more, to be matched again.
+    private static func left(_ entries: [FolderEntry], _ gone: Set<Int>) -> [FolderEntry] {
+        entries.map { e in
+            guard !gone.contains(e.id), let i = FolderBill.of(e), gone.contains(i.into) || gone.contains(i.ask) else { return e }
+            var x = e; x.plan = FolderBill.write(FolderBill.unmatched(i)); return x
+        }
+    }
+
+    /// The person's answer to "Did you send this invoice?" for the entry `entry`, also later, from a bill or from an invoice that they sent. The
+    /// other bills that wait for the same answer get it too, and after a no those that counted as sent by the earlier yes alone. Gives the entries as they were, for Undo with `undo(_:entries:)`, or none when nothing changed.
+    @discardableResult func sentBill(_ f: Folder, _ entry: Int, sent: Bool) async -> [FolderEntry] {
+        guard f.state == .kept else { return [] }
+        let old = f.entries, mails = Dictionary(f.mails.map { ($0.id, $0) }) { a, _ in a }
+        guard old.contains(where: { $0.id == entry && !$0.gone }) else { return [] }
+        func text(_ e: FolderEntry) -> String { mails[e.mail]?.text ?? "" }
+        func codes(_ e: FolderEntry) -> [String] { mails[e.mail].map(FolderBill.codes) ?? [] }
+        let state = FolderState(f.mails, old, zone: zone), lock = sent ? locked(state) : [], own = mail.boxes().map(\.address).filter { !$0.isBlank }
+        // A reminder of the person is about the same invoice, so a case goes as a whole.
+        let all = sent ? BillJoin.groups(state.bills).first { $0.items.contains { $0.id == entry } }?.items.map(\.id) ?? [] : [entry], whole = Set(all)
+        func told(_ e: FolderEntry) -> FolderEntry? {
+            let i = FolderBill.of(e)
+            if sent { return i.flatMap { BillPaper.settled.contains($0.paper) ? nil : BillSide.sent(e, $0, by: true, lock: lock.contains(e.id)) } }
+            return i.map { BillSide.paying(e, FolderBill.unmatched($0), text(e), codes(e)) } ?? BillSide.back(e, text(e), codes(e))
+        }
+        func untold(_ e: FolderEntry) -> FolderEntry {
+            guard var i = FolderBill.of(e) else { return e }
+            var x = e; i.side = ""; x.plan = FolderBill.write(i); return x
+        }
+        var changed = Dictionary(old.filter { whole.contains($0.id) }.compactMap(told).map { ($0.id, $0) }) { a, _ in a }
+        guard !changed.isEmpty else { return [] }
+        let known = BillSide.known(old.map { changed[$0.id] ?? $0 })
+        for o in old where !whole.contains(o.id) && !o.gone {
+            // One that the person did not answer themselves rests on their yes for its company.
+            if !sent, let x = BillSide.of(o), x.side.isEmpty {
+                switch BillSide.answered(x, known, own) {
+                case .sent?: break
+                case .pay?: changed[o.id] = BillSide.back(o, text(o), codes(o)).map(untold)
+                default: changed[o.id] = BillSide.askedAgain(o)
+                }
+                continue
+            }
+            guard let x = FolderBill.of(o), BillSide.asks(x) else { continue }
+            switch BillSide.answered(x, known, own) {
+            case .sent?: changed[o.id] = BillSide.sent(o, x, by: false, lock: lock.contains(o.id))
+            case .pay?: changed[o.id] = untold(BillSide.paying(o, x, text(o), codes(o)))
+            default: break
+            }
+        }
+        let here = changed.values.filter { FolderBill.of($0) != nil }, gone = Set(changed.values.filter { BillSide.of($0) != nil }.map(\.id))
+        var entries = Self.left(old.map { changed[$0.id] ?? $0 }, gone)
+        Self.rematch(&entries, here)
+        f.entries = entries
+        settle(f)
+        let new = Dictionary(entries.map { ($0.id, $0) }) { a, _ in a }
+        await joinBills(f.id, byModel: false)
+        return old.filter { new[$0.id] != $0 }
     }
 
     /// The person moves the bill of step `entry` to `section`. Gives the step as it was, for Undo, or nil when there is no such bill. Later bills
@@ -1801,19 +1930,21 @@ struct FolderWork {
     private func owe(_ f: Folder, _ entry: Int) -> FolderEntry? {
         guard f.state == .kept, let at = f.entries.firstIndex(where: { $0.id == entry && !$0.gone }), var info = FolderBill.of(f.entries[at]) else { return nil }
         let old = f.entries[at]
+        // Whether it is paid is answered by that.
+        if info.why == FolderBill.paid || info.noPay == FolderBill.paid { info.check = false; info.why = ""; info.noPay = "" }
         info.owed = true; info = FolderBill.own(info, FolderBill.owed)
         f.entries[at].plan = FolderBill.write(info)
         save()
         return old
     }
     /// "Not paid after all" for the bill `c`, of which `done` says that it is paid. A word about the bill of its mail stays, because it may be
-    /// about another one, and this bill is not paid. A copy of the bill that has a word of its own loses it too. Gives the entries as they were, for Undo with `undo(_:entries:)`.
+    /// about another one. The bill keeps that it is not paid, so that no later look says otherwise, see `sideBills`. A copy of the bill that has a word of its own loses it too. Gives the entries as they were, for Undo with `undo(_:entries:)`.
     func unpaid(_ f: Folder, _ c: BillCase, _ done: FolderEntry) async -> [FolderEntry] {
         let state = FolderState(f.mails, f.entries, zone: zone), asked = state.asked, word = c.papers.lazy.compactMap({ asked[$0.step] }).first
         let all = (state.bills.first { $0.0.id == c.id }.map { state.paidWords($0.0).map(\.id) } ?? []).filter { $0 != done.id } + [done.id]
         var old: [FolderEntry] = []
         for id in all where id != word?.id { old += await takeOut(f, id) }
-        return word == nil ? old : old + [owe(f, c.id)].compactMap(\.self)
+        return old + [owe(f, c.id)].compactMap(\.self)
     }
 
     /// Reads unread health papers and mails once more for medicines and diagnoses, checking every field against the source text. `phone` holds,
@@ -2350,11 +2481,13 @@ struct FolderWork {
                 // A paper is a bill when the model said so: a debit, a paid invoice and a receipt need no account, and code checked its fields.
                 let saidPaper = BillPaper.read(checked, paper: m.id)
                 if isBills, let paidRead = BillMail.readPaid(checked, mail: m, zone: zone) { pendingPaid.append(paidRead) }
-                let readBill = ((m.isPaper || isBills) && FolderPapers.terms(m)) ? FolderBill.read(m.text, today: Day(at, zone), said: saidPaper, codes: FolderBill.codes(m)) : nil
+                let readBill = ((m.isPaper || isBills) && FolderPapers.terms(m)) ? FolderBill.read(m.text, today: Day(at, zone), said: saidPaper, codes: FolderBill.codes(m), alone: isBills) : nil
                 // A mail that is read again: what it gave before goes with the new answer, except a bill, what says that one was paid, and what the person put a word on.
                 if isBills { for e in snap.entries where e.mail == m.id && e.fix == nil && !e.confirmed && e.label != FolderEntry.done && !e.said && !e.added && FolderBill.of(e) == nil { oldIds.insert(e.id) } }
                 // A mail whose attached paper already gave the bill does not make a second one when it is read again.
-                let siblingPaperBill = isBills && !m.isPaper && mails.contains { p in p.part == m.id && known.contains { e in e.mail == p.id && !e.gone && FolderBill.of(e) != nil } }
+                let siblingPaperBill = isBills && !m.isPaper && mails.contains { p in p.part == m.id && known.contains { e in e.mail == p.id && !e.gone && (FolderBill.of(e) != nil || BillSide.of(e) != nil) } }
+                // The person said that they sent it, so it is not read into a bill once more.
+                let sentBefore = known.contains { $0.mail == m.id && $0.confirmed && BillSide.of($0) != nil }
                 var localReplaced = Set<Int>(), payLink = ""
                 if isBills, m.isPaper, let parentId = m.part, readBill != nil {
                     for e in known where e.mail == parentId && FolderBill.of(e) != nil && !e.gone {
@@ -2363,7 +2496,7 @@ struct FolderWork {
                         if payLink.isEmpty { payLink = FolderBill.of(e)?.link ?? "" }
                     }
                 }
-                let billed = (m.isPaper || isBills) ? FolderBill.merge(m, checked, siblingPaperBill ? nil : readBill, saidPaper, link: payLink) : checked.filter { $0.kind != .bill }
+                let billed = (m.isPaper || isBills) ? FolderBill.merge(m, checked, siblingPaperBill || sentBefore ? nil : readBill, saidPaper, link: payLink) : checked.filter { $0.kind != .bill }
                 let knownForFit = localReplaced.isEmpty ? known : known.filter { !localReplaced.contains($0.id) }
                 let read = m.isPaper ? FolderPapers.fit(m, billed, mails, knownForFit, zone: zone, bills: isBills) : Bookings.join(m, billed)
                 return read.compactMap { e -> FolderEntry? in

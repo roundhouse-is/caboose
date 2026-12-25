@@ -26,6 +26,8 @@ nonisolated struct FolderState: Sendable {
     let inside: [FolderMail], waiting: [FolderMail], papers: [FolderMail]
     /// The mails that gave an entry which the person took out.
     private let emptied: Set<Int>
+    /// The papers that the person sent, with the mails that brought them: nothing on them is theirs to pay.
+    private let notOwed: Set<Int>
     /// Health medicines and diagnoses kept separately from timeline, numbers and next step.
     let medicines: [FolderEntry]
     let diagnoses: [FolderEntry]
@@ -80,11 +82,15 @@ nonisolated struct FolderState: Sendable {
         asks = all.filter { $0.doubt == .asks && !$0.sure }
         emptied = Set(visible.filter { $0.gone && !$0.said }.map(\.mail))
         let owing = Self.bills(all)
+        // The papers, and the mails they came with, that are invoices of the person or may be: nothing on them is to pay, see `BillSide`.
+        let theirs = Set(visible.filter { BillSide.of($0) != nil }.map(\.mail) + owing.filter { BillSide.asks($0.1) }.map(\.0.mail)).filter { $0 > 0 }
+        let notOwed = theirs.isEmpty ? theirs : theirs.union(mails.filter { theirs.contains($0.id) }.compactMap(\.part))
+        self.notOwed = notOwed
         // An account that the person did not choose for the bill of its paper, or has not chosen yet: nothing gives it as the one to pay into.
         func rejected(_ e: FolderEntry) -> Bool {
             func plain(_ a: String) -> String { a.filter { !$0.isWhitespace }.uppercased() }
             return e.kind == .number && e.label == FolderBill.account && !e.said && !e.added && e.fix == nil
-                && owing.contains { b, i in b.mail == e.mail && !b.said && !b.added && !i.account.isEmpty && (plain(i.account) != plain(e.value) || i.check && i.why == FolderBill.account) }
+                && (notOwed.contains(e.mail) || owing.contains { b, i in b.mail == e.mail && !b.said && !b.added && (i.account.isEmpty ? i.looked : plain(i.account) != plain(e.value) || i.check && i.why == FolderBill.account) })
         }
         numbers = all.reversed().filter { known($0) && ($0.replaced == nil || !$0.sure) && !rejected($0) }
         inside = mails.filter { $0.place == .inside && !$0.isPaper }; waiting = mails.filter { $0.place == .waits }
@@ -342,7 +348,7 @@ nonisolated struct FolderState: Sendable {
     private var activeSteps: [FolderEntry] {
         let taken = taken, settled = settledCases
         return now.filter { e in
-            guard e.kind == .step, !over(e), !taken.contains(e.id), !settled.contains(e.id), !covered(e) else { return false }
+            guard e.kind == .step, !over(e), !taken.contains(e.id), !settled.contains(e.id), !covered(e), !(e.label == FolderBill.pay && notOwed.contains(e.mail) && FolderBill.of(e) == nil) else { return false }
             return true
         }
     }
@@ -368,8 +374,8 @@ nonisolated struct FolderState: Sendable {
     var openSteps: [FolderEntry] { let unknown = unknownBills; return stepCards.filter { $0.yours && !unknown.contains($0.id) } }
     /// The steps of the bills of which nobody knows whether they are paid, see `BillCases.unknown`. They stay on the page, and nothing calls them open, due or late.
     var unknownBills: Set<Int> { Set(unknownCases.flatMap { $0.papers.map(\.step) }) }
-    /// Also what may be a second copy of a bill that is listed: that one asks for the money, or is paid, and the page asks whether they are the same.
-    private var unknownCases: [BillCase] { unknown { bills.isEmpty ? [] : BillCases.of(self, zone: zone, today: today).filter { $0.unknown || $0.open && $0.compare?.rule == BillJoin.copy } } }
+    /// Also what may be a second copy of a bill that is listed: that one asks for the money, or is paid, and the page asks whether they are the same. And what the person may have sent themselves.
+    private var unknownCases: [BillCase] { unknown { bills.isEmpty ? [] : BillCases.of(self, zone: zone, today: today).filter { $0.unknown || $0.open && ($0.compare?.rule == BillJoin.copy || BillSide.asks($0.info)) } } }
     /// The open bills that are not called late on the day after theirs, because a direct debit may have paid them and the page asks that then. Notices are planned ahead.
     var collectedBills: Set<Int> {
         guard bills.contains(where: { BillPaper.settled.contains($0.1.paper) }) else { return [] }

@@ -15,9 +15,10 @@ nonisolated enum BillsPage {
 
     /// What the words of the paper say against paying `i`, also when the person typed the sum, else blank.
     static func noPay(_ i: FolderBill.Info) -> String {
-        switch Bill.Kind(rawValue: i.noPay) {
-        case .credit: "This may be a credit note."
-        case .collected: "This may be taken from your account by itself."
+        switch i.noPay {
+        case Bill.Kind.credit.rawValue: "This may be a credit note."
+        case Bill.Kind.collected.rawValue: "This may be taken from your account by itself."
+        case FolderBill.paid: "This may be paid already."
         default: ""
         }
     }
@@ -40,16 +41,18 @@ nonisolated enum BillsPage {
         }
     }
 
-    /// What the page of a bill asks before it can be paid: whether it has to be paid, which account is right, its sum, or its day.
-    enum Ask: String { case pay, account, sum, day }
+    /// What the page of a bill asks before it can be paid: whether the person sent it, whether it has to be paid, which account is right, its sum, or its day.
+    enum Ask: String { case sent, pay, account, sum, day }
     static func ask(_ i: FolderBill.Info) -> Ask {
-        if i.check, i.why == Bill.Kind.credit.rawValue || i.why == Bill.Kind.collected.rawValue { return .pay }
+        if BillSide.asks(i) { return .sent }
+        if i.check, [Bill.Kind.credit.rawValue, Bill.Kind.collected.rawValue, FolderBill.paid].contains(i.why) { return .pay }
         if i.check, i.why == FolderBill.account { return .account }
         return i.check || i.missing.contains(FolderBill.amount) ? .sum : .day
     }
     /// The question of `ask` as the heading of the page.
     static func question(_ i: FolderBill.Info) -> String {
         switch ask(i) {
+        case .sent: "Did you send this invoice?"
         case .pay: "Do you have to pay this?"
         case .account: "Which account is right?"
         // With several payments on one paper there is no total.
@@ -76,18 +79,22 @@ nonisolated enum BillsPage {
             return how == BillMail.howYou ? "You said you paid the bill of this mail" : how == BillMail.howStatement ? "Your statement says the bill of this mail is paid" : "A mail says the bill of this mail is paid"
         }
         if !c.open { return nil }
+        if BillSide.asks(c.info) { return "Did you send this invoice?" }
         if c.compare != nil { return "May be the same bill as another one" }
         if c.unknown { return nil }
         if c.info.check, ask(c.info) == .pay { return "There may be nothing to pay" }
         if c.info.check, ask(c.info) == .account { return "The account needs a check" }
         if c.info.missing.contains(FolderBill.amount) { return "The amount could not be read" }
         if c.info.check { return "The amount needs a check" }
-        return c.info.missing.contains(FolderBill.day) ? "The day to pay by could not be read" : nil
+        if c.info.missing.contains(FolderBill.day) { return "The day to pay by could not be read" }
+        return nameless(c) ? "Caboose could not read who it is from" : nil
     }
     /// `need` on a row of Have a look. Several bills of one mail ask the same, so their sums tell them apart.
     static func look(_ c: BillCase) -> String { [c.asked == nil ? "" : sum(c), need(c) ?? ""].filter { !$0.isEmpty }.joined(separator: ". ") }
     /// True when the page of `c` asks the person for its amount or its day before anything else.
-    static func asks(_ c: BillCase) -> Bool { need(c) != nil && c.compare == nil && c.asked == nil }
+    static func asks(_ c: BillCase) -> Bool { need(c) != nil && c.compare == nil && c.asked == nil && (c.info.check || !c.info.missing.isEmpty) }
+    /// Nothing names who sent the bill. The person looks at its paper before they pay anybody.
+    static func nameless(_ c: BillCase) -> Bool { c.name == BillCases.nameless }
 
     /// Every bill to pay that needs no look, by its day. Those of which the person said that there is no day are last.
     static func next(_ cases: [BillCase]) -> [BillCase] { BillCases.order(cases.filter { $0.open && !$0.unknown && need($0) == nil }) }
@@ -207,6 +214,36 @@ nonisolated enum BillsPage {
     }
     static func bills(_ n: Int) -> String { n == 1 ? "1 bill" : "\(count(n)) bills" }
 
+    // MARK: Invoices of the person
+
+    /// An invoice that the person sent, with its entry `id`, the `mail` or paper it is in and the day that it came.
+    struct Sent: Equatable, Identifiable {
+        let id: Int, mail: Int
+        var name: String, amount: String, line: String
+        var day = ""
+        /// Its papers are those of a medical bill.
+        var medical = false
+        /// True while the lock hides its names: `covered` are the rows that ask.
+        func hidden(_ covered: Set<Int>) -> Bool { medical && covered.contains(mail) }
+        /// The row while its papers are under the lock. It names nobody.
+        var shut: Sent { var s = self; s.name = BillSide.nameless; s.line = day; return s }
+    }
+
+    /// The invoices that the person sent, the newest first. The same one in two mailboxes is one.
+    static func sent(_ state: FolderState, _ zone: TimeZone, _ today: Day) -> [Sent] {
+        var seen = Set<[String]>()
+        let medical = Set(BillCases.sent(state, today).filter(\.medical).map(\.id))
+        return state.timeline.compactMap { e in BillSide.of(e).map { (e, $0) } }.sorted { ($0.0.at, $0.0.id) > ($1.0.at, $1.0.id) }.filter { e, i in
+            let n = BillJoin.key(i.number)
+            return seen.insert([n.isEmpty ? "\(e.id)" : n, BillSections.payeeKey(i.payee)]).inserted
+        }.map { e, i in
+            let day = FolderBill.day(Day(e.at, zone), today)
+            return Sent(id: e.id, mail: e.mail, name: i.billedTo.isEmpty ? BillSide.nameless : i.billedTo, amount: BillTotals.shown(i.amount, i.currency),
+                        line: [i.payee.isEmpty ? "" : "From \(i.payee)", day].filter { !$0.isEmpty }.joined(separator: ", "), day: day, medical: medical.contains(e.id))
+        }
+    }
+    static func sentLine(_ n: Int) -> String { n == 1 ? "1 invoice, nothing to pay" : "\(count(n)) invoices, nothing to pay" }
+
     // MARK: The look through the mail
 
     /// What the box on top says while the first look goes on: how many mails, and how far back it is.
@@ -243,7 +280,7 @@ nonisolated enum BillsPage {
     }
     /// The mails and papers of the folder that were read and gave no bill, the newest first. A mail whose paper is a bill is not among them.
     static func noBill(_ state: FolderState) -> [FolderMail] {
-        let used = Set(state.bills.map(\.0.mail) + state.timeline.compactMap { BillMail.paidOf($0)?.mail }).subtracting([0]), by = Dictionary(grouping: state.mails.filter { $0.part != nil }) { $0.part! }
+        let used = Set(state.bills.map(\.0.mail) + state.timeline.compactMap { BillMail.paidOf($0)?.mail ?? (BillSide.of($0) == nil ? nil : $0.mail) }).subtracting([0]), by = Dictionary(grouping: state.mails.filter { $0.part != nil }) { $0.part! }
         return state.mails.filter { m in
             m.place == .inside && !m.own && m.read && !used.contains(m.id) && !(m.isPaper && m.part != nil) && !(by[m.id] ?? []).contains { used.contains($0.id) }
         }.sorted { $0.at > $1.at }
@@ -293,8 +330,12 @@ nonisolated enum BillsPage {
     /// asked which of two accounts is right. With `codeFirst` a UPI code is
     /// shown to be scanned, for a phone that does not say which app opens its link.
     static func ways(_ c: BillCase, codeFirst: Bool = false) -> [Way] {
-        if !c.open || c.held != nil { return [] }
-        let i = c.info, page: Way? = i.link.isEmpty ? nil : .page, code: Way? = code(i) == nil ? nil : .code
+        if !c.open || c.held != nil || BillSide.asks(c.info) { return [] }
+        let l = known(c.info, codeFirst)
+        return nameless(c) ? [.paper] + l.filter { $0 != .paper } : l
+    }
+    private static func known(_ i: FolderBill.Info, _ codeFirst: Bool) -> [Way] {
+        let page: Way? = i.link.isEmpty ? nil : .page, code: Way? = code(i) == nil ? nil : .code
         if upi(i) != nil { return [codeFirst ? .code : .upi, page, codeFirst ? nil : .code].compactMap(\.self) }
         if !i.account.isEmpty { return [.bank, code, .copy, page].compactMap(\.self) }
         let l = [page, code].compactMap(\.self)

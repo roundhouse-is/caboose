@@ -391,12 +391,19 @@ object FolderRead {
 
     /** The entries in [raw], each held against its sentence. [said]: the pieces are messages of the person and no mails. Null when the answer cannot be read. */
     fun parsed(raw: String, pieces: List<Piece>, zone: ZoneId = ZoneId.systemDefault(), said: Boolean = false): List<FolderEntry>? {
-        val list = items(raw, "entries")?.mapNotNull { o ->
+        val mails = pieces.map { it.mail }
+        val list = items(raw, "entries")?.flatMap { o ->
+            // The fields of a paper are keys of its entry. An entry of its own for one of them counts too.
+            val n = (o.s("mail").toIntOrNull() ?: 0) - 1
+            if (o.s("kind").lowercase() != BillPaper.KIND || n !in pieces.indices) return@flatMap listOf(o)
+            val sent = Instant.ofEpochMilli(pieces[n].mail.at).atZone(zone).toLocalDate(); val home = BillPaper.home(o, n, mails, sent)
+            BillPaper.entries(if (home == n) o else JsonObject(o + ("mail" to JsonPrimitive("${home + 1}"))), mails[home].text, sent, BillPaper.together(mails[home], mails))
+        }?.mapNotNull { o ->
             val m = o.mail(pieces) ?: return@mapNotNull null
             val asked = o.s("kind").lowercase(); val done = said && asked == FolderEntry.DONE
             val kind = if (done) "event" else names[asked] ?: asked; val value = o.s("value").take(120); val words = MailText.header(o.s("words")); val quote = o.s("quote").take(600)
             if (kind == Leg.KIND) return@mapNotNull plan(o, m, zone, said)
-            if (kind !in kinds || quote.isEmpty() || (if (kind in valued) value.isEmpty() else words.isEmpty())) return@mapNotNull null
+            if (kind !in kinds || quote.isEmpty() || (if (kind in valued) value.isEmpty() && !(kind == BillPaper.KIND && o.s("label") in BillPaper.kinds) else words.isEmpty())) return@mapNotNull null
             // A step whose sentence is not in its mail has nothing that the person could hold it against, and would only ask them to look.
             if (kind == "step" && FolderCheck.find(m.text, quote) == null) return@mapNotNull null
             // An amount is money, never a number of the matter.
