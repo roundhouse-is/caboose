@@ -109,6 +109,7 @@ class MailFilesTest {
 
     @Test fun onlyACallThatNamesOneOpensIt() {
         assertTrue(MailFiles.opens(ToolCall("1", "email_read", """{"id":"1-i5","attachment":"1"}""")))
+        assertTrue("reading on takes many steps too", MailFiles.opens(ToolCall("1", "email_read", """{"id":"1-i5","pages":"2"}""")))
         for (a in listOf("""{"id":"1-i5"}""", """{"id":"1-i5","attachment":""}""", "not json")) assertFalse(MailFiles.opens(ToolCall("1", "email_read", a)))
         assertFalse(MailFiles.opens(ToolCall("1", "email_search", """{"attachment":"1"}""")))
     }

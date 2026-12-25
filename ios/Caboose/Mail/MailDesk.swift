@@ -136,22 +136,30 @@ struct MailDesk {
         return SearchResult(text: "\(gaps)\(acts)Found \(hits.count). Newest first.\(place)\n" + hits.map { b, m in wrapped(b, all, m, body: MailText.around(m.parsed.text, words: [a.text("text"), a.text("subject")], most: MailDesk.snippet), unread: m.unread) }.joined(separator: "\n"), found: hits.count, gaps: out, searched: searched)
     }
 
-    /// With `attachment` it is the words of that file, in as many characters as there is `room` for.
+    /// One part of a long mail, or with `attachment` the words of that file, in as many characters as there is `room` for.
     func read(_ a: Arguments, room: Int = 3_000) async throws -> String {
         let (id, b) = try of(a.text("id"))
         try usable(b, .read)
         guard let m = try await ask(b, { try await $0.get(all: id.all, id.uid) }) else { throw ToolFault("That message is not in the mailbox any more.") }
         found.note(m.parsed.text, now: now())
         if !a.text("attachment").isEmpty { return try await file(a, id, b, m, room) }
-        let links = m.parsed.links.compactMap { l in URLComponents(string: l).flatMap { c in c.host.map { $0 + c.path } } }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.prefix(20)
+        var left = room / 4
+        let links = m.parsed.links.compactMap { l in URLComponents(string: l).flatMap { c in c.host.map { $0 + c.path } } }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.prefix(20).prefix { left -= $0.utf16.count + 3; return left >= 0 }
         let order = MailOrder.block(m.parsed.text)
         let tracked = Tracking.links(m.parsed.text, m.parsed.links).map { "- \($0.carrier) \($0.number): \($0.url)" }
         let extra = ["to: \(MailText.header(m.to))"] + (links.isEmpty ? [] : ["links:"] + links.map { "- \($0)" })
             + (order.isEmpty ? [] : order.components(separatedBy: "\n"))
             + (tracked.isEmpty ? [] : ["tracking:"] + tracked)
             + (m.parsed.attachments.isEmpty ? [] : ["attachments:"] + files(m).map { "- \($0.name) (\($0.file.size) bytes)" })
-        return (MailText.suspicious(m.subject, m.parsed.text) ? MailText.actsOne + "\n" : "")
-            + wrapped(b, id.all, m, body: MailText.body(m.parsed.text), extra: extra.joined(separator: "\n"))
+        func whole(_ body: String, _ extra: [String]) -> String {
+            (MailText.suspicious(m.subject, m.parsed.text) ? MailText.actsOne + "\n" : "") + wrapped(b, id.all, m, body: body, extra: extra.joined(separator: "\n"))
+        }
+        let parts = MailText.parts(m.parsed.text, room: room, frame: whole("", extra).utf16.count), asked = a.text("part")
+        if parts.count == 1 { return whole(parts[0], extra) }
+        guard let n = asked.isBlank ? 1 : LongText.numbers(asked, parts.count).first else { throw ToolFault("This email has \(parts.count) parts.") }
+        // The facts of a mail come with its first part, and again only when that one is read again.
+        return n == parts.count ? whole(parts[n - 1], []) + StepText.forModel("This is part \(n) of \(n), the end of the email.")
+            : whole("\(parts[n - 1])\n\(MailText.cut)", n == 1 ? extra : []) + StepText.forModel("This is part \(n) of \(parts.count) of a long email. For the next one call email_read with part \(n + 1).")
     }
 
     /// The attachments under the names that the model gets, each with one of its own.

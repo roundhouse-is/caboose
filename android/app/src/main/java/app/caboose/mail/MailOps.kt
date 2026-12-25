@@ -1,5 +1,7 @@
 package app.caboose.mail
 
+import app.caboose.agent.StepText
+import app.caboose.docs.DocTool
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.*
 
@@ -113,13 +115,14 @@ class MailOps(
 
     // ---- email.read ----
 
-    fun read(a: JsonObject): String {
+    /** With "pages" one part of a long mail, in as many letters as there is [room] for. */
+    fun read(a: JsonObject, room: Int = 3_000): String {
         val boxes = accounts()
         val (id, l) = MsgId.parse(a.str("id"), boxes)
         val f = MailRoute.usable(l, "Read and search") { it.read }.open().get(id.folder, id.uid) ?: throw MailToolException("That message is not in the mailbox any more.")
         MailTaint.note(f.parsed.text)
-        val body = MailText.capTurn(listOf(f.parsed.text)).first()
-        val hosts = f.parsed.links.mapNotNull { l -> runCatching { java.net.URI(l) }.getOrNull()?.let { (it.host ?: return@let null) + (it.path ?: "") } }.distinct().take(20)
+        var left = room / 4
+        val hosts = f.parsed.links.mapNotNull { l -> runCatching { java.net.URI(l) }.getOrNull()?.let { (it.host ?: return@let null) + (it.path ?: "") } }.distinct().take(20).takeWhile { left -= it.length + 3; left >= 0 }
         val extra = buildString {
             append("to: ").append(MailText.header(f.to)).append('\n')
             if (hosts.isNotEmpty()) append("links:\n").append(hosts.joinToString("\n") { "- $it" }).append('\n')
@@ -131,8 +134,13 @@ class MailOps(
             else if (f.parsed.attachments.isNotEmpty()) append("attachments:\n").append(f.parsed.attachments.joinToString("\n") { "- ${it.name}" })
         }
         val sus = MailText.suspicious(f.header.subject, f.parsed.text)
-        return (if (sus) MailText.ACTS_ONE + "\n" else "") +
-            MailText.wrap(view(id, f, body), body, sus, extra, account = tag(l, boxes))
+        fun whole(body: String, extra: String) = (if (sus) MailText.ACTS_ONE + "\n" else "") + MailText.wrap(view(id, f, body), body, sus, extra, account = tag(l, boxes))
+        val parts = MailText.parts(f.parsed.text, room, whole("", extra).length)
+        if (parts.size == 1) return whole(parts[0], extra)
+        val n = a.str("pages").let { p -> if (p.isBlank()) 1 else DocTool.pages(p, parts.size).firstOrNull() ?: throw MailToolException("This email has ${parts.size} parts.") }
+        // The facts of a mail come with its first part, and again only when that one is read again.
+        return if (n == parts.size) whole(parts[n - 1], "") + StepText.forModel("This is part $n of $n, the end of the email.")
+            else whole(parts[n - 1] + "\n" + MailText.CUT, if (n == 1) extra else "") + StepText.forModel("This is part $n of ${parts.size} of a long email. For the next one call email_read with pages ${n + 1}.")
     }
 
     /** The message of a call and its mailbox, when that one may be read. */

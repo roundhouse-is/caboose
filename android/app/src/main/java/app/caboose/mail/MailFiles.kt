@@ -119,7 +119,8 @@ object MailFiles {
 
     private fun JsonObject.word(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
     fun wanted(a: JsonObject) = a.word("attachment").isNotEmpty()
-    fun opens(c: ToolCall) = c.name == "email_read" && runCatching { wanted(Json.parseToJsonElement(c.args).jsonObject) }.getOrDefault(false)
+    /** A call that reads a file, or on in a long mail: many steps of one size. */
+    fun opens(c: ToolCall) = c.name == "email_read" && runCatching { Json.parseToJsonElement(c.args).jsonObject.let { wanted(it) || it.word("pages").isNotEmpty() } }.getOrDefault(false)
 
     fun size(bytes: Long) = if (bytes >= 1024 * 1024) "%.1f MB".format(java.util.Locale.ENGLISH, bytes / (1024.0 * 1024)) else "${maxOf(1, bytes / 1024)} KB"
 

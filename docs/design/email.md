@@ -86,7 +86,7 @@ Tools exist only when an account is connected and its permission is not off. The
 | Tool | Does | Default approval |
 |---|---|---|
 | `email.search` | Headers, the sent date and up to 300 signs of text around the words searched for, for up to 10 messages. The model answers from these and reads a message only for what they leave out. Filters: from, to, subject words, after, before, unread, has attachment | Read, auto |
-| `email.read` | One message as capped plain text, with the links it contains listed by host | Read, auto |
+| `email.read` | One message as plain text, a long one in parts, with the links it contains listed by host | Read, auto |
 | `email.verification_code` | Finds a one-time code or magic link in the newest matching mail from the last 10 minutes and returns a single-use handle, not the code | Read, auto |
 | `email.draft` | Opens the user's mail app on a prefilled draft, or saves it to the account's Drafts folder | Asks |
 | `email.send` | Sends through SMTP. Gate shows From, To, Subject and the whole body | Asks. "Always" and auto mode apply as for any tool |
@@ -139,7 +139,7 @@ Mail is written by strangers. The rules below are code, not a request to the mod
 **Not built:** the line in the track in rule 6. The flag on the tool result is built.
 
 1. Mail text never enters the system prompt or the tool block. It arrives as a tool result, or at the tail of the newest user message for watch and digest runs, wrapped in a block that names it as data (see the architecture page).
-2. It is capped: 4000 characters per message, 12000 per turn, 10 messages. Hidden and zero-width characters are removed, HTML becomes visible text only, remote images are never fetched, the wrapper end marker inside mail is neutralised.
+2. It is capped by the window of the model, and a longer message is read on in parts. Hidden and zero-width characters are removed, HTML becomes visible text only, remote images are never fetched, the wrapper end marker inside mail is neutralised.
 3. Mail cannot change permissions. Nothing in a message can switch a tool on, raise an approval level, add a rule, add an allowed sender or turn auto mode on. These are changed by the user, in the app, by tap.
 4. A run that has read mail asks before it sends to an address that appeared only in mail text, even in auto mode. This is a proposal, see section 12.
 5. Header text (display name, subject) is treated as mail text. The app draws the gate, so a sender name cannot style or fake it.

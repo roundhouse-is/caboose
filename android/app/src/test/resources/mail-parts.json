@@ -1,0 +1,6 @@
+[
+  {"about": "a short mail is whole", "line": "Dear Kim, the hall is open at nine.", "times": 3, "room": 3000, "frame": 500, "lengths": "107", "flat": false},
+  {"about": "a long one is cut between lines", "line": "Dear Kim, the hall is open at nine.", "times": 100, "room": 3000, "frame": 500, "lengths": "2231 1367", "flat": false},
+  {"about": "one line without an end is cut too", "line": "Müller 東京 ", "times": 500, "room": 3000, "frame": 2900, "lengths": "1000 1000 1000 1000 999", "flat": true},
+  {"about": "a large window takes it whole", "line": "Dear Kim, the hall is open at nine.", "times": 100, "room": 12000, "frame": 500, "lengths": "3599", "flat": false}
+]

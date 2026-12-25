@@ -34,7 +34,32 @@ class OpsTest {
 
     @Test fun readCapsTheBody() {
         val out = ops(FakeBackend(listOf(full(1, "Long", "z".repeat(9000))))).read(args("""{"id":"i1"}"""))
-        assertTrue(out.contains(MailText.CUT)); assertTrue(out.length < 4_800)
+        assertTrue(out.contains(MailText.CUT)); assertTrue("${out.length}", out.length <= 3_000)
+    }
+
+    /** `mail-parts.json`: where a long mail is cut. The iPhone runs the same cases. */
+    @Test fun aLongMailIsCutBetweenLines() {
+        for (c in Json.parseToJsonElement(javaClass.getResource("/mail-parts.json")!!.readText()).jsonArray.map { it.jsonObject }) {
+            fun s(k: String) = c.getValue(k).jsonPrimitive.content
+            val text = List(s("times").toInt()) { s("line") }.joinToString(if (s("flat") == "true") "" else "\n")
+            assertEquals(s("about"), s("lengths"), MailText.parts(text, s("room").toInt(), s("frame").toInt()).joinToString(" ") { it.length.toString() })
+        }
+    }
+
+    /** Red while a mail ended after 4,000 letters with no way to the rest. */
+    @Test fun aLongMailIsReadToItsEnd() {
+        val lines = (1..400).map { "Line $it of the minutes of the club." }
+        val o = ops(FakeBackend(listOf(full(1, "Minutes", lines.joinToString("\n")))))
+        val read = StringBuilder(); var out = o.read(args("""{"id":"i1"}""")); var n = 1
+        while (true) {
+            assertTrue("part $n has ${out.length}", out.length <= 3_000); read.append(out).append('\n')
+            n = Regex("with pages (\\d+)\\.").find(out)?.groupValues?.get(1)?.toInt() ?: break
+            out = o.read(args("""{"id":"i1","pages":"$n"}"""))
+        }
+        assertEquals("every line, once", lines, read.lines().filter { it.startsWith("Line ") }); assertTrue(n > 3); assertTrue("the end of the email" in out)
+        assertEquals("a large window takes it whole", 1, Regex("<email_data ").findAll(o.read(args("""{"id":"i1"}"""), 16_000)).count()); assertFalse(MailText.CUT in o.read(args("""{"id":"i1"}"""), 16_000))
+        assertTrue(runCatching { o.read(args("""{"id":"i1","pages":"99"}""")) }.exceptionOrNull()!!.message!!.contains("parts"))
+        assertFalse("a person does not read the note", "part 1" in app.caboose.agent.StepText.shown("email.read", o.read(args("""{"id":"i1"}"""))))
     }
 
     @Test fun searchWrapsEverySnippet() = runBlocking<Unit> {

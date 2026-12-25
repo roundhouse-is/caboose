@@ -735,11 +735,11 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     steps[steps.lastIndex] = step
                 }
                 emit(AgentEvent.Steps(steps.toList()))
-                // An attachment of a mail is read like a file of the chat.
+                // An attachment of a mail and a long mail are read like a file of the chat.
                 val reads = if (app.caboose.mail.MailFiles.opens(c)) DocTool.NAME else c.name
                 var shown = if (dropped) result else {
                     maxRounds = maxOf(maxRounds, DocTool.rounds(reads, budget), DocWrite.rounds(c.name, budget), WebPages.rounds(c.name, c.args, budget), ScreenLane.rounds(c.name, budget.ctx, budget.toolResultChars), app.caboose.browser.BrowserTools.rounds(c.name, budget.ctx, budget.toolResultChars))
-                    capResult(result, if (reads == DocTool.NAME || c.name == WebPages.NAME) DocTool.cap(budget) else budget.toolResultChars).let { if (def == null) it else WebText.wrap(def, it) } + net.told(c, result, steps, emit)
+                    capResult(result, if (reads == DocTool.NAME || c.name == WebPages.NAME || c.name == "email_read") DocTool.cap(budget) else budget.toolResultChars).let { if (def == null) it else WebText.wrap(def, it) } + net.told(c, result, steps, emit)
                 }
                 if (!dropped && def != null && step.status == "done") {
                     skillOk += def.name

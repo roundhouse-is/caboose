@@ -23,10 +23,10 @@ enum MailTools {
              schema: schema([], ("from", "string", "Sender contains"), ("to", "string", "Recipient contains"), ("subject", "string", "Subject words"), ("text", "string", "Words anywhere in the message"),
                             ("after", "string", "From this date, like 2026-12-01"), ("before", "string", "Before this date"), ("unread", "boolean", "Only unread"), ("has_attachment", "boolean", "Only with an attachment"),
                             ("all", "boolean", "Search all mail, not only the inbox"), ("limit", "number", "How many, at most 10"), ("account", "string", which))) { a, c in try await desk(c).search(a) },
-        Tool(name: read, label: "Read an email", icon: "envelope.open", description: "Read one email by id, or one attachment of it, without asking. An email comes as capped plain text, with the hosts of its links, order facts, carrier tracking links and the names of its attachments. Use order facts as given: a delivery address is Ships to unless the mail says it was delivered, and status only as the mail states." + untrusted, usual: .auto, parameters: [],
+        Tool(name: read, label: "Read an email", icon: "envelope.open", description: "Read one email by id, or one attachment of it, without asking. An email comes as plain text, a long one in parts, with the hosts of its links, order facts, carrier tracking links and the names of its attachments. Use order facts as given: a delivery address is Ships to unless the mail says it was delivered, and status only as the mail states." + untrusted, usual: .auto, parameters: [],
              ask: { a in a.text("attachment").isEmpty ? "Read one email" : "Open \(MailText.header(a.text("attachment"))) from an email" },
              schema: schema(["id"], ("id", "string", "Message id from email.search"), ("attachment", "string", "Name of one attachment to open. Only when the user asks about what is in it"),
-                            ("part", "string", "Of a long attachment: pages to read, like 5 or 3-9, or words to find, in its language"))) { a, c in try await desk(c).read(a, room: c.room) },
+                            ("part", "string", "Of a long email: the part to read, like 2. Of a long attachment: pages to read, like 5 or 3-9, or words to find, in its language"))) { a, c in try await desk(c).read(a, room: c.room) },
         Tool(name: draft, label: "Draft an email", icon: "square.and.pencil", description: "Prepare an email for the user to review. mode app opens their mail app on the draft. mode drafts saves it to the Drafts folder. It does not send.", usual: .ask, parameters: [],
              ask: { question($0, sends: false) }, settle: { a, c in try desk(c).settled(a, sends: false) }, receipt: "Draft ready",
              schema: schema(["to", "subject", "body"], ("to", "string", "Recipients, comma separated"), ("subject", "string", "Subject"), ("body", "string", "Plain text body"), ("mode", "string", "app or drafts"),
@@ -38,8 +38,8 @@ enum MailTools {
     ]
     private static func desk(_ c: ToolContext) throws -> MailDesk { if let d = c.mail { d } else { throw ToolFault("Mail is not connected.") } }
 
-    /// A call that opens an attachment takes as much room as reading an attached file.
-    static func opens(_ c: ToolCall) -> Bool { c.name == read && Arguments(c.arguments)?.text("attachment").isEmpty == false }
+    /// A call that reads a file, or on in a long mail: many steps of one size.
+    static func opens(_ c: ToolCall) -> Bool { c.name == read && Arguments(c.arguments).map { !$0.text("attachment").isEmpty || !$0.text("part").isEmpty } == true }
     /// The id of the mail that a step read, and not only a file of it.
     static func mail(of s: Step) -> String? {
         guard s.tool == read, s.state == .done, let a = Arguments(s.arguments), a.text("attachment").isEmpty else { return nil }

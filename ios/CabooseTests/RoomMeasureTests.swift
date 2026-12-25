@@ -21,8 +21,9 @@ import Testing
         for w in [131_072, 200_000, 1_000_000] {
             let b = Budget.of(window: w), shape = ToolShape.of(all, b)
             #expect(shape.core.count == 43 && shape.moreCost == 0, "\(w)")
-            #expect(shape.coreCost == 9_294, "\(w)")
-            #expect(ToolRoom.margin(all, b) == 580 && shape.more == nil && shape.listed.isEmpty, "\(w)")
+            #expect(shape.coreCost == 9_310, "\(w)")
+            #expect(ToolRoom.margin(all, b) == 581, "\(w)")
+            #expect(shape.more == nil && shape.listed.isEmpty, "\(w)")
             #expect(b.toolTokens == (w == 131_072 ? 16_384 : 24_000), "\(w)")
             #expect(shape.core.contains { $0.name == MemTools.save })
         }
@@ -36,7 +37,7 @@ import Testing
                 #expect(shape.core.count == (n == 1 ? 42 : 43) && shape.more == nil && shape.core.contains { $0.name == "home__t1" })
             } else {
                 #expect(shape.core.count == 41 && shape.moreCost == 104 && shape.more != nil)
-                #expect(shape.coreCost == 9_135)
+                #expect(shape.coreCost == 9_151)
             }
         }
     }
