@@ -1,5 +1,6 @@
 package app.caboose.agent
 
+import app.caboose.NO_LOOK
 import app.caboose.data.Message
 import app.caboose.data.ModelServer
 import app.caboose.data.TurnLog
@@ -34,7 +35,7 @@ class FrontTest {
     private class Sent(val warm: String, val real: String, val cut: Boolean)
     private fun send(history: List<Message>, store: Store = Store(), summary: String = "", upTo: Long = 0, plain: Boolean = false, program: HomeProgram?): Sent = app.caboose.MockWebServer().use { s ->
         repeat(2) { s.enqueue(MockResponse().setBody(if (program == HomeProgram.Ollama) "{\"done\":true}\n" else "data: [DONE]\n")) }
-        val sv = ModelServer("first", s.url("/").toString().trimEnd('/')); val rh = Rh(sv)
+        val sv = ModelServer("first", s.url("/").toString().trimEnd('/')); val rh = Rh(sv, quietMs = NO_LOOK)
         Catalog.put("first", SavedList(listOf(RhModel("m", "text", "m", false, ctx = 32_768, loaded = true)), url = sv.url, program = program))
         fun front(h: List<Message>, log: KeptLog) = Front(composeSystem("SYSTEM", summary), liveWindow(h, upTo), false, log, !plain) { null }
         runBlocking {

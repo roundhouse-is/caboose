@@ -1,5 +1,6 @@
 package app.caboose.net
 
+import app.caboose.NO_LOOK
 import app.caboose.MockWebServer
 import app.caboose.agent.Closing
 import app.caboose.agent.Tally
@@ -78,7 +79,7 @@ class ThinkingTest {
 
     private fun sse(pieces: List<String>, after: String = "") = MockResponse().setHeader("Content-Type", "text/event-stream").setBody(
         pieces.joinToString("") { "data: {\"choices\":[{\"delta\":{\"content\":${JsonPrimitive(it)}}}]}\n\n" } + after + "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
-    private fun <T> served(r: MockResponse, block: suspend (Rh) -> T): T = MockWebServer().use { s -> s.enqueue(r); runBlocking { block(Rh(one(url = s.url("/").toString(), key = "k"))) } }
+    private fun <T> served(r: MockResponse, block: suspend (Rh) -> T): T = MockWebServer().use { s -> s.enqueue(r); runBlocking { block(Rh(one(url = s.url("/").toString(), key = "k"), quietMs = NO_LOOK)) } }
 
     @Test fun theStreamReaderUsesIt() {
         for (p in listOf(closing, both)) {

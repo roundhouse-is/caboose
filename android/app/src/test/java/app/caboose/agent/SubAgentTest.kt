@@ -1,5 +1,6 @@
 package app.caboose.agent
 
+import app.caboose.NO_LOOK
 import app.caboose.MockWebServer
 import app.caboose.data.one
 import app.caboose.net.Rh
@@ -78,7 +79,7 @@ class SubAgentTest {
             s.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setBody("data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\ndata: [DONE]\n\n"))
             lateinit var out: Told
             // The pause before the next try is virtual, so the server is back by then.
-            runTest { out = SubAgent.run(Rh(one(url = "http://127.0.0.1:$port/", key = "k")), "m", "background", "task", emptyList(), b, "s", Tally(b.tokens), { said += it; if (it == "Waiting for the server") s.start(port) }) { _, _ -> "" } }
+            runTest { out = SubAgent.run(Rh(one(url = "http://127.0.0.1:$port/", key = "k"), quietMs = NO_LOOK), "m", "background", "task", emptyList(), b, "s", Tally(b.tokens), { said += it; if (it == "Waiting for the server") s.start(port) }) { _, _ -> "" } }
             assertEquals("ok", out.text); assertEquals(listOf("Waiting for the server", ""), said)
         }
     }
@@ -150,7 +151,7 @@ class SubAgentTest {
         fun ask(vararg bodies: String): Pair<Told, Int> = MockWebServer().use { s ->
             for (b in bodies) s.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setBody(b))
             val b = SubBudget.of(Budget.forCtx(8_192))
-            runBlocking { SubAgent.run(Rh(one(url = s.url("/").toString(), key = "k")), "m", "background", "task", emptyList(), b, "s", Tally(b.tokens)) { _, _ -> "" } } to s.requestCount
+            runBlocking { SubAgent.run(Rh(one(url = s.url("/").toString(), key = "k"), quietMs = NO_LOOK), "m", "background", "task", emptyList(), b, "s", Tally(b.tokens)) { _, _ -> "" } } to s.requestCount
         }
         val fault = "data: {\"error\":{\"message\":\"missing array ]\",\"code\":\"INVALID_ARGUMENT\"}}\n\ndata: [DONE]\n\n"
         fun said(t: String) = "data: {\"choices\":[{\"delta\":{\"content\":\"$t\"}}]}\n\n"

@@ -1,5 +1,6 @@
 package app.caboose.net
 
+import app.caboose.NO_LOOK
 import app.caboose.agent.Catalog
 import app.caboose.agent.Overflow
 import app.caboose.agent.SavedList
@@ -31,7 +32,7 @@ class OllamaChatTest {
     private fun ask(answer: MockResponse, loaded: Boolean = true, program: HomeProgram? = HomeProgram.Ollama): Triple<List<ChatEvent>, Throwable?, Pair<String, JsonObject>> = app.caboose.MockWebServer().use { s ->
         s.enqueue(answer); val sv = ModelServer("first", s.url("/").toString().trimEnd('/')); val got = mutableListOf<ChatEvent>()
         Catalog.put("first", SavedList(listOf(RhModel("m", "text", "m", false, ctx = 32_768, loaded = loaded)), url = sv.url, program = program))
-        val e = runCatching { runBlocking { Rh(sv).chat("m", chat, null, "s") { got += it } } }.exceptionOrNull()
+        val e = runCatching { runBlocking { Rh(sv, quietMs = NO_LOOK).chat("m", chat, null, "s") { got += it } } }.exceptionOrNull()
         Triple(got, e, s.takeRequest().let { it.path!! to json(it.body.readUtf8()).jsonObject })
     }
     private fun lines(vararg l: String) = MockResponse().setBody(l.joinToString("\n") + "\n")

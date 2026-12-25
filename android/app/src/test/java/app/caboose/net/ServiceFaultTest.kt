@@ -1,5 +1,6 @@
 package app.caboose.net
 
+import app.caboose.NO_LOOK
 import app.caboose.agent.AnswerTag
 import app.caboose.agent.Catalog
 import app.caboose.agent.Fault
@@ -20,7 +21,7 @@ class ServiceFaultTest {
     @After fun reset() { ServiceBuild.base = ""; Catalog.lists.value.keys.forEach { Catalog.forget(it) } }
     private fun ask(id: String, vararg r: MockResponse, then: (MockWebServer) -> Unit = {}, call: suspend (Rh) -> Unit = { it.chat("m", JsonArray(emptyList()), null, "s") { } }): Throwable? = MockWebServer().use { s ->
         r.forEach(s::enqueue); ServiceBuild.base = s.url("/").toString().trimEnd('/')
-        runBlocking { runCatching { call(Rh(ModelServer("x1", Service.of(id)!!.api, key = "k"))) }.exceptionOrNull() }.also { then(s) }
+        runBlocking { runCatching { call(Rh(ModelServer("x1", Service.of(id)!!.api, key = "k"), quietMs = NO_LOOK)) }.exceptionOrNull() }.also { then(s) }
     }
     private fun error(code: Int, meta: String = "", message: String = "It said no") = MockResponse().setResponseCode(code).setBody("""{"error":{"code":$code,"message":"$message"${if (meta.isEmpty()) "" else ",\"metadata\":$meta"}}}""")
     private fun why(id: String, vararg r: MockResponse) = (ask(id, *r) as? ServiceFault)?.why

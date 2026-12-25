@@ -1,5 +1,6 @@
 package app.caboose.net
 
+import app.caboose.NO_LOOK
 import app.caboose.agent.*
 import app.caboose.data.*
 import app.caboose.mail.PlainBox
@@ -41,7 +42,7 @@ class ChatBodyTest {
         msgs[msgs.lastIndex] = withTail(msgs.last().jsonObject, buildTail("And tomorrow?", "", emptyList(), ZonedDateTime.parse("2026-12-11T10:00:00Z")))
         MockWebServer().use { srv ->
             srv.enqueue(MockResponse().setBody("data: [DONE]\n\n"))
-            runBlocking { Rh(s.of(ModelJob.Chat).copy(url = srv.url("/").toString())).chat(model, JsonArray(msgs), spec, "c", pick.intent, b.maxOut) { } }
+            runBlocking { Rh(s.of(ModelJob.Chat).copy(url = srv.url("/").toString()), quietMs = NO_LOOK).chat(model, JsonArray(msgs), spec, "c", pick.intent, b.maxOut) { } }
             return srv.takeRequest().body.readUtf8()
         }
     }

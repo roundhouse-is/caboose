@@ -1,5 +1,6 @@
 package app.caboose.net
 
+import app.caboose.NO_LOOK
 import app.caboose.agent.Overflow
 import app.caboose.data.*
 import kotlinx.coroutines.runBlocking
@@ -18,7 +19,7 @@ class ServerAnswersTest {
 
     private fun ask(status: Int, body: String, type: String = "application/json"): Pair<List<ChatEvent>, Throwable?> = MockWebServer().use { s ->
         s.enqueue(MockResponse().setResponseCode(status).setHeader("Content-Type", type).setBody(body)); val got = mutableListOf<ChatEvent>()
-        val e = runBlocking { runCatching { Rh(one(url = s.url("/").toString(), key = "k")).chat("m", JsonArray(emptyList()), null, "s") { got += it } }.exceptionOrNull() }
+        val e = runBlocking { runCatching { Rh(one(url = s.url("/").toString(), key = "k"), quietMs = NO_LOOK).chat("m", JsonArray(emptyList()), null, "s") { got += it } }.exceptionOrNull() }
         got to e
     }
     /** What [f] records. Some servers send the error as the only line of a stream that began well. */

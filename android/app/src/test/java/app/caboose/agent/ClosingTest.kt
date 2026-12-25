@@ -1,5 +1,6 @@
 package app.caboose.agent
 
+import app.caboose.NO_LOOK
 import app.caboose.browser.BrowserTools
 import app.caboose.data.one
 import app.caboose.net.ChatEvent
@@ -21,7 +22,7 @@ class ClosingTest {
     private fun close(vararg replies: MockResponse): Pair<String, List<JsonObject>> = MockWebServer().use { s ->
         replies.forEach { s.enqueue(it) }
         val out = StringBuilder()
-        runBlocking { Closing.run(Rh(one(url = s.url("/").toString(), key = "k")), "m", sent, tools, "s", "interactive", null, steps) { if (it is ChatEvent.Delta) out.append(it.text); assertFalse(it is ChatEvent.Calls) } }
+        runBlocking { Closing.run(Rh(one(url = s.url("/").toString(), key = "k"), quietMs = NO_LOOK), "m", sent, tools, "s", "interactive", null, steps) { if (it is ChatEvent.Delta) out.append(it.text); assertFalse(it is ChatEvent.Calls) } }
         val bodies = generateSequence { s.takeRequest(0, java.util.concurrent.TimeUnit.MILLISECONDS) }.filter { it.method == "POST" }.map { Json.parseToJsonElement(it.body.readUtf8()).jsonObject }.toList()
         out.toString() to bodies
     }

@@ -1,5 +1,6 @@
 package app.caboose.net
 
+import app.caboose.NO_LOOK
 import app.caboose.agent.Catalog
 import app.caboose.agent.ListState
 import app.caboose.agent.SavedList
@@ -42,12 +43,12 @@ class ServerCheckTest {
     @Test fun withoutAKeyNoLoginIsSent() = MockWebServer().use { s ->
         s.enqueue(MockResponse().setBody(full)); s.enqueue(MockResponse().setBody("data: [DONE]\n\n")); s.enqueue(MockResponse().setBody(full))
         val sv = ModelServer("x", s.url("/").toString())
-        runBlocking { Rh(sv).look(); Rh(sv).chat("m", JsonArray(emptyList()), null, "s") { }; Rh(sv.copy(key = "k")).look() }
+        runBlocking { Rh(sv, quietMs = NO_LOOK).look(); Rh(sv, quietMs = NO_LOOK).chat("m", JsonArray(emptyList()), null, "s") { }; Rh(sv.copy(key = "k"), quietMs = NO_LOOK).look() }
         assertNull(s.takeRequest().getHeader("Authorization")); assertNull(s.takeRequest().getHeader("Authorization")); assertEquals("Bearer k", s.takeRequest().getHeader("Authorization"))
     }
     @Test fun aServerThatIsNoRoundhouseGetsNoRoundhouseHeaders() = MockWebServer().use { s ->
         repeat(2) { s.enqueue(MockResponse().setBody("data: [DONE]\n\n")) }
-        val rh = Rh(ModelServer("x", s.url("/").toString()))
+        val rh = Rh(ModelServer("x", s.url("/").toString()), quietMs = NO_LOOK)
         runBlocking { rh.chat("m", JsonArray(emptyList()), null, "s") { }; Catalog.put("x", parseList(full)!!, keep = false); rh.chat("m", JsonArray(emptyList()), null, "s") { } }
         assertEquals("s", s.takeRequest().getHeader("x-roundhouse-session"))
         assertTrue(s.takeRequest().headers.names().none { it.startsWith("x-roundhouse") })

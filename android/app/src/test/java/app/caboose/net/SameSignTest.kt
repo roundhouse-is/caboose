@@ -1,5 +1,6 @@
 package app.caboose.net
 
+import app.caboose.NO_LOOK
 import app.caboose.MockWebServer
 import app.caboose.agent.Tally
 import app.caboose.agent.ask
@@ -65,7 +66,7 @@ class SameSignTest {
             var unsaid = 0
             val error = runBlocking {
                 runCatching {
-                    Rh(sv).chat("auto", JsonArray(emptyList()), null, "s") { ev ->
+                    Rh(sv, quietMs = NO_LOOK).chat("auto", JsonArray(emptyList()), null, "s") { ev ->
                         when (ev) {
                             is ChatEvent.Delta -> text.append(ev.text)
                             ChatEvent.Unsaid -> { text.setLength(0); unsaid++ }
@@ -113,7 +114,7 @@ class SameSignTest {
             val error = runBlocking {
                 runCatching {
                     withTimeout(5_000) {
-                        Rh(sv).chat("auto", JsonArray(emptyList()), null, "s") {}
+                        Rh(sv, quietMs = NO_LOOK).chat("auto", JsonArray(emptyList()), null, "s") {}
                     }
                 }.exceptionOrNull()
             }
@@ -131,7 +132,7 @@ class SameSignTest {
         s.enqueue(reply(listOf("/".repeat(200))))
         val sv = ModelServer("first", s.url("/").toString().trimEnd('/'), key = "k")
         val error = runBlocking {
-            runCatching { Rh(sv).ask("auto", null, "Name this folder from its first line.", "folder", "background", 80, Tally(1_000)) }.exceptionOrNull()
+            runCatching { Rh(sv, quietMs = NO_LOOK).ask("auto", null, "Name this folder from its first line.", "folder", "background", 80, Tally(1_000)) }.exceptionOrNull()
         }
         assertNotNull("the background call failed as a fault", error)
         assertEquals("exact words", words, error!!.message)

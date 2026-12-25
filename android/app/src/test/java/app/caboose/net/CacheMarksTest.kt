@@ -1,5 +1,6 @@
 package app.caboose.net
 
+import app.caboose.NO_LOOK
 import app.caboose.data.ModelServer
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
@@ -37,7 +38,7 @@ class CacheMarksTest {
 
     private fun body(api: (MockWebServer) -> String, model: String, msgs: JsonArray = turn2) = MockWebServer().use { s ->
         s.enqueue(MockResponse().setBody("data: [DONE]\n\n")); val url = api(s)
-        runBlocking { Rh(ModelServer("x", url)).chat(model, msgs, null, "s") { } }; s.takeRequest().body.readUtf8()
+        runBlocking { Rh(ModelServer("x", url), quietMs = NO_LOOK).chat(model, msgs, null, "s") { } }; s.takeRequest().body.readUtf8()
     }
     private val router = { s: MockWebServer -> ServiceBuild.base = s.url("/").toString().trimEnd('/'); Service.OpenRouter.api }
     @Test fun onlyClaudeAtOpenRouterGetsThem() {

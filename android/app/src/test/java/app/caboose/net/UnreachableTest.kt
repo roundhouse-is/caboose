@@ -1,5 +1,6 @@
 package app.caboose.net
 
+import app.caboose.NO_LOOK
 import app.caboose.data.Settings
 import app.caboose.data.one
 import kotlinx.coroutines.Dispatchers
@@ -17,7 +18,7 @@ import java.io.IOException
 /** A message may go back to the queue only when the gateway cannot have seen it. */
 class UnreachableTest {
     private fun fail(url: String): Throwable = runBlocking {
-        runCatching { Rh(one(url = url, key = "k")).chat("m", JsonArray(emptyList()), null, "s") { } }.exceptionOrNull()!!
+        runCatching { Rh(one(url = url, key = "k"), quietMs = NO_LOOK).chat("m", JsonArray(emptyList()), null, "s") { } }.exceptionOrNull()!!
     }
 
     @Test fun aRefusedConnectionIsUnreachable() {

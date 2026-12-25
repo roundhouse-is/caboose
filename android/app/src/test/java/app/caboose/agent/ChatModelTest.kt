@@ -1,5 +1,6 @@
 package app.caboose.agent
 
+import app.caboose.NO_LOOK
 import app.caboose.MockWebServer
 import app.caboose.data.*
 import app.caboose.net.*
@@ -40,7 +41,7 @@ class ChatModelTest {
         val e = assertThrows(RhException::class.java) { runBlocking { Rh(s).chat(s.chatModel, JsonArray(emptyList()), null, "t") {} } }
         assertEquals("No model for chat is chosen. Choose one in Settings, Chat model.", e.message); assertEquals(0, srv.requestCount)
         srv.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setBody("data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n\ndata: [DONE]\n\n"))
-        Catalog.put(s.main.id, one.copy(url = s.url)); runBlocking { Rh(s).chat(s.chatModel, JsonArray(emptyList()), null, "t") {} }
+        Catalog.put(s.main.id, one.copy(url = s.url)); runBlocking { Rh(s, quietMs = NO_LOOK).chat(s.chatModel, JsonArray(emptyList()), null, "t") {} }
         assertEquals("b", Json.parseToJsonElement(srv.takeRequest().body.readUtf8()).jsonObject.said("model"))
     }
 

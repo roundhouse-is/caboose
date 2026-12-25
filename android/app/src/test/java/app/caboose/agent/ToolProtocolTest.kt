@@ -1,5 +1,6 @@
 package app.caboose.agent
 
+import app.caboose.NO_LOOK
 import app.caboose.MockWebServer
 import app.caboose.data.one
 import app.caboose.net.ChatEvent
@@ -77,7 +78,7 @@ class ToolProtocolTest {
         s.enqueue(sse("<tool_call>{\"name\": \"mail_search\", \"arguments\": {\"query\": \"bills\"}}</tool_call>"))
         s.enqueue(sse("You have 3 bills."))
         s.enqueue(sse("Fine."))
-        val rh = Rh(one(url = s.url("/").toString(), key = "k"))
+        val rh = Rh(one(url = s.url("/").toString(), key = "k"), quietMs = NO_LOOK)
         val sys = buildJsonObject { put("role", "system"); put("content", "You are Caboose.\n\n" + ToolProtocol.frozen("stand-in|m") { ToolProtocol.prompt(spec) }) }
         val msgs = mutableListOf<JsonElement>(sys, buildJsonObject { put("role", "user"); put("content", "Any bills?") })
         fun turn(): String = StringBuilder().also { out -> runBlocking { rh.chat("m", JsonArray(msgs), null, "s") { if (it is ChatEvent.Delta) out.append(it.text) } } }.toString()

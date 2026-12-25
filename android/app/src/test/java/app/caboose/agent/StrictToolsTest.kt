@@ -1,5 +1,6 @@
 package app.caboose.agent
 
+import app.caboose.NO_LOOK
 import app.caboose.MockWebServer
 import app.caboose.data.one
 import app.caboose.net.ChatEvent
@@ -87,7 +88,7 @@ class StrictToolsTest {
     private fun send(on: Boolean, known: Tri, vararg replies: MockResponse): Triple<List<JsonObject>, List<Boolean>, List<ToolCall>> = MockWebServer().use { s ->
         replies.forEach { s.enqueue(it) }
         val learned = mutableListOf<Boolean>(); val calls = mutableListOf<ToolCall>()
-        val rh = Rh(one(url = s.url("/").toString(), key = "k"))
+        val rh = Rh(one(url = s.url("/").toString(), key = "k"), quietMs = NO_LOOK)
         val msgs = JsonArray(listOf(buildJsonObject { put("role", "user"); put("content", "bills?") }))
         val wire = StrictWire(on, known) { learned += it }
         runBlocking { wire.send(JsonArray(listOf(search)), { if (it is ChatEvent.Calls) calls += it.calls }) { t, ev -> rh.chat("m", msgs, t, "s", onEvent = ev) } }

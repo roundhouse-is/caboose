@@ -1,5 +1,6 @@
 package app.caboose.net
 
+import app.caboose.NO_LOOK
 import app.caboose.agent.*
 import app.caboose.data.*
 import kotlinx.coroutines.runBlocking
@@ -27,7 +28,7 @@ class PhotoRefusalTest {
             val e = MockWebServer().use { s ->
                 val body = o.getValue("body").toString(); val inStream = o["in_stream"]?.jsonPrimitive?.boolean == true
                 s.enqueue(MockResponse().setResponseCode(o.s("status").toInt()).setBody(if (inStream) "data: $body\n\n" else body))
-                runBlocking { runCatching { Rh(one(url = s.url("/").toString(), key = "k")).chat("m", JsonArray(emptyList()), null, "s") { } }.exceptionOrNull() } as RhException
+                runBlocking { runCatching { Rh(one(url = s.url("/").toString(), key = "k"), quietMs = NO_LOOK).chat("m", JsonArray(emptyList()), null, "s") { } }.exceptionOrNull() } as RhException
             }
             assertTrue(name, PhotoRefusal.told(e.code, e.said)); assertEquals(name, o.s("message"), PhotoRefused("m", e.code).message)
         }
@@ -39,7 +40,7 @@ class PhotoRefusalTest {
 
     @Test fun noChatGoesOutWithAModelNobodyNamed() = MockWebServer().use { s ->
         val sv = ModelServer("first", s.url("/").toString()); Catalog.put("first", SavedList(url = sv.url))
-        fun ask(sv: ModelServer, model: String = "auto") = runBlocking { runCatching { Rh(sv).chat(model, JsonArray(emptyList()), null, "s") { } }.exceptionOrNull()?.message }
+        fun ask(sv: ModelServer, model: String = "auto") = runBlocking { runCatching { Rh(sv, quietMs = NO_LOOK).chat(model, JsonArray(emptyList()), null, "s") { } }.exceptionOrNull()?.message }
         val before = s.requestCount; assertEquals("No model for chat is chosen. Choose one in Settings, Chat model.", ask(sv)); assertEquals(before, s.requestCount)
         listOf(sv to "mine", sv.type("auto", ModelJob.Chat) to "auto").forEach { (v, m) -> s.enqueue(MockResponse().setResponseCode(418)); assertNotEquals("No model for chat is chosen. Choose one in Settings, Chat model.", ask(v, m)) }
         s.enqueue(MockResponse().setResponseCode(418)); runBlocking { Rh(sv).test("auto") }; assertEquals("a name is tried before it is kept", before + 3, s.requestCount)

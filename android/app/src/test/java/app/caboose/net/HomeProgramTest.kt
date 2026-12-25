@@ -1,5 +1,6 @@
 package app.caboose.net
 
+import app.caboose.NO_LOOK
 import app.caboose.agent.*
 import app.caboose.data.*
 import kotlinx.coroutines.runBlocking
@@ -107,7 +108,7 @@ class HomeProgramTest {
 
     // ---- recorded answers ----
     private fun stream(name: String) = MockWebServer().use { s -> val got = mutableListOf<ChatEvent>(); s.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setBody(file(name)))
-        runBlocking { Rh(one(url = s.url("/").toString())).chat("m", JsonArray(emptyList()), null, "s") { got += it } }; got }
+        runBlocking { Rh(one(url = s.url("/").toString()), quietMs = NO_LOOK).chat("m", JsonArray(emptyList()), null, "s") { got += it } }; got }
     @Test fun aRecordedToolCallIsPutTogether() = listOf("lemonade" to "get_weather", "ollama" to "battery", "lmstudio" to "battery").forEach { (at, name) ->
         stream("$at/chat-tools.sse").filterIsInstance<ChatEvent.Calls>().single().calls.single().let { assertEquals(at, name, it.name); assertEquals(at, if (at == "lemonade") """{"place":"Bern"}""" else "{}", it.args); assertTrue(at, it.id.isNotBlank()) } }
     @Test fun aRecordedAnswerAboutAPhotoIsRead() = listOf("lemonade", "ollama", "lmstudio").forEach { at -> assertTrue(at, "red circle" in stream("$at/chat-photo.sse").filterIsInstance<ChatEvent.Delta>().joinToString("") { it.text }) }

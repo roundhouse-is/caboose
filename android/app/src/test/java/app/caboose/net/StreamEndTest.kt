@@ -1,5 +1,6 @@
 package app.caboose.net
 
+import app.caboose.NO_LOOK
 import app.caboose.data.one
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
@@ -18,7 +19,7 @@ class StreamEndTest {
     private fun ask(vararg r: MockResponse): Pair<List<ChatEvent>, Throwable?> = MockWebServer().use { s ->
         r.forEach { s.enqueue(it) }
         val got = mutableListOf<ChatEvent>()
-        val e = runBlocking { runCatching { Rh(one(url = s.url("/").toString(), key = "k")).chat("m", JsonArray(emptyList()), null, "s") { got += it } }.exceptionOrNull() }
+        val e = runBlocking { runCatching { Rh(one(url = s.url("/").toString(), key = "k"), quietMs = NO_LOOK).chat("m", JsonArray(emptyList()), null, "s") { got += it } }.exceptionOrNull() }
         got to e
     }
 

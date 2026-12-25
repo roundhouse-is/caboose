@@ -1,5 +1,6 @@
 package app.caboose.net
 
+import app.caboose.NO_LOOK
 import app.caboose.MockWebServer
 import app.caboose.agent.Overflow
 import app.caboose.data.one
@@ -20,7 +21,7 @@ class BrokenAnswerTest {
     private fun ask(vararg r: MockResponse): Out = MockWebServer().use { s ->
         r.forEach(s::enqueue)
         val b = StringBuilder()
-        val e = runBlocking { runCatching { Rh(one(url = s.url("/").toString(), key = "k")).chat("m", JsonArray(emptyList()), null, "s") { if (it is ChatEvent.Delta) b.append(it.text) } }.exceptionOrNull() }
+        val e = runBlocking { runCatching { Rh(one(url = s.url("/").toString(), key = "k"), quietMs = NO_LOOK).chat("m", JsonArray(emptyList()), null, "s") { if (it is ChatEvent.Delta) b.append(it.text) } }.exceptionOrNull() }
         Out(b.toString(), e as RhException?, s.requestCount)
     }
 

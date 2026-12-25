@@ -1,5 +1,6 @@
 package app.caboose.agent
 
+import app.caboose.NO_LOOK
 import app.caboose.data.ModelServer
 import app.caboose.net.Rh
 import kotlinx.coroutines.*
@@ -38,7 +39,7 @@ class WarmUpTest {
 
     private val sys = buildJsonObject { put("role", "system"); put("content", "S") }
     private fun sent(front: List<JsonObject>, vararg answers: MockResponse): List<JsonObject> = app.caboose.MockWebServer().use { s ->
-        answers.forEach { s.enqueue(it) }; val rh = Rh(ModelServer("x", s.url("/").toString()))
+        answers.forEach { s.enqueue(it) }; val rh = Rh(ModelServer("x", s.url("/").toString()), quietMs = NO_LOOK)
         runBlocking { runCatching { WarmUp.read(rh, "m", front, null, "s") } }; List(s.requestCount) { Json.parseToJsonElement(s.takeRequest().body.readUtf8()).jsonObject }
     }
     private val ok get() = MockResponse().setBody("data: [DONE]\n")

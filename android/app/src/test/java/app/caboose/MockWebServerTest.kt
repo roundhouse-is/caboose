@@ -28,7 +28,7 @@ class MockWebServerTest {
     private fun probe(s: MockWebServer) = get(s, "/").first
     private fun chat(s: MockWebServer): String {
         val out = StringBuilder()
-        runBlocking { Rh(one(url = s.url("/").toString(), key = "k")).chat("m", JsonArray(emptyList()), null, "s") { if (it is ChatEvent.Delta) out.append(it.text) } }
+        runBlocking { Rh(one(url = s.url("/").toString(), key = "k"), quietMs = NO_LOOK).chat("m", JsonArray(emptyList()), null, "s") { if (it is ChatEvent.Delta) out.append(it.text) } }
         return out.toString()
     }
     private fun words(text: String) = MockResponse().setHeader("Content-Type", "text/event-stream")
@@ -51,7 +51,7 @@ class MockWebServerTest {
         val tools = ToolRegistry.render(listOf(Fixtures.tool("web_search")), Tier.Full); val out = StringBuilder()
         runBlocking {
             val closing = launch(Dispatchers.IO) {
-                Closing.run(Rh(one(url = s.url("/").toString(), key = "k")), "m", emptyList(), tools, "s", "interactive", null, emptyList()) { if (it is ChatEvent.Delta) out.append(it.text) }
+                Closing.run(Rh(one(url = s.url("/").toString(), key = "k"), quietMs = NO_LOOK), "m", emptyList(), tools, "s", "interactive", null, emptyList()) { if (it is ChatEvent.Delta) out.append(it.text) }
             }
             s.takeRequest(); probe(s)
             closing.join()

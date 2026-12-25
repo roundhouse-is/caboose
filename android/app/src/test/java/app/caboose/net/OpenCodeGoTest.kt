@@ -1,5 +1,6 @@
 package app.caboose.net
 
+import app.caboose.NO_LOOK
 import app.caboose.MockWebServer
 import app.caboose.agent.Catalog
 import app.caboose.data.ModelJob
@@ -87,7 +88,7 @@ class OpenCodeGoTest {
 
     @Test fun anotherServerGetsNoSessionOfOpenCode() = MockWebServer().use { s ->
         s.enqueue(words)
-        runBlocking { Rh(one(url = s.url("/").toString())).chat("m", JsonArray(emptyList()), null, "chat-41") { } }
+        runBlocking { Rh(one(url = s.url("/").toString()), quietMs = NO_LOOK).chat("m", JsonArray(emptyList()), null, "chat-41") { } }
         val r = s.takeRequest(); assertNull(r.getHeader("x-opencode-session")); assertTrue(r.getHeader("User-Agent")!!.startsWith("Caboose/"))
     }
 

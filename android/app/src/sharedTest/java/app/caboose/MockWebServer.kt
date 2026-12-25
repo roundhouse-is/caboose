@@ -8,6 +8,12 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
 /**
+ * For the `quietMs` of an `Rh` whose answers a test queues. After 5 seconds of silence the app looks whether the server is still there. When
+ * the machine stood still for that long, the look came first and took the queued answer.
+ */
+const val NO_LOOK = Long.MAX_VALUE
+
+/**
  * OkHttp's mock server for a machine where another program sends `GET /` to every new port. Such a request gets a 404: it
  * takes no queued answer and is not counted or recorded. So a test that asks for a page gives it a path of its own.
  * A request with no answer left gets a 500 at once, because the chat client waits for an answer without a limit.
