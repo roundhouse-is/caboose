@@ -132,6 +132,17 @@ class BillWaysTest {
         assertEquals("Late, 35 days", cases(dao, id).single().state); w.undo(id, entries = old); assertFalse(cases(dao, id).single().open)
     }
 
+    @Test fun `the account that the person took is not asked about again, and the warning is about it`() {
+        for (c in data["chosen"]!!.jsonArray.map { it.jsonObject }) {
+            val name = c.s("name"); val i = info(c["info"]!!.jsonObject); val want = c["want"]!!.jsonObject
+            val seen = c.l("seen").map { BillRow(payee = i.payee, account = it, amount = "", currency = "", reference = "", due = "", paidOn = "", at = 1, chat = "") }
+            val read = BillNote(BillRead.read(listOf(c.s("text")), c.l("codes").map { Found(1, it) }, today)).knownFrom(seen); val card = read.with(BillsPage.said(i), seen)
+            assertEquals(name, listOf(want.s("account"), want.s("asks"), want.s("before"), want.s("amount")), listOf(card.bill.account.orEmpty(), card.bill.differs.joinToString(",") { it.field }, card.before.orEmpty(), card.bill.amount.orEmpty()))
+            assertEquals("$name, nothing is paid by itself", null, card.paidOn)
+            for (code in listOfNotNull(PaymentPicture.code(card.bill).takeIf { card.bill.differs.isEmpty() }, card.bill.raw.takeIf { card.bill.differs.isEmpty() })) assertEquals("$name, to the bank app", want.s("account"), BillCode.read(code)!!.account)
+        }
+    }
+
     private fun info(o: JsonObject) = Json { ignoreUnknownKeys = true }.decodeFromJsonElement(FolderBill.Info.serializer(), o)
 
     @Test fun `the sum that the person typed is on the page, on the payment card and in what goes to the bank app`() {

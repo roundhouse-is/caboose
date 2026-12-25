@@ -155,6 +155,24 @@ import UIKit
         #expect(cases(f).map(\.open) == [false])
     }
 
+    @Test func theAccountThatThePersonTookIsNotAskedAboutAgainAndTheWarningIsAboutIt() throws {
+        let data = try vectors("bills-ways"), today = data["today"]?.text ?? ""
+        for c in try #require(data["chosen"]?.items) {
+            let name = c["name"]?.text ?? "", i = try info(c["info"]), want = try #require(c["want"]), store = try Store.temporary(), chat = Chat(title: "Bills", system: "")
+            store.context.insert(chat)
+            for a in c["seen"]?.items?.compactMap(\.text) ?? [] {
+                var old = Bill(); old.payee = .init(i.payee, .printed); old.account = .init(a, .printed); old.keep = .kept
+                let e = Entry(order: 0, role: .assistant, kind: .bill, text: old.text)
+                store.context.insert(e); e.chat = chat
+            }
+            try store.context.save()
+            let read = BillRead.read([(c["text"]?.text ?? "").components(separatedBy: "\n")], codes: c["codes"]?.items?.compactMap(\.text) ?? [], today: today), card = read.with(BillsPage.said(i))
+            #expect([card.account.value, card.differs.map(\.field).joined(separator: ","), BillBook(store: store).other(than: card, UUID()) ?? "", card.amount.value] == ["account", "asks", "before", "amount"].map { want[$0]?.text }, "\(name)")
+            #expect(card.paid == nil && card.left == nil, "\(name), nothing is paid by itself")
+            if card.differs.isEmpty { for code in [PaymentPicture.code(card), card.code?.text].compactMap(\.self) { #expect(BillCode.read(code)?.account == want["account"]?.text, "\(name), to the bank app") } }
+        }
+    }
+
     @Test func aLatePaperThatAnEarlierVersionTurnedAwayIsABillAfterItIsReadAgain() async throws {
         let c = try #require(vectors("bills-ways")["late"]?.items?[1]["papers"]?.items?.first), store = try Store.temporary(), w = work(store) { _ in answer(c) }, f = w.startBills()
         // The flag of the one reading after the update is spent, so nothing happens by itself.

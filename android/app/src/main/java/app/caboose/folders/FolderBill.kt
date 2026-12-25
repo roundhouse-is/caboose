@@ -42,7 +42,9 @@ object FolderBill {
         /** What the paper itself said, where the words of the person about the bill of its mail stand now, see [carry]. */
         val held: Held? = null,
         /** The words of a bill to pay say that there may be nothing to pay: [Bill.CREDIT] or [Bill.COLLECTED], else blank. */
-        val noPay: String = "") {
+        val noPay: String = "",
+        /** The account that the person took where the print and the code of the paper name two, so that the payment card does not ask again. */
+        val chosen: String = "") {
         /** All the ways to pay that stand on it, the best first: [ACCOUNT], [CODE], [LINK], and always [PAPER]. */
         val ways: List<String> get() = listOfNotNull(ACCOUNT.takeIf { account.isNotEmpty() }, CODE.takeIf { codes.isNotEmpty() }, LINK.takeIf { link.isNotEmpty() }, PAPER)
         /** What a bill to pay does not say, never guessed: [AMOUNT], [DAY]. */
@@ -154,7 +156,7 @@ object FolderBill {
      */
     fun answered(i: Info, text: String, codes: List<String>, account: String = ""): Info {
         val why = if (text.isBlank()) "" else reason(text, codes, i.amount, i.currency, server = null, answered = if (account.isEmpty()) i.why.ifEmpty { Bill.CREDIT } else ACCOUNT)
-        return i.copy(account = account.ifEmpty { i.account }, check = why.isNotEmpty(), why = why, noPay = "")
+        return i.copy(account = account.ifEmpty { i.account }, chosen = account.ifEmpty { i.chosen }, check = why.isNotEmpty(), why = why, noPay = "")
     }
 
     /** [i] after the person said that the money is taken by itself: a direct debit on its day. */

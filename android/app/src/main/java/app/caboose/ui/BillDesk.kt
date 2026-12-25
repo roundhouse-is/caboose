@@ -8,6 +8,7 @@ import app.caboose.data.ChatFiles
 import app.caboose.data.Message
 import app.caboose.data.Prefs
 import app.caboose.docs.Reading
+import app.caboose.folders.BillsPage
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderFiles
@@ -135,11 +136,11 @@ class BillDesk(private val ctx: Context, private val scope: CoroutineScope, priv
         keepIn(now, f)?.let(say)
     } }
 
-    /** The card of the bill on a paper of Your bills, read again, for Pay on its case. It is in the folder already. [own] is the bill as its page holds it when the person typed its sum, and [medical] is for one whose paper asks there. */
-    fun payFrom(file: File?, words: String, own: Bill? = null, medical: Boolean = false) = PaperSource(listOfNotNull(file), if (file == null) words else "", medical = medical).let { from -> again("the bill", from) { p ->
+    /** The card of the bill on a paper of Your bills, read again, for Pay on its case. It is in the folder already. [said] is what the person said on its page, and [medical] is for one whose paper asks there. */
+    fun payFrom(file: File?, words: String, said: BillsPage.Said = BillsPage.Said(), medical: Boolean = false) = PaperSource(listOfNotNull(file), if (file == null) words else "", medical = medical).let { from -> again("the bill", from) { p ->
         var poor = false; val made = safely { BillRun.read(ctx, from, prefs.value, if (p.temp) null else p.db.bills(), p.dir, poor = { poor = true }) }
-        val card = made ?: own?.takeIf { it.account != null }?.let { BillRun.Made(BillNote(Bill(Bill.NOTHING)), null) }
-        if (card == null) say(if (poor) BillSay.POOR else BillSay.NOTHING) else show(p, card, (own?.let(card.note::yours) ?: card.note).copy(keepDone = true))
+        val card = made ?: said.typed?.takeIf { it.account != null }?.let { BillRun.Made(BillNote(Bill(Bill.NOTHING)), null) }
+        if (card == null) say(if (poor) BillSay.POOR else BillSay.NOTHING) else show(p, card, card.note.with(said, seen(p)).copy(keepDone = true))
     } }
 
     /** Something was shared with the app. With a payment code in it the card comes by itself and nothing is sent. Otherwise [otherwise] goes on as with any other share. */
@@ -177,10 +178,9 @@ class BillDesk(private val ctx: Context, private val scope: CoroutineScope, priv
     } } } }
 
     /** A typed or picked account may be another one than last time. */
-    fun edit(m: Message, f: (BillNote) -> BillNote) = change(m) { n, p ->
-        val next = f(n); val seen = if (p.temp) emptyList() else p.db.bills().allOnce()
-        next.copy(before = BillMemory.changed(seen, next.bill.payee, BillMemory.account(next.bill)), again = BillMemory.paid(seen, next.bill))
-    }
+    fun edit(m: Message, f: (BillNote) -> BillNote) = change(m) { n, p -> f(n).knownFrom(seen(p)) }
+    /** The bills before this one. A temporary chat knows of none. */
+    private suspend fun seen(p: Place): List<BillRow> = if (p.temp) emptyList() else p.db.bills().allOnce()
 
     fun tell(s: String) = say(s)
 

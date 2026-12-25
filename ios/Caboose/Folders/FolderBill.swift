@@ -30,6 +30,8 @@ nonisolated enum FolderBill {
         var held: Held?
         /// The words of a bill to pay say that there may be nothing to pay: `credit` or `collected`, else blank.
         var noPay = ""
+        /// The account that the person took where the print and the code of the paper name two, so that the payment card does not ask again.
+        var chosen = ""
         /// All the ways to pay that stand on it, the best first: `account`, `code`, `link`, and always `paper`.
         var ways: [String] { [account.isEmpty ? nil : FolderBill.account, codes.isEmpty ? nil : FolderBill.code, link.isEmpty ? nil : FolderBill.link, FolderBill.paper].compactMap(\.self) }
         /// What a bill to pay does not say, never guessed: `amount`, `day`.
@@ -42,13 +44,13 @@ nonisolated enum FolderBill {
         init(payee: String = "", amount: String = "", currency: String = "", due: String = "", counted: Bool = false, account: String = "", reference: String = "",
              section: String = "", how: String = "", check: Bool = false, why: String = "", creditor: String = "", doctor: String = "", treated: String = "",
              kind: String = "", word: String = "", number: String = "", names: String = "", collector: String = "", lines: [BillJoin.Line] = [],
-             join: String = "", into: Int = 0, ask: Int = 0, rule: Int = 0, sub: BillSubs.Data = BillSubs.Data(), paper: String = "", paperWord: String = "", paid: String = "", codes: [String] = [], link: String = "", owed: Bool = false, typed: [String] = [], noDay: Bool = false, held: Held? = nil, noPay: String = "") {
+             join: String = "", into: Int = 0, ask: Int = 0, rule: Int = 0, sub: BillSubs.Data = BillSubs.Data(), paper: String = "", paperWord: String = "", paid: String = "", codes: [String] = [], link: String = "", owed: Bool = false, typed: [String] = [], noDay: Bool = false, held: Held? = nil, noPay: String = "", chosen: String = "") {
             self.payee = payee; self.amount = amount; self.currency = currency; self.due = due; self.counted = counted; self.account = account
             self.reference = reference; self.section = section; self.how = how; self.check = check; self.why = why
             self.creditor = creditor; self.doctor = doctor; self.treated = treated
             self.kind = kind; self.word = word; self.number = number; self.names = names; self.collector = collector; self.lines = lines
             self.join = join; self.into = into; self.ask = ask; self.rule = rule; self.sub = sub
-            self.paper = paper; self.paperWord = paperWord; self.paid = paid; self.codes = codes; self.link = link; self.owed = owed; self.typed = typed; self.noDay = noDay; self.held = held; self.noPay = noPay
+            self.paper = paper; self.paperWord = paperWord; self.paid = paid; self.codes = codes; self.link = link; self.owed = owed; self.typed = typed; self.noDay = noDay; self.held = held; self.noPay = noPay; self.chosen = chosen
         }
         /// A step kept before a field was there has none of it.
         init(from d: Decoder) throws {
@@ -63,9 +65,9 @@ nonisolated enum FolderBill {
                       paper: try text(.paper), paperWord: try text(.paperWord), paid: try text(.paid),
                       codes: try c.decodeIfPresent([String].self, forKey: .codes) ?? [], link: try text(.link), owed: try c.decodeIfPresent(Bool.self, forKey: .owed) ?? false,
                       typed: try c.decodeIfPresent([String].self, forKey: .typed) ?? [], noDay: try c.decodeIfPresent(Bool.self, forKey: .noDay) ?? false,
-                      held: try c.decodeIfPresent(Held.self, forKey: .held), noPay: try text(.noPay))
+                      held: try c.decodeIfPresent(Held.self, forKey: .held), noPay: try text(.noPay), chosen: try text(.chosen))
         }
-        private enum Keys: String, CodingKey { case payee, amount, currency, due, counted, account, reference, section, how, check, why, creditor, doctor, treated, kind, word, number, names, collector, lines, join, into, ask, rule, sub, paper, paperWord, paid, codes, link, owed, typed, noDay, held, noPay }
+        private enum Keys: String, CodingKey { case payee, amount, currency, due, counted, account, reference, section, how, check, why, creditor, doctor, treated, kind, word, number, names, collector, lines, join, into, ask, rule, sub, paper, paperWord, paid, codes, link, owed, typed, noDay, held, noPay, chosen }
     }
     /// What `carry` put something else in place of: the fields that came from the bill of the mail, and what the paper said there.
     struct Held: Codable, Equatable, Sendable {
@@ -193,7 +195,7 @@ nonisolated enum FolderBill {
     static func answered(_ i: Info, _ text: String, _ codes: [String], account right: String = "") -> Info {
         var i = i
         i.why = text.isBlank ? "" : reason(text, codes, i.amount, i.currency, server: nil, answered: !right.isEmpty ? account : i.why.isEmpty ? Bill.Kind.credit.rawValue : i.why)
-        if !right.isEmpty { i.account = right }
+        if !right.isEmpty { i.account = right; i.chosen = right }
         i.check = !i.why.isEmpty; i.noPay = ""
         return i
     }

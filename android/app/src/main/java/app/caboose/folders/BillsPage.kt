@@ -278,6 +278,9 @@ object BillsPage {
     fun details(i: FolderBill.Info) = Bill(payee = i.payee.ifEmpty { null }, account = i.account.ifEmpty { null }, amount = i.amount.ifEmpty { null }, currency = i.currency.ifEmpty { null }, reference = i.reference.ifEmpty { null })
     /** The same for the payment card, when the person typed the sum. Null when the paper says it, and then the card reads the paper. */
     fun own(i: FolderBill.Info): Bill? = details(i).takeIf { FolderBill.AMOUNT in i.typed && i.amount.isNotEmpty() }
+    /** What the person said on the page of a bill, for the payment card, which reads the paper again and else asks the same: the bill with the sum that they [typed], and the [account] that they took of two. */
+    data class Said(val typed: Bill? = null, val account: String = "")
+    fun said(i: FolderBill.Info) = Said(own(i), i.chosen.takeIf { it == i.account }.orEmpty())
     /** "bluebird.example" of a link. */
     fun host(link: String): String = runCatching { java.net.URI(link).host }.getOrNull().orEmpty().removePrefix("www.")
 

@@ -129,8 +129,8 @@ extension ChatModel {
         }
     }
     /// The card of a bill of Your bills, read again from its paper as a scan reads it, for Pay on its case. It is in the folder already.
-    /// `own` is the bill as its page holds it when the person typed its sum, and `medical` is for one whose paper asks there.
-    func payFrom(_ file: Data?, kind: String, words: String, own: Bill? = nil, medical: Bool = false) {
+    /// `said` is what the person said on its page, and `medical` is for one whose paper asks there.
+    func payFrom(_ file: Data?, kind: String, words: String, said: BillsPage.Said = .init(), medical: Bool = false) {
         reads("Reading the bill") { [self] in
             var pdf = file
             if let file, kind != PaperFile.pdf {
@@ -139,7 +139,7 @@ extension ChatModel {
             }
             let paper = try await pdf == nil ? Paper(pages: [words.components(separatedBy: .newlines)]) : look(pdf)
             var b = paper.bill(today: Self.today())
-            if let own, b.kind != .nothing || own.account.value != nil { b = b.yours(own) }
+            if b.kind != .nothing || said.typed?.account.value != nil { b = b.with(said) }
             guard b.kind != .nothing else { hint = paper.poor ? LetterSay.poor : Self.noBill; return }
             var made = await finish(b, paper.lines, pdf)
             made.keepDone = true; made.medical = medical ? true : nil

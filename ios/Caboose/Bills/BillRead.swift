@@ -92,6 +92,16 @@ nonisolated struct Bill: Codable, Equatable, Sendable {
         b.differs.removeAll { $0.field == "amount" }; b.codeBefore = nil
         return b
     }
+    /// The card with what the person `said` on the page of the bill. What the payee had last time is worked out by the card itself, about the account it has now.
+    func with(_ said: BillsPage.Said) -> Bill {
+        var b = self
+        func plain(_ a: String) -> String { a.filter { !$0.isWhitespace }.uppercased() }
+        // The question about two accounts is answered when the one that the person took is one of them, and else it is asked.
+        if !said.account.isEmpty, let d = b.differs.first(where: { $0.field == "account" }) {
+            if plain(said.account) == plain(d.print) { b.settle(d, print: true) } else if plain(said.account) == plain(d.code) { b.settle(d, print: false) }
+        }
+        return said.typed.map { b.yours($0) } ?? b
+    }
     /// The question `d` is answered: `print` says that the print is right, else the code. What else does not fit gets its own question, and a second
     /// tap on the same one answers nothing.
     mutating func settle(_ d: Differ, print: Bool) {

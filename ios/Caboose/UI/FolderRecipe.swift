@@ -712,7 +712,7 @@ struct BillCasePage: View {
     private func pay(_ c: BillCase, _ view: BillsView, _ paper: FolderMail?, _ mail: FolderMail?) {
         let chat = ChatModel(app), file = paper?.file, data = file.flatMap { try? Data(contentsOf: FolderFiles.url(app.store, $0)) }
         router.open(chat)
-        chat.payFrom(data, kind: file?.kind ?? "", words: (paper ?? mail)?.text ?? "", own: BillsPage.own(c.info), medical: c.section == "medical" && paper.map { view.medical[$0.id] != nil } == true)
+        chat.payFrom(data, kind: file?.kind ?? "", words: (paper ?? mail)?.text ?? "", said: BillsPage.said(c.info), medical: c.section == "medical" && paper.map { view.medical[$0.id] != nil } == true)
     }
 
     // MARK: Its papers and its end

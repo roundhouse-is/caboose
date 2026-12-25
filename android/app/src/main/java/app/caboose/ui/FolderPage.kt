@@ -94,7 +94,7 @@ internal fun resolveNoticeAt(at: String, entries: List<FolderEntry>?): String {
 }
 
 @Composable
-fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm? = null, onExplain: (FolderMail, List<FolderFile>) -> Unit = { _, _ -> }, onPay: (java.io.File?, String, app.caboose.bills.Bill?, Boolean) -> Unit = { _, _, _, _ -> }, onOpenFolder: (Long) -> Unit = {}, onBack: () -> Unit) {
+fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm? = null, onExplain: (FolderMail, List<FolderFile>) -> Unit = { _, _ -> }, onPay: (java.io.File?, String, BillsPage.Said, Boolean) -> Unit = { _, _, _, _ -> }, onOpenFolder: (Long) -> Unit = {}, onBack: () -> Unit) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     // A folder that is opened from another one takes over its place in the navigation, with everything in it.
     val vm: FolderVm = viewModel(key = "folder $id"); vm.id = id

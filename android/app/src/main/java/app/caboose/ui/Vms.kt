@@ -238,7 +238,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         }
     }
     /** Opens a new chat with the card of the bill on a paper of Your bills, read again, as Pay on its case does. */
-    fun payPaper(file: java.io.File?, words: String, own: app.caboose.bills.Bill?, medical: Boolean) { newChat(); bills.payFrom(file, words, own, medical) }
+    fun payPaper(file: java.io.File?, words: String, said: app.caboose.folders.BillsPage.Said, medical: Boolean) { newChat(); bills.payFrom(file, words, said, medical) }
     /** A new chat about returning an order, with its page attached and the words in the composer, not sent. */
     fun returnDraft(f: app.caboose.folders.Folder) { newChat(); pickAbout(FolderTool.card(f)); draft.value = "Help me return this"; ComposerFocus.wanted.value = true }
     /** Opens a new chat for gift ideas for [target], with its gift list and earlier ideas at the tail of the first message. */

@@ -176,6 +176,19 @@ data class BillNote(
         return copy(bill = b.withAmount(sum, coin, Mark.sum).copy(differs = b.differs.filter { it.field != "amount" }, rawBefore = null, linkBefore = null), typed = typed + "amount")
     }
 
+    /** The card with what the person [said] on the page of the bill, and with what the bills [seen] before say about that. */
+    fun with(said: app.caboose.folders.BillsPage.Said, seen: List<BillRow>): BillNote { val next = chosen(said.account).let { n -> said.typed?.let(n::yours) ?: n }; return if (next == this) this else next.knownFrom(seen) }
+
+    /** With what the bills [seen] before say about its account and its sum. */
+    fun knownFrom(seen: List<BillRow>): BillNote = copy(before = BillMemory.changed(seen, bill.payee, BillMemory.account(bill)), again = BillMemory.paid(seen, bill))
+
+    /** The card of a bill of which the person took the [account] on its page: the question about the two accounts is answered when one of them is it, and else it is asked. */
+    fun chosen(account: String): BillNote {
+        fun plain(a: String) = a.filterNot(Char::isWhitespace).uppercase()
+        val d = bill.differs.firstOrNull { it.field == "account" } ?: return this
+        return when (plain(account)) { plain(d.print) -> pick(d, true); plain(d.code) -> pick(d, false); else -> this }
+    }
+
     /** The person picked what the code says or what the print says, and that is what the bill pays. A sum confirmed on a letter may stand on the card instead of the sum of the code. */
     fun pick(d: Differ, print: Boolean): BillNote = if (print) type(d.field, d.print).let { it.copy(typed = it.typed - d.field) } else {
         val b = if (d.field == "amount") bill.withCode(d) else bill
