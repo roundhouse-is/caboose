@@ -249,7 +249,7 @@ private fun ActionItemRow(
                         fontWeight = if (row.overdue && !struck) FontWeight.Bold else FontWeight.Normal,
                     ),
                 ) { append(whenShown) }
-                if (second.isNotEmpty()) append(" · ")
+                if (second.isNotEmpty()) withStyle(SpanStyle(color = C.text2)) { append(" · ") }
             }
             if (second.isNotEmpty()) {
                 withStyle(SpanStyle(color = C.text2)) { append(second) }
