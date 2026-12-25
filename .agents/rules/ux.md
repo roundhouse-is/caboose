@@ -81,3 +81,16 @@ Check: the proposal and the landing both have the full set; a missing frame is a
 - **P6. A page anyone can open.** One self-contained page: inline styles, no outside fonts or requests, readable on a phone, light and dark.
 
 Check: the hand-off carries the link to the page; the owner's yes is written down before a build branch starts.
+
+## 6. What comes back in a chat
+
+- **C1. Prefer something to use over something to read.** When a result in a chat has a form (choices, a comparison, numbers over time, a date, a place, a bill, a plan, a draft, a state that changes), design it first as an interactive card or other generated UI, not as a paragraph.
+  Why: a person can pick, change or act where they read, instead of typing the answer back or looking for the page.
+- **C2. Only where it is better.** The card must save typing, looking or going somewhere, or show what words cannot. A short fact, an explanation, comfort or advice stays text. If the card only repeats the sentence above it, leave it out (H2, H4).
+- **C3. Act in place.** The tap that follows from the result is on the card: pick, change, keep, undo, open. After it the card shows the new state itself. Invariant 4 holds: a card that changes or sends something is the approval, or asks for it.
+- **C4. One kit.** Use a component that exists before drawing a new one, see [generative UI](../../docs/architecture/generative-ui.md). The model sends data; the app checks it and draws it with its own parts. No layout, markup or button that a model made up.
+- **C5. The words alone still answer.** With a small model, an unknown component, an old chat, a screen reader or a copy of the text, nothing is lost. A faulty card falls back to text, never to an empty box.
+
+Do: "Which train?" gives three rows with time and price to pick from, and the picked one stays marked.
+Don't: three trains in a paragraph and "Tell me which one you want". A card with a title and one sentence that the answer already said.
+Check: for each new result in a chat, the proposal says in one line why it is a card or why it is text. Take the card away: the answer is still right. Take the text away: the person can still act.

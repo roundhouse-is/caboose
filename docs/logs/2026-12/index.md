@@ -151,3 +151,4 @@ Entries from December 2026.
 - [A computer can be reached through a tunnel](25-a-computer-in-a-tunnel.md)
 - [Invoices you sent, and receipts with all their fields](25-invoices-you-sent.md)
 - [Only addresses that somebody gave are links](25-only-real-links.md)
+- [A result in a chat is designed as a card first](25-cards-before-paragraphs.md)

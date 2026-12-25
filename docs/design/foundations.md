@@ -98,6 +98,8 @@ The agent streams UI as typed components over AG-UI events. The client owns the 
 | `map`, `calendar` | Phone-aware cards | Optional |
 | `receipt` | Result of an action | Green lamp, one line, undo if possible |
 
+**Preference:** a result with a form, such as choices, numbers, a date or a plan, is designed first as an interactive card, and stays text where a card would not be better. The rules are in section 6 of `.agents/rules/ux.md`.
+
 **Rules:** the agent proposes, the client disposes. Unknown component types fall back to `text`. Components must not be needed to understand the message, so the text alone must carry meaning. The `gate` component is not agent-skinnable, to prevent spoofed consent.
 
 ## 6. Visual foundations
