@@ -146,16 +146,14 @@
     ]
   },
   "private": {
-    "how": "Which papers ask for the lock, see docs/design/private-papers.md. word: what the person said about the file, absent for nothing. medical: a paper of a medical bill. bills: it is seen in Your bills.",
+    "how": "Which papers ask for the lock, see docs/design/private-papers.md. word: what the person said about the file, absent for nothing. medical: a paper of a medical bill, seen in Your bills or on the card in a chat that its page made.",
     "asks": [
-      {"name": "nothing said", "medical": false, "bills": false, "asks": false},
-      {"name": "nothing said, in Your bills", "medical": false, "bills": true, "asks": false},
-      {"name": "nothing said, medical bill in Your bills", "medical": true, "bills": true, "asks": true},
-      {"name": "nothing said, medical bill in its chat", "medical": true, "bills": false, "asks": false},
-      {"name": "made private", "word": true, "medical": false, "bills": false, "asks": true},
-      {"name": "made private, medical bill in its chat", "word": true, "medical": true, "bills": false, "asks": true},
-      {"name": "taken back", "word": false, "medical": false, "bills": false, "asks": false},
-      {"name": "taken back, medical bill in Your bills", "word": false, "medical": true, "bills": true, "asks": false}
+      {"name": "nothing said", "medical": false, "asks": false},
+      {"name": "nothing said, medical bill in Your bills or in its chat", "medical": true, "asks": true},
+      {"name": "made private", "word": true, "medical": false, "asks": true},
+      {"name": "made private, medical bill", "word": true, "medical": true, "asks": true},
+      {"name": "taken back", "word": false, "medical": false, "asks": false},
+      {"name": "taken back, medical bill in Your bills or in its chat", "word": false, "medical": true, "asks": false}
     ],
     "mails": {
       "how": "A mail of a medical bill asks until none of the papers of the bill does. papers: the person's word for each, null for nothing.",

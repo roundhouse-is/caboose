@@ -30,8 +30,8 @@ struct BillCard: View {
         }
         .background(Ink.surface).clipShape(.rect(cornerRadius: 14)).overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(edge, lineWidth: 2) }
         .accessibilityElement(children: .contain)
-        .sheetUnderLock(item: $sheet, onDismiss: closed, covered: { if case .share(let u) = $0 { app.store.privates.asks(u) } else { false } }, paper: true, when: .closes, content: shown)
-        .viewerUnderLock(item: $pages, covered: { app.store.privates.asks($0.url) }) { CardPages(paper: $0) }
+        .sheetUnderLock(item: $sheet, onDismiss: closed, covered: { if case .share(let u) = $0 { app.store.privates.asks(u) || u.lastPathComponent == BillFile.original && app.asks(bill, in: chat.store) } else { false } }, paper: true, when: .closes, content: shown)
+        .viewerUnderLock(item: $pages, covered: { app.store.privates.asks($0.url, medical: $0.medical) }) { CardPages(paper: $0) }
         .choices($explains, "Pick your bank app in the next list.", note: "If it is missing, tap Save Image and open the picture in your bank app.", explained)
         .choices($otherWays, "Try another way", ways)
         .choices($more, "More for this bill", mores)
@@ -164,8 +164,8 @@ struct BillCard: View {
     @ViewBuilder private var shows: some View { if bill.original != nil { Button("Show the bill", action: look).buttonStyle(OutlineButton()) } }
     private func look() {
         guard let file = bill.original else { return }
-        let p = CardPages.Paper(name: "Bill", file: file, store: chat.store)
-        if FileManager.default.fileExists(atPath: p.url.path) { app.unlocked(app.store.privates.asks(p.url)) { pages = p } }
+        let p = CardPages.Paper(name: "Bill", file: file, store: chat.store, medical: bill.medical == true)
+        if FileManager.default.fileExists(atPath: p.url.path) { app.unlocked(app.asks(bill, in: chat.store)) { pages = p } }
     }
     private func differ(_ d: Bill.Differ) -> some View {
         Group {
@@ -274,7 +274,7 @@ struct BillCard: View {
     private func closed() { if copied { copied = false; chat.handed(entry) } }
     private func ways() -> [Choice] {
         var all = [Choice(label: "Save picture", detail: "Open it in your bank app from Photos", icon: "square.and.arrow.down", act: save), Choice(label: "Copy details", icon: "doc.on.doc", act: copyAll)]
-        if let f = bill.original, let d = chat.store.data(f) { all.insert(Choice(label: "Send the original bill", icon: "doc") { app.unlocked(app.store.privates.asks(chat.store.media.appending(path: f))) { if let u = BillFile.write(d, "Bill.pdf") { sheet = .share(u) } } }, at: 0) }
+        if let f = bill.original, let d = chat.store.data(f) { all.insert(Choice(label: "Send the original bill", icon: "doc") { app.unlocked(app.asks(bill, in: chat.store)) { if let u = BillFile.write(d, BillFile.original) { sheet = .share(u) } } }, at: 0) }
         return all
     }
     private func save() {
@@ -405,6 +405,7 @@ struct BillCopyButton: View {
 /// Who gets how much, and how sure each line is.
 struct BillFields: View {
     let bill: Bill, store: Store
+    @Environment(AppModel.self) private var app: AppModel?
     @Environment(\.dynamicTypeSize) private var type
     var body: some View {
         let copyOnly = bill.scheme == "nz" || bill.scheme == "au"
@@ -439,7 +440,7 @@ struct BillFields: View {
                 let inName = name && !look && said != nil
                 if name { Text(inName ? "\(title) (\(said!.prefix(1).lowercased() + said!.dropFirst()))" : title).voice(.small, Ink.soft) }
                 Text(words).voice(voice).textSelection(.enabled)
-                if look, let c = f.cut { PictureView(store: store, file: c, label: "This place on the bill").accessibilityHidden(true) }
+                if look, let c = f.cut { PictureView(store: store, file: c, label: "This place on the bill", covered: app?.asks(bill, in: store) == true).accessibilityHidden(true) }
                 if let m = said, !inName { Text(m).voice(look ? .smallStrong : .small, look ? Ink.amberText : Ink.soft) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -28,7 +28,7 @@ struct LetterCard: View {
         .background(Ink.surface).clipShape(.rect(cornerRadius: 14)).overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(done ? Ink.green : Ink.edge, lineWidth: 2) }
         .accessibilityElement(children: .contain)
         .sheetUnderLock(item: $sheet, content: typed)
-        .viewerUnderLock(item: $pages, covered: { covered || chat.app.store.privates.asks($0.url) }) { CardPages(paper: $0) }
+        .viewerUnderLock(item: $pages, covered: { covered || chat.app.store.privates.asks($0.url, medical: $0.medical) }) { CardPages(paper: $0) }
         .choices($lands, Self.which) { LetterDays.rules.map { r in Choice(label: LetterSay.land(r.country)) { fix { $0.from(r.country) } } } + [Choice(label: Self.other, detail: Self.uncounted) { fix { $0.from(Self.nowhere) } }] }
     }
     private static let which = "Which country is this letter from?", other = "Another country", uncounted = "No day is counted", nowhere = "ZZ"
@@ -205,9 +205,9 @@ struct LetterCard: View {
     private var covered: Bool { note.kept && note.home.flatMap(chat.store.folder)?.isHealth == true }
     private func look() {
         guard let file = note.files.first else { return }
-        let p = CardPages.Paper(name: "Letter", file: file, store: chat.store, health: covered)
+        let p = CardPages.Paper(name: "Letter", file: file, store: chat.store, health: covered, medical: note.medical)
         guard FileManager.default.fileExists(atPath: p.url.path) else { return }
-        guard covered, lock.isShut else { return chat.app.unlocked(chat.app.store.privates.asks(p.url)) { pages = p } }
+        guard covered, lock.isShut else { return chat.app.unlocked(chat.app.store.privates.asks(p.url, medical: p.medical)) { pages = p } }
         Task { if await lock.unlock() { pages = p } }
     }
 

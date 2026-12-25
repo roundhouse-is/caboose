@@ -56,6 +56,8 @@ nonisolated struct Bill: Codable, Equatable, Sendable {
     var keptIn: UUID?, keptPaper: Int?
     /// It went out of Your bills again, or came from there, so it does not go in by itself.
     var keepDone: Bool?
+    /// Its paper is one of a medical bill of Your bills, or of a card with one, so it asks for the screen lock while the person said nothing about it.
+    var medical: Bool?
 
     /// Old bills that went to the bank app stay kept. A new bill counts only after Keep.
     var isKept: Bool { !forgotten && (keep == .kept || (keep == nil && used)) }

@@ -125,12 +125,12 @@ extension ChatModel {
             let paper = try await pdf == nil ? Paper(pages: words(of: n)?.parts.map { $0.components(separatedBy: .newlines) } ?? [], codes: n.codes) : look(pdf)
             var b = paper.bill(today: Self.today())
             if let confirmed { b = b.confirming(confirmed) } else if open, b.kind == .pay, b.amount.value != nil { b.setAmount(b.amount.value, mark: .compare) }
-            if b.kind == .nothing { hint = paper.poor ? LetterSay.poor : Self.noBill } else { _ = put(await finish(b, paper.lines, pdf)) }
+            if b.kind == .nothing { hint = paper.poor ? LetterSay.poor : Self.noBill } else { b = await finish(b, paper.lines, pdf); b.medical = n.medical ? true : nil; _ = put(b) }
         }
     }
     /// The card of a bill of Your bills, read again from its paper as a scan reads it, for Pay on its case. It is in the folder already.
-    /// `own` is the bill as its page holds it when the person typed its sum.
-    func payFrom(_ file: Data?, kind: String, words: String, own: Bill? = nil) {
+    /// `own` is the bill as its page holds it when the person typed its sum, and `medical` is for one whose paper asks there.
+    func payFrom(_ file: Data?, kind: String, words: String, own: Bill? = nil, medical: Bool = false) {
         reads("Reading the bill") { [self] in
             var pdf = file
             if let file, kind != PaperFile.pdf {
@@ -142,7 +142,7 @@ extension ChatModel {
             if let own, b.kind != .nothing || own.account.value != nil { b = b.yours(own) }
             guard b.kind != .nothing else { hint = paper.poor ? LetterSay.poor : Self.noBill; return }
             var made = await finish(b, paper.lines, pdf)
-            made.keepDone = true
+            made.keepDone = true; made.medical = medical ? true : nil
             _ = put(made)
         }
     }
@@ -217,6 +217,7 @@ extension ChatModel {
                     else if source.compare || source.letter, read.kind == .pay, read.amount.value != nil { read.setAmount(read.amount.value, mark: .compare) }
                     guard read.kind != .nothing else { continue }
                     b = await finish(read, paper.lines, pdf)
+                    b?.medical = source.medical ? true : nil
                     break
                 } catch { continue }
             }
@@ -255,7 +256,7 @@ extension ChatModel {
             await ask(&b, got.lines)
             await cut(&b, pdf)
             let oldFiles = (old?.files ?? []).filter { $0 != file }
-            b.original = file
+            b.original = file; b.medical = old?.medical
             change(e) { $0 = b }
             store.removeMedia(oldFiles)
         }

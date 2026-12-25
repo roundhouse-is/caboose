@@ -96,7 +96,7 @@ class BillDesk(private val ctx: Context, private val scope: CoroutineScope, priv
         LetterRun.source(m, n).let { from -> again("the bill", from) { p ->
         var poor = false; val made = safely { BillRun.read(ctx, from, prefs.value, if (p.temp) null else p.db.bills(), p.dir, poor = { poor = true }, confirmed = confirmed, compare = open) }; if (made == null) say(if (poor) BillSay.POOR else BillSay.NOTHING) else show(p, made)
     } } }
-    fun letter(m: Message) { val f = m.mediaPath?.let(::File)?.takeIf { it.isFile }; if (f == null) say(GONE) else PaperSource(listOf(f)).let { from -> again("the letter", from) { p ->
+    fun letter(m: Message) { val f = m.mediaPath?.let(::File)?.takeIf { it.isFile }; if (f == null) say(GONE) else PaperSource(listOf(f), medical = BillNote.of(m)?.medical == true).let { from -> again("the letter", from) { p ->
         when (val made = safely { LetterRun.letter(ctx, from, prefs.value, p.letters(), here = false) }) { is LetterRun.Letter -> show(p, made); is LetterRun.No -> say(made.why); else -> say(LetterSay.UNREAD) }
     } } }
 
@@ -135,8 +135,8 @@ class BillDesk(private val ctx: Context, private val scope: CoroutineScope, priv
         keepIn(now, f)?.let(say)
     } }
 
-    /** The card of the bill on a paper of Your bills, read again, for Pay on its case. It is in the folder already. [own] is the bill as its page holds it when the person typed its sum. */
-    fun payFrom(file: File?, words: String, own: Bill? = null) = PaperSource(listOfNotNull(file), if (file == null) words else "").let { from -> again("the bill", from) { p ->
+    /** The card of the bill on a paper of Your bills, read again, for Pay on its case. It is in the folder already. [own] is the bill as its page holds it when the person typed its sum, and [medical] is for one whose paper asks there. */
+    fun payFrom(file: File?, words: String, own: Bill? = null, medical: Boolean = false) = PaperSource(listOfNotNull(file), if (file == null) words else "", medical = medical).let { from -> again("the bill", from) { p ->
         var poor = false; val made = safely { BillRun.read(ctx, from, prefs.value, if (p.temp) null else p.db.bills(), p.dir, poor = { poor = true }) }
         val card = made ?: own?.takeIf { it.account != null }?.let { BillRun.Made(BillNote(Bill(Bill.NOTHING)), null) }
         if (card == null) say(if (poor) BillSay.POOR else BillSay.NOTHING) else show(p, card, (own?.let(card.note::yours) ?: card.note).copy(keepDone = true))

@@ -224,7 +224,9 @@ struct CardPages: View {
         let name: String, file: String, store: Store
         /// In a health folder, which has the lock as a whole.
         let health: Bool
-        init(name: String, file: String, store: Store, health: Bool = false) { self.name = name; self.file = file; self.store = store; self.health = health }
+        /// See `Bill.medical`.
+        let medical: Bool
+        init(name: String, file: String, store: Store, health: Bool = false, medical: Bool = false) { self.name = name; self.file = file; self.store = store; self.health = health; self.medical = medical }
         var url: URL { store.media.appending(path: file) }
     }
     let paper: Paper
@@ -234,7 +236,7 @@ struct CardPages: View {
     @State private var shared: Shared?
     private struct Shared: Identifiable { let id = UUID(), url: URL }
     var body: some View {
-        let on = app.store.privates.asks(paper.url), about = PaperMarks.detail(name: nil, kind: "PDF", pages: PDFDocument(url: paper.url)?.pageCount, size: ByteCountFormatter.string(fromByteCount: Int64((try? FileManager.default.attributesOfItem(atPath: paper.url.path))?[.size] as? Int ?? 0), countStyle: .file))
+        let on = app.store.privates.asks(paper.url, medical: paper.medical), about = PaperMarks.detail(name: nil, kind: "PDF", pages: PDFDocument(url: paper.url)?.pageCount, size: ByteCountFormatter.string(fromByteCount: Int64((try? FileManager.default.attributesOfItem(atPath: paper.url.path))?[.size] as? Int ?? 0), countStyle: .file))
         NavigationStack {
             PdfSheets(url: paper.url).accessibilityLabel("The pages of the \(paper.name.lowercased())").grounded()
                 .navigationTitle(paper.name).toolbarTitleDisplayMode(.inline)

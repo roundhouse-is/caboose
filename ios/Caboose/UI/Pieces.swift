@@ -494,6 +494,8 @@ struct PictureView: View {
     var most: CGFloat = 1200
     /// It fills its place and loses its edges, instead of being seen as a whole.
     var fills = false
+    /// It asks with the paper that it is a piece of, whatever was said about its own file.
+    var covered = false
     @State private var image: UIImage?
     @State private var missing = false
     private struct Seen: Equatable { let file: String, turns: Int }
@@ -502,7 +504,7 @@ struct PictureView: View {
     @Environment(\.dynamicTypeSize) private var type
     var body: some View {
         // Here and not where it is shown, so that no page can show a private one while the lock is shut.
-        Covered(covered: app?.store.privates.asks(store.media.appending(path: file)) == true) { picture } shut: {
+        Covered(covered: covered || app?.store.privates.asks(store.media.appending(path: file)) == true) { picture } shut: {
             if fills { LockTile(name: PrivacyWords.photo) } else { LockTile(name: PrivacyWords.photo).frame(width: type.isAccessibilitySize ? 250 : 190).frame(minHeight: 150) }
         }
     }

@@ -110,7 +110,7 @@ internal fun rememberBillsView(f: Folder?, work: BillsWork?): BillsView? {
 @Composable
 internal fun RecipePage(
     f: Folder, view: BillsView?, nav: BillsNav, state: FolderState, files: List<FolderFile>, today: LocalDate, closed: Boolean, snack: SnackbarHostState,
-    onAdd: () -> Unit, onWhere: () -> Unit, /** The rows under the lock, see [PrivatePapers.covered]. */ covered: Set<Long>, onOpenPaper: (paper: Long) -> Unit, /** The last one is true for a medical bill whose paper asks here, so that it asks in the chat too. */ onPay: (File?, String, app.caboose.bills.Bill?) -> Unit,
+    onAdd: () -> Unit, onWhere: () -> Unit, /** The rows under the lock, see [PrivatePapers.covered]. */ covered: Set<Long>, onOpenPaper: (paper: Long) -> Unit, /** The last one is true for a medical bill whose paper asks here, so that it asks in the chat too. */ onPay: (File?, String, app.caboose.bills.Bill?, Boolean) -> Unit,
     papers: @Composable (showAdd: Boolean) -> Unit, mails: @Composable () -> Unit, work: @Composable () -> Unit = {},
     health: HealthLink? = null, onOpenFolder: (Long) -> Unit = {}, onAgain: (FolderMail) -> Unit = {}, onNotThis: (FolderMail) -> Unit = {}, locked: Map<Long, String> = emptyMap(),
     startCase: Long? = null, startCancel: Boolean = false,
@@ -193,7 +193,7 @@ internal fun RecipePage(
             BillPage(f, showing, BillsPage.taken(cases, today).firstOrNull { it.sub.id == showing.id }, step, paper, state, files, covered, view?.papers?.get(showing.id).orEmpty(), today, closed, health, onOpenFolder, startCancel = startCancel && startCase == showing.id, onAddContract = onAdd,
                 onOlder = { nav.go("older:${showing.id}") }, onPaper = onOpenPaper, onPay = {
                     val file = paper?.takeIf { it.isPaper }?.let { p -> files.firstOrNull { it.id == p.file && p.file != 0L } }?.let { FolderFiles.file(ctx, it) }
-                    onPay(file?.takeIf { it.isFile }, paper?.text.orEmpty(), BillsPage.own(showing.info))
+                    onPay(file?.takeIf { it.isFile }, paper?.text.orEmpty(), BillsPage.own(showing.info), showing.section == "medical" && paper?.id in covered)
                 }) { nav.back() }
         }
         at == "all" -> AllBills(cases, nav, today, covered, open) { nav.back() }

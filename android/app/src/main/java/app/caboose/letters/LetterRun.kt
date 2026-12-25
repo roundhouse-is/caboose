@@ -57,7 +57,7 @@ object LetterRun {
     /** A paper that the person calls a letter. [here]: it is in a message of the chat. */
     suspend fun letter(ctx: Context, from: PaperSource, s: Settings, at: Place, here: Boolean, step: (Int, Int) -> Unit = { _, _ -> }): Made = withContext(Dispatchers.IO) {
         val sheets = PaperRead.pages(ctx, from, s, step); val today = LocalDate.now()
-        letter(ctx, sheets, s, at, here, BillRun.rules(sheets, today), today)
+        letter(ctx, sheets, s, at, here, BillRun.rules(sheets, today), today).let { if (it is Letter) Letter(it.note.copy(medical = from.medical), it.path) else it }
     }
 
     private suspend fun letter(ctx: Context, sheets: List<Sheet>, s: Settings, at: Place, here: Boolean, bill: Bill, today: LocalDate): Made {
@@ -91,7 +91,7 @@ object LetterRun {
     fun source(m: app.caboose.data.Message, n: LetterNote): PaperSource {
         val files = files(m, n)
         val asked = n.letter.confirmed.orEmpty()
-        return PaperSource(files, if (files.isEmpty()) words(m, n)?.pages?.joinToString("\n").orEmpty() else "", n.codes, card = true, confirmed = asked, letterCard = true)
+        return PaperSource(files, if (files.isEmpty()) words(m, n)?.pages?.joinToString("\n").orEmpty() else "", n.codes, card = true, confirmed = asked, letterCard = true, medical = n.medical)
     }
     fun words(m: app.caboose.data.Message, n: LetterNote): DocText? = LetterNote.words(m, n)?.let(::File)?.takeIf { it.isFile }?.let { DocText.decode(it.readText()) }
 }

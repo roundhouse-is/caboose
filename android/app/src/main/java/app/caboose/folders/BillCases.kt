@@ -119,7 +119,7 @@ object BillCases {
         val bills = sick.map { it.name to reach.own(it) }; val names = HashMap<Long, String>()
         val free = (reach.twins(others.flatMap(reach::own).toSet()) intersect papers) - bills.flatMap { it.second }.toSet()
         val all = bills.map { (_, own) -> reach.around(own) - free }
-        fun asking(l: Set<Long>, whole: Set<Long>) = l.filter { id -> if (id in papers) PaperLock.asks(said[id], medical = true, bills = true) else PaperLock.mailAsks(papers.filter { it in whole }.map(said::get)) }
+        fun asking(l: Set<Long>, whole: Set<Long>) = l.filter { id -> if (id in papers) PaperLock.asks(said[id], medical = true) else PaperLock.mailAsks(papers.filter { it in whole }.map(said::get)) }
         bills.forEachIndexed { i, (name, own) -> asking(own, own + all[i]).forEach { names.putIfAbsent(it, name) } }
         bills.forEachIndexed { i, (name, own) -> asking(all[i], own + all[i]).forEach { names.putIfAbsent(it, name) } }
         return names

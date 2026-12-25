@@ -126,7 +126,7 @@ nonisolated enum BillCases {
         let free = cases.filter { $0.section != "medical" }.reduce(into: Set<Int>()) { $0.formUnion(reach.own($1)) }.intersection(papers).subtracting(bills.reduce(into: Set<Int>()) { $0.formUnion($1.own) })
         let all = bills.map { reach.around($0.own).subtracting(free) }
         func asking(_ l: Set<Int>, _ whole: Set<Int>) -> Set<Int> {
-            l.filter { papers.contains($0) ? PaperLock.asks(said[$0], medical: true, bills: true) : PaperLock.mailAsks(papers.intersection(whole).map { said[$0] }) }
+            l.filter { papers.contains($0) ? PaperLock.asks(said[$0], medical: true) : PaperLock.mailAsks(papers.intersection(whole).map { said[$0] }) }
         }
         var names: [Int: String] = [:]
         for (b, l) in zip(bills, all) { for id in asking(b.own, b.own.union(l)) where names[id] == nil { names[id] = b.name } }

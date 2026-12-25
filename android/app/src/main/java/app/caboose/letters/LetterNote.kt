@@ -42,6 +42,8 @@ data class LetterNote(
     /** When the person asked to be reminded, as 2026-12-14T10:00. Blank when they did not. */
     val since: String = "", val reminders: List<LetterTime> = emptyList(),
     val doneOn: String? = null,
+    /** As [app.caboose.bills.BillNote.medical]. */
+    val medical: Boolean = false,
 ) {
     fun row(chat: String, at: Long, path: String?) = Message(conversationId = chat, role = "system", content = Json.encodeToString(this), createdAt = at, kind = KIND, mediaPath = path)
     fun on(m: Message) = m.copy(content = Json.encodeToString(this))

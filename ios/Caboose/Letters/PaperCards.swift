@@ -2,13 +2,15 @@ import Foundation
 
 /// The papers of this chat: user papers and letter and bill cards, newest first, twelve at most together. A locked health folder gives none, and a letter kept in a locked health folder gives none from any chat. A source from a card says its words are not in the chat, and carries the confirmed sum of that card when it has one.
 extension ChatModel {
-    func paperSources(typed: (String) -> Bool) -> [(at: Int, here: Bool, letter: Bool, confirmed: String?, compare: Bool, load: () async throws -> (Paper, Data?))] {
+    /// `medical` says that it is the paper of a medical bill of Your bills, so the card made from it asks for the screen lock, see `Bill.medical`.
+    typealias PaperSource = (at: Int, here: Bool, letter: Bool, confirmed: String?, compare: Bool, medical: Bool, load: () async throws -> (Paper, Data?))
+    func paperSources(typed: (String) -> Bool) -> [PaperSource] {
         guard !app.lock.isLocked(chatId: chat?.id, about: about, store: store, links: app.links) else { return [] }
-        var all: [(at: Int, here: Bool, letter: Bool, confirmed: String?, compare: Bool, load: () async throws -> (Paper, Data?))] = []
+        var all: [PaperSource] = []
         for at in entries.indices where entries[at].role == .user && entries[at].kind == .text {
             let photos = photos(at: at), files = entries[at].files.filter { !$0.gone }, said = typed(entries[at].text) ? [entries[at].text] : []
             guard !photos.isEmpty || !files.isEmpty || !said.isEmpty else { continue }
-            all.append((at, true, false, nil, false, { [self] in
+            all.append((at, true, false, nil, false, false, { [self] in
                 let taken = photos.compactMap(store.data), pdf = photos.isEmpty ? nil : await BillEye.pages(taken)
                 if let pdf, !temporary { store.privates.copied(taken, pdf) }
                 return (try await look(pdf) + Paper(pages: (files.flatMap { $0.text?.parts ?? [] } + said).map { $0.components(separatedBy: .newlines) }, codes: files.flatMap(\.codes)), pdf)
@@ -19,20 +21,20 @@ extension ChatModel {
     }
 
     /// The pages of this chat's letter and bill cards, newest first. A kept letter in a locked health folder is skipped.
-    func cardSources() -> [(at: Int, here: Bool, letter: Bool, confirmed: String?, compare: Bool, load: () async throws -> (Paper, Data?))] {
+    func cardSources() -> [PaperSource] {
         guard !app.lock.isLocked(chatId: chat?.id, about: about, store: store, links: app.links) else { return [] }
-        return entries.indices.reversed().compactMap { at -> (at: Int, here: Bool, letter: Bool, confirmed: String?, compare: Bool, load: () async throws -> (Paper, Data?))? in
+        return entries.indices.reversed().compactMap { at -> PaperSource? in
             let e = entries[at]
             if e.kind == .letter, let n = e.letter, !n.files.isEmpty || !n.words.isEmpty {
                 if n.kept, let f = n.home.flatMap(store.folder), app.lock.isLocked(f) { return nil }
-                return (at, false, true, n.letter.confirmed, false, { [self] in
+                return (at, false, true, n.letter.confirmed, false, n.medical, { [self] in
                     if let pdf = n.files.first.flatMap(store.data) { return (try await look(pdf), pdf) }
                     return (Paper(pages: (words(of: n)?.parts ?? []).map { $0.components(separatedBy: .newlines) }, codes: n.codes), nil)
                 })
             }
             if e.kind == .bill, let b = e.bill, let original = b.original, let pdf = store.data(original) {
                 let confirmed = b.amount.value.map { a in b.currency.isEmpty ? a : "\(a) \(b.currency)" }
-                return (at, false, false, confirmed, !b.matched && b.amount.mark == .compare, { [self] in (try await look(pdf), pdf) })
+                return (at, false, false, confirmed, !b.matched && b.amount.mark == .compare, b.medical == true, { [self] in (try await look(pdf), pdf) })
             }
             return nil
         }

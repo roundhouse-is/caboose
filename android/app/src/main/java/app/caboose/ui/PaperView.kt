@@ -128,8 +128,8 @@ internal fun PaperViewer(groups: List<FolderPapers.Group>, start: Int, acts: Pap
  * and close when it has shut.
  */
 @Composable
-internal fun PagesViewer(files: List<File>, title: String, covered: Boolean, /** The menu at the top can make the pages private. */ private: Boolean = false, onClose: () -> Unit) {
-    val on = files.any { asks(it) }
+internal fun PagesViewer(files: List<File>, title: String, covered: Boolean, /** The menu at the top can make the pages private. */ private: Boolean = false, /** See [app.caboose.letters.LetterNote.medical]. */ medical: Boolean = false, onClose: () -> Unit) {
+    val on = files.any { asks(it, medical) }
     val mark = if (private) LocalPrivacy.current?.action(on, onClose) { files.map(PrivatePapers::key) } else null
     AppLockUi.UnderLock(covered || on, onClose) { Pages(files, title, listOfNotNull(mark), onClose) }
 }

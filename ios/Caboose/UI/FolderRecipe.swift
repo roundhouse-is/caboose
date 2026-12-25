@@ -699,17 +699,17 @@ struct BillCasePage: View {
     private func go(_ w: BillsPage.Way, _ f: Folder, _ c: BillCase, _ view: BillsView, _ state: FolderState) {
         switch w {
         case .upi, .code: code = true
-        case .bank: pay(c, state.mails.first { $0.id == c.papers.last?.mail && $0.isPaper }, state.mails.first { $0.id == c.papers.last?.mail })
+        case .bank: pay(c, view, state.mails.first { $0.id == c.papers.last?.mail && $0.isPaper }, state.mails.first { $0.id == c.papers.last?.mail })
         case .page: if let u = URL(string: c.info.link) { openURL(u) }
         case .copy: copying = true
         case .paper: if let m = state.mails.first(where: { $0.id == c.papers.last?.mail }) { look(m, view) }
         }
     }
     /// The bill card of Pay a bill, read again from the paper of the bill, in a new chat.
-    private func pay(_ c: BillCase, _ paper: FolderMail?, _ mail: FolderMail?) {
+    private func pay(_ c: BillCase, _ view: BillsView, _ paper: FolderMail?, _ mail: FolderMail?) {
         let chat = ChatModel(app), file = paper?.file, data = file.flatMap { try? Data(contentsOf: FolderFiles.url(app.store, $0)) }
         router.open(chat)
-        chat.payFrom(data, kind: file?.kind ?? "", words: (paper ?? mail)?.text ?? "", own: BillsPage.own(c.info))
+        chat.payFrom(data, kind: file?.kind ?? "", words: (paper ?? mail)?.text ?? "", own: BillsPage.own(c.info), medical: c.section == "medical" && paper.map { view.medical[$0.id] != nil } == true)
     }
 
     // MARK: Its papers and its end

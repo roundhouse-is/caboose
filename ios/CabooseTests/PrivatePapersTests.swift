@@ -34,7 +34,7 @@ import UIKit
     @Test func whatAsksFollowsTheSharedCases() throws {
         let doc = try #require(try vectors("lock")["private"]), asks = try #require(doc["asks"]?.items), mails = try #require(doc["mails"]?["cases"]?.items)
         #expect(!asks.isEmpty && !mails.isEmpty)
-        for c in asks { #expect(PaperLock.asks(c["word"]?.flag, medical: c["medical"]?.flag == true, bills: c["bills"]?.flag == true) == c["asks"]?.flag, "\(c["name"]?.text ?? "")") }
+        for c in asks { #expect(PaperLock.asks(c["word"]?.flag, medical: c["medical"]?.flag == true) == c["asks"]?.flag, "\(c["name"]?.text ?? "")") }
         for c in mails { #expect(PaperLock.mailAsks((c["papers"]?.items ?? []).map(\.flag)) == c["asks"]?.flag, "\(c["name"]?.text ?? "")") }
     }
     @Test func whatARestoreLeavesFollowsTheSharedCases() throws {
@@ -249,6 +249,33 @@ import UIKit
             clock.now = try #require(after("after"))
             #expect(lock.isShut == c["shut"]?.flag, "\(c["name"]?.text ?? "")")
         }
+    }
+    /// The card that Pay on a medical bill made is in a chat, where nobody knows the bill: it says itself whose paper it has.
+    @Test func theCardOfAMedicalBillAsksInItsChat() async throws {
+        let a = try phone(), p = a.store.privates
+        let page = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 595, height: 842)).pdfData { c in
+            c.beginPage()
+            for (i, l) in ["Zahnarztpraxis Beispiel", "Rechnungsbetrag 84,30 EUR", "Verwendungszweck: RE-2026-0417", "IBAN DE89 3704 0044 0532 0130 00"].enumerated() { l.draw(at: CGPoint(x: 40, y: 60 + 40 * i), withAttributes: [.font: UIFont.systemFont(ofSize: 16)]) }
+        }
+        func card(_ medical: Bool) async throws -> (ChatModel, Bill) {
+            let c = ChatModel(a); c.payFrom(page, kind: PaperFile.pdf, words: "", medical: medical); await c.scan?.value
+            return (c, try #require(c.entries.last?.bill))
+        }
+        let (chat, bill) = try await card(true), (_, other) = try await card(false)
+        #expect(a.asks(bill, in: chat.store) && !a.asks(other, in: chat.store), "nothing said")
+        #expect(try JSONDecoder().decode(Bill.self, from: JSONEncoder().encode(bill)).medical == true)
+        #expect(chat.cardSources().map(\.medical) == [true], "and what a chat makes of it")
+        try make(a, a.store.media.appending(path: try #require(bill.original)), false)
+        #expect(!a.asks(bill, in: chat.store), "taken back on its page"); #expect(!p.asks(chat.store.media.appending(path: try #require(bill.original)), medical: true))
+        var n = LetterNote(letter: Letter(sender: "", items: [])); n.medical = true
+        #expect(LetterNote(n.text)?.medical == true)
+    }
+    /// The pieces of a card from before nobody tied to the bill. They are pictures of it, so they go with it.
+    @Test func theCutOutsOfAnOldBillCardGoWithTheBill() throws {
+        let a = try phone(); var b = Bill(payee: .init("Amt Beispielstadt", .compare)), u = try file(a, "%PDF bill")
+        b.original = u.lastPathComponent; u = try file(a, "a piece of it", "jpg"); b.payee.cut = u.lastPathComponent
+        #expect(!a.asks(b, in: a.store))
+        try make(a, a.store.media.appending(path: b.original!)); #expect(!a.store.privates.asks(u) && a.asks(b, in: a.store))
     }
     /// A document shows the pictures of its chat, and takes them along when it leaves the app.
     @Test func aDocumentWithAPrivatePictureAsksBeforeItIsShared() throws {

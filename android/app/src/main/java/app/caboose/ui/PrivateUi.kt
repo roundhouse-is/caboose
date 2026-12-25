@@ -103,7 +103,7 @@ internal fun rememberPrivacy(undo: suspend (String) -> Boolean): Privacy {
 }
 
 /** True for a file that asks, also after a word that comes while it is on the page. */
-@Composable internal fun asks(f: File): Boolean = LocalContext.current.let { PrivatePapers.asks(it, f) }
+@Composable internal fun asks(f: File, medical: Boolean = false): Boolean = LocalContext.current.let { PrivatePapers.asks(it, f, medical) }
 /** What the person said about each paper of [state], asked again only when a paper or a word changes: it goes through the text of every paper. */
 @Composable internal fun said(state: FolderState, files: List<FolderFile>): Map<Long, Boolean> { val ctx = LocalContext.current; return remember(state, files, PrivatePapers.turn) { PrivatePapers.said(ctx, state, files) } }
 

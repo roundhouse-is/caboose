@@ -33,6 +33,8 @@ extension AppModel {
     }
     /// True for a photo of a chat that asks, in whatever store that chat is.
     func asks(_ e: Entry, in media: Store) -> Bool { e.file.map { store.privates.asks(media.media.appending(path: $0)) } ?? false }
+    /// True for the bill of a card in a chat, and so for its cut-outs: they are pictures of it, and those from before were tied to nothing.
+    func asks(_ b: Bill, in media: Store) -> Bool { b.original.map { store.privates.asks(media.media.appending(path: $0), medical: b.medical == true) } ?? false }
     /// True for what asks before it leaves the app: a file that asks, and a document with a picture that does. Reading that covers the picture alone.
     func asksToShare(_ f: Filed) -> Bool { if case .document(let d) = f { store.privates.shows(d.newest?.text ?? "", in: store.media) } else { asks(f) } }
     /// True for a file of a list that asks.

@@ -58,11 +58,11 @@ interface PrivatePaperDao {
 
 /** What asks for the screen lock, held to lock.json on both phones. Pure. */
 object PaperLock {
-    /** The person's word counts everywhere. Without one only a paper of a medical bill in Your bills asks. */
-    fun asks(word: Boolean?, medical: Boolean, bills: Boolean): Boolean = word ?: (medical && bills)
+    /** The person's word counts everywhere. Without one only a paper of a medical bill asks, in Your bills and on the cards that were made from there. */
+    fun asks(word: Boolean?, medical: Boolean): Boolean = word ?: medical
 
     /** The mail of a medical bill with [papers], each with the person's word: it asks until none of them does. */
-    fun mailAsks(papers: List<Boolean?>): Boolean = papers.isEmpty() || papers.any { asks(it, medical = true, bills = true) }
+    fun mailAsks(papers: List<Boolean?>): Boolean = papers.isEmpty() || papers.any { asks(it, medical = true) }
 
     /**
      * The rows of a folder that ask, each with the name that it shows: the bill of a medical one, and the paper's own for one that the person
@@ -208,8 +208,8 @@ object PrivatePapers {
 
     /** True while the person said something about any file. */
     fun any(ctx: Context): Boolean { turn; return book(ctx).sizes.isNotEmpty() }
-    /** True for a file that asks wherever it is. A medical bill in Your bills asks by itself, see [covered]. */
-    fun asks(ctx: Context, f: File): Boolean = PaperLock.asks(word(ctx, f), medical = false, bills = false)
+    /** True for a file that asks wherever it is. A medical bill in Your bills asks by itself, see [covered], and so does its card in a chat, which says that it is [medical]. */
+    fun asks(ctx: Context, f: File, medical: Boolean = false): Boolean = PaperLock.asks(word(ctx, f), medical)
     /** True when a picture of the chat that the document [text] shows asks, so the document asks before it leaves the app. [dir] has the pictures. */
     fun shows(ctx: Context, text: String, dir: File): Boolean = DocPictures.used(text).any { asks(ctx, File(dir, it)) }
 

@@ -4,6 +4,8 @@ import SwiftUI
 
 /// A file on its way to another app. It lies in a folder that iOS clears.
 enum BillFile {
+    /// The bill itself, and not a picture of its payment.
+    static let original = "Bill.pdf"
     static func write(_ d: Data, _ name: String) -> URL? {
         let folder = URL.temporaryDirectory.appending(path: "bills"), u = folder.appending(path: name)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

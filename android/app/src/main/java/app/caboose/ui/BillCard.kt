@@ -127,7 +127,7 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
         val strips by produceState<Bitmap?>(null, n.strips) { if (n.strips.isNotEmpty() && dir != null) value = withContext(Dispatchers.IO) { runCatching { BitmapFactory.decodeFile("$dir/${n.strips}") }.getOrNull() } }
         val closed = n.paidOn != null
         // They are pictures of the bill, so they go with it.
-        val shut = AppLockUi.hides(m.mediaPath != null && asks(File(m.mediaPath)))
+        val shut = AppLockUi.hides(m.mediaPath != null && asks(File(m.mediaPath), n.medical))
         @Composable fun field(key: String, title: String, value: String?, mark: Mark, style: TextStyle, none: String, start: String = value.orEmpty(), copy: String? = null, copyNoun: String? = null) =
             BillField(title, value, BillSay.mark(mark, key in n.typed, n.matched, b.scheme, key).takeUnless { it == BillSay.FROM_CODE }.orEmpty(), key in b.look && !n.matched && !closed, style, none, strips.takeIf { !n.matched && !closed && !shut }, n.cuts[key].takeIf { mark == Mark.compare || mark == Mark.missing }, onType = { if (!closed) ask = BillAsk.Type(key, title, start) }, copy = copy, copyNoun = copyNoun)
 
@@ -284,7 +284,7 @@ private fun After(m: Message, n: BillNote, desk: BillDesk, bank: BankPick, tempo
                 if (n.way == Way.saved) Text(BillSay.OPENS_EMPTY, style = T.body, color = C.text)
                 if (none) PrimaryButton("Open in my bank app", Modifier.fillMaxWidth(), onClick = open)
                 when (next) { null -> {}; Way.link -> PrimaryButton("Open in my bank app", Modifier.fillMaxWidth()) { desk.hand(m, next) }; Way.saved -> PrimaryButton(BillSay.saveAndOpen(bank.name), Modifier.fillMaxWidth(), onClick = saved); else -> PrimaryButton(if (next == Way.pdf) "Send it as a PDF" else "Send the payment picture", Modifier.fillMaxWidth()) { desk.hand(m, next) } }
-                if (m.mediaPath != null) OutlineButton("Send the original bill", Modifier.fillMaxWidth()) { AppLockUi.unlocked(ctx, app.caboose.folders.PrivatePapers.asks(ctx, File(m.mediaPath)), PrivateWords.UNLOCK) { desk.original(m) } }
+                if (m.mediaPath != null) OutlineButton("Send the original bill", Modifier.fillMaxWidth()) { AppLockUi.unlocked(ctx, app.caboose.folders.PrivatePapers.asks(ctx, File(m.mediaPath), n.medical), PrivateWords.UNLOCK) { desk.original(m) } }
                 if (n.way == Way.saved && next != Way.saved) OutlineButton("Try the saved picture again", Modifier.fillMaxWidth(), onClick = saved)
                 if (PaymentPicture.code(n.bill) != null) OutlineButton("Show the code", Modifier.fillMaxWidth(), onClick = code)
                 OutlineButton("Copy details", Modifier.fillMaxWidth(), onClick = copy)

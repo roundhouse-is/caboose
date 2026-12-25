@@ -69,7 +69,7 @@ class PrivatePapersTest {
     private suspend fun folder(name: String) = dao.insert(Folder(name = name, state = Folder.KEPT, createdAt = 1, checkedAt = 1, seenAt = 1, said = Folder.NONE))
 
     @Test fun whatAsksFollowsTheSharedCases() {
-        for (c in doc.getValue("asks").jsonArray.map { it.jsonObject }) assertEquals(c.s("name"), c.b("asks"), PaperLock.asks(c["word"]?.jsonPrimitive?.boolean, c.b("medical"), c.b("bills")))
+        for (c in doc.getValue("asks").jsonArray.map { it.jsonObject }) assertEquals(c.s("name"), c.b("asks"), PaperLock.asks(c["word"]?.jsonPrimitive?.boolean, c.b("medical")))
         for (c in doc.cases("mails")) assertEquals(c.s("name"), c.b("asks"), PaperLock.mailAsks(c.getValue("papers").jsonArray.map { it.jsonPrimitive.booleanOrNull }))
     }
 
@@ -376,6 +376,19 @@ class PrivatePapersTest {
         suspend fun bill(vararg f: File) = app.caboose.bills.BillRun.make(ctx, f.mapIndexed { i, x -> app.caboose.scan.Sheet(x, page(if (i == 0) pay else "Meter readings")) }, Prefs.get(ctx).value, AppDb.get(ctx).bills(), dir)!!.file!!
         val a = photo("p1.jpg", 200, 100); val b = photo("p2.jpg", 200, 100, Color.GREEN); val open = bill(a, b); assertFalse(asks(open)); make(a); assertTrue("a word that comes later on its main page", asks(open)); make(a, false)
         val c = photo("p3.jpg", 200, 100, Color.CYAN); make(b); val shut = bill(c, b); assertTrue("another page", asks(shut)); assertFalse(asks(c))
+    }
+    /** The card that Pay on a medical bill made is in a chat, where nobody knows the bill: it says itself whose paper it has. */
+    @Test fun theCardOfAMedicalBillAsksInItsChat() = runBlocking {
+        val f = photo("bill.jpg", 200, 100); val pay = "Zahnarztpraxis Beispiel\nIBAN DE89 3704 0044 0532 0130 00\nAmount due 84.30 EUR\nPlease pay by 10 January 2027"
+        val sheet = app.caboose.scan.Sheet(f, app.caboose.scan.PaperPage(pay.lines().map { app.caboose.scan.Piece(it, app.caboose.scan.PaperPages.NOWHERE) }, emptyList(), false) { null })
+        val made = app.caboose.bills.BillRun.make(ctx, listOf(sheet), Prefs.get(ctx).value, AppDb.get(ctx).bills(), dir)!!; val kept = made.file!!
+        val note = app.caboose.bills.BillNote.of(made.note.madeFrom(app.caboose.scan.PaperSource(listOf(f), medical = true)).row("c", 1, kept.path))!!
+        assertTrue(note.medical); assertFalse("another bill", made.note.madeFrom(app.caboose.scan.PaperSource(listOf(f))).medical)
+        assertTrue("nothing said", PrivatePapers.asks(ctx, kept, note.medical)); assertFalse(PrivatePapers.asks(ctx, kept))
+        make(f, false); assertFalse("taken back on its page", PrivatePapers.asks(ctx, kept, note.medical))
+        // The letter card made from it, and the bill card made from that one again.
+        val m = Message(conversationId = "c", role = "system", content = "", createdAt = 1, kind = "letter", mediaPath = kept.path)
+        assertTrue(app.caboose.letters.LetterRun.source(m, app.caboose.letters.LetterNote(app.caboose.letters.Letter(""), listOf(kept.name), medical = true)).medical)
     }
     /** A document shows the pictures of its chat, and takes them along when it leaves the app. */
     @Test fun aDocumentWithAPrivatePictureAsksBeforeItIsShared() = runBlocking {

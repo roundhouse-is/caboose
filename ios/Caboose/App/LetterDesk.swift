@@ -62,10 +62,10 @@ extension ChatModel {
     /// What `letter_read` does. The card comes after the answer.
     func letter(named name: String) async throws -> String {
         defer { scanning = nil }
-        var why = "", all = [(here: Bool, load: () async throws -> (Paper, Data?))]()
-        if name.isEmpty { all = paperSources { $0.count >= LetterTool.long }.map { ($0.here, $0.load) } } else {
+        var why = "", all = [(here: Bool, medical: Bool, load: () async throws -> (Paper, Data?))]()
+        if name.isEmpty { all = paperSources { $0.count >= LetterTool.long }.map { ($0.here, $0.medical, $0.load) } } else {
             guard !temporary, let f = app.mail.opened.paper(FileMessage.name(name)) else { throw ToolFault("No attachment \"\(name.prefix(80))\" is open. Open it with email_read first.") }
-            all = [(false, { [self] in
+            all = [(false, false, { [self] in
                 let pdf = f.data.starts(with: Data("%PDF-".utf8)) ? f.data : await BillEye.pages([f.data])
                 return pdf == nil ? (Paper(pages: f.text.parts.map { $0.components(separatedBy: .newlines) }), nil) : (try await look(pdf), pdf)
             })]
@@ -75,7 +75,7 @@ extension ChatModel {
             let made: LetterRead
             do { let (p, pdf) = try await paper.load(); made = try await letter(p, pdf, here: paper.here) } catch { try Task.checkCancellation(); made = .no(LetterSay.nothing) }
             switch made {
-            case .note(let n): readLetters.append(n); return LetterTool.shown
+            case .note(var n): n.medical = paper.medical; readLetters.append(n); return LetterTool.shown
             case .no(let w): if w == LetterSay.noServer { throw ToolFault(w) }; why = w
             }
         }
@@ -86,7 +86,7 @@ extension ChatModel {
     func letter(of e: Entry) {
         guard let pdf = e.bill?.original.flatMap(store.data) else { hint = Self.gone; return }
         reads("Reading the letter") { [self] in
-            switch try await letter(try await look(pdf), pdf, here: false) { case .note(let n): put(n); case .no(let why): hint = why }
+            switch try await letter(try await look(pdf), pdf, here: false) { case .note(var n): n.medical = e.bill?.medical == true; put(n); case .no(let why): hint = why }
         }
     }
 

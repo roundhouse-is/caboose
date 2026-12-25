@@ -127,7 +127,11 @@ data class BillNote(
     val keptIn: Long = 0, val keptPaper: Long = 0,
     /** Nothing more goes into Your bills by itself and nothing is offered: it was taken out again, started from here, or made from it. */
     val keepDone: Boolean = false,
+    /** Its paper is one of a medical bill of Your bills, or of a card with one, so it asks for the screen lock while the person said nothing about it. */
+    val medical: Boolean = false,
 ) {
+    /** The card as it is made from the paper [from]. */
+    fun madeFrom(from: app.caboose.scan.PaperSource) = copy(medical = from.medical)
     val ready get() = with(bill) {
         val destination = if (scheme == Bill.AU) biller != null && reference != null else account != null
         kind == Bill.PAY && destination && payee != null && amount != null && differs.isEmpty() && (matched || look.isEmpty())

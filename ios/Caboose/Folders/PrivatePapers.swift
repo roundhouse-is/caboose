@@ -94,8 +94,8 @@ nonisolated struct PrivateRow: Codable, Equatable, Sendable {
 
 /// What asks for the screen lock, held to lock.json on both phones. Pure.
 nonisolated enum PaperLock {
-    /// The person's word counts everywhere. Without one only a paper of a medical bill in Your bills asks.
-    static func asks(_ word: Bool?, medical: Bool, bills: Bool) -> Bool { word ?? (medical && bills) }
+    /// The person's word counts everywhere. Without one only a paper of a medical bill asks, in Your bills and on the cards that were made from there.
+    static func asks(_ word: Bool?, medical: Bool) -> Bool { word ?? medical }
 
     /// What the page of a bill shows of its papers: those that are `shut`, whether one row to `unlock` stands for all of them, and whether `words` out
     /// of them show.
@@ -107,7 +107,7 @@ nonisolated enum PaperLock {
     }
 
     /// The mail of a medical bill with `papers`, each with the person's word: it asks until none of them does.
-    static func mailAsks(_ papers: [Bool?]) -> Bool { papers.isEmpty || papers.contains { asks($0, medical: true, bills: true) } }
+    static func mailAsks(_ papers: [Bool?]) -> Bool { papers.isEmpty || papers.contains { asks($0, medical: true) } }
 
     /// The rows of a folder that ask, each with the name that it shows: the bill of a medical one, and the paper's own for one that the person
     /// made private. `said` has the person's words by row.
@@ -294,8 +294,9 @@ nonisolated enum PaperLock {
         return b.rows[HealthBring.sha256(d)].flatMap(b.said)
     }
 
-    /// True for a file that asks wherever it is. A medical bill in Your bills asks by itself, see `covered`.
-    func asks(_ u: URL) -> Bool { PaperLock.asks(word(u), medical: false, bills: false) }
+    /// True for a file that asks wherever it is. A medical bill in Your bills asks by itself, see `covered`, and so does its card in a chat, which says
+    /// that it is `medical`.
+    func asks(_ u: URL, medical: Bool = false) -> Bool { PaperLock.asks(word(u), medical: medical) }
     /// True when a picture of the chat that the document `text` shows asks, so the document asks before it leaves the app. `media` has the pictures.
     func shows(_ text: String, in media: URL) -> Bool { DocPictures.used(text).contains { asks(media.appending(path: $0)) } }
     /// An attached file of a chat is known by its PDF while that is here, and else by its words, which alone say nothing while its pages are not read.
@@ -329,7 +330,7 @@ nonisolated enum PaperLock {
         return file(p).flatMap(key) ?? (p.text.isBlank ? nil : Self.key(p.text))
     }
     private func file(_ p: FolderMail) -> URL? { p.file.map { FolderFiles.url(store, $0) }.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil } }
-    func asks(_ p: FolderMail) -> Bool { PaperLock.asks(word(p), medical: false, bills: false) }
+    func asks(_ p: FolderMail) -> Bool { PaperLock.asks(word(p), medical: false) }
     /// What the person said about its file, and about its words when that is not here or nothing was said about it yet. While the papers were not
     /// read, one without a word counts as private when anything is.
     func word(_ p: FolderMail) -> Bool? {
