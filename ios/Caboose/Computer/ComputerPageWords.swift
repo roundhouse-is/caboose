@@ -45,6 +45,7 @@ nonisolated enum ComputerPageWords {
     static let emptyFile = "This file is empty.", noView = "Caboose cannot show this kind of file."
     /// The person picks the place, as for every file that leaves an app of the iPhone. Android keeps it in Files of the app.
     static let keep = "Save to Files", textCut = "This is only the beginning. Save or share the file to have all of it."
+    static let dotName = "The Files app does not list names that start with a dot."
     static let share = "Share", askAbout = "Ask about it"
 
     /// The phone calls only addresses at home. Away from there nobody was removed.

@@ -89,6 +89,7 @@ private struct FileHere: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("\(ComputerPageWords.from(computer)), \(ComputerPageWords.size(bytes))").voice(.small, Ink.soft)
             if let kept { Text(kept).voice(.strong) }
+            if bytes > 0, name.unicodeScalars.first == "." { Text(ComputerPageWords.dotName).voice(.small, Ink.soft) }
             if !fault.isEmpty { Text(fault).voice(.body, Ink.redText) }
             // An empty file is nothing that anyone could use.
             if bytes > 0 {

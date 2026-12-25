@@ -57,11 +57,11 @@ private final class Here {}
         func words(_ j: JSON?) -> [String: String] { Dictionary(uniqueKeysWithValues: (j?.fields ?? []).map { ($0.key, $0.value.text ?? "") }) }
         // Keeping is the one thing that the two do in different ways, see docs/design/your-computer.md.
         let own = words(try files()["iphoneWords"]), without = Set(try of("androidOnly").compactMap(\.text))
-        #expect(own.count == 3 && without.count == 2)
+        #expect(own.count == 4 && without.count == 2)
         #expect(words(try files()["words"]).filter { !without.contains($0.key) }.merging(own) { $1 } == [
             "fetching": ComputerPageWords.fetching("Studio"), "from": ComputerPageWords.from("Studio"), "far": ComputerPageWords.far(done, total), "keepOpen": ComputerPageWords.keepOpen,
             "mobile": line(ComputerPageWords.mobile(total)), "mobileYes": ComputerPageWords.mobileYes, "notNow": ComputerPageWords.notNow, "empty": ComputerPageWords.emptyFile, "noView": ComputerPageWords.noView,
-            "textCut": ComputerPageWords.textCut, "keep": ComputerPageWords.keep, "kept": ComputerPageWords.kept("Notes.txt"), "share": ComputerPageWords.share, "ask": ComputerPageWords.askAbout,
+            "textCut": ComputerPageWords.textCut, "keep": ComputerPageWords.keep, "kept": ComputerPageWords.kept("Notes.txt"), "dotName": ComputerPageWords.dotName, "share": ComputerPageWords.share, "ask": ComputerPageWords.askAbout,
             "brokeOff": not(.brokeOff(done, of: total)), "noSpaceHere": not(.noSpaceHere(total)), "damaged": not(.damaged), "notWritten": not(.notWritten),
             "noSpaceThere": not(.there(.noSpaceThere)), "tooLargeThere": not(.there(.tooLarge)), "removed": not(.there(.removed)),
         ])

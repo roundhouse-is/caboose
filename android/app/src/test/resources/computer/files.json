@@ -128,7 +128,8 @@
   "iphoneWords": {
     "textCut": "This is only the beginning. Save or share the file to have all of it.",
     "keep": "Save to Files",
-    "kept": "Kept as Notes.txt"
+    "kept": "Kept as Notes.txt",
+    "dotName": "The Files app does not list names that start with a dot."
   },
   "androidOnly": ["keeping", "notKept"]
 }
