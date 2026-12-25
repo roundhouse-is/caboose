@@ -22,6 +22,12 @@ object SavedSteps {
     /** Null when there are none. */
     fun encode(steps: List<ToolStep>): String? = if (steps.isEmpty()) null else Json.encodeToString(steps.map(KeepRules::saved))
 
+    /** The steps that nobody allowed, without those whose same call was done later: asked for again, it would be done twice. */
+    fun waiting(steps: List<ToolStep>): List<ToolStep> {
+        fun args(s: ToolStep) = runCatching { Json.parseToJsonElement(s.args.ifBlank { "{}" }) }.getOrDefault(s.args)
+        return steps.filterIndexed { i, s -> (s.status == "denied" || s.decision == "skipped") && steps.drop(i + 1).none { it.status == "done" && it.name == s.name && args(it) == args(s) } }
+    }
+
     /** Steps that an earlier version saved, by the same rules. Null when nothing is to change, or when they cannot be read. */
     fun tidy(json: String): String? {
         val was = runCatching { Json.decodeFromString<List<ToolStep>>(json) }.getOrNull() ?: return null

@@ -1230,11 +1230,12 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
             val msgs = saved.dao().messagesOnce(convId)
             for (m in msgs.asReversed()) {
                 val steps = m.toolJson?.let { runCatching { Json.decodeFromString<List<ToolStep>>(it) }.getOrNull() }.orEmpty()
-                val skipped = steps.lastOrNull { it.status == "denied" || it.decision == "skipped" }
-                if (skipped != null) {
-                    askAgain(m, skipped)
-                    return@launch
-                }
+                val waiting = SavedSteps.waiting(steps)
+                if (waiting.isEmpty()) continue
+                // As under its receipt, a call that lost a value is not made again.
+                val step = waiting.lastOrNull(KeepRules::whole)
+                if (step != null) askAgain(m, step) else notice.tryEmit("A code, password or link of this step was not kept, so it cannot be asked again.")
+                return@launch
             }
         }
     }

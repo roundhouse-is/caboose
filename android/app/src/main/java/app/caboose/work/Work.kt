@@ -228,6 +228,8 @@ class AutomationWorker(private val ctx: Context, p: WorkerParameters) : Coroutin
                     else -> app.caboose.agent.MadeRows.row(ev, convId, System.currentTimeMillis())?.let { dao.insert(it) }
                 }
             }
+            val waiting = SavedSteps.waiting(steps).map { it.id }
+            missed.removeAll { id -> id !in waiting && steps.any { it.id == id } }
             out = StringBuilder(app.caboose.calendar.CalendarAccess.report(app.caboose.surfaces.PhoneStart.report(out.toString().trim(), steps), steps))
             dao.insert(Message(conversationId = convId, role = "assistant", content = out.toString().trim(), createdAt = System.currentTimeMillis(),
                 toolJson = SavedSteps.encode(steps.filter { it.parts.isNotEmpty() || it.id in missed })))

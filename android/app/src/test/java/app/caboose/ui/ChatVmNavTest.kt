@@ -10,14 +10,19 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.caboose.MockWebServer
 import app.caboose.TestKeyStore
+import app.caboose.agent.Answer
+import app.caboose.agent.ToolStep
 import app.caboose.audio.Listen
 import app.caboose.data.AppDb
 import app.caboose.data.Conversation
 import app.caboose.data.JobPick
+import app.caboose.data.Message
 import app.caboose.data.ModelJob
 import app.caboose.data.ModelServer
 import app.caboose.data.Prefs
+import app.caboose.data.SavedSteps
 import app.caboose.folders.FolderMail
+import app.caboose.net.Json
 import app.caboose.shop.GiftChats
 import app.caboose.shop.GiftTarget
 import app.caboose.turns.Away
@@ -105,6 +110,33 @@ class ChatVmNavTest {
         chat.open("saved"); until { chat.convId.value == "saved" }
         assertFalse(chat.temporary.value)
         assertEquals("saved", chat.convId.value)
+    }
+
+    /** A run whose steps were saved as its worker saves them. The tool is of a server that is gone, so asking for a step ends it as failed and needs no server. */
+    private fun ran(vararg steps: ToolStep): List<String> {
+        runBlocking {
+            AppDb.get(app).dao().upsert(Conversation("run", "Morning reading", 1, 1))
+            AppDb.get(app).dao().insert(Message(conversationId = "run", role = "assistant", content = "It was not done.", createdAt = 1, toolJson = SavedSteps.encode(steps.toList())))
+        }
+        val chat = vm(); val said = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val hears = kotlinx.coroutines.CoroutineScope(Dispatchers.Unconfined).launch { chat.notice.collect { said += it } }
+        fun now() = runBlocking { Json.decodeFromString<List<ToolStep>>(AppDb.get(app).dao().messagesOnce("run").single().toolJson!!) }.map { "${it.id} ${it.status}" }
+        val was = now()
+        chat.goOnRun("run"); until { said.isNotEmpty() || now() != was }; until { !chat.busy }; hears.cancel()
+        return now() + said
+    }
+    private fun missed(id: String, args: String) = ToolStep(id, "Bank/pay", args, status = "denied", result = Answer.Late.line, decision = "skipped")
+
+    /** Red while the server was sent "[not kept]" as the code. */
+    @Test fun goOnNeverSendsACallThatLostAValue() {
+        val told = "A code, password or link of this step was not kept, so it cannot be asked again."
+        assertEquals(listOf("a denied", told), ran(missed("a", """{"to":"Beispiel","code":"48213377"}""")))
+    }
+    @Test fun goOnAsksForAStepThatIsWhole() = assertEquals(listOf("a failed", "b denied"), ran(missed("a", """{"to":"Beispiel"}"""), missed("b", """{"code":"48213377"}""")))
+    /** Red while it asked for the first one, which would have been done twice. */
+    @Test fun goOnSkipsAStepThatWasDoneLater() {
+        val same = """{"to":"Beispiel","n":2}"""
+        assertEquals(listOf("a failed", "b denied", "c done"), ran(missed("a", """{"to":"Muster"}"""), missed("b", same), ToolStep("c", "Bank/pay", """{"n":2,"to":"Beispiel"}""", status = "done", decision = "once")))
     }
 
     /** Red while what was made ready in the background went to the chat that was open by then. */

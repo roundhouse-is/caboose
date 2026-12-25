@@ -72,6 +72,8 @@ class RunToldTest {
     private val toolCalls: MutableList<String> = Collections.synchronizedList(mutableListOf())
     /** The answers of the chat model, in order. */
     @Volatile private var answers: List<MockResponse> = emptyList()
+    /** Called with the number of each chat request before it is answered. */
+    @Volatile private var before: (Int) -> Unit = {}
     /** The chance that an answer only asks. Null: the decision model is busy. */
     @Volatile private var chance: (String) -> Double? = { a -> if (a.startsWith("Shall I") || a.startsWith("Please confirm")) 0.95 else 0.05 }
 
@@ -87,7 +89,7 @@ class RunToldTest {
                 val raw = request.body.readUtf8()
                 val body = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull() ?: JsonObject(emptyMap())
                 return when (request.path?.substringBefore('?')) {
-                    "/v1/chat/completions" -> { val n = synchronized(chats) { chats += body; chats.size - 1 }; answers.getOrNull(n) ?: MockResponse().setResponseCode(500) }
+                    "/v1/chat/completions" -> { val n = synchronized(chats) { chats += body; chats.size - 1 }; before(n); answers.getOrNull(n) ?: MockResponse().setResponseCode(500) }
                     "/v1/systemone" -> decide(body)
                     "/v1/images/generations" -> json("""{"data":[{"b64_json":"AQI="}]}""")
                     "/mcp/articles" -> mcp(raw, body)
@@ -302,6 +304,24 @@ class RunToldTest {
         assertEquals("words in its chat are no OK", "open", db.runs().latestPerAutomationOnce().single { it.id == r.id }.status)
         val status = SelfHelpApp.report(app, "runs")!!
         assertTrue(status, "It waited for your OK, and nobody answered in 5 minutes." in status)
+    }
+
+    /** Red while a step stayed open that a later call of the run had done: "Go on" then did it twice. */
+    @Test fun aMissedOkThatWasMadeGoodInTheSameRunLeavesNothingOpen() = runBlocking {
+        articles()
+        shadowOf(app).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        // The person allows the tool while the run goes on.
+        before = { n -> if (n == 1) prefs.update { it.copy(toolPerm = mapOf("articles__save" to "auto")) } }
+        answers = listOf(calls("articles__save" to """{"title":"Trains","part":1}"""), calls("articles__save" to """{"part": 1, "title": "Trains"}"""), words("Saved."))
+        val r = run(plan("Save the article of the day"))
+        assertEquals(listOf("save"), toolCalls.toList())
+        assertEquals("ok", r.status)
+        assertNull(db.dao().messagesOnce(r.conversationId!!).last().toolJson)
+        // Another article is another call.
+        chats.clear(); toolCalls.clear(); prefs.update { it.copy(toolPerm = emptyMap()) }
+        answers = listOf(calls("articles__save" to """{"title":"Trains"}"""), calls("articles__save" to """{"title":"Boats"}"""), words("Saved."))
+        val other = run(plan("Save the article of the day"))
+        assertEquals(listOf("save"), toolCalls.toList()); assertEquals("open", other.status)
     }
 
     @Test fun aRunStartedAgainAfterItWasKilledGetsNoOtherTry() = runBlocking {
