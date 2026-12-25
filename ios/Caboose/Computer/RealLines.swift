@@ -161,13 +161,14 @@ nonisolated final class RealLines: ComputerMeeting {
         private static func trouble(_ since: Now, _ now: Now) -> LineRules.Trouble? { LineRules.trouble(now.line, now.why, failed: now.lost - since.lost) }
 
         /// One request, until `take` has what it wants of the answer. While the app is away it waits.
-        private func ask<T: Sendable>(_ method: String, _ path: String, _ headers: [Header] = [], _ body: Data? = nil, bound: Duration = ComputerBound.answer, take: (Reply) async throws -> T) async throws -> T {
+        private func ask<T: Sendable>(_ method: String, _ path: String, _ headers: [Header] = [], _ body: Data? = nil, bound: Duration = ComputerBound.answer, goes: () -> Void = {}, take: (Reply) async throws -> T) async throws -> T {
             _ = try await app.first { $0.at != .away }
             let since = now.value
             if let trouble = Self.trouble(since, since) { throw trouble.fault }
             guard !since.closed else { throw URLError(.cancelled) }
             its.withLock { $0.wanted = true }
             dial()
+            goes()
             // Swift does not tell the library that nobody waits any more.
             let stop = LineStop(), found = Mutex<LineRules.Trouble?>(nil)
             func fault(_ e: any Error) -> any Error {
@@ -265,15 +266,27 @@ nonisolated final class RealLines: ComputerMeeting {
             // The answer begins when the AI does, which may take minutes. The line has signs of life of its own.
             let bound = ComputerBound.answer * ComputerBound.reads
             let reads: (Reply) async throws -> Bool? = { reply in
-                guard Self.ok(reply) else { if let refusal = Refusal.read(try await Self.text(reply, LineRules.call)) { throw ComputerRefused(refusal: refusal) }; return nil }
+                guard Self.ok(reply) else {
+                    let said = try await Self.text(reply, LineRules.call)
+                    if let refusal = Refusal.read(said) { throw ComputerRefused(refusal: refusal) }
+                    throw ComputerServiceFault(status: Int(reply.status()), body: said)
+                }
                 while let piece = try await reply.next(boundMs: nil) { try await take(piece) }
                 return true
             }
             return try await patiently {
-                try await greet()
-                guard let body else { return try await ask("GET", "/caboose/\(contract)/\(path)?from=\(from)", bound: bound, take: reads) }
-                return try await ask("POST", "/v1/chat/completions", [Header(name: "content-type", value: "application/json"), Header(name: "caboose-request", value: id), Header(name: "caboose-for", value: use.rawValue)] + (use.kept ? [Header(name: "caboose-keep", value: "1")] : []), Data(body.utf8), bound: bound, take: reads)
+                guard let body else { try await greet(); return try await ask("GET", "/caboose/\(contract)/\(path)?from=\(from)", bound: bound, take: reads) }
+                var went = false
+                do {
+                    try await greet()
+                    return try await ask("POST", "/v1/chat/completions", [Header(name: "content-type", value: "application/json"), Header(name: "caboose-request", value: id), Header(name: "caboose-for", value: use.rawValue)] + (use.kept ? [Header(name: "caboose-keep", value: "1")] : []), Data(body.utf8), bound: bound, goes: { went = true }, take: reads)
+                } catch { throw went || error is CancellationError ? error : ComputerNeverLeft(why: error) }
             }
+        }
+        func lets(_ contract: Int, _ question: ComputerId) async throws {
+            guard let path = ContractRules.answerPath(question) else { return }
+            try await greet()
+            try await ask("DELETE", "/caboose/\(contract)/\(path)") { _ in }
         }
         func have(_ contract: Int, _ parcel: ComputerId) async throws {
             guard let path = ContractRules.parcelPath(parcel) else { return }
@@ -326,6 +339,7 @@ nonisolated final class RealLines: ComputerMeeting {
         func call(_ contract: Int, _ call: ComputerCall, id: String) async throws -> ComputerCallResult? { try await link.call(contract, call, id: id) }
         func parcel(_ contract: Int, _ parcel: ComputerId, from: Int64, take: @escaping @MainActor (Data) async throws -> Void) async throws -> Bool? { try await link.parcel(contract, parcel, from: from, take: take) }
         func question(_ contract: Int, _ id: ComputerId, _ body: String?, from: Int, for use: AskFor, take: @escaping @MainActor (Data) async throws -> Void) async throws -> Bool? { try await link.question(contract, id, body, from: from, for: use, take: take) }
+        func lets(_ contract: Int, _ question: ComputerId) async throws { try await link.lets(contract, question) }
         func have(_ contract: Int, _ parcel: ComputerId) async throws { try await link.have(contract, parcel) }
         func live(_ contract: Int, after: Int, heard: @escaping @MainActor (ComputerLive) async throws -> Void) async throws { try await link.live(contract, after: after, heard: heard) }
         func close() { link.close() }

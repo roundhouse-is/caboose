@@ -5,8 +5,8 @@ import Testing
 @testable import Caboose
 
 /// What the app does with computers over the real line: two pretend computers of the desktop project, started with `--line 0`, which CI does not
-/// have. Their windows stand in `.scratch/pretend-computer.json` as `line` and `line2`. The first offers folders alone. The Android app has the
-/// same talk.
+/// have. Their windows stand in `.scratch/pretend-computer.json` as `line` and `line2`. Each talk needs two that nobody
+/// is connected with, so it runs alone. The Android app has the same talks.
 @MainActor @Suite(.serialized, .timeLimit(.minutes(10))) final class RealLineTalkTests {
     /// The window of a computer: what a person does there.
     private struct Window {
@@ -25,7 +25,6 @@ import Testing
         /// A file on its way stops after its first piece, or goes on.
         func holds(_ yes: Bool) async throws { _ = try await ask("door/pace", yes ? #"{"holds":true}"# : "{}") }
         func isAtAFile() async throws { _ = try await RealLineTalkTests.soon { try await ask("door/folders") == .bool(true) ? true : nil } }
-        func more() async throws { _ = try await ask("door/more", "{}") }
         private func step(_ name: String) async throws -> JSON? { try await ask("view")?["flow"]?["step"]?[name] }
         func square() async throws -> String {
             try await intends("addPhone")
@@ -89,6 +88,67 @@ import Testing
     }
     private func desk(_ id: ComputerId) -> ComputerDesk { ComputerDesk(store, id, line: { [lines] in lines.line($0, $1) }, now: { Int(Date().timeIntervalSince1970) }) }
 
+    /// It counts each question that goes out.
+    @MainActor private final class Known: ComputerLine, ComputerChanges {
+        let line: any ComputerLine & ComputerChanges
+        private(set) var asked: [String] = []
+        init(_ line: any ComputerLine & ComputerChanges) { self.line = line }
+        @MainActor func changed() async throws { try await line.changed() }
+        @MainActor func live(_ contract: Int, after: Int, heard: @escaping @MainActor (ComputerLive) async throws -> Void) async throws { try await line.live(contract, after: after, heard: heard) }
+        @MainActor func hello() async throws -> ComputerHello? { try await line.hello() }
+        @MainActor func state(_ contract: Int) async throws -> ComputerState? { try await line.state(contract) }
+        @MainActor func call(_ contract: Int, _ call: ComputerCall, id: String) async throws -> ComputerCallResult? { try await line.call(contract, call, id: id) }
+        @MainActor func lets(_ contract: Int, _ question: ComputerId) async throws { try await line.lets(contract, question) }
+        @MainActor func question(_ contract: Int, _ id: ComputerId, _ body: String?, from: Int, for use: AskFor, take: @escaping @MainActor (Data) async throws -> Void) async throws -> Bool? {
+            if body != nil { asked.append(id) }
+            return try await line.question(contract, id, body, from: from, for: use, take: take)
+        }
+    }
+
+    /// The chat over the real line. It breaks before the first byte and in the middle, and each question is answered once.
+    @Test(.enabled(if: PretendTalk.at("line2") != nil, "No pretend computers for line and line2 in .scratch/pretend-computer.json")) func aChatOverTheLine() async throws {
+        let one = Window(at: try #require(PretendTalk.at("line")).window)
+        lines.front(); let id = try await connects(one)
+        guard case .text(let key) = try store.key(id), let real = lines.line(id, key) as? any ComputerLine & ComputerChanges, let other = lines.line(id, key) else { Issue.record("no line"); return }
+        let line = Known(real), desk = ComputerDesk(store, id, line: { _, _ in line }, now: { Int(Date().timeIntervalSince1970) }), page = Task { await desk.watch() }
+        defer { page.cancel() }
+        let server = Server(url: ComputerServer.url(id), key: "", name: "Studio", desks: { _ in desk }), begun = Watched(0)
+        func chat() async throws -> String {
+            var out = ""
+            for try await e in server.chat(ChatRequest(model: "answers", messages: [Prompt.message(.user, "Pack for three rainy days in March")], session: "chat-1", maxOut: nil, intent: "interactive")) { if case .text(let t) = e { if out.isEmpty { begun.change { $0 += 1 } }; out += t } }
+            return out
+        }
+        func not(_ what: String) async { do { _ = try await chat(); Issue.record("\(what): it was answered") } catch { let e = error as? ServerError; #expect(e?.kind == .unreachable, "\(what): \(error)"); says("\(what): \(e?.message ?? "")") } }
+        func until(_ what: String, _ fits: () -> Bool) async throws { do { _ = try await Self.soon { fits() ? true : nil } } catch { Issue.record("\(what): \(desk.view.reach) \(String(describing: desk.view.computer?.state?.ai.state))"); throw error } }
+        func breaks() async throws { try await one.happens("lineBreaks"); try await until("the line is lost") { desk.view.reach == .notHere } }
+
+        try await until("it hears the computer") { desk.view.reach == .here && desk.view.computer?.state != nil }
+        await not("nobody answers there yet")
+
+        // It gets ready, so the question waits there. The line breaks before the first byte.
+        try await one.intends("setSharing", #","source":{"kind":"computer"},"on":true"#); try await until("it gets ready") { if case .gettingReady = desk.view.computer?.state?.ai.state { true } else { false } }
+        let before = line.asked.count, waits = Task { try await chat() }
+        let q = try await Self.soon { line.asked.count > before ? line.asked.last : nil }
+        // Asked for its answer, the computer says at once that it has no such question, or it waits with it.
+        _ = try await Self.soon { () async throws -> Bool? in do { return try await ComputerBound.within(.seconds(1)) { _ = try await other.question(3, q, nil, from: 0, for: .question, take: { _ in }); return nil } } catch { return error is ComputerRefused ? nil : true } }
+        try await breaks(); await not("without a line"); try await one.happens("lineIsBack"); try await one.happens("timePasses", #","seconds":7200"#)
+        let whole = try await waits.value; #expect(whole.count > 20); says("broken before the first byte: \(whole.count) letters")
+
+        // In the middle of the answer, and with the app away.
+        for n in 0..<3 {
+            let had = begun.value; try await one.holds(true); let under = Task { try await chat() }; _ = try await begun.first { $0 > had }
+            // With the app away the line rests, so nobody hears that it breaks.
+            if n == 1 { lines.away(); try await one.happens("lineBreaks") } else { try await breaks() }
+            try await one.holds(false); try await one.happens("lineIsBack"); if n == 1 { lines.front() }
+            #expect(try await under.value == whole, "time \(n)")
+        }
+        says("broken in the middle three times, once with the app away: the same answer")
+
+        try await one.intends("pause", #","length":"hour""#); try await until("a pause") { desk.view.pause(now()) != nil }; await not("in a pause")
+        try await one.intends("goOn"); try await until("the pause is over") { desk.view.pause(now()) == nil }; #expect(try await chat() == whole)
+        #expect(Set(line.asked).count == line.asked.count, "each question went out once"); says("\(line.asked.count) questions, each with an id of its own that went out once")
+    }
+
     @Test(.enabled(if: PretendTalk.at("line2") != nil, "No pretend computers for line and line2 in .scratch/pretend-computer.json")) func aPhoneAndTwoComputers() async throws {
         let one = Window(at: try #require(PretendTalk.at("line")).window), two = Window(at: try #require(PretendTalk.at("line2")).window)
         lines.front()
@@ -129,8 +189,8 @@ import Testing
         func isOut() -> Bool { if case .removed = desk.view.computer?.access { true } else { false } }
         try await until("the page hears the computer", here)
 
-        // Folders alone, whatever else there is.
-        #expect(desk.view.can == [.folders])
+        // Nothing of an AI, because nobody has chosen this computer for it.
+        #expect(desk.view.can.contains(.folders)); #expect(desk.view.can.isDisjoint(with: [.chat, .services]))
         let phone = try await one.phone()
         // A folder is added at the computer, and the phone is asked nothing about it.
         try await one.intends("addFolder", #","phone":\#(phone)"#); try await one.confirms()
@@ -195,10 +255,8 @@ import Testing
         #expect(try store.keyIs(id) == .there); #expect(try store.book[id]?.access == .in)
         try await until("and after them", here)
 
-        // The computer gets an AI with its next version. Nothing of it is shown here.
-        try await one.more(); try await one.happens("restart")
-        _ = try await Self.soon { await desk.refresh(); return try store.book[id]?.state?.can.contains("chat") == true ? true : nil }
-        #expect(desk.view.can.isDisjoint(with: [.chat, .services])); says("it could answer now, and is not asked")
+        #expect(desk.view.can.isDisjoint(with: [.chat, .services])); says("nobody has chosen its AI, so nothing of it is shown")
+        try await one.happens("restart"); try await until("the restart") { desk.view.reach == .notHere }
         try await until("after its restart", here)
 
         // A service answers there. Its name comes before the question, and nothing is sent without it.
@@ -209,7 +267,7 @@ import Testing
         #expect(by.mayRefuse); says("before the question: \(ComputerWords.answers(by.service, name: desk.view.computer?.name))")
         let number = by.service.service, model = "service/\(number)"
         await desk.sees(number); #expect(await desk.ask("q-1", question) { d in got.change { $0 += d.count } } == .whole); #expect(got.value > 100); says("\(model) answered with \(got.value) bytes")
-        if case .not(_, let why?) = await desk.ask("q-1", question, take: { _ in }) { #expect(why.why == .expired, "a kept answer is not asked twice") } else { Issue.record("it was answered twice") }
+        if case .not(_, let why?, _, _) = await desk.ask("q-1", question, take: { _ in }) { #expect(why.why == .expired, "a kept answer is not asked twice") } else { Issue.record("it was answered twice") }
 
         // "Not this one", and back.
         #expect(await desk.use(number, yes: false) == .done); #expect(desk.view.refused.map(\.service) == [number]); #expect(who(desk) != .known(model: model)); says("not this one: \(who(desk))")
@@ -224,8 +282,8 @@ import Testing
         _ = try await Self.soon { () async throws -> Bool? in do { _ = try await ComputerBound.within(.seconds(1)) { try await calls.question(3, "q-4", nil, from: 0, for: .question) { _ in } }; return nil } catch let e as URLError where e.code == .timedOut { return true } catch is ComputerRefused { return nil } }
         try await one.intends("removeService", #","service":\#(number)"#); try await one.intends("yes")
         let begun = await under.value, ended = await wordless.value; try await one.holds(false)
-        if case .not(_, let refusal?) = begun { #expect(refusal.why == .failed) } else { Issue.record("\(begun)") }
-        if case .not(let why, let refusal?) = ended { #expect(refusal.why == .serviceEnded); says(ComputerPageWords.notAnswered(why, refusal, "Home computer", now: now()).title) } else { Issue.record("\(ended)") }
+        if case .not(_, let refusal?, _, _) = begun { #expect(refusal.why == .failed) } else { Issue.record("\(begun)") }
+        if case .not(let why, let refusal?, _, _) = ended { #expect(refusal.why == .serviceEnded); says(ComputerPageWords.notAnswered(why, refusal, "Home computer", now: now()).title) } else { Issue.record("\(ended)") }
         #expect(who(knew) == .known(model: model)); let then = await knew.ask("q-3", question) { _ in }
         #expect(who(knew) != .known(model: model), "the state is a new one"); says("a question for one that is gone: \(then)")
 

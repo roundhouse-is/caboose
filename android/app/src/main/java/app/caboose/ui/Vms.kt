@@ -404,7 +404,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     /** The person has started to type or to speak, so the computer at home can start to read. */
     private fun warm() {
         val s = prefs.value; val sv = s.of(ModelJob.Chat); val t = turn.value; val a = agent; val d = dao
-        if (mode.value != "Text" || skill.value != null || offline || HomeStart.program(sv, s.chatModel) == null) return
+        if (mode.value != "Text" || skill.value != null || offline || HomeStart.program(sv, s.chatModel) == null && !app.caboose.computer.ComputerServer.warms(sv)) return
         val net = ctx.getSystemService(ConnectivityManager::class.java)
         if (net.getNetworkCapabilities(net.activeNetwork)?.let { c -> WarmUp.free(c::hasTransport) } != true) return
         warmUp.start(listOf(t, messages.value.lastOrNull()?.id, s.chatModel, sv.url)) { a.warm(t.chat.orEmpty(), t.chat?.let { d.messagesOnce(it) }.orEmpty()) }

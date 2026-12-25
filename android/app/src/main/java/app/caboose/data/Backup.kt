@@ -94,7 +94,7 @@ object Backup {
 
     /** Writes a backup of the phone as it is now to [to]. A half-written file is not left behind. */
     suspend fun build(ctx: Context, pass: String?, to: File): BackupHeader = ChatFiles.lock.withLock {
-        val s = Prefs.get(ctx).value
+        val s = Prefs.get(ctx).value.withoutComputers()
         requireKey(s.backupEncrypt, pass)
         _progress.value = 0
         try {

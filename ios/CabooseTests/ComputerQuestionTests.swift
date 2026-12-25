@@ -48,14 +48,18 @@ private final class Here {}
         let states: [ComputerState?], replies: [JSON], hello: ComputerHello, calls: (ComputerCall) -> ComputerCallResult
         private(set) var sent: [String] = [], ids: Set<String> = [], uses: Set<AskFor> = [], asked: [ComputerCall] = []
         private var looks = 0
-        init(_ hello: ComputerHello, _ states: [ComputerState?], _ replies: [JSON] = [], calls: @escaping (ComputerCall) -> ComputerCallResult = { _ in .done }) { self.hello = hello; self.states = states; self.replies = replies; self.calls = calls }
+        init(_ hello: ComputerHello, _ states: [ComputerState?], _ replies: [JSON] = [], backs: Int = 0, calls: @escaping (ComputerCall) -> ComputerCallResult = { _ in .done }) { self.backs = backs; self.hello = hello; self.states = states; self.replies = replies; self.calls = calls }
         /// A computer that was away can be reached again.
         let (gate, back) = AsyncStream.makeStream(of: Void.self)
-        @MainActor func changed() async throws { for await _ in gate { return }; try Task.checkCancellation() }
+        private var backs: Int
+        let letGo = Watched("")
+        @MainActor func lets(_ contract: Int, _ question: ComputerId) async throws { letGo.change { $0 = question } }
+        @MainActor func changed() async throws { backs -= 1; if backs >= 0 { return }; for await _ in gate { return }; try Task.checkCancellation() }
         @MainActor func live(_ contract: Int, after: Int, heard: @escaping @MainActor (ComputerLive) async throws -> Void) async throws {}
         /// It says that this phone is out. The line is over then, and waits for nothing.
-        var out = false
-        @MainActor func hello() async throws -> ComputerHello? { if out { back.finish(); throw ComputerRevoked() }; return hello }
+        var out = false, refused = 0
+        var onCut: () async -> Void = {}
+        @MainActor func hello() async throws -> ComputerHello? { if out { refused += 1; back.finish(); throw ComputerRevoked() }; return hello }
         @MainActor func state(_ contract: Int) async throws -> ComputerState? { looks += 1; guard let s = states[min(looks, states.count) - 1] else { throw URLError(.cannotConnectToHost) }; return s }
         @MainActor func call(_ contract: Int, _ call: ComputerCall, id: String) async throws -> ComputerCallResult? { asked.append(call); return calls(call) }
         @MainActor func question(_ contract: Int, _ id: ComputerId, _ body: String?, from: Int, for use: AskFor, take: @escaping @MainActor (Data) async throws -> Void) async throws -> Bool? {
@@ -63,7 +67,8 @@ private final class Here {}
             ids.insert(id); uses.insert(use)
             if let body { let j = JSON.parse(body); #expect(j?["ask"]?.text == "hello"); sent.append(j?["model"]?.text ?? "") } else { sent.append("from \(from)") }
             if let text = r["text"]?.text { try await take(Data(text.utf8)) }
-            if r["cut"] != nil { throw URLError(.networkConnectionLost) }
+            if r["cut"] != nil { await onCut(); throw URLError(.networkConnectionLost) }
+            if let status = r["status"]?.count { throw ComputerServiceFault(status: status, body: r["fault"]?.text ?? "") }
             if let why = r["why"]?.text { throw ComputerRefused(refusal: try #require(Refusal.read(#"{"error":{"type":"caboose","code":"\#(why)"}}"#))) }
             return true
         }
@@ -75,27 +80,30 @@ private final class Here {}
                          all: { self.keys.withLock { Array($0.keys) } }, remove: { id in self.keys.withLock { $0[id] = nil } })
         }
     }
-    private func line(_ states: [ComputerState?], _ replies: [JSON] = [], calls: @escaping (ComputerCall) -> ComputerCallResult = { _ in .done }) throws -> Scripted {
+    private func line(_ states: [ComputerState?], _ replies: [JSON] = [], backs: Int = 0, calls: @escaping (ComputerCall) -> ComputerCallResult = { _ in .done }) throws -> Scripted {
         let hello = laid(try vector("standing")["hello"], .obj(("computer", .string("c-1"))))
-        return Scripted(try #require(ContractReading.read(ComputerHello.self, hello.encoded)), states, replies, calls: calls)
+        return Scripted(try #require(ContractReading.read(ComputerHello.self, hello.encoded)), states, replies, backs: backs, calls: calls)
     }
     private func desk(_ line: Scripted) throws -> ComputerDesk {
         let store = ComputerStore(home.appending(path: UUID().uuidString), keys: Drawer().box)
         try store.connected("c-1", store.meets("c-1", key: "key-1", typed: false), line.hello, now: Self.now)
-        return ComputerDesk(store, "c-1", line: { _, _ in line }, now: { Self.now })
+        return ComputerDesk(store, "c-1", line: { _, _ in line }, kept: .milliseconds(100), now: { Self.now })
     }
 
     @Test func aQuestionGoesOnlyToWhoWasShownAndKeepsItsId() async throws {
         let cases = try #require(vector("answers")["asks"]?.items)
-        #expect(cases.count == 16)
+        #expect(cases.count == 24)
         for c in cases {
-            let name = Comment(rawValue: c["name"]?.text ?? ""), line = try line((c["states"]?.items ?? []).map { $0 == .null ? nil : try state($0) }, c["replies"]?.items ?? []), desk = try desk(line), got = Watched("")
+            let name = Comment(rawValue: c["name"]?.text ?? ""), line = try line((c["states"]?.items ?? []).map { $0 == .null ? nil : try state($0) }, c["replies"]?.items ?? [], backs: c["back"]?.count ?? 0), desk = try desk(line), got = Watched("")
             for s in words(c["shown"]) { await desk.sees(s) }
             let end = await desk.ask("q-1", question) { d in got.change { $0 += String(decoding: d, as: UTF8.self) } }
             #expect(line.sent == words(c["sent"]), name); #expect(line.ids.isSubset(of: ["q-1"]), name); #expect(got.value == c["got"]?.text ?? "", name)
-            let said = switch end { case .whole: "whole"; case .nobody: "nobody"; case .notSeen(let by): "notSeen \(by.service.service)"; case .not: "not" }
+            let said = switch end { case .whole: "whole"; case .nobody: "nobody"; case .notSeen(let by): "notSeen \(by.service.service)"; case .not: "not"; case .fault(let status, let body): "fault \(status) \(body)" }
             #expect(said == c["end"]?.text, name)
-            if case .not(let why, let refusal) = end { #expect([ComputerPageWords.notAnswered(why, refusal, "Home computer", now: Self.now).title] == words(c["says"]), name) }
+            if end == .whole { let it = try await line.letGo.first { !$0.isEmpty }; #expect(it == "q-1", name) }
+            guard case .not(let why, let refusal, let had, _) = end else { #expect(c["had"] == nil, name); continue }
+            let says = ComputerPageWords.notAnswered(why, refusal, had: had, "Home computer", now: Self.now)
+            #expect(had == c["had"]?.flag, name); #expect(Array([says.title, says.rest].prefix(words(c["says"]).count)) == words(c["says"]), name)
         }
     }
 
@@ -139,6 +147,15 @@ private final class Here {}
         // Where it asks on, only this ends it, and the answer is another one.
         let late = Task { try await Task.sleep(for: .seconds(5)); work.cancel(); line.out = false }
         #expect(await work.value == .not(.removed)); late.cancel(); #expect(line.sent == [])
+    }
+
+    /// The page hears it while an answer is on its way, and the line that broke is not waited for any more.
+    @Test(.timeLimit(.minutes(1))) func anAnswerToAPhoneThatIsOutEnds() async throws {
+        let line = try line([state(vector("answers")["asks"]?.items?[6]["states"]?.items?[0])], [.obj(("text", .string("ab")), ("cut", .bool(true)))]), desk = try desk(line), got = Watched("")
+        line.onCut = { line.out = true; await desk.refresh() }
+        let work = Task { await desk.ask("q-1", question) { d in got.change { $0 += String(decoding: d, as: UTF8.self) } } }
+        let late = Task { try await Task.sleep(for: .seconds(5)); work.cancel(); line.out = false }
+        #expect(await work.value == .not(.removed, had: true)); late.cancel(); #expect(got.value == "ab"); #expect(line.sent == ["computer"]); #expect(line.refused == 1, "nobody asks on")
     }
 
     /// Nobody has to say yes for it, and its line is there once.

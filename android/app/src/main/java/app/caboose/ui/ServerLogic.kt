@@ -54,6 +54,7 @@ object ServerLogic {
         Checked.NoAnswer -> Card(LampTone.Red, "Cannot reach this address", if (guessed) "Only https was tried. A server at home often uses http." else "")
         Checked.Shut -> Card(LampTone.Red, "The computer is there, but lets nobody in", "No model server is open to other devices at this address. The program may only answer its own computer.")
         Checked.NoName -> Card(LampTone.Red, "Cannot reach this address", "No server has this name. Is this phone on the right network?")
+        is Checked.Waits -> Card(LampTone.Red, c.said)
         Checked.BadAddress -> Card(LampTone.Red, "This is not a valid address")
     }
 
@@ -122,6 +123,8 @@ object ServerLogic {
             sv.login.isNotEmpty() && sv.needsKey -> LampTone.Red to "Signed out.$why"
             sv.login.isNotEmpty() && link?.link == Link.Refused -> LampTone.Red to "ChatGPT said no.$why"
             sv.needsKey -> LampTone.Red to "Needs its key.$why"
+            // The chats run there, so it is asked, and its own line says the rest.
+            (link == null || link.link == Link.Unknown) && sv.computer != null -> LampTone.Amber to "Checking"
             link == null || link.link == Link.Unknown -> LampTone.Grey to if (jobs.isEmpty()) "Not used" else "Not checked"
             link.link == Link.Checking -> LampTone.Amber to "Checking"
             link.link == Link.Refused -> LampTone.Red to "Refused its key.$why"
@@ -149,7 +152,7 @@ object ServerLogic {
 
     private fun serverTitle(s: Settings, lists: Map<String, SavedList>): String? {
         val sv = s.main
-        return if (sv.login.isNotEmpty()) "your ChatGPT plan" else if (sv.service != null) sv.name else lists[sv.id]?.program?.let { "${it.label} on ${Address.host(sv.url)}" }
+        return if (sv.login.isNotEmpty()) "your ChatGPT plan" else if (sv.service != null || sv.computer != null) sv.name else lists[sv.id]?.program?.let { "${it.label} on ${Address.host(sv.url)}" }
     }
 
     /** One word for all servers with a job, and whether one of them needs attention. */
@@ -192,7 +195,7 @@ object ServerLogic {
         ModelJob.Chat -> true
         ModelJob.Live -> s.servers.any { can(it, lists[it.id], job) }
         ModelJob.Research -> Jobs.use(s, job, lists) != null || s.servers.flatMap { sv -> options(sv, lists[sv.id], ModelJob.Research).map { sv.id to it } }.distinct().size > 1
-        ModelJob.Decisions -> s.servers.size > 1 || lists.values.any { it.forJob(job).isNotEmpty() } || Jobs.use(s, job, lists)?.usual == false
+        ModelJob.Decisions -> !app.caboose.computer.ComputerServer.nobody(s, job) && (s.servers.size > 1 || lists.values.any { it.forJob(job).isNotEmpty() } || Jobs.use(s, job, lists)?.usual == false)
         else -> s.servers.isEmpty() || s.servers.any { can(it, lists[it.id], job) }
     }
 
@@ -227,6 +230,8 @@ object ServerLogic {
             if (use.usual) return app.caboose.realtime.RtPicker.CHOSEN
             return lists[use.server.id]?.models?.firstOrNull { it.id == use.model }?.let(app.caboose.realtime.RtPicker::displayName) ?: app.caboose.realtime.RtWire.shownName(use.model)
         }
+        // Which AI that is, the computer says with each answer.
+        if (use?.server?.computer != null) return use.server.name
         return use?.let { lists[it.server.id]?.title(it.model) ?: it.model }?.ifEmpty { "Not chosen" } ?: when (job) {
             ModelJob.Second -> "Not set"
             ModelJob.Research -> "Same as chat"
@@ -245,8 +250,9 @@ object ServerLogic {
     /** Why nobody listens, when no server of this phone does. */
     fun deaf(s: Settings): String = if (s.of(ModelJob.Chat).login.isNotEmpty()) "Your ChatGPT plan answers chats. OpenAI does not let other apps use its voice with the plan." else "${s.of(ModelJob.Stt).name} cannot listen."
 
-    /** The server of a job that runs on another one than chats do, else blank. */
-    fun where(s: Settings, job: ModelJob): String = if (s.of(job).id == s.of(ModelJob.Chat).id) "" else s.label(job)
+    /** The server of a job that runs on another one than chats do, else blank. Nobody has a job that says "Same as chat" or that nobody does. */
+    fun where(s: Settings, job: ModelJob): String = if (s.of(job).id == s.of(ModelJob.Chat).id || app.caboose.computer.ComputerServer.nobody(s, job) ||
+        (job == ModelJob.Second || job == ModelJob.Research) && s.pick(job).model.isEmpty()) "" else s.label(job)
 
     /**
      * The model [job] gets when it moves to [sv]: the chosen one if it is there too, else the usual one, which is blank. Null when somebody has to pick.
@@ -293,7 +299,7 @@ object ServerLogic {
         listOfNotNull(ModelJob.Stt.takeIf { !ear }, ModelJob.Chat, ModelJob.Tts.takeIf { !phone }).map { s.of(it) }.firstOrNull { links[it.id]?.link == Link.Down }?.let { sv -> s.label(sv).let { if (it.isBlank()) SendQueue.NEEDS else "Live needs $it. It is not answering." } }.orEmpty()
 
     /** Who does [job] now, for the rows that offer it to another server. */
-    fun now(s: Settings, job: ModelJob, lists: Map<String, SavedList>): String = Jobs.use(s, job, lists)?.takeIf { it.model.isNotEmpty() }?.let { "Now: ${it.model} on ${it.server.name}" } ?: nobody(job)
+    fun now(s: Settings, job: ModelJob, lists: Map<String, SavedList>): String = Jobs.use(s, job, lists)?.takeIf { it.model.isNotEmpty() }?.let { if (it.server.computer != null) "Now: ${it.server.name}" else "Now: ${it.model} on ${it.server.name}" } ?: nobody(job)
     fun nobody(job: ModelJob) = if (job == ModelJob.Second) "No model is set" else if (job == ModelJob.Research) "Same as chat" else "No other server lists " + when (job) {
         ModelJob.Images -> "an image model"; ModelJob.Stt -> "a speech to text model"; ModelJob.Tts -> "a text to speech model"; ModelJob.Live -> "a live voice model"; ModelJob.Decisions -> "a decision model"; ModelJob.Chat, ModelJob.Second, ModelJob.Research -> "a chat model" }
 

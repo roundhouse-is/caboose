@@ -330,6 +330,7 @@ private struct OnePage: View {
                     if let folders = view.folders, view.can.contains(.folders) {
                         RowInto(title: ComputerPageWords.folders, detail: ComputerPageWords.foldersRow(own: view.computer?.state?.ownFolder != nil, folders: folders.count)) { open(.folders(id)) }.card()
                     }
+                    ComputerChatsPanel(desk: desk, name: name)
                     if let others = view.computer?.state?.others, !others.isEmpty { Text(ComputerPageWords.also(others.map { ComputerText.clean($0.name, ComputerText.name) })).voice(.small, Ink.soft) }
                     Refused(desk: desk, name: name)
                     VStack(spacing: 10) {
@@ -372,12 +373,14 @@ private struct RedOutline: ButtonStyle {
 }
 
 private struct LeavePage: View {
+    @Environment(AppModel.self) private var app
     let shelf: ComputerShelf, id: ComputerId, onStay: () -> Void, onLeave: () -> Void
     var body: some View {
         let desk = shelf.desk(id), name = shelf.name(id)
         ComputerFrame(title: ComputerPageWords.disconnect) {
             Display(ComputerPageWords.disconnect(name), 28)
             Text(ComputerPageWords.disconnectHow(reached: desk.view.reached)).voice(.body)
+            if ComputerServer.answersChats(app.settings, id), case let after = ComputerServer.after(app.settings, id), !after.isEmpty { Text(ComputerPageWords.chatsGo(after)).voice(.body) }
             Leaving(shelf: shelf)
         } buttons: {
             TwoButtons { Button(ComputerPageWords.stay, action: onStay).buttonStyle(MayBeOff(beside: true)) } main: {

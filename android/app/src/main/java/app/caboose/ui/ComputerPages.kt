@@ -61,13 +61,16 @@ import app.caboose.computer.ComputerListing
 import app.caboose.computer.ComputerMeeting
 import app.caboose.computer.ComputerPageWords
 import app.caboose.computer.ComputerPairing
+import app.caboose.computer.ComputerServer
 import app.caboose.computer.ComputerStore
 import app.caboose.computer.ComputerSwitch
 import app.caboose.computer.ComputerWords
 import app.caboose.computer.KnownComputer
 import app.caboose.computer.NotConnected
 import app.caboose.computer.Standing
+import app.caboose.computer.WhoAnswers
 import app.caboose.computer.worker
+import app.caboose.data.Prefs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -345,11 +348,29 @@ private fun OnePage(id: String, name: String, note: String, leaving: Boolean, fa
         if (standing == Standing.ConnectAgain) PrimaryButton(ComputerPageWords.CONNECT_AGAIN, Modifier.fillMaxWidth(), onClick = onAgain)
         val folders = view.folders
         if (folders != null && ComputerCan.Folders in view.can) Panel { RowInto(ComputerPageWords.FOLDERS, ComputerPageWords.foldersRow(view.computer?.state?.ownFolder != null, folders.size)) { onOpen("folders:$id") } }
+        ComputerChats(desk, view, name)
         ComputerPageWords.also(view.computer?.state?.others.orEmpty().map { it.name }).takeIf { it.isNotEmpty() }?.let { Text(it, style = T.small, color = C.text2) }
         Refused(desk, view, name)
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlineButton(ComputerPageWords.ADD_COMPUTER, Modifier.fillMaxWidth(), onClick = onAdd)
             OutlineButton(ComputerPageWords.DISCONNECT, Modifier.fillMaxWidth(), C.accentText) { onOpen("leave:$id") }
+        }
+    }
+}
+
+/** Whether the chats of this phone go there. */
+@Composable
+internal fun ComputerChats(desk: ComputerDesk, view: ComputerDesk.View, name: String) {
+    val prefs = Prefs.get(LocalContext.current)
+    val settings by prefs.flow.collectAsStateWithLifecycle(prefs.value)
+    val used = ComputerServer.answersChats(settings, desk.id)
+    if (!used && (view.computer?.let(WhoAnswers::of) ?: WhoAnswers.Nobody).let { it == WhoAnswers.Nobody || it == WhoAnswers.NotKnown }) return
+    val line = ComputerPageWords.chats(used, name, if (used) ComputerServer.after(settings, desk.id) else "")
+    Panel {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Told, verticalArrangement = Arrangement.spacedBy(4.dp)) { Text(line.title, style = T.bold, color = C.text); Text(line.rest, style = T.small, color = C.text2) }
+            if (used) OutlineButton(ComputerPageWords.STOP_CHATS, Modifier.fillMaxWidth()) { prefs.update { ComputerServer.left(it, desk.id) } }
+            else PrimaryButton(ComputerPageWords.USE_CHATS, Modifier.fillMaxWidth()) { prefs.update { ComputerServer.chosen(it, desk.id, name) } }
         }
     }
 }
@@ -384,6 +405,8 @@ private fun LeavePage(id: String, name: String, going: Boolean, fault: Boolean, 
     }) {
         Display(ComputerPageWords.disconnect(name), 28)
         Text(ComputerPageWords.disconnectHow(view.reached), style = T.body, color = C.text)
+        val settings = Prefs.get(ctx).value
+        if (ComputerServer.answersChats(settings, id)) ComputerServer.after(settings, id).takeIf { it.isNotEmpty() }?.let { Text(ComputerPageWords.chatsGo(it), style = T.body, color = C.text) }
         Leaving(going, fault)
     }
 }

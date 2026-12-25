@@ -170,3 +170,4 @@ Entries from December 2026.
 - [Mails are picked by hand](26-mails-are-picked-by-hand.md)
 - [A price is watched by one tap](26-watch-by-one-tap.md)
 - [Long tables are a list on the phone](26-long-tables-as-a-list.md)
+- [Chats with a computer](25-chats-with-a-computer.md)

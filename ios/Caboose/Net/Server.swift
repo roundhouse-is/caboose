@@ -5,11 +5,14 @@ nonisolated struct ChatRequest: Sendable {
     var model: String, messages: [JSON], tools: [JSON] = [], toolChoice = "auto", session: String, maxOut: Int?
     /// What a Roundhouse lets go first.
     var intent = "interactive"
+    /// Only so that a computer has read the beginning before the person asks.
+    static let warm = "warm"
     var timeout: TimeInterval? = nil
 
     var body: String { body(marks: false) }
     /// `marks` asks the prompt cache of a Claude model to keep what the next turn sends again.
-    func body(marks: Bool) -> String {
+    func body(marks: Bool) -> String { JSON.object(fields(marks: marks)).encoded }
+    func fields(marks: Bool) -> [JSON.Field] {
         var f: [JSON.Field] = [
             .init("model", .string(model)), .init("messages", .array(marks ? CacheMarks.mark(messages) : messages)), .init("stream", .bool(true)),
             .init("stream_options", .obj(("include_usage", .bool(true)))),
@@ -17,7 +20,7 @@ nonisolated struct ChatRequest: Sendable {
         if let maxOut { f.append(.init("max_tokens", .int(maxOut))) }
         if !tools.isEmpty { f += [.init("tools", .array(tools)), .init("tool_choice", .string(toolChoice))] }
         if marks, CacheMarks.rounds(messages) { f.append(CacheMarks.field) }
-        return JSON.object(f).encoded
+        return f
     }
 }
 
@@ -63,6 +66,8 @@ nonisolated enum Checked: Equatable {
     case noPlan
     /// The computer is there and no program listens, or one answers only its own computer.
     case shut
+    /// A computer of the person that answers nobody just now, in its own words. A question to it is kept.
+    case waits(String)
     /// The key has a character that no header can carry, so nothing was sent.
     case badKey
 
@@ -89,9 +94,13 @@ nonisolated struct Server: ChatBackend, Sendable {
     private let responsesOnly: Set<String>
     /// There is a key, and it does not open now. Nothing is sent without it.
     private let shut: Bool
+    /// The computer of the person that this is, and where the app has its line.
+    private var computer: ComputerId? { ComputerServer.id(url) }
+    private let desks: ComputerServer.Desks
 
     /// `list` is the last one of this address: what it says about paths and formats counts for every request.
-    init(url: String, key: String, roundhouse: Bool = true, name: String = "", accounts: ChatGptAccounts? = nil, list: ModelList? = nil, shut: Bool = false) {
+    init(url: String, key: String, roundhouse: Bool = true, name: String = "", accounts: ChatGptAccounts? = nil, list: ModelList? = nil, shut: Bool = false, desks: @escaping ComputerServer.Desks = ComputerServer.desks) {
+        self.desks = desks
         self.url = url; self.key = ServerKey.clean(key); self.shut = shut; self.name = name; self.accounts = accounts
         service = Service.at(url)
         self.roundhouse = roundhouse && service == nil
@@ -122,6 +131,7 @@ nonisolated struct Server: ChatBackend, Sendable {
     }()
 
     private func request(_ path: String, intent: String = "interactive", timeout: TimeInterval? = nil) throws -> URLRequest {
+        if computer != nil { throw ServerError(kind: .refused, message: "\(name.isEmpty ? "The computer" : name) does not do this yet.", again: true) }
         guard let u = URL(string: url + path) else { throw ServerError(kind: .unreachable, message: "The server address is not valid. Check it in Settings.") }
         if shut { throw ServerError(kind: .refused, code: 401, message: KeyShut.words("key")).by(name) }
         if !ServerKey.fits(key) { throw ServerError(kind: .refused, code: 401, message: ServerKey.bad).by(name) }
@@ -163,6 +173,7 @@ nonisolated struct Server: ChatBackend, Sendable {
     /// A typed server with no list at the usual place is asked once more without `/v1`, since some keep their endpoints right under the
     /// address. The list then says so.
     func look() async -> Checked {
+        if computer != nil { return await ComputerServer.look(url, name, desks) }
         if service == .chatGpt { return await account() }
         let c = await listed()
         guard c == .noList || c == .notAServer, service == nil, !bare else { return c }
@@ -320,6 +331,7 @@ nonisolated struct Server: ChatBackend, Sendable {
                     out.yield(e)
                 }
                 do {
+                    if let computer { try await asks(computer, ask, send); out.finish(); return }
                     if service == .chatGpt { try await responses(ask, send); out.finish(); return }
                     if responsesOnly.contains(ask.model) { try await answers(ask, send); out.finish(); return }
                     do { try await once(ask, send) } catch let e as ServerError where e.kind != .refused && !started {
@@ -331,6 +343,48 @@ nonisolated struct Server: ChatBackend, Sendable {
             }
             out.onTermination = { _ in task.cancel() }
         }
+    }
+
+    // MARK: A computer of the person
+
+    /// A question to a computer of the person. This is the one place where one leaves, so here it gets its id, and `ComputerDesk.ask` takes up what
+    /// a lost line left behind. Nothing above sends it again by itself, see `ComputerServer.fault`.
+    private func asks(_ id: ComputerId, _ ask: ChatRequest, _ emit: (ChatEvent) throws -> Void) async throws {
+        guard let desk = await desks(id) else { throw ServerError(kind: .unreachable, message: ComputerWords.notConnected(name)) }
+        let use: AskFor = switch ask.intent { case "batch": .task; case "background": .small; case ChatRequest.warm: .warm; default: .question }
+        let (pieces, line) = AsyncStream.makeStream(of: Data.self), question = ask.fields(marks: false), called = name
+        let work = Task { @MainActor in
+            defer { line.finish() }
+            return await desk.ask(RequestId.new(), question, for: use) { line.yield($0) }
+        }
+        try await withTaskCancellationHandler {
+            var stream = ChatStream(), came = Data(), words = false
+            func heard(_ e: ChatEvent) throws { switch e { case .usage(let u): CostMeter.current?.add(u.cost); case .done: break; default: words = true }; try emit(e) }
+            do {
+                for await piece in pieces {
+                    Silence.current?.heard()
+                    came.append(piece)
+                    while let end = came.firstIndex(of: 10) {
+                        try stream.read(String(decoding: came[..<end], as: UTF8.self)).forEach(heard)
+                        came = Data(came[came.index(after: end)...])
+                    }
+                }
+            } catch {
+                // What is wrong with an answer is no fault of the line, and nobody waits for the rest.
+                work.cancel()
+                guard var e = error as? ServerError else { throw error }
+                try stream.rest(lost: true).forEach(emit)
+                e = e.by(called); e.again = true
+                throw e
+            }
+            var end = await work.value
+            try Task.checkCancellation()
+            if words, case .not(let said, let refusal, let had, _) = end { end = .not(said, refusal, had: had) }
+            if let fault = await ComputerServer.fault(end, called) { try stream.rest(lost: true).forEach(emit); throw fault }
+            if !came.isEmpty { try stream.read(String(decoding: came, as: UTF8.self)).forEach(heard) }
+            try stream.rest().forEach(emit)
+            try stream.close().forEach(emit)
+        } onCancel: { work.cancel() }
     }
 
     // MARK: A ChatGPT plan

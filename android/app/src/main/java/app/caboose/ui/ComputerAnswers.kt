@@ -14,7 +14,7 @@ import app.caboose.computer.WhoAnswers
 
 /**
  * Above the message field, while the first question waits for a service that the person has not seen: who answers, and where it stands. [enabled]
- * is false while the computer hears of the choice. The chat does not ask a computer yet, so nothing shows it there.
+ * is false while the computer hears of the choice.
  */
 @Composable
 internal fun ComputerAnswers(by: WhoAnswers.NotSeen, computer: String?, enabled: Boolean = true, onNotThis: () -> Unit, onGoOn: () -> Unit) {

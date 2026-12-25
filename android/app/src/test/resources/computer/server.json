@@ -1,0 +1,15 @@
+{
+  "about": "A computer as one of the servers. 'state' is laid over the one in standing.json, or null when it has not said one. 'lists' are the models that the server shows, 'says' why a question waits.",
+  "stands": [
+    {"name": "the computer itself answers", "state": {}, "reach": "here", "lists": ["answers"]},
+    {"name": "one at home answers, and its name is shown along the way", "state": {"can": ["chat", "services"], "ai": {"answers": {"type": "service", "content": {"service": "4"}}}, "services": [{"service": "4", "name": "Fernwood AI", "whose": {"type": "yours"}, "signedIn": true, "used": true, "runs": "homeNetwork", "addedAtComputer": true}]}, "reach": "here", "lists": ["answers"]},
+    {"name": "one on the internet waits for a yes", "state": {"can": ["chat", "services"], "ai": {"answers": {"type": "service", "content": {"service": "4"}}}, "services": [{"service": "4", "name": "Fernwood AI", "whose": {"type": "yours"}, "signedIn": true, "used": true, "runs": "outside", "addedAtComputer": true}]}, "reach": "here", "says": "Fernwood AI answers your questions."},
+    {"name": "it gets ready, and a question may go out already", "state": {"ai": {"state": {"type": "gettingReady", "content": {"seconds": 240}}}}, "reach": "here", "lists": ["answers"]},
+    {"name": "nobody answers", "state": {"can": ["folders"]}, "reach": "here", "says": "No AI answers at Studio now."},
+    {"name": "no memory free", "state": {"ai": {"state": {"type": "noRoom"}}}, "reach": "here", "says": "Studio has no memory free just now."},
+    {"name": "switched off for this phone", "state": {"ai": {"state": {"type": "switchedOff"}}}, "reach": "here", "says": "The AI at Studio is switched off for this phone."},
+    {"name": "paused", "state": {"computer": {"paused": {"until": null}}}, "reach": "here", "says": "Studio is paused."},
+    {"name": "asleep or off", "state": {}, "reach": "notHere", "says": "Studio cannot be reached."},
+    {"name": "not heard since the app began", "state": null, "reach": "notHere", "says": "Studio cannot be reached."}
+  ]
+}

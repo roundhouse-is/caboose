@@ -27,7 +27,10 @@ struct ServerView: View {
     @State private var power: PowerSheet?
     @State private var removes = false
     var body: some View {
-        if let s = app.settings.server(id) { page(s) } else { Color.clear.grounded() }
+        if let s = app.settings.server(id) {
+            // It has no address and no key to type, and its other pages stand under its own row in Settings.
+            if let desk = s.computer.flatMap(ComputerServer.desks) { ComputerFrame(title: s.name) { ServerLine(server: s); ComputerChatsPanel(desk: desk, name: s.name) }.task { await app.refresh(s) } } else { page(s) }
+        } else { Color.clear.grounded() }
     }
     private func page(_ s: ModelServer) -> some View {
         let jobs = app.jobs(of: s), keyed = !app.states[s.url].key.isEmpty, stays = app.moves(from: s).contains { $0.job == .chat && $0.to == nil }

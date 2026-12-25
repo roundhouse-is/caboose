@@ -68,6 +68,9 @@ object ComputerWords {
     /** The same for photos of which new ones are made, and after the end when one of them had [LeftBehind.OtherPictures]. */
     const val BEFORE_A_PHOTO = "A photo can hold more than one picture. The new photo has only the main one. The others stay in the old file."
 
+    fun nobody(given: String?) = "No AI answers at ${name(given)} now."
+    fun notConnected(given: String?) = "${name(given)} is not connected any more."
+
     /** Why a question got no answer, or not all of it. Null when the app has other words for it, or when a person cannot meet it. */
     fun notAnswered(why: ComputerWhy, given: String?): String? = when (why) {
         ComputerWhy.SwitchedOff -> "The AI for this question is switched off for this phone at ${name(given)}."

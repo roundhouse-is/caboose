@@ -91,6 +91,7 @@ The same on both phones, with a `+` between them, such as `pretend:others+folder
 | `garbled`, `otherkey` | Its answer cannot be read, or a known computer comes with another key |
 | `gone`, `nospace`, `cut`, `slow`, `damaged`, `changed` | A file: it is gone, the disk there is full, the line breaks after half of it, it waits after half of it, it arrives damaged, or it is another one than before |
 | `fetch`, `anyfile`, `toomany`, `tooold` | **All my files** is off or on there. A search finds more than it shows, or the computer has let go of the list when a file is picked |
+| `ai`, `home`, `internet` | The AI of the computer answers chats, or a service in its network, or one on the internet. `waits` with it: the AI gets ready and a question stands still |
 | `refused` | A service that this phone said no to, with the way back |
 | `nolock`, `nohand` | This phone has no screen lock, or the person does not confirm a file. Without them every file is confirmed by itself |
 | `mobile`, `phonefull` | This phone: it is on mobile data, or has no space |

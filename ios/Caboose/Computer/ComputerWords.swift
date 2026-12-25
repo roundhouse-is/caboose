@@ -70,6 +70,9 @@ nonisolated enum ComputerWords {
         }
     }
 
+    static func nobody(_ given: String?) -> String { "No AI answers at \(name(given)) now." }
+    static func notConnected(_ given: String?) -> String { "\(name(given)) is not connected any more." }
+
     /// Above the composer, before the first question goes to this service. It says where the service stands, never where a question ends: that may
     /// be somewhere else.
     static func answers(_ service: ComputerService, name given: String?) -> Line {

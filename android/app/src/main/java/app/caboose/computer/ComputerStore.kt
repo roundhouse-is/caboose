@@ -65,6 +65,9 @@ class ComputerStore(private val dir: File, private val box: SecretBox = VaultBox
         return ComputerBook(read.map { KnownComputer(it.id, it.pairing, it.name, it.access, null, it.shown, it.ends, it.gaveUp, it.confirmed, it.contact, it.goodbye, it.unchecked, ways = it.ways, services = it.services, told = it.told) })
     }
 
+    /** The computers that are connected. Null when the file does not say: it cannot be read now, or lost one, and that is for the person to hear first. */
+    fun connected(): Set<ComputerId>? = try { if (lostOne) null else book.computers.map { it.id }.toSet() } catch (_: IOException) { null }
+
     /** What was known of a computer was damaged and is gone. A page says so once, and then [toldLost]. */
     val lostOne: Boolean @Synchronized get() { book; return lost }
     @Synchronized fun toldLost() { book; if (lost) write(saved, false) }

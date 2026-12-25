@@ -474,7 +474,7 @@ nonisolated struct SubBudget: Equatable, Sendable {
                     if away == 0 { await say("Waiting for the server") }
                     let d = awayMs[away]; away += 1
                     try await pause(d)
-                } else if passes && !again {
+                } else if passes && !again && !e.again {
                     again = true
                     try await pause(againMs)
                 } else { throw e }

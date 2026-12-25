@@ -26,6 +26,8 @@ nonisolated protocol ComputerChanges: Sendable {
     private(set) var computers: [KnownComputer]?
     private(set) var failed = false
     private(set) var lostOne = false
+    /// The computers that are connected. Nil when the file does not say: it was not read, cannot be, or lost one, and that is for the person to hear first.
+    var connected: Set<ComputerId>? { failed || lostOne ? nil : computers.map { Set($0.map(\.id)) } }
     /// Something that the next page says once.
     var note = ""
     /// Another one each time the first page starts anew.
@@ -129,7 +131,7 @@ nonisolated protocol ComputerChanges: Sendable {
         var reached: Bool { reach != .notHere && reach != .notChecked && reach != .later }
         /// Nothing new begins during it.
         func pause(_ now: Int) -> ComputerDesk.Said? { if case .paused(let until)? = standing(network: true, now: now) { .paused(until: until) } else { nil } }
-        func standing(network: Bool, now: Int) -> Standing? { computer.map { Standing.of($0, network: network, connected: reached, turn: nil, key: key, now: now) } }
+        func standing(network: Bool, now: Int, turn: ComputerTurn? = nil) -> Standing? { computer.map { Standing.of($0, network: network, connected: reached, turn: turn, key: key, now: now) } }
     }
 
     /// What came of something that the person asked for.
@@ -173,11 +175,14 @@ nonisolated protocol ComputerChanges: Sendable {
     private(set) var greeted = 0
     /// How many files were asked for that are not there any more. A list from before one of them is old.
     private(set) var missing = 0
-    private let store: ComputerStore, id: ComputerId, line: (ComputerId, String) -> (any ComputerLine)?, bound: Duration, now: () -> Int
+    let id: ComputerId
+    private let store: ComputerStore, line: (ComputerId, String) -> (any ComputerLine)?, bound: Duration, now: () -> Int
+    /// So long the computer keeps an answer for a phone that is away.
+    private let kept: Duration
 
     /// `bound` is the longest that one answer may take, see `ComputerBound`.
-    init(_ store: ComputerStore, _ id: ComputerId, line: @escaping (ComputerId, String) -> (any ComputerLine)?, bound: Duration = ComputerBound.answer, now: @escaping () -> Int) {
-        self.store = store; self.id = id; self.line = line; self.bound = bound; self.now = now
+    init(_ store: ComputerStore, _ id: ComputerId, line: @escaping (ComputerId, String) -> (any ComputerLine)?, bound: Duration = ComputerBound.answer, kept: Duration = ComputerBound.kept, now: @escaping () -> Int) {
+        self.kept = kept; self.store = store; self.id = id; self.line = line; self.bound = bound; self.now = now
         view = View(computer: try? store.book[id], key: (try? store.keyIs(id)) ?? .notNow)
     }
 
@@ -265,6 +270,7 @@ nonisolated protocol ComputerChanges: Sendable {
     private func took(_ message: ComputerLive, _ pairing: String) -> Result<Void, any Error> {
         do { try write(pairing) { _ = $0.hears(self.id, message, now: self.now()) } } catch { return .failure(error) }
         show(.here, pairing)
+        if case .turn(let t) = message, t.request == onScreen { turn = t }
         return .success(())
     }
 
@@ -360,21 +366,38 @@ nonisolated protocol ComputerChanges: Sendable {
     /// Asks this computer. `question` is the body for a usual AI server, without the model. The same `request` again is the same question. It goes
     /// only to somebody at home or to whom the person said yes, and a `.task` waits for that. `take` gets the answer as it comes, and
     /// nothing twice.
+    /// When the task is cancelled, the computer stops too.
     func ask(_ request: ComputerId, _ question: [JSON.Field], for use: AskFor = .question, take: @escaping @MainActor (Data) async throws -> Void) async -> Asked {
-        let waits = Waits(line: open())
-        let end = await ComputerQuestion(question: question, use: use, state: { self.view.computer }, anew: { await self.refresh(); return self.view.reach.said }, another: { await waits.another(self) }) { body, from in
-            let count = Count()
-            var refusal: Refusal?
+        let waits = Waits(line: open()), count = Gone()
+        if use == .question { onScreen = request; turn = nil }
+        defer { if onScreen == request { onScreen = nil; turn = nil } }
+        // What the computer still hears when nobody here waits for it any more. It is on the phone, or nobody wants it.
+        func over() { if count.gone, use.kept { Task { _ = await withLine(within: ComputerBound.goodbye) { line, number in try await line.lets(number, request); return .done } } } }
+        let end = await ComputerQuestion(question: question, use: use, state: { self.view.computer }, anew: { await self.refresh(); return self.view.reach.said }, another: { await waits.another(self) }, back: { await waits.back(self, $0) }) { body, from in
+            let bytes = Count()
+            var refusal: Refusal?, fault: Asked?, left = body == nil
             let said = await self.withLine { line, number in
-                do { return try await line.question(number, request, body, from: from, for: use) { try await take($0); count.bytes += $0.count } == true ? .done : .failed } catch let e as ComputerRefused { refusal = e.refusal; throw e }
+                left = true; count.gone = true
+                do { return try await line.question(number, request, body, from: from, for: use) { if self.onScreen == request { self.turn = nil }; try await take($0); bytes.bytes += $0.count } == true ? .done : .failed }
+                catch let e as ComputerRefused { refusal = e.refusal; throw e }
+                catch let e as ComputerServiceFault { fault = .fault(status: e.status, body: e.body); return .failed }
+                catch let e as ComputerNeverLeft { left = false; throw e.why }
             }
-            return .init(bytes: count.bytes, said: said, refusal: refusal)
+            return .init(bytes: bytes.bytes, said: said, refusal: refusal, fault: fault, left: left && said != .tooLarge)
         }.ask()
-        return end == .not(.notReached) && view.out ? .not(.removed) : end
+        if end == .whole || Task.isCancelled { over() }
+        if case .not(.notReached, let refusal, let had, _) = end, view.out { return .not(.removed, refusal, had: had) }
+        return end
     }
+    private final class Gone { var gone = false }
+    /// The last question that somebody waits for, and its place as long as others are before it.
+    @ObservationIgnored private var onScreen: ComputerId?
+    private(set) var turn: ComputerTurn?
     /// For work that nobody looks at. Its line remembers what it was told, so a computer that answers wrongly is not asked again and again.
-    private struct Waits {
+    private final class Waits {
         let line: (any ComputerLine)?
+        private var until = ContinuousClock.now
+        init(line: (any ComputerLine)?) { self.line = line }
         func another(_ desk: ComputerDesk) async -> Bool {
             guard desk.may else { return false }
             if desk.view.computer?.state != nil { await desk.shown(); return desk.may }
@@ -382,6 +405,16 @@ nonisolated protocol ComputerChanges: Sendable {
             _ = try? await desk.bounded { try await line.hello() }
             await desk.refresh()
             return desk.may
+        }
+        /// The line that lost a question may be there again. It took too long when the computer has let go of the answer by then.
+        func back(_ desk: ComputerDesk, _ first: Bool) async -> Bool {
+            guard desk.may else { return false }
+            // A line that comes and goes without a byte does not begin that time anew.
+            if first { until = .now + desk.kept }
+            let left = until - .now
+            guard left > .zero, let line, let news = line as? any ComputerChanges, (try? await ComputerBound.within(left, { try await news.changed() })) != nil else { return false }
+            _ = try? await desk.bounded { try await line.hello() }
+            return true
         }
     }
     /// A line of a phone that is out has ended for good and returns at once, so nothing waits for that.

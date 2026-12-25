@@ -512,7 +512,13 @@ private final class Here {}
         computer.its.change { $0.more["completions"] = { _ in Said(409, #"{"error":{"type":"caboose","code":"changed"}}"#).ends() } }
         do { _ = try await line.question(3, "q-1", "{}", from: 0, for: .question, take: take); Issue.record("it was refused") } catch let e as ComputerRefused { #expect(e.refusal.why == .changed) }
         // The fault of a service is not one of the computer.
-        computer.its.change { $0.more["completions"] = { _ in Said(429, #"{"error":{"type":"rate_limit"}}"#).ends() } }; #expect(try await line.question(3, "q-1", "{}", from: 0, for: .question, take: take) == nil)
+        computer.its.change { $0.more["completions"] = { _ in Said(429, #"{"error":{"type":"rate_limit"}}"#).ends() } };
+        do { _ = try await line.question(3, "q-1", "{}", from: 0, for: .question, take: take); Issue.record("it was refused") } catch let e as ComputerServiceFault { #expect(e.status == 429) }
+        // Nothing of it went out on a line that does not greet.
+        let name = computer.its.value.calledItself
+        computer.loses(.broke); computer.goes(.open); computer.its.change { $0.calledItself = "dev-ffffffffffffffff" }
+        await #expect(throws: ComputerNeverLeft.self) { try await line.question(3, "q-1", "{}", from: 0, for: .question, take: take) }
+        computer.its.change { $0.calledItself = name }; _ = try await line.hello()
         let asked = computer.its.value.asked.count
         #expect(try await line.question(3, "../state", "{}", from: 0, for: .question, take: take) == nil); #expect(computer.its.value.asked.count == asked, "an id that leads elsewhere")
     }

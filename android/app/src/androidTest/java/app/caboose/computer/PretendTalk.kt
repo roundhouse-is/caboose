@@ -93,7 +93,7 @@ class PretendTalk(private val name: String, /** The contract in the path. */ var
     private var calls = 0
     fun call(call: ComputerCall, id: String = "k-${++calls}"): ComputerCallResult =
         ContractReading.read<ComputerAnswered>(send(inside("$contract/call"), Json.encodeToString(ComputerCalled(id, call))).text())!!.result
-    fun introduces(pickKey: String? = null) = call(ComputerCall.Introduce(ComputerIntroduce(ContractRules.SPEAKS, pickKey, lacks = listOf("photos"), ownVoice = true)))
+    fun introduces(pickKey: String? = null) = call(ComputerCall.Introduce(ComputerIntroduce(ContractRules.SPEAKS, pickKey, lacks = listOf("chat", "photos"), ownVoice = true)))
 
     /** The computer's answer, then the person compares the words on the phone. */
     fun paired(hello: ComputerHello) { book = book.meets(met.computer, "p-1", typed = true).connected(met.computer, "p-1", hello, now).theyMatch(met.computer, "p-1", now) }
@@ -132,6 +132,18 @@ class PretendTalk(private val name: String, /** The contract in the path. */ var
         got(Request.Builder().url("$door/v1/chat/completions").apply { id?.let { header("Caboose-Request", it) }; if (keep) header("Caboose-Keep", "1"); purpose?.let { header("Caboose-For", it) } },
             """{"model":"$of","stream":true,"messages":[{"role":"user","content":"Pack for three rainy days in March"}]}""")
     fun takeUp(id: String, from: Int = 0) = got(inside("$contract/${ContractRules.answerPath(id)}?from=$from"))
+    /** The way of the chat, over the same door. [PlainLine] has no questions, because no screen of a debug build asks one there. */
+    fun line(): ComputerLine = object : ComputerLine by PlainLine(door).with(met.key)!! {
+        override suspend fun question(contract: Int, id: ComputerId, body: String?, from: Long, use: AskFor, take: suspend (ByteArray) -> Unit): Boolean? {
+            val rq = if (body == null) inside("$contract/${ContractRules.answerPath(id)}?from=$from") else
+                Request.Builder().url("$door/v1/chat/completions").header("Caboose-Request", id).header("Caboose-For", use.word).apply { if (use.kept) header("Caboose-Keep", "1") }
+            send(rq, body).use { r ->
+                if (!r.isSuccessful) r.body.string().let { said -> throw Refusal.read(said)?.let(::ComputerRefused) ?: ComputerServiceFault(r.code, said) }
+                val piece = ByteArray(64); val from = r.body.byteStream()
+                while (true) { val n = from.read(piece); if (n < 0) return true; take(piece.copyOf(n)) }
+            }
+        }
+    }
     /** The phone has it all, or somebody pressed Stop. */
     fun drop(id: String) = got(inside("$contract/${ContractRules.answerPath(id)}").delete()).status
 

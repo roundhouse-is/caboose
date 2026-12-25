@@ -97,7 +97,7 @@ extension AppModel {
     func list(of job: Job) -> ModelList? { states[settings.of(job).url].list }
     func link(of job: Job) -> Link { link(of: settings.of(job)) }
     func link(of s: ModelServer) -> Link { s.needsKey || states[s.url].shut ? .refused : states[s.url].link }
-    func client(_ s: ModelServer) -> Server { Server(url: s.url, key: states[s.url].key, roundhouse: states[s.url].list?.roundhouse ?? true, name: settings.label(s), accounts: chatGpt, list: states[s.url].list, shut: states[s.url].shut) }
+    func client(_ s: ModelServer) -> Server { Server(url: s.url, key: states[s.url].key, roundhouse: states[s.url].list?.roundhouse ?? true, name: s.computer != nil ? s.name : settings.label(s), accounts: chatGpt, list: states[s.url].list, shut: states[s.url].shut) }
     /// The key of a server that a person looks at again without typing one.
     func savedKey(_ url: String) throws -> String {
         states.again()
@@ -117,6 +117,7 @@ extension AppModel {
     /// The line over a chat whose server is away. This line only: other status lines keep their own words.
     func chatAway(_ s: ModelServer) -> String {
         if !network { return "No internet." }
+        if s.computer != nil, !states[s.url].said.isEmpty { return states[s.url].said }
         let list = states[s.url].list, n = s.name.trimmingCharacters(in: .whitespaces), host = Address.host(s.url)
         let automaticPort = URLComponents(string: s.url)?.port.map { "\(host):\($0)" }.map { n.caseInsensitiveCompare($0) == .orderedSame } ?? false
         let given = !n.isEmpty && !automaticPort && n.caseInsensitiveCompare(host) != .orderedSame && n.caseInsensitiveCompare(Settings.name(of: s.url, list?.program)) != .orderedSame
@@ -155,6 +156,7 @@ extension AppModel {
     /// Whether a server has something for this job. A list that has not come hides nothing, and where only names are known a person has to have said one.
     func does(_ job: Job) -> Bool {
         let s = settings.of(job)
+        if s.computer != nil && !ComputerServer.does(job) || ComputerServer.nobody(settings, job) { return false }
         guard let l = states[s.url].list, !l.models.isEmpty || !l.roundhouse else { return s.service?.jobs.contains(job) ?? true }
         // One that talks in realtime reads aloud only when a person picked it, see `offered`.
         return l.models.isEmpty || !l.kinds ? !model(job).isEmpty : !l.models(for: job).isEmpty || l.offered(for: job).contains { $0.id == model(job) }
@@ -175,6 +177,7 @@ extension AppModel {
             guard !ChatGpt.owns(s.url), let l = list ?? states[s.url].list else { return false }
             return !l.models(for: .live).isEmpty
         }
+        if s.computer != nil { return ComputerServer.does(job) }
         guard let l = list ?? states[s.url].list, !l.models.isEmpty else { return s.service?.jobs.contains((job == .second || job == .research) ? .chat : job) ?? true }
         return !options(job, s, l).isEmpty
     }
@@ -200,10 +203,15 @@ extension AppModel {
         if !now.isEmpty, list == nil || options(job, s).contains(where: { $0.id == now }) { return now }
         return usual(job, s.url, list)
     }
+    /// The server under a job that runs on another one than chats do, else blank. Nobody has a job that says "Same as chat" or that nobody does.
+    func place(_ job: Job) -> String {
+        let s = settings.of(job)
+        return s.id == settings.of(.chat).id || ComputerServer.nobody(settings, job) || (job == .second || job == .research) && model(job).isEmpty ? "" : settings.label(s)
+    }
     /// "Now: auto on Studio", or that nobody does it.
     func now(_ job: Job) -> String {
         let m = model(job)
-        return m.isEmpty || job != .chat && !does(job) ? job.nobody : "Now: \(m) on \(settings.of(job).name)"
+        return m.isEmpty || job != .chat && !does(job) ? job.nobody : settings.of(job).computer != nil ? "Now: \(settings.of(job).name)" : "Now: \(m) on \(settings.of(job).name)"
     }
     /// Said of a model that was chosen and is not there any more, while another one of its kind does the job.
     func gone(_ job: Job) -> String? {
@@ -231,7 +239,8 @@ extension AppModel {
         case .checking: (.checking, "Checking")
         case .down: (.down, why.isEmpty ? "Not answering" : "Not answering.\(why)")
         case .refused: (.refused, why.isEmpty && states[s.url].said.isEmpty ? "Refused its key" : "Refused its key.\(states[s.url].said)\(why)")
-        case .unknown: (.unknown, "Not checked")
+        // The chats run there, so it is asked, and its own line says the rest.
+        case .unknown: s.computer != nil ? (.checking, "Checking") : (.unknown, "Not checked")
         }
     }
 
@@ -325,6 +334,23 @@ extension AppModel {
         settings = settings.putting(out)
     }
 
+    /// A computer of the person said by itself how it stands.
+    func hears(_ s: ModelServer, _ found: Checked) {
+        guard settings.server(s.id)?.url == s.url else { return }
+        switch found {
+        case .listed(let list): states.set(s.url, link: .ok); states.set(s.url, list: list)
+        case .waits(let said): states.set(s.url, link: .down, said: said)
+        default: break
+        }
+    }
+    /// A computer that is not connected any more is no server either. A file that does not open now says nothing about that.
+    func settleComputers() {
+        // A file that cannot be read or was damaged says nothing about who is connected.
+        guard settings.servers.contains(where: { $0.computer != nil }), !ComputerSwitch.on || ComputerShelf.shared.connected != nil else { return }
+        let new = ComputerServer.settled(settings, ComputerSwitch.on ? ComputerShelf.shared.connected ?? [] : [])
+        if new != settings { settings = new }
+    }
+
     // MARK: Looking
 
     /// Asks every server with a job whether it is there and what it has, and waits for the one that chats run on. `quiet` leaves what is said
@@ -366,13 +392,14 @@ extension AppModel {
         case .noList, .empty, .trouble, .notAServer, .notAllowed: states.set(at, link: .ok)
         case .refused, .needsKey, .noPlan, .badKey: states.set(at, link: .refused)
         case .noAnswer, .noName, .shut: states.set(at, link: .down)
+        case .waits(let said): states.set(at, link: .down, said: said)
         }
         if states[at].link == .ok { await voices(at) }
     }
     /// Starts the background search for a realtime model when the list states nothing, or states what the list says and needs no probe.
     /// `found` gets the list with the marks, also for a server that is only being added; one that is there already keeps them.
     func probeRealtime(_ s: ModelServer, _ list: ModelList?, key given: String? = nil, found: ((ModelList) -> Void)? = nil) {
-        guard let list, !list.models.isEmpty else { return }
+        guard let list, !list.models.isEmpty, s.computer == nil else { return }
         let at = s.url, key = given ?? states[at].key
         RealtimeProbe.shared.consider(s, list, key: key) { [weak self] talks, source in
             found?(list.marking(talks))

@@ -92,6 +92,7 @@ import UIKit
         func call(_ contract: Int, _ call: ComputerCall, id: String) async throws -> ComputerCallResult? { try await all.answer(call) }
         func parcel(_ contract: Int, _ parcel: ComputerId, from: Int64, take: @escaping @MainActor (Data) async throws -> Void) async throws -> Bool? { try await all.bytes(parcel, from, take) }
         func have(_ contract: Int, _ parcel: ComputerId) async throws { await all.has(parcel) }
+        func question(_ contract: Int, _ id: ComputerId, _ body: String?, from: Int, for use: AskFor, take: @escaping @MainActor (Data) async throws -> Void) async throws -> Bool? { try await all.question(id, body != nil, from, take) }
         func live(_ contract: Int, after: Int, heard: @escaping @MainActor (ComputerLive) async throws -> Void) async throws { try await all.live(id, seen, heard) }
         func changed() async throws { try await all.change(seen) }
         let seen: Seen
@@ -123,6 +124,20 @@ import UIKit
         return going.contains("garbled") ? nil : hello(id, going.contains("removed") ? .removed(.init(until: Int64(hour + 6 * 24 * 3600))) : going.contains("unknown") ? .unknown : .in)
     }
 
+    private var service: Bool { going.contains("home") || going.contains("internet") }
+    private var answers: Bool { service || going.contains("ai") }
+    private static let words = [#"{"choices":[{"delta":{"content":"Pack a raincoat, "}}]}"#, #"{"choices":[{"delta":{"content":"boots and a warm layer."},"finish_reason":"stop"}]}"#, "[DONE]"].map { "data: \($0)\n\n" }.joined()
+    private var had: Set<ComputerId> = []
+    /// With `waits` its AI gets ready until something else is set.
+    private func question(_ id: ComputerId, _ sent: Bool, _ from: Int, _ take: @MainActor (Data) async throws -> Void) async throws -> Bool? {
+        try here(); if !sent, !had.contains(id) { throw ComputerRefused(refusal: Refusal(why: .notFound)) }
+        if !answers { throw ComputerRefused(refusal: Refusal(why: .nobody)) }
+        if going.contains("paused") { throw ComputerRefused(refusal: Refusal(why: .paused, until: hour + 7200)) }
+        had.insert(id)
+        while going.contains("waits") { try await wait { changes.append($0) } }
+        try here(); try await take(Data(Self.words.utf8.dropFirst(from))); return true
+    }
+
     private func state(_ id: ComputerId) throws -> ComputerState {
         try here()
         states += 1
@@ -131,9 +146,10 @@ import UIKit
             news: 1, computer: .init(name: name(id), system: id == Self.second ? .linux : .mac, paused: going.contains("paused") ? .init(until: Int64(hour + 7200)) : nil),
             you: .init(name: "Phone", may: .ownThings(.init(fetch: going.contains("anyfile"))), leaves: nil, paused: false),
             others: going.contains("others") ? [.init(name: "Anna", fetch: false), .init(name: "Ben", fetch: false)] : [],
-            ai: .init(state: .notTurnedOn, room: 0, answers: .nobody, photos: .nobody, voice: .nobody, aloud: .nobody, pictures: .nobody, computerSwitchedOff: nil),
-            can: ["folders", "jobs"] + (going.contains("fetch") || going.contains("anyfile") ? ["fetch"] : []) + (going.contains("refused") ? ["services"] : []),
-            services: going.contains("refused") ? [.init(service: "4", name: "Fernwood AI", whose: .yours, signedIn: true, used: again, runs: .outside, addedAtComputer: true)] : [], folders: none ? [] : folders.map { .init(folder: $0.folder, name: $0.name, files: $0.files, away: gone($0.folder)) }, ownFolder: .init(things: none ? 0 : 12, bytes: none ? 0 : 48_000_000, largest: nil, short: false), works: [], asks: asks)
+            ai: .init(state: !answers ? .notTurnedOn : going.contains("waits") ? .gettingReady(.init(seconds: 240)) : .ready, room: answers ? 8192 : 0,
+                      answers: service ? .service(.init(service: "4")) : answers ? .computer : .nobody, photos: .nobody, voice: .nobody, aloud: .nobody, pictures: .nobody, computerSwitchedOff: nil),
+            can: ["folders", "jobs"] + (answers ? ["chat"] : []) + (going.contains("fetch") || going.contains("anyfile") ? ["fetch"] : []) + (going.contains("refused") || service ? ["services"] : []),
+            services: going.contains("refused") || service ? [.init(service: "4", name: "Fernwood AI", whose: .yours, signedIn: true, used: again || service, runs: going.contains("home") ? .homeNetwork : .outside, addedAtComputer: true)] : [], folders: none ? [] : folders.map { .init(folder: $0.folder, name: $0.name, files: $0.files, away: gone($0.folder)) }, ownFolder: .init(things: none ? 0 : 12, bytes: none ? 0 : 48_000_000, largest: nil, short: false), works: [], asks: asks)
     }
 
     // MARK: Files

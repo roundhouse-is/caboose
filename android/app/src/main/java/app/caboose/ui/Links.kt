@@ -129,6 +129,9 @@ class ServerWatch(private val scope: CoroutineScope, private val prefs: Prefs, p
         return GatewayLink.of(id)
     }
 
+    /** A computer of the person said by itself how it stands. */
+    fun hears(sv: ModelServer, found: Checked) { if (sv.sameLogin(prefs.value.server(sv.id))) scope.launch { settle(sv, found) } }
+
     /** A check somebody made on a form: its result holds for the server now, with no second look. */
     fun settled(id: String, url: String, list: SavedList) {
         synchronized(checks) { checks.remove(id)?.job?.cancel() }
@@ -151,7 +154,7 @@ class ServerWatch(private val scope: CoroutineScope, private val prefs: Prefs, p
     fun search(id: String) {
         val stored = Catalog.lists.value[id] ?: return
         val url = stored.url
-        val sv = prefs.value.server(id)?.takeIf { it.url == url } ?: return
+        val sv = prefs.value.server(id)?.takeIf { it.url == url && it.computer == null } ?: return
         RealtimeProbe.start(scope, sv, stored) { found, source ->
             val now = prefs.value.server(id) ?: return@start
             if (!now.sameLogin(sv)) return@start
@@ -172,6 +175,7 @@ class ServerWatch(private val scope: CoroutineScope, private val prefs: Prefs, p
             Checked.NoPlan -> GatewayLink.set(sv.id, Link.Refused, s.label(sv).ifBlank { "The server" } + " says this key has no plan. Paste another key in Settings.")
             // It answers, and what it does not allow can be the list alone. A chat says so when it is refused too.
             is Checked.NotAllowed -> s.label(sv).ifBlank { "The server" }.let { if (found.key) GatewayLink.set(sv.id, Link.Refused, "$it refused this key." + found.said) else GatewayLink.set(sv.id, Link.Ok, "$it does not allow this." + found.said) }
+            is Checked.Waits -> GatewayLink.set(sv.id, Link.Down, found.said)
             is Checked.Trouble -> GatewayLink.set(sv.id, Link.Down, if (s.label(sv).isBlank()) "Server error ${found.code}" else "${sv.name} error ${found.code}")
             Checked.NotAServer, Checked.NoAnswer, Checked.Shut, Checked.NoName, Checked.BadAddress -> GatewayLink.set(sv.id, Link.Down, cannot(s, sv))
         }

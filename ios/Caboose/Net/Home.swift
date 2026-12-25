@@ -195,7 +195,7 @@ nonisolated enum HomeServer {
         case .notAServer: port ? 5 : 7
         case .shut: 6
         case .noName: 7
-        case .noAnswer: 8
+        case .noAnswer, .waits: 8
         }
     }
 }

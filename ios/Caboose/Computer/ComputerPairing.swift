@@ -38,6 +38,10 @@ nonisolated struct ComputerTooMuch: Error {}
 nonisolated struct ComputerUnreadable: Error {}
 /// It did not give a file, and said why.
 nonisolated struct ComputerRefused: Error { let refusal: Refusal }
+/// The line said `why` before anything of a question went out, so nobody can have it.
+nonisolated struct ComputerNeverLeft: Error { let why: any Error }
+/// Whoever answers at the computer said no in its own words, and nothing here reads them.
+nonisolated struct ComputerServiceFault: Error { let status: Int, body: String }
 /// What the phone wanted to send has more bytes than a computer takes. Nothing was sent.
 nonisolated struct ComputerTooLarge: Error {}
 

@@ -116,6 +116,7 @@ class CabooseApp : Application() {
         ServiceBuild.attach(this)
         app.caboose.computer.ComputerBuild.attach(this)
         app.caboose.computer.ComputerCatchUp.start(this)
+        app.caboose.computer.ComputerServer.start(this, app.caboose.agent.ContextEngine.scope)
         app.caboose.net.KagiSignIn.attach(this)
         app.caboose.net.ChatGptSignIn.attach(this)
         app.caboose.turns.Away.attach(this)

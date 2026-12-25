@@ -207,12 +207,28 @@ nonisolated enum ComputerPageWords {
     }
 
     /// Why a question has no answer, or not all of it.
-    static func notAnswered(_ why: ComputerDesk.Said, _ refusal: Refusal?, _ given: String, now: Int, zone: TimeZone = .current) -> Line {
+    static func notAnswered(_ why: ComputerDesk.Said, _ refusal: Refusal?, had: Bool = false, _ given: String, now: Int, zone: TimeZone = .current) -> Line {
+        let broke = switch why { case .notReached, .later: true; default: false }
+        if had {
+            let title = if refusal == nil, broke { "The line to \(ComputerWords.name(given)) broke." }
+                else if refusal?.why == .expired || refusal?.why == .notFound { "The answer is not at \(ComputerWords.name(given)) any more." }
+                else { notAnswered(why, refusal, given, now: now, zone: zone).title.replacing(" You can ask again.", with: "") }
+            return Line(title: title, rest: "It may have the question already. You can ask again.")
+        }
         if let refusal, let words = ComputerWords.notAnswered(refusal.why, name: given) { return Line(title: words) }
         // The others speak of a file.
         let plain = switch why { case .removed, .tooLarge, .paused, .later, .notReached, .notChecked: true; default: false }
         return (plain ? said(why, given, now: now, zone: zone) : nil) ?? Line(title: failed)
     }
+
+    static let useChats = "Use it for my chats", stopChats = "Stop using it for chats"
+    /// Whether the chats of this phone go there. Only the person decides that.
+    static func chats(_ used: Bool, _ given: String, after: String = "") -> Line {
+        used ? Line(title: "\(given) answers your chats.", rest: "A question waits here while \(given) cannot answer." + (after.isEmpty ? "" : " When you stop, \(chatsGo(after, small: true))")) : Line(title: "\(given) can answer your chats.", rest: "They go there once you say so.")
+    }
+
+    /// Before the chats leave a computer.
+    static func chatsGo(_ after: String, small: Bool = false) -> String { (small ? "your" : "Your") + " chats go to \(after), and so does a question that waits." }
 
     /// The value of one computer in Settings and in the list of all. Blank until it was asked.
     @MainActor static func setting(_ view: ComputerDesk.View, network: Bool, now: Int) -> ComputerWords.Setting {

@@ -1,0 +1,254 @@
+import Foundation
+import Synchronization
+import Testing
+@testable import Caboose
+
+private final class Here {}
+
+/// A chat with a computer of the person: one id for each question, and nobody answers it twice, wherever the line breaks. The Android app has the
+/// same tests.
+@MainActor final class ComputerChatTests {
+    private let home = URL.temporaryDirectory.appending(path: "chat-\(UUID().uuidString)")
+    deinit { try? FileManager.default.removeItem(at: home) }
+    private nonisolated static let now = 1_798_051_320, whole = Data([#"{"model":"home","choices":[{"delta":{"content":"Grüße "}}]}"#, #"{"choices":[{"delta":{"content":"von zu Hause"},"finish_reason":"stop"}]}"#, "[DONE]"].map { "data: \($0)\n\n" }.joined().utf8)
+
+    private func vector(_ name: String) throws -> JSON {
+        let at = try #require(Bundle(for: Here.self).url(forResource: name, withExtension: "json", subdirectory: "computer"))
+        return try #require(JSON.parse(String(contentsOf: at, encoding: .utf8)))
+    }
+    private func laid(_ under: JSON?, _ over: JSON) -> JSON {
+        guard case .object(let old)? = under, case .object(let new) = over, over["type"] == nil else { return over }
+        return .object(old.filter { o in !new.contains { $0.key == o.key } } + new.map { n in .init(n.key, laid(under?[n.key], n.value)) })
+    }
+    private func state(_ over: String = #"{"can":["chat","services"]}"#) throws -> ComputerState { try state(#require(JSON.parse(over))) }
+    private func state(_ over: JSON) throws -> ComputerState { let all = laid(try vector("standing")["state"], over); return try #require(ContractReading.read(ComputerState.self, all.encoded)) }
+
+    /// It keeps answers as the contract says, and counts who was answered. `cuts` are the places where the line breaks, one for each try: -1 is
+    /// before the question arrives, 0 after that and before the first byte.
+    @MainActor private final class Keeping: ComputerLine, ComputerChanges {
+        private var cuts: [Int]
+        let its: ComputerHello, answer: Data, refuses: (() -> (any Error)?)?
+        var now: ComputerState, stays = false, deaf = false
+        /// What it says of an answer that it did not keep.
+        var lost: ComputerWhy?
+        private(set) var answered: [String] = [], bodies: [String] = [], uses: [AskFor] = []
+        let letGo = Watched(""), begun = Watched(false)
+        init(_ hello: ComputerHello, _ state: ComputerState, _ cuts: [Int] = [], answer: Data = ComputerChatTests.whole, refuses: (() -> (any Error)?)? = nil) { its = hello; now = state; self.cuts = cuts; self.answer = answer; self.refuses = refuses }
+        @MainActor func changed() async throws {}
+        @MainActor func live(_ contract: Int, after: Int, heard: @escaping @MainActor (ComputerLive) async throws -> Void) async throws {}
+        @MainActor func hello() async throws -> ComputerHello? { its }
+        @MainActor func state(_ contract: Int) async throws -> ComputerState? { now }
+        @MainActor func call(_ contract: Int, _ call: ComputerCall, id: String) async throws -> ComputerCallResult? { .done }
+        @MainActor func lets(_ contract: Int, _ question: ComputerId) async throws { letGo.change { $0 = question } }
+        @MainActor func question(_ contract: Int, _ id: ComputerId, _ body: String?, from: Int, for use: AskFor, take: @escaping @MainActor (Data) async throws -> Void) async throws -> Bool? {
+            let cut = deaf ? -1 : cuts.isEmpty ? nil : cuts.removeFirst()
+            if let body {
+                bodies.append(body); uses.append(use)
+                if cut == -1 { throw URLError(.networkConnectionLost) }
+                if let no = refuses?() { throw no }
+                if answered.contains(id) { throw ComputerRefused(refusal: Refusal(why: .alreadyAsked)) }
+                answered.append(id)
+            } else if cut == -1 { throw URLError(.networkConnectionLost) } else if let lost { throw ComputerRefused(refusal: Refusal(why: lost)) } else if !answered.contains(id) { throw ComputerRefused(refusal: Refusal(why: .notFound)) }
+            begun.change { $0 = true }
+            if stays { try await Task.sleep(for: .seconds(600)) }
+            // In small pieces, as a line brings them, also in the middle of a letter.
+            var rest = Data(answer.dropFirst(from)); if let cut { rest = Data(rest.prefix(cut)) }
+            while !rest.isEmpty { try await take(Data(rest.prefix(7))); rest = Data(rest.dropFirst(7)) }
+            if cut != nil { throw URLError(.networkConnectionLost) }
+            return true
+        }
+    }
+    private func line(_ cuts: [Int] = [], answer: Data = ComputerChatTests.whole, refuses: (() -> (any Error)?)? = nil) throws -> Keeping {
+        let hello = laid(try vector("standing")["hello"], .obj(("computer", .string("c-1"))))
+        return Keeping(try #require(ContractReading.read(ComputerHello.self, hello.encoded)), try state(), cuts, answer: answer, refuses: refuses)
+    }
+    private nonisolated final class Drawer: Sendable {
+        let keys = Mutex<[String: String]>([:])
+        var box: ComputerKeys {
+            ComputerKeys(save: { key, id in self.keys.withLock { $0[id] = key } }, look: { id in self.keys.withLock { $0[id] }.map { .text($0) } ?? .gone },
+                         all: { self.keys.withLock { Array($0.keys) } }, remove: { id in self.keys.withLock { $0[id] = nil } })
+        }
+    }
+    private var desk: ComputerDesk?
+    private func server(_ line: Keeping) throws -> Server {
+        let store = ComputerStore(home.appending(path: UUID().uuidString), keys: Drawer().box)
+        try store.connected("c-1", store.meets("c-1", key: "key-1", typed: false), line.its, now: Self.now)
+        let desk = ComputerDesk(store, "c-1", line: { _, _ in line }, kept: .milliseconds(200), now: { Self.now })
+        self.desk = desk
+        return Server(url: ComputerServer.url("c-1"), key: "", name: "Studio", desks: { _ in desk })
+    }
+    private let hallo = [Prompt.message(.user, "Hallo")]
+    private func said(_ server: Server, _ intent: String = "interactive", _ messages: [JSON]? = nil) async throws -> String {
+        var out = ""
+        for try await e in server.chat(ChatRequest(model: "answers", messages: messages ?? hallo, session: "chat-1", maxOut: nil, intent: intent)) { if case .text(let t) = e { out += t } }
+        return out
+    }
+    private func fault(_ line: Keeping) async throws -> ServerError? { do { _ = try await said(server(line)); return nil } catch { return error as? ServerError } }
+
+    @Test(.timeLimit(.minutes(2))) func aCutAtAnyByteAsksNobodyTwice() async throws {
+        for cut in -1...Self.whole.count { for then in [[], [-1], [0]] {
+            let line = try line([cut] + then), name = Comment(rawValue: "cut at \(cut), then \(then)")
+            #expect(try await said(server(line)) == "Grüße von zu Hause", name); #expect(line.answered.count == 1, name)
+            let gone = try await line.letGo.first { !$0.isEmpty }; #expect(gone == line.answered.first, name)
+        } }
+    }
+
+    @Test func everyQuestionHasAnIdOfItsOwn() async throws {
+        let line = try line(), server = try server(line)
+        for intent in ["interactive", "batch", "background", ChatRequest.warm] { _ = try await said(server, intent) }
+        #expect(Set(line.answered).count == 4); #expect(line.uses == [.question, .task, .small, .warm])
+    }
+
+    /// The line is lost for good: nobody knows whether it was answered, so only the person asks again.
+    @Test func whatMayHaveArrivedIsNeverSentAgainByItself() async throws {
+        let line = try line(); line.deaf = true
+        let e = try #require(try await fault(line))
+        #expect(e.kind == .cutOff && e.again); #expect(line.bodies.count == 1)
+        #expect(e.message == "The line to Studio broke. It may have the question already. You can ask again.")
+    }
+
+    /// Then the message goes back into the queue.
+    @Test func whatNobodyHadCanGoOutLater() async throws {
+        for why in [ComputerWhy.paused, .noRoom, .switchedOff, .busy] {
+            let line = try line { ComputerRefused(refusal: Refusal(why: why)) }, e = try await fault(line)
+            #expect(e?.kind == .unreachable, "\(why)"); #expect(line.bodies.count == 1 && line.answered.isEmpty, "\(why)")
+        }
+        let never = try line { ComputerNeverLeft(why: URLError(.cannotConnectToHost)) }
+        #expect(try await fault(never) == ServerError(kind: .unreachable, message: "Studio cannot be reached.")); #expect(never.bodies.count == 1)
+        let none = try line(); none.now = try state(#"{"can":["folders"]}"#)
+        #expect(try await fault(none) == ServerError(kind: .unreachable, message: "No AI answers at Studio now.")); #expect(none.bodies.isEmpty)
+    }
+
+    /// What a service says reaches the chat as from any server, and is no reason to ask again by itself.
+    @Test func aFaultOfWhoeverAnswersIsReadAsFromAnyServer() async throws {
+        let long = try await fault(try line { ComputerServiceFault(status: 400, body: #"{"error":{"message":"maximum context length is 4096 tokens"}}"#) })
+        #expect(long?.tooLong == true && long?.window == 4096)
+        let busy = try line { ComputerServiceFault(status: 503, body: #"{"error":{"message":"overloaded"}}"#) }, e = try await fault(busy)
+        #expect(e?.kind == .refused && e?.code == 503 && e?.again == true); #expect(busy.bodies.count == 1)
+        let broken = try line(answer: Data("data: {\"error\":{\"message\":\"overloaded\",\"code\":503}}\n\n".utf8)), b = try await fault(broken)
+        #expect(b?.code == 503 && b?.again == true); #expect(broken.answered.count == 1)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func stopReachesTheComputer() async throws {
+        let line = try line(); line.stays = true
+        let server = try server(line), work = Task { try await said(server) }
+        _ = try await line.begun.first { $0 }; work.cancel(); _ = try? await work.value
+        #expect(try await line.letGo.first { !$0.isEmpty } == line.answered.first)
+    }
+
+    /// The beginning can be used again only when it is the same to the byte, whoever answers.
+    @Test func theBeginningOfAChatStaysTheSame() async throws {
+        let line = try line(), server = try server(line)
+        _ = try await said(server); _ = try await said(server, "interactive", hallo + [Prompt.message(.assistant, "Grüße"), Prompt.message(.user, "Und?")])
+        let front = String(line.bodies[0].prefix(upTo: try #require(line.bodies[0].range(of: "}],\"stream\"")).lowerBound))
+        #expect(front.hasPrefix(#"{"model":"computer","messages":["#)); #expect(line.bodies[1].hasPrefix(front))
+    }
+
+    @Test func whetherAQuestionGoesOutIsSaidInItsWords() throws {
+        let cases = try #require(vector("server")["stands"]?.items); #expect(cases.count == 10)
+        for c in cases {
+            let name = Comment(rawValue: c["name"]?.text ?? ""), over = try #require(c["state"])
+            var known = KnownComputer(id: "c-1", pairing: "p-1", name: nil); known.state = over == .null ? nil : try state(over)
+            var view = ComputerDesk.View(); view.computer = known; view.key = .there; view.reach = c["reach"]?.text == "here" ? .here : .notHere
+            var lists: [String]?, says: String?
+            switch ComputerServer.stands(view, ComputerServer.url("c-1"), "Studio", now: Self.now) { case .listed(let l): lists = l.models.map(\.id); case .waits(let s): says = s; default: Issue.record(name) }
+            #expect(lists == c["lists"]?.items?.compactMap(\.text), name); #expect(says == c["says"]?.text, name)
+        }
+    }
+
+    @Test func theListSaysWhatTheComputerCan() async throws {
+        let line = try line(), server = try server(line)
+        guard case .listed(let list) = await server.look() else { Issue.record("no list"); return }
+        #expect(list.models.map(\.id) == ["answers"]); #expect(list.models.first?.window == line.now.ai.room); #expect(!list.roundhouse)
+        line.now = try state(#"{"can":["folders"]}"#); #expect(await server.look() == .waits("No AI answers at Studio now."))
+        #expect(ComputerServer.does(.chat) && ComputerServer.does(.research)); #expect(!ComputerServer.does(.hear) && !ComputerServer.does(.images))
+        await #expect(throws: ServerError.self) { try await server.transcribe(wav: Data(count: 2), model: "x") }
+    }
+
+    /// Only the person chooses it, and what they had before comes back.
+    @Test func theChatsGoThereAndBack() {
+        var before = Settings(); before.servers = [ModelServer(url: "https://gateway.example", name: "Gateway")]; before = before.choosing(.chat, "coder", on: ModelServer.first)
+        let there = ComputerServer.chosen(before, "c-1", "Studio")
+        #expect(ComputerServer.answersChats(there, "c-1")); #expect(there.pick(.chat).model == "answers"); #expect(there.of(.hear).id == ModelServer.first, "nothing else moves")
+        #expect(ComputerServer.left(there, "c-1") == before); #expect(ComputerServer.settled(there, ["c-1"]) == there); #expect(ComputerServer.settled(there, []) == before, "disconnected")
+        let second = ComputerServer.chosen(there, "c-2", "Laptop"); #expect(ComputerServer.left(second, "c-2").pick(.chat).model == "coder")
+        #expect(there.withoutComputers == before)
+        let alone = ComputerServer.chosen(Settings(), "c-1", "Studio"); #expect(ComputerServer.answersChats(alone, "c-1")); #expect(ComputerServer.left(alone, "c-1").servers.isEmpty)
+    }
+
+    private func at(_ runs: String?) throws -> ComputerState {
+        try state(#"{"can":["chat","services"],"ai":{"answers":{"type":"service","content":{"service":"4"}}},"services":[{"service":"4","name":"Fernwood AI","whose":{"type":"yours"},"signedIn":true,"used":true,"addedAtComputer":true\#(runs.map { #","runs":"\#($0)""# } ?? "")}]}"#)
+    }
+
+    /// What goes along with a chat would take words of it to the server that had the chats before. While a computer has them, it answers or nobody does.
+    @Test func nothingOfAChatGoesToTheServerOfBefore() async throws {
+        let old = try StandIn()
+        let a = AppModel(store: try Store.temporary(), defaults: UserDefaults(suiteName: "computer-\(UUID().uuidString)")!, secrets: Secrets(saved: false))
+        let rows = ["coder": "text", "flux": "image_generation", "small-embed": "embedding"].map { #"{"id":"\#($0)","modality":"\#($1)"}"# } + [#"{"id":"decision","owned_by":"roundhouse-alias","modality":"decision","roundhouse":{"caps":{"decision":true}}}"#]
+        try a.connect(url: old.url, key: "", list: ModelList.parse(Data(#"{"data":[\#(rows.joined(separator: ","))]}"#.utf8), url: old.url), chatModel: "coder")
+        let ask = Question(name: "answer", words: "Is it?"), words = JSON.obj(("message", .string("A private word.")))
+        #expect(a.model(.images) == "flux" && a.does(.images)); _ = await a.decide([ask], words, seconds: 2); #expect(!old.requests.isEmpty, "it did before"); let before = old.requests.count
+        a.settings = ComputerServer.chosen(a.settings, "c-1", "Studio")
+        #expect(await a.decide([ask], words, seconds: 2) == .missing)
+        let maker = ImageMaker(app: a, store: a.store), drawn = Entry(order: 0, role: .assistant, kind: .picture, text: "a cat with a blue hat")
+        drawn.file = "cat.png"; drawn.model = "flux"; let cat = try #require(PictureSource(drawn))
+        for ask in [PictureAsk("a cat"), PictureAsk("make the hat red", source: cat, sure: true)] {
+            let e = await #expect(throws: ServerError.self) { _ = try await maker.plan(ask) }; #expect(e?.message == "No image model is chosen. Pick one in Settings.")
+        }
+        #expect(await maker.editor("flux") == nil); #expect(await a.near("A private word.") == nil)
+        // The name of a chat, a summary, memory work and what could be asked next all go out here.
+        let e = await #expect(throws: ServerError.self) { for try await _ in a.server.chat(ChatRequest(model: a.model(.chat), messages: self.hallo, session: "chat-1", maxOut: nil, intent: "background")) {} }
+        #expect(e?.kind == .unreachable, "it goes to the computer, which this test does not have")
+        #expect(old.requests.count == before, "\(old.requests.dropFirst(before).map(\.path))"); #expect(a.model(.images).isEmpty && !a.does(.images))
+    }
+
+    /// Pictures are the exception that the person makes by hand, and it ends with the chats.
+    @Test func aServerThatWasGivenThePicturesKeepsThem() {
+        var before = Settings(); before.servers = [ModelServer(url: "https://gateway.example", name: "Gateway"), ModelServer(id: "draw", url: "https://draw.example", name: "Draw")]; before = before.choosing(.chat, "coder", on: ModelServer.first)
+        let there = ComputerServer.chosen(before, "c-1", "Studio"); #expect(ComputerServer.nobody(there, .images) && !ComputerServer.nobody(there, .speak) && !ComputerServer.nobody(before, .images))
+        for id in [ModelServer.first, "draw"] { let s = there.choosing(.images, "flux", on: id); #expect(!ComputerServer.nobody(s, .images), "\(id)"); #expect(s.of(.images).id == id) }
+        #expect(!ComputerServer.nobody(ComputerServer.chosen(before.choosing(.images, "flux", on: "draw"), "c-1", "Studio"), .images), "given before")
+    }
+
+    /// The pause cut off a question that nobody goes on with. At home it goes out again by itself, unless a word of an answer was there.
+    @Test func aPauseGivesAQuestionBackWhereItCostsNothing() async throws {
+        func ends(_ now: ComputerState) async throws -> ServerError? {
+            let line = try line { ComputerRefused(refusal: Refusal(why: .paused)) }; line.now = now; line.lost = .expired
+            let server = try server(line); await desk?.sees("4"); do { _ = try await said(server); return nil } catch { return error as? ServerError }
+        }
+        for now in [try state(), try at("thisComputer"), try at("homeNetwork")] { #expect(try await ends(now)?.kind == .unreachable) }
+        let e = try await ends(at("outside")); #expect(e?.kind == .cutOff && e?.again == true); #expect(e?.message == "Studio is paused. It may have the question already. You can ask again.")
+        let half = try line([Self.whole.count / 2]); half.lost = .paused
+        let h = try await fault(half); #expect(h?.kind == .cutOff && h?.again == true, "words came"); #expect(half.bodies.count == 1)
+    }
+
+    @Test func onlyAComputerAndAServiceAtHomeCostNothing() throws {
+        func home(_ now: ComputerState?, _ shown: Set<ComputerId> = []) -> Bool { var c = KnownComputer(id: "c-1", pairing: "p-1", name: nil); c.state = now; c.services = shown; return WhoAnswers.atHome(c) }
+        #expect(try home(state()) && home(at("thisComputer")) && home(at("homeNetwork"), ["4"]))
+        for runs in ["outside", nil] { for shown: Set<ComputerId> in [[], ["4"]] { #expect(try !home(at(runs), shown)) } }
+        #expect(!home(nil)); #expect(try !home(state(#"{"can":["folders"]}"#)))
+    }
+
+    @Test func settingsNameWhoReallyAnswers() throws {
+        let a = AppModel(store: try Store.temporary(), defaults: UserDefaults(suiteName: "computer-\(UUID().uuidString)")!, secrets: Secrets(saved: false))
+        var before = Settings(); before.servers = [ModelServer(url: "https://gateway.example", name: "Gateway")]; before = before.choosing(.chat, "coder", on: ModelServer.first)
+        let there = ComputerServer.chosen(before, "c-1", "Studio"); a.settings = there
+        for job in [Job.research, .second, .images] { #expect(a.place(job).isEmpty, "\(job)") }
+        #expect(JobRow.value(.chat, a) == "Studio" && JobRow.value(.images, a) == "Not used" && JobRow.value(.research, a) == "Same as chat")
+        #expect(a.place(.speak) == "Gateway", "it does speak"); #expect(a.now(.chat) == "Now: Studio"); #expect(a.status(a.settings.of(.chat)).words == "Checking")
+        a.settings = there.choosing(.research, "coder", on: ModelServer.first); #expect(a.place(.research) == "Gateway")
+        #expect(ComputerServer.after(there, "c-1") == "Gateway"); #expect(ComputerServer.after(ComputerServer.chosen(Settings(), "c-1", "Studio"), "c-1").isEmpty)
+        #expect(ComputerPageWords.chats(true, "Studio", after: "Gateway").rest == "A question waits here while Studio cannot answer. When you stop, your chats go to Gateway, and so does a question that waits.")
+        #expect(ComputerPageWords.chatsGo("Gateway") == "Your chats go to Gateway, and so does a question that waits.")
+    }
+
+    /// It cannot be read now, or was damaged. That says nothing about who is connected, so the chats stay where they are.
+    @Test func aFileThatDoesNotOpenMovesNoChats() throws {
+        func connected() -> Set<ComputerId>? { let shelf = ComputerShelf(ComputerStore(home, keys: Drawer().box)); shelf.load(); return shelf.connected }
+        #expect(ComputerShelf(ComputerStore(home, keys: Drawer().box)).connected == nil, "not read yet"); #expect(connected() == [])
+        let store = ComputerStore(home, keys: Drawer().box); try store.connected("c-1", store.meets("c-1", key: "key-1", typed: false), line().its, now: Self.now); #expect(connected() == ["c-1"])
+        let known = try #require(FileManager.default.contentsOfDirectory(at: home, includingPropertiesForKeys: nil).first { $0.lastPathComponent.hasPrefix("known") }), was = try Data(contentsOf: known)
+        try FileManager.default.removeItem(at: known); try FileManager.default.createDirectory(at: known, withIntermediateDirectories: false); #expect(connected() == nil, "not readable"); try FileManager.default.removeItem(at: known)
+        try Data("[{".utf8).write(to: known); #expect(connected() == nil, "damaged"); try was.write(to: known); #expect(connected() == ["c-1"])
+    }
+}

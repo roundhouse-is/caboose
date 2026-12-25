@@ -49,7 +49,7 @@ object Meaning {
 
     /** Null at a paid service: it bills each request, and nobody chose one of its models for this. */
     private fun client(s: Settings): Embed? {
-        val server = s.of(ModelJob.Chat).takeIf { it.ready && it.service == null } ?: return null
+        val server = s.of(ModelJob.Chat).takeIf { it.ready && it.service == null && it.computer == null } ?: return null
         val chat = server.path(ModelJob.Chat)
         return if (chat.endsWith(CHAT)) Embed(server, chat.removeSuffix(CHAT) + "/embeddings") else null
     }

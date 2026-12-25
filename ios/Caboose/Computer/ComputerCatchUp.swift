@@ -23,9 +23,11 @@ nonisolated protocol ComputerLine: Sendable {
     /// False when the computer does not have the parcel any more, and nil when it cannot be read or this line has no files.
     func parcel(_ contract: Int, _ parcel: ComputerId, from: Int64, take: @escaping @MainActor (Data) async throws -> Void) async throws -> Bool?
     /// The question `id`, or without a `body` the rest of its answer beginning at `from`, each piece as it comes. True when that was all of it. It
-    /// throws when the line breaks in the middle, and `ComputerRefused` when the computer says why there is no more. Nil when it cannot be read or
+    /// throws when the line breaks in the middle, `ComputerRefused` when the computer says why there is no more, and `ComputerServiceFault`. Nil when it cannot be read or
     /// this line has no questions.
     func question(_ contract: Int, _ id: ComputerId, _ body: String?, from: Int, for use: AskFor, take: @escaping @MainActor (Data) async throws -> Void) async throws -> Bool?
+    /// The phone has all of the answer, or the person wants no more of it.
+    func lets(_ contract: Int, _ question: ComputerId) async throws
     /// The phone has the parcel, so the computer may let it go.
     func have(_ contract: Int, _ parcel: ComputerId) async throws
     /// Nobody asks over it any more: its key opens nothing, or this phone has let it go.
@@ -36,6 +38,7 @@ nonisolated extension ComputerLine {
     func call(_ contract: Int, _ call: ComputerCall) async throws -> ComputerCallResult? { try await self.call(contract, call, id: RequestId.new()) }
     func parcel(_ contract: Int, _ parcel: ComputerId, from: Int64, take: @escaping @MainActor (Data) async throws -> Void) async throws -> Bool? { nil }
     func question(_ contract: Int, _ id: ComputerId, _ body: String?, from: Int, for use: AskFor, take: @escaping @MainActor (Data) async throws -> Void) async throws -> Bool? { nil }
+    func lets(_ contract: Int, _ question: ComputerId) async throws {}
     func have(_ contract: Int, _ parcel: ComputerId) async throws {}
     func close() {}
 }
@@ -46,6 +49,8 @@ nonisolated enum ComputerBound {
     /// So many times as long for a file. The computer reads all of it before it answers, and nobody knows how fast its disk is. A line that is
     /// lost ends by its own signs of life long before that, so this is only for a computer that never answers.
     static let reads = 60
+    /// What the contract says of an answer that nobody has taken up.
+    static let kept = Duration.seconds(30 * 60)
     /// What this phone says when it goes. The computer can do without it.
     static let goodbye = Duration.seconds(10)
     /// A computer tells a phone that is out nothing, also not that somebody put it back. So an open page asks again after this.

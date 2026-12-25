@@ -231,6 +231,7 @@ object Jobs {
     fun use(s: Settings, job: ModelJob, lists: Map<String, SavedList>): Use? {
         val pick = s.pick(job); val server = s.of(job); val list = lists[pick.server]
         fun of(model: String, gone: String = "") = Use(server, model, gone, usual = pick.model.isBlank())
+        if (app.caboose.computer.ComputerServer.nobody(s, job)) return null
         val named = s.named(ModelJob.Chat)
         if (job == ModelJob.Chat && unnamed(server, list, named)) return Use(server, stand(server, list).orEmpty(), usual = true)
         // A chat says that its model is gone. It is never moved to another one.

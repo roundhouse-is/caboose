@@ -8,7 +8,7 @@ tags: [design, desktop, contract, privacy, android, ios]
 
 # Your computer
 
-**A released version shows nothing of this yet:** no row in Settings, no link and no call. It stays hidden until it is ready. This is the approved design for both phones, written in the present tense only to be short. A debug build has the pages to [connect a computer](#connect-and-end), to [see its folders](#its-folders) and to [open a file](#a-file-of-a-folder), with a pretend computer behind them, see [debug flags](../reference/debug-flags.md#computer). The rest is not built.
+**A released version shows nothing of this yet:** no row in Settings, no link and no call. It stays hidden until it is ready. This is the approved design for both phones, written in the present tense only to be short. A debug build has the pages to [connect a computer](#connect-and-end), to [see its folders](#its-folders), to [open a file](#a-file-of-a-folder) and to [use it for chats](#chats-with-a-computer), with a pretend computer behind them, see [debug flags](../reference/debug-flags.md#computer). The rest is not built.
 
 Caboose on a computer at home helps the phone. It answers with an AI that runs there, looks things up on websites, works with files, and does planned tasks while the phone sleeps. The phone stays the place where everything is kept and decided. The program for the computer is a project of its own, not part of this repository. This page describes the phone's part.
 
@@ -64,7 +64,7 @@ A computer that is in a tunnel of the person, such as Tailscale, can be reached 
 
 ## Its folders
 
-The page of a computer says whether it is there, and leads to its folders. It says nothing about the AI of the computer.
+The page of a computer says whether it is there, and leads to its folders. It also says whether the chats of this phone go to it.
 
 | What is so | What the phone shows |
 |---|---|
@@ -85,7 +85,7 @@ A computer can be newer than the phone. Something that the phone does not know n
 
 | What the phone does not know | What it does |
 |---|---|
-| A chat, a photo, a voice, a website or a terminal that the computer offers | Nothing of it shows, and the phone asks for none of it. The rest of what the computer said is read as always |
+| A voice, a website, a terminal or anything else it cannot use yet | Nothing of it shows, and the phone asks for none of it. The rest of what the computer said is read as always |
 | A question that the computer waits with | It says so on the pages of the computer: update Caboose, or answer at the computer |
 | A reason why a service ended | The service has ended, and no reason is shown |
 | Another reason | It counts as "that did not work" |
@@ -143,9 +143,44 @@ The phone finds any file of the computer only while **All my files** is on for i
 
 The words name the switch and its place as the app on the computer does. They stand in one place in the code of each phone.
 
+## Chats with a computer
+
+A computer is one more server. The person chooses it with **Use it for my chats** on its page, and only there. Nothing moves to it by itself, and nothing moves away from it by itself. **Stop using it for chats** gives the chats back to the server that had them. The page names that server, because a question that waits goes there too, and **Disconnect** says the same.
+
+Today it does the chats, and the small jobs that go with them.
+
+| While a computer has the chats | Who does it |
+|---|---|
+| Names of chats, summaries, memory, what to ask next | The computer |
+| Decisions, such as whether a search is wanted | The computer once it can, else nobody. They would take words of the chat to the server of before |
+| Pictures | The server that the person gave them to by hand, else nobody |
+| Listening, reading aloud, Live | The server or the phone that did it before. Settings names it |
+
+A photo, a voice, a picture or a search is one more entry in the list of what the phone asks a computer for, and shows only when the computer says that it can. [Your health](health-folder.md) goes where the chats go, as with any server.
+
+| What is so | What the phone does |
+|---|---|
+| The person asks something | The question has one id from the place where it leaves the phone, and keeps it however often it is sent. The computer answers an id once |
+| The line breaks before the first byte or in the middle | The phone asks for the rest of the answer under that id. A line that comes and goes without a new byte is tried for 30 minutes |
+| The computer cannot be reached, is paused, has no room or nobody answers there | Nobody had the question, so it stays in the queue. It goes when the computer is there again. The line above the message field says which of these it is |
+| Nobody knows whether the computer had it, because the line never came back | The phone never sends it again by itself. It says that the line broke, and the person can ask again |
+| Others are before it, or the AI gets ready | The chat says so until the answer begins |
+| The person taps **Stop** | The computer hears it and stops |
+| The app goes away in the middle | On Android the line stays until the answer is there. On the iPhone iOS closes it, and the answer is fetched when the app comes back, within 30 minutes |
+| The app is ended in the middle | The answer is lost. The person asks again |
+| Work in the background | It says that it is a task, and waits behind people. On the iPhone it waits for the app when the line is closed |
+| The line breaks for good, or the answer is not kept any more | The chat says that the computer may have the question already, and only the person asks again |
+| A pause cuts off a question before any word of an answer | At home it goes back into the queue. When a service on the internet answers, only the person asks again, because it may cost money |
+| The person starts to type | The computer begins to read, when it answers itself or through a service at home. This is on Android only |
+| The list of computers cannot be read, or was damaged | The chats stay with the computer, and wait |
+| The computer is disconnected or removed for good | The chats go back to the server that had them |
+| A backup is made | The computer is not in it. Another phone has to be let in anew, and gets the server that had the chats before |
+
+The beginning of a chat is the same to the byte with every question, so the AI of the computer can use it again.
+
 ## Who answers
 
-The computer says whether it answers by itself or through one of its services. The rule for that is built on both phones, and so is the way of a question over the line. A yes is needed only for a service that is not at home. The chat does not ask a computer yet, so nobody sees this line.
+The computer says whether it answers by itself or through one of its services. The rule for that is built on both phones, and so is the way of a question over the line. A yes is needed only for a service that is not at home. The line stands in a chat that runs on a computer.
 
 | What is so | What the phone does |
 |---|---|

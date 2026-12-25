@@ -73,8 +73,9 @@ struct ChatScreen: View {
             .onChange(of: lockedHealthFolder == nil, initial: true) { _, open in if open { wasOpen = true } else { chatMenu = false } }
             .grounded()
             .safeAreaInset(edge: .top, spacing: 0) { if lockedHealthFolder == nil { notices } }
-            .safeAreaInset(edge: .bottom, spacing: 0) { if lockedHealthFolder == nil { Composer(chat: chat, typing: $typing, toEnd: follows || chat.empty || approvalAnchor != nil ? nil : { follow(); withAnimation { toEnd() } }, onConnections: { chat.watchSettings(); settingsFocus = .connections; settings = true }) { router.startLive(in: chat, origin: .chat) }
+            .safeAreaInset(edge: .bottom, spacing: 0) { if lockedHealthFolder == nil { VStack(spacing: 0) { if let computer, let by = computer.asks, roomToAsk { ComputerAsks(computer: computer, by: by) }; Composer(chat: chat, typing: $typing, toEnd: follows || chat.empty || approvalAnchor != nil ? nil : { follow(); withAnimation { toEnd() } }, onConnections: { chat.watchSettings(); settingsFocus = .connections; settings = true }) { router.startLive(in: chat, origin: .chat) } }
                 .overlay(alignment: .top) { PrivateSaid().alignmentGuide(.top) { $0[.bottom] } } } }
+            .onChange(of: type.isAccessibilitySize && !chat.queue.isEmpty && computer?.asks != nil) { _, waits in if waits { typing = false } }
             .navigationBarTitleDisplayMode(.inline).navigationTitle(shownTitle)
             .toolbar {
               if let sheet {
@@ -245,8 +246,9 @@ struct ChatScreen: View {
                 .padding(.horizontal, 16).padding(.vertical, 2).background(Ink.raised)
             }
             if let c = chat.chat, !chat.temporary, app.mem.active, app.mem.sync.offline(c) { notice(Ink.amber, "Mem did not answer when this chat began. It uses About me.") }
+            if let computer { ComputerLines(computer: computer, chat: chat) }
             if app.link == .refused { notice(Ink.red, app.keyTrouble, settings: true) }
-            else if app.link == .down { away }
+            else if app.link == .down { if computer?.asks == nil { away } }
             else if let gone = app.chatModelGone { let none = app.model(.chat).isEmpty; notice(Ink.amber, gone, settings: !none, choose: none) }
             else if let c = elsewhere { notice(Ink.amber, c.1 == 1 ? "1 message waits in another chat." : "\(c.1) messages wait in another chat.", open: c.0) }
             else if app.showsTight { room }
@@ -256,6 +258,9 @@ struct ChatScreen: View {
             if !chat.empty { Rule() }
         }
     }
+    private var computer: ComputerChat? { ComputerChat(app) }
+    /// In large text the keyboard leaves no room for the card, so it comes when there is a question to send, and the keyboard goes for it.
+    private var roomToAsk: Bool { !typing || !type.isAccessibilitySize || !chat.queue.isEmpty }
     /// The card below says as much, and needs the room.
     @ViewBuilder private var away: some View {
         let r = chat.retry.shown(server: app.settings.of(.chat).id, link: app.link, now: chat.retryNow())
@@ -265,7 +270,7 @@ struct ChatScreen: View {
             notice(Ink.amber, words, retry: !trying, trying: trying, reserve: ChatRetry.stillWords, onRetry: { chat.retryServer() })
         } else if spareAsk == nil {
             let words = still ? ChatRetry.stillWords : awayWords
-            notice(app.list?.program == nil ? Ink.red : Ink.amber, words, retry: !trying, trying: trying, reserve: ChatRetry.stillWords, onRetry: { chat.retryServer() })
+            notice(app.list?.program == nil && computer == nil ? Ink.red : Ink.amber, words, retry: !trying, trying: trying, reserve: ChatRetry.stillWords, onRetry: { chat.retryServer() })
         }
     }
     private var awayWords: String { app.chatAway(app.settings.of(.chat)) }
@@ -282,7 +287,7 @@ struct ChatScreen: View {
                 // The longest state holds the height, so the line does not jump as it changes.
                 ZStack(alignment: .topLeading) {
                     if let reserve { Text(reserve).voice(.small).hidden().accessibilityHidden(true).frame(maxWidth: .infinity, alignment: .leading) }
-                    Text(text).voice(.small).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(text).voice(.small).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(text)

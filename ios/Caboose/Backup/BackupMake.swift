@@ -68,7 +68,7 @@ struct BackupMake {
 
     /// `keys` says whether the fixed keys of connected services and the folders with their mails go along. Those of model servers and searches and every sign-in never do.
     mutating func doc(keys: Bool) -> BackupDoc {
-        let s = app.settings, chats = (try? store.context.fetch(FetchDescriptor<Chat>(sortBy: [SortDescriptor(\.created)]))) ?? []
+        let s = app.settings.withoutComputers, chats = (try? store.context.fetch(FetchDescriptor<Chat>(sortBy: [SortDescriptor(\.created)]))) ?? []
         var talks: [BackupDoc.Talk] = [], messages: [BackupDoc.Message] = [], papers: [BackupDoc.Paper] = [], versions: [BackupDoc.Version] = []
         var said: [UUID: Int] = [:], slips: [(at: Int, card: FolderSlip)] = []
         for c in chats {

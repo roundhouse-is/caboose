@@ -21,6 +21,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -47,14 +48,14 @@ class RealLines(
     private val inFront = MutableStateFlow(false)
 
     fun front() { inFront.value = true; all().forEach { it.goesOn() } }
-    fun away() { inFront.value = false; all().forEach { it.rests() } }
+    fun away() { inFront.value = false; all().forEach { it.mayRest() } }
     private fun all() = synchronized(links) { links.values.toList() }
 
     /** Whether this phone is in a private network such as Tailscale now, as Android says it. */
     @Volatile internal var tunnel: () -> Boolean = { false }
 
     /** Another network has no way for the old line. */
-    fun networkChanged() { if (inFront.value) all().forEach { it.moves() } }
+    fun networkChanged() = all().forEach { if (it.on) it.moves() }
     private val follows = AtomicBoolean()
     /** Once is enough for as long as the app runs. */
     fun follow(ctx: Context) {
@@ -125,8 +126,13 @@ class RealLines(
 
         fun goesOn() { if (wanted && !now.value.closed) dial() }
         /** The app may have gone away since somebody looked, and then nobody else ends this line. It may also come back before the rest, and then nobody else dials. */
-        private fun dial() { do { raw.connect(); if (inFront.value) return; raw.rest() } while (inFront.value) }
-        fun rests() = raw.rest()
+        private fun dial() { do { raw.connect(); if (on) return; raw.rest() } while (on) }
+        /** How many questions are on their way. An answer goes on when the app is away, and so does work that nobody looks at. */
+        private val held = MutableStateFlow(0)
+        val on get() = inFront.value || held.value > 0
+        fun holds() { held.update { it + 1 } }
+        fun frees() { held.update { it - 1 }; mayRest() }
+        fun mayRest() { if (!on) { raw.rest(); if (on) goesOn() } }
         fun moves() { if (wanted && !now.value.closed) raw.networkChanged() }
 
         fun close() {
@@ -139,13 +145,14 @@ class RealLines(
         private fun trouble(since: Now, now: Now = this.now.value) = LineRules.trouble(now.line, now.why, now.lost - since.lost)?.let(LineRules::fault)
 
         /** One request, until [take] has what it wants of the answer. While the app is away it waits. */
-        private suspend fun <T> ask(method: String, path: String, headers: List<Header> = emptyList(), body: String? = null, bound: Duration = ComputerBound.ANSWER, take: suspend (Reply) -> T): T {
-            inFront.first { it }
+        private suspend fun <T> ask(method: String, path: String, headers: List<Header> = emptyList(), body: String? = null, bound: Duration = ComputerBound.ANSWER, goes: () -> Unit = {}, take: suspend (Reply) -> T): T {
+            combine(inFront, held) { front, n -> front || n > 0 }.first { it }
             if (now.value.closed) throw IOException("This line is closed.")
             val since = now.value
             trouble(since)?.let { throw it }
             wanted = true
             dial()
+            goes()
             val reply = try {
                 coroutineScope {
                     val watch = launch { throw checkNotNull(trouble(since, now.first { trouble(since, it) != null })) }
@@ -219,14 +226,18 @@ class RealLines(
             // The answer begins when the AI does, which may take minutes. The line has signs of life of its own.
             val bound = ComputerBound.ANSWER * ComputerBound.READS
             val reads: suspend (Reply) -> Boolean? = { reply ->
-                if (reply.ok) { while (true) take(reply.next(null) ?: break); true } else { Refusal.read(reply.text(LineRules.CALL))?.let { throw ComputerRefused(it) }; null }
+                if (reply.ok) { while (true) take(reply.next(null) ?: break); true } else reply.text(LineRules.CALL).let { said -> throw Refusal.read(said)?.let(::ComputerRefused) ?: ComputerServiceFault(reply.status().toInt(), said) }
             }
             return patiently {
-                greet()
-                if (body == null) ask("GET", "/caboose/$contract/$path?from=$from", bound = bound, take = reads)
-                else ask("POST", "/v1/chat/completions", listOfNotNull(Header("content-type", "application/json"), Header("caboose-request", id), Header("caboose-for", use.word), if (use.kept) Header("caboose-keep", "1") else null), body, bound, reads)
+                if (body == null) { greet(); return@patiently ask("GET", "/caboose/$contract/$path?from=$from", bound = bound, take = reads) }
+                var went = false
+                try {
+                    greet()
+                    ask("POST", "/v1/chat/completions", listOfNotNull(Header("content-type", "application/json"), Header("caboose-request", id), Header("caboose-for", use.word), if (use.kept) Header("caboose-keep", "1") else null), body, bound, { went = true }, reads)
+                } catch (e: IOException) { throw if (went) e else ComputerNeverLeft(e) }
             }
         }
+        suspend fun lets(contract: Int, question: ComputerId) { val path = ContractRules.answerPath(question) ?: return; greet(); ask("DELETE", "/caboose/$contract/$path") { } }
         suspend fun have(contract: Int, parcel: ComputerId) { val path = ContractRules.parcelPath(parcel) ?: return; greet(); ask("DELETE", "/caboose/$contract/$path") { } }
 
         suspend fun live(contract: Int, after: Long, heard: suspend (ComputerLive) -> Unit) {
@@ -261,6 +272,8 @@ class RealLines(
         override suspend fun call(contract: Int, call: ComputerCall, id: String) = link.call(contract, call, id)
         override suspend fun parcel(contract: Int, parcel: ComputerId, from: Long, take: suspend (ByteArray) -> Unit) = link.parcel(contract, parcel, from, take)
         override suspend fun question(contract: Int, id: ComputerId, body: String?, from: Long, use: AskFor, take: suspend (ByteArray) -> Unit) = link.question(contract, id, body, from, use, take)
+        override suspend fun lets(contract: Int, question: ComputerId) = link.lets(contract, question)
+        override fun holds(yes: Boolean) = if (yes) link.holds() else link.frees()
         override suspend fun have(contract: Int, parcel: ComputerId) = link.have(contract, parcel)
         override suspend fun live(contract: Int, after: Long, heard: suspend (ComputerLive) -> Unit) = link.live(contract, after, heard)
         override fun close() = link.close()

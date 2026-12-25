@@ -328,6 +328,15 @@ class RealLinesTest {
         assertTrue(runCatching { line.hello() }.exceptionOrNull() is IOException)
     }
 
+    /** The answer goes on when the app is away, and work that begins there gets through. Then the line rests like any other. */
+    @Test fun aQuestionHoldsTheLineWhileTheAppIsAway() = soon {
+        val lines = lines(front = false); val line = lines.line(ID, "key-1")!!; val computer = computers.getValue("key-1")
+        line.holds(true); assertNotNull("nobody has to come back for it", line.hello()); assertEquals(LineIs.OPEN, computer.state().line)
+        lines.front(); lines.away(); assertEquals(LineIs.OPEN, computer.state().line)
+        line.holds(true); line.holds(false); assertEquals("another one is still on its way", LineIs.OPEN, computer.state().line)
+        line.holds(false); assertEquals(LineIs.RESTING, computer.state().line)
+    }
+
     /** The app went away between the look and the dial. Nobody would end that line. */
     @Test fun aLineThatOpensAsTheAppGoesAwayRests() = soon {
         val lines = lines(); val line = lines.line(ID, "key-1")!!; val computer = computers.getValue("key-1")
@@ -417,7 +426,10 @@ class RealLinesTest {
         computer.more["completions"] = { Said(409, """{"error":{"type":"caboose","code":"changed"}}""").ends() }
         assertEquals(ComputerWhy.Changed, (runCatching { line.question(3, "q-1", "{}", 0) { fail() } }.exceptionOrNull() as ComputerRefused).refusal.why)
         // The fault of a service is not one of the computer.
-        computer.more["completions"] = { Said(429, """{"error":{"type":"rate_limit"}}""").ends() }; assertNull(line.question(3, "q-1", "{}", 0) { fail() })
+        computer.more["completions"] = { Said(429, """{"error":{"type":"rate_limit"}}""").ends() }; assertEquals(429, (runCatching { line.question(3, "q-1", "{}", 0) { fail() } }.exceptionOrNull() as ComputerServiceFault).status)
+        // Nothing of it went out on a line that does not greet, and all of it may have on one that breaks later.
+        computer.loses(WhyNot.BROKE); computer.goes(LineIs.OPEN); val name = computer.calledItself; computer.calledItself = "dev-ffffffffffffffff"
+        assertTrue(runCatching { line.question(3, "q-1", "{}", 0) { fail() } }.exceptionOrNull() is ComputerNeverLeft); computer.calledItself = name; line.hello()
         val asked = computer.asked.size; assertNull(line.question(3, "../state", "{}", 0) { fail() }); assertEquals("an id that leads elsewhere", asked, computer.asked.size)
     }
 

@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Above the message field, while the first question waits for a service that the person has not seen: who answers, and where it stands. It is
-/// disabled while the computer hears of the choice. The chat does not ask a computer yet, so nothing shows it there.
+/// disabled while the computer hears of the choice.
 struct ComputerAnswers: View {
     let by: WhoAnswers.NotSeen, computer: String?, onNotThis: () -> Void, onGoOn: () -> Void
     var body: some View {

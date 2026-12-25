@@ -29,6 +29,20 @@ There is no model or server per chat. `Conversation.model` holds the chat model 
 
 A server at the address of a known service behaves a little differently: [service sign-in and plans](service-sign-in.md). One with a `login` was signed in to with [a ChatGPT plan](service-sign-in.md#a-chatgpt-plan). It has no key here, and it is never found by its address.
 
+## A computer as a server
+
+A computer of the person, see [its design](../design/your-computer.md#chats-with-a-computer), is a `ModelServer` with the address `computer://` and its id. That names no place, so no request can go there over plain HTTP.
+
+| Part | Code | What it does |
+|---|---|---|
+| The entry | `computer/ComputerServer.kt`, `Computer/ComputerServer.swift` | Which jobs a computer can do, its list of models, whether a question goes out now, and who had the chats before. A further ability is one row in `Does` |
+| What nobody does | `ComputerServer.nobody` | Decisions, and pictures that were given to no server by hand, while a computer has the chats |
+| The one place where a question leaves | `Rh.computer` in `net/Rh.kt`, `Server.asks` in `Net/Server.swift` | It hands the body to `ComputerDesk.ask` instead of an address. Everything above it, such as the queue and the tools, knows only a server |
+| One question | `computer/ComputerQuestion.kt`, `Computer/ComputerQuestion.swift` | One id, who answers, and the rest of an answer after a break |
+| How it ends | `Unreachable` when nobody had it, `CutOff` with `again` when somebody may have | The first goes back into the queue, the second is only for the person |
+
+Both apps test the list `computer/server.json`. The pages call it a computer, never by an address.
+
 ## Paths
 
 `ModelServer.paths` holds only what differs from `ModelJob.path`. Images have a second one, `ModelServer.edits`, for changing a picture, and the model list and the Responses format have `list` and `responses`. A typed server whose list is not under `/v1` is asked once more without it; when that answers, every path of the server leaves `/v1` out (`ModelServer.BARE`). The iPhone keeps that fact with the list (`ModelList.bare`). A known service is never asked so. `Rh` and `Decide` take the path from the server they were made with. `Address.path` decides what can be a path. `Rh.test(job, model)` sends the smallest real request of a job and is run only when a person asks for it, or during setup's model probe.

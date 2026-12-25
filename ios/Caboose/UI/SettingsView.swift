@@ -537,10 +537,17 @@ func foot(_ t: String) -> some View { Text(t).voice(.small, Ink.faint) }
 struct JobRow: View {
     let job: Job, name: String
     @Environment(AppModel.self) private var app
-    var body: some View {
+    /// What stands in the row.
+    static func value(_ job: Job, _ app: AppModel) -> String {
         let m = app.model(job), s = app.settings.of(job)
+        if ComputerServer.nobody(app.settings, job) { return "Not used" }
+        // Which AI that is, the computer says with each answer.
+        if s.computer != nil, !m.isEmpty { return s.name }
         let title = job == .live && !m.isEmpty ? (app.states[s.url].list?.models.first { $0.id == m }.map(RealtimePicker.displayName) ?? Realtime.shownName(m)) : app.title(m, on: s)
-        return valueRow(name, ServerSettingsPage.modelValue(for: job, model: m, title: title, talks: app.realtimeResolved()?.resolved.model != nil || app.liveRefused != nil), under: s.id == app.settings.of(.chat).id ? "" : app.settings.label(s), note: app.gone(job) ?? (job == .live ? app.liveRefused : nil))
+        return ServerSettingsPage.modelValue(for: job, model: m, title: title, talks: app.realtimeResolved()?.resolved.model != nil || app.liveRefused != nil)
+    }
+    var body: some View {
+        valueRow(name, Self.value(job, app), under: app.place(job), note: app.gone(job) ?? (job == .live ? app.liveRefused : nil))
     }
 }
 func valueRow(_ name: String, _ value: String, under: String = "", note: String? = nil) -> some View {

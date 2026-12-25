@@ -6,6 +6,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -30,18 +36,24 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.SavedStateHandle
 import androidx.test.platform.app.InstrumentationRegistry
+import app.caboose.actions.ActionBoard
 import app.caboose.computer.ComputerBuild
 import app.caboose.computer.ComputerDesk
 import app.caboose.computer.ComputerPageWords
 import app.caboose.computer.ComputerRuns
+import app.caboose.computer.ComputerServer
 import app.caboose.computer.ComputerService
 import app.caboose.computer.ComputerStore
 import app.caboose.computer.ComputerWhose
 import app.caboose.computer.ComputerWords
+import app.caboose.computer.PretendComputers
 import app.caboose.computer.WhoAnswers
 import app.caboose.data.AppDb
 import app.caboose.data.ChatFiles
+import app.caboose.data.ModelJob
+import app.caboose.data.ModelServer
 import app.caboose.data.Prefs
 import app.caboose.data.Settings
 import app.caboose.data.mediaItems
@@ -72,6 +84,7 @@ class ComputerShotsTest {
     private val left = mutableStateOf(0)
     /** In the place of the pages. */
     private val only = mutableStateOf<(@Composable () -> Unit)?>(null)
+    private val full = mutableStateOf(false)
 
     private fun door(words: String) = ComputerBuild.given(ctx, if (words == "off") "" else "pretend:$words")
     /** The desks live as long as the app, so they have to forget it too. */
@@ -100,7 +113,7 @@ class ComputerShotsTest {
     private fun start() {
         page.runOnIdle { vmApp = AppVm(app) }
         page.setContent {
-            CabooseTheme(look) { Box(Modifier.fillMaxSize()) { key(round.value) { val alone = only.value; if (alone != null) Box(Modifier.fillMaxSize().background(C.bg)) { Box(Modifier.align(Alignment.BottomCenter).padding(12.dp)) { alone() } } else if (settings.value) SettingsHomePanes(rememberWin(), vmApp, "", {}, {}, {}) else ComputerPages(onBack = { left.value++ }) } } }
+            CabooseTheme(look) { Box(Modifier.fillMaxSize()) { key(round.value) { val alone = only.value; if (alone != null && full.value) alone() else if (alone != null) Box(Modifier.fillMaxSize().background(C.bg)) { Box(Modifier.align(Alignment.BottomCenter).padding(12.dp)) { alone() } } else if (settings.value) SettingsHomePanes(rememberWin(), vmApp, "", {}, {}, {}) else ComputerPages(onBack = { left.value++ }) } } }
         }
     }
     private fun open(words: String) { page.runOnIdle { door(words); round.value++ } }
@@ -256,7 +269,7 @@ class ComputerShotsTest {
         set("anyfile"); shell("input keyevent BACK"); page.waitUntil("the app did not come back", 10_000) { inFront() }; wait(ComputerPageWords.SEARCH)
     }
 
-    /** The line above the message field, which no chat shows yet, and the way back from "Not this one". */
+    /** The line above the message field, and the way back from "Not this one". */
     @Test fun a8_whoAnswers() {
         door(""); start(); connect("")
         open("refused"); wait("This phone does not use Fernwood AI."); shot("99-refused"); tap(ComputerWords.USE_AGAIN); page.waitUntil("it stays refused", 10_000) { !has("does not use") }
@@ -267,6 +280,40 @@ class ComputerShotsTest {
             wait("${by.service.name} answers your questions."); shot(name); tap(ComputerWords.GO_ON); if (by.mayRefuse) tap(ComputerWords.NOT_THIS) else assertTrue(!has(ComputerWords.NOT_THIS))
         }
         page.waitForIdle(); assertEquals(4 to 3, went to refused)
+    }
+
+    /** A computer for the chats, from its page to the answer, and what the chat says when it cannot answer now. */
+    @Test fun a9_chats() {
+        door(""); start(); connect("", "ai"); wait(ComputerPageWords.USE_CHATS); shot("110-use-it")
+        ComputerServer.desk = { ComputerDesk.of(ctx, it) }
+        val gateway = ModelServer("first", "http://127.0.0.1:9", "Gateway"); runBlocking { Prefs.get(ctx).update { it.copy(servers = listOf(gateway)) } }
+        tap(ComputerPageWords.USE_CHATS); wait(ComputerPageWords.STOP_CHATS); shot("111-in-use")
+        tap(ComputerPageWords.DISCONNECT); wait(ComputerPageWords.chatsGo("Gateway")); shot("111-disconnect-in-use"); tap(ComputerPageWords.STAY); wait(ComputerPageWords.STOP_CHATS)
+        val sv = Prefs.get(ctx).value.of(ModelJob.Chat); assertEquals(PretendComputers.FIRST, sv.computer)
+        lateinit var chats: ChatVm; page.runOnIdle { chats = ChatVm(app, SavedStateHandle()) }
+        fun set(words: String) = page.runOnIdle { ComputerBuild.pretend!!.set(words) }
+        fun chat(name: String, words: String, ask: String?, says: String) {
+            page.runOnIdle { only.value = null }; set(words); page.runOnIdle { chats.newChat(); only.value = { ChatScreen(chats, vmApp, onLibrary = {}, onTalk = {}, actions = ActionBoard(emptyList(), 0, 0)) } }
+            page.waitForIdle(); if (ask != null) page.runOnIdle { chats.send(ask, emptyList(), "Text") }
+            wait(says, 20_000); shot(name)
+        }
+        full.value = true
+        val question = "What do I pack for three rainy days?"
+        chat("112-answer", "ai", question, "boots and a warm layer")
+        chat("113-quiet", "home", question, "boots and a warm layer"); assertTrue(has(ComputerWords.NOT_THIS))
+        chat("114-waits", "ai+waits", question, "getting ready"); set("ai"); wait("boots and a warm layer")
+        chat("115-paused", "ai+paused", question, "paused until"); set("ai"); wait("boots and a warm layer")
+        chat("116-away", "ai+off", question, "cannot be reached"); set("ai"); wait("boots and a warm layer")
+        // With the keyboard there has to be room to write, and in large text the card waits for the question.
+        var keys by mutableStateOf(false)
+        page.runOnIdle { only.value = null }; set("internet"); page.runOnIdle { chats.newChat(); only.value = { keys = WindowInsets.isImeVisible; ChatScreen(chats, vmApp, onLibrary = {}, onTalk = {}, actions = ActionBoard(emptyList(), 0, 0)) } }
+        page.waitForIdle(); page.onNode(hasSetTextAction()).performClick(); page.waitUntil(20_000) { keys }; page.waitForIdle(); shot("119-asks-typing")
+        page.onNode(hasSetTextAction()).performTextInput(question); page.onNodeWithContentDescription("Send").performClick(); wait(ComputerWords.GO_ON); shot("120-asks-sent")
+        chat("117-asks", "internet", question, ComputerWords.GO_ON); tap(ComputerWords.GO_ON); wait("boots and a warm layer")
+        page.runOnIdle { only.value = { ComputerServerPage(vmApp, sv, null) {} } }; wait(ComputerPageWords.STOP_CHATS); shot("118-server")
+        page.runOnIdle { only.value = { ServerPage("Models", {}) { ModelsSettings(vmApp) {} } } }; page.waitForIdle(); shot("121-models")
+        page.runOnIdle { only.value = { ComputerServerPage(vmApp, sv, null) {} } }; wait(ComputerPageWords.STOP_CHATS)
+        tap(ComputerPageWords.STOP_CHATS); page.waitForIdle(); assertEquals(gateway, Prefs.get(ctx).value.of(ModelJob.Chat)); ComputerServer.desk = { null }
     }
 
     /** Without the switch there is no row, and the pages draw nothing. That is all a release has. */

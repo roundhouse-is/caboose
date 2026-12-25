@@ -3,8 +3,11 @@ package app.caboose.computer
 import android.content.Context
 import app.caboose.agent.ContextEngine
 import app.caboose.data.Opened
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,6 +23,7 @@ import kotlinx.serialization.json.JsonObject
 import java.io.IOException
 import java.net.SocketTimeoutException
 import kotlin.time.Duration
+import kotlin.time.TimeSource
 
 /** A folder that this phone may see at the computer, as the pages show it. */
 data class SharedFolder(val id: ComputerId, val name: String, val files: Int, /** It is not there now, such as one on a disk that was pulled out. */ val away: Gone? = null) {
@@ -41,10 +45,12 @@ interface ComputerChanges {
 /** What the pages know of one connected computer, and what they do there. What it said last stays when it is not reached. */
 class ComputerDesk(
     private val store: ComputerStore,
-    private val id: ComputerId,
+    val id: ComputerId,
     private val line: (ComputerId, String) -> ComputerLine?,
     /** The longest that one answer may take, see [ComputerBound]. */
     private val bound: Duration = ComputerBound.ANSWER,
+    /** So long the computer keeps an answer for a phone that is away. */
+    private val kept: Duration = ComputerBound.KEPT,
     private val now: () -> Long,
 ) {
     enum class Reach {
@@ -72,7 +78,7 @@ class ComputerDesk(
         val reached get() = reach != Reach.NotHere && reach != Reach.NotChecked && reach != Reach.Later
         /** Nothing new begins during it. */
         fun pause(now: Long) = standing(true, now) as? Standing.Paused
-        fun standing(network: Boolean, now: Long) = computer?.let { Standing.of(it, network, reached, null, key, now) }
+        fun standing(network: Boolean, now: Long, turn: ComputerTurn? = null) = computer?.let { Standing.of(it, network, reached, turn, key, now) }
     }
 
     /** What came of something that the person asked for. */
@@ -176,6 +182,7 @@ class ComputerDesk(
                     late.cancel()
                     inRow {
                         write(known.pairing) { it.hears(id, message, now()).book }
+                        if (message is ComputerLive.Turn && message.content.request == onScreen) turns.value = message.content
                         show(Reach.Here, known.pairing)
                     }
                 }
@@ -255,6 +262,9 @@ class ComputerDesk(
     /** The quiet line about this service was there. */
     suspend fun told(service: ComputerId) { changes(store.book[id]?.pairing ?: return) { it.hasRead(id, service) } }
 
+    /** What the computer still hears when nobody here waits for it any more. */
+    private val after = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     /** The person has seen the name of this service and goes on. */
     suspend fun sees(service: ComputerId) { changes(store.book[id]?.pairing ?: return) { it.sees(id, service) } }
 
@@ -271,29 +281,62 @@ class ComputerDesk(
     /**
      * Asks this computer. [question] is the body for a usual AI server, without the model. The same [request] again is the same question. It goes only
      * to somebody at home or to whom the person said yes, and a [AskFor.Task] waits for that. [take] gets the answer as it comes, and nothing twice.
+     * When the caller is cancelled, the computer stops too.
      */
-    suspend fun ask(request: ComputerId, question: JsonObject, use: AskFor = AskFor.Question, take: suspend (ByteArray) -> Unit): Asked =
-        ComputerQuestion(question, use, { views.value.computer }, { refresh(); views.value.reach.said }, Waits()::another) { body, from ->
-            var bytes = 0L; var refusal: Refusal? = null
+    suspend fun ask(request: ComputerId, question: JsonObject, use: AskFor = AskFor.Question, take: suspend (ByteArray) -> Unit): Asked {
+        val waits = Waits(); var gone = false
+        if (use == AskFor.Question) { onScreen = request; turns.value = null }
+        waits.holds(true)
+        fun over() { if (gone && use.kept) after.launch { withLine(ComputerBound.GOODBYE) { line, number -> line.lets(number, request); Said.Done } } }
+        val end = try { ComputerQuestion(question, use, { views.value.computer }, { refresh(); views.value.reach.said }, waits::another, waits::back) { body, from ->
+            var bytes = 0L; var refusal: Refusal? = null; var fault: Asked.Fault? = null; var left = body == null
             val said = withLine { line, number ->
-                try { if (line.question(number, request, body, from, use) { take(it); bytes += it.size } == true) Said.Done else Said.Failed } catch (e: ComputerRefused) { refusal = e.refusal; throw e }
+                left = true; gone = true
+                try { if (line.question(number, request, body, from, use) { if (onScreen == request) turns.value = null; take(it); bytes += it.size } == true) Said.Done else Said.Failed } catch (e: ComputerRefused) { refusal = e.refusal; throw e }
+                catch (e: ComputerServiceFault) { fault = Asked.Fault(e.status, e.body); Said.Failed }
+                catch (e: ComputerNeverLeft) { left = false; throw e.why }
             }
-            ComputerQuestion.Sent(bytes, said, refusal)
-        }.ask().let { if (it == Asked.Not(Said.NotReached) && views.value.out) Asked.Not(Said.Removed) else it }
+            ComputerQuestion.Sent(bytes, said, refusal, fault, left && said != Said.TooLarge)
+        }.ask() } catch (e: Throwable) { over(); throw e } finally { waits.holds(false); if (onScreen == request) { onScreen = null; turns.value = null } }
+        // It is on the phone now, so nothing of it stays there.
+        if (end == Asked.Whole) over()
+        return if (end is Asked.Not && end.said == Said.NotReached && views.value.out) end.copy(said = Said.Removed) else end
+    }
+
+    /** The last question that somebody waits for, and its place as long as others are before it. */
+    @Volatile private var onScreen: ComputerId? = null
+    private val turns = MutableStateFlow<ComputerTurn?>(null)
+    val turn: StateFlow<ComputerTurn?> = turns
 
     /** For work that nobody looks at. Its line remembers what it was told, so a computer that answers wrongly is not asked again and again. */
     private inner class Waits {
         private val line by lazy { open() }
+        fun holds(yes: Boolean) { line?.holds(yes) }
         /** A line of a phone that is out has ended for good and returns at once, so nothing waits for that. */
         private val may get() = views.value.let { !it.out && it.computer?.access == ComputerStanding.In }
         suspend fun another(): Boolean {
             if (!may) return false
-            if (views.value.computer?.state != null) { views.first { !may || it.computer?.let(WhoAnswers::of) !is WhoAnswers.NotSeen }; return may }
+            // It may take until tomorrow, and nothing is on its way.
+            holds(false)
+            try {
+                if (views.value.computer?.state != null) { views.first { !may || it.computer?.let(WhoAnswers::of) !is WhoAnswers.NotSeen }; return may }
+                (line as? ComputerChanges ?: return false).changed()
+            } finally { holds(true) }
             val line = line ?: return false
-            (line as? ComputerChanges ?: return false).changed()
             try { bounded { line.hello() } } catch (_: IOException) { }
             refresh()
             return may
+        }
+        /** The line that lost a question may be there again. It took too long when the computer has let go of the answer by then. */
+        private var until: TimeSource.Monotonic.ValueTimeMark? = null
+        suspend fun back(first: Boolean): Boolean {
+            if (!may) return false
+            val line = line ?: return false
+            // A line that comes and goes without a byte does not begin that time anew.
+            val end = until.takeUnless { first } ?: (TimeSource.Monotonic.markNow() + kept).also { until = it }
+            (line as? ComputerChanges ?: return false).let { withTimeoutOrNull(-end.elapsedNow()) { it.changed() } ?: return false }
+            try { bounded { line.hello() } } catch (_: IOException) { }
+            return true
         }
     }
 

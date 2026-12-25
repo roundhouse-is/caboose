@@ -10,6 +10,10 @@ nonisolated struct ModelServer: Codable, Equatable, Identifiable, Sendable {
     var name = ""
     /// It had a key and this iPhone does not have it: after a sign-out or a restore.
     var needsKey = false
+    /// Who had the chats before a computer of the person got them.
+    var back: JobPick?
+    /// The computer of the person that this is, see `ComputerServer`.
+    var computer: ComputerId? { ComputerServer.id(url) }
     /// The known service at this address.
     var service: Service? { Service.at(url) }
     /// What it lacks when `needsKey`.
@@ -51,7 +55,8 @@ nonisolated extension Settings {
             s.jobs[job.rawValue] = (model.isEmpty && id == of(.chat).id) ? nil : JobPick(server: id, model: model)
             return s
         }
-        let pick = JobPick(server: id == main.id ? "" : id, model: model)
+        // While a computer has the chats, a blank server for pictures is nobody, see `ComputerServer.nobody`.
+        let pick = JobPick(server: id == main.id && !(job == .images && of(.chat).computer != nil) ? "" : id, model: model)
         s.jobs[job.rawValue] = pick == JobPick() ? nil : pick
         // The name of a voice belongs to the server that has it.
         if s.of(.speak).id != of(.speak).id { s.voice = "" }
@@ -142,7 +147,10 @@ nonisolated struct JoinedServers {
 
     /// `list` is what the server at an address was last seen to have.
     init(_ here: Settings, _ doc: BackupDoc, list: (String) -> ModelList?, newID: () -> String = Settings.newID) {
+        // Those of the person stay as they are, because a file knows nothing of one.
+        let computers = here.servers.filter { $0.computer != nil }, here = here.withoutComputers
         settings = here
+        defer { settings.servers += computers }
         // A signed-out server has no key here, so there is nothing to keep.
         if !here.ready { settings.servers = []; settings.jobs = [:] }
         let had = settings

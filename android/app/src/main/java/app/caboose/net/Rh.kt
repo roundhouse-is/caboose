@@ -1,5 +1,12 @@
 package app.caboose.net
 
+import app.caboose.computer.AskFor
+import app.caboose.computer.Asked
+import app.caboose.computer.ComputerDesk
+import app.caboose.computer.ComputerId
+import app.caboose.computer.ComputerServer
+import app.caboose.computer.ComputerWords
+import app.caboose.computer.RequestId
 import app.caboose.agent.Catalog
 import app.caboose.agent.Jobs
 import app.caboose.agent.ListState
@@ -45,7 +52,7 @@ open class RhException(message: String, val code: Int = 0, val said: String = me
 class PhotoRefused(val model: String, code: Int) : RhException("This model could not read the photo.", code)
 
 /** The gateway could not be reached and nothing of an answer came back, so it is safe to send the request again later. [server] is its id. */
-class Unreachable(cause: IOException, name: String = "the server", val server: String = "") : IOException("Cannot reach $name.", cause), Told
+class Unreachable(cause: IOException?, name: String = "the server", val server: String = "", said: String = "Cannot reach $name.") : IOException(said, cause), Told
 
 /** The answer stopped before its end. What came of it was passed on. [again] is true when the request has been sent twice by then. */
 class CutOff(message: String, cause: Throwable? = null, val again: Boolean = false) : IOException(message, cause), Told
@@ -85,6 +92,8 @@ sealed interface Checked {
     data object Shut : Checked
     data object NoName : Checked
     data object BadAddress : Checked
+    /** A computer of the person that answers nobody just now, in its own words. A question to it is kept. */
+    data class Waits(val said: String) : Checked
 
     /** The server does not take the key. */
     val keyRefused get() = this == Refused || this is NotAllowed && key
@@ -247,6 +256,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
         if (sv.needsKey && login) throw ChatGptFault.signedOut(sv.id)
         shut?.let { throw KeyShut(it) }
         if (sv.needsKey) throw sv.service?.let { ServiceFault(ServiceFault.Why.SignedOut, sv.id, if (it == Service.OpenRouter) "Sign in to ${it.name} again. Your chats are safe, and your message is kept." else "${it.name} needs its key again. Your message is kept.", 401, "") } ?: RhException((if (named) The else "Your server") + " needs its key. Enter it in Settings.", 401)
+        if (sv.computer != null) throw RhException("${sv.name} does not do this yet.")
         try { b.url("$base$path") } catch (e: IllegalArgumentException) { throw RhException(if (named) "The address of $the is not valid. Check it in Settings." else "The server address is not valid. Check it in Settings.") }
         val key = if (login) token ?: ChatGptAccounts.here.token(sv.id) else sv.key
         if (!ServerKey.fits(key)) throw RhException(ServerKey.BAD, 401)
@@ -300,7 +310,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
      * Asks for the model list on a new connection and says what came back. It throws only when it is cancelled. A typed server with no
      * list at the usual place is asked once more without `/v1`, since some keep their endpoints right under the address.
      */
-    suspend fun look(): Checked = if (login) account() else if (!ServerKey.fits(sv.key)) Checked.BadKey else listed().let { c ->
+    suspend fun look(): Checked = if (sv.computer != null) ComputerServer.look(sv) else if (login) account() else if (!ServerKey.fits(sv.key)) Checked.BadKey else listed().let { c ->
         if ((c == Checked.NoList || c == Checked.NotAServer) && sv.service == null && ModelServer.LIST !in sv.paths)
             (Rh(sv.copy(paths = ModelServer.BARE + sv.paths)).listed() as? Checked.Listed)?.copy(paths = ModelServer.BARE) ?: c
         else c
@@ -465,6 +475,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
         onEvent: suspend (ChatEvent) -> Unit,
     ) {
         if (login && model == ModelJob.Chat.usual && Catalog.lists.value[sv.id] == null) (look() as? Checked.Listed)?.let { Catalog.put(sv.id, it.list.copy(url = sv.url, at = System.currentTimeMillis())) }
+        val intent = if (intent == WARM && sv.computer == null) "interactive" else intent
         val named = if (login && model == ModelJob.Chat.usual) Jobs.stand(sv, Catalog.lists.value[sv.id]) ?: model else model
         if (Jobs.unnamed(sv, Catalog.lists.value[sv.id], named)) throw RhException("No model for chat is chosen. Choose one in Settings, Chat model.")
         send(named, messages, tools, session, intent, maxTokens, toolChoice, onEvent)
@@ -497,12 +508,12 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
         try {
             chatOnce(model, messages, tools, session, intent, maxTokens, toolChoice, hear)
         } catch (e: Broke) {
-            if (answered) throw broke(e, "in the middle of the answer", false)
+            if (answered || sv.computer != null) throw broke(e, if (answered) "in the middle of the answer" else "before it had an answer", sv.computer != null)
             try { chatOnce(model, messages, tools, session, intent, maxTokens, toolChoice, hear) }
             catch (e: Broke) { throw broke(e, if (answered) "in the middle of the answer" else "twice before it had an answer", true) }
         } catch (e: IOException) {
             // A connect that timed out has already cost 15 seconds and would again.
-            if (started || e is RhException || e.cause is java.net.SocketTimeoutException) throw e
+            if (started || sv.computer != null || e is RhException || e.cause is java.net.SocketTimeoutException) throw e
             try { chatOnce(model, messages, tools, session, intent, maxTokens, toolChoice, hear) }
             catch (e: Broke) { throw broke(e, if (answered) "in the middle of the answer" else "before it had an answer", true) }
             catch (e: CutOff) { throw CutOff(e.message!!, e.cause, again = true) }
@@ -536,6 +547,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
             if (tools != null && tools.isNotEmpty()) { put("tools", tools); put("tool_choice", toolChoice) }
         }
         trace(model, messages, tools, session, intent)
+        sv.computer?.let { return computer(it, body, model, intent, onEvent) }
         val conn = Connected()
         val rq = (if (ollama != null) req(OllamaChat.PATH) else req(ModelJob.Chat)).tag(Connected::class.java, conn).own("session", session)
             .own("intent", intent).session(session)
@@ -548,57 +560,71 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
             heard()
             if (!r.isSuccessful) fail(r)
             val src = r.body.source()
-            val acc = linkedMapOf<Int, Triple<String, StringBuilder, StringBuilder>>()
-            var finish: String? = null
-            var whole = false
-            // llama.cpp may say which file on the server it is, and not what it is called.
-            val file = Regex("^(/|~|[A-Za-z]:\\\\)")
-            val think = Thinking()
-            var served: String? = r.header("x-roundhouse-served-model")
+            val hears = Hears(model, ollama != null, r.header("x-roundhouse-served-model"), onEvent)
             while (true) {
-                val line = try { withContext(Dispatchers.IO) { src.readUtf8Line() } }
-                    catch (e: IOException) { think.end(false).forEach { onEvent(it) }; throw CutOff("The connection to $the was lost.", if (lost()) java.net.SocketTimeoutException() else e) }
+                val line = try { withContext(Dispatchers.IO) { src.readUtf8Line() } } catch (e: IOException) { hears.rest(); throw CutOff("The connection to $the was lost.", if (lost()) java.net.SocketTimeoutException() else e) }
                 heard()
-                if (line == null) break
-                val o = if (ollama != null) OllamaChat.chunk(line, acc.size) ?: continue else {
-                    if (!line.startsWith("data:")) continue
-                    val data = line.removePrefix("data:").trim()
-                    if (data == "[DONE]") { whole = true; break }
-                    runCatching { Json.parseToJsonElement(data).jsonObject }.getOrNull() ?: continue
-                }
-                // Once the answer has begun, a fault can only come as a chunk of it.
-                o["error"]?.takeIf { it !is JsonNull }?.let { e ->
-                    val why = refused((e as? JsonObject)?.get("code")?.let { it as? JsonPrimitive }?.intOrNull ?: 0, e, Reason.text(e))
-                    // Only what may pass by itself. A refusal, also of a photo, and a chat that is too long would be the same the second time.
-                    throw if (final(why)) why else Broke(why.message!!, why.code, why.said, false)
-                }
-                o["model"]?.jsonPrimitive?.contentOrNull?.let { served = if (file.containsMatchIn(it)) model else it }
-                (o["usage"] as? JsonObject)?.let { u ->
-                    currentCoroutineContext()[CostMeter]?.add(u)
-                    val pt = u["prompt_tokens"]?.jsonPrimitive?.intOrNull ?: 0
-                    val ct = (u["prompt_tokens_details"] as? JsonObject)?.get("cached_tokens")?.jsonPrimitive?.intOrNull
-                    onEvent(ChatEvent.Usage(pt, ct ?: 0, u["completion_tokens"]?.jsonPrimitive?.intOrNull ?: 0, told = ct != null))
-                }
-                (o["timings"] as? JsonObject)?.let { t ->
-                    val n = t["prompt_n"]?.jsonPrimitive?.intOrNull ?: 0; val c = t["cache_n"]?.jsonPrimitive?.intOrNull ?: 0
-                    if (n + c > 0) onEvent(ChatEvent.Usage(n + c, c, t["predicted_n"]?.jsonPrimitive?.intOrNull ?: 0))
-                }
-                val ch = o["choices"]?.jsonArray?.firstOrNull()?.jsonObject ?: continue
-                ch["finish_reason"]?.jsonPrimitive?.contentOrNull?.let { finish = it }
-                val d = ch["delta"]?.jsonObject ?: continue
-                sequenceOf("reasoning_content", "reasoning").firstNotNullOfOrNull { k -> (d[k] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotEmpty() }?.let { k to it } }?.let { (k, t) -> onEvent(ChatEvent.Reasoning(t, echo = k == "reasoning_content")) }
-                d["content"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotEmpty() }?.let { think.take(it).forEach { e -> onEvent(e) } }
-                d["tool_calls"]?.jsonArray?.forEach { tc ->
-                    val t = tc.jsonObject
-                    val idx = t["index"]?.jsonPrimitive?.intOrNull ?: 0
-                    val cur = acc.getOrPut(idx) { Triple("", StringBuilder(), StringBuilder()) }
-                    val id = t["id"]?.jsonPrimitive?.contentOrNull ?: cur.first
-                    val fn = t["function"]?.jsonObject
-                    fn?.get("name")?.jsonPrimitive?.contentOrNull?.let { cur.second.append(it) }
-                    fn?.get("arguments")?.jsonPrimitive?.contentOrNull?.let { cur.third.append(it); if (it.isNotEmpty()) onEvent(ChatEvent.Writing(idx, cur.second.toString(), it)) }
-                    acc[idx] = Triple(id, cur.second, cur.third)
-                }
+                if (line == null || !hears.line(line)) break
             }
+            hears.end()
+        }
+        }
+    }
+
+    /** Reads one streamed answer, line by line, from wherever it comes. */
+    private inner class Hears(private val model: String, private val ollama: Boolean, private var served: String?, private val onEvent: suspend (ChatEvent) -> Unit) {
+        private val acc = linkedMapOf<Int, Triple<String, StringBuilder, StringBuilder>>()
+        private var finish: String? = null
+        private var whole = false
+        // llama.cpp may say which file on the server it is, and not what it is called.
+        private val file = Regex("^(/|~|[A-Za-z]:\\\\)")
+        private val think = Thinking()
+
+        /** False when that was the last one. */
+        suspend fun line(line: String): Boolean {
+            val o = if (ollama) OllamaChat.chunk(line, acc.size) ?: return true else {
+                if (!line.startsWith("data:")) return true
+                val data = line.removePrefix("data:").trim()
+                if (data == "[DONE]") { whole = true; return false }
+                runCatching { Json.parseToJsonElement(data).jsonObject }.getOrNull() ?: return true
+            }
+            // Once the answer has begun, a fault can only come as a chunk of it.
+            o["error"]?.takeIf { it !is JsonNull }?.let { e ->
+                val why = refused((e as? JsonObject)?.get("code")?.let { it as? JsonPrimitive }?.intOrNull ?: 0, e, Reason.text(e))
+                // Only what may pass by itself. A refusal, also of a photo, and a chat that is too long would be the same the second time.
+                throw if (final(why)) why else Broke(why.message!!, why.code, why.said, false)
+            }
+            o["model"]?.jsonPrimitive?.contentOrNull?.let { served = if (file.containsMatchIn(it)) model else it }
+            (o["usage"] as? JsonObject)?.let { u ->
+                currentCoroutineContext()[CostMeter]?.add(u)
+                val pt = u["prompt_tokens"]?.jsonPrimitive?.intOrNull ?: 0
+                val ct = (u["prompt_tokens_details"] as? JsonObject)?.get("cached_tokens")?.jsonPrimitive?.intOrNull
+                onEvent(ChatEvent.Usage(pt, ct ?: 0, u["completion_tokens"]?.jsonPrimitive?.intOrNull ?: 0, told = ct != null))
+            }
+            (o["timings"] as? JsonObject)?.let { t ->
+                val n = t["prompt_n"]?.jsonPrimitive?.intOrNull ?: 0; val c = t["cache_n"]?.jsonPrimitive?.intOrNull ?: 0
+                if (n + c > 0) onEvent(ChatEvent.Usage(n + c, c, t["predicted_n"]?.jsonPrimitive?.intOrNull ?: 0))
+            }
+            val ch = o["choices"]?.jsonArray?.firstOrNull()?.jsonObject ?: return true
+            ch["finish_reason"]?.jsonPrimitive?.contentOrNull?.let { finish = it }
+            val d = ch["delta"]?.jsonObject ?: return true
+            sequenceOf("reasoning_content", "reasoning").firstNotNullOfOrNull { k -> (d[k] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotEmpty() }?.let { k to it } }?.let { (k, t) -> onEvent(ChatEvent.Reasoning(t, echo = k == "reasoning_content")) }
+            d["content"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotEmpty() }?.let { think.take(it).forEach { e -> onEvent(e) } }
+            d["tool_calls"]?.jsonArray?.forEach { tc ->
+                val t = tc.jsonObject
+                val idx = t["index"]?.jsonPrimitive?.intOrNull ?: 0
+                val cur = acc.getOrPut(idx) { Triple("", StringBuilder(), StringBuilder()) }
+                val id = t["id"]?.jsonPrimitive?.contentOrNull ?: cur.first
+                val fn = t["function"]?.jsonObject
+                fn?.get("name")?.jsonPrimitive?.contentOrNull?.let { cur.second.append(it) }
+                fn?.get("arguments")?.jsonPrimitive?.contentOrNull?.let { cur.third.append(it); if (it.isNotEmpty()) onEvent(ChatEvent.Writing(idx, cur.second.toString(), it)) }
+                acc[idx] = Triple(id, cur.second, cur.third)
+            }
+            return true
+        }
+        /** The line broke. What was still held back is shown. */
+        suspend fun rest() = think.end(false).forEach { onEvent(it) }
+        suspend fun end() {
             think.end(acc.isEmpty() && finish != "length" && (whole || finish != null)).forEach { onEvent(it) }
             if (!whole && finish == null) throw CutOff("The connection to $the was lost.")
             if (acc.isNotEmpty()) {
@@ -608,7 +634,50 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
             }
             onEvent(ChatEvent.Done(finish, served))
         }
-        }
+    }
+
+    /** What a question is for, in the words of a computer. */
+    private fun use(intent: String) = when (intent) { "batch" -> AskFor.Task; "background" -> AskFor.Small; WARM -> AskFor.Warm; else -> AskFor.Question }
+
+    /**
+     * A question to a computer of the person. This is the one place where one leaves, so here it gets its id, and [ComputerDesk.ask] takes up what
+     * a lost line left behind. Nothing above sends it again by itself: an [Unreachable] says that nobody had it, and every other end that the
+     * caller could take for passing says that it was tried again already.
+     */
+    private suspend fun computer(id: ComputerId, body: JsonObject, model: String, intent: String, onEvent: suspend (ChatEvent) -> Unit) = coroutineScope {
+        val desk = ComputerServer.desk(id) ?: throw unreachable(IOException("This phone does not know it."))
+        var words = false
+        val hears = Hears(model, false, null) { if (it !is ChatEvent.Usage && it !is ChatEvent.Done) words = true; onEvent(it) }
+        val heardAt = kotlinx.coroutines.flow.MutableStateFlow(System.nanoTime() / 1_000_000)
+        val silence = currentCoroutineContext()[Silence]?.let { s -> launch { s.watch(heardAt) } }
+        // What is wrong with an answer is no fault of the line.
+        class Through(val why: IOException) : RuntimeException(why)
+        val came = okio.Buffer(); var more = true
+        try {
+            val end = desk.ask(RequestId.new(), body, use(intent)) { piece ->
+                heardAt.value = System.nanoTime() / 1_000_000
+                came.write(piece)
+                while (more && came.indexOf('\n'.code.toByte()) >= 0) more = try { hears.line(came.readUtf8Line()!!) } catch (e: IOException) { throw Through(e) }
+            }
+            when (end) {
+                Asked.Whole -> { if (more && !came.exhausted()) hears.line(came.readUtf8()); hears.end() }
+                is Asked.Fault -> throw refused(end.status, Reason.error(end.body), Reason.of(end.body))
+                is Asked.Not -> {
+                    val end = if (words) end.copy(again = false) else end
+                    val why = ComputerServer.not(end, sv.name)
+                    if (ComputerServer.waits(end)) throw Unreachable(null, server = sv.id, said = why)
+                    if (end.said == ComputerDesk.Said.TooLarge) throw RhException(why, 413)
+                    hears.rest(); throw CutOff(why)
+                }
+                is Asked.NotSeen -> throw Unreachable(null, server = sv.id, said = ComputerWords.answers(end.by.service, sv.name).title)
+                Asked.Nobody -> throw Unreachable(null, server = sv.id, said = ComputerWords.nobody(sv.name))
+            }
+        } catch (e: Through) { throw once(e.why) } catch (e: IOException) { throw once(e) } finally { silence?.cancel() }
+    }
+    private fun once(e: IOException) = when {
+        e is CutOff -> CutOff(e.message!!, e.cause, again = true)
+        e is RhException && e !is SameSign && (e is Broke || e.code == 429 || e.code >= 500) -> Broke(e.message!!, e.code, e.said, again = true)
+        else -> e
     }
 
     private fun final(why: RhException) = why is ServiceFault || why.code in 1..499 || Overflow.parse(why.code, why.said) != null || PhotoRefusal.told(why.code, why.said)
@@ -707,6 +776,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
 
     /** True when a new connection to the gateway can be made, whatever it answers and however slowly. */
     suspend fun reachable(): Boolean {
+        if (sv.computer != null) return ComputerServer.look(sv) is Checked.Listed
         val conn = Connected()
         // No token for this: any answer will do.
         if (login) return try { Http.fresh.newCall(Request.Builder().url(base + sv.listPath).tag(Connected::class.java, conn).get().build()).await().reading { true } } catch (e: IOException) { conn.yes }
@@ -843,6 +913,8 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
     } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
 
     internal companion object {
+        /** Only so that a computer has read the beginning before the person asks. */
+        const val WARM = "warm"
         const val BUSY = "Too many requests at once, or a budget is used up. Try again later."
         const val FAULT = "The server reported a fault."
         /** When the plan behind a server was used up, and what was said. What nobody is waiting for leaves it alone for a while. */

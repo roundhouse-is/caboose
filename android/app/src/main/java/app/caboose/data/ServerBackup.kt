@@ -6,6 +6,9 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class ServerCopy(val id: String, val name: String, val url: String, val keyed: Boolean = false, val typed: List<TypedModel> = emptyList(), val paths: Map<String, String> = emptyMap(), /** See [ModelServer.login]. */ val login: String = "")
 
+/** A computer of the person answers only this phone, so a backup knows nothing of one. */
+fun Settings.withoutComputers() = app.caboose.computer.ComputerServer.settled(this, emptySet())
+
 fun Settings.serverCopies() = servers.map { ServerCopy(it.id, it.name, Address.clean(it.url)?.url ?: it.url, it.key.isNotEmpty() || it.needsKey || it.login.isNotEmpty(), it.typed, it.paths, it.login) }
 
 /**
@@ -13,6 +16,8 @@ fun Settings.serverCopies() = servers.map { ServerCopy(it.id, it.name, Address.c
  * The main server of the file becomes the main one here, also at another address. The others are added and ask for their key. A file from before there could be several brings model names only.
  */
 fun Settings.withServersFrom(d: BackupDoc, newId: () -> String = { java.util.UUID.randomUUID().toString().take(8) }): Settings {
+    val computers = servers.filter { it.computer != null }
+    if (computers.isNotEmpty()) return withoutComputers().withServersFrom(d, newId).let { it.copy(servers = it.servers + computers) }
     val home = main.id.ifEmpty { ModelServer.FIRST }
     fun same(sv: ModelServer, c: ServerCopy) = if (c.login.isEmpty()) sv.isAt(c.url) else sv.login == c.login && (sv.id == c.id || sv.name == c.name)
     val copies = d.modelServers.filter { it.url.isNotBlank() && it.id.isNotBlank() }.distinctBy { it.id }

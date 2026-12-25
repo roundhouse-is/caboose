@@ -17,10 +17,11 @@ struct ImageMaker {
     private var chat: String { app.model(.chat) }
     /// The server that draws, which can be another one than the one that is asked what is meant.
     private var place: ModelServer { app.settings.of(.images) }
-    private var list: ModelList? { app.list(of: .images) }
+    private var nobody: Bool { ComputerServer.nobody(app.settings, .images) }
+    private var list: ModelList? { nobody ? nil : app.list(of: .images) }
     private func find(_ id: String) -> ServerModel? { list?.models.first { $0.id == id } }
     /// The model that drew a picture, as long as the server lists it.
-    private func listed(_ drew: String?) -> String { drew.flatMap { list?.models.isEmpty != false || find($0) != nil ? $0 : nil } ?? app.model(.images) }
+    private func listed(_ drew: String?) -> String { nobody ? "" : drew.flatMap { list?.models.isEmpty != false || find($0) != nil ? $0 : nil } ?? app.model(.images) }
 
     /// The model that would change a picture that `drew` made, or nil when this server cannot. One that lists image input comes first.
     func editor(_ drew: String? = nil) async -> String? {
@@ -45,6 +46,7 @@ struct ImageMaker {
     static func latest(_ chat: [Entry]) -> PictureSource? { chat.lazy.reversed().filter { $0.kind == .picture }.compactMap { PictureSource($0) }.first }
 
     func plan(_ a: PictureAsk) async throws -> Redraw {
+        if nobody { throw ServerError(kind: .refused, message: "No image model is chosen. Pick one in Settings.") }
         let plain = Redraw(prompt: a.words, model: app.model(.images))
         guard let src = a.source else { return plain }
         if src.photo {

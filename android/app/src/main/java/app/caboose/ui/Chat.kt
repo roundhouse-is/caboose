@@ -768,6 +768,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
         Todo("Phone", Ic.Tool, "Do something on this phone").takeIf { canPhone })
     fun blocked(job: ModelJob) { vm.notice.tryEmit(needs(job)) }
     QueueRunner(vm, app)
+    val computer = rememberComputerChat(app, s, live)
     val papers by vm.papers.list.collectAsStateWithLifecycle()
     val turn by vm.turn.collectAsStateWithLifecycle()
     LifecycleStartEffect(turn) { Turns.show(turn); onStopOrDispose { Turns.hide(turn); vm.left() } }
@@ -985,6 +986,9 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     val tight = Adaptive.tight(win.heightDp, win.fontScale); val squeezed = (short || tight) && WindowInsets.isImeVisible
     // Large text and the keyboard together leave one row above the text box, or nothing is left of the answer.
     val crowded = big && WindowInsets.isImeVisible
+    // The card that asks who may answer finds no room then, so it comes when there is a question to send, and the keyboard goes for it.
+    val room = !crowded || queue.isNotEmpty()
+    LaunchedEffect(crowded && room && computer?.asks == true) { if (crowded && room && computer?.asks == true) kb?.hide() }
     Column(Modifier.fillMaxSize().then(if (squeezed) Modifier.statusBarsPadding() else Modifier).imePadding()) {
         if (sheet != null) SheetBar(if (convId == null) "New question" else title, sheet.onClose, going = live != null && live?.gate == null)
         else if (!squeezed) ScreenBar(if (temporary) "Temporary" else title, fit = temporary, calm = true, leading = onLibrary?.let { go -> { IconBtn(Ic.Back, "Back to chats", onClick = go) } }) {
@@ -1052,7 +1056,8 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                     if (!temporary && start == null) WorkingMemoryCard(app.prefs, s) { glance = it }
                 }
                 // The offline line stacks above the chips instead of covering them.
-                if (spareAsk == null && !crowded) QueueBanner(link, linkNote, queue, convId, awayName, home = atHome, by = helped, network = network, retry = retryState, onRetry = retry) { vm.open(it) }
+                computer?.let { ComputerInChat(it, room) }
+                if (spareAsk == null && !crowded && computer?.asks != true) QueueBanner(link, linkNote, queue, convId, awayName, home = atHome, by = helped, network = network, retry = retryState, says = linkNote.takeIf { computer != null }.orEmpty(), onRetry = retry) { vm.open(it) }
                 Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
                     // Large text gives the room to the starters, and the Timetable still carries Your turn.
                     if (start == null && (!big || starters.isEmpty()) && onYourTurn != null && ActionRules.showChatNudge(
@@ -1207,7 +1212,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
         // A passing message stands above all of this: the switches that are on, the text box and Send are never covered.
         Column(Modifier.fillMaxWidth().onSizeChanged { foot = it.height }) {
         // Auto mode is always seen while it is on, so nobody forgets that nothing asks first.
-        LitSwitches(s.autoMode, { app.prefs.update { it.copy(autoMode = false) } }, s.speakReplies && caps.tts && roomy && !crowded && mode != "Image", { app.prefs.update { it.copy(speakReplies = false) } }, retry.takeIf { crowded && link == Link.Down && helped.isEmpty() })
+        LitSwitches(s.autoMode, { app.prefs.update { it.copy(autoMode = false) } }, s.speakReplies && caps.tts && roomy && !crowded && mode != "Image", { app.prefs.update { it.copy(speakReplies = false) } }, retry.takeIf { crowded && computer?.asks != true && link == Link.Down && helped.isEmpty() })
         if (!crowded && sheet == null) NoticeOffer()
         if (askMic && !crowded) Notice(C.surface2, C.amber, { Text(NoticeAsk.MIC, style = T.small, color = C.text) }) {
             TextAction("Not now", C.text2) { askMic = false }
@@ -1218,7 +1223,8 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
             }
         }
         // The card says as much, and needs the room. A blank chat shows it above its chips.
-        if (!blank && spareAsk == null && !crowded) QueueBanner(link, linkNote, queue, convId, awayName, home = atHome, by = helped, network = network, retry = retryState, onRetry = retry) { vm.open(it) }
+        if (!blank) computer?.let { ComputerInChat(it, room) }
+        if (!blank && spareAsk == null && !crowded && computer?.asks != true) QueueBanner(link, linkNote, queue, convId, awayName, home = atHome, by = helped, network = network, retry = retryState, says = linkNote.takeIf { computer != null }.orEmpty(), onRetry = retry) { vm.open(it) }
         if (!crowded && s.of(ModelJob.Chat).let { it.login.isNotEmpty() && it.ready }) PlanLine()
         // Composer
         Column(Modifier.fillMaxWidth().background(C.bg).padding(start = if (big) 8.dp else 16.dp, end = if (big) 8.dp else 16.dp, bottom = 12.dp)) {

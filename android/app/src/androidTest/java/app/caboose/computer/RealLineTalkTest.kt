@@ -1,8 +1,12 @@
 package app.caboose.computer
 
 import androidx.test.platform.app.InstrumentationRegistry
+import app.caboose.data.ModelServer
 import app.caboose.data.Opened
+import app.caboose.net.ChatEvent
 import app.caboose.net.Http
+import app.caboose.net.Rh
+import app.caboose.net.Unreachable
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -28,7 +32,8 @@ import java.io.File
 
 /**
  * What the app does with computers over the real line: two pretend computers of the desktop project, started with `--line 0 --say 10.0.2.2`, which
- * CI does not have. `-e pretend_lines <window>,<window>`. The first offers folders alone. The iPhone app has the same talk.
+ * CI does not have. `-e pretend_lines <window>,<window>`. Each talk needs two that nobody is
+ * connected with, so it runs alone. The iPhone app has the same talks.
  */
 class RealLineTalkTest {
     /** The window of a computer: what a person does there. */
@@ -42,7 +47,6 @@ class RealLineTalkTest {
         /** A file on its way stops after its first piece, or goes on. */
         fun holds(yes: Boolean) = ask("door/pace", if (yes) """{"holds":true}""" else "{}")
         suspend fun isAtAFile() { soon { Unit.takeIf { ask("door/folders") == "true" } } }
-        fun more() { ask("door/more", "{}") }
         val view get() = Json.parseToJsonElement(ask("view")).jsonObject
         private val step get() = view["flow"]?.let { it as? JsonObject }?.get("step")?.jsonObject
         suspend fun square(): String { intends("addPhone"); return soon { step?.get("link")?.jsonPrimitive?.contentOrNull?.ifEmpty { null } } }
@@ -85,6 +89,45 @@ class RealLineTalkTest {
     }
     private fun says(what: String) = InstrumentationRegistry.getInstrumentation().sendStatus(2, android.os.Bundle().apply { putString("talk", what) })
 
+    /** The chat over the real line. It breaks before the first byte and in the middle, and each question is answered once. */
+    @Test fun aChatOverTheLine() = runBlocking {
+        val id = connects(one); val asked = java.util.concurrent.LinkedBlockingDeque<ComputerId>()
+        class Known(val line: ComputerLine) : ComputerLine by line, ComputerChanges by (line as ComputerChanges) {
+            override suspend fun question(contract: Int, id: ComputerId, body: String?, from: Long, use: AskFor, take: suspend (ByteArray) -> Unit): Boolean? { if (body != null) asked += id; return line.question(contract, id, body, from, use, take) }
+        }
+        val desk = ComputerDesk(store, id, { c, k -> lines.line(c, k)?.let(::Known) }, now = ::now); ComputerServer.desk = { desk }; val page = launch(Dispatchers.IO) { desk.watch() }
+        val rh = Rh(ModelServer("computer-1", ComputerServer.url(id), "Studio")); val messages = buildJsonArray { addJsonObject { put("role", "user"); put("content", "Pack for three rainy days in March") } }
+        suspend fun chat(first: () -> Unit = {}) = StringBuilder().also { s -> rh.chat("answers", messages, null, "chat-1") { if (it is ChatEvent.Delta) { if (s.isEmpty()) first(); s.append(it.text) } } }.toString()
+        suspend fun until(what: String, fits: (ComputerDesk.View) -> Boolean) { withTimeoutOrNull(60_000) { desk.view.first(fits) } ?: throw AssertionError("$what: ${desk.view.value.reach} ${desk.view.value.computer?.state?.ai}") }
+        try {
+            until("it can answer now") { it.reach == ComputerDesk.Reach.Here && it.computer?.state?.can?.contains("chat") == true }
+            (runCatching { chat() }.exceptionOrNull() as Unreachable).let { says("nobody answers there yet: ${it.message}") }
+
+            // It gets ready, so the question waits there. The line breaks before the first byte.
+            one.intends("setSharing", ""","source":{"kind":"computer"},"on":true"""); until("it gets ready") { it.computer?.state?.ai?.state is ComputerAiState.GettingReady }
+            val waits = async(Dispatchers.IO) { chat() }; val other = lines.line(id, (store.key(id) as Opened.Text).plain)!!
+            // Asked for its answer, the computer says at once that it has no such question, or it waits with it.
+            withTimeout(60_000) { val q = kotlinx.coroutines.runInterruptible(Dispatchers.IO) { asked.takeLast() }; while (withTimeoutOrNull(1_000) { runCatching { other.question(3, q, null, 0) {} } } != null) delay(50) }
+            one.happens("lineBreaks"); until("the line is lost") { it.reach == ComputerDesk.Reach.NotHere }
+            (runCatching { chat() }.exceptionOrNull() as Unreachable).let { says("without a line: ${it.message}") }
+            one.happens("lineIsBack"); one.happens("timePasses", ""","seconds":7200"""); val whole = withTimeout(120_000) { waits.await() }
+            assertTrue(whole, whole.length > 20); says("broken before the first byte: ${whole.length} letters")
+
+            // In the middle of the answer, and with the app away.
+            repeat(3) { n ->
+                one.holds(true); val begun = CompletableDeferred<Unit>(); val under = async(Dispatchers.IO) { chat { begun.complete(Unit) } }; withTimeout(60_000) { begun.await() }
+                if (n == 1) lines.away(); one.happens("lineBreaks"); until("the line is lost") { it.reach == ComputerDesk.Reach.NotHere }; one.holds(false); one.happens("lineIsBack")
+                assertEquals("time $n", whole, withTimeout(120_000) { under.await() }); if (n == 1) lines.front()
+            }
+            says("broken in the middle three times, once with the app away: the same answer")
+
+            one.intends("pause", ""","length":"hour""""); until("a pause") { it.pause(now()) != null }
+            (runCatching { chat() }.exceptionOrNull() as Unreachable).let { says("in a pause: ${it.message}") }
+            one.intends("goOn"); until("the pause is over") { it.pause(now()) == null }; assertEquals(whole, chat())
+            assertEquals("each question went out once", asked.size, asked.toSet().size); says("${asked.size} questions, each with an id of its own that went out once")
+        } finally { page.cancel(); ComputerServer.desk = { null } }
+    }
+
     @Test fun aPhoneAndTwoComputers() = runBlocking {
         // No. The line says that the key is over, mostly before the answer of the computer arrives. The words are true for both.
         not(one.square()) { one.words(); one.intends("no") }.let { says("a no: $it"); assertTrue("$it", it == NotConnected.SaidNo || it == NotConnected.NotLetIn) }
@@ -115,8 +158,8 @@ class RealLineTalkTest {
         val here = { v: ComputerDesk.View -> v.reach == ComputerDesk.Reach.Here && v.computer?.access == ComputerStanding.In && v.folders != null }
         until("the page hears the computer", here)
 
-        // Folders alone, whatever else there is.
-        assertEquals(setOf(ComputerCan.Folders), desk.view.value.can)
+        // Nothing of an AI, because nobody has chosen this computer for it.
+        assertTrue("${desk.view.value.can}", ComputerCan.Folders in desk.view.value.can && desk.view.value.can.none { it == ComputerCan.Chat || it == ComputerCan.Services })
         val phone = one.phones.single()
         // A folder is added at the computer, and the phone is asked nothing about it.
         one.intends("addFolder", ""","phone":$phone"""); one.confirms()
@@ -173,10 +216,7 @@ class RealLineTalkTest {
         assertEquals(KeyIs.There, store.keyIs(id)); assertEquals(ComputerStanding.In, store.book[id]!!.access)
         until("and after them", here)
 
-        // The computer gets an AI with its next version. Nothing of it is shown here.
-        one.more(); one.happens("restart")
-        withTimeout(60_000) { while (store.book[id]!!.state?.can?.contains("chat") != true) { desk.refresh(); delay(200) } }
-        assertTrue("${desk.view.value.can}", desk.view.value.can.none { it == ComputerCan.Chat || it == ComputerCan.Services }); says("it could answer now, and is not asked: ${store.book[id]!!.state?.can}")
+        one.happens("restart"); until("the restart") { it.reach == ComputerDesk.Reach.NotHere }
         until("after its restart", here)
 
         // A service answers there. Its name comes before the question, and nothing is sent without it.

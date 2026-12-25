@@ -61,9 +61,9 @@ fun QueueRunner(vm: ChatVm, app: AppVm) {
 
 /** The one line above the composer while the gateway is away, or while another chat holds waiting messages. */
 @Composable
-fun QueueBanner(link: Link, note: String, all: List<QueuedMessage>, chat: String?, server: String = "", home: Boolean = false, by: String = "", network: Boolean = true, retry: ChatRetry = ChatRetry.Away, onRetry: () -> Unit, onOpen: (String) -> Unit) {
+fun QueueBanner(link: Link, note: String, all: List<QueuedMessage>, chat: String?, server: String = "", home: Boolean = false, by: String = "", network: Boolean = true, retry: ChatRetry = ChatRetry.Away, says: String = "", onRetry: () -> Unit, onOpen: (String) -> Unit) {
     val offline = link == Link.Down
-    val b = SendQueue.banner(offline, all, chat, server, home, by, noInternet = !network, stillAway = retry.stillAway) ?: return
+    val b = SendQueue.banner(offline, all, chat, server, home, by, noInternet = !network, stillAway = retry.stillAway, says = says) ?: return
     val reserve = if (offline) SendQueue.banner(true, all, chat, server, home, by, stillAway = true)?.text else null
     Notice(C.amberBg, C.amber, {
         Column(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {

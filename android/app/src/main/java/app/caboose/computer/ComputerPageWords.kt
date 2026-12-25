@@ -223,6 +223,11 @@ object ComputerPageWords {
 
     /** Why a question has no answer, or not all of it. */
     fun notAnswered(not: Asked.Not, given: String, now: Long, zone: ZoneId = ZoneId.systemDefault()): Line {
+        if (not.had) return Line(when {
+            not.refusal == null && (not.said == ComputerDesk.Said.NotReached || not.said is ComputerDesk.Said.Later) -> "The line to ${ComputerWords.name(given)} broke."
+            not.refusal?.why == ComputerWhy.Expired || not.refusal?.why == ComputerWhy.NotFound -> "The answer is not at ${ComputerWords.name(given)} any more."
+            else -> notAnswered(not.copy(had = false), given, now, zone).title.removeSuffix(" You can ask again.")
+        }, "It may have the question already. You can ask again.")
         not.refusal?.let { ComputerWords.notAnswered(it.why, given) }?.let { return Line(it) }
         return when (not.said) {
             ComputerDesk.Said.Removed, ComputerDesk.Said.TooLarge, is ComputerDesk.Said.Paused, is ComputerDesk.Said.Later, ComputerDesk.Said.NotReached, ComputerDesk.Said.NotChecked -> said(not.said, given, now, zone)
@@ -230,6 +235,14 @@ object ComputerPageWords {
             else -> null
         } ?: Line(FAILED)
     }
+
+    const val USE_CHATS = "Use it for my chats"
+    const val STOP_CHATS = "Stop using it for chats"
+    /** Whether the chats of this phone go there. Only the person decides that. */
+    fun chats(used: Boolean, given: String, /** Who has them after that. */ after: String = "") = if (used) Line("$given answers your chats.", "A question waits here while $given cannot answer." + if (after.isEmpty()) "" else " When you stop, ${chatsGo(after, small = true)}") else Line("$given can answer your chats.", "They go there once you say so.")
+
+    /** Before the chats leave a computer. */
+    fun chatsGo(after: String, small: Boolean = false) = (if (small) "your" else "Your") + " chats go to $after, and so does a question that waits."
 
     /** The value of one computer in Settings and in the list of all. Blank until it was asked. */
     fun setting(view: ComputerDesk.View, network: Boolean, now: Long): ComputerWords.Setting {

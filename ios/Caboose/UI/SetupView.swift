@@ -224,6 +224,7 @@ struct CheckCard: View {
         case .trouble(let code): return (Ink.red, "The server has a fault", "It answered with error \(code). Check again in a moment.")
         case .noAnswer: return (Ink.red, "Cannot reach this address", guessed ? "Only https was tried. A server at home often uses http." : "")
         case .shut: return (Ink.red, "The computer is there, but lets nobody in", guessed ? "Only https was tried. A server at home often uses http." : "No model server is open to other devices at this address. The program may only answer its own computer.")
+        case .waits(let said): return (Ink.red, said, "")
         case .noName: return (Ink.red, "Cannot reach this address", "No server has this name. Is this phone on the right network?")
         }
     }

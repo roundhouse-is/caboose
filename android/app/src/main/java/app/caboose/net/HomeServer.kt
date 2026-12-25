@@ -66,6 +66,6 @@ object HomeServer {
         Checked.NoList -> if (port) 3 else 5; is Checked.Trouble, is Checked.NotAllowed -> 4
         // A typed port says which program is meant. Without one, a web page beside closed ports says only that the computer is on.
         Checked.NotAServer -> if (port) 5 else 7; Checked.Shut -> 6
-        Checked.NoName -> 7; Checked.NoAnswer -> 8; Checked.BadAddress -> 9
+        Checked.NoName -> 7; Checked.NoAnswer -> 8; is Checked.Waits, Checked.BadAddress -> 9
     }
 }

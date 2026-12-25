@@ -56,6 +56,8 @@ data class ModelServer(
     val ready get() = url.isNotBlank() && !needsKey
     fun typedFor(job: ModelJob) = typed.filter { it.job == job.key }.map { it.model }
     fun type(model: String, job: ModelJob) = if (model in typedFor(job)) this else copy(typed = typed + TypedModel(model, job.key))
+    /** The computer of the person that this is, if it is one. */
+    val computer: String? get() = app.caboose.computer.ComputerServer.id(url)
     /** The known service behind this address, if it is one. */
     val service: Service? by lazy { if (login.isEmpty()) Service.at(url) else Service.ChatGpt }
     /** True when a typed address, or a service with a key, is this server. One that was signed in to is never meant by its address. */
@@ -71,8 +73,8 @@ data class ModelServer(
     val listPath get() = paths[LIST] ?: service?.list ?: "/v1/models"
     /** Where a model answers that takes only the Responses format, beside chat completions. */
     val responsesPath get() = paths[RESPONSES] ?: service?.paths?.get(RESPONSES) ?: path(ModelJob.Chat).replace(Regex("chat/completions$"), "responses")
-    /** False for a job of which a known service does not say where it is. */
-    fun does(job: ModelJob) = service?.does(job.at) != false || job.at.key in paths
+    /** False for a job of which a known service does not say where it is, and for one that no computer of the person does yet. */
+    fun does(job: ModelJob) = if (computer != null) app.caboose.computer.ComputerServer.does(job) else service?.does(job.at) != false || job.at.key in paths
     /** Another address or key for the same server. */
     fun sameLogin(o: ModelServer?) = o != null && url == o.url && key == o.key && needsKey == o.needsKey
 

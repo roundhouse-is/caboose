@@ -41,6 +41,8 @@ nonisolated struct ServerError: Told, Equatable {
     var type = ""
     /// Set when a known service said no for a reason of its own.
     var service: ServiceFault?
+    /// Whoever has the question may have heard it, and nothing here asks a second time by itself.
+    var again = false
     struct Limit: Equatable { var source: String, dollars: Double? }
     var errorDescription: String? { message }
 

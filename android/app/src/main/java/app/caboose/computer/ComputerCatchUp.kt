@@ -9,6 +9,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.net.SocketTimeoutException
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /** What a question is for, as the computer calls it. It puts the person first when several wait. */
@@ -35,10 +36,14 @@ interface ComputerLine {
     suspend fun parcel(contract: Int, parcel: ComputerId, from: Long, take: suspend (ByteArray) -> Unit): Boolean? = null
     /**
      * The question [id], or without a [body] the rest of its answer beginning at [from], each piece as it comes. True when that was all of it.
-     * [IOException] when the line breaks in the middle, and [ComputerRefused] when the computer says why there is no more. Null when it cannot be
+     * [IOException] when the line breaks in the middle, [ComputerRefused] when the computer says why there is no more, and [ComputerServiceFault]. Null when it cannot be
      * read or this line has no questions.
      */
     suspend fun question(contract: Int, id: ComputerId, body: String?, from: Long, use: AskFor = AskFor.Question, take: suspend (ByteArray) -> Unit): Boolean? = null
+    /** A question is on its way, or not any more. Meanwhile the line does not rest, also when the app is away. */
+    fun holds(yes: Boolean) = Unit
+    /** The phone has all of the answer, or the person wants no more of it. */
+    suspend fun lets(contract: Int, question: ComputerId) {}
     /** The phone has the parcel, so the computer may let it go. */
     suspend fun have(contract: Int, parcel: ComputerId) {}
     /** Nobody asks over it any more: its key opens nothing, or this phone has let it go. */
@@ -53,6 +58,8 @@ object ComputerBound {
      * lost ends by its own signs of life long before that, so this is only for a computer that never answers.
      */
     const val READS = 60
+    /** What the contract says of an answer that nobody has taken up. */
+    val KEPT = 30.minutes
     /** What this phone says when it goes. The computer can do without it. */
     val GOODBYE = 10.seconds
     /** A computer tells a phone that is out nothing, also not that somebody put it back. So an open page asks again after this. */

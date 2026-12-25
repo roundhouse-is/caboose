@@ -51,7 +51,7 @@ class WarmUp(private val scope: CoroutineScope, private val running: StateFlow<L
          * if nothing follows them.
          */
         suspend fun read(rh: Rh, model: String, front: List<JsonObject>, tools: JsonArray?, session: String, heard: (ChatEvent) -> Unit = {}) {
-            suspend fun ask(m: List<JsonObject>) = rh.chat(model, JsonArray(m), tools, session, maxTokens = 1) { heard(it) }
+            suspend fun ask(m: List<JsonObject>) = rh.chat(model, JsonArray(m), tools, session, intent = Rh.WARM, maxTokens = 1) { heard(it) }
             if (front.size == 1) try { return ask(front) } catch (e: RhException) { if (e.code in setOf(401, 403)) throw e }
             ask(front + buildJsonObject { put("role", "user"); put("content", ".") })
         }

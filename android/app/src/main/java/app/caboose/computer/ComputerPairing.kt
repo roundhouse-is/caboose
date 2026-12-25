@@ -23,6 +23,10 @@ class ComputerTooMuch : IOException("Too much was sent.")
 class ComputerUnreadable : IOException("The answer cannot be read.")
 /** It did not give a file, and said why. */
 class ComputerRefused(val refusal: Refusal) : IOException("The computer did not give it.")
+/** The line said [why] before anything of a question went out, so nobody can have it. */
+class ComputerNeverLeft(val why: IOException) : IOException(why)
+/** Whoever answers at the computer said no in its own words, and nothing here reads them. */
+class ComputerServiceFault(val status: Int, val body: String) : IOException("Whoever answers there reported a fault.")
 /** What the phone wanted to send has more bytes than a computer takes. Nothing was sent. */
 class ComputerTooLarge : IOException("That is too large.")
 

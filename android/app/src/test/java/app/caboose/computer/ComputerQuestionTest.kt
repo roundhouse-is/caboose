@@ -17,6 +17,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -26,6 +27,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.IOException
+import kotlin.time.Duration.Companion.milliseconds
 
 /** Who answers a question to a computer is shown before the first one goes there, held by `computer/answers.json`. */
 class ComputerQuestionTest {
@@ -56,16 +58,19 @@ class ComputerQuestionTest {
     }
 
     /** A computer that says what stands in the case. */
-    private inner class Scripted(private val states: List<ComputerState?>, private val replies: List<JsonObject> = emptyList(), private val calls: (ComputerCall) -> ComputerCallResult = { ComputerCallResult.Done }) : ComputerLine, ComputerChanges {
+    private inner class Scripted(private val states: List<ComputerState?>, private val replies: List<JsonObject> = emptyList(), private var backs: Int = 0, private val calls: (ComputerCall) -> ComputerCallResult = { ComputerCallResult.Done }) : ComputerLine, ComputerChanges {
         /** Set when a computer that was away can be reached again. */
         val back = CompletableDeferred<Unit>()
-        override suspend fun changed() = back.await()
+        override suspend fun changed() { if (backs-- <= 0) back.await() }
+        val let = CompletableDeferred<String>()
+        override suspend fun lets(contract: Int, question: ComputerId) { let.complete(question) }
         override suspend fun live(contract: Int, after: Long, heard: suspend (ComputerLive) -> Unit) = Unit
         val sent = mutableListOf<String>(); val ids = mutableSetOf<String>(); val uses = mutableSetOf<AskFor>(); val asked = mutableListOf<ComputerCall>()
         private var looks = 0
         /** It says that this phone is out. The line is over then, and waits for nothing. */
-        @Volatile var out = false
-        override suspend fun hello(): ComputerHello { if (out) { back.complete(Unit); throw ComputerRevoked() }; return this@ComputerQuestionTest.hello.copy(computer = "c-1", contract = ComputerVersions(1, 3)) }
+        @Volatile var out = false; @Volatile var refused = 0
+        var onCut: suspend () -> Unit = {}
+        override suspend fun hello(): ComputerHello { if (out) { refused++; back.complete(Unit); throw ComputerRevoked() }; return this@ComputerQuestionTest.hello.copy(computer = "c-1", contract = ComputerVersions(1, 3)) }
         override suspend fun state(contract: Int) = states[minOf(looks++, states.lastIndex)] ?: throw IOException("It is away.")
         override suspend fun call(contract: Int, call: ComputerCall, id: String): ComputerCallResult { asked += call; return calls(call) }
         override suspend fun question(contract: Int, id: ComputerId, body: String?, from: Long, use: AskFor, take: suspend (ByteArray) -> Unit): Boolean? {
@@ -73,7 +78,9 @@ class ComputerQuestionTest {
             val r = replies[sent.size]; ids += id
             sent += if (body == null) "from $from" else Json.parseToJsonElement(body).jsonObject.let { assertEquals("hello", it.word("ask")); it.word("model")!! }
             r.word("text")?.let { take(it.toByteArray()) }
+            if (r["cut"] != null) onCut()
             if (r["cut"] != null) throw IOException("The line broke.")
+            r.word("status")?.let { throw ComputerServiceFault(it.toInt(), r.word("fault")!!) }
             r.word("why")?.let { throw ComputerRefused(Refusal.read("""{"error":{"type":"caboose","code":"$it"}}""")!!) }
             return true
         }
@@ -81,20 +88,22 @@ class ComputerQuestionTest {
     private fun desk(line: ComputerLine): ComputerDesk {
         val store = ComputerStore(File(tmp.newFolder(), "computer"), PlainBox())
         store.connected("c-1", store.meets("c-1", "key-1", typed = false), hello.copy(computer = "c-1"), NOW)
-        return ComputerDesk(store, "c-1", { _, _ -> line }) { NOW }
+        return ComputerDesk(store, "c-1", { _, _ -> line }, kept = 100.milliseconds) { NOW }
     }
     private val question = JsonObject(mapOf("ask" to JsonPrimitive("hello")))
     private fun soon(test: suspend CoroutineScope.() -> Unit) = runBlocking { withTimeout(20_000, test) }
 
     @Test fun aQuestionGoesOnlyToWhoWasShownAndKeepsItsId() = soon {
-        val cases = all["asks"]!!.jsonArray.map { it.jsonObject }; assertEquals(16, cases.size)
+        val cases = all["asks"]!!.jsonArray.map { it.jsonObject }; assertEquals(24, cases.size)
         for (c in cases) {
-            val name = c.word("name"); val line = Scripted(c["states"]!!.jsonArray.map { if (it == JsonNull) null else state(it) }, c["replies"]!!.jsonArray.map { it.jsonObject }); val desk = desk(line)
+            val name = c.word("name"); val line = Scripted(c["states"]!!.jsonArray.map { if (it == JsonNull) null else state(it) }, c["replies"]!!.jsonArray.map { it.jsonObject }, c["back"]?.jsonPrimitive?.int ?: 0); val desk = desk(line)
             c.words("shown").forEach { desk.sees(it) }
             val got = StringBuilder(); val end = desk.ask("q-1", question) { got.append(it.decodeToString()) }
             assertEquals(name, c.words("sent"), line.sent); assertTrue(name, line.ids.all { it == "q-1" }); assertEquals(name, c.word("got").orEmpty(), got.toString())
-            assertEquals(name, c.word("end"), when (end) { Asked.Whole -> "whole"; Asked.Nobody -> "nobody"; is Asked.NotSeen -> "notSeen ${end.by.service.service}"; is Asked.Not -> "not" })
-            if (end is Asked.Not) assertEquals(name, c.words("says").single(), ComputerPageWords.notAnswered(end, "Home computer", NOW).title)
+            assertEquals(name, c.word("end"), when (end) { Asked.Whole -> "whole"; Asked.Nobody -> "nobody"; is Asked.NotSeen -> "notSeen ${end.by.service.service}"; is Asked.Not -> "not"; is Asked.Fault -> "fault ${end.status} ${end.body}" })
+            assertEquals(name, c["had"]?.jsonPrimitive?.boolean, (end as? Asked.Not)?.had)
+            if (end == Asked.Whole) assertEquals(name, "q-1", line.let.await())
+            if (end is Asked.Not) assertEquals(name, c.words("says"), ComputerPageWords.notAnswered(end, "Home computer", NOW).let { l -> listOf(l.title, l.rest).take(c.words("says").size) })
         }
     }
 
@@ -130,6 +139,14 @@ class ComputerQuestionTest {
             if (later) { desk.view.first { it.reach == ComputerDesk.Reach.NotHere }; line.out = true; line.back.complete(Unit) }
             assertEquals("$use, later: $later", Asked.Not(ComputerDesk.Said.Removed), work.await()); assertEquals(emptyList<String>(), line.sent)
         }
+    }
+
+    /** The page hears it while an answer is on its way, and the line that broke is not waited for any more. */
+    @Test fun anAnswerToAPhoneThatIsOutEnds() = soon {
+        val line = Scripted(listOf(state(all["asks"]!!.jsonArray[6].jsonObject["states"]!!.jsonArray[0])), List(200) { JsonObject(if (it == 0) mapOf("text" to JsonPrimitive("ab"), "cut" to JsonPrimitive(true)) else emptyMap()) }); val desk = desk(line)
+        line.onCut = { line.out = true; desk.refresh() }; val got = StringBuilder()
+        val end = async(Dispatchers.Default) { withTimeoutOrNull(5_000) { desk.ask("q-1", question) { got.append(it.decodeToString()) } } }
+        assertEquals(Asked.Not(ComputerDesk.Said.Removed, had = true), end.await()); assertEquals("ab", "$got"); assertEquals(listOf("computer"), line.sent); assertEquals("nobody asks on", 1, line.refused)
     }
 
     /** Nobody has to say yes for it, and its line is there once. */

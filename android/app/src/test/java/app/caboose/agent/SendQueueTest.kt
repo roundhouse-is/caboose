@@ -32,6 +32,7 @@ class SendQueueTest {
     @Test fun theBannerCountsEverythingOfflineAndOtherChatsOnline() {
         assertNull(SendQueue.banner(false, listOf(q(1)), "c"))
         assertEquals(SendQueue.Banner("OFFLINE"), SendQueue.banner(true, emptyList(), "c"))
+        assertEquals("a computer says it itself", SendQueue.Banner("Studio is paused. 1 queued."), SendQueue.banner(true, listOf(q(1)), "c", says = "Studio is paused."))
         assertEquals(SendQueue.Banner("OFFLINE. 2 queued.", "d"), SendQueue.banner(true, listOf(q(1), q(2, chat = "d")), "c"))
         assertEquals(SendQueue.Banner("1 queued in another chat.", "d"), SendQueue.banner(false, listOf(q(1), q(2, chat = "d")), "c"))
         assertEquals("c", SendQueue.banner(false, listOf(q(1)), null)?.open)

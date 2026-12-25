@@ -502,6 +502,8 @@ fun ServerScreen(app: AppVm, id: String, onBack: () -> Unit, onOpen: (String) ->
     fun leave() { app.forms.close(id); onBack() }
     LaunchedEffect(sv == null) { if (sv == null) leave() }
     if (sv == null) return
+    // It has no address and no key to type, and its other pages stand under its own row in Settings.
+    if (sv.computer != null) { ComputerServerPage(app, sv, links[id], ::leave); return }
     val f = remember(id) { app.forms.of(id, sv) }
     val chats = s.of(ModelJob.Chat).id == id
     var removing by remember { mutableStateOf(false) }

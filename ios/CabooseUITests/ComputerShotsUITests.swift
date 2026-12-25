@@ -158,6 +158,23 @@ final class ComputerShotsUITests: ScreenTest {
     /// The way back from "Not this one".
     private func refused() { connected("refused"); seen("This phone does not use Fernwood AI."); shots("99-refused"); tap("Use it again"); XCTAssert(button("Use it again").waitForNonExistence(timeout: patience)) }
 
+    /// A computer for the chats, from its page to the answer, and what the chat says when it cannot answer now.
+    private func chats() {
+        func chat(_ name: String, _ words: String, _ says: String) {
+            connected(words); tap("Use it for my chats"); XCTAssert(button("Stop using it for chats").waitForExistence(timeout: patience))
+            if name == "112-answer" { if large { app.swipeDown() }; shots("111-in-use"); tap("Disconnect"); seen("Your chats go to"); shots("111-disconnect-in-use"); tap("Stay") }
+            app.buttons["Done"].firstMatch.tap(); tap("New chat"); say("What do I pack for three rainy days?"); seen(says); shot(name)
+        }
+        connected("ai"); XCTAssert(button("Use it for my chats").waitForExistence(timeout: patience)); shots("110-use-it")
+        chat("112-answer", "ai", "boots and a warm layer")
+        openSettings(); tap("Your computer"); seen("answers your chats"); if large { app.swipeUp() }; tap("Stop using it for chats"); XCTAssert(button("Use it for my chats").waitForExistence(timeout: patience))
+        chat("113-quiet", "home", "boots and a warm layer"); XCTAssert(button("Not this one").exists)
+        chat("114-waits", "ai+waits", "getting ready")
+        chat("115-paused", "ai+paused", "paused until")
+        chat("117-asks", "internet", "Fernwood AI answers your questions."); tap("Go on"); seen("boots and a warm layer")
+        connected("ai"); tap("Use it for my chats"); back(); tap("Server"); shots("118-server")
+    }
+
     private func dark() { theme = "dark"; large = true }
     func testConnectLight() { connect() }
     func testConnectDarkLargest() { dark(); connect() }
@@ -177,6 +194,8 @@ final class ComputerShotsUITests: ScreenTest {
 
     func testAllMyFilesLight() { allMyFiles() }
     func testAllMyFilesDarkLargest() { dark(); allMyFiles() }
+    func testChatsLight() { chats() }
+    func testChatsDarkLargest() { dark(); chats() }
     func testRefusedLight() { refused() }
     func testRefusedDarkLargest() { dark(); refused() }
 

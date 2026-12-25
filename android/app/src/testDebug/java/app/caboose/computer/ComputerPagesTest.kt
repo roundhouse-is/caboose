@@ -373,7 +373,7 @@ class ComputerPagesTest {
 
     /** The lines of [pretend], but for what [change] makes of each. */
     private fun odd(pretend: PretendComputers, bound: Duration = 30.seconds, now: () -> Long = { NOW }, change: (ComputerLine) -> ComputerLine) =
-        ComputerDesk(store, PretendComputers.FIRST, { id, _ -> change(pretend.line(id)) }, bound, now)
+        ComputerDesk(store, PretendComputers.FIRST, { id, _ -> change(pretend.line(id)) }, bound, now = now)
     private fun fullDisk() = File(dir.root, "known.json.new").mkdirs()
 
     /** The page says which of the two, and the row that it does not go on like this. */

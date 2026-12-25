@@ -25,7 +25,7 @@ class ImageMaker(private val s: Settings, /** What the server with the Images jo
     private fun find(id: String) = models.firstOrNull { it.id == id }
     private val current get() = Jobs.use(s, ModelJob.Images)?.model ?: throw RhException("No image model is chosen. Pick one in Settings.")
     /** The model that drew a picture, as long as the server lists it. When another one drew some of its takes, the last is taken. */
-    private fun listed(drew: String?) = drew?.substringAfterLast(", ")?.takeIf { models.isEmpty() || find(it) != null } ?: current
+    private fun listed(drew: String?) = drew?.substringAfterLast(", ")?.takeIf { (models.isEmpty() || find(it) != null) && Jobs.use(s, ModelJob.Images) != null } ?: current
     /** The same to draw from words. The model that changed the picture may not be able to. */
     private fun drawer(drew: String?) = listed(drew).takeIf(::draws) ?: current
     private fun draws(id: String) = find(id)?.needsPicture != true
