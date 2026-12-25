@@ -120,7 +120,7 @@ Text from mail, pages and files stays inside its markers, such as `<email_data t
 
 Private keys and the tokens of well-known services are blanked in every result. In JSON the whole value of a field such as `password`, `db_password` or `accessToken` goes, also where the JSON stands inside a string.
 
-The arguments of a call follow the same rules. For a connected server a field named `code`, `otp` or `token` goes as well. They stay JSON, and a call without a secret keeps its bytes. The cleaned form is written once and is the same in every later turn. A reference to a code is replaced. A skipped call that lost a value has no **Ask again**, because it could not be made as it was.
+The arguments of a call follow the same rules. For a connected server a field named `code`, `otp` or `token` goes as well. They stay JSON, and a call without a secret keeps its bytes. The cleaned form is written once and is the same in every later turn. A reference to a code is replaced. A skipped call that lost a value has no **Ask again**, because it could not be made as it was, and **Go on** of a run on Android says so instead of asking.
 
 Rules find most secrets and not all: a password in plain words in a mail can stay, as it can in an answer. `kept.json` and `kept-asked.json` in the test resources hold cases for results and for arguments. Both apps run them.
 
