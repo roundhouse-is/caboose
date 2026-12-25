@@ -527,7 +527,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             val groups = worked?.papers ?: remember(state, files, known) { if (known) FolderPapers.groups(state.papers, files) else emptyList() }
             FolderShopTop(shopPage, id, f, state.mails, entries, files, closed, shopActs, snack, onOpenMail = { see(it) }, onOpenFile = { view(it) })
             val workPart: @Composable () -> Unit = { WorkPart(work, onOpen = { ask(it.id) }, onRetry = { ask(it.id, retry = true) }) { workAll = true } }
-            if (shopRole == null && !isHealth && RecipePage(f, bills, billsNav, state, files, today, closed, snack, onAdd = { addingAt = AddChoice.Bill to null }, onWhere = { where = true },
+            if (shopRole == null && !isHealth && RecipePage(f, bills, billsNav, state, files, today, closed, snack, scope, onAdd = { addingAt = AddChoice.Bill to null }, onWhere = { where = true },
                     covered = medicalMails.keys, onOpenPaper = { p -> see(p) }, onPay = onPay,
                     papers = { add -> PapersPart(id, groups, 0, PaperActs(!closed, { view(it) }, { see(it.id) }, ::notThis, null, ::reread, rereading, medical = medicalMails.keys, locked = lockedMails, privacy = ::mark), showAddButton = add,
                         billLine = if (f.kind == Folder.BILLS) ({ m -> BillMail.mailLine(m, entries, today, mails) }) else null,

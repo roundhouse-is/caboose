@@ -32,6 +32,7 @@ import app.caboose.folders.Folder
 import app.caboose.mail.*
 import app.caboose.net.told
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -81,8 +82,8 @@ internal fun MaybePage(f: Folder, view: BillsView, nav: BillsNav, state: FolderS
 
 /** The one thing of a bill that could not be read or is in doubt, beside its paper: whether it has to be paid, the account, the total, or the day to pay by. */
 @Composable
-internal fun MissingPage(f: Folder, c: BillCase, cases: List<BillCase>, state: FolderState, files: List<FolderFile>, covered: Set<Long>, today: LocalDate, onPaper: (Long) -> Unit, snack: SnackbarHostState, onBack: () -> Unit) {
-    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+internal fun MissingPage(f: Folder, c: BillCase, cases: List<BillCase>, state: FolderState, files: List<FolderFile>, covered: Set<Long>, today: LocalDate, onPaper: (Long) -> Unit, snack: SnackbarHostState, /** Not one of this page, which an answer closes. */ scope: CoroutineScope, onBack: () -> Unit) {
+    val ctx = LocalContext.current
     val ask = BillsPage.ask(c.info)
     fun fill(said: String, more: Boolean, word: suspend (FolderWork) -> FolderEntry?) {
         FolderDesk.word(ctx, f.id) { w -> val old = word(w) ?: return@word; scope.launch { if (snack.offerUndo(ctx, said)) FolderDesk.word(ctx, f.id) { it.undo(f.id, entries = listOf(old)) } } }

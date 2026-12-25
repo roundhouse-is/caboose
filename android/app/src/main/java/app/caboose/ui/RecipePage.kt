@@ -33,6 +33,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.folders.*
 import app.caboose.mail.Linked
 import app.caboose.mail.MailHub
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -110,12 +111,13 @@ internal fun rememberBillsView(f: Folder?, work: BillsWork?): BillsView? {
 @Composable
 internal fun RecipePage(
     f: Folder, view: BillsView?, nav: BillsNav, state: FolderState, files: List<FolderFile>, today: LocalDate, closed: Boolean, snack: SnackbarHostState,
+    /** Of the folder page, which stays when a page in it closes, so that an Undo still works then. */ scope: CoroutineScope,
     onAdd: () -> Unit, onWhere: () -> Unit, /** The rows under the lock, see [PrivatePapers.covered]. */ covered: Set<Long>, onOpenPaper: (paper: Long) -> Unit, /** The last one is true for a medical bill whose paper asks here, so that it asks in the chat too. */ onPay: (File?, String, app.caboose.bills.Bill?, Boolean) -> Unit,
     papers: @Composable (showAdd: Boolean) -> Unit, mails: @Composable () -> Unit, work: @Composable () -> Unit = {},
     health: HealthLink? = null, onOpenFolder: (Long) -> Unit = {}, onAgain: (FolderMail) -> Unit = {}, onNotThis: (FolderMail) -> Unit = {}, locked: Map<Long, String> = emptyMap(),
     startCase: Long? = null, startCancel: Boolean = false,
 ): Boolean {
-    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current
     val recipe = remember(f.recipe) { Recipes.of(f.recipe) } ?: return false
     val cases = view?.cases.orEmpty(); val senders = view?.maybes.orEmpty().size; val first = view?.first == true
     val parts = remember(recipe, cases, today, senders, first) { RecipeParts.of(recipe, cases, today, senders, first) } ?: return false
@@ -186,7 +188,7 @@ internal fun RecipePage(
     val at = nav.at
     val showing = at.removePrefix("bill:").takeIf { it != at }?.toLongOrNull()?.let { BillCases.with(it, cases) }
     when {
-        showing != null && BillsPage.asks(showing) && !closed -> MissingPage(f, showing, cases, state, files, covered, today, onPaper = onOpenPaper, snack = snack) { nav.back() }
+        showing != null && BillsPage.asks(showing) && !closed -> MissingPage(f, showing, cases, state, files, covered, today, onPaper = onOpenPaper, snack = snack, scope = scope) { nav.back() }
         showing != null -> {
             val step = state.bills.firstOrNull { it.first.id == showing.id }?.first
             val paper = step?.let { e -> state.mails.firstOrNull { it.id == e.sourceId } }

@@ -1,0 +1,52 @@
+package app.caboose.ui
+
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.platform.app.InstrumentationRegistry
+import app.caboose.folders.*
+import app.caboose.data.AppDb
+import app.caboose.mail.MailHub
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import java.util.Locale
+
+/** What the person says of a bill closes the page that asked, or makes one bill of two, and Undo still brings the bill back. */
+class BillUndoUiTest {
+    @get:Rule val page = createAndroidComposeRule<ComponentActivity>()
+    private val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+    private val dao = FolderDesk.dao(ctx); private val seed = BillsPageSeed(ctx); private var folder = 0L
+
+    @Before fun clean(): Unit = runBlocking { Locale.setDefault(Locale.US); dao.clear(); FolderReadStatus.clear() }
+    @After fun tidy(): Unit = runBlocking { dao.clear(); AppDb.get(ctx).mailReads().clear(); FolderReadStatus.clear(); MailHub.accounts(ctx).all.toList().forEach { MailHub.accounts(ctx).remove(it.id) } }
+
+    private fun open(mode: BillsPageSeed.Mode, bill: String, copy: Boolean = false) {
+        val step = runBlocking { folder = seed.folder(mode); if (copy) seed.copy(bill); seed.step(bill) }
+        page.setContent { CabooseTheme("light") { FolderPage(folder, FolderSpot.bill(step)) {} } }
+    }
+    private fun tap(text: String) {
+        page.waitUntil("$text is there", 10_000) { page.onAllNodes(hasText(text) and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
+        page.onAllNodes(hasText(text) and hasClickAction()).onLast().let { runCatching { it.performScrollTo() }; it.performClick() }
+    }
+    private fun bills(name: String) = runBlocking { dao.entriesOnce(folder).filter { !it.gone && FolderBill.of(it)?.payee == name } }
+    private fun until(what: String, test: () -> Boolean) = page.waitUntil(what, 10_000) { test() }
+
+    @Test fun undoAfterNothingToPayBringsTheBillBack() {
+        open(BillsPageSeed.Mode.CHECKS, "Dune Books")
+        val before = bills("Dune Books")
+        tap("Nothing to pay"); until("the bill is out") { bills("Dune Books").isEmpty() }
+        tap("Undo"); until("the bill is back") { bills("Dune Books").isNotEmpty() }
+        assertEquals(before, bills("Dune Books"))
+    }
+
+    @Test fun undoAfterSameBillPartsTheCopyFromItsBillAgain() {
+        open(BillsPageSeed.Mode.CHECKS, "Fennel Dental", copy = true)
+        fun asks() = bills("Fennel Dental").mapNotNull { FolderBill.of(it) }.count { it.join == BillJoin.ASK }
+        tap("Same bill"); until("they are one bill") { asks() == 0 }
+        tap("Undo"); until("the page asks again") { asks() == 1 }
+    }
+}
