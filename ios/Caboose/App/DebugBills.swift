@@ -141,7 +141,7 @@ extension Debug {
         if mode == "page-checks" {
             func code(_ amount: String, _ account: String = "DE89370400440532013000") -> String { "BCD\n002\n1\nSCT\n\nBill\n\(account)\n\(amount)\n\n\nR-7" }
             func kept(_ name: String, _ amount: String, _ paper: [(String, String)], _ currency: String = "EUR", codes: [String]? = nil, why: String = "") {
-                bill(name, day("2026-12-10"), with(pay(amount, currency, "2026-12-30", "one_off")) { $0.account = iban; $0.check = true; $0.why = why }, paper: paper + [("IBAN", iban)], codes: codes)
+                bill(name, day("2026-12-10"), with(pay(amount, currency, "2026-12-30", "one_off")) { $0.account = iban; $0.join = BillJoin.new; $0.check = true; $0.why = why }, paper: paper + [("IBAN", iban)], codes: codes)
             }
             let one = [("Total, EUR", "84.00")]
             kept("Fennel Dental", "48.50", [("Total, EUR", "48.50")])
