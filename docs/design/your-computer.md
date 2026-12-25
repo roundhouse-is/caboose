@@ -134,7 +134,7 @@ The phone finds any file of the computer only while **All my files** is on for i
 | It is off | One sentence behind the way to add a folder, which is the smaller step: where the switch is. There is no button that could only fail |
 | It is switched on there | **All my files** stands under the folders at once. It leads to a search by name. The computer does at most two searches at a time, so a tap on **Search** begins one, not each letter |
 | Something was found | Name, place and size, the newest first, and whether there may be more. Only the person sees this list |
-| The person taps a file | The phone asks for face, finger or PIN, and says which file comes from where. It signs for this one file with a key that opens only after that. Then the file comes like one of a folder |
+| The person taps a file | The phone asks for face, finger or PIN, and says which file comes from where. It signs for this one file with a key that opens only after that. Each computer has a key of its own, which goes when the computer is disconnected. When the computer cannot be reached, only a tap asks again. Then the file comes like one of a folder |
 | The person does not confirm it | Nothing is fetched, and **Try again** asks once more |
 | The phone has no screen lock | It says that it needs one. There is no search |
 | The list is older than 10 minutes | The computer has let go of it. The phone says to search again |
@@ -152,6 +152,7 @@ The computer says whether it answers by itself or through one of its services. T
 | The person says **Not this one** | The computer hears it, and says who answers instead. Another new name brings the line again. The page of the computer has the way back, **Use it again** |
 | Work in the background has a question | It waits until the person has seen the name |
 | The name was seen before | The question goes. The phone remembers the service by its id, also over a restart |
+| The phone was started again and the computer is off | The phone says that the computer cannot be reached, never that nobody answers there. Work in the background waits for it |
 | Somebody else answers by the time the question arrives | Each question names the one that was shown, so the computer refuses it. The phone asks again who answers, and sends the same question only to somebody whose name was seen |
 | The service is removed before the first word | One sentence says that it has ended, and that the person can ask again |
 | The line breaks in the middle | The rest is fetched from where it stopped. Nothing is asked twice |
