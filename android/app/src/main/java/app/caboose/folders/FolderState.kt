@@ -237,6 +237,11 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     val unknownBills: Set<Long> by lazy { unknownCases.flatMap { c -> c.papers.map { it.step } }.toSet() }
     /** Also what may be a second copy of a bill that is listed: that one asks for the money, or is paid, and the page asks whether they are the same. */
     private val unknownCases by lazy { if (bills.isEmpty()) emptyList() else BillCases.of(this, zone, today).filter { it.unknown || it.open && it.compare?.rule == BillJoin.COPY } }
+    /** The open bills that are not called late on the day after theirs, because a direct debit may have paid them and the page asks that then. Notices are planned ahead. */
+    val collectedBills: Set<Long> by lazy {
+        if (bills.none { it.second.paper == BillPaper.DEBIT }) emptySet()
+        else BillCases.of(this, zone, today.plusYears(1)).filter { c -> c.unknown && c.compare?.let { maxOf(it.here.info.paid, it.there.info.paid) <= "${c.due?.plusDays(1)}" } == true }.map { it.id }.toSet()
+    }
     /** Those of [unknownBills] that wait for the person's answer, see [BillCase.asked]: one step for each bill, soonest first. A notice asks about them, and does not call them open. */
     val askedBills: List<FolderEntry> by lazy { unknownCases.filter { it.asked != null }.map { it.id }.toSet().let { l -> stepCards.filter { it.id in l && it.who == "person" }.sortedWith(compareBy({ it.due.ifEmpty { "9999" } }, { it.id })) } }
     /** Every open step of the person, soonest first. An answer by mail or a word that it is done leaves no row. */

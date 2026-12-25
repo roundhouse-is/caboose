@@ -363,6 +363,14 @@ nonisolated struct FolderState: Sendable {
     var unknownBills: Set<Int> { Set(unknownCases.flatMap { $0.papers.map(\.step) }) }
     /// Also what may be a second copy of a bill that is listed: that one asks for the money, or is paid, and the page asks whether they are the same.
     private var unknownCases: [BillCase] { unknown { bills.isEmpty ? [] : BillCases.of(self, zone: zone, today: today).filter { $0.unknown || $0.open && $0.compare?.rule == BillJoin.copy } } }
+    /// The open bills that are not called late on the day after theirs, because a direct debit may have paid them and the page asks that then. Notices are planned ahead.
+    var collectedBills: Set<Int> {
+        guard bills.contains(where: { $0.1.paper == BillPaper.debit }) else { return [] }
+        return Set(BillCases.of(self, zone: zone, today: today.plus(days: 365)).filter { c in
+            guard c.unknown, let ask = c.compare, let due = c.due else { return false }
+            return max(ask.here.info.paid, ask.there.info.paid) <= due.plus(days: 1).iso
+        }.map(\.id))
+    }
     /// Those of `unknownBills` that wait for the person's answer, see `BillCase.asked`: one step for each bill, soonest first. A notice asks about them, and does not call them open.
     var askedBills: [FolderEntry] {
         let l = Set(unknownCases.filter { $0.asked != nil }.map(\.id))

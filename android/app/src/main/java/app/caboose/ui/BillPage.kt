@@ -51,7 +51,7 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
     fun paid() { say("Marked paid") { w -> (if (c.unknown) w.oldPaid(f.id, setOf(c.id)) else listOfNotNull(FolderCare(w).done(f.id, c.id))).takeIf { it.isNotEmpty() }?.let { ids -> { x: FolderWork -> x.untell(f.id, ids) } } } }
     fun owed() { say("Marked not paid yet") { w -> w.notPaidYet(f.id, c.id)?.let { old -> { x: FolderWork -> x.undo(f.id, entries = listOf(old)) } } } }
     fun move(key: String) { moving = false; say("Moved to ${BillSections.heading(key)}") { w -> w.moveBill(f.id, c.id, key)?.let { old -> { x: FolderWork -> x.undo(f.id, entries = listOf(old)) } } } }
-    fun join(same: Boolean) { say(if (same) "Joined to the bill" else "Kept apart") { w -> w.joinBill(f.id, c.compare?.here?.step ?: c.id, same)?.let { old -> { x: FolderWork -> x.undo(f.id, entries = listOf(old)) } } } }
+    fun join(same: Boolean) { say(if (same) "Joined to the bill" else "Kept apart") { w -> w.joinBill(f.id, c.compare?.here?.step ?: c.id, same, c.compare?.there?.step ?: 0)?.let { old -> { x: FolderWork -> x.undo(f.id, entries = listOf(old)) } } } }
     fun unpaid(done: FolderEntry?) { if (done != null) say("Marked unpaid") { w -> w.unpaid(f.id, c, done).let { old -> { x: FolderWork -> x.undo(f.id, entries = old) } } } }
     val earlierPaid = c.earlier
     val receiptMail = remember(state, c.paidProof) {

@@ -50,7 +50,7 @@ data class BillCase(
 /** One paper of a case: the step it made, the mail or file it came from, what it is and the day it came. */
 data class CasePaper(val step: Long, val mail: Long, val label: String, val day: LocalDate?, val info: FolderBill.Info)
 
-/** The papers to compare side by side. [rule] is the row of the matching table, [why] what speaks for it. [here] is the paper that came, whose step takes the answer, [there] the newest of the case it may belong to. */
+/** The papers to compare side by side. [rule] is the row of the matching table, [why] what speaks for it. [here] is the paper that came, [there] the newest of the case it may belong to, or the direct debit that may have paid it. */
 data class Compare(val rule: Int, val why: String, val here: CasePaper, val there: CasePaper, val other: Long) {
     /** True when the two are to be paid into different accounts, so that both are shown. */
     val accounts: Boolean get() = BillJoin.payInto(here.info).let { a -> a.isNotEmpty() && BillJoin.payInto(there.info).let { it.isNotEmpty() && it != a } }
@@ -232,6 +232,13 @@ object BillCases {
             val at = groups.indexOfFirst { it.head.id == ask.ask }.takeIf { it >= 0 && it != i } ?: return@forEachIndexed
             val there = cases[at].current!!; val here = cases[i].current!!; val on = if (!cases[i].open && cases[at].open) at else i
             asks.putIfAbsent(on, Compare(ask.rule, why(ask.rule, here.info, there.info), here, there, cases[if (on == i) at else i].id))
+        }
+        // Once a bill would be late, it is asked about with the direct debit that may have paid it. The later of the two is the paper that came.
+        val late = groups.indices.filter { i -> cases[i].let { it.open && !it.unknown && it.due != null && it.due < today } && i !in asks }
+        BillJoin.collected(late.map(groups::get), groups, asks.values.flatMap { listOf(it.here.step, it.there.step) }.toSet(), today).forEach { (bill, debit) ->
+            val on = groups.indexOfFirst { it.head.id == bill }; val from = cases.first { c -> c.papers.any { it.step == debit } }
+            val pair = listOf(cases[on].current!!, from.papers.first { it.step == debit }).sortedBy { p -> bills.indexOfFirst { it.first.id == p.step } }
+            asks[on] = Compare(BillJoin.SETTLES, why(BillJoin.SETTLES, pair[1].info, pair[0].info), pair[1], pair[0], from.id)
         }
         return cases.mapIndexed { i, c -> val compare = asks[i] ?: return@mapIndexed c
             c.copy(compare = compare).let { if (it.open && compare.rule >= BillJoin.COPY && cases.none { o -> o.id == compare.other && o.open } && it.papers.none { p -> p.info.owed }) it.asUnknown else it } }

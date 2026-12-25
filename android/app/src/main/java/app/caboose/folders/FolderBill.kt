@@ -39,6 +39,8 @@ object FolderBill {
         val typed: List<String> = emptyList(), val noDay: Boolean = false,
         /** The person said that it is not paid yet, so it is open however old it is. */
         val owed: Boolean = false,
+        /** The person said that the direct debit of the same sum did not pay it, see [BillJoin.collected]. They are asked that once. */
+        val apart: Boolean = false,
         /** What the paper itself said, where the words of the person about the bill of its mail stand now, see [carry]. */
         val held: Held? = null,
         /** The words of a bill to pay say that there may be nothing to pay: [Bill.CREDIT] or [Bill.COLLECTED], else blank. */
@@ -204,7 +206,7 @@ object FolderBill {
         if (new.paper in BillPaper.settled) return moved
         val sum = if (AMOUNT in old.typed) moved.copy(amount = old.amount, currency = old.currency, check = false, why = "") else moved
         val day = if (DAY in old.typed) sum.copy(due = old.due, counted = false) else if (old.noDay && sum.due.isEmpty()) sum.copy(noDay = true) else sum
-        return day.copy(typed = old.typed, owed = old.owed)
+        return day.copy(typed = old.typed, owed = old.owed, apart = old.apart)
     }
     /** [carried] for the paper that has the bill of its mail, see [one], with what it said itself kept for [released]. [alone] is false for any other: nobody knows whether a sum, a day or a word was about it. */
     fun carry(new: Info, old: Info, alone: Boolean, of: Of = mark(old)): Info {

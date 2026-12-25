@@ -185,7 +185,7 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
         val about = "turn:${e.id}:$by"
         // A day that has passed is said only when the person moved it there.
         // A bill is said 3 days ahead, on its day and once on the day after, and nothing more until a paper or the person changes it.
-        if (FolderBill.of(e) != null) return@flatMap nudges(Nudge.Kind.Turn, about, e, listOf(Stage("before", at(by.minusDays(3)), at(by, LocalTime.MIN)), Stage("last", at(by), at(by.plusDays(1), LocalTime.MIN)), Stage("late", at(by.plusDays(1)), at(by.plusDays(2), LocalTime.MIN))))
+        if (FolderBill.of(e) != null) return@flatMap nudges(Nudge.Kind.Turn, about, e, listOf(Stage("before", at(by.minusDays(3)), at(by, LocalTime.MIN)), Stage("last", at(by), at(by.plusDays(1), LocalTime.MIN)), Stage("late", at(by.plusDays(1)), at(by.plusDays(2), LocalTime.MIN)))).filter { it.at.toLocalDate() <= by || e.id !in s.collectedBills }
         nudges(Nudge.Kind.Turn, about, e, listOf(Stage("before", at(by.minusDays(1)), at(by, LocalTime.MIN)), Stage("last", at(by), at(by.plusDays(1), LocalTime.MIN))))
     }
 

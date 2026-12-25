@@ -18,14 +18,15 @@ class BillPairsTest {
 
     /** Puts in the papers and says the words of [steps], each paper on a later day. "What the last paper became: each case, its sum, its state". */
     private fun after(steps: List<String>, numbers: String): String = runBlocking {
-        val dao = FakeFolders(); var time = Instant.parse("2026-12-15T10:00:00Z").toEpochMilli(); val w = FolderWork(dao, { emptyList() }, { error("no model here") }, clock = { time }, zone = zone); val id = w.bills()
+        val dao = FakeFolders(); var time = Instant.parse("2026-12-15T10:00:00Z").toEpochMilli(); val w = FolderWork(dao, { emptyList() }, { error("no model here") }, clock = { time }, zone = zone); val id = w.bills(); var old: FolderEntry? = null
         suspend fun state() = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone, today)
         suspend fun bills() = dao.entriesOnce(id).filter { FolderBill.of(it) != null }.sortedBy { it.id }
         for ((at, step) in steps.withIndex()) {
             time += 86_400_000
             when (step) {
                 "marked paid" -> FolderCare(w).done(id, state().bills.last().first.id)
-                "same bill", "not the same" -> w.joinBill(id, BillCases.of(state(), zone, today).firstNotNullOf { it.compare }.here.step, step == "same bill")
+                "same bill", "not the same" -> old = BillCases.of(state(), zone, today).firstNotNullOf { it.compare }.let { w.joinBill(id, it.here.step, step == "same bill", it.there.step) }
+                "undo" -> w.undo(id, entries = listOf(old!!))
                 else -> {
                     val paper = json.decodeFromJsonElement(FolderBill.Info.serializer(), data.getValue("papers").jsonObject.getValue(step.removePrefix(before)))
                     val i = paper.copy(number = paper.number.takeIf { numbers == "both" || numbers == if (at == 0) "first" else "second" }.orEmpty())

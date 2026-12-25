@@ -774,7 +774,7 @@ struct BillCasePage: View {
         if let old = desk.word(f, { $0.moveBill(f, step: c.id, to: section) }) { back = Back(said: "Moved to \(BillSections.heading(section))") { undo(f, [old]) } }
     }
     private func join(_ f: Folder, _ c: BillCase, _ same: Bool) {
-        if let old = desk.word(f, { $0.joinBill(f, step: c.compare?.here.step ?? c.id, same: same) }) { back = Back(said: same ? "Joined to the bill" : "Kept apart") { undo(f, [old]) } }
+        if let old = desk.word(f, { $0.joinBill(f, step: c.compare?.here.step ?? c.id, same: same, other: c.compare?.there.step ?? 0) }) { back = Back(said: same ? "Joined to the bill" : "Kept apart") { undo(f, [old]) } }
     }
     private func unpaid(_ f: Folder, _ c: BillCase, _ done: FolderEntry) {
         Task {

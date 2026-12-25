@@ -43,7 +43,7 @@ nonisolated struct BillCase: Equatable, Identifiable, Sendable {
 /// One paper of a case: the step it made, the mail or file it came from, what it is and the day it came.
 nonisolated struct CasePaper: Equatable, Sendable { let step: Int, mail: Int, label: String, day: Day?, info: FolderBill.Info }
 
-/// The papers to compare side by side. `rule` is the row of the matching table, `why` what speaks for it. `here` is the paper that came, whose step takes the answer, `there` the newest of the case it may belong to.
+/// The papers to compare side by side. `rule` is the row of the matching table, `why` what speaks for it. `here` is the paper that came, `there` the newest of the case it may belong to, or the direct debit that may have paid it.
 nonisolated struct Compare: Equatable, Sendable {
     let rule: Int, why: String, here: CasePaper, there: CasePaper, other: Int
     /// True when the two are to be paid into different accounts, so that both are shown.
@@ -258,6 +258,14 @@ nonisolated enum BillCases {
             guard ask.join == BillJoin.ask, g.items.count == 1, let at = groups.firstIndex(where: { $0.head.id == ask.ask }), at != i, let there = cases[at].current, let here = cases[i].current else { continue }
             let on = !cases[i].open && cases[at].open ? at : i
             if asks[on] == nil { asks[on] = Compare(rule: ask.rule, why: why(ask.rule, here.info, there.info), here: here, there: there, other: cases[on == i ? at : i].id) }
+        }
+        // Once a bill would be late, it is asked about with the direct debit that may have paid it. The later of the two is the paper that came.
+        let late = groups.indices.filter { i in asks[i] == nil && cases[i].open && !cases[i].unknown && cases[i].due.map { $0 < today } ?? false }
+        for (bill, debit) in BillJoin.collected(late.map { groups[$0] }, groups, busy: Set(asks.values.flatMap { [$0.here.step, $0.there.step] }), today: today) {
+            guard let on = groups.firstIndex(where: { $0.head.id == bill }), let own = cases[on].current, let from = cases.first(where: { $0.papers.contains { $0.step == debit } }),
+                  let paid = from.papers.first(where: { $0.step == debit }) else { continue }
+            let came = bills.last { [own.step, debit].contains($0.0.id) }?.0.id == debit, here = came ? paid : own, there = came ? own : paid
+            asks[on] = Compare(rule: BillJoin.settles, why: why(BillJoin.settles, here.info, there.info), here: here, there: there, other: from.id)
         }
         return cases.indices.map { i in
             guard let compare = asks[i] else { return cases[i] }

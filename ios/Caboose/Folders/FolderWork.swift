@@ -1720,9 +1720,22 @@ struct FolderWork {
     }
 
     /// The person's answer to Compare for the bill of step `entry`: `same` joins it to the case that it was compared with, else it stays a case of
-    /// its own. Gives the step as it was, for Undo, or nil when it was not asked about.
-    @discardableResult func joinBill(_ f: Folder, step entry: Int, same: Bool) -> FolderEntry? {
-        guard let at = f.entries.firstIndex(where: { $0.id == entry && !$0.gone }), var info = FolderBill.of(f.entries[at]), info.join == BillJoin.ask else { return nil }
+    /// its own. A late bill and the direct debit that may have paid it are asked about without a word on their steps, so `other` names the second
+    /// one: the debit joins the bill, or the bill keeps that it was not that. Gives the step that changed as it was, for Undo, or nil when it was not asked about.
+    @discardableResult func joinBill(_ f: Folder, step entry: Int, same: Bool, other: Int = 0) -> FolderEntry? {
+        guard let at = f.entries.firstIndex(where: { $0.id == entry && !$0.gone }), var info = FolderBill.of(f.entries[at]) else { return nil }
+        guard info.join == BillJoin.ask else {
+            guard let second = f.entries.firstIndex(where: { $0.id == other && !$0.gone }), let more = FolderBill.of(f.entries[second]), (info.paper == BillPaper.debit) != (more.paper == BillPaper.debit) else { return nil }
+            let taken = info.paper == BillPaper.debit, debit = taken ? at : second, bill = taken ? second : at
+            var d = taken ? info : more, b = taken ? more : info
+            let old = f.entries[same ? debit : bill]
+            if same {
+                d.join = BillJoin.same; d.into = f.entries[bill].id; d.ask = 0; d.rule = 0; d.section = b.section; d.how = b.how; d.creditor = b.creditor
+                f.entries[debit].plan = FolderBill.write(d)
+            } else { b.apart = true; f.entries[bill].plan = FolderBill.write(b) }
+            save()
+            return old
+        }
         let old = f.entries[at]
         let head = f.entries.first { $0.id == info.ask && !$0.gone }.flatMap(FolderBill.of)
         if same, let head {

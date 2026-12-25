@@ -88,4 +88,24 @@ import Testing
         r.kind = ""
         #expect(got.paperCame(r) == nil)
     }
+
+    @Test func aBillThatADirectDebitMayHavePaidIsSaidBeforeItsDayAndOnItAndNeverPlannedAsLate() throws {
+        let zone = TimeZone(identifier: "UTC")!, now = try #require(Moment("2026-12-29T09:00"))
+        var i = invoice; i.due = "2026-12-30"; i.number = ""
+        var debit = i; debit.due = ""; debit.paper = BillPaper.debit; debit.kind = BillPaper.debit; debit.paid = "2026-12-28"
+        var mail = FolderMail(); mail.id = 1; mail.subject = "Scan"; mail.text = "Bill"; mail.at = Date(milliseconds: 1_000); mail.place = .inside; mail.read = true; mail.paper = .camera
+        func step(_ id: Int, _ i: FolderBill.Info) -> FolderEntry {
+            var e = FolderEntry(kind: .step, label: FolderBill.pay, words: FolderBill.words(i), quote: "Bill", mail: 1, at: Date(milliseconds: id * 1_000)); e.id = id; e.yours = true; e.due = i.due; e.plan = FolderBill.write(i)
+            return e
+        }
+        func planned(_ d: FolderBill.Info) -> [String] {
+            FolderRemind(FolderState([mail], [step(1, i), step(2, d)], zone: zone, today: now.day), .init(), seen: .distantFuture, now: now).all.filter { $0.entry?.id == 1 }.map(\.at.day.iso)
+        }
+        #expect(planned(debit) == ["2026-12-27", "2026-12-30"])
+        // The page asks only once the money was taken.
+        var later = debit; later.paid = "2027-01-02"
+        #expect(planned(later) == ["2026-12-27", "2026-12-30", "2026-12-31"])
+        var other = debit; other.amount = "12.00"
+        #expect(planned(other) == ["2026-12-27", "2026-12-30", "2026-12-31"])
+    }
 }

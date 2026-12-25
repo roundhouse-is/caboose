@@ -12,6 +12,7 @@ import Testing
         var time = When.date("2026-12-15T10:00:00Z")!
         let store = try Store.temporary(), mail = MailDesk(boxes: { [] }, works: { _ in false }, found: FoundAddresses(), open: { _ in fatalError("no mailbox") })
         let w = FolderWork(store: store, mail: mail, model: { FolderModel(room: 4_000) { _, _ in "" } }, now: { time }, zone: zone, language: "English"), f = w.startBills()
+        var old: FolderEntry?
         func state() -> FolderState { FolderState(f.mails, f.entries, zone: zone, today: today) }
         func bills() -> [FolderEntry] { f.entries.filter { FolderBill.of($0) != nil }.sorted { $0.id < $1.id } }
         for (at, step) in steps.enumerated() {
@@ -20,12 +21,13 @@ import Testing
             case "marked paid": w.done(f, step: try #require(state().bills.last).0.id)
             case "same bill", "not the same":
                 let asked = try #require(BillCases.of(state(), zone: zone, today: today).lazy.compactMap(\.compare).first)
-                w.joinBill(f, step: asked.here.step, same: step == "same bill")
+                old = w.joinBill(f, step: asked.here.step, same: step == "same bill", other: asked.there.step)
+            case "undo": await w.undo(f, entries: [try #require(old)])
             default:
-                let old = step.hasPrefix(before), paper = try #require(papers[old ? String(step.dropFirst(before.count)) : step])
+                let earlier = step.hasPrefix(before), paper = try #require(papers[earlier ? String(step.dropFirst(before.count)) : step])
                 var i = try JSONDecoder().decode(FolderBill.Info.self, from: Data(paper.encoded.utf8))
                 if numbers != "both", numbers != (at == 0 ? "first" : "second") { i.number = "" }
-                if old { i.join = BillJoin.same; i.into = try #require(bills().first).id; i.rule = 1 }
+                if earlier { i.join = BillJoin.same; i.into = try #require(bills().first).id; i.rule = 1 }
                 var m = FolderMail(); m.id = f.numbered(); m.subject = "Scan"; m.text = "Bill"; m.at = time; m.place = .inside; m.read = true; m.paper = .camera
                 f.mails.append(m)
                 var e = FolderEntry(kind: .step, label: FolderBill.pay, words: FolderBill.words(i), quote: "Bill", mail: m.id, at: time)

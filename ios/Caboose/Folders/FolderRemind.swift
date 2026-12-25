@@ -293,12 +293,14 @@ nonisolated struct FolderRemind: Sendable {
     }
 
     private var turn: [Nudge] {
-        (s.openSteps + s.askedBills).flatMap { e -> [Nudge] in
+        let collected = s.collectedBills
+        return (s.openSteps + s.askedBills).flatMap { e -> [Nudge] in
             guard let by = FolderCheck.date(e.due), !cards.contains(Self.day(.step, by.iso)) else { return [] }
             // A bill is said 3 days ahead, on its day and once on the day after, and nothing more until a paper or the person changes it.
             if FolderBill.of(e) != nil {
                 return nudges(.turn, "turn:\(e.id):\(by.iso)", e, [Stage(name: "before", at: Moment(by.plus(days: -3), Self.morning), end: Moment(by, 0)), Stage(name: "last", at: Moment(by, Self.morning), end: Moment(by.plus(days: 1), 0)),
                                                                    Stage(name: "late", at: Moment(by.plus(days: 1), Self.morning), end: Moment(by.plus(days: 2), 0))])
+                    .filter { $0.at.day <= by || !collected.contains(e.id) }
             }
             // A day that has passed is said only when the person moved it there.
             return nudges(.turn, "turn:\(e.id):\(by.iso)", e, [Stage(name: "before", at: Moment(by.plus(days: -1), Self.morning), end: Moment(by, 0)), Stage(name: "last", at: Moment(by, Self.morning), end: Moment(by.plus(days: 1), 0))])

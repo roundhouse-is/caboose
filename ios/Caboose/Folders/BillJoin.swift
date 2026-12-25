@@ -100,12 +100,15 @@ nonisolated enum BillJoin {
             && named({ !payInto($0).isEmpty }) { payInto($0) == payInto(i) } && !known.contains { early($0, i) }
     }
 
-    /// Whether the paper `i` belongs to the case `g` of its number without a question. One that asks again does: what does not add up is said on the page.
+    /// Whether the paper `i` belongs to the case `g` of its number without a question. One that asks again does, unless it names an account that no paper
+    /// of the case does: what does not add up is said on the page. A collector has an account of its own, and the page says who it is with.
     private static func belongs(_ i: FolderBill.Info, _ g: Group) -> Bool {
         let n = g.newest.info, receipt = i.paper == BillPaper.receipt
         // Each debit of a contract has its number, and one that is paid says nothing against another that is.
         if settled(i) { return settled(n) && !receipt || (sum(i, n)?.ok ?? !receipt) && (settled(n) || !early(i, n) && agrees(i, [n])) }
-        return asks(i) || agrees(i, g.items.map(\.info))
+        guard asks(i) else { return agrees(i, g.items.map(\.info)) }
+        let known = Set(g.items.map { payInto($0.info) }).subtracting([""])
+        return i.kind == collector || payInto(i).isEmpty || known.isEmpty || known.contains(payInto(i))
     }
 
     /// Whether the paper `x` takes over its case from the papers `l` that did so before it. One that says nothing new never does, whenever it comes,
@@ -131,6 +134,8 @@ nonisolated enum BillJoin {
     static func deciding(_ g: Group) -> Item {
         let newest = g.newest
         if settled(newest.info) { return newest }
+        // The person said of this very bill that the direct debit paid it.
+        if let said = g.items.last(where: { $0.info.paper == debit && $0.info.join == same && $0.info.rule == 0 && $0.info.into == newest.id }) { return said }
         return g.items.last { settled($0.info) && (!g.reopens || $0.at >= newest.at || asks(newest.info) && paid($0.info) && covers($0.info, newest.info)) } ?? newest
     }
 
@@ -142,14 +147,50 @@ nonisolated enum BillJoin {
         return (asks(newest) ? sum(newest, copy) : sum(copy, newest))?.message ?? ""
     }
 
-    /// The cases of `bills`, oldest first: a paper that joined a case that is still there is one of its papers, any other starts a case.
+    /// The cases of `bills`, oldest first: a paper that joined one that is still there is with it, any other starts a case. A direct debit can have
+    /// joined a bill that came after it.
     static func groups(_ bills: [(FolderEntry, FolderBill.Info)]) -> [Group] {
+        let into = Dictionary(bills.map { ($0.0.id, $0.1.join == same ? $0.1.into : 0) }) { a, _ in a }
+        func root(_ id: Int) -> Int {
+            var at = id, seen: Set = [id]
+            while let next = into[at], into[next] != nil, seen.insert(next).inserted { at = next }
+            return at
+        }
         var order: [Int] = [], by: [Int: [Item]] = [:]
         for (e, i) in bills {
-            if i.join == same, i.into != e.id, by[i.into] != nil { by[i.into]!.append(Item(id: e.id, info: i, at: e.at.timeIntervalSince1970)) }
-            else { order.append(e.id); by[e.id] = [Item(id: e.id, info: i, at: e.at.timeIntervalSince1970)] }
+            let r = root(e.id)
+            if by[r] == nil { order.append(r) }
+            by[r, default: []].append(Item(id: e.id, info: i, at: e.at.timeIntervalSince1970))
         }
         return order.map { Group(items: by[$0]!) }
+    }
+
+    /// Whole days from the day that `debit` took the money to the pay-by day of `bill`, or nil when one of them names none.
+    private static func gap(_ debit: FolderBill.Info, _ bill: FolderBill.Info) -> Int? {
+        guard let from = Day(debit.paid), let due = Day(bill.due) else { return nil }
+        return from.days(to: due)
+    }
+
+    /// The direct debit that may have paid each of the cases `late`, by its head: of the same sender and sum, where not both name a number, and taken
+    /// from `days` before the pay-by day to `today`. One debit pays one bill, that with the nearest day, so none that is already with a bill, and
+    /// none of the steps `busy`, which another question is about. No table row: it is only known once the day has passed.
+    static func collected(_ late: [Group], _ groups: [Group], busy: Set<Int>, today: Day) -> [Int: Int] {
+        let free = groups.flatMap { g -> [Item] in
+            let debits = g.items.filter { $0.info.paper == debit }
+            let spent = Set(g.items.filter { plain($0.info) }.compactMap { b in debits.min { abs(gap($0.info, b.info) ?? 0) < abs(gap($1.info, b.info) ?? 0) }?.id })
+            return debits.filter { !spent.contains($0.id) && $0.info.join != ask && !busy.contains($0.id) && $0.info.paid <= today.iso }
+        }
+        var pairs: [(Int, Int, Int)] = []
+        for g in late {
+            let bill = g.newest.info
+            guard plain(bill), !credit(bill), !g.items.contains(where: { $0.info.owed || $0.info.apart }) else { continue }
+            for d in free where sender(d.info, bill) && (key(d.info.number).isEmpty || key(bill.number).isEmpty) && sum(d.info, bill)?.ok == true {
+                if let n = gap(d.info, bill), n <= days { pairs.append((abs(n), g.head.id, d.id)) }
+            }
+        }
+        var out: [Int: Int] = [:]
+        for (_, bill, debit) in pairs.sorted(by: <) where out[bill] == nil && !out.values.contains(debit) { out[bill] = debit }
+        return out
     }
 
     /// The steps of the papers of each case that are not its newest: Your turn shows that one alone.

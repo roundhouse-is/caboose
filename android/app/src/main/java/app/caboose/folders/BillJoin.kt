@@ -105,13 +105,16 @@ object BillJoin {
             named({ payInto(it).isNotEmpty() }) { payInto(it) == payInto(i) } && known.none { early(it, i) }
     }
 
-    /** Whether the paper [i] belongs to the case [g] of its number without a question. One that asks again does: what does not add up is said on the page. */
+    /**
+     * Whether the paper [i] belongs to the case [g] of its number without a question. One that asks again does, unless it names an account that no paper
+     * of the case does: what does not add up is said on the page. A collector has an account of its own, and the page says who it is with.
+     */
     private fun belongs(i: FolderBill.Info, g: Group): Boolean {
         val n = g.newest.info
         return when {
             // Each debit of a contract has its number, and one that is paid says nothing against another that is.
             settled(i) -> settled(n) && i.paper != BillPaper.RECEIPT || (sum(i, n)?.ok ?: (i.paper != BillPaper.RECEIPT)) && (settled(n) || !early(i, n) && agrees(i, listOf(n)))
-            asks(i) -> true
+            asks(i) -> i.kind == COLLECTOR || payInto(i).isEmpty() || g.items.map { payInto(it.info) }.filter { it.isNotEmpty() }.let { it.isEmpty() || payInto(i) in it }
             else -> agrees(i, g.items.map { it.info })
         }
     }
@@ -140,6 +143,8 @@ object BillJoin {
     fun deciding(g: Group): Item {
         val newest = g.newest
         if (settled(newest.info)) return newest
+        // The person said of this very bill that the direct debit paid it.
+        g.items.lastOrNull { it.info.paper == DEBIT && it.info.join == SAME && it.info.rule == 0 && it.info.into == newest.id }?.let { return it }
         return g.items.lastOrNull { settled(it.info) && (!g.reopens || it.at >= newest.at || asks(newest.info) && paid(it.info) && covers(it.info, newest.info)) } ?: newest
     }
 
@@ -151,14 +156,37 @@ object BillJoin {
         return (if (asks(newest)) sum(newest, copy) else sum(copy, newest))?.message.orEmpty()
     }
 
-    /** The cases of [bills], oldest first: a paper that joined a case that is still there is one of its papers, any other starts a case. */
+    /**
+     * The cases of [bills], oldest first: a paper that joined one that is still there is with it, any other starts a case. A direct debit can have
+     * joined a bill that came after it.
+     */
     fun groups(bills: List<Pair<FolderEntry, FolderBill.Info>>): List<Group> {
-        val heads = linkedMapOf<Long, MutableList<Item>>()
-        for ((e, i) in bills) {
-            val into = i.into.takeIf { i.join == SAME && it != e.id && it in heads }
-            if (into != null) heads.getValue(into) += Item(e.id, i, e.at) else heads[e.id] = mutableListOf(Item(e.id, i, e.at))
-        }
-        return heads.values.map { Group(it) }
+        val by = bills.associate { (e, i) -> e.id to i }
+        fun root(id: Long): Long { var at = id; val seen = hashSetOf(id); while (true) at = by.getValue(at).takeIf { it.join == SAME }?.into?.takeIf { it in by && seen.add(it) } ?: return at }
+        return bills.groupBy({ root(it.first.id) }) { (e, i) -> Item(e.id, i, e.at) }.values.map(::Group)
+    }
+
+    /** Whole days from the day that [debit] took the money to the pay-by day of [bill], or null when one of them names none. */
+    private fun gap(debit: FolderBill.Info, bill: FolderBill.Info): Long? = runCatching { ChronoUnit.DAYS.between(LocalDate.parse(debit.paid), LocalDate.parse(bill.due)) }.getOrNull()
+
+    /**
+     * The direct debit that may have paid each of the cases [late], by its head: of the same sender and sum, where not both name a number, and taken from
+     * [EARLY] days before the pay-by day to [today]. One debit pays one bill, that with the nearest day, so none that is already with a bill,
+     * and none of the steps [busy], which another question is about. No table row: it is only known once the day has passed.
+     */
+    fun collected(late: List<Group>, groups: List<Group>, busy: Set<Long>, today: LocalDate): Map<Long, Long> {
+        fun debits(g: Group) = g.items.filter { it.info.paper == DEBIT }
+        val free = groups.flatMap { g ->
+            val spent = g.items.filter { plain(it.info) }.mapNotNull { b -> debits(g).minByOrNull { gap(it.info, b.info)?.let(Math::abs) ?: 0 } }
+            debits(g) - spent.toSet()
+        }.filter { it.info.join != ASK && it.id !in busy && it.info.paid <= "$today" }
+        val out = linkedMapOf<Long, Long>()
+        late.filter { g -> g.newest.info.let { plain(it) && !credit(it) } && g.items.none { it.info.owed || it.info.apart } }.flatMap { g ->
+            val bill = g.newest.info
+            free.filter { d -> sender(d.info, bill) && (key(d.info.number).isEmpty() || key(bill.number).isEmpty()) && sum(d.info, bill)?.ok == true }
+                .mapNotNull { d -> gap(d.info, bill)?.takeIf { it <= EARLY }?.let { Triple(Math.abs(it), g.head.id, d.id) } }
+        }.sortedWith(compareBy({ it.first }, { it.second }, { it.third })).forEach { (_, bill, debit) -> if (bill !in out && debit !in out.values) out[bill] = debit }
+        return out
     }
 
     /** The steps of the papers of each case that are not its newest: Your turn shows that one alone. */

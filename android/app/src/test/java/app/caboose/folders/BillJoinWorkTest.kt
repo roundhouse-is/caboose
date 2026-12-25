@@ -90,4 +90,15 @@ class BillJoinWorkTest {
         val got = FolderRemind(s, FolderTold(), 0, LocalDateTime.parse("2026-12-19T09:00").atZone(zone))
         assertEquals("A reminder came with a fee of 2.50 EUR", got.paperCame(r))
     }
+
+    @Test fun `a bill that a direct debit may have paid is said before its day and on it, and never planned as late`() {
+        val i = invoice.copy(due = "2026-12-30", number = ""); val debit = i.copy(due = "", paper = BillPaper.DEBIT, kind = BillPaper.DEBIT, paid = "2026-12-28")
+        fun step(id: Long, i: FolderBill.Info) = FolderEntry(id = id, folderId = 1, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(i), due = i.due, quote = "Bill", source = FolderEntry.MAIL, sourceId = 1, at = id * 1_000, plan = FolderBill.write(i))
+        val mail = FolderMail(id = 1, folderId = 1, account = "", box = "", uid = 0, sender = "", subject = "Scan", at = 1_000, text = "Bill", place = FolderMail.IN, paper = FolderMail.CAMERA, readAt = 1)
+        fun planned(d: FolderBill.Info): List<String> = FolderRemind(FolderState(listOf(mail), listOf(step(1, i), step(2, d)), zone, LocalDate.parse("2026-12-29")), FolderTold(), Long.MAX_VALUE, LocalDateTime.parse("2026-12-29T09:00").atZone(zone)).all
+            .filter { it.entry?.id == 1L }.map { "${it.at.toLocalDate()}" }
+        assertEquals(listOf("2026-12-27", "2026-12-30"), planned(debit))
+        assertEquals("the page asks only once the money was taken", listOf("2026-12-27", "2026-12-30", "2026-12-31"), planned(debit.copy(paid = "2027-01-02")))
+        assertEquals(listOf("2026-12-27", "2026-12-30", "2026-12-31"), planned(debit.copy(amount = "12.00")))
+    }
 }
