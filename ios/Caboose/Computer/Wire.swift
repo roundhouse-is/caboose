@@ -185,8 +185,14 @@ nonisolated public struct ComputerAi: Codable, Sendable, Equatable, Hashable {
 	/// answers. It is true or missing, and missing only means "not switched off for you". It does
 	/// not say that there is an AI, or that it is ready. Since contract 3.
 	public let computerSwitchedOff: Bool?
+	/// Who answers quick yes or no questions about a message, at `POST /v1/systemone`. Missing
+	/// means nobody here. Since contract 3.
+	public let decisions: ComputerDoer?
+	/// Who turns texts into numbers for a search by meaning, at `POST /v1/embeddings`. Missing
+	/// means nobody here. Since contract 3.
+	public let search: ComputerDoer?
 
-	public init(state: ComputerAiState, room: Int, answers: ComputerDoer, photos: ComputerDoer, voice: ComputerDoer, aloud: ComputerDoer, pictures: ComputerDoer, computerSwitchedOff: Bool? = nil) {
+	public init(state: ComputerAiState, room: Int, answers: ComputerDoer, photos: ComputerDoer, voice: ComputerDoer, aloud: ComputerDoer, pictures: ComputerDoer, computerSwitchedOff: Bool? = nil, decisions: ComputerDoer? = nil, search: ComputerDoer? = nil) {
 		self.state = state
 		self.room = room
 		self.answers = answers
@@ -195,6 +201,8 @@ nonisolated public struct ComputerAi: Codable, Sendable, Equatable, Hashable {
 		self.aloud = aloud
 		self.pictures = pictures
 		self.computerSwitchedOff = computerSwitchedOff
+		self.decisions = decisions
+		self.search = search
 	}
 }
 
@@ -1185,9 +1193,13 @@ nonisolated public enum ComputerWhy: String, Codable, Sendable, Equatable, Hasha
 	case secret
 	/// The thing with this number cannot take this step, such as a link to type into. Look again.
 	case notThisThing
-	/// This computer has a terminal, and nobody there has switched it on for this phone. Since
-	/// contract 3.
+	/// Nobody at the computer has switched this on for this phone, or its small computer is not ready
+	/// yet: `can` says what works now. Since contract 3.
 	case terminalOff
+	/// For a quick decision: this computer would answer later than the phone waits, or others wait
+	/// for it already. The phone decides this one its own way. A shorter one may pass. Since
+	/// contract 3.
+	case tooSlow
 	case failed
 }
 
@@ -1967,8 +1979,8 @@ nonisolated public struct ComputerOkCard: Codable, Sendable, Equatable, Hashable
 nonisolated public enum ComputerRunsOn: String, Codable, Sendable, Equatable, Hashable {
 	/// The computer of the person, with the folders that the phone sees.
 	case thisComputer
-	/// The own small computer of this phone, apart from everything else. None has it yet: it is
-	/// `callNotKnown`.
+	/// The own small computer of this phone, apart from everything else. It reads the folders that
+	/// the phone sees, and writes into the own folder of the phone alone.
 	case smallComputer
 }
 
@@ -2654,6 +2666,8 @@ nonisolated public enum ComputerTerminalEnd: String, Codable, Sendable, Equatabl
 	case idle
 	/// The phone does not see everything any more that it saw when this began.
 	case foldersChanged
+	/// The small computer had no memory left for it.
+	case tookAllMemory
 }
 
 nonisolated public struct ComputerTerminalEnded: Codable, Sendable, Equatable, Hashable {
@@ -2742,10 +2756,13 @@ nonisolated public struct ComputerTerminals: Codable, Sendable, Equatable, Hasha
 	public let terminals: [ComputerTerminal]
 	/// The first one is where a command starts without a folder.
 	public let folders: [ComputerTerminalFolder]
+	/// The same in the small computer of the phone. Missing when it has none.
+	public let smallComputer: [ComputerTerminalFolder]?
 
-	public init(terminals: [ComputerTerminal], folders: [ComputerTerminalFolder]) {
+	public init(terminals: [ComputerTerminal], folders: [ComputerTerminalFolder], smallComputer: [ComputerTerminalFolder]? = nil) {
 		self.terminals = terminals
 		self.folders = folders
+		self.smallComputer = smallComputer
 	}
 }
 

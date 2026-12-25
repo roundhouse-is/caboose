@@ -294,6 +294,16 @@
               "path": "/Users/Priya/Pictures/Photos 2026"
             }
           ],
+          "smallComputer": [
+            {
+              "folder": null,
+              "path": "/home/Caboose"
+            },
+            {
+              "folder": "f-1",
+              "path": "/home/Photos 2026"
+            }
+          ],
           "terminals": [
             {
               "command": null,
@@ -394,6 +404,21 @@
               "shell": "zsh",
               "started": 1798047660,
               "terminal": "t-7"
+            },
+            {
+              "command": "ls -l | sort",
+              "ended": {
+                "at": 1798047720,
+                "code": null,
+                "signal": 9,
+                "why": "tookAllMemory"
+              },
+              "from": 0,
+              "next": 1204,
+              "on": "smallComputer",
+              "shell": "sh",
+              "started": 1798047660,
+              "terminal": "t-8"
             }
           ]
         },
@@ -1604,6 +1629,11 @@
     {
       "seconds": null,
       "until": null,
+      "why": "tooSlow"
+    },
+    {
+      "seconds": null,
+      "until": null,
       "why": "failed"
     },
     {
@@ -1708,6 +1738,12 @@
             "type": "computer"
           },
           "computerSwitchedOff": true,
+          "decisions": {
+            "content": {
+              "service": "4"
+            },
+            "type": "service"
+          },
           "photos": {
             "content": {
               "service": "4"
@@ -1718,6 +1754,9 @@
             "type": "computer"
           },
           "room": 8192,
+          "search": {
+            "type": "thisPhone"
+          },
           "state": {
             "type": "ready"
           },
@@ -4200,6 +4239,12 @@
           "type": "computer"
         },
         "computerSwitchedOff": true,
+        "decisions": {
+          "content": {
+            "service": "4"
+          },
+          "type": "service"
+        },
         "photos": {
           "content": {
             "service": "4"
@@ -4210,6 +4255,9 @@
           "type": "computer"
         },
         "room": 8192,
+        "search": {
+          "type": "thisPhone"
+        },
         "state": {
           "type": "ready"
         },
@@ -6376,6 +6424,7 @@
           "type": "service"
         },
         "computerSwitchedOff": null,
+        "decisions": null,
         "photos": {
           "type": "thisPhone"
         },
@@ -6386,6 +6435,7 @@
           "type": "service"
         },
         "room": 8192,
+        "search": null,
         "state": {
           "content": {
             "seconds": 240
@@ -6435,6 +6485,9 @@
           "type": "thisPhone"
         },
         "computerSwitchedOff": null,
+        "decisions": {
+          "type": "nobody"
+        },
         "photos": {
           "type": "nobody"
         },
@@ -6442,6 +6495,7 @@
           "type": "thisPhone"
         },
         "room": 8192,
+        "search": null,
         "state": {
           "type": "tooSmall"
         },
@@ -6491,6 +6545,7 @@
           "type": "nobody"
         },
         "computerSwitchedOff": null,
+        "decisions": null,
         "photos": {
           "type": "computer"
         },
@@ -6498,6 +6553,12 @@
           "type": "nobody"
         },
         "room": 8192,
+        "search": {
+          "content": {
+            "service": "4"
+          },
+          "type": "service"
+        },
         "state": {
           "type": "noRoom"
         },
@@ -6544,6 +6605,12 @@
           "type": "computer"
         },
         "computerSwitchedOff": null,
+        "decisions": {
+          "content": {
+            "service": "4"
+          },
+          "type": "service"
+        },
         "photos": {
           "content": {
             "service": "4"
@@ -6554,6 +6621,7 @@
           "type": "computer"
         },
         "room": 8192,
+        "search": null,
         "state": {
           "type": "nobody"
         },
@@ -6608,6 +6676,7 @@
           "type": "service"
         },
         "computerSwitchedOff": null,
+        "decisions": null,
         "photos": {
           "type": "thisPhone"
         },
@@ -6618,6 +6687,7 @@
           "type": "service"
         },
         "room": 8192,
+        "search": null,
         "state": {
           "type": "notTurnedOn"
         },
@@ -6662,6 +6732,9 @@
           "type": "thisPhone"
         },
         "computerSwitchedOff": true,
+        "decisions": {
+          "type": "nobody"
+        },
         "photos": {
           "type": "nobody"
         },
@@ -6669,6 +6742,9 @@
           "type": "thisPhone"
         },
         "room": 8192,
+        "search": {
+          "type": "computer"
+        },
         "state": {
           "type": "switchedOff"
         },
@@ -6720,6 +6796,7 @@
           "type": "nobody"
         },
         "computerSwitchedOff": null,
+        "decisions": null,
         "photos": {
           "type": "computer"
         },
@@ -6727,6 +6804,7 @@
           "type": "nobody"
         },
         "room": 8192,
+        "search": null,
         "state": {
           "content": {
             "seconds": null

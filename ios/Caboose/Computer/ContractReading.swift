@@ -52,7 +52,7 @@ nonisolated enum ContractReading {
         case "may": Least(fits: { reads(ComputerMay.self, $0) }, instead: .obj(("type", .string("onlyAi"))))
         case "whose": everyone
         case "about": question
-        case "answers", "photos", "voice", "aloud", "pictures": nobody
+        case "answers", "photos", "voice", "aloud", "pictures", "decisions", "search": nobody
         case "state" where of["answers"] != nil: Least(fits: { reads(ComputerAiState.self, $0) }, instead: .obj(("type", .string("nobody"))))
         case "ended" where of["service"] != nil, "why" where of["service"] != nil: Least(fits: { reads(ComputerEnded.self, $0) }, instead: .string(ComputerEnded.noAnswer.rawValue))
         case "why" where of["at"] != nil: Least(fits: { reads(ComputerTerminalEnd.self, $0) }, instead: .string(ComputerTerminalEnd.byItself.rawValue))

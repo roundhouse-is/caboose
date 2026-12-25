@@ -44,7 +44,7 @@ class ContractTest {
     @Test fun everyExampleIsReadAndWrittenWithTheSameMeaning() {
         val all = vector("wire").jsonObject
         assertEquals(types.keys, all.keys)
-        assertTrue(all.values.sumOf { it.jsonArray.size } >= 172)
+        assertTrue(all.values.sumOf { it.jsonArray.size } >= 173)
         for ((name, list) in all) list.jsonArray.forEachIndexed { i, e -> assertEquals("$name $i", meaning(e), meaning(written(types.getValue(name), e))) }
     }
 

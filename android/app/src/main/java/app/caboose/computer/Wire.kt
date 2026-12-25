@@ -90,7 +90,13 @@ data class ComputerAi (
 	/// Somebody at the computer switched its own AI off for this phone, also while a service
 	/// answers. It is true or missing, and missing only means "not switched off for you". It does
 	/// not say that there is an AI, or that it is ready. Since contract 3.
-	val computerSwitchedOff: Boolean? = null
+	val computerSwitchedOff: Boolean? = null,
+	/// Who answers quick yes or no questions about a message, at `POST /v1/systemone`. Missing
+	/// means nobody here. Since contract 3.
+	val decisions: ComputerDoer? = null,
+	/// Who turns texts into numbers for a search by meaning, at `POST /v1/embeddings`. Missing
+	/// means nobody here. Since contract 3.
+	val search: ComputerDoer? = null
 )
 
 /// The answer to a card, `Done` at once. The computer looks at the folder when the work begins. If it
@@ -671,10 +677,15 @@ enum class ComputerWhy(val string: String) {
 	/// The thing with this number cannot take this step, such as a link to type into. Look again.
 	@SerialName("notThisThing")
 	NotThisThing("notThisThing"),
-	/// This computer has a terminal, and nobody there has switched it on for this phone. Since
-	/// contract 3.
+	/// Nobody at the computer has switched this on for this phone, or its small computer is not ready
+	/// yet: `can` says what works now. Since contract 3.
 	@SerialName("terminalOff")
 	TerminalOff("terminalOff"),
+	/// For a quick decision: this computer would answer later than the phone waits, or others wait
+	/// for it already. The phone decides this one its own way. A shorter one may pass. Since
+	/// contract 3.
+	@SerialName("tooSlow")
+	TooSlow("tooSlow"),
 	@SerialName("failed")
 	Failed("failed"),
 }
@@ -1103,8 +1114,8 @@ enum class ComputerRunsOn(val string: String) {
 	/// The computer of the person, with the folders that the phone sees.
 	@SerialName("thisComputer")
 	ThisComputer("thisComputer"),
-	/// The own small computer of this phone, apart from everything else. None has it yet: it is
-	/// `callNotKnown`.
+	/// The own small computer of this phone, apart from everything else. It reads the folders that
+	/// the phone sees, and writes into the own folder of the phone alone.
 	@SerialName("smallComputer")
 	SmallComputer("smallComputer"),
 }
@@ -1516,6 +1527,9 @@ enum class ComputerTerminalEnd(val string: String) {
 	/// The phone does not see everything any more that it saw when this began.
 	@SerialName("foldersChanged")
 	FoldersChanged("foldersChanged"),
+	/// The small computer had no memory left for it.
+	@SerialName("tookAllMemory")
+	TookAllMemory("tookAllMemory"),
 }
 
 @Serializable
@@ -1581,7 +1595,9 @@ data class ComputerTerminalOutput (
 data class ComputerTerminals (
 	val terminals: List<ComputerTerminal>,
 	/// The first one is where a command starts without a folder.
-	val folders: List<ComputerTerminalFolder>
+	val folders: List<ComputerTerminalFolder>,
+	/// The same in the small computer of the phone. Missing when it has none.
+	val smallComputer: List<ComputerTerminalFolder>? = null
 )
 
 /// A question that waits. Its answer begins when it is its turn.

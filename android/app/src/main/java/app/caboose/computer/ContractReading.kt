@@ -57,7 +57,7 @@ object ContractReading {
     private val nobody = Least(serializer<ComputerDoer>(), ComputerDoer.Nobody); private val noAnswer = Least(serializer<ComputerEnded>(), ComputerEnded.NoAnswer)
     private val leasts = mapOf("system" to Least(serializer(), ComputerSystem.Linux), "may" to Least(serializer<ComputerMay>(), ComputerMay.OnlyAi),
         "whose" to Least(serializer<ComputerWhose>(), ComputerWhose.Everyone(ComputerWhoseEveryoneInner())), "about" to Least(serializer(), NOT_KNOWN),
-        "answers" to nobody, "photos" to nobody, "voice" to nobody, "aloud" to nobody, "pictures" to nobody,
+        "answers" to nobody, "photos" to nobody, "voice" to nobody, "aloud" to nobody, "pictures" to nobody, "decisions" to nobody, "search" to nobody,
         // Without a word for where it stands only its name is shown. Whatever was not searched, it says that something was not.
         "runs" to Least(serializer<ComputerRuns?>(), null), "notAll" to Least(serializer(), ComputerNotAll.Place))
     private val end = Least(serializer(), ComputerTerminalEnd.ByItself)
