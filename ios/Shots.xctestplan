@@ -18,6 +18,7 @@
     {
       "selectedTests": [
         "AboutMeShotsUITests",
+        "AnswerCardsShotsUITests",
         "AnswerMemoryShotsUITests",
         "AuditShotsUITests",
         "BillFolderShotsUITests",
