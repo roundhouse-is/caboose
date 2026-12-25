@@ -182,7 +182,7 @@ object MailWatch {
                     for (f in got.filter { it.header.uid in fresh }) matchRules(ctx, hub, f, judge, now)
                     last = Sync.advance(plan.afterUid, uids)
                 }
-                retries(ctx, hub, c, judge, now)
+                retries(hub, c, judge, now, Catalog.known) { MailNotif.match(ctx, it.header, it.parsed.text, hub.id) }
                 reminders(hub, c, hub.address, sameBox = !plan.reset, now) { MailNotif.reminder(ctx, it, hub.id) }
                 hub.result(began) { it.copy(uidValidity = box.uidValidity, lastUid = last, lastOk = now, state = MailState.write(MailState.Connected), checkedAt = now, inbox = box.exists, backoffMin = 0, nextAt = 0, faultNotified = "") }
             }
@@ -208,27 +208,42 @@ object MailWatch {
             val wrapped = { MailText.wrap(MailView("i${f.header.uid}", f.header.from, f.header.subject, "", f.parsed.text.take(1500))) }
             when (settled(Rules.evaluate(r, f.header, wrapped, judge), Catalog.known)) {
                 RuleOutcome.Match -> { MailNotif.match(ctx, f.header, f.parsed.text, hub.id); hub.store.log(now, r.label, "Matched") }
-                RuleOutcome.Late -> hub.store.update { it.copy(retries = (it.retries + Retry(f.header.uid, r.id, now)).distinctBy { x -> x.uid to x.ruleId }.takeLast(50)) }
+                RuleOutcome.Late -> late(hub, Retry(f.header.uid, r.id, now), now)
                 RuleOutcome.NeedsModel -> hub.store.log(now, r.label, "Needs a model")
                 RuleOutcome.NoMatch -> {}
             }
         }
     }
 
-    private suspend fun retries(ctx: Context, hub: MailCore, c: ImapClient, judge: Judge, now: Long) {
+    /** Keeps a mail for a later look. The oldest goes when too many wait. */
+    internal fun late(hub: MailCore, t: Retry, now: Long) {
+        val all = (hub.store.value.retries + t).distinctBy { x -> x.uid to x.ruleId }
+        hub.store.update { it.copy(retries = all.takeLast(50)) }
+        unchecked(hub, all.dropLast(50), now)
+    }
+
+    /** The mails in [given] are not looked at again. */
+    private fun unchecked(hub: MailCore, given: List<Retry>, now: Long) {
+        for (t in given) hub.store.value.rules.firstOrNull { it.id == t.ruleId }?.let { hub.store.log(now, it.label, "Could not check") }
+    }
+
+    internal suspend fun retries(hub: MailCore, c: ImapClient, judge: Judge, now: Long, modelsKnown: Boolean, tell: (Full) -> Unit) {
         val pending = hub.store.value.retries.filter { now - it.since < Rules.RETRY_MS }
         for (t in pending) {
             val rule = hub.store.value.rules.firstOrNull { it.id == t.ruleId } ?: continue
             val f = c.fetch(listOf(t.uid), "", "<0.8000>").firstOrNull()?.let { MailParse.full(it) } ?: continue
             val wrapped = { MailText.wrap(MailView("i${f.header.uid}", f.header.from, f.header.subject, "", f.parsed.text.take(1500))) }
-            when (settled(Rules.evaluate(rule, f.header, wrapped, judge), Catalog.known)) {
+            when (settled(Rules.evaluate(rule, f.header, wrapped, judge), modelsKnown)) {
                 RuleOutcome.Late -> continue
-                RuleOutcome.Match -> { MailNotif.match(ctx, f.header, f.parsed.text, hub.id); hub.store.log(now, rule.label, "Matched") }
-                else -> {}
+                RuleOutcome.Match -> { tell(f); hub.store.log(now, rule.label, "Matched") }
+                RuleOutcome.NeedsModel -> hub.store.log(now, rule.label, "Needs a model")
+                RuleOutcome.NoMatch -> {}
             }
             hub.store.update { it.copy(retries = it.retries.filter { x -> !(x.uid == t.uid && x.ruleId == t.ruleId) }) }
         }
-        hub.store.update { it.copy(retries = it.retries.filter { x -> now - x.since < Rules.RETRY_MS }) }
+        val (left, over) = hub.store.value.retries.partition { now - it.since < Rules.RETRY_MS }
+        hub.store.update { it.copy(retries = left) }
+        unchecked(hub, over, now)
     }
 
     /** [sameBox] is false when the server renumbered the inbox, after which an old short id points at some other message. */
