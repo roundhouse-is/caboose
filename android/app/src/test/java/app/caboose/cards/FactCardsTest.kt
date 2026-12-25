@@ -82,4 +82,14 @@ class FactCardsTest {
         assertEquals(card, Json.decodeFromString<ToolStep>(Json.encodeToString(ToolStep.serializer(), ToolStep("1", "calendar.read", card = card))).card)
     }
 
+    @Test fun aPersonAndAPlaceComeAsCards() {
+        val nadia = app.caboose.contacts.ContactRecord("Nadia Brandt", phones = listOf(app.caboose.contacts.LabeledValue("mobile", "+41 79 555 01 20"), app.caboose.contacts.LabeledValue("", "+41 79 555 01 20")))
+        val nobody = app.caboose.contacts.ContactRecord("Only a name")
+        val c = app.caboose.contacts.ContactsRead.card(listOf(nadia, nobody))!!
+        assertEquals(listOf("Nadia Brandt" to listOf(FactValue("phone", "+41 79 555 01 20", "mobile"))), c.rows.map { it.text to it.values })
+        assertEquals(null, app.caboose.contacts.ContactsRead.card(listOf(nobody)))
+        val there = app.caboose.place.Target(app.caboose.place.Spot(47.1, 8.4), "Tarn Lighthouse, North Path 1, Tarn Island")
+        assertEquals("Tarn Lighthouse" to "North Path 1, Tarn Island", app.caboose.place.PlaceTools.card("tarn lighthouse", there)!!.let { it.title to it.sub })
+        assertEquals("the old light", app.caboose.place.PlaceTools.card("the old light", there)!!.title)
+    }
 }

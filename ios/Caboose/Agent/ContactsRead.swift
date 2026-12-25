@@ -47,7 +47,7 @@ nonisolated enum ContactsRead {
         usual: .auto,
         parameters: [("query", "Name, nickname, relation (such as mother, mom, sister, partner) or organisation to look up. Use the user's words or English relation names. Never empty.", true)],
         ask: { a in "Look up \"\(a.text("query"))\" in your contacts" }
-    ) { a, c in try await run(a.text("query"), askUser: c.attended) }
+    ) { a, c in try await run(a.text("query"), askUser: c.attended, draw: { await c.onCard($0) }) }
 
     // MARK: Permission
 
@@ -83,7 +83,7 @@ nonisolated enum ContactsRead {
     static let stalled = ToolFault("Contacts on this iPhone did not answer in time. Try again.")
     static let queue = DispatchQueue(label: "is.roundhouse.caboose.contacts", qos: .userInitiated)
 
-    @concurrent static func run(_ rawQuery: String, askUser: Bool = true) async throws -> String {
+    @concurrent static func run(_ rawQuery: String, askUser: Bool = true, draw: @Sendable (FactCard) async -> Void = { _ in }) async throws -> String {
         let query = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         // Validate before asking so an empty call never pops a permission dialog.
         guard !query.isEmpty else { throw ToolFault(emptyQuery) }
@@ -95,7 +95,27 @@ nonisolated enum ContactsRead {
             try fetchAll()
         }
         let found = try match(all, query: query)
+        if let c = card(found) { await draw(c) }
         return text(query: query, matches: found, limited: isLimited)
+    }
+
+    /// The found people with what can be done about them. Nil when nobody has a number or an address.
+    static func card(_ found: [ContactRecord], now: Date = .now) -> FactCard? {
+        let rows = found.compactMap { c -> FactRow? in
+            var had = Set<String>()
+            func l(_ kind: String, _ all: [LabeledValue], _ most: Int) -> [FactValue] {
+                all.compactMap { v in
+                    let t = flat(v.value, most)
+                    return t.isEmpty || !had.insert("\(kind)|\(t)").inserted ? nil : FactValue(kind: kind, text: t, label: flat(v.label, 30))
+                }
+            }
+            let values = l("phone", c.phones, 60) + l("mail", c.emails, 100) + l("address", c.addresses, 160), name = flat(c.name, 120)
+            return values.isEmpty ? nil : FactRow(name.isEmpty ? "(no name)" : name, kind: "contact", values: values)
+        }
+        if rows.isEmpty { return nil }
+        var card = FactCard(FactCard.contacts, at: now)
+        card.rows = Array(rows.prefix(mostResults)); card.more = max(0, rows.count - mostResults)
+        return card
     }
 
     // MARK: Matching & shaping (shared vector contacts.json)

@@ -40,19 +40,35 @@ enum WhereTool {
     static let none = ToolFault("No position after \(Int(Looking.limit)) seconds, and the phone has no earlier one. This is common indoors. Ask the user to go near a window or outside and try again, or to say where they are.")
     nonisolated static let named = "Position not read: the message names the place that it is about. Answer for that place, and do not ask where the user is."
 
+    /// The place that was asked for, by its name and address and never with where the user is. Nil for bare coordinates, which name nothing.
+    static func card(_ words: String, _ there: Target, now: Date = .now) -> FactCard? {
+        guard there.name != PlaceText.point, !there.name.isBlank else { return nil }
+        func plain(_ s: String) -> String { s.filter { $0.isLetter || $0.isNumber }.lowercased() }
+        let asked = PlaceText.flat(words, 80)
+        var c = FactCard(FactCard.place, at: now)
+        c.title = plain(there.name).contains(plain(asked)) ? String(there.name.prefix { $0 != "," }).trimmingCharacters(in: .whitespaces) : asked
+        c.sub = there.name.lowercased().hasPrefix(c.title.lowercased()) ? String(there.name.dropFirst(c.title.count).drop { $0 == "," || $0 == " " }) : there.name
+        return c
+    }
+
     /// `elsewhere` says whether the message is about a place that it names.
-    static func read(_ to: String, from: String, _ p: Position, elsewhere: () async -> Bool) async throws -> String {
+    static func read(_ to: String, from: String, _ p: Position, elsewhere: () async -> Bool, draw: (FactCard) -> Void = { _ in }) async throws -> String {
+        func there(_ near: Spot) async throws -> Target {
+            let t = try await target(to, near: near, p)
+            if let c = card(to, t) { draw(c) }
+            return t
+        }
         if !from.isEmpty {
             guard !to.isEmpty else { throw ToolFault("Give to as well: the place to measure to.") }
             let a = try await target(from, near: nil, p)
-            return PlaceText.way(from: a.name == PlaceText.point ? "there" : a.name, a.spot, try await target(to, near: a.spot, p))
+            return PlaceText.way(from: a.name == PlaceText.point ? "there" : a.name, a.spot, try await there(a.spot))
         }
         // Models read the position for "the weather tomorrow in Vienna" as well, and then iOS asks the person for it.
         if !p.allowed(), await elsewhere() { return named }
         let got = try await p.now(), here = PlaceText.here(got.at, await p.place(got.at.spot), precise: got.precise, late: got.late)
         if to.isEmpty { return here }
         // The position is already there, so a place that is not found must not lose it.
-        do { return PlaceText.way(from: nil, got.at.spot, try await target(to, near: got.at.spot, p), within: got.at.within) + "\n" + here } catch let e as ToolFault { return "No distance. \(e.errorDescription ?? "")\n\(here)" }
+        do { return PlaceText.way(from: nil, got.at.spot, try await there(got.at.spot), within: got.at.within) + "\n" + here } catch let e as ToolFault { return "No distance. \(e.errorDescription ?? "")\n\(here)" }
     }
     static func target(_ words: String, near: Spot?, _ p: Position) async throws -> Target {
         if let s = PlaceText.spot(words) { return Target(spot: s, name: PlaceText.point) }

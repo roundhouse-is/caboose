@@ -386,7 +386,7 @@ enum Tools {
              parameters: [("to", "A place, an address or coordinates like 47.3769, 8.5417, to get the distance and direction to it. Leave out to only get where the user is", false), ("from", "Measure from this place instead of from the user", false)],
              ask: { a in a.text("from").isEmpty ? "Look up where you are" + (a.text("to").isEmpty ? "" : "\nHow far it is to \(a.text("to"))") : "Look up how far it is from \(a.text("from")) to \(a.text("to"))" },
              check: { a in if !a.text("from").isEmpty, a.text("to").isEmpty { throw ToolFault("Give to as well: the place to measure to.") } }) { a, c in
-            try await WhereTool.read(a.text("to"), from: a.text("from"), c.position, elsewhere: c.elsewhere)
+            try await WhereTool.read(a.text("to"), from: a.text("from"), c.position, elsewhere: c.elsewhere, draw: { c.onCard($0) })
         },
         // It gives the model words and nothing else: no skill allows a tool or answers a question for the user.
         Tool(name: SkillTool.name, label: "Use skills", icon: "list.bullet.clipboard", description: SkillTool.description, usual: .auto, levels: [.auto, .off], parameters: [], ask: { $0.text("name") }, schema: SkillTool.schema) { a, c in await c.skill(a) },

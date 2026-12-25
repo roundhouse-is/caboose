@@ -16,6 +16,9 @@ import android.provider.ContactsContract.CommonDataKinds.StructuredPostal
 import app.caboose.agent.ToolDef
 import app.caboose.agent.ToolEnv
 import app.caboose.agent.obj
+import app.caboose.cards.FactCard
+import app.caboose.cards.FactRow
+import app.caboose.cards.FactValue
 import app.caboose.data.Prefs
 import app.caboose.mail.MailText
 import app.caboose.net.RhException
@@ -94,8 +97,17 @@ object ContactsRead {
         return withContext(Dispatchers.IO) {
             val all = readAll(env.ctx)
             val found = match(all, query)
-            text(query, found, limited = false)
+            text(query, found, limited = false) + env.draw(card(found))
         }
+    }
+
+    /** The found people with what can be done about them. None when nobody has a number or an address. */
+    fun card(found: List<ContactRecord>, now: Long = System.currentTimeMillis()): FactCard? {
+        val rows = found.map { c ->
+            fun l(kind: String, all: List<LabeledValue>, max: Int) = all.mapNotNull { v -> flat(v.value, max).takeIf { it.isNotEmpty() }?.let { FactValue(kind, it, flat(v.label, 30)) } }
+            FactRow(flat(c.name, 120).ifEmpty { "(no name)" }, kind = "contact", values = (l("phone", c.phones, 60) + l("mail", c.emails, 100) + l("address", c.addresses, 160)).distinctBy { it.kind to it.text })
+        }.filter { it.values.isNotEmpty() }
+        return if (rows.isEmpty()) null else FactCard(FactCard.CONTACTS, at = now, rows = rows.take(MAX_RESULTS), more = (rows.size - MAX_RESULTS).coerceAtLeast(0))
     }
 
     private val possessives = setOf(

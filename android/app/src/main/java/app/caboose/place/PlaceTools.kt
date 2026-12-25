@@ -6,6 +6,7 @@ import android.net.Uri
 import app.caboose.agent.ToolDef
 import app.caboose.agent.ToolEnv
 import app.caboose.agent.obj
+import app.caboose.cards.FactCard
 import app.caboose.net.Decide
 import app.caboose.net.RhException
 import app.caboose.net.Scored
@@ -54,7 +55,8 @@ object PlaceTools {
         if (from.isNotEmpty()) {
             if (to.isEmpty()) throw RhException("Give to as well: the place to measure to.")
             val a = target(ctx, from, null)
-            return PlaceText.way(if (a.name == PlaceText.POINT) "there" else a.name, a.spot, target(ctx, to, a.spot))
+            val there = target(ctx, to, a.spot)
+            return PlaceText.way(if (a.name == PlaceText.POINT) "there" else a.name, a.spot, there) + env.draw(card(to, there))
         }
         if (elsewhere(env)) return NAMED
         val (f, precise, late) = fix(env)
@@ -62,7 +64,16 @@ object PlaceTools {
         val here = PlaceText.here(f, Position.place(ctx, f.spot), precise, late, ZonedDateTime.now())
         if (to.isEmpty()) return here
         // The position is already there, so a place that is not found must not lose it.
-        return (try { PlaceText.way("", f.spot, target(ctx, to, f.spot), f.within) } catch (e: RhException) { "No distance. ${e.message}" }) + "\n" + here
+        val there = try { target(ctx, to, f.spot) } catch (e: RhException) { return "No distance. ${e.message}\n$here" }
+        return PlaceText.way("", f.spot, there, f.within) + "\n" + here + env.draw(card(to, there))
+    }
+
+    /** The place that was asked for, by its name and address and never with where the user is. None for bare coordinates, which name nothing. */
+    internal fun card(words: String, there: Target, now: Long = System.currentTimeMillis()): FactCard? {
+        if (there.name == PlaceText.POINT || there.name.isBlank()) return null
+        val asked = PlaceText.flat(words, 80); val plain = { s: String -> s.filter(Char::isLetterOrDigit).lowercase() }
+        val name = if (plain(asked) in plain(there.name)) there.name.substringBefore(',').trim() else asked
+        return FactCard(FactCard.PLACE, at = now, title = name, sub = (if (there.name.startsWith(name, true)) there.name.drop(name.length).trimStart(',', ' ') else there.name))
     }
 
     /**

@@ -18,6 +18,8 @@ struct AnswerCards: View {
                     case FactCard.reminder: ReminderCardView(card: c, book: app.reminders) { change(at, $0) }
                     case FactCard.day: FactFrame(card: c, open: p.open) { DayRows(card: c, chat: chat) }
                     case FactCard.booking: BookingCardView(card: c, open: p.open)
+                    case FactCard.contacts: FactFrame(card: c, open: p.open) { ContactRows(card: c) }
+                    case FactCard.place: FactFrame(card: c, open: p.open) { PlaceRows(card: c) }
                     // A card of a later version. The words above it still answer.
                     default: EmptyView()
                     }

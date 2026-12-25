@@ -77,4 +77,12 @@ struct FactCardsTests {
         let saved = Kept.saved(s)
         #expect(saved.card?.rows[0].text.contains("481920") == false && saved.card?.rows[0].sub.contains("tarn-island-9") == false)
     }
+    @Test func aPersonAndAPlaceComeAsCards() throws {
+        let c = try #require(ContactsRead.card([ContactRecord(name: "Nadia Brandt", phones: [LabeledValue(label: "mobile", value: "+41 79 555 01 20"), LabeledValue(label: "", value: "+41 79 555 01 20")]), ContactRecord(name: "Only a name")]))
+        #expect(c.rows.map(\.text) == ["Nadia Brandt"] && c.rows[0].values == [FactValue(kind: "phone", text: "+41 79 555 01 20", label: "mobile")])
+        #expect(ContactsRead.card([ContactRecord(name: "Only a name")]) == nil)
+        let there = Target(spot: Spot(lat: 47.1, lon: 8.4), name: "Tarn Lighthouse, North Path 1, Tarn Island")
+        #expect(WhereTool.card("tarn lighthouse", there).map { [$0.title, $0.sub] } == ["Tarn Lighthouse", "North Path 1, Tarn Island"])
+        #expect(WhereTool.card("the old light", there)?.title == "the old light")
+    }
 }
