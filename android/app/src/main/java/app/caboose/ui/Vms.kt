@@ -1325,7 +1325,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
             }
             save(j.copy(status = ResearchRun.PREP, stage = "Drafting the plan", startedAt = System.currentTimeMillis()))
             val words = j.question.lowercase().split(Regex("\\W+")).filter { it.length >= 4 }.toSet()
-            val mems = runCatching { dao.memoriesOnce() }.getOrDefault(emptyList())
+            val mems = if (s.aboutOff) emptyList() else runCatching { dao.memoriesOnce().filter { !it.never } }.getOrDefault(emptyList())
             val relevant = mems.filter { mem -> words.any { w -> w in mem.text.lowercase() } }.ifEmpty { mems.take(2) }
             val memNote = relevant.take(2).joinToString(", ") { it.text.trim().take(60) }.take(120)
             val d = ResearchPrep.draftDeep(s, ResearchJob.asked(j), memNote, given.pages, given.failed)
@@ -1491,27 +1491,27 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
 
     fun deleteMessage(m: Message) { val s = here(); viewModelScope.launch { if (s.temp) s.dao.deleteMessage(m.id) else ChatFiles.deleteMessage(ctx, s.db, m) } }
 
-    /** Pins the words of [m] to memory and leaves a "Remembered" chip in the thread. */
+    /** Keeps the words of [m] in About me, where they count always, and leaves a note in the thread. */
     fun saveToMemory(m: Message) {
         if (temp != null) { notice.tryEmit("A temporary chat saves nothing."); return }
+        if (prefs.value.aboutOff) { notice.tryEmit("About me is off. Turn it on under Chats, About me."); return }
         viewModelScope.launch(Dispatchers.IO) {
             val t = splitDocs(m.content).first.trim().replace(Regex("\\s+"), " ").take(280)
             if (t.isBlank()) { notice.tryEmit("Nothing to save."); return@launch }
             val dup = dao.memoriesOnce().firstOrNull { it.text.equals(t, true) }
-            if (dup != null) {
+            if (dup != null && !dup.never) {
                 if (!dup.pinned) dao.update(dup.copy(pinned = true))
-                notice.tryEmit("Already in memory."); return@launch
+                notice.tryEmit("Already in About me."); return@launch
             }
-            dao.insert(Memory(text = t, source = "you", pinned = true, createdAt = System.currentTimeMillis()))
+            // The person asks for it, so it is no longer turned down.
+            if (dup != null) dao.update(dup.copy(pinned = true, never = false, neverAt = 0))
+            else dao.insert(Memory(text = t, source = "you", pinned = true, createdAt = System.currentTimeMillis(), chat = m.conversationId))
             dao.insert(Message(conversationId = m.conversationId, role = "system", content = t, createdAt = System.currentTimeMillis(), kind = "memory"))
         }
     }
 
     fun undoMemory(m: Message) {
-        viewModelScope.launch(Dispatchers.IO) {
-            dao.memoriesOnce().firstOrNull { it.text == m.content }?.let { dao.deleteMemory(it.id) }
-            dao.deleteMessage(m.id)
-        }
+        viewModelScope.launch(Dispatchers.IO) { app.caboose.agent.AboutDesk(ctx).undo(m.content, m.conversationId); dao.deleteMessage(m.id) }
     }
 
     /** True while **Keep track of this** can lead to a folder, see [keepTrack]. */

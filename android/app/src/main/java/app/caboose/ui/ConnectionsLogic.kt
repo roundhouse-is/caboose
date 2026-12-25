@@ -59,7 +59,7 @@ object ConnectionsLogic {
     fun memLine(status: app.caboose.mem.MemStatus, why: String = app.caboose.mem.MemHub.why): Pair<LampTone, String> = when (status) {
         app.caboose.mem.MemStatus.Connected -> LampTone.Green to "Connected"
         app.caboose.mem.MemStatus.Checking -> LampTone.Amber to "Checking"
-        app.caboose.mem.MemStatus.Unreachable -> LampTone.Red to why.ifBlank { "Cannot reach Mem." } + " Using local memory."
+        app.caboose.mem.MemStatus.Unreachable -> LampTone.Red to why.ifBlank { "Cannot reach Mem." } + " Using About me."
         app.caboose.mem.MemStatus.KeyRefused -> LampTone.Red to "Mem refused the key."
         app.caboose.mem.MemStatus.NotChecked -> LampTone.Grey to "Not checked"
     }

@@ -44,7 +44,7 @@
     { "say": "Not all folders, as text", "tool": "folder", "args": { "action": "tidy", "name": "Winter trip", "all": "false" }, "done": "Read the folder \"Winter trip\" again" },
     { "say": "A letter and a number can be a word", "tool": "web_search", "args": { "query": "B12" }, "done": "Searched the web for \"B12\"" },
     { "say": "In a folder too", "tool": "folder", "args": { "action": "read", "search": "T4" }, "done": "Searched the mails of the folder for \"T4\"" },
-    { "say": "Also when it looks like an entry", "tool": "memory_search", "args": { "query": "E41" }, "done": "Looked for \"E41\" in memory" },
+    { "say": "Also when it looks like an entry", "tool": "memory_search", "args": { "query": "E41" }, "done": "Looked for \"E41\" in About me" },
     { "say": "A timer in minutes", "tool": "timer_set", "args": { "seconds_n": 1200, "label": "Tea" }, "done": "Timer of 20 minutes, \"Tea\"", "going": "Timer of 20 minutes, \"Tea\"" },
     { "say": "One hour is one", "tool": "timer_set", "args": { "seconds_n": 3600 }, "done": "Timer of 1 hour" },
     { "say": "An alarm by the clock", "tool": "alarm_set", "args": { "hour_n": 7, "minute_n": 5 }, "done": "Alarm for 07:05" },

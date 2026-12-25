@@ -144,7 +144,7 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity-alias>
-        <activity-alias android:name=".surfaces.SaveAlias" android:targetActivity=".surfaces.ShareActivity" android:label="Save to memory" android:exported="true">
+        <activity-alias android:name=".surfaces.SaveAlias" android:targetActivity=".surfaces.ShareActivity" android:label="Keep in About me" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.PROCESS_TEXT" />
                 <category android:name="android.intent.category.DEFAULT" />

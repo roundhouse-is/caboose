@@ -66,7 +66,7 @@ class BackupCodecTest {
         assertTrue(h.encrypted)
         assertEquals(2, h.chats); assertEquals(1, h.memories); assertEquals(0, h.automations)
         assertEquals(1, h.mediaFiles); assertEquals("Test phone", h.device)
-        assertEquals("2 chats, 1 memory, 0 scheduled runs", h.counts())
+        assertEquals("2 chats, 1 thing about you, 0 scheduled runs", h.counts())
     }
 
     @Test fun aChangedHeaderStopsTheBackupOpening() {

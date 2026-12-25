@@ -42,7 +42,7 @@ class DocKeepTest {
         val zip = java.io.ByteArrayOutputStream().also { o -> java.util.zip.ZipOutputStream(o).use { z -> z.putNextEntry(java.util.zip.ZipEntry("backup.json")); z.write(old.toByteArray()); z.closeEntry() } }.toByteArray()
         val back = BackupFiles.open(zip, null).doc
         assertEquals(1, back.conversations.size); assertTrue(back.documents.isEmpty() && back.documentVersions.isEmpty())
-        assertEquals("1 chat, 0 memories, 0 scheduled runs", BackupFiles.header(zip)!!.counts())
+        assertEquals("1 chat, 0 things about you, 0 scheduled runs", BackupFiles.header(zip)!!.counts())
     }
 
     @Test fun onlyDocumentsOfChatsThatExistAreCarried() {
@@ -51,7 +51,7 @@ class DocKeepTest {
     }
 
     @Test fun theCountsNameDocumentsWhereThereAreSome() {
-        assertEquals("2 chats, 1 memory, 0 scheduled runs", countsLine(2, 1, 0)); assertEquals("2 chats, 3 documents, 1 memory, 0 scheduled runs", countsLine(2, 1, 0, 3))
+        assertEquals("2 chats, 1 thing about you, 0 scheduled runs", countsLine(2, 1, 0)); assertEquals("2 chats, 3 documents, 1 thing about you, 0 scheduled runs", countsLine(2, 1, 0, 3))
     }
 
     // ----- a killed process -----

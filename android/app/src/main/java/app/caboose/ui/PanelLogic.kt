@@ -9,7 +9,7 @@ import kotlinx.serialization.json.Json
 /** What the side panel shows about a chat, read from the stored messages. Pure, so it is tested without a device. */
 object PanelLogic {
     const val STEPS = "Steps"
-    const val MEMORY = "Memory"
+    const val MEMORY = "About me"
     const val FILES = "Files"
     val tabs = listOf(STEPS, MEMORY, FILES)
 

@@ -194,22 +194,23 @@ private fun StepStop(s: ToolStep, picked: Boolean, chatId: String?, temporary: B
 private fun MemoryTab(chat: ChatVm) {
     val ctx = LocalContext.current
     val temporary by chat.temporary.collectAsStateWithLifecycle()
-    if (temporary) { Note("A temporary chat neither reads nor writes memory."); return }
+    if (temporary) { Note("A temporary chat uses nothing from About me and keeps nothing."); return }
     val dao = remember { AppDb.get(ctx).dao() }
-    val scope = rememberCoroutineScope()
     val mems by dao.memories().collectAsStateWithLifecycle(emptyList())
     val messages by chat.messages.collectAsStateWithLifecycle()
     val live by chat.live.collectAsStateWithLifecycle()
     val conv by chat.conv.collectAsStateWithLifecycle()
     val use = remember(messages, live?.steps, mems, conv?.sys) { PanelLogic.memoryUse(messages, live?.steps.orEmpty(), mems, conv?.sys.orEmpty()) }
-    @Composable fun row(m: app.caboose.data.Memory) = MemoryRow(m, { scope.launch { dao.update(m.copy(pinned = !m.pinned)) } }, { scope.launch { dao.deleteMemory(m.id) } }, { t -> scope.launch { dao.update(m.copy(text = t)) } })
-    if (use.isEmpty) { Note("No memory used or written in this chat. Everything remembered is in Library."); return }
+    val snack = remember { androidx.compose.material3.SnackbarHostState() }; val open = rememberAboutThing(snack) { chat.open(it) }
+    @Composable fun row(m: app.caboose.data.Memory) { AboutRow(m) { open(m) }; Rule() }
+    if (use.isEmpty) { Note("Nothing from About me was used or kept in this chat. All of it is under Chats, About me."); return }
     if (use.written.isNotEmpty()) {
-        Section("Written in this chat")
-        use.written.forEach { (text, m) -> key("w$text") { if (m != null) row(m) else Text("$text (forgotten)", style = T.small, color = C.text3) } }
+        Section("Kept from this chat")
+        use.written.forEach { (text, m) -> key("w$text") { if (m != null) row(m) else Text("$text (deleted)", style = T.small, color = C.text3) } }
     }
     if (use.used.isNotEmpty()) { Section("Used in this chat"); use.used.forEach { m -> key(m.id) { row(m) } } }
     if (use.remote.isNotEmpty()) { Section("From Nowledge Mem"); use.remote.forEach { Text(it, style = T.small, color = C.text) } }
+    PassingMessage(snack, Modifier)
 }
 
 @Composable

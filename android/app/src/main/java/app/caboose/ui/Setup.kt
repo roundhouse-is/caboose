@@ -114,7 +114,7 @@ fun RestorePanel(file: File, finishLabel: String, cancelLabel: String, onCancel:
                     if (sealed) Text("Locked with a passphrase or a 64-character key. Neither Roundhouse, Caboose nor the place it was kept in can recover it for you.", style = T.small, color = C.text3)
                 }
             }
-            Text("This replaces the chats, memory and timetable on this phone. The keys of your model servers stay as they are.", style = T.small, color = C.text2)
+            Text("This replaces the chats, About me and the timetable on this phone. The keys of your model servers stay as they are.", style = T.small, color = C.text2)
             if (sealed) Field(pass, "Passphrase or 64-character key", secret = true, mono = true) { pass = it; err = "" }
             if (err.isNotBlank()) Text(err, style = T.small, color = C.accentText)
             if (sealed && refused) Text("Forgotten it? Then this file stays shut for good: there is no reset and no copy of the passphrase. If the phone it came from still works, set a new passphrase there and back up again. Otherwise start fresh.", style = T.small, color = C.text2)
@@ -425,7 +425,7 @@ private fun ColumnScope.Restore(onBack: () -> Unit, finishLabel: String, onFresh
         if (b == null) {
             val drive by remember { DriveStore.get(ctx) }.view.collectAsStateWithLifecycle()
             val offerDrive = DriveAuth.offered(drive != null)
-            Text((if (offerDrive) "Sign in to Google if your backup is in Google Drive, or pick the file if you saved it to a folder." else "Pick the backup file.") + " Your chats, memory and timetable come back.", style = T.body, color = C.text2)
+            Text((if (offerDrive) "Sign in to Google if your backup is in Google Drive, or pick the file if you saved it to a folder." else "Pick the backup file.") + " Your chats, About me and the timetable come back.", style = T.body, color = C.text2)
             if (offerDrive) DriveRestore { found = it; pickErr = "" }
             OutlineButton("Choose backup file", Modifier.fillMaxWidth()) { pick.launch(arrayOf("*/*")) }
             if (pickErr.isNotBlank()) Text(pickErr, style = T.small, color = C.accentText)

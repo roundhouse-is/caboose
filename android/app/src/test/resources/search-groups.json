@@ -17,7 +17,7 @@
       "expect": {
         "groups": [
           { "key": "chats", "title": "Chats · 1", "count": 1, "rows": ["c1"] },
-          { "key": "memory", "title": "Memory · 1", "count": 1, "rows": ["m1"] }
+          { "key": "memory", "title": "About me · 1", "count": 1, "rows": ["m1"] }
         ]
       }
     },
@@ -140,7 +140,7 @@
       "expect": {
         "groups": [
           { "key": "chats", "title": "Chats · 1", "count": 1, "rows": ["c1"] },
-          { "key": "memory", "title": "Memory · 1", "count": 1, "rows": ["m1"] }
+          { "key": "memory", "title": "About me · 1", "count": 1, "rows": ["m1"] }
         ]
       }
     },

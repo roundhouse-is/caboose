@@ -112,16 +112,14 @@ object TempChat {
     }
 }
 
-/** What a turn may recall about the user, for the frozen prompt and for the tail of the newest message. */
+/** What a turn may recall from Nowledge Mem, for the frozen prompt and for the tail of the newest message. What the phone knows itself is in [AboutDesk]. */
 interface Recall {
     suspend fun bundle(chat: String = ""): String?
     suspend fun matches(text: String): List<String>
-    suspend fun local(): List<String>
 }
 
 /** A temporary chat recalls nothing and reads no store. */
 object NoRecall : Recall {
     override suspend fun bundle(chat: String): String? = null
     override suspend fun matches(text: String): List<String> = emptyList()
-    override suspend fun local(): List<String> = emptyList()
 }

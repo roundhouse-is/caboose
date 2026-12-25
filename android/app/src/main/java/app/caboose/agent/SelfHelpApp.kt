@@ -289,13 +289,13 @@ object SelfHelpApp {
         if (s.memUrl.isBlank() || !s.memOn) {
             val on = s.memUrl.isNotBlank() && !s.memOn
             return SelfHelpState("memory", "Memory", if (on) "Nowledge Mem" else "On this phone", "Working", "green",
-                if (on) "Off. Chats use this phone's memory." else "Chats use the memory on this phone.",
-                listOf(if (on) "Nowledge Mem: off. Chats use this phone's memory." else "Memory: on this phone. Nowledge Mem is off."), screen = "memory", screenTitle = "Memory")
+                if (on) "Off. Chats use About me." else "Chats use About me on this phone.",
+                listOf(if (on) "Nowledge Mem: off. Chats use About me." else "About me: on this phone. Nowledge Mem is off."), screen = "memory", screenTitle = "Memory")
         }
         return when (status) {
             MemStatus.Connected -> SelfHelpState("memory", "Memory", "Nowledge Mem", "Working", "green", "Nowledge Mem is connected.", listOf("Nowledge Mem: connected."), screen = "memory", screenTitle = "Memory")
-            MemStatus.KeyRefused -> SelfHelpState("memory", "Memory", "Nowledge Mem", "Needs you", "amber", "Mem refused the key. Chats use this phone's memory.", listOf("Nowledge Mem: the key was refused. Chats use this phone's memory."), screen = "memory", screenTitle = "Memory")
-            MemStatus.Unreachable -> SelfHelpState("memory", "Memory", "Nowledge Mem", "Not working", "red", MemHub.why.ifBlank { "Cannot reach Mem." } + " Using this phone's memory.", listOf("Nowledge Mem: " + (if (MemHub.why.isBlank()) "cannot reach it." else "it answers, but not as it should.") + " Chats use this phone's memory."), screen = "memory", screenTitle = "Memory")
+            MemStatus.KeyRefused -> SelfHelpState("memory", "Memory", "Nowledge Mem", "Needs you", "amber", "Mem refused the key. Chats use About me.", listOf("Nowledge Mem: the key was refused. Chats use About me."), screen = "memory", screenTitle = "Memory")
+            MemStatus.Unreachable -> SelfHelpState("memory", "Memory", "Nowledge Mem", "Not working", "red", MemHub.why.ifBlank { "Cannot reach Mem." } + " Using About me.", listOf("Nowledge Mem: " + (if (MemHub.why.isBlank()) "cannot reach it." else "it answers, but not as it should.") + " Chats use About me."), screen = "memory", screenTitle = "Memory")
             else -> SelfHelpState("memory", "Memory", "Nowledge Mem", "Not checked", "grey", "Nowledge Mem has not been checked yet.", listOf("Nowledge Mem: not checked."), screen = "memory", screenTitle = "Memory")
         }
     }

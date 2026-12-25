@@ -1,0 +1,107 @@
+{
+  "note": "What About me decides, the same on both phones. Read by AboutMeTest and AboutMeTests. A thing is made with its defaults: learned, not pinned, not turned down, no topic. `at` is a day of January 2026.",
+  "things": [
+    { "id": 1, "text": "Eats no meat.", "topic": "food", "at": 1, "pinned": true, "said": true, "chat": "c1" },
+    { "id": 2, "text": "Likes night trains", "topic": "travel", "at": 2, "said": true, "chat": "c1" },
+    { "id": 3, "text": "Wears size 42 shoes", "topic": "shopping", "at": 3, "source": "you" },
+    { "id": 4, "text": "Lives near 東京 station 🚉", "at": 4, "chat": "c2" },
+    { "id": 5, "text": "Likes loud hostels", "topic": "travel", "at": 5, "never": true, "chat": "c1" },
+    { "id": 6, "text": "Often meets Mr Müller in the Café", "topic": "other", "at": 6, "source": "you", "chat": "c2" }
+  ],
+  "start": [
+    { "say": "Without a decision model everything that counts goes in, always first and then the newest, as memory did before", "room": 40, "tells": false, "ids": [1, 6, 4, 3, 2] },
+    { "say": "A small model gets fewer, and what counts always is not left out", "room": 3, "tells": false, "ids": [1, 6, 4] },
+    { "say": "With a decision model only what counts always is there from the start", "room": 40, "tells": true, "ids": [1] },
+    { "say": "What was turned down is never there, also when there is room", "room": 6, "tells": false, "ids": [1, 6, 4, 3, 2] }
+  ],
+  "waiting": [
+    { "say": "All that counts, newest first", "start": "", "ends": "", "ids": [6, 4, 3, 2, 1] },
+    { "say": "What the start or an earlier message holds is not sent again", "start": "You are Caboose.\nKnown about the user:\n- Eats no meat.", "ends": "[Background. Now: Fri. Also known: Likes night trains; Wears size 42 shoes. Write the reply, cards and documents in English.]", "ids": [6, 4] },
+    { "say": "Turned down, one message, then used again: the last word was not to use it, so it is told again", "start": "You are Caboose.\nKnown about the user:\n- Eats no meat.\n- Likes night trains", "ends": "[Background. No longer counts for the user, do not use it: Likes night trains; Eats no meat.]\n[Background. Also known: Eats no meat. No longer counts for the user, do not use it: Likes night trains.]", "ids": [6, 4, 3, 2] },
+    { "say": "Told again once is enough", "start": "You are Caboose.\nKnown about the user:\n- Likes night trains", "ends": "[Background. No longer counts for the user, do not use it: Likes night trains.]\n[Background. Also known: Likes night trains.]", "ids": [6, 4, 3, 1] },
+    { "say": "Longer words around it are another thing", "start": "You are Caboose.\nKnown about the user:\n- Likes night trains with a bed", "ends": "[Background. Also known: Wears size 42 shoes in winter.]", "ids": [6, 4, 3, 2, 1] }
+  ],
+  "questions": [
+    { "say": "One for a topic, and one for a thing under none", "room": 40, "is": ["topic:travel", "topic:shopping", "thing:4", "thing:6"] },
+    { "say": "A topic with more than may go along is asked thing by thing too, so that the best can go first", "room": 0, "is": ["topic:travel", "topic:shopping", "thing:2", "thing:3", "thing:4", "thing:6"] }
+  ],
+  "along": [
+    { "say": "What counts always goes without a question", "text": "Hello", "fit": {}, "room": 40, "ids": [1] },
+    { "say": "A shared word is enough", "text": "Which trains run tonight?", "fit": {}, "room": 40, "ids": [1, 2] },
+    { "say": "What the model finds fitting goes along", "text": "What shall I get for the hike?", "fit": { "3": 0.6 }, "room": 40, "ids": [1, 3] },
+    { "say": "What fits best goes first and not the newest, and a shared word counts like one half", "text": "Which trains run tonight?", "fit": { "6": 0.55, "4": 0.5, "3": 0.9 }, "room": 3, "ids": [1, 3, 6, 2] },
+    { "say": "When nobody can tell, all goes along", "text": "Hello", "fit": null, "room": 40, "ids": [1, 6, 4, 3, 2] },
+    { "say": "For a small model at most as many as in its start beside what counts always, with a shared word first", "text": "Which trains run tonight?", "fit": null, "room": 3, "ids": [1, 2, 6, 4] }
+  ],
+  "fitting": [
+    { "say": "A topic opens all of its things, one half is enough", "answers": { "topic:travel": 0.5, "topic:shopping": 0.1, "thing:4": 0.2, "thing:6": 0.9 }, "fit": { "6": 0.9, "2": 0.5 } },
+    { "say": "In a topic that fits each thing has its own place", "answers": { "topic:travel": 0.9, "thing:2": 0.3 }, "fit": { "2": 0.3 } },
+    { "say": "A question without an answer opens nothing", "answers": { "thing:4": 0.7 }, "fit": { "4": 0.7 } },
+    { "say": "No answer at all is not a no", "answers": null, "fit": null }
+  ],
+  "gone": [
+    { "say": "Nothing went", "start": "You are Caboose.\nKnown about the user:\n- Eats no meat.\n- Likes night trains", "ends": "", "gone": [], "line": "" },
+    { "say": "What was turned down after the chat began is named", "start": "You are Caboose.\nKnown about the user:\n- Eats no meat.\n- Likes loud hostels", "ends": "", "gone": ["Likes loud hostels"], "line": "No longer counts for the user, do not use it: Likes loud hostels." },
+    { "say": "What was deleted or changed is named too", "start": "You are Caboose.\nKnown about the user:\n- Lives in Bern.\n- Eats no meat.", "ends": "", "gone": ["Lives in Bern"], "line": "No longer counts for the user, do not use it: Lives in Bern." },
+    { "say": "An earlier message brought it", "start": "You are Caboose.", "ends": "Also known: Likes loud hostels; Likes night trains.", "gone": ["Likes loud hostels"], "line": "No longer counts for the user, do not use it: Likes loud hostels." },
+    { "say": "An earlier message brought it, and then it was deleted or changed", "start": "You are Caboose.", "ends": "[Background. Also known: Lives in Bern; Likes night trains with a bed; Likes night trains. Write the reply, cards and documents in English.]", "gone": ["Lives in Bern", "Likes night trains with a bed"], "line": "No longer counts for the user, do not use it: Lives in Bern; Likes night trains with a bed." },
+    { "say": "What counts again is not named any more", "start": "You are Caboose.\nKnown about the user:\n- Eats no meat.", "ends": "No longer counts for the user, do not use it: Eats no meat.", "gone": [], "line": "" }
+  ],
+  "on": [
+    { "say": "It was never off", "ends": "Also known: Eats no meat.", "line": "" },
+    { "say": "The last word was that it is off", "ends": "The user turned off what you know about them: do not use what is listed as known about the user.", "line": "The user turned on again what you know about them: what is listed as known about the user counts again." },
+    { "say": "It was said already", "ends": "The user turned off what you know about them: do not use what is listed as known about the user.\nThe user turned on again what you know about them: what is listed as known about the user counts again.", "line": "" }
+  ],
+  "off": [
+    { "say": "Nothing was said before, so nothing has to be taken back", "start": "You are Caboose.", "ends": "Now: Fri", "line": "" },
+    { "say": "The start named things", "start": "You are Caboose.\nKnown about the user:\n- Eats no meat.", "ends": "", "line": "The user turned off what you know about them: do not use what is listed as known about the user." },
+    { "say": "An earlier message named things", "start": "You are Caboose.", "ends": "Also known: Eats no meat.", "line": "The user turned off what you know about them: do not use what is listed as known about the user." }
+  ],
+  "same": [
+    { "p": null, "is": "Silent" }, { "p": 0.5, "is": "Yes" }, { "p": 0.3, "is": "Unsure" }, { "p": 0.2, "is": "No" }
+  ],
+  "verdict": [
+    { "say": "Nothing was turned down", "same": "No", "none": true, "is": "Keep" },
+    { "say": "Another fact", "same": "No", "is": "Keep" },
+    { "say": "The same in other words", "same": "Yes", "is": "Refuse" },
+    { "say": "Perhaps the same", "same": "Unsure", "is": "Refuse" },
+    { "say": "Nobody can say, and it is the same chat or shares a word", "same": "Silent", "near": true, "is": "Refuse" },
+    { "say": "Nobody can say, and nothing links them", "same": "Silent", "is": "Keep" },
+    { "say": "The person asked to remember it", "same": "Yes", "asked": true, "is": "Back" },
+    { "say": "The person asked to remember something else", "same": "No", "asked": true, "is": "Keep" },
+    { "say": "Something from this chat was deleted", "same": "No", "none": true, "forgot": true, "is": "Refuse" },
+    { "say": "Something was deleted, and the person asks", "same": "No", "none": true, "forgot": true, "asked": true, "is": "Keep" }
+  ],
+  "near": [
+    { "say": "The same chat", "fact": "Sleeps anywhere", "chat": "c1", "is": true },
+    { "say": "A shared word in another chat", "fact": "Prefers hostels", "chat": "c9", "is": true },
+    { "say": "Only a word that every fact has", "fact": "Likes tea", "chat": "c9", "is": false }
+  ],
+  "said": [
+    { "fact": "The user likes night trains", "message": "I love night trains, find me one to Vienna", "is": true },
+    { "fact": "The user has a meeting with Mr Müller on Monday", "message": "What is in my mail?", "is": false },
+    { "fact": "The user lives in the Lange Straße", "message": "I moved to the Lange Straße last week", "is": true },
+    { "fact": "Ok", "message": "Ok", "is": false }
+  ],
+  "proof": [
+    { "source": "you", "chat": "", "said": false, "is": "You added this on 3 Jan" },
+    { "source": "you", "chat": "c2", "said": false, "is": "Saved from an answer on 3 Jan" },
+    { "source": "learned", "chat": "c1", "said": true, "is": "You said this on 3 Jan" },
+    { "source": "learned", "chat": "c1", "said": false, "is": "From a chat on 3 Jan" },
+    { "source": "learned", "chat": "", "said": false, "is": "From a chat on 3 Jan" }
+  ],
+  "does": [
+    { "lever": "Always", "tells": true, "out": false, "is": "Goes along in every new chat, and in an open one with your next message." },
+    { "lever": "When it fits", "tells": true, "out": true, "is": "Goes along when your question is about it, or when Caboose cannot tell." },
+    { "lever": "When it fits", "tells": false, "out": false, "is": "Goes along in every new chat, because your server has no model that can tell when it fits." },
+    { "lever": "Never", "tells": true, "out": true, "is": "Caboose leaves it out and does not bring it up again." }
+  ],
+  "older": "Goes along in every new chat, and in an open one with your next message. But your chat model has room for 3 things at the start of a chat, and this one is older. It goes along when your question shares a word with it.",
+  "parts": [
+    { "topic": "travel", "ids": [2] }, { "topic": "food", "ids": [1] }, { "topic": "shopping", "ids": [3] }, { "topic": "other", "ids": [6, 4] }
+  ],
+  "counts": [
+    { "things": 1, "places": 0, "is": "1 thing" }, { "things": 2, "places": 1, "is": "2 things, 1 place" }, { "things": 0, "places": 3, "is": "3 places" }
+  ],
+  "file": "About me\n\nTravel\n- Likes night trains (You said this on day 2)\n\nFood\n- Eats no meat. (Always. You said this on day 1)\n\nShopping\n- Wears size 42 shoes (You added this on day 3)\n\nOther\n- Often meets Mr Müller in the Café (Saved from an answer on day 6)\n- Lives near 東京 station 🚉 (From a chat on day 4)\n\nNot for me\n- Likes loud hostels (From a chat on day 5)\n"
+}

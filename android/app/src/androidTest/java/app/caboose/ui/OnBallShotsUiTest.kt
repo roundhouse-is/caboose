@@ -258,7 +258,7 @@ class OnBallShotsUiTest {
         page.waitUntil(10_000) { hasDesc("Your health, locked") }
         page.waitForIdle()
         assertTrue("the row still says what the folder holds", hasDesc("Your health, locked. 1 thing today") && !has("2 things"))
-        page.onNodeWithContentDescription("Search chats, folders, files and memory").performTextInput("Your health")
+        page.onNodeWithContentDescription("Search chats, folders, files and About me").performTextInput("Your health")
         page.waitUntil(10_000) { hasDesc("Your health, locked") && !hasDesc("1 thing today") }
         page.waitForIdle()
         assertFalse("search shows more of a locked folder than its name", has("today") || hasDesc("today") || has("Linde"))

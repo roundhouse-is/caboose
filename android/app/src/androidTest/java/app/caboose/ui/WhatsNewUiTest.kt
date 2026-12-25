@@ -105,18 +105,18 @@ class WhatsNewUiTest {
     @Test fun theCrossEndsTheLineAndNothingMoves() {
         show()
         page.onNodeWithText(line).assertIsDisplayed()
-        val at = top("Memory") to top("Boiler service quote")
+        val at = top("About me") to top("Boiler service quote")
         page.onNodeWithContentDescription(cross).performClick()
         page.waitForIdle()
         page.onAllNodesWithText(line).assertCountEquals(0)
-        assertEquals(at, top("Memory") to top("Boiler service quote"))
+        assertEquals(at, top("About me") to top("Boiler service quote"))
         assertEquals(BuildConfig.VERSION_NAME, prefs.value.newsSeen)
         // The next time Chats is opened the room is gone too.
         page.runOnIdle { screen.value = "Look" }
         page.waitForIdle()
         page.runOnIdle { screen.value = "chats" }
-        page.waitUntil(5_000) { page.onAllNodesWithText("Memory").fetchSemanticsNodes().isNotEmpty() }
-        assert(top("Memory") < at.first)
+        page.waitUntil(5_000) { page.onAllNodesWithText("About me").fetchSemanticsNodes().isNotEmpty() }
+        assert(top("About me") < at.first)
         // The cross ends the line only: the page still says what was there before.
         page.runOnIdle { screen.value = "What's new" }
         page.waitUntil(5_000) { page.onAllNodesWithText("You had 0.17.0 before").fetchSemanticsNodes().isNotEmpty() }
@@ -130,7 +130,7 @@ class WhatsNewUiTest {
         page.onAllNodesWithText("Android:", substring = true).assertCountEquals(0)
         assertEquals(BuildConfig.VERSION_NAME, prefs.value.newsSeen)
         page.onNodeWithContentDescription("Back").performClick()
-        page.waitUntil(5_000) { page.onAllNodesWithText("Memory").fetchSemanticsNodes().isNotEmpty() }
+        page.waitUntil(5_000) { page.onAllNodesWithText("About me").fetchSemanticsNodes().isNotEmpty() }
         page.onAllNodesWithText(line).assertCountEquals(0)
         page.runOnIdle { screen.value = "More" }
         page.waitUntil(5_000) { page.onAllNodesWithText("What's new").fetchSemanticsNodes().isNotEmpty() }

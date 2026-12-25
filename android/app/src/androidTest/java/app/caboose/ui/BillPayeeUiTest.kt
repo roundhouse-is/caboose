@@ -108,13 +108,14 @@ class BillPayeeUiTest {
     @Test fun aKeptPayeeCanBeRemovedInLibrary() {
         runBlocking { dao.insert(row(payee, de, now)); dao.insert(row("Stadtwerke", other, now - 1_000)) }
         val vm = ChatVm(app, SavedStateHandle())
-        page.setContent { CabooseTheme("light") { MemoryPage(onBack = {}, onBackup = {}) } }
-        page.waitUntil(5_000) { page.onAllNodesWithText("KEPT PAYEES · 2").fetchSemanticsNodes().isNotEmpty() }
+        page.setContent { CabooseTheme("light") { AboutMePage(onBack = {}, onBackup = {}) } }
+        page.waitUntil(5_000) { page.onAllNodesWithText("Payees from your bills").fetchSemanticsNodes().isNotEmpty() }
+        page.onNodeWithText("Payees from your bills").performScrollTo().performClick()
+        page.waitUntil(5_000) { page.onAllNodesWithText("Musterstrom").fetchSemanticsNodes().isNotEmpty() }
         page.onNodeWithContentDescription("Forget payee: Musterstrom").performScrollTo().performClick()
         page.waitUntil(5_000) { page.onAllNodesWithText("Musterstrom").fetchSemanticsNodes().isEmpty() }
         val rows = runBlocking { dao.allOnce() }
         assertEquals(listOf("Stadtwerke"), rows.map { it.payee })
-        page.onAllNodesWithText("KEPT PAYEES · 1").assertCountEquals(1)
     }
 
     private fun shot(name: String) {
@@ -138,7 +139,7 @@ class BillPayeeUiTest {
                             BillCardRow(m, desk, prefs, false)
                             Text("", style = T.small)
                         }
-                        else -> MemoryPage(onBack = {}, onBackup = {})
+                        else -> AboutMePage(onBack = {}, onBackup = {})
                     }
                 }
             }
@@ -148,7 +149,9 @@ class BillPayeeUiTest {
         shot("bill-card-question-$tag")
         runBlocking { dao.insert(row(payee, de, now)); dao.insert(row("Stadtwerke", other, now - 1_000)) }
         page.runOnIdle { screen.value = 1 }
-        page.waitUntil(5_000) { page.onAllNodesWithText("KEPT PAYEES · 2").fetchSemanticsNodes().isNotEmpty() }
+        page.waitUntil(5_000) { page.onAllNodesWithText("Payees from your bills").fetchSemanticsNodes().isNotEmpty() }
+        page.onNodeWithText("Payees from your bills").performScrollTo().performClick()
+        page.waitUntil(5_000) { page.onAllNodesWithText("Musterstrom").fetchSemanticsNodes().isNotEmpty() }
         if (scale > 1f) page.onAllNodesWithText("Musterstrom")[0].performScrollTo()
         shot("bill-kept-payees-$tag")
     }

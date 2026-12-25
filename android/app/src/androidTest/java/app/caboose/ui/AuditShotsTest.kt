@@ -477,8 +477,8 @@ class AuditShotsTest {
 
                 // The list is still scrolled down to the chat; Memory is at its top.
                 listToTop()
-                clickText("Memory")
-                waitText("Remembered", substring = true)
+                clickText("About me")
+                rule.waitUntil(10_000) { rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("More for About me")).fetchSemanticsNodes().isNotEmpty() }
                 waitNoText("CHATS")
                 shot("memory-$tag")
                 clickDesc("Back")

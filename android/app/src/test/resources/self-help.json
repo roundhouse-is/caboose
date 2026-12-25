@@ -368,8 +368,8 @@
         "subject": "On this phone",
         "status": "Working",
         "tone": "green",
-        "why": "Chats use the memory on this phone.",
-        "rows": ["Memory: on this phone. Nowledge Mem is off."],
+        "why": "Chats use About me on this phone.",
+        "rows": ["About me: on this phone. Nowledge Mem is off."],
         "lastFault": "",
         "stateInReport": true,
         "fixes": [],
@@ -378,7 +378,7 @@
       },
       "lines": [
         "Part: memory",
-        "Memory: on this phone. Nowledge Mem is off.",
+        "About me: on this phone. Nowledge Mem is off.",
         "State: working.",
         "Fixes: none.",
         "Screens: memory."
@@ -387,7 +387,7 @@
         "tone": "green",
         "head": "Memory",
         "state": "On this phone · Working",
-        "why": "Chats use the memory on this phone.",
+        "why": "Chats use About me on this phone.",
         "jobs": [],
         "buttons": ["Open Memory"]
       }

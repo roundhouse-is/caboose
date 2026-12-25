@@ -73,7 +73,6 @@ class TempChatTest {
     @Test fun noRecallAnswersWithoutAStore() = runBlocking {
         assertNull(NoRecall.bundle())
         assertTrue(NoRecall.matches("anything").isEmpty())
-        assertTrue(NoRecall.local().isEmpty())
     }
 
     @Test fun filesOfATemporaryChatLiveUnderOneFolderAndGoWithIt() {

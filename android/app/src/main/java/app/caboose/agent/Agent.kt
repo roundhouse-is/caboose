@@ -454,7 +454,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             val hinted = explainGuide ?: ExplainTail.consume(ctx, conversationId).also { explainGuide = it }
             val repo = skillRepo
             val hint = if (repo == null) "" else SkillText.hintLine(SkillText.hint(repo.pool(), userTexts.lastOrNull().orEmpty(), skillSes.loaded.keys, skillBudget))
-            (engine.tail(conversationId, userTexts.lastOrNull().orEmpty(), sys, hint, spoken, guide = hinted, run = action == Action.Scheduled) + PaperTail.line(history, offered = usable.any { it.name == app.caboose.letters.LetterTool.NAME || it.name == app.caboose.bills.BillTool.NAME }).let { if (it.isEmpty()) "" else "\n\n$it" } + Modes.hint(Modes.of(history.lastOrNull { it.role == "user" }?.mediaPath)) + made.tail(conversationId, log, kit, plain, history) + folders.of(log.rows.map { it.tail }) + (if (capsNow.tools) registry.shutTail(conversationId, only) else "") + SelfHelpTail.consume(ctx, conversationId) + app.caboose.shop.GiftTail.consume(ctx, conversationId) + notForMeTail + found.tail + wordsMore()).also(log::tail)
+            (engine.tail(conversationId, userTexts.lastOrNull().orEmpty(), sys, budget.memories, hint, spoken, guide = hinted, run = action == Action.Scheduled, asked = history.lastOrNull { it.role == "user" }?.id ?: 0) + PaperTail.line(history, offered = usable.any { it.name == app.caboose.letters.LetterTool.NAME || it.name == app.caboose.bills.BillTool.NAME }).let { if (it.isEmpty()) "" else "\n\n$it" } + Modes.hint(Modes.of(history.lastOrNull { it.role == "user" }?.mediaPath)) + made.tail(conversationId, log, kit, plain, history) + folders.of(log.rows.map { it.tail }) + (if (capsNow.tools) registry.shutTail(conversationId, only) else "") + SelfHelpTail.consume(ctx, conversationId) + app.caboose.shop.GiftTail.consume(ctx, conversationId) + notForMeTail + found.tail + wordsMore()).also(log::tail)
         }
 
         // Builds the front half again under what this turn has added since.
@@ -564,7 +564,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                         val env = registry.env(if (elsewhere) usual.chatModel else useModel, { change -> steps[steps.lastIndex] = change(steps.last()); emit(AgentEvent.Steps(steps.toList())) }, ledger, offered, attended = attended, window = ctxWindow, plans = Research.plans(action, passing), carries = kit.names, call = step.id, voice = action == Action.Live, userText = userTexts.lastOrNull().orEmpty(), before = steps.dropLast(1), beforeCalls = log.now) { emit(it) }
                         val r = (Research.waits(steps, def.name) ?: def.run(args, env)).let { if (args0 === settled?.getOrNull() || it.startsWith("Error:")) it else it + LinkFields.NOTE }
                         step = steps.last().copy(status = if (r.startsWith("Error:")) "failed" else "done", result = StepText.mail(def.label, WebText.plain(r)).take(400), keep = StepText.mail(def.label, WebText.plain(KeepRules.result(def.name, r))).take(400), undo = env.undo)
-                        if (def.name == "memory_save") emit(AgentEvent.Remembered(args["text"]?.jsonPrimitive?.contentOrNull.orEmpty()))
+                        if (def.name == "memory_save" && r.startsWith(AboutMe.KEPT)) emit(AgentEvent.Remembered(args["text"]?.jsonPrimitive?.contentOrNull.orEmpty().trim()))
                         r
                     } catch (e: kotlinx.coroutines.CancellationException) { throw e
                     } catch (e: Exception) {

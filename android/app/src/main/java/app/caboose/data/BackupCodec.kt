@@ -69,6 +69,8 @@ data class BackupDoc(
     val shop: app.caboose.shop.ShopCopy? = null,
     /** Quiet suggestions switch and offer ledger, so a restored phone does not re-offer kinds. */
     val suggestionsOn: Boolean? = null,
+    /** About me was turned off. Null in a file from before there was a choice. */
+    val aboutOff: Boolean? = null,
     val suggestionLedger: app.caboose.suggestions.SuggestionLedger? = null,
     /** Places said not for the person, under the same rule as [bills]. */
     val notSuggested: List<app.caboose.notforme.NotSuggested>? = null,
@@ -105,7 +107,7 @@ data class BackupHeader(
 
 /** Documents are named only where there are some. */
 fun countsLine(chats: Int, memories: Int, automations: Int, documents: Int = 0) =
-    "${plural(chats, "chat")}, ${if (documents > 0) plural(documents, "document") + ", " else ""}${plural(memories, "memory", "memories")}, ${plural(automations, "scheduled run")}"
+    "${plural(chats, "chat")}, ${if (documents > 0) plural(documents, "document") + ", " else ""}${plural(memories, "thing about you", "things about you")}, ${plural(automations, "scheduled run")}"
 
 fun plural(n: Int, one: String, many: String = one + "s") = "$n " + if (n == 1) one else many
 

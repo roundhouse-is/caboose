@@ -126,6 +126,7 @@ object Backup {
                 folders = if (pass.isNullOrEmpty()) null else AppDb.get(ctx).folders().copy(),
                 shop = if (pass.isNullOrEmpty()) null else AppDb.get(ctx).shop().copy(keptIds(AppDb.get(ctx).folders().copy())),
                 suggestionsOn = s.suggestionsOn,
+                aboutOff = s.aboutOff,
                 suggestionLedger = s.suggestionLedger,
                 notSuggested = if (pass.isNullOrEmpty()) null else AppDb.get(ctx).notSuggested().once(),
                 chatFolders = app.caboose.folders.ChatFolder.carried(ctx, chats, locked = !pass.isNullOrEmpty()),
@@ -198,7 +199,7 @@ object Backup {
                 seenFloor = maxOf(it.seenFloor, floor),
                 theme = d.theme, instructions = d.instructions, language = d.language, toolOn = d.toolOn, toolPerm = app.caboose.calendar.CalendarAdd.askAgain(d.toolPerm),
                 searchBy = d.searchBy ?: it.searchBy, searchLogins = SearchLogin.restored(d.searchUrls, it.searchLogins, it.searchShut), searchOff = d.searchOff,
-                suggestionsOn = d.suggestionsOn ?: it.suggestionsOn, suggestionLedger = d.suggestionLedger ?: it.suggestionLedger,
+                suggestionsOn = d.suggestionsOn ?: it.suggestionsOn, aboutOff = d.aboutOff ?: it.aboutOff, suggestionLedger = d.suggestionLedger ?: it.suggestionLedger,
                 restored = !it.onboarded, fromBackup = true)
         }
         val hdr = BackupCodec.parseHeader(file); val bare = d.folders == null && d.chatFolders != null

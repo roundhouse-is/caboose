@@ -74,6 +74,20 @@ class BackupAcrossTest {
         assertEquals(doc.copy(folders = null), o.doc.copy(folders = null)); assertEquals(rows(doc), rows(o.doc)); assertEquals(media.map { it.name }.toSet(), o.media.keys)
         assertEquals(BackupCodec.headerOf(doc, media.size, media.sumOf { it.size }, true, true, "Pixel 9"), BackupFiles.header(file("android.cbk")))
     }
+    /** What the last release with Memory read of a memory and wrote of it. */
+    @kotlinx.serialization.Serializable private data class OldMemory(val id: Long = 0, val text: String, val source: String, val pinned: Boolean = false, val createdAt: Long)
+
+    @Test fun memoriesOfAnOlderBackupComeBackAsTheyWere() {
+        val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        val old = listOf(OldMemory(1, "Eats no meat", "you", true, 1), OldMemory(2, "Lives in Bern", "learned", false, 2))
+        assertEquals(listOf(Memory(1, "Eats no meat", "you", true, 1), Memory(2, "Lives in Bern", "learned", false, 2)), json.decodeFromString<List<Memory>>(json.encodeToString(old)))
+    }
+    @Test fun anOlderVersionReadsAllOfANewBackupAndPutsAlwaysFirst() {
+        val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        val now = listOf(Memory(1, "Eats no meat", "you", true, 1, topic = "food"), Memory(2, "Lives in Bern", "learned", false, 2, chat = "c", said = true), Memory(3, "Likes hostels", "learned", false, 3, never = true, neverAt = 9))
+        assertEquals(listOf(OldMemory(1, "Eats no meat", "you", true, 1), OldMemory(2, "Lives in Bern", "learned", false, 2), OldMemory(3, "Likes hostels", "learned", false, 3)), json.decodeFromString<List<OldMemory>>(json.encodeToString(now)))
+        assertEquals("and this version reads its own again", now, json.decodeFromString<List<Memory>>(json.encodeToString(now)))
+    }
     private fun rows(d: BackupDoc) = d.folders!!.let { it.folders + it.mails + it.entries }
     private val media get() = listOf(1, 2, 3).map { n -> BackupCodec.Media("img_$n.png", 4) { byteArrayOf(1, 2, 3, 4).inputStream() } } + lease.encode().toByteArray().let { b -> BackupCodec.Media("doc-1a2b.txt", b.size.toLong()) { b.inputStream() } }
 
@@ -114,7 +128,7 @@ class BackupAcrossTest {
     }
 
     @Test fun aBackupOfAnIPhoneOpens() {
-        assertEquals("1 chat, 1 document, 2 memories, 0 scheduled runs", BackupFiles.header(file("iphone.cbk"))!!.counts()); assertEquals("iPhone", BackupFiles.header(file("iphone.cbk"))!!.device)
+        assertEquals("1 chat, 1 document, 2 things about you, 0 scheduled runs", BackupFiles.header(file("iphone.cbk"))!!.counts()); assertEquals("iPhone", BackupFiles.header(file("iphone.cbk"))!!.device)
         val o = BackupFiles.open(file("iphone.cbk"), PASS)
         val chat = o.doc.conversations.single(); assertEquals("The flat", chat.title); assertEquals("a new prompt is written here", "", chat.sys); assertEquals("They look at a flat.", chat.summary); assertEquals(3L, chat.summaryUpTo)
         val m = o.doc.messages.map { Backup.here(it, "/here", o.media.keys) }

@@ -33,7 +33,7 @@ fun MemSection(prefs: Prefs, s: Settings) {
     val (tone, line) = ConnectionsLogic.memLine(if (s.memOn || status != MemStatus.NotChecked) status else MemStatus.NotChecked)
     Panel {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SwitchRow("Use Nowledge Mem", s.memOn, "Memory and context come from your Mem. When off, Caboose uses its own memory.", strong = true) { on -> if (on) MemSync.startFromNow(ctx); prefs.update { it.copy(memOn = on) } }
+            SwitchRow("Use Nowledge Mem", s.memOn, "Memory and context come from your Mem. When off, Caboose uses About me on this phone.", strong = true) { on -> if (on) MemSync.startFromNow(ctx); prefs.update { it.copy(memOn = on) } }
             Rule()
             Stencil("Address"); Field(url, "https://", mono = true, label = "Address") { url = it }
             Stencil("API key"); Field(key, if (s.memKey.isNotEmpty()) "Key saved. Paste a new one to replace." else "Key", secret = true, mono = true, label = "API key") { key = it; fault = null }

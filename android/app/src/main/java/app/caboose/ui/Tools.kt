@@ -222,12 +222,12 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onServer: (S
                 ConnectionPointerCard(sr?.state ?: ConnState.On, sr?.checking == true, "Who answers: ${s.searchKind.label}", "Change") {
                     show(subPane = "search")
                 }
-            } else if (name == "Memory and past chats") {
+            } else if (name == "About me and past chats") {
                 val mr = rowsByGroup[ConnGroup.Memory]?.firstOrNull()
                 ConnectionPointerCard(
                     state = mr?.state ?: ConnState.SetUp,
                     checking = mr?.checking == true,
-                    title = if (s.memUrl.isBlank()) "Memory: on this phone" else "Memory: Nowledge Mem",
+                    title = if (s.memUrl.isBlank()) "About me: on this phone" else "Memory: Nowledge Mem",
                     action = if (s.memUrl.isBlank()) "Use Nowledge Mem" else "Change",
                 ) {
                     show(subPane = "mem")

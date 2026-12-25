@@ -109,7 +109,8 @@ class MigrationTest {
         assertTrue(Regex("""Migration\(44, 45\)\s*\{\s*override fun migrate\([^)]*\)\s*\{\s*app\.caboose\.folders\.MIGRATION_44_45""").containsMatchIn(src))
         assertTrue(Regex("""Migration\(45, 46\)\s*\{\s*override fun migrate\([^)]*\)\s*\{\s*app\.caboose\.shop\.MIGRATION_SHOP_GIFT_LOOK""").containsMatchIn(src))
         assertTrue(Regex("""Migration\(46, 47\)\s*\{\s*override fun migrate\([^)]*\)\s*\{\s*app\.caboose\.folders\.MIGRATION_PRIVATE_PAPERS""").containsMatchIn(src))
-        assertTrue(src.contains("version = 47,"))
+        assertTrue(Regex("""Migration\(47, 48\)\s*\{\s*override fun migrate\([^)]*\)\s*\{\s*MIGRATION_ABOUT_ME""").containsMatchIn(src))
+        assertTrue(src.contains("version = 48,"))
     }
     @Test fun theTablesOfTheBillsLookAreTheOnesRoomExpects() {
         val want = created().filter { s -> listOf("`mail_spans`", "`mail_heads`", "`mail_senders`").any { it in s } }.toSet()

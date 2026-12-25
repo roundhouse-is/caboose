@@ -362,6 +362,19 @@ class TurnLoopTest {
         prefs.update { it.copy(instructions = "") }
     }
 
+    /** What a message brought from About me goes to the next model too that is asked the same. */
+    @Test fun anotherModelGetsWhatTheFirstOneGot() = runBlocking {
+        serve("schema", SCHEMA)
+        val sent = Collections.synchronizedList(mutableListOf<String>())
+        chat = { body, _ -> sent += body.toString(); words("Good.") }
+        say("same-again", "Hello")
+        db.dao().insert(app.caboose.data.Memory(text = "Eats no meat", createdAt = 1))
+        say("same-again", "And now?")
+        val until = db.dao().messagesOnce("same-again").dropLast(1)
+        Agent(ctx, db).run("same-again", until, null, useTools = true, model = "another") {}
+        assertEquals(listOf(false, true, true), sent.map { "Also known: Eats no meat." in it })
+    }
+
     /** A wiki finds pages and gives them by id. A model that is not offered the reading makes up an address instead. */
     @Test fun aWikisPagesAreReadByTheirId() = runBlocking {
         serve("schema", SCHEMA)

@@ -116,7 +116,7 @@ class Slice18ShotsTest {
                             Box(Modifier.weight(1f)) {
                                 when (screen.value) {
                                     "chats" -> ChatsScreen(vmChat, markedId = null, onOpenChat = {}, onOpenTemporary = {}, onNewChat = {}, onDocument = {}, onOpenMemory = {}, onOpenFiles = {})
-                                    "memory" -> MemoryPage(onBack = {}, onBackup = {})
+                                    "memory" -> AboutMePage(onBack = {}, onBackup = {})
                                     else -> FilesPage(vmChat, onBack = {}, onDocument = {}, onOpenChat = {})
                                 }
                             }
@@ -128,25 +128,25 @@ class Slice18ShotsTest {
         }
         page.waitUntil(5_000) { page.onAllNodesWithText("Boiler service quote").fetchSemanticsNodes().isNotEmpty() }
         shot("chats-$tag")
-        page.onNodeWithContentDescription("Search chats, folders, files and memory").performTextInput("boiler")
+        page.onNodeWithContentDescription("Search chats, folders, files and About me").performTextInput("boiler")
         hideKeyboard()
         page.waitUntil(5_000) { page.onAllNodesWithText("Chats · 1", ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
         shot("search-$tag")
-        page.onNodeWithContentDescription("Forget memory", substring = true).performScrollTo()
+        page.onNodeWithText("The boiler service is each autumn").performScrollTo()
         shot("search-more-$tag")
-        page.onNodeWithContentDescription("Search chats, folders, files and memory").performTextReplacement("zzqx")
+        page.onNodeWithContentDescription("Search chats, folders, files and About me").performTextReplacement("zzqx")
         hideKeyboard()
         page.waitUntil(5_000) { page.onAllNodesWithText("Nothing found", substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
         shot("search-none-$tag")
         page.runOnIdle { screen.value = "memory" }
-        page.waitUntil(5_000) { page.onAllNodesWithText("Remembered", substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
+        page.waitUntil(5_000) { page.onAllNodesWithText("Also here", ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
         shot("memory-$tag")
         page.runOnIdle { screen.value = "files" }
         page.waitUntil(5_000) { page.onAllNodesWithText("DOCUMENTS", substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
         shot("files-$tag")
         runBlocking { AppDb.get(app).let { it.dao().clearMemories(); it.documents().clear() } }
         page.runOnIdle { screen.value = "memory" }
-        page.waitUntil(5_000) { page.onAllNodesWithText("Nothing remembered", substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
+        page.waitUntil(5_000) { page.onAllNodesWithText("Nothing here yet").fetchSemanticsNodes().isNotEmpty() }
         shot("memory-empty-$tag")
         page.runOnIdle { screen.value = "files" }
         page.waitForIdle()

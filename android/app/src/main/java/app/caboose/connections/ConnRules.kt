@@ -243,7 +243,7 @@ object ConnRules {
                 id = "memory",
                 group = ConnGroup.Memory,
                 name = "Nowledge Mem",
-                line = "Off. Chats use this phone's memory.",
+                line = "Off. Chats use About me.",
                 state = ConnState.Off,
             )
         }
@@ -268,7 +268,7 @@ object ConnRules {
                 id = "memory",
                 group = ConnGroup.Memory,
                 name = "Nowledge Mem",
-                line = "Mem refused the key. Chats use this phone's memory.",
+                line = "Mem refused the key. Chats use About me.",
                 state = ConnState.NeedsYou,
                 action = "Fix the key",
                 checking = checking,
@@ -277,7 +277,7 @@ object ConnRules {
                 id = "memory",
                 group = ConnGroup.Memory,
                 name = "Nowledge Mem",
-                line = why.ifBlank { "Cannot reach Mem." } + " Using this phone's memory.",
+                line = why.ifBlank { "Cannot reach Mem." } + " Using About me.",
                 state = ConnState.NotWorking,
                 checking = checking,
             )

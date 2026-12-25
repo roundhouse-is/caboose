@@ -73,7 +73,7 @@ class SmallWindowsTest {
             val b = Budget.forCtx(w)
             val k = kit(own, b)
             val block = estTokens(k.spec.toString())
-            assertTrue("$w block $block over ${b.toolTokens}", block + ToolRoom.margin(own, b) <= b.toolTokens)
+            assertTrue("$w block $block and ${ToolRoom.margin(own, b)} over ${b.toolTokens}", block + ToolRoom.margin(own, b) <= b.toolTokens)
         }
         assertNotNull("a 4k chat can get a tool", MoreTools.spec(own, Budget.forCtx(4_096)))
         assertNull("no tool can join beside the smallest base", MoreTools.spec(own, Budget.forCtx(2_925)))

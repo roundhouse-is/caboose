@@ -367,13 +367,13 @@ class PrivatePapersUiTest {
         check(says("Private, locked.") && !text("File you attached")) { "the row says more than its name" }
         tap(hasContentDescription("Contract.pdf. Private, locked.", substring = true)); asksFirst { text(inner) }
         more("More for Contract.pdf"); tap("Share"); asksFirst { shell("dumpsys window displays").lineSequence().any { "mCurrentFocus" in it && "Chooser" in it } }
-        go("search"); page.onNodeWithContentDescription("Search chats, folders, files and memory").performTextInput(inner)
+        go("search"); page.onNodeWithContentDescription("Search chats, folders, files and About me").performTextInput(inner)
         waits("nothing") { page.onAllNodesWithText("Nothing found", substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
-        page.onNodeWithContentDescription("Search chats, folders, files and memory").performTextReplacement("Contract.pdf")
+        page.onNodeWithContentDescription("Search chats, folders, files and About me").performTextReplacement("Contract.pdf")
         waits("the file by its name") { text("Contract.pdf") && text(PrivateWords.PRIVATE) }
         // Taken back, the chat is found by the words of its file again.
         runBlocking { PrivatePapers.say(ctx, listOf(fileKey), false) }
-        page.onNodeWithContentDescription("Search chats, folders, files and memory").performTextReplacement(inner)
+        page.onNodeWithContentDescription("Search chats, folders, files and About me").performTextReplacement(inner)
         waits("the chat") { text("New job") && !text("Nothing found") }
     }
 
@@ -422,7 +422,7 @@ class PrivatePapersUiTest {
             shut(); go("chat"); waits("the photo") { says("Attached photo. Private") }; page.onAllNodes(hasContentDescription("Attached photo. Private", substring = true)).onFirst().performScrollTo(); shot("8-chat-locked")
             unlock(); page.onAllNodes(hasContentDescription("Attached photo") and hasClickAction()).onFirst().performScrollTo().performClick(); waits("the viewer") { says("More for this photo") }; shot("9-photo-open"); more("Close"); shut()
             go("files"); waits("the file") { says("Contract.pdf. Private") }; shot("10-library-locked")
-            go("search"); page.onNodeWithContentDescription("Search chats, folders, files and memory").performTextInput("Contract"); waits("the file") { text("Contract.pdf") }
+            go("search"); page.onNodeWithContentDescription("Search chats, folders, files and About me").performTextInput("Contract"); waits("the file") { text("Contract.pdf") }
             // Back puts the keyboard away, and without one it would close the page.
             if ("mInputShown=true" in shell("dumpsys input_method")) shell("input keyevent KEYCODE_BACK"); page.waitForIdle(); shot("11-search")
             runBlocking { PrivatePapers.replace(ctx, emptyList()) }; prefs.update { it.copy(lockOn = false) }; go("folder"); waits("the paper") { text(contract) }

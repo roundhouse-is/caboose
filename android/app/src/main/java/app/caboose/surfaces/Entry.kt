@@ -17,7 +17,7 @@ import kotlin.concurrent.thread
 private const val FETCH_NOTE_MS = 700L
 
 /**
- * Trampoline for the share sheet and for text selection ("Summarise", "Ask Caboose", "Save to memory").
+ * Trampoline for the share sheet and for text selection ("Summarise", "Ask Caboose", "Keep in About me").
  * It hands the content to the chat as a draft and finishes. The user reads it and presses send.
  */
 class ShareActivity : Activity() {

@@ -90,7 +90,7 @@ class ChatsUiTest {
         rule.waitUntil(5_000) { rule.onAllNodesWithText("What is a turntable?").fetchSemanticsNodes().isNotEmpty() }
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Steam engines turn heat into motion.", substring = true).fetchSemanticsNodes().isNotEmpty() }
         rule.onAllNodesWithText("Set an alarm", substring = true).assertCountEquals(0)
-        rule.onNodeWithContentDescription("Search chats, folders, files and memory").performTextInput("engines")
+        rule.onNodeWithContentDescription("Search chats, folders, files and About me").performTextInput("engines")
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Steam engines turn heat into motion.", substring = true).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Steam engines turn heat into motion.", substring = true).assertExists()
     }

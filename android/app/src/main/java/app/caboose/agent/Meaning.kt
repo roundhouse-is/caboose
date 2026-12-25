@@ -136,7 +136,7 @@ object Meaning {
         Catalog.load(s)
         val db = AppDb.get(ctx); val dao = db.dao()
         val texts = LinkedHashMap<Subject, String>()
-        for (m in dao.memoriesOnce()) texts[Subject.memory(m.id)] = m.text.take(TEXT)
+        if (!s.aboutOff) for (m in dao.memoriesOnce()) if (!m.never) texts[Subject.memory(m.id)] = m.text.take(TEXT)
         for (d in db.documents().past(0, Long.MAX_VALUE)) texts[Subject.document(d.id)] = "${d.name}\n${d.words.trim()}".take(TEXT)
         for (f in mediaItems(dao.mediaMessages(), emptyList(), File(ctx.filesDir, "media").path)) if (f.isText) texts[Subject.file(f)] = "${f.name}\n${start(File(f.path))}".take(TEXT)
         for (c in dao.pastChats()) PastChats.texts(c, dao.pastLines(c.id, 0, Long.MAX_VALUE)).forEach { (id, t) -> texts[Subject.talk(id)] = t }

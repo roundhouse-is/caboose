@@ -55,6 +55,7 @@ private val intents = listOf(
     app.caboose.shop.ShopTool.NAME to Regex("\\b(watch|price|price alert|deal|deals|listing|gift|used|refurbished|preis|preisalarm|angebot|schn(ä|ae)ppchen|geschenk|gebraucht|general(ü|ue)berholt)\\b", RegexOption.IGNORE_CASE),
 ) + app.caboose.automation.ScreenLane.intents
 
+internal fun tailWords(s: String) = words(s)
 private fun words(s: String) = Regex("[\\p{L}\\p{N}]{4,}").findAll(s.nfc().lowercase()).map { it.value }.toSet()
 
 private fun remoteScore(t: ToolDef, text: String, tw: Set<String>) =
@@ -143,8 +144,8 @@ fun withPartners(names: Collection<String>): Set<String> = names.flatMapTo(Linke
 /** Where the user lives and what is remembered about them else decide the language of a short message such as a row of numbers. Only words right behind the message keep a model from that, see docs/architecture/context-engine.md. */
 private const val TONGUE = "Write the reply, cards and documents in the language of the user's words above, not in the one of their home, memories or files, unless they ask for another."
 
-/** The volatile suffix for one user message: the time, the phone's country and language, up to three memories it mentions, and which language to write in. Every message has the time: "the next train" needs it in any language. The offset is there because models get it wrong from the name of the zone, and the next days because they get the weekday of a date wrong, or want to run code to find it. */
-fun buildTail(userText: String, system: String, memories: List<String>, now: ZonedDateTime, ranked: Boolean = false, skillHint: String = "", spoken: Boolean = false, guide: String = "", phone: SearchWhere? = null, /** A scheduled run sent the message. */ run: Boolean = false): String {
+/** The volatile suffix for one user message: the time, the phone's country and language, what About me has for it, and which language to write in. Every message has the time: "the next train" needs it in any language. The offset is there because models get it wrong from the name of the zone, and the next days because they get the weekday of a date wrong, or want to run code to find it. */
+fun buildTail(userText: String, system: String, memories: List<String>, now: ZonedDateTime, ranked: Boolean = false, skillHint: String = "", spoken: Boolean = false, guide: String = "", phone: SearchWhere? = null, /** A scheduled run sent the message. */ run: Boolean = false, /** At most so many of [memories]. */ most: Int = 3, /** What no longer counts, see [AboutMe.gone]. */ note: String = ""): String {
     val parts = mutableListOf<String>()
     parts += "Now: " + now.format(DateTimeFormatter.ofPattern("EEE d MMM yyyy, HH:mm", Locale.ENGLISH)) + " " + now.zone.id +
         (if (now.zone.normalized() is ZoneOffset) "" else " (" + now.format(DateTimeFormatter.ofPattern("OOOO", Locale.ENGLISH)) + ")") +
@@ -153,10 +154,11 @@ fun buildTail(userText: String, system: String, memories: List<String>, now: Zon
     phone?.let { SearchWhere.line(it) }?.takeIf { it.isNotEmpty() }?.let { parts += it }
     val tw = words(userText)
     if (tw.isNotEmpty() || ranked) {
-        // [ranked] memories came from a search that already matched them to this message.
-        val hits = memories.filter { it !in system && (ranked || words(it).any { w -> w in tw }) }.take(3)
+        // [ranked]: they were already matched to this message and to what the chat was told. What counts again is told again, also when [system] names it.
+        val hits = memories.filter { ranked || it !in system && words(it).any { w -> w in tw } }.take(most)
         if (hits.isNotEmpty()) parts += "Also known: " + hits.joinToString("; ") { it.take(160).trimEnd('.') } + "."
     }
+    if (note.isNotEmpty()) parts += note
     // A photo alone has no words to go by.
     val hasTongue = userText.any { it.isLetter() }
     if (hasTongue && guide.isEmpty()) parts += TONGUE

@@ -23,7 +23,7 @@ import java.util.Locale
 
 /** The words for sync state, apart from the screen so they can be tested. */
 object MemSyncText {
-    const val OFFLINE = "Mem offline. Using local memory."
+    const val OFFLINE = "Mem offline. Using About me."
 
     fun time(at: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
         val t = Instant.ofEpochMilli(at).atZone(zone)

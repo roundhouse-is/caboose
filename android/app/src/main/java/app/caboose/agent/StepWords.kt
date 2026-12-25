@@ -32,7 +32,7 @@ object StepWords {
         "not_for_me" to listOf("Marked|Mark {name} as not for you"),
         "not_for_me:again" to listOf("Allowed|Allow {name} in suggestions again"),
         "memory_save" to listOf("Remembered|Remember \"{text}\""),
-        "memory_search" to listOf("Looked|Look for \"{query}\" in memory"),
+        "memory_search" to listOf("Looked|Look for \"{query}\" in About me"),
         "image_generate" to listOf("Drew|Draw {count_n} pictures of \"{prompt}\"", "Drew|Draw \"{prompt}\""),
         "calendar_add" to listOf("Prepared|Prepare {events} for the calendar"),
         "calendar_read" to listOf("Looked|Look for \"{words}\" in the calendar$SPAN", "Looked|Look at the calendar$SPAN"),

@@ -42,7 +42,7 @@ class ToolNamesTest {
     @Test fun anApprovalSaysWhatWhereAndWithWhichValues() {
         val a = Json.parseToJsonElement("""{"repoName":"square/okhttp","note":"a\nb","max_pages":3}""").jsonObject
         assertEquals("Read wiki structure on mcp.example.com\nRepo name: square/okhttp\nNote: a b\nMax pages: 3", ToolNames.ask("mcp.example.com/read_wiki_structure", a))
-        assertEquals("Save to memory", ToolNames.ask("memory.save", JsonObject(emptyMap())))
+        assertEquals("Keep in About me", ToolNames.ask("memory.save", JsonObject(emptyMap())))
     }
 
     @Test fun aCallReadsWithoutItsJson() {

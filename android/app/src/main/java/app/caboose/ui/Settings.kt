@@ -164,7 +164,7 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
                 Text("Caboose writes to you in it, whatever language a mail or letter is in.", style = T.small, color = C.text2)
                 Rule()
                 Text("Caboose reads this before every new chat.", style = T.small, color = C.text2)
-                Field(instr, "How should Caboose talk to you? What should it always know?", singleLine = false) { instr = it }
+                Field(instr, "How should Caboose talk to you?", singleLine = false) { instr = it }
                 if (instr != s.instructions) PrimaryButton("Save instructions", Modifier.fillMaxWidth()) { app.prefs.update { it.copy(instructions = instr) } }
             }
 
@@ -251,7 +251,7 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
                             Lamp(if (doing.isNotBlank()) C.amber else if (BackupPlan.fails(s)) C.accent else if (s.lastBackup > 0) C.green else C.text3, 10.dp)
                             Display(if (doing.isNotBlank()) doing + (progress?.let { " $it%" } ?: "") else if (BackupPlan.fails(s)) "Not working" else if (s.lastBackup > 0) "Backed up" else "Not backed up", 26)
                         }
-                        Text(if (s.lastBackup > 0) "Last backup ${SimpleDateFormat("d MMM yyyy, HH:mm", Locale.ENGLISH).format(Date(s.lastBackup))}" + (if (s.lastBackupSize > 0) " · ${humanSize(s.lastBackupSize)}" else "") + (if (s.lastBackupTo.isNotBlank()) " · ${s.lastBackupTo}" else "") else "Chats, memory, the timetable and settings live only on this phone.", style = T.small, color = C.text2)
+                        Text(if (s.lastBackup > 0) "Last backup ${SimpleDateFormat("d MMM yyyy, HH:mm", Locale.ENGLISH).format(Date(s.lastBackup))}" + (if (s.lastBackupSize > 0) " · ${humanSize(s.lastBackupSize)}" else "") + (if (s.lastBackupTo.isNotBlank()) " · ${s.lastBackupTo}" else "") else "Chats, About me, the timetable and settings live only on this phone.", style = T.small, color = C.text2)
                         if (s.lastBackup > 0 && s.lastBackupCounts.isNotBlank()) Text(s.lastBackupCounts, style = T.small, color = C.text2)
                         if (driveTrouble == null && trouble != null) Text(trouble, style = T.small, color = C.accentText)
                         if (msg.isNotBlank()) Text(msg, style = T.small, color = C.text)
@@ -308,7 +308,7 @@ private fun BackupOptions(ctx: android.content.Context, prefs: app.caboose.data.
         if (BackupPlan.every(s) != BackupPlan.OFF) SwitchRow("Wi-Fi only", s.backupWifiOnly) { v -> prefs.update { it.copy(backupWifiOnly = v) }; Scheduler.scheduleBackup(ctx) }
     }
     Section("What is saved", modifier = Modifier.padding(top = 18.dp, bottom = 2.dp))
-    SwitchRow("Pictures and files", s.backupMedia, "Chats, memory and the timetable are always saved. This adds ${humanSize(mediaBytes)}.") { v -> prefs.update { it.copy(backupMedia = v) } }
+    SwitchRow("Pictures and files", s.backupMedia, "Chats, About me and the timetable are always saved. This adds ${humanSize(mediaBytes)}.") { v -> prefs.update { it.copy(backupMedia = v) } }
     SwitchRow("Lock the backup", s.backupEncrypt, "Recommended. Only your passphrase or key opens it.") { v -> prefs.update { it.copy(backupEncrypt = v) }; Scheduler.scheduleBackup(ctx); if (v && BackupPlan.needsKey(s.copy(backupEncrypt = true))) onPassphrase() }
     if (s.backupEncrypt) {
         val set = s.backupPass.isNotEmpty()

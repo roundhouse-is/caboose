@@ -10,6 +10,7 @@ import androidx.sqlite.SQLiteStatement
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.caboose.data.AppDb
+import app.caboose.data.MIGRATION_ABOUT_ME
 import app.caboose.folders.MIGRATION_41_42
 import app.caboose.folders.MIGRATION_42_43
 import app.caboose.folders.MIGRATION_43_44
@@ -60,7 +61,7 @@ class ShopMigrationTest {
                 sql.replace(", `hintAt` INTEGER NOT NULL DEFAULT 0", "").replace(", `photoKind` TEXT NOT NULL DEFAULT '', `shows` TEXT NOT NULL DEFAULT '', `lookedAt` INTEGER NOT NULL DEFAULT 0, `photoBy` TEXT NOT NULL DEFAULT '', `codes` TEXT NOT NULL DEFAULT ''", "")
             } else if (sql.contains("CREATE TABLE IF NOT EXISTS `shop_gifts`")) {
                 sql.replace(", `look` TEXT NOT NULL DEFAULT ''", "")
-            } else sql
+            } else MIGRATION_ABOUT_ME.filter { sql.contains("CREATE TABLE IF NOT EXISTS ${it.split(" ")[2]} ") }.fold(sql) { s, add -> s.replace(", " + add.substringAfter("ADD COLUMN "), "") }
             raw.execSQL(v40)
         }
         raw.execSQL("INSERT INTO `folders` (`id`, `name`, `state`, `createdAt`, `checkedAt`, `said`, `seenAt`, `told`, `filed`, `given`, `kind`, `boxes`, `trip`, `recipe`) VALUES (5, 'Your shopping', 'kept', 100, 100, '', 0, '', '', '', '', '', '', '')")
@@ -103,6 +104,11 @@ class ShopMigrationTest {
                 object : Migration(46, 47) {
                     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                         MIGRATION_PRIVATE_PAPERS.forEach { db.execSQL(it) }
+                    }
+                },
+                object : Migration(47, 48) {
+                    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                        MIGRATION_ABOUT_ME.forEach { db.execSQL(it) }
                     }
                 },
             )

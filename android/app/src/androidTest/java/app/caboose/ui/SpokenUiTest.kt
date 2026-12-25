@@ -85,21 +85,9 @@ class SpokenUiTest {
         page.onAllNodesWithText("Not now").assertCountEquals(1)
     }
 
-    @Test fun theButtonsOfAMemoryNameItAndItsDateIsWithItsText() {
-        page.setContent { CabooseTheme("light") { MemoryRow(Memory(text = "Likes window seats", source = "you", createdAt = 0), {}, {}, {}) } }
-        page.onNodeWithContentDescription("Pin memory: Likes window seats").assertExists()
-        page.onNodeWithContentDescription("Forget memory: Likes window seats").assertExists()
-        page.onNodeWithText("you added", substring = true).onParent().assert(SemanticsMatcher.expectValue(SemanticsProperties.IsTraversalGroup, true))
-    }
-
-    @Test fun aMemoryIsEditedInAWindow() {
-        var kept = ""
-        page.setContent { CabooseTheme("light") { MemoryRow(Memory(text = "Likes window seats", source = "you", createdAt = 0), {}, {}) { kept = it } } }
-        page.onNodeWithText("Likes window seats").performClick()
-        page.onNodeWithContentDescription("What to remember").performTextReplacement(" Likes the aisle ")
-        page.onNodeWithText("Save").performClick()
-        page.onNodeWithText("Edit memory").assertDoesNotExist()
-        assertEquals("Likes the aisle", kept)
+    @Test fun aThingOfAboutMeIsOneButtonWithItsProof() {
+        page.setContent { CabooseTheme("light") { AboutRow(Memory(text = "Likes window seats", source = "you", createdAt = 0)) {} } }
+        page.onNode(androidx.compose.ui.test.hasText("Likes window seats") and androidx.compose.ui.test.hasText("You added this on", substring = true) and androidx.compose.ui.test.hasClickAction()).assertExists()
     }
 
     @Test fun workIsToldButNotANumberThatCounts() {

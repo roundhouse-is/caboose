@@ -572,7 +572,7 @@ fun ServerScreen(app: AppVm, id: String, onBack: () -> Unit, onOpen: (String) ->
     }
     if (removing) RemoveSheet(app, s, sv, lists) { removing = false }
     if (leaving) AlertDialog(onDismissRequest = { leaving = false }, containerColor = C.surface, title = { Text("Sign out?", style = T.bold, color = C.text) },
-        text = { Text(if (sv.login.isNotEmpty()) SIGN_OUT else "The server's key is removed from this phone. Chats and memory stay." + (sv.service?.let { " ${it.name} still knows the key until you delete it there." } ?: ""), style = T.small, color = C.text2) },
+        text = { Text(if (sv.login.isNotEmpty()) SIGN_OUT else "The server's key is removed from this phone. Chats and About me stay." + (sv.service?.let { " ${it.name} still knows the key until you delete it there." } ?: ""), style = T.small, color = C.text2) },
         confirmButton = { TextAction("Sign out") { leaving = false; app.forms.close(id); ChatGptSignIn.leave(id, forget = false); app.prefs.update { it.signedOut() } } },
         dismissButton = { TextAction("Cancel", C.text2) { leaving = false } })
 }
@@ -594,7 +594,7 @@ private fun ServiceLogin(sv: ModelServer, service: Service, onOpen: (String) -> 
     OutlineButton(if (service == Service.OpenRouter) "Sign in again" else "Use another key", Modifier.fillMaxWidth()) { onOpen(SERVICE_PAGE + service.id) }
 }
 
-private const val SIGN_OUT = "The sign-in is ended at ChatGPT and deleted from this phone. Chats and memory stay."
+private const val SIGN_OUT = "The sign-in is ended at ChatGPT and deleted from this phone. Chats and About me stay."
 
 /** The same for a ChatGPT plan. Signing [out] is here only where the page does not offer it already. */
 @Composable

@@ -33,7 +33,7 @@ internal const val PRIVACY_URL = "https://caboose.roundhouse.is/privacy/"
 fun AboutSection(caps: CapsReport) {
     val ctx = LocalContext.current
     Text("Caboose ${BuildConfig.VERSION_NAME}", style = T.bold, color = C.text)
-    Text("Chats, memory and files are stored on this phone only.", style = T.small, color = C.text2)
+    Text("Chats, About me and files are stored on this phone only.", style = T.small, color = C.text2)
     TextAction("Privacy policy") { browse(ctx, PRIVACY_URL) }
     Section("Your server", modifier = Modifier.padding(top = 14.dp))
     caps.lines().forEach { Text(it, style = T.small, color = C.text2) }

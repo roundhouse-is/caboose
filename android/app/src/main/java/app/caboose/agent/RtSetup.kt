@@ -91,7 +91,7 @@ class RtSetup(private val ctx: Context, private val db: AppDb, private val agent
         val conv = db.dao().conversation(chat)
         val system = engine.system(chat, budget)
         val history = db.dao().messagesOnce(chat).let { liveWindow(it, conv?.summaryUpTo) }.filter { replayable(it) && it.content.isNotBlank() }
-        return config(system, replayed(history), budget, transcribe)?.let { RtPlan(it, budget, system) }
+        return config(system + engine.beside(chat, system, budget.memories), replayed(history), budget, transcribe)?.let { RtPlan(it, budget, system) }
     }
 
     /**

@@ -20,7 +20,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 
-/** One search box on Chats finds chats, folders, files and memory. */
+/** One search box on Chats finds chats, folders, files and About me. */
 class SearchUiTest {
     @get:Rule val rule = createComposeRule()
     private val inst = InstrumentationRegistry.getInstrumentation()
@@ -52,11 +52,11 @@ class SearchUiTest {
             CabooseTheme("light") { ChatsScreen(chat, markedId = null, onOpenChat = {}, onOpenTemporary = {}, onNewChat = {}, onDocument = {}) }
         }
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Boiler service quote").fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithText("Memory").assertExists()
+        rule.onNodeWithText("About me").assertExists()
         rule.onNodeWithText("Files").assertExists()
-        rule.onNodeWithContentDescription("Search chats, folders, files and memory").performTextInput("boiler")
+        rule.onNodeWithContentDescription("Search chats, folders, files and About me").performTextInput("boiler")
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Chats · 1", ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithText("Memory · 1", ignoreCase = true).assertExists()
+        rule.onNodeWithText("About me · 1", ignoreCase = true).assertExists()
         rule.onNodeWithText("The boiler service is each autumn").assertExists()
         rule.onAllNodesWithText("Boiler service quote").assertCountEquals(1)
     } }

@@ -107,18 +107,18 @@ class ToolRowsShotsTest {
             }
         }
         page.waitUntil(5_000) { page.onAllNodesWithText("Auto mode", ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
-        page.onNodeWithText("Memory and past chats").performScrollTo()
-        assertSettingPosition("Memory and past chats", "Acts without asking", stacked = Adaptive.bigFont(scale))
+        page.onNodeWithText("About me and past chats").performScrollTo()
+        assertSettingPosition("About me and past chats", "Acts without asking", stacked = Adaptive.bigFont(scale))
         shot("android-may-do-$theme-$tag")
 
         page.onNodeWithText("Make an audio clip").performScrollTo()
         shot("android-may-do-end-$theme-$tag")
 
-        page.onAllNodes(androidx.compose.ui.test.hasClickAction() and androidx.compose.ui.test.hasText("Memory and past chats"))[0].performScrollTo().performClick()
+        page.onAllNodes(androidx.compose.ui.test.hasClickAction() and androidx.compose.ui.test.hasText("About me and past chats"))[0].performScrollTo().performClick()
         try {
             page.waitUntil(5_000) { page.onAllNodesWithText("More", ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
         } catch (e: Throwable) {
-            throw AssertionError("More not found after opening Memory and past chats:\n" + page.onRoot(useUnmergedTree = true).printToString(), e)
+            throw AssertionError("More not found after opening About me and past chats:\n" + page.onRoot(useUnmergedTree = true).printToString(), e)
         }
         page.onAllNodes(androidx.compose.ui.test.hasClickAction() and androidx.compose.ui.test.hasText("More", ignoreCase = true))[0].performScrollTo().performClick()
         page.waitUntil(5_000) { page.onAllNodes(androidx.compose.ui.test.hasClickAction() and androidx.compose.ui.test.hasText("Look in past chats")).fetchSemanticsNodes().isNotEmpty() }

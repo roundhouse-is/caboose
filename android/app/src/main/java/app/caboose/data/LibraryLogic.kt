@@ -194,7 +194,7 @@ data class FoundHits(
 /** A group of search results, in the order both apps show them. [rows] holds at most three; [count] is the whole number. */
 data class FoundGroup(val key: String, val title: String, val rows: List<FoundHit>, val count: Int, val all: List<FoundHit> = rows)
 
-/** The one search: Folders, Chats, Files, Memory, More results, Similar. Three rows per group, then Show all. */
+/** The one search: Folders, Chats, Files, About me, More results, Similar. Three rows per group, then Show all. */
 object Found {
     const val SHOWN = 3
 
@@ -222,7 +222,7 @@ object Found {
             group("folders", "Folders", folders),
             group("chats", "Chats", chats),
             group("files", "Files", files),
-            group("memory", "Memory", memory),
+            group("memory", "About me", memory),
             group("more", "More results", lateChats + lateFiles),
             group("similar", "Similar", similar, withCount = false),
         )

@@ -249,18 +249,16 @@ object Builtins {
             obj("name" to "Name of the place, business or person", "address" to "Street address, if known", "site" to "Web site, if known", "phone" to "Phone number, if known",
                 "reason" to "Only the reason the user gave, in a few words", "again" to "yes when the user says it may be suggested again", required = listOf("name")),
             "local", "auto", "Built in") { a, env -> app.caboose.notforme.NotForMeTool.run(a, env) },
-        ToolDef("memory_save", "memory.save", "Remember a lasting fact or preference about the user. Keep it to one short sentence.",
-            obj("text" to "The fact to remember"), "local", "auto", "Built in") { a, env ->
+        ToolDef("memory_save", "memory.save", "Save one short, lasting fact about the user.",
+            obj("text" to "The fact", "topic" to AboutMe.TOPIC_PARAM, required = listOf("text")), "local", "auto", "Built in") { a, env ->
             val t = a.str("text").trim()
             if (t.isEmpty()) throw RhException("Nothing to remember.")
-            val dup = env.db.dao().memoriesOnce().any { it.text.equals(t, true) }
-            if (!dup) env.db.dao().insert(Memory(text = t, source = "learned", createdAt = System.currentTimeMillis()))
-            "Remembered on this phone: $t"
+            AboutDesk(env.db, { env.prefs.value }).learn(t, a.str("topic"), env.chat, env.userText).told
         },
         ToolDef("memory_search", "memory.search", "Search what is remembered about the user.",
             obj("query" to "Words to look for"), "read", "auto", "Built in") { a, env ->
             val q = a.str("query").lowercase()
-            val hits = env.db.dao().memoriesOnce().filter { q.isBlank() || it.text.lowercase().contains(q) }.take(10)
+            val hits = if (env.prefs.value.aboutOff) emptyList() else env.db.dao().memoriesOnce().filter { !it.never && (q.isBlank() || it.text.lowercase().contains(q)) }.take(10)
             if (hits.isEmpty()) "Nothing remembered about that." else hits.joinToString("\n") { "- ${it.text}" }
         },
         ToolDef("image_generate", "image.generate", "Draw an image from a description using the user's Roundhouse image model, or change the last one. The image is shown to the user.",

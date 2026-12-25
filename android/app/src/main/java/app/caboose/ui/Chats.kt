@@ -211,7 +211,9 @@ fun ChatsScreen(
     val scope = rememberCoroutineScope()
     val saved by dao.conversations().collectAsStateWithLifecycle(emptyList())
     val folders by remember { FolderDesk.dao(ctx).shelf() }.collectAsStateWithLifecycle(emptyList())
-    val mems by dao.memories().collectAsStateWithLifecycle(emptyList())
+    val everyMem by remember { dao.memories() }.collectAsStateWithLifecycle(emptyList())
+    // What was turned down is not brought up again, also not by a search.
+    val mems = remember(everyMem) { everyMem.filter { !it.never } }
     var going by remember { mutableStateOf<Set<String>>(emptySet()) }
     val convs = remember(saved, going) { saved.filter { it.id !in going } }
     val answers by remember { dao.lastAnswers() }.collectAsStateWithLifecycle(emptyList())
@@ -303,9 +305,8 @@ fun ChatsScreen(
         try { undo = snack.offerUndo(ctx, DocWords.deleted(chatShownTitle(ctx, c), documents.count(c.id))) }
         finally { if (undo) going = going - c.id else chat.deleteChat(c.id) }
     }
-    @Composable fun mem(m: Memory) = MemoryRow(m, { scope.launch { dao.update(m.copy(pinned = !m.pinned)) } },
-        { scope.launch { dao.deleteMemory(m.id); if (snack.offerUndo(ctx, "Forgot: " + app.caboose.agent.shorten(m.text, 40))) dao.insert(m) } },
-        { t -> scope.launch { dao.update(m.copy(text = t)) } })
+    val openThing = rememberAboutThing(snack) { chat.open(it); onOpenChat(it) }
+    @Composable fun mem(m: Memory) { AboutRow(m) { openThing(m) }; Rule() }
 
     @Composable fun row(c: Conversation, match: String) = ChatRow(
         c = c,
@@ -361,7 +362,7 @@ fun ChatsScreen(
                 }
             })
             Column(Modifier.padding(horizontal = 16.dp, vertical = if (squeezed) 4.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SearchField(q, if (bigText()) "Search" else "Search chats, files, memory", Modifier.focusRequester(find).onFocusChanged { finding = it.hasFocus }, spoken = "Search chats, folders, files and memory") { q = it }
+                SearchField(q, if (bigText()) "Search" else "Search chats, files, About me", Modifier.focusRequester(find).onFocusChanged { finding = it.hasFocus }, spoken = "Search chats, folders, files and About me") { q = it }
             }
             if (searching) {
                 val alike = groups.any { it.key == "similar" }
@@ -405,7 +406,7 @@ fun ChatsScreen(
                 item("ways") {
                     Column(Modifier.padding(bottom = 8.dp)) {
                         NewsLine(onOpen = onNews)
-                        WayRow("Memory", if (mems.isEmpty()) "None yet" else "${mems.size} saved", onOpenMemory)
+                        WayRow("About me", if (mems.isEmpty()) "None yet" else "${mems.size} saved", onOpenMemory)
                         Rule()
                         WayRow("Files", entries.count { it.chat !in lockedChats }.let { if (it > 0) "$it kept" else if (entries.isEmpty()) "None yet" else "Locked" }, onOpenFiles)
                     }
@@ -454,7 +455,7 @@ fun ChatsScreen(
 @Composable
 private fun WayRow(name: String, value: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Image(androidx.compose.ui.graphics.vector.rememberVectorPainter(if (name == "Memory") Ic.Library else Ic.Doc), null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(C.text), modifier = Modifier.size(iconSize()))
+        Image(androidx.compose.ui.graphics.vector.rememberVectorPainter(if (name == "About me") Ic.Library else Ic.Doc), null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(C.text), modifier = Modifier.size(iconSize()))
         Text(name, style = T.bold, color = C.text, modifier = Modifier.weight(1f))
         Text(value, style = T.small, color = C.text2)
     }

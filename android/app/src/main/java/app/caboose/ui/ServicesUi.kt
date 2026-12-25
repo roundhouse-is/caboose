@@ -134,7 +134,7 @@ fun ColumnScope.OpenRouterSignIn(onDone: (String) -> Unit) {
             Stencil("Stop Caboose at", C.text2)
             Segmented(OpenRouter.LIMITS.map { "$$it" }, "$$limit") { limit = it.removePrefix("$").toInt() }
             Text("This fills in the limit on OpenRouter's page. You can change it there, also later.", style = T.small, color = C.text2)
-            Facts("What leaves the phone", listOf("Your messages, photos and what Caboose looks up for you go to OpenRouter and to the company that runs the model.", "Settings in your OpenRouter account decide whether these companies may learn from them.", "Your saved chats, your memory and the key stay on this phone."))
+            Facts("What leaves the phone", listOf("Your messages, photos and what Caboose looks up for you go to OpenRouter and to the company that runs the model.", "Settings in your OpenRouter account decide whether these companies may learn from them.", "Your saved chats, About me and the key stay on this phone."))
             PrimaryButton(if (now is ModelSignIn.Status.Failed) "Try again" else "Agree and go to OpenRouter", Modifier.fillMaxWidth()) { ModelSignIn.begin(ctx, limit) }
         }
     }
@@ -177,7 +177,7 @@ fun ColumnScope.ChatGptPlan(server: String, onOther: () -> Unit, onDone: (String
                 Text(ChatGpt.NEEDS_PLAN, style = T.bold, color = C.text)
                 Text("It answers chats and can look at photos. It makes no pictures and has no voice for Caboose.", style = T.body, color = C.text2)
                 Facts("What it costs", listOf("Caboose takes nothing. What you ask here counts as use of your ChatGPT plan.", "One message can take several requests. ChatGPT shows what Caboose used, and you can set a limit for it there."))
-                Facts("What leaves the phone", listOf("Your messages, photos and what Caboose looks up for you go to OpenAI, which runs the models.", "Caboose asks OpenAI not to store the answers. OpenAI's terms decide what else it keeps and what it may learn from.", "Caboose sees your name and email address at ChatGPT, not your chats there. It keeps the address on this phone, to show which account you use.", "Your saved chats, your memory and the sign-in stay on this phone."))
+                Facts("What leaves the phone", listOf("Your messages, photos and what Caboose looks up for you go to OpenAI, which runs the models.", "Caboose asks OpenAI not to store the answers. OpenAI's terms decide what else it keeps and what it may learn from.", "Caboose sees your name and email address at ChatGPT, not your chats there. It keeps the address on this phone, to show which account you use.", "Your saved chats, About me and the sign-in stay on this phone."))
             }
             // The account of this row, or those that are known and have no row.
             val mine = ChatGptAccounts.here.of(server)
@@ -263,7 +263,7 @@ fun ColumnScope.PlanKey(app: AppVm, sv: Service, onDone: (String) -> Unit) {
     }
     if (!agreed) {
         Facts("What it costs", plan.cost)
-        Facts("What leaves the phone", plan.data + "Your saved chats, your memory and the key stay on this phone.")
+        Facts("What leaves the phone", plan.data + "Your saved chats, About me and the key stay on this phone.")
         PrimaryButton(if (page != null) "Agree and open ${plan.site}" else "Agree and go on", Modifier.fillMaxWidth()) { agreed = true; page?.let { browse(ctx, it) } }
         return
     }

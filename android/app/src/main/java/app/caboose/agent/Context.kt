@@ -21,11 +21,11 @@ import java.time.ZonedDateTime
 class ContextEngine(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), private val temporary: Boolean = false) {
     private val dao = db.dao()
     private val prefs = Prefs.get(ctx)
+    private val about = AboutDesk(db, { prefs.value })
     private val recall: Recall = if (temporary) NoRecall else object : Recall {
         // A chat that starts while Mem is down stays on local memory, and the header says so.
         override suspend fun bundle(chat: String) = MemHub.read(prefs.value).also { b -> if (b.offline && chat.isNotEmpty()) MemSyncStore.get(ctx).update { it.copy(offline = it.offline + chat) } }.text
         override suspend fun matches(text: String) = MemHub.matches(prefs.value, text)
-        override suspend fun local() = dao.memoriesOnce().map { it.text }
     }
 
     // ---- system prompt -------------------------------------------------------------------------
@@ -34,7 +34,7 @@ class ContextEngine(private val ctx: Context, private val db: AppDb = AppDb.get(
         val s = prefs.value
         // With Mem on, its Working Memory is written once here and the local list is left out. If Mem is down, local memory is used.
         val bundle = recall.bundle(convId)
-        val mem = if (bundle != null || temporary) emptyList() else dao.memoriesOnce().take(b.memories).sortedBy { it.id }
+        val mem = if (bundle != null || temporary || s.aboutOff) emptyList() else AboutMe.start(dao.memoriesOnce(), b.memories, AboutDesk.tells(s)).sortedBy { it.id }
         return buildString {
             append(head(b.tier, temporary, if (Catalog.lists.value[s.of(ModelJob.Chat).id]?.roundhouse == false) "model server" else "Roundhouse", PersonLanguage.name(s))).append('\n')
             // No date: a server that keeps what it has read would read all of this again for the first question of each day. Each message has its own.
@@ -59,10 +59,18 @@ class ContextEngine(private val ctx: Context, private val db: AppDb = AppDb.get(
     // ---- tail ----------------------------------------------------------------------------------
 
     /** The volatile bits for this one message. Never written into the system prompt. [spoken]: the words of a loop Live turn, heard through the microphone. [run]: a scheduled run sent the message. */
-    suspend fun tail(convId: String, userText: String, system: String, skillHint: String = "", spoken: Boolean = false, guide: String = "", run: Boolean = false): String {
+    suspend fun tail(convId: String, userText: String, system: String, room: Int, skillHint: String = "", spoken: Boolean = false, guide: String = "", run: Boolean = false, /** The message in the thread, 0 when it is not in it. */ asked: Long = 0): String {
         val s = prefs.value
-        return if (!temporary && MemHub.active(s) && convId !in MemSyncStore.get(ctx).value.offline) buildTail(userText, system, recall.matches(userText), ZonedDateTime.now(), ranked = true, skillHint = skillHint, spoken = spoken, guide = guide, phone = SearchWhere.phone(s.language), run = run)
-        else buildTail(userText, system, recall.local(), ZonedDateTime.now(), skillHint = skillHint, spoken = spoken, guide = guide, phone = SearchWhere.phone(s.language), run = run)
+        val mem = !temporary && MemHub.active(s) && convId !in MemSyncStore.get(ctx).value.offline
+        val own = if (temporary || mem) null else about.tail(convId, userText, system, room, asked)
+        val known = own?.known ?: if (mem) recall.matches(userText).filter { it !in system } else emptyList()
+        return buildTail(userText, system, known, ZonedDateTime.now(), ranked = true, skillHint = skillHint, spoken = spoken, guide = guide, phone = SearchWhere.phone(s.language), run = run, most = if (mem) MEM_MATCHES else known.size, note = own?.note.orEmpty())
+    }
+
+    /** What a realtime session gets once beside [system], since it hears the words of the person only after its tail went. */
+    suspend fun beside(convId: String, system: String, room: Int): String {
+        val s = prefs.value
+        return if (temporary || MemHub.active(s) && convId !in MemSyncStore.get(ctx).value.offline) "" else about.beside(convId, system, room)
     }
 
     // ---- compaction ----------------------------------------------------------------------------
@@ -99,6 +107,7 @@ class ContextEngine(private val ctx: Context, private val db: AppDb = AppDb.get(
     }
 
     companion object {
+        private const val MEM_MATCHES = 3
         /** Some models answer "I will do that" or "I can't" where a tool call was due. */
         private const val ACT = "Your tools are the only way to act on this phone: to do something, call its tool in this reply. Do not write that you will do it, are doing it or have done it without the call."
 

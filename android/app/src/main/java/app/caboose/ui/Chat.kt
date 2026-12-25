@@ -623,12 +623,12 @@ private fun UserRow(m: Message, vm: ChatVm, onImage: (Viewing) -> Unit) {
     }
 }
 
-/** A memory written during the chat, kept in the thread. */
+/** A thing that About me kept from the chat, kept in the thread. */
 @Composable
 private fun MemoryChip(m: Message, onUndo: () -> Unit) {
     val bar = C.accent
     Column(Modifier.fillMaxWidth().padding(start = gutter()).clip(RoundedCornerShape(topEnd = 14.dp, bottomEnd = 14.dp)).background(C.surface).drawBehind { drawRect(bar, size = Size(4.dp.toPx(), size.height)) }.padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp)) {
-        HeadingAction(heading = { Stencil("Remembered · on this phone") }, action = { TextAction("Undo", onClick = onUndo) })
+        HeadingAction(heading = { Stencil("Kept in About me") }, action = { TextAction("Undo", onClick = onUndo) })
         Text(m.content, style = T.small, color = C.text, modifier = Modifier.padding(top = 4.dp, end = 8.dp))
     }
 }
