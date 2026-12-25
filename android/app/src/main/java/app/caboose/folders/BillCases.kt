@@ -40,6 +40,8 @@ data class BillCase(
 ) {
     /** Nobody knows whether it is paid, see [BillCases.unknown]. */
     val unknown: Boolean get() = state == BillCases.UNKNOWN
+    /** The paper that says what is owed now. An old copy that came later is not it. */
+    val current: CasePaper? get() = papers.firstOrNull { it.step == id } ?: papers.lastOrNull()
     /** "No account on the paper" and the way there is to pay, for an open bill that names none. Blank otherwise. */
     val noAccount: String get() = if (open) info.noAccount else ""
 }
@@ -161,6 +163,9 @@ object BillCases {
     /** To pay next: open cases with a pay-by day, soonest first, late ones included, [most] at most. Not those of which nobody knows whether they are paid. */
     fun next(cases: List<BillCase>, most: Int): List<BillCase> = cases.filter { it.open && it.due != null && !it.unknown }.sortedWith(compareBy({ it.due }, { it.id })).take(most)
 
+    /** The case that a page about the bill of [step] shows: once that is joined to another bill as its copy, the case that holds both. */
+    fun with(step: Long, cases: List<BillCase>): BillCase? = cases.firstOrNull { it.id == step } ?: cases.firstOrNull { c -> c.papers.any { it.step == step } }
+
     /**
      * The cases of a folder: the papers that [BillJoin] puts together are one case. A case whose newest step is no longer open was
      * paid, on the day the person said so or on the day its receipt or direct debit gives.
@@ -169,7 +174,6 @@ object BillCases {
         val open = state.stepCards.map { it.id }.toSet()
         val bills = state.bills
         val groups = BillJoin.groups(bills).filter { g ->
-            val newest = g.newest.info
             !(state.bills.firstOrNull { it.first.id == g.newest.id }?.first?.let { e -> e.doubt == FolderEntry.NEW && !e.sure } == true)
         }
         fun day(e: FolderEntry) = java.time.Instant.ofEpochMilli(e.at).atZone(zone).toLocalDate()
@@ -178,8 +182,9 @@ object BillCases {
             var n = 0
             return g.items.map { x ->
                 val e = steps.getValue(x.id)
-                if (x.info.kind == BillJoin.REMINDER) n++
-                CasePaper(x.id, e.sourceId, label(x.info, n), day(e), x.info)
+                // A second copy of a reminder is no second reminder.
+                if (x.info.kind == BillJoin.REMINDER && x in g.claims) n++
+                CasePaper(x.id, e.sourceId, label(x.info, maxOf(n, 1)), day(e), x.info)
             }
         }
         fun proofOf(i: FolderBill.Info, mail: Long) = i.paid.takeIf { i.paper in setOf(BillPaper.RECEIPT, BillPaper.PAID) && it.isNotEmpty() }?.let {
@@ -200,14 +205,13 @@ object BillCases {
                 section = head.section, how = head.how,
                 doctor = base.doctor.ifEmpty { head.doctor }, treated = base.treated.ifEmpty { head.treated })
             val text = state.mails.firstOrNull { it.id == steps.getValue(controller.id).sourceId }?.let { FolderPapers.words(it, state.mails) }.orEmpty()
-            val reminders = g.items.count { it.info.kind == BillJoin.REMINDER }
+            val reminders = g.claims.count { it.info.kind == BillJoin.REMINDER }
             val c = case(newest.id, info, paid, today, open = isOpen, pick = BillSections.of(info, text), reminders = reminders, paidProof = paidProof)
-            val before = g.items.getOrNull(g.items.size - 2)
-            val sums = before?.let { BillJoin.sum(g.newest.info, it.info)?.message }.orEmpty()
+            val sums = BillJoin.message(g)
             // The word about the bill of the mail asks only while no paper of the case has a word of its own. A reminder that came after it asks again, as after any payment.
             val word = if (isOpen && g.items.none { it.info.owed }) g.items.firstNotNullOfOrNull { state.asked[it.id] } else null
             val late = word != null && g.items.any { it.info.kind.isNotEmpty() && steps.getValue(it.id).at > word.at }
-            val backEntry = if (isOpen) g.items.dropLast(1).firstNotNullOfOrNull { x -> paidBy(state, steps.getValue(x.id)) } ?: word?.takeIf { late } else null
+            val backEntry = if (isOpen) (g.items - g.told.toSet()).firstNotNullOfOrNull { x -> paidBy(state, steps.getValue(x.id)) } ?: word?.takeIf { late } else null
             val backProof = backEntry?.let(BillMail::paidOf)
             val backDay = backProof?.day?.takeIf { it.isNotEmpty() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: backEntry?.takeIf { backProof?.undated != true }?.let(::day)
             val whole = c.copy(papers = papers(g), sums = sums, again = backEntry?.let { BillMail.againWords(c.name, backProof, backDay, today) }.orEmpty(), earlier = backEntry,
@@ -221,7 +225,7 @@ object BillCases {
         return groups.mapIndexed { i, g ->
             val c = cases[i]; val ask = g.head.info.takeIf { it.join == BillJoin.ASK && g.items.size == 1 } ?: return@mapIndexed c
             val at = groups.indexOfFirst { it.head.id == ask.ask }.takeIf { it >= 0 && it != i } ?: return@mapIndexed c
-            val there = cases[at].papers.last(); val here = c.papers.last()
+            val there = cases[at].current!!; val here = c.current!!
             c.copy(compare = Compare(ask.rule, why(ask.rule, here.info, there.info), here, there, cases[at].id))
         }
     }
@@ -236,6 +240,7 @@ object BillCases {
     /** What speaks for the two papers being one bill, by the row of the table that offered Compare. */
     private fun why(rule: Int, here: FolderBill.Info, there: FolderBill.Info): String = when (rule) {
         2 -> BillJoin.sum(here, there)?.message.orEmpty().ifEmpty { "It names the number of that bill." }
+        BillJoin.COPY -> "From the same sender, for the same amount and the same day to pay by."
         3 -> "The same doctor on the same treatment day. Is this about the same treatment?"
         4 -> BillJoin.sum(here, there)?.let { s -> if (s.fees == 0L) "From the same sender, for the same amount." else "From the same sender, and it adds up: ${BillJoin.plain(s.open!!)} + ${BillJoin.plain(s.fees)} is ${BillJoin.plain(s.open + s.fees)}." } ?: ""
         else -> "It may follow this bill."

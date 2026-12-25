@@ -44,18 +44,24 @@ class BillWaysTest {
         }
     }
 
-    @Test fun `a paper that is put in after its pay-by day is a late bill, and what is paid or in another folder is not`() = runBlocking {
+    @Test fun `a paper that is put in after its pay-by day is a late bill, and what is paid or in another folder is not, in whatever order the papers come`() = runBlocking {
+        val wrong = ArrayList<String>()
         for (c in data["late"]!!.jsonArray.map { it.jsonObject }) {
-            val name = c.s("name"); val want = c["want"]!!.jsonObject; val dao = FakeFolders(); var says = ""; val w = work(dao) { says }
+            val want = c["want"]!!.jsonObject; val dao = FakeFolders(); var says = ""; var time = now - 60_000
+            val w = FolderWork(dao, { emptyList() }, { FolderModel(8_000) { _, _ -> says } }, clock = { time }, zone = zone)
             val id = if (c.s("other") == "true") dao.insert(Folder(name = "Papers", state = Folder.KEPT, createdAt = now)) else w.bills()
-            c["papers"]!!.jsonArray.forEachIndexed { n, p -> says = answer(p.jsonObject); dao.insertMail(FolderPapers.added(id, FolderMail.CAMERA, "Paper $n", now - 60_000 + n, p.jsonObject.s("text"))); w.read(id) }
+            c["papers"]!!.jsonArray.map { it.jsonObject }.forEachIndexed { n, p ->
+                says = answer(p); dao.insertMail(FolderPapers.added(id, FolderMail.CAMERA, "Paper $n", time, p.s("text"))); w.read(id); time += 1_000
+                if (p.s("then") == "paid") { assertNotNull(c.s("name"), FolderCare(w).done(id, cases(dao, id).last { it.open }.id)); time += 1_000 }
+            }
             val state = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone, today); val l = cases(dao, id)
-            assertEquals(name, want.l("states"), l.map { it.state })
-            assertEquals("$name, Your turn", want.s("turn").toInt(), state.openSteps.size)
-            assertEquals("$name, the month", listOfNotNull(BillTotals.cents(want.s("due"))), BillTotals.month(l, today).due.map { it.cents })
             val remind = FolderRemind(state, FolderTold(), now, java.time.ZonedDateTime.ofInstant(Instant.ofEpochMilli(now), zone))
-            assertEquals("$name, notices", want.l("notices"), remind.lines(remind.due))
+            fun line(states: List<String>, lines: List<String>, turn: Int, due: List<Long>, notices: List<String>) = "$states, page $lines, Your turn $turn, the month $due, notices $notices"
+            val expected = line(want.l("states"), want.l("lines"), want.s("turn").toInt(), listOfNotNull(BillTotals.cents(want.s("due"))), want.l("notices"))
+            val got = line(l.map { it.state }, if ("lines" in want) l.map(BillsPage::line) else emptyList(), state.openSteps.size, BillTotals.month(l, today).due.map { it.cents }, remind.lines(remind.due))
+            if (expected != got) wrong += "${c.s("name")}\n  want $expected\n  got  $got"
         }
+        assertTrue(wrong.joinToString("\n", "\n"), wrong.isEmpty())
     }
 
     @Test fun `a late paper that an earlier version turned away is a bill after it is read again`() = runBlocking {
@@ -68,6 +74,18 @@ class BillWaysTest {
         assertEquals(BillMail.NO_BILL, BillMail.mailLine(dao.mailsOnce(id).single(), dao.entriesOnce(id), today, dao.mailsOnce(id)))
         w.readAgain(id, m); w.read(id)
         assertEquals("Late, 35 days", cases(dao, id).single().state); assertTrue(dao.entriesOnce(id).none { it.kind == "event" })
+    }
+
+    @Test fun `Not paid after all takes the word off a copy too, and Undo brings both back`() = runBlocking {
+        val p = data["late"]!!.jsonArray[1].jsonObject["papers"]!!.jsonArray[0].jsonObject; val dao = FakeFolders(); var time = now - 60_000
+        val w = FolderWork(dao, { emptyList() }, { FolderModel(8_000) { _, _ -> answer(p) } }, clock = { time }, zone = zone); val id = w.bills()
+        repeat(2) { dao.insertMail(FolderPapers.added(id, FolderMail.CAMERA, "Paper $it", time, p.s("text"))); w.read(id); time += 1_000 }
+        // An earlier version let the person mark both, the copy too.
+        val steps = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone, today).bills.map { it.first }; assertEquals(2, steps.size)
+        dao.insertEntries(steps.map { FolderEntry(folderId = id, kind = "event", label = FolderEntry.DONE, words = FolderState.did(it.words), quote = "Done", source = FolderEntry.SAID, sourceId = -time, at = time, fix = FolderEntry.MINE, fixedAt = time, plan = BillMail.writePaid(BillMail.PaidProof(step = it.id))) })
+        val c = cases(dao, id).single(); assertFalse(c.open)
+        val old = w.unpaid(id, c, FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone, today).let { s -> s.paidBy(s.bills.first { it.first.id == c.id }.first)!! })
+        assertEquals("Late, 35 days", cases(dao, id).single().state); w.undo(id, entries = old); assertFalse(cases(dao, id).single().open)
     }
 
     private fun info(o: JsonObject) = Json { ignoreUnknownKeys = true }.decodeFromJsonElement(FolderBill.Info.serializer(), o)

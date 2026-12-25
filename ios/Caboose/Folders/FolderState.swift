@@ -62,7 +62,7 @@ nonisolated struct FolderState: Sendable {
         let all = visibleSorted.filter { !healthOnly($0) && $0.kind != .term && $0.kind != .closed && !Self.quiet($0, mails, entries) }
         func known(_ e: FolderEntry) -> Bool { e.kind == .number || e.kind == .person }
         self.mails = mails; self.zone = zone; self.today = today; given = visible; newest = all
-        now = all.filter(\.current); payments = Self.payments(now, all); byId = Dictionary(all.map { ($0.id, $0) }) { a, _ in a }
+        now = all.filter(\.current); payments = Self.shared(Self.payments(now, all), all); byId = Dictionary(all.map { ($0.id, $0) }) { a, _ in a }
         medicines = visibleSorted.filter { $0.kind == .medicine }
         diagnoses = visibleSorted.filter { $0.kind == .diagnosis }
         notices = visibleSorted.filter { $0.kind == .notice }
@@ -249,6 +249,15 @@ nonisolated struct FolderState: Sendable {
         }
         return out
     }
+    /// The words that settle a bill: those about it, and for the newest paper of a case those about its copies too, see `BillJoin.Group.told`.
+    private static func shared(_ words: [Int: [FolderEntry]], _ all: [FolderEntry]) -> [Int: [FolderEntry]] {
+        guard !words.isEmpty else { return words }
+        return BillJoin.groups(bills(all)).reduce(into: words) { out, g in
+            let l = g.told.flatMap { words[$0.id] ?? [] }
+            if !l.isEmpty { out[g.newest.id] = l }
+        }
+    }
+    func paidWords(_ e: FolderEntry) -> [FolderEntry] { payments[e.id] ?? [] }
     /// The word that the bill of step `e` is paid, the newest, or nil.
     func paidBy(_ e: FolderEntry) -> FolderEntry? { payments[e.id]?.max { $0.at < $1.at } }
     private var words: [(FolderEntry, BillMail.PaidProof)] { now.filter { $0.kind == .event && $0.label == FolderEntry.done }.compactMap { e in BillMail.paidOf(e).map { (e, $0) } } }
@@ -345,7 +354,8 @@ nonisolated struct FolderState: Sendable {
     var openSteps: [FolderEntry] { let unknown = unknownBills; return stepCards.filter { $0.yours && !unknown.contains($0.id) } }
     /// The steps of the bills of which nobody knows whether they are paid, see `BillCases.unknown`. They stay on the page, and nothing calls them open, due or late.
     var unknownBills: Set<Int> { Set(unknownCases.flatMap { $0.papers.map(\.step) }) }
-    private var unknownCases: [BillCase] { unknown { bills.isEmpty ? [] : BillCases.of(self, zone: zone, today: today).filter(\.unknown) } }
+    /// Also what may be a second copy of a bill that is listed: that one asks for the money, or is paid, and the page asks whether they are the same.
+    private var unknownCases: [BillCase] { unknown { bills.isEmpty ? [] : BillCases.of(self, zone: zone, today: today).filter { $0.unknown || $0.open && $0.compare?.rule == BillJoin.copy } } }
     /// Those of `unknownBills` that wait for the person's answer, see `BillCase.asked`: one step for each bill, soonest first. A notice asks about them, and does not call them open.
     var askedBills: [FolderEntry] {
         let l = Set(unknownCases.filter { $0.asked != nil }.map(\.id))
@@ -354,7 +364,8 @@ nonisolated struct FolderState: Sendable {
     /// How many steps are said to be open.
     private var openCount: Int { let unknown = unknownBills; return stepCards.count { !unknown.contains($0.id) } }
     /// The bills read from papers, oldest first, with what each said. See `FolderBill`.
-    var bills: [(FolderEntry, FolderBill.Info)] { newest.reversed().compactMap { e in FolderBill.of(e).map { (e, $0) } } }
+    var bills: [(FolderEntry, FolderBill.Info)] { Self.bills(newest) }
+    private static func bills(_ newest: [FolderEntry]) -> [(FolderEntry, FolderBill.Info)] { newest.reversed().compactMap { e in FolderBill.of(e).map { (e, $0) } } }
 
     /// The people who wrote by themselves that they are away, with the day they come back, soonest first. One line per person and day.
     var away: [(words: String, until: Day?)] {

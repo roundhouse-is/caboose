@@ -122,7 +122,7 @@ class BillJoinTest {
 
     @Test fun `a step of an older paper is taken over by the newest of its case`() {
         val i = FolderBill.Info("A", "1.00", "EUR")
-        val g = BillJoin.groups(listOf(FolderEntry(id = 1, folderId = 1, kind = "step", quote = "") to i, FolderEntry(id = 2, folderId = 1, kind = "step", quote = "") to i.copy(join = BillJoin.SAME, into = 1), FolderEntry(id = 3, folderId = 1, kind = "step", quote = "") to i))
+        val g = BillJoin.groups(listOf(FolderEntry(id = 1, folderId = 1, kind = "step", quote = "") to i, FolderEntry(id = 2, folderId = 1, kind = "step", quote = "") to i.copy(kind = BillJoin.REMINDER, join = BillJoin.SAME, into = 1), FolderEntry(id = 3, folderId = 1, kind = "step", quote = "") to i))
         assertEquals(setOf(1L), BillJoin.superseded(g)); assertEquals(listOf(2L, 3L), g.map { it.newest.id })
     }
 }

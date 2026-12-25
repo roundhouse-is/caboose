@@ -277,13 +277,13 @@ nonisolated enum FolderPapers {
 
     /// The entries `l` of the paper `p` as they go into the folder. What its mail or another file of it said already is left out. In a paper that
     /// the person found in a drawer, a day that has passed is history and asks for nothing. In Your bills (`bills`) a bill is still owed after its
-    /// day, so it stays the bill that it is.
+    /// day, so it stays the bill that it is, see `FolderBill.isOwed`.
     static func fit(_ p: FolderMail, _ l: [FolderEntry], _ mails: [FolderMail], _ all: [FolderEntry], zone: TimeZone, bills: Bool = false) -> [FolderEntry] {
         if p.added {
             let day = Day(p.at, zone)
             func past(_ e: FolderEntry) -> Bool { (e.kind == .step ? FolderCheck.date(e.due) : e.kind == .deadline ? FolderCheck.date(e.value) : nil).map { $0 < day } ?? false }
             return l.map { e in
-                guard past(e), !(bills && FolderBill.of(e) != nil) else { return e }
+                guard past(e), !(bills && FolderBill.of(e).map(FolderBill.isOwed) == true) else { return e }
                 var e = e
                 e.kind = .event; e.value = ""; e.due = ""; e.yours = false; e.label = ""
                 return e

@@ -90,7 +90,7 @@ internal fun MissingPage(f: Folder, c: BillCase, cases: List<BillCase>, state: F
         if (!more) onBack()
     }
     Shown(c.name, onBack) {
-        val paper = c.papers.lastOrNull(); val m = paper?.let { p -> state.mails.firstOrNull { it.id == p.mail } }
+        val paper = c.current; val m = paper?.let { p -> state.mails.firstOrNull { it.id == p.mail } }
         val look = paperPage(listOfNotNull(m?.id), covered)
         if (m != null && !look.unlock) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val file = files.firstOrNull { it.id == m.file && m.file != 0L }

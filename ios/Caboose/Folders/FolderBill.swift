@@ -199,6 +199,14 @@ nonisolated enum FolderBill {
     }
     /// `i` after the person said that the money is taken by itself: a direct debit on its day.
     static func taken(_ i: Info) -> Info { var i = i; i.paper = BillPaper.debit; i.paid = i.due; i.check = false; i.why = ""; i.noPay = ""; i.codes = []; i.link = ""; return i }
+    /// True when the server's model called the paper of `i` an invoice, a reminder or another paper about a debt. The rules alone take any paper with
+    /// an account and a sum for a bill, such as an insurance letter of last year, and that is too little to call it late.
+    static func isOwed(_ i: Info) -> Bool { !i.paper.isEmpty || !i.kind.isEmpty }
+    /// The bill of an entry that `FolderPapers.fit` made history of because its day had passed, and that nobody touched since. Nil for any other entry.
+    static func turnedAway(_ e: FolderEntry) -> Info? {
+        guard e.kind == .event, e.label.isEmpty, !e.said, !e.added, !e.posted, e.fix == nil, !e.confirmed, let p = e.plan, let d = p.data(using: .utf8), let i = try? JSONDecoder().decode(Info.self, from: d) else { return nil }
+        return isOwed(i) && i.paper != BillPaper.other && !(i.payee.isEmpty && i.amount.isEmpty) && Day(i.due) != nil ? i : nil
+    }
     /// True for a bill with a check that was kept without its reason.
     static func unsaid(_ i: Info) -> Bool { i.check && i.why.isEmpty || i.held.map { $0.check && $0.why.isEmpty } == true }
     /// The `entries` of a folder with the bills whose check was kept without its reason, by a version that asked about every sum that nothing else on

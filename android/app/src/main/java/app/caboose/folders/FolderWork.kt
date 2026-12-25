@@ -1781,12 +1781,13 @@ class FolderWork(
     }
     /**
      * "Not paid after all" for the bill [c], of which [done] says that it is paid. A word about the bill of its mail stays, because it may be
-     * about another one, and this bill is not paid. Gives the entries as they were, for Undo with [undo].
+     * about another one, and this bill is not paid. A copy of the bill that has a word of its own loses it too. Gives the entries as they were, for Undo with [undo].
      */
     suspend fun unpaid(id: Long, c: BillCase, done: FolderEntry): List<FolderEntry> {
-        val word = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone).asked.let { l -> c.papers.firstNotNullOfOrNull { l[it.step] } } ?: return takeOut(id, done.id)
-        val old = if (word.id == done.id) emptyList() else takeOut(id, done.id)
-        return old + listOfNotNull(writing.withLock { if (dao.one(id)?.state != Folder.KEPT) null else owe(dao.entriesOnce(id), c.id) })
+        val state = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone); val word = c.papers.firstNotNullOfOrNull { state.asked[it.step] }
+        val all = state.bills.firstOrNull { it.first.id == c.id }?.let { state.paidWords(it.first) }.orEmpty().map { it.id } + done.id
+        val old = all.distinct().filter { it != word?.id }.flatMap { takeOut(id, it) }
+        return if (word == null) old else old + listOfNotNull(writing.withLock { if (dao.one(id)?.state != Folder.KEPT) null else owe(dao.entriesOnce(id), c.id) })
     }
 
     /**

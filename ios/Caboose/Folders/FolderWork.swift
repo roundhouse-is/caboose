@@ -1768,12 +1768,13 @@ struct FolderWork {
         return old
     }
     /// "Not paid after all" for the bill `c`, of which `done` says that it is paid. A word about the bill of its mail stays, because it may be
-    /// about another one, and this bill is not paid. Gives the entries as they were, for Undo with `undo(_:entries:)`.
+    /// about another one, and this bill is not paid. A copy of the bill that has a word of its own loses it too. Gives the entries as they were, for Undo with `undo(_:entries:)`.
     func unpaid(_ f: Folder, _ c: BillCase, _ done: FolderEntry) async -> [FolderEntry] {
-        let asked = FolderState(f.mails, f.entries, zone: zone).asked
-        guard let word = c.papers.lazy.compactMap({ asked[$0.step] }).first else { return await takeOut(f, done.id) }
-        let old = word.id == done.id ? [] : await takeOut(f, done.id)
-        return old + [owe(f, c.id)].compactMap(\.self)
+        let state = FolderState(f.mails, f.entries, zone: zone), asked = state.asked, word = c.papers.lazy.compactMap({ asked[$0.step] }).first
+        let all = (state.bills.first { $0.0.id == c.id }.map { state.paidWords($0.0).map(\.id) } ?? []).filter { $0 != done.id } + [done.id]
+        var old: [FolderEntry] = []
+        for id in all where id != word?.id { old += await takeOut(f, id) }
+        return word == nil ? old : old + [owe(f, c.id)].compactMap(\.self)
     }
 
     /// Reads unread health papers and mails once more for medicines and diagnoses, checking every field against the source text. `phone` holds,

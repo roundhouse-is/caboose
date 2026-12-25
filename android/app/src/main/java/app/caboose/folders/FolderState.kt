@@ -81,8 +81,11 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
             ((same.filter { it.id !in taken }.ifEmpty { same }).maxWithOrNull(compareBy({ it.at }, { it.id }))?.also { taken += it.id } ?: before.singleOrNull()?.takeIf { d.said && said == null && d.quote != "Done" })?.let { it.id to d }
         }.groupBy({ it.first }, { it.second })
     }
+    /** The words that settle the bill of step [e]: those about it, and for the newest paper of a case those about its copies, see [BillJoin.Group.told]. */
+    fun paidWords(e: FolderEntry): List<FolderEntry> = (told[e.id] ?: listOf(e.id)).flatMap { payments[it].orEmpty() }
+    private val told: Map<Long, List<Long>> by lazy { BillJoin.groups(bills).associate { g -> g.newest.id to g.told.map { it.id } } }
     /** The word that the bill of step [e] is paid, the newest, or null. */
-    fun paidBy(e: FolderEntry): FolderEntry? = payments[e.id]?.maxByOrNull { it.at }
+    fun paidBy(e: FolderEntry): FolderEntry? = paidWords(e).maxByOrNull { it.at }
     private val words: List<Pair<FolderEntry, BillMail.PaidProof>> by lazy { now.filter { it.kind == "event" && it.label == FolderEntry.DONE }.mapNotNull { e -> BillMail.paidOf(e)?.let { e to it } } }
     /** The word that the bill of a mail is paid, for the steps of the bills of its papers of which nobody knows whether they are the one. */
     val asked: Map<Long, FolderEntry> by lazy { words.sortedBy { it.first.at }.flatMap { (e, p) -> p.asks.map { it to e } }.toMap() }
@@ -155,7 +158,7 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     }
     private fun ownAfter(e: FolderEntry, since: Long) = inside.filter { it.own && it.at > since && answers(e, it) }.minOfOrNull { it.at }
     /** True when the person said after [since] that they did [e]. A Done on a card ends only the step with its words, and one of a bill only that bill, see [paidBy]. */
-    private fun did(e: FolderEntry, since: Long) = if (FolderBill.of(e) != null) payments[e.id]?.minOfOrNull { it.at }
+    private fun did(e: FolderEntry, since: Long) = if (FolderBill.of(e) != null) paidWords(e).minOfOrNull { it.at }
         else now.filter { d -> d.label == FolderEntry.DONE && d.said && d.at > since && (d.quote != "Done" || plain(d.words) == plain(FolderState.did(e.words))) }.minOfOrNull { it.at }
 
     /**
@@ -226,7 +229,8 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     }.sortedWith(compareBy({ if (it.who == "person") 0 else 1 }, { it.due.ifEmpty { "9999" } }, { it.id }))
     /** The steps of the bills of which nobody knows whether they are paid, see [BillCases.unknown]. They stay on the page, and nothing calls them open, due or late. */
     val unknownBills: Set<Long> by lazy { unknownCases.flatMap { c -> c.papers.map { it.step } }.toSet() }
-    private val unknownCases by lazy { if (bills.isEmpty()) emptyList() else BillCases.of(this, zone, today).filter { it.unknown } }
+    /** Also what may be a second copy of a bill that is listed: that one asks for the money, or is paid, and the page asks whether they are the same. */
+    private val unknownCases by lazy { if (bills.isEmpty()) emptyList() else BillCases.of(this, zone, today).filter { it.unknown || it.open && it.compare?.rule == BillJoin.COPY } }
     /** Those of [unknownBills] that wait for the person's answer, see [BillCase.asked]: one step for each bill, soonest first. A notice asks about them, and does not call them open. */
     val askedBills: List<FolderEntry> by lazy { unknownCases.filter { it.asked != null }.map { it.id }.toSet().let { l -> stepCards.filter { it.id in l && it.who == "person" }.sortedWith(compareBy({ it.due.ifEmpty { "9999" } }, { it.id })) } }
     /** Every open step of the person, soonest first. An answer by mail or a word that it is done leaves no row. */

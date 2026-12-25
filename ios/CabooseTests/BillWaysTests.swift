@@ -15,9 +15,9 @@ import UIKit
             .obj(("mail", .string("1")), ("kind", .string("bill")), ("label", .string(f.key)), ("value", f.value), ("quote", c["quotes"]?[f.key] ?? .string("")))
         }))).encoded
     }
-    private func work(_ store: Store, _ answer: @escaping (String) throws -> String) -> FolderWork {
+    private func work(_ store: Store, now: (() -> Date)? = nil, _ answer: @escaping (String) throws -> String) -> FolderWork {
         let desk = MailDesk(boxes: { [] }, works: { _ in false }, found: FoundAddresses(), open: { _ in fatalError("no mailbox here") })
-        return FolderWork(store: store, mail: desk, model: { FolderModel(room: 8_000) { system, _ in try await MainActor.run { try answer(system) } } }, now: { now }, zone: zone, language: "English")
+        return FolderWork(store: store, mail: desk, model: { FolderModel(room: 8_000) { system, _ in try await MainActor.run { try answer(system) } } }, now: now ?? { self.now }, zone: zone, language: "English")
     }
     private func mail(_ f: Folder, _ text: String, sender: String, at: Date? = nil) -> FolderMail {
         let id = f.numbered(), at = at ?? now.addingTimeInterval(-86_400)
@@ -52,26 +52,45 @@ import UIKit
         }
     }
 
-    @Test func aPaperThatIsPutInAfterItsPayByDayIsALateBillAndWhatIsPaidOrInAnotherFolderIsNot() async throws {
+    @Test func aPaperThatIsPutInAfterItsPayByDayIsALateBillAndWhatIsPaidOrInAnotherFolderIsNotInWhateverOrderThePapersCome() async throws {
         let all = try #require(vectors("bills-ways")["late"]?.items), today = Day("2026-12-22")!
         for c in all {
             let name = c["name"]?.text ?? "", want = try #require(c["want"]), store = try Store.temporary()
-            var says = ""
-            let w = work(store) { _ in says }, f: Folder
+            var says = "", time = now.addingTimeInterval(-60)
+            let w = work(store, now: { time }) { _ in says }, f: Folder
             if c["other"]?.flag == true { f = Folder(name: "Papers", at: now); f.state = .kept; store.context.insert(f); try store.context.save() } else { f = w.startBills() }
             for (n, p) in (c["papers"]?.items ?? []).enumerated() {
                 says = answer(p)
-                var m = FolderPapers.added(.camera, "Paper \(n)", nil, now: now.addingTimeInterval(Double(n) - 60), text: p["text"]?.text ?? "")
-                m.id = f.numbered(); f.mails.append(m)
-                try await w.read(f.id)
+                put(f, FolderPapers.added(.camera, "Paper \(n)", nil, now: time, text: p["text"]?.text ?? ""))
+                try await w.read(f.id); time += 1
+                if p["then"]?.text == "paid" { let open = try #require(cases(f).last { $0.open }); #expect(w.done(f, step: open.id) != nil, "\(name)"); time += 1 }
             }
             let state = FolderState(f.mails, f.entries, zone: zone, today: today), l = cases(f), due = BillTotals.cents(want["due"]?.text ?? "")
             #expect(l.map(\.state) == want["states"]?.items?.compactMap(\.text), "\(name)")
+            if let lines = want["lines"]?.items?.compactMap(\.text) { #expect(l.map(BillsPage.line) == lines, "\(name), page") }
             #expect(state.openSteps.count == want["turn"]?.count, "\(name), Your turn")
             #expect(BillTotals.month(l, today: today).due.map(\.cents) == (due.map { [$0] } ?? []), "\(name), the month")
             let remind = FolderRemind(state, .init(), seen: now, now: Moment(now, zone))
             #expect(remind.lines(remind.due, looked: true) == want["notices"]?.items?.compactMap(\.text), "\(name), notices")
         }
+    }
+    @discardableResult private func put(_ f: Folder, _ m: FolderMail) -> Int { var m = m; m.id = f.numbered(); f.mails.append(m); return m.id }
+
+    @Test func notPaidAfterAllTakesTheWordOffACopyTooAndUndoBringsBothBack() async throws {
+        let p = try #require(vectors("bills-ways")["late"]?.items?[1]["papers"]?.items?.first), store = try Store.temporary()
+        var time = now.addingTimeInterval(-60)
+        let w = work(store, now: { time }) { _ in answer(p) }, f = w.startBills()
+        for n in 0..<2 { put(f, FolderPapers.added(.camera, "Paper \(n)", nil, now: time, text: (p["text"]?.text ?? "") + String(repeating: " ", count: n))); try await w.read(f.id); time += 1 }
+        // An earlier version let the person mark both, the copy too.
+        let steps = FolderState(f.mails, f.entries, zone: zone).bills.map(\.0)
+        #expect(steps.count == 2)
+        f.entries += steps.map { FolderEntry(id: f.numbered(), kind: .event, label: FolderEntry.done, words: FolderState.did($0.words), quote: "Done", mail: 0, message: UUID(), at: time, fix: .mine, fixed: time, plan: BillMail.writePaid(.init(step: $0.id))) }
+        let c = try #require(cases(f).first), state = FolderState(f.mails, f.entries, zone: zone)
+        #expect(cases(f).count == 1 && !c.open)
+        let step = try #require(state.bills.first { $0.0.id == c.id }?.0), done = try #require(state.paidBy(step)), old = await w.unpaid(f, c, done)
+        #expect(cases(f).map(\.state) == ["Late, 35 days"])
+        await w.undo(f, entries: old)
+        #expect(cases(f).map(\.open) == [false])
     }
 
     @Test func aLatePaperThatAnEarlierVersionTurnedAwayIsABillAfterItIsReadAgain() async throws {

@@ -549,7 +549,7 @@ struct BillCasePage: View {
 
     var body: some View {
         BillsHost(folder: place.folder) { f, view, state in
-            let c = view.cases.first { $0.id == place.step }
+            let c = BillCases.with(place.step, view.cases)
             ScrollViewReader { reader in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
@@ -702,10 +702,10 @@ struct BillCasePage: View {
     private func go(_ w: BillsPage.Way, _ f: Folder, _ c: BillCase, _ view: BillsView, _ state: FolderState) {
         switch w {
         case .upi, .code: code = true
-        case .bank: pay(c, view, state.mails.first { $0.id == c.papers.last?.mail && $0.isPaper }, state.mails.first { $0.id == c.papers.last?.mail })
+        case .bank: pay(c, view, state.mails.first { $0.id == c.current?.mail && $0.isPaper }, state.mails.first { $0.id == c.current?.mail })
         case .page: if let u = URL(string: c.info.link) { openURL(u) }
         case .copy: copying = true
-        case .paper: if let m = state.mails.first(where: { $0.id == c.papers.last?.mail }) { look(m, view) }
+        case .paper: if let m = state.mails.first(where: { $0.id == c.current?.mail }) { look(m, view) }
         }
     }
     /// The bill card of Pay a bill, read again from the paper of the bill, in a new chat.

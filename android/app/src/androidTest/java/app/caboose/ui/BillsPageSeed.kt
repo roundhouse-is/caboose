@@ -139,6 +139,11 @@ internal class BillsPageSeed(private val ctx: Context) {
         val i = FolderBill.Info("Willow Vet", "58.00", "EUR", "", section = "one_off", how = "model", paper = "pay")
         dao.insertEntries(listOf(FolderEntry(folderId = folder, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(i), quote = "", source = FolderEntry.MAIL, sourceId = mail, at = ms(LocalDate.of(2026, 12, 16)), plan = FolderBill.write(i))))
     }
+    /** A second copy of the bill of [name], which names no number, so that the page asks whether they are the same. */
+    suspend fun copy(name: String) {
+        val first = step(name); val i = dao.entriesOnce(folder).first { it.id == first }.let { FolderBill.of(it) }!!
+        bill(name, LocalDate.of(2026, 12, 14), i.copy(join = BillJoin.ASK, ask = first, rule = BillJoin.COPY), listOf("Total, EUR" to i.amount))
+    }
     /** The step of the newest bill of [name]. */
     suspend fun step(name: String): Long = dao.entriesOnce(folder).filter { FolderBill.of(it)?.payee == name }.maxBy { it.at }.id
 }

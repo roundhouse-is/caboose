@@ -160,6 +160,16 @@ object FolderBill {
     /** [i] after the person said that the money is taken by itself: a direct debit on its day. */
     fun taken(i: Info): Info = i.copy(paper = BillPaper.DEBIT, paid = i.due, check = false, why = "", noPay = "", codes = emptyList(), link = "")
 
+    /**
+     * True when the server's model called the paper of [i] an invoice, a reminder or another paper about a debt. The rules alone take any paper with
+     * an account and a sum for a bill, such as an insurance letter of last year, and that is too little to call it late.
+     */
+    fun owed(i: Info): Boolean = i.paper.isNotEmpty() || i.kind.isNotEmpty()
+
+    /** The bill of an entry that [FolderPapers.fit] made history of because its day had passed, and that nobody touched since. Null for any other entry. */
+    fun turnedAway(e: FolderEntry): Info? = if (e.kind != "event" || e.label.isNotEmpty() || e.source != FolderEntry.MAIL || e.plan.isEmpty() || e.fix.isNotEmpty() || e.confirmed) null
+        else runCatching { json.decodeFromString<Info>(e.plan) }.getOrNull()?.takeIf { owed(it) && it.paper != BillPaper.OTHER && (it.payee.isNotEmpty() || it.amount.isNotEmpty()) && runCatching { LocalDate.parse(it.due) }.isSuccess }
+
     /** True for a bill with a check that was kept without its reason. */
     fun unsaid(i: Info): Boolean = i.check && i.why.isEmpty() || i.held?.let { it.check && it.why.isEmpty() } == true
 

@@ -99,6 +99,8 @@ class BillsPageShotsUiTest {
         page.setContent { CabooseTheme(theme) { val (id, spot) = at; if (id > 0) key(id, turn) { Box(id, spot) } } }
         open(BillsPageSeed.Mode.CHECKS); waits("Have a look"); shot("21-page"); down("not counted"); shot("21-page-2")
         for ((n, bill, says) in listOf(Triple("21-plain", "Fennel Dental", "Papers"), Triple("22-readings", "Marsh Energy", "two different totals"), Triple("23-currency", "Cliff Telecom", "two different currencies"), Triple("24-totals", "Stone Builders", "more than one total"), Triple("29-sums", "Oak Kennels", "more than one sum"), Triple("25-several", "Vale Water", "more than one payment"), Triple("26-account", "Reed Insurance", "two different accounts"), Triple("27-credit", "Dune Books", "credit note"), Triple("28-collected", "Moor Gym", "taken from your account"))) { open(BillsPageSeed.Mode.CHECKS, bill); waits(says); shot(n) }
+        open(BillsPageSeed.Mode.CHECKS); runBlocking { seed.copy("Fennel Dental"); seed.step("Fennel Dental") }.let { step -> page.runOnIdle { at = at.first to FolderSpot.bill(step); turn++ } }
+        waits("the same day to pay by"); shot("30-copy"); down("Same bill"); shot("30-copy-2"); tap("Same bill"); waits("Joined to the bill"); shot("30-joined")
     }
     @Test fun checksNormal() = checks(1f, "normal")
     @Test fun checksLargest() = checks(2f, "large")

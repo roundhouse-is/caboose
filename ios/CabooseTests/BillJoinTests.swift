@@ -116,7 +116,7 @@ import Testing
 
     @Test func aStepOfAnOlderPaperIsTakenOverByTheNewestOfItsCase() {
         let i = FolderBill.Info(payee: "A", amount: "1.00", currency: "EUR")
-        var joined = i; joined.join = BillJoin.same; joined.into = 1
+        var joined = i; joined.join = BillJoin.same; joined.into = 1; joined.kind = BillJoin.reminder
         let g = BillJoin.groups([(step(1), i), (step(2), joined), (step(3), i)])
         #expect(BillJoin.superseded(g) == [1])
         #expect(g.map(\.newest.id) == [2, 3])

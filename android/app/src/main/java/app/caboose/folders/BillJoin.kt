@@ -24,6 +24,8 @@ object BillJoin {
     /** The paper asks for no money: a statement, a contract, an advert, general terms. */
     const val NOT_BILL = "not_bill"
     const val NEW = "new"; const val SAME = "same"; const val ASK = "ask"
+    /** The row of the table for a second copy of a bill without a number, see [match]. */
+    const val COPY = 6
 
     /** The labels of an entry of kind [KIND] whose value is an amount, and those whose value is a number. */
     val AMOUNTS = setOf("claim", "fee", "interest", "costs")
@@ -59,13 +61,57 @@ object BillJoin {
     /** The papers of one case, oldest first. Its [head] is the first, whose step names the case. */
     data class Group(val items: List<Item>) {
         val head get() = items.first()
-        val newest get() = items.last()
+        /** The papers that each took over the case when they came. Any other, such as an old copy, only lies with it. */
+        val claims: List<Item> = items.fold(emptyList()) { l, x -> if (takes(x, l)) l + x else l }
+        /** The paper that says what is owed now. */
+        val newest get() = claims.last()
+        /** The [newest] asks for money again, or for more, so what settled the papers before it does not settle it. */
+        val reopens: Boolean = claims.size > 1 && newest.info.let { i -> i.paper !in BillPaper.settled && (asks(i) || !credit(i) && claims.dropLast(1).any { BillTotals.cents(it.info.amount) != null }) }
+        /** The papers whose word that they are paid settles the case: a copy that came after the newest paper is the same bill. */
+        val told: List<Item> get() = if (reopens) items.drop(items.indexOf(newest)) else items
     }
 
-    /** The paper whose state decides the case: a receipt or paid paper that came in the same mail as, or after, the newest paper settles it. */
+    /** True for a paper that asks again or lists what was added. */
+    private fun asks(i: FolderBill.Info) = i.kind.isNotEmpty() || i.lines.isNotEmpty()
+    private fun plain(i: FolderBill.Info) = !asks(i) && i.paper !in BillPaper.settled
+    private fun credit(i: FolderBill.Info) = i.noPay == app.caboose.bills.Bill.CREDIT || i.check && i.why == app.caboose.bills.Bill.CREDIT
+    private fun coin(a: FolderBill.Info, b: FolderBill.Info) = a.currency == b.currency || a.currency.isEmpty() || b.currency.isEmpty()
+    /** True when [a] is about at least the sum of [b]. */
+    private fun covers(a: FolderBill.Info, b: FolderBill.Info): Boolean { val x = BillTotals.cents(a.amount) ?: return false; val y = BillTotals.cents(b.amount) ?: return false; return coin(a, b) && x >= y }
+    private fun paid(i: FolderBill.Info) = i.paper == BillPaper.RECEIPT || i.paper == BillPaper.PAID
+
+    /**
+     * Whether the paper [x] takes over its case from the papers [l] that did so before it. A copy of the invoice never does, whenever it comes: else
+     * it would take the fee off a reminder and make a paid bill late. Nor does a reminder that is older than the last one, or the same one again.
+     */
+    private fun takes(x: Item, l: List<Item>): Boolean {
+        val i = x.info
+        return when {
+            l.isEmpty() || i.paper in BillPaper.settled -> true
+            asks(i) -> l.none { asks(it.info) && covers(it.info, i) && i.due.isNotEmpty() && i.due <= it.info.due }
+            credit(i) -> true
+            BillTotals.cents(i.amount) == null -> false
+            l.all { BillTotals.cents(it.info.amount) == null } -> true
+            // The person said that it is the same bill, with another sum.
+            i.rule == 0 -> l.none { covers(it.info, i) && covers(i, it.info) }
+            // More than its receipt says was paid.
+            else -> l.all { paid(it.info) && !covers(it.info, i) }
+        }
+    }
+
+    /** The paper whose state decides the case: a receipt or paid paper settles it, unless a later paper asks again for more than that. */
     fun deciding(g: Group): Item {
         val newest = g.newest
-        return g.items.lastOrNull { it.info.paper in BillPaper.settled && it.at >= newest.at } ?: newest
+        if (newest.info.paper in BillPaper.settled) return newest
+        return g.items.lastOrNull { it.info.paper in BillPaper.settled && (!g.reopens || it.at >= newest.at || paid(it.info) && covers(it.info, newest.info)) } ?: newest
+    }
+
+    /** What the sum of the case has to say, see [Sum.message]: the newest paper against the one before it, and a copy of the bill against it. */
+    fun message(g: Group): String {
+        val newest = g.newest.info
+        g.claims.getOrNull(g.claims.size - 2)?.let { return sum(newest, it.info)?.message.orEmpty() }
+        val copy = g.items.lastOrNull { it.id != g.newest.id }?.info ?: return ""
+        return (if (asks(newest)) sum(newest, copy) else sum(copy, newest))?.message.orEmpty()
     }
 
     /** The cases of [bills], oldest first: a paper that joined a case that is still there is one of its papers, any other starts a case. */
@@ -78,8 +124,8 @@ object BillJoin {
         return heads.values.map { Group(it) }
     }
 
-    /** The steps of papers that a newer paper of their case has taken over: Your turn shows the newest alone. */
-    fun superseded(groups: List<Group>): Set<Long> = groups.flatMap { g -> g.items.dropLast(1).map { it.id } }.toSet()
+    /** The steps of the papers of each case that are not its newest: Your turn shows that one alone. */
+    fun superseded(groups: List<Group>): Set<Long> = groups.flatMap { g -> g.items.map { it.id } - g.newest.id }.toSet()
 
     /** The row of the matching table that decided, and what it decided. */
     sealed interface Verdict {
@@ -97,10 +143,18 @@ object BillJoin {
     private fun account(a: String) = a.filterNot(Char::isWhitespace).uppercase()
 
     /** True when [a] and [b] are from one payee, by name or by creditor, or one account. */
-    fun sender(a: FolderBill.Info, b: FolderBill.Info): Boolean {
-        fun names(i: FolderBill.Info) = setOf(BillSections.payeeKey(i.payee), BillSections.payeeKey(i.creditor)) - ""
-        return names(a).intersect(names(b)).isNotEmpty() || account(a.account).isNotEmpty() && account(a.account) == account(b.account)
-    }
+    fun sender(a: FolderBill.Info, b: FolderBill.Info): Boolean = names(a).intersect(names(b)).isNotEmpty() || account(a.account).isNotEmpty() && account(a.account) == account(b.account)
+    private fun names(i: FolderBill.Info) = setOf(BillSections.payeeKey(i.payee), BillSections.payeeKey(i.creditor)) - ""
+    /** True when nothing on [a] and [b] can be held against each other to say who sent them, such as a receipt with a name and a reminder with an account. */
+    private fun unnamed(a: FolderBill.Info, b: FolderBill.Info) = (names(a).isEmpty() || names(b).isEmpty()) && (account(a.account).isEmpty() || account(b.account).isEmpty())
+
+    private fun numbered(a: FolderBill.Info, b: FolderBill.Info) = key(a.number).isNotEmpty() && key(a.number) == key(b.number) &&
+        // A paper with the number of the bill is about it also where the two name no sender to compare, when the amount agrees.
+        (sender(a, b) || unnamed(a, b) && (sum(a, b)?.ok == true || sum(b, a)?.ok == true))
+    private fun copy(a: FolderBill.Info, b: FolderBill.Info) = sender(a, b) && a.due.isNotEmpty() && a.due == b.due && covers(a, b) && covers(b, a) && (key(a.number).isEmpty() || key(b.number).isEmpty())
+    /** True when the bill [i], which was not listed until now, is the listed [other] once more. A receipt is not its invoice: it settles it. */
+    fun listed(i: FolderBill.Info, other: FolderBill.Info): Boolean = (i.paper !in BillPaper.settled || other.paper in BillPaper.settled) &&
+        (numbered(i, other) || copy(i, other))
 
     private fun any(g: Group, test: (FolderBill.Info) -> Boolean) = g.items.any { test(it.info) }
 
@@ -108,20 +162,21 @@ object BillJoin {
      * The first row of the table that fits [info], against [groups], the newest case first. Row 1: the same invoice number, from the same payee or
      * account. Row 2: the paper names the number of an earlier one, from the same payee, and the sum holds; when it does not, Compare. Row 3
      * (medical): the same treatment day and doctor as printed; the same case when the sum holds, else Compare. Row 4: a reminder, a final notice or
-     * a collector's letter that names no number, from the same payee, whose sum holds: Compare. A plain invoice never fits rows 2 and 4, so a bill
-     * that comes every month stays a case each time. Row 5 is the model's, see [follows]; row 6 is [Verdict.None].
+     * a collector's letter that names no number, from the same payee, whose sum holds: Compare. Row [COPY]: a plain bill from the same payee, with
+     * the same sum and the same day to pay by, where not both have a number: Compare, also when that bill is paid. The bill of the next month has
+     * another day, so it stays a case each time. Row 5 is the model's, see [follows]; row 7 is [Verdict.None].
      */
     fun match(info: FolderBill.Info, groups: List<Group>): Verdict {
         val newest = groups.asReversed()
         val collector = info.kind == COLLECTOR
         val number = key(info.number); val names = key(info.names)
-        // A receipt that names the invoice number is proof of that invoice even with no payee of its own, when the amount agrees.
-        val receiptNoSender = info.paper == BillPaper.RECEIPT && BillSections.payeeKey(info.payee).isEmpty() && BillSections.payeeKey(info.creditor).isEmpty() && account(info.account).isEmpty()
         val receipt = info.paper == BillPaper.RECEIPT
         if (number.isNotEmpty()) newest.firstOrNull { g ->
-            any(g) { other -> key(other.number) == number && (collector || sender(info, other) || receiptNoSender && sum(info, other)?.ok == true) }
+            any(g) { other -> numbered(info, other) || collector && key(other.number) == number }
         }?.let { g ->
-            return if (receipt && sum(info, g.newest.info)?.ok != true) Verdict.Ask(g.head.id, 1) else Verdict.Same(g.head.id, 1)
+            // A receipt for a part, whichever of the two came first, does not settle the bill.
+            val part = plain(info) && g.items.any { paid(it.info) } && g.items.none { covers(it.info, info) } && BillTotals.cents(info.amount) != null
+            return if (part || receipt && sum(info, g.newest.info)?.ok != true) Verdict.Ask(g.head.id, 1) else Verdict.Same(g.head.id, 1)
         }
         if (names.isNotEmpty()) newest.firstOrNull { g -> any(g) { key(it.number) == names && (collector || sender(info, it)) } }?.let { g ->
             return if (sum(info, g.newest.info)?.ok == true) Verdict.Same(g.head.id, 2) else Verdict.Ask(g.head.id, 2)
@@ -132,6 +187,7 @@ object BillJoin {
         }
         val again = info.kind in setOf(REMINDER, FINAL, COLLECTOR) || info.lines.isNotEmpty()
         if (again && number.isEmpty() && names.isEmpty()) newest.firstOrNull { g -> any(g) { sender(info, it) } && sum(info, g.newest.info)?.ok == true }?.let { return Verdict.Ask(it.head.id, 4) }
+        if (plain(info) && !credit(info)) newest.firstOrNull { g -> any(g) { copy(info, it) } }?.let { return Verdict.Ask(it.head.id, COPY) }
         return Verdict.None
     }
 

@@ -211,13 +211,13 @@ object FolderPapers {
     /**
      * The entries [l] of the paper [p] as they go into the folder. What the mail or another file of it said already is left out. In a paper
      * that the person found in a drawer, a day that has passed is history and asks for nothing. In Your bills ([bills]) a bill is still owed after
-     * its day, so it stays the bill that it is.
+     * its day, so it stays the bill that it is, see [FolderBill.owed].
      */
     fun fit(p: FolderMail, l: List<FolderEntry>, papers: List<FolderMail>, all: List<FolderEntry>, zone: ZoneId, bills: Boolean = false): List<FolderEntry> {
         if (p.added) {
             val day = Instant.ofEpochMilli(p.at).atZone(zone).toLocalDate()
             fun past(e: FolderEntry) = (when (e.kind) { "step" -> FolderCheck.date(e.due); "deadline" -> FolderCheck.date(e.value); else -> null })?.let { it < day } == true
-            return l.map { e -> if (past(e) && !(bills && FolderBill.of(e) != null)) e.copy(kind = "event", value = "", due = "", who = "", label = "") else e }
+            return l.map { e -> if (past(e) && !(bills && FolderBill.of(e)?.let(FolderBill::owed) == true)) e.copy(kind = "event", value = "", due = "", who = "", label = "") else e }
         }
         val with = papers.filter { it.part == p.part }.map { it.id }.toSet() + p.part
         val known = all.filter { it.source == FolderEntry.MAIL && it.sourceId in with && it.sourceId != p.id }

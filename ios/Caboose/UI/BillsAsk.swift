@@ -100,7 +100,7 @@ struct MissingPart: View {
     private var ok: Bool { BillMail.typedAmount(total).flatMap(BillTotals.cents).map { $0 > 0 } == true && currency.count == 3 }
 
     var body: some View {
-        let m = bill.papers.last.flatMap { p in state.mails.first { $0.id == p.mail } }
+        let m = bill.current.flatMap { p in state.mails.first { $0.id == p.mail } }
         if let m {
             Covered(covered: PaperLock.page([m.id], covered, shut: true).unlock) {
                 VStack(alignment: .leading, spacing: 8) {

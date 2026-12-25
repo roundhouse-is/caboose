@@ -184,7 +184,7 @@ internal fun RecipePage(
         if (view != null && mail != null && !closed && mail.on.isNotEmpty() && !first && !mail.failing && view.face == BillsPage.Face.BILLS) FootLine(f, mail, today, onWhere)
     }
     val at = nav.at
-    val showing = cases.firstOrNull { "bill:${it.id}" == at }
+    val showing = at.removePrefix("bill:").takeIf { it != at }?.toLongOrNull()?.let { BillCases.with(it, cases) }
     when {
         showing != null && BillsPage.asks(showing) && !closed -> MissingPage(f, showing, cases, state, files, covered, today, onPaper = onOpenPaper, snack = snack) { nav.back() }
         showing != null -> {

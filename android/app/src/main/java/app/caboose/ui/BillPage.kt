@@ -60,7 +60,7 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
     val listed = (listOfNotNull(receiptMail?.id) + c.papers.map { it.mail }).filter { it > 0L }.ifEmpty { listOfNotNull(paper?.id) }
     val look = paperPage(listed, covered)
     val ways = remember(c) { BillsPage.ways(c) }
-    fun openPaper() { (c.papers.lastOrNull()?.mail ?: paper?.id)?.let(onPaper) }
+    fun openPaper() { (c.current?.mail ?: paper?.id)?.let(onPaper) }
     fun go(w: BillsPage.Way) { when (w) {
         BillsPage.Way.UPI -> BillsPage.upi(c.info)?.let { (link, _) -> if (!BankApps.openPublic(ctx, link)) scope.launch { snack.showSnackbar("No app on this phone takes UPI payments.") } }
         BillsPage.Way.BANK -> onPay()

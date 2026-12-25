@@ -125,7 +125,12 @@ The first row that fits decides. Codes and rules decide first; the model only pr
 | 3 | Medical: the same treatment days and the same doctor's name, as printed, also when the billing service differs | Same case when the amounts also add up. Else **Compare**: "Is this about the same treatment?" |
 | 4 | The same payee, an amount that adds up, no number | **Compare**, with both papers side by side |
 | 5 | The decision model says the paper follows an open case, at 0.6 or more | **Compare**, never joined by the model alone |
-| 6 | None | A new case |
+| 6 | A plain bill from the same payee, with the same amount and the same pay-by day as a bill that is listed, paid or not, where not both name a number | **Compare**: it may be a second copy |
+| 7 | None | A new case |
+
+A paper with the number of a case, but with no name and no account to compare, belongs to it when the amount agrees. A receipt for less than the bill does not settle it: **Compare**.
+
+**The order in which papers come does not matter.** The newest paper of a case is the newest one that asks again, asks for more, or settles it. A second copy of the invoice never is, whenever it comes: it takes no fee off a reminder and makes no paid bill late. An invoice that is put in after its receipt stays paid, unless it asks for more than was paid. A reminder older than the last one, or the same one again, changes nothing. A copy that the person marked paid settles the case too, and **Not paid after all** takes the word off both.
 
 A billing service (a medical billing office, a collection agency) collects for someone else. The case keeps both: the **creditor**, whom the debt is owed to, as the row's name, and **paid to**, whose account is on the paper, inside the case. The payee rule of [Pay a bill](pay-a-bill.md#bills-without-a-code) stays: the name beside the account is handed to the bank.
 
@@ -138,7 +143,7 @@ A billing service (a medical billing office, a collection agency) collects for s
 | Name | Praxis Dr. Muster | The creditor on the paper |
 | What for | Parking fine | The paper's own words, shortened by rule: "Treatment", "Electricity, December advance", "Parking fine of 2 December". Blank for a medical bill while the lock is shut |
 | For whom | Shown only when it is not the person: "For Mia" | The patient or customer name on the paper, against the person's own name |
-| Amount now | 189.90 EUR | The newest paper of the case |
+| Amount now | 189.90 EUR | The newest paper of the case, which is never a copy |
 | How it adds up | Invoice 187.40, reminder fee 2.50 | Each paper's lines |
 | Pay by | Wednesday 30 December | The newest paper. "Within 14 days" is counted from its date, and the case says so |
 | State | Reminder 1 | See [States](#states) |

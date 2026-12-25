@@ -3159,7 +3159,7 @@
     ]
   },
   "join": {
-    "how": "read: what the server model answered in the reading of a paper (answer, as the model said it, null for none) and what the app keeps of it after the checks of the reading: what the paper is (kind reminder, final or collector, with its own word), its invoice number, the number it names as the earlier one, the agency, and the lines that add to its total. match: the table 'Which papers are one case' for a paper against the cases before it, by number, sum and treatment day, never by words: same (the case's first step and the row), ask (Compare) or none (a case of its own). A reminder without a kind and a bill that lists no line never fit rows 2 and 4. cases: the rows of Your bills with the papers joined, state, steps, the sum that does not hold, and Compare. follows: row 5, the decision model's chances for 'case_<step>' and none; from 0.6 it only offers Compare.",
+    "how": "read: what the server model answered in the reading of a paper (answer, as the model said it, null for none) and what the app keeps of it after the checks of the reading: what the paper is (kind reminder, final or collector, with its own word), its invoice number, the number it names as the earlier one, the agency, and the lines that add to its total. match: the table 'Which papers are one case' for a paper against the cases before it, by number, sum and treatment day, never by words: same (the case's first step and the row), ask (Compare) or none (a case of its own). A reminder without a kind and a bill that lists no line never fit rows 2 and 4. Row 6 is a plain bill with the sender, the sum and the day of a listed one, paid or not, where not both have a number: Compare. cases: the rows of Your bills with the papers joined, state, steps, the sum that does not hold, and Compare. follows: row 5, the decision model's chances for 'case_<step>' and none; from 0.6 it only offers Compare.",
     "read": [
       {
         "id": "reminder",
@@ -3980,8 +3980,8 @@
         "message": ""
       },
       {
-        "id": "same-payee-adds-up-no-number-or-kind",
-        "why": "A paper of the same payee that says nothing of being a reminder and lists no line is a case of its own, so that a monthly bill is never joined.",
+        "id": "same-payee-sum-and-day-no-number",
+        "why": "A second paper of one payee with the same sum and the same day to pay by may be the same bill added twice, also when that one is paid: Compare, row 6.",
         "earlier": [
           {
             "id": 1,
@@ -3999,7 +3999,9 @@
           "due": "2026-11-17"
         },
         "expect": {
-          "verdict": "none"
+          "verdict": "ask",
+          "head": 1,
+          "rule": 6
         },
         "message": ""
       },
@@ -4298,6 +4300,261 @@
           "verdict": "ask",
           "head": 1,
           "rule": 1
+        },
+        "message": ""
+      },
+      {
+        "id": "next-month-no-number",
+        "why": "The bill of the next month has another day to pay by, so it is a case of its own.",
+        "earlier": [
+          {
+            "id": 1,
+            "payee": "Stromwerk Beispiel",
+            "amount": "84.00",
+            "currency": "EUR",
+            "due": "2026-11-30"
+          }
+        ],
+        "paper": {
+          "id": 2,
+          "payee": "Stromwerk Beispiel",
+          "amount": "84.00",
+          "currency": "EUR",
+          "due": "2026-12-30"
+        },
+        "expect": {
+          "verdict": "none"
+        },
+        "message": ""
+      },
+      {
+        "id": "same-day-other-sum-no-number",
+        "why": "Another sum on the same day is another bill.",
+        "earlier": [
+          {
+            "id": 1,
+            "payee": "Stromwerk Beispiel",
+            "amount": "84.00",
+            "currency": "EUR",
+            "due": "2026-11-30"
+          }
+        ],
+        "paper": {
+          "id": 2,
+          "payee": "Stromwerk Beispiel",
+          "amount": "12.50",
+          "currency": "EUR",
+          "due": "2026-11-30"
+        },
+        "expect": {
+          "verdict": "none"
+        },
+        "message": ""
+      },
+      {
+        "id": "same-day-other-currency-no-number",
+        "why": "The same digits in another currency are another sum.",
+        "earlier": [
+          {
+            "id": 1,
+            "payee": "Stromwerk Beispiel",
+            "amount": "84.00",
+            "currency": "EUR",
+            "due": "2026-11-30"
+          }
+        ],
+        "paper": {
+          "id": 2,
+          "payee": "Stromwerk Beispiel",
+          "amount": "84.00",
+          "currency": "CHF",
+          "due": "2026-11-30"
+        },
+        "expect": {
+          "verdict": "none"
+        },
+        "message": ""
+      },
+      {
+        "id": "copy-with-a-number-of-one-without",
+        "why": "The number was read on one of the two only, so nothing says that they differ: Compare, row 6.",
+        "earlier": [
+          {
+            "id": 1,
+            "payee": "Stromwerk Beispiel",
+            "amount": "84.00",
+            "currency": "EUR",
+            "due": "2026-11-30"
+          }
+        ],
+        "paper": {
+          "id": 2,
+          "payee": "Stromwerk Beispiel",
+          "amount": "84.00",
+          "currency": "EUR",
+          "due": "2026-11-30",
+          "number": "R-100"
+        },
+        "expect": {
+          "verdict": "ask",
+          "head": 1,
+          "rule": 6
+        },
+        "message": ""
+      },
+      {
+        "id": "copy-of-a-paid-bill-by-number",
+        "why": "A copy of a bill that its receipt settled has the number, row 1.",
+        "earlier": [
+          {
+            "id": 1,
+            "payee": "Stromwerk Beispiel",
+            "amount": "84.00",
+            "currency": "EUR",
+            "due": "2026-11-30",
+            "number": "R-100"
+          },
+          {
+            "id": 2,
+            "payee": "Stromwerk Beispiel",
+            "amount": "84.00",
+            "currency": "EUR",
+            "number": "R-100",
+            "paper": "receipt",
+            "kind": "receipt",
+            "join": "same",
+            "into": 1,
+            "rule": 1
+          }
+        ],
+        "paper": {
+          "id": 3,
+          "payee": "Stromwerk Beispiel",
+          "amount": "84.00",
+          "currency": "EUR",
+          "due": "2026-11-30",
+          "number": "R-100"
+        },
+        "expect": {
+          "verdict": "same",
+          "head": 1,
+          "rule": 1
+        },
+        "message": ""
+      },
+      {
+        "id": "invoice-after-a-receipt-for-a-part",
+        "why": "A receipt that came first and is for less than the invoice does not settle it: Compare, row 1.",
+        "earlier": [
+          {
+            "id": 1,
+            "payee": "Stromwerk Beispiel",
+            "amount": "50.00",
+            "currency": "EUR",
+            "number": "R-100",
+            "paper": "receipt",
+            "kind": "receipt"
+          }
+        ],
+        "paper": {
+          "id": 2,
+          "payee": "Stromwerk Beispiel",
+          "amount": "84.00",
+          "currency": "EUR",
+          "due": "2026-11-30",
+          "number": "R-100"
+        },
+        "expect": {
+          "verdict": "ask",
+          "head": 1,
+          "rule": 1
+        },
+        "message": ""
+      },
+      {
+        "id": "invoice-after-a-receipt-for-all",
+        "why": "A receipt that came first and is for the sum of the invoice joins it, row 1.",
+        "earlier": [
+          {
+            "id": 1,
+            "payee": "Stromwerk Beispiel",
+            "amount": "84.00",
+            "currency": "EUR",
+            "number": "R-100",
+            "paper": "receipt",
+            "kind": "receipt"
+          }
+        ],
+        "paper": {
+          "id": 2,
+          "payee": "Stromwerk Beispiel",
+          "amount": "84.00",
+          "currency": "EUR",
+          "due": "2026-11-30",
+          "number": "R-100"
+        },
+        "expect": {
+          "verdict": "same",
+          "head": 1,
+          "rule": 1
+        },
+        "message": ""
+      },
+      {
+        "id": "number-agrees-no-sender-to-compare",
+        "why": "The receipt has a name and no account, the reminder an account and no name. The number and the sum are the same, row 1.",
+        "earlier": [
+          {
+            "id": 1,
+            "payee": "Stromwerk Beispiel",
+            "amount": "84.00",
+            "currency": "EUR",
+            "number": "R-100",
+            "paper": "receipt",
+            "kind": "receipt"
+          }
+        ],
+        "paper": {
+          "id": 2,
+          "amount": "84.00",
+          "currency": "EUR",
+          "due": "2026-11-30",
+          "number": "R-100",
+          "kind": "reminder",
+          "account": "DE89370400440532013000"
+        },
+        "expect": {
+          "verdict": "same",
+          "head": 1,
+          "rule": 1
+        },
+        "message": ""
+      },
+      {
+        "id": "number-agrees-no-sender-other-sum",
+        "why": "With another sum the same number from nobody named says too little.",
+        "earlier": [
+          {
+            "id": 1,
+            "payee": "Stromwerk Beispiel",
+            "amount": "84.00",
+            "currency": "EUR",
+            "number": "R-100",
+            "paper": "receipt",
+            "kind": "receipt"
+          }
+        ],
+        "paper": {
+          "id": 2,
+          "amount": "99.00",
+          "currency": "EUR",
+          "due": "2026-11-30",
+          "number": "R-100",
+          "kind": "reminder",
+          "account": "DE89370400440532013000"
+        },
+        "expect": {
+          "verdict": "none"
         },
         "message": ""
       }
@@ -4907,7 +5164,7 @@
         "done": [],
         "expect": [
           {
-            "id": 2,
+            "id": 1,
             "name": "Stromwerk Beispiel",
             "amount": "84.00 EUR",
             "payBy": "",
@@ -4919,6 +5176,260 @@
             ],
             "sums": "",
             "again": "",
+            "compare": null
+          }
+        ]
+      },
+      {
+        "id": "a-copy-that-an-earlier-version-let-the-person-mark-paid",
+        "why": "In 0.19.0 a copy took over its bill, and the person marked the copy paid. That word settles the bill.",
+        "today": "2026-12-22",
+        "papers": [
+          {
+            "id": 1,
+            "payee": "Stromwerk Beispiel",
+            "amount": "84.00",
+            "currency": "EUR",
+            "due": "2026-11-30",
+            "at": 1000,
+            "number": "R-100"
+          },
+          {
+            "id": 2,
+            "payee": "Stromwerk Beispiel",
+            "amount": "84.00",
+            "currency": "EUR",
+            "due": "2026-11-30",
+            "at": 2000,
+            "number": "R-100",
+            "join": "same",
+            "into": 1,
+            "rule": 1
+          }
+        ],
+        "done": [
+          {
+            "step": 2,
+            "at": 0,
+            "day": "2026-12-18"
+          }
+        ],
+        "expect": [
+          {
+            "id": 1,
+            "name": "Stromwerk Beispiel",
+            "amount": "84.00 EUR",
+            "payBy": "",
+            "state": "Paid 18 Dec, you said",
+            "lamp": "green",
+            "papers": [
+              "Invoice",
+              "Invoice"
+            ],
+            "sums": "",
+            "again": "",
+            "compare": null
+          }
+        ]
+      },
+      {
+        "id": "a-copy-with-another-sum",
+        "why": "A paper with the number of the bill and another sum does not take it over. The page says that the two do not agree.",
+        "today": "2026-12-22",
+        "papers": [
+          {
+            "id": 1,
+            "payee": "Stromwerk Beispiel",
+            "amount": "84.00",
+            "currency": "EUR",
+            "due": "2026-12-30",
+            "at": 1000,
+            "number": "R-100"
+          },
+          {
+            "id": 2,
+            "payee": "Stromwerk Beispiel",
+            "amount": "90.00",
+            "currency": "EUR",
+            "due": "2026-12-30",
+            "at": 2000,
+            "number": "R-100",
+            "join": "same",
+            "into": 1,
+            "rule": 1
+          }
+        ],
+        "done": [],
+        "expect": [
+          {
+            "id": 1,
+            "name": "Stromwerk Beispiel",
+            "amount": "84.00 EUR",
+            "payBy": "Pay by Wed 30 Dec",
+            "state": "To pay",
+            "lamp": "",
+            "papers": [
+              "Invoice",
+              "Invoice"
+            ],
+            "sums": "These do not add up: the case holds 84.00, the paper asks for 90.00.",
+            "again": "",
+            "compare": null
+          }
+        ]
+      },
+      {
+        "id": "a-copy-says-the-sum-that-could-not-be-read",
+        "why": "The first photo had no sum that could be read, the second one has it.",
+        "today": "2026-12-22",
+        "papers": [
+          {
+            "id": 1,
+            "payee": "Stromwerk Beispiel",
+            "currency": "EUR",
+            "due": "2026-12-30",
+            "at": 1000,
+            "number": "R-100"
+          },
+          {
+            "id": 2,
+            "payee": "Stromwerk Beispiel",
+            "amount": "84.00",
+            "currency": "EUR",
+            "due": "2026-12-30",
+            "at": 2000,
+            "number": "R-100",
+            "join": "same",
+            "into": 1,
+            "rule": 1
+          }
+        ],
+        "done": [],
+        "expect": [
+          {
+            "id": 2,
+            "name": "Stromwerk Beispiel",
+            "amount": "84.00 EUR",
+            "payBy": "Pay by Wed 30 Dec",
+            "state": "To pay",
+            "lamp": "",
+            "papers": [
+              "Invoice",
+              "Invoice"
+            ],
+            "sums": "",
+            "again": "",
+            "compare": null
+          }
+        ]
+      },
+      {
+        "id": "the-same-reminder-twice",
+        "why": "A second copy of the first reminder is not the second reminder.",
+        "today": "2026-12-22",
+        "papers": [
+          {
+            "id": 1,
+            "payee": "Stromwerk Beispiel",
+            "amount": "84.00",
+            "currency": "EUR",
+            "due": "2026-11-30",
+            "at": 1000,
+            "number": "R-100"
+          },
+          {
+            "id": 2,
+            "payee": "Stromwerk Beispiel",
+            "amount": "84.00",
+            "currency": "EUR",
+            "due": "2026-12-30",
+            "at": 2000,
+            "number": "R-100",
+            "join": "same",
+            "into": 1,
+            "rule": 1,
+            "kind": "reminder"
+          },
+          {
+            "id": 3,
+            "payee": "Stromwerk Beispiel",
+            "amount": "84.00",
+            "currency": "EUR",
+            "due": "2026-12-30",
+            "at": 3000,
+            "number": "R-100",
+            "join": "same",
+            "into": 1,
+            "rule": 1,
+            "kind": "reminder"
+          }
+        ],
+        "done": [],
+        "expect": [
+          {
+            "id": 2,
+            "name": "Stromwerk Beispiel",
+            "amount": "84.00 EUR",
+            "payBy": "Pay by Wed 30 Dec",
+            "state": "Reminder 1",
+            "lamp": "amber",
+            "papers": [
+              "Invoice",
+              "Reminder 1",
+              "Reminder 1"
+            ],
+            "sums": "",
+            "again": "",
+            "compare": null
+          }
+        ]
+      },
+      {
+        "id": "joined-by-hand-with-another-sum",
+        "why": "The person said that the paper with another sum is the same bill, so its sum counts, and it asks again after the payment.",
+        "today": "2026-12-22",
+        "papers": [
+          {
+            "id": 1,
+            "payee": "Stromwerk Beispiel",
+            "amount": "84.00",
+            "currency": "EUR",
+            "due": "2026-11-30",
+            "at": 1000,
+            "number": "R-100"
+          },
+          {
+            "id": 2,
+            "payee": "Stromwerk Beispiel",
+            "amount": "90.00",
+            "currency": "EUR",
+            "due": "2026-12-30",
+            "at": 2000,
+            "join": "same",
+            "into": 1
+          }
+        ],
+        "done": [
+          {
+            "step": 1,
+            "at": 0,
+            "day": "2026-12-18"
+          }
+        ],
+        "expect": [
+          {
+            "id": 2,
+            "name": "Stromwerk Beispiel",
+            "amount": "90.00 EUR",
+            "payBy": "Pay by Wed 30 Dec",
+            "state": "To pay",
+            "lamp": "",
+            "papers": [
+              "Invoice",
+              "Invoice"
+            ],
+            "sums": "These do not add up: the case holds 84.00, the paper asks for 90.00.",
+            "again": "Stromwerk Beispiel asks again after you said you paid on Fri 18 Dec.",
             "compare": null
           }
         ]
