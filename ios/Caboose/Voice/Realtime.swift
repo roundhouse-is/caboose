@@ -404,7 +404,10 @@ nonisolated struct RealtimeTalk {
     /// What the person said while calls run, nil at the end of their words. It goes after the results, which must follow the calls.
     private var kept: [Data?] = []
     /// The sound since the last end of words, and that of the ends the server has not taken yet.
-    private var spoken = Data(), ends: [Data] = []
+    /// `first` of those that go in together, for which one answer is asked.
+    private var spoken = Data(), ends: [(pcm: Data, first: Bool)] = []
+    /// The server refused an end of those that went in with the newest one it answered to, which cost an answer already.
+    private var refused = false
     /// The server took an end of words once, and made an answer once.
     private var took = false, answered = false
     /// An error came that may have been for another event than the one it was taken for, so an answer that was given up may still come.
@@ -466,7 +469,8 @@ nonisolated struct RealtimeTalk {
                 owed = speaking
                 let all = kept
                 kept = []
-                for k in all { out.append(k.map { send($0) } ?? commit()) }
+                var first = true
+                for k in all { if let k { out.append(send(k)) } else { out.append(commit(first)); first = false } }
                 return out
             }
             return out + [create(tools: rounds < config.maxRounds)]
@@ -498,7 +502,7 @@ nonisolated struct RealtimeTalk {
     }
 
     private mutating func send(_ pcm: Data) -> Effect { if !writes { spoken.append(pcm) }; return .sound(pcm) }
-    private mutating func commit() -> Effect { ends.append(spoken); spoken = Data(); return .send(Realtime.commit) }
+    private mutating func commit(_ first: Bool = true) -> Effect { ends.append((spoken, first)); spoken = Data(); return .send(Realtime.commit) }
     private mutating func create(tools: Bool) -> Effect {
         if own { asked = true; askedTools = tools }
         return .send(Realtime.create(tools: tools, soundOnly: own && !both))
@@ -511,8 +515,11 @@ nonisolated struct RealtimeTalk {
         if due { due = false; owed = true; return [] }
         let before = asked
         if asked { revoke(); owed = true }
-        let out = cut()
-        if out != nil || !before && turn?.responded != false { turn = Open(); resetAnswer(); heard = ""; said = "" }
+        var out = cut()
+        if out != nil || !before && turn?.responded != false {
+            if out == nil { out = finish() }
+            turn = Open(); resetAnswer(); heard = ""; said = ""
+        }
         return out ?? []
     }
 
@@ -544,7 +551,15 @@ nonisolated struct RealtimeTalk {
         let code = RealtimeProbeRules.code(e), no = RealtimeProbeRules.no(0, code)
         doubt = true
         if shortening { shortening = false; shortens = false; return [] }
-        if !ends.isEmpty { ends.removeFirst(); return took ? lose(code) : [.failed(no == .day ? Self.turnsOff : code)] }
+        if !ends.isEmpty {
+            let first = ends.removeFirst().first, told = refused && !first
+            refused = true
+            guard took else { return [.failed(no == .day ? Self.turnsOff : code)] }
+            var out: [Effect] = []
+            // The turn has an answer or calls already, and nothing is left that would bring it to its end.
+            if turn?.responded == true, ends.isEmpty, !asked, !due, active == nil, !asking { answerDone = true; if audioItem == nil || playedAll { out = finish() } }
+            return out + (told ? [] : lose(code))
+        }
         if revoked {
             revoked = false
             guard owed, !speaking else { return [] }
@@ -640,7 +655,7 @@ nonisolated struct RealtimeTalk {
             var out: [Effect] = []
             if own {
                 shortening = false; took = true
-                if !ends.isEmpty { let pcm = ends.removeFirst(); if !writes, !pcm.isEmpty { out.append(.write(id: id, pcm)) } }
+                if !ends.isEmpty { let end = ends.removeFirst(); if end.first { refused = false }; if !writes, !end.pcm.isEmpty { out.append(.write(id: id, end.pcm)) } }
             }
             if cutting?.items.contains(id) == true || turn?.items.contains(id) == true { return out + ask() }
             if turn == nil { turn = Open() }

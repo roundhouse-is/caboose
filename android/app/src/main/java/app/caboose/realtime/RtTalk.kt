@@ -184,7 +184,11 @@ class RtTalk(private val c: RtConfig) {
     private val kept = ArrayDeque<ByteArray?>()
     /** The sound since the last end of words, and that of the ends the server has not taken yet. */
     private val spoken = java.io.ByteArrayOutputStream()
-    private val ends = ArrayDeque<ByteArray>()
+    private val ends = ArrayDeque<End>()
+    /** [first] of those that go in together, for which one answer is asked. */
+    private class End(val pcm: ByteArray, val first: Boolean)
+    /** The server refused an end of those that went in with the newest one it answered to, which cost an answer already. */
+    private var refused = false
     /** The server took an end of words once, and made an answer once. */
     private var took = false
     private var answered = false
@@ -249,7 +253,7 @@ class RtTalk(private val c: RtConfig) {
     private fun fail(code: String, message: String, out: MutableList<RtOut>) { failed = true; out += RtOut.Failed(code, message) }
 
     private fun sound(pcm: ByteArray, out: MutableList<RtOut>) { if (!writes) spoken.write(pcm); out += RtOut.Sound(pcm) }
-    private fun commit(out: MutableList<RtOut>) { ends += spoken.toByteArray(); spoken.reset(); out += RtOut.Send(RtWire.commit()) }
+    private fun commit(out: MutableList<RtOut>, first: Boolean = true) { ends += End(spoken.toByteArray(), first); spoken.reset(); out += RtOut.Send(RtWire.commit()) }
     private fun create(toolsLeft: Boolean, out: MutableList<RtOut>) {
         if (own) { asked = true; askedTools = toolsLeft }
         out += RtOut.Send(RtWire.responseCreate(toolsLeft, soundOnly = own && !both))
@@ -263,7 +267,7 @@ class RtTalk(private val c: RtConfig) {
         val before = asked
         if (asked) { revoke(); owed = true }
         if (cut(out)) turn = Turn()
-        else if (!before && turn?.responded != false) turn = Turn()
+        else if (!before && turn?.responded != false) { save(out); turn = Turn() }
     }
 
     /** The answer that was asked for and has not begun is not wanted. */
@@ -291,7 +295,14 @@ class RtTalk(private val c: RtConfig) {
         doubt = true
         when {
             shortening -> { shortening = false; shortens = false }
-            ends.isNotEmpty() -> { ends.removeFirst(); if (took) lose(code, message, out) else fail(if (no == RtNo.DAY) TURNS_OFF else code, message, out) }
+            ends.isNotEmpty() -> {
+                val first = ends.removeFirst().first; val told = refused && !first
+                refused = true
+                if (!took) return fail(if (no == RtNo.DAY) TURNS_OFF else code, message, out)
+                // The turn has an answer or calls already, and nothing is left that would bring it to its end.
+                if (turn?.responded == true && ends.isEmpty() && !asked && !due && response == null && waiting.isEmpty()) { answerDone = true; if (audioItem == null) save(out) }
+                if (!told) lose(code, message, out)
+            }
             revoked -> { revoked = false; if (owed && !speaking) { owed = false; ask(out) } }
             asked && !answered && no != RtNo.PASSES -> if (both && no == RtNo.DAY) { both = false; create(askedTools, out) } else fail(code, message, out)
             asked -> { asked = false; response = null; answerDone = true; if (audioItem == null || missed) save(out); lose(code, message, out) }
@@ -331,7 +342,7 @@ class RtTalk(private val c: RtConfig) {
             "input_audio_buffer.speech_started" -> if (!own) speechStarted(e.str("item_id"), out)
             "conversation.item.truncated" -> shortening = false
             "input_audio_buffer.committed" -> if (pending?.words?.containsKey(e.str("item_id")) != true) {
-                if (own) { shortening = false; took = true; ends.removeFirstOrNull()?.let { if (!writes && it.isNotEmpty()) out += RtOut.Write(e.str("item_id"), it) } }
+                if (own) { shortening = false; took = true; ends.removeFirstOrNull()?.let { if (it.first) refused = false; if (!writes && it.pcm.isNotEmpty()) out += RtOut.Write(e.str("item_id"), it.pcm) } }
                 (holder(e.str("item_id")) ?: turn ?: Turn().also { turn = it }).words.getOrPut(e.str("item_id")) { "" }; ask(out)
             }
             "conversation.item.input_audio_transcription.delta" -> e.str("item_id").takeIf { it !in savedItems && it !in suspects }?.let { id ->
@@ -608,7 +619,8 @@ class RtTalk(private val c: RtConfig) {
         // What the person said meanwhile goes in now, and one answer is for both.
         if (speaking || kept.isNotEmpty()) {
             owed = speaking
-            kept.forEach { if (it == null) commit(out) else sound(it, out) }; kept.clear()
+            var first = true
+            kept.forEach { if (it == null) { commit(out, first); first = false } else sound(it, out) }; kept.clear()
             return
         }
         create(rounds < c.maxRounds, out)

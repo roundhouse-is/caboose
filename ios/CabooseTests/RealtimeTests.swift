@@ -61,7 +61,7 @@ struct RealtimeTests {
     /// Red while a session that states no turn detection was refused.
     @Test func aTalkWithAServerThatHearsNoTurnsSendsAndSavesAsWritten() throws {
         let own = try #require(cases["own"]), opened = try #require(own["opened"]), talks = own["talks"]?.items ?? []
-        #expect(talks.count == 23)
+        #expect(talks.count == 27)
         for c in talks {
             func all(_ k: String) -> JSON { .array((c["open"] == nil ? opened[k]?.items ?? [] : []) + (c[k]?.items ?? [])) }
             let events = ((c["open"] ?? own["open"])?.items ?? []) + (c["events"]?.items ?? [])
