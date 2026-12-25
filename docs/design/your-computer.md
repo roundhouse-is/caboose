@@ -105,7 +105,7 @@ A person who shares a folder shares all of it, so every file in it can be fetche
 | It is a picture, a PDF or a text | It is shown on the page. What is inside decides, not the ending of the name. A long text shows its beginning and says so |
 | It is anything else | Its name and size, and that Caboose cannot show it |
 | It comes | How much of it is here, and **Stop**. A large one says to keep Caboose open |
-| The computer has to read it first | The phone waits up to half an hour for the first byte, because a large file on a slow disk takes minutes. A line that is lost ends the wait at once |
+| The computer has to read it first | The phone waits up to half an hour for the first byte, because a large file on a slow disk takes minutes. A line that is lost ends the wait at once, and coming back to the app asks again |
 | The computer refuses its size | That the limit is on the computer. Its first versions send at most 4 GB |
 | It has more than 20 MB and the phone is on mobile data | It asks once, because that can cost money, and only when there is room for it. The app had no rule for files, only the same question for the download of the speech model |
 | The connection breaks off | It says how much is here. **Try again** goes on from there, and so does coming back to the app |

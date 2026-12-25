@@ -153,8 +153,11 @@ class ComputerFetch(
         } finally { one.unlock() }
     }
 
-    /** The app is in front again, or a pause is over. A connection that broke in the meantime goes on by itself. */
-    suspend fun back() { val why = (steps.value as? Step.Not)?.why; if (why is Why.BrokeOff || (why as? Why.There)?.said is ComputerDesk.Said.Paused) go() }
+    /** The app is in front again, or a pause is over. What ended with the connection in the meantime goes on by itself, also when the computer was still reading the file. */
+    suspend fun back() {
+        val why = (steps.value as? Step.Not)?.why; val said = (why as? Why.There)?.said
+        if (why is Why.BrokeOff || said is ComputerDesk.Said.Paused || said == ComputerDesk.Said.NotReached) go()
+    }
 
     /** The page is left. Nothing of it stays, but for what was kept. */
     suspend fun close() = withContext(NonCancellable + Dispatchers.IO) { one.withLock { dir.deleteRecursively() } }

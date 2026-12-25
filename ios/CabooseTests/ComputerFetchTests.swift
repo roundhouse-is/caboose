@@ -164,6 +164,15 @@ private final class Here {}
         #expect(f.step == .going(400, of: 1000)); go.finish(); await run.value; #expect(f.step == .not(.brokeOff(400, of: 1000)))
     }
 
+    /// The computer may still read it when the app is left, and then not one byte is here.
+    @Test(.timeLimit(.minutes(1))) func itGoesOnByItselfAlsoBeforeTheFirstByte() async throws {
+        let line = try await connect(); pretend.set("off"); let f = fetch("Notes.txt", line)
+        await f.go(); #expect(f.step == .not(.there(.notReached)))
+        pretend.set(""); await f.back(); #expect(try text(f) == PretendComputers.notes)
+        pretend.set("later"); let told = fetch("Notes.txt", line, in: home.appending(path: "x")); await told.go(); pretend.set(""); await told.back()
+        #expect(told.step == .not(.there(.later(seconds: 240))), "what the computer said stays")
+    }
+
     @Test(.timeLimit(.minutes(1))) func aFileThatWasReplacedThereIsNeverJoined() async throws {
         let line = try await connect(); pretend.set("cut"); let f = fetch("Notes.txt", line); await f.go()
         guard case .not(.brokeOff) = f.step else { Issue.record("\(f.step)"); return }

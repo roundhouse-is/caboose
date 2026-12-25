@@ -231,18 +231,19 @@ actor ComputerPart {
                 if returned { returned = false }
                 do { step = try await fetch() } catch { step = .not(free() < ComputerFileRules.spare ? .noSpaceHere(parcel?.bytes ?? item.bytes) : .notWritten) }
                 await part.close()
-            } while returned && brokeOff && !Task.isCancelled
+            } while returned && lost && !Task.isCancelled
             if case .here = step, let parcel { await have(parcel.parcel) }
         }
         run = mine
         await withTaskCancellationHandler { await mine.value } onCancel: { mine.cancel() }
         run = nil
     }
-    private var brokeOff: Bool { if case .not(.brokeOff) = step { true } else { false } }
+    /// It ended with the connection, perhaps before the first byte, while the computer was still reading the file.
+    private var lost: Bool { switch step { case .not(.brokeOff), .not(.there(.notReached)): true; default: false } }
 
-    /// The app is in front again, or a pause is over. A connection that broke in the meantime goes on by itself. The phone can hear of the break
-    /// only after this.
-    func back() async { if run != nil { returned = true } else if brokeOff || pauses { await go() } }
+    /// The app is in front again, or a pause is over. What ended with the connection in the meantime goes on by itself. The phone can hear of the
+    /// break only after this.
+    func back() async { if run != nil { returned = true } else if lost || pauses { await go() } }
     private var pauses: Bool { if case .not(.there(let said)) = step { said.isPause } else { false } }
 
     /// See `ComputerPart`.

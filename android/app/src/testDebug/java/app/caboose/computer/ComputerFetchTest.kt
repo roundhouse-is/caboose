@@ -96,6 +96,15 @@ class ComputerFetchTest {
         assertEquals(48 * MB, f.here.file.length()); assertEquals(listOf(0L, 24 * MB), from); assertEquals(2, opened.size)
     }
 
+    /** The computer may still read it when the app is left, and then not one byte is here. */
+    @Test fun itGoesOnByItselfAlsoBeforeTheFirstByte() = runBlocking {
+        connect(); pretend.set("off"); val f = fetch("Notes.txt")
+        f.go(); assertEquals(ComputerFetch.Why.There(ComputerDesk.Said.NotReached), f.why)
+        pretend.set(""); f.back(); assertEquals(PretendComputers.NOTES, f.here.file.readText())
+        pretend.set("later"); val told = fetch("Notes.txt", dir = File(dir.newFolder(), "x")); told.go(); pretend.set(""); told.back()
+        assertEquals("what the computer said stays", ComputerFetch.Why.There(ComputerDesk.Said.Later(240)), told.why)
+    }
+
     @Test fun aFileThatWasReplacedThereIsNeverJoined() = runBlocking {
         connect(); pretend.set("cut"); val f = fetch("Notes.txt"); f.go(); assertTrue(f.why is ComputerFetch.Why.BrokeOff)
         pretend.set("changed"); f.go()
