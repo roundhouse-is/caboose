@@ -93,6 +93,25 @@ import Testing
         _ = try await BackupRestore.run(c, file, pass: pass)
         #expect(try locked(c) == ["Explain: Lab report"] && ExplainChats.of(explain.id, c.links)?.leads == sure)
     }
+    /// Two folders about health and no paper that tells. Red while the chat opened without the lock, and again when the folder it was put under is deleted.
+    @Test func anOlderFileWithTwoHealthFoldersStillLocksAChat() async throws {
+        let (a, _, explain, _) = try full(), b = try phone()
+        let health = try #require(a.store.everyFolder.first { $0.isHealth })
+        health.mails = [paper(8, "Allergy card")]
+        let mum = Folder(name: "Mum", at: Date(milliseconds: 1_700_000_000_099)); mum.kindName = Folder.healthKind; mum.code = 13; mum.state = .kept
+        a.store.context.insert(mum); mum.mails = [paper(2, "Letter")]
+        var make = BackupMake(a), doc = make.doc(keys: true)
+        doc.chatFolders = nil
+        try await BackupFile.write(JSONEncoder().encode(doc), doc.header, [], pass: pass, to: file)
+        let report = try await BackupRestore.run(b, file, pass: pass)
+        #expect(try locked(b) == ["Explain: Lab report"] && ExplainChats.of(explain.id, b.links)?.leads == false && !report.missing.contains { $0.contains("belonged to a folder") })
+        // The folder that it was put under goes: the lock is for every folder about health, so it holds under the other.
+        let ref = try #require(ExplainChats.of(explain.id, b.links))
+        b.store.context.delete(try #require(b.store.folder(ref.folder)))
+        #expect(try locked(b) == ["Explain: Lab report"])
+        for f in b.store.everyFolder where f.isHealth { b.store.context.delete(f) }
+        #expect(try locked(b).isEmpty)
+    }
 
     @Test func theSharedCases() throws {
         let doc = try vectors("chat-folders"), texts = try #require(doc["chats"]?.fields)

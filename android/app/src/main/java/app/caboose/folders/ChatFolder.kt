@@ -10,7 +10,7 @@ import kotlinx.serialization.Serializable
 /**
  * The folder that a chat was begun about, in a backup. [folder] and [createdAt] name it as the card of a folder does. [explains] is an Explain
  * chat, and [paper] its paper, 0 where the file has no number for it. [health] says that the chat stood under the lock. [guess]: it is
- * the only folder about health, and no paper of it has the name in the chat, so it is only for the lock. A backup that anybody can open has none of
+ * a folder about health, and no paper of it is known to have the name in the chat, so it is only for the lock. A backup that anybody can open has none of
  * these four, since each would sort out the chats about health, see [bare].
  */
 @Serializable
@@ -53,8 +53,8 @@ data class ChatFolder(val chat: String, val folder: Long, val createdAt: Long, v
             } ?: (mine + d.conversations.filter { c -> mine.none { it.chat == c.id } && explained(d, c) }.map { c ->
                 val health = there.filter(FolderTool::isHealth); val name = c.title.removePrefix(HealthWords.explainTitle(""))
                 val own = mails.filter { m -> m.subject == name && health.any { it.id == m.folderId } }.map { it.folderId }.distinct().singleOrNull()
-                // Not sure whose it is: it goes under nobody's name, and the report counts it.
-                val f = health.firstOrNull { it.id == own } ?: health.singleOrNull()
+                // Not sure whose it is: it goes under the lock of a folder about health, and no button leads to it. Only with no such folder is it lost.
+                val f = health.firstOrNull { it.id == own } ?: health.firstOrNull()
                 ChatFolder(c.id, f?.id ?: 0, f?.createdAt ?: 0, true, health = true, guess = f != null && own == null)
             })
             val (kept, lost) = rows.partition { r -> there.any { it.id == r.folder && it.createdAt == r.createdAt } }

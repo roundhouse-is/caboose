@@ -101,6 +101,23 @@ class ChatFolderBackupTest {
             assertEquals(paper, setOf("e"), HealthChats.shut(ctx, chats)); assertEquals(paper, sure, ExplainChats.of(ctx, "e")!!.leads)
         }
     }
+    /** Two folders about health and no paper that tells. Red while the chat opened without the lock, and again when the folder it was put under is deleted. */
+    @Test fun anOlderFileWithTwoHealthFoldersStillLocksAChat() = runBlocking {
+        val first = folders.allOnce().single { it.kind == Folder.HEALTH }
+        val second = folders.insert(Folder(name = "Mum", state = Folder.KEPT, createdAt = 3_000, checkedAt = 3_000, seenAt = 3_000, said = Folder.NONE, kind = Folder.HEALTH))
+        val texts = listOf(Message(1, "e", "user", HealthWords.EXPLAIN_ASK, 1_000))
+        val d = BackupDoc(createdAt = 1, conversations = listOf(Conversation("e", "Explain: Laborbericht", 1_000, 1_000)), messages = texts, memories = emptyList(), automations = emptyList(), servers = emptyList(),
+            chatModel = "auto", imageModel = "image", sttModel = "t", ttsModel = "s", ttsVoice = "v", theme = "system", instructions = "", toolOn = emptyMap(), toolPerm = emptyMap(),
+            folders = FolderCopy(listOf(first, folders.one(second)!!), emptyList(), emptyList()))
+        chats.forEach { FolderChats.forget(ctx, it); ExplainChats.forget(ctx, it) }
+        assertEquals(0, ChatFolder.restore(ctx, d))
+        assertEquals(setOf("e"), HealthChats.shut(ctx, chats)); assertFalse(ExplainChats.of(ctx, "e")!!.leads)
+        // The folder that it was put under goes: the lock is for every folder about health, so it holds under the other.
+        folders.drop(ExplainChats.of(ctx, "e")!!.folderId)
+        assertEquals(setOf("e"), HealthChats.shut(ctx, chats))
+        folders.allOnce().filter { it.kind == Folder.HEALTH }.forEach { folders.drop(it.id) }
+        assertEquals(emptySet<String>(), HealthChats.shut(ctx, chats))
+    }
     /** Anybody can open it. Red while a row had its mark, its paper or its place at the end. */
     @Test fun aFileThatIsNotLockedDoesNotSayWhichChatsAreAboutHealth() = runBlocking {
         val rows = ChatFolder.carried(ctx, db.dao().allConversations(), locked = false)

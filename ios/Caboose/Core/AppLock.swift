@@ -148,6 +148,8 @@ nonisolated struct AppLockState: Equatable, Sendable {
         for id in ids {
             if let f = store.folder(id), f.isHealth { return f }
         }
+        // A chat that only stands under the lock of a folder about health stands under it still when that folder is gone, as long as there is another.
+        if let chatId, ExplainChats.of(chatId, links)?.leads == false { return store.everyFolder.first { $0.isHealth } }
         return nil
     }
 

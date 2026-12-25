@@ -49,10 +49,10 @@
     {"name": "an older file on the phone that still knows", "in_file": true, "there": ["health", "other"],
       "held": [{"chat": "ask", "folder": 4, "createdAt": 1000, "health": true}, {"chat": "gone", "folder": 4, "createdAt": 1000, "health": true}], "sent": null,
       "kept": {"ask": 4, "explain": 4, "explain_mum": 4}, "guess": ["explain", "explain_mum"], "lost": 0},
-    {"name": "an older file with two folders about health: the one with the paper has the chat, and one that no paper tells goes under nobody's name", "in_file": true, "there": ["health", "mum"], "held": [], "sent": null,
-      "mails": [{"folder": 6, "subject": "Lab report"}], "kept": {"explain": 6}, "explains": ["explain"], "lost": 1},
+    {"name": "an older file with two folders about health: the one with the paper has the chat, and one that no paper tells goes under the lock of the first", "in_file": true, "there": ["health", "mum"], "held": [], "sent": null,
+      "mails": [{"folder": 6, "subject": "Lab report"}], "kept": {"explain": 6, "explain_mum": 4}, "explains": ["explain", "explain_mum"], "guess": ["explain_mum"], "lost": 0},
     {"name": "an older file with the same paper in two folders about health", "in_file": true, "there": ["health", "mum"], "held": [], "sent": null,
-      "mails": [{"folder": 4, "subject": "Letter"}, {"folder": 4, "subject": "Lab report"}, {"folder": 6, "subject": "Lab report"}], "kept": {"explain_mum": 4}, "lost": 1},
+      "mails": [{"folder": 4, "subject": "Letter"}, {"folder": 4, "subject": "Lab report"}, {"folder": 6, "subject": "Lab report"}], "kept": {"explain_mum": 4, "explain": 4}, "guess": ["explain"], "lost": 0},
     {"name": "an older file without folders", "in_file": false, "there": [], "held": [], "sent": null, "kept": {}, "lost": 2}
   ]
 }

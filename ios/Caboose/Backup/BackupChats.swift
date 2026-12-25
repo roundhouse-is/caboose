@@ -38,8 +38,8 @@ enum ChatFolders {
         if doc.chatFolders == nil {
             let known = Set(mine.map(\.chat)), health = there.filter(\.isHealth)
             for t in doc.conversations where !known.contains(t.id.lowercased()) && explained(doc, t) {
-                let name = t.title.dropFirst(HealthWords.explainTitle("").count), with = health.filter { $0.mails.contains { $0.subject == name } }, f = with.count == 1 ? with[0] : health.count == 1 ? health[0] : nil
-                // Not sure whose it is: it goes under nobody's name, and the report counts it.
+                let name = t.title.dropFirst(HealthWords.explainTitle("").count), with = health.filter { $0.mails.contains { $0.subject == name } }, f = with.count == 1 ? with[0] : health.first
+                // Not sure whose it is: it goes under the lock of a folder about health, and no button leads to it. Only with no such folder is it lost.
                 rows.append(Row(chat: t.id, folder: f?.code ?? 0, createdAt: f?.created.milliseconds ?? 0, explains: true, paper: 0, health: true, guess: f != nil && with.count != 1 ? true : nil))
             }
         }

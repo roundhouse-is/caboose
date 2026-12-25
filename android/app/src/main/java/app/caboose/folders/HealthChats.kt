@@ -30,6 +30,8 @@ object HealthChats {
     suspend fun healthFolder(ctx: Context, chat: String?): Folder? {
         val id = folderId(ctx, chat)
         if (id <= 0L) return null
-        return FolderDesk.dao(ctx).one(id)?.takeIf { it.kind == Folder.HEALTH }
+        val dao = FolderDesk.dao(ctx)
+        // A chat that only stands under the lock of a folder about health stands under it still when that folder is gone, as long as there is another.
+        return dao.one(id)?.takeIf { it.kind == Folder.HEALTH } ?: if (ExplainChats.of(ctx, chat)?.guess == true) dao.allOnce().firstOrNull { it.kind == Folder.HEALTH } else null
     }
 }
