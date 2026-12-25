@@ -177,16 +177,24 @@ struct ApprovalCard: View {
             if let plan = approval.plan {
                 EventPlanView(plan: plan, focus: $focus)
             } else {
-                let first = lines.first ?? approval.step.label, body = lines.count > 1 ? lines[1] : ""
+                let many = MailTools.folded(approval.step.tool, approval.summary)
+                // Text that is large folds as a whole, so one tap shows the addresses too.
+                let to = many.map { "To \($0.to.count) addresses" + (type.isAccessibilitySize && expanded ? ":\n" + $0.to.joined(separator: "\n") : "") } ?? ""
+                let head = many.map { $0.top.split(separator: "\n", maxSplits: 1).map(String.init) } ?? lines
+                let first = head.first ?? approval.step.label, body = (Array(head.dropFirst()) + (to.isEmpty ? [] : [to]) + (many.map { type.isAccessibilitySize ? [$0.rest] : [] } ?? [])).joined(separator: "\n")
                 let full = body.isEmpty ? first : first + "\n" + body
                 let fold = type.isAccessibilitySize && full.count > 30
                 VStack(alignment: .leading, spacing: type.isAccessibilitySize ? 2 : 6) {
                     (Text(first).font(Face.text(strongSize, 700)) + Text(body.isEmpty ? "" : "\n" + body).font(Face.text(smallSize)).foregroundColor(Ink.soft))
                         .multilineTextAlignment(.leading)
                         .lineLimit(fold && !expanded ? 3 : nil).fixedSize(horizontal: false, vertical: true)
-                        .accessibilityElement(children: .ignore).accessibilityLabel("Permission request. \(approval.summary)").accessibilityFocused($focus)
+                        .accessibilityElement(children: .ignore).accessibilityLabel("Permission request. \(many == nil ? approval.summary : full)").accessibilityFocused($focus)
                     if fold {
                         Button(expanded ? "Show less" : "Show more") { expanded.toggle() }.buttonStyle(WordButton(color: Ink.text))
+                    } else if let many {
+                        if expanded { Text(many.to.joined(separator: "\n")).font(Face.text(smallSize)).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.leading, 12) }
+                        Button(expanded ? "Show fewer" : "Show all addresses") { expanded.toggle() }.buttonStyle(WordButton(color: Ink.text))
+                        Text(many.rest.trimmingCharacters(in: .whitespacesAndNewlines)).font(Face.text(smallSize)).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .padding(.horizontal, 14).padding(.vertical, type.isAccessibilitySize ? 6 : 14)

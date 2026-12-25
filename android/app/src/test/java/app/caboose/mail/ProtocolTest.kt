@@ -192,9 +192,10 @@ class SmtpTest {
         assertTrue("it says nothing about the password", MailState.of(Fault.Unsure).hasCredentials)
     }
     @Test fun recipientsAreChecked() {
+        assertEquals(50, MailBuilder.recipients((1..50).joinToString(",") { "u$it@x.example" }).size)
         assertEquals(listOf("a@x.example", "b@y.example"), MailBuilder.recipients("a@x.example, b@y.example"))
         assertThrows(MailException::class.java) { MailBuilder.recipients("a@x.example>\r\nBcc: z@z.example") }
-        assertThrows(MailException::class.java) { MailBuilder.recipients((1..6).joinToString(",") { "u$it@x.example" }) }
+        assertThrows(MailException::class.java) { MailBuilder.recipients((1..51).joinToString(",") { "u$it@x.example" }) }
         assertThrows(MailException::class.java) { MailBuilder.recipients("") }
     }
 
@@ -211,6 +212,15 @@ class SmtpTest {
 
     @Test fun bodyLimit() {
         assertThrows(MailException::class.java) { MailBuilder.build("me@example.test", listOf("a@x.example"), "s", "x".repeat(20_001), "<i@x>", 0L) }
+    }
+
+    /** RFC 5322 allows 998 characters in a line. */
+    @Test fun fiftyRecipientsAreFolded() {
+        val to = (1..50).map { "a-longer-name-$it@club.example" }
+        val raw = String(MailBuilder.build("me@example.test", to, "Tea", "body", "<i@x>", 0L), Charsets.ISO_8859_1)
+        val head = raw.substringBefore("\r\nSubject: ").substringAfter("\r\nTo: ")
+        assertTrue(raw.split("\r\n").maxOf { it.length } <= 78); assertTrue(head.split("\r\n").drop(1).all { it.startsWith(" ") })
+        assertEquals(to, head.replace("\r\n", "").split(", "))
     }
 
     @Test fun mailtoIsEncoded() {

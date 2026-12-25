@@ -10,9 +10,9 @@ nonisolated enum Mailto {
     }
 }
 
-/// Mail that goes out: plain text, no attachments, at most 5 recipients and 20 000 characters.
+/// Mail that goes out: plain text, no attachments, at most 50 recipients and 20 000 characters.
 nonisolated enum MailBuilder {
-    static let mostRecipients = 5, mostBody = 20_000
+    static let mostRecipients = 50, mostBody = 20_000
     private static let address = Finder(#"^[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$"#)
 
     static func valid(_ a: String) -> Bool { address.hit(wire(a)) }
@@ -62,12 +62,21 @@ nonisolated enum MailBuilder {
     }
     static func id(_ from: String) -> String { "<\(UUID().uuidString.lowercased())@\(host(Providers.domain(from)))>" }
 
+    /// Addresses of one header, on a new line where the next one would pass 78 characters. A line of a mail ends at 998.
+    private static func fold(_ all: [String]) -> String {
+        var lines = Array(all.prefix(1))
+        for a in all.dropFirst() {
+            if lines[lines.count - 1].utf8.count + a.utf8.count > 70 { lines[lines.count - 1] += ","; lines.append(a) } else { lines[lines.count - 1] += ", \(a)" }
+        }
+        return lines.joined(separator: "\r\n ")
+    }
+
     static func build(from: String, to: [String], subject: String, body: String, id: String, date: Date, replyTo: String = "") throws -> Data {
         guard valid(from) else { throw ToolFault("The sender address is not valid.") }
         try fits(body)
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = .gmt; f.dateFormat = "EEE, d MMM yyyy HH:mm:ss Z"
-        let heads = ["From: \(wire(from))", "To: \(to.map(wire).joined(separator: ", "))", "Subject: \(header(subject))", "Date: \(f.string(from: date))", "Message-ID: \(oneLine(id))"]
+        let heads = ["From: \(wire(from))", "To: \(fold(to.map(wire)))", "Subject: \(header(subject))", "Date: \(f.string(from: date))", "Message-ID: \(oneLine(id))"]
             + (replyTo.isBlank ? [] : ["In-Reply-To: \(oneLine(replyTo))", "References: \(oneLine(replyTo))"])
             + ["MIME-Version: 1.0", "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64", "", ""]
         let text = body.replacing(/\r\n|\r|\n/, with: "\r\n")

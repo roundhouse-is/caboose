@@ -59,7 +59,7 @@ object MailTools {
             schema(listOf("to", "subject", "body"), "to" to s("Recipients, comma separated"), "subject" to s("Subject"), "body" to s("Plain text body"), "mode" to s("app or drafts"),
                 "reply_to_id" to s("Message id from email.search when this is a reply"), "account" to s(FROM)),
             "phone", "ask", GROUP) { a, env -> io { MailHub.ops(env.ctx).draft(a) } },
-        ToolDef("email_send", "email.send", "Send a plain text email from the user's account. The user is shown the whole message first. Up to 5 recipients, no attachments.",
+        ToolDef("email_send", "email.send", "Send a plain text email from the user's account. The user is shown the whole message first. Up to 50 recipients, no attachments.",
             schema(listOf("to", "subject", "body"), "to" to s("Recipients, comma separated"), "subject" to s("Subject"), "body" to s("Plain text body"), "reply_to_id" to s("Message id from email.search when this is a reply. It goes out from the account that got the message"), "account" to s(FROM)),
             "remote", "ask", GROUP) { a, env -> io { MailHub.ops(env.ctx).send(a) } },
         ToolDef("email_watch", "email.watch", "Add, list or remove a rule that tells the user when matching mail arrives, or a reminder when nobody has replied. A rule never sends mail.",
@@ -97,13 +97,29 @@ object MailGate {
     fun pin(name: String, a: JsonObject, accounts: () -> List<Linked>): JsonObject =
         if (name != "email_send" && name != "email_draft") a else JsonObject(a + ("account" to JsonPrimitive(MailRoute.sender(a, accounts(), send = name == "email_send").address)))
 
+    /** More addresses than this stand behind a tap on the card. */
+    const val FEW = 5
+    private val many = Regex("To (\\d+) addresses: (.+)")
+
+    private fun to(raw: String): List<String> = MailBuilder.shown(raw).split(',', ';').map { MailText.header(it) }.filter { it.isNotEmpty() }
+    private fun line(to: List<String>) = if (to.size > FEW) "To ${to.size} addresses: ${to.joinToString(", ")}" else "To: ${to.joinToString(", ")}"
+
+    /** The addresses of [line] of a [summary] that has more than [FEW], or null. */
+    fun many(line: String): List<String>? = many.matchEntire(line)?.let { m -> m.groupValues[2].split(", ").takeIf { it.size == m.groupValues[1].toIntOrNull() } }
+    /** [summary] of a mail in the parts a card shows: up to that line, its addresses, and the rest. Null for any other question. The words of a mail stand behind the first empty line, so they cannot look like it. */
+    fun folded(label: String, summary: String): Triple<String, List<String>, String>? {
+        if (label != "email.send" && label != "email.draft") return null
+        val l = summary.lines(); val at = l.takeWhile { it.isNotBlank() }.indexOfFirst { many(it) != null }
+        return if (at < 0) null else Triple(l.take(at).joinToString("\n"), many(l[at])!!, l.drop(at + 1).joinToString("\n"))
+    }
+
     /** [a] is a pinned call, so its account is the sender. [others]: there is another account it could have been. */
     fun summary(label: String, a: JsonObject, others: Boolean = false): String {
         fun s(k: String) = a[k]?.jsonPrimitive?.contentOrNull.orEmpty()
-        val from = MailText.header(s("account")); val to = MailBuilder.shown(MailText.header(s("to")))
+        val from = MailText.header(s("account")); val to = to(s("to"))
         return when (label) {
-            "email.send" -> "Send this email?\nFrom: $from\nTo: $to\nSubject: ${MailText.header(s("subject"))}\n\n${MailText.clean(s("body")).take(MailBuilder.MAX_BODY)}"
-            "email.draft" -> "Draft an email to $to, subject: ${MailText.header(s("subject"))}. It is not sent.\nFrom: $from" +
+            "email.send" -> "Send this email${if (to.size > FEW) " to ${to.size} addresses" else ""}?\nFrom: $from\n${line(to)}\nSubject: ${MailText.header(s("subject"))}\n\n${MailText.clean(s("body")).take(MailBuilder.MAX_BODY)}"
+            "email.draft" -> "Draft an email to ${if (to.size > FEW) "${to.size} addresses" else to.joinToString(", ")}, subject: ${MailText.header(s("subject"))}. It is not sent.\nFrom: $from" + (if (to.size > FEW) "\n" + line(to) else "") +
                 if (others && s("mode") != "drafts") "\nYour mail app picks the sender, so check it there." else ""
             "email.watch" -> {
                 // Read the way MailOps.watch reads it, so that the card and the call mean the same mailboxes.

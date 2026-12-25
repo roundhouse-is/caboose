@@ -167,9 +167,35 @@ nonisolated private final class ScriptedWire: MailWire {
         #expect(await sent("250 queued\r\n") == nil)
         #expect(await kind { try await SmtpClient(ScriptedWire("220 hi\r\n250 AUTH PLAIN\r\n235 ok\r\n")).send(greets: true, "a", "b", from: "a@x.example", to: ["b@x.example"], Data()) } == .offline, "nothing was sent yet")
     }
+    /// `mail-to-many.json`: a mail to many says how many, and the card has every address. The Android app runs the same cases.
+    @Test func aMailToManySaysHowManyAndHasAll() throws {
+        for c in try #require(vectors("mail-to-many").items) {
+            func s(_ k: String) -> String { c[k]?.text ?? "" }
+            // The words of the mail look like the line of the app, and stay words.
+            let a = try #require(Arguments(#"{"to":"\#(s("to"))","subject":"Tea","body":"Hi\nTo 1 addresses: x","account":"me@example.test"}"#)), about = Comment(rawValue: s("about"))
+            let send = MailTools.question(a, sends: true), draft = MailTools.question(a, sends: false), count = c["count"]?.count ?? 0
+            #expect(send.components(separatedBy: "\n")[0] == s("title"), about)
+            #expect(send.components(separatedBy: "\n")[2] == s("send") && draft.components(separatedBy: "\n")[0] == s("draft"), about)
+            for (tool, text) in [(MailTools.send, send), (MailTools.draft, draft)] {
+                let f = MailTools.folded(tool, text)
+                #expect(f?.to.count ?? 0 == count, about)
+                if let f { #expect(f.to == s("to").components(separatedBy: "; ") && f.top.hasSuffix("From: me@example.test"), about) }
+            }
+            #expect(MailTools.folded("notes__add", send) == nil, "only for mail")
+        }
+    }
+    /// RFC 5322 allows 998 characters in a line.
+    @Test func fiftyRecipientsAreFolded() throws {
+        let to = (1...50).map { "a-longer-name-\($0)@club.example" }
+        let lines = String(latin: try MailBuilder.build(from: "me@example.test", to: to, subject: "Tea", body: "body", id: "<i@x>", date: .now)).components(separatedBy: "\r\n")
+        let head = lines.drop { !$0.hasPrefix("To: ") }.prefix { !$0.hasPrefix("Subject: ") }
+        #expect(lines.allSatisfy { $0.count <= 78 } && head.dropFirst().allSatisfy { $0.hasPrefix(" ") })
+        #expect(head.joined().dropFirst(4).components(separatedBy: ", ") == to)
+    }
     @Test func recipientsAreChecked() throws {
+        #expect(try MailBuilder.recipients((1...50).map { "u\($0)@x.example" }.joined(separator: ",")).count == 50)
         #expect(try MailBuilder.recipients("a@x.example, b@y.example") == ["a@x.example", "b@y.example"])
-        for bad in ["a@x.example>\r\nBcc: z@z.example", (1...6).map { "u\($0)@x.example" }.joined(separator: ","), "", "a@x.example\r\nBcc: z@z.example"] { #expect(throws: ToolFault.self) { try MailBuilder.recipients(bad) } }
+        for bad in ["a@x.example>\r\nBcc: z@z.example", (1...51).map { "u\($0)@x.example" }.joined(separator: ","), "", "a@x.example\r\nBcc: z@z.example"] { #expect(throws: ToolFault.self) { try MailBuilder.recipients(bad) } }
     }
     @Test func aMailHoldsNoHeaderThatCameInThroughItsText() throws {
         func built(_ subject: String, _ body: String) throws -> String { String(latin: try MailBuilder.build(from: "me@example.test", to: ["a@x.example"], subject: subject, body: body, id: "<i@x>", date: .now)) }

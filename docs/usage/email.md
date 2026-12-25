@@ -115,7 +115,7 @@ When the agent finds a verification code, a card appears above the chat with the
 | Read an email | One message as capped plain text, with link hosts, order facts when it is an order or shipping mail, carrier tracking links and the names and sizes of its attachments. A delivery address says Ships to unless the mail states it was delivered, and status is only what the mail states. With the number of an attachment, the words of that one. |
 | Find a sign-in code | Finds a one-time code or sign-in link from the last 10 minutes and returns where it came from and a reference. The code is never shown to the model. The browser types it once, then it is gone. |
 | Draft an email | Opens your mail app on a draft, or saves it to Drafts. It never sends. |
-| Send an email | Sends plain text, up to 5 recipients. The gate shows From, To, Subject and the whole body. |
+| Send an email | Sends plain text, up to 50 recipients. The gate shows From, To, Subject and the whole body. With more than 5 addresses the title says how many, and **Show all addresses** opens the list. |
 | Watch for mail | Adds, lists or removes a rule, or a reminder for a reply that has not come. |
 
 Example: "Log in to the council portal and download the March bill." The browser reaches the sign-in form, the agent asks for the code, and the browser types it. A sign-in link opens only over https, and only on the site the browser is already on. Any other site asks you.

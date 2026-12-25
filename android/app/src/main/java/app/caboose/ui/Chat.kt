@@ -179,6 +179,7 @@ import app.caboose.vision.Photo
 import app.caboose.data.ModelJob
 import app.caboose.agent.ResearchJob
 import app.caboose.letters.LetterNote
+import app.caboose.mail.MailGate
 import app.caboose.net.Json
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -219,11 +220,12 @@ fun GateCard(g: GateReq, onAllow: () -> Unit, onDeny: () -> Unit, onAlways: () -
     val always = gateAlwaysText(g)
     val picked = g.picks?.state?.collectAsState()?.value
     val ready = picked == null || picked.open == 0
+    val many = remember(g.step.name, g.summary) { MailGate.folded(g.step.name, g.summary) }
     Column(Modifier.fillMaxWidth().clip(CardShape).border(2.dp, C.amber, CardShape)
         .then(if (stealFocus) Modifier.asksNow() else Modifier)
         .semantics {
             if (stealFocus) liveRegion = LiveRegionMode.Assertive
-            contentDescription = "Permission request. ${picked?.summary ?: g.summary}" + if (picked != null && !ready) " ${DayPicks.asks(picked.open)}" else ""
+            contentDescription = "Permission request. ${picked?.summary ?: many?.let { (top, to, rest) -> "$top\nTo ${to.size} addresses\n$rest" } ?: g.summary}" + if (picked != null && !ready) " ${DayPicks.asks(picked.open)}" else ""
         }) {
         Column(if (stealFocus) Modifier.bringIntoViewRequester(top) else Modifier) {
             Row(Modifier.fillMaxWidth().background(C.amberBg).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -240,11 +242,27 @@ fun GateCard(g: GateReq, onAllow: () -> Unit, onDeny: () -> Unit, onAlways: () -
                 Text(head, style = T.bold, color = C.text)
                 if (g.step.name != CalendarAdd.LABEL) gateToolLine(head, g.step.name)?.let { Text(it, style = T.small, color = C.text2) }
                 if (g.step.name == CalendarAdd.LABEL) EventLines(g.summary, g.picks)
-                else g.summary.substringAfter('\n', "").lines().filter { it.isNotBlank() }.forEach { Text(it, style = T.small, color = C.text, modifier = Modifier.padding(top = 4.dp)) }
+                else if (many != null) {
+                    GateLines(many.first.substringAfter('\n', ""))
+                    ToMany(many.second)
+                    GateLines(many.third)
+                } else GateLines(g.summary.substringAfter('\n', ""))
             }
         }
         ApprovalButtons(Modifier, always, g.yes, ready, onDeny, onAlways, onAllow)
     }
+}
+
+@Composable
+private fun GateLines(text: String) = text.lines().filter { it.isNotBlank() }.forEach { Text(it, style = T.small, color = C.text, modifier = Modifier.padding(top = 4.dp)) }
+
+/** Who a mail to many goes to: how many, and each of them with a tap. */
+@Composable
+private fun ToMany(to: List<String>) {
+    var open by remember(to) { mutableStateOf(false) }
+    GateLines("To ${to.size} addresses")
+    if (open) to.forEach { Text(it, style = T.small, color = C.text, modifier = Modifier.padding(start = 12.dp, top = 4.dp)) }
+    Box(Modifier.offset(x = (-8).dp)) { TextAction(if (open) "Show fewer" else "Show all addresses") { open = !open } }
 }
 
 /** What a decided gate leaves behind: one line, green when it ran, grey when skipped. */

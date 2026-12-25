@@ -187,6 +187,22 @@ class OpsTest {
         assertTrue(g.contains(body.trim()))
     }
 
+    /** `mail-to-many.json`: a mail to many says how many, and the card has every address. The iPhone runs the same cases. */
+    @Test fun aMailToManySaysHowManyAndHasAll() {
+        for (c in Json.parseToJsonElement(javaClass.getResource("/mail-to-many.json")!!.readText()).jsonArray.map { it.jsonObject }) {
+            fun s(k: String) = c.getValue(k).jsonPrimitive.content
+            // The words of the mail look like the line of the app, and stay words.
+            val call = args("""{"to":"${s("to")}","subject":"Tea","body":"Hi\nTo 1 addresses: x","account":"me@example.test"}"""); val send = MailGate.summary("email.send", call); val draft = MailGate.summary("email.draft", call)
+            assertEquals(s("about"), s("title"), send.lines()[0]); assertEquals(s("about"), s("send"), send.lines()[2]); assertEquals(s("about"), s("draft"), draft.lines()[0])
+            for ((label, text) in listOf("email.send" to send, "email.draft" to draft)) {
+                val f = MailGate.folded(label, text)
+                assertEquals(s("about"), s("count").toInt(), f?.second?.size ?: 0)
+                if (f != null) { assertEquals(s("to").split("; "), f.second); assertTrue(f.first.endsWith("From: me@example.test")) }
+            }
+            assertNull("only for mail", MailGate.folded("notes__add", send))
+        }
+    }
+
     @Test fun draftInAppHandsOffAndSendsNothing() = runBlocking<Unit> {
         val opened = ArrayList<String>(); val b = FakeBackend()
         val out = ops(b, opened = opened).draft(args("""{"to":"a@x.example","subject":"Hi","body":"text","mode":"app"}"""))

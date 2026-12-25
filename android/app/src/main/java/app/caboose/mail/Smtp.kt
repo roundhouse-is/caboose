@@ -4,9 +4,9 @@ import app.caboose.data.nfc
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.util.Base64
 
-/** Outgoing mail: plain text, no attachments, at most 5 recipients and 20000 characters. */
+/** Outgoing mail: plain text, no attachments, at most 50 recipients and 20000 characters. */
 object MailBuilder {
-    const val MAX_RECIPIENTS = 5
+    const val MAX_RECIPIENTS = 50
     const val MAX_BODY = 20_000
     private val addr = Regex("^[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+$")
 
@@ -57,13 +57,20 @@ object MailBuilder {
         return words.joinToString("\r\n ") { "=?UTF-8?B?" + Base64.getEncoder().encodeToString(it.toByteArray()) + "?=" }
     }
 
+    /** Addresses of one header, on a new line where the next one would pass 78 characters. A line of a mail ends at 998. */
+    private fun fold(all: List<String>): String {
+        val lines = mutableListOf(all.first())
+        for (a in all.drop(1)) if (lines.last().length + a.length > 70) { lines[lines.lastIndex] += ","; lines += a } else lines[lines.lastIndex] += ", $a"
+        return lines.joinToString("\r\n ")
+    }
+
     fun build(from: String, to: List<String>, subject: String, body: String, messageId: String, dateMs: Long, inReplyTo: String = "", references: String = ""): ByteArray {
         if (!validAddress(from)) throw MailException(Fault.Other, "The sender address is not valid.")
         if (body.length > MAX_BODY) throw MailException(Fault.Other, "The message is longer than $MAX_BODY characters.")
         val date = java.time.ZonedDateTime.ofInstant(java.time.Instant.ofEpochMilli(dateMs), java.time.ZoneOffset.UTC).format(java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME)
         val h = StringBuilder()
         h.append("From: ").append(wire(from)).append("\r\n")
-        h.append("To: ").append(to.joinToString(", ") { wire(it) }).append("\r\n")
+        h.append("To: ").append(fold(to.map(::wire))).append("\r\n")
         h.append("Subject: ").append(encodeHeader(subject)).append("\r\n")
         h.append("Date: ").append(date).append("\r\n")
         h.append("Message-ID: ").append(oneLine(messageId)).append("\r\n")
