@@ -4,6 +4,7 @@ import Foundation
 /// passage or for parts. The last pages stay in memory for that, and only there. The texts and their tests are those of the Android app.
 enum WebPages {
     nonisolated static let name = "web_fetch"
+    static let results = "Error: this is the results page of a search site. Use web_search. If that does not answer, say so: a results page is no source."
     /// Small, so that a small window gets whole ones. The same for every model, since a chat can change its model.
     nonisolated private static let part = 1_000
     /// A passage, not a page: more would push out what people said.

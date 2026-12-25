@@ -32,9 +32,10 @@ nonisolated enum ShopLinks {
         return s.endIndex
     }
 
-    /// The address that `link` of the assistant stands for, or nil when no real source gave it or it is a page of search results. The person's own is theirs.
+    /// The address that `link` of the assistant stands for, or nil when no real source gave it or it is a page of search results. The person's own is theirs,
+    /// and what only a connected server or another tool said is no source for what is kept.
     static func given(_ link: String, _ known: FoundLinks.Known) -> FoundLinks.Found? {
-        known.pick(link).flatMap { $0.from == .person || !isSearch($0.url, priced: $0.priced) ? $0 : nil }
+        known.pick(link).flatMap { $0.from == .person || $0.from != .tool && !isSearch($0.url, priced: $0.priced) ? $0 : nil }
     }
 
     private static let searchPaths: Set<String> = ["search", "catalogsearch", "searchresult", "searchresults", "search-results", "search_results", "sch", "suche", "suchen", "suchergebnis", "suchergebnisse", "recherche", "buscar", "busqueda", "cerca", "ricerca", "zoeken", "szukaj"]

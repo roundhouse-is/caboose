@@ -12,7 +12,7 @@ class FoundLinksTest {
     private fun list(k: String) = v.getValue(k).jsonArray.map { it.jsonObject }
     private fun JsonObject.s(k: String) = this[k]?.jsonPrimitive?.content.orEmpty()
 
-    private fun steps(l: List<JsonObject>) = l.mapIndexed { i, s -> ToolStep("$i", "web", status = s.s("state"), sources = s["sources"]?.jsonArray.orEmpty().map { SearchSource("A page", it.jsonPrimitive.content) },
+    private fun steps(l: List<JsonObject>) = l.mapIndexed { i, s -> ToolStep("$i", "web", s.s("args"), status = s.s("state"), sources = s["sources"]?.jsonArray.orEmpty().map { SearchSource("A page", it.jsonPrimitive.content) },
         readPage = s["read"]?.let { ReadPageCard(s.s("read"), "", failed = s["readFailed"]?.jsonPrimitive?.boolean ?: false) },
         finds = s["finds"]?.let { app.caboose.net.Json.decodeFromJsonElement<List<FoundLinks.Found>>(it) }.orEmpty()) }
     private fun calls(l: List<JsonObject>) = l.mapIndexed { i, c -> KeptCall("$i", c.s("name"), c.s("args"), c.s("result")) }
@@ -21,7 +21,8 @@ class FoundLinksTest {
         val known = FoundLinks.Known(FoundLinks.of(steps(list("steps")), calls(list("calls")), v.getValue("person").jsonArray.map { it.jsonPrimitive.content },
             list("papers").map { FoundLinks.Paper(it.s("name"), it.s("text")) }, v.getValue("research").jsonArray.map { it.jsonPrimitive.content }))
         val wrong = list("cases").filter { c -> known.pick(c.s("link")).let { f ->
-            (f?.url.orEmpty() to f?.from?.word.orEmpty()) != c.s("expect") to c.s("from") || c["priced"]?.let { it.jsonPrimitive.boolean != f?.priced } == true } }
+            (f?.url.orEmpty() to f?.from?.word.orEmpty()) != c.s("expect") to c.s("from") || c["priced"]?.let { it.jsonPrimitive.boolean != f?.priced } == true ||
+            c["kept"]?.let { it.jsonPrimitive.boolean != (app.caboose.shop.ShopLinks.given(c.s("link"), known) != null) } == true } }
         assertEquals("", wrong.joinToString("\n") { "${it.s("name")}: ${known.pick(it.s("link"))}" })
         assertNull("nothing remembered", FoundLinks.Known(emptyList()).pick("https://teehaus-nord.example/alma"))
     }

@@ -262,6 +262,7 @@ enum Tools {
              ask: { a in "Read \(a.text("url"))" + (a.text("search").isEmpty ? "" : "\nLook for \"\(a.text("search"))\"") },
              check: { a in guard !a.text("url").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw ToolFault("Give a web address to read.") } }) { a, c in
             let url = a.text("url"), first = a.text("search").isEmpty && a.text("parts").isEmpty
+            if PageKinds.isResults(url) { return WebPages.results }
             do {
                 return try await WebPages.read(url, search: a.text("search"), parts: a.text("parts"), room: c.room, onRead: { c.onRead($0) }, onPage: { p in
                     if first, !url.isEmpty {

@@ -6,7 +6,7 @@ import Testing
 @MainActor struct FoundLinksTests {
     private func steps(_ l: [JSON]) throws -> [Step] {
         try l.enumerated().map { i, s in
-            Step(id: "\(i)", tool: "web", arguments: "", state: try #require(.init(rawValue: s["state"]?.text ?? "")), sources: s["sources"]?.items?.compactMap(\.text).map { SearchSource(title: "A page", url: $0) },
+            Step(id: "\(i)", tool: "web", arguments: s["args"]?.text ?? "", state: try #require(.init(rawValue: s["state"]?.text ?? "")), sources: s["sources"]?.items?.compactMap(\.text).map { SearchSource(title: "A page", url: $0) },
                 readPage: s["read"]?.text.map { ReadPageCard(url: $0, host: "", title: "", words: 0, failed: s["readFailed"]?.flag ?? false) },
                 finds: try s["finds"]?.items?.map { FoundLinks.Found(url: $0["url"]?.text ?? "", from: try #require(.init(rawValue: $0["from"]?.text ?? "")), priced: $0["priced"]?.flag ?? false) })
         }
@@ -21,6 +21,7 @@ import Testing
         for c in try list("cases") {
             let got = known.pick(c["link"]?.text ?? "")
             #expect([got?.url ?? "", got?.from.rawValue ?? ""] == [c["expect"]?.text ?? "", c["from"]?.text ?? ""], "\(c["name"]?.text ?? "")")
+            if let kept = c["kept"]?.flag { #expect((ShopLinks.given(c["link"]?.text ?? "", known) != nil) == kept, "\(c["name"]?.text ?? "")") }
             if let priced = c["priced"]?.flag { #expect(got?.priced == priced, "\(c["name"]?.text ?? "")") }
         }
         #expect(FoundLinks.Known([]).pick("https://teehaus-nord.example/alma") == nil, "nothing remembered")

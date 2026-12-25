@@ -48,6 +48,8 @@ object WebPages {
     internal const val BROWSER = "If you have browser_open, it can read this page."
     internal val shut = setOf(401, 403, 429, 503)
 
+    internal const val RESULTS = "Error: this is the results page of a search site. Use web_search. If that does not answer, say so: a results page is no source."
+
     /** Characters of one result. */
     fun room(env: ToolEnv) = if (env.chars > 0) env.chars else DocTool.cap(Budget.forCtx(env.window))
     /** Reading on is many steps of one size. A first look at a page is not. */
@@ -57,6 +59,7 @@ object WebPages {
     suspend fun read(a: JsonObject, room: Int, env: ToolEnv? = null): String {
         fun s(k: String) = (a[k] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
         val url = s("url").substringBefore('#'); val search = s("search"); val parts = s("parts")
+        if (PageKinds.isResults(url)) return RESULTS
         if (isAbsent(url)) return "Error: $AGAIN"
         val priv = env != null && (env.temporary || env.prefs.value.privateBrowser)
         // Without a place to look for, the page is wanted as it is now.

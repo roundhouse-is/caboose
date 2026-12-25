@@ -53,6 +53,9 @@ class WebPagesTest {
         serve(); read("/e"); val r = read("/e", search = "zebra")
         assertTrue(r, "Nothing found" in r && "Accidents and deaths" in r)
     }
+    @Test fun theResultsOfASearchSiteAreNoPage() = runBlocking {
+        assertEquals(WebPages.RESULTS, WebPages.read(buildJsonObject { put("url", "https://www.google.com/search?q=teapot") }, 6_000))
+    }
     @Test fun aPageNotSeenYetIsFetchedForASearch() { serve(); assertTrue("Eleven workers died" in read("/f", search = "deaths")) }
     @Test fun aPlainCallGetsThePageAsItIsNow() { serve("<body><p>Monday</p></body>"); serve("<body><p>Tuesday</p></body>"); read("/g"); assertTrue("Tuesday" in read("/g")) }
     @Test fun aShortPageIsAllThere() {

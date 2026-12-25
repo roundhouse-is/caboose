@@ -18,8 +18,8 @@ object ShopLinks {
         return if (all.size == 1) all[0] else ""
     }
 
-    /** The address that [link] of the assistant stands for, or null when no real source gave it or it is a page of search results. The person's own is theirs. */
-    fun given(link: String, known: FoundLinks.Known): FoundLinks.Found? = known.pick(link)?.takeIf { it.from == FoundLinks.From.PERSON || !isSearch(it.url, it.priced) }
+    /** The address that [link] of the assistant stands for, or null when no real source gave it or it is a page of search results. The person's own is theirs, and what only a connected server or another tool said is no source for what is kept. */
+    fun given(link: String, known: FoundLinks.Known): FoundLinks.Found? = known.pick(link)?.takeIf { it.from == FoundLinks.From.PERSON || it.from != FoundLinks.From.TOOL && !isSearch(it.url, it.priced) }
 
     private val searchPaths = setOf("search", "catalogsearch", "searchresult", "searchresults", "search-results", "search_results", "sch", "suche", "suchen", "suchergebnis", "suchergebnisse", "recherche", "buscar", "busqueda", "cerca", "ricerca", "zoeken", "szukaj")
     private val searchNames = setOf("q", "query", "search", "searchterm", "search_query", "searchquery", "search_value", "searchvalue", "search_term", "searchtext", "_nkw", "suchbegriff", "suche")
