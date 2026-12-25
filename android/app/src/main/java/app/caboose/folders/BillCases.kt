@@ -115,21 +115,42 @@ object BillCases {
     fun medical(state: FolderState, files: List<FolderFile>, zone: ZoneId, today: LocalDate, said: Map<Long, Boolean> = emptyMap(), cases: List<BillCase> = of(state, zone, today)): Map<Long, String> {
         val (sick, others) = cases.partition { it.section == "medical" }
         if (sick.isEmpty()) return emptyMap()
-        val threads = Conversations.of(state.mails.filter { !it.isPaper }).map { t -> t.mails.map { it.id } }; val same = FolderPapers.groups(state.papers, files).map { g -> g.rows.map { it.id } }
-        fun twins(l: Set<Long>) = l + same.filter { g -> g.any { it in l } }.flatten()
-        fun own(c: BillCase) = twins((c.papers.map { it.mail } + listOfNotNull(c.paidProof, c.asked, c.earlier?.let(BillMail::paidOf)).map { it.mail }).toSet() - 0L)
-        val bills = sick.map { it.name to own(it) }; val names = HashMap<Long, String>(); val papers = state.papers.map { it.id }
-        val free = twins(others.flatMap(::own).toSet()).let { l -> papers.filter { it in l } } - bills.flatMap { it.second }.toSet()
-        val all = bills.map { (_, own) -> twins(around(state, own, threads)) - free.toSet() }
+        val reach = Reach(state, files); val papers = reach.papers
+        val bills = sick.map { it.name to reach.own(it) }; val names = HashMap<Long, String>()
+        val free = (reach.twins(others.flatMap(reach::own).toSet()) intersect papers) - bills.flatMap { it.second }.toSet()
+        val all = bills.map { (_, own) -> reach.around(own) - free }
         fun asking(l: Set<Long>, whole: Set<Long>) = l.filter { id -> if (id in papers) PaperLock.asks(said[id], medical = true, bills = true) else PaperLock.mailAsks(papers.filter { it in whole }.map(said::get)) }
         bills.forEachIndexed { i, (name, own) -> asking(own, own + all[i]).forEach { names.putIfAbsent(it, name) } }
         bills.forEachIndexed { i, (name, own) -> asking(all[i], own + all[i]).forEach { names.putIfAbsent(it, name) } }
         return names
     }
-    private fun around(state: FolderState, own: Set<Long>, threads: List<List<Long>>): Set<Long> {
-        val sent = own + state.mails.filter { it.id in own }.map { it.part } - 0L
-        val whole = sent + threads.filter { t -> t.any { it in sent } }.flatten()
-        return whole + state.mails.filter { it.part in whole }.map { it.id }
+    /**
+     * The papers that Make private and Not private any more on the page of each bill are about: its own, those that say it is paid, and for a
+     * medical one everything that [medical] puts under the lock with it, so that one word opens it all. A paper of another bill stays out.
+     */
+    fun papers(state: FolderState, files: List<FolderFile>, cases: List<BillCase>): Map<Long, Set<Long>> {
+        val reach = Reach(state, files); val own = cases.associate { it.id to reach.own(it) }
+        return cases.associate { c ->
+            val mine = own.getValue(c.id)
+            c.id to ((if (c.section == "medical") mine + (reach.around(mine) - own.filterKeys { it != c.id }.values.flatten().toSet()) else mine) intersect reach.papers)
+        }
+    }
+    /** True when the treatment and the visit of [c] are out of sight while the lock is shut: it is a medical bill, and one of its papers is among the rows that ask. */
+    fun hidden(c: BillCase, covered: Set<Long>): Boolean = c.section == "medical" && c.papers.any { it.mail in covered }
+    /** Which mails and papers of a folder belong to a bill. */
+    private class Reach(private val state: FolderState, files: List<FolderFile>) {
+        val papers = state.papers.map { it.id }.toSet()
+        private val threads = Conversations.of(state.mails.filter { !it.isPaper }).map { t -> t.mails.map { it.id } }
+        private val same = FolderPapers.groups(state.papers, files).map { g -> g.rows.map { it.id } }
+        /** With the same papers from elsewhere. */
+        fun twins(l: Set<Long>) = l + same.filter { g -> g.any { it in l } }.flatten()
+        fun own(c: BillCase) = twins((c.papers.map { it.mail } + listOfNotNull(c.paidProof, c.asked, c.earlier?.let(BillMail::paidOf)).map { it.mail }).toSet() - 0L)
+        /** The mails that [own] came with, their conversations, and the papers of those. */
+        fun around(own: Set<Long>): Set<Long> {
+            val sent = own + state.mails.filter { it.id in own }.map { it.part } - 0L
+            val whole = sent + threads.filter { t -> t.any { it in sent } }.flatten()
+            return twins(whole + state.mails.filter { it.part in whole }.map { it.id })
+        }
     }
 
     /** The order of a section: open cases by pay-by day, those without one after them, then the paid ones, newest first. */

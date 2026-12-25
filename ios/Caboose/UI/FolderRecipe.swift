@@ -27,20 +27,27 @@ nonisolated struct BillsWork: Sendable {
     let turns: Int, words: Int, today: Day, state: FolderState, cases: [BillCase], maybes: [BillsPage.Maybe]
     /// The rows under the lock, each with the name that it shows, see `PrivatePapers`.
     let medical: [Int: String]
+    /// What a word on the page of each bill is about, see `BillCases.papers`.
+    let papers: [Int: Set<Int>]
+    /// The bills whose treatment and visit are out of sight while the lock is shut.
+    let hidden: Set<Int>
     /// Worked out beside the main thread, since a folder can hold many hundred bills. `kept` is given back when it still holds. Nil when the
     /// folder changed meanwhile or the page is gone.
     @MainActor static func of(_ f: Folder, _ papers: PrivatePapers, _ kept: BillsWork?) async -> BillsWork? {
         let turns = f.turns, words = papers.turn, today = Day(.now, .current), mails = f.mailData, entries = f.entryData
         if let kept, kept.turns == turns, kept.words == words, kept.today == today { return kept }
-        let (state, cases, maybes) = await Task.detached(priority: .userInitiated) {
+        let (state, cases, maybes, own) = await Task.detached(priority: .userInitiated) {
             let state = FolderState(Folder.mails(mails), Folder.entries(entries)), cases = BillCases.of(state, zone: state.zone, today: today)
             _ = state.unknownBills
-            return (state, cases, BillsPage.maybes(state.mails))
+            return (state, cases, BillsPage.maybes(state.mails), BillCases.papers(state, cases))
         }.value
         guard !Task.isCancelled, f.turns == turns, papers.turn == words else { return nil }
         let said = papers.said(state)
-        let medical = await Task.detached(priority: .userInitiated) { PaperLock.rows(state, BillCases.medical(state, zone: state.zone, today: today, cases: cases, said: said), said) }.value
-        return Task.isCancelled || f.turns != turns || papers.turn != words ? nil : BillsWork(turns: turns, words: words, today: today, state: state, cases: cases, maybes: maybes, medical: medical)
+        let (medical, hidden) = await Task.detached(priority: .userInitiated) {
+            let rows = PaperLock.rows(state, BillCases.medical(state, zone: state.zone, today: today, cases: cases, said: said), said), covered = Set(rows.keys)
+            return (rows, Set(cases.filter { BillCases.hidden($0, covered) }.map(\.id)))
+        }.value
+        return Task.isCancelled || f.turns != turns || papers.turn != words ? nil : BillsWork(turns: turns, words: words, today: today, state: state, cases: cases, maybes: maybes, medical: medical, papers: own, hidden: hidden)
     }
 }
 
@@ -49,12 +56,16 @@ struct BillsView {
     let cases: [BillCase], maybes: [BillsPage.Maybe], mail: BillsMail
     /// The mails and papers under the lock, each with the name that its row shows.
     let medical: [Int: String]
+    /// What a word on the page of each bill is about.
+    let papers: [Int: Set<Int>]
+    /// The bills whose treatment and visit are out of sight while the lock is shut.
+    let hidden: Set<Int>
     var face: BillsPage.Face { BillsPage.face(any: !cases.isEmpty || !maybes.isEmpty, on: !mail.on.isEmpty, first: mail.first, failing: mail.failing) }
 
     @MainActor static func of(_ app: AppModel, _ f: Folder, _ w: BillsWork) -> BillsView {
         let boxes = app.mail.all.filter(\.read), on = Set(boxes.map(\.id)).intersection(f.boxIds), work = app.folders.work
         return BillsView(cases: w.cases, maybes: w.maybes,
-                         mail: BillsMail(boxes: boxes, on: on, reach: work.reach(f.id).filter { on.contains($0.boxId) }, first: work.firstLook(f), status: FolderReadStatus.shared.byFolder[f.id]), medical: w.medical)
+                         mail: BillsMail(boxes: boxes, on: on, reach: work.reach(f.id).filter { on.contains($0.boxId) }, first: work.firstLook(f), status: FolderReadStatus.shared.byFolder[f.id]), medical: w.medical, papers: w.papers, hidden: w.hidden)
     }
     /// What `of` depends on.
     struct Stamp: Equatable { let turns: Int?, words: Int, boxes: String?, told: String?, status: ReadStatus?, mail: [Int], runs: Bool? }
@@ -105,6 +116,7 @@ struct FolderRecipe<Head: View, Work: View, Papers: View, Mails: View>: View {
         }
     }
 
+    private func hides(_ c: BillCase) -> Bool { view?.hidden.contains(c.id) != false }
     private func go(_ c: BillCase) { router.path.append(.bill(BillPlace(folder: folder.id, step: c.id))) }
     private func go(_ w: BillsPlace.What) { router.path.append(.bills(BillsPlace(folder: folder.id, what: w))) }
     private func paid(_ l: [BillCase], _ said: String) { BillsPaid.mark(app, folder, l).map { say(said, $0) } }
@@ -126,8 +138,8 @@ struct FolderRecipe<Head: View, Work: View, Papers: View, Mails: View>: View {
             .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.text).block()
         case .due(let l, let show, let card):
             BillsHead("To pay next", looking ? "\(l.count) so far" : "", ruled: !card)
-            if card, let c = l.first { DueCard(c: c, today: today, open: open, tap: { go(c) }) { paid([c], "Marked paid") }.padding(.bottom, 6).plainRow().listRowSeparator(.hidden) }
-            Listed(all: Array(l.dropFirst(card ? 1 : 0)), most: card ? show - 1 : show, says: { BillsPage.days($0, today) }) { c in BillRow(c: c, today: today) { go(c) } }
+            if card, let c = l.first { DueCard(c: c, today: today, hidden: hides(c), open: open, tap: { go(c) }) { paid([c], "Marked paid") }.padding(.bottom, 6).plainRow().listRowSeparator(.hidden) }
+            Listed(all: Array(l.dropFirst(card ? 1 : 0)), most: card ? show - 1 : show, says: { BillsPage.days($0, today) }) { c in BillRow(c: c, today: today, hidden: hides(c)) { go(c) } }
         case .look(let l, let senders):
             BillsHead("Have a look")
             Listed(all: l, most: BillsPage.looks) { c in GoRow(title: c.name, line: BillsPage.look(c)) { go(c) } }
@@ -267,11 +279,11 @@ struct Listed<X: Identifiable, Row: View>: View {
 
 /// The soonest bill, which stands out with what to do about it. Pay opens the bill with its ways to pay and pays nothing.
 private struct DueCard: View {
-    let c: BillCase, today: Day, open: Bool, tap: () -> Void, paid: () -> Void
-    @Environment(AppModel.self) private var app
-    var body: some View {
-        let shut = app.lock.shutNow, about = BillsPage.about(c, today, shut: shut)
-        VStack(alignment: .leading, spacing: 10) {
+    let c: BillCase, today: Day, hidden: Bool, open: Bool, tap: () -> Void, paid: () -> Void
+    var body: some View { Covered(covered: hidden) { card(shut: false) } shut: { card(shut: true) } }
+    private func card(shut: Bool) -> some View {
+        let about = BillsPage.about(c, today, shut: shut)
+        return VStack(alignment: .leading, spacing: 10) {
             Button(action: tap) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(c.name).voice(.strong).fixedSize(horizontal: false, vertical: true)
@@ -307,12 +319,11 @@ struct BigMoney: View {
 
 /// One bill of a list, read as one sentence.
 struct BillRow: View {
-    let c: BillCase, today: Day
+    let c: BillCase, today: Day, hidden: Bool
     var about = false
     let tap: () -> Void
-    @Environment(AppModel.self) private var app
-    var body: some View {
-        let shut = app.lock.shutNow
+    var body: some View { Covered(covered: hidden) { row(shut: false) } shut: { row(shut: true) } }
+    private func row(shut: Bool) -> some View {
         MoneyRow(name: c.name, amount: BillsPage.sum(c), line: BillsPage.line(c), lamp: BillsPage.lamp(c), third: about ? BillsPage.about(c, today, shut: shut) : "", spoken: BillsPage.spoken(c, today, shut: shut), tap: tap)
     }
 }
@@ -457,11 +468,11 @@ struct BillsSubPage: View {
     var body: some View {
         BillsHost(folder: place.folder) { f, view, state in
             switch place.what {
-            case .all: page("All bills") { all(view.cases) }
-            case .old: page("Older bills") { old(f, BillsPage.old(view.cases)) }
+            case .all: page("All bills") { all(view) }
+            case .old: page("Older bills") { old(f, BillsPage.old(view.cases), view) }
             case .older(let id):
                 let t = BillsPage.taken(view.cases, today).first { $0.sub.id == id }
-                page(t?.sub.name ?? "Older bills") { if let t { Listed(all: t.older, most: BillsPage.more) { c in BillRow(c: c, today: today) { go(c) } } } }
+                page(t?.sub.name ?? "Older bills") { if let t { Listed(all: t.older, most: BillsPage.more) { c in BillRow(c: c, today: today, hidden: view.hidden.contains(c.id)) { go(c) } } } }
             case .maybe: MaybePage(folder: f, view: view, state: state)
             case .find: FindMailPage(folder: f, view: view, state: state)
             }
@@ -479,29 +490,32 @@ struct BillsSubPage: View {
     }
 
     /// Every bill by section, the open ones first. Sections with few bills in a year are one row until they are tapped.
-    @ViewBuilder private func all(_ cases: [BillCase]) -> some View {
-        let shelves = BillsPage.shelves(cases, today)
+    @ViewBuilder private func all(_ view: BillsView) -> some View {
+        let shelves = BillsPage.shelves(view.cases, today)
         ForEach(shelves.filter { !$0.folded || unfolded.contains($0.key) }) { s in
             BillsHead(s.heading, "\(s.cases.count)")
-            Listed(all: s.cases, most: s.folded ? BillsPage.more : BillsPage.rows) { c in BillRow(c: c, today: today, about: true) { go(c) } }
+            Listed(all: s.cases, most: s.folded ? BillsPage.more : BillsPage.rows) { c in BillRow(c: c, today: today, hidden: view.hidden.contains(c.id), about: true) { go(c) } }
         }
         let shut = shelves.filter { $0.folded && !unfolded.contains($0.key) }
         ForEach(shut) { s in GoRow(title: s.heading, line: BillsPage.bills(s.cases.count)) { unfolded.insert(s.key) }.padding(.top, s.id == shut.first?.id ? 18 : 0).plainRow() }
     }
     @State private var unfolded = Set<String>()
 
-    @ViewBuilder private func old(_ f: Folder, _ l: [BillCase]) -> some View {
+    @ViewBuilder private func old(_ f: Folder, _ l: [BillCase], _ view: BillsView) -> some View {
         if l.isEmpty {
             Text("Nothing to ask any more.").voice(.body).padding(.top, 12).plainRow().listRowSeparator(.hidden)
         } else {
             Text(BillsPage.oldLine(l, today)).voice(.body).fixedSize(horizontal: false, vertical: true).padding(.vertical, 8).plainRow().listRowSeparator(.visible)
             Listed(all: l, most: BillsPage.more) { c in
-                MoneyRow(name: c.name, amount: BillsPage.sum(c), line: c.due.map { "Was due \(FolderBill.day($0, today))" } ?? c.state, lamp: .off, third: BillsPage.about(c, today, shut: app.lock.shutNow), spoken: BillsPage.spoken(c, today, shut: app.lock.shutNow)) { go(c) }
+                Covered(covered: view.hidden.contains(c.id)) { old(c, shut: false) } shut: { old(c, shut: true) }
             }
             if f.state == .kept, l.count > 1 {
                 Button("All paid") { if let undo = BillsPaid.mark(app, f, l) { back = Back(said: "Marked \(l.count) bills paid", undo: undo) } }.buttonStyle(OutlineButton()).padding(.vertical, 12).plainRow().listRowSeparator(.hidden)
             }
         }
+    }
+    private func old(_ c: BillCase, shut: Bool) -> some View {
+        MoneyRow(name: c.name, amount: BillsPage.sum(c), line: c.due.map { "Was due \(FolderBill.day($0, today))" } ?? c.state, lamp: .off, third: BillsPage.about(c, today, shut: shut), spoken: BillsPage.spoken(c, today, shut: shut)) { go(c) }
     }
 }
 
@@ -592,17 +606,17 @@ struct BillCasePage: View {
     private func read(_ m: FolderMail, _ view: BillsView) { router.path.append(.mail(FolderPlace(folder: place.folder, mail: m.id, locked: view.medical[m.id] != nil))) }
 
     private func menu(_ f: Folder, _ c: BillCase, _ view: BillsView, _ state: FolderState) -> [Choice] {
-        [Choice(label: "Move to another section", detail: "Now under \(BillSections.heading(c.section))", icon: "arrow.right.square") { moving = true }]
+        // A page of bills has no list of papers, so the word about those of this bill is said here.
+        let own = state.papers.filter { view.papers[c.id]?.contains($0.id) == true }
+        return [Choice(label: "Move to another section", detail: "Now under \(BillSections.heading(c.section))", icon: "arrow.right.square") { moving = true }]
             + (!c.open && !c.settledByPaper ? [Choice(label: "Not paid after all", detail: "It goes back to the bills to pay", icon: "arrow.uturn.backward") {
                 if let done = state.bills.first(where: { $0.0.id == c.id }).flatMap({ BillCases.paidBy($0.0, state) }) { unpaid(f, c, done) }
             }] : [])
-            + (own(c, state).isEmpty ? [] : [privacy.choice(app, on: own(c, state).contains { view.medical[$0.id] != nil }, said: { back = Back(said: $0, undo: $1) }) { own(c, state).compactMap(app.store.privates.key) }])
+            + (own.isEmpty ? [] : [privacy.choice(app, on: own.contains { view.medical[$0.id] != nil }, said: { back = Back(said: $0, undo: $1) }) { own.compactMap(app.store.privates.key) }])
     }
-    /// The papers of the bill. A page of bills has no list of papers, so the word about them is said here.
-    private func own(_ c: BillCase, _ state: FolderState) -> [FolderMail] { c.papers.compactMap { p in state.mails.first { $0.id == p.mail && $0.isPaper } } }
 
     @ViewBuilder private func page(_ f: Folder, _ c: BillCase, _ view: BillsView, _ state: FolderState) -> some View {
-        let open = f.state == .kept, debit = c.info.paper == BillPaper.debit, locked = c.section == "medical" && app.lock.shutNow, about = BillsPage.about(c, today, shut: locked)
+        let open = f.state == .kept, debit = c.info.paper == BillPaper.debit, locked = app.hides(view.hidden.contains(c.id)), about = BillsPage.about(c, today, shut: locked)
         VStack(alignment: .leading, spacing: 4) {
             if !c.info.amount.isEmpty { BigMoney(c: c, per: !debit ? "" : c.info.sub.billing == BillSubs.month ? " a month" : c.info.sub.billing == BillSubs.year ? " a year" : "") }
             if !about.isEmpty { Text(about).voice(.body).fixedSize(horizontal: false, vertical: true) }

@@ -122,13 +122,9 @@ nonisolated enum BillCases {
     static func medical(_ state: FolderState, zone: TimeZone, today: Day, cases: [BillCase]? = nil, said: [Int: Bool] = [:]) -> [Int: String] {
         let cases = cases ?? of(state, zone: zone, today: today), sick = cases.filter { $0.section == "medical" }
         guard !sick.isEmpty else { return [:] }
-        let threads = Conversations.of(state.mails.filter { !$0.isPaper }).map { $0.mails.map(\.id) }, same = FolderPapers.groups(state.papers).map { $0.rows.map(\.id) }
-        func twins(_ l: Set<Int>) -> Set<Int> { l.union(same.filter { !l.isDisjoint(with: $0) }.joined()) }
-        func own(_ c: BillCase) -> Set<Int> { twins(Set(c.papers.map(\.mail) + [c.paidProof, c.asked, c.earlier.flatMap(BillMail.paidOf)].compactMap { $0?.mail }).subtracting([0])) }
-        let bills = sick.map { (name: $0.name, own: own($0)) }
-        let papers = Set(state.papers.map(\.id))
-        let free = cases.filter { $0.section != "medical" }.reduce(into: Set<Int>()) { $0.formUnion(own($1)) }.intersection(papers).subtracting(bills.reduce(into: Set<Int>()) { $0.formUnion($1.own) })
-        let all = bills.map { twins(around(state, $0.own, threads)).subtracting(free) }
+        let reach = Reach(state), papers = reach.papers, bills = sick.map { (name: $0.name, own: reach.own($0)) }
+        let free = cases.filter { $0.section != "medical" }.reduce(into: Set<Int>()) { $0.formUnion(reach.own($1)) }.intersection(papers).subtracting(bills.reduce(into: Set<Int>()) { $0.formUnion($1.own) })
+        let all = bills.map { reach.around($0.own).subtracting(free) }
         func asking(_ l: Set<Int>, _ whole: Set<Int>) -> Set<Int> {
             l.filter { papers.contains($0) ? PaperLock.asks(said[$0], medical: true, bills: true) : PaperLock.mailAsks(papers.intersection(whole).map { said[$0] }) }
         }
@@ -137,10 +133,37 @@ nonisolated enum BillCases {
         for (b, l) in zip(bills, all) { for id in asking(l, b.own.union(l)) where names[id] == nil { names[id] = b.name } }
         return names
     }
-    private static func around(_ state: FolderState, _ own: Set<Int>, _ threads: [[Int]]) -> Set<Int> {
-        let sent = own.union(state.mails.filter { own.contains($0.id) }.compactMap(\.part)).subtracting([0])
-        let whole = sent.union(threads.filter { !sent.isDisjoint(with: $0) }.joined())
-        return whole.union(state.mails.filter { $0.part.map(whole.contains) == true }.map(\.id))
+    /// The papers that Make private and Not private any more on the page of each bill are about: its own, those that say it is paid, and for a
+    /// medical one everything that `medical` puts under the lock with it, so that one word opens it all. A paper of another bill stays out.
+    static func papers(_ state: FolderState, _ cases: [BillCase]) -> [Int: Set<Int>] {
+        let reach = Reach(state), own = cases.map { (bill: $0, papers: reach.own($0)) }
+        return Dictionary(uniqueKeysWithValues: own.map { c, mine in
+            guard c.section == "medical" else { return (c.id, mine.intersection(reach.papers)) }
+            let others = own.reduce(into: Set<Int>()) { if $1.bill.id != c.id { $0.formUnion($1.papers) } }
+            return (c.id, mine.union(reach.around(mine).subtracting(others)).intersection(reach.papers))
+        })
+    }
+    /// True when the treatment and the visit of `c` are out of sight while the lock is shut: it is a medical bill, and one of its papers is among
+    /// the rows that ask.
+    static func hidden(_ c: BillCase, _ covered: Set<Int>) -> Bool { c.section == "medical" && c.papers.contains { covered.contains($0.mail) } }
+
+    /// Which mails and papers of a folder belong to a bill.
+    private struct Reach {
+        let papers: Set<Int>
+        private let state: FolderState, threads: [[Int]], same: [[Int]]
+        init(_ state: FolderState) {
+            self.state = state; papers = Set(state.papers.map(\.id))
+            threads = Conversations.of(state.mails.filter { !$0.isPaper }).map { $0.mails.map(\.id) }; same = FolderPapers.groups(state.papers).map { $0.rows.map(\.id) }
+        }
+        /// With the same papers from elsewhere.
+        private func twins(_ l: Set<Int>) -> Set<Int> { l.union(same.filter { !l.isDisjoint(with: $0) }.joined()) }
+        func own(_ c: BillCase) -> Set<Int> { twins(Set(c.papers.map(\.mail) + [c.paidProof, c.asked, c.earlier.flatMap(BillMail.paidOf)].compactMap { $0?.mail }).subtracting([0])) }
+        /// The mails that `own` came with, their conversations, and the papers of those.
+        func around(_ own: Set<Int>) -> Set<Int> {
+            let sent = own.union(state.mails.filter { own.contains($0.id) }.compactMap(\.part)).subtracting([0])
+            let whole = sent.union(threads.filter { !sent.isDisjoint(with: $0) }.joined())
+            return twins(whole.union(state.mails.filter { $0.part.map(whole.contains) == true }.map(\.id)))
+        }
     }
 
     /// The order of a section: open cases by pay-by day, those without one after them, then the paid ones, newest first.

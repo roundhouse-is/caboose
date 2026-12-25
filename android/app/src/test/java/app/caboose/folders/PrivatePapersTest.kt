@@ -87,12 +87,19 @@ class PrivatePapersTest {
         for (o in doc.cases("folders")) {
             val rows = o.getValue("mails").jsonArray.map { it.jsonObject }
             val mails = rows.map { m -> val id = m.n("id"); val paper = m.s("file").isNotEmpty(); FolderMail(id = id, folderId = 1, account = "", box = "", uid = 0, sender = "", subject = m.s("subject"), at = id * 1_000, text = "Bill",
-                place = FolderMail.IN, messageId = if (paper) "" else "<$id@x.example>", paper = if (paper) FolderMail.ATTACHED else "", part = m.n("part"), file = if (paper) id * 10 else 0, readAt = 1) }
+                place = FolderMail.IN, messageId = if (paper) "" else "<$id@x.example>", refs = m.s("refs"), paper = if (paper) FolderMail.ATTACHED else "", part = m.n("part"), file = if (paper) id * 10 else 0, readAt = 1) }
             val files = rows.filter { it.s("file").isNotEmpty() }.map { m -> FolderFile(id = m.n("id") * 10, folderId = 1, mailId = m.n("part"), name = m.s("subject"), mime = "application/pdf", size = m.s("file").length.toLong()) }
             val steps = o.getValue("bills").jsonArray.map { it.jsonObject }.map { b -> val id = b.n("id"); val i = FolderBill.Info("Payee $id", "$id.00", "EUR", "2026-12-28", section = b.s("section"), how = "model")
                 FolderEntry(id = id, folderId = 1, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(i), due = i.due, quote = "Bill", source = FolderEntry.MAIL, sourceId = b.n("mail"), at = b.n("mail") * 1_000, plan = FolderBill.write(i)) }
-            val said = o.getValue("said").jsonObject.map { (k, v) -> k.toLong() to v.jsonPrimitive.boolean }.toMap(); val state = FolderState(mails, steps, zone)
-            assertEquals(o.s("name"), o.getValue("under").jsonObject.map { (k, v) -> k.toLong() to v.jsonPrimitive.content }.toMap(), PaperLock.rows(state, BillCases.medical(state, files, zone, today, said), said))
+            val paid = o["proofs"]?.jsonObject.orEmpty().map { (k, v) -> val step = steps.single { it.id == k.toLong() }; step.copy(id = step.id + 90, kind = "event", label = FolderEntry.DONE, words = FolderState.did(step.words), at = 10_000,
+                plan = BillMail.writePaid(BillMail.PaidProof(how = BillMail.HOW_MAIL, day = "2026-12-18", mail = v.jsonPrimitive.long, step = step.id))) }
+            val said = o.getValue("said").jsonObject.map { (k, v) -> k.toLong() to v.jsonPrimitive.boolean }.toMap(); val state = FolderState(mails, steps + paid, zone); val cases = BillCases.of(state, zone, today)
+            val under = PaperLock.rows(state, BillCases.medical(state, files, zone, today, said), said); val papers = BillCases.papers(state, files, cases)
+            assertEquals(o.s("name"), o.getValue("under").jsonObject.map { (k, v) -> k.toLong() to v.jsonPrimitive.content }.toMap(), under)
+            assertEquals(o.s("name"), o.getValue("papers").jsonObject.map { (k, v) -> k.toLong() to v.jsonArray.map { it.jsonPrimitive.long }.toSet() }.toMap(), papers)
+            assertEquals(o.s("name"), o.getValue("hidden").jsonArray.map { it.jsonPrimitive.long }, cases.filter { BillCases.hidden(it, under.keys) }.map { it.id }.sorted())
+            // One word on the page of a bill, and nothing of it asks by itself any more.
+            for ((id, l) in papers) { val open = said + l.associateWith { false }; assertEquals("${o.s("name")}: bill $id", emptySet<Long>(), l intersect PaperLock.rows(state, BillCases.medical(state, files, zone, today, open), open).keys) }
         }
     }
 

@@ -29,7 +29,7 @@ import java.time.ZoneId
 
 /** The page of one bill: what is owed and until when, the best way to pay it, other ways, and its papers. What is taken by itself has nothing to pay and says how to end it. */
 @Composable
-internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: FolderEntry?, paper: FolderMail?, state: FolderState, files: List<FolderFile>, covered: Set<Long>, today: LocalDate, closed: Boolean, health: HealthLink?, onOpenFolder: (Long) -> Unit, startCancel: Boolean = false,
+internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: FolderEntry?, paper: FolderMail?, state: FolderState, files: List<FolderFile>, covered: Set<Long>, /** The papers that Make private is about, see [BillCases.papers]. */ papers: Set<Long>, today: LocalDate, closed: Boolean, health: HealthLink?, onOpenFolder: (Long) -> Unit, startCancel: Boolean = false,
     onAddContract: () -> Unit, onOlder: () -> Unit, onPaper: (Long) -> Unit, onPay: () -> Unit, onBack: () -> Unit) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val snack = remember { SnackbarHostState() }; val scroll = rememberScrollState()
     val sub = remember(c, taken, today) { taken?.sub ?: if (c.section == BillSections.SUBSCRIPTIONS) BillSubs.sub(c, today) else null }
@@ -55,7 +55,7 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
     val receiptMail = remember(state, c.paidProof) {
         c.paidProof?.takeIf { it.how == BillMail.HOW_MAIL && it.mail > 0L }?.let { proof -> state.mails.firstOrNull { it.id == proof.mail } }?.takeIf { m -> c.papers.none { it.mail == m.id } }
     }
-    val locked = billLocked(c)
+    val locked = billLocked(c, covered)
     // The rows of a bill stay open; a private paper of it, or one of a medical bill, opens only after the lock.
     val listed = (listOfNotNull(receiptMail?.id) + c.papers.map { it.mail }).filter { it > 0L }.ifEmpty { listOfNotNull(paper?.id) }
     val look = paperPage(listed, covered)
@@ -71,7 +71,7 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
     } }
     // A page of bills has no list of papers, so the word about those of this bill is said here.
     val privacy = rememberPrivacy { snack.offerUndo(ctx, it) }
-    val own = c.papers.mapNotNull { p -> state.mails.firstOrNull { it.id == p.mail && it.isPaper } }
+    val own = state.papers.filter { it.id in papers }
     Shown(c.name, onBack, actions = {
         if (!closed) SheetMoreMenu(listOfNotNull(MsgAction("Move to another section", note = "Now under ${BillSections.heading(c.section)}") { moving = true },
             if (!c.open && !c.settledByPaper) MsgAction("Not paid after all", note = "It goes back to the bills to pay") { unpaid(step?.let { BillCases.paidBy(state, it) }) } else null,

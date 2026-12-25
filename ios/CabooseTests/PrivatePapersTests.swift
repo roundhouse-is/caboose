@@ -53,7 +53,7 @@ import UIKit
         for c in all {
             let mails = try (c["mails"]?.items ?? []).map { x in
                 var m = FolderMail(); m.id = try #require(x["id"]?.count); m.subject = x["subject"]?.text ?? ""; m.at = Date(timeIntervalSince1970: Double(m.id)); m.text = "Bill"; m.place = .inside; m.read = true; m.readAt = m.at
-                if let f = x["file"]?.text { m.part = x["part"]?.count; m.paper = m.part == nil ? .camera : .mail; m.file = PaperFile(name: "\(f).pdf", kind: PaperFile.pdf, size: f.count) } else { m.messageId = "<\(m.id)@x.example>" }
+                if let f = x["file"]?.text { m.part = x["part"]?.count; m.paper = m.part == nil ? .camera : .mail; m.file = PaperFile(name: "\(f).pdf", kind: PaperFile.pdf, size: f.count) } else { m.messageId = "<\(m.id)@x.example>"; m.refs = (x["refs"]?.text).map { [$0] } ?? [] }
                 return m
             }
             let steps = try (c["bills"]?.items ?? []).map { x in
@@ -63,9 +63,21 @@ import UIKit
                 e.plan = String(decoding: try JSONEncoder().encode(info), as: UTF8.self)
                 return e
             }
-            let said = Dictionary(uniqueKeysWithValues: (c["said"]?.fields ?? []).compactMap { f in f.value.flag.map { (Int(f.key) ?? 0, $0) } }), state = FolderState(mails, steps, zone: zone)
+            let paid = try (c["proofs"]?.fields ?? []).map { f in
+                let step = try #require(steps.first { $0.id == Int(f.key) }), mail = try #require(f.value.count)
+                var e = FolderEntry(kind: .event, label: FolderEntry.done, words: FolderState.did(step.words), quote: "Bill", mail: mail, at: Date(timeIntervalSince1970: 10)); e.id = step.id + 90
+                e.plan = BillMail.writePaid(.init(how: BillMail.howMail, day: "2026-12-18", mail: mail, step: step.id))
+                return e
+            }
+            let said = Dictionary(uniqueKeysWithValues: (c["said"]?.fields ?? []).compactMap { f in f.value.flag.map { (Int(f.key) ?? 0, $0) } }), state = FolderState(mails, steps + paid, zone: zone), cases = BillCases.of(state, zone: zone, today: today)
             let want = Dictionary(uniqueKeysWithValues: (c["under"]?.fields ?? []).map { (Int($0.key) ?? 0, $0.value.text ?? "") })
-            #expect(PaperLock.rows(state, BillCases.medical(state, zone: zone, today: today, said: said), said) == want, "\(c["name"]?.text ?? "")")
+            func rows(_ said: [Int: Bool]) -> [Int: String] { PaperLock.rows(state, BillCases.medical(state, zone: zone, today: today, said: said), said) }
+            let under = rows(said), papers = BillCases.papers(state, cases)
+            #expect(under == want, "\(c["name"]?.text ?? "")")
+            #expect(papers == Dictionary(uniqueKeysWithValues: (c["papers"]?.fields ?? []).map { (Int($0.key) ?? 0, Set(($0.value.items ?? []).compactMap(\.count))) }), "papers: \(c["name"]?.text ?? "")")
+            #expect(cases.filter { BillCases.hidden($0, Set(under.keys)) }.map(\.id).sorted() == (c["hidden"]?.items ?? []).compactMap(\.count), "hidden: \(c["name"]?.text ?? "")")
+            // One word on the page of a bill, and nothing of it asks by itself any more.
+            for (id, l) in papers { #expect(l.isDisjoint(with: rows(said.merging(l.map { ($0, false) }) { _, b in b }).keys), "bill \(id): \(c["name"]?.text ?? "")") }
         }
     }
 
