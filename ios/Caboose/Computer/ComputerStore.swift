@@ -29,7 +29,7 @@ nonisolated final class ComputerStore: @unchecked Sendable {
         var computerKey: String?
         var ways: [String]?
         /// Always in the same order.
-        var services: [ComputerId]?
+        var services: [ComputerId]?, told: [ComputerId]?
     }
     private struct Known: Codable {
         /// One that is damaged is nil, and costs only itself.
@@ -89,7 +89,7 @@ nonisolated final class ComputerStore: @unchecked Sendable {
         for pairing in keys.all() ?? [] where !pairings.contains(pairing) { keys.remove(pairing) }
         return ComputerBook(read.map {
             KnownComputer(id: $0.id, pairing: $0.pairing, name: $0.name, access: $0.access, shown: $0.shown, ends: $0.ends, gaveUp: $0.gaveUp, confirmed: $0.confirmed,
-                          contact: $0.contact, goodbye: $0.goodbye, unchecked: $0.unchecked, ways: $0.ways, services: Set($0.services ?? []))
+                          contact: $0.contact, goodbye: $0.goodbye, unchecked: $0.unchecked, ways: $0.ways, services: Set($0.services ?? []), told: Set($0.told ?? []))
         })
     }
 
@@ -190,7 +190,7 @@ nonisolated final class ComputerStore: @unchecked Sendable {
 
     private func save(_ new: ComputerBook) throws {
         let next = new.computers.map { c in
-            var s = Saved(id: c.id, pairing: c.pairing, name: c.name, access: c.access, shown: c.shown, ends: c.ends, gaveUp: c.gaveUp, confirmed: c.confirmed, goodbye: c.goodbye, contact: c.contact, unchecked: c.unchecked, ways: c.ways, services: c.services.isEmpty ? nil : c.services.sorted())
+            var s = Saved(id: c.id, pairing: c.pairing, name: c.name, access: c.access, shown: c.shown, ends: c.ends, gaveUp: c.gaveUp, confirmed: c.confirmed, goodbye: c.goodbye, contact: c.contact, unchecked: c.unchecked, ways: c.ways, services: c.services.isEmpty ? nil : c.services.sorted(), told: c.told.isEmpty ? nil : c.told.sorted())
             // Every message moves the time of the last one, and that alone is written now and then.
             let was = saved.first { $0.id == c.id && $0.pairing == c.pairing }
             if let was, (0..<600).contains(c.contact - was.contact) { s.contact = was.contact }

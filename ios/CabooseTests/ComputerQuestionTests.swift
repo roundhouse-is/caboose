@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Synchronization
 import Testing
@@ -26,16 +27,18 @@ private final class Here {}
 
     @Test func aNameIsShownBeforeTheFirstQuestionGoesThere() throws {
         let cases = try who()
-        #expect(cases.count == 14)
+        #expect(cases.count == 16)
         for c in cases {
             let name = Comment(rawValue: c["name"]?.text ?? "")
             var known = KnownComputer(id: "c-1", pairing: "p-1", name: nil)
-            known.state = try state(c["state"]); known.services = Set(words(c["shown"]))
-            var model: String?, not: WhoAnswers.NotSeen?, nobody = false
-            switch WhoAnswers.of(known) { case .known(let m): model = m; case .notSeen(let n): not = n; case .nobody: nobody = true; case .notKnown: Issue.record("it has a state") }
+            known.state = try state(c["state"]); known.services = Set(words(c["shown"])); known.told = Set(words(c["told"]))
+            var model: String?, not: WhoAnswers.NotSeen?, quietly: WhoAnswers.NotSeen?, nobody = false
+            switch WhoAnswers.of(known) { case .known(let m, let q): model = m; quietly = q; case .notSeen(let n): not = n; case .nobody: nobody = true; case .notKnown: Issue.record("it has a state") }
             #expect(model == c["model"]?.text, name); #expect(not?.service.service == c["notSeen"]?.text, name)
-            #expect(not?.mayRefuse == c["mayRefuse"]?.flag, name); #expect(nobody == (c["nobody"] != nil), name)
-            if let not { let l = ComputerWords.answers(not.service, name: nil); #expect([l.title, l.rest] == words(c["line"]), name) }
+            #expect(quietly?.service.service == c["quietly"]?.text, name)
+            let shown = not ?? quietly
+            #expect(shown?.mayRefuse == c["mayRefuse"]?.flag, name); #expect(nobody == (c["nobody"] != nil), name)
+            if let shown { let l = ComputerWords.answers(shown.service, name: nil); #expect([l.title, l.rest] == words(c["line"]), name) }
             #expect(WhoAnswers.refused(known.state).map(ComputerWords.refused) == words(c["refused"]), name)
         }
     }
@@ -82,7 +85,7 @@ private final class Here {}
 
     @Test func aQuestionGoesOnlyToWhoWasShownAndKeepsItsId() async throws {
         let cases = try #require(vector("answers")["asks"]?.items)
-        #expect(cases.count == 15)
+        #expect(cases.count == 16)
         for c in cases {
             let name = Comment(rawValue: c["name"]?.text ?? ""), line = try line((c["states"]?.items ?? []).map { $0 == .null ? nil : try state($0) }, c["replies"]?.items ?? []), desk = try desk(line), got = Watched("")
             for s in words(c["shown"]) { await desk.sees(s) }
@@ -95,7 +98,7 @@ private final class Here {}
     }
 
     private func fernwood() throws -> ComputerState { try state(who()[1]["state"]) }
-    private func birch() throws -> ComputerState { try state(who()[11]["state"]) }
+    private func birch() throws -> ComputerState { try state(who()[13]["state"]) }
     private let abc = JSON.obj(("text", .string("abc")))
     private func by(_ end: Asked) -> String? { if case .notSeen(let by) = end { by.service.service } else { nil } }
     private func by(_ desk: ComputerDesk) -> String? { if case .notSeen(let by)? = desk.view.computer.map(WhoAnswers.of) { by.service.service } else { nil } }
@@ -117,12 +120,21 @@ private final class Here {}
 
     /// The app was started again, and the computer is off until later.
     @Test(.timeLimit(.minutes(1))) func workInTheBackgroundWaitsForAComputerThatIsAway() async throws {
-        let line = try line([nil, state(vector("answers")["asks"]?.items?[5]["states"]?.items?[0])], [abc]), desk = try desk(line), over = Watched(false)
+        let line = try line([nil, state(vector("answers")["asks"]?.items?[6]["states"]?.items?[0])], [abc]), desk = try desk(line), over = Watched(false)
         let work = Task { let end = await desk.ask("q-1", question, for: .task) { _ in }; over.change { $0 = true }; return end }
         while desk.view.reach != .notHere { await Task.yield() }
         for _ in 0..<50 { await Task.yield() }
         #expect(!over.value && line.sent == [])
         line.back.yield(); #expect(await work.value == .whole); #expect(line.sent == ["computer"]); #expect(line.uses == [.task], "nobody is kept waiting by it")
+    }
+
+    /// Nobody has to say yes for it, and its line is there once.
+    @Test func aServiceAtHomeAnswersAtOnce() async throws {
+        let home = try #require(vector("answers")["asks"]?.items?.first { $0["name"]?.text == "one at home gets it at once" }?["states"]?.items?[0])
+        let line = try line([state(home)], [abc]), desk = try desk(line)
+        #expect(await desk.ask("q-1", question, for: .task) { _ in } == .whole, "not even for work that nobody looks at"); #expect(line.sent == ["service/4"])
+        func quietly() -> String? { if case .known(_, let q)? = desk.view.computer.map(WhoAnswers.of) { q?.service.service } else { "nobody" } }
+        #expect(quietly() == "4"); await desk.told("4"); #expect(quietly() == nil); #expect(desk.view.computer?.services == [])
     }
 
     @Test func notThisOneBringsTheNextNameAndCanBeTakenBack() async throws {
@@ -158,5 +170,44 @@ private final class Here {}
         #expect(await desk.find(" the  plan ", pickKey: "key") == .found(found))
         #expect(line.asked.suffix(2) == [.introduce(.init(contract: ContractRules.speaks, pickKey: "key")), .find(.init(words: ["the", "plan"]))])
         #expect(await desk.take("l-1", "l-1-0", proof: "proof") == .tooOld); #expect(line.asked.last == .take(.init(list: "l-1", file: "l-1-0", proof: "proof")))
+    }
+
+    /// The list was let go of, or brought all that it may. The person has tapped a file, and hears nothing of that.
+    @Test(arguments: [ComputerWhy.expired, .tooMany], [true, false]) func aListThatIsOverIsSearchedAgainQuietly(_ over: ComputerWhy, _ there: Bool) async throws {
+        func found(_ list: String, _ places: String...) -> ComputerFound { .init(list: list, files: places.enumerated().map { .init(file: "\(list)-\($0)", name: "Plan.txt", place: [$1], bytes: 6, changed: Int64(Self.now)) }, notAll: nil) }
+        let again = there ? found("l-2", "House", "Documents") : found("l-2", "House"), parcel = ComputerParcel(parcel: "p-1", name: "Plan.txt", bytes: 6, sha256: "00", until: Int64(Self.now)), old = found("l-1", "Documents")
+        let on = try #require(JSON.parse(#"{"can":["folders","fetch"],"you":{"may":{"type":"ownThings","content":{"fetch":true}}}}"#))
+        let line = try line([state(on)]) { call in
+            switch call {
+            case .find: .found(again)
+            case .take(let t): t.list == "l-1" ? .fault(.init(why: over, seconds: nil, until: nil)) : .parcel(parcel)
+            default: .done
+            }
+        }
+        let desk = try desk(line); await desk.refresh()
+        var signed: [String] = []
+        let pick = ComputerDesk.Pick(desk, words: "the plan", list: old.list, old.files[0], key: { "key" }) { signed.append($0); return "proof \(signed.count)" }
+        #expect(await pick.take() == (there ? .ready(parcel) : .tooOld))
+        #expect(line.asked.filter { if case .find = $0 { true } else { false } }.count == 1)
+        if there { #expect(signed == [ContractRules.pickText(computer: "c-1", list: "l-1", file: "l-1-0"), ContractRules.pickText(computer: "c-1", list: "l-2", file: "l-2-1")].compactMap { $0 }) }
+    }
+
+    @Test func oneUnlockHoldsForFiveMinutes() async {
+        let now = Mutex<Int64>(1_000), asked = Mutex(0), yes = Mutex(true), unlock = PickUnlock<Int> { now.withLock { $0 } }
+        // What the person opened has a number, and it signs without asking again.
+        func sign() async -> String? { await unlock.sign(new: { asked.withLock { $0 += 1; return $0 } }) { n in yes.withLock { $0 } ? "signed \(n)" : nil } }
+        #expect(await sign() == "signed 1"); now.withLock { $0 += pickHolds - 1 }; #expect(await sign() == "signed 1")
+        now.withLock { $0 += 1 }; #expect(await sign() == "signed 2", "it does not go on by being used")
+        yes.withLock { $0 = false }; #expect(await sign() == nil); yes.withLock { $0 = true }; #expect(await sign() == "signed 3", "a no holds for nothing")
+    }
+
+    /// The computer takes each signature once, so the same file again needs other bytes.
+    @Test func noSignatureComesTwice() async throws {
+        let hand = PretendComputers(""), reads = ComputerPageWords.noLock
+        var all: [String?] = []
+        for _ in 0..<20 { all.append(await hand.sign("the same", PretendComputers.first, reads)) }
+        // The chip of the phone, without the hand, which no test has.
+        if SecureEnclave.isAvailable { let key = try SecureEnclave.P256.Signing.PrivateKey(); for _ in 0..<20 { all.append(try key.signature(for: Data("the same".utf8)).derRepresentation.base64EncodedString()) } }
+        #expect(!all.contains(nil) && Set(all).count == all.count)
     }
 }

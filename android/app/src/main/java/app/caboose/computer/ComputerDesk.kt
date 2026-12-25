@@ -239,6 +239,9 @@ class ComputerDesk(
 
     // Who answers, and the question itself
 
+    /** The quiet line about this service was there. */
+    suspend fun told(service: ComputerId) { changes(store.book[id]?.pairing ?: return) { it.hasRead(id, service) } }
+
     /** The person has seen the name of this service and goes on. */
     suspend fun sees(service: ComputerId) { changes(store.book[id]?.pairing ?: return) { it.sees(id, service) } }
 
@@ -254,7 +257,7 @@ class ComputerDesk(
 
     /**
      * Asks this computer. [question] is the body for a usual AI server, without the model. The same [request] again is the same question. It goes only
-     * to somebody whom the person has seen by name, and a [AskFor.Task] waits for that. [take] gets the answer as it comes, and nothing twice.
+     * to somebody at home or to whom the person said yes, and a [AskFor.Task] waits for that. [take] gets the answer as it comes, and nothing twice.
      */
     suspend fun ask(request: ComputerId, question: JsonObject, use: AskFor = AskFor.Question, take: suspend (ByteArray) -> Unit): Asked =
         ComputerQuestion(question, use, { views.value.computer }, { refresh(); views.value.reach.said }, Waits()::another) { body, from ->
@@ -292,7 +295,25 @@ class ComputerDesk(
 
     /** Asks for one of the found files. [proof] is the signature of [ContractRules.pickText], made for this file alone. */
     suspend fun take(list: ComputerId, file: ComputerId, proof: String): Said =
-        call(ComputerCall.Take(ComputerTake(list, file, proof)), within = bound * ComputerBound.READS) { anyFile(it) }
+        call(ComputerCall.Take(ComputerTake(list, file, proof)), within = bound * ComputerBound.READS) { r -> Said.TooOld.takeIf { (r as? ComputerCallResult.Fault)?.content?.let { it.why == ComputerWhy.TooMany && it.seconds == null } == true } ?: anyFile(r) }
+
+    /**
+     * One of the found files, for which the person has searched with [words]. The computer lets go of a list after 10 minutes, or when it brought 200
+     * files. Then the same is searched again without a word, and it has to be the same file in the same place. [sign] is null when the person
+     * did not confirm it.
+     */
+    inner class Pick(private val words: String, private var list: ComputerId, private var file: ComputerFoundFile, private val key: suspend () -> String?, private val sign: suspend (String) -> String?) {
+        suspend fun take(): Said {
+            val said = once()
+            if (said != Said.TooOld) return said
+            val again = find(words, key() ?: return Said.NotConfirmed)
+            val found = (again as? Said.Found)?.found ?: return again
+            file = found.files.singleOrNull { it.name == file.name && it.place == file.place } ?: return Said.TooOld
+            list = found.list
+            return once()
+        }
+        private suspend fun once(): Said = take(list, file.file, ContractRules.pickText(id, list, file.file)?.let { sign(it) } ?: return Said.NotConfirmed)
+    }
 
     suspend fun list(folder: ComputerId, path: String, find: String? = null, after: String? = null) =
         call(ComputerCall.List(ComputerList(folder, path, find?.takeIf { it.isNotBlank() }, after)), folder, inside = path.isNotEmpty())

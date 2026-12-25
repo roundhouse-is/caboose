@@ -142,8 +142,8 @@
     { "why": "tooMany", "shown": "These are the newest. More words find fewer." }
   ],
   "confirm": [
-    {"name": "Plan.txt", "place": ["Documents", "House"], "shown": ["Open Plan.txt", "It comes from Documents / House on Studio to this phone."]},
-    {"name": "Plan.txt", "place": [], "shown": ["Open Plan.txt", "It comes from Studio to this phone."]}
+    {"name": "Plan.txt", "place": ["Documents", "House"], "shown": ["Open Plan.txt", "It comes from Documents / House on Studio to this phone. After this, files open for 5 minutes without asking."]},
+    {"name": "Plan.txt", "place": [], "shown": ["Open Plan.txt", "It comes from Studio to this phone. After this, files open for 5 minutes without asking."]}
   ],
   "found": [
     { "place": ["Documents", "House"], "bytes": 182000, "shown": "Documents / House / 178 KB" },

@@ -30,8 +30,10 @@ nonisolated struct KnownComputer: Sendable {
     var stateAt = 0
     /// Where it is found from now on, in its own words. Nil as long as it has not said it. Nothing dials them yet.
     var ways: [String]?
-    /// The services that the person has seen by name, by their ids. No question goes to another one, see `WhoAnswers`.
+    /// The services to which the person said yes, by their ids. No question goes to another one that is not at home, see `WhoAnswers`.
     var services: Set<ComputerId> = []
+    /// Those whose quiet line the person has had. That is no yes.
+    var told: Set<ComputerId> = []
 
     /// The live line goes on after it, and it is the only number that the computer may get as `seen`: with it the computer forgets the files that
     /// did not work, so it stays before each end that is not whole here, until that is given up. It is sent at each connection until it is
@@ -170,6 +172,7 @@ nonisolated struct ComputerBook: Sendable {
 
     /// The name of this service was shown, and the person went on.
     mutating func sees(_ id: String, service: ComputerId) { change(id) { $0.services.insert(service) } }
+    mutating func hasRead(_ id: String, service: ComputerId) { change(id) { $0.told.insert(service) } }
 
     /// The computer took this `seen`.
     mutating func confirmed(_ id: String, seen: Int) { change(id) { $0.confirmed = max($0.confirmed, seen) } }

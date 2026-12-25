@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -38,15 +39,17 @@ class ComputerQuestionTest {
     private val hello = ContractReading.read<ComputerHello>(base["hello"]!!.toString())!!
 
     @Test fun aNameIsShownBeforeTheFirstQuestionGoesThere() {
-        val cases = all["who"]!!.jsonArray.map { it.jsonObject }; assertEquals(14, cases.size)
+        val cases = all["who"]!!.jsonArray.map { it.jsonObject }; assertEquals(16, cases.size)
         for (c in cases) {
-            val name = c.word("name"); val known = KnownComputer("c-1", "p-1", state = state(c["state"]!!), services = c.words("shown").toSet())
+            val name = c.word("name"); val known = KnownComputer("c-1", "p-1", state = state(c["state"]!!), services = c.words("shown").toSet(), told = c.words("told").toSet())
             val by = WhoAnswers.of(known)
             assertEquals(name, c.word("model"), (by as? WhoAnswers.Known)?.model)
             assertEquals(name, c.word("notSeen"), (by as? WhoAnswers.NotSeen)?.service?.service)
-            assertEquals(name, c["mayRefuse"]?.jsonPrimitive?.boolean, (by as? WhoAnswers.NotSeen)?.mayRefuse)
+            val quietly = (by as? WhoAnswers.Known)?.quietly; val shown = by as? WhoAnswers.NotSeen ?: quietly
+            assertEquals(name, c.word("quietly"), quietly?.service?.service)
+            assertEquals(name, c["mayRefuse"]?.jsonPrimitive?.boolean, shown?.mayRefuse)
             assertEquals(name, c["nobody"] != null, by == WhoAnswers.Nobody)
-            if (by is WhoAnswers.NotSeen) assertEquals(name, c.words("line"), ComputerWords.answers(by.service, null).let { listOf(it.title, it.rest) })
+            if (shown != null) assertEquals(name, c.words("line"), ComputerWords.answers(shown.service, null).let { listOf(it.title, it.rest) })
             assertEquals(name, c.words("refused"), WhoAnswers.refused(known.state).map(ComputerWords::refused))
         }
     }
@@ -81,7 +84,7 @@ class ComputerQuestionTest {
     private fun soon(test: suspend CoroutineScope.() -> Unit) = runBlocking { withTimeout(20_000, test) }
 
     @Test fun aQuestionGoesOnlyToWhoWasShownAndKeepsItsId() = soon {
-        val cases = all["asks"]!!.jsonArray.map { it.jsonObject }; assertEquals(15, cases.size)
+        val cases = all["asks"]!!.jsonArray.map { it.jsonObject }; assertEquals(16, cases.size)
         for (c in cases) {
             val name = c.word("name"); val line = Scripted(c["states"]!!.jsonArray.map { if (it == JsonNull) null else state(it) }, c["replies"]!!.jsonArray.map { it.jsonObject }); val desk = desk(line)
             c.words("shown").forEach { desk.sees(it) }
@@ -93,7 +96,7 @@ class ComputerQuestionTest {
     }
 
     private val fernwood = all["who"]!!.jsonArray[1].jsonObject["state"]!!
-    private val birch = all["who"]!!.jsonArray[11].jsonObject["state"]!!
+    private val birch = all["who"]!!.jsonArray[13].jsonObject["state"]!!
 
     @Test fun goingOnSendsItThere() = soon {
         val line = Scripted(listOf(state(fernwood)), listOf(JsonObject(mapOf("text" to JsonPrimitive("abc"))))); val desk = desk(line)
@@ -110,10 +113,19 @@ class ComputerQuestionTest {
 
     /** The app was started again, and the computer is off until later. */
     @Test fun workInTheBackgroundWaitsForAComputerThatIsAway() = soon {
-        val line = Scripted(listOf(null, state(all["asks"]!!.jsonArray[5].jsonObject["states"]!!.jsonArray[0])), listOf(JsonObject(mapOf("text" to JsonPrimitive("abc"))))); val desk = desk(line)
+        val line = Scripted(listOf(null, state(all["asks"]!!.jsonArray[6].jsonObject["states"]!!.jsonArray[0])), listOf(JsonObject(mapOf("text" to JsonPrimitive("abc"))))); val desk = desk(line)
         val work = async(Dispatchers.Default) { desk.ask("q-1", question, AskFor.Task) {} }
         desk.view.first { it.reach == ComputerDesk.Reach.NotHere }; repeat(50) { kotlinx.coroutines.yield() }; assertTrue(work.isActive); assertEquals(emptyList<String>(), line.sent)
         line.back.complete(Unit); assertEquals(Asked.Whole, work.await()); assertEquals(listOf("computer"), line.sent); assertEquals("nobody is kept waiting by it", setOf(AskFor.Task), line.uses)
+    }
+
+    /** Nobody has to say yes for it, and its line is there once. */
+    @Test fun aServiceAtHomeAnswersAtOnce() = soon {
+        val home = JsonObject(fernwood.jsonObject + ("services" to JsonArray(listOf(JsonObject(fernwood.jsonObject["services"]!!.jsonArray[0].jsonObject + ("runs" to JsonPrimitive("homeNetwork")))))))
+        val line = Scripted(listOf(state(home)), listOf(JsonObject(mapOf("text" to JsonPrimitive("abc"))))); val desk = desk(line)
+        assertEquals("not even for work that nobody looks at", Asked.Whole, desk.ask("q-1", question, AskFor.Task) {}); assertEquals(listOf("service/4"), line.sent)
+        fun by() = WhoAnswers.of(desk.view.value.computer!!) as WhoAnswers.Known
+        assertEquals("4", by().quietly?.service?.service); desk.told("4"); assertNull(by().quietly); assertEquals(emptySet<String>(), desk.view.value.computer!!.services)
     }
 
     @Test fun notThisOneBringsTheNextNameAndCanBeTakenBack() = soon {
@@ -146,6 +158,32 @@ class ComputerQuestionTest {
         assertEquals(ComputerDesk.Said.Found(found), desk.find(" the  plan ", "key"))
         assertEquals(ComputerCall.Introduce(ComputerIntroduce(ContractRules.SPEAKS, "key")) to ComputerCall.Find(ComputerFind(listOf("the", "plan"))), line.asked.takeLast(2).let { it[0] to it[1] })
         assertEquals(ComputerDesk.Said.TooOld, desk.take("l-1", "l-1-0", "proof")); assertEquals(ComputerCall.Take(ComputerTake("l-1", "l-1-0", "proof")), line.asked.last())
+    }
+
+    /** The list was let go of, or brought all that it may. The person has tapped a file, and hears nothing of that. */
+    @Test fun aListThatIsOverIsSearchedAgainQuietly() = soon {
+        val on = state(Json.parseToJsonElement("""{"can":["folders","fetch"],"you":{"may":{"type":"ownThings","content":{"fetch":true}}}}"""))
+        fun found(list: String, vararg places: String) = ComputerFound(list, places.mapIndexed { i, p -> ComputerFoundFile("$list-$i", "Plan.txt", listOf(p), 6, NOW) })
+        for (over in listOf(ComputerWhy.Expired, ComputerWhy.TooMany)) for ((again, end) in listOf(found("l-2", "House", "Documents") to ComputerDesk.Said.Ready(ComputerParcel("p-1", "Plan.txt", 6, "00", NOW)), found("l-2", "House") to ComputerDesk.Said.TooOld)) {
+            val line = Scripted(listOf(on)) { call -> when (call) {
+                is ComputerCall.Introduce -> ComputerCallResult.Done; is ComputerCall.Find -> ComputerCallResult.Found(again)
+                is ComputerCall.Take -> if (call.content.list == "l-1") ComputerCallResult.Fault(ComputerFault(over)) else ComputerCallResult.Parcel(ComputerParcel("p-1", "Plan.txt", 6, "00", NOW))
+                else -> throw AssertionError("$call")
+            } }
+            val desk = desk(line); desk.refresh(); val signed = mutableListOf<String>(); val old = found("l-1", "Documents")
+            val pick = desk.Pick("the plan", old.list, old.files[0], { "key" }) { signed += it; "proof ${signed.size}" }
+            assertEquals("$over", end, pick.take()); assertEquals(1, line.asked.count { it is ComputerCall.Find })
+            if (end is ComputerDesk.Said.Ready) { assertEquals(listOf(ContractRules.pickText("c-1", "l-1", "l-1-0"), ContractRules.pickText("c-1", "l-2", "l-2-1")), signed); assertEquals("each has its own proof", 2, line.asked.filterIsInstance<ComputerCall.Take>().map { it.content.proof }.toSet().size) }
+        }
+    }
+
+    @Test fun oneUnlockHoldsForFiveMinutes() = soon {
+        var now = 1_000L; var asked = 0; var yes = true; var opens = true; val unlock = PickUnlock { now }
+        suspend fun sign() = unlock.sign({ asked++; yes.also { opens = it } }) { if (opens) "signed" else null }
+        assertEquals("signed", sign()); assertEquals(1, asked); now += PickUnlock.HOLDS_MS - 1; assertEquals("signed", sign()); assertEquals(1, asked)
+        assertEquals(300_000L, PickUnlock.HOLDS_MS); now += 1; assertEquals("signed", sign()); assertEquals("it does not go on by being used", 2, asked)
+        opens = false; assertEquals("the key shut earlier", "signed", sign()); assertEquals(3, asked)
+        now += PickUnlock.HOLDS_MS; yes = false; assertNull(sign()); assertNull(sign()); assertEquals("a no holds for nothing", 5, asked)
     }
 
     private companion object { const val NOW = 1_798_051_320L }

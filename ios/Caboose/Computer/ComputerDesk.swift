@@ -334,6 +334,9 @@ nonisolated protocol ComputerChanges: Sendable {
 
     // MARK: Who answers, and the question itself
 
+    /// The quiet line about this service was there.
+    func told(_ service: ComputerId) async { if let pairing = try? store.book[id]?.pairing { await changes(pairing) { $0.hasRead(self.id, service: service) } } }
+
     /// The person has seen the name of this service and goes on.
     func sees(_ service: ComputerId) async { if let pairing = try? store.book[id]?.pairing { await changes(pairing) { $0.sees(self.id, service: service) } } }
 
@@ -347,7 +350,7 @@ nonisolated protocol ComputerChanges: Sendable {
 
     private final class Count { var bytes = 0 }
     /// Asks this computer. `question` is the body for a usual AI server, without the model. The same `request` again is the same question. It goes
-    /// only to somebody whom the person has seen by name, and a `.task` waits for that. `take` gets the answer as it comes, and
+    /// only to somebody at home or to whom the person said yes, and a `.task` waits for that. `take` gets the answer as it comes, and
     /// nothing twice.
     func ask(_ request: ComputerId, _ question: [JSON.Field], for use: AskFor = .question, take: @escaping @MainActor (Data) async throws -> Void) async -> Asked {
         let waits = Waits(line: open())
@@ -396,7 +399,36 @@ nonisolated protocol ComputerChanges: Sendable {
 
     /// Asks for one of the found files. `proof` is the signature of `ContractRules.pickText`, made for this file alone.
     func take(_ list: ComputerId, _ file: ComputerId, proof: String) async -> Said {
-        await call(.take(.init(list: list, file: file, proof: proof)), within: bound * ComputerBound.reads) { Self.anyFile($0) }
+        await call(.take(.init(list: list, file: file, proof: proof)), within: bound * ComputerBound.reads) {
+            if case .fault(let f)? = $0, f.why == .tooMany, f.seconds == nil { return .tooOld }
+            return Self.anyFile($0)
+        }
+    }
+
+    /// One of the found files, for which the person has searched with `words`. The computer lets go of a list after 10 minutes, or when it brought
+    /// 200 files. Then the same is searched again without a word, and it has to be the same file in the same place. `sign` is nil when the
+    /// person did not confirm it.
+    @MainActor final class Pick {
+        private let desk: ComputerDesk, words: String, key: () async -> String?, sign: (String) async -> String?
+        private var list: ComputerId, file: ComputerFoundFile
+        init(_ desk: ComputerDesk, words: String, list: ComputerId, _ file: ComputerFoundFile, key: @escaping () async -> String?, sign: @escaping (String) async -> String?) {
+            self.desk = desk; self.words = words; self.list = list; self.file = file; self.key = key; self.sign = sign
+        }
+        func take() async -> Said {
+            let said = await once()
+            guard said == .tooOld else { return said }
+            guard let mine = await key() else { return .notConfirmed }
+            let again = await desk.find(words, pickKey: mine)
+            guard case .found(let found) = again else { return again }
+            let same = found.files.filter { $0.name == file.name && $0.place == file.place }
+            guard same.count == 1 else { return .tooOld }
+            file = same[0]; list = found.list
+            return await once()
+        }
+        private func once() async -> Said {
+            guard let text = ContractRules.pickText(computer: desk.id, list: list, file: file.file), let proof = await sign(text) else { return .notConfirmed }
+            return await desk.take(list, file.file, proof: proof)
+        }
     }
 
     /// The same as `said` for `find` and `take`, which are about no folder.

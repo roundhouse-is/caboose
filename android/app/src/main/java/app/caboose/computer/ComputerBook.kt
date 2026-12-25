@@ -53,8 +53,10 @@ data class KnownComputer(
     val stateAt: Long = 0,
     /** Where it is found from now on, in its own words. Null as long as it has not said it. Nothing dials them yet. */
     val ways: List<String>? = null,
-    /** The services that the person has seen by name, by their ids. No question goes to another one, see [WhoAnswers]. */
+    /** The services to which the person said yes, by their ids. No question goes to another one that is not at home, see [WhoAnswers]. */
     val services: Set<ComputerId> = emptySet(),
+    /** Those whose quiet line the person has had. That is no yes. */
+    val told: Set<ComputerId> = emptySet(),
 ) {
     /**
      * The live line goes on after it, and it is the only number that the computer may get as `seen`: with it the computer forgets the files that
@@ -158,6 +160,7 @@ data class ComputerBook(val computers: List<KnownComputer> = emptyList(), val me
 
     /** The name of this service was shown, and the person went on. */
     fun sees(id: String, service: ComputerId) = change(id) { it.copy(services = it.services + service) }
+    fun hasRead(id: String, service: ComputerId) = change(id) { it.copy(told = it.told + service) }
 
     /** The computer took this `seen`. */
     fun confirmed(id: String, seen: Long) = change(id) { it.copy(confirmed = maxOf(it.confirmed, seen)) }

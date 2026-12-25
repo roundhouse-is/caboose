@@ -218,12 +218,10 @@ actor ComputerPart {
         name = ComputerFileRules.name(item.name); total = item.bytes
     }
     convenience init(_ desk: ComputerDesk, _ folder: ComputerId, _ item: ComputerItem) { self.init(desk, item) { await desk.open(folder, item.path) } }
-    /// One that was found anywhere. The person confirms it each time that the computer is asked for it.
-    convenience init(_ desk: ComputerDesk, computer: ComputerId, list: ComputerId, _ file: ComputerFoundFile, key: any PickKey, from: String) {
-        self.init(desk, ComputerItem(name: file.name, path: file.name, files: nil, bytes: file.bytes, changed: file.changed), confirms: true) {
-            guard let text = ContractRules.pickText(computer: computer, list: list, file: file.file), let proof = await key.sign(text, computer, ComputerPageWords.confirm(file, from)) else { return .notConfirmed }
-            return await desk.take(list, file.file, proof: proof)
-        }
+    /// One that was found anywhere with `words`. Each time that the computer is asked for it, it is signed for anew.
+    convenience init(_ desk: ComputerDesk, computer: ComputerId, words: String, list: ComputerId, _ file: ComputerFoundFile, key: any PickKey, from: String) {
+        let pick = ComputerDesk.Pick(desk, words: words, list: list, file, key: { await key.open(computer) }, sign: { await key.sign($0, computer, ComputerPageWords.confirm(file, from)) })
+        self.init(desk, ComputerItem(name: file.name, path: file.name, files: nil, bytes: file.bytes, changed: file.changed), confirms: true) { await pick.take() }
     }
     private convenience init(_ desk: ComputerDesk, _ item: ComputerItem, confirms: Bool = false, ask: @escaping () async -> ComputerDesk.Said) {
         self.init(item, ask: ask, bytes: { await desk.bytes($0, from: $1, take: $2) }, have: { await desk.have($0) }, part: .new(),

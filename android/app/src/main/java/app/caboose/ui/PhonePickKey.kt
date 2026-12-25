@@ -3,6 +3,7 @@ package app.caboose.ui
 import android.app.KeyguardManager
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
@@ -10,6 +11,7 @@ import android.security.keystore.UserNotAuthenticatedException
 import app.caboose.computer.ComputerId
 import app.caboose.computer.ComputerPageWords
 import app.caboose.computer.PickKey
+import app.caboose.computer.PickUnlock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -24,10 +26,14 @@ import java.util.Base64
 import kotlin.coroutines.resume
 
 /**
- * The key in the Android Keystore. It opens only for a moment after face, finger or PIN, and the screen lock takes it along when it goes. A phone
+ * The key in the Android Keystore. It opens only for some minutes after face, finger or PIN, and the screen lock takes it along when it goes. A phone
  * whose Keystore has a fault says so with a [ProviderException], and then there is no key.
  */
-class PhonePickKey(private val ctx: Context) : PickKey {
+class PhonePickKey(
+    private val ctx: Context,
+    private val ask: suspend (ComputerPageWords.Line) -> Boolean = { reads -> withContext(Dispatchers.Main) { suspendCancellableCoroutine { c -> AppLockUi.ask(ctx, reads.title, reads.rest) { if (c.isActive) c.resume(it) } } } },
+    private val unlock: PickUnlock = ONE,
+) : PickKey {
     override suspend fun public(computer: ComputerId): String? = withContext(Dispatchers.IO) {
         if (!ctx.getSystemService(KeyguardManager::class.java).isDeviceSecure) return@withContext null
         try { val name = NAME + computer; if (!works(name)) make(name); Base64.getEncoder().encodeToString(store.getCertificate(name).publicKey.encoded) } catch (_: GeneralSecurityException) { null } catch (_: ProviderException) { null }
@@ -45,15 +51,15 @@ class PhonePickKey(private val ctx: Context) : PickKey {
     }
 
     override suspend fun sign(text: String, computer: ComputerId, reads: ComputerPageWords.Line): String? {
-        val yes = withContext(Dispatchers.Main) { suspendCancellableCoroutine { c -> AppLockUi.ask(ctx, reads.title, reads.rest) { if (c.isActive) c.resume(it) } } }
-        if (!yes) return null
-        return withContext(Dispatchers.IO) { try { signs(NAME + computer)?.run { update(text.toByteArray()); Base64.getEncoder().encodeToString(sign()) } } catch (_: GeneralSecurityException) { null } catch (_: ProviderException) { null } }
+        return unlock.sign({ ask(reads) }) { withContext(Dispatchers.IO) { try { signs(NAME + computer)?.run { update(text.toByteArray()); Base64.getEncoder().encodeToString(sign()) } } catch (_: GeneralSecurityException) { null } catch (_: ProviderException) { null } } }
     }
 
     companion object {
         private const val NAME = "computer_pick."
-        /** In seconds. Each file asks anew all the same. */
-        private const val OPEN = 5
+        /** In seconds. */
+        private const val OPEN = (PickUnlock.HOLDS_MS / 1000).toInt()
+        /** One for the whole app. It counts on while the phone sleeps. */
+        private val ONE = PickUnlock { SystemClock.elapsedRealtime() }
         private val store get() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
         /** Only [computers] keep theirs. */

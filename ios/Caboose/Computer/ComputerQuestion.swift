@@ -2,11 +2,13 @@ import Foundation
 
 /// Who answers the next question to a computer. The Android app has the same rule, held by `computer/answers.json`.
 nonisolated enum WhoAnswers: Equatable, Sendable {
-    /// The person has not seen the name of this service here. No question goes there before that. `mayRefuse`: the computer takes a "Not this one".
+    /// This service is on the internet, or nobody knows where, and the person has not said yes to it. No question goes there before that.
+    /// `mayRefuse`: the computer takes a "Not this one".
     struct NotSeen: Equatable, Sendable { let service: ComputerService, mayRefuse: Bool }
 
     /// The question names this model, and never leaves the choice to the computer: that could be another one by the time it arrives.
-    case known(model: String)
+    /// `quietly`: the question goes at once, and a quiet line says who this is.
+    case known(model: String, quietly: NotSeen? = nil)
     case notSeen(NotSeen)
     case nobody
     /// The computer was not reached since the app started, so nobody here can say. A state is never kept, see `ComputerStore`.
@@ -20,7 +22,13 @@ nonisolated enum WhoAnswers: Equatable, Sendable {
         case .computer: return .known(model: "computer")
         case .service(let by):
             guard let service = state.services.first(where: { $0.service == by.service }) else { return .nobody }
-            return known.services.contains(service.service) ? .known(model: "service/\(service.service)") : .notSeen(NotSeen(service: service, mayRefuse: can.contains(.services)))
+            let model = "service/\(service.service)", not = NotSeen(service: service, mayRefuse: can.contains(.services))
+            if known.services.contains(service.service) { return .known(model: model) }
+            // At home it is the person's own, like the computer itself.
+            switch service.runs {
+            case .thisComputer, .homeNetwork: return .known(model: model, quietly: known.told.contains(service.service) ? nil : not)
+            case .outside, nil: return .notSeen(not)
+            }
         case .thisPhone, .nobody: return .nobody
         }
     }
@@ -58,7 +66,7 @@ struct ComputerQuestion {
     private static let tries = 3
 
     let question: [JSON.Field]
-    /// A `.task` waits here until the computer can be reached and the person has seen the name, because nobody looks.
+    /// A `.task` waits here until the computer can be reached and the person has said yes where that is needed, because nobody looks.
     let use: AskFor
     let state: () -> KnownComputer?
     /// Says why it could not when there is still no state.
@@ -72,7 +80,7 @@ struct ComputerQuestion {
         if state()?.state == nil { away = await anew() }
         for _ in 0..<Self.tries {
             let model: String
-            switch await who() { case .known(let m): model = m; case .notSeen(let by): return .notSeen(by); case .nobody: return .nobody; case .notKnown: return .not(away) }
+            switch await who() { case .known(let m, _): model = m; case .notSeen(let by): return .notSeen(by); case .nobody: return .nobody; case .notKnown: return .not(away) }
             var last = await send(JSON.object(question.filter { $0.key != "model" } + [.init("model", .string(model))]).encoded, 0)
             var got = last.bytes
             // The line broke off, or an earlier try did arrive: the answer goes on there without this phone.

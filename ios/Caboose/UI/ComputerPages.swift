@@ -15,14 +15,14 @@ nonisolated enum ComputerAt: Hashable, Sendable {
     case file(ComputerId, ComputerId, ComputerItem)
     case any(ComputerId)
     /// A file of the list that a search brought.
-    case found(ComputerId, list: ComputerId, ComputerFoundFile)
+    case found(ComputerId, words: String, list: ComputerId, ComputerFoundFile)
 
     /// The computer that the page is about.
     var id: ComputerId? {
         switch self {
         case .home: nil
         case .connect(let again): again
-        case .one(let id), .folders(let id), .leave(let id), .folder(let id, _, _), .file(let id, _, _), .any(let id), .found(let id, _, _): id
+        case .one(let id), .folders(let id), .leave(let id), .folder(let id, _, _), .file(let id, _, _), .any(let id), .found(let id, _, _, _): id
         }
     }
 }
@@ -51,8 +51,8 @@ struct ComputerPages: View {
                 case .folder(let id, let folder, let steps): ComputerFolderPage(shelf: shelf, id: id, folder: folder, steps: steps, open: open, onGone: back)
                 case .file(let id, let folder, let item): ComputerFilePage(ComputerFetch(shelf.desk(id), folder, item), desk: shelf.desk(id), computer: shelf.name(id), onBack: back, onAsked: onAsked)
                 case .any(let id): AnyFilePage(shelf: shelf, id: id, open: open)
-                case .found(let id, let list, let file):
-                    ComputerFilePage(ComputerFetch(shelf.desk(id), computer: id, list: list, file, key: ComputerBuild.pickKey ?? PhonePickKey(), from: shelf.name(id)), desk: shelf.desk(id), computer: shelf.name(id), onBack: back, onAsked: onAsked)
+                case .found(let id, let words, let list, let file):
+                    ComputerFilePage(ComputerFetch(shelf.desk(id), computer: id, words: words, list: list, file, key: ComputerBuild.pickKey ?? PhonePickKey(), from: shelf.name(id)), desk: shelf.desk(id), computer: shelf.name(id), onBack: back, onAsked: onAsked)
                 }
             }
         }
@@ -429,7 +429,7 @@ private struct FoldersOfComputer: View {
     }
 }
 
-/// Any file of the computer, as long as somebody there lets this phone. Only the person sees what is found, and confirms each file.
+/// Any file of the computer, as long as somebody there lets this phone. Only the person sees what is found, and it opens with face, finger or code.
 private struct AnyFilePage: View {
     let shelf: ComputerShelf, id: ComputerId, open: (ComputerAt) -> Void
     private let key: any PickKey = ComputerBuild.pickKey ?? PhonePickKey()
@@ -438,6 +438,8 @@ private struct AnyFilePage: View {
     /// Nil until the phone has said whether it has a code.
     @State private var locks: Bool?
     @State private var words = ""
+    /// What the found files were searched with, whatever is typed since.
+    @State private var searched = ""
     @State private var going = false
     @State private var said: ComputerDesk.Said?
     @FocusState private var typing: Bool
@@ -446,8 +448,8 @@ private struct AnyFilePage: View {
     private var blank: Bool { words.allSatisfy(\.isWhitespace) }
     private func search() {
         guard !going, !blank, locks == true else { return }
-        going = true; said = nil; typing = false
-        Task { let mine = await key.open(id); locks = mine != nil; if let mine { said = await shelf.desk(id).find(words, pickKey: mine) }; going = false }
+        going = true; said = nil; searched = words; typing = false
+        Task { let mine = await key.open(id); locks = mine != nil; if let mine { said = await shelf.desk(id).find(searched, pickKey: mine) }; going = false }
     }
 
     var body: some View {
@@ -476,7 +478,7 @@ private struct AnyFilePage: View {
                 VStack(spacing: 0) {
                     ForEach(found.files, id: \.file) { f in
                         if f.file != found.files[0].file { Rule() }
-                        RowInto(title: f.name, detail: ComputerPageWords.detail(f)) { open(.found(id, list: found.list, f)) }
+                        RowInto(title: f.name, detail: ComputerPageWords.detail(f)) { open(.found(id, words: searched, list: found.list, f)) }
                     }
                 }
                 .card()

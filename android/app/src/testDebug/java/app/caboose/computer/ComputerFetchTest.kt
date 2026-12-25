@@ -75,7 +75,7 @@ class ComputerFetchTest {
     /** Any file of the computer: found, confirmed by the person, and then fetched like one of a folder. */
     @Test fun aFileFromAnywhereComesOnlyWithTheHandOfThePerson() = runBlocking {
         connect(); val desk = desk(); val mine = pretend.public(PretendComputers.FIRST)!!; val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<Application>()
-        fun fetch(f: ComputerFound) = ComputerFetch.of(ctx, desk, PretendComputers.FIRST, f.list, f.files.first(), pretend, "Studio")
+        fun fetch(f: ComputerFound) = ComputerFetch.of(ctx, desk, PretendComputers.FIRST, "notes", f.list, f.files.first(), pretend, "Studio")
         suspend fun end(words: String, f: ComputerFetch): ComputerFetch.Step { pretend.set(words); f.go(); return f.step.value }
         fun not(said: ComputerDesk.Said) = ComputerFetch.Step.Not(ComputerFetch.Why.There(said))
         assertEquals(ComputerDesk.Said.NotSwitchedOn, desk.find("notes", mine))
@@ -92,7 +92,7 @@ class ComputerFetchTest {
         pretend.set("anyfile"); val found = (desk.find("notes", pretend.public(PretendComputers.FIRST)!!) as ComputerDesk.Said.Found).found
         var hands = 0; lateinit var f: ComputerFetch; var under = {}
         val hand = object : PickKey by pretend { override suspend fun sign(text: String, computer: ComputerId, reads: ComputerPageWords.Line): String? { check(++hands < 5) { "asked again and again" }; under(); f.back(); return pretend.sign(text, computer, reads) } }
-        f = ComputerFetch.of(ctx, desk, PretendComputers.FIRST, found.list, found.files.first(), hand, "Studio")
+        f = ComputerFetch.of(ctx, desk, PretendComputers.FIRST, "notes", found.list, found.files.first(), hand, "Studio")
         under = { pretend.set("off") }; f.go()
         assertEquals(ComputerFetch.Why.There(ComputerDesk.Said.NotReached), f.why); assertEquals(1, hands)
         pretend.set("anyfile"); under = {}; f.back(); assertEquals("coming back asks nobody", 1, hands)

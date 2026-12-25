@@ -215,7 +215,7 @@ class RealLineTalkTest {
         one.intends("setFetch", ""","phone":$phone,"on":true"""); one.intends("yes"); one.intends("no"); until("all my files is on") { it.allFiles == true }
         val found = (desk.find("contract", hand.public(id)) as ComputerDesk.Said.Found).found; says("found: ${found.files.map(ComputerPageWords::detail)}"); val one1 = found.files.first()
         assertEquals("a proof for another one", ComputerDesk.Said.Failed, desk.take(found.list, one1.file, hand.sign(ContractRules.pickText(id, found.list, found.files[1].file)!!, id, ComputerPageWords.Line(""))))
-        val any = ComputerFetch.of(ctx, desk, id, found.list, one1, hand, "Home computer"); any.go()
+        val any = ComputerFetch.of(ctx, desk, id, "contract", found.list, one1, hand, "Home computer"); any.go()
         assertEquals("${any.step.value}", one1.bytes, (any.step.value as? ComputerFetch.Step.Here)?.bytes); any.close(); says("a file from anywhere: ${one1.bytes} bytes")
         one.intends("setFetch", ""","phone":$phone,"on":false"""); until("all my files is off") { it.allFiles == false }
 

@@ -6,8 +6,11 @@ import kotlinx.serialization.json.JsonPrimitive
 /** Who answers the next question to a computer. The iPhone app has the same rule, held by `computer/answers.json`. */
 sealed interface WhoAnswers {
     /** The question names this [model], and never leaves the choice to the computer: that could be another one by the time it arrives. */
-    data class Known(val model: String) : WhoAnswers
-    /** The person has not seen the name of this service here. No question goes there before that. [mayRefuse]: the computer takes a "Not this one". */
+    data class Known(val model: String, /** The question goes at once, and a quiet line says who this is. */ val quietly: NotSeen? = null) : WhoAnswers
+    /**
+     * This service is on the internet, or nobody knows where, and the person has not said yes to it. No question goes there before that.
+     * [mayRefuse]: the computer takes a "Not this one".
+     */
     data class NotSeen(val service: ComputerService, val mayRefuse: Boolean) : WhoAnswers
     data object Nobody : WhoAnswers
     /** The computer was not reached since the app started, so nobody here can say. A state is never kept, see [ComputerStore]. */
@@ -22,7 +25,13 @@ sealed interface WhoAnswers {
                 ComputerDoer.Computer -> Known("computer")
                 is ComputerDoer.Service -> {
                     val service = state.services.firstOrNull { it.service == by.content.service } ?: return Nobody
-                    if (service.service in known.services) Known("service/${service.service}") else NotSeen(service, ComputerCan.Services in can)
+                    val model = "service/${service.service}"; val not = NotSeen(service, ComputerCan.Services in can)
+                    when {
+                        service.service in known.services -> Known(model)
+                        // At home it is the person's own, like the computer itself.
+                        service.runs == ComputerRuns.ThisComputer || service.runs == ComputerRuns.HomeNetwork -> Known(model, not.takeIf { service.service !in known.told })
+                        else -> not
+                    }
                 }
                 ComputerDoer.ThisPhone, ComputerDoer.Nobody -> Nobody
             }
@@ -53,7 +62,7 @@ sealed interface Asked {
  */
 class ComputerQuestion(
     private val question: JsonObject,
-    /** A [AskFor.Task] waits here until the computer can be reached and the person has seen the name, because nobody looks. */
+    /** A [AskFor.Task] waits here until the computer can be reached and the person has said yes where that is needed, because nobody looks. */
     private val use: AskFor,
     private val state: () -> KnownComputer?,
     /** Says why it could not when there is still no state. */

@@ -29,7 +29,7 @@ private final class Here {}
     /// Any file of the computer: found, confirmed by the person, and then fetched like one of a folder.
     @Test(.timeLimit(.minutes(1))) func aFileFromAnywhereComesOnlyWithTheHandOfThePerson() async throws {
         let real = try await connect(), desk = ComputerDesk(store, PretendComputers.first, line: { _, _ in real }, now: { 1_798_100_000 }), mine = try #require(await pretend.open(PretendComputers.first))
-        func fetch(_ f: ComputerFound) -> ComputerFetch { ComputerFetch(desk, computer: PretendComputers.first, list: f.list, f.files[0], key: pretend, from: "Studio") }
+        func fetch(_ f: ComputerFound) -> ComputerFetch { ComputerFetch(desk, computer: PretendComputers.first, words: "notes", list: f.list, f.files[0], key: pretend, from: "Studio") }
         func end(_ words: String, _ f: ComputerFetch) async -> ComputerFetch.Step { pretend.set(words); await f.go(); return f.step }
         #expect(await desk.find("notes", pickKey: mine) == .notSwitchedOn)
         pretend.set("anyfile")
@@ -61,7 +61,7 @@ private final class Here {}
         let real = try await connect(), desk = ComputerDesk(store, PretendComputers.first, line: { _, _ in real }, now: { 1_798_100_000 }), hand = Hand(pretend)
         pretend.set("anyfile")
         guard case .found(let found) = await desk.find("notes", pickKey: try #require(await pretend.open(PretendComputers.first))) else { Issue.record("nothing was found"); return }
-        let f = ComputerFetch(desk, computer: PretendComputers.first, list: found.list, found.files[0], key: hand, from: "Studio")
+        let f = ComputerFetch(desk, computer: PretendComputers.first, words: "notes", list: found.list, found.files[0], key: hand, from: "Studio")
         hand.back = { await f.back() }
         hand.under = { [pretend] in pretend.set("off") }; await f.go()
         #expect(f.step == .not(.there(.notReached)) && hand.hands == 1)

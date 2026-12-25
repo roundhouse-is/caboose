@@ -2,9 +2,10 @@ import CryptoKit
 import CryptoTokenKit
 import Foundation
 import LocalAuthentication
+import Synchronization
 
-/// With it the person picks a file that the computer found: face, finger or code are asked for each time, and the computer gets a signature that is
-/// good for that file alone. See `ContractRules.pickText`. Each computer has its own, so no two of them can tell by it that they know the same phone,
+/// With it the person picks a file that the computer found: each one gets a signature that is good for that file alone and only
+/// once, and face, finger or code hold for a few minutes, see `PickUnlock`. See `ContractRules.pickText`. Each computer has its own, so no two of them can tell by it that they know the same phone,
 /// and it goes with its computer.
 nonisolated protocol PickKey: Sendable {
     /// The public half as the computer takes it, made at the first time. Nil when this phone has no code.
@@ -12,6 +13,26 @@ nonisolated protocol PickKey: Sendable {
     /// Nil when the person did not confirm it. `reads` is what they read, see `ComputerPageWords.confirm`.
     func sign(_ text: String, _ computer: ComputerId, _ reads: ComputerPageWords.Line) async -> String?
 }
+
+/// One unlock holds for some minutes, whichever file or computer it was for. `Open` is what the person has opened.
+nonisolated final class PickUnlock<Open: Sendable>: Sendable {
+    private let held = Mutex<(open: Open, at: Int64)?>(nil), now: @Sendable () -> Int64
+    init(now: @escaping @Sendable () -> Int64) { self.now = now }
+    /// `sign` asks the person when what it gets was not opened yet, and is nil when they said no.
+    @concurrent func sign(new: @Sendable () -> Open, _ sign: @Sendable (Open) async -> String?) async -> String? {
+        let kept = held.withLock { h in if let at = h?.at, !(0..<pickHolds).contains(now() - at) { h = nil }; return h?.open }
+        if let kept, let signed = await sign(kept) { return signed }
+        held.withLock { $0 = nil }
+        // The person said no to a sheet that came for the old one.
+        if kept != nil { return nil }
+        let open = new()
+        guard let signed = await sign(open) else { return nil }
+        held.withLock { $0 = (open, now()) }
+        return signed
+    }
+}
+/// In milliseconds.
+nonisolated let pickHolds: Int64 = 5 * 60_000
 
 /// The key in the Secure Enclave. It signs only after face, finger or code, and is worth nothing once the phone has no code any more.
 nonisolated struct PhonePickKey: PickKey {
@@ -38,7 +59,14 @@ nonisolated struct PhonePickKey: PickKey {
     }
 
     @concurrent func sign(_ text: String, _ computer: ComputerId, _ reads: ComputerPageWords.Line) async -> String? {
-        let asks = LAContext()
+        await Self.unlock.sign(new: { Hand() }) { await signed(text, computer, reads, $0.asks) }
+    }
+    /// What the person has opened. The system takes it on any thread.
+    private struct Hand: @unchecked Sendable { let asks = LAContext() }
+    /// One for the whole app. It counts on while the phone sleeps.
+    private static let unlock = PickUnlock<Hand> { Int64(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1_000_000) }
+
+    private func signed(_ text: String, _ computer: ComputerId, _ reads: ComputerPageWords.Line, _ asks: LAContext) async -> String? {
         asks.localizedReason = "\(reads.title). \(reads.rest)"
         guard let key = Self.kept(computer, asks) else { return nil }
         do { return try key.signature(for: Data(text.utf8)).derRepresentation.base64EncodedString() } catch {

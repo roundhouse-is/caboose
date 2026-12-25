@@ -221,7 +221,7 @@ import Testing
         // It says no word before the end, so there is nothing to begin with when its service goes.
         let wordless = Task { await desk.ask("q-4", question.filter { $0.key != "stream" } + [.init("stream", .bool(false))]) { _ in } }
         _ = try await Self.soon { first.value ? true : nil }
-        _ = try await Self.soon { () async throws -> Bool? in do { _ = try await ComputerBound.within(.seconds(1)) { try await calls.question(3, "q-4", nil, from: 0) { _ in } }; return nil } catch let e as URLError where e.code == .timedOut { return true } catch is ComputerRefused { return nil } }
+        _ = try await Self.soon { () async throws -> Bool? in do { _ = try await ComputerBound.within(.seconds(1)) { try await calls.question(3, "q-4", nil, from: 0, for: .question) { _ in } }; return nil } catch let e as URLError where e.code == .timedOut { return true } catch is ComputerRefused { return nil } }
         try await one.intends("removeService", #","service":\#(number)"#); try await one.intends("yes")
         let begun = await under.value, ended = await wordless.value; try await one.holds(false)
         if case .not(_, let refusal?) = begun { #expect(refusal.why == .failed) } else { Issue.record("\(begun)") }
@@ -237,7 +237,7 @@ import Testing
         says("found: \(found.files.map { ComputerPageWords.detail($0) })"); let any = found.files[0]
         let wrong = try #require(ContractRules.pickText(computer: id, list: found.list, file: found.files[1].file)), proof = try #require(await hand.sign(wrong, id, .init(title: "")))
         #expect(await desk.take(found.list, any.file, proof: proof) == .failed, "a proof for another one")
-        let fetch = ComputerFetch(desk, computer: id, list: found.list, any, key: hand, from: "Home computer"); await fetch.go()
+        let fetch = ComputerFetch(desk, computer: id, words: "contract", list: found.list, any, key: hand, from: "Home computer"); await fetch.go()
         if case .here(_, _, let bytes) = fetch.step { #expect(bytes == any.bytes); says("a file from anywhere: \(bytes) bytes") } else { Issue.record("\(fetch.step)") }
         await fetch.close()
         try await one.intends("setFetch", #","phone":\#(phone),"on":false"#); try await until("all my files is off") { desk.view.allFiles == false }

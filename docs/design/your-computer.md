@@ -21,7 +21,7 @@ It replaces the first idea, the [paired desktop worker](desktop-worker.md). Prog
 | Ask | Chats can run on the computer's AI. When the computer is busy, paused, asleep or switched off, the app says which, and the question is kept |
 | AI services | A service that was added at the computer can answer too. The phone shows who answers, and a person can say no to a service |
 | Folders | Caboose's own folder at the computer, and folders a person added there |
-| Any other file | "Get me the rental contract." The phone shows what was found, and the person picks and confirms with face, finger or PIN. The AI does not see that list, and reads the file only after a yes |
+| Any other file | "Get me the rental contract." The phone shows what was found, and the person picks. Face, finger or PIN opens the files for 5 minutes. The AI does not see that list, and reads the file only after a yes |
 | Small jobs | Smaller copies of photos, joined PDFs, photos sorted into folders, with **Undo** for 7 days |
 | Websites | Caboose looks things up on a website where the person signed in at the computer, and asks before it changes anything |
 | Planned tasks | A task for 7 in the morning runs at 7, also when the phone sleeps and would be late |
@@ -134,26 +134,27 @@ The phone finds any file of the computer only while **All my files** is on for i
 | It is off | One sentence behind the way to add a folder, which is the smaller step: where the switch is. There is no button that could only fail |
 | It is switched on there | **All my files** stands under the folders at once. It leads to a search by name. The computer does at most two searches at a time, so a tap on **Search** begins one, not each letter |
 | Something was found | Name, place and size, the newest first, and whether there may be more. Only the person sees this list |
-| The person taps a file | The phone asks for face, finger or PIN, and says which file comes from where. It signs for this one file with a key that opens only after that. Each computer has a key of its own, which goes when the computer is disconnected. When the computer cannot be reached, only a tap asks again. Then the file comes like one of a folder |
+| The person taps a file | The phone asks for face, finger or PIN, and says which file comes from where. That holds for 5 minutes, as in [Your health](health-folder.md), for every file and every computer. The phone signs for each file by itself, with a key that opens only after that, and never sends the same signature twice. Each computer has a key of its own, which goes when the computer is disconnected. When the computer cannot be reached, only a tap asks again. Then the file comes like one of a folder |
 | The person does not confirm it | Nothing is fetched, and **Try again** asks once more |
 | The phone has no screen lock | It says that it needs one. There is no search |
-| The list is older than 10 minutes | The computer has let go of it. The phone says to search again |
+| The list is older than 10 minutes, or has brought 200 files | The computer has let go of it. The phone searches for the same words again and takes the file of the same name in the same place, without a word. When it is not there, the phone says to search again |
 | It is switched off while the page is open | The page says so, with both ways to change it |
 
 The words name the switch and its place as the app on the computer does. They stand in one place in the code of each phone.
 
 ## Who answers
 
-The computer says whether it answers by itself or through one of its services. The rule for that is built on both phones, and so is the way of a question over the line. The chat does not ask a computer yet, so nobody sees this line.
+The computer says whether it answers by itself or through one of its services. The rule for that is built on both phones, and so is the way of a question over the line. A yes is needed only for a service that is not at home. The chat does not ask a computer yet, so nobody sees this line.
 
 | What is so | What the phone does |
 |---|---|
-| A service answers whose name this phone has not shown for this computer | The question waits. A line above the message field says the name and, when the computer said it, where the service runs: on that computer, in its network or on the internet. **Go on** sends the question |
+| A service answers that runs on that computer or in its network | The question goes at once, also from work in the background. A quiet line says the name and where it runs, once for each service, with **Not this one** |
+| A service answers that runs on the internet, or the computer does not say where, and the person has not said yes to it here | The question waits. A line above the message field says the name and, when the computer said it, where the service runs. **Go on** sends the question |
 | The person says **Not this one** | The computer hears it, and says who answers instead. Another new name brings the line again. The page of the computer has the way back, **Use it again** |
-| Work in the background has a question | It waits until the person has seen the name |
-| The name was seen before | The question goes. The phone remembers the service by its id, also over a restart |
+| Work in the background has a question for such a service | It waits until the person has said yes |
+| The person said yes before | The question goes. The phone remembers the service by its id, also over a restart. The quiet line is no yes, so a service that moves to the internet is asked about |
 | The phone was started again and the computer is off | The phone says that the computer cannot be reached, never that nobody answers there. Work in the background waits for it |
-| Somebody else answers by the time the question arrives | Each question names the one that was shown, so the computer refuses it. The phone asks again who answers, and sends the same question only to somebody whose name was seen |
+| Somebody else answers by the time the question arrives | Each question names the one that was shown, so the computer refuses it. The phone asks again who answers, and sends the same question only to somebody at home or with a yes |
 | The service is removed before the first word | One sentence says that it has ended, and that the person can ask again |
 | The line breaks in the middle | The rest is fetched from where it stopped. Nothing is asked twice |
 
@@ -186,7 +187,14 @@ Caboose never buys or pays at the computer. It fills the basket, says the sum an
 
 The question always comes on the phone, as an amber card with facts: what, how many, where, and a sum that stands on it, such as that of a bill. The phone writes the sentence, so that no website can speak as Caboose. A yes holds for exactly what the card shows. If the page has changed since, a new card comes. A task that meets a question at night stops there and waits for the person.
 
-Asking is the default, as for every other tool, see [Approvals are the user's to set](../adr/0003-approvals-are-the-users-to-set.md). Auto mode answers every question of a computer too, and none of them is about paying. How a lasting yes works for a computer is [still open](#still-open).
+Asking is the default, as for every other tool, see [Approvals are the user's to set](../adr/0003-approvals-are-the-users-to-set.md). Auto mode answers every question of a computer too, and none of them is about paying. No page and no tool of the phone uses websites of a computer yet. The table says what the part that builds them does.
+
+| With auto mode on | What the phone does |
+|---|---|
+| A website card comes | It answers at once with `yes: rule` |
+| The computer says `notAllowed` to that | It shows the card and waits for a tap, without an error. A computer up to `1f12b752` does so for every website card. A later one takes the rule, but not for a control without a name or of a kind it does not know, for the mouse, and for a card with a sum |
+
+How a lasting yes works for a computer is [still open](#still-open).
 
 ## The contract in short
 

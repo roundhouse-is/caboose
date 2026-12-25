@@ -479,7 +479,7 @@ private fun FolderPage(id: String, folder: String, name: String, onBack: () -> U
         dismissButton = { TextAction(ComputerPageWords.KEEP, C.text) { asks = false } })
 }
 
-/** Any file of the computer, as long as somebody there lets this phone. Only the person sees what is found, and confirms each file. */
+/** Any file of the computer, as long as somebody there lets this phone. Only the person sees what is found, and it opens with face, finger or PIN. */
 @Composable
 private fun AnyFilePage(id: String, name: String, onBack: () -> Unit) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val keys = LocalSoftwareKeyboardController.current
@@ -497,14 +497,16 @@ private fun AnyFilePage(id: String, name: String, onBack: () -> Unit) {
     var said by remember { mutableStateOf<ComputerDesk.Said?>(null) }
     // A tap opens it, and nothing else does.
     var opened by remember { mutableStateOf<Pair<String, ComputerFoundFile>?>(null) }
+    // What the found files were searched with, whatever is typed since.
+    var searched by remember { mutableStateOf("") }
     // Switched on again there: what was said before that counts for nothing.
     LaunchedEffect(view.allFiles) { if (said == ComputerDesk.Said.NotSwitchedOn) said = null }
     fun search() {
         if (going || words.isBlank()) return
-        going = true; said = null; keys?.hide()
-        scope.launch { val mine = key.public(id); locks = mine != null; said = mine?.let { desk.find(words, it) }; going = false }
+        going = true; said = null; searched = words; keys?.hide()
+        scope.launch { val mine = key.public(id); locks = mine != null; said = mine?.let { desk.find(searched, it) }; going = false }
     }
-    opened?.let { file -> ComputerFilePage(desk, file, name, { ComputerFetch.of(it, desk, id, file.first, file.second, key, name) }) { opened = null }; return }
+    opened?.let { file -> ComputerFilePage(desk, file, name, { ComputerFetch.of(it, desk, id, searched, file.first, file.second, key, name) }) { opened = null }; return }
     ComputerPage(ComputerPageWords.ALL_FILES, onBack) {
         Top(desk, view, standing, name)
         val off = view.allFiles != true || said == ComputerDesk.Said.NotSwitchedOn

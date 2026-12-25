@@ -110,7 +110,7 @@ class ComputerFetch(
     private val opens: (File) -> Boolean = { true },
     /** Whether the computer paused, asked when the bytes end too early. */
     private val paused: suspend () -> ComputerDesk.Said.Paused? = { null },
-    /** Whether [ask] asks the person for face, finger or PIN. It does so only after a tap, because that alone puts the page to the front again. */
+    /** Whether [ask] may ask the person for face, finger or PIN. It does so only after a tap, because that alone puts the page to the front again. */
     private val confirms: Boolean = false,
 ) {
     sealed interface Step {
@@ -251,10 +251,10 @@ class ComputerFetch(
         }
 
         fun of(ctx: Context, desk: ComputerDesk, folder: ComputerId, item: ComputerItem) = of(ctx, desk, item) { desk.open(folder, item.path) }
-        /** One that was found anywhere. The person confirms it each time that the computer is asked for it. */
-        fun of(ctx: Context, desk: ComputerDesk, computer: ComputerId, list: ComputerId, file: ComputerFoundFile, key: PickKey, from: String) = of(ctx, desk, ComputerItem(file.name, file.name, null, file.bytes, file.changed), confirms = true) {
-            val proof = ContractRules.pickText(computer, list, file.file)?.let { key.sign(it, computer, ComputerPageWords.confirm(file, from)) }
-            if (proof == null) ComputerDesk.Said.NotConfirmed else desk.take(list, file.file, proof)
+        /** One that was found anywhere with [words]. Each time that the computer is asked for it, it is signed for anew. */
+        fun of(ctx: Context, desk: ComputerDesk, computer: ComputerId, words: String, list: ComputerId, file: ComputerFoundFile, key: PickKey, from: String): ComputerFetch {
+            val pick = desk.Pick(words, list, file, { key.public(computer) }) { key.sign(it, computer, ComputerPageWords.confirm(file, from)) }
+            return of(ctx, desk, ComputerItem(file.name, file.name, null, file.bytes, file.changed), confirms = true, pick::take)
         }
         private fun of(ctx: Context, desk: ComputerDesk, item: ComputerItem, confirms: Boolean = false, ask: suspend () -> ComputerDesk.Said) = ComputerFetch(item, ask, desk::bytes, desk::have,
             File(folder(ctx), "${System.nanoTime()}"), { ComputerBuild.free ?: ctx.cacheDir.usableSpace }, { ComputerBuild.mobile ?: ctx.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered },
