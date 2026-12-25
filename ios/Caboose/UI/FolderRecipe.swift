@@ -494,7 +494,7 @@ struct BillsSubPage: View {
     private func page(_ title: String, @ViewBuilder _ rows: () -> some View) -> some View {
         VStack(spacing: 0) {
             List { rows() }.listStyle(.plain).scrollContentBackground(.hidden).grounded()
-            if let back { UndoBar(said: back.said, undo: { back.undo(); self.back = nil }) }
+            .passing { if let back { UndoBar(said: back.said, undo: { back.undo(); self.back = nil }, gone: { self.back = nil }) } }
         }
         .task(id: back?.id) { if back != nil, (try? await Task.sleep(for: .seconds(FolderRenameSheet.undoSeconds))) != nil { back = nil } }
         .background(Ink.ground).navigationTitle(title).toolbarTitleDisplayMode(.inline)
@@ -569,21 +569,17 @@ struct BillCasePage: View {
                                 Text(c.name).voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                                 Rule(heavy: true)
                             }
-                            .id("top")
-                            // The receipt stands in the page under the name, so it covers nothing and is seen with the state it changed.
-                            if let back { UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }, inline: true) }
                             if BillsPage.asks(c), f.state == .kept {
                                 MissingPart(folder: f, bill: c, cases: view.cases, state: state, today: today, covered: Set(view.medical.keys), paper: { ticket = $0 }, mail: { read($0, view) }) { said, undo in back = Back(said: said, undo: undo) } show: { reader.scrollTo($0) }.id(c.info.missing + [c.info.why])
                             } else { page(f, c, view, state) }
                         } else {
-                            if let back { UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }, inline: true) }
                             Text("This bill is no longer in the folder.").voice(.body).fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     .padding(20).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .scrollDismissesKeyboard(.interactively)
-                .onChange(of: back?.id) { if back != nil { withAnimation { reader.scrollTo("top", anchor: .top) } } }
+                .passing { if let back { UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }, gone: { self.back = nil }) } }
             }
             .navigationTitle(c?.name ?? "Bill")
             .toolbar {

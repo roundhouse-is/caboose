@@ -360,7 +360,8 @@ fun TimetableScreen(
         ScreenBar("Timetable") { IconBtn(Ic.Plus, "New run") { sheet = true } }
         mailBanner?.let { note -> TurnBanner(note) { mailBanner = null } }
         if (replying?.third == true) ReplyWaits()
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        UnderMessage(Modifier.weight(1f), message = { PassingMessage(snack, Modifier.fillMaxWidth()) }) { room ->
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).padding(bottom = room), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             YourTurnSection(
                 board = board,
                 gates = openGates,
@@ -464,9 +465,6 @@ fun TimetableScreen(
                 }
             }
         }
-        // Keep the Undo bar outside the scrolling list so it never covers a row's Done button.
-        if (snack.currentSnackbarData != null) {
-            PassingMessage(snack, Modifier.fillMaxWidth().background(C.bg).padding(horizontal = 16.dp, vertical = 8.dp))
         }
     }
     }

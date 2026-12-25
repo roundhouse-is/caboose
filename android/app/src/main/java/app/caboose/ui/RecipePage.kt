@@ -381,10 +381,12 @@ internal fun headText() = T.bold.copy(fontSize = 20.sp, lineHeight = 26.sp)
 
 /** A page of Your bills over the folder. */
 @Composable
-internal fun Shown(title: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit = {}, scroll: androidx.compose.foundation.ScrollState = rememberScrollState(), content: @Composable ColumnScope.() -> Unit) = FullScreenDialog(C.bg, onBack) {
+internal fun Shown(title: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit = {}, scroll: androidx.compose.foundation.ScrollState = rememberScrollState(), snack: SnackbarHostState? = null, content: @Composable ColumnScope.() -> Unit) = FullScreenDialog(C.bg, onBack) {
     Column(Modifier.fillMaxSize().background(C.bg).safeDrawingPadding()) {
         ScreenBar(title, calm = true, leading = { IconBtn(Ic.Back, "Back to Your bills", onClick = onBack) }, actions = actions)
-        Column(Modifier.weight(1f).imePadding().verticalScroll(scroll).padding(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp), content = content)
+        UnderMessage(Modifier.weight(1f).imePadding(), message = { snack?.let { PassingMessage(it, Modifier.fillMaxWidth()) } }) { room ->
+            Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp).padding(bottom = room), verticalArrangement = Arrangement.spacedBy(18.dp), content = content)
+        }
     }
 }
 

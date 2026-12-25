@@ -35,8 +35,9 @@ struct FilesView: View {
         }
         .groundedFlush()
         .navigationTitle("Files").toolbarTitleDisplayMode(.inline).toolbar { bar(papers + files + drawn) }.navigationBarBackButtonHidden(desk.chosen != nil)
+        .passing { DeletedSaid(); PrivateSaid() }
         .safeAreaInset(edge: .bottom, spacing: 0) { together(papers + files + drawn) }
-        .undoes().saysPrivate().files(desk)
+        .files(desk)
         .onChange(of: pictures.filter { router.there(.picture($0)) }.map(\.id), initial: true) { desk.pictures = pictures.filter { router.there(.picture($0)) } }
     }
 
@@ -282,12 +283,12 @@ struct SystemShare: UIViewControllerRepresentable {
 }
 
 /// Says what was deleted and brings it back, over every list that it was deleted from.
-private struct Undoes: ViewModifier {
+struct DeletedSaid: View {
     @Environment(Router.self) private var router
-    func body(content: Content) -> some View {
-        content.safeAreaInset(edge: .bottom) {
+    var body: some View {
+        VStack(spacing: 0) {
             if case let all = router.removal.things, !all.isEmpty {
-                UndoBar(said: Filed.deleted(all)) { router.removal.undo() }
+                UndoBar(said: Filed.deleted(all), undo: { router.removal.undo() }, gone: { router.removal.finish() })
             }
         }
         .animation(.snappy(duration: 0.22), value: router.removal.things)
@@ -297,8 +298,9 @@ private struct Undoes: ViewModifier {
 struct UndoBar: View {
     let said: String, undo: (() -> Void)?
     var open: (() -> Void)? = nil
-    /// In the page itself, at its margins, and not over its bottom.
-    var inline = false
+    /// Takes the line away: a swipe down or to a side, or the escape of VoiceOver.
+    let gone: () -> Void
+    @State private var pulled = CGSize.zero
     /// Room above and below the words that grows with the text, so wrapped words never touch the edge of the bar.
     @ScaledMetric(relativeTo: .footnote) private var room: CGFloat = 6
     @Environment(\.dynamicTypeSize) private var type
@@ -321,11 +323,30 @@ struct UndoBar: View {
                 }
             }
         }
-            .frame(minHeight: 44).padding(.vertical, room).padding(.horizontal, 16).background(Ink.text, in: .rect(cornerRadius: 14)).padding(.horizontal, inline ? 0 : 16).padding(.bottom, inline ? 0 : 8)
+            .frame(minHeight: 44).padding(.vertical, room).padding(.horizontal, 16).background(Ink.text, in: .rect(cornerRadius: 14)).padding(.horizontal, 16).padding(.bottom, 8)
+            .offset(pulled)
+            .gesture(DragGesture(minimumDistance: 12)
+                .onChanged { pulled = CGSize(width: abs($0.translation.width) > abs($0.translation.height) ? $0.translation.width : 0, height: max(0, $0.translation.height)) }
+                .onEnded { d in if abs(d.translation.width) > 80 || d.translation.height > 24 { gone() } else { withAnimation(.snappy) { pulled = .zero } } })
+            .accessibilityAction(.escape, gone)
             .onAppear { AccessibilityNotification.Announcement(said).post() }
     }
 }
 
+/// A line that passes, over the foot of what scrolls and just above what is fixed under it, so nothing moves for it. The page gets room at
+/// its end, so that its last row can be scrolled free. The room stays when the line goes, as the end of the page would jump.
+private struct Passing<Line: View>: ViewModifier {
+    @ViewBuilder let line: Line
+    @State private var room: CGFloat = 0
+    func body(content: Content) -> some View {
+        content.contentMargins(.bottom, room > 0 ? room : nil, for: .scrollContent)
+            .overlay(alignment: .bottom) {
+                VStack(spacing: 0) { line }.frame(maxWidth: .infinity)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room = max(room, $0) }
+            }
+    }
+}
+
 extension View {
-    func undoes() -> some View { modifier(Undoes()) }
+    func passing(@ViewBuilder _ line: () -> some View) -> some View { modifier(Passing(line: line)) }
 }

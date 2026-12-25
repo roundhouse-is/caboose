@@ -28,9 +28,7 @@ struct FoldersPage: View {
         .listStyle(.plain).scrollContentBackground(.hidden).groundedFlush()
         .navigationTitle("Folders").toolbarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .principal) { Text("FOLDERS").voice(.display(24)).accessibilityLabel("Folders") } }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if let back { UndoBar(said: back.said, undo: { back.undo(); self.back = nil }).padding(.bottom, 8) }
-        }
+        .passing { if let back { UndoBar(said: back.said, undo: { back.undo(); self.back = nil }, gone: { self.back = nil }).padding(.bottom, 8) } }
         .task(id: back?.id) {
             if back != nil, (try? await Task.sleep(for: .seconds(FolderRenameSheet.undoSeconds))) != nil { back = nil }
         }

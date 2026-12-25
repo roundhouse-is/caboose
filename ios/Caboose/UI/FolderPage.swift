@@ -221,9 +221,10 @@ struct FolderPage: View {
     /// The questions asked from the box at the foot, see docs/design/folder-work.md.
     private var asking: FolderAsking { router.asking(id) }
     private var folder: Folder? { found.first }
+    @State private var relookSeen = false
     /// The message of a relook line, or nil when no old picture was looked at again.
     private var relookLine: String? {
-        guard let folder, folder.state != .removed, !isHealthLocked else { return nil }
+        guard let folder, folder.state != .removed, !isHealthLocked, !relookSeen else { return nil }
         let n = Set((folder.isBills ? state.mails : folder.mails).filter { $0.isPaper && $0.place == .inside && $0.photoBy == PhotoLook.byOld }.map { $0.file?.name ?? "row-\($0.id)" }).count
         if n == 0 { return nil }
         return n == 1 ? "Some words on an older picture no longer count here." : "Some words on \(n) older pictures no longer count here."
@@ -431,13 +432,15 @@ struct FolderPage: View {
                 onKeepBoth: { if let f = folder { desk.word(f) { $0.keepBothTerms(f, c.first.entry.id, c.second.entry.id) } } })
         }
         VStack(spacing: 0) {
-            healthSheets(shopSheets(base))
+            healthSheets(shopSheets(base)).passing {
+                if picking {} else if let back {
+                    UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }, open: back.open.map { open in { open(); self.back = nil } }, gone: { self.back = nil })
+                } else if let relookLine {
+                    UndoBar(said: relookLine, undo: undoRelook, gone: { relookSeen = true })
+                }
+            }
             if picking {
                 FolderPickBar(count: picked.count, onMove: { if !picked.isEmpty { moving = FolderMoveTarget.of(mails: pickedMails()) } }, onOut: { let l = pickedMails(); picking = false; picked = []; if !l.isEmpty { notThese(l) } }, onCancel: { picking = false; picked = [] })
-            } else if let back {
-                UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }, open: back.open.map { open in { open(); self.back = nil } })
-            } else if let relookLine {
-                UndoBar(said: relookLine, undo: undoRelook)
             }
         }
             .modifier(FolderWorkHost(asking: asking, name: folder?.shown ?? "Folder", box: asks(folder) && !picking))

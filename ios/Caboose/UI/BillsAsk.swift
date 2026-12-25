@@ -318,7 +318,7 @@ struct FindMailPage: View {
                 }
             }
             .listStyle(.plain).scrollContentBackground(.hidden).scrollDismissesKeyboard(.interactively).grounded()
-            if let back { UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }) }
+            .passing { if let back { UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }, gone: { self.back = nil }) } }
         }
         .task(id: back?.id) { if back != nil, (try? await Task.sleep(for: .seconds(FolderRenameSheet.undoSeconds))) != nil { back = nil } }
         .background { Color.clear.choices(Binding { about != nil } set: { if !$0 { about = nil } }, about.map { locked[$0.id] ?? MailText.header($0.subject) } ?? "") { about.map(choices) ?? [] } }

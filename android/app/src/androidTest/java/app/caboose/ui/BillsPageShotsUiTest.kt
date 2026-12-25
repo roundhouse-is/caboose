@@ -149,6 +149,7 @@ class BillsPageShotsUiTest {
         // Where the account is copied or shown as a code, the same warning stands beside it.
         fun warned() = page.waitUntil("the warning stands beside the account", 10_000) { page.onAllNodesWithText("New account. Last time it ended in 000. Call them on a number you already have.").fetchSemanticsNodes().size == 2 }
         fun shut() { inst.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK); page.waitForIdle() }
+        page.noMessage()
         down("Copy details"); tap("Copy details"); waits("Copy one field at a time"); warned(); sheet = true; shot("35-copy"); sheet = false; shut()
         // The code is on white in both looks, for the camera.
         down("Show the code"); tap("Show the code"); waits("For a second device."); warned(); shot("35-code", "light"); shut()
@@ -200,7 +201,7 @@ class BillsPageShotsUiTest {
         open(BillsPageSeed.Mode.SENT); waits("Have a look"); waits("12,450.00"); shot("36-page"); down("not counted"); shot("36-page-2"); down("Invoices you sent"); waits("1 invoice, nothing to pay"); shot("36-page-3")
         open(BillsPageSeed.Mode.SENT, "Beispiel Studio OU"); waits("Did you send this invoice?"); assertTrue(!there("bank app") && !there("Other ways")); shot("37-question"); down("Yes, I sent it"); shot("37-question-2")
         tap("No, I have to pay it"); waits("Pay by Thu 14 Jan 2027"); shot("37-no"); tap("Undo"); waits("Did you send this invoice?")
-        tap("Did you send this invoice?"); tap("Yes, I sent it"); waits("2 invoices, nothing to pay"); assertTrue(!there("Did you send this invoice?")); down("Invoices you sent"); tap("Invoices you sent"); waits("From Beispiel Studio OU"); shot("38-sent")
+        tap("Did you send this invoice?"); tap("Yes, I sent it"); waits("2 invoices, nothing to pay"); assertTrue(!there("Did you send this invoice?")); page.noMessage(); down("Invoices you sent"); tap("Invoices you sent"); waits("From Beispiel Studio OU"); shot("38-sent")
         page.onAllNodesWithContentDescription("The invoice to Muster GmbH is a bill I have to pay").onFirst().performScrollTo().performClick(); waits("It is a bill to pay"); shot("38-sent-back"); back(); waits("Beispiel Studio OU")
         open(BillsPageSeed.Mode.SENT, ""); waits("Caboose could not read who it is from"); shot("39-nameless"); down("Other ways"); shot("39-nameless-2")
         open(BillsPageSeed.Mode.SENT, "Harbour Print"); waits("Do you have to pay this?"); waits("This may be paid already."); assertTrue(!there("bank app")); shot("41-paid-already"); down("I have to pay it"); shot("41-paid-already-2")

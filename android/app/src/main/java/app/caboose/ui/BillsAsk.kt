@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Snackbar
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -99,9 +97,8 @@ internal fun MissingPage(f: Folder, c: BillCase, cases: List<BillCase>, state: F
         FolderDesk.word(ctx, f.id) { w -> val ids = w.oldPaid(f.id, setOf(c.id)).ifEmpty { return@word }; scope.launch { if (snack.offerUndo(ctx, "Marked paid")) FolderDesk.word(ctx, f.id) { it.untell(f.id, ids) } } }
         onBack()
     }
-    Shown(c.name, onBack) {
-        // What was said before this question came up can still be taken back.
-        if (snack.currentSnackbarData != null) SnackbarHost(snack, Modifier.fillMaxWidth()) { Snackbar(it, actionOnNewLine = bigText()) }
+    // What was said before this question came up can still be taken back.
+    Shown(c.name, onBack, snack = snack) {
         val paper = c.current; val m = paper?.let { p -> state.mails.firstOrNull { it.id == p.mail } }
         val look = paperPage(listOfNotNull(m?.id), covered)
         if (m != null && !look.unlock) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -189,8 +186,7 @@ internal fun SentPage(f: Folder, sent: List<BillsPage.Sent>, /** The rows under 
         val old = w.sentBill(f.id, s.id, sent = false).ifEmpty { return@word }
         scope.launch { if (snack.offerUndo(ctx, "It is a bill to pay")) FolderDesk.word(ctx, f.id) { it.undo(f.id, entries = old) } }
     }
-    Shown("Invoices you sent", onBack) {
-        if (snack.currentSnackbarData != null) SnackbarHost(snack, Modifier.fillMaxWidth()) { Snackbar(it, actionOnNewLine = bigText()) }
+    Shown("Invoices you sent", onBack, snack = snack) {
         Text(if (sent.isEmpty()) "Nothing here any more." else "Others pay these to you, so there is nothing to pay.", style = T.body, color = C.text)
         for (one in sent.take(shown)) key(one.id) { val s = if (lockHides(one.hidden(covered))) one.shut else one; Panel { Column(Modifier.fillMaxWidth()) {
             MoneyRow(s.name, s.amount, s.line, Lamp.none, "", listOf(if (s.name == BillSide.NAMELESS) s.name else "Invoice to ${s.name}", s.amount, s.line).filter { it.isNotEmpty() }.joinToString(". ") + ".") { onPaper(s.mail) }
@@ -228,8 +224,7 @@ internal fun FindMailPage(f: Folder, mail: BillsMail?, state: FolderState, today
     }
     fun takeBack(e: FolderEntry) = FolderDesk.word(ctx, f.id) { w -> val old = w.takeBack(f.id, e.id).ifEmpty { return@word }
         scope.launch { if (snack.offerUndo(ctx, BillVendor.TOOK_BACK)) FolderDesk.word(ctx, f.id) { it.undo(f.id, entries = old) } } }
-    Shown("Which mail is it?", onBack) {
-        if (snack.currentSnackbarData != null) SnackbarHost(snack, Modifier.fillMaxWidth()) { Snackbar(it, actionOnNewLine = bigText()) }
+    Shown("Which mail is it?", onBack, snack = snack) {
         Field(q, "Sender or subject", label = "Search your mail") { q = it; found = null }
         if (busy.isNotEmpty()) TaskLine(busy) else if (q.isNotBlank() && found == null) PrimaryButton("Search", Modifier.fillMaxWidth()) { find() }
         if (fault.isNotEmpty()) Text(fault, style = T.body, color = C.accentText, modifier = Told)

@@ -6,8 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Snackbar
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -95,9 +93,7 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
             if (!c.open && !c.settledByPaper) MsgAction("Not paid after all", note = "It goes back to the bills to pay") { unpaid(step?.let { BillCases.paidBy(state, it) }) } else null,
             if (c.open) MsgAction("I sent this invoice", note = "Somebody else pays it, so it is no bill of yours") { sent() } else null,
             if (own.isEmpty()) null else privacy.action(own.any { it.id in covered }) { own.mapNotNull { PrivatePapers.key(ctx, it, files) }.distinctBy { it.hash } }), C.text, "More for this bill", c.name)
-    }, scroll = scroll) {
-        // The receipt stands in the page under the name, so it covers nothing and is seen with the state it changed.
-        if (snack.currentSnackbarData != null) SnackbarHost(snack, Modifier.fillMaxWidth()) { Snackbar(it, actionOnNewLine = bigText()) }
+    }, scroll = scroll, snack = snack) {
         val debit = c.info.paper == BillPaper.DEBIT
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (c.info.amount.isNotEmpty()) BigMoney(c, if (debit) when (c.info.sub.billing) { BillSubs.MONTH -> " a month"; BillSubs.YEAR -> " a year"; else -> "" } else "")

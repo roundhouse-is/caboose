@@ -73,14 +73,7 @@ struct TimetableView: View {
         .navigationTitle("Timetable").toolbarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) } }
         .sheet(isPresented: $sheet) { RunSheet() }
         .safeAreaInset(edge: .top, spacing: 0) { if let mailBanner { TurnBanner(text: mailBanner) { self.mailBanner = nil } } }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if let turnUndo {
-                UndoBar(said: turnUndo.message) { turnUndo.undo(); self.turnUndo = nil }
-                    .padding(.top, 8)
-                    .background(Ink.ground)
-                    .overlay(alignment: .top) { Rule() }
-            }
-        }
+        .passing { if let turnUndo { UndoBar(said: turnUndo.message, undo: { turnUndo.undo(); self.turnUndo = nil }, gone: { self.turnUndo = nil }) } }
         .onChange(of: "\(board.count):\(board.overdueCount)", initial: true) { router.actions.sync(board: board) }
         .task(id: turnUndo?.id) {
             if turnUndo != nil, (try? await Task.sleep(for: .seconds(FolderRenameSheet.undoSeconds))) != nil { turnUndo = nil }

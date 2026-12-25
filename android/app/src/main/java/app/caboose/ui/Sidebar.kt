@@ -66,7 +66,9 @@ fun NavSidebar(current: String, live: Boolean, openId: String?, timetableCount: 
             action(Ic.Search, "Search", Shortcut.Palette.hint, C.text2, onPalette)
             Rule()
             // The list scrolls as one, so a short window or big text never squeezes the chats out.
-            LazyColumn(Modifier.weight(1f)) {
+            // The keyboard of the chat beside it reaches under here, and would hide Undo.
+            UnderMessage(Modifier.weight(1f), Modifier.imePadding(), message = { PassingMessage(snack, Modifier.fillMaxWidth()) }) { room ->
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = room)) {
                 items(Dest.entries.filter { live || it != Dest.Live }, key = { it.route }) { d ->
                     val on = d.route == current || (d == Dest.Chat && current == "chat")
                     val badge = if (d == Dest.Timetable) timetableCount else 0
@@ -87,10 +89,9 @@ fun NavSidebar(current: String, live: Boolean, openId: String?, timetableCount: 
                     }
                 }
             }
+            }
             // Under the list: nothing in it moves when the line goes, and it is seen wherever the list stands.
             NewsLine(inset = 16.dp, keepsRoom = false, onOpen = onNews)
-            // The keyboard of the chat beside it reaches under here, and would hide Undo.
-            PassingMessage(snack, Modifier.imePadding().padding(8.dp))
         }
         Box(Modifier.width(2.dp).fillMaxHeight().background(C.text))
     }

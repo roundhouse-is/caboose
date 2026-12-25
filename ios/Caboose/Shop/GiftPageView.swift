@@ -79,7 +79,7 @@ struct GiftPageView: View {
             .scrollDismissesKeyboard(.interactively)
             // The stack keeps what is scrolled away, so only the position tells when the name has left: 20 points of padding, then its height.
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in nameHidden = nameHeight > 0 && y >= 20 + nameHeight }
-            if let back { UndoBar(said: back.said, undo: { back.undo(); self.back = nil }) }
+            .passing { if let back { UndoBar(said: back.said, undo: { back.undo(); self.back = nil }, gone: { self.back = nil }) } }
         }
         .grounded()
         .navigationTitle(g.idea).toolbarTitleDisplayMode(.inline)

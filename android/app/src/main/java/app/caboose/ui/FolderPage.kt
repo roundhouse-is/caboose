@@ -502,7 +502,12 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                 MsgAction(if (shopRole == app.caboose.shop.ShopPage.SHOPPING) "Delete" else "Delete folder", note = "Your mailbox and chats stay as they are", danger = true) { if (copies.any { !it.gone && it.source != Filed.DIR }) deleting = true else delete(false) }), C.text, "More for this folder", "Folder options")
         }
         // The page scrolls under the gesture bar, and its end stops above it.
-        Column(Modifier.weight(1f).then(spot.top).then(if (asks) Modifier else Modifier.navigationBarsPadding()).verticalScroll(scroll).padding(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        val boxed = asks && appVm != null && !picking
+        UnderMessage(Modifier.weight(1f), if (boxed || picking) Modifier else Modifier.imePadding().navigationBarsPadding(), message = {
+            if (moved != null && !picking && !healthLocked) Swiped({ moved = null }) { MovedBar(movedSaid, onUndo = { moved?.let(::undoMoved) }, onOpen = { moved?.let { r -> moved = null; Links.wanted.value = Place.Folder(r.to) } }) }
+            PassingMessage(snack, Modifier.fillMaxWidth())
+        }) { room ->
+        Column(Modifier.fillMaxSize().then(spot.top).then(if (asks) Modifier else Modifier.navigationBarsPadding()).verticalScroll(scroll).padding(16.dp).padding(bottom = room), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             if (f == null) { Text("This folder is no longer here.", style = T.body, color = C.text); return@Column }
             if (healthLocked) {
                 LockedFolder(
@@ -795,10 +800,9 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             if (!closed && shopRole == null) NoticeParts(f, remind)
             if (shopRole == null && !isHealth) FilingPart(f, state, copies, ready = now?.running != true)
         }
-        if (asks && appVm != null && moved == null && !picking) MessageBox(appVm.caps.collectAsStateWithLifecycle().value.stt, onDictate = { ask(null, mic = true) }) { ask(null) }
+        }
+        if (boxed) MessageBox(appVm.caps.collectAsStateWithLifecycle().value.stt, onDictate = { ask(null, mic = true) }) { ask(null) }
         if (picking) PickBar(picked.size, onMove = { if (picked.isNotEmpty()) moving = moveTargetFor(pickedMails()) }, onOut = { val l = pickedMails(); picking = false; picked = emptySet(); if (l.isNotEmpty()) notThese(l) }, onCancel = { picking = false; picked = emptySet() })
-        if (moved != null && !picking && !healthLocked) MovedBar(movedSaid, onUndo = { undoMoved(moved!!) }, onOpen = { val r = moved!!; moved = null; Links.wanted.value = Place.Folder(r.to) })
-        PassingMessage(snack, Modifier.fillMaxWidth())
     }
         AppLockUi.UnderLock(isHealth) {
         if (workAll && f != null) WorkAll(f.shown, work, onOpen = { ask(it.id) }, onRetry = { ask(it.id, retry = true) }) { workAll = false }

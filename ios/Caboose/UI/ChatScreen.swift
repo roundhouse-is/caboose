@@ -73,7 +73,8 @@ struct ChatScreen: View {
             .onChange(of: lockedHealthFolder == nil, initial: true) { _, open in if open { wasOpen = true } else { chatMenu = false } }
             .grounded()
             .safeAreaInset(edge: .top, spacing: 0) { if lockedHealthFolder == nil { notices } }
-            .safeAreaInset(edge: .bottom, spacing: 0) { if lockedHealthFolder == nil { PrivateSaid(); Composer(chat: chat, typing: $typing, toEnd: follows || chat.empty || approvalAnchor != nil ? nil : { follow(); withAnimation { toEnd() } }, onConnections: { chat.watchSettings(); settingsFocus = .connections; settings = true }) { router.startLive(in: chat, origin: .chat) } } }
+            .safeAreaInset(edge: .bottom, spacing: 0) { if lockedHealthFolder == nil { Composer(chat: chat, typing: $typing, toEnd: follows || chat.empty || approvalAnchor != nil ? nil : { follow(); withAnimation { toEnd() } }, onConnections: { chat.watchSettings(); settingsFocus = .connections; settings = true }) { router.startLive(in: chat, origin: .chat) }
+                .overlay(alignment: .top) { PrivateSaid().alignmentGuide(.top) { $0[.bottom] } } } }
             .navigationBarTitleDisplayMode(.inline).navigationTitle(shownTitle)
             .toolbar {
               if let sheet {

@@ -101,7 +101,7 @@ struct LockTile: View {
     @ObservationIgnored private var waiting: (() -> Void)?
 
     /// The entry of a menu for a paper that is `on`. `keys` are its files. `close` shuts it where it is open. `said` puts the line with its
-    /// Undo on the page, and without it the page says it by `saysPrivate`.
+    /// Undo on the page, and without it the page says it by `PrivateSaid`.
     func choice(_ app: AppModel, on: Bool, close: @escaping () -> Void = {}, said: ((String, (() -> Void)?) -> Void)? = nil, keys: @escaping () -> [PrivatePapers.Key]) -> Choice {
         let papers = app.store.privates, tell: (String, (() -> Void)?) -> Void = said ?? { papers.said = .init(text: $0, undo: $1) }
         func say(_ on: Bool) {
@@ -130,15 +130,13 @@ struct LockTile: View {
 extension View {
     /// The sheets that stand before the word while there is no lock to open a private paper with.
     func asksForLock(_ privacy: Privacy) -> some View { modifier(AsksForLock(privacy: privacy)) }
-    /// Says at the bottom of a page what was made private there, and brings it back.
-    func saysPrivate() -> some View { safeAreaInset(edge: .bottom, spacing: 0) { PrivateSaid() } }
 }
 /// The line about the last word, with its Undo, while there is one.
 struct PrivateSaid: View {
     @Environment(AppModel.self) private var app
     var body: some View {
         let papers = app.store.privates
-        VStack(spacing: 0) { if let s = papers.said { UndoBar(said: s.text, undo: s.undo.map { undo in { undo(); papers.said = nil } }).id(s.id) } }
+        VStack(spacing: 0) { if let s = papers.said { UndoBar(said: s.text, undo: s.undo.map { undo in { undo(); papers.said = nil } }, gone: { papers.said = nil }).id(s.id) } }
             .task(id: papers.said?.id) { if papers.said != nil, (try? await Task.sleep(for: .seconds(FolderRenameSheet.undoSeconds))) != nil { papers.said = nil } }
     }
 }

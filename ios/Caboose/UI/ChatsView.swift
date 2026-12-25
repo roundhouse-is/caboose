@@ -159,10 +159,6 @@ struct ChatsView: View {
                 .onChange(of: router.returned) { focusReturned(proxy) }
             }
             VStack(spacing: 0) {
-                if let turnUndo {
-                    UndoBar(said: turnUndo.message) { turnUndo.undo(); self.turnUndo = nil }
-                }
-                if let back { UndoBar(said: back.said, undo: { back.undo(); self.back = nil }) }
                 let compose = Button { router.new() } label: {
                     Label("New chat", systemImage: "square.and.pencil").voice(.strong).lineLimit(1).fixedSize(horizontal: true, vertical: false)
                         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
@@ -181,6 +177,13 @@ struct ChatsView: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in if typed.isEmpty { bar = h } else { searchBar = h } }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: typed.isEmpty ? .bottom : .top)
+            // Over the list and just above the bar, which stays where it is.
+            VStack(spacing: 0) {
+                DeletedSaid(); PrivateSaid()
+                if let turnUndo { UndoBar(said: turnUndo.message, undo: { turnUndo.undo(); self.turnUndo = nil }, gone: { self.turnUndo = nil }) }
+                if let back { UndoBar(said: back.said, undo: { back.undo(); self.back = nil }, gone: { self.back = nil }) }
+            }
+            .padding(.bottom, typed.isEmpty ? bar : 0).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         }
         .background(Ink.ground.ignoresSafeArea(edges: .bottom))
         .safeAreaInset(edge: .top, spacing: 0) { if let mailBanner { TurnBanner(text: mailBanner) { self.mailBanner = nil } } }
@@ -211,7 +214,7 @@ struct ChatsView: View {
             app.folders.tidied = nil
             back = Back(said: FolderTidy.doneLine(made: r.made, skipped: r.skipped)) { app.folders.work.undoMake(r) }
         }
-        .undoes().saysPrivate().files(desk)
+        .files(desk)
     }
 
     /// The way to what is kept beside the chats.
@@ -550,7 +553,7 @@ struct MemoryView: View {
             .plainRow().listRowSeparator(.hidden)
         }
         .listStyle(.plain).scrollContentBackground(.hidden).groundedFlush()
-        .safeAreaInset(edge: .bottom, spacing: 0) { if let again { UndoBar(said: again.said, undo: { again.undo(); self.again = nil }) } }
+        .passing { if let again { UndoBar(said: again.said, undo: { again.undo(); self.again = nil }, gone: { self.again = nil }) } }
         .task(id: again?.said) { if again != nil, (try? await Task.sleep(for: .seconds(FolderRenameSheet.undoSeconds))) != nil { again = nil } }
         .navigationTitle("Memory").toolbarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) } }
         .sheet(isPresented: $backup) {

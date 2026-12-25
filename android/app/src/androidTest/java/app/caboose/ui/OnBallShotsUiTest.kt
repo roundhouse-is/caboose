@@ -184,6 +184,7 @@ class OnBallShotsUiTest {
         page.onNodeWithContentDescription("Picked up: Pick up the car").performScrollTo().performClick()
         page.waitUntil(10_000) { has("Picked up at") && !hasDesc("Picked up: Pick up the car") }
         shot("android-folder-pickedup-$tag")
+        page.noMessage()
         // Two taps to the telephone: the other days, then the row.
         page.onNodeWithText("Show the other", substring = true).performScrollTo().performClick()
         page.onNodeWithText("17:00 Return the car").performScrollTo()
@@ -211,6 +212,7 @@ class OnBallShotsUiTest {
         page.onNodeWithContentDescription("Checked in: Check in").performScrollTo().performClick()
         page.waitUntil(10_000) { has("Checked in at") && !hasDesc("Checked in: Check in") }
         assertFalse("the check-out is four days away", hasDesc("Checked out: Check out"))
+        page.noMessage()
         if (has("Show the other")) page.onNodeWithText("Show the other", substring = true).performScrollTo().performClick()
         page.onNodeWithText("11:00 Check out").performScrollTo()
         shot("android-folder-checkout-row-$tag")

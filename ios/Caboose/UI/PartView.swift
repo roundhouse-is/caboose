@@ -33,7 +33,7 @@ extension View {
             .onAppear { picker.ask = ask }
             .onChange(of: search == nil, initial: true) { picker.search = search }
             .overlay(alignment: .bottom) { CopiedNote(state: picker.chips).dynamicTypeSize(...DynamicTypeSize.accessibility1) }
-            .overlay(alignment: .bottom) { if let n = picker.notForMe { UndoBar(said: n.said, undo: { n.undo(); picker.notForMe = nil }) } }
+            .overlay(alignment: .bottom) { if let n = picker.notForMe { UndoBar(said: n.said, undo: { n.undo(); picker.notForMe = nil }, gone: { picker.notForMe = nil }) } }
             .task(id: picker.notForMe?.said) { if picker.notForMe != nil, (try? await Task.sleep(for: .seconds(FolderRenameSheet.undoSeconds))) != nil { picker.notForMe = nil } }
             .background {
                 @Bindable var picker = picker

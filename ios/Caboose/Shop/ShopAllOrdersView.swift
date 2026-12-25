@@ -111,10 +111,6 @@ struct ShopAllOrdersView: View {
                 }
             }
         }
-        .safeAreaInset(edge: .bottom) {
-            if let back {
-                UndoBar(said: back.said, undo: back.undo.map { fn in { fn(); self.back = nil } })
-            }
-        }
+        .passing { if let back { UndoBar(said: back.said, undo: back.undo.map { fn in { fn(); self.back = nil } }, gone: { self.back = nil }) } }
     }
 }
