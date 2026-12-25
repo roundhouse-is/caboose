@@ -59,14 +59,15 @@ nonisolated extension URLSession {
     func bytes(for r: URLRequest, hops rule: @escaping Hops.Rule) async throws -> (URLSession.AsyncBytes, URLResponse) {
         try await chain(r, rule) { try await self.bytes(for: $0, delegate: $1) }
     }
-    /// The answer of the last request. All of them together have the time that one has for its answer.
+    /// The answer of the last request, which has the time and the pauses of any other. The redirects before it have together the time that one
+    /// request has for its answer. That of a POST does not count, since its body can take long to go out, and `Hops` sends one twice at the most.
     func chain<T>(_ r: URLRequest, _ rule: @escaping Hops.Rule, _ ask: (URLRequest, HeldRedirect) async throws -> T) async throws -> T {
         // A request that names no limit of its own says 60, and the one of the session counts.
         let own = r.timeoutInterval == 60 ? configuration.timeoutIntervalForRequest : r.timeoutInterval
-        let limit = min(own, configuration.timeoutIntervalForResource), began = ContinuousClock.now
-        var hops = Hops(r, rule), request = r
+        let limit = min(own, configuration.timeoutIntervalForResource)
+        var hops = Hops(r, rule), request = r, spent = Duration.zero
         while true {
-            let stop = HeldRedirect(hops)
+            let stop = HeldRedirect(hops), began = ContinuousClock.now
             do {
                 let got = try await ask(request, stop)
                 guard let next = try stop.next() else { return got }
@@ -75,9 +76,9 @@ nonisolated extension URLSession {
                 guard let next = try stop.next() else { throw error }
                 hops = next
             }
-            let left = limit - (ContinuousClock.now - began) / .seconds(1)
-            if left <= 0 { throw URLError(.timedOut) }
-            request = hops.request; request.timeoutInterval = left
+            if request.httpMethod != "POST" { spent += ContinuousClock.now - began }
+            if spent / .seconds(1) >= limit { throw URLError(.timedOut) }
+            request = hops.request
         }
     }
 }

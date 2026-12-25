@@ -117,6 +117,30 @@ private final class Trusting: NSObject, URLSessionDelegate {
         #expect(http.requests.count <= 3)
     }
 
+    /// Red while the time that was left for the chain was also the longest pause of its last answer.
+    @Test func theAnswerAfterASlowRedirectMayPauseAsAnyOther() async throws {
+        http.on("/a") { _ in Thread.sleep(forTimeInterval: 1.4); var r = StandIn.Reply.json(302, ""); r.headers["Location"] = "/b"; return r }
+        http.on("/b") { _ in var r = StandIn.Reply.json(200, "{"); r.pieces.append(Data("}".utf8)); r.gap = 1.2; return r }
+        let c = URLSessionConfiguration.ephemeral
+        c.timeoutIntervalForRequest = 2
+        let s = URLSession(configuration: c), r = URLRequest(url: try #require(URL(string: http.url + "/a")))
+        #expect(String(decoding: try await s.data(for: r, hops: SameHost.rule).0, as: UTF8.self) == "{}")
+        var text = ""
+        for try await line in try await s.bytes(for: r, hops: SameHost.rule).0.lines { text += line }
+        #expect(text == "{}")
+    }
+    /// Red while the time that a body takes to go out counted for the chain, so that a redirect after a long one was a fault.
+    @Test func theTimeToSendABodyIsNotThatOfTheChain() async throws {
+        func after(_ path: String, _ code: Int, to: String) { http.on(path) { _ in Thread.sleep(forTimeInterval: 1.2); var r = StandIn.Reply.json(code, ""); r.headers["Location"] = to; return r } }
+        after("/a", 307, to: "/b"); after("/b", 303, to: "/c"); http.on("/c") { _ in .json(200, "{}") }
+        let c = URLSessionConfiguration.ephemeral
+        c.timeoutIntervalForRequest = 2
+        var r = URLRequest(url: try #require(URL(string: http.url + "/a")))
+        r.httpMethod = "POST"; r.httpBody = Data(body.utf8)
+        #expect(String(decoding: try await URLSession(configuration: c).data(for: r, hops: SameHost.rule).0, as: UTF8.self) == "{}")
+        #expect(http.requests.map(\.method) == ["POST", "POST", "GET"])
+    }
+
     /// Red while the body of a redirect was read to its end, which never comes here.
     @Test func theBodyOfARedirectIsNotWaitedFor() async throws {
         http.on("/a") { _ in var r = StandIn.Reply.forever("moved"); r.code = 302; r.headers["Location"] = "/b"; return r }
