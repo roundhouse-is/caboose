@@ -96,6 +96,8 @@ class Report(
     val lines: List<ResearchLineState> = emptyList(),
     val docId: Long = 0,
     val failReason: String = "",
+    /** The addresses of all pages that were opened, also of those that gave nothing. */
+    val opened: List<String> = emptyList(),
 )
 
 object Research {
@@ -818,6 +820,7 @@ object Research {
             deepModel = deepModel,
             lines = linesFinal,
             failReason = failReason,
+            opened = sourceList.filter { it.status != SourceRecord.FAILED }.map { it.url },
         )
     }
 
@@ -876,6 +879,7 @@ object Research {
             lines = r.lines,
             docId = storedId,
             failReason = r.failReason,
+            opened = r.opened,
         )
     }
 
@@ -897,6 +901,7 @@ object Research {
             search = by::hits,
             told = by::notes,
         )
+        env.step { it.copy(finds = r.opened.map { url -> FoundLinks.Found(url, FoundLinks.From.PAGE) }) }
         if (env.chat.isEmpty() || r.checkedClaims == 0) return r.text
         val card = Reports.store(env.db.documents(), env.chat.removeSuffix(".think"), r.text, System.currentTimeMillis())
         env.show(AgentEvent.Doc(card))

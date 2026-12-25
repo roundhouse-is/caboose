@@ -99,6 +99,8 @@ data class ResearchRun(
     val priceNote: String = "",
     /** Addresses taken from the full question before it was cut to 500 characters. */
     val given: List<String> = emptyList(),
+    /** The addresses of the pages it opened, see [FoundLinks]. [sources] are those of the plan, which nobody opened yet. */
+    val opened: List<String> = emptyList(),
 ) {
     companion object {
         /** Checking whether the question needs clarifying, then drafting the plan. Nothing is searched. */

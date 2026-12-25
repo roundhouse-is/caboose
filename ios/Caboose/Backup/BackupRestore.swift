@@ -117,7 +117,10 @@ struct BackupRestore {
             FolderFiles.raise(store)
         }
         let all = store.everyFolder, kind = Entry.Kind.folder.rawValue
-        if let shop = doc.shop { shop.restore(into: store, folders: all) }
+        if let shop = doc.shop {
+            shop.restore(into: store, folders: all)
+            app.shop.settleGifts(doc.messages.filter { ["shopIdeas", "shop_ideas"].contains($0.kind) }.flatMap { ShopIdeasNote.named($0.content) })
+        }
         if let list = doc.notSuggested { NotSuggestedStore(context: store.context).replace(list) }
         for e in try store.context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.kindName == kind })) { e.text = FolderSlip.of(saved: e.text, all)?.text ?? "" }
         // The number on the card of a letter means a folder of the file.

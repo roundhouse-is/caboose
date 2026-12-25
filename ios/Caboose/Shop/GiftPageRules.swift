@@ -44,8 +44,8 @@ nonisolated struct GiftLook: Codable, Equatable, Sendable {
     var boughtAt = 0
     /// The watch of the idea was started from a gift idea, this one or another. False: the person started it themselves, or nothing says who.
     var own = false
-    /// The person typed the idea's link. False: the assistant gave it, or nothing says who.
-    var byHand = false
+    /// The person typed the idea's link. False: the assistant gave it. Nil: an idea from before this was kept, until `settleGifts` has told.
+    var byHand: Bool?
 
     /// The words name only a wide kind of gift, so nothing was looked up.
     static let broad = "broad"
@@ -70,7 +70,7 @@ nonisolated extension GiftLook {
         bought = try c.decodeIfPresent(GiftProduct.self, forKey: .bought)
         boughtAt = try c.decodeIfPresent(Int.self, forKey: .boughtAt) ?? 0
         own = try c.decodeIfPresent(Bool.self, forKey: .own) ?? false
-        byHand = try c.decodeIfPresent(Bool.self, forKey: .byHand) ?? false
+        byHand = try c.decodeIfPresent(Bool.self, forKey: .byHand)
     }
 
     func encode() -> String {
@@ -120,13 +120,20 @@ nonisolated enum GiftPage {
 
     static func web(_ url: String) -> Bool { url.utf16.count <= 2_000 && (url.hasPrefix("https://") || url.hasPrefix("http://")) }
 
+    /// Whether the person typed the link of an idea from before that was kept with it. One that a card of ideas names came from the
+    /// assistant. The link has to be that of the card too: the person can have given the idea another one. The words tell it where a backup
+    /// gave it a new id.
+    static func typedBefore(id: String, idea: String, link: String, cards: [ShopIdeasNote.Idea]) -> Bool {
+        !cards.contains { !$0.giftId.isEmpty && $0.link.trimmingCharacters(in: .whitespacesAndNewlines) == link && ($0.giftId == id || $0.idea.trimmingCharacters(in: .whitespacesAndNewlines) == idea) }
+    }
+
     /// The page behind the idea's link that may be read, or empty. One from the assistant that is a page of search results is none.
-    @MainActor static func link(_ g: ShopGift) -> String { web(g.link) && (GiftLook.of(g.look).byHand || !ShopLinks.isSearch(g.link)) ? g.link : "" }
+    @MainActor static func link(_ g: ShopGift) -> String { web(g.link) && (GiftLook.of(g.look).byHand != false || !ShopLinks.isSearch(g.link, priced: true)) ? g.link : "" }
 
     /// The page behind the idea's link as a product. The person's own stands also when it gave no price: it is the page they kept, and it
     /// opens. One from the assistant is a product with a price or nothing.
     @MainActor private static func kept(_ g: ShopGift, _ l: GiftLook) -> GiftProduct? {
-        if !l.byHand { return l.kept.flatMap { $0.cents >= 0 && !ShopLinks.isSearch($0.url) && !ShopLinks.isSearch(g.link) ? $0 : nil } }
+        if l.byHand == false { return l.kept.flatMap { $0.cents >= 0 && !ShopLinks.isSearch($0.url, priced: true) && !ShopLinks.isSearch(g.link, priced: true) ? $0 : nil } }
         return l.kept ?? (web(g.link) && !l.keptFault.isEmpty ? GiftProduct(name: clean(g.idea), host: URL(string: g.link)?.host?.lowercased() ?? "", url: g.link) : nil)
     }
 

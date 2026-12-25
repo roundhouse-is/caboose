@@ -14,6 +14,13 @@ final class BrowserPage: NSObject {
     /// The way to the next page, until that page is there. The old one stays and answers so long.
     private var provisional: WKNavigation?
     var leaving: Bool { provisional != nil }
+    /// What the site answered with: for the page that comes, and for the one that is there with its address.
+    private var coming = 0, there = (url: "", status: 0)
+    /// The status of the page at `url`, or 0 when nothing is known of it.
+    func status(_ url: String) -> Int {
+        func bare(_ s: String) -> Substring { s.prefix { $0 != "#" } }
+        return bare(there.url) == bare(url) ? there.status : 0
+    }
     private var timer: Task<Void, Never>?
     private var loadToken = 0
     private(set) var isDiscarded = false
@@ -189,18 +196,20 @@ extension BrowserPage: WKNavigationDelegate, WKUIDelegate {
     func webView(_ w: WKWebView, decidePolicyFor r: WKNavigationResponse) async -> WKNavigationResponsePolicy {
         let status = (r.response as? HTTPURLResponse)?.statusCode ?? 0
         let allow = !(r.isForMainFrame && !r.canShowMIMEType)
+        if r.isForMainFrame { coming = status }
         lastLoadCallbacks.append(allow ? "response:allow(\(status))" : "response:cancel(\(status))")
         return allow ? .allow : .cancel
     }
 
     func webView(_ w: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? { nil }
     func webView(_ w: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
-        provisional = navigation
+        provisional = navigation; coming = 0
         if waiting != nil, self.navigation == nil, let navigation { self.navigation = navigation }
         if let active = self.navigation, let navigation, navigation !== active { return }
         lastLoadCallbacks.append("start")
     }
     func webView(_ w: WKWebView, didCommit navigation: WKNavigation!) {
+        there = (w.url?.absoluteString ?? "", coming); coming = 0
         if navigation === provisional { provisional = nil }
         if let active = self.navigation, let navigation, navigation !== active { return }
         lastLoadCallbacks.append("commit")

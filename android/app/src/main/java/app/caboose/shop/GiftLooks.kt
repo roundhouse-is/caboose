@@ -98,6 +98,12 @@ object GiftLooks {
         dao.gift(id)?.let { dao.setGiftLook(id, to(GiftLook.of(it.look)).encode()) }
     }
 
+    /** Who gave the [link] of an idea, unless something else has said it meanwhile. */
+    internal suspend fun tell(ctx: Context, id: Long, link: String, byHand: Boolean) = edit.withLock {
+        val dao = ShopDesk.dao(ctx)
+        dao.gift(id)?.let { g -> GiftLook.of(g.look).let { if (g.link == link && it.byHand == null) dao.setGiftLook(id, it.copy(byHand = byHand).encode()) } }
+    }
+
     /** The product of the idea's running watch with its latest price, or null when nothing is watched. */
     suspend fun watched(ctx: Context, g: ShopGift): GiftProduct? {
         val dao = ShopDesk.dao(ctx)

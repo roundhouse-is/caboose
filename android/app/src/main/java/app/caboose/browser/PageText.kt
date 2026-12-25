@@ -18,19 +18,23 @@ object PageText {
     private val fence = Regex("(?i)</?\\s*untrusted_page")
     private val controls = Regex("[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069]")
 
-    private val opens = Regex("$OPEN url=\"[^\"\n]*\">\n?")
+    private val opens = Regex("$OPEN url=\"[^\"\n]*\"(?: status=\"\\d+\")?>\n?")
     /** For the screen: [wrap] without its fence and notice. A fence in the page text was taken out by [clean], so those found are ours. */
     fun unfenced(s: String): String = if (OPEN !in s) s else opens.replace(s.replace("$NOTICE\n", ""), "").replace("\n$CLOSE", "").replace(CLOSE, "")
 
     /** Removes anything that could close the fence early or hide text from the user. */
     fun clean(s: String): String = controls.replace(fence.replace(s, "[tag removed]"), "")
 
-    fun wrap(url: String, title: String, text: String, elements: List<El> = emptyList(), maxChars: Int = MAX_CHARS): String {
+    /** [status] is what the site answered with, 0 when nothing is known. A page that is not there says so, however it looks. */
+    fun wrap(url: String, title: String, text: String, elements: List<El> = emptyList(), maxChars: Int = MAX_CHARS, status: Int = 0): String {
         val body = clean(text).trim()
         val cut = body.length > maxChars
         return buildString {
             append(NOTICE).append('\n')
-            append(OPEN).append(" url=\"").append(clean(url).replace("\"", "%22").take(300)).append("\">\n")
+            append(OPEN).append(" url=\"").append(clean(url).replace("\"", "%22").take(300)).append('"')
+            // The others can be a check or a sign-in that lets the person through.
+            if (status >= 400 && status !in app.caboose.agent.WebPages.shut) append(" status=\"").append(status).append('"')
+            append(">\n")
             if (title.isNotBlank()) append("Title: ").append(clean(title).take(200)).append('\n')
             append(body.take(maxChars))
             if (cut) append("\n[page cut short]")

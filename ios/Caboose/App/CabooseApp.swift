@@ -739,7 +739,7 @@ struct RootView: View {
         .modifier(NetworkWatch())
         .modifier(SignOutUnsure())
         .modifier(BrowserPanelHost())
-        .task { app.tidyPlans(); await app.chatGpt.sweep() }
+        .task { app.tidyPlans(); app.shop.settleGifts(); await app.chatGpt.sweep() }
         .task {
             #if DEBUG
             if Debug.staged { return }

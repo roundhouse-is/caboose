@@ -99,7 +99,7 @@ extension ShopDesk {
         let safeLink = trimmed.hasPrefix("http://") || trimmed.hasPrefix("https://") ? trimmed : ""
         let gift = ShopGift(folderId: folder.id, occasion: t.occasion.isEmpty ? ShopGift.other : t.occasion, title: t.title, day: t.day,
             eventKey: t.eventKey, person: t.person, idea: clean, price: price.trimmingCharacters(in: .whitespacesAndNewlines), link: safeLink,
-            look: byHand && !safeLink.isEmpty ? GiftLook(byHand: true).encode() : "")
+            look: safeLink.isEmpty ? "" : GiftLook(byHand: byHand).encode())
         app.store.context.insert(gift)
         try? app.store.context.save()
         bump()

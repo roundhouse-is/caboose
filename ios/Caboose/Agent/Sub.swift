@@ -668,22 +668,26 @@ struct DelegateSetup {
         let show: @MainActor ([Part]) async -> Void = { l in
             if l.count == 1 { c.progress(PartWords.line(l[0], open: true)) } else { c.setParts(l) }
         }
+        let finds = tasks.map { _ in PartFinds() }
         let ends = try await together(names, at: setup.home ? 1 : tasks.count, show: show) { i, lane in
-            var pc = c
+            let mine = finds[i]
+            var pc = mine.hearing(c)
             pc.room = b.resultChars
             pc.attended = false
             pc.progress = { _ in }
             pc.setParts = { _ in }
             pc.delegate = nil
-            pc.onSearch = { _, _ in }
             pc.onRead = { _ in }
             pc.setUndo = { _ in }
             pc.alarm = { _ in }
             pc.events = { _ in }
             return try await SubAgent.run(backend: setup.backend, model: setup.model, intent: setup.intent, task: tasks[i] + day, tools: tools, b: b,
-                                          session: "sub-\(lane.key)", tally: Tally(b.tokens), lane: lane, pause: setup.pause) { d, x in try await d.run(x, pc) }
+                                          session: "sub-\(lane.key)", tally: Tally(b.tokens), lane: lane, pause: setup.pause) { d, x in try await mine.of(d.name, x) { try await d.run(x, pc) } }
         }
-        return format(names: names, ends: ends, left: left(a), room: setup.resultChars)
+        // One that was stopped or failed gives the chat no answer, and so no address either.
+        let left = ends.indices.filter { ends[$0].state == Part.done }.flatMap { finds[$0].left(ends[$0].text) }
+        if !left.isEmpty { c.onFinds(FoundLinks.Known(left).all) }
+        return format(names: names, ends: ends, left: Self.left(a), room: setup.resultChars)
     }
 
     /// Runs the parts `at` a time. Each can be stopped, also while it waits.

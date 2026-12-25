@@ -4,20 +4,54 @@ import Testing
 
 /// The cases of `found-links.json`, which the Android app reads too.
 @MainActor struct FoundLinksTests {
+    private func steps(_ l: [JSON]) throws -> [Step] {
+        try l.enumerated().map { i, s in
+            Step(id: "\(i)", tool: "web", arguments: "", state: try #require(.init(rawValue: s["state"]?.text ?? "")), sources: s["sources"]?.items?.compactMap(\.text).map { SearchSource(title: "A page", url: $0) },
+                readPage: s["read"]?.text.map { ReadPageCard(url: $0, host: "", title: "", words: 0, failed: s["readFailed"]?.flag ?? false) },
+                finds: try s["finds"]?.items?.map { FoundLinks.Found(url: $0["url"]?.text ?? "", from: try #require(.init(rawValue: $0["from"]?.text ?? "")), priced: $0["priced"]?.flag ?? false) })
+        }
+    }
+    private func calls(_ l: [JSON]) -> [KeptCall] { l.enumerated().map { i, c in KeptCall(id: "\(i)", name: c["name"]?.text ?? "", arguments: c["args"]?.text ?? "", result: c["result"]?.text ?? "") } }
+
     @Test func anAddressCountsOnlyWhenARealSourceGaveIt() throws {
         let v = try vectors("found-links")
         func list(_ key: String) throws -> [JSON] { let l = try #require(v[key]?.items); #expect(!l.isEmpty); return l }
-        let steps = try list("steps").enumerated().map { i, s in
-            Step(id: "\(i)", tool: "web", arguments: "", state: try #require(.init(rawValue: s["state"]?.text ?? "")), sources: s["sources"]?.items?.compactMap(\.text).map { SearchSource(title: "A page", url: $0) },
-                readPage: s["read"]?.text.map { ReadPageCard(url: $0, host: "", title: "", words: 0, failed: s["readFailed"]?.flag ?? false) })
-        }
-        let calls = try list("calls").enumerated().map { i, c in KeptCall(id: "\(i)", name: c["name"]?.text ?? "", arguments: c["args"]?.text ?? "", result: c["result"]?.text ?? "") }
-        let found = FoundLinks.of(steps, calls, person: try list("person").compactMap(\.text), papers: try list("papers").map { .init(name: $0["name"]?.text ?? "", text: $0["text"]?.text ?? "") })
+        let known = FoundLinks.Known(FoundLinks.of(try steps(list("steps")), calls(try list("calls")), person: try list("person").compactMap(\.text),
+            papers: try list("papers").map { .init(name: $0["name"]?.text ?? "", text: $0["text"]?.text ?? "") }, opened: try list("research").compactMap(\.text)))
         for c in try list("cases") {
-            let got = FoundLinks.pick(c["link"]?.text ?? "", found)
+            let got = known.pick(c["link"]?.text ?? "")
             #expect([got?.url ?? "", got?.from.rawValue ?? ""] == [c["expect"]?.text ?? "", c["from"]?.text ?? ""], "\(c["name"]?.text ?? "")")
+            if let priced = c["priced"]?.flag { #expect(got?.priced == priced, "\(c["name"]?.text ?? "")") }
         }
-        #expect(FoundLinks.pick("https://teehaus-nord.example/alma", []) == nil, "nothing remembered")
+        #expect(FoundLinks.Known([]).pick("https://teehaus-nord.example/alma") == nil, "nothing remembered")
+    }
+    @Test func aHelperLeavesWhatItFoundAndNotWhatItWrote() throws {
+        let h = try #require(try vectors("found-links")["helper"])
+        let left = FoundLinks.left(try steps(#require(h["steps"]?.items)), calls(try #require(h["calls"]?.items)), said: h["said"]?.text ?? "")
+        #expect(left.map(\.url) == h["expect"]?.items?.compactMap(\.text))
+    }
+    /// The finds stay on the step that a chat keeps, and the pages of research on its card.
+    @Test func findsAreKept() async throws {
+        let m = try chat(found: false), e = try #require(m.entries.first), f = FoundLinks.Found(url: alma, from: .search, priced: true)
+        var s = Step(id: "1", tool: "delegate", arguments: "", state: .done, parts: [Part(name: "Shop")]); s.finds = [f]
+        e.steps = [s]; #expect(e.steps.first?.finds == [f])
+        var r = ResearchRun(question: "Which teapot?"); r.opened = [fjord]
+        let card = Entry(order: 1, role: .system, kind: .research, text: r.text); card.chat = e.chat; m.app.store.context.insert(card); try m.app.store.context.save()
+        let known = await ChatModel(m.app, chat: try #require(e.chat)).foundLinks()
+        #expect(known.pick(alma) == f && known.pick(fjord)?.from == .page)
+    }
+    /// Each call of a part is heard with what the tool said of it: a page it opened, and one that failed.
+    @Test func aPartsCallsAreHeard() async throws {
+        let f = PartFinds(), c = f.hearing(ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" })), gone = "https://teehaus-nord.example/gone"
+        func card(_ url: String, _ failed: Bool) -> ReadPageCard { ReadPageCard(url: url, host: "", title: "", words: 0, failed: failed) }
+        _ = try await f.of(WebPages.name, #require(Arguments(#"{"url":"\#(alma)"}"#))) { c.onReadPage(card(alma, false)); return "A page" }
+        _ = try? await f.of(WebPages.name, #require(Arguments(#"{"url":"\#(gone)"}"#))) { c.onReadPage(card(gone, true)); throw ToolFault("Nothing at \(gone)") }
+        #expect(f.left("See \(gone)").map(\.url) == [alma])
+    }
+    @Test func aPageThatIsNotThereSaysSo() {
+        func head(_ status: Int) -> String { PageText.wrap("https://example.org/a", "Not found", "Sorry", status: status) }
+        #expect(head(404).contains("<untrusted_page url=\"https://example.org/a\" status=\"404\">\n"))
+        for s in [0, 200, 403, 503] { #expect(head(s).contains("<untrusted_page url=\"https://example.org/a\">\n"), "\(s)") }
     }
 
     private let alma = "https://teehaus-nord.example/alma", fjord = "https://kanneundkrug.example/fjord", madeUp = "https://findall.example/search?q=teapot"
@@ -64,7 +98,7 @@ import Testing
         let own = a.shop.addGiftByHand(who: "Jonas", idea: "Teapot", price: "", link: madeUp).gift
         var read: [String] = []
         for g in [old, own] { await a.shop.lookForGift(g.id, first: true) { url, _ in read.append(url); return .failure(.noPrice) } }
-        #expect(read == [madeUp] && !GiftLook.of(old.look).byHand && GiftLook.of(own.look).byHand)
+        #expect(read == [madeUp] && GiftLook.of(old.look).byHand == false && GiftLook.of(own.look).byHand == true)
         #expect(GiftPage.view(old, nil, searchOn: false).kind == .off && GiftPage.view(own, nil, searchOn: false).first?.url == madeUp)
     }
 }

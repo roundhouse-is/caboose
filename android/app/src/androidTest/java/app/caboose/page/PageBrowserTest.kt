@@ -696,6 +696,25 @@ class PageBrowserTest {
         }
     }
 
+    /** The model's own browser says when the site answered that a page is not there. The next page on the same site is one again. */
+    @Test fun aPageThatIsNotThereSaysSoToTheModel() = runBlocking {
+        fun html(code: Int, body: String) = MockResponse().setResponseCode(code).setHeader("Content-Type", "text/html; charset=utf-8").setBody("<html><head><title>Shop</title></head><body>$body</body></html>")
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest) = when (request.path) {
+                "/gone" -> html(404, "<p>Sorry, not found.</p><a href='/here'>Teapots</a>")
+                "/here" -> html(200, "<p>All our teapots.</p>")
+                else -> MockResponse().setResponseCode(404)
+            }
+        }
+        val store = app.caboose.browser.BrowserStore.get(ctx); val site = server.hostName; val had = site in store.sites.value; store.add(site)
+        val task = BrowserTask(ctx, "not-there", temporary = false, attended = true); val reply = Job(); task.begin(reply)
+        try {
+            val gone = task.open(ctx, server.url("/gone").toString()); val here = task.open(ctx, server.url("/here").toString())
+            assertTrue(gone, "/gone\" status=\"404\">" in gone && "Sorry, not found." in gone)
+            assertTrue(here, "/here\">" in here && "All our teapots." in here)
+        } finally { reply.complete(); task.release(); if (!had) store.remove(site) }
+    }
+
     @Test fun loadsThenShowsTheArticleAfterTwoSeconds() {
         val script = "var out=document.getElementById('out'); out.textContent='Loading'; setTimeout(function(){ out.textContent='$words'; }, 2000);"
         server.enqueue(MockResponse().setHeader("Content-Type", "text/html; charset=utf-8").setBody(page(script)))

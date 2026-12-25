@@ -100,6 +100,13 @@ class BrowserTask internal constructor(
     /** Done when the page of the running step has crashed. */
     @Volatile private var gone = CompletableDeferred<Unit>()
     @Volatile private var crashed = false
+    /** The status of a page that is not there: while it loads, and with its address once it stands. */
+    @Volatile private var refused = 0
+    @Volatile private var missing: Pair<String, Int>? = null
+    private fun status(url: String): Int {
+        fun same(a: String) = a.substringBefore('#') == url.substringBefore('#')
+        return if (refused > 0 && same(place)) refused else missing?.takeIf { same(it.first) }?.second ?: 0
+    }
     /** Where the page is, also after it has crashed. */
     @Volatile private var place = ""
     /** Something was pressed that may count, or the person used the page. Opening it again could do that twice, or hide that it was done. */
@@ -289,10 +296,11 @@ class BrowserTask internal constructor(
             return null
         }
 
-        override fun onPageStarted(v: WebView, url: String, f: Bitmap?) { place = url; update { it.copy(url = url) } }
+        override fun onPageStarted(v: WebView, url: String, f: Bitmap?) { missing = null; place = url; update { it.copy(url = url) } }
         override fun onPageCommitVisible(v: WebView, url: String) { update { it.drew() }; if (asked != null) pageThere?.complete(Unit) }
         override fun doUpdateVisitedHistory(v: WebView, url: String, again: Boolean) { if (asked != null) came = true }
-        override fun onPageFinished(v: WebView, url: String) { place = url; update { it.copy(url = url, title = v.title.orEmpty()).drew() }; if (came || meant(url, asked)) loaded() }
+        override fun onReceivedHttpError(v: WebView, r: WebResourceRequest, e: WebResourceResponse) { if (r.isForMainFrame) refused = e.statusCode }
+        override fun onPageFinished(v: WebView, url: String) { if (refused > 0) missing = url to refused; refused = 0; place = url; update { it.copy(url = url, title = v.title.orEmpty()).drew() }; if (came || meant(url, asked)) loaded() }
         /** Every page in the app is drawn by one process, so each task hears of this. Without it the app went down too. The next open makes a new view. */
         override fun onRenderProcessGone(v: WebView, d: RenderProcessGoneDetail): Boolean {
             if (web === v) { crashed = true; _page.value = null; snap = null; _still.value = null; update { it.emptied() } }
@@ -497,7 +505,7 @@ class BrowserTask internal constructor(
     private suspend fun load(ctx: Context, w: WebView, url: String): String {
         blockedNote = null; place = url
         val signal = CompletableDeferred<Unit>().also { loadDone = it }
-        withContext(Dispatchers.Main) { driving = true; snap = null; asked = null; came = false; w.loadUrl(url) }
+        withContext(Dispatchers.Main) { driving = true; snap = null; asked = null; came = false; refused = 0; missing = null; w.loadUrl(url) }
         withTimeoutOrNull(20_000) { signal.await() }
         val out = readNow(ctx, w, mailTool)
         done("done")
@@ -534,8 +542,8 @@ class BrowserTask internal constructor(
             // A redirect or a sign-in can lead to a site that another task is using. What it does there comes first, so the page is read after it.
             if (s.url.startsWith("http") && claim(host.substringBefore(':'))) continue
             when (handOver.meet(t, host, mail)) {
-                Meet.Go -> { keep(s); return note + (if (t != null) HandOver.still(t) else "") + PageText.wrap(s.url, s.title, s.text, s.els) }
-                Meet.Mail -> { keep(s); return note + HandOver.MAIL + PageText.wrap(s.url, s.title, s.text, s.els) }
+                Meet.Go -> { keep(s); return note + (if (t != null) HandOver.still(t) else "") + PageText.wrap(s.url, s.title, s.text, s.els, status = status(s.url)) }
+                Meet.Mail -> { keep(s); return note + HandOver.MAIL + PageText.wrap(s.url, s.title, s.text, s.els, status = status(s.url)) }
                 // Some checks let the browser through by themselves after a moment.
                 Meet.Stop -> if (t == YourTurn.Captcha && !gave) { gave = true; val next = CompletableDeferred<Unit>().also { loadDone = it }; withTimeoutOrNull(CHECK_MS) { next.await() } } else {
                     yours(ctx, t!!)

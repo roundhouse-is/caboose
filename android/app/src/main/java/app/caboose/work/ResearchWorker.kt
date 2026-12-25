@@ -90,6 +90,7 @@ class ResearchWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p
                     checkedClaims = report.checkedClaims,
                     disagreements = report.disagreements,
                     deepModel = report.deepModel,
+                    opened = report.opened,
                 ),
                 sources = report.sources.size,
                 partial = report.partial,

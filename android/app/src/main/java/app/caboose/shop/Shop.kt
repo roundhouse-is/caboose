@@ -307,6 +307,7 @@ interface ShopDao {
     @Query("UPDATE shop_gifts SET look = :look WHERE id = :id") suspend fun setGiftLook(id: Long, look: String)
     @Query("UPDATE shop_gifts SET link = :link WHERE id = :id") suspend fun setGiftLink(id: Long, link: String)
     @Query("DELETE FROM shop_gifts") suspend fun clearGifts()
+    @Query("SELECT * FROM shop_gifts WHERE link != '' AND look NOT LIKE '%\"byHand\"%'") suspend fun giftsUnsettled(): List<ShopGift>
     @Query("SELECT * FROM shop_gifts") suspend fun allGifts(): List<ShopGift>
 
     @Query("SELECT * FROM shop_robots WHERE host = :host") suspend fun robots(host: String): ShopRobots?

@@ -430,10 +430,10 @@ import Observation
             switch handOver.meet(t, host: h, mail: mail) {
             case .go:
                 keep(s)
-                return note + (t.map(HandOver.still) ?? "") + PageText.wrap(s.url, s.title, s.text, s.els)
+                return note + (t.map(HandOver.still) ?? "") + PageText.wrap(s.url, s.title, s.text, s.els, status: page.status(s.url))
             case .mail:
                 keep(s)
-                return note + HandOver.mail + PageText.wrap(s.url, s.title, s.text, s.els)
+                return note + HandOver.mail + PageText.wrap(s.url, s.title, s.text, s.els, status: page.status(s.url))
             case .stop:
                 guard let t else { continue }
                 if t == .captcha, !gave {

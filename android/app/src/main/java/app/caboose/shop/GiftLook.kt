@@ -42,8 +42,8 @@ data class GiftLook(
     val boughtAt: Long = 0,
     /** The watch of the idea was started from a gift idea, this one or another. False: the person started it themselves, or nothing says who. */
     val own: Boolean = false,
-    /** The person typed the idea's link. False: the assistant gave it, or nothing says who. */
-    val byHand: Boolean = false,
+    /** The person typed the idea's link. False: the assistant gave it. Null: an idea from before this was kept, until [GiftDesk.settle] has told. */
+    val byHand: Boolean? = null,
 ) {
     fun encode(): String = json.encodeToString(this)
 
@@ -158,14 +158,22 @@ object GiftPage {
         return Row(estimate(g).let { if (it.isEmpty()) "" else "About $it" })
     }
 
+    /**
+     * Whether the person typed the link of [g], an idea from before that was kept with it. One that a card of ideas names came from the
+     * assistant. The link has to be that of the card too: the person can have given the idea another one. The words tell it where a backup
+     * gave it a new id.
+     */
+    fun typedBefore(id: String, idea: String, link: String, cards: List<ShopIdeasNote.Idea>): Boolean =
+        cards.none { it.giftId.isNotEmpty() && it.link.trim() == link && (it.giftId == id || it.idea.trim() == idea) }
+
     /** The page behind the idea's link that may be read, or empty. One from the assistant that is a page of search results is none. */
-    fun link(g: ShopGift): String = g.link.takeIf { web(it) && (GiftLook.of(g.look).byHand || !ShopLinks.isSearch(it)) }.orEmpty()
+    fun link(g: ShopGift): String = g.link.takeIf { web(it) && (GiftLook.of(g.look).byHand != false || !ShopLinks.isSearch(it, priced = true)) }.orEmpty()
 
     /**
      * The page behind the idea's link as a product. The person's own stands also when it gave no price: it is the page they kept, and it
      * opens. One from the assistant is a product with a price or nothing.
      */
-    private fun kept(g: ShopGift, l: GiftLook): GiftProduct? = if (!l.byHand) l.kept?.takeIf { it.cents >= 0 && !ShopLinks.isSearch(it.url) && !ShopLinks.isSearch(g.link) }
+    private fun kept(g: ShopGift, l: GiftLook): GiftProduct? = if (l.byHand == false) l.kept?.takeIf { it.cents >= 0 && !ShopLinks.isSearch(it.url, priced = true) && !ShopLinks.isSearch(g.link, priced = true) }
         else l.kept ?: g.link.takeIf { web(it) && l.keptFault.isNotEmpty() }?.let { GiftProduct(name = clean(g.idea), host = ShopWatchDraft.hostOf(it), url = it) }
 
     /** The products that fit and have a price, the kept page among them. */

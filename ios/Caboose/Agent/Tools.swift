@@ -37,6 +37,8 @@ nonisolated struct Step: Codable, Identifiable, Equatable {
     var parts: [Part]?
     /// What a quiet read or a page fetch found, for the read card in chat.
     var readPage: ReadPageCard?
+    /// The addresses that the helpers of `delegate` really found. Never shown: they tell a found address from an invented one.
+    var finds: [FoundLinks.Found]?
     /// The forecast of a `weather` call, for its card.
     var weather: WeatherCard?
     /// What a `set_up_from_link` call offers, for its card.
@@ -62,6 +64,8 @@ struct ToolContext {
     var onRead: @MainActor (String) -> Void = { _ in }
     /// Agent attaches the trace to the step that ran the search.
     var onSearch: @MainActor (SearchTrace?, SearchProblem?) -> Void = { _, _ in }
+    /// What the helpers of the call found, see `Step.finds`.
+    var onFinds: @MainActor ([FoundLinks.Found]) -> Void = { _ in }
     /// The places the person said were not for them, which searches leave out.
     var notForMe: @MainActor () -> [NotForMe.Place] = { [] }
     /// Characters of one read of a page.

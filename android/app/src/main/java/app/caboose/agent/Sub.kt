@@ -175,6 +175,23 @@ object SubAgent {
     private fun host(a: JsonObject): String? = address(a).toHttpUrlOrNull()?.host?.removePrefix("www.")?.take(60)
 }
 
+/** What one part found, call by call, by the rules of what a chat may keep. One call runs at a time. */
+internal class PartFinds {
+    private val steps = mutableListOf<ToolStep>()
+    private val calls = mutableListOf<KeptCall>()
+    private var now = ToolStep("", "")
+
+    suspend fun change(to: (ToolStep) -> ToolStep) { now = to(now) }
+    suspend fun of(d: ToolDef, a: JsonObject, run: suspend () -> String): String {
+        now = ToolStep("", d.label)
+        val out = run()
+        steps += now.copy(status = if (out.startsWith("Error:")) "failed" else "done")
+        calls += KeptCall("", d.name, KeepRules.args(d.name, a.toString()), KeepRules.result(d.name, out))
+        return out
+    }
+    fun left(said: String) = FoundLinks.left(steps, calls, said)
+}
+
 /** delegate: a job in 2 or 3 parts, each in a fresh context. Only their short answers come back. */
 object Delegate {
     /** What a call asks for, and [left] what is more than one call takes. */
@@ -239,14 +256,19 @@ object Delegate {
         val browses = tools.any { it.name in BrowserTools.names }
         // A page that the chat itself has open would hold its site and its place until after the parts, which wait for both.
         if (browses) Browser.rest(currentCoroutineContext().job)
+        val finds = tasks.map { PartFinds() }
         val ends = together(names, if (home) 1 else tasks.size, show) { i, lane ->
+            val mine = finds[i]
             suspend fun work(page: ToolEnv?) = SubAgent.run(rh, model, pick.intent, tasks[i] + day, tools, b, "sub-${lane.key}", Tally(b.tokens), lane::doing, lane) { d, x ->
-                if (page == null || d.name !in BrowserTools.names) return@run d.run(x, env.within(b.resultChars))
+                if (page == null || d.name !in BrowserTools.names) return@run mine.of(d, x) { d.run(x, env.within(b.resultChars, mine::change)) }
                 if (d.name != BrowserTools.OPEN && ToolLevels.of(env.prefs.value, d) == "ask" && !env.prefs.value.autoMode) Browser.task(page).permit(env.ctx, ToolNames.ask(d.label, x))
-                d.run(x, page)
+                mine.of(d, x) { d.run(x, page) }
             }
-            if (browses) browsing(lane) { work(env.browsing(b.pageChars, lane, tools)) } else work(null)
+            if (browses) browsing(lane) { work(env.browsing(b.pageChars, lane, tools, mine::change)) } else work(null)
         }
+        // One that was stopped or failed gives the chat no answer, and so no address either.
+        val left = ends.indices.filter { ends[it].state == Part.DONE }.flatMap { finds[it].left(ends[it].text) }
+        if (left.isNotEmpty()) env.step { it.copy(finds = FoundLinks.Known(left).all) }
         return format(names, ends, left(a), Budget.forCtx(env.window).toolResultChars)
     }
 

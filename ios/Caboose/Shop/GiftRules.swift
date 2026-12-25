@@ -136,7 +136,7 @@ nonisolated struct ShopIdeasNote: Codable, Equatable, Sendable {
 
         var byHand: Bool { from == FoundLinks.From.person.rawValue }
         /// Where the card's Open goes, or empty.
-        var opens: String { GiftPage.web(link) && (byHand || !ShopLinks.isSearch(link)) ? link : "" }
+        var opens: String { GiftPage.web(link) && ((from ?? "") != "" || !ShopLinks.isSearch(link)) ? link : "" }
         /// The price as the assistant gave it, and what it rests on.
         var priceLine: String {
             if price.isEmpty { return "" }
@@ -153,6 +153,10 @@ nonisolated struct ShopIdeasNote: Codable, Equatable, Sendable {
     func encode() -> String {
         let e = JSONEncoder(); e.outputFormatting = [.sortedKeys]
         return (try? e.encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+    }
+    /// Which kept ideas a card names, also one of a backup from an Android phone, which leaves out what is empty.
+    static func named(_ text: String) -> [Idea] {
+        (JSON.parse(text)?["ideas"]?.items ?? []).map { Idea(idea: $0["idea"]?.text ?? "", link: $0["link"]?.text ?? "", giftId: $0["giftId"]?.text ?? "") }.filter { !$0.giftId.isEmpty }
     }
     static func decode(_ text: String) -> ShopIdeasNote? { try? JSONDecoder().decode(ShopIdeasNote.self, from: Data(text.utf8)) }
 }

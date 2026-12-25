@@ -8,32 +8,49 @@ nonisolated enum ShopLinks {
         let seen = all(text)
         return seen.count == 1 ? seen[0] : ""
     }
+    /// The addresses in `text`. A bracket belongs to one only when it was opened in it, so a Markdown link ends where it should.
     static func all(_ text: String) -> [String] {
-        var seen: [String] = []
+        var out: [String] = [], seen = Set<String>()
         for m in link.groups(text) {
-            var s = m[0] ?? ""
-            while let l = s.last, ".,;)]!?".contains(l) { s.removeLast() }
-            if !s.isEmpty && !seen.contains(s) { seen.append(s) }
+            let whole = m[0] ?? "", end = end(whole)
+            var s = String(whole[..<end])
+            while let l = s.last, ".,;:!?*`".contains(l) { s.removeLast() }
+            // What stands behind the bracket can have another one.
+            for x in [s] + (end < whole.endIndex ? all(String(whole[end...])) : []) where seen.insert(x).inserted { out.append(x) }
         }
-        return seen
+        return out
+    }
+    private static func end(_ s: String) -> String.Index {
+        var open: [Character] = []
+        for i in s.indices {
+            switch s[i] {
+            case "(", "[": open.append(s[i])
+            case ")", "]": if open.last == (s[i] == ")" ? "(" : "[") { open.removeLast() } else { return i }
+            default: break
+            }
+        }
+        return s.endIndex
     }
 
     /// The address that `link` of the assistant stands for, or nil when no real source gave it or it is a page of search results. The person's own is theirs.
-    static func given(_ link: String, _ found: [FoundLinks.Found]) -> FoundLinks.Found? {
-        FoundLinks.pick(link, found).flatMap { $0.from == .person || !isSearch($0.url) ? $0 : nil }
+    static func given(_ link: String, _ known: FoundLinks.Known) -> FoundLinks.Found? {
+        known.pick(link).flatMap { $0.from == .person || !isSearch($0.url, priced: $0.priced) ? $0 : nil }
     }
 
-    private static let searchPaths: Set<String> = ["search", "searchresult", "searchresults", "search-results", "search_results", "sch", "suche", "suchen", "suchergebnis", "suchergebnisse", "recherche", "buscar", "busqueda", "cerca", "ricerca", "zoeken", "szukaj"]
-    private static let searchNames: Set<String> = ["q", "query", "search", "searchterm", "search_query", "searchquery", "_nkw", "suchbegriff", "suche"], shortNames: Set<String> = ["s", "k", "keyword", "keywords", "text", "term"]
+    private static let searchPaths: Set<String> = ["search", "catalogsearch", "searchresult", "searchresults", "search-results", "search_results", "sch", "suche", "suchen", "suchergebnis", "suchergebnisse", "recherche", "buscar", "busqueda", "cerca", "ricerca", "zoeken", "szukaj"]
+    private static let searchNames: Set<String> = ["q", "query", "search", "searchterm", "search_query", "searchquery", "search_value", "searchvalue", "search_term", "searchtext", "_nkw", "suchbegriff", "suche"], shortNames: Set<String> = ["s", "k", "keyword", "keywords", "text", "term"]
 
-    /// A page of search results is no product, whatever it lists first. Told by the parts of its address that sites share.
-    static func isSearch(_ url: String) -> Bool {
+    /// A page of search results is no product, whatever it lists first. Told by the parts of its address that sites share. `priced`: its
+    /// source gave it with a price, so the words of a search in the address of a product do not count.
+    static func isSearch(_ url: String, priced: Bool = false) -> Bool {
         guard let u = URLComponents(string: url), u.host != nil else { return false }
         let path = u.path.lowercased().split(separator: "/").map { $0.split(separator: ".").first.map(String.init) ?? "" }
         let asked = Set((u.queryItems ?? []).filter { !($0.value ?? "").isEmpty }.map { $0.name.lowercased() })
-        if path.contains(where: searchPaths.contains) || !asked.isDisjoint(with: searchNames) { return true }
+        if path.contains(where: searchPaths.contains) { return true }
+        let words = !asked.isDisjoint(with: searchNames)
         // Short names mean other things on the page of a product.
-        return (path.isEmpty || path == ["s"]) && !asked.isDisjoint(with: shortNames)
+        if path.isEmpty || path.last == "s" { return words || !asked.isDisjoint(with: shortNames) }
+        return words && !priced
     }
 
     static func isLink(_ text: String) -> Bool {

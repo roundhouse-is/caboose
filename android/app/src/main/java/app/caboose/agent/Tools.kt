@@ -47,6 +47,8 @@ data class ToolStep(
     val searchProblem: app.caboose.agent.SearchProblem? = null,
     /** Summary for the one-shot read card when the full browser panel was not used. */
     val readPage: app.caboose.browser.ReadPageCard? = null,
+    /** The addresses that the helpers of `delegate`, or `research`, really found. Never shown: they tell a found address from an invented one. */
+    val finds: List<FoundLinks.Found> = emptyList(),
     /** The numbers of a forecast, for the weather card. */
     val weather: app.caboose.weather.WeatherCard? = null,
     /** What a page offers to set up, for its card. */
@@ -94,10 +96,10 @@ class ToolEnv(
     val progress: suspend (String) -> Unit = { line -> step { it.copy(result = line) } }
     /** Said once the change of the call is made, see [ToolStep.acted]. */
     suspend fun acted() = step { it.copy(acted = true) }
-    /** The same for a part of a job, which is shown less of a result and asks nobody anything. */
-    fun within(chars: Int) = ToolEnv(ctx, db, prefs, {}, model, {}, temporary, tempDir, chat, tools, false, window, chars, alone = alone)
+    /** The same for a part of a job, which is shown less of a result and asks nobody anything. [step] hears what its call found. */
+    fun within(chars: Int, step: suspend ((ToolStep) -> ToolStep) -> Unit = {}) = ToolEnv(ctx, db, prefs, {}, model, step, temporary, tempDir, chat, tools, false, window, chars, alone = alone)
     /** The same for its browser, which asks the person like that of the chat. [own] are the tools of the part. */
-    fun browsing(chars: Int, lane: PartLane, own: List<ToolDef>) = ToolEnv(ctx, db, prefs, {}, model, {}, temporary, tempDir, chat, own, attended, window, chars, lane = lane, alone = alone)
+    fun browsing(chars: Int, lane: PartLane, own: List<ToolDef>, step: suspend ((ToolStep) -> ToolStep) -> Unit = {}) = ToolEnv(ctx, db, prefs, {}, model, step, temporary, tempDir, chat, own, attended, window, chars, lane = lane, alone = alone)
     fun mediaDir(): File = TempChat.mediaDir(ctx.filesDir, tempDir)
 }
 

@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 
 /// Looks in shops for gift ideas, one look for each idea at a time. It goes on when the page is left, and ends in the idea's own row.
 extension ShopDesk {
@@ -89,6 +90,22 @@ extension ShopDesk {
     /// Whether the words name only a wide kind of gift. No model or no answer: just look.
     private func isWide(_ words: String) async -> Bool {
         (await app.decide([Question(name: "wide", words: GiftPage.broadQuestion)], .obj(("words", .string(words))), seconds: 3).chance("wide") ?? 0) >= GiftPage.broad
+    }
+
+    /// Says for ideas from before who gave their link. Each is worked out once and holds it from then on, and the cards are read only when
+    /// there is one. `more`: cards of a backup, whose chats leave them out.
+    func settleGifts(_ more: [ShopIdeasNote.Idea] = []) {
+        let old = app.store.allShopGifts.filter { !$0.link.isEmpty && !$0.look.contains("\"byHand\"") }
+        guard !old.isEmpty else { return }
+        let kind = Entry.Kind.shopIdeas.rawValue
+        guard let there = try? app.store.context.fetch(FetchDescriptor<Entry>(predicate: #Predicate { $0.kindName == kind })) else { return }
+        let cards = there.flatMap { ShopIdeasNote.named($0.text) } + more
+        for g in old {
+            var l = GiftLook.of(g.look)
+            l.byHand = GiftPage.typedBefore(id: g.id.uuidString, idea: g.idea, link: g.link, cards: cards)
+            g.look = l.encode()
+        }
+        try? app.store.context.save()
     }
 
     /// Changes the look on the idea's own row. An idea taken out meanwhile has no row, and none comes back.

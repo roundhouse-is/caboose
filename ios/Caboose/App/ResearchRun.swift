@@ -43,6 +43,8 @@ nonisolated struct ResearchRun: Equatable, Sendable {
     var priceNote = ""
     /// Addresses taken from the full question and answers before any cut.
     var given: [String] = []
+    /// The addresses of the pages it opened, see `FoundLinks`.
+    var opened: [String] = []
 
     init(question: String) { self.question = question }
 
@@ -83,6 +85,7 @@ nonisolated struct ResearchRun: Equatable, Sendable {
         docId = j["docId"]?.text ?? ""
         priceNote = j["priceNote"]?.text ?? ""
         given = words("given")
+        opened = words("opened")
     }
 
     var text: String {
@@ -100,7 +103,7 @@ nonisolated struct ResearchRun: Equatable, Sendable {
             ("perspectives", list(perspectives)), ("forYou", .string(forYou)), ("planFallback", .bool(planFallback)),
             ("checkedClaims", .int(checkedClaims)), ("disagreements", .int(disagreements)),
             ("light", .bool(light)), ("lightReasons", list(lightReasons)), ("deepModel", .bool(deepModel)),
-            ("docId", .string(docId)), ("priceNote", .string(priceNote)), ("given", list(given))
+            ("docId", .string(docId)), ("priceNote", .string(priceNote)), ("given", list(given)), ("opened", list(opened))
         ).encoded
     }
 
@@ -490,6 +493,7 @@ extension Entry {
             r.lightReasons = report.light.reasons
             r.deepModel = report.deepModel
             r.sources = report.sources.map(\.url)
+            r.opened = report.opened
             r.status = failed ? .failed : .done
             r.gaps = !failed && (report.partial || report.light.isLight)
             if failed { r.reason = !report.failReason.isEmpty ? report.failReason : (report.refused.isEmpty ? Research.nothing : report.refused) }

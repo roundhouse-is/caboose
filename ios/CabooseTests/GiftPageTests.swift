@@ -68,13 +68,33 @@ import Testing
         for c in try cases("heads") { #expect(GiftPage.forWhom(gift(c)) == c["expect"]?.text, "\(c["name"]?.text ?? "")") }
     }
     @Test func aPageOfSearchResultsIsTold() throws {
-        for c in try cases("searchPages") { #expect(ShopLinks.isSearch(c["link"]?.text ?? "") == c["expect"]?.flag, "\(c["link"]?.text ?? "")") }
+        for c in try cases("searchPages") { #expect(ShopLinks.isSearch(c["link"]?.text ?? "", priced: c["priced"]?.flag ?? false) == c["expect"]?.flag, "\(c["link"]?.text ?? "")") }
     }
     @Test func aLinkOfTheAssistantIsAPageThatWasFound() throws {
         for c in try cases("given") {
-            let found = FoundLinks.Found(url: c["found"]?.text ?? "", from: try #require(.init(rawValue: c["from"]?.text ?? "")))
-            #expect((ShopLinks.given(c["link"]?.text ?? "", [found]) != nil) == c["expect"]?.flag, "\(c["name"]?.text ?? "")")
+            let found = FoundLinks.Found(url: c["found"]?.text ?? "", from: try #require(.init(rawValue: c["from"]?.text ?? "")), priced: c["priced"]?.flag ?? false)
+            #expect((ShopLinks.given(c["link"]?.text ?? "", .init([found])) != nil) == c["expect"]?.flag, "\(c["name"]?.text ?? "")")
         }
+    }
+    @Test func anIdeaFromBeforeIsThePersonsUnlessACardNamesIt() throws {
+        for c in try cases("typedBefore") {
+            let cards = try #require(c["cards"]?.items).flatMap { ShopIdeasNote.named(#"{"ideas":[\#($0.encoded)]}"#) }
+            #expect(GiftPage.typedBefore(id: c["id"]?.text ?? "", idea: c["idea"]?.text ?? "", link: c["link"]?.text ?? "", cards: cards) == c["expect"]?.flag, "\(c["name"]?.text ?? "")")
+        }
+    }
+    /// Rows of 0.19.0 have no word of who gave the link. The person's own stays without a price, the assistant's goes by its name.
+    @Test func ideasFromBeforeAreToldApartOnce() throws {
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!), context = a.store.context
+        let lumi = "https://millstreet.example/lumi", alma = "https://teehaus-nord.example/alma", old = GiftLook(tried: 5, keptFault: "noprice")
+        func idea(_ words: String, _ link: String) -> ShopGift { let g = a.shop.addGiftByHand(who: "Mia", idea: words, price: "", link: link).gift; g.look = old.encode(); return g }
+        let typed = idea("Glass lamp", lumi), carded = idea("Teapot", alma), brought = idea("Milk pan", alma), none = idea("Tea", "")
+        let c = Chat(title: "Gifts", system: ""); context.insert(c)
+        let note = ShopIdeasNote(forWhom: "Mia", ideas: [.init(idea: "Teapot", link: alma, kept: true, giftId: carded.id.uuidString)])
+        let e = Entry(order: 0, role: .system, kind: .shopIdeas, text: note.encode()); e.chat = c; context.insert(e); try context.save()
+        a.shop.settleGifts([.init(idea: "Milk pan", link: alma, giftId: "7")])
+        context.delete(c); try context.save(); a.shop.settleGifts()
+        #expect([typed, carded, brought, none].map { GiftLook.of($0.look).byHand } == [true, false, false, nil])
+        #expect(GiftPage.view(typed, nil, searchOn: false).first?.url == lumi && GiftPage.view(carded, nil, searchOn: false).first == nil)
     }
     @Test func theCardSaysWhatAPriceRestsOn() throws {
         for c in try cases("priceLines") {

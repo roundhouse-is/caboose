@@ -1,6 +1,7 @@
 package app.caboose.agent
 
 import app.caboose.browser.ReadPageCard
+import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -11,14 +12,38 @@ class FoundLinksTest {
     private fun list(k: String) = v.getValue(k).jsonArray.map { it.jsonObject }
     private fun JsonObject.s(k: String) = this[k]?.jsonPrimitive?.content.orEmpty()
 
+    private fun steps(l: List<JsonObject>) = l.mapIndexed { i, s -> ToolStep("$i", "web", status = s.s("state"), sources = s["sources"]?.jsonArray.orEmpty().map { SearchSource("A page", it.jsonPrimitive.content) },
+        readPage = s["read"]?.let { ReadPageCard(s.s("read"), "", failed = s["readFailed"]?.jsonPrimitive?.boolean ?: false) },
+        finds = s["finds"]?.let { app.caboose.net.Json.decodeFromJsonElement<List<FoundLinks.Found>>(it) }.orEmpty()) }
+    private fun calls(l: List<JsonObject>) = l.mapIndexed { i, c -> KeptCall("$i", c.s("name"), c.s("args"), c.s("result")) }
+
     @Test fun anAddressCountsOnlyWhenARealSourceGaveIt() {
-        val found = FoundLinks.of(
-            list("steps").mapIndexed { i, s -> ToolStep("$i", "web", status = s.s("state"), sources = s["sources"]?.jsonArray.orEmpty().map { SearchSource("A page", it.jsonPrimitive.content) },
-                readPage = s["read"]?.let { ReadPageCard(s.s("read"), "", failed = s["readFailed"]?.jsonPrimitive?.boolean ?: false) }) },
-            list("calls").mapIndexed { i, c -> KeptCall("$i", c.s("name"), c.s("args"), c.s("result")) },
-            v.getValue("person").jsonArray.map { it.jsonPrimitive.content }, list("papers").map { FoundLinks.Paper(it.s("name"), it.s("text")) })
-        val wrong = list("cases").filter { c -> FoundLinks.pick(c.s("link"), found).let { (it?.url.orEmpty() to it?.from?.name?.lowercase().orEmpty()) != c.s("expect") to c.s("from") } }
-        assertEquals("", wrong.joinToString("\n") { "${it.s("name")}: ${FoundLinks.pick(it.s("link"), found)}" })
-        assertNull("nothing remembered", FoundLinks.pick("https://teehaus-nord.example/alma", emptyList()))
+        val known = FoundLinks.Known(FoundLinks.of(steps(list("steps")), calls(list("calls")), v.getValue("person").jsonArray.map { it.jsonPrimitive.content },
+            list("papers").map { FoundLinks.Paper(it.s("name"), it.s("text")) }, v.getValue("research").jsonArray.map { it.jsonPrimitive.content }))
+        val wrong = list("cases").filter { c -> known.pick(c.s("link")).let { f ->
+            (f?.url.orEmpty() to f?.from?.word.orEmpty()) != c.s("expect") to c.s("from") || c["priced"]?.let { it.jsonPrimitive.boolean != f?.priced } == true } }
+        assertEquals("", wrong.joinToString("\n") { "${it.s("name")}: ${known.pick(it.s("link"))}" })
+        assertNull("nothing remembered", FoundLinks.Known(emptyList()).pick("https://teehaus-nord.example/alma"))
+    }
+
+    @Test fun aHelperLeavesWhatItFoundAndNotWhatItWrote() = v.getValue("helper").jsonObject.let { h ->
+        val left = FoundLinks.left(steps(h.getValue("steps").jsonArray.map { it.jsonObject }), calls(h.getValue("calls").jsonArray.map { it.jsonObject }), h.s("said"))
+        assertEquals(h.getValue("expect").jsonArray.map { it.jsonPrimitive.content }, left.map { it.url })
+    }
+
+    /** The finds stay on the step that a chat keeps, and one from before has none. */
+    @Test fun findsAreKeptWithTheStep() {
+        val s = ToolStep("1", "delegate", status = "done", parts = listOf(Part("Shop", Part.DONE)), finds = listOf(FoundLinks.Found("https://teehaus-nord.example/alma", FoundLinks.From.SEARCH, true)))
+        val raw = app.caboose.data.SavedSteps.encode(listOf(s))!!
+        assertTrue(raw, "\"from\":\"search\"" in raw); assertEquals(s.finds, app.caboose.net.Json.decodeFromString<List<ToolStep>>(raw).single().finds)
+        assertEquals(emptyList<FoundLinks.Found>(), app.caboose.net.Json.decodeFromString<ToolStep>("""{"id":"1","name":"delegate"}""").finds)
+    }
+
+    /** Each call of a part is heard with what the tool said of it: a page it opened, and one that failed. */
+    @Test fun aPartsCallsAreHeard() = kotlinx.coroutines.runBlocking {
+        val f = PartFinds(); val fetch = Builtins.all.first { it.name == WebPages.NAME }
+        suspend fun read(url: String, failed: Boolean) = f.of(fetch, buildJsonObject { put("url", url) }) { f.change { it.copy(readPage = ReadPageCard(url, "", failed = failed)) }; if (failed) "Error: Nothing at $url" else "A page" }
+        read("https://teehaus-nord.example/alma", false); read("https://teehaus-nord.example/gone", true)
+        assertEquals(listOf("https://teehaus-nord.example/alma"), f.left("See https://teehaus-nord.example/gone").map { it.url })
     }
 }

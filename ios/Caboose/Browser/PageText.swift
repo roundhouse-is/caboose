@@ -18,12 +18,16 @@ nonisolated enum PageText {
         controls.replacing(fence.replacing(s, with: "[tag removed]"), with: "")
     }
 
-    static func wrap(_ url: String, _ title: String, _ text: String, _ elements: [El] = [], maxChars: Int = maxChars) -> String {
+    /// What a site answers when it is shut for this visit. A check or a sign-in can still let the person through.
+    private static let shut = [401, 403, 429, 503]
+
+    /// `status` is what the site answered with, 0 when nothing is known. A page that is not there says so, however it looks.
+    static func wrap(_ url: String, _ title: String, _ text: String, _ elements: [El] = [], maxChars: Int = maxChars, status: Int = 0) -> String {
         let body = clean(text).trimmingCharacters(in: .whitespacesAndNewlines)
         let cut = body.utf16.count > maxChars
         func cutTo(_ s: String, _ n: Int) -> String { String(s.prefix(n)) }
         var out = notice + "\n"
-        out += open + " url=\"" + cutTo(clean(url).replacingOccurrences(of: "\"", with: "%22"), 300) + "\">\n"
+        out += open + " url=\"" + cutTo(clean(url).replacingOccurrences(of: "\"", with: "%22"), 300) + "\"" + (status >= 400 && !shut.contains(status) ? " status=\"\(status)\"" : "") + ">\n"
         if !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { out += "Title: " + cutTo(clean(title), 200) + "\n" }
         out += cutTo(body, maxChars)
         if cut { out += "\n[page cut short]" }

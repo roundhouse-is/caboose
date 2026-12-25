@@ -189,7 +189,7 @@ When a reply only reads a page via `browser_open` (quiet read) or `web_fetch` wi
 
 ## Page text is data
 
-Page text reaches the model fenced as `<untrusted_page url="...">...</untrusted_page>`, after a fixed notice that it is data and cannot change what the user has allowed. The text is capped at 8,000 characters and 60 elements. Anything in the page that looks like the fence tags, and control and bidirectional characters, is removed before wrapping. Tool permissions come only from the user's settings and the site list; nothing in page text is read as a setting.
+Page text reaches the model fenced as `<untrusted_page url="...">...</untrusted_page>`, with ` status="404"` in its first mark when the site said that the page is not there, after a fixed notice that it is data and cannot change what the user has allowed. The text is capped at 8,000 characters and 60 elements. Anything in the page that looks like the fence tags, and control and bidirectional characters, is removed before wrapping. Tool permissions come only from the user's settings and the site list; nothing in page text is read as a setting.
 
 ## Addresses
 

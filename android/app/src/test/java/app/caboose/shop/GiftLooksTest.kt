@@ -11,6 +11,8 @@ import app.caboose.data.AppDb
 import app.caboose.data.JobPick
 import app.caboose.data.ModelJob
 import app.caboose.data.ModelServer
+import app.caboose.data.Conversation
+import app.caboose.data.Message
 import app.caboose.data.Prefs
 import app.caboose.data.SearchLogin
 import app.caboose.data.Settings
@@ -188,12 +190,26 @@ class GiftLooksTest {
     /** The search page of an older idea is never opened, and the idea is looked up by its name like one without a link. */
     @Test fun aSearchPageFromTheAssistantIsNotRead() = runBlocking {
         hits = listOf(alma); val read = Collections.synchronizedList(mutableListOf<String>()); val made = "https://findall.example/search?q=teapot"
-        val id = idea(link = made); GiftLooks.look(app, id, null, true) { url, s -> read += url; shops(url, s) }
+        val id = idea(link = made, look = GiftLook(byHand = false)); GiftLooks.look(app, id, null, true) { url, s -> read += url; shops(url, s) }
         assertEquals(listOf(alma), read); assertEquals(alma, GiftPage.view(row(id), null, true).first?.url)
         val own = db.shop().gift(GiftDesk.addByHand(app, "Jonas", "Teapot", "", made))!!; read.clear()
         GiftLooks.look(app, own.id, null, true) { url, s -> read += url; shops(url, s) }
         assertTrue("the person's own is read", made in read); assertEquals(made, GiftPage.view(row(own.id), null, true).first?.url)
-        assertFalse("one kept from the card is not the person's", GiftLook.of(row(GiftDesk.addIdea(app, GiftTarget(), "Jonas", "Teapot", "", alma)).look).byHand)
+        assertEquals("one kept from the card is not the person's", false, GiftLook.of(row(GiftDesk.addIdea(app, GiftTarget(), "Jonas", "Teapot", "", alma)).look).byHand)
+    }
+
+    /** Rows of 0.19.0 have no word of who gave the link. The person's own stays without a price, the assistant's goes by its name. */
+    @Test fun ideasFromBeforeAreToldApartOnce() = runBlocking {
+        val lumi = "https://millstreet.example/lumi"; val old = GiftLook(tried = 5, keptFault = ShopWatch.NOPRICE)
+        val typed = idea(link = lumi, look = old); val carded = idea(link = alma, look = old); val none = idea(look = old)
+        val chat = "old-gifts"; db.dao().upsert(Conversation(id = chat, title = "Gifts", createdAt = 1, updatedAt = 1))
+        val note = ShopIdeasNote(forWhom = "Mia", ideas = listOf(ShopIdeasNote.Idea(row(carded).idea, "", alma, kept = true, giftId = "$carded")))
+        db.dao().insert(Message(conversationId = chat, role = "system", content = note.encode(), createdAt = 2, kind = ShopIdeasNote.KIND))
+        GiftDesk.settle(app); db.dao().deleteConversation(chat)
+        assertEquals(lumi, GiftPage.view(row(typed), null, false).first?.url); assertNull(GiftPage.view(row(carded), null, false).first)
+        assertEquals(old.copy(byHand = true), look(typed)); assertEquals(old.copy(byHand = false), look(carded)); assertEquals(old, look(none))
+        // The card is gone by now, and what was worked out stays.
+        assertTrue(db.shop().giftsUnsettled().isEmpty()); GiftDesk.settle(app); assertEquals(false, look(carded).byHand)
     }
 
     @Test fun anIdeaTakenOutWhileItLooksDoesNotComeBack() = runBlocking {

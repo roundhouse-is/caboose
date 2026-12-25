@@ -5,7 +5,10 @@
     {"state": "done", "read": "https://millstreet.example/lumi"},
     {"state": "done", "read": "https://birchlane.example/both"},
     {"state": "failed", "read": "https://copperlane.example/warmer", "readFailed": true},
-    {"state": "failed", "sources": ["https://copperlane.example/pan"]}
+    {"state": "failed", "sources": ["https://copperlane.example/pan"]},
+    {"state": "done", "sources": ["https://www.kanneundkrug.example/blue-pot?gclid=x1&variant=2", "https://bigshelf.example/Blue-Pot/dp/B0ABCDEFGH/ref=sr_1_3?keywords=pot&qid=17&sr=8-3&th=1", "https://bigshelf.example/list/ref=12345", "https://birchlane.example/item?ref=771", "https://birchlane.example/app#/item/5"]},
+    {"state": "done", "finds": [{"url": "https://ropewalk.example/hammock?fbclid=z", "from": "search", "priced": true}, {"url": "https://ropewalk.example/rope", "from": "page"}]},
+    {"state": "failed", "finds": [{"url": "https://ropewalk.example/net", "from": "page"}]}
   ],
   "calls": [
     {"name": "web_fetch", "args": "{\"url\":\"https://millstreet.example/lumi\"}", "result": "<web_text trust=\"untrusted\">\nTitle: Lumi\nURL: https://millstreet.example/lumi\n\nA lamp.\n\nLinks:\n- Lumi, large: https://millstreet.example/lumi-large\n</web_text>"},
@@ -15,8 +18,15 @@
     {"name": "email_read", "args": "{\"id\":\"m1\"}", "result": "From: shop@papershop.example\n\nYour pen: https://papershop.example/pen."},
     {"name": "document_read", "args": "{\"file\":\"wishes.pdf\"}", "result": "wishes.pdf, page 2 of 9.\n<attached_file name=\"wishes.pdf\" pages=\"9\" trust=\"untrusted\">\n[page 2]\nA globe, https://globeworks.example/small\n</attached_file>"},
     {"name": "document_read", "args": "{\"file\":\"Gift plan\"}", "result": "Gift plan, part 1 of 1.\n<attached_file name=\"Gift plan\" parts=\"1\" trust=\"untrusted\">\n[part 1]\nhttps://globeworks.example/invented\n</attached_file>"},
-    {"name": "shop", "args": "{\"action\":\"watch\"}", "result": "Something about https://globeworks.example/other"}
+    {"name": "shop", "args": "{\"action\":\"watch\"}", "result": "Something about https://globeworks.example/other"},
+    {"name": "web_fetch", "args": "{\"url\":\"https://copperlane.example/lid?a=1\\u0026b=2\"}", "result": "Error: Could not read the page at https://copperlane.example/lid?a=1&b=2: no answer."},
+    {"name": "web_fetch", "args": "{\"url\":\"https://copperlane.example/old\"}", "result": "Error: The page answered 404. Its address is https://copperlane.example/older.\nAddresses that this site has:\n- Tray: https://copperlane.example/tray\n- This page: https://copperlane.example/old"},
+    {"name": "browser_open", "args": "{\"url\":\"https://hazelyard.example/chair\"}", "result": "Page content follows.\n<untrusted_page url=\"https://hazelyard.example/chair-2\" status=\"404\">\nTitle: Not found\nThere is nothing at https://hazelyard.example/chair-2\n</untrusted_page>"},
+    {"name": "web_fetch", "args": "{\"url\":\"https://millstreet.example/all\"}", "result": "<web_text trust=\"untrusted\">\nURL: https://millstreet.example/all\n\n[Pot](https://millstreet.example/pot),[Pan](https://millstreet.example/pan) and [Vase](https://millstreet.example/Vase_(blue)). Also https://millstreet.example/Jug_(small).\n12 EUR, 14 EUR, 16 EUR, 18 EUR\n</web_text>"},
+    {"name": "web_fetch", "args": "{\"url\":\"https://millstreet.example/itm/77?_nkw=mug\"}", "result": "<web_text trust=\"untrusted\">\nURL: https://millstreet.example/itm/77?_nkw=mug\n\nA mug. 12,50 € and 3.90 € delivery\n</web_text>"},
+    {"name": "web_search", "args": "{\"query\":\"stool\"}", "result": "1. Oak stool\n   https://hazelyard.example/itm/5?q=stool\n   From EUR 49.00 today\n   Date: 2026-12-01\n2. Stools\n   https://hazelyard.example/list?q=stool\n   All our stools"}
   ],
+  "research": ["https://ropewalk.example/knots"],
   "person": ["Can you watch https://ridgewear.example/coat?colour=blue, please?"],
   "papers": [{"name": "wishes.pdf", "text": "Page one. A clock (https://globeworks.example/clock)."}],
   "cases": [
@@ -40,6 +50,40 @@
     {"name": "a page that could not be read", "link": "https://copperlane.example/warmer", "expect": ""},
     {"name": "a search that failed", "link": "https://copperlane.example/pan", "expect": ""},
     {"name": "no web address", "link": "javascript:alert(1)", "expect": ""},
-    {"name": "none", "link": "", "expect": ""}
-  ]
+    {"name": "none", "link": "", "expect": ""},
+    {"name": "www and an advertiser's mark do not count, the found address is kept", "link": "https://kanneundkrug.example/blue-pot?variant=2&fbclid=q", "expect": "https://www.kanneundkrug.example/blue-pot?gclid=x1&variant=2", "from": "search"},
+    {"name": "another variant is another product", "link": "https://kanneundkrug.example/blue-pot?variant=3", "expect": ""},
+    {"name": "a shop's own way piece does not count", "link": "https://www.bigshelf.example/Blue-Pot/dp/B0ABCDEFGH?th=1", "expect": "https://bigshelf.example/Blue-Pot/dp/B0ABCDEFGH/ref=sr_1_3?keywords=pot&qid=17&sr=8-3&th=1", "from": "search"},
+    {"name": "its size does", "link": "https://bigshelf.example/Blue-Pot/dp/B0ABCDEFGH?th=2", "expect": ""},
+    {"name": "a ref piece that may be an article", "link": "https://bigshelf.example/list", "expect": ""},
+    {"name": "a ref number that may be an article", "link": "https://birchlane.example/item", "expect": ""},
+    {"name": "a place on the page that is a product", "link": "https://birchlane.example/app#/item/6", "expect": ""},
+    {"name": "a search of a helper", "link": "https://ropewalk.example/hammock", "expect": "https://ropewalk.example/hammock?fbclid=z", "from": "search", "priced": true},
+    {"name": "a page of a helper", "link": "https://ropewalk.example/rope", "expect": "https://ropewalk.example/rope", "from": "page", "priced": false},
+    {"name": "a helper that failed", "link": "https://ropewalk.example/net", "expect": ""},
+    {"name": "a page that research opened", "link": "https://ropewalk.example/knots", "expect": "https://ropewalk.example/knots", "from": "page"},
+    {"name": "a failed address, written with an escape in the call", "link": "https://copperlane.example/lid?a=1&b=2", "expect": ""},
+    {"name": "an address in the words of an error", "link": "https://copperlane.example/older", "expect": ""},
+    {"name": "a link of the site under that error", "link": "https://copperlane.example/tray", "expect": "https://copperlane.example/tray", "from": "page"},
+    {"name": "the failed address among those links", "link": "https://copperlane.example/old", "expect": ""},
+    {"name": "not found in the browser", "link": "https://hazelyard.example/chair-2", "expect": ""},
+    {"name": "the first of two links side by side", "link": "https://millstreet.example/pot", "expect": "https://millstreet.example/pot", "from": "page"},
+    {"name": "the second of them", "link": "https://millstreet.example/pan", "expect": "https://millstreet.example/pan", "from": "page"},
+    {"name": "a link with brackets of its own", "link": "https://millstreet.example/Vase_(blue)", "expect": "https://millstreet.example/Vase_(blue)", "from": "page"},
+    {"name": "the same with its brackets as codes", "link": "https://millstreet.example/Vase_%28blue%29", "expect": "https://millstreet.example/Vase_(blue)", "from": "page"},
+    {"name": "brackets at the end of a sentence", "link": "https://millstreet.example/Jug_(small)", "expect": "https://millstreet.example/Jug_(small)", "from": "page"},
+    {"name": "a page with many prices has no price of its own", "link": "https://millstreet.example/all", "expect": "https://millstreet.example/all", "from": "page", "priced": false},
+    {"name": "a page with its price", "link": "https://millstreet.example/itm/77?_nkw=mug", "expect": "https://millstreet.example/itm/77?_nkw=mug", "from": "page", "priced": true},
+    {"name": "a find with its price", "link": "https://hazelyard.example/itm/5?q=stool", "expect": "https://hazelyard.example/itm/5?q=stool", "from": "search", "priced": true},
+    {"name": "a find without one", "link": "https://hazelyard.example/list?q=stool", "expect": "https://hazelyard.example/list?q=stool", "from": "search", "priced": false}
+  ],
+  "helper": {
+    "steps": [{"state": "done", "sources": ["https://teehaus-nord.example/alma"]}],
+    "calls": [
+      {"name": "web_fetch", "args": "{\"url\":\"https://millstreet.example/all\"}", "result": "URL: https://millstreet.example/all\n\n[Pot](https://millstreet.example/pot) [Pan](https://millstreet.example/pan)"},
+      {"name": "web_fetch", "args": "{\"url\":\"https://copperlane.example/pan\"}", "result": "Error: Could not read the page at https://copperlane.example/pan."}
+    ],
+    "said": "The pot is at https://www.millstreet.example/pot, a pan at https://copperlane.example/pan and one more at https://millstreet.example/invented.",
+    "expect": ["https://millstreet.example/pot", "https://teehaus-nord.example/alma", "https://millstreet.example/all"]
+  }
 }

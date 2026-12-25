@@ -217,7 +217,7 @@ object ShopTool {
             val raw = (o["link"] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
             val link = ShopLinks.given(raw, found)?.takeIf { GiftPage.web(it.url) }
             if (link == null && raw.isNotEmpty()) leftOut++
-            ShopIdeasNote.Idea(idea.take(200), price.take(80), link?.url.orEmpty(), from = link?.from?.name?.lowercase().orEmpty())
+            ShopIdeasNote.Idea(idea.take(200), price.take(80), link?.url.orEmpty(), from = link?.from?.word.orEmpty())
         }.take(12)
         if (ideas.isEmpty()) return "No gift ideas were shown. Ask the user what the person likes."
         val target = GiftChats.of(env.ctx, env.chat) ?: GiftTarget()

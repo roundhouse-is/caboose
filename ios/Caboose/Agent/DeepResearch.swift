@@ -194,6 +194,8 @@ nonisolated enum DeepResearch {
         var deepModel = false
         var lines: [ResearchLineState] = []
         var failReason = ""
+        /// The addresses of all pages that were opened, also of those that gave nothing.
+        var opened: [String] = []
     }
 
     private static let extractSystem = "Read the page text and extract atomic claims that help answer the question. "
@@ -890,7 +892,8 @@ nonisolated enum DeepResearch {
             disagreements: disags.count,
             deepModel: deepModel,
             lines: linesFinal,
-            failReason: failReason
+            failReason: failReason,
+            opened: sourceList.filter { $0.status != SourceRecord.failed }.map(\.url)
         )
     }
 }

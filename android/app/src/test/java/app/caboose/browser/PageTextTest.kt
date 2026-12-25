@@ -5,6 +5,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PageTextTest {
+    @Test fun aPageThatIsNotThereSaysSo() {
+        fun head(status: Int) = PageText.wrap("https://example.org/a", "Not found", "Sorry", status = status)
+        assertTrue("<untrusted_page url=\"https://example.org/a\" status=\"404\">\n" in head(404)); assertEquals("Title: Not found\nSorry", PageText.unfenced(head(404)))
+        for (s in listOf(0, 200, 403, 503)) assertTrue("$s", "<untrusted_page url=\"https://example.org/a\">\n" in head(s))
+    }
+
     @Test fun pageIsFencedAndLabelledUntrusted() {
         val w = PageText.wrap("https://example.org/", "Fares", "Day pass 9.50")
         assertTrue(w.startsWith(PageText.NOTICE))

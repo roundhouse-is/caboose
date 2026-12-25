@@ -37,6 +37,19 @@ import WebKit
         #expect(s.requests.allSatisfy { $0.path == "/reading" })
     }
 
+    /// The site answered that the first page is not there. The next one is a page again.
+    @Test func aPageThatIsNotThereSaysSo() async throws {
+        let s = try StandIn()
+        s.on("/gone") { _ in .init(code: 404, type: "text/html; charset=utf-8", pieces: [Data("<title>Shop</title><body><p>Sorry, not found.</p><a href='/here'>Teapots</a></body>".utf8)]) }
+        fixture(s, "/here", "<title>Shop</title><body><p>All our teapots.</p></body>")
+        let t = task(s)
+        defer { t.closePage() }
+        let gone = try await t.open("\(s.url)/gone"), here = try await t.click(0)
+        defer { withExtendedLifetime(s) {} }
+        #expect(hasWords(gone, "/gone\" status=\"404\">", "Sorry, not found."), "\(gone)")
+        #expect(hasWords(here, "/here\">", "All our teapots."), "\(here)")
+    }
+
     @Test func clickingALinkNavigatesWithoutAsking() async throws {
         let s = try StandIn()
         fixture(s, "/start", "<title>Start</title><body><p>First page words.</p><a href='/next'>Next page</a></body>")

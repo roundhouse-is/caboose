@@ -183,7 +183,7 @@ object Backup {
         d.memories.forEach { dao.insert(it) }
         d.bills?.let { l -> AppDb.get(ctx).bills().let { b -> b.clear(); l.forEach { b.insert(it) } } }
         d.folders?.let { app.caboose.folders.FolderDesk.replace(ctx, it) }
-        d.shop?.let { app.caboose.shop.ShopDesk.replace(ctx, it) }
+        d.shop?.let { app.caboose.shop.ShopDesk.replace(ctx, it); runCatching { app.caboose.shop.GiftDesk.settle(ctx) } }
         d.notSuggested?.let { AppDb.get(ctx).notSuggested().replace(it) }
         if (d.skillsIncluded) app.caboose.skills.SkillRuntime.repo(ctx).replaceAll(d.skills, d.skillVersions, d.skillFiles)
         onStage(RestoreStage.Automations)

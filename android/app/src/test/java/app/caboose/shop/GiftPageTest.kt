@@ -54,10 +54,17 @@ class GiftPageTest {
 
     @Test fun theHeadSaysForWhomAndWhen() = cases("heads").forEach { c -> assertEquals(c.s("name"), c.s("expect"), GiftPage.forWhom(gift(c))) }
 
-    @Test fun aPageOfSearchResultsIsTold() = cases("searchPages").forEach { c -> assertEquals(c.s("link"), c.getValue("expect").jsonPrimitive.boolean, ShopLinks.isSearch(c.s("link"))) }
+    @Test fun aPageOfSearchResultsIsTold() = cases("searchPages").forEach { c -> assertEquals(c.s("link"), c.getValue("expect").jsonPrimitive.boolean, ShopLinks.isSearch(c.s("link"), c.flag("priced"))) }
 
     @Test fun aLinkOfTheAssistantIsAPageThatWasFound() = cases("given").forEach { c ->
-        assertEquals(c.s("name"), c.getValue("expect").jsonPrimitive.boolean, ShopLinks.given(c.s("link"), listOf(FoundLinks.Found(c.s("found"), FoundLinks.From.valueOf(c.s("from").uppercase())))) != null)
+        assertEquals(c.s("name"), c.getValue("expect").jsonPrimitive.boolean, ShopLinks.given(c.s("link"), FoundLinks.Known(listOf(FoundLinks.Found(c.s("found"), FoundLinks.From.valueOf(c.s("from").uppercase()), c.flag("priced"))))) != null)
+    }
+
+    private fun JsonObject.flag(k: String) = this[k]?.jsonPrimitive?.boolean ?: false
+
+    @Test fun anIdeaFromBeforeIsThePersonsUnlessACardNamesIt() = cases("typedBefore").forEach { c ->
+        val cards = c.getValue("cards").jsonArray.map { it.jsonObject }.map { ShopIdeasNote.Idea(it.s("idea"), "", it.s("link"), kept = true, giftId = it.s("giftId")) }
+        assertEquals(c.s("name"), c.getValue("expect").jsonPrimitive.boolean, GiftPage.typedBefore(c.s("id"), c.s("idea"), c.s("link"), cards))
     }
 
     @Test fun theCardSaysWhatAPriceRestsOn() = cases("priceLines").forEach { c ->

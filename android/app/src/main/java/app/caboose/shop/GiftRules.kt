@@ -171,12 +171,12 @@ data class ShopIdeasNote(
         val from: String = "",
     ) {
         /** Where the card's Open goes, or empty. */
-        val opens: String get() = link.takeIf { GiftPage.web(it) && (byHand || !ShopLinks.isSearch(it)) }.orEmpty()
-        val byHand: Boolean get() = from == FoundLinks.From.PERSON.name.lowercase()
+        val opens: String get() = link.takeIf { GiftPage.web(it) && (from.isNotEmpty() || !ShopLinks.isSearch(it)) }.orEmpty()
+        val byHand: Boolean get() = from == FoundLinks.From.PERSON.word
         /** The price as the assistant gave it, and what it rests on. */
         val priceLine: String get() = when {
             price.isBlank() -> ""
-            from == FoundLinks.From.SEARCH.name.lowercase() -> "$price from a web search"
+            from == FoundLinks.From.SEARCH.word -> "$price from a web search"
             else -> "${if (price.first().isDigit()) "About " else ""}$price, an estimate"
         }
     }

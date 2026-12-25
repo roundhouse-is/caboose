@@ -44,7 +44,7 @@ extension ChatModel {
         let rawLink = a.text("link").trimmingCharacters(in: .whitespacesAndNewlines)
         let mark = ShopMoney.parseCents(a.text("mark")) ?? -1
         if action == "watch" {
-            let given = ShopLinks.isLink(rawLink) ? ShopLinks.given(rawLink, foundLinks)?.url : nil, isLink = given != nil
+            let given = ShopLinks.isLink(rawLink) ? ShopLinks.given(rawLink, await foundLinks())?.url : nil, isLink = given != nil
             let said = a.text("name").trimmingCharacters(in: .whitespacesAndNewlines)
             let name = isLink ? "" : (said.isEmpty && !ShopLinks.isLink(rawLink) ? rawLink : said)
             let result: Result<AddWatchSheet.Draft, ShopCheck.PageFault>
@@ -97,7 +97,7 @@ extension ChatModel {
         }
         if action == "ideas" {
             let forWhom = a.text("for")
-            let found = foundLinks
+            let found = await foundLinks()
             var leftOut = 0
             let ideas: [ShopIdeasNote.Idea] = (a.json["ideas"]?.items ?? []).compactMap { item in
                 let idea = (item["idea"]?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)

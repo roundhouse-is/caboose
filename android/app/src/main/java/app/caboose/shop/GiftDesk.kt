@@ -61,10 +61,19 @@ object GiftDesk {
         val safeLink = link.trim().takeIf { it.startsWith("http://") || it.startsWith("https://") }.orEmpty()
         return dao(ctx).insertGift(ShopGift(folderId = folder, occasion = t.occasion.ifBlank { ShopGift.OTHER }, title = t.title, day = t.day, eventKey = t.eventKey,
             person = t.person, idea = clean, price = price.trim(), link = safeLink, state = ShopGift.IDEA, createdAt = System.currentTimeMillis(),
-            look = if (byHand && safeLink.isNotEmpty()) GiftLook(byHand = true).encode() else ""))
+            look = if (safeLink.isNotEmpty()) GiftLook(byHand = byHand).encode() else ""))
     }
 
     suspend fun addByHand(ctx: Context, who: String, idea: String, price: String, link: String): Long = addIdea(ctx, GiftTarget(), who, idea, price, link, byHand = true)
+
+    /** Says for ideas from before who gave their link. Each is worked out once and holds it from then on, and the cards are read only when there is one. */
+    suspend fun settle(ctx: Context) {
+        val old = dao(ctx).giftsUnsettled().filter { GiftLook.of(it.look).byHand == null }
+        if (old.isEmpty()) return
+        // The iPhone app writes the kind in another way, and a backup brings it here.
+        val cards = listOf(ShopIdeasNote.KIND, "shopIdeas").flatMap { AppDb.get(ctx).dao().ofKind(it) }.flatMap { ShopIdeasNote.of(it.content)?.ideas.orEmpty() }
+        for (g in old) GiftLooks.tell(ctx, g.id, g.link, GiftPage.typedBefore(g.id.toString(), g.idea, g.link, cards))
+    }
 
     suspend fun skip(ctx: Context, target: GiftTarget): Long? {
         val folder = ShopOrders.ensureShopping(ctx)

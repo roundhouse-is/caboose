@@ -19,23 +19,44 @@ object ShopLinks {
     }
 
     /** The address that [link] of the assistant stands for, or null when no real source gave it or it is a page of search results. The person's own is theirs. */
-    fun given(link: String, found: List<FoundLinks.Found>): FoundLinks.Found? = FoundLinks.pick(link, found)?.takeIf { it.from == FoundLinks.From.PERSON || !isSearch(it.url) }
+    fun given(link: String, known: FoundLinks.Known): FoundLinks.Found? = known.pick(link)?.takeIf { it.from == FoundLinks.From.PERSON || !isSearch(it.url, it.priced) }
 
-    private val searchPaths = setOf("search", "searchresult", "searchresults", "search-results", "search_results", "sch", "suche", "suchen", "suchergebnis", "suchergebnisse", "recherche", "buscar", "busqueda", "cerca", "ricerca", "zoeken", "szukaj")
-    private val searchNames = setOf("q", "query", "search", "searchterm", "search_query", "searchquery", "_nkw", "suchbegriff", "suche")
+    private val searchPaths = setOf("search", "catalogsearch", "searchresult", "searchresults", "search-results", "search_results", "sch", "suche", "suchen", "suchergebnis", "suchergebnisse", "recherche", "buscar", "busqueda", "cerca", "ricerca", "zoeken", "szukaj")
+    private val searchNames = setOf("q", "query", "search", "searchterm", "search_query", "searchquery", "search_value", "searchvalue", "search_term", "searchtext", "_nkw", "suchbegriff", "suche")
     private val shortNames = setOf("s", "k", "keyword", "keywords", "text", "term")
 
-    /** A page of search results is no product, whatever it lists first. Told by the parts of its address that sites share. */
-    fun isSearch(url: String): Boolean {
+    /**
+     * A page of search results is no product, whatever it lists first. Told by the parts of its address that sites share. [priced]: its
+     * source gave it with a price, so the words of a search in the address of a product do not count.
+     */
+    fun isSearch(url: String, priced: Boolean = false): Boolean {
         val u = url.toHttpUrlOrNull() ?: return false
         val path = u.pathSegments.filter { it.isNotEmpty() }.map { it.lowercase().substringBefore('.') }
         val asked = u.queryParameterNames.filter { n -> u.queryParameterValues(n).any { !it.isNullOrEmpty() } }.map { it.lowercase() }.toSet()
-        if (path.any { it in searchPaths } || asked.any { it in searchNames }) return true
+        if (path.any { it in searchPaths }) return true
+        val words = asked.any { it in searchNames }
         // Short names mean other things on the page of a product.
-        return (path.isEmpty() || path == listOf("s")) && asked.any { it in shortNames }
+        if (path.isEmpty() || path.last() == "s") return words || asked.any { it in shortNames }
+        return words && !priced
     }
 
-    fun all(text: String): List<String> = link.findAll(text).map { it.value.trimEnd('.', ',', ';', ')', ']', '!', '?') }.distinct().toList()
+    /** The addresses in [text]. A bracket belongs to one only when it was opened in it, so a Markdown link ends where it should. */
+    fun all(text: String): List<String> = buildSet {
+        var m = link.find(text)
+        while (m != null) {
+            val s = m.value.take(end(m.value))
+            add(s.trimEnd('.', ',', ';', ':', '!', '?', '*', '`'))
+            m = link.find(text, m.range.first + s.length)
+        }
+    }.toList()
+    private fun end(s: String): Int {
+        val open = ArrayDeque<Char>()
+        for ((i, c) in s.withIndex()) when (c) {
+            '(', '[' -> open.addLast(c)
+            ')', ']' -> if (open.lastOrNull() == (if (c == ')') '(' else '[')) open.removeLast() else return i
+        }
+        return s.length
+    }
 
     fun isLink(text: String): Boolean = one(text).isNotEmpty() || runCatching { java.net.URI(text.trim()).scheme in setOf("http", "https") && java.net.URI(text.trim()).host != null }.getOrDefault(false)
 }
