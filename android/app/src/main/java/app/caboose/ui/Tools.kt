@@ -96,6 +96,8 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onServer: (S
     var tool by rememberSaveable { mutableStateOf("") }   // one of them
     var mail by rememberSaveable { mutableIntStateOf(0) }   // 0 list, 1 add or sign in again, 2 account
     var mailbox by rememberSaveable { mutableStateOf("") }   // the account of 1 and 2, blank for a new one
+    var asked by rememberSaveable { mutableIntStateOf(0) }   // the page another screen asked for: 1 and 2 as in mail, 3 a pane, 0 the list
+    var begun by rememberSaveable { mutableStateOf(false) }   // later links find the list open, unless they came here by one
     val mails = remember { MailHub.accounts(ctx) }
     val mailAccounts by mails.flow.collectAsStateWithLifecycle()
     val caps by app.caps.collectAsStateWithLifecycle()
@@ -119,8 +121,10 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onServer: (S
     // With no mailbox yet, a way here to connect one goes straight to adding it.
     fun openMail(id: String) { mailbox = id; mail = if (mails.get(id) != null) 2 else if (id.isBlank() && mails.all.isEmpty()) 1 else 0 }
     fun show(server: Long? = null, builtin: String = "", mailStep: Int = 0, adding: Boolean = false, subPane: String = "") {
-        detail = server; group = builtin; tool = ""; mail = mailStep; add = adding; pane = subPane
+        detail = server; group = builtin; tool = ""; mail = mailStep; add = adding; pane = subPane; asked = 0
     }
+    // A page that another screen asked for leads back there, not to the list, which nobody opened.
+    fun leave(toList: () -> Unit) { if (asked != 0 && onBack != null) onBack() else toList() }
 
     LaunchedEffect(s.memOn, s.memUrl) {
         if (s.memOn && s.memUrl.isNotBlank() && memStatus == MemStatus.NotChecked) MemHub.check(s)
@@ -129,17 +133,18 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onServer: (S
     // Deep links from notifications, Settings pointer, chat plus menu and chat offers.
     LaunchedEffect(Unit) {
         Links.wanted.collect { p ->
+            val bare = !begun || asked != 0; begun = true
             when (p) {
                 is Place.Mail -> {
                     show()
-                    openMail(p.account.ifBlank { mails.all.singleOrNull()?.id.orEmpty() })
+                    openMail(p.account.ifBlank { mails.all.singleOrNull()?.id.orEmpty() }); asked = if (bare) mail else 0
                     Links.wanted.value = null
                 }
                 is Place.Connections -> {
                     when (p.target) {
-                        "search" -> show(subPane = "search")
-                        "mem" -> show(subPane = "mem")
-                        "mail_add" -> { mailbox = ""; show(mailStep = 1) }
+                        "search" -> { show(subPane = "search"); asked = if (bare) 3 else 0 }
+                        "mem" -> { show(subPane = "mem"); asked = if (bare) 3 else 0 }
+                        "mail_add" -> { mailbox = ""; show(mailStep = 1); asked = if (bare) 1 else 0 }
                         else -> { show(); scope.launch { listScroll.scrollTo(0) } }
                     }
                     Links.wanted.value = null
@@ -154,7 +159,8 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onServer: (S
         servers.filter { it.enabled && it.permission != "off" && model.tools[it.id] == null && statuses[it.id]?.state != McpState.NeedsSignIn }.forEach { model.load(it) }
     }
     val open = servers.firstOrNull { it.id == detail }
-    val closePane = { pane = "" }
+    val closePane = { leave { pane = "" } }
+    val ownBack = asked == 0 || onBack == null
     // One of these is open at a time: in place of the list, or beside it when there is room.
     val sub: (@Composable () -> Unit)? = when {
         open != null -> ({ key(open.id) {
@@ -163,11 +169,11 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onServer: (S
             onSettings = { f -> app.prefs.update(f) },
             onRemove = { scope.launch { dao.deleteServer(open.id); registry.forget(open.id); auth.signOut(open); model.tools.remove(open.id); detail = null } })
         } })
-        mail == 1 -> ({ key(mailbox) { MailAddScreen(mailbox, onClose = { openMail(it) }) } })
-        mail == 2 -> ({ key(mailbox) { MailDetailScreen(app, mailbox, onBack = { mail = 0 }, onSignIn = { mail = 1 }) } })
+        mail == 1 -> ({ key(mailbox) { MailAddScreen(mailbox, ownBack = ownBack || asked != 1, onOpen = { openMail(it) }, onClose = { if (asked == 1) leave { openMail(it) } else openMail(it) }) } })
+        mail == 2 -> ({ key(mailbox) { MailDetailScreen(app, mailbox, ownBack = ownBack, onBack = { leave { mail = 0 } }, onSignIn = { mail = 1 }) } })
         add -> ({ AddServerScreen(registry, model, onClose = { add = false }, onOpen = { detail = it.id; add = false }) })
         pane == "search" -> ({
-            BackHandler(enabled = !win.split, onBack = closePane)
+            BackHandler(enabled = !win.split && ownBack, onBack = closePane)
             Column(Modifier.fillMaxSize().background(C.bg)) {
                 ScreenBar(searchTitle, calm = true, leading = if (win.split) null else ({ IconBtn(Ic.Back, "Back", onClick = closePane) })) { if (win.split) IconBtn(Ic.Close, "Close Web search", onClick = closePane) }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -176,7 +182,7 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onServer: (S
             }
         })
         pane == "mem" -> ({
-            BackHandler(enabled = !win.split, onBack = closePane)
+            BackHandler(enabled = !win.split && ownBack, onBack = closePane)
             Column(Modifier.fillMaxSize().background(C.bg)) {
                 ScreenBar("Nowledge Mem", calm = true, leading = if (win.split) null else ({ IconBtn(Ic.Back, "Back", onClick = closePane) })) { if (win.split) IconBtn(Ic.Close, "Close Nowledge Mem", onClick = closePane) }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

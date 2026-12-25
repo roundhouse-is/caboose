@@ -232,7 +232,8 @@ fun SettingsHomePanes(win: Win, app: AppVm, start: String, onBack: () -> Unit, o
     // Beside the side list these pages stay open while it leads to another one of them.
     var asked by rememberSaveable { mutableStateOf(start) }
     LaunchedEffect(start) { if (start != asked) { asked = start; val to = startPage(start); if (to.isNotEmpty() && to != page) push(to) } }
-    BackHandler(enabled = page.isNotEmpty()) { pop() }
+    // The page that was asked for is the first one, so back from it is that of the navigation, with its preview.
+    BackHandler(enabled = stack.value.isNotEmpty()) { pop() }
 
     val content: @Composable () -> Unit = {
         when {

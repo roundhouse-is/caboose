@@ -1,5 +1,6 @@
 package app.caboose.ui
 
+import android.app.Application
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
@@ -7,29 +8,47 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.navigation.NavController
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
 import androidx.test.platform.app.InstrumentationRegistry
 import app.caboose.MockWebServer
 import app.caboose.agent.Catalog
 import app.caboose.agent.ListState
 import app.caboose.agent.SavedList
+import app.caboose.data.AppDb
+import app.caboose.data.Conversation
+import app.caboose.data.Message
 import app.caboose.data.ModelServer
 import app.caboose.data.Prefs
 import app.caboose.folders.*
 import app.caboose.net.RhModel
+import app.caboose.surfaces.Links
+import app.caboose.surfaces.Place
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.RecordedRequest
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -204,6 +223,124 @@ class FolderTidyUiTest {
         page.waitUntil(5_000) { runBlocking { dao.mailsOnce(trip).filter { it.messageId in setOf("<garage@nordlicht.example>", "<taxi@taxis.example>") }.all { it.byPerson && it.place == FolderMail.IN } } }
         openTidyExpectNothing()
     }
+
+    /** Looking at a mail is a way out of the list: back leads to it, with the answers that were given. */
+    @Test fun aLookAtAMailKeepsTheAnswers() {
+        show("light", 1f)
+        openTidy()
+        page.onNodeWithText("Keep in this folder").performScrollTo().performClick()
+        page.onNodeWithText("Make 1, keep 1").assertExists()
+        page.onNodeWithText("Dated 2 November 2026; the trip is 12 to 16 March 2027").performScrollTo().performClick()
+        page.waitUntil(5_000) { page.onAllNodesWithText("Make 1, keep 1").fetchSemanticsNodes().isEmpty() }
+        back()
+        page.waitUntil(10_000) { page.onAllNodesWithText("Make 1, keep 1").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    /** The pages of the way back that these tests need. The list of folders stands where Chats is. */
+    private fun app(exchange: ChatVm? = null, appVm: AppVm? = null, start: String = ChatNav.CHATS, owner: () -> ViewModelStoreOwner? = { null }, set: (@Composable () -> Unit) -> Unit = { page.setContent(it) }) = set {
+        CompositionLocalProvider(LocalViewModelStoreOwner provides (owner() ?: LocalViewModelStoreOwner.current!!)) {
+            val n = rememberNavController(); view = androidx.compose.ui.platform.LocalView.current
+            SideEffect { nav = n }
+            LaunchedEffect(Unit) { Links.wanted.collect { p -> if (p is Place.Folder) { Links.wanted.value = null; ChatNav.openFolder(n, p.id) } } }
+            CabooseTheme("light") { CabooseNavHost(n, start) {
+                composable(ChatNav.CHATS) { FoldersPage {} }
+                composable(ChatNav.CHAT) { androidx.compose.material3.Text("A chat") }
+                composable("folder/{id}?at={at}") { e -> FolderPage(e.arguments!!.getString("id")!!.toLong(), e.arguments!!.getString("at").orEmpty(), exchange, appVm) {} }
+            } }
+        }
+    }
+    private lateinit var nav: NavController
+    private fun shown(text: String) = page.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+    private fun wait(text: String) = try { page.waitUntil(10_000) { shown(text) } } catch (e: ComposeTimeoutException) { throw AssertionError("no \"$text\" among " + page.onAllNodes(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Text)).fetchSemanticsNodes().map { it.config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString() }, e) }
+    private fun onFolder() = page.waitUntil(10_000) { page.onAllNodesWithContentDescription("More for this folder").fetchSemanticsNodes().isNotEmpty() }
+    private val taxi = "Dated 2 November 2026; the trip is 12 to 16 March 2027"
+    /** Tidy up of all folders, with the taxi kept, and a look at the folder of that row. */
+    private fun lookAtAFolder() {
+        wait("Tidy up all folders"); page.onNodeWithText("Tidy up all folders").performClick()
+        wait("Make 2 changes")
+        page.onNodeWithText("Keep in this folder").performScrollTo().performClick()
+        page.onNodeWithText(taxi).performScrollTo().performClick()
+        onFolder()
+        page.onNodeWithText("Make 1, keep 1").assertDoesNotExist()
+    }
+
+    /** From the Folders page the look is the page of the folder. */
+    @Test fun aLookAtAFolderKeepsTheAnswers() {
+        app(); lookAtAFolder(); back(); wait("Make 1, keep 1")
+    }
+
+    /** A notice opens a chat, or a tap leads to the list of chats: the list of Tidy up does not come up later over it. */
+    @Test fun goingElsewhereFromALookEndsTheList() {
+        app(); lookAtAFolder()
+        page.runOnIdle { ChatNav.noticeChat(nav) }; wait("A chat")
+        back(); wait("Tidy up all folders"); page.waitForIdle()
+        page.onNodeWithText("Make 1, keep 1").assertDoesNotExist()
+        lookAtAFolder()
+        page.runOnIdle { ChatNav.toChatList(nav) }; wait("Tidy up all folders"); page.waitForIdle()
+        page.onNodeWithText("Make 1, keep 1").assertDoesNotExist()
+    }
+
+    /** The answers are gone once Android ended the app, so the list stays shut and reads nothing. */
+    @Test fun afterTheAppWasEndedTheListIsShut() {
+        val owner = mutableStateOf(store()); val restore = StateRestorationTester(page)
+        app(owner = { owner.value }, set = { restore.setContent(it) })
+        wait("Tidy up all folders"); page.onNodeWithText("Tidy up all folders").performClick(); wait("Make 2 changes")
+        page.runOnIdle { TidyAllRun.reset(); owner.value = store() }
+        restore.emulateSavedInstanceStateRestore()
+        page.waitForIdle()
+        page.onNodeWithText("Not now").assertDoesNotExist()
+        assertEquals(TidyAllState.Idle, TidyAllRun.state)
+    }
+    private fun store() = object : ViewModelStoreOwner { override val viewModelStore = ViewModelStore() }
+
+    /** A folder with nothing open and only an old mail, which Tidy up wants to close. */
+    private fun quiet(): Long = runBlocking {
+        dao.clear()
+        val f = dao.insert(Folder(name = "Boiler repair", state = Folder.KEPT, createdAt = 1000, checkedAt = System.currentTimeMillis(), seenAt = Long.MAX_VALUE / 2, said = Folder.NONE))
+        dao.insertMail(FolderMail(folderId = f, account = "1", box = "all", uid = 9, messageId = "<boiler@heat.example>", sender = "desk@heat.example", senderName = "Heat", subject = "Thank you",
+            at = ms("2026-03-10T09:00:00Z"), text = "The boiler is repaired.", fits = "yes", place = FolderMail.IN, readAt = ms("2026-03-10T09:01:00Z"), byPerson = true))
+        f
+    }
+    private val old = "Nothing open, no mail since 10 March"
+
+    /** A row about the folder that the list lies over: the list goes and the folder is there. */
+    @Test fun aRowAboutThisFolderShowsIt() {
+        val id = quiet(); app(start = "folder/$id?at=")
+        onFolder(); page.onNodeWithContentDescription("More for this folder").performClick()
+        wait("Tidy up this folder"); page.onNodeWithText("Tidy up this folder").performScrollTo().performClick()
+        wait(old); page.onNodeWithText(old).performClick()
+        page.waitUntil(5_000) { !shown(old) }
+        onFolder()
+    }
+
+    /** The same from the card in the sheet of a question about that folder, where a look at another one keeps the answers. */
+    @Test fun aRowOfTheCardInAQuestionShowsItsFolder() {
+        val id = quiet(); val chats = AppDb.get(ctx).dao(); val now = System.currentTimeMillis(); val chat = "tidy-question"
+        runBlocking {
+            chats.upsert(Conversation(chat, "Is it done?", now, now, folder = id))
+            chats.insert(Message(conversationId = chat, role = "user", content = "Is it done?", createdAt = now))
+            chats.insert(Message(conversationId = chat, role = "assistant", content = FolderTool.tidyCard(1), createdAt = now + 1, kind = FolderTool.KIND))
+        }
+        // The app model reads the list of models again by itself.
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                if (request.path.orEmpty().endsWith("/models")) MockResponse().setBody("""{"object":"list","data":[{"id":"auto","modality":"text"},{"id":"decision","modality":"decision"}]}""")
+                else MockResponse().setResponseCode(404).setBody("{}")
+        }
+        val models = ViewModelStore()
+        try {
+            val application = ctx.applicationContext as Application; lateinit var a: AppVm; lateinit var c: ChatVm
+            page.runOnIdle { a = AppVm(application); c = ChatVm(application, SavedStateHandle()); models.put("app", a); models.put("chat", c) }
+            app(c, a, start = "folder/$id?at=ask:$chat")
+            wait("Look at the changes"); page.onNodeWithText("Look at the changes").performClick()
+            wait(old); page.onNodeWithText(old).performClick()
+            page.waitUntil(5_000) { !shown(old) }
+            wait("Look at the changes")
+        } finally { page.runOnIdle { models.clear() }; runBlocking { chats.deleteMessages(chat); chats.deleteConversation(chat) } }
+    }
+    private var view: android.view.View? = null
+    /** The key goes to the window in front, which is the page again only once the list over it is gone. */
+    private fun back() { page.waitForIdle(); page.waitUntil(10_000) { view?.hasWindowFocus() != false }; InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK) }
 
     private fun offlineTour(theme: String, scale: Float, tag: String) {
         server.dispatcher = object : Dispatcher() {

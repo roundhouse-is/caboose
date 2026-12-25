@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.caboose.data.AppLock
 import app.caboose.data.Prefs
 import app.caboose.folders.FolderFile
@@ -64,6 +65,8 @@ internal class Privacy(private val ctx: Context, private val scope: CoroutineSco
         before = if (!AppLock.hasScreenLock(ctx)) Before.NO_LOCK else if (!Prefs.get(ctx).value.lockOn) Before.OFF else null
         if (before == null) go()
     }
+    /** Back from the settings of the phone. With a screen lock there the question goes on, at what is still missing. */
+    fun look() { if (before == Before.NO_LOCK) waiting?.let(::make) }
     /** The lock is there now. */
     fun go() { before = null; waiting?.invoke(); waiting = null }
     fun stop() { before = null; waiting = null }
@@ -88,10 +91,11 @@ internal fun paperPage(papers: List<Long>, covered: Set<Long>): PaperLock.Page {
 @Composable
 internal fun rememberPrivacy(undo: suspend (String) -> Boolean): Privacy {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val p = remember(ctx, scope) { Privacy(ctx, scope, undo) }
+    LifecycleResumeEffect(p) { p.look(); onPauseOrDispose { } }
     when (p.before) {
         Privacy.Before.NO_LOCK -> PickSheet(HealthWords.SET_LOCK_FIRST, p::stop, caps = false) {
             Text(PrivateWords.NO_LOCK, style = T.body, color = C.text)
-            ButtonPair { OutlineButton(PrivateWords.NOT_NOW, onClick = p::stop); PrimaryButton(HealthWords.OPEN_SETTINGS) { p.stop(); runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)) } } }
+            ButtonPair { OutlineButton(PrivateWords.NOT_NOW, onClick = p::stop); PrimaryButton(HealthWords.OPEN_SETTINGS) { runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)) } } }
         }
         Privacy.Before.OFF -> PickSheet(PrivateWords.OFF, p::stop, caps = false) {
             Text(PrivateWords.OFF_LINE, style = T.body, color = C.text)

@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
 import app.caboose.agent.Catalog
 import app.caboose.data.ModelJob
 import app.caboose.data.Prefs
@@ -101,18 +102,36 @@ private fun whereTo(p: TidyProposal): String = when (p.verb) {
     TidyVerb.PUT_TOGETHER, TidyVerb.SPLIT, TidyVerb.CLOSE -> p.toName
 }
 
+/**
+ * The list of Tidy up with the answers given so far. It is held by the page it lies over, so it is there again after a look at a mail or
+ * a folder. It is shut once the person goes elsewhere, and after Android ended the app, since the answers are gone then.
+ */
+internal class TidyHeld : ViewModel() {
+    /** Who opened it, for a page with several ways to it, and [ChatNav.elsewhere] at that time. Null while it is shut. */
+    private var opened by mutableStateOf<Pair<String, Int>?>(null)
+    fun open(by: String = "") = opened == by to ChatNav.elsewhere
+    fun close() { opened = null }
+    var loading by mutableStateOf(true)
+    var proposals by mutableStateOf<List<TidyProposal>>(emptyList())
+    var ticks by mutableStateOf<Set<String>>(emptySet())
+    var done by mutableStateOf<TidyReceipt?>(null)
+    var noModel by mutableStateOf(false)
+    var fault by mutableStateOf("")
+    var seen by mutableIntStateOf(0)
+    var of by mutableIntStateOf(0)
+    /** What the list was made of. Null for one that is still to be read. */
+    var read: Any? = null
+
+    /** A list that is opened anew starts from the beginning. */
+    fun begin(by: String = "") { opened = by to ChatNav.elsewhere; loading = true; proposals = emptyList(); ticks = emptySet(); done = null; noModel = false; fault = ""; seen = 0; of = 0; read = null }
+}
+
 /** The Tidy up page: one list, each row set to its change or to keep, with reasons and one Undo after Make changes. */
 @Composable
-internal fun FolderTidyPage(focusId: Long, all: Boolean = false, onBack: () -> Unit, onMade: ((TidyReceipt) -> Unit)? = null, onOpenFolder: (Long) -> Unit, onOpenMail: (Long, Long) -> Unit) {
+internal fun FolderTidyPage(focusId: Long, held: TidyHeld, all: Boolean = false, onBack: () -> Unit, onMade: ((TidyReceipt) -> Unit)? = null, onOpenFolder: (Long) -> Unit, onOpenMail: (Long, Long) -> Unit) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
-    var loading by remember { mutableStateOf(true) }
-    var proposals by remember { mutableStateOf<List<TidyProposal>>(emptyList()) }
-    var ticks by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var done by remember { mutableStateOf<TidyReceipt?>(null) }
-    var noModel by remember { mutableStateOf(false) }
-    var fault by remember { mutableStateOf("") }
-    var seen by remember { mutableIntStateOf(0) }
-    var of by remember { mutableIntStateOf(0) }
+    var loading by held::loading; var proposals by held::proposals; var ticks by held::ticks; var done by held::done
+    var noModel by held::noModel; var fault by held::fault; var seen by held::seen; var of by held::of
     val allState = TidyAllRun.state
     val large = bigText() || LocalDensity.current.fontScale > 1.3f
     val backLabel = if (all) "Done" else "Back to folder"
@@ -131,13 +150,13 @@ internal fun FolderTidyPage(focusId: Long, all: Boolean = false, onBack: () -> U
         } catch (e: CancellationException) { throw e } catch (_: Exception) {
             fault = AWAY; proposals = emptyList(); ticks = emptySet()
         }
-        loading = false
+        loading = false; held.read = focusId
     }
     LaunchedEffect(focusId, all) {
-        if (!all) load() else if (TidyAllRun.state is TidyAllState.Idle) TidyAllRun.start(ctx)
+        if (!all) { if (held.read == null) load() } else if (TidyAllRun.state is TidyAllState.Idle && held.done == null) TidyAllRun.start(ctx)
     }
     LaunchedEffect(all, allState) {
-        if (!all) return@LaunchedEffect
+        if (!all || allState is TidyAllState.Ready && held.read === allState) return@LaunchedEffect
         when (val st = allState) {
             TidyAllState.Idle -> Unit
             is TidyAllState.Reading -> { loading = true; done = null; noModel = false; fault = ""; seen = st.done; of = st.total }
@@ -145,7 +164,7 @@ internal fun FolderTidyPage(focusId: Long, all: Boolean = false, onBack: () -> U
                 if (!tidyAvailable(ctx)) { noModel = true; proposals = emptyList() } else {
                     proposals = st.proposals; ticks = st.proposals.map { it.key }.toSet(); done = null
                 }
-                loading = false
+                loading = false; held.read = st
             }
             is TidyAllState.Failed -> { loading = false; fault = st.message; noModel = false; proposals = emptyList() }
         }

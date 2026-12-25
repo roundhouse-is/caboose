@@ -1055,7 +1055,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                             extraLabel = activeFolder?.let { "Also add to ${it.shown}" }.orEmpty(),
                             onExtra = activeFolder?.let { f -> { vm.addCalendarReceiptToFolder(m, f.id) } },
                         ) { vm.undoEvents(m) }
-                        m.kind == FolderTool.KIND -> Box(Modifier.padding(start = gutter())) { FolderCard(m.content, onUndo = { vm.undoNote(m) }, here = sheet != null) }
+                        m.kind == FolderTool.KIND -> Box(Modifier.padding(start = gutter())) { FolderCard(m.content, onUndo = { vm.undoNote(m) }, here = sheet != null, page = if (sheet != null) vm.exchangeFolder else 0) }
                         m.kind == BillNote.KIND -> BillCardRow(m, vm.bills, app.prefs, temporary)
                         m.kind == LetterNote.KIND -> CompositionLocalProvider(LocalPrivacy provides privacy) { LetterCardRow(m, vm.letters, vm.bills, temporary) }
                         m.kind == ShopDraftNote.KIND -> ShopDraftCardRow(m, temporary)

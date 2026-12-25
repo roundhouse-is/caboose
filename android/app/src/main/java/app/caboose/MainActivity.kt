@@ -426,13 +426,13 @@ class MainActivity : ComponentActivity() {
                     }
                     val page by chat.papers.page.collectAsStateWithLifecycle()
                     val beside = page != null && route == "chat" && DocRules.beside(win)
-                    // Over the chat it belongs to that place. Going elsewhere with the keyboard or a notification closes it.
+                    // Over the chat it belongs to that place. Going elsewhere with the keyboard or a notification closes it, a detour does not.
                     var place by remember { mutableStateOf(route) }
-                    LaunchedEffect(route) { if (place != route && (route == "library" || !DocRules.beside(win))) chat.papers.close(); place = route }
+                    LaunchedEffect(route) { if (ChatNav.detour(route)) return@LaunchedEffect; if (place != route && (route == "library" || !DocRules.beside(win))) chat.papers.close(); place = route }
                     // Where a document has room beside the chat, opening one leads there from Library too.
                     LaunchedEffect(page != null, DocRules.beside(win)) { if (page != null && route == "library" && DocRules.beside(win)) goChat() }
                     val canAsk = caps.tools && settings.toolOn[DocWrite.NAME] != false && settings.toolPerm[DocWrite.NAME] != "off"
-                    val chrome = route != "live" && ((!route.startsWith("settings") && route != SERVER_ROUTE) || sidebar)
+                    val chrome = route != "live" && route != ChatNav.NEW_FOLDER && ((!route.startsWith("settings") && route != SERVER_ROUTE) || sidebar)
                     val newChat = { chat.newChat(); goChat() }
                     val palette = rememberSaveable { mutableStateOf(false) }
                     val listed by rememberUpdatedState(sidebar)
@@ -454,8 +454,10 @@ class MainActivity : ComponentActivity() {
                         }
                         Unit
                     }
+                    LaunchedEffect(Unit) { ChatNav.holdStart(nav, FolderDesk.start) }
                     LaunchedEffect(Unit) {
                         Links.wanted.filterNotNull().collect { p ->
+                            ChatNav.closeStarted(nav, FolderDesk.start.value)
                             when (p) { is Place.Chat -> { Links.wanted.value = null
                                 // A question asked from a folder page opens in that page's sheet, as long as the folder is there.
                                 val sheet = withContext(Dispatchers.IO) { AppDb.get(this@MainActivity).dao().conversation(p.id)?.folder?.takeIf { it > 0 }?.let { f -> Exchanges.opens(p.id, f, FolderDesk.dao(this@MainActivity).one(f)?.state) } }
@@ -678,6 +680,7 @@ class MainActivity : ComponentActivity() {
                         composable("settings/may-do") { SettingsPanes(win, app, start = "What Caboose may do", onBack = { if (!nav.popBackStack()) goChatsList(false); Unit }, onServer = { nav.navigate("server/$it") { launchSingleTop = true } }) }
                         composable("settings/more") { SettingsPanes(win, app, start = "More", onBack = { if (!nav.popBackStack()) goChatsList(false); Unit }, onServer = { nav.navigate("server/$it") { launchSingleTop = true } }) }
                         composable("folders") { Constrained(win) { FoldersPage { if (!nav.popBackStack()) goChatsList(false); Unit } } }
+                        composable(ChatNav.NEW_FOLDER) { NewFolderPage() }
                         composable("skills") { Constrained(win) { SkillsScreen(onBack = { nav.popBackStack() }) } }
                         composable("settings") { SettingsPanes(win, app, start = settingsAt, onBack = { nav.popBackStack() }, onServer = { nav.navigate("server/$it") { launchSingleTop = true } }, onConnections = { goConnections("") }); LaunchedEffect(settingsAt) { settingsAt = "" } }
                         composable(SERVER_ROUTE) { e ->
@@ -710,8 +713,6 @@ class MainActivity : ComponentActivity() {
                         onOpenChat = { id -> chat.open(id); if (route != ChatNav.CHAT) goChat(); recentOpen.value = false },
                         onSearch = { recentOpen.value = false; goChatsList(true) },
                         onAll = { recentOpen.value = false; goChatsList(false) })
-                    // Over every screen, since a document or a file can start a folder from wherever it is open.
-                    NewFolderHost()
                     ShopWatchHost()
                     OrderParcelHost()
                     ShopDealHost()

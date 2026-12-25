@@ -207,7 +207,7 @@ class FolderManyUiTest {
         page.runOnIdle { FolderDesk.start.value = FolderStart() }
         page.waitUntil(5_000) { page.onAllNodesWithText("Your shopping").fetchSemanticsNodes().isNotEmpty() }
         val root = page.onAllNodes(isRoot()).onLast().fetchSemanticsNode().boundsInRoot
-        val shopping = page.onNodeWithText("Your shopping").fetchSemanticsNode().boundsInRoot
+        val shopping = page.onNodeWithText("Your shopping").performScrollTo().fetchSemanticsNode().boundsInRoot
         assertTrue("the shopping row spans the page: ${shopping.width} of ${root.width}", shopping.width >= root.width * 0.8f)
         page.onNodeWithText("Your health").assertExists()
         page.onNodeWithText("OR KEEP TRACK OF").assertExists()

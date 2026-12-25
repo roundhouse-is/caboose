@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import app.caboose.folders.*
 import app.caboose.data.AppLock
 import app.caboose.data.Prefs
@@ -212,13 +213,13 @@ private val toPage: (Long) -> Unit = { Links.wanted.value = Place.Folder(it) }
 
 /**
  * The card in a chat: what was found, and the one button that keeps it. After that it leads to the page. [card] is what [FolderTool.card]
- * gave, and with entries in it the card says what was noted, with a way back.
+ * gave, and with entries in it the card says what was noted, with a way back. [page] is the folder whose page the chat lies over, 0 for none.
  */
 @Composable
-fun FolderCard(card: String, onUndo: () -> Unit = {}, onPage: (Long) -> Unit = toPage, here: Boolean = false) {
+fun FolderCard(card: String, onUndo: () -> Unit = {}, onPage: (Long) -> Unit = toPage, here: Boolean = false, page: Long = 0) {
     val ctx = LocalContext.current
     val tidyCount = remember(card) { FolderTool.tidyCount(card) }
-    if (tidyCount != null) { TidyChatCard(tidyCount); return }
+    if (tidyCount != null) { TidyChatCard(tidyCount, page); return }
     val receipt = remember(card) { FolderTool.receipt(card) }
     val id = remember(card) { FolderTool.folder(card) }; val noted = remember(card) { FolderTool.noted(card) }
     val dao = remember { FolderDesk.dao(ctx) }
@@ -262,20 +263,23 @@ fun FolderCard(card: String, onUndo: () -> Unit = {}, onPage: (Long) -> Unit = t
 
 /** The card a tidy in a chat shows: how many changes to look at, and the way to the list. */
 @Composable
-private fun TidyChatCard(count: Int) {
-    var open by remember { mutableStateOf(false) }
+private fun TidyChatCard(count: Int, page: Long) {
+    // A chat can hold several of these cards, and one list.
+    val me = rememberSaveable { java.util.UUID.randomUUID().toString() }
+    val tidy: TidyHeld = viewModel()
+    val look = { f: Long -> if (f == page) tidy.close() else toPage(f) }
     val density = LocalDensity.current
     Panel {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(if (count == 0) "Your folders look right. Nothing to change."
                 else "Tidy up: ${if (count == 1) "1 change" else "$count changes"} to look at", style = T.bold, color = C.text)
-            OutlineButton("Look at the changes") { open = true }
+            OutlineButton("Look at the changes") { tidy.begin(me) }
         }
     }
-    if (open) Dialog(onDismissRequest = { open = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    if (tidy.open(me)) Dialog(onDismissRequest = tidy::close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         CompositionLocalProvider(LocalDensity provides density) {
             Box(Modifier.fillMaxSize().background(C.bg)) {
-                FolderTidyPage(0, all = true, onBack = { open = false }, onOpenFolder = { f -> open = false; Links.wanted.value = Place.Folder(f) }, onOpenMail = { fid, _ -> open = false; Links.wanted.value = Place.Folder(fid) })
+                FolderTidyPage(0, tidy, all = true, onBack = tidy::close, onOpenFolder = look, onOpenMail = { fid, _ -> look(fid) })
             }
         }
     }
@@ -551,7 +555,7 @@ fun FolderShelf(home: Boolean = true, modifier: Modifier = Modifier, snack: Snac
     var whole by rememberSaveable { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<Folder?>(null) }
     var sharing by remember { mutableStateOf<Folder?>(null) }
-    var tidyOpen by remember { mutableStateOf(false) }
+    val tidy: TidyHeld = viewModel()
     val density = LocalDensity.current
     @Composable fun drawRow(f: Folder) {
         key(f.id) {
@@ -588,7 +592,7 @@ fun FolderShelf(home: Boolean = true, modifier: Modifier = Modifier, snack: Snac
                         if (tidyAvailable(ctx) && TidyAllRun.state is TidyAllState.Idle) {
                             TextAction("Tidy up", C.text, "Tidy up all folders") {
                                 TidyAllRun.start(ctx)
-                                tidyOpen = true
+                                tidy.begin()
                             }
                         }
                         TextAction("New folder", C.text, "New folder") { newFolder() }
@@ -599,7 +603,7 @@ fun FolderShelf(home: Boolean = true, modifier: Modifier = Modifier, snack: Snac
                 Text("A folder keeps one matter, such as a repair or a trip.", style = T.body, color = C.text)
                 OutlineButton("New folder") { newFolder() }
             } }
-            if (l.isNotEmpty() && tidyAvailable(ctx) && TidyAllRun.state !is TidyAllState.Idle) TidyAllRow { tidyOpen = true }
+            if (l.isNotEmpty() && tidyAvailable(ctx) && TidyAllRun.state !is TidyAllState.Idle) TidyAllRow { tidy.begin() }
             homeRows.forEach { item -> byId[item.id.toLongOrNull()]?.let { f -> drawRow(f) } }
             if ((homeRule?.allFolders ?: 0) > 0) {
                 val more = homeRule!!.moreNeed
@@ -623,7 +627,7 @@ fun FolderShelf(home: Boolean = true, modifier: Modifier = Modifier, snack: Snac
                 }
             }
         } else {
-            if (l.isNotEmpty() && tidyAvailable(ctx)) TidyAllRow { tidyOpen = true }
+            if (l.isNotEmpty() && tidyAvailable(ctx)) TidyAllRow { tidy.begin() }
             rule.orEmpty().forEach { g -> key(g.key) {
                 Section(g.title, modifier = Modifier.padding(top = if (g.key == "needs") 4.dp else 12.dp, bottom = 4.dp))
                 val rows = if (g.key == "closed" && !whole && g.rows.size > 3) g.rows.take(3) else g.rows
@@ -649,17 +653,17 @@ fun FolderShelf(home: Boolean = true, modifier: Modifier = Modifier, snack: Snac
         val medical = remember(f, state, files, PrivatePapers.turn) { privateIn(ctx, f, state, files) }
         AppLockUi.UnderLock(f.kind == Folder.HEALTH || medical, { sharing = null }) { FolderShare(f, state, files) { sharing = null } }
     }
-    if (tidyOpen) Dialog(onDismissRequest = { tidyOpen = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    if (tidy.open()) Dialog(onDismissRequest = tidy::close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         CompositionLocalProvider(LocalDensity provides density) {
             Box(Modifier.fillMaxSize().background(C.bg)) {
-                FolderTidyPage(0, all = true, onBack = { tidyOpen = false }, onMade = { r ->
-                    tidyOpen = false
+                FolderTidyPage(0, tidy, all = true, onBack = tidy::close, onMade = { r ->
+                    tidy.close()
                     scope.launch {
                         if (host.offerUndo(ctx, FolderTidy.doneLine(r.made, r.skipped))) {
                             withContext(Dispatchers.IO) { FolderDesk.work(ctx).undoMake(r) }
                         }
                     }
-                }, onOpenFolder = { f -> tidyOpen = false; Links.wanted.value = Place.Folder(f) }, onOpenMail = { fid, _ -> tidyOpen = false; Links.wanted.value = Place.Folder(fid) })
+                }, onOpenFolder = toPage, onOpenMail = { fid, _ -> toPage(fid) })
             }
         }
     }

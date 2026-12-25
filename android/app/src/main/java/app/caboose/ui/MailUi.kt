@@ -129,10 +129,11 @@ private val StepSaver = Saver<Step, String>(
 /**
  * Add mail in four steps: address, sign-in, check, three switches. Send is off until the user turns it on.
  * With [account] it signs in again for that one, and the address is fixed, because its rules belong to that mailbox.
- * [onClose] gets the account to show next, blank for none.
+ * [onClose] gets the account to show next, blank for none. [onOpen] shows one that is there already.
+ * Without [ownBack] back is that of the navigation, with its preview.
  */
 @Composable
-fun MailAddScreen(account: String, onClose: (String) -> Unit) {
+fun MailAddScreen(account: String, ownBack: Boolean = true, onOpen: (String) -> Unit = {}, onClose: (String) -> Unit) {
     val ctx = LocalContext.current
     val accounts = remember { MailHub.accounts(ctx) }
     val again = remember { accounts.get(account) }
@@ -161,7 +162,7 @@ fun MailAddScreen(account: String, onClose: (String) -> Unit) {
     var protonFault by remember { mutableStateOf("") }
     // Once saved, leaving shows the new account instead of nothing.
     val leave = { onClose((step as? Step.Perms)?.account ?: account) }
-    BackHandler(onBack = leave)
+    BackHandler(ownBack, leave)
     val directRoute = MailLogic.route(address)
     val resolvedLookup = lookupState?.takeIf { it.first.equals(address.trim(), ignoreCase = true) }?.second
     val route: AddressRoute = when {
@@ -242,7 +243,7 @@ fun MailAddScreen(account: String, onClose: (String) -> Unit) {
                     if (old == null && address.isBlank() && GoogleAccounts.offered(ctx)) OutlineButton("Choose a Google account", Modifier.fillMaxWidth()) { runCatching { pick.launch(GoogleAccounts.picker()) } }
                     if (there != null) {
                         Text("${there.address} is already added.", style = T.body, color = C.text)
-                        PrimaryButton("Open it", Modifier.fillMaxWidth()) { onClose(there.id) }
+                        PrimaryButton("Open it", Modifier.fillMaxWidth()) { onOpen(there.id) }
                     } else when (val r = route) {
                         is AddressRoute.Known -> {
                             val note = when {
@@ -415,7 +416,7 @@ private fun MailPermissions(core: MailCore, ctx: android.content.Context, detail
 }
 
 @Composable
-fun MailDetailScreen(app: AppVm, account: String, onBack: () -> Unit, onSignIn: () -> Unit) {
+fun MailDetailScreen(app: AppVm, account: String, ownBack: Boolean = true, onBack: () -> Unit, onSignIn: () -> Unit) {
     val ctx = LocalContext.current
     val accounts = remember { MailHub.accounts(ctx) }
     val several = accounts.flow.collectAsStateWithLifecycle().value.size > 1
@@ -430,7 +431,7 @@ fun MailDetailScreen(app: AppVm, account: String, onBack: () -> Unit, onSignIn: 
     val a = core.auth.who()
     val v = MailLogic.rowView(core, System.currentTimeMillis())
     val tryAgain = { scope.launch { runCatching { MailHub.check(core) { MailHub.sync(ctx) } } }; Unit }
-    BackHandler(onBack = onBack)
+    BackHandler(ownBack, onBack)
     LaunchedEffect(Unit) {
         if (CalendarSeed.active) return@LaunchedEffect
         if (state == MailState.Connected || state != MailState.Checking && core.away(60_000)) runCatching { MailHub.check(core, tap = false) { if (state != MailState.Connected) MailHub.sync(ctx) } }

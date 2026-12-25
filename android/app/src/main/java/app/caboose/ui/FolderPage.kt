@@ -185,7 +185,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     var mailsY by remember { mutableFloatStateOf(-1f) }
     var joinPick by remember { mutableStateOf(false) }
     var joining by remember { mutableStateOf<Folder?>(null) }
-    var tidyOpen by remember { mutableStateOf(false) }
+    val tidy: TidyHeld = viewModel()
     var addingAt by remember { mutableStateOf<Pair<AddChoice, LocalDate?>?>(null) }
     LaunchedEffect(id) { if (FolderDesk.addPaper.value == id) { FolderDesk.addPaper.value = null; addingAt = AddChoice.Photo to null } }
     // The question open in the sheet: "" for a new one, a chat id to go on with one, null when the sheet is shut. See docs/design/folder-work.md.
@@ -470,7 +470,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                 } else null,
                 if (hasMail && f.state != Folder.CLOSED) MsgAction("Where to look", note = "Turn mailboxes on or off for this folder") { where = true } else null,
                 if (f.kind == Folder.BILLS && !closed) MsgAction("Check a bank statement", note = "Read once to mark bills paid; not kept") { launchStatement() } else null,
-                if (shopRole == null && !isHealth && tidyAvailable(ctx)) MsgAction("Tidy up this folder", note = "Caboose reads it again and shows what to change") { tidyOpen = true } else null,
+                if (shopRole == null && !isHealth && tidyAvailable(ctx)) MsgAction("Tidy up this folder", note = "Caboose reads it again and shows what to change") { tidy.begin() } else null,
                 if (shopRole == null && !isHealth) MsgAction("Move some to another folder", note = "Pick some to move or split") { beginPick() } else null,
                 if (shopRole == null && !isHealth) MsgAction("Put together with another folder", note = "Combine both into one folder") { joinPick = true } else null,
                 MsgAction("Rename", note = "Give it a name of your own", spoken = "Rename folder ${f.shown}") { renaming = true }.takeUnless { isHealth && lockGate },
@@ -801,7 +801,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             ExchangeSheet(exchange, appVm, sheet)
         }
         }
-        if (tidyOpen) Box(Modifier.fillMaxSize().background(C.bg)) { FolderTidyPage(id, onBack = { tidyOpen = false }, onOpenFolder = { f -> tidyOpen = false; Links.wanted.value = Place.Folder(f) }, onOpenMail = { fid, mid -> tidyOpen = false; if (fid == id) see(mid) else Links.wanted.value = Place.Folder(fid) }) }
+        if (tidy.open()) Box(Modifier.fillMaxSize().background(C.bg)) { BackHandler { tidy.close() }; FolderTidyPage(id, tidy, onBack = tidy::close, onOpenFolder = { f -> if (f == id) tidy.close() else Links.wanted.value = Place.Folder(f) }, onOpenMail = { fid, mid -> if (fid == id) see(mid) else Links.wanted.value = Place.Folder(fid) }) }
     }
     AppLockUi.UnderLock(isHealth) {
     moving?.let { t -> MoveSheet(id, t, { moving = null }, { to -> finishMove(to) }) { name -> finishMove(null, name) } }
