@@ -107,7 +107,7 @@ A server such as llama.cpp states `turn_detection` null: it takes every sound in
 | While a call runs | What the person says is kept on the phone and goes in after the results, and one answer is for all of it |
 | The person's words | Where the server writes nothing down, Parakeet does on the phone, if it is the one that hears there today, and else the turn stays `[Spoken]`. The sound is not sent anywhere else for it |
 | Not possible | No sound stated (`no_sound_out`), an end of words that is refused, or an answer that nobody asked for (`turn_detection_off`): the loop, and the model rests for a day. Only an error that lasts by the `refusals` rules counts so, and only before the first answer |
-| Passing faults | A busy server at the first end of words ends the session with its own code: the loop, and the next Live tries again. Later an error costs one answer, and Live says so in the words a chat has for it. The second lost answer in a row ends the session: the loop, and nothing is kept. An answer that comes on top of the one asked for is dropped |
+| Passing faults | A busy server at the first end of words ends the session with its own code: the loop, and the next Live tries again. Later an error costs one answer, and Live says so in the words a chat has for it. So does an answer that begins and then fails (`response.done` with the status `failed`), with every kind of server. The question is saved. The second lost answer with no whole one between ends the session: the loop, and nothing is kept. An answer that comes on top of the one asked for is dropped |
 
 The `own`, `ear` and `earlier` cases of `realtime.json` hold both phones to it.
 

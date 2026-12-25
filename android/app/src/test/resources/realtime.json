@@ -11125,6 +11125,125 @@
      "key": "u1"
     }
    ]
+  },
+  {
+   "name": "an answer that begins and then fails is told, and its question is saved",
+   "config": {"instructions": "You are Caboose.", "tools": [], "history": [], "rate": 1000, "max_rounds": 3},
+   "events": [
+    {"server": {"type": "session.created", "session": {"id": "s1"}}},
+    {"server": {"type": "session.updated", "session": {"id": "s1"}}},
+    {"server": {"type": "input_audio_buffer.speech_started", "item_id": "u1", "audio_start_ms": 0}},
+    {"server": {"type": "input_audio_buffer.committed", "item_id": "u1"}},
+    {"server": {"type": "conversation.item.input_audio_transcription.completed", "item_id": "u1", "content_index": 0, "transcript": "Hello"}},
+    {"server": {"type": "response.created", "response": {"id": "r1"}}},
+    {"server": {"type": "response.output_item.added", "response_id": "r1", "item": {"id": "i1", "type": "message"}}},
+    {"server": {"type": "response.done", "response": {"id": "r1", "status": "failed", "output": [], "status_details": {"type": "failed", "error": {"type": "server_error", "code": null, "message": "The server had an error"}}}}}
+   ],
+   "sent": [
+    {"type": "session.update", "session": {"type": "realtime", "instructions": "You are Caboose.", "output_modalities": ["audio"], "audio": {"input": {"format": {"type": "audio/pcm", "rate": 1000}, "turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}}, "output": {"format": {"type": "audio/pcm", "rate": 1000}}}}}
+   ],
+   "effects": ["ready", "tail", "turn", "tail"],
+   "turns": [{"user": "Hello", "assistant": "", "calls": [], "cut": false}],
+   "lost": "server_error"
+  },
+  {
+   "name": "what was told of an answer that failed goes when the next one begins",
+   "config": {"instructions": "You are Caboose.", "tools": [], "history": [], "rate": 1000, "max_rounds": 3},
+   "events": [
+    {"server": {"type": "session.created", "session": {"id": "s1"}}},
+    {"server": {"type": "session.updated", "session": {"id": "s1"}}},
+    {"server": {"type": "input_audio_buffer.speech_started", "item_id": "u1", "audio_start_ms": 0}},
+    {"server": {"type": "input_audio_buffer.committed", "item_id": "u1"}},
+    {"server": {"type": "conversation.item.input_audio_transcription.completed", "item_id": "u1", "content_index": 0, "transcript": "Hello"}},
+    {"server": {"type": "response.created", "response": {"id": "r1"}}},
+    {"server": {"type": "response.done", "response": {"id": "r1", "status": "failed", "output": [], "status_details": {"type": "failed", "error": {"type": "server_error", "code": null, "message": "The server had an error"}}}}},
+    {"server": {"type": "input_audio_buffer.speech_started", "item_id": "u2", "audio_start_ms": 0}},
+    {"server": {"type": "input_audio_buffer.committed", "item_id": "u2"}},
+    {"server": {"type": "conversation.item.input_audio_transcription.completed", "item_id": "u2", "content_index": 0, "transcript": "Again"}},
+    {"server": {"type": "response.created", "response": {"id": "r2"}}}
+   ],
+   "sent": [
+    {"type": "session.update", "session": {"type": "realtime", "instructions": "You are Caboose.", "output_modalities": ["audio"], "audio": {"input": {"format": {"type": "audio/pcm", "rate": 1000}, "turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}}, "output": {"format": {"type": "audio/pcm", "rate": 1000}}}}}
+   ],
+   "effects": ["ready", "tail", "turn", "tail"],
+   "turns": [{"user": "Hello", "assistant": "", "calls": [], "cut": false}],
+   "lost": ""
+  },
+  {
+   "name": "the second answer in a row that begins and fails ends the session with its own code",
+   "config": {"instructions": "You are Caboose.", "tools": [], "history": [], "rate": 1000, "max_rounds": 3},
+   "events": [
+    {"server": {"type": "session.created", "session": {"id": "s1"}}},
+    {"server": {"type": "session.updated", "session": {"id": "s1"}}},
+    {"server": {"type": "input_audio_buffer.speech_started", "item_id": "u1", "audio_start_ms": 0}},
+    {"server": {"type": "input_audio_buffer.committed", "item_id": "u1"}},
+    {"server": {"type": "conversation.item.input_audio_transcription.completed", "item_id": "u1", "content_index": 0, "transcript": "Hello"}},
+    {"server": {"type": "response.created", "response": {"id": "r1"}}},
+    {"server": {"type": "response.done", "response": {"id": "r1", "status": "failed", "output": [], "status_details": {"type": "failed", "error": {"type": "server_error", "code": null, "message": "The server had an error"}}}}},
+    {"server": {"type": "input_audio_buffer.speech_started", "item_id": "u2", "audio_start_ms": 0}},
+    {"server": {"type": "input_audio_buffer.committed", "item_id": "u2"}},
+    {"server": {"type": "conversation.item.input_audio_transcription.completed", "item_id": "u2", "content_index": 0, "transcript": "Again"}},
+    {"server": {"type": "response.created", "response": {"id": "r2"}}},
+    {"server": {"type": "response.output_item.added", "response_id": "r2", "item": {"id": "i2", "type": "message"}}},
+    {"server": {"type": "response.output_audio.delta", "response_id": "r2", "item_id": "i2", "delta": "AAAAAAAAAAAAAAAAAAAAAAAAAAA="}},
+    {"server": {"type": "response.output_audio_transcript.delta", "response_id": "r2", "item_id": "i2", "delta": "Yes"}},
+    {"server": {"type": "response.done", "response": {"id": "r2", "status": "failed", "output": [], "status_details": {"type": "failed", "error": {"type": "invalid_request_error", "code": "rate_limit_exceeded", "message": "not now"}}}}}
+   ],
+   "sent": [
+    {"type": "session.update", "session": {"type": "realtime", "instructions": "You are Caboose.", "output_modalities": ["audio"], "audio": {"input": {"format": {"type": "audio/pcm", "rate": 1000}, "turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}}, "output": {"format": {"type": "audio/pcm", "rate": 1000}}}}}
+   ],
+   "effects": ["ready", "tail", "turn", "tail", "play 20", "turn", "tail", "failed rate_limit_exceeded"],
+   "turns": [{"user": "Hello", "assistant": "", "calls": [], "cut": false}, {"user": "Again", "assistant": "Yes", "calls": [], "cut": false}],
+   "lost": "rate_limit_exceeded"
+  },
+  {
+   "name": "a whole answer between two that failed starts the count again",
+   "config": {"instructions": "You are Caboose.", "tools": [], "history": [], "rate": 1000, "max_rounds": 3},
+   "events": [
+    {"server": {"type": "session.created", "session": {"id": "s1"}}},
+    {"server": {"type": "session.updated", "session": {"id": "s1"}}},
+    {"server": {"type": "input_audio_buffer.speech_started", "item_id": "u1", "audio_start_ms": 0}},
+    {"server": {"type": "input_audio_buffer.committed", "item_id": "u1"}},
+    {"server": {"type": "conversation.item.input_audio_transcription.completed", "item_id": "u1", "content_index": 0, "transcript": "Hello"}},
+    {"server": {"type": "response.created", "response": {"id": "r1"}}},
+    {"server": {"type": "response.done", "response": {"id": "r1", "status": "failed", "output": [], "status_details": {"type": "failed", "error": {"type": "server_error", "code": null, "message": "The server had an error"}}}}},
+    {"server": {"type": "input_audio_buffer.speech_started", "item_id": "u2", "audio_start_ms": 0}},
+    {"server": {"type": "input_audio_buffer.committed", "item_id": "u2"}},
+    {"server": {"type": "conversation.item.input_audio_transcription.completed", "item_id": "u2", "content_index": 0, "transcript": "Again"}},
+    {"server": {"type": "response.created", "response": {"id": "r2"}}},
+    {"server": {"type": "response.output_audio_transcript.delta", "response_id": "r2", "item_id": "i2", "delta": "Hi."}},
+    {"server": {"type": "response.done", "response": {"id": "r2", "status": "completed", "output": []}}},
+    {"server": {"type": "input_audio_buffer.speech_started", "item_id": "u3", "audio_start_ms": 0}},
+    {"server": {"type": "input_audio_buffer.committed", "item_id": "u3"}},
+    {"server": {"type": "conversation.item.input_audio_transcription.completed", "item_id": "u3", "content_index": 0, "transcript": "More"}},
+    {"server": {"type": "response.created", "response": {"id": "r3"}}},
+    {"server": {"type": "response.done", "response": {"id": "r3", "status": "failed", "output": [], "status_details": {"type": "failed", "error": {"type": "invalid_request_error", "code": "rate_limit_exceeded", "message": "not now"}}}}}
+   ],
+   "sent": [
+    {"type": "session.update", "session": {"type": "realtime", "instructions": "You are Caboose.", "output_modalities": ["audio"], "audio": {"input": {"format": {"type": "audio/pcm", "rate": 1000}, "turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}}, "output": {"format": {"type": "audio/pcm", "rate": 1000}}}}}
+   ],
+   "effects": ["ready", "tail", "turn", "tail", "turn", "tail", "turn", "tail"],
+   "turns": [{"user": "Hello", "assistant": "", "calls": [], "cut": false}, {"user": "Again", "assistant": "Hi.", "calls": [], "cut": false}, {"user": "More", "assistant": "", "calls": [], "cut": false}],
+   "lost": "rate_limit_exceeded"
+  },
+  {
+   "name": "an answer that was stopped is not told as lost",
+   "config": {"instructions": "You are Caboose.", "tools": [], "history": [], "rate": 1000, "max_rounds": 3},
+   "events": [
+    {"server": {"type": "session.created", "session": {"id": "s1"}}},
+    {"server": {"type": "session.updated", "session": {"id": "s1"}}},
+    {"server": {"type": "input_audio_buffer.speech_started", "item_id": "u1", "audio_start_ms": 0}},
+    {"server": {"type": "input_audio_buffer.committed", "item_id": "u1"}},
+    {"server": {"type": "conversation.item.input_audio_transcription.completed", "item_id": "u1", "content_index": 0, "transcript": "Hello"}},
+    {"server": {"type": "response.created", "response": {"id": "r1"}}},
+    {"server": {"type": "response.done", "response": {"id": "r1", "status": "cancelled", "output": []}}}
+   ],
+   "sent": [
+    {"type": "session.update", "session": {"type": "realtime", "instructions": "You are Caboose.", "output_modalities": ["audio"], "audio": {"input": {"format": {"type": "audio/pcm", "rate": 1000}, "turn_detection": {"type": "server_vad", "silence_duration_ms": 500, "create_response": false}}, "output": {"format": {"type": "audio/pcm", "rate": 1000}}}}}
+   ],
+   "effects": ["ready", "tail", "turn", "tail"],
+   "turns": [{"user": "Hello", "assistant": "", "calls": [], "cut": false}],
+   "lost": ""
   }
  ],
  "own": {
@@ -11511,6 +11630,69 @@
      { "type": "input_audio_buffer.commit" }, { "type": "response.create", "response": { "output_modalities": ["audio"] } }
     ],
     "effects": ["ready", "sound 40", "write u1 40", "tail", "play 40"], "turns": []
+   },
+   {
+    "name": "an answer that is refused after one that began and failed ends the session",
+    "events": [
+     {"spoke": true},
+     {"sound": 40},
+     {"ended": true},
+     {"server": {"type": "input_audio_buffer.committed", "item_id": "u1"}},
+     {"tail": ""},
+     {"server": {"type": "response.created", "response": {"id": "r1"}}},
+     {"server": {"type": "response.done", "response": {"id": "r1", "status": "failed", "output": [], "status_details": {"type": "failed", "error": {"type": "server_error", "code": null, "message": "The server had an error"}}}}},
+     {"spoke": true},
+     {"sound": 40},
+     {"ended": true},
+     {"server": {"type": "input_audio_buffer.committed", "item_id": "u2"}},
+     {"tail": ""},
+     {"server": {"type": "error", "error": {"type": "invalid_request_error", "code": "rate_limit_exceeded", "message": "not now"}}}
+    ],
+    "sent": [
+     {"type": "input_audio_buffer.commit"},
+     {"type": "response.create"},
+     {"type": "input_audio_buffer.commit"},
+     {"type": "response.create"}
+    ],
+    "effects": ["sound 40", "write u1 40", "tail", "turn", "sound 40", "write u2 40", "tail", "turn", "failed rate_limit_exceeded"],
+    "turns": [{"user": "[Spoken]", "assistant": "", "calls": [], "cut": false, "key": "u1"}, {"user": "[Spoken]", "assistant": "", "calls": [], "cut": false, "key": "u2"}],
+    "lost": "rate_limit_exceeded"
+   },
+   {
+    "name": "an answer that the person speaks over is not a lost one",
+    "events": [
+     {"spoke": true},
+     {"sound": 40},
+     {"ended": true},
+     {"server": {"type": "input_audio_buffer.committed", "item_id": "u1"}},
+     {"tail": ""},
+     {"server": {"type": "error", "error": {"type": "invalid_request_error", "code": "rate_limit_exceeded", "message": "not now"}}},
+     {"spoke": true},
+     {"sound": 40},
+     {"ended": true},
+     {"server": {"type": "input_audio_buffer.committed", "item_id": "u2"}},
+     {"tail": ""},
+     {"server": {"type": "response.created", "response": {"id": "r2"}}},
+     {"spoke": true},
+     {"server": {"type": "response.done", "response": {"id": "r2", "status": "cancelled", "output": []}}},
+     {"sound": 40},
+     {"ended": true},
+     {"server": {"type": "input_audio_buffer.committed", "item_id": "u3"}},
+     {"tail": ""},
+     {"server": {"type": "error", "error": {"type": "server_error", "code": null, "message": "The server had an error"}}}
+    ],
+    "sent": [
+     {"type": "input_audio_buffer.commit"},
+     {"type": "response.create"},
+     {"type": "input_audio_buffer.commit"},
+     {"type": "response.create"},
+     {"type": "response.cancel"},
+     {"type": "input_audio_buffer.commit"},
+     {"type": "response.create"}
+    ],
+    "effects": ["sound 40", "write u1 40", "tail", "turn", "sound 40", "write u2 40", "tail", "stop", "turn", "sound 40", "write u3 40", "tail", "turn"],
+    "turns": [{"user": "[Spoken]", "assistant": "", "calls": [], "cut": false, "key": "u1"}, {"user": "[Spoken]", "assistant": "", "calls": [], "cut": true, "key": "u2"}, {"user": "[Spoken]", "assistant": "", "calls": [], "cut": false, "key": "u3"}],
+    "lost": "server_error"
    }
   ]
  },

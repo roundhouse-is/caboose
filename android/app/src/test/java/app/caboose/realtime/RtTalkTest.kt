@@ -44,7 +44,7 @@ class RtTalkTest {
     private fun like(want: JsonElement, got: JsonObject) = if ("key" in want.jsonObject) got else JsonObject(got - "key")
 
     @Test fun everyTalkSendsAndSavesWhatItsCaseSays() {
-        assertEquals(50, each("talks").size)
+        assertEquals(55, each("talks").size)
         each("talks").forEach(::holds)
     }
 
@@ -52,7 +52,7 @@ class RtTalkTest {
     @Test fun aTalkWithAServerThatHearsNoTurnsSendsAndSavesWhatItsCaseSays() {
         val own = cases["own"]!!.jsonObject; val opened = own["opened"]!!.jsonObject
         val talks = own["talks"]!!.jsonArray.map { it.jsonObject }
-        assertEquals(21, talks.size)
+        assertEquals(23, talks.size)
         for (c in talks) {
             fun all(k: String) = if ("open" in c) c[k]!!.jsonArray else JsonArray(opened[k]!!.jsonArray + c[k]!!.jsonArray)
             holds(JsonObject(c + mapOf("config" to own["config"]!!, "events" to JsonArray((c["open"] ?: own["open"]!!).jsonArray + c["events"]!!.jsonArray), "sent" to all("sent"), "effects" to all("effects"))))

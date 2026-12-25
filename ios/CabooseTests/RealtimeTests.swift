@@ -55,13 +55,13 @@ struct RealtimeTests {
     }
 
     @Test func everyTalkSendsAndSavesAsWritten() throws {
-        #expect(each("talks").count == 50)
+        #expect(each("talks").count == 55)
         for c in each("talks") { try holds(c) }
     }
     /// Red while a session that states no turn detection was refused.
     @Test func aTalkWithAServerThatHearsNoTurnsSendsAndSavesAsWritten() throws {
         let own = try #require(cases["own"]), opened = try #require(own["opened"]), talks = own["talks"]?.items ?? []
-        #expect(talks.count == 21)
+        #expect(talks.count == 23)
         for c in talks {
             func all(_ k: String) -> JSON { .array((c["open"] == nil ? opened[k]?.items ?? [] : []) + (c[k]?.items ?? [])) }
             let events = ((c["open"] ?? own["open"])?.items ?? []) + (c["events"]?.items ?? [])

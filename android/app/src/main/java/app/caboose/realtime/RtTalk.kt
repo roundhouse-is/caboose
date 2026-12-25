@@ -190,8 +190,10 @@ class RtTalk(private val c: RtConfig) {
     private var answered = false
     /** An error came that may have been for another event than the one it was taken for, so an answer that was given up may still come. */
     private var doubt = false
-    /** The code of the error that cost the last answer, empty once the next one begins. A second one in a row ends the session. */
+    /** The code of the error that cost the last answer, empty once the next one begins. */
     var lost = ""; private set
+    /** An answer was lost, and none came whole since. A second one ends the session. */
+    private var missed = false
     /** An answer is asked for and not begun. [revoked]: it is not wanted any more, and is cancelled once it begins. */
     private var asked = false
     private var revoked = false
@@ -292,12 +294,12 @@ class RtTalk(private val c: RtConfig) {
             ends.isNotEmpty() -> { ends.removeFirst(); if (took) lose(code, message, out) else fail(if (no == RtNo.DAY) TURNS_OFF else code, message, out) }
             revoked -> { revoked = false; if (owed && !speaking) { owed = false; ask(out) } }
             asked && !answered && no != RtNo.PASSES -> if (both && no == RtNo.DAY) { both = false; create(askedTools, out) } else fail(code, message, out)
-            asked -> { asked = false; response = null; answerDone = true; if (audioItem == null || lost.isNotEmpty()) save(out); lose(code, message, out) }
+            asked -> { asked = false; response = null; answerDone = true; if (audioItem == null || missed) save(out); lose(code, message, out) }
         }
     }
 
     /** A turn got no answer. A server that goes on like that would leave the person without a word for good, so the loop takes over. */
-    private fun lose(code: String, message: String, out: MutableList<RtOut>) { if (lost.isNotEmpty()) fail(code, message, out); lost = code }
+    private fun lose(code: String, message: String, out: MutableList<RtOut>) { if (missed) fail(code, message, out); lost = code; missed = true }
 
     private fun server(e: JsonObject, out: MutableList<RtOut>) {
         val type = e.str("type")
@@ -357,7 +359,7 @@ class RtTalk(private val c: RtConfig) {
                 if (held != null && !unheard()) release(out)
                 resolved(out)
             }
-            "response.created" -> { if (own && !wanted(rid.ifEmpty { "response" }, out)) return; adopt(out); response = rid.ifEmpty { "response" }; answerDone = false; heardOver = false; personOver = false; (turn ?: Turn().also { turn = it }).let {
+            "response.created" -> { if (own && !wanted(rid.ifEmpty { "response" }, out)) return; lost = ""; adopt(out); response = rid.ifEmpty { "response" }; answerDone = false; heardOver = false; personOver = false; (turn ?: Turn().also { turn = it }).let {
                 it.responded = true
                 // The words of the next round are a sentence of their own.
                 if (it.said.isNotEmpty() && !it.said.last().isWhitespace()) it.said.append(' ')
@@ -390,7 +392,7 @@ class RtTalk(private val c: RtConfig) {
             return false
         }
         if (!asked) { fail(TURNS_OFF, "The model answers while it listens", out); return false }
-        asked = false; answered = true; lost = ""
+        asked = false; answered = true
         return true
     }
 
@@ -500,7 +502,7 @@ class RtTalk(private val c: RtConfig) {
             t.cut = true
             t.cutText = t.heardOf { RtWire.kept(it, playedMs, receivedBytes * 1000 / (c.rate * 2L)) }
             audioItem = null
-            if (response != null) { out += RtOut.Send(RtWire.cancel()); insist = own; cancelled = response; response = null; cutting = t; turn = null }
+            if (response != null) { missed = false; out += RtOut.Send(RtWire.cancel()); insist = own; cancelled = response; response = null; cutting = t; turn = null }
             else save(out)
             return true
         }
@@ -515,6 +517,8 @@ class RtTalk(private val c: RtConfig) {
             return
         }
         response = null
+        val broke = r?.str("status") == "failed"
+        if (!broke) missed = false
         val made = (r?.get("output") as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.filter { it.str("type") == "function_call" }
             .map { RtCall(it.str("call_id"), it.str("name"), it.str("arguments")) }
         val calls = if (r?.str("status") == "cancelled") made else made + written(made)
@@ -527,8 +531,9 @@ class RtTalk(private val c: RtConfig) {
         }
         answerDone = true
         // An answer without any sound has nothing to wait for.
-        if (own && receivedBytes == 0L) audioItem = null
-        if (audioItem == null) save(out)
+        if ((own || broke) && receivedBytes == 0L) audioItem = null
+        if (audioItem == null || broke && missed) save(out)
+        if (broke) r.obj("status_details").let { lose(RtProbe.code(it ?: JsonObject(emptyMap())), it?.obj("error")?.str("message").orEmpty(), out) }
     }
 
     /**

@@ -409,8 +409,10 @@ nonisolated struct RealtimeTalk {
     private var took = false, answered = false
     /// An error came that may have been for another event than the one it was taken for, so an answer that was given up may still come.
     private var doubt = false
-    /// The code of the error that cost the last answer, empty once the next one begins. A second one in a row ends the session.
+    /// The code of the error that cost the last answer, empty once the next one begins.
     private(set) var lost = ""
+    /// An answer was lost, and none came whole since. A second one ends the session.
+    private var missed = false
     /// `asked`: an answer is asked for and not begun. `revoked`: it is not wanted any more, and is cancelled once it begins.
     private var asked = false, revoked = false, askedTools = true
     /// A cancel can come before the answer is really made and is lost then: it goes once more with the first of what still comes.
@@ -555,11 +557,11 @@ nonisolated struct RealtimeTalk {
             return [.failed(code)]
         }
         asked = false; active = nil; answerDone = true
-        return (audioItem == nil || playedAll || !lost.isEmpty ? finish() : []) + lose(code)
+        return (audioItem == nil || playedAll || missed ? finish() : []) + lose(code)
     }
 
     /// A turn got no answer. A server that goes on like that would leave the person without a word for good, so the loop takes over.
-    private mutating func lose(_ code: String) -> [Effect] { defer { lost = code }; return lost.isEmpty ? [] : [.failed(code)] }
+    private mutating func lose(_ code: String) -> [Effect] { defer { lost = code; missed = true }; return missed ? [.failed(code)] : [] }
 
     /// Where the iPhone hears the turns: nil when the answer `id` that begins now was asked for and still is. One that nobody asked for comes
     /// from a model that answers while it listens and needs the sound of the room all the time, which this way does not send. After an answer
@@ -572,7 +574,7 @@ nonisolated struct RealtimeTalk {
             return [.send(Realtime.cancel)]
         }
         guard asked else { return [.failed(Self.turnsOff)] }
-        asked = false; answered = true; lost = ""
+        asked = false; answered = true
         return nil
     }
 
@@ -683,6 +685,7 @@ nonisolated struct RealtimeTalk {
             return (held != nil && !unheard ? release(held ?? []) : []) + resolved()
         case "response.created":
             if own, let out = unwanted(e["response"]?["id"]?.text ?? "") { return out }
+            lost = ""
             // A server that answers by itself made an answer for words heard over the last one: they become the turn, and the turn before is
             // saved whole, its sound still playing.
             var out: [Effect] = []
@@ -733,6 +736,8 @@ nonisolated struct RealtimeTalk {
             return saved(c)
         }
         if active == id || active == "" { active = nil }
+        let broke = r?["status"]?.text == "failed"
+        if !broke { missed = false }
         let made = (r?["output"]?.items ?? []).filter { $0["type"]?.text == "function_call" }.map {
             Call(id: $0["call_id"]?.text ?? "", name: $0["name"]?.text ?? "", arguments: $0["arguments"]?.text ?? "{}", output: nil)
         }
@@ -746,8 +751,8 @@ nonisolated struct RealtimeTalk {
         }
         answerDone = true
         // An answer without any sound has nothing to wait for.
-        if own, received == 0 { audioItem = nil }
-        return audioItem == nil || playedAll ? finish() : []
+        if own || broke, received == 0 { audioItem = nil }
+        return (audioItem == nil || playedAll || broke && missed ? finish() : []) + (broke ? lose(RealtimeProbeRules.code(r?["status_details"] ?? .null)) : [])
     }
 
     /// The server writes down what the person said, and some of the turn's words are not written yet.
@@ -896,7 +901,7 @@ nonisolated struct RealtimeTalk {
         if let i = audioItem, shortens { shortening = own; out.append(.send(.obj(("type", .string("conversation.item.truncate")), ("item_id", .string(i)), ("content_index", .int(0)), ("audio_end_ms", .int(played))))) }
         // Where nothing is made now, no end of it comes to save the turn at.
         let idle = own && active == nil
-        if let a = active { out.append(.send(Realtime.cancel)); insist = own; cancelled.insert(a); active = nil }
+        if let a = active { missed = false; out.append(.send(Realtime.cancel)); insist = own; cancelled.insert(a); active = nil }
         var cut = t
         let (played, received) = (played, received * 1000 / (config.rate * 2))
         cut.cut = true; cut.said = t.heardOf { Realtime.kept($0, played: played, received: received) }
