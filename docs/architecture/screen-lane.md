@@ -58,8 +58,9 @@ When `action` is `open` with a `route` (`link`, `maps`, `url`, `dial`, `mail`, `
 | Rule | Where |
 |---|---|
 | Only allowed apps are read. If another app comes to the front, its screen is not read and the agent is told to go back or to ask. | `ScreenEngine.observe`, `follow` |
-| Each app is *Ask first*, *Allowed* or *Off*. An app that is not on the list asks with its own card. An app that is off is reported as not there. | `ScreenRules`, `permit` |
-| Settings, Caboose, the permission and install dialogs, password managers, code apps, banking and wallet apps can never be allowed. Money apps are found by package and by name, which is a best effort. | `ScreenPolicy.blocked` |
+| Each app is *Ask first*, *Allowed* or *Off*. An app that is not on the list asks with its own card, unless auto mode is on. An app that is off is reported as not there. | `ScreenRules`, `permit` |
+| Settings, Caboose, the permission and install dialogs, password managers, code apps, banking and wallet apps can never be allowed. Money apps are found by package and by name, which is a best effort. | `ScreenPolicy.blocked`, `BankApps.names` |
+| In an app that is not known as a bank, a screen with a field for an IBAN, or an IBAN whose checksum is right, asks before the button that sends or pays, also in auto mode. | `ScreenPolicy.transfers` |
 | Submit, buy, post, send and delete ask, with every field value on the card. What a control does is judged by a model, see [What a control does](browser-lane.md#what-a-control-does). *Enter* in a field is judged the same way. | `ScreenControl`, `ControlJudge`, `facts` |
 | A tap into a text field is free. So is a row with three or more pieces of text, such as a mail in a list, when the screen shows at least three such rows and the row names no amount: its words belong to whoever wrote the mail. | `ScreenControl.isRow` |
 | An approval is bound to its card. The screen is read again after the tap; a changed value asks once more, then drops the step. | `ScreenEngine.press` |
@@ -68,7 +69,7 @@ When `action` is `open` with a `route` (`link`, `maps`, `url`, `dial`, `mail`, `
 | Actions go to a control of the app in front, never to a point on the glass. The engine reads application windows only, so the agent cannot see or press the overlay or a card. | `ServiceDevice` |
 | No stop control, no task. | `begin` |
 
-Consent follows [Approvals are the user's to set](../adr/0003-approvals-are-the-users-to-set.md). Every card has an *Always* choice: *Always allow this app* sets the app to *Allowed*, and *Always in this app* lets submits and sends run there without asking. Auto mode grants the start card of a listed app and the submit cards. The control is still judged then, so that the closing line can say what was sent. It does not add an app to the list, so an app that is not on it still asks.
+Consent follows [Approvals are the user's to set](../adr/0003-approvals-are-the-users-to-set.md). Every card has an *Always* choice: *Always allow this app* sets the app to *Allowed*, and *Always in this app* lets submits and sends run there without asking. Auto mode grants the start card of every app that may be used, for the task, and the submit cards, except on a screen with an IBAN. The control is still judged then, so that the closing line can say what was sent. It does not add an app to the list, and an app that is *Off* or that can never be allowed stays out.
 
 ## States
 

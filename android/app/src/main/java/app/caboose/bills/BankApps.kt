@@ -33,8 +33,13 @@ data class BankPick(val id: String = "", val name: String = "", val worked: Set<
 }
 
 object BankApps {
+    /** Money apps that do not say so in their name. No such list is ever complete. Screen control never opens one of these. */
+    val names = Regex(
+        "\\b(number26|n26|dkb|george|revolut|wise|transferwise|ing|ingdiba|comdirect|postfinance|bunq|twint|trade ?republic|robinhood|monzo|starling|klarna|scalable ?capital|" +
+            "smartbroker|flatex|bitpanda|swissquote|santander|hsbc|barclays|lloyds|natwest|nationwide|bbva|unicredit|bnp ?paribas|abn ?amro|boursorama|fortuneo|zkb|ubs|yuh|etoro|kraken|" +
+            "paypal|venmo|cash ?app|phonepe|paytm|zelle|sofi|wells ?fargo|capital ?one|interactive ?brokers|ibkr)\\b", RegexOption.IGNORE_CASE)
     /** Only puts likely names on top of a list that the person picks from. */
-    private val likely = Regex("bank|kasse|finanz|number26|\\bn26|\\bdkb|george|revolut|\\bwise\\b|ingdiba|\\bing\\b|comdirect|postfinance|bunq", RegexOption.IGNORE_CASE)
+    private val likely = Regex("bank|kasse|finanz|${names.pattern}", RegexOption.IGNORE_CASE)
 
     private fun launch(): Intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
     private fun send(mime: String) = Intent(Intent.ACTION_SEND).setType(mime)

@@ -132,9 +132,27 @@ class ScreenEngineTest {
         assertTrue(phone.did.isEmpty())
     }
 
-    @Test fun autoModeAnswersForListedAppsOnly() = turn {
+    /** Red while auto mode asked about an app that is not on the list. */
+    @Test fun autoModeAnswersForEveryAppThatMayBeUsed() = turn {
         auto = true
-        open("Chrome"); assertNull(eng.ui.value.card)
+        assertTrue(open("Chrome").startsWith("Opened Chrome")); assertTrue(open("Other").startsWith("Opened Other"))
+        assertNull(eng.ui.value.card); assertNull("for the task, and not on the list", ScreenRules.rule(book.data.value, "other"))
+        fails("never available") { open("Settings") }; fails("no app called") { open("Hidden") }
+        auto = false
+        assertTrue("still for this task", open("Other").startsWith("Opened Other"))
+    }
+
+    @Test fun aTransferAsksAlsoInAutoMode() = turn {
+        auto = true; body = "DE89 3704 0044 0532 0130 00"
+        phone.onTap = { body = if (body == "hello") "" else "hello" }
+        val n = num(open("Chat"), "Send")
+        val r = later(ScreenCall("tap", element = n))
+        assertTrue(card().lines.contains("Message: DE89 3704 0044 0532 0130 00")); assertFalse(phone.did.contains("tap Send"))
+        eng.answer("once"); assertTrue(r.await().isSuccess)
+        tap(num(act(ScreenCall("read")), "Send")); assertEquals(2, phone.did.count { it == "tap Send" })
+    }
+
+    @Test fun anAppThatIsNotOnTheListAsksWithoutAutoMode() = turn {
         val r = later(ScreenCall("open", "Other"))
         assertEquals("OPEN ANOTHER APP", card().title)
         eng.answer("always"); r.await()

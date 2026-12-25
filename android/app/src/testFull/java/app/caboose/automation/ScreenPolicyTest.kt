@@ -17,6 +17,29 @@ class ScreenPolicyTest {
             "com.google.android.apps.authenticator2" to "Authenticator", "com.paypal.android.p2pmobile" to "PayPal", "com.android.systemui" to "System UI").forEach { (p, l) -> assertTrue(p, ScreenPolicy.blocked(p, l, own)) }
     }
 
+    /** By the label alone and by the package alone, since either can keep the name to itself. */
+    @Test fun aBankIsKnownByItsLabelOrItsPackage() {
+        listOf("PostFinance", "comdirect", "DKB", "ING", "George", "bunq", "TWINT", "Trade Republic", "Robinhood", "N26", "Revolut", "Wise", "Monzo", "Klarna", "Scalable Capital", "Bitpanda", "Santander", "HSBC UK")
+            .forEach { assertTrue(it, ScreenPolicy.blocked("org.example.app", it, own)) }
+        listOf("ch.postfinance.android", "de.comdirect.app", "de.dkb.portalapp", "de.ing.diba.mbbr", "at.erstebank.george", "com.bunq.android", "ch.twint.payment", "de.traderepublic.app", "com.robinhood.android", "com.monzo.android")
+            .forEach { assertTrue(it, ScreenPolicy.blocked(it, "Home", own)) }
+    }
+
+    @Test fun wordsInsideOtherWordsAreNoBank() {
+        listOf("com.king.candycrushsaga" to "Candy Crush", "org.example.kasse" to "Meine Krankenkasse", "org.example.parking" to "Parking", "org.example.town" to "Georgetown Library", "org.example.owl" to "Likewise", "org.example.finanzamt" to "Finanzamt")
+            .forEach { (p, l) -> assertFalse(l, ScreenPolicy.blocked(p, l, own)) }
+    }
+
+    /** The account number has a checksum, so this is no guess. */
+    @Test fun anAccountToPayToIsSeen() {
+        val pay = el("Send"); val iban = "DE89 3704 0044 0532 0130 00"
+        assertTrue(ScreenPolicy.transfers(shot(el("Recipient", "field", iban), pay)))
+        assertTrue(ScreenPolicy.transfers(shot("To Ada, $iban", "20.00 EUR", pay)))
+        assertTrue("an empty field for one", ScreenPolicy.transfers(shot(el("IBAN", "field"), pay)))
+        assertFalse("a wrong checksum", ScreenPolicy.transfers(shot("To Ada, DE88 3704 0044 0532 0130 00", pay)))
+        assertFalse(ScreenPolicy.transfers(shot("Total 20.00 EUR", el("Message", "field", "hello"), pay)))
+    }
+
     @Test fun ordinaryAppsMayBeAdded() {
         listOf("com.android.chrome" to "Chrome", "org.mozilla.firefox" to "Firefox", "com.google.android.apps.maps" to "Maps", "com.whatsapp" to "WhatsApp", "com.android.vending" to "Play Store", "org.example.river" to "Embankment Walks")
             .forEach { (p, l) -> assertFalse(p, ScreenPolicy.blocked(p, l, own)) }

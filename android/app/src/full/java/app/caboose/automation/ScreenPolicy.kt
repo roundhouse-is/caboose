@@ -1,5 +1,7 @@
 package app.caboose.automation
 
+import app.caboose.bills.BankApps
+import app.caboose.bills.Checks
 import app.caboose.browser.Act
 import app.caboose.browser.BrowserPolicy
 import app.caboose.browser.El
@@ -36,8 +38,9 @@ object ScreenPolicy {
     /** Apps the user cannot allow, so nothing on a screen can talk anyone into it. Money apps are found by name, which is a best effort. */
     fun blocked(pkg: String, label: String, own: String): Boolean {
         val p = pkg.lowercase()
-        val parts = p.split('.', '_')
-        return p == own || p in blockedPkgs || p in permissionPkgs || "settings" in parts || blockedWord.containsMatchIn(label) || blockedWord.containsMatchIn(parts.joinToString(" "))
+        val parts = p.split('.', '_'); val words = parts.joinToString(" ")
+        return p == own || p in blockedPkgs || p in permissionPkgs || "settings" in parts ||
+            listOf(label, words).any { blockedWord.containsMatchIn(it) || BankApps.names.containsMatchIn(it) }
     }
 
     fun permissionDialog(pkg: String) = pkg in permissionPkgs
@@ -87,6 +90,17 @@ object ScreenPolicy {
         s.els.filter { it.kind == "field" && (it.value.isNotEmpty() || it.secret != null) }.take(8).forEach { add(if (it.secret != null) "Field: ${it.label}" else "${it.label.ifBlank { "Text" }}: ${it.value}") }
         if (a == Act.Buy) (s.texts + s.els.map { it.label }).filter { money.containsMatchIn(it) }.distinct().take(4).forEach { add("Amount shown: " + it.take(120)) }
     }
+
+    private val iban = Regex("(?<![A-Za-z0-9])[A-Z]{2}[0-9]{2}(?: ?[A-Z0-9]){11,30}(?![A-Za-z0-9])")
+    private val ibanField = Regex("(?i)\\biban\\b")
+    /**
+     * Whether this screen names an account to pay to: a field for an IBAN, or an IBAN whose checksum is right. It is the one sure sign of a
+     * transfer in an app that is not known as a bank, so what is pressed there asks in auto mode too. An amount alone is on every shop page.
+     */
+    fun transfers(s: Shot): Boolean = s.els.any { it.kind == "field" && ibanField.containsMatchIn(it.label) } ||
+        (s.texts + s.els.flatMap { listOf(it.label, it.value) }).any { t -> iban.findAll(t).any { m -> account(m.value) } }
+    /** The text behind an account may run on in capitals, so a longer find is cut to the length of its country. */
+    private fun account(found: String) = Checks.compact(found).let { c -> Checks.length(c.take(2))?.let { Checks.account(c.take(it)) } == true }
 
     private val captcha = Regex("(?i)(verify (that )?you('| a)?re (a )?human|confirm (that )?you('| a)?re (a )?human|i.?m not a robot|\\bcaptcha\\b|unusual traffic)")
     private val storePay = Regex("(?i)(1-tap buy|payment method|google play balance|add (a )?(credit|debit)|redeem code)")

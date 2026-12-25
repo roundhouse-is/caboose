@@ -309,8 +309,8 @@ class ScreenEngine(
     /** False when the user would rather have Caboose's own browser. Declining throws. */
     private suspend fun permit(app: Pair<String, String>, rule: AppRule?): Boolean {
         if (app.first in allowed || rule?.mode == AppMode.Allowed) return true
-        // Auto mode answers for an app the user has put on the list. It never adds an app to it.
-        if (rule != null && auto()) { allowed += app.first; return true }
+        // Auto mode answers for this task, also for an app that is not on the list, and adds none to it. What may never be used is refused before.
+        if (auto()) { allowed += app.first; return true }
         val web = ScreenPolicy.isBrowser(app.first)
         val honest = if (web) "Android does not let Caboose control ${app.second} directly. " else ""
         val card = ScreenCard(
@@ -435,7 +435,7 @@ class ScreenEngine(
             if (enter && e.kind != "field") throw RhException("Enter works on a text field.")
             var act = judge(e, shot, enter)
             val app = target!!
-            if (act != null && !auto() && ScreenRules.rule(book.data.value, app.first)?.trusted != true) {
+            if (act != null && (!auto() || ScreenPolicy.transfers(shot)) && ScreenRules.rule(book.data.value, app.first)?.trusted != true) {
                 var tries = 0
                 while (true) {
                     val a = act!!

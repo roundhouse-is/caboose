@@ -30,9 +30,9 @@ A chat that was already open does not gain the tool. Start a new chat.
 | Allowed | Tasks start without that card. Submit, buy, post, send and delete still ask. |
 | Off | Caboose behaves as if the app were not there. |
 
-If a task names an app that is not on the list, a card asks. **Allow for this task** lasts for that reply; **Always allow this app** adds it as *Allowed*.
+If a task names an app that is not on the list, a card asks. **Allow for this task** lasts for that reply; **Always allow this app** adds it as *Allowed*. With auto mode on there is no card, and the app is used for that reply only.
 
-Settings, Caboose itself, password managers, code apps, banking and wallet apps cannot be added. Banking apps are found by name, so one with an unusual name may appear in the list: do not add it.
+Settings, Caboose itself, password managers, code apps, banking and wallet apps cannot be added. Banking apps are found by name, so one with an unusual name may appear in the list: set it to **Off**, or a task in auto mode may open it. A screen with an IBAN, in any app, asks before a button that sends or pays, also in auto mode.
 
 ## While it works
 
