@@ -456,7 +456,11 @@ extension FolderWork {
     /// the whole bill is still kept with that entry, so it is a bill again and no paper is sent a second time. Not one that the person put a word on,
     /// nor one that is listed already: these stay history and are not looked at again. The others are matched with the papers that are here, and so is
     /// each paper that came after one of them and was matched without it. No model is asked for that.
-    func billsBack(_ f: Folder) async { if cameBack(f) { await joinBills(f.id, byModel: false) } }
+    @discardableResult func billsBack(_ f: Folder) async -> Bool {
+        guard cameBack(f) else { return false }
+        await joinBills(f.id, byModel: false)
+        return true
+    }
     private func cameBack(_ f: Folder) -> Bool {
         guard f.isBills, f.hasEvents else { return false }
         var entries = f.entries

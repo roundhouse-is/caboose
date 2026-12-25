@@ -105,7 +105,7 @@ nonisolated enum BillsPage {
     /// What the bill is for, as far as its paper says: "Treatment on 14 Oct", "Electricity". Blank when nothing does, and for a medical bill while the
     /// lock is `shut`: its rows show the name, the amount and the day to pay by, and no more.
     static func about(_ c: BillCase, _ today: Day, shut: Bool) -> String {
-        if shut && c.section == "medical" { return "" }
+        if shut && c.medical { return "" }
         if let d = Day(c.info.treated) { return "Treatment on \(BillCases.short(d, today))" }
         let what = c.info.sub.what.trimmingCharacters(in: .whitespaces), word = c.section == "fines" || c.section == "taxes" ? c.info.paperWord.trimmingCharacters(in: .whitespaces) : "", s = what.isEmpty ? word : what
         return s.prefix(1).uppercased() + s.dropFirst()

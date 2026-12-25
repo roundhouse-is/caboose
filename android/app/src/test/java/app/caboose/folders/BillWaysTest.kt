@@ -101,6 +101,16 @@ class BillWaysTest {
         assertEquals("", wrong.joinToString("\n"))
     }
 
+    @Test fun `a medical bill that comes back at the start of the app has its section, so its paper is under the lock`() = runBlocking {
+        val (paper, kept) = turnedAway(data["late"]!!.jsonArray[1].jsonObject["papers"]!!.jsonArray[0].jsonObject); val dao = FakeFolders(); var asked = 0
+        val w = FolderWork(dao, { emptyList() }, { error("no paper is sent") }, clock = { now }, zone = zone, section = { asked++; mapOf("medical" to 0.9) }); val id = w.bills()
+        val m = dao.insertMail(paper.copy(id = 0, folderId = id)); dao.insertEntries(kept.map { it.copy(id = 0, folderId = id, sourceId = m) })
+        w.recheckBills()
+        assertEquals(listOf("medical"), cases(dao, id).map { it.section })
+        assertEquals(setOf(m), BillCases.medical(FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone), emptyList(), zone, today).keys)
+        w.recheckBills(); assertEquals("asked once", 1, asked)
+    }
+
     @Test fun `what the person touched stays history, and a bill that is listed does not come twice`() = runBlocking {
         val p = data["late"]!!.jsonArray[1].jsonObject["papers"]!!.jsonArray[0].jsonObject; val (paper, kept) = turnedAway(p)
         suspend fun after(change: (FolderEntry) -> FolderEntry = { it }, listed: FolderBill.Info? = null): List<BillCase> {

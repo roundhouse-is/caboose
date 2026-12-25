@@ -41,7 +41,11 @@ data class BillCase(
     val held: Compare? = null,
     /** Another account that the papers of this open bill name than the one it is paid into, else null. */
     val otherAccount: BillJoin.Other? = null,
+    /** The person is asked whether it is the same bill as a medical one. */
+    val besideMedical: Boolean = false,
 ) {
+    /** Its papers, its treatment and its visit are under the lock: a medical bill, or what may be one until the person answers. */
+    val medical: Boolean get() = section == "medical" || besideMedical
     /** "New account. Last time it ended in 000." or, when the account is not new, "Another paper of this bill names another account", with what to do, else blank. */
     val newAccount: String get() = otherAccount?.let { if (it.first) app.caboose.bills.BillSay.changed(it.account) else app.caboose.bills.BillSay.another(it.account) }.orEmpty()
     /** The question that its page asks. */
@@ -132,7 +136,7 @@ object BillCases {
      * that is not private any more is left out, and so are the mails of a bill once all its papers are.
      */
     fun medical(state: FolderState, files: List<FolderFile>, zone: ZoneId, today: LocalDate, said: Map<Long, Boolean> = emptyMap(), cases: List<BillCase> = of(state, zone, today)): Map<Long, String> {
-        val (sick, others) = cases.partition { it.section == "medical" }
+        val (sick, others) = cases.partition { it.medical }
         if (sick.isEmpty()) return emptyMap()
         val reach = Reach(state, files); val papers = reach.papers
         val bills = sick.map { it.name to reach.own(it) }; val names = HashMap<Long, String>()
@@ -151,11 +155,11 @@ object BillCases {
         val reach = Reach(state, files); val own = cases.associate { it.id to reach.own(it) }
         return cases.associate { c ->
             val mine = own.getValue(c.id)
-            c.id to ((if (c.section == "medical") mine + (reach.around(mine) - own.filterKeys { it != c.id }.values.flatten().toSet()) else mine) intersect reach.papers)
+            c.id to ((if (c.medical) mine + (reach.around(mine) - own.filterKeys { it != c.id }.values.flatten().toSet()) else mine) intersect reach.papers)
         }
     }
-    /** True when the treatment and the visit of [c] are out of sight while the lock is shut: it is a medical bill, and one of its papers is among the rows that ask. */
-    fun hidden(c: BillCase, covered: Set<Long>): Boolean = c.section == "medical" && c.papers.any { it.mail in covered }
+    /** True when the treatment and the visit of [c] are out of sight while the lock is shut: it is a medical bill or may be one, and one of its papers is among the rows that ask. */
+    fun hidden(c: BillCase, covered: Set<Long>): Boolean = c.medical && c.papers.any { it.mail in covered }
     /** Which mails and papers of a folder belong to a bill. */
     private class Reach(private val state: FolderState, files: List<FolderFile>) {
         val papers = state.papers.map { it.id }.toSet()
@@ -242,11 +246,12 @@ object BillCases {
             if (whole.asked != null || unknown(whole, found?.let { java.time.Instant.ofEpochMilli(it).atZone(zone).toLocalDate() })) whole.asUnknown else whole
         }
         // A paper that may belong to another case is compared with the newest paper of that one. The bill that is still to pay asks, not the receipt that may have paid it.
-        val asks = HashMap<Int, Compare>(); val asked = List(groups.size) { ArrayList<Compare>() }; val into = groups.map(BillJoin::into)
+        val asks = HashMap<Int, Compare>(); val asked = List(groups.size) { ArrayList<Compare>() }; val into = groups.map(BillJoin::into); val pairs = ArrayList<Pair<Int, Int>>()
         groups.forEachIndexed { i, g ->
             // Either side may have got more papers since, and only an answer ends the question.
             val (step, ask) = g.items.firstOrNull { it.info.join == BillJoin.ASK }?.let { it.id to it.info } ?: return@forEachIndexed
             val at = groups.indexOfFirst { o -> o.items.any { it.id == ask.ask } }.takeIf { it >= 0 && it != i } ?: return@forEachIndexed
+            pairs += i to at
             val there = cases[at].current!!; val here = cases[i].current!!; val differs = BillJoin.differ(here.info, there.info, into[i], into[at])
             val question = Compare(ask.rule, why(ask.rule, here.info, there.info, differs), here, there, cases[at].id, step, into[i], into[at])
             listOf(i to at, at to i).forEach { (x, y) -> asked[x] += question.copy(other = cases[y].id) }
@@ -258,13 +263,17 @@ object BillCases {
         val late = groups.indices.filter { i -> cases[i].let { it.open && !it.unknown && it.due != null && it.due < today } && i !in asks }
         BillJoin.collected(late.map(groups::get), groups, asks.values.flatMap { listOf(it.here.step, it.there.step) }.toSet(), today).forEach { (bill, debit) ->
             val on = groups.indexOfFirst { it.head.id == bill }; val from = cases.first { c -> c.papers.any { it.step == debit } }
+            pairs += on to cases.indexOf(from)
             val pair = listOf(cases[on].current!!, from.papers.first { it.step == debit }).sortedBy { p -> bills.indexOfFirst { it.first.id == p.step } }
             asks[on] = Compare(BillJoin.SETTLES, why(BillJoin.SETTLES, pair[1].info, pair[0].info, emptyList()), pair[1], pair[0], from.id)
         }
+        // What may be a medical bill is as private as one, also when only a third paper stands between the two.
+        val sick = groups.indices.filter { cases[it].section == "medical" }.toMutableSet()
+        do { val n = sick.size; for ((a, b) in pairs) if (a in sick || b in sick) { sick += a; sick += b } } while (sick.size > n)
         // A bill that is asked about waits while the other one of a question, or any one with its number, names another account: they may all be one.
         fun held(i: Int): Compare? = asked[i].let { l -> l.firstOrNull { it.accounts } ?: l.firstOrNull() }?.takeIf { q ->
             cases[i].open && (q.accounts || into[i].isNotEmpty() && groups.indices.any { y -> into[y].isNotEmpty() && into[y] != into[i] && BillJoin.numbered(groups[i], groups[y]) }) }
-        return cases.mapIndexed { i, one -> val c = held(i)?.let { one.copy(held = it) } ?: one; val compare = asks[i] ?: return@mapIndexed c
+        return cases.mapIndexed { i, one -> val c = one.copy(held = held(i), besideMedical = i in sick && one.section != "medical"); val compare = asks[i] ?: return@mapIndexed c
             c.copy(compare = compare).let { if (it.open && compare.rule >= BillJoin.COPY && cases.none { o -> o.id == compare.other && o.open } && it.papers.none { p -> p.info.owed }) it.asUnknown else it } }
     }
     /** "Invoice", "Reminder 2", "Final notice", "Collector's letter", "Receipt", "Direct debit" or "Paid invoice": what a paper is. [n] counts the reminders up to it. */
@@ -288,7 +297,10 @@ object BillCases {
         BillJoin.SETTLES -> "From the same sender, for the same amount."
         4 -> BillJoin.sum(here, there)?.let { s -> if (s.fees == 0L) "From the same sender, for the same amount." else "From the same sender, and it adds up: ${BillJoin.plain(s.open!!)} + ${BillJoin.plain(s.fees)} is ${BillJoin.plain(s.open + s.fees)}." } ?: ""
         else -> "It may follow this bill."
-    }.let { if (rule > 2 && BillJoin.Differ.account in differs) "$it The account is another one. Check it before you pay.".trim() else it }
+    }.let { if (rule > 2 && BillJoin.Differ.account in differs) "$it $OTHER_ACCOUNT".trim() else it }
+    private const val OTHER_ACCOUNT = "The account is another one. Check it before you pay."
+    /** What the page says for the question [q]. The doctor and the treatment stay out of it while one of the two papers is [under] the shut lock. */
+    fun why(q: Compare, under: Set<Long>): String = if (q.rule != 3 || q.here.mail !in under && q.there.mail !in under) q.why else if (q.accounts) OTHER_ACCOUNT else ""
 
     /** The person's Done that closed the bill's step [e], the newest, or null. Not paid after all takes it out. */
     fun paidBy(state: FolderState, e: FolderEntry): FolderEntry? = state.paidBy(e)

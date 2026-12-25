@@ -149,6 +149,12 @@ internal class BillsPageSeed(private val ctx: Context) {
         val first = step(name); val i = dao.entriesOnce(folder).first { it.id == first }.let { FolderBill.of(it) }!!
         later.forEachIndexed { n, change -> change(i.copy(number = "R-7", join = BillJoin.ASK, ask = first, rule = 1)).let { bill(name, LocalDate.of(2026, 12, 12 + 2 * n), it, listOf("Total, EUR" to it.amount)) } }
     }
+    /** A bill of a dentist, and a letter about the same treatment day that names another account and is no medical bill by its section. Gives both steps. */
+    suspend fun medical(): Pair<Long, Long> {
+        val i = FolderBill.Info("", "187.40", "EUR", "2026-12-30", section = "medical", paper = "pay", account = iban, number = "2026-118", treated = "2026-10-14", join = BillJoin.NEW)
+        val first = bill("Alder Dental", LocalDate.of(2026, 12, 10), i)
+        return first to bill("Alder Dental", LocalDate.of(2026, 12, 14), i.copy(section = "one_off", number = "", account = "FR1420041010050500013M02606", join = BillJoin.ASK, ask = first, rule = 3), listOf("Total, EUR" to "187.40", "Second letter" to ""))
+    }
     /** The receipt of the bill of [name], which names no number. Gives the step of the bill. */
     suspend fun receipt(name: String): Long { val bill = step(name); copy(name, BillJoin.SETTLES) { it.copy(paper = BillPaper.RECEIPT, kind = BillPaper.RECEIPT, due = "", account = "", paid = "2026-12-14") }; return bill }
     /** The step of the newest bill of [name]. */

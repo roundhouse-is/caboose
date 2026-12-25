@@ -3,7 +3,7 @@ import SwiftData
 import SwiftUI
 
 /// Your bills as its design shows it, with invented companies and sums, for the pictures of its page: `CABOOSE_SEED_BILL` with `page`,
-/// `page-started`, `page-halfway`, `page-done`, `page-nothing`, `page-no-mail`, `page-asked`, `page-same`, `page-account`, `page-sum`, `page-day`, `page-card`, `page-paid`, `page-paid-card`, `page-waits`, `page-back` or `page-checks`. The same as `BillsPageSeed` of the Android app.
+/// `page-started`, `page-halfway`, `page-done`, `page-nothing`, `page-no-mail`, `page-asked`, `page-same`, `page-account`, `page-sum`, `page-day`, `page-card`, `page-medical`, `page-paid`, `page-paid-card`, `page-waits`, `page-back` or `page-checks`. The same as `BillsPageSeed` of the Android app.
 extension Debug {
     private static var pageSeed: String? { billSeed.flatMap { $0 == "page" || $0.hasPrefix("page-") ? $0 : nil } }
     static var seedsBillsPage: Bool { pageSeed != nil }
@@ -34,7 +34,7 @@ extension Debug {
     }
 
     /// A bill and a paper that may be about it, one mode for each way in which the two differ.
-    private static let same: Set = ["page-same", "page-account", "page-sum", "page-day", "page-card"]
+    private static let same: Set = ["page-same", "page-account", "page-sum", "page-day", "page-card", "page-medical"]
     /// A bill with two more papers of its number, of which one names another account.
     private static let three: Set = ["page-paid", "page-paid-card", "page-waits", "page-back"]
     @MainActor static func seedBillsPage(_ app: AppModel, router: Router) {
@@ -126,6 +126,13 @@ extension Debug {
             return
         }
         // A bill, and its receipt, which names no number, or a bill with the same number and another account, sum or day. The page asks about them.
+        if mode == "page-medical" {
+            // A letter about the same treatment day that names another account and is no medical bill by its section.
+            let i = with(pay("187.40", "EUR", "2026-12-30", "medical")) { $0.account = iban; $0.number = "2026-118"; $0.treated = "2026-10-14"; $0.join = BillJoin.new }
+            let first = bill("Alder Dental", day("2026-12-10"), i)
+            bill("Alder Dental", day("2026-12-14"), with(i) { $0.section = "one_off"; $0.number = ""; $0.account = "FR1420041010050500013M02606"; $0.join = BillJoin.ask; $0.ask = first; $0.rule = 3 }, paper: [("Total, EUR", "187.40"), ("Second letter", "")])
+            return
+        }
         if same.contains(mode) {
             let i = with(pay("48.50", "EUR", "2026-12-30", "one_off")) { $0.account = iban; $0.number = "R-7"; $0.join = BillJoin.new }
             let first = bill("Fennel Dental", day("2026-12-10"), i)

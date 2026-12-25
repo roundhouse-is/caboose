@@ -195,7 +195,7 @@ internal fun RecipePage(
             BillPage(f, showing, BillsPage.taken(cases, today).firstOrNull { it.sub.id == showing.id }, step, paper, state, files, covered, view?.papers?.get(showing.id).orEmpty(), today, closed, health, onOpenFolder, startCancel = startCancel && startCase == showing.id, snack = snack, scope = scope, onAddContract = onAdd,
                 onOlder = { nav.go("older:${showing.id}") }, onPaper = onOpenPaper, onPay = {
                     val file = paper?.takeIf { it.isPaper }?.let { p -> files.firstOrNull { it.id == p.file && p.file != 0L } }?.let { FolderFiles.file(ctx, it) }
-                    onPay(file?.takeIf { it.isFile }, paper?.text.orEmpty(), BillsPage.said(showing).copy(folder = f.id), showing.section == "medical" && paper?.id in covered)
+                    onPay(file?.takeIf { it.isFile }, paper?.text.orEmpty(), BillsPage.said(showing).copy(folder = f.id), showing.medical && paper?.id in covered)
                 }) { nav.back() }
         }
         at == "all" -> AllBills(cases, nav, today, covered, open) { nav.back() }

@@ -58,7 +58,8 @@ import UIKit
             }
             let steps = try (c["bills"]?.items ?? []).map { x in
                 let id = try #require(x["id"]?.count), mail = try #require(x["mail"]?.count)
-                let info = FolderBill.Info(payee: "Payee \(id)", amount: "\(id).00", currency: "EUR", due: "2026-12-28", section: x["section"]?.text ?? "", how: "model")
+                var info = FolderBill.Info(payee: "Payee \(id)", amount: "\(id).00", currency: "EUR", due: "2026-12-28", section: x["section"]?.text ?? "", how: "model")
+                if let ask = x["ask"]?.count { info.join = BillJoin.ask; info.ask = ask; info.rule = 1 }
                 var e = FolderEntry(kind: .step, label: FolderBill.pay, words: FolderBill.words(info), quote: "Bill", mail: mail, at: Date(timeIntervalSince1970: Double(mail))); e.id = id; e.yours = true; e.due = info.due
                 e.plan = String(decoding: try JSONEncoder().encode(info), as: UTF8.self)
                 return e
@@ -88,6 +89,17 @@ import UIKit
             func ids(_ k: String) -> [Int] { (c[k]?.items ?? []).compactMap(\.count) }
             let page = PaperLock.page(ids("papers"), Set(ids("under")), shut: c["shut"]?.flag == true)
             #expect(page == PaperLock.Page(shut: Set(ids("hidden")), unlock: c["unlock"]?.flag == true, words: c["words"]?.flag == true), "\(c["name"]?.text ?? "")")
+        }
+    }
+
+    @Test func theQuestionAboutTwoPapersFollowsTheSharedCases() throws {
+        let all = try #require(try vectors("lock")["private"]?["questions"]?["cases"]?.items), iban = "DE89370400440532013000"
+        func paper(_ id: Int, _ account: String) -> CasePaper { CasePaper(step: id, mail: id, label: "Invoice", day: nil, info: FolderBill.Info(payee: "Payee", amount: "84.00", currency: "EUR", account: account)) }
+        #expect(!all.isEmpty)
+        for c in all {
+            let two = c["accounts"]?.flag == true
+            let q = Compare(rule: try #require(c["rule"]?.count), why: c["why"]?.text ?? "", here: paper(2, two ? "FR1420041010050500013M02606" : iban), there: paper(1, iban), other: 1)
+            #expect(q.accounts == two && BillCases.why(q, under: Set((c["under"]?.items ?? []).compactMap(\.count))) == c["says"]?.text, "\(c["name"]?.text ?? "")")
         }
     }
 

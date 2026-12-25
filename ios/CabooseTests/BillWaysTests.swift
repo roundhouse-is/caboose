@@ -110,6 +110,20 @@ import UIKit
         } }
     }
 
+    @Test func aMedicalBillThatComesBackAtTheStartOfTheAppHasItsSectionSoItsPaperIsUnderTheLock() async throws {
+        let (paper, kept) = try await turnedAway(try #require(vectors("bills-ways")["late"]?.items?[1]["papers"]?.items?.first)), store = try Store.temporary()
+        var asked = 0
+        var w = work(store) { _ in Issue.record("no paper is sent"); return "" }
+        w.section = { _ in asked += 1; return ["medical": 0.9] }
+        let f = w.startBills()
+        put(f, paper, kept)
+        await w.recheckBills()
+        #expect(cases(f).map(\.section) == ["medical"])
+        #expect(Set(BillCases.medical(FolderState(f.mails, f.entries, zone: zone), zone: zone, today: Day("2026-12-22")!).keys) == Set(f.mails.map(\.id)))
+        await w.recheckBills()
+        #expect(asked == 1)
+    }
+
     @Test func whatThePersonTouchedStaysHistoryAndABillThatIsListedDoesNotComeTwice() async throws {
         let (paper, kept) = try await turnedAway(try #require(vectors("bills-ways")["late"]?.items?[1]["papers"]?.items?.first))
         func after(listed: FolderBill.Info? = nil, _ change: (inout FolderEntry) -> Void = { _ in }) async throws -> [BillCase] {

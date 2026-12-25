@@ -632,7 +632,10 @@ struct BillCasePage: View {
         if c.open, !BillsPage.noPay(c.info).isEmpty { Text(BillsPage.noPay(c.info)).voice(.strong).fixedSize(horizontal: false, vertical: true) }
         // Both bills ask which of two accounts is right, since neither can be paid before.
         let asked = c.question
-        if open, let asked { CompareView(cmp: asked, today: today) { join(f, c, $0) } }
+        if open, let asked {
+            let under = [asked.here.mail, asked.there.mail].filter { view.medical[$0] != nil }
+            CompareView(cmp: asked, why: BillCases.why(asked, under: app.hides(!under.isEmpty) ? Set(under) : []), today: today) { join(f, c, $0) }
+        }
         if open, !c.waits.isEmpty { LampLine(text: c.waits, lamp: .amber) }
         if !c.newAccount.isEmpty { LampLine(text: c.newAccount, lamp: .amber) }
         if !c.again.isEmpty {
@@ -718,7 +721,7 @@ struct BillCasePage: View {
     private func pay(_ f: Folder, _ c: BillCase, _ view: BillsView, _ paper: FolderMail?, _ mail: FolderMail?) {
         let chat = ChatModel(app), file = paper?.file, data = file.flatMap { try? Data(contentsOf: FolderFiles.url(app.store, $0)) }
         router.open(chat)
-        chat.payFrom(data, kind: file?.kind ?? "", words: (paper ?? mail)?.text ?? "", said: BillsPage.said(c, f.id), medical: c.section == "medical" && paper.map { view.medical[$0.id] != nil } == true)
+        chat.payFrom(data, kind: file?.kind ?? "", words: (paper ?? mail)?.text ?? "", said: BillsPage.said(c, f.id), medical: c.medical && paper.map { view.medical[$0.id] != nil } == true)
     }
 
     // MARK: Its papers and its end
@@ -847,12 +850,12 @@ private struct PaperRow: View {
 
 /// Two papers side by side, and the question whether they are one bill. At the largest text they stand one above the other.
 private struct CompareView: View {
-    let cmp: Compare, today: Day, answer: (Bool) -> Void
+    let cmp: Compare, why: String, today: Day, answer: (Bool) -> Void
     @Environment(\.dynamicTypeSize) private var type
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Is this the same bill?").voice(.strong).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-            if !cmp.why.isEmpty { Text(BillWords.glue(cmp.why)).voice(.body).fixedSize(horizontal: false, vertical: true) }
+            if !why.isEmpty { Text(BillWords.glue(why)).voice(.body).fixedSize(horizontal: false, vertical: true) }
             let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
             layout { side("Earlier", cmp.there, cmp.thereInto); side("This paper", cmp.here, cmp.hereInto) }
             ActionPair {

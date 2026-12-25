@@ -109,7 +109,7 @@ object BillsPage {
      * What the bill is for, as far as its paper says: "Treatment on 14 Oct", "Electricity". Blank when nothing does, and for a medical bill while
      * the lock is [shut]: its rows show the name, the amount and the day to pay by, and no more.
      */
-    fun about(c: BillCase, today: LocalDate, shut: Boolean): String = if (shut && c.section == "medical") "" else day(c.info.treated)?.let { "Treatment on ${BillCases.short(it, today)}" }
+    fun about(c: BillCase, today: LocalDate, shut: Boolean): String = if (shut && c.medical) "" else day(c.info.treated)?.let { "Treatment on ${BillCases.short(it, today)}" }
         ?: c.info.sub.what.trim().ifEmpty { c.info.paperWord.trim().takeIf { c.section == "fines" || c.section == "taxes" }.orEmpty() }.replaceFirstChar(Char::uppercase)
 
     fun spoken(c: BillCase, today: LocalDate, shut: Boolean): String = listOfNotNull(c.name, BillCases.spokenAmount(c.info), line(c), about(c, today, shut).ifEmpty { null }).joinToString(". ") + "."

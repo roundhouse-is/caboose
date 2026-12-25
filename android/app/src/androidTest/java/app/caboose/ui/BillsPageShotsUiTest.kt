@@ -20,6 +20,7 @@ import app.caboose.bills.BillNote
 import app.caboose.bills.Mark
 import app.caboose.bills.Marks
 import app.caboose.data.AppDb
+import app.caboose.data.AppLock
 import app.caboose.data.Message
 import app.caboose.data.Prefs
 import app.caboose.folders.*
@@ -164,6 +165,28 @@ class BillsPageShotsUiTest {
         waits("Another paper of this bill names another account."); shot("34-back"); assertTrue(!there("New account."))
         scope.cancel()
     }
+    /** Is it the same bill as a medical one? While the lock is shut neither page names the treatment or opens a paper. */
+    private fun medical(size: Float, name: String) {
+        tag = name; scale(size); val prefs = Prefs.get(ctx); val before = prefs.value.lockOn
+        fun shell(cmd: String) = ParcelFileDescriptor.AutoCloseInputStream(inst.uiAutomation.executeShellCommand(cmd)).use { it.readBytes() }
+        shell("locksettings set-pin 1379")
+        try {
+            check(AppLock.hasScreenLock(ctx)) { "this phone took no screen lock" }
+            prefs.update { it.copy(lockOn = true) }; AppLock.forgetOpen()
+            page.runOnUiThread { page.activity.enableEdgeToEdge() }
+            page.setContent { CabooseTheme(theme) { val (id, spot) = at; if (id > 0) key(id, turn) { Box(id, spot) } } }
+            open(BillsPageSeed.Mode.CHECKS); val (bill, letter) = runBlocking { seed.medical() }
+            fun go(step: Long) { page.runOnIdle { at = at.first to FolderSpot.bill(step); turn++ }; waits("Is this the same bill?") }
+            fun shut(what: String) { waits("Unlock to open the papers"); assertTrue("$what names the treatment", !there("treatment")); assertTrue("$what opens a paper", !there("Bill of ")) }
+            go(letter); shut("the letter"); waits("The account is another one. Check it before you pay."); shot("35-medical-letter"); down("Same bill"); shot("35-medical-letter-2"); down("Unlock to open the papers"); shot("35-medical-letter-3")
+            go(bill); shut("the bill"); shot("35-medical-bill")
+            page.runOnIdle { AppLock.unlock(ctx) }; go(letter); waits("Is this about the same treatment?"); down("Papers"); assertTrue(!there("Unlock to open the papers")); page.runOnIdle { AppLock.forgetOpen() }
+            // The person answers, and the letter is a bill of its own section.
+            go(letter); tap("Not the same"); page.waitUntil("its papers are open", 10_000) { !there("Unlock to open the papers") }
+        } finally { shell("locksettings clear --old 1379"); prefs.update { it.copy(lockOn = before) }; AppLock.forgetOpen() }
+    }
+    @Test fun medicalNormal() = medical(1f, "normal")
+    @Test fun medicalLargest() = medical(2f, "large")
     @Test fun differsNormal() = differs(1f, "normal")
     @Test fun differsLargest() = differs(2f, "large")
     @Test fun checksNormal() = checks(1f, "normal")

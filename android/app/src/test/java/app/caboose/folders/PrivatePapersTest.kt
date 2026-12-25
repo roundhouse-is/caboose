@@ -89,7 +89,7 @@ class PrivatePapersTest {
             val mails = rows.map { m -> val id = m.n("id"); val paper = m.s("file").isNotEmpty(); FolderMail(id = id, folderId = 1, account = "", box = "", uid = 0, sender = "", subject = m.s("subject"), at = id * 1_000, text = "Bill",
                 place = FolderMail.IN, messageId = if (paper) "" else "<$id@x.example>", refs = m.s("refs"), paper = if (paper) FolderMail.ATTACHED else "", part = m.n("part"), file = if (paper) id * 10 else 0, readAt = 1) }
             val files = rows.filter { it.s("file").isNotEmpty() }.map { m -> FolderFile(id = m.n("id") * 10, folderId = 1, mailId = m.n("part"), name = m.s("subject"), mime = "application/pdf", size = m.s("file").length.toLong()) }
-            val steps = o.getValue("bills").jsonArray.map { it.jsonObject }.map { b -> val id = b.n("id"); val i = FolderBill.Info("Payee $id", "$id.00", "EUR", "2026-12-28", section = b.s("section"), how = "model")
+            val steps = o.getValue("bills").jsonArray.map { it.jsonObject }.map { b -> val id = b.n("id"); val i = FolderBill.Info("Payee $id", "$id.00", "EUR", "2026-12-28", section = b.s("section"), how = "model").let { if ("ask" in b) it.copy(join = BillJoin.ASK, ask = b.n("ask"), rule = 1) else it }
                 FolderEntry(id = id, folderId = 1, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(i), due = i.due, quote = "Bill", source = FolderEntry.MAIL, sourceId = b.n("mail"), at = b.n("mail") * 1_000, plan = FolderBill.write(i)) }
             val paid = o["proofs"]?.jsonObject.orEmpty().map { (k, v) -> val step = steps.single { it.id == k.toLong() }; step.copy(id = step.id + 90, kind = "event", label = FolderEntry.DONE, words = FolderState.did(step.words), at = 10_000,
                 plan = BillMail.writePaid(BillMail.PaidProof(how = BillMail.HOW_MAIL, day = "2026-12-18", mail = v.jsonPrimitive.long, step = step.id))) }
@@ -108,6 +108,14 @@ class PrivatePapersTest {
         for (c in doc.cases("pages")) {
             val p = PaperLock.page(ids(c, "papers"), ids(c, "under").toSet(), c.b("shut"))
             assertEquals(c.s("name"), Triple(ids(c, "hidden").toSet(), c.b("unlock"), c.b("words")), Triple(p.shut, p.unlock, p.words))
+        }
+    }
+
+    @Test fun theQuestionAboutTwoPapersFollowsTheSharedCases() {
+        fun paper(id: Long, account: String) = CasePaper(id, id, "Invoice", null, FolderBill.Info("Payee", "84.00", "EUR", account = account))
+        for (c in doc.cases("questions")) {
+            val q = Compare(c.n("rule").toInt(), c.s("why"), paper(2, if (c.b("accounts")) "FR1420041010050500013M02606" else "DE89370400440532013000"), paper(1, "DE89370400440532013000"), 1)
+            assertEquals(c.s("name"), c.b("accounts") to c.s("says"), q.accounts to BillCases.why(q, c.getValue("under").jsonArray.map { it.jsonPrimitive.long }.toSet()))
         }
     }
 

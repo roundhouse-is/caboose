@@ -1384,14 +1384,16 @@ struct FolderWork {
     }
 
     /// Looks at the kept bills of an earlier version that ask about their sum, see `FolderBill.rechecked`, and at those that it made history of, see
-    /// `billsBack`: a folder without a mailbox reads nothing by itself, so they do not wait for a reading. Nothing is asked, and nothing is written when
-    /// there are none. The entries of a folder are looked through beside the main thread, since this runs at each start.
+    /// `billsBack`: a folder without a mailbox reads nothing by itself, so they do not wait for a reading. Nothing is written when there are
+    /// none. Only the section of a bill that came back is asked, since the papers of a medical one are under the lock. The entries of a folder are looked through beside the main thread, since this runs at each start.
     func recheckBills() async {
+        var back: [UUID] = []
         for f in store.everyFolder where f.isBills && f.state == .kept && f.hasEvents {
             let id = f.id, data = f.entryData
-            if await Task.detached(operation: { Folder.entries(data).contains { FolderBill.turnedAway($0) != nil } }).value, let f = open(id) { await billsBack(f) }
+            if await Task.detached(operation: { Folder.entries(data).contains { FolderBill.turnedAway($0) != nil } }).value, let f = open(id), await billsBack(f) { back.append(id) }
         }
         recheckSums()
+        for id in back { await sectionBills(id) }
     }
     func recheckSums() {
         var any = false

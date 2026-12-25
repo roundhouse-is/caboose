@@ -352,9 +352,10 @@ class FolderWork(
 
     /**
      * Looks at the kept bills of an earlier version that ask about their sum, see [FolderBill.rechecked], and at those that it made history of, see
-     * [billsBack]: a folder without a mailbox reads nothing by itself, so they do not wait for a reading. Nothing is asked, and nothing is written when there are none.
+     * [billsBack]: a folder without a mailbox reads nothing by itself, so they do not wait for a reading. Nothing is written when
+     * there are none. Only the section of a bill that came back is asked, since the papers of a medical one are under the lock.
      */
-    suspend fun recheckBills() { dao.turnedAway().forEach { billsBack(it) }; recheckSums() }
+    suspend fun recheckBills() { val back = dao.turnedAway().filter { billsBack(it) }; recheckSums(); back.forEach { sectionBills(it) } }
     private suspend fun recheckSums() = writing.withLock {
         val l = dao.asking().filter { e -> FolderBill.of(e)?.let(FolderBill::unsaid) == true }
         // Only their own papers, a few at a time.
@@ -632,7 +633,7 @@ class FolderWork(
      * nor one that is listed already: these stay history and are not looked at again. The others are matched with the papers that are here, and so
      * is each paper that came after one of them and was matched without it. No model is asked for that.
      */
-    private suspend fun billsBack(id: Long) { if (cameBack(id)) joinBills(id, byModel = false) }
+    private suspend fun billsBack(id: Long): Boolean = cameBack(id).also { if (it) joinBills(id, byModel = false) }
     private suspend fun cameBack(id: Long): Boolean = writing.withLock {
         val entries = dao.entriesOnce(id); val old = entries.mapNotNull { e -> FolderBill.turnedAway(e)?.let { e to it } }.ifEmpty { return@withLock false }
         val mails = dao.mailsOnce(id); val added = mails.filter { it.added && it.place == FolderMail.IN && it.readAt > 0 }.map { it.id }.toSet()

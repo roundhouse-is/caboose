@@ -51,7 +51,7 @@ Cases: `lock.json`, `parts`. What the page of a bill shows is under `pages`.
 Cases for both phones: `lock.json`, key `private`.
 
 1. What the person said about the paper counts, everywhere.
-2. If the person said nothing, only the papers of medical bills in [Your bills](bills-folder.md#medical-bills) ask, there and on the card in a chat that **Open in my bank app** on the page of the bill made. The payment on that card needs no lock.
+2. If the person said nothing, only the papers of medical bills in [Your bills](bills-folder.md#medical-bills) ask, there and on the card in a chat that **Open in my bank app** on the page of the bill made. The payment on that card needs no lock. While Caboose asks "Is this the same bill?", the paper on the other side of a medical bill asks too, whatever its own section, and so does one that hangs on it by a further question. After **Not the same** it follows its own section.
 
 Caboose sets no marks by itself. Taken off a medical bill, it stays off, also when a reminder joins the bill; the new paper of that reminder asks until it is taken off too. The mails of a medical bill ask until none of its papers does.
 
@@ -78,7 +78,7 @@ The last two sheets show only after a tap on **Make private**. The paper is not 
 |---|---|---|
 | Folder, list of papers | Name, lock, Private | Opening it, **What it says** |
 | Folder, dates, terms and steps | Unchanged, without the sentence of the paper in **What is right?** | The way from a date or a term to its sentence in the paper |
-| The page of a bill in Your bills | Its sum, its day and the ways to pay it, unchanged. The treatment and the visit of a medical bill show only while the lock is open, or when the person took its papers off. A paper says Private, and when all of them are private one row, **Unlock to open the papers**, stands for them. No sentence out of them, and in the place of the picture beside a sum or a day that is asked for, **Unlock to see the paper** | Opening a paper |
+| The page of a bill in Your bills | Its sum, its day and the ways to pay it, unchanged. The treatment and the visit of a medical bill show only while the lock is open, or when the person took its papers off. The question "Is this the same bill?" then leaves out that the doctor and the treatment day are the same, and still warns about another account. A paper says Private, and when all of them are private one row, **Unlock to open the papers**, stands for them. No sentence out of them, and in the place of the picture beside a sum or a day that is asked for, **Unlock to see the paper** | Opening a paper |
 | Chat, photo or file | Name or "Photo", lock, Private | Opening it |
 | Bill card, letter card | Unchanged, without the cut-outs of the bill | **Show the bill**, **Show the letter**, **Send the original bill** |
 | A document of Caboose with a private picture in it | The picture is covered, the rest unchanged | Sharing, saving and printing it |

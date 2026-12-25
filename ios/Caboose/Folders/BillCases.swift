@@ -29,6 +29,10 @@ nonisolated struct BillCase: Equatable, Identifiable, Sendable {
     var held: Compare?
     /// Another account that the papers of this open bill name than the one it is paid into, else nil.
     var otherAccount: BillJoin.Other?
+    /// The person is asked whether it is the same bill as a medical one.
+    var besideMedical = false
+    /// Its papers, its treatment and its visit are under the lock: a medical bill, or what may be one until the person answers.
+    var medical: Bool { section == "medical" || besideMedical }
     /// "New account. Last time it ended in 000." or, when the account is not new, "Another paper of this bill names another account", with what to do, else blank.
     var newAccount: String { otherAccount.map { $0.first ? BillWords.changed($0.account) : BillWords.another($0.account) } ?? "" }
     /// The question that its page asks.
@@ -46,7 +50,7 @@ nonisolated struct BillCase: Equatable, Identifiable, Sendable {
     /// The same case as one of which nobody knows whether it is paid.
     var asUnknown: BillCase {
         BillCase(id: id, info: info, due: due, paid: paid, open: open, name: name, amount: amount, payBy: payBy, state: BillCases.unknownState, lamp: .off, spoken: spoken.replacingOccurrences(of: "\(state).", with: "\(BillCases.unknownState)."),
-                 section: section, how: how, paidTo: paidTo, papers: papers, sums: sums, compare: compare, again: again, paidProof: paidProof, asked: asked, earlier: earlier, held: held, otherAccount: otherAccount)
+                 section: section, how: how, paidTo: paidTo, papers: papers, sums: sums, compare: compare, again: again, paidProof: paidProof, asked: asked, earlier: earlier, held: held, otherAccount: otherAccount, besideMedical: besideMedical)
     }
 }
 
@@ -145,10 +149,10 @@ nonisolated enum BillCases {
     /// is all that a row says of it while the lock is shut. `said` has what the person said about a paper, which counts before this rule: one that
     /// is not private any more is left out, and so are the mails of a bill once all its papers are.
     static func medical(_ state: FolderState, zone: TimeZone, today: Day, cases: [BillCase]? = nil, said: [Int: Bool] = [:]) -> [Int: String] {
-        let cases = cases ?? of(state, zone: zone, today: today), sick = cases.filter { $0.section == "medical" }
+        let cases = cases ?? of(state, zone: zone, today: today), sick = cases.filter(\.medical)
         guard !sick.isEmpty else { return [:] }
         let reach = Reach(state), papers = reach.papers, bills = sick.map { (name: $0.name, own: reach.own($0)) }
-        let free = cases.filter { $0.section != "medical" }.reduce(into: Set<Int>()) { $0.formUnion(reach.own($1)) }.intersection(papers).subtracting(bills.reduce(into: Set<Int>()) { $0.formUnion($1.own) })
+        let free = cases.filter { !$0.medical }.reduce(into: Set<Int>()) { $0.formUnion(reach.own($1)) }.intersection(papers).subtracting(bills.reduce(into: Set<Int>()) { $0.formUnion($1.own) })
         let all = bills.map { reach.around($0.own).subtracting(free) }
         func asking(_ l: Set<Int>, _ whole: Set<Int>) -> Set<Int> {
             l.filter { papers.contains($0) ? PaperLock.asks(said[$0], medical: true) : PaperLock.mailAsks(papers.intersection(whole).map { said[$0] }) }
@@ -163,14 +167,14 @@ nonisolated enum BillCases {
     static func papers(_ state: FolderState, _ cases: [BillCase]) -> [Int: Set<Int>] {
         let reach = Reach(state), own = cases.map { (bill: $0, papers: reach.own($0)) }
         return Dictionary(uniqueKeysWithValues: own.map { c, mine in
-            guard c.section == "medical" else { return (c.id, mine.intersection(reach.papers)) }
+            guard c.medical else { return (c.id, mine.intersection(reach.papers)) }
             let others = own.reduce(into: Set<Int>()) { if $1.bill.id != c.id { $0.formUnion($1.papers) } }
             return (c.id, mine.union(reach.around(mine).subtracting(others)).intersection(reach.papers))
         })
     }
-    /// True when the treatment and the visit of `c` are out of sight while the lock is shut: it is a medical bill, and one of its papers is among
-    /// the rows that ask.
-    static func hidden(_ c: BillCase, _ covered: Set<Int>) -> Bool { c.section == "medical" && c.papers.contains { covered.contains($0.mail) } }
+    /// True when the treatment and the visit of `c` are out of sight while the lock is shut: it is a medical bill or may be one, and one of its
+    /// papers is among the rows that ask.
+    static func hidden(_ c: BillCase, _ covered: Set<Int>) -> Bool { c.medical && c.papers.contains { covered.contains($0.mail) } }
 
     /// Which mails and papers of a folder belong to a bill.
     private struct Reach {
@@ -279,11 +283,12 @@ nonisolated enum BillCases {
         }
         // A paper that may belong to another case is compared with the newest paper of that one. The bill that is still to pay asks, not the receipt that may have paid it.
         let into = groups.map(BillJoin.into)
-        var asks: [Int: Compare] = [:], about: [Int: [Compare]] = [:]
+        var asks: [Int: Compare] = [:], about: [Int: [Compare]] = [:], pairs: [(Int, Int)] = []
         for i in groups.indices {
             // Either side may have got more papers since, and only an answer ends the question.
             guard let x = groups[i].items.first(where: { $0.info.join == BillJoin.ask }), let at = groups.firstIndex(where: { $0.items.contains { $0.id == x.info.ask } }), at != i,
                   let there = cases[at].current, let here = cases[i].current else { continue }
+            pairs.append((i, at))
             var asked = Compare(rule: x.info.rule, why: why(x.info.rule, here.info, there.info, BillJoin.differ(here.info, there.info, into[i], into[at])), here: here, there: there, other: cases[at].id, step: x.id, hereInto: into[i], thereInto: into[at])
             for (a, b) in [(i, at), (at, i)] { asked.other = cases[b].id; about[a, default: []].append(asked) }
             // A row asks one question at a time, so a second one stands on its other bill.
@@ -293,11 +298,15 @@ nonisolated enum BillCases {
         // Once a bill would be late, it is asked about with the direct debit that may have paid it. The later of the two is the paper that came.
         let late = groups.indices.filter { i in asks[i] == nil && cases[i].open && !cases[i].unknown && cases[i].due.map { $0 < today } ?? false }
         for (bill, debit) in BillJoin.collected(late.map { groups[$0] }, groups, busy: Set(asks.values.flatMap { [$0.here.step, $0.there.step] }), today: today) {
-            guard let on = groups.firstIndex(where: { $0.head.id == bill }), let own = cases[on].current, let from = cases.first(where: { $0.papers.contains { $0.step == debit } }),
-                  let paid = from.papers.first(where: { $0.step == debit }) else { continue }
+            guard let on = groups.firstIndex(where: { $0.head.id == bill }), let own = cases[on].current, let its = cases.firstIndex(where: { $0.papers.contains { $0.step == debit } }),
+                  let paid = cases[its].papers.first(where: { $0.step == debit }) else { continue }
             let came = bills.last { [own.step, debit].contains($0.0.id) }?.0.id == debit, here = came ? paid : own, there = came ? own : paid
-            asks[on] = Compare(rule: BillJoin.settles, why: why(BillJoin.settles, here.info, there.info, []), here: here, there: there, other: from.id)
+            asks[on] = Compare(rule: BillJoin.settles, why: why(BillJoin.settles, here.info, there.info, []), here: here, there: there, other: cases[its].id)
+            pairs.append((on, its))
         }
+        // What may be a medical bill is as private as one, also when only a third paper stands between the two.
+        var sick = Set(cases.indices.filter { cases[$0].section == "medical" }), before = -1
+        while sick.count > before { before = sick.count; for (a, b) in pairs where sick.contains(a) || sick.contains(b) { sick.formUnion([a, b]) } }
         // A bill that is asked about waits while the other one of a question, or any one with its number, names another account: they may all be one.
         func held(_ i: Int) -> Compare? {
             guard cases[i].open, let q = about[i]?.first(where: \.accounts) ?? about[i]?.first else { return nil }
@@ -305,7 +314,7 @@ nonisolated enum BillCases {
         }
         return cases.indices.map { i in
             var c = cases[i]
-            c.held = held(i)
+            c.held = held(i); c.besideMedical = sick.contains(i) && c.section != "medical"
             guard let compare = asks[i] else { return c }
             c.compare = compare
             return c.open && compare.rule >= BillJoin.copy && !cases.contains { $0.id == compare.other && $0.open } && !c.papers.contains { $0.info.owed } ? c.asUnknown : c
@@ -323,10 +332,15 @@ nonisolated enum BillCases {
         }
     }
 
+    private static let otherAccount = "The account is another one. Check it before you pay."
+    /// What the page says for the question `q`. The doctor and the treatment stay out of it while one of the two papers is `under` the shut lock.
+    static func why(_ q: Compare, under: Set<Int>) -> String {
+        q.rule != 3 || under.isDisjoint(with: [q.here.mail, q.there.mail]) ? q.why : q.accounts ? otherAccount : ""
+    }
     /// What speaks for the two papers being one bill, by the row of the table that offered Compare.
     private static func why(_ rule: Int, _ here: FolderBill.Info, _ there: FolderBill.Info, _ differs: [BillJoin.Differ]) -> String {
         let why = reason(rule, here, there, differs)
-        return rule > 2 && differs.contains(.account) ? "\(why) The account is another one. Check it before you pay.".trimmingCharacters(in: .whitespaces) : why
+        return rule > 2 && differs.contains(.account) ? "\(why) \(otherAccount)".trimmingCharacters(in: .whitespaces) : why
     }
     private static func reason(_ rule: Int, _ here: FolderBill.Info, _ there: FolderBill.Info, _ differs: [BillJoin.Differ]) -> String {
         switch rule {

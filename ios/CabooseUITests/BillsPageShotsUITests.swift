@@ -103,6 +103,25 @@ final class BillsPageShotsUITests: BillsWalk {
         // The first account is back after another one: it is not called new.
         open("page-back", "Fennel Dental"); bill("Fennel Dental", then: "Another paper of this bill names another account."); XCTAssert(!any("New account.").exists); shot("34-back")
     }
+    /// Is it the same bill as a medical one? While the lock is shut neither page names the treatment or opens a paper.
+    private func medical(_ size: String) {
+        tag = size
+        let shut = ["CABOOSE_LOCK": "on", "CABOOSE_LOCK_PROMPT": "no"], unlock = with("Unlock to open the papers")
+        func closed(_ place: String) {
+            XCTAssert(!any("treatment").exists, "\(place) names the treatment"); bring(unlock); XCTAssert(!any("treatment").exists, "\(place) names the treatment")
+            unlock.tap(); XCTAssertFalse(with("Bill of").waitForExistence(timeout: 2), "\(place) opens a paper without the lock")
+        }
+        open("page-medical", "Have a look", shut); tap("May be the same bill", then: "The account is another one. Check it before you pay."); shot("35-medical-letter")
+        let yes = app.buttons["These papers are the same bill"]; bring(yes); shot("35-medical-letter-2"); closed("the letter"); shot("35-medical-letter-3")
+        open("page-medical", "Have a look", shut); tap("Look at the bill of Alder Dental", then: "Is this the same bill?"); shot("35-medical-bill"); closed("the bill")
+        open("page-medical", "Have a look", ["CABOOSE_LOCK": "on"]); tap("May be the same bill", then: "Is this the same bill?"); bring(unlock); unlock.tap()
+        bring(with("Bill of")); for _ in 0..<4 where !any("Is this about the same treatment?").exists { app.swipeDown() }; seen("Is this about the same treatment?")
+        // The person answers, and the letter is a bill of its own section.
+        open("page-medical", "Have a look", shut); tap("May be the same bill", then: "Is this the same bill?")
+        let no = app.buttons.matching(NSPredicate(format: "label CONTAINS 'not the same bill'")).firstMatch; bring(no); no.tap(); bring(with("Bill of")); XCTAssertFalse(unlock.exists, "it is still under the lock")
+    }
+    func testMedicalNormal() { medical("normal") }
+    func testMedicalLargest() { medical("large") }
     func testAccountNormal() { account("normal") }
     func testAccountLargest() { account("large") }
     func testSameNormal() { same("normal") }

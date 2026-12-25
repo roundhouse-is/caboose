@@ -96,7 +96,7 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
         if (debit) Text("Nothing to do", style = headText(), color = C.text)
         val warn = if (c.open) BillsPage.noPay(c.info) else ""
         if (warn.isNotEmpty()) Text(warn, style = T.bold, color = C.text)
-        asked?.let { cmp -> if (!closed) CompareView(cmp, today, ::join) }
+        asked?.let { cmp -> if (!closed) CompareView(cmp, BillCases.why(cmp, paperPage(listOf(cmp.here.mail, cmp.there.mail), covered).shut), today, ::join) }
         if (!closed && c.waits.isNotEmpty()) LampLine(c.waits, Lamp.amber)
         if (c.newAccount.isNotEmpty()) LampLine(c.newAccount, Lamp.amber)
         if (c.again.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -199,11 +199,11 @@ private fun CopyRow(value: String, label: String) {
 
 /** Two papers side by side, and the question whether they are one bill. At the largest text they stand one above the other. */
 @Composable
-private fun CompareView(cmp: Compare, today: LocalDate, answer: (Boolean) -> Unit) {
+private fun CompareView(cmp: Compare, why: String, today: LocalDate, answer: (Boolean) -> Unit) {
     val big = bigText()
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Is this the same bill?", style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text)
-        if (cmp.why.isNotEmpty()) Text(glue(cmp.why), style = T.body, color = C.text)
+        if (why.isNotEmpty()) Text(glue(why), style = T.body, color = C.text)
         if (big) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { CompareSide("Earlier", cmp.there, cmp.thereInto, today, cmp.differs); CompareSide("This paper", cmp.here, cmp.hereInto, today, cmp.differs) }
         else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Box(Modifier.weight(1f)) { CompareSide("Earlier", cmp.there, cmp.thereInto, today, cmp.differs) }; Box(Modifier.weight(1f)) { CompareSide("This paper", cmp.here, cmp.hereInto, today, cmp.differs) } }
         ButtonPair {
