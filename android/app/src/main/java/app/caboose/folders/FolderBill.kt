@@ -41,6 +41,8 @@ object FolderBill {
         val owed: Boolean = false,
         /** The person said that the direct debit of the same sum did not pay it, see [BillJoin.collected]. They are asked that once. */
         val apart: Boolean = false,
+        /** The accounts of the bills of which the person said that this paper is not one of them, see [BillJoin.toldApart]. */
+        val refused: List<String> = emptyList(),
         /** What the paper itself said, where the words of the person about the bill of its mail stand now, see [carry]. */
         val held: Held? = null,
         /** The words of a bill to pay say that there may be nothing to pay: [Bill.CREDIT] or [Bill.COLLECTED], else blank. */

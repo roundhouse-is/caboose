@@ -340,8 +340,10 @@ object BillJoin {
      */
     fun next(step: Long, info: FolderBill.Info, no: Long, groups: List<Group>): Verdict.Ask? {
         fun month(g: Group) = Math.abs(days(g.newest.info.due, info.due)) < NEXT
-        val left = askedOf(step, info, groups).dropWhile { g -> g.items.none { it.id == no } }; val refused = left.firstOrNull() ?: return null
-        return when (val v = match(info, left.drop(1).filter { month(refused) || month(it) }.asReversed())) {
+        val all = askedOf(step, info, groups); val at = all.indexOfFirst { g -> g.items.any { it.id == no } }; if (at < 0) return null
+        // An earlier version asked in another order, so a case with another account that the person was not asked about is still to come.
+        val left = all.take(at).filter { g -> stranger(info, g) && accounts(g).none { it in info.refused } } + all.drop(at + 1)
+        return when (val v = match(info, left.filter { month(all[at]) || month(it) }.asReversed())) {
             is Verdict.Ask -> v.takeIf { it.rule <= 2 }
             is Verdict.Same -> if (v.rule <= 2) Verdict.Ask(v.head, v.rule) else null
             Verdict.None -> null
@@ -358,13 +360,10 @@ object BillJoin {
         return (withNumber(info, before) + withEarlier(info, before)).distinct()
     }
 
-    /** True when the person said of a paper with one of the accounts [a] and [b] that it is not the bill of an earlier one of its number with the other. */
-    fun toldApart(a: String, b: String, groups: List<Group>): Boolean = groups.flatMap { it.items }.any { x ->
-        val into = payInto(x.info)
-        if (x.info.rule !in 1..2 || into != a && into != b) return@any false
-        val answered = when (x.info.join) { NEW -> askedOf(x.id, x.info, groups); ASK -> askedOf(x.id, x.info, groups).takeWhile { g -> g.items.none { it.id == x.info.ask } }; else -> emptyList() }
-        answered.any { (if (into == a) b else a) in accounts(it) }
-    }
+    /** The accounts that the papers of the case with the step [step] name. */
+    fun accounts(step: Long, groups: List<Group>): List<String> = groups.firstOrNull { g -> g.items.any { it.id == step } }?.let(::accounts).orEmpty()
+    /** True when the person said of a paper with one of the accounts [a] and [b] that it is not a bill with the other. What nobody answered is never taken for an answer. */
+    fun toldApart(a: String, b: String, groups: List<Group>): Boolean = groups.any { g -> any(g) { i -> payInto(i) == a && b in i.refused || payInto(i) == b && a in i.refused } }
 
     /** What a paper's lines make of the amount of the case. [message] is the sentence for when it does not hold, blank when it does. */
     data class Sum(val ok: Boolean, val open: Long?, val fees: Long, val total: Long?, val message: String)

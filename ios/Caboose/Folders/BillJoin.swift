@@ -357,9 +357,11 @@ nonisolated enum BillJoin {
     /// bills of other months. Nil when there is none.
     static func next(_ step: Int, _ info: FolderBill.Info, not no: Int, _ groups: [Group]) -> (head: Int, rule: Int)? {
         func near(_ g: Group) -> Bool { abs(days(g.newest.info.due, info.due)) < month }
-        let left = askedOf(step, info, groups).drop { g in !g.items.contains { $0.id == no } }
-        guard let refused = left.first else { return nil }
-        switch match(info, left.dropFirst().filter { near(refused) || near($0) }.reversed()) {
+        let all = askedOf(step, info, groups)
+        guard let at = all.firstIndex(where: { g in g.items.contains { $0.id == no } }) else { return nil }
+        // An earlier version asked in another order, so a case with another account that the person was not asked about is still to come.
+        let left = all[..<at].filter { g in stranger(info, g) && !accounts(g).contains { info.refused.contains($0) } } + all[(at + 1)...]
+        switch match(info, left.filter { near(all[at]) || near($0) }.reversed()) {
         case .ask(let head, let rule), .same(let head, let rule): return rule <= 2 ? (head, rule) : nil
         case .none: return nil
         }
@@ -374,14 +376,11 @@ nonisolated enum BillJoin {
         return numbered + withEarlier(info, Array(before)).filter { !seen.contains($0.head.id) }
     }
 
-    /// True when the person said of a paper with one of the accounts `a` and `b` that it is not the bill of an earlier one of its number with the other.
+    /// The accounts that the papers of the case with the step `step` name.
+    static func accounts(_ step: Int, _ groups: [Group]) -> [String] { groups.first { g in g.items.contains { $0.id == step } }.map(accounts) ?? [] }
+    /// True when the person said of a paper with one of the accounts `a` and `b` that it is not a bill with the other. What nobody answered is never taken for an answer.
     static func toldApart(_ a: String, _ b: String, _ groups: [Group]) -> Bool {
-        groups.flatMap(\.items).contains { x in
-            let into = payInto(x.info)
-            guard (1...2).contains(x.info.rule), into == a || into == b, x.info.join == new || x.info.join == ask else { return false }
-            let l = askedOf(x.id, x.info, groups), answered = x.info.join == new ? l[...] : l.prefix { g in !g.items.contains { $0.id == x.info.ask } }
-            return answered.contains { accounts($0).contains(into == a ? b : a) }
-        }
+        groups.contains { g in g.items.contains { payInto($0.info) == a && $0.info.refused.contains(b) || payInto($0.info) == b && $0.info.refused.contains(a) } }
     }
 
     /// What a paper's lines make of the amount of the case. `message` is the sentence for when it does not hold, blank when it does.

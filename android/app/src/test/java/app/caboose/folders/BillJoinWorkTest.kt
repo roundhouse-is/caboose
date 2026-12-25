@@ -75,6 +75,19 @@ class BillJoinWorkTest {
         assertEquals(BillJoin.NEW, infos(id)[1].join); assertEquals(0L, infos(id)[1].ask)
     }
 
+    @Test fun `only an answer of the person tells two accounts apart`() = runBlocking {
+        val w = FolderWork(dao, { emptyList() }, { error("no model here") }, clock = { now }, zone = zone)
+        val id = w.bills(); val one = "DE89370400440532013000"; val two = "FR1420041010050500013M02606"
+        // Both later papers ask about the first one, as an earlier version kept it.
+        put(id, now - 3_000, invoice.copy(account = one, join = BillJoin.NEW)); val first = dao.entriesOnce(id).single().id
+        put(id, now - 2_000, invoice.copy(account = one, amount = "190.00", join = BillJoin.ASK, ask = first, rule = 1))
+        put(id, now - 1_000, invoice.copy(account = two, join = BillJoin.ASK, ask = first, rule = 1)); val third = dao.entriesOnce(id).maxBy { it.at }.id
+        suspend fun apart() = BillJoin.toldApart(one, two, BillJoin.groups(FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone).bills))
+        assertEquals("nobody answered", false, apart())
+        w.joinBill(id, third, false)
+        assertEquals("not the same bill", true, apart()); assertEquals(listOf(one), infos(id)[2].refused)
+    }
+
     @Test fun `a bill is said three days ahead, on its day and once on the day after, and a reminder says what came`() {
         val i = invoice.copy(due = "2026-12-30")
         val step = FolderEntry(id = 1, folderId = 1, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(i), due = i.due, quote = "Bill", source = FolderEntry.MAIL, sourceId = 1, at = 1_000, plan = FolderBill.write(i))

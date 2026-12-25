@@ -26,6 +26,8 @@ nonisolated enum FolderBill {
         var owed = false
         /// The person said that the direct debit of the same sum did not pay it, see `BillJoin.collected`. They are asked that once.
         var apart = false
+        /// The accounts of the bills of which the person said that this paper is not one of them, see `BillJoin.toldApart`.
+        var refused: [String] = []
         /// What the person typed because it could not be read: `amount`, `day`. `noDay` when they said that the bill has no day to pay by.
         var typed: [String] = [], noDay = false
         /// What the paper itself said, where the words of the person about the bill of its mail stand now, see `carry`.
@@ -68,8 +70,9 @@ nonisolated enum FolderBill {
                       codes: try c.decodeIfPresent([String].self, forKey: .codes) ?? [], link: try text(.link), owed: try c.decodeIfPresent(Bool.self, forKey: .owed) ?? false,
                       typed: try c.decodeIfPresent([String].self, forKey: .typed) ?? [], noDay: try c.decodeIfPresent(Bool.self, forKey: .noDay) ?? false,
                       held: try c.decodeIfPresent(Held.self, forKey: .held), noPay: try text(.noPay), chosen: try text(.chosen), apart: try c.decodeIfPresent(Bool.self, forKey: .apart) ?? false)
+            refused = try c.decodeIfPresent([String].self, forKey: .refused) ?? []
         }
-        private enum Keys: String, CodingKey { case payee, amount, currency, due, counted, account, reference, section, how, check, why, creditor, doctor, treated, kind, word, number, names, collector, lines, join, into, ask, rule, sub, paper, paperWord, paid, codes, link, owed, typed, noDay, held, noPay, chosen, apart }
+        private enum Keys: String, CodingKey { case refused, payee, amount, currency, due, counted, account, reference, section, how, check, why, creditor, doctor, treated, kind, word, number, names, collector, lines, join, into, ask, rule, sub, paper, paperWord, paid, codes, link, owed, typed, noDay, held, noPay, chosen, apart }
     }
     /// What `carry` put something else in place of: the fields that came from the bill of the mail, and what the paper said there.
     struct Held: Codable, Equatable, Sendable {

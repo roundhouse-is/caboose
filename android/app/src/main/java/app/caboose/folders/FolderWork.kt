@@ -1711,9 +1711,10 @@ class FolderWork(
             return@withLock if (same) debit else bill
         }
         val head = dao.entriesOnce(id).firstOrNull { it.id == info.ask && !it.gone }?.let(FolderBill::of)
-        val more = if (same) null else BillJoin.next(entry, info, info.ask, BillJoin.groups(FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone).bills))
+        val groups = BillJoin.groups(FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone).bills)
+        val told = info.copy(refused = (info.refused + BillJoin.accounts(info.ask, groups)).distinct()); val more = if (same) null else BillJoin.next(entry, told, info.ask, groups)
         val got = if (same && head != null) info.copy(join = BillJoin.SAME, into = info.ask, ask = 0, rule = 0, section = head.section, how = head.how, creditor = head.creditor)
-            else if (more != null) info.copy(ask = more.head, rule = more.rule) else info.copy(join = BillJoin.NEW, ask = if (info.rule == BillJoin.SETTLES) info.ask else 0)
+            else if (more != null) told.copy(ask = more.head, rule = more.rule) else told.copy(join = BillJoin.NEW, ask = if (info.rule == BillJoin.SETTLES) info.ask else 0)
         dao.updateEntries(listOf(old.copy(plan = FolderBill.write(got))))
         old
     }

@@ -70,6 +70,20 @@ import Testing
         #expect(infos(f)[1].join == BillJoin.new && infos(f)[1].ask == 0)
     }
 
+    @Test func onlyAnAnswerOfThePersonTellsTwoAccountsApart() throws {
+        let store = try Store.temporary(), w = work(store), f = w.startBills()
+        let one = "DE89370400440532013000", two = "FR1420041010050500013M02606"
+        // Both later papers ask about the first one, as an earlier version kept it.
+        var a = invoice; a.account = one; a.join = BillJoin.new
+        var b = a; b.amount = "190.00"; b.join = BillJoin.ask; b.ask = 11; b.rule = 1
+        var c = b; c.amount = a.amount; c.account = two
+        put(f, 1, 1_000, a); put(f, 2, 2_000, b); put(f, 3, 3_000, c)
+        func apart() -> Bool { BillJoin.toldApart(one, two, BillJoin.groups(FolderState(f.mails, f.entries, zone: .init(identifier: "UTC")!).bills)) }
+        #expect(!apart(), "nobody answered")
+        w.joinBill(f, step: 13, same: false)
+        #expect(apart() && infos(f)[2].refused == [one], "not the same bill")
+    }
+
     @Test func aBillIsSaidThreeDaysAheadOnItsDayAndOnceOnTheDayAfterAndAReminderSaysWhatCame() throws {
         let zone = TimeZone(identifier: "UTC")!
         var i = invoice; i.due = "2026-12-30"

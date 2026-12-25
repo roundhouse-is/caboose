@@ -1740,9 +1740,15 @@ struct FolderWork {
         }
         let old = f.entries[at]
         let head = f.entries.first { $0.id == info.ask && !$0.gone }.flatMap(FolderBill.of)
+        /// Keeps the accounts of the bill that this one is not, and gives the next one to ask about.
+        func refuse() -> (head: Int, rule: Int)? {
+            let groups = BillJoin.groups(FolderState(f.mails, f.entries, zone: zone).bills)
+            info.refused += BillJoin.accounts(info.ask, groups).filter { !info.refused.contains($0) }
+            return BillJoin.next(entry, info, not: info.ask, groups)
+        }
         if same, let head {
             info.join = BillJoin.same; info.into = info.ask; info.ask = 0; info.rule = 0; info.section = head.section; info.how = head.how; info.creditor = head.creditor
-        } else if !same, let more = BillJoin.next(entry, info, not: info.ask, BillJoin.groups(FolderState(f.mails, f.entries, zone: zone).bills)) {
+        } else if !same, let more = refuse() {
             info.ask = more.head; info.rule = more.rule
         } else {
             info.join = BillJoin.new
