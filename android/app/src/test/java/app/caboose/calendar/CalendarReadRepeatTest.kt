@@ -70,7 +70,7 @@ class CalendarReadRepeatTest {
         body.set(ics(file))
         val link = ProtonLinks.of(ctx).add(name, server.url("/share.ics").toString(), now = 1)
         linkId = link.id
-        val env = ToolEnv(ctx, db, prefs, show = {}, chat = "ical-round2")
+        val env = ToolEnv(ctx, db, prefs, show = {}, chat = "ical-round2", attended = false)
         return CalendarRead.run(Json.parseToJsonElement("""{"from":"$from","to":"$to"}""").jsonObject, env)
     }
 

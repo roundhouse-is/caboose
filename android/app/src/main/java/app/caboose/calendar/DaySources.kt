@@ -75,7 +75,7 @@ object DaySources {
                     place = if (secret) "" else i.place,
                     zone = "", zoneFrom = "guessed",
                     state = if (sure) "sure" else "unchecked",
-                    doubt = if (sure) "" else i.doubt, grounded = true, secret = secret)
+                    doubt = if (sure) "" else i.doubt, grounded = true, secret = secret, folderId = if (note.kept) note.folder else 0)
             }
         }
         return out

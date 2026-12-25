@@ -44,7 +44,10 @@ data class Occurrence(
     val repeatUnread: Boolean = false,
     /** True when [repeatUnread] only names a repeat whose first date is not shown, because it was removed or moved. */
     val repeatUnreadNotice: Boolean = false,
-)
+) {
+    /** The event on this phone, for a tap. 0 for one of an account. It is outside of what makes two occurrences equal: the same event can stand in two calendars. */
+    var event: Long = 0
+}
 
 /** From [from], up to but not including [to]. [cut] when more was asked for than is read at once. */
 data class TimeWindow(val from: ZonedDateTime, val to: ZonedDateTime, val cut: Boolean = false)
@@ -68,7 +71,7 @@ object CalendarRead {
 
     private sealed interface Reading {
         data class Events(val text: String, val shown: List<Occurrence> = emptyList(),
-                          val all: List<Occurrence> = emptyList(), val missed: List<String> = emptyList()) : Reading
+                          val all: List<Occurrence> = emptyList(), val missed: List<String> = emptyList(), /** With those that are not shown. */ val found: Int = shown.size) : Reading
         data class Empty(val notRead: String = "") : Reading
         data class NoMatch(val notRead: String = "") : Reading
         data class Unread(val why: String) : Reading
@@ -153,7 +156,8 @@ object CalendarRead {
         val hit = (folders as? DayLookup.Folders.Read)?.let { DayLookup.dayEntries(it.entries, first, last, from, to) }.orEmpty()
         if (temporary) {
             if (read is Reading.Unread && read.why == CalendarAccess.MISSING) throw RhException(read.why)
-            if (read is Reading.Events) return read.text
+            // The folders were not looked at, so nobody knows whether the time between two events is free.
+            if (read is Reading.Events) return read.text + env.draw(DayCard.of(read.shown.mapIndexedNotNull { i, o -> Moments.of(Moments.of(o, zone, i)) }, read.shown, w, words, zone, now, whole = false))
             val mail = DayLookup.Mail.NotSearched("This chat is temporary.")
             return DayLookup.text(span, cal, folders, first, last, words, mail, from, to, today)
         }
@@ -178,6 +182,9 @@ object CalendarRead {
         bySource["folder"] = folderRead
         val momentResult = Moments.between(w.from.toInstant(), w.to.toInstant(), zone, Moments.Input(bySource))
         val want = tokens(words)
+        val whole = folderWhy == null && momentResult.unread.isEmpty() && when (read) { is Reading.Events -> read.missed.isEmpty() && read.all.none { it.repeatUnread }; is Reading.Empty -> read.notRead.isBlank(); else -> false }
+        val card = DayCard.of(momentResult.moments.filter { m -> m.sources.any { it.from == "calendar" } || matched(m, words, want) }, events?.shown.orEmpty(), w, words, zone, now, whole,
+            more = events?.let { it.found - it.shown.size } ?: 0, kind = { scan?.folderAny(it)?.kind.orEmpty() }, lock = on && canLock)
         val hasExtra = momentResult.moments.any { m -> m.sources.any { it.from != "calendar" } && matched(m, words, want) } ||
             momentResult.unread.any { it.source != "calendar" }
         if (read is Reading.Events) {
@@ -198,7 +205,7 @@ object CalendarRead {
             val block = blockLines(filtered, unread)
             val more = block.isNotEmpty() || privateHidden
             val base = renderParts(events?.all.orEmpty(), w, words, now, events?.missed.orEmpty(), tags, more).text
-            return if (block.isEmpty()) base else withBlock(base, block)
+            return (if (block.isEmpty()) base else withBlock(base, block)) + env.draw(card)
         }
         val folderAnswers = hit.isNotEmpty() && DayLookup.matches(hit, words)
         val mail = if (folderAnswers) DayLookup.Mail.Empty else readMail(env, last, today, words, mailBoxes, mailSearch)
@@ -216,7 +223,7 @@ object CalendarRead {
         val block = blockLines(filtered, unread)
         val more = block.isNotEmpty() || privateHidden
         val base = DayLookup.text(span, cal, folders, first, last, words, mail, from, to, today, more)
-        return if (block.isEmpty()) base else withBlock(base, block)
+        return (if (block.isEmpty()) base else withBlock(base, block)) + env.draw(card)
     }
 
     suspend fun run(a: JsonObject, env: ToolEnv, mailBoxes: List<Linked>? = null, mailSearch: (suspend (JsonObject) -> MailOps.SearchResult)? = null): String =
@@ -254,7 +261,7 @@ object CalendarRead {
                 if (!readAny) return@withContext Reading.Unread(missedRead.joinToString(" ").ifBlank { "The calendar did not answer." })
                 val missed = missedRead + repeatMissed(all, w)
                 val rendered = renderParts(all, w, words, now, missed)
-                if (rendered.found) Reading.Events(rendered.text, rendered.shown, all, missed)
+                if (rendered.found) Reading.Events(rendered.text, rendered.shown, all, missed, rendered.count)
                 else {
                     val notRead = missed.joinToString(" ")
                     val open = all.filter { inside(it, w) }.distinct()
@@ -379,7 +386,7 @@ object CalendarRead {
     fun text(all: List<Occurrence>, w: TimeWindow, words: String, now: ZonedDateTime, missed: List<String> = emptyList()): String =
         render(all, w, words, now, missed).first
 
-    internal data class Rendered(val text: String, val found: Boolean, val shown: List<Occurrence>)
+    internal data class Rendered(val text: String, val found: Boolean, val shown: List<Occurrence>, /** With those that are not in [shown]. */ val count: Int = shown.size)
 
     internal fun render(all: List<Occurrence>, w: TimeWindow, words: String, now: ZonedDateTime, missed: List<String> = emptyList()): Pair<String, Boolean> =
         renderParts(all, w, words, now, missed).let { it.text to it.found }
@@ -415,7 +422,7 @@ object CalendarRead {
         if (missed.isNotEmpty()) lines += "Not read: " + missed.joinToString(" ")
         // Last, because the step in the chat shows the first lines.
         lines += DATA
-        return Rendered(lines.joinToString("\n"), true, shown)
+        return Rendered(lines.joinToString("\n"), true, shown, found.size)
     }
 
     private fun span(w: TimeWindow): String {
@@ -487,7 +494,7 @@ object CalendarRead {
             ContentUris.appendId(it, w.from.minus(1, ChronoUnit.DAYS).toInstant().toEpochMilli()); ContentUris.appendId(it, w.to.plus(1, ChronoUnit.DAYS).toInstant().toEpochMilli())
         }.build()
         val cols = arrayOf(Instances.CALENDAR_ID, Instances.TITLE, Instances.BEGIN, Instances.END, Instances.ALL_DAY, Instances.EVENT_LOCATION,
-            Instances.DESCRIPTION, Instances.AVAILABILITY, Instances.SELF_ATTENDEE_STATUS, Instances.STATUS)
+            Instances.DESCRIPTION, Instances.AVAILABILITY, Instances.SELF_ATTENDEE_STATUS, Instances.STATUS, Instances.EVENT_ID)
         val names = from.associate { it.id to it.name }
         val rows = ctx.contentResolver.query(uri, cols, null, null, "${Instances.BEGIN} ASC") ?: throw RhException("The calendar on this phone did not answer.")
         return rows.use { c ->
@@ -496,7 +503,7 @@ object CalendarRead {
                     val name = names[c.getLong(0)] ?: continue
                     if (!c.isNull(9) && c.getInt(9) == Events.STATUS_CANCELED) continue
                     add(Occurrence(c.getString(1).orEmpty(), c.getLong(2), c.getLong(3), c.getInt(4) == 1, c.getString(5).orEmpty(), c.getString(6).orEmpty(),
-                        name, c.getInt(7) == Events.AVAILABILITY_FREE, c.getInt(8)))
+                        name, c.getInt(7) == Events.AVAILABILITY_FREE, c.getInt(8)).also { it.event = c.getLong(10) })
                 }
             }
         }

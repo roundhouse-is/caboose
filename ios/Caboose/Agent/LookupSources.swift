@@ -42,6 +42,9 @@ nonisolated enum LookupSources {
         let lockedHealth: Set<UUID>
         let healthIds: Set<UUID>
         let removedHealth: Set<UUID>
+        /// The folders about health while the lock is on, also when it is open now: a card stays in the chat, so it is saved without their words.
+        var closes: Set<UUID> = []
+        var trips: Set<UUID> = []
     }
 
     struct Rows: Sendable {
@@ -56,12 +59,13 @@ nonisolated enum LookupSources {
                                      before: (@Sendable (String) async throws -> Void)? = nil) async throws -> Snapshot {
         let context = ModelContext(container)
         let folders: Loaded<[LookupFolder]>
-        var healthIds: Set<UUID> = [], removedHealth: Set<UUID> = []
+        var healthIds: Set<UUID> = [], removedHealth: Set<UUID> = [], trips: Set<UUID> = []
         do {
             if let before { try await before("folder") }
             let all = try context.fetch(FetchDescriptor<Folder>(sortBy: [SortDescriptor(\.created, order: .reverse)]))
             healthIds = Set(all.filter(\.isHealth).map(\.id))
             removedHealth = Set(all.filter { $0.isHealth && $0.state == .removed }.map(\.id))
+            trips = Set(all.filter { $0.kindName == Folder.tripKind }.map(\.id))
             let kept = all.filter { $0.state == .kept }, closed = all.filter { $0.state == .closed }
             folders = .read((kept + closed).map { f in
                 LookupFolder(id: f.id, shown: f.shown, isHealth: f.isHealth, created: f.created,
@@ -105,7 +109,7 @@ nonisolated enum LookupSources {
             orders = .unread(orderUnread)
         }
         return Snapshot(folders: folders, letters: letters, orders: orders, lockedHealth: lockedHealth,
-                        healthIds: healthIds, removedHealth: removedHealth)
+                        healthIds: healthIds, removedHealth: removedHealth, closes: access.on && access.canLock ? healthIds : [], trips: trips)
     }
 
     @MainActor static func snapshot(store: Store, zone: TimeZone, now: Date = .now, access: Access,
@@ -135,7 +139,7 @@ nonisolated enum LookupSources {
                     kind: i.kind == .appointment ? "event" : "deadline",
                     what: secret ? "" : (i.words.isEmpty ? "Letter" : i.words), role: i.kind.rawValue,
                     start: value, zone: "", zoneFrom: "guessed", place: secret ? "" : i.place,
-                    state: sure ? "sure" : "unchecked", doubt: sure ? "" : i.doubt.rawValue, grounded: true, secret: secret))
+                    state: sure ? "sure" : "unchecked", doubt: sure ? "" : i.doubt.rawValue, grounded: true, secret: secret, folderId: note.kept ? note.home : nil))
             }
         }
         return out

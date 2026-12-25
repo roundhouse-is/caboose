@@ -16,6 +16,7 @@ struct AnswerCards: View {
                 if let c = s.card.map({ FactCards.seen($0, locked: locked) }) {
                     switch c.kind {
                     case FactCard.reminder: ReminderCardView(card: c, book: app.reminders) { change(at, $0) }
+                    case FactCard.day: FactFrame(card: c, open: p.open) { DayRows(card: c, chat: chat) }
                     // A card of a later version. The words above it still answer.
                     default: EmptyView()
                     }

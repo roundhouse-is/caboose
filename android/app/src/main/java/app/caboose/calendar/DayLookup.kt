@@ -380,6 +380,11 @@ object Moments {
         return Point(d, t, zone.ifBlank { null }, p, zoneFrom)
     }
 
+    /** One row by itself, or null when it is not to be shown. */
+    internal fun of(r: Row): Moment? = rowMoment(r)
+    /** True when the clocks at [p] show the same time as those of [zone]. */
+    internal fun sameClock(p: Point, zone: ZoneId): Boolean = at(p, zone).let { it.offset == zone.rules.getOffset(it.toInstant()) }
+
     private fun rowMoment(r: Row): Moment? {
         if (r.doubt == "new" || !r.grounded) return null
         val start = parsePoint(r.start, r.zone, r.zoneFrom, r.precision) ?: return null

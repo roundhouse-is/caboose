@@ -87,7 +87,7 @@ struct TimeStoreTests {
                      mail: DayLookup.Mail = .notSearched("No mail account is connected."),
                      calendarOverride: CalendarRead.Reading? = nil,
                      access: LookupSources.Access = LookupSources.Access(on: false),
-                     before: (@Sendable (String) async throws -> Void)? = nil) async throws -> String {
+                     before: (@Sendable (String) async throws -> Void)? = nil, draw: @escaping @Sendable (FactCard) async -> Void = { _ in }) async throws -> String {
         let now = clock ?? self.now
         let zone = zone ?? berlin
         let lookup: @MainActor @Sendable () async throws -> LookupSources.Snapshot = {
@@ -105,7 +105,7 @@ struct TimeStoreTests {
                 if !asked.isEmpty && events.contains(where: { cr.inside($0, w) }) { return .noMatch("") }
                 return .empty("")
             },
-            now: now, zone: zone, temporary: temporary)
+            now: now, zone: zone, temporary: temporary, draw: draw)
     }
 
     private func eventText(_ lines: [String], clock: Date? = nil, zone: TimeZone? = nil) -> String {
@@ -649,6 +649,43 @@ struct TimeStoreTests {
         let want = eventText(["- 08:00 to 08:15: Stand-up, at Office [Work]"]) + "\n" + head + "\n" +
             "- Tue 15 Dec 2026: Older delivery [order:Voltwerk]\n" + data
         #expect(got == want)
+    }
+
+    // MARK: the card under the answer
+
+    @MainActor private final class Drawn { var card: FactCard? }
+    private func card(_ store: Store, words: String = "", events: [Occurrence] = [], temporary: Bool = false, access: LookupSources.Access = .init(on: false)) async throws -> FactCard? {
+        let d = Drawn()
+        _ = try await run(store, words: words, events: events, temporary: temporary, access: access, draw: { c in await MainActor.run { d.card = c } })
+        return d.card
+    }
+    private func rows(_ c: FactCard?) -> [[String]] { (c?.rows ?? []).map { [String($0.start.dropFirst(11)), $0.text, $0.sub, $0.kind] } }
+
+    @Test func aDayComesAsACardWithItsFreeTime() async throws {
+        let store = try Store.temporary(); defer { store.discard() }
+        let trip = try addFolder(store, "Trip to Kornmark", kind: Folder.tripKind, entries: [ticket()])
+        let c = try #require(try await card(store, events: [event("Stand-up", "2026-12-15T09:00", "2026-12-15T09:15", place: "Office"), event("Choir", "2026-12-15T17:00", "2026-12-15T19:00")]))
+        #expect(rows(c) == [["09:00", "Stand-up", "Office", "event"], ["10:30", "Train R 41 to Kornmark", "Selvhaven", "entry"], ["17:00", "Choir", "", "event"]], "\(rows(c))")
+        #expect(c.rows[1].folder == trip.id.uuidString && Int(c.rows[1].ref) != nil && c.whole)
+        #expect(FactCards.free(c, now: now, zone: berlin).map { "\(FactCards.iso($0.from, .gmt)) \(FactCards.iso($0.to, .gmt))" } == ["2026-12-15T09:15 2026-12-15T10:30", "2026-12-15T11:30 2026-12-15T17:00"])
+    }
+
+    @Test func noFreeTimeWhenSomethingWasNotRead() async throws {
+        let store = try Store.temporary(); defer { store.discard() }
+        let l = [event("Stand-up", "2026-12-15T09:00", "2026-12-15T09:15"), event("Choir", "2026-12-15T17:00", "2026-12-15T19:00")]
+        // With words only a part is asked for, and in a temporary chat the folders are not read.
+        #expect(try await card(store, events: l)?.whole == true)
+        #expect(try await card(store, words: "choir", events: l)?.whole == false)
+        #expect(try await card(store, events: l, temporary: true)?.whole == false)
+        #expect(try await card(store) == nil, "nothing found draws no card")
+    }
+
+    /// The lock is open while it is asked, and the words are not saved all the same: the card stays in the chat.
+    @Test func aHealthFolderIsSavedWithoutItsWords() async throws {
+        let store = try Store.temporary(); defer { store.discard() }
+        let f = try addFolder(store, "Dr Marlow", kind: Folder.healthKind, entries: [appointment("Blood test", "\(day.iso)T08:00", confirmed: true)])
+        let c = try #require(try await card(store, access: .init(on: true, canLock: true, shut: false, about: f.id)))
+        #expect(rows(c) == [["08:00", "An appointment", "", "private"]] && c.rows[0].folder == f.id.uuidString, "\(rows(c))")
     }
 }
 

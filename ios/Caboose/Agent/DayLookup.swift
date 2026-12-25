@@ -358,6 +358,11 @@ nonisolated enum Moments {
         let t = FolderCheck.time(value).map { $0.hour * 60 + $0.minute }
         return Point(date: d, minute: t, zone: zone.isEmpty ? nil : zone, precision: precision.isEmpty ? (t == nil ? "day" : "minute") : precision, zoneFrom: zoneFrom)
     }
+    /// One row by itself, or nil when it is not to be shown.
+    static func one(_ r: Row) -> Moment? { rowMoment(r) }
+    /// True when the clocks at `p` show the same time as those of `zone`.
+    static func sameClock(_ p: Point, _ zone: TimeZone) -> Bool { let d = startOf(p, zone); return zoneOf(p.zone ?? "", zone).secondsFromGMT(for: d) == zone.secondsFromGMT(for: d) }
+
     private static func rowMoment(_ r: Row) -> Moment? {
         if r.doubt == "new" || !r.grounded { return nil }
         guard let start = parsePoint(r.start, r.zone, r.zoneFrom, r.precision) else { return nil }
