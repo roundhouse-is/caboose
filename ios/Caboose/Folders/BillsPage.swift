@@ -277,13 +277,16 @@ nonisolated enum BillsPage {
 
     // MARK: One bill
 
+    /// What the payment card in a chat says in place of the ways to pay while the page of its bill asks which of two accounts is right.
+    static let waits = "Another paper with this number names another account. Answer that in Your bills before you pay."
     /// The ways to pay a bill, see `ways`.
     enum Way: String { case upi = "UPI", bank = "BANK", page = "PAGE", code = "CODE", copy = "COPY", paper = "PAPER" }
 
-    /// What the page of `c` offers, the best way first, which is its main button. Empty when there is nothing to pay. With `codeFirst` a UPI code is
+    /// What the page of `c` offers, the best way first, which is its main button. Empty when there is nothing to pay, and while the person is
+    /// asked which of two accounts is right. With `codeFirst` a UPI code is
     /// shown to be scanned, for a phone that does not say which app opens its link.
     static func ways(_ c: BillCase, codeFirst: Bool = false) -> [Way] {
-        if !c.open { return [] }
+        if !c.open || c.held != nil { return [] }
         let i = c.info, page: Way? = i.link.isEmpty ? nil : .page, code: Way? = code(i) == nil ? nil : .code
         if upi(i) != nil { return [codeFirst ? .code : .upi, page, codeFirst ? nil : .code].compactMap(\.self) }
         if !i.account.isEmpty { return [.bank, code, .copy, page].compactMap(\.self) }
@@ -318,12 +321,14 @@ nonisolated enum BillsPage {
     /// The same for the payment card, when the person typed the sum. Nil when the paper says it, and then the card reads the paper.
     static func own(_ i: FolderBill.Info) -> Bill? { i.typed.contains(FolderBill.amount) && !i.amount.isEmpty ? details(i) : nil }
     /// What the person said on the page of a bill, for the payment card, which reads the paper again and else asks the same: the bill with the sum that
-    /// they `typed`, and the `account` that they took of two or that another paper of the bill names.
-    struct Said { var typed: Bill?, account = "" }
+    /// they `typed`, and the `account` that they took of two or that another paper of the bill names. The bill
+    /// comes from the `paper` in the folder Your bills `folder`.
+    struct Said { var typed: Bill?, account = "", folder: UUID?, paper: Int? }
     static func said(_ i: FolderBill.Info) -> Said { .init(typed: own(i), account: i.chosen == i.account ? i.chosen : "") }
-    static func said(_ c: BillCase) -> Said {
+    static func said(_ c: BillCase, _ folder: UUID? = nil) -> Said {
         var s = said(c.info)
         if s.account.isEmpty, c.current?.info.account.isEmpty ?? true { s.account = c.info.account }
+        s.folder = folder; s.paper = c.current?.mail
         return s
     }
     /// "bluebird.example" of a link.

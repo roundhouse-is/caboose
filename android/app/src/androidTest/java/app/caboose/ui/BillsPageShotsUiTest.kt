@@ -3,17 +3,34 @@ package app.caboose.ui
 import android.graphics.Bitmap
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.*
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
+import app.caboose.bills.Bill
+import app.caboose.bills.BillNote
+import app.caboose.bills.Mark
+import app.caboose.bills.Marks
 import app.caboose.data.AppDb
+import app.caboose.data.Message
+import app.caboose.data.Prefs
 import app.caboose.folders.*
 import app.caboose.mail.MailHub
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -102,10 +119,37 @@ class BillsPageShotsUiTest {
         open(BillsPageSeed.Mode.CHECKS); runBlocking { seed.copy("Fennel Dental"); seed.step("Fennel Dental") }.let { step -> page.runOnIdle { at = at.first to FolderSpot.bill(step); turn++ } }
         waits("the same day to pay by"); shot("30-copy"); down("Same bill"); shot("30-copy-2"); tap("Same bill"); waits("Joined to the bill"); shot("30-joined")
         fun ask(says: String, shot: String, seed: suspend () -> Long) { open(BillsPageSeed.Mode.CHECKS); runBlocking { seed() }.let { step -> page.runOnIdle { at = at.first to FolderSpot.bill(step); turn++ } }; waits(says); shot(shot); down("Same bill"); shot("$shot-2") }
-        // The receipt of a bill, and a bill with the same number and another account.
+        // The receipt of a bill.
         ask("for the same amount.", "31-receipt") { seed.receipt("Fennel Dental") }
-        ask("names the number", "32-account") { seed.copy("Fennel Dental", 1) { it.copy(account = "FR1420041010050500013M02606") }; seed.step("Fennel Dental") }
     }
+    /** A paper with the number of a bill and another sum, day or account: the page says what differs, and with another account nothing can be paid before the answer. */
+    private fun differs(size: Float, name: String) {
+        tag = name; scale(size); val prefs = Prefs.get(ctx); val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val desk = BillDesk(ctx, scope, prefs, {}, { _, _ -> }) { BillDesk.Place(AppDb.get(ctx), File(ctx.cacheDir, "chat"), false, null, { null }) { it } }
+        page.runOnUiThread { page.activity.enableEdgeToEdge() }; var card by mutableStateOf<Message?>(null)
+        page.setContent { CabooseTheme(theme) { val c = card; val (id, spot) = at
+            if (c != null) Column(Modifier.fillMaxSize().background(C.bg).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp)) { BillCardRow(c, desk, prefs, false) }
+            else if (id > 0) key(id, turn) { Box(id, spot) } } }
+        fun ways() = listOf("Open in my bank app", "Show the code", "Copy details").filter(::there)
+        fun step() = runBlocking { seed.step("Fennel Dental") }
+        fun go(spot: String) { page.runOnIdle { at = at.first to spot; turn++ }; page.waitForIdle() }
+        fun ask(change: (FolderBill.Info) -> FolderBill.Info): Long { open(BillsPageSeed.Mode.CHECKS); val old = step(); runBlocking { seed.copy("Fennel Dental", 1, change) }; go(FolderSpot.bill(step())); waits("Is this the same bill?"); return old }
+        ask { it.copy(amount = "52.00") }; waits("but another amount."); shot("33-sum"); down("Same bill"); shot("33-sum-2")
+        ask { it.copy(due = "2027-01-12") }; waits("but another day to pay by."); shot("33-day"); down("Same bill"); shot("33-day-2")
+        val old = ask { it.copy(account = "FR1420041010050500013M02606") }; waits("Check it before you pay."); shot("33-account"); down("I paid it"); shot("33-account-2"); assertEquals(emptyList<String>(), ways())
+        go(FolderSpot.bill(old)); waits("Is this the same bill?"); shot("33-account-other"); down("I paid it"); assertEquals(emptyList<String>(), ways())
+        go(""); waits("Look at it"); down("Look at it"); shot("33-account-row"); assertTrue(!there("Pay Fennel Dental"))
+        // The card of the older bill in a chat waits for the same answer.
+        val paper = runBlocking { dao.entriesOnce(at.first).first { it.id == old }.sourceId }
+        val bill = Bill(payee = "Fennel Dental", account = "DE89370400440532013000", amount = "48.50", currency = "EUR", due = "2026-12-30", marks = Marks(Mark.sum, Mark.sum, Mark.sum, Mark.sum, Mark.printed))
+        page.runOnIdle { card = BillNote(bill, keepAsked = true, keepDone = true, keptIn = at.first, keptPaper = paper).row("chat", 0, null).copy(id = 1) }
+        waits("Another paper with this number"); shot("33-card"); assertEquals(emptyList<String>(), ways())
+        page.runOnIdle { card = null }; go(FolderSpot.bill(step())); tap("Same bill"); waits("Joined to the bill"); waits("New account. Last time it ended in 000."); waits("Open in my bank app"); shot("33-account-same")
+        page.runOnIdle { card = BillNote(bill, keepAsked = true, keepDone = true, keptIn = at.first, keptPaper = paper).row("chat", 0, null).copy(id = 1) }; waits("Open in my bank app")
+        scope.cancel()
+    }
+    @Test fun differsNormal() = differs(1f, "normal")
+    @Test fun differsLargest() = differs(2f, "large")
     @Test fun checksNormal() = checks(1f, "normal")
     @Test fun checksLargest() = checks(2f, "large")
     @Test fun askedNormal() = asked(1f, "normal")

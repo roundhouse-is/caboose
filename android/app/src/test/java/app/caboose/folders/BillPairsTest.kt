@@ -60,4 +60,15 @@ class BillPairsTest {
             after(steps.split(" > "), "both").takeIf { it != want }?.let { "$steps\n  want $want\n  got  $it" } }
         assertEquals("", wrong.joinToString("\n"))
     }
+
+    @Test fun `the question says what differs, and no account is paid into before the answer or in silence after it`() {
+        fun texts(l: JsonElement?) = l!!.jsonArray.map { it.jsonPrimitive.content }
+        val wrong = data.getValue("pages").jsonObject.getValue("rows").jsonArray.map { it.jsonObject }.mapNotNull { o ->
+            val steps = o.getValue("steps").jsonPrimitive.content; val cases = BillCases.of(folder(steps.split(" > "), "both"), zone, today).sortedBy { it.id }; val asked = cases.firstNotNullOfOrNull { it.compare }
+            val got = listOf(listOf(asked?.why.orEmpty()), asked?.differs.orEmpty().map { it.name }, cases.filter { it.open }.map { c -> "${c.info.account.takeLast(3)}: ${BillsPage.ways(c).joinToString(", ") { it.name.lowercase() }.ifEmpty { "none" }}" + if (c.newAccount.isEmpty()) "" else ". ${c.newAccount}" })
+            val want = listOf(listOf(o.getValue("says").jsonPrimitive.content), texts(o["marked"]), texts(o["pay"]))
+            if (got == want) null else "$steps\n  want $want\n  got  $got"
+        }
+        assertEquals("", wrong.joinToString("\n"))
+    }
 }

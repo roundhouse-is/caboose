@@ -25,6 +25,12 @@ nonisolated struct BillCase: Equatable, Identifiable, Sendable {
     var asked: BillMail.PaidProof?
     /// The word that the bill is paid, which came before the paper that asks again, or nil without `again`.
     var earlier: FolderEntry?
+    /// A question about this bill and another one with another account, also when it stands on the page of that one, else nil. Until it is answered there is no way to pay either.
+    var held: Compare?
+    /// The account of an earlier paper of this open bill, when it is paid into another one now, else blank.
+    var before = ""
+    /// "New account. Last time it ended in 000." with what to do, else blank.
+    var newAccount: String { before.isEmpty ? "" : BillWords.changed(before) }
     /// True when the paper itself settles the case (receipt, paid invoice, direct debit), so it has no payment action.
     var settledByPaper: Bool { BillPaper.settled.contains(info.paper) }
     /// Nobody knows whether it is paid, see `BillCases.unknown`.
@@ -36,7 +42,7 @@ nonisolated struct BillCase: Equatable, Identifiable, Sendable {
     /// The same case as one of which nobody knows whether it is paid.
     var asUnknown: BillCase {
         BillCase(id: id, info: info, due: due, paid: paid, open: open, name: name, amount: amount, payBy: payBy, state: BillCases.unknownState, lamp: .off, spoken: spoken.replacingOccurrences(of: "\(state).", with: "\(BillCases.unknownState)."),
-                 section: section, how: how, paidTo: paidTo, papers: papers, sums: sums, compare: compare, again: again, paidProof: paidProof, asked: asked, earlier: earlier)
+                 section: section, how: how, paidTo: paidTo, papers: papers, sums: sums, compare: compare, again: again, paidProof: paidProof, asked: asked, earlier: earlier, held: held, before: before)
     }
 }
 
@@ -48,11 +54,14 @@ nonisolated struct Compare: Equatable, Sendable {
     let rule: Int, why: String, here: CasePaper, there: CasePaper
     var other: Int
     let step: Int
+    /// In what the two differ, which their boxes mark.
+    let differs: [BillJoin.Differ]
     init(rule: Int, why: String, here: CasePaper, there: CasePaper, other: Int, step: Int? = nil) {
         self.rule = rule; self.why = why; self.here = here; self.there = there; self.other = other; self.step = step ?? here.step
+        differs = BillJoin.differ(here.info, there.info)
     }
     /// True when the two are to be paid into different accounts, so that both are shown.
-    var accounts: Bool { let a = BillJoin.payInto(here.info), b = BillJoin.payInto(there.info); return !a.isEmpty && !b.isEmpty && a != b }
+    var accounts: Bool { differs.contains(.account) }
 }
 
 /// Your bills, one case per bill (docs/design/bills-folder.md, slice 2): what a row shows, its state and lamp, the order of a section and To pay
@@ -245,6 +254,7 @@ nonisolated enum BillCases {
             var c = `case`(newest.id, info, paid: paid, today: today, open: isOpen, pick: BillSections.of(info, text), reminders: reminders, paidProof: paidProof)
             c.papers = papers(g)
             c.sums = BillJoin.message(g)
+            if isOpen { c.before = BillJoin.accountBefore(g) }
             // The word about the bill of the mail asks only while no paper of the case has a word of its own. A reminder that came after it asks again, as after any payment.
             let word = isOpen && !g.items.contains { $0.info.owed } ? g.items.lazy.compactMap { asked[$0.id] }.first : nil
             let late = word.map { w in g.items.contains { !$0.info.kind.isEmpty && steps[$0.id]!.at > w.at } } ?? false
@@ -263,7 +273,7 @@ nonisolated enum BillCases {
             return unknown(c, found: found.map { Day($0, zone) }) ? c.asUnknown : c
         }
         // A paper that may belong to another case is compared with the newest paper of that one. The bill that is still to pay asks, not the receipt that may have paid it.
-        var asks: [Int: Compare] = [:]
+        var asks: [Int: Compare] = [:], held: [Int: Compare] = [:]
         func paper(_ c: BillCase) -> CasePaper? {
             guard c.open, let p = c.current, p.info.account.isEmpty else { return c.current }
             var i = p.info
@@ -275,6 +285,7 @@ nonisolated enum BillCases {
             guard let x = groups[i].items.first(where: { $0.info.join == BillJoin.ask }), let at = groups.firstIndex(where: { $0.items.contains { $0.id == x.info.ask } }), at != i,
                   let there = paper(cases[at]), let here = paper(cases[i]) else { continue }
             var asked = Compare(rule: x.info.rule, why: why(x.info.rule, here.info, there.info), here: here, there: there, other: cases[at].id, step: x.id)
+            if asked.accounts { for (a, b) in [(i, at), (at, i)] where cases[a].open && held[a] == nil { asked.other = cases[b].id; held[a] = asked } }
             // A row asks one question at a time, so a second one stands on its other bill.
             guard let on = (!cases[i].open && cases[at].open ? [at, i] : [i, at]).first(where: { asks[$0] == nil }) else { continue }
             asked.other = cases[on == i ? at : i].id; asks[on] = asked
@@ -289,6 +300,7 @@ nonisolated enum BillCases {
         }
         return cases.indices.map { i in
             var c = cases[i]
+            c.held = held[i]
             guard let compare = asks[i] else { return c }
             c.compare = compare
             return c.open && compare.rule >= BillJoin.copy && !cases.contains { $0.id == compare.other && $0.open } && !c.papers.contains { $0.info.owed } ? c.asUnknown : c
@@ -309,7 +321,13 @@ nonisolated enum BillCases {
     /// What speaks for the two papers being one bill, by the row of the table that offered Compare.
     private static func why(_ rule: Int, _ here: FolderBill.Info, _ there: FolderBill.Info) -> String {
         switch rule {
-        case 1, 2: let m = BillPaper.settled.contains(here.paper) || BillPaper.settled.contains(there.paper) ? "" : BillJoin.sum(here, there)?.message ?? ""; return m.isEmpty ? "It names the number of that bill." : m
+        case 1, 2:
+            return switch BillJoin.differ(here, there).first {
+            case .account: "It has the number of that bill, but another account. Check it before you pay."
+            case .sum: "It has the number of that bill, but another amount."
+            case .day: "It has the number of that bill, but another day to pay by."
+            case nil: "It names the number of that bill."
+            }
         case BillJoin.copy: return "From the same sender, for the same amount and the same day to pay by."
         case BillJoin.settles: return "From the same sender, for the same amount."
         case 3: return "The same doctor on the same treatment day. Is this about the same treatment?"

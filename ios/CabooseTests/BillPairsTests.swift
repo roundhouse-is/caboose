@@ -62,4 +62,20 @@ import Testing
         #expect(!rows.isEmpty)
         for o in rows { let steps = o["steps"]?.text ?? ""; #expect(try await after(steps.components(separatedBy: " > "), "both", papers) == o["expect"]?.text, "\(steps)") }
     }
+
+    @Test func theQuestionSaysWhatDiffersAndNoAccountIsPaidIntoBeforeTheAnswerOrInSilenceAfterIt() async throws {
+        let data = try vectors("bills-pairs"), papers = try #require(data["papers"]), rows = try #require(data["pages"]?["rows"]?.items)
+        #expect(rows.count > 10)
+        for r in rows {
+            let steps = try #require(r["steps"]?.text), cases = BillCases.of(try await folder(steps.components(separatedBy: " > "), "both", papers), zone: zone, today: today).sorted { $0.id < $1.id }
+            let asked = cases.lazy.compactMap(\.compare).first
+            #expect(asked?.why ?? "" == r["says"]?.text, "\(steps)")
+            #expect((asked?.differs ?? []).map(\.rawValue) == r["marked"]?.items?.compactMap(\.text), "\(steps)")
+            let pay = cases.filter(\.open).map { c in
+                let ways = BillsPage.ways(c).map { $0.rawValue.lowercased() }.joined(separator: ", ")
+                return "\(c.info.account.suffix(3)): \(ways.isEmpty ? "none" : ways)\(c.newAccount.isEmpty ? "" : ". \(c.newAccount)")"
+            }
+            #expect(pay == r["pay"]?.items?.compactMap(\.text), "\(steps)")
+        }
+    }
 }

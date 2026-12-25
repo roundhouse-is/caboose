@@ -142,7 +142,7 @@ extension ChatModel {
             if b.kind != .nothing || said.typed?.account.value != nil { b = b.with(said) }
             guard b.kind != .nothing else { hint = paper.poor ? LetterSay.poor : Self.noBill; return }
             var made = await finish(b, paper.lines, pdf)
-            made.keepDone = true; made.medical = medical ? true : nil
+            made.keepDone = true; made.keptIn = said.folder; made.keptPaper = said.paper; made.medical = medical ? true : nil
             _ = put(made)
         }
     }

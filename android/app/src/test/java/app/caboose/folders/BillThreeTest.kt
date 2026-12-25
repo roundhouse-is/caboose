@@ -76,7 +76,7 @@ class BillThreeTest {
     /**
      * Notes each rule that [r] breaks, which came after [last]. A paid bill never asks for its money without a question. Two papers with one number never
      * both stand to pay without one. A question goes away only by an answer. No bill is to be paid into an account that differs from that of another paper with its number, before
-     * the person was asked.
+     * the person was asked, and then the page says that it is new.
      */
     private fun broken(r: Row, last: Row?, before: Boolean) {
         val open = r.cases.filter { it.open && !it.unknown }
@@ -102,6 +102,11 @@ class BillThreeTest {
         for ((n, a) in open.withIndex()) for (b in open.drop(n + 1)) if (!apart(a, b) && !asked(a) && !asked(b) && a.papers.any { x -> x.info.paper !in BillPaper.settled && b.papers.any { it.info.paper !in BillPaper.settled && number(x.info, it.info) } }) bad("two papers of one number do not both stand to pay without a question", r)
         for (c in r.cases.filter { !it.open && !it.settledByPaper }) if (r.words.none { w -> c.papers.firstOrNull { it.step == w.step }?.info?.let { covers(it, c.info) && Math.abs(days(it.due, c.info.due)) < 28 } == true }) bad("what paid one bill pays none for more or of another month", r)
         if (r.asking.any { (from, to) -> setOf(r.holder(from), r.holder(to)).let { it.size == 2 && it !in r.shown } } || last != null && last.said == r.said && last.asking.keys.any { it !in r.asking }) bad("a question goes away only by an answer", r)
+        // An account that another paper of the bill does not name is asked about, and said after the answer.
+        fun other(a: FolderBill.Info, b: FolderBill.Info) = BillJoin.payInto(a).let { x -> x.isNotEmpty() && BillJoin.payInto(b).let { it.isNotEmpty() && it != x } }
+        for ((from, to) in r.asking) for ((a, b) in listOf(from to to, to to from)) { val c = r.cases.first { r.holder(a) == it.id }; val o = r.cases.first { r.holder(b) == it.id }
+            if (c.id != o.id && c.open && other(c.info, o.info) && BillsPage.ways(c).isNotEmpty()) bad("no way to pay while the account is asked about", r) }
+        for (c in r.cases.filter { it.open }) if (c.papers.any { other(it.info, c.info) } && c.newAccount.isEmpty()) bad("the bill says that its account is new", r)
         if (!before) for (c in open.filter { !asked(it) && steps(it).none { s -> s in r.answered } }) if (r.cases.any { o -> o.papers.any { p -> number(p.info, c.info) && BillJoin.payInto(p.info).let { it.isNotEmpty() && it != BillJoin.payInto(c.info) } } }) bad("no other account without a question", r)
     }
 

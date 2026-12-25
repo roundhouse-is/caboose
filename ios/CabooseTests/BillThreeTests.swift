@@ -82,10 +82,11 @@ import Testing
     /// Days from the day `a` to the day `b`, 0 when one is not known.
     private func days(_ a: String, _ b: String) -> Int { Day(a).flatMap { x in Day(b).map { x.days(to: $0) } } ?? 0 }
     private func number(_ a: FolderBill.Info, _ b: FolderBill.Info) -> Bool { !a.number.isEmpty && a.number == b.number }
+    private func other(_ a: FolderBill.Info, _ b: FolderBill.Info) -> Bool { let x = BillJoin.payInto(a), y = BillJoin.payInto(b); return !x.isEmpty && !y.isEmpty && x != y }
 
     /// Notes each rule that `r` breaks, which came after `last`. A paid bill never asks for its money without a question. Two papers with one number never
     /// both stand to pay without one. A question goes away only by an answer. No bill is to be paid into an account that differs from that of another
-    /// paper with its number, before the person was asked.
+    /// paper with its number, before the person was asked, and then the page says that it is new.
     private func broken(_ r: Row, _ last: Row?, before: Bool) {
         count += 1
         let open = r.cases.filter { $0.open && !$0.unknown }
@@ -118,6 +119,12 @@ import Testing
         }
         let lost = r.asking.contains { from, to in let s = Set([r.holder(from).id, r.holder(to).id]); return s.count == 2 && !r.shown.contains(s) }
         if lost || last.map({ l in l.said == r.said && l.asking.keys.contains { r.asking[$0] == nil } }) ?? false { bad("a question goes away only by an answer", r) }
+        // An account that another paper of the bill does not name is asked about, and said after the answer.
+        for (from, to) in r.asking { for (a, b) in [(from, to), (to, from)] {
+            let c = r.holder(a), o = r.holder(b)
+            if c.id != o.id, c.open, other(c.info, o.info), !BillsPage.ways(c).isEmpty { bad("no way to pay while the account is asked about", r) }
+        } }
+        for c in r.cases where c.open && c.newAccount.isEmpty && c.papers.contains(where: { other($0.info, c.info) }) { bad("the bill says that its account is new", r) }
         if !before { for c in open where !asked(c) && !c.papers.contains(where: { r.answered.contains($0.step) }) {
             if r.cases.contains(where: { $0.papers.contains { p in number(p.info, c.info) && !BillJoin.payInto(p.info).isEmpty && BillJoin.payInto(p.info) != BillJoin.payInto(c.info) } }) { bad("no other account without a question", r) }
         } }

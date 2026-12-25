@@ -4,6 +4,7 @@ import SwiftUI
 struct BillCard: View {
     let entry: Entry, bill: Bill, chat: ChatModel
     @Environment(AppModel.self) private var app
+    @Environment(Router.self) private var router
     @Environment(\.dynamicTypeSize) private var type
     @State private var sheet: BillSheet?
     @State private var explains = false
@@ -114,9 +115,29 @@ struct BillCard: View {
         else if !bill.whole { incomplete }
         else if bill.amber { compare }
         else if bill.paid != nil { BillPaid(bill: bill, temporary: chat.temporary) { chat.unpaid(entry) }; shows }
+        else if held { waits }
         else if bill.left != nil { after }
         else if asksReminder { reminds }
         else { pay }
+    }
+    /// The bill of this card as Your bills has it now.
+    private var live: BillCase? {
+        guard bill.paid == nil, let id = bill.keptIn, let paper = bill.keptPaper, let f = app.store.folder(id) else { return nil }
+        return BillCases.of(FolderState(f.mails, f.entries), zone: .current, today: Day(.now, .current)).first { $0.papers.contains { $0.mail == paper } }
+    }
+    /// The page of the bill asks which of two accounts is right.
+    private var held: Bool { live?.held != nil }
+    /// The account that the bill had before a later paper named the one of this card.
+    private var newer: String? {
+        func plain(_ a: String) -> String { a.filter { !$0.isWhitespace }.uppercased() }
+        return live.flatMap { c in c.before.isEmpty || plain(c.info.account) != plain(bill.account.value ?? "") ? nil : c.before }
+    }
+    private var waits: some View {
+        Group {
+            warning(BillsPage.waits)
+            Button("Look at it") { if let id = bill.keptIn, let c = live { router.path.append(.bill(BillPlace(folder: id, step: c.id))) } }.buttonStyle(MainButton()).accessibilityLabel("Look at the bill in Your bills")
+            Button("I paid it") { asksReminder = false; chat.paid(entry) }.buttonStyle(OutlineButton())
+        }
     }
     private var after: some View {
         Group {
@@ -155,7 +176,7 @@ struct BillCard: View {
     @ViewBuilder private var known: some View {
         let book = BillBook(store: app.store)
         if let d = book.paid(bill, entry.id) { warning("You marked this bill as paid on \(BillWords.day(BillCheck.day(d)) ?? "").") }
-        if let a = book.other(than: bill, entry.id) { warning("New account. Last time it ended in \(a.suffix(3)). Call them on a number you already have.") }
+        if let a = book.other(than: bill, entry.id) ?? newer { warning(BillWords.changed(a)) }
     }
     private func warning(_ words: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) { Lamp(color: Ink.amber); Text(words).voice(.strong).frame(maxWidth: .infinity, alignment: .leading) }
@@ -324,6 +345,7 @@ enum BillWords {
     static let scanSteps = ["Start a transfer in your bank app.", "Tap its scan icon.", "Pick the code from your photos."]
     static let leaving = "Your bank app shows the transfer. Check it there. Only you can send it. Your bank checks the name. Stop if it warns you."
     static func keep(_ payee: String) -> String { "Keep \(payee) and this account for next time?" }
+    nonisolated static func changed(_ before: String) -> String { "New account. Last time it ended in \(before.suffix(3)). Call them on a number you already have." }
     static func end(_ account: String) -> String { "...\(account.suffix(3))" }
     static func differ(_ d: Bill.Differ, _ currency: String) -> String {
         d.field == "account" ? "The code says account \(end(d.code)), the bill says \(end(d.print))." : "The code says \(Bill.money(d.code, d.currency ?? currency) ?? d.code), the bill says \(Bill.money(d.print, currency) ?? d.print)."

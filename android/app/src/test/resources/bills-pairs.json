@@ -1045,5 +1045,183 @@
       "why": "A bill of another month that has the number too: then the number is a contract's, and nobody is asked about the older ones.",
       "expect": "new: 84.00 Late, 22 days + 90.00 Late, 22 days + 84.00 To pay"
     }
-  ]
+  ],
+  "pages": {
+    "how": [
+      "What the page of each bill says while it asks, and how it can be paid. says: the sentence under the question, marked: the lines of both boxes that differ.",
+      "pay: for each open bill, oldest first, its account and its ways to pay, none while an account waits for the answer, and the line about a new account."
+    ],
+    "rows": [
+      {
+        "steps": "invoice > account",
+        "why": "The account is another one: neither bill can be paid before the answer.",
+        "says": "It has the number of that bill, but another account. Check it before you pay.",
+        "marked": [
+          "account"
+        ],
+        "pay": [
+          "000: none",
+          "051: none"
+        ]
+      },
+      {
+        "steps": "invoice > account > same bill",
+        "why": "The new account is never taken in silence.",
+        "says": "",
+        "marked": [],
+        "pay": [
+          "051: bank, code, copy. New account. Last time it ended in 000. Call them on a number you already have."
+        ]
+      },
+      {
+        "steps": "invoice > account > not the same",
+        "why": "Two bills, each with its own account.",
+        "says": "",
+        "marked": [],
+        "pay": [
+          "000: bank, code, copy",
+          "051: bank, code, copy"
+        ]
+      },
+      {
+        "steps": "invoice > more",
+        "why": "The sum is another one. Both can still be paid.",
+        "says": "It has the number of that bill, but another amount.",
+        "marked": [
+          "sum"
+        ],
+        "pay": [
+          "000: bank, code, copy",
+          "000: bank, code, copy"
+        ]
+      },
+      {
+        "steps": "invoice > day",
+        "why": "The day to pay by is another one.",
+        "says": "It has the number of that bill, but another day to pay by.",
+        "marked": [
+          "day"
+        ],
+        "pay": [
+          "000: bank, code, copy",
+          "000: bank, code, copy"
+        ]
+      },
+      {
+        "steps": "invoice > more on another day",
+        "why": "Of the sum and the day, the sum is said and both are marked.",
+        "says": "It has the number of that bill, but another amount.",
+        "marked": [
+          "sum",
+          "day"
+        ],
+        "pay": [
+          "000: bank, code, copy",
+          "000: bank, code, copy"
+        ]
+      },
+      {
+        "steps": "invoice > more to the other account",
+        "why": "With the account among them it is the account that is said.",
+        "says": "It has the number of that bill, but another account. Check it before you pay.",
+        "marked": [
+          "account",
+          "sum"
+        ],
+        "pay": [
+          "000: none",
+          "051: none"
+        ]
+      },
+      {
+        "steps": "invoice > reminder to the other account",
+        "why": "The fee and the later day of a reminder are nothing to doubt.",
+        "says": "It has the number of that bill, but another account. Check it before you pay.",
+        "marked": [
+          "account"
+        ],
+        "pay": [
+          "000: none",
+          "051: none"
+        ]
+      },
+      {
+        "steps": "invoice > reminder to the other account > same bill > second reminder to the other account",
+        "why": "The line about the new account stays until the bill is paid.",
+        "says": "",
+        "marked": [],
+        "pay": [
+          "051: bank, code, copy. New account. Last time it ended in 000. Call them on a number you already have."
+        ]
+      },
+      {
+        "steps": "invoice > joined before: account",
+        "why": "An earlier version joined the two in silence.",
+        "says": "",
+        "marked": [],
+        "pay": [
+          "051: bank, code, copy. New account. Last time it ended in 000. Call them on a number you already have."
+        ]
+      },
+      {
+        "steps": "invoice > account > more",
+        "why": "Another question does not bring the ways to pay back.",
+        "says": "It has the number of that bill, but another account. Check it before you pay.",
+        "marked": [
+          "account"
+        ],
+        "pay": [
+          "000: none",
+          "051: none",
+          "000: none"
+        ]
+      },
+      {
+        "steps": "invoice > account > same bill > invoice",
+        "why": "A copy of the first paper does not bring its account back.",
+        "says": "",
+        "marked": [],
+        "pay": [
+          "051: bank, code, copy. New account. Last time it ended in 000. Call them on a number you already have."
+        ]
+      },
+      {
+        "steps": "invoice > collector's letter",
+        "why": "A collector has an account of its own, and the bill says who it is with.",
+        "says": "",
+        "marked": [],
+        "pay": [
+          "051: bank, code, copy"
+        ]
+      },
+      {
+        "steps": "invoice without a day > dated copy without an account",
+        "why": "The copy says the day, and the account that is known stays.",
+        "says": "",
+        "marked": [],
+        "pay": [
+          "000: bank, code, copy"
+        ]
+      },
+      {
+        "steps": "invoice without a day > dated copy without an account > account",
+        "why": "And that account is held against the next paper.",
+        "says": "It has the number of that bill, but another account. Check it before you pay.",
+        "marked": [
+          "account"
+        ],
+        "pay": [
+          "000: none",
+          "051: none"
+        ]
+      },
+      {
+        "steps": "invoice > account > same bill > marked paid",
+        "why": "Nothing is left to pay.",
+        "says": "",
+        "marked": [],
+        "pay": []
+      }
+    ]
+  }
 }

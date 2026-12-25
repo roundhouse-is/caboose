@@ -195,7 +195,7 @@ internal fun RecipePage(
             BillPage(f, showing, BillsPage.taken(cases, today).firstOrNull { it.sub.id == showing.id }, step, paper, state, files, covered, view?.papers?.get(showing.id).orEmpty(), today, closed, health, onOpenFolder, startCancel = startCancel && startCase == showing.id, snack = snack, scope = scope, onAddContract = onAdd,
                 onOlder = { nav.go("older:${showing.id}") }, onPaper = onOpenPaper, onPay = {
                     val file = paper?.takeIf { it.isPaper }?.let { p -> files.firstOrNull { it.id == p.file && p.file != 0L } }?.let { FolderFiles.file(ctx, it) }
-                    onPay(file?.takeIf { it.isFile }, paper?.text.orEmpty(), BillsPage.said(showing), showing.section == "medical" && paper?.id in covered)
+                    onPay(file?.takeIf { it.isFile }, paper?.text.orEmpty(), BillsPage.said(showing).copy(folder = f.id), showing.section == "medical" && paper?.id in covered)
                 }) { nav.back() }
         }
         at == "all" -> AllBills(cases, nav, today, covered, open) { nav.back() }
@@ -281,7 +281,7 @@ private fun DueCard(c: BillCase, today: LocalDate, covered: Set<Long>, closed: B
         BigMoney(c)
         LampLine(BillsPage.line(c) + if (about.isEmpty()) "" else ". $about", BillsPage.lamp(c))
     }
-    if (!closed) ButtonPair { OutlineButton("I paid it", spoken = "I paid it: ${c.name}", onClick = onPaid); PrimaryButton("Pay", spoken = "Pay ${c.name}", onClick = onOpen) }
+    if (!closed) ButtonPair { OutlineButton("I paid it", spoken = "I paid it: ${c.name}", onClick = onPaid); if (c.held == null) PrimaryButton("Pay", spoken = "Pay ${c.name}", onClick = onOpen) else PrimaryButton("Look at it", spoken = "Look at the bill of ${c.name}", onClick = onOpen) }
 } }
 
 /** "25.00 EUR" with the sum large. [per] is " a month" of a subscription. */

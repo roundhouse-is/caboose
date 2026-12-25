@@ -15,6 +15,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.caboose.bills.BankApps
@@ -51,7 +53,9 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
     fun paid() { say("Marked paid") { w -> (if (c.unknown) w.oldPaid(f.id, setOf(c.id)) else listOfNotNull(FolderCare(w).done(f.id, c.id))).takeIf { it.isNotEmpty() }?.let { ids -> { x: FolderWork -> x.untell(f.id, ids) } } } }
     fun owed() { say("Marked not paid yet") { w -> w.notPaidYet(f.id, c.id)?.let { old -> { x: FolderWork -> x.undo(f.id, entries = listOf(old)) } } } }
     fun move(key: String) { moving = false; say("Moved to ${BillSections.heading(key)}") { w -> w.moveBill(f.id, c.id, key)?.let { old -> { x: FolderWork -> x.undo(f.id, entries = listOf(old)) } } } }
-    fun join(same: Boolean) { say(if (same) "Joined to the bill" else "Kept apart") { w -> w.joinBill(f.id, c.compare?.step ?: c.id, same, c.compare?.there?.step ?: 0)?.let { old -> { x: FolderWork -> x.undo(f.id, entries = listOf(old)) } } } }
+    // Both bills ask which of two accounts is right, since neither can be paid before.
+    val asked = c.compare ?: c.held
+    fun join(same: Boolean) { say(if (same) "Joined to the bill" else "Kept apart") { w -> w.joinBill(f.id, asked?.step ?: c.id, same, asked?.there?.step ?: 0)?.let { old -> { x: FolderWork -> x.undo(f.id, entries = listOf(old)) } } } }
     fun unpaid(done: FolderEntry?) { if (done != null) say("Marked unpaid") { w -> w.unpaid(f.id, c, done).let { old -> { x: FolderWork -> x.undo(f.id, entries = old) } } } }
     val earlierPaid = c.earlier
     val receiptMail = remember(state, c.paidProof) {
@@ -92,7 +96,8 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
         if (debit) Text("Nothing to do", style = headText(), color = C.text)
         val warn = if (c.open) BillsPage.noPay(c.info) else ""
         if (warn.isNotEmpty()) Text(warn, style = T.bold, color = C.text)
-        c.compare?.let { cmp -> if (!closed) CompareView(cmp, today, ::join) }
+        asked?.let { cmp -> if (!closed) CompareView(cmp, today, ::join) }
+        if (c.newAccount.isNotEmpty()) LampLine(c.newAccount, Lamp.amber)
         if (c.again.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(c.again, style = T.body, color = C.text)
             if (!closed) ButtonPair {
@@ -103,14 +108,14 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
         // Nobody knows whether it is paid, so that is the question, and how to pay it comes after the answer.
         if (!closed && c.unknown) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // While two papers are compared, that question is the main one.
-            if (c.compare != null) OutlineButton("I paid it", Modifier.fillMaxWidth()) { paid() } else PrimaryButton("I paid it", Modifier.fillMaxWidth()) { paid() }
+            if (asked != null) OutlineButton("I paid it", Modifier.fillMaxWidth()) { paid() } else PrimaryButton("I paid it", Modifier.fillMaxWidth()) { paid() }
             OutlineButton("Not paid yet", Modifier.fillMaxWidth()) { owed() }
         } else if (!closed && c.open) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // While two papers are compared or a sender asks again, that question is the main one.
-            val main = ways.first(); val quiet = c.compare != null || c.again.isNotEmpty(); val name = wayName(main)
-            if (quiet) OutlineButton(name, Modifier.fillMaxWidth()) { go(main) } else PrimaryButton(name, Modifier.fillMaxWidth()) { go(main) }
+            val main = ways.firstOrNull(); val quiet = asked != null || c.again.isNotEmpty()
+            if (main != null) { if (quiet) OutlineButton(wayName(main), Modifier.fillMaxWidth()) { go(main) } else PrimaryButton(wayName(main), Modifier.fillMaxWidth()) { go(main) } }
             OutlineButton("I paid it", Modifier.fillMaxWidth()) { paid() }
-            wayHint(main, c)?.let { Text(it, style = T.small, color = C.text2) }
+            main?.let { wayHint(it, c) }?.let { Text(it, style = T.small, color = C.text2) }
         }
         if (!locked) BillVisit.line(c.info, today)?.let { Text(it, style = T.body, color = C.text) }
         // The visit is in Your health already: this links to it and holds no copy.
@@ -118,7 +123,7 @@ internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: Fol
         if (visit != null) Panel { GoRow("See the visit in Your health") { onOpenFolder(visit.folderId) } }
         val others = if (c.unknown) emptyList() else ways.drop(1)
         if (!closed && others.isNotEmpty()) Titled("Other ways") { Panel { others.forEachIndexed { i, w -> if (i > 0) Rule(); GoRow(if (w == BillsPage.Way.PAGE) "Pay on their page" else wayName(w), when (w) { BillsPage.Way.PAGE -> hostLine(c); BillsPage.Way.CODE -> "To scan it with another phone"; BillsPage.Way.COPY -> "Account, reference, amount"; else -> "" }) { go(w) } } } }
-        if (!closed && c.open && !c.unknown && ways.first() == BillsPage.Way.PAGE && c.info.reference.isNotEmpty()) Titled("Their page may ask for") { Panel { CopyRow(c.info.reference, "Reference") } }
+        if (!closed && c.open && !c.unknown && ways.firstOrNull() == BillsPage.Way.PAGE && c.info.reference.isNotEmpty()) Titled("Their page may ask for") { Panel { CopyRow(c.info.reference, "Reference") } }
         if (sub != null && !closed) EndPart(sub, debit, look.words, onAddContract) { if (sub.cancelUrl.isNotEmpty()) openCancelPage(ctx, sub.cancelUrl) else cancelSheet = true }
         if (c.papers.isNotEmpty() || receiptMail != null || taken?.older?.isNotEmpty() == true) Titled("Papers") { Panel {
             var n = 0
@@ -194,27 +199,35 @@ private fun CopyRow(value: String, label: String) {
 /** Two papers side by side, and the question whether they are one bill. At the largest text they stand one above the other. */
 @Composable
 private fun CompareView(cmp: Compare, today: LocalDate, answer: (Boolean) -> Unit) {
-    val big = bigText(); val into = cmp.accounts
+    val big = bigText()
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Is this the same bill?", style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text)
         if (cmp.why.isNotEmpty()) Text(glue(cmp.why), style = T.body, color = C.text)
-        if (big) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { CompareSide("Earlier", cmp.there, today, into); CompareSide("This paper", cmp.here, today, into) }
-        else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Box(Modifier.weight(1f)) { CompareSide("Earlier", cmp.there, today, into) }; Box(Modifier.weight(1f)) { CompareSide("This paper", cmp.here, today, into) } }
+        if (big) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { CompareSide("Earlier", cmp.there, today, cmp.differs); CompareSide("This paper", cmp.here, today, cmp.differs) }
+        else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Box(Modifier.weight(1f)) { CompareSide("Earlier", cmp.there, today, cmp.differs) }; Box(Modifier.weight(1f)) { CompareSide("This paper", cmp.here, today, cmp.differs) } }
         ButtonPair {
             OutlineButton("Not the same", spoken = "These papers are not the same bill") { answer(false) }
-            PrimaryButton("Same bill", spoken = "These papers are the same bill") { answer(true) }
+            // With another account no answer is the likely one, so none stands out.
+            if (cmp.accounts) OutlineButton("Same bill", spoken = "These papers are the same bill") { answer(true) } else PrimaryButton("Same bill", spoken = "These papers are the same bill") { answer(true) }
         }
     }
 }
 
 @Composable
-private fun CompareSide(title: String, p: CasePaper, today: LocalDate, into: Boolean) = Panel { Column(Modifier.fillMaxWidth().padding(14.dp).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+private fun CompareSide(title: String, p: CasePaper, today: LocalDate, differs: List<BillJoin.Differ>) = Panel { Column(Modifier.fillMaxWidth().padding(14.dp).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(6.dp)) {
     Text(title, style = T.small, color = C.text2)
     Text(p.label + (p.day?.let { ", " + FolderBill.day(it, today).replace(' ', ' ') } ?: ""), style = T.bold, color = C.text)
     val amount = listOf(p.info.amount, p.info.currency).filter(String::isNotEmpty).joinToString(" ")
-    if (amount.isNotEmpty()) Text(amount, style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text)
+    if (amount.isNotEmpty()) Line(amount, T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), BillJoin.Differ.sum in differs)
     p.info.number.takeIf { it.isNotEmpty() }?.let { Text("Number $it", style = T.body, color = C.text) }
     p.info.lines.forEach { l -> Text("${l.label.replaceFirstChar(Char::uppercase)} ${glue(l.amount)}", style = T.body, color = C.text) }
-    p.info.due.takeIf { it.isNotEmpty() }?.let { d -> runCatching { LocalDate.parse(d) }.getOrNull()?.let { Text("Pay by " + FolderBill.day(it, today).replace(' ', ' '), style = T.body, color = C.text) } }
-    if (into) Text("Account ${BillSay.account(p.info.account)}", style = T.body, color = C.text)
+    p.info.due.takeIf { it.isNotEmpty() }?.let { d -> runCatching { LocalDate.parse(d) }.getOrNull()?.let { Line("Pay by " + FolderBill.day(it, today).replace(' ', ' '), T.body, BillJoin.Differ.day in differs) } }
+    if (BillJoin.Differ.account in differs) Line("Account ${BillSay.account(p.info.account)}", T.body, true)
 } }
+
+/** A line of a paper. One that differs from the other paper has the colour of a doubt and says so. */
+@Composable
+private fun Line(text: String, style: TextStyle, differs: Boolean) {
+    if (!differs) { Text(text, style = style, color = C.text); return }
+    Column { Text(text, style = style.copy(fontWeight = FontWeight.Bold), color = C.amberText); Text("Compare", style = T.small.copy(fontWeight = FontWeight.Bold), color = C.amberText) }
+}

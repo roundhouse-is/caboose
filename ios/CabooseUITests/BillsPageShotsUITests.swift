@@ -74,15 +74,29 @@ final class BillsPageShotsUITests: BillsWalk {
             open("page-checks", "To pay next"); self.bill(bill, then: says); shot(name)
         }
     }
-    /// The receipt of a bill, and a bill with the same number and another account: is it the same bill? The answer joins them, and Undo parts them.
+    /// The receipt of a bill, and a bill with the same number and another sum or day: is it the same bill? The answer joins them, and Undo parts them.
     private func same(_ size: String) {
         tag = size
-        for (name, seed, says) in [("31-receipt", "page-same", "for the same amount."), ("32-account", "page-account", "names the number")] {
+        for (name, seed, says) in [("31-receipt", "page-same", "for the same amount."), ("33-sum", "page-sum", "but another amount."), ("33-day", "page-day", "but another day to pay by.")] {
             open(seed, "Have a look"); shot("\(name)-page"); tap("May be the same bill", then: says); shot(name)
             let yes = app.buttons["These papers are the same bill"]; bring(yes); shot("\(name)-2")
             yes.tap(); seen("Joined to the bill"); app.buttons["Undo"].firstMatch.tap(); seen(says)
         }
     }
+    /// With another account the page says so, and neither bill, its row or its card can be paid before the answer. Then the page says that the account is new.
+    private func account(_ size: String) {
+        tag = size
+        func unpaid(_ place: String) { for way in ["Open in my bank app", "Show the code", "Copy details"] { XCTAssert(!any(way).exists, "\(way) on \(place) before the answer") } }
+        open("page-account", "Have a look"); XCTAssert(!any("Pay Fennel Dental").exists); shot("33-account-row")
+        tap("Look at the bill of Fennel Dental", then: "Is this the same bill?"); shot("33-account-other"); bring(app.buttons["I paid it"].firstMatch); unpaid("the page of the older bill"); back()
+        tap("May be the same bill", then: "Check it before you pay."); shot("33-account"); bring(app.buttons["I paid it"].firstMatch); unpaid("the page"); shot("33-account-2")
+        let yes = app.buttons["These papers are the same bill"]; bring(yes); yes.tap()
+        seen("Joined to the bill"); seen("New account. Last time it ended in 000."); seen("Open in my bank app"); shot("33-account-same")
+        open("page-card", "Another paper with this number"); unpaid("the card"); shot("33-card")
+        tap("Look at the bill in Your bills", then: "Is this the same bill?")
+    }
+    func testAccountNormal() { account("normal") }
+    func testAccountLargest() { account("large") }
     func testSameNormal() { same("normal") }
     func testSameLargest() { same("large") }
     func testChecksNormal() { checks("normal") }

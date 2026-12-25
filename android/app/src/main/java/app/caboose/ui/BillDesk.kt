@@ -140,7 +140,7 @@ class BillDesk(private val ctx: Context, private val scope: CoroutineScope, priv
     fun payFrom(file: File?, words: String, said: BillsPage.Said = BillsPage.Said(), medical: Boolean = false) = PaperSource(listOfNotNull(file), if (file == null) words else "", medical = medical).let { from -> again("the bill", from) { p ->
         var poor = false; val made = safely { BillRun.read(ctx, from, prefs.value, if (p.temp) null else p.db.bills(), p.dir, poor = { poor = true }) }
         val card = made ?: said.typed?.takeIf { it.account != null }?.let { BillRun.Made(BillNote(Bill(Bill.NOTHING)), null) }
-        if (card == null) say(if (poor) BillSay.POOR else BillSay.NOTHING) else show(p, card, card.note.with(said, seen(p)).copy(keepDone = true))
+        if (card == null) say(if (poor) BillSay.POOR else BillSay.NOTHING) else show(p, card, card.note.with(said, seen(p)).copy(keepDone = true, keptIn = said.folder, keptPaper = said.paper))
     } }
 
     /** Something was shared with the app. With a payment code in it the card comes by itself and nothing is sent. Otherwise [otherwise] goes on as with any other share. */

@@ -157,6 +157,25 @@ nonisolated enum BillJoin {
         g.newest.info.kind == collector ? nil : ([g.newest] + g.claims.reversed() + g.items.reversed()).first { !payInto($0.info).isEmpty }
     }
 
+    /// The account that the case had before the one that it is paid into now, as the newest paper with another one names it, or blank.
+    static func accountBefore(_ g: Group) -> String {
+        guard let now = paysInto(g) else { return "" }
+        return g.items.last { x in x.info.kind != collector && !payInto(x.info).isEmpty && payInto(x.info) != payInto(now.info) }?.info.account ?? ""
+    }
+
+    /// What a person has to look at before they say that two papers are one bill.
+    enum Differ: String, Sendable { case account, sum, day }
+
+    /// In what the papers `a` and `b` of one bill differ. The fees and the later day of a reminder are its own.
+    static func differ(_ a: FolderBill.Info, _ b: FolderBill.Info) -> [Differ] {
+        func two(_ x: String, _ y: String) -> Bool { !x.isEmpty && !y.isEmpty && x != y }
+        var out: [Differ] = []
+        if two(payInto(a), payInto(b)) { out.append(.account) }
+        if sum(a, b)?.ok == false, sum(b, a)?.ok == false { out.append(.sum) }
+        if !asks(a), !asks(b), two(a.due, b.due) { out.append(.day) }
+        return out
+    }
+
     /// What the sum of the case has to say, see `Sum.message`: the newest paper against the one before it, and a copy of the bill against it.
     static func message(_ g: Group) -> String {
         let newest = g.newest.info

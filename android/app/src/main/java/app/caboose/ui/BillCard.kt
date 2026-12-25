@@ -49,15 +49,26 @@ import androidx.compose.ui.window.DialogWindowProvider
 import app.caboose.bills.*
 import app.caboose.data.Message
 import app.caboose.data.Prefs
+import app.caboose.folders.BillCase
+import app.caboose.folders.BillCases
+import app.caboose.folders.BillsPage
+import app.caboose.folders.FolderDesk
+import app.caboose.folders.FolderPapers
+import app.caboose.folders.FolderState
 import app.caboose.scan.Spot
+import app.caboose.surfaces.Links
+import app.caboose.surfaces.Place
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.time.LocalDate
+import java.time.ZoneId
 
 private const val ONLY_YOU = "Your bank app shows the transfer. Check it there. Only you can send it."
 private const val BANK_NAME = "Your bank checks the name. Stop if it warns you."
@@ -96,7 +107,10 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
     }
     fun copyAll() = copy(ctx, BillSay.allDetails(b))
     val destination = BillMemory.account(b)
-    val copyOnly = b.scheme == Bill.NZ || b.scheme == Bill.AU
+    val live = liveBill(n)
+    /** The page of the bill asks which of two accounts is right, or that is not known yet: no way to pay stands on the card. */
+    val held = live.asks != false
+    val copyOnly = (b.scheme == Bill.NZ || b.scheme == Bill.AU) && !held
     val kept by produceState<Boolean?>(null, b.payee, destination, m.content) { value = if (temporary || b.payee == null || destination == null) true else desk.kept(b) }
     val asksKeep = BillMemory.asksKeep(n, temporary, kept)
     val scope = rememberCoroutineScope(); val folders = openFolders().orEmpty(); var picking by rememberSaveable(m.id) { mutableStateOf(false) }
@@ -171,7 +185,8 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
             return@Column
         }
         // One line at most: the account that changed says more than the country.
-        if (n.before != null) PaperLine(BillSay.changed(n.before), C.amber) else b.abroad?.let { Text(BillSay.abroad(it), style = T.small, color = C.text2) }
+        val before = n.before ?: live.bill?.takeIf { it.before.isNotEmpty() && it.info.account.filterNot(Char::isWhitespace).equals(b.account?.filterNot(Char::isWhitespace), true) }?.before
+        if (before != null) PaperLine(BillSay.changed(before), C.amber) else b.abroad?.let { Text(BillSay.abroad(it), style = T.small, color = C.text2) }
         if (asksKeep) {
             Text(BillSay.keep(b.payee!!), style = T.body, color = C.text)
             ButtonPair {
@@ -179,10 +194,14 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
                 PrimaryButton("Keep") { desk.keep(m) }
             }
         }
-        val asksNow = n.way != null
+        val asksNow = n.way != null && !held
 
         val incomplete = b.payee == null || b.amount == null || destination == null || (b.scheme == Bill.AU && b.reference == null)
         if (asksNow) After(m, n, desk, prefs.value.bank, temporary, ::remind, { copyAll(); ask = BillAsk.Copy }, ::again, ::go, { desk.hand(m, Way.saved) }, { ask = BillAsk.Code })
+        else if (live.asks == true) {
+            PaperLine(BillsPage.WAITS, C.amber)
+            live.bill?.let { c -> PrimaryButton("Look at it", Modifier.fillMaxWidth(), spoken = "Look at the bill in Your bills") { Links.wanted.value = Place.Folder(n.keptIn, "bill:${c.id}") } }
+        } else if (held) {}
         else if (incomplete) Text("Type what is missing from the bill.", style = T.small, color = C.text2)
         else if (b.look.isNotEmpty() && !n.matched) {
             Text("Compare the amber lines with your bill.", style = T.body, color = C.text)
@@ -202,8 +221,8 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
         }
         if (!asksNow) n.remindOn?.let { Text("Reminder on ${BillSay.date(it, today)}.", style = T.small, color = C.text2) }
         // At most two ways besides the bank app stand as buttons; the rest is in More, in the same order on both phones.
-        val showCode = destination != null && b.payee != null && n.ready && n.took != false && PaymentPicture.code(b) != null
-        val copyDetails = destination != null && b.payee != null && n.took != false && !copyOnly
+        val showCode = !held && destination != null && b.payee != null && n.ready && n.took != false && PaymentPicture.code(b) != null
+        val copyDetails = !held && destination != null && b.payee != null && n.took != false && !copyOnly
         if (showCode || copyDetails) ButtonPair {
             if (showCode) OutlineButton("Show the code") { ask = BillAsk.Code }
             if (copyDetails) OutlineButton("Copy details") { copyAll(); ask = BillAsk.Copy }
@@ -230,6 +249,20 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
         BillAsk.Code -> CodeScreen(b) { ask = null }
         null -> {}
     }
+}
+
+/** The bill of a card as Your bills has it now, null when it has none. [asks]: its page asks which of two accounts is right, null until that is known. */
+private data class LiveBill(val bill: BillCase?, val asks: Boolean?)
+
+@Composable
+private fun liveBill(n: BillNote): LiveBill {
+    if (n.keptIn == 0L || n.keptPaper == 0L || n.paidOn != null) return LiveBill(null, false)
+    val ctx = LocalContext.current
+    val now by remember(n.keptIn, n.keptPaper) { val dao = FolderDesk.dao(ctx); val zone = ZoneId.systemDefault()
+        combine(dao.mails(n.keptIn), dao.entries(n.keptIn)) { mails, entries -> BillCases.of(FolderState(mails, FolderPapers.counted(mails, entries), zone), zone, LocalDate.now())
+            .firstOrNull { c -> c.papers.any { it.mail == n.keptPaper } }.let { LiveBill(it, it?.held != null) } }.flowOn(Dispatchers.Default)
+    }.collectAsState(LiveBill(null, null))
+    return now
 }
 
 /** Where the bill went by itself, with the way back, or the offer to start Your bills. */

@@ -249,15 +249,18 @@ object BillsPage {
 
     // One bill
 
+    /** What the payment card in a chat says in place of the ways to pay while the page of its bill asks which of two accounts is right. */
+    const val WAITS = "Another paper with this number names another account. Answer that in Your bills before you pay."
+
     /** The ways to pay a bill, see [ways]. */
     enum class Way { UPI, BANK, PAGE, CODE, COPY, PAPER }
 
     /**
-     * What the page of [c] offers, the best way first, which is its main button. Empty when there is nothing to pay. With [codeFirst] a UPI code is
+     * What the page of [c] offers, the best way first, which is its main button. Empty when there is nothing to pay, and while the person is asked which of two accounts is right. With [codeFirst] a UPI code is
      * shown to be scanned, for a phone that does not say which app opens its link.
      */
     fun ways(c: BillCase, codeFirst: Boolean = false): List<Way> {
-        if (!c.open) return emptyList(); val i = c.info; val upi = upi(i) != null; val page = Way.PAGE.takeIf { i.link.isNotEmpty() }; val code = Way.CODE.takeIf { code(i) != null }
+        if (!c.open || c.held != null) return emptyList(); val i = c.info; val upi = upi(i) != null; val page = Way.PAGE.takeIf { i.link.isNotEmpty() }; val code = Way.CODE.takeIf { code(i) != null }
         return when {
             upi -> listOfNotNull(if (codeFirst) Way.CODE else Way.UPI, page, Way.CODE.takeIf { !codeFirst })
             i.account.isNotEmpty() -> listOfNotNull(Way.BANK, code, Way.COPY, page)
@@ -279,10 +282,10 @@ object BillsPage {
     fun details(i: FolderBill.Info) = Bill(payee = i.payee.ifEmpty { null }, account = i.account.ifEmpty { null }, amount = i.amount.ifEmpty { null }, currency = i.currency.ifEmpty { null }, reference = i.reference.ifEmpty { null })
     /** The same for the payment card, when the person typed the sum. Null when the paper says it, and then the card reads the paper. */
     fun own(i: FolderBill.Info): Bill? = details(i).takeIf { FolderBill.AMOUNT in i.typed && i.amount.isNotEmpty() }
-    /** What the person said on the page of a bill, for the payment card, which reads the paper again and else asks the same: the bill with the sum that they [typed], and the [account] that they took of two or that another paper of the bill names. */
-    data class Said(val typed: Bill? = null, val account: String = "")
+    /** What the person said on the page of a bill, for the payment card, which reads the paper again and else asks the same: the bill with the sum that they [typed], and the [account] that they took of two or that another paper of the bill names. The bill comes from the [paper] in the folder Your bills [folder]. */
+    data class Said(val typed: Bill? = null, val account: String = "", val folder: Long = 0, val paper: Long = 0)
     fun said(i: FolderBill.Info) = Said(own(i), i.chosen.takeIf { it == i.account }.orEmpty())
-    fun said(c: BillCase) = said(c.info).let { s -> s.copy(account = s.account.ifEmpty { c.info.account.takeIf { c.current?.info?.account.isNullOrEmpty() }.orEmpty() }) }
+    fun said(c: BillCase) = said(c.info).let { s -> s.copy(account = s.account.ifEmpty { c.info.account.takeIf { c.current?.info?.account.isNullOrEmpty() }.orEmpty() }, paper = c.current?.mail ?: 0) }
     /** "bluebird.example" of a link. */
     fun host(link: String): String = runCatching { java.net.URI(link).host }.getOrNull().orEmpty().removePrefix("www.")
 

@@ -123,7 +123,7 @@ data class BillNote(
     /** The person answered Keep or Not now on this card. */
     val keepAsked: Boolean = false,
     val notYet: Boolean = false, val paidOn: String? = null, /** When the reminder comes, as a date, and its row in the Timetable. */ val remindOn: String? = null, val reminder: Long = 0,
-    /** The folder Your bills that this bill went into by itself, and its paper there. 0 for none. See [BillsKeep]. */
+    /** The folder Your bills that this bill went into by itself or was started from, and its paper there. 0 for none. See [BillsKeep]. */
     val keptIn: Long = 0, val keptPaper: Long = 0,
     /** Nothing more goes into Your bills by itself and nothing is offered: it was taken out again, started from here, or made from it. */
     val keepDone: Boolean = false,

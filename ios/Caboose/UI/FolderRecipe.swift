@@ -297,7 +297,8 @@ private struct DueCard: View {
                 ActionPair {
                     Button("I paid it", action: paid).buttonStyle(OutlineButton()).accessibilityLabel("I paid it: \(c.name)")
                 } main: {
-                    Button("Pay", action: tap).buttonStyle(MainButton()).accessibilityLabel("Pay \(c.name)")
+                    if c.held == nil { Button("Pay", action: tap).buttonStyle(MainButton()).accessibilityLabel("Pay \(c.name)") }
+                    else { Button("Look at it", action: tap).buttonStyle(MainButton()).accessibilityLabel("Look at the bill of \(c.name)") }
                 }
             }
         }
@@ -629,7 +630,10 @@ struct BillCasePage: View {
         }
         if debit { Text("Nothing to do").voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader) }
         if c.open, !BillsPage.noPay(c.info).isEmpty { Text(BillsPage.noPay(c.info)).voice(.strong).fixedSize(horizontal: false, vertical: true) }
-        if open, let cmp = c.compare { CompareView(cmp: cmp, today: today) { join(f, c, $0) } }
+        // Both bills ask which of two accounts is right, since neither can be paid before.
+        let asked = c.compare ?? c.held
+        if open, let asked { CompareView(cmp: asked, today: today) { join(f, c, $0) } }
+        if !c.newAccount.isEmpty { LampLine(text: c.newAccount, lamp: .amber) }
         if !c.again.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 Text(c.again).voice(.body).fixedSize(horizontal: false, vertical: true)
@@ -644,15 +648,16 @@ struct BillCasePage: View {
             // Nobody knows whether it is paid, so that is the question, and how to pay it comes after the answer.
             VStack(spacing: 8) {
                 // While two papers are compared, that question is the main one.
-                if c.compare != nil { Button("I paid it") { paid(f, c) }.buttonStyle(OutlineButton()) } else { Button("I paid it") { paid(f, c) }.buttonStyle(MainButton()) }
+                if asked != nil { Button("I paid it") { paid(f, c) }.buttonStyle(OutlineButton()) } else { Button("I paid it") { paid(f, c) }.buttonStyle(MainButton()) }
                 Button("Not paid yet") { owed(f, c) }.buttonStyle(OutlineButton())
             }
-        } else if open, c.open, let main = ways(c).first {
+        } else if open, c.open {
+            let main = ways(c).first
             VStack(alignment: .leading, spacing: 8) {
                 // While two papers are compared or a sender asks again, that question is the main one.
-                if c.compare != nil || !c.again.isEmpty { Button(name(main)) { go(main, f, c, view, state) }.buttonStyle(OutlineButton()) } else { Button(name(main)) { go(main, f, c, view, state) }.buttonStyle(MainButton()) }
+                if let main { if asked != nil || !c.again.isEmpty { Button(name(main)) { go(main, f, c, view, state) }.buttonStyle(OutlineButton()) } else { Button(name(main)) { go(main, f, c, view, state) }.buttonStyle(MainButton()) } }
                 Button("I paid it") { paid(f, c) }.buttonStyle(OutlineButton())
-                if let hint = hint(main, c) { Text(hint).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
+                if let hint = main.flatMap({ hint($0, c) }) { Text(hint).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
             }
         }
         if !locked, let visit = BillVisit.line(c.info, today) { Text(visit).voice(.body).fixedSize(horizontal: false, vertical: true) }
@@ -702,17 +707,17 @@ struct BillCasePage: View {
     private func go(_ w: BillsPage.Way, _ f: Folder, _ c: BillCase, _ view: BillsView, _ state: FolderState) {
         switch w {
         case .upi, .code: code = true
-        case .bank: pay(c, view, state.mails.first { $0.id == c.current?.mail && $0.isPaper }, state.mails.first { $0.id == c.current?.mail })
+        case .bank: pay(f, c, view, state.mails.first { $0.id == c.current?.mail && $0.isPaper }, state.mails.first { $0.id == c.current?.mail })
         case .page: if let u = URL(string: c.info.link) { openURL(u) }
         case .copy: copying = true
         case .paper: if let m = state.mails.first(where: { $0.id == c.current?.mail }) { look(m, view) }
         }
     }
     /// The bill card of Pay a bill, read again from the paper of the bill, in a new chat.
-    private func pay(_ c: BillCase, _ view: BillsView, _ paper: FolderMail?, _ mail: FolderMail?) {
+    private func pay(_ f: Folder, _ c: BillCase, _ view: BillsView, _ paper: FolderMail?, _ mail: FolderMail?) {
         let chat = ChatModel(app), file = paper?.file, data = file.flatMap { try? Data(contentsOf: FolderFiles.url(app.store, $0)) }
         router.open(chat)
-        chat.payFrom(data, kind: file?.kind ?? "", words: (paper ?? mail)?.text ?? "", said: BillsPage.said(c), medical: c.section == "medical" && paper.map { view.medical[$0.id] != nil } == true)
+        chat.payFrom(data, kind: file?.kind ?? "", words: (paper ?? mail)?.text ?? "", said: BillsPage.said(c, f.id), medical: c.section == "medical" && paper.map { view.medical[$0.id] != nil } == true)
     }
 
     // MARK: Its papers and its end
@@ -774,7 +779,8 @@ struct BillCasePage: View {
         if let old = desk.word(f, { $0.moveBill(f, step: c.id, to: section) }) { back = Back(said: "Moved to \(BillSections.heading(section))") { undo(f, [old]) } }
     }
     private func join(_ f: Folder, _ c: BillCase, _ same: Bool) {
-        if let old = desk.word(f, { $0.joinBill(f, step: c.compare?.step ?? c.id, same: same, other: c.compare?.there.step ?? 0) }) { back = Back(said: same ? "Joined to the bill" : "Kept apart") { undo(f, [old]) } }
+        let asked = c.compare ?? c.held
+        if let old = desk.word(f, { $0.joinBill(f, step: asked?.step ?? c.id, same: same, other: asked?.there.step ?? 0) }) { back = Back(said: same ? "Joined to the bill" : "Kept apart") { undo(f, [old]) } }
     }
     private func unpaid(_ f: Folder, _ c: BillCase, _ done: FolderEntry) {
         Task {
@@ -851,7 +857,9 @@ private struct CompareView: View {
             ActionPair {
                 Button("Not the same") { answer(false) }.buttonStyle(OutlineButton()).accessibilityLabel("These papers are not the same bill")
             } main: {
-                Button("Same bill") { answer(true) }.buttonStyle(MainButton()).accessibilityLabel("These papers are the same bill")
+                // With another account no answer is the likely one, so none stands out.
+                if cmp.accounts { Button("Same bill") { answer(true) }.buttonStyle(OutlineButton()).accessibilityLabel("These papers are the same bill") }
+                else { Button("Same bill") { answer(true) }.buttonStyle(MainButton()).accessibilityLabel("These papers are the same bill") }
             }
         }
     }
@@ -860,12 +868,21 @@ private struct CompareView: View {
             Text(title).voice(.small, Ink.soft)
             Text(p.label + (p.day.map { ", " + BillWords.days(FolderBill.day($0, today)) } ?? "")).voice(.strong).fixedSize(horizontal: false, vertical: true)
             let amount = [p.info.amount, p.info.currency].filter { !$0.isEmpty }.joined(separator: " ")
-            if !amount.isEmpty { Text(BillWords.glue(amount)).voice(.strong).fixedSize(horizontal: false, vertical: true) }
+            if !amount.isEmpty { line(BillWords.glue(amount), .strong, .sum) }
             if !p.info.number.isEmpty { Text("Number \(p.info.number)").voice(.body).fixedSize(horizontal: false, vertical: true) }
             ForEach(Array(p.info.lines.enumerated()), id: \.offset) { _, l in Text(BillWords.glue("\(l.label.prefix(1).uppercased() + l.label.dropFirst()) \(l.amount)")).voice(.body).fixedSize(horizontal: false, vertical: true) }
-            if let d = Day(p.info.due) { Text("Pay by " + BillWords.days(FolderBill.day(d, today))).voice(.body).fixedSize(horizontal: false, vertical: true) }
-            if cmp.accounts { Text("Account \(PaymentPicture.spaced(p.info.account))").voice(.body).fixedSize(horizontal: false, vertical: true) }
+            if let d = Day(p.info.due) { line("Pay by " + BillWords.days(FolderBill.day(d, today)), .body, .day) }
+            if cmp.accounts { line("Account \(PaymentPicture.spaced(p.info.account))", .body, .account) }
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading).card().accessibilityElement(children: .combine)
+    }
+    /// A line of a paper. One that differs from the other paper has the colour of a doubt and says so.
+    @ViewBuilder private func line(_ words: String, _ voice: Voice, _ part: BillJoin.Differ) -> some View {
+        if cmp.differs.contains(part) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(words).voice(.strong, Ink.amberText).fixedSize(horizontal: false, vertical: true)
+                Text("Compare").voice(.small, Ink.amberText)
+            }
+        } else { Text(words).voice(voice).fixedSize(horizontal: false, vertical: true) }
     }
 }
