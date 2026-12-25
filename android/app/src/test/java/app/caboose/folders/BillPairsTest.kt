@@ -71,4 +71,16 @@ class BillPairsTest {
         }
         assertEquals("", wrong.joinToString("\n"))
     }
+
+    /** Each paper gives its account as an entry of the folder too, as its reading does. */
+    @Test fun `the folder answer says that an account is in question, in the words of the card`() {
+        for ((steps, held) in listOf("invoice" to 0, "invoice > more" to 0, "invoice > account" to 2, "invoice > receipt > account" to 1, "invoice > account > same bill" to 0)) {
+            val s = folder(steps.split(" > "), "both"); val bills = s.bills.filter { it.second.account.isNotEmpty() }
+            val accounts = bills.mapIndexed { n, (e, i) -> FolderEntry(id = 900L + n, folderId = e.folderId, kind = "number", label = FolderBill.ACCOUNT, words = "Account", value = i.account, quote = "IBAN", source = FolderEntry.MAIL, sourceId = e.sourceId, at = e.at) }
+            val whole = FolderWhole(Folder(id = 1, name = "Your bills", kind = Folder.BILLS, createdAt = 0), s.mails, s.bills.map { it.first } + accounts, zone)
+            fun told(l: String) = l.split(BillsPage.WAITS).size - 1
+            assertEquals("$steps, page", held, told(FolderAsk.page(whole, 20_000))); assertEquals("$steps, card", held, told(FolderAsk.card(whole, 20_000)))
+            assertEquals("$steps, name", held == 0, accounts.last().value in FolderAsk.label(whole))
+        }
+    }
 }

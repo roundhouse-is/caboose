@@ -5,12 +5,15 @@ struct FolderWhole {
     let folder: Folder, state: FolderState, entries: [FolderEntry]
     /// `FolderState.unknownBills`, made once for all its lines.
     let unknown: Set<Int>
+    /// `FolderState.heldAccounts`, the same.
+    let held: Set<Int>
     init(_ f: Folder, zone: TimeZone = .current) {
         folder = f
         let visible = FolderPapers.counted(f.mails, f.entries)
         entries = visible
         state = FolderState(f.mails, visible, zone: zone)
         unknown = state.unknownBills
+        held = state.heldAccounts
     }
     /// What a chat calls it when the name is not enough.
     var id: String { "f\(folder.code)" }
@@ -43,7 +46,7 @@ enum FolderAsk {
 
     /// The name with what tells two folders apart: open or closed, and the day of the last mail. The tool takes this label.
     static func label(_ w: FolderWhole) -> String {
-        let numbers = w.state.numbers.filter { $0.kind == .number && $0.sure }.prefix(3).map { MailText.header($0.value) }.joined(separator: ", ")
+        let numbers = w.state.numbers.filter { $0.kind == .number && $0.sure && !w.held.contains($0.id) }.prefix(3).map { MailText.header($0.value) }.joined(separator: ", ")
         let day = w.state.inside.map(\.at).max().map { on($0, w) }
         var out = MailText.header(w.folder.shown)
         if w.state.inside.contains(where: { !$0.own }) { out += ", with \(MailText.header(w.state.they))" }
@@ -146,6 +149,7 @@ enum FolderAsk {
             }
             out += mark
         }
+        if w.held.contains(e.id) { out += " \(BillsPage.waits)" }
         if quotes, e.kind != .person { out += " Sentence: \"\(MailText.header(e.quote))\"" }
         return out
     }

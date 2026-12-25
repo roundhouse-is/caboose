@@ -78,4 +78,19 @@ import Testing
             #expect(pay == r["pay"]?.items?.compactMap(\.text), "\(steps)")
         }
     }
+
+    /// Each paper gives its account as an entry of the folder too, as its reading does.
+    @Test func theFolderAnswerSaysThatAnAccountIsInQuestionInTheWordsOfTheCard() async throws {
+        let papers = try #require(try vectors("bills-pairs")["papers"])
+        for (steps, held) in [("invoice", 0), ("invoice > more", 0), ("invoice > account", 2), ("invoice > receipt > account", 1), ("invoice > account > same bill", 0)] {
+            let s = try await folder(steps.components(separatedBy: " > "), "both", papers), bills = s.bills.filter { !$0.1.account.isEmpty }
+            let accounts = bills.enumerated().map { n, b in FolderEntry(id: 900 + n, kind: .number, label: FolderBill.account, words: "Account", value: b.1.account, quote: "IBAN", mail: b.0.mail, at: b.0.at) }
+            let f = Folder(name: "Your bills", at: .now); f.mails = s.mails; f.entries = s.bills.map(\.0) + accounts
+            let whole = FolderWhole(f, zone: zone), page = FolderAsk.page(whole, room: 20_000)
+            #expect(page.components(separatedBy: BillsPage.waits).count - 1 == held, "\(steps): \(page)")
+            #expect(FolderAsk.label(whole).contains(try #require(accounts.last).value) == (held == 0), "\(steps), name")
+            let card = FolderAsk.card(whole, room: 20_000)
+            #expect(card.components(separatedBy: BillsPage.waits).count - 1 == held, "\(steps), card: \(card)")
+        }
+    }
 }

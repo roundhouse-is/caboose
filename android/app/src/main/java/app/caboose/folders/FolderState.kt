@@ -101,6 +101,14 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     }
     val numbers: List<FolderEntry> = newest.filter { (it.kind == "number" || it.kind == "person") && (it.replacedBy == null || !it.sure) && !rejected(it) }.sortedWith(compareBy({ it.at }, { it.id }))
 
+    /** The accounts among [numbers] of the open bills whose page asks which of two accounts is right, see [BillCase.held]. */
+    val heldAccounts: Set<Long> by lazy {
+        val l = numbers.filter { it.kind == "number" && it.label == FolderBill.ACCOUNT && it.source == FolderEntry.MAIL }
+        if (l.isEmpty() || bills.size < 2) return@lazy emptySet()
+        val papers = BillCases.of(this, zone, today).filter { it.held != null }.flatMap { c -> c.papers.map { it.mail } }.toSet()
+        l.filter { it.sourceId in papers }.map { it.id }.toSet()
+    }
+
     /** The people who wrote by themselves that they are away, with the day they come back, soonest first. One line per person and day. */
     val away: List<Pair<String, LocalDate?>> = mails.filter { it.auto && it.place == FolderMail.IN }.sortedWith(compareBy({ it.at }, { it.id })).mapNotNull { m ->
         val said = absences(m, entries).filter { it.sure }

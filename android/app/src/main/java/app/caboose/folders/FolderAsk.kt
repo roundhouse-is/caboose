@@ -46,7 +46,7 @@ object FolderAsk {
 
     /** The name with what tells two folders apart: open or closed, and the day of the last mail. The tool takes this label. */
     fun label(w: FolderWhole): String {
-        val numbers = w.state.numbers.filter { it.kind == "number" && it.sure }.take(3).joinToString(", ") { MailText.header(it.value) }
+        val numbers = w.state.numbers.filter { it.kind == "number" && it.sure && it.id !in w.state.heldAccounts }.take(3).joinToString(", ") { MailText.header(it.value) }
         val day = w.state.inside.maxOfOrNull { it.at }?.let { on(it, w.zone) }
         return MailText.header(w.folder.shown) +
             (if (w.state.inside.any { !it.own }) ", with ${MailText.header(w.state.they)}" else "") +
@@ -126,6 +126,7 @@ object FolderAsk {
             FolderEntry.ASKS -> " UNDECIDED: it speaks against what the user said, and they have not decided."
             else -> " NOT CONFIRMED: " + FolderWords.compare(s.from(e), s.dayless(e)).replaceFirstChar(Char::lowercaseChar)
         })
+        if (e.id in s.heldAccounts) append(' ').append(BillsPage.WAITS)
         if (quotes && e.kind != "person" && e.quote.isNotEmpty()) append(" Sentence: \"").append(MailText.header(e.quote)).append('"')
     }
 
@@ -203,7 +204,7 @@ object FolderAsk {
         // All bookings and not what is next, which would change by itself.
         val lines = (if (stops.isEmpty()) top(w) else top(w).filter { !it.startsWith(STANDS) }) + stops.map { line(w, it, false) } + termCardLines(w) + listOfNotNull(
             if (w.folder.kind == Folder.HEALTH) HealthPeople.cardLine(s.health + s.people) else null,
-            s.numbers.filter { it.sure }.take(CARD_NUMBERS).joinToString("; ") { e -> MailText.header(listOf(e.label.ifEmpty { e.words }, FolderState.shown(e)).filter { it.isNotEmpty() }.joinToString(" ")) }.ifEmpty { null }?.let { "Numbers and people: $it" },
+            s.numbers.filter { it.sure }.take(CARD_NUMBERS).joinToString("; ") { e -> MailText.header(listOf(e.label.ifEmpty { e.words }, FolderState.shown(e)).filter { it.isNotEmpty() }.joinToString(" ")) + if (e.id in s.heldAccounts) " (${BillsPage.WAITS})" else "" }.ifEmpty { null }?.let { "Numbers and people: $it" },
             change?.let { (old, new) -> "Last change: ${MailText.header(new.words)}: ${MailText.header(FolderState.shown(new))}, before ${MailText.header(FolderState.shown(old))} [${source(w, new)}]" },
             last?.takeIf { it.id != change?.second?.id }?.let { e -> "Newest: " + MailText.header(listOf(e.words, FolderState.shown(e)).filter { it.isNotEmpty() }.joinToString(": ")) + " [${source(w, e)}]" },
             (s.timeline + s.numbers + s.asks).count { !it.sure }.let { if (it == 0) null else if (it == 1) "1 entry is not confirmed and not in here" else "$it entries are not confirmed and not in here" })

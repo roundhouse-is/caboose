@@ -93,6 +93,13 @@ nonisolated struct FolderState: Sendable {
         dayTrip = trip ?? FolderTrip.of(self, zone, least: 1, doubts: true)
     }
 
+    /// The accounts among `numbers` of the open bills whose page asks which of two accounts is right, see `BillCase.held`.
+    var heldAccounts: Set<Int> {
+        let l = numbers.filter { $0.kind == .number && $0.label == FolderBill.account && !$0.said && !$0.added }
+        guard !l.isEmpty, bills.count > 1 else { return [] }
+        let papers = Set(BillCases.of(self, zone: zone, today: today).filter { $0.held != nil }.flatMap { $0.papers.map(\.mail) })
+        return Set(l.filter { papers.contains($0.mail) }.map(\.id))
+    }
     func day(_ d: Date) -> Day { Day(d, zone) }
     func mail(_ e: FolderEntry) -> FolderMail? { e.said ? nil : mails.first { $0.id == e.mail } }
     /// True for a step or a promise that only says that somebody is away, which is no step at all. The page leaves it out.
