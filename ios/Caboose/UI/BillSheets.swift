@@ -47,6 +47,7 @@ struct BillCopy: View {
     let took: () -> Void
     @State private var copied: String?
     @State private var taps = 0
+    @Environment(\.dynamicTypeSize) private var size
     static func noun(_ title: String) -> String { title == "Reference (CRN)" ? "CRN" : title.lowercased() }
     /// The fields in the order the bank app asks for them.
     static func rows(_ bill: Bill) -> [Row] {
@@ -87,7 +88,9 @@ struct BillCopy: View {
     }
     private func row(_ r: Row) -> some View {
         Button { UIPasteboard.general.string = r.copy; copied = r.title; taps += 1; took(); AccessibilityNotification.Announcement("\(r.title) copied").post() } label: {
-            HStack(spacing: 12) {
+            // Side by side, large text leaves no room for a whole word.
+            let across = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+            across {
                 VStack(alignment: .leading, spacing: 2) { Text(copied == r.title ? "\(r.title), copied" : r.title).voice(.small, copied == r.title ? Ink.text : Ink.soft); Text(r.shown).voice(.body) }.multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
                 HStack(spacing: 6) {
                     Image(systemName: copied == r.title ? "checkmark" : "doc.on.doc").foregroundStyle(Ink.redText).accessibilityHidden(true)
