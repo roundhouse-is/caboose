@@ -73,8 +73,10 @@ internal fun ComputerFilePage(desk: ComputerDesk, folder: String, item: Computer
     LaunchedEffect(fetch) { fetch.go() }
     val view by desk.view.collectAsStateWithLifecycle()
     val paused = view.pause(System.currentTimeMillis() / 1000) != null
-    LaunchedEffect(paused) { if (!paused) fetch.back() }
-    LaunchedEffect(fetch, owner) { owner.repeatOnLifecycle(Lifecycle.State.RESUMED) { fetch.back() } }
+    // Opening the page is no way back to it.
+    val waits = remember(fetch) { mutableStateOf(false) }
+    LaunchedEffect(paused) { if (paused) waits.value = true else if (waits.value) fetch.back() }
+    LaunchedEffect(fetch, owner) { var opens = true; owner.repeatOnLifecycle(Lifecycle.State.RESUMED) { if (opens) opens = false else fetch.back() } }
     DisposableEffect(fetch) { onDispose { ContextEngine.scope.launch { copies.forEach { it.await() }; fetch.close() } } }
     BackHandler(onBack = onBack)
 

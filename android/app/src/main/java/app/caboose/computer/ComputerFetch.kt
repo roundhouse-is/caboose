@@ -135,6 +135,8 @@ class ComputerFetch(
     val step: StateFlow<Step> = steps
     private val one = Mutex()
     private var agreed = false
+    /** The app came to the front while it runs. */
+    @Volatile private var returned = false
     private var parcel: ComputerParcel? = null
     /** The file that the part belongs to. */
     private var sum = ""
@@ -144,20 +146,24 @@ class ComputerFetch(
 
     /** Begins, or goes on from where it is. A second tap while it runs does nothing. [mobileToo]: the person said yes to mobile data. */
     suspend fun go(mobileToo: Boolean = false) = withContext(Dispatchers.IO) {
-        if (!one.tryLock()) return@withContext
-        try {
-            if (mobileToo) agreed = true
-            if (steps.value is Step.Here) return@withContext
-            steps.value = try { fetch() } catch (e: NotKept) { if (free() < ComputerFileRules.SPARE) Step.Not(Why.NoSpaceHere(parcel?.bytes ?: item.bytes)) else Step.Not(Why.NotWritten) }
-            if (steps.value is Step.Here) parcel?.let { have(it.parcel) }
-        } finally { one.unlock() }
+        do {
+            if (!one.tryLock()) return@withContext
+            try { once(mobileToo) } finally { one.unlock() }
+        } while (returned && lost)
     }
+    private suspend fun once(mobileToo: Boolean) {
+        returned = false
+        if (mobileToo) agreed = true
+        if (steps.value is Step.Here) return
+        steps.value = try { fetch() } catch (e: NotKept) { if (free() < ComputerFileRules.SPARE) Step.Not(Why.NoSpaceHere(parcel?.bytes ?: item.bytes)) else Step.Not(Why.NotWritten) }
+        if (steps.value is Step.Here) parcel?.let { have(it.parcel) }
+    }
+    private val said get() = ((steps.value as? Step.Not)?.why as? Why.There)?.said
+    /** It ended with the connection, perhaps before the first byte, while the computer was still reading the file. */
+    private val lost get() = (steps.value as? Step.Not)?.why is Why.BrokeOff || said == ComputerDesk.Said.NotReached
 
-    /** The app is in front again, or a pause is over. What ended with the connection in the meantime goes on by itself, also when the computer was still reading the file. */
-    suspend fun back() {
-        val why = (steps.value as? Step.Not)?.why; val said = (why as? Why.There)?.said
-        if (why is Why.BrokeOff || said is ComputerDesk.Said.Paused || said == ComputerDesk.Said.NotReached) go()
-    }
+    /** The app is in front again, or a pause is over. What ended with the connection in the meantime goes on by itself. The phone can hear of the break only after this. */
+    suspend fun back() { returned = true; if (lost || said is ComputerDesk.Said.Paused) go() }
 
     /** The page is left. Nothing of it stays, but for what was kept. */
     suspend fun close() = withContext(NonCancellable + Dispatchers.IO) { one.withLock { dir.deleteRecursively() } }

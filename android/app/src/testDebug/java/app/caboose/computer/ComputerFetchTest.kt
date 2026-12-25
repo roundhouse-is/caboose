@@ -102,6 +102,15 @@ class ComputerFetchTest {
         f.go(); assertEquals(ComputerFetch.Why.There(ComputerDesk.Said.NotReached), f.why)
         pretend.set(""); f.back(); assertEquals(PretendComputers.NOTES, f.here.file.readText())
         pretend.set("later"); val told = fetch("Notes.txt", dir = File(dir.newFolder(), "x")); told.go(); pretend.set(""); told.back()
+    /** The system may stop the app in the background, so it can be in front again before it hears that the line broke. */
+    @Test fun aBreakThatIsHeardAfterComingBackGoesOnToo() = runBlocking {
+        connect(); pretend.set("slow"); val f = fetch(FILM)
+        val run = launch(Dispatchers.Default) { f.go() }
+        withTimeout(10_000) { f.step.first { it == ComputerFetch.Step.Going(24 * MB, 48 * MB) } }
+        f.back(); pretend.set(""); run.join()
+        assertEquals(48 * MB, f.here.file.length()); assertEquals(listOf(0L, 24 * MB), from); assertEquals(listOf(FILM), opened)
+    }
+
         assertEquals("what the computer said stays", ComputerFetch.Why.There(ComputerDesk.Said.Later(240)), told.why)
     }
 
