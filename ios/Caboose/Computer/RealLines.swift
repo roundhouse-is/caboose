@@ -223,7 +223,24 @@ nonisolated final class RealLines: ComputerMeeting {
             try await greet()
             return try await ask("GET", "/caboose/\(contract)/state") { ContractReading.read(ComputerState.self, try await Self.text($0, LineRules.state)) }
         }
-        func call(_ contract: Int, _ call: ComputerCall, id: String) async throws -> ComputerCallResult? {
+        /// A computer that has not caught up with this phone says so, and a moment later the same is fine.
+        private func patiently<T: Sendable>(_ ask: () async throws -> T) async throws -> T {
+            for _ in 1..<LineRules.patience {
+                let wait: Duration
+                do {
+                    let said = try await ask()
+                    guard case .fault(let f)? = said as? ComputerCallResult, let one = LineRules.waits(f.why, f.seconds) else { return said }
+                    wait = one
+                } catch let e as ComputerRefused {
+                    guard let one = LineRules.waits(e.refusal.why, e.refusal.seconds) else { throw e }
+                    wait = one
+                }
+                try await Task.sleep(for: wait)
+            }
+            return try await ask()
+        }
+        func call(_ contract: Int, _ call: ComputerCall, id: String) async throws -> ComputerCallResult? { try await patiently { try await once(contract, call, id: id) } }
+        private func once(_ contract: Int, _ call: ComputerCall, id: String) async throws -> ComputerCallResult? {
             try await greet()
             let body = try JSONEncoder().encode(ComputerCalled(id: id, call: call))
             let bound = if case .open = call { ComputerBound.answer * ComputerBound.reads } else { ComputerBound.answer }
@@ -231,12 +248,14 @@ nonisolated final class RealLines: ComputerMeeting {
         }
         func parcel(_ contract: Int, _ parcel: ComputerId, from: Int64, take: @escaping @MainActor (Data) async throws -> Void) async throws -> Bool? {
             guard let path = ContractRules.parcelPath(parcel) else { return false }
-            try await greet()
-            return try await ask("GET", "/caboose/\(contract)/\(path)", from > 0 ? [Header(name: "range", value: "bytes=\(from)-")] : []) { reply in
-                switch reply.status() {
-                case from > 0 ? 206 : 200: while let piece = try await Self.next(reply) { try await take(piece) }; return true
-                case 404, 410: return false
-                default: if let refusal = Refusal.read(try await Self.text(reply, LineRules.call)) { throw ComputerRefused(refusal: refusal) }; return nil
+            return try await patiently {
+                try await greet()
+                return try await ask("GET", "/caboose/\(contract)/\(path)", from > 0 ? [Header(name: "range", value: "bytes=\(from)-")] : []) { reply -> Bool? in
+                    switch reply.status() {
+                    case from > 0 ? 206 : 200: while let piece = try await Self.next(reply) { try await take(piece) }; return true
+                    case 404, 410: return false
+                    default: if let refusal = Refusal.read(try await Self.text(reply, LineRules.call)) { throw ComputerRefused(refusal: refusal) }; return nil
+                    }
                 }
             }
         }

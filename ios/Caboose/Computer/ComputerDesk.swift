@@ -409,6 +409,8 @@ nonisolated protocol ComputerChanges: Sendable {
             case .tooLong: .tooLarge
             case .paused: .paused(until: f.until.map { Int($0) })
             case .gettingReady, .noRoom, .busy: .later(seconds: f.seconds)
+            // Without a time it is a limit, such as one of 500 files.
+            case .tooMany: f.seconds.map { .later(seconds: $0) } ?? .failed
             case .notAllowed: .notAllowed
             case .notFound: inside ? .notThere : .notAllowed
             case .folderAway: .folderAway(since: away?.since)

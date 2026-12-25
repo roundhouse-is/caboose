@@ -5,6 +5,8 @@ import app.caboose.computer.line.PairingFault
 import app.caboose.computer.line.WhyNot
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /** What the phone makes of the line to a computer. The iPhone app has the same rules, held by `computer/line.json`. */
 object LineRules {
@@ -64,6 +66,14 @@ object LineRules {
     fun answer(ok: Boolean, text: String, id: String): ComputerCallResult? =
         if (ok) ContractReading.read<ComputerAnswered>(text)?.takeIf { it.id == id }?.result
         else Refusal.read(text)?.let { ComputerCallResult.Fault(ComputerFault(it.why, it.seconds, it.until)) }
+
+    /**
+     * How long to wait before the same is asked again by itself, or null when a person hears of it. A computer that has not caught up with this
+     * phone says a second. A longer time is no hiccup.
+     */
+    fun waits(why: ComputerWhy, seconds: Int?): Duration? = seconds?.takeIf { why == ComputerWhy.TooMany && it in 1..2 }?.seconds
+    /** So many times in a row. */
+    const val PATIENCE = 5
 
     /** The messages in what comes piece by piece. Each stands on one line. */
     class Events(/** A line without an end does not fill the memory. */ private val most: Int = STATE) {

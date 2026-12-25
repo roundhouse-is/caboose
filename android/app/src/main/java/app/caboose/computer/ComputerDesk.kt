@@ -298,6 +298,8 @@ class ComputerDesk(
                 ComputerWhy.TooLong -> Said.TooLarge
                 ComputerWhy.Paused -> Said.Paused(result.content.until)
                 ComputerWhy.GettingReady, ComputerWhy.NoRoom, ComputerWhy.Busy -> Said.Later(result.content.seconds)
+                // Without a time it is a limit, such as one of 500 files.
+                ComputerWhy.TooMany -> result.content.seconds?.let { Said.Later(it) } ?: Said.Failed
                 ComputerWhy.NotAllowed -> Said.NotAllowed
                 ComputerWhy.NotFound -> if (inside) Said.NotThere else Said.NotAllowed
                 ComputerWhy.FolderAway -> Said.FolderAway(away?.since)

@@ -100,5 +100,13 @@
     { "status": 503, "body": { "why": "paused", "until": 1766603400 }, "is": { "type": "fault", "content": { "why": "paused", "until": 1766603400 } } },
     { "status": 403, "body": { "why": "aNewReason", "seconds": 5 }, "is": { "type": "fault", "content": { "why": "failed", "seconds": 5 } } },
     { "status": 500, "body": "no JSON", "is": null }
+  ],
+  "waits": [
+    { "why": "tooMany", "seconds": 1, "waits": 1 },
+    { "why": "tooMany", "seconds": 2, "waits": 2 },
+    { "why": "tooMany", "seconds": 0, "waits": null },
+    { "why": "tooMany", "seconds": 30, "waits": null },
+    { "why": "tooMany", "waits": null },
+    { "why": "busy", "seconds": 1, "waits": null }
   ]
 }

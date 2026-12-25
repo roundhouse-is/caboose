@@ -90,6 +90,15 @@ nonisolated enum LineRules {
         return Refusal.read(text).map { .fault(.init(why: $0.why, seconds: $0.seconds, until: $0.until.map { Int64($0) })) }
     }
 
+    /// How long to wait before the same is asked again by itself, or nil when a person hears of it. A computer that has not caught up with this
+    /// phone says a second. A longer time is no hiccup.
+    static func waits(_ why: ComputerWhy, _ seconds: Int?) -> Duration? {
+        guard why == .tooMany, let seconds, (1...2).contains(seconds) else { return nil }
+        return .seconds(seconds)
+    }
+    /// So many times in a row.
+    static let patience = 5
+
     /// Whether a network of this phone is a private one such as Tailscale: a tunnel with an address of the kind that those give out. Some mobile
     /// providers give their customers the same, on another kind of network.
     static func isTunnel(_ network: String, _ address: [UInt8]) -> Bool { network.hasPrefix("utun") && address.count == 4 && address[0] == 100 && address[1] & 0xC0 == 64 }

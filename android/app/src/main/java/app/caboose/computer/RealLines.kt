@@ -17,6 +17,7 @@ import app.caboose.computer.line.RequestFault
 import app.caboose.computer.line.WhyNot
 import app.caboose.computer.line.pair
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
@@ -178,20 +179,34 @@ class RealLines(
 
         suspend fun state(contract: Int): ComputerState? { greet(); return ask("GET", "/caboose/$contract/state") { ContractReading.read<ComputerState>(it.text(LineRules.STATE)) } }
 
-        suspend fun call(contract: Int, call: ComputerCall, id: String): ComputerCallResult? {
+        /** A computer that has not caught up with this phone says so, and a moment later the same is fine. */
+        private suspend fun <T> patiently(ask: suspend () -> T): T {
+            repeat(LineRules.PATIENCE - 1) {
+                val wait = try {
+                    val said = ask()
+                    (said as? ComputerCallResult.Fault)?.content?.let { LineRules.waits(it.why, it.seconds) } ?: return said
+                } catch (e: ComputerRefused) { LineRules.waits(e.refusal.why, e.refusal.seconds) ?: throw e }
+                delay(wait)
+            }
+            return ask()
+        }
+
+        suspend fun call(contract: Int, call: ComputerCall, id: String): ComputerCallResult? = patiently {
             greet()
-            return ask("POST", "/caboose/$contract/call", listOf(Header("content-type", "application/json")), Json.encodeToString(ComputerCalled(id, call)),
+            ask("POST", "/caboose/$contract/call", listOf(Header("content-type", "application/json")), Json.encodeToString(ComputerCalled(id, call)),
                 bound = ComputerBound.ANSWER * if (call is ComputerCall.Open) ComputerBound.READS else 1) { LineRules.answer(it.ok, it.text(LineRules.most(call)), id) }
         }
 
         suspend fun parcel(contract: Int, parcel: ComputerId, from: Long, take: suspend (ByteArray) -> Unit): Boolean? {
             val path = ContractRules.parcelPath(parcel) ?: return false
-            greet()
-            return ask("GET", "/caboose/$contract/$path", if (from > 0) listOf(Header("range", "bytes=$from-")) else emptyList()) { reply ->
-                when (reply.status().toInt()) {
-                    if (from > 0) 206 else 200 -> { while (true) take(reply.next() ?: break); true }
-                    404, 410 -> false
-                    else -> { Refusal.read(reply.text(LineRules.CALL))?.let { throw ComputerRefused(it) }; null }
+            return patiently {
+                greet()
+                ask("GET", "/caboose/$contract/$path", if (from > 0) listOf(Header("range", "bytes=$from-")) else emptyList()) { reply ->
+                    when (reply.status().toInt()) {
+                        if (from > 0) 206 else 200 -> { while (true) take(reply.next() ?: break); true }
+                        404, 410 -> false
+                        else -> { Refusal.read(reply.text(LineRules.CALL))?.let { throw ComputerRefused(it) }; null }
+                    }
                 }
             }
         }

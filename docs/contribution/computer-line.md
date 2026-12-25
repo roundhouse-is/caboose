@@ -73,6 +73,7 @@ The first command copies the files that `line/layer/SHA256SUMS` lists out of tha
 - The app pairs, asks and keeps lines in one file on each phone, `RealLines`. What it decides without a line stands in `LineRules`, and both phones test it with the cases in `android/app/src/test/resources/computer/line.json`.
 - A phone says which model it is with the first question of each line, and not again: it cannot change while the app runs.
 - A key of the line goes only into the line. `PlainLine`, which has no lock, takes the keys of the pretend program and no other.
+- A computer that has not caught up says `tooMany` with one or two seconds. `RealLines` waits and sends the same call with the same id again, five times at most. Everything else is said to the person.
 - Each question has its own limit for the answer: a greeting and a call that names one thing 64 KB, the state 4 MB, a list 8 MB. A file ends at the first byte beyond the size that the computer named.
 - A fault in the library ends one try or one open line. The line then waits and tries again.
 - The phone listens on no port. A request goes straight into the line.

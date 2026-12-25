@@ -59,6 +59,12 @@ private final class Here {}
             #expect(LineRules.answer(ok: c["status"]?.count == 200, body.encoded, id: "k-1") == ContractReading.read(ComputerCallResult.self, known.encoded), "\(c)")
         }
     }
+    @Test func onlyAMomentIsWaitedForByItself() throws {
+        for c in try of("waits") {
+            let why = try #require(ComputerWhy(rawValue: c["why"]?.text ?? ""))
+            #expect(LineRules.waits(why, c["seconds"]?.count) == c["waits"]?.count.map { .seconds($0) }, "\(c)")
+        }
+    }
     @Test func aTunnelIsKnownByItsKindAndItsAddress() {
         #expect(LineRules.isTunnel("utun4", [100, 64, 0, 2])); #expect(LineRules.isTunnel("utun0", [100, 127, 255, 255]))
         // A mobile provider, another tunnel, and what only looks like one of these addresses.
@@ -122,6 +128,8 @@ private final class Here {}
             var atRest: (@Sendable () -> Void)?
             /// How long each call may take, in milliseconds.
             var bounds: [UInt64] = []
+            /// The id of each call.
+            var ids: [String] = []
             var more: [String: @Sendable (Computer) throws -> Said] = [:], lives: [Said] = []
         }
         let its: Watched<Is>
@@ -148,6 +156,7 @@ private final class Here {}
         override func networkChanged() { goes(.open) }
         override func request(method: String, path: String, headers: [Header], body: Data?, boundMs: UInt64, stop: LineStop?) async throws -> Reply {
             #expect((1...1_800_000).contains(boundMs), "no bound")
+            if path.hasSuffix("/call"), let id = JSON.parse(String(decoding: body ?? Data(), as: UTF8.self))?["id"]?.text { its.change { $0.ids.append(id) } }
             if path.hasSuffix("/call") { its.change { $0.bounds.append(boundMs) } }
             try await its.first { $0.line.line == .open }
             its.change { $0.asked.append("\(method) \(path)"); $0.headers += headers }
@@ -542,6 +551,23 @@ private final class Here {}
         let rig = try Rig(), store = store(), computer = try await connected(rig, store), desk = desk(rig, store)
         computer.its.change { $0.more["call"] = { _ in throw RequestFault.TooLarge } }; #expect(await desk.remove("f-9") == .tooLarge)
         computer.its.change { $0.more["call"] = { _ in Said(413, #"{"why":"tooLong"}"#).ends() } }; #expect(await desk.remove("f-9") == .tooLarge)
+    }
+
+    /// It has not caught up with this phone. Nobody hears of it, unless it goes on and on.
+    @Test func aComputerThatNeedsAMomentIsAskedAgain() async throws {
+        let rig = try Rig(), store = store(), computer = try await connected(rig, store), desk = desk(rig, store), asked = Watched(0)
+        @Sendable nonisolated func held(_ seconds: String = #","seconds":1"#) -> Said { asked.change { $0 += 1 }; return Said(429, #"{"why":"tooMany"\#(seconds)}"#).ends() }
+        computer.its.change { $0.ids = []; $0.more["call"] = { c in c.its.change { $0.more["call"] = nil }; return held() } }
+        #expect(await desk.remove("f-9") == .done)
+        let ids = computer.its.value.ids
+        #expect(ids.count == 2); #expect(Set(ids).count == 1, "the same call")
+        asked.change { $0 = 0 }
+        computer.its.change { $0.more["p-1"] = { _ in asked.value == 0 ? held() : Said(200, "abc").ends() } }
+        #expect(await desk.bytes("p-1", from: 0) { _ in } == .done); #expect(asked.value == 1)
+        asked.change { $0 = 0 }; computer.its.change { $0.more["call"] = { _ in held() } }
+        #expect(await desk.remove("f-9") == .later(seconds: 1)); #expect(asked.value == LineRules.patience)
+        asked.change { $0 = 0 }; computer.its.change { $0.more["call"] = { _ in held("") } }
+        #expect(await desk.remove("f-9") == .failed); #expect(asked.value == 1)
     }
 
     /// The line asks before each try, because a tunnel can be switched on at any time.

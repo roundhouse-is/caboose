@@ -69,6 +69,10 @@ class RealLinesTest {
         val said = LineRules.answer(c.getValue("status").jsonPrimitive.int == 200, c.getValue("body").toString(), "k-1")
         assertEquals("$c", c.getValue("is").takeIf { it != JsonNull }?.let { ContractReading.read<ComputerCallResult>(it.toString()) }, said)
     }
+    @Test fun onlyAMomentIsWaitedForByItself() = of("waits").forEach { c ->
+        val why = ComputerWhy.entries.first { it.string == c.word("why") }
+        assertEquals("$c", c.word("waits")?.toInt()?.seconds, LineRules.waits(why, c.word("seconds")?.toInt()))
+    }
     @Test fun anAnswerIsOnlyAsLongAsThatQuestionNeeds() {
         val most = all.getValue("most").jsonObject
         assertEquals(listOf("hello", "state", "call", "list").map { most.getValue(it).jsonPrimitive.int }, listOf(LineRules.HELLO, LineRules.STATE, LineRules.CALL, LineRules.LIST))
@@ -98,6 +102,8 @@ class RealLinesTest {
         val asked = CopyOnWriteArrayList<String>()
         val headers = CopyOnWriteArrayList<Header>()
         val calls = MutableStateFlow(0)
+        /** Gets the id of each call. */
+        @Volatile var heard: (String) -> Unit = {}
         /** How long each call may take, in milliseconds. */
         val bounds = CopyOnWriteArrayList<Long>()
         @Volatile var dials = 0
@@ -126,6 +132,7 @@ class RealLinesTest {
         override suspend fun request(method: String, path: String, headers: List<Header>, body: ByteArray?, boundMs: ULong, stop: Stop?): Reply {
             assertTrue("no bound", boundMs in 1uL..1_800_000uL); if (path.endsWith("/call")) bounds += boundMs.toLong()
             now.first { it.line == LineIs.OPEN }
+            if (path.endsWith("/call")) heard(Json.parseToJsonElement(body!!.decodeToString()).jsonObject["id"]!!.jsonPrimitive.content)
             asked += "$method $path"; this.headers += headers; calls.value++
             val short = path.substringBefore('?').substringAfterLast('/')
             return more[short]?.invoke() ?: when (short) {
@@ -427,6 +434,23 @@ class RealLinesTest {
         val lines = lines(); val computer = connected(lines); val desk = desk(lines)
         computer.more["call"] = { throw RequestFault.TooLarge() }; assertEquals(ComputerDesk.Said.TooLarge, desk.remove("f-9"))
         computer.more["call"] = { Said(413, "{\"why\":\"tooLong\"}").ends() }; assertEquals(ComputerDesk.Said.TooLarge, desk.remove("f-9"))
+    }
+
+    /** It has not caught up with this phone. Nobody hears of it, unless it goes on and on. */
+    @Test fun aComputerThatNeedsAMomentIsAskedAgain() = soon {
+        val lines = lines(); val computer = connected(lines); val desk = desk(lines)
+        val held = { Said(429, "{\"why\":\"tooMany\",\"seconds\":1}").ends() }
+        computer.more["call"] = { computer.more.remove("call"); held() }
+        val ids = mutableListOf<String>(); computer.heard = { ids += it }
+        assertEquals(ComputerDesk.Said.Done, desk.remove("f-9"))
+        assertEquals("the same call", 1, ids.toSet().size); assertEquals(2, ids.size)
+        var asked = 0
+        computer.more["p-1"] = { if (asked++ == 0) held() else Said(200, "abc").ends() }
+        assertEquals(ComputerDesk.Said.Done, desk.bytes("p-1", 0) {}); assertEquals(2, asked)
+        asked = 0; computer.more["call"] = { asked++; held() }
+        assertEquals(ComputerDesk.Said.Later(1), desk.remove("f-9")); assertEquals(LineRules.PATIENCE, asked)
+        asked = 0; computer.more["call"] = { asked++; Said(429, "{\"why\":\"tooMany\"}").ends() }
+        assertEquals(ComputerDesk.Said.Failed, desk.remove("f-9")); assertEquals(1, asked)
     }
 
     /** The line asks before each try, because a tunnel can be switched on at any time. */
