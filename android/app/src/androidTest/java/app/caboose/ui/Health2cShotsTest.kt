@@ -364,11 +364,12 @@ class Health2cShotsTest {
         shoot("bring") {
             page.waitUntil(8_000) { page.onAllNodesWithText(endText).fetchSemanticsNodes().isNotEmpty() }
         }
+        // This page has no server, so it has no Message box at the foot, where Ask about this was; it waits for a heading.
         shoot("page") {
-            page.waitUntil(8_000) { page.onAllNodesWithText("Ask about this").fetchSemanticsNodes().isNotEmpty() }
+            page.waitUntil(8_000) { page.onAllNodesWithText("DIAGNOSES").fetchSemanticsNodes().isNotEmpty() }
         }
         shoot("page-diagnoses") {
-            page.waitUntil(8_000) { page.onAllNodesWithText("Ask about this").fetchSemanticsNodes().isNotEmpty() }
+            page.waitUntil(8_000) { page.onAllNodesWithText("DIAGNOSES").fetchSemanticsNodes().isNotEmpty() }
             page.onNodeWithText("Verdacht auf Gastritis").performScrollTo()
             page.onNodeWithText("DIAGNOSES").performScrollTo()
             page.onNodeWithText("Arterielle Hypertonie").assertIsDisplayed()
