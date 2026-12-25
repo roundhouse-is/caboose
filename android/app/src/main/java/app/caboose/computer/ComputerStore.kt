@@ -4,6 +4,7 @@ import android.content.Context
 import app.caboose.data.Opened
 import app.caboose.data.SecretBox
 import app.caboose.data.VaultBox
+import app.caboose.ui.PhonePickKey
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.Serializable
@@ -22,7 +23,7 @@ class AnotherComputer : IOException("Another computer has this id.")
  * backup. What was shown and which ends are open lie in one file, so none is ever without the other. A state is not kept, because it is old
  * by then. Every change is on the disk before the book has it: a `seen` of the book is never ahead of the disk.
  */
-class ComputerStore(private val dir: File, private val box: SecretBox = VaultBox) {
+class ComputerStore(private val dir: File, private val box: SecretBox = VaultBox, /** Takes away each [PickKey] but those of these computers. */ private val picks: (Set<ComputerId>) -> Unit = {}) {
     @Serializable
     private data class Saved(
         val id: ComputerId, val pairing: String, val name: String?, val access: ComputerStanding, val shown: Long, val ends: Map<Long, OpenEnd>,
@@ -53,13 +54,14 @@ class ComputerStore(private val dir: File, private val box: SecretBox = VaultBox
     /** A file that cannot be read is an error: written over, every connection would be lost. */
     val book: ComputerBook @Synchronized get() = open ?: read().also { open = it }
 
-    /** A damaged entry costs only itself. Works of a computer that is not there are left from a [disconnect] that broke off. */
+    /** A damaged entry costs only itself. Works and keys of a computer that is not there are left from a [disconnect] that broke off. */
     private fun read(): ComputerBook {
         val known = if (!file.exists()) Known() else file.readText().let { t -> runCatching { json.decodeFromString<Known>(t) }.getOrNull() }
         val read = known?.computers.orEmpty().mapNotNull { e -> runCatching { json.decodeFromJsonElement(Saved.serializer(), e) }.getOrNull() }
         worksLost = known?.lostWorks == true
         if (known == null || read.size < known.computers.size) write(read, true) else { saved = read; lost = known.lost }
-        runCatching { keep.only(read.map { it.id }.toSet()) }
+        val ids = read.map { it.id }.toSet()
+        runCatching { keep.only(ids) }; runCatching { picks(ids) }
         return ComputerBook(read.map { KnownComputer(it.id, it.pairing, it.name, it.access, null, it.shown, it.ends, it.gaveUp, it.confirmed, it.contact, it.goodbye, it.unchecked, ways = it.ways, services = it.services) })
     }
 
@@ -129,7 +131,7 @@ class ComputerStore(private val dir: File, private val box: SecretBox = VaultBox
     @Synchronized fun uses(code: String) { used += code }
 
     /** Nothing of it stays on this phone. When it breaks off, the next start takes away what is left. */
-    @Synchronized fun disconnect(id: ComputerId) { met.remove(id); save(book.without(id)); keep.without(id) }
+    @Synchronized fun disconnect(id: ComputerId) { met.remove(id); save(book.without(id)); runCatching { picks(book.computers.map { it.id }.toSet()) }; keep.without(id) }
 
     /** [joined] has the own key sealed already. */
     private fun save(new: ComputerBook, joined: Pair<ComputerId, Keys>? = null) {
@@ -153,6 +155,6 @@ class ComputerStore(private val dir: File, private val box: SecretBox = VaultBox
         private const val TEN_MINUTES = 600
         private val json = Json { ignoreUnknownKeys = true }
         @Volatile private var one: ComputerStore? = null
-        fun get(ctx: Context) = one ?: synchronized(this) { one ?: ComputerStore(File(ctx.applicationContext.noBackupFilesDir, "computer")).also { one = it } }
+        fun get(ctx: Context) = one ?: synchronized(this) { one ?: ComputerStore(File(ctx.applicationContext.noBackupFilesDir, "computer"), picks = PhonePickKey::keepOnly).also { one = it } }
     }
 }

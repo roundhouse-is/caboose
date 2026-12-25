@@ -50,6 +50,15 @@ class ComputerStoreTest {
         assertFalse(file.readText().contains("key-1"))
     }
 
+    /** The keys that pick a file, by the computers that keep theirs. */
+    @Test fun theKeyThatPicksFilesGoesWithItsComputer() {
+        val kept = mutableListOf<Set<ComputerId>>(); fun store() = ComputerStore(dir, PlainBox(), kept::add)
+        val store = store().pairs("c-1").pairs("c-2", "key-2"); kept.clear()
+        store.disconnect("c-1"); assertEquals(listOf(setOf("c-2")), kept)
+        store.disconnect("c-2"); assertEquals(emptySet<ComputerId>(), kept.last())
+        kept.clear(); store().book; assertEquals("one that a broken disconnect left", listOf(emptySet<ComputerId>()), kept)
+    }
+
     @Test fun whatWasShownAndTheOpenEndsAreKeptTogether() {
         val store = paired()
         store.hear { it.hears("c-1", ended(5, "w-1"), 110).book }

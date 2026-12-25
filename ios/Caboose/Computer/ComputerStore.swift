@@ -7,6 +7,8 @@ nonisolated struct ComputerKeys: Sendable {
     /// The marks of all that are there. Nil when that cannot be read.
     var all: @Sendable () -> [String]? = { Keychain.accounts(in: .computer) }
     var remove: @Sendable (String) -> Void = { Keychain.remove($0, in: .computer) }
+    /// Takes away each `PickKey` but those of these computers.
+    var picks: @Sendable (Set<ComputerId>) -> Void = { PhonePickKey.keepOnly($0) }
 }
 
 /// Disconnected, or connected anew: what still comes over the line of before changes nothing.
@@ -81,7 +83,8 @@ nonisolated final class ComputerStore: @unchecked Sendable {
         let read = (known?.computers ?? []).compactMap(\.saved)
         worksLost = known?.lostWorks == true
         if let known, read.count == known.computers.count { saved = read; lost = known.lost } else { try write(read, lost: true) }
-        try? keep.only(Set(read.map(\.id)))
+        let ids = Set(read.map(\.id))
+        try? keep.only(ids); keys.picks(ids)
         let pairings = Set(read.map(\.pairing))
         for pairing in keys.all() ?? [] where !pairings.contains(pairing) { keys.remove(pairing) }
         return ComputerBook(read.map {
@@ -180,6 +183,7 @@ nonisolated final class ComputerStore: @unchecked Sendable {
             new.remove(id)
             try save(new)
             if let old { keys.remove(old) }
+            keys.picks(Set(new.computers.map(\.id)))
             try keep.without(id)
         }
     }

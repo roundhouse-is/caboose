@@ -446,7 +446,7 @@ private struct AnyFilePage: View {
     private func search() {
         guard !going, !blank, locks == true else { return }
         going = true; said = nil; typing = false
-        Task { said = if let mine = await key.open() { await shelf.desk(id).find(words, pickKey: mine) } else { .failed }; going = false }
+        Task { said = if let mine = await key.open(id) { await shelf.desk(id).find(words, pickKey: mine) } else { .failed }; going = false }
     }
 
     var body: some View {
@@ -457,7 +457,7 @@ private struct AnyFilePage: View {
             else if locks == false { SaidPanel(ComputerPageWords.noLock) }
             else { finds(name) }
         }
-        .onSubmit(search).task { locks = await key.open() != nil }
+        .onSubmit(search).task { locks = await key.open(id) != nil }
         // Switched on again there: the page of before that says nothing any more.
         .onChange(of: view.allFiles) { _, _ in if said == .notSwitchedOn { said = nil } }
         .task(id: id) { await desk.watch() }.modifier(Online(on: $network))

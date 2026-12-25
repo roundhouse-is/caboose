@@ -156,8 +156,8 @@ class PretendComputers(words: String) : ComputerMeeting, ComputerStandIn, PickKe
         initVerify(java.security.KeyFactory.getInstance("EC").generatePublic(java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(introduced))))
         update(ContractRules.pickText(FIRST, take.list, take.file)!!.toByteArray()); verify(java.util.Base64.getDecoder().decode(take.proof))
     }
-    override suspend fun public() = if ("nolock" in going) null else java.util.Base64.getEncoder().encodeToString(hand.public.encoded)
-    override suspend fun sign(text: String, file: String, from: String) = if ("nohand" in going) null
+    override suspend fun public(computer: ComputerId) = if ("nolock" in going) null else java.util.Base64.getEncoder().encodeToString(hand.public.encoded)
+    override suspend fun sign(text: String, computer: ComputerId, file: String, from: String) = if ("nohand" in going) null
         else java.security.Signature.getInstance("SHA256withECDSA").run { initSign(hand.private); update(text.toByteArray()); java.util.Base64.getEncoder().encodeToString(sign()) }
 
     /** What this phone is said to be like, for the words about mobile data and about a full phone. */

@@ -53,6 +53,22 @@ import Testing
         #expect(try !text().contains("key-1"))
     }
 
+    /// The keys that pick a file, by the computers that keep theirs.
+    @Test func theKeyThatPicksFilesGoesWithItsComputer() throws {
+        let kept = Mutex<[Set<ComputerId>]>([])
+        func store() -> ComputerStore { var keys = drawer.box; keys.picks = { ids in kept.withLock { $0.append(ids) } }; return ComputerStore(folder, keys: keys) }
+        let first = try pair(pair(store()), "c-2", key: "key-2"); kept.withLock { $0 = [] }
+        try first.disconnect("c-1"); #expect(kept.withLock { $0 } == [["c-2"]])
+        try first.disconnect("c-2"); #expect(kept.withLock { $0.last } == [])
+        kept.withLock { $0 = [] }; _ = try store().book; #expect(kept.withLock { $0 } == [[]], "one that a broken disconnect left")
+    }
+    @Test func eachComputerHasAKeyOfItsOwnInTheKeychain() throws {
+        defer { for id in ["pick-a", "pick-b"] { Keychain.remove(id, in: .pick) } }
+        for id in ["pick-a", "pick-b"] { try Keychain.save("x", for: id, in: .pick) }
+        PhonePickKey.keepOnly(["pick-b"])
+        #expect(Keychain.read("pick-a", in: .pick) == nil && Keychain.read("pick-b", in: .pick) == "x")
+    }
+
     @Test func whatWasShownAndTheOpenEndsAreKeptTogether() throws {
         let store = try paired()
         try hear(store) { _ = $0.hears("c-1", self.ended(5, "w-1"), now: 110) }

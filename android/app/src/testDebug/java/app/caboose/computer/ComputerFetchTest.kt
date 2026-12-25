@@ -74,7 +74,7 @@ class ComputerFetchTest {
 
     /** Any file of the computer: found, confirmed by the person, and then fetched like one of a folder. */
     @Test fun aFileFromAnywhereComesOnlyWithTheHandOfThePerson() = runBlocking {
-        connect(); val desk = desk(); val mine = pretend.public()!!; val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<Application>()
+        connect(); val desk = desk(); val mine = pretend.public(PretendComputers.FIRST)!!; val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<Application>()
         fun fetch(f: ComputerFound) = ComputerFetch.of(ctx, desk, PretendComputers.FIRST, f.list, f.files.first(), pretend, "Studio")
         suspend fun end(words: String, f: ComputerFetch): ComputerFetch.Step { pretend.set(words); f.go(); return f.step.value }
         fun not(said: ComputerDesk.Said) = ComputerFetch.Step.Not(ComputerFetch.Why.There(said))
@@ -89,9 +89,9 @@ class ComputerFetchTest {
     /** Asking for the hand covers the app, so the page is in front again each time. That is no wish for another try. */
     @Test fun onlyATapAsksForTheHandAgain() = runBlocking<Unit> {
         connect(); val desk = desk(); val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<Application>()
-        pretend.set("anyfile"); val found = (desk.find("notes", pretend.public()!!) as ComputerDesk.Said.Found).found
+        pretend.set("anyfile"); val found = (desk.find("notes", pretend.public(PretendComputers.FIRST)!!) as ComputerDesk.Said.Found).found
         var hands = 0; lateinit var f: ComputerFetch; var under = {}
-        val hand = object : PickKey by pretend { override suspend fun sign(text: String, file: String, from: String): String? { check(++hands < 5) { "asked again and again" }; under(); f.back(); return pretend.sign(text, file, from) } }
+        val hand = object : PickKey by pretend { override suspend fun sign(text: String, computer: ComputerId, file: String, from: String): String? { check(++hands < 5) { "asked again and again" }; under(); f.back(); return pretend.sign(text, computer, file, from) } }
         f = ComputerFetch.of(ctx, desk, PretendComputers.FIRST, found.list, found.files.first(), hand, "Studio")
         under = { pretend.set("off") }; f.go()
         assertEquals(ComputerFetch.Why.There(ComputerDesk.Said.NotReached), f.why); assertEquals(1, hands)

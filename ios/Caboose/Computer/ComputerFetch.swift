@@ -221,7 +221,7 @@ actor ComputerPart {
     /// One that was found anywhere. The person confirms it each time that the computer is asked for it.
     convenience init(_ desk: ComputerDesk, computer: ComputerId, list: ComputerId, _ file: ComputerFoundFile, key: any PickKey, from: String) {
         self.init(desk, ComputerItem(name: file.name, path: file.name, files: nil, bytes: file.bytes, changed: file.changed), confirms: true) {
-            guard let text = ContractRules.pickText(computer: computer, list: list, file: file.file), let proof = await key.sign(text, file: file.name, from: from) else { return .notConfirmed }
+            guard let text = ContractRules.pickText(computer: computer, list: list, file: file.file), let proof = await key.sign(text, computer, file: file.name, from: from) else { return .notConfirmed }
             return await desk.take(list, file.file, proof: proof)
         }
     }
