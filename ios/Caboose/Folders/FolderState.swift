@@ -585,6 +585,8 @@ nonisolated struct FolderState: Sendable {
     /// `e` says what the person changed or took out with `d`.
     private static func repeats(_ e: FolderEntry, _ d: FolderEntry) -> Bool {
         guard e.kind == d.kind else { return false }
+        // A bill of another mail is the same one by its number, or by its sender, sum and day together. Two bills may have one day, and a reminder asks again.
+        if d.gone, e.mail != d.mail, let i = FolderBill.of(e) { return FolderBill.of(d).map { $0.kind == i.kind && BillJoin.listed(i, $0) } == true }
         if d.gone, equal(e.kind, held(e), held(d)) || e.kind == .step && !e.due.isEmpty && e.due == d.due && e.label == d.label { return true }
         guard let was = d.was, !was.isEmpty else { return false }
         return !equal(e.kind, held(d), was) && equal(e.kind, held(e), was)

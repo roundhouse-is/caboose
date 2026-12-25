@@ -19,6 +19,8 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     private val entries = FolderPapers.counted(mails, live(all, mails)).let { l -> val gone = l.filter { it.gone }.map { it.id }.toSet(); val kept = l.filter { it.id !in gone && it.replacedBy !in gone }; val ids = kept.filterNot(::quiet).map { it.id }.toSet(); kept.map { if (it.replacedBy != null && it.replacedBy !in ids) it.copy(replacedBy = null) else it } }
     /** The entries the folder shows, after the person's corrections and take-outs. */
     val given: List<FolderEntry> get() = entries
+    /** The bills that are none because the person said that there is nothing to pay, see [BillVendor.nothing]. */
+    val nothing: Map<Long, FolderEntry> by lazy { BillVendor.nothing(mails, all) }
     private val ordered = entries.sortedWith(compareByDescending<FolderEntry> { it.at }.thenByDescending { it.id })
     private val newest = ordered.filter { !health(it) && it.kind != TermFact.KIND && it.kind != Closing.KIND && !quiet(it) }
     private val now = newest.filter { it.current }
@@ -441,8 +443,12 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
         private fun held(e: FolderEntry) = e.value.ifEmpty { e.words }
         private fun equal(kind: String, a: String, b: String) = if (kind != "money") plain(a) == plain(b) else FolderCheck.amount(a)?.let { x -> FolderCheck.amount(b)?.compareTo(x) == 0 } ?: (plain(a) == plain(b))
         /** True when [e] says what the person changed or took out with [d]. */
-        private fun repeats(e: FolderEntry, d: FolderEntry) = e.kind == d.kind && (d.gone && equal(e.kind, held(e), held(d)) || d.was.isNotEmpty() && !equal(e.kind, held(d), d.was) && equal(e.kind, held(e), d.was) ||
-            d.gone && e.kind == "step" && e.due.isNotEmpty() && e.due == d.due && e.label == d.label)
+        private fun repeats(e: FolderEntry, d: FolderEntry): Boolean {
+            // A bill of another mail is the same one by its number, or by its sender, sum and day together. Two bills may have one day, and a reminder asks again.
+            val i = FolderBill.of(e); if (d.gone && i != null && e.sourceId != d.sourceId) return FolderBill.of(d)?.let { it.kind == i.kind && BillJoin.listed(i, it) } == true
+            return e.kind == d.kind && (d.gone && equal(e.kind, held(e), held(d)) || d.was.isNotEmpty() && !equal(e.kind, held(d), d.was) && equal(e.kind, held(e), d.was) ||
+                d.gone && e.kind == "step" && e.due.isNotEmpty() && e.due == d.due && e.label == d.label)
+        }
         private fun agrees(e: FolderEntry, d: FolderEntry) = equal(e.kind, held(e), held(d)) && e.due == d.due
         /** What the reading of [m] says about an absence. */
         private fun absences(m: FolderMail, all: List<FolderEntry>) = all.filter { it.kind == "event" && it.label == FolderEntry.AWAY && it.source == FolderEntry.MAIL && it.sourceId == m.id }

@@ -207,6 +207,21 @@ class BillsPageShotsUiTest {
         tap("I have to pay it"); waits("It is a bill to pay"); open(BillsPageSeed.Mode.SENT, "Harbour Print"); tap("It is paid"); waits("Marked paid")
         open(BillsPageSeed.Mode.SENT, "Gable Roofing"); waits("12,450.00"); shot("40-large"); tap("More for this bill"); waits("I sent this invoice"); sheet = true; shot("40-menu"); sheet = false; tap("I sent this invoice"); waits("2 invoices, nothing to pay")
     }
+    /** An answer about one bill counts for the others of the company: the receipt, the bill that follows, its menu and the way back. */
+    private fun answers(size: Float, name: String) {
+        tag = name; scale(size)
+        page.runOnUiThread { page.activity.enableEdgeToEdge() }
+        page.setContent { CabooseTheme(theme) { val (id, spot) = at; if (id > 0) key(id, turn) { Box(id, spot) } } }
+        open(BillsPageSeed.Mode.ANSWERS, "Riverside Energy"); tap("There is no day"); waits("Also for 2 other bills of Riverside Energy"); shot("50-receipt")
+        tap("91.20"); waits("as you said for another bill of Riverside Energy"); shot("51-follows"); tap("More for this bill"); waits("Take back your answer"); sheet = true; shot("51-menu"); sheet = false
+        tap("Take back your answer"); waits("Your answer is taken back"); shot("51-back"); tap("Undo"); waits("as you said for another bill of Riverside Energy")
+        open(BillsPageSeed.Mode.ANSWERS, "Moor Gym"); tap("It is taken by itself"); waits("Also for 1 other bill of Moor Gym"); shot("52-taken")
+        open(BillsPageSeed.Mode.ANSWERS, "Dune Books"); tap("Nothing to pay"); waits("Also for 1 other bill of Dune Books"); shot("53-nothing")
+        page.runOnIdle { at = at.first to ""; turn++ }; tap("Mail checked"); waits("Where to look"); tap("Read, but no bill"); waits("Nothing to pay, as you said"); shot("53-no-bill")
+        page.onAllNodesWithContentDescription("More for Your bill").onLast().performScrollTo().performClick(); waits("Take back your answer"); sheet = true; shot("53-menu"); sheet = false; tap("Take back your answer"); waits("Your answer is taken back"); shot("53-back"); tap("Undo"); page.waitUntil("both are none again", 10_000) { page.onAllNodesWithContentDescription("More for Your bill").fetchSemanticsNodes().size == 2 }
+    }
+    @Test fun answersNormal() = answers(1f, "normal")
+    @Test fun answersLargest() = answers(2f, "large")
     @Test fun sentNormal() = sent(1f, "normal")
     @Test fun sentLargest() = sent(2f, "large")
     @Test fun medicalNormal() = medical(1f, "normal")

@@ -213,7 +213,7 @@ nonisolated enum BillSide {
 
     /// True when the person answered or typed something about `i`. Then the model has no say any more. Of an earlier version this is all that its bill shows.
     static func spoken(_ i: FolderBill.Info) -> Bool {
-        i.owed || !i.typed.isEmpty || i.noDay || !i.side.isEmpty || !i.chosen.isEmpty || !i.refused.isEmpty || i.apart || i.join == BillJoin.same && i.rule == 0 || i.join == BillJoin.new && i.rule != 0
+        i.owed || !i.typed.isEmpty || i.noDay && i.follows.isEmpty || !i.told.isEmpty || !i.side.isEmpty || !i.chosen.isEmpty || !i.refused.isEmpty || i.apart || i.join == BillJoin.same && i.rule == 0 || i.join == BillJoin.new && i.rule != 0
     }
 
     /// True when the model has to be asked about `i`, the bill on `text`: one that is open and of which the person said nothing yet, a paid one that says too little, or an invoice

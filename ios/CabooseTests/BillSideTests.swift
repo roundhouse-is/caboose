@@ -399,6 +399,129 @@ import Testing
         await b.work.sentBill(b.folder, other, sent: true)
         #expect(under() == before)
     }
+
+    // MARK: What the person said of one bill of a company counts for its others, see `BillVendor`. The rules are in bills-vendor.json.
+
+    private var power: FolderBill.Info { with(FolderBill.Info(payee: "Riverside Energy", amount: "84.00", currency: "EUR", section: "subscriptions", how: "model", paper: BillPaper.pay).now) { $0.looked = true } }
+    private func next(_ b: Bench, _ n: Int, _ i: FolderBill.Info, more: String = "") async -> Int {
+        let e = bill(b, n, with(i) { if $0.number.isEmpty { $0.number = "R-\(n)" } }, to: own, text: "Riverside Energy\nInvoice R-\(n)\nTotal \(i.amount) EUR\(more)")
+        await b.work.joinBills(b.folder.id)
+        return e
+    }
+    private func needs(_ b: Bench) -> [Int: String] { Dictionary(uniqueKeysWithValues: cases(b).map { ($0.id, BillsPage.need($0) ?? "") }) }
+    private func kept(_ b: Bench, _ but: Int = 0) -> [FolderEntry] { b.folder.entries.filter { $0.id != but }.sorted { $0.id < $1.id } }
+    private let noDay = "The day to pay by could not be read", nothing = "There may be nothing to pay"
+
+    @Test func noDayToPayByCountsForTheBillsThatWaitAndForNewOnesAndUndoGivesAllOfThemBack() async throws {
+        let b = try Bench(own, now, zone), a = await next(b, 1, power), c = await next(b, 2, power), other = await next(b, 3, with(power) { $0.payee = "Quill Books" }), before = kept(b)
+        let old = try #require(b.work.fillBill(b.folder, step: a, noDay: true))
+        #expect(b.work.others(b.folder, a)?.count == 1)
+        let d = await next(b, 4, power)
+        #expect(needs(b) == [a: "", c: "", other: noDay, d: ""] && b.work.others(b.folder, a)?.count == 2)
+        // One that names a day keeps it.
+        let e = await next(b, 5, with(power) { $0.due = "2027-01-15" })
+        #expect(b.folder.entries.first { $0.id == e }.map { [$0.due, FolderBill.of($0)?.follows] } == ["2027-01-15", ""])
+        await b.work.undo(b.folder, entries: [old])
+        #expect(kept(b).filter { x in before.contains { $0.id == x.id } } == before && needs(b)[d] == noDay)
+    }
+
+    @Test func anAnswerIsTakenBackWhereItWasGivenAndOnABillThatFollowsAndThatHasUndo() async throws {
+        let b = try Bench(own, now, zone), a = await next(b, 1, power), c = await next(b, 2, power), before = kept(b)
+        _ = b.work.fillBill(b.folder, step: a, noDay: true)
+        let said = kept(b)
+        var old = b.work.takeBack(b.folder, c)
+        #expect(needs(b) == [a: "", c: noDay] && b.work.others(b.folder, a) == nil)
+        let d = await next(b, 3, power)
+        #expect(needs(b)[d] == noDay)
+        await b.work.undo(b.folder, entries: old)
+        #expect(kept(b, d) == said && needs(b)[d] == "")
+        old = b.work.takeBack(b.folder, a)
+        #expect(Set(needs(b).values) == [noDay] && kept(b, d).map { FolderBill.of($0)?.noDay } == before.map { FolderBill.of($0)?.noDay })
+        await b.work.undo(b.folder, entries: old)
+        #expect(kept(b, d) == said)
+    }
+
+    @Test func whatIsTakenByItselfCountsForTheNextOneWhenItsPaperSaysSoTooAndNeverForANewAccount() async throws {
+        let b = try Bench(own, now, zone), open = with(power) { $0.due = "2027-01-15"; $0.account = "DE89370400440532013000"; $0.looked = false }
+        b.answers = [("Invoice R-", #"{"name":"billed_to","owner":"payer","money":"will_be_taken","says":"by direct debit"}"#)]; b.proves = { _ in false }
+        let a = await next(b, 1, open), c = await next(b, 2, with(open) { $0.due = "2027-02-15" }), d = await next(b, 3, with(open) { $0.due = "2027-03-15"; $0.account = "FR1420041010050500013M02606" })
+        try await side(b)
+        #expect(Set(needs(b).values) == [nothing])
+        _ = b.work.fillBill(b.folder, step: a, taken: true)
+        #expect(cases(b).filter(\.open).map(\.id) == [d] && cases(b).first { $0.id == c }?.info.paper == BillPaper.debit && needs(b)[d] == nothing)
+        // The look at a bill that follows is not asked for again, and says nothing new.
+        let n = b.asked.count
+        try await side(b)
+        #expect(b.asked.count == n && b.folder.entries.first { $0.id == c }.flatMap(FolderBill.of)?.follows == BillVendor.taken)
+        // A reminder of it is a paper of its own, and asks.
+        let r = await next(b, 4, with(open) { $0.number = "R-2"; $0.kind = BillJoin.reminder; $0.due = "2027-02-28"; $0.looked = true })
+        #expect(cases(b).contains { $0.open && $0.papers.contains { $0.step == r } })
+    }
+
+    @Test func thatOneBillIsPaidClosesNoOtherBillOfTheCompanyWhateverTheLookSaidOfIt() async throws {
+        let b = try Bench(own, now, zone), open = with(power) { $0.due = "2027-01-15"; $0.looked = false }
+        b.answers = [("Invoice R-", #"{"name":"billed_to","owner":"payer","money":"taken","says":"Total"}"#)]; b.proves = { _ in false }
+        let a = await next(b, 1, open), c = await next(b, 2, with(open) { $0.amount = "91.20"; $0.due = "2027-02-15" })
+        try await side(b)
+        let before = kept(b), done = b.work.oldPaid(b.folder, [a])
+        #expect(b.work.others(b.folder, a) == nil && cases(b).filter(\.open).map(\.id) == [c] && needs(b)[c] == nothing)
+        let d = await next(b, 3, with(open) { $0.due = "2027-03-15" })
+        try await side(b)
+        #expect(cases(b).first { $0.id == d }?.open == true)
+        b.work.untell(b.folder, done)
+        #expect(kept(b, d) == before && needs(b).values.filter { $0 == nothing }.count == 3)
+    }
+
+    @Test func aPaymentOfAnIfOrForAnEarlierBillOrBesideAnOpenBalanceClosesNoBillAlsoWhenTheDecisionModelBelievesIt() async throws {
+        for (says, more) in [("you have already paid", "If you have already paid, please ignore this letter."), ("last payment was received", "Your last payment was received."), ("Payment received", "Payment received\nOutstanding balance 84.00 EUR"), ("Amount paid", "Amount paid 0.00 EUR")] {
+            let b = try Bench(own, now, zone)
+            b.answers = [("Invoice R-", #"{"name":"billed_to","owner":"payer","money":"taken","says":"\#(says)"}"#)]; b.proves = { _ in true }
+            _ = await next(b, 1, with(power) { $0.due = "2027-01-15"; $0.looked = false }, more: "\n\(more)")
+            try await side(b)
+            let c = try #require(cases(b).first)
+            #expect(c.open && BillsPage.need(c) == nothing, "\(says)")
+        }
+    }
+
+    @Test func noDayToPayByCountsForABillWithAnotherAccountWhoseWarningStays() async throws {
+        let b = try Bench(own, now, zone), a = await next(b, 1, with(power) { $0.account = "DE89370400440532013000" }), c = await next(b, 2, with(power) { $0.account = "FR1420041010050500013M02606" })
+        func warns() -> [String] { cases(b).sorted { $0.id < $1.id }.map(\.newAccount) }
+        let before = warns()
+        _ = b.work.fillBill(b.folder, step: a, noDay: true)
+        #expect(needs(b) == [a: "", c: ""] && warns() == before && b.work.others(b.folder, a) == ["84.00 EUR (R-2)"])
+    }
+
+    @Test func anOfferOfADirectDebitIsNotFollowedAsOneThatIsTaken() async throws {
+        let b = try Bench(own, now, zone), open = with(power) { $0.due = "2027-01-15"; $0.looked = false }
+        b.answers = [("Invoice R-1", #"{"name":"billed_to","owner":"payer","money":"will_be_taken","says":"by direct debit"}"#), ("Invoice R-2", #"{"name":"billed_to","owner":"payer","money":"will_be_taken","says":"set up a direct debit"}"#)]
+        let a = await next(b, 1, open), c = await next(b, 2, open, more: "\nYou can set up a direct debit if you like.")
+        try await side(b)
+        _ = b.work.fillBill(b.folder, step: a, taken: true)
+        #expect(cases(b).filter(\.open).map(\.id) == [c])
+    }
+
+    @Test func nothingToPayTakesTheNextOneOfTheSameKindOutTooNeverAMedicalOneAndAnAnswerSurvivesABackup() async throws {
+        let b = try Bench(own, now, zone), note = with(power) { $0.due = "2027-01-15"; $0.paperWord = "Credit note"; $0.looked = false }
+        b.answers = [("R-", #"{"name":"billed_to","owner":"payer","money":"back","says":"credit"}"#)]
+        let a = await next(b, 1, note), c = await next(b, 2, note)
+        try await side(b)
+        let before = kept(b), old = try #require(b.work.fillBill(b.folder, step: a, nothing: true))
+        #expect(cases(b).isEmpty && b.work.others(b.folder, a)?.count == 1)
+        for i in b.folder.entries.compactMap(FolderBill.of) { #expect(try JSONDecoder().decode(FolderBill.Info.self, from: Data(FolderBill.write(i).utf8)) == i) }
+        await b.work.undo(b.folder, entries: [old])
+        #expect(kept(b) == before && Set(needs(b).keys) == [a, c])
+        b.work.moveBill(b.folder, step: c, to: "medical")
+        _ = b.work.fillBill(b.folder, step: a, nothing: true)
+        #expect(Array(needs(b).keys) == [c])
+    }
+
+    @Test func aBillThatWasTakenOutHidesNoOtherBillOfThatDayAndTheSameOneInAnotherMailStaysOut() async throws {
+        let b = try Bench(own, now, zone), one = with(power) { $0.due = "2027-01-15"; $0.number = "RE-20270" }
+        let a = await next(b, 1, one), c = await next(b, 2, with(one) { $0.payee = "Quill Books"; $0.amount = "12.00"; $0.number = "" })
+        let d = await next(b, 3, with(one) { $0.join = BillJoin.new }), r = await next(b, 4, with(one) { $0.kind = BillJoin.reminder; $0.join = BillJoin.new })
+        await b.work.takeOut(b.folder, a)
+        #expect(Set(needs(b).keys) == [c, r] && b.folder.entries.first { $0.id == d }?.replaced == a)
+    }
 }
 private extension FolderBill.Info {
     /// As this version keeps a bill.

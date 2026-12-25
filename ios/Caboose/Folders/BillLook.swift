@@ -408,10 +408,10 @@ extension FolderWork {
 
     /// The person fills in what could not be read of the bill of step `entry`: its `amount` with its `currency`, its last `day`, or that there is
     /// no day. The bill says that it was typed. Or they answer a doubt: which `account` is right, that it is `owed` and has to be paid, that the money
-    /// is `taken` by itself, or that there is `nothing` to pay, so that it is no bill. Gives the step as it was, for Undo, or nil when there is no such bill.
+    /// is `taken` by itself, or that there is `nothing` to pay, so that it is no bill. What counts for the other bills of the company goes there too, see `BillVendor`. Gives the step as it was, for Undo, or nil when there is no such bill.
     func fillBill(_ f: Folder, step entry: Int, amount: String = "", currency: String = "", day: Day? = nil, noDay: Bool = false,
                   account: String = "", owed: Bool = false, taken: Bool = false, nothing: Bool = false) -> FolderEntry? {
-        guard let at = f.entries.firstIndex(where: { $0.id == entry && !$0.gone }), var i = FolderBill.of(f.entries[at]) else { return nil }
+        guard let at = f.entries.firstIndex(where: { $0.id == entry && !$0.gone }), var i = FolderBill.of(BillVendor.free(f.entries[at])) else { return nil }
         func typed(_ s: String) -> [String] { i.typed.contains(s) ? i.typed : i.typed + [s] }
         if !amount.isBlank {
             guard let sum = BillMail.typedAmount(amount) else { return nil }
@@ -420,14 +420,14 @@ extension FolderWork {
         // An old bill of which they say that it has to be paid is not paid yet, and that is asked no more.
         if owed, i.why == FolderBill.paid || FolderState(f.mails, f.entries, zone: zone).unknownBills.contains(entry) { i.owed = true }
         if !account.isEmpty || owed { let m = f.mails.first { $0.id == f.entries[at].mail }; i = FolderBill.answered(i, m?.text ?? "", m.map(FolderBill.codes) ?? [], account: account) }
-        if taken { i = FolderBill.taken(i) }
+        if taken { i = BillVendor.with(i, BillVendor.taken); i.told = BillVendor.taken; i.alone = false }
         if let day { i.due = day.iso; i.counted = false; i.noDay = false; i.typed = typed(FolderBill.day) }
-        else if noDay { i.due = ""; i.counted = false; i.noDay = true; i.typed.removeAll { $0 == FolderBill.day } }
+        else if noDay { i.due = ""; i.counted = false; i.noDay = true; i.alone = false; i.typed.removeAll { $0 == FolderBill.day } }
         if day != nil || noDay { i = FolderBill.own(i, FolderBill.day, FolderBill.noDay) }
         i.looked = true
         let old = f.entries[at]
         f.entries[at].plan = FolderBill.write(i); f.entries[at].words = FolderBill.words(i); f.entries[at].due = i.due
-        if nothing { f.entries[at].fix = .gone; f.entries[at].fixed = now(); f.entries[at].confirmed = false }
+        if nothing { f.entries[at] = BillVendor.told(f.entries[at], BillVendor.nothing); f.entries[at].fixed = now(); f.entries[at].confirmed = false }
         settle(f)
         return old
     }

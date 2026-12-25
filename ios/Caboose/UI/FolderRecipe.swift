@@ -621,8 +621,9 @@ struct BillCasePage: View {
 
     private func menu(_ f: Folder, _ c: BillCase, _ view: BillsView, _ state: FolderState) -> [Choice] {
         // A page of bills has no list of papers, so the word about those of this bill is said here.
-        let own = state.papers.filter { view.papers[c.id]?.contains($0.id) == true }
+        let own = state.papers.filter { view.papers[c.id]?.contains($0.id) == true }, answer = BillVendor.note(c.info, FolderBill.who(c.info.payee))
         return [Choice(label: "Move to another section", detail: "Now under \(BillSections.heading(c.section))", icon: "arrow.right.square") { moving = true }]
+            + (answer.isEmpty ? [] : [Choice(label: BillVendor.takeBack, detail: answer, icon: "arrow.uturn.backward") { takeBack(f, c) }])
             + (!c.open && !c.settledByPaper ? [Choice(label: "Not paid after all", detail: "It goes back to the bills to pay", icon: "arrow.uturn.backward") {
                 if let done = state.bills.first(where: { $0.0.id == c.id }).flatMap({ BillCases.paidBy($0.0, state) }) { unpaid(f, c, done) }
             }] : [])
@@ -630,10 +631,15 @@ struct BillCasePage: View {
             + (own.isEmpty ? [] : [privacy.choice(app, on: own.contains { view.medical[$0.id] != nil }, said: { back = Back(said: $0, undo: $1) }) { own.compactMap(app.store.privates.key) }])
     }
 
+    private func takeBack(_ f: Folder, _ c: BillCase) {
+        let old = desk.word(f) { $0.takeBack(f, c.id) }
+        if !old.isEmpty { back = Back(said: BillVendor.tookBack) { Task { await desk.act(f) { await $0.undo(f, entries: old) } } } }
+    }
+
     private func sent(_ f: Folder, _ c: BillCase) {
         Task {
             let old = await desk.act(f) { await $0.sentBill(f, c.id, sent: true) }
-            if !old.isEmpty { back = Back(said: "Kept under Invoices you sent") { Task { await desk.act(f) { await $0.undo(f, entries: old) } } } }
+            if !old.isEmpty { back = Back(said: BillVendor.receipt("Kept under Invoices you sent", desk.work.others(f, c.id), FolderBill.who(c.info.payee))) { Task { await desk.act(f) { await $0.undo(f, entries: old) } } } }
         }
     }
 
@@ -643,7 +649,7 @@ struct BillCasePage: View {
             if !c.info.amount.isEmpty { BigMoney(c: c, per: !debit ? "" : c.info.sub.billing == BillSubs.month ? " a month" : c.info.sub.billing == BillSubs.year ? " a year" : "") }
             if !about.isEmpty { Text(about).voice(.body).fixedSize(horizontal: false, vertical: true) }
             LampLine(text: debit ? c.paid.map { "\($0 < today ? "Taken" : "Will be taken") from your account on \(FolderBill.day($0, today))" } ?? "Taken from your account" : BillsPage.line(c), lamp: BillsPage.lamp(c))
-            ForEach([BillsPage.parts(c), BillsPage.typed(c.info), c.info.counted ? "The day is counted from the date of the bill." : "", c.sums, c.paidTo.isEmpty ? "" : "Paid to \(c.paidTo)",
+            ForEach([BillsPage.parts(c), BillsPage.typed(c.info), BillVendor.line(c.info, FolderBill.who(c.info.payee)), c.info.counted ? "The day is counted from the date of the bill." : "", c.sums, c.paidTo.isEmpty ? "" : "Paid to \(c.paidTo)",
                      c.how == BillSections.unsure ? "Section not sure: \(BillSections.heading(c.section)). Move it if it is wrong." : ""].filter { !$0.isEmpty }, id: \.self) { Text(BillWords.glue($0)).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
         }
         if debit { Text("Nothing to do").voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader) }

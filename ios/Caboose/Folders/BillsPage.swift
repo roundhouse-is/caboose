@@ -241,7 +241,7 @@ nonisolated enum BillsPage {
         }.map { e, i in
             let day = FolderBill.day(Day(e.at, zone), today)
             return Sent(id: e.id, mail: e.mail, name: i.billedTo.isEmpty ? BillSide.nameless : i.billedTo, amount: BillTotals.shown(i.amount, i.currency),
-                        line: [i.payee.isEmpty ? "" : "From \(i.payee)", day].filter { !$0.isEmpty }.joined(separator: ", "), day: day, medical: medical.contains(e.id))
+                        line: [i.payee.isEmpty ? "" : "From \(i.payee)", day].filter { !$0.isEmpty }.joined(separator: ", ") + (i.side.isEmpty ? ". Kept here by your earlier answer" : ""), day: day, medical: medical.contains(e.id))
         }
     }
     static func sentLine(_ n: Int) -> String { n == 1 ? "1 invoice, nothing to pay" : "\(count(n)) invoices, nothing to pay" }
@@ -405,7 +405,7 @@ nonisolated enum BillsPage {
         case (true, true): "The amount and the day: you typed them."
         case (true, false): "The amount: you typed it."
         case (false, true): "The day: you typed it."
-        default: i.noDay ? "You said that there is no day to pay by." : ""
+        default: i.noDay && i.follows.isEmpty ? "You said that there is no day to pay by." : ""
         }
     }
 

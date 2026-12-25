@@ -87,12 +87,14 @@ internal fun MaybePage(f: Folder, view: BillsView, nav: BillsNav, state: FolderS
 internal fun MissingPage(f: Folder, c: BillCase, cases: List<BillCase>, state: FolderState, files: List<FolderFile>, covered: Set<Long>, today: LocalDate, onPaper: (Long) -> Unit, snack: SnackbarHostState, /** Not one of this page, which an answer closes. */ scope: CoroutineScope, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val ask = BillsPage.ask(c.info)
-    fun say(said: String, more: Boolean, word: suspend (FolderWork) -> List<FolderEntry>) {
-        FolderDesk.word(ctx, f.id) { w -> val old = word(w).ifEmpty { return@word }; scope.launch { if (snack.offerUndo(ctx, said)) FolderDesk.word(ctx, f.id) { it.undo(f.id, entries = old) } } }
+    /** [counts] when the answer may count for the other bills of the company too, which the receipt says then. */
+    suspend fun receipt(said: String, w: FolderWork, counts: Boolean) = if (counts) BillVendor.receipt(said, w.others(f.id, c.id), FolderBill.who(c.info.payee)) else said
+    fun say(said: String, more: Boolean, counts: Boolean = false, word: suspend (FolderWork) -> List<FolderEntry>) {
+        FolderDesk.word(ctx, f.id) { w -> val old = word(w).ifEmpty { return@word }; val all = receipt(said, w, counts); scope.launch { if (snack.offerUndo(ctx, all)) FolderDesk.word(ctx, f.id) { it.undo(f.id, entries = old) } } }
         // With the day missing too the page goes on to that.
         if (!more) onBack()
     }
-    fun fill(said: String, more: Boolean, word: suspend (FolderWork) -> FolderEntry?) = say(said, more) { listOfNotNull(word(it)) }
+    fun fill(said: String, more: Boolean, counts: Boolean = false, word: suspend (FolderWork) -> FolderEntry?) = say(said, more, counts) { listOfNotNull(word(it)) }
     fun paid() {
         FolderDesk.word(ctx, f.id) { w -> val ids = w.oldPaid(f.id, setOf(c.id)).ifEmpty { return@word }; scope.launch { if (snack.offerUndo(ctx, "Marked paid")) FolderDesk.word(ctx, f.id) { it.untell(f.id, ids) } } }
         onBack()
@@ -116,7 +118,7 @@ internal fun MissingPage(f: Folder, c: BillCase, cases: List<BillCase>, state: F
         if (ask == BillsPage.Ask.SENT) {
             // What else is in doubt is asked on this page after a no.
             val then = remember(c, m) { state.bills.firstOrNull { it.first.id == c.id }?.first?.let { e -> FolderBill.of(BillSide.pays(e, c.info, m?.text.orEmpty(), m?.let(FolderBill::codes).orEmpty())) } }
-            fun answer(sent: Boolean) = say(if (sent) "Kept under Invoices you sent" else "It is a bill to pay", !sent && (then?.check == true || then?.missing?.isNotEmpty() == true)) { it.sentBill(f.id, c.id, sent) }
+            fun answer(sent: Boolean) = say(if (sent) "Kept under Invoices you sent" else "It is a bill to pay", !sent && (then?.check == true || then?.missing?.isNotEmpty() == true), sent) { it.sentBill(f.id, c.id, sent) }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(BillsPage.question(c.info), style = headText(), color = C.text)
                 // Who is billed by a medical paper is under the lock with it.
@@ -140,9 +142,9 @@ internal fun MissingPage(f: Folder, c: BillCase, cases: List<BillCase>, state: F
                 }
                 OutlineButton("Later", Modifier.fillMaxWidth(), onClick = onBack)
             } else ButtonPair {
-                if (c.info.why == app.caboose.bills.Bill.COLLECTED) OutlineButton("It is taken by itself") { fill("Taken by itself", false) { it.fillBill(f.id, c.id, taken = true) } }
+                if (c.info.why == app.caboose.bills.Bill.COLLECTED) OutlineButton("It is taken by itself") { fill("Taken by itself", false, true) { it.fillBill(f.id, c.id, taken = true) } }
                 else if (c.info.why == FolderBill.PAID) OutlineButton("It is paid") { paid() }
-                else OutlineButton("Nothing to pay") { fill("Nothing to pay", false) { it.takeOut(f.id, c.id).firstOrNull() } }
+                else OutlineButton("Nothing to pay") { fill("Nothing to pay", false, true) { it.fillBill(f.id, c.id, nothing = true) } }
                 PrimaryButton("I have to pay it") { answer("It is a bill to pay") }
             }
         } else if (ask == BillsPage.Ask.SUM) {
@@ -171,7 +173,7 @@ internal fun MissingPage(f: Folder, c: BillCase, cases: List<BillCase>, state: F
                 Text(if (m?.isPaper == false) "The mail names no day." else "The paper names no day.", style = T.body, color = C.text)
             }
             ButtonPair {
-                OutlineButton("There is no day") { fill("No day to pay by", false) { it.fillBill(f.id, c.id, noDay = true) } }
+                OutlineButton("There is no day") { fill("No day to pay by", false, true) { it.fillBill(f.id, c.id, noDay = true) } }
                 PrimaryButton("Pick a day") { DatePickerDialog(ctx, { _, y, mo, d -> val day = LocalDate.of(y, mo + 1, d); fill("Pay by ${FolderBill.day(day, today)}", false) { it.fillBill(f.id, c.id, day = day) } }, today.year, today.monthValue - 1, today.dayOfMonth).show() }
             }
             Text("Without a day it stands last under To pay next, and nothing reminds you.", style = T.small, color = C.text2)
@@ -224,7 +226,10 @@ internal fun FindMailPage(f: Folder, mail: BillsMail?, state: FolderState, today
         withContext(Dispatchers.IO) { FolderDesk.work(ctx).addBillMail(f.id, box, m) }
         FolderDesk.look(ctx, f.id, now = true); onBack(); snack.showSnackbar("Caboose reads the mail now")
     }
+    fun takeBack(e: FolderEntry) = FolderDesk.word(ctx, f.id) { w -> val old = w.takeBack(f.id, e.id).ifEmpty { return@word }
+        scope.launch { if (snack.offerUndo(ctx, BillVendor.TOOK_BACK)) FolderDesk.word(ctx, f.id) { it.undo(f.id, entries = old) } } }
     Shown("Which mail is it?", onBack) {
+        if (snack.currentSnackbarData != null) SnackbarHost(snack, Modifier.fillMaxWidth()) { Snackbar(it, actionOnNewLine = bigText()) }
         Field(q, "Sender or subject", label = "Search your mail") { q = it; found = null }
         if (busy.isNotEmpty()) TaskLine(busy) else if (q.isNotBlank() && found == null) PrimaryButton("Search", Modifier.fillMaxWidth()) { find() }
         if (fault.isNotEmpty()) Text(fault, style = T.body, color = C.accentText, modifier = Told)
@@ -232,7 +237,8 @@ internal fun FindMailPage(f: Folder, mail: BillsMail?, state: FolderState, today
         if (q.isBlank()) { if (none.isNotEmpty()) Titled("Read, but no bill", "${none.size}") {
             var shown by remember { mutableIntStateOf(BillsPage.MORE) }
             Panel { none.take(shown).forEachIndexed { i, m -> if (i > 0) Rule()
-                WithMenu(listOf(MsgAction("Read it again", note = "Your server looks for a bill once more") { onAgain(m) }, MsgAction("Take it out", note = "It goes from this folder") { onNotThis(m) }), "More for ${locked[m.id] ?: m.subject}") { mod -> Box(mod) { MailRow(locked[m.id] ?: BillMail.cleanWho(m.senderName).ifEmpty { "A paper" }, if (m.id in locked) "Unlock to read it" else m.subject, day(m.at)) { onOpen(m) } } }
+                val said = state.nothing[m.id]
+                WithMenu(listOfNotNull(said?.let { e -> MsgAction(BillVendor.TAKE_BACK, note = "It comes back to your bills and asks again") { takeBack(e) } }, MsgAction("Read it again", note = "Your server looks for a bill once more") { onAgain(m) }, MsgAction("Take it out", note = "It goes from this folder") { onNotThis(m) }), "More for ${locked[m.id] ?: m.subject}") { mod -> Box(mod) { MailRow(locked[m.id] ?: BillMail.cleanWho(m.senderName).ifEmpty { "A paper" }, if (m.id in locked) "Unlock to read it" else m.subject, day(m.at) + (said?.takeIf { m.id !in locked }?.let(FolderBill::of)?.let { ". " + BillVendor.none(it) }.orEmpty())) { onOpen(m) } } }
             }; if (none.size > shown) { Rule(); GoRow("${none.size - shown} more") { shown += BillsPage.MORE } } }
         } } else if (l != null && l.isNotEmpty()) {
             Panel { l.forEachIndexed { i, (box, m) -> if (i > 0) Rule(); m.header.let { h -> MailRow(BillMail.cleanWho(MailText.header(h.fromName), Mime.domain(h.from)).ifEmpty { "A mail" }, h.subject, listOf(day(h.dateMs), mail?.named(box).orEmpty()).filter { it.isNotEmpty() }.joinToString(", "), "take this mail") { add(box, m) } } } }

@@ -134,9 +134,9 @@ struct MissingPart: View {
                 Button("Later") { dismiss() }.buttonStyle(OutlineButton())
             } else {
                 ActionPair {
-                    if bill.info.why == Bill.Kind.collected.rawValue { Button("It is taken by itself") { fill("Taken by itself") { $0.fillBill(folder, step: bill.id, taken: true) } }.buttonStyle(OutlineButton()) }
+                    if bill.info.why == Bill.Kind.collected.rawValue { Button("It is taken by itself") { fill("Taken by itself", counts: true) { $0.fillBill(folder, step: bill.id, taken: true) } }.buttonStyle(OutlineButton()) }
                     else if bill.info.why == FolderBill.paid { Button("It is paid", action: paid).buttonStyle(OutlineButton()) }
-                    else { Button("Nothing to pay") { fill("Nothing to pay") { $0.fillBill(folder, step: bill.id, nothing: true) } }.buttonStyle(OutlineButton()) }
+                    else { Button("Nothing to pay") { fill("Nothing to pay", counts: true) { $0.fillBill(folder, step: bill.id, nothing: true) } }.buttonStyle(OutlineButton()) }
                 } main: { Button("I have to pay it") { fill("It is a bill to pay") { $0.fillBill(folder, step: bill.id, owed: true) } }.buttonStyle(MainButton()) }
             }
         } else if ask == .sum {
@@ -174,7 +174,7 @@ struct MissingPart: View {
                 Text(BillsPage.question(bill.info)).voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 Text(m?.isPaper == false ? "The mail names no day." : "The paper names no day.").voice(.body).fixedSize(horizontal: false, vertical: true)
             }
-            ActionPair { Button("There is no day") { fill("No day to pay by") { $0.fillBill(folder, step: bill.id, noDay: true) } }.buttonStyle(OutlineButton()) } main: { Button("Pick a day") { picking = true }.buttonStyle(MainButton()) }
+            ActionPair { Button("There is no day") { fill("No day to pay by", counts: true) { $0.fillBill(folder, step: bill.id, noDay: true) } }.buttonStyle(OutlineButton()) } main: { Button("Pick a day") { picking = true }.buttonStyle(MainButton()) }
             Text("Without a day it stands last under To pay next, and nothing reminds you.").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
                 .sheetUnderLock(isPresented: $picking) {
                     SheetPage(title: "Pay by") {
@@ -193,14 +193,16 @@ struct MissingPart: View {
         Task {
             let old = await app.folders.act(folder) { await $0.sentBill(folder, bill.id, sent: yes) }
             guard !old.isEmpty else { return }
-            say(yes ? "Kept under Invoices you sent" : "It is a bill to pay") { Task { await app.folders.act(folder) { await $0.undo(folder, entries: old) } } }
+            say(yes ? receipt("Kept under Invoices you sent") : "It is a bill to pay") { Task { await app.folders.act(folder) { await $0.undo(folder, entries: old) } } }
         }
     }
     private func right(_ account: String) { fill("Account saved") { $0.fillBill(folder, step: bill.id, account: account) } }
     private func save() { typing = false; fill("Saved: \(total) \(currency)") { $0.fillBill(folder, step: bill.id, amount: total, currency: currency) } }
-    private func fill(_ said: String, _ word: (FolderWork) -> FolderEntry?) {
+    /// The receipt of an answer that may count for the other bills of the company too.
+    private func receipt(_ said: String) -> String { BillVendor.receipt(said, app.folders.work.others(folder, bill.id), FolderBill.who(bill.info.payee)) }
+    private func fill(_ said: String, counts: Bool = false, _ word: (FolderWork) -> FolderEntry?) {
         guard let old = app.folders.word(folder, word) else { return }
-        say(said) { Task { await app.folders.act(folder) { await $0.undo(folder, entries: [old]) } } }
+        say(counts ? receipt(said) : said) { Task { await app.folders.act(folder) { await $0.undo(folder, entries: [old]) } } }
     }
 }
 
@@ -283,7 +285,7 @@ struct FindMailPage: View {
     private var today: Day { Day(.now, .current) }
 
     var body: some View {
-        let none = BillsPage.noBill(state), medical = view.medical, locked = medical.isEmpty ? [:] : app.lock.hides(medical, away: phase == .background)
+        let none = BillsPage.noBill(state), said = BillVendor.nothing(state.mails, state.given), medical = view.medical, locked = medical.isEmpty ? [:] : app.lock.hides(medical, away: phase == .background)
         VStack(spacing: 0) {
             List {
                 VStack(alignment: .leading, spacing: 12) {
@@ -298,7 +300,7 @@ struct FindMailPage: View {
                         BillsHead("Read, but no bill", "\(none.count)")
                         Listed(all: none, most: BillsPage.more) { m in
                             let name = locked[m.id]
-                            row(name ?? { let w = BillMail.cleanWho(m.name, fallback: ""); return w.isEmpty ? "A paper" : w }(), name == nil ? m.subject : "Unlock to read it", day(m.at)) {
+                            row(name ?? { let w = BillMail.cleanWho(m.name, fallback: ""); return w.isEmpty ? "A paper" : w }(), name == nil ? m.subject : "Unlock to read it", day(m.at) + (name == nil ? said[m.id].flatMap(FolderBill.of).map { ". " + BillVendor.none($0) } ?? "" : "")) {
                                 if name != nil { Task { _ = await app.lock.unlock() } } else if m.isPaper { ticket = m } else { router.path.append(.mail(FolderPlace(folder: folder.id, mail: m.id, locked: medical[m.id] != nil))) }
                             }
                             .swipeActions { if folder.state == .kept { Button("More") { about = m }.tint(Ink.button) } }
@@ -336,7 +338,11 @@ struct FindMailPage: View {
         .buttonStyle(.plain).disabled(!busy.isEmpty).accessibilityElement(children: .combine)
     }
     private func choices(_ m: FolderMail) -> [Choice] {
-        [Choice(label: "Read it again", detail: "Your server looks for a bill once more", icon: "arrow.clockwise") {
+        let said = BillVendor.nothing(state.mails, state.given)[m.id]
+        return (said.map { e in [Choice(label: BillVendor.takeBack, detail: "It comes back to your bills and asks again", icon: "arrow.uturn.backward") {
+            let old = app.folders.word(folder) { $0.takeBack(folder, e.id) }
+            if !old.isEmpty { back = Back(said: BillVendor.tookBack) { Task { await app.folders.act(folder) { await $0.undo(folder, entries: old) } } } }
+        }] } ?? []) + [Choice(label: "Read it again", detail: "Your server looks for a bill once more", icon: "arrow.clockwise") {
             let p = m.isPaper ? FolderPapers.speaker(m, folder.mails) : m
             app.folders.work.readAgain(folder.id, p.id)
             app.folders.look(folder.id, asked: true, rests: p.file.map { .file($0.name) } ?? .none)

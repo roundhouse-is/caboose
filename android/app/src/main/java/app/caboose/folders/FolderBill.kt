@@ -60,7 +60,15 @@ object FolderBill {
         /** Nothing shows that the mail of it went to somebody else, so an answer about another invoice of its issuer is not enough to call it sent, see [BillSide.answered]. */
         val direct: Boolean = false,
         /** The papers of this invoice that the person sent were under the lock as those of a medical bill, or of what may be one, see [BillCases.medical]. */
-        val lock: Boolean = false) {
+        val lock: Boolean = false,
+        /** What the person answered about this very bill, see [BillVendor]. That there is no day to pay by stands in [noDay]. */
+        val told: String = "",
+        /** The answer about another bill of the same company that this one has too, see [BillVendor.follow], blank for most. [was] is what the bill said before an answer changed it. */
+        val follows: String = "", val was: BillVendor.Was? = null,
+        /** The answer about this bill counts for no other one: the person took it back there. */
+        val alone: Boolean = false,
+        /** What the look at the paper said of the money, see [BillSide.Said.money]. */
+        val money: String = "") {
         /** All the ways to pay that stand on it, the best first: [ACCOUNT], [CODE], [LINK], and always [PAPER]. */
         val ways: List<String> get() = listOfNotNull(ACCOUNT.takeIf { account.isNotEmpty() }, CODE.takeIf { codes.isNotEmpty() }, LINK.takeIf { link.isNotEmpty() }, PAPER)
         /** What a bill to pay does not say, never guessed: [AMOUNT], [DAY]. */
@@ -247,7 +255,7 @@ object FolderBill {
         val moved = if (old.how == BillSections.PERSON) new.copy(section = old.section, how = old.how) else new
         if (new.paper in BillPaper.settled) return moved
         val sum = if (AMOUNT in old.typed) moved.copy(amount = old.amount, currency = old.currency, check = false, why = "") else moved
-        val day = if (DAY in old.typed) sum.copy(due = old.due, counted = false) else if (old.noDay && sum.due.isEmpty()) sum.copy(noDay = true) else sum
+        val day = if (DAY in old.typed) sum.copy(due = old.due, counted = false) else if (old.noDay && old.follows.isEmpty() && sum.due.isEmpty()) sum.copy(noDay = true) else sum
         return day.copy(typed = old.typed, owed = old.owed, apart = old.apart).let { if (old.side.isEmpty()) it else it.copy(side = old.side, looked = true) }
     }
     /** [carried] for the paper that has the bill of its mail, see [one], with what it said itself kept for [released]. [alone] is false for any other: nobody knows whether a sum, a day or a word was about it. */

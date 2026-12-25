@@ -223,7 +223,7 @@ object BillsPage {
         return state.timeline.mapNotNull { e -> BillSide.of(e)?.let { e to it } }.sortedByDescending { it.first.at }
         .distinctBy { (e, i) -> BillJoin.key(i.number).ifEmpty { "${e.id}" } to BillSections.payeeKey(i.payee) }
         .map { (e, i) -> val day = FolderBill.day(Instant.ofEpochMilli(e.at).atZone(zone).toLocalDate(), today)
-            Sent(e.id, e.sourceId, i.billedTo.ifEmpty { BillSide.NAMELESS }, BillTotals.shown(i.amount, i.currency), listOf(if (i.payee.isEmpty()) "" else "From ${i.payee}", day).filter(String::isNotEmpty).joinToString(", "), day, e.id in medical) } }
+            Sent(e.id, e.sourceId, i.billedTo.ifEmpty { BillSide.NAMELESS }, BillTotals.shown(i.amount, i.currency), listOf(if (i.payee.isEmpty()) "" else "From ${i.payee}", day).filter(String::isNotEmpty).joinToString(", ") + if (i.side.isEmpty()) ". Kept here by your earlier answer" else "", day, e.id in medical) } }
     fun sentLine(n: Int) = if (n == 1) "1 invoice, nothing to pay" else "${count(n)} invoices, nothing to pay"
 
     // The look through the mail
@@ -337,7 +337,7 @@ object BillsPage {
         return if (l.size < 2 || l.first().first != "Bill" || l.any { it.second.isEmpty() }) "" else l.dropLast(1).joinToString(", ") { "${it.first} ${it.second}" } + " and ${l.last().first} ${l.last().second}."
     }
     /** What the person filled in, so that nobody takes it for the paper's word. */
-    fun typed(i: FolderBill.Info): String = when { FolderBill.AMOUNT in i.typed && FolderBill.DAY in i.typed -> "The amount and the day: you typed them."; FolderBill.AMOUNT in i.typed -> "The amount: you typed it."; FolderBill.DAY in i.typed -> "The day: you typed it."; i.noDay -> "You said that there is no day to pay by."; else -> "" }
+    fun typed(i: FolderBill.Info): String = when { FolderBill.AMOUNT in i.typed && FolderBill.DAY in i.typed -> "The amount and the day: you typed them."; FolderBill.AMOUNT in i.typed -> "The amount: you typed it."; FolderBill.DAY in i.typed -> "The day: you typed it."; i.noDay && i.follows.isEmpty() -> "You said that there is no day to pay by."; else -> "" }
 
     private fun day(s: String) = s.ifEmpty { null }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
     private fun month(d: LocalDate, today: LocalDate) = d.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH) + if (d.year == today.year) "" else " ${d.year}"

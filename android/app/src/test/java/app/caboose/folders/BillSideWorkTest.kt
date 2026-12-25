@@ -243,4 +243,87 @@ class BillSideWorkTest {
         val before = under(); assertEquals(4, before.size)
         work.sentBill(id, b, sent = true); assertEquals(before, under())
     }
+
+    // What the person said of one bill of a company counts for its others, see BillVendor. The rules are in bills-vendor.json.
+
+    private val power = FolderBill.Info(payee = "Riverside Energy", amount = "84.00", currency = "EUR", section = "subscriptions", how = "model", paper = BillPaper.PAY, looked = true, marked = true)
+    private suspend fun next(id: Long, n: Int, info: FolderBill.Info = power, text: String = "Riverside Energy\nInvoice R-$n\nTotal ${info.amount} EUR") = bill(id, n, info.copy(number = info.number.ifEmpty { "R-$n" }), own, text = text).also { work.joinBills(id) }
+    private fun needs(id: Long) = cases(id).associate { it.id to BillsPage.need(it) }
+    private suspend fun snapshot(id: Long) = dao.entriesOnce(id).sortedBy { it.id }
+
+    @Test fun `no day to pay by counts for the bills that wait and for new ones, and Undo gives all of them back`() = runBlocking {
+        val id = work.bills(boxes = setOf("g1")); val a = next(id, 1); val b = next(id, 2); val other = next(id, 3, power.copy(payee = "Quill Books")); val before = snapshot(id)
+        val old = work.fillBill(id, a, noDay = true)!!; assertEquals(1, work.others(id, a)?.size)
+        val c = next(id, 4); assertEquals(mapOf(a to null, b to null, other to "The day to pay by could not be read", c to null), needs(id)); assertEquals(2, work.others(id, a)?.size)
+        // One that names a day keeps it.
+        val d = next(id, 5, power.copy(due = "2027-01-15")); assertEquals("2027-01-15" to "", dao.entriesOnce(id).first { it.id == d }.let { it.due to FolderBill.of(it)!!.follows })
+        work.undo(id, entries = listOf(old)); assertEquals(before, snapshot(id).filter { it.id in before.map { x -> x.id } }); assertEquals(3, needs(id).count { it.value == "The day to pay by could not be read" } - 1)
+    }
+
+    @Test fun `no day to pay by counts for a bill with another account, whose warning stays`() = runBlocking {
+        val id = work.bills(boxes = setOf("g1")); val a = next(id, 1, power.copy(account = "DE89370400440532013000")); val b = next(id, 2, power.copy(account = "FR1420041010050500013M02606"))
+        fun warns() = cases(id).associate { it.id to it.newAccount }
+        val before = warns(); work.fillBill(id, a, noDay = true)
+        assertEquals(mapOf(a to null, b to null), needs(id)); assertEquals(before, warns()); assertEquals(listOf("84.00 EUR (R-2)"), work.others(id, a))
+    }
+
+    @Test fun `an offer of a direct debit is not followed as one that is taken`() = runBlocking {
+        val id = work.bills(boxes = setOf("g1")); proves = { "will be" in it }; val open = power.copy(due = "2027-01-15", looked = false)
+        answers["Invoice R-1"] = """{"name":"billed_to","owner":"payer","money":"will_be_taken","says":"by direct debit"}"""; answers["Invoice R-2"] = """{"name":"billed_to","owner":"payer","money":"will_be_taken","says":"set up a direct debit"}"""
+        val a = next(id, 1, open); val b = next(id, 2, open, "Riverside Energy\nInvoice R-2\nTotal 84.00 EUR\nYou can set up a direct debit if you like."); work.sideBills(id, emptySet())
+        work.fillBill(id, a, taken = true); assertEquals(listOf(b), cases(id).filter { it.open }.map { it.id })
+    }
+
+    @Test fun `an answer is taken back where it was given and on a bill that follows, and that has Undo`() = runBlocking {
+        val id = work.bills(boxes = setOf("g1")); val a = next(id, 1); val b = next(id, 2); val before = snapshot(id); work.fillBill(id, a, noDay = true); val said = snapshot(id)
+        var old = work.takeBack(id, b); assertEquals(mapOf(a to null, b to "The day to pay by could not be read"), needs(id)); assertNull(work.others(id, a)); val c = next(id, 3); assertEquals("The day to pay by could not be read", needs(id)[c])
+        work.undo(id, entries = old); assertEquals(said, snapshot(id).filter { it.id != c }); assertNull(needs(id)[c])
+        old = work.takeBack(id, a); assertEquals(setOf("The day to pay by could not be read"), needs(id).values.toSet()); assertEquals(before.map { FolderBill.of(it)!!.noDay }, snapshot(id).filter { it.id != c }.map { FolderBill.of(it)!!.noDay })
+        work.undo(id, entries = old); assertEquals(said, snapshot(id).filter { it.id != c })
+    }
+
+    @Test fun `what is taken by itself counts for the next one when its paper says so too, and never for a new account`() = runBlocking {
+        val id = work.bills(boxes = setOf("g1")); answers["Invoice R-"] = """{"name":"billed_to","owner":"payer","money":"will_be_taken","says":"by direct debit"}"""; proves = { false }
+        val open = power.copy(due = "2027-01-15", account = "DE89370400440532013000", looked = false); val a = next(id, 1, open); val b = next(id, 2, open.copy(due = "2027-02-15")); val c = next(id, 3, open.copy(due = "2027-03-15", account = "FR1420041010050500013M02606")); work.sideBills(id, emptySet())
+        assertEquals(setOf("There may be nothing to pay"), needs(id).values.toSet())
+        work.fillBill(id, a, taken = true)
+        assertEquals(setOf(c), cases(id).filter { it.open }.map { it.id }.toSet()); assertEquals(BillPaper.DEBIT, cases(id).first { it.id == b }.info.paper); assertEquals("There may be nothing to pay", needs(id)[c])
+        // The look at a bill that follows is not asked for again, and says nothing new.
+        val n = asked.size; work.sideBills(id, emptySet()); assertEquals(n, asked.size); assertEquals(BillVendor.TAKEN, FolderBill.of(dao.entriesOnce(id).first { it.id == b })!!.follows)
+        // A failed charge or a reminder of it is a paper of its own, and asks.
+        val r = next(id, 4, open.copy(number = "R-2", kind = BillJoin.REMINDER, due = "2027-02-28", looked = true)); assertTrue(cases(id).any { it.open && r in it.papers.map { p -> p.step } })
+    }
+
+    @Test fun `that one bill is paid closes no other bill of the company, whatever the look said of it`() = runBlocking {
+        val id = work.bills(boxes = setOf("g1")); answers["Invoice R-"] = """{"name":"billed_to","owner":"payer","money":"taken","says":"Total"}"""; proves = { false }
+        val open = power.copy(due = "2027-01-15", looked = false); val a = next(id, 1, open); val b = next(id, 2, open.copy(amount = "91.20", due = "2027-02-15")); work.sideBills(id, emptySet()); val before = snapshot(id)
+        val done = work.oldPaid(id, setOf(a)); assertNull(work.others(id, a)); assertEquals(listOf(b), cases(id).filter { it.open }.map { it.id }); assertEquals("There may be nothing to pay", needs(id)[b])
+        val c = next(id, 3, open.copy(due = "2027-03-15")); work.sideBills(id, emptySet()); assertTrue(cases(id).first { it.id == c }.open)
+        work.untell(id, done); assertEquals(before, snapshot(id).filter { it.id != c }); assertEquals(3, needs(id).values.count { it == "There may be nothing to pay" })
+    }
+
+    @Test fun `a payment of an if or for an earlier bill, or beside an open balance, closes no bill, also when the decision model believes it`() = runBlocking {
+        for ((says, more) in listOf("you have already paid" to "If you have already paid, please ignore this letter.", "last payment was received" to "Your last payment was received.", "Payment received" to "Payment received\nOutstanding balance 84.00 EUR", "Amount paid" to "Amount paid 0.00 EUR"))
+            BillSideWorkTest().against(says, more)
+    }
+    private suspend fun against(says: String, more: String) {
+        val id = work.bills(boxes = setOf("g1")); answers["Invoice R-"] = """{"name":"billed_to","owner":"payer","money":"taken","says":"$says"}"""; proves = { true }
+        next(id, 1, power.copy(due = "2027-01-15", looked = false), "Riverside Energy\nInvoice R-1\nTotal 84.00 EUR\n$more"); work.sideBills(id, emptySet())
+        val c = cases(id).single(); assertTrue(says, c.open); assertEquals(says, "There may be nothing to pay", BillsPage.need(c))
+    }
+
+    @Test fun `nothing to pay takes the next one of the same kind out too, never a medical one, and an answer survives a backup`() = runBlocking {
+        val id = work.bills(boxes = setOf("g1")); answers["R-"] = """{"name":"billed_to","owner":"payer","money":"back","says":"credit"}"""
+        val note = power.copy(due = "2027-01-15", paperWord = "Credit note", looked = false); val a = next(id, 1, note); val b = next(id, 2, note); work.sideBills(id, emptySet()); val before = snapshot(id)
+        val old = work.fillBill(id, a, nothing = true)!!; assertTrue(cases(id).isEmpty()); assertEquals(1, work.others(id, a)?.size)
+        val plans = dao.entriesOnce(id).map { FolderBill.of(it)!! }; assertEquals(plans, plans.map { FolderBill.of(FolderEntry(folderId = 1, kind = "step", label = FolderBill.PAY, words = "", quote = "", source = "", at = 0, plan = FolderBill.write(it))) })
+        work.undo(id, entries = listOf(old)); assertEquals(before, snapshot(id)); assertEquals(setOf(a, b), needs(id).keys)
+        work.moveBill(id, b, "medical"); work.fillBill(id, a, nothing = true); assertEquals(setOf(b), needs(id).keys)
+    }
+
+    @Test fun `a bill that was taken out hides no other bill of that day, and the same one in another mail stays out`() = runBlocking {
+        val id = work.bills(boxes = setOf("g1")); val a = next(id, 1, power.copy(due = "2027-01-15", number = "RE-20270")); val b = next(id, 2, power.copy(payee = "Quill Books", amount = "12.00", due = "2027-01-15"))
+        val c = next(id, 3, power.copy(due = "2027-01-15", number = "RE-20270", join = BillJoin.NEW)); val r = next(id, 4, power.copy(due = "2027-01-15", number = "RE-20270", kind = BillJoin.REMINDER, join = BillJoin.NEW))
+        work.takeOut(id, a); assertEquals(setOf(b, r), needs(id).keys); assertEquals(a, dao.entriesOnce(id).first { it.id == c }.replacedBy)
+    }
 }

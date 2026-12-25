@@ -3,7 +3,7 @@ import SwiftData
 import SwiftUI
 
 /// Your bills as its design shows it, with invented companies and sums, for the pictures of its page: `CABOOSE_SEED_BILL` with `page`,
-/// `page-started`, `page-halfway`, `page-done`, `page-nothing`, `page-no-mail`, `page-asked`, `page-same`, `page-account`, `page-sum`, `page-day`, `page-card`, `page-medical`, `page-paid`, `page-paid-card`, `page-waits`, `page-back`, `page-sent` or `page-checks`. The same as `BillsPageSeed` of the Android app.
+/// `page-started`, `page-halfway`, `page-done`, `page-nothing`, `page-no-mail`, `page-asked`, `page-same`, `page-account`, `page-sum`, `page-day`, `page-card`, `page-medical`, `page-paid`, `page-paid-card`, `page-waits`, `page-back`, `page-sent`, `page-answers` or `page-checks`. The same as `BillsPageSeed` of the Android app.
 extension Debug {
     private static var pageSeed: String? { billSeed.flatMap { $0 == "page" || $0.hasPrefix("page-") ? $0 : nil } }
     static var seedsBillsPage: Bool { pageSeed != nil }
@@ -65,7 +65,7 @@ extension Debug {
             ctx.insert(h)
         }
         for b in [harbour, oakpost] { let s = MailBoxSpan(f.id, b); s.uidValidity = 1; s.doneAt = judged == 3_180 ? .now : nil; s.open = judged < 3_180; ctx.insert(s) }
-        if mode == "page" || mode == "page-done" || mode == "page-halfway" || mode == "page-asked" || mode == "page-sent" || mode == "page-checks" || same.contains(mode) || three.contains(mode) { bills(app, f, mode, harbour, oakpost, today) }
+        if mode == "page" || mode == "page-done" || mode == "page-halfway" || mode == "page-asked" || mode == "page-sent" || mode == "page-answers" || mode == "page-checks" || same.contains(mode) || three.contains(mode) { bills(app, f, mode, harbour, oakpost, today) }
         // The card of the first bill in a chat, as Pay on its page leaves it, or that of the last one beside a paid bill.
         let owing = f.entries.filter { FolderBill.of($0) != nil }
         if let e = mode == "page-card" ? owing.first : mode == "page-paid-card" ? owing.last : nil, let i = FolderBill.of(e) {
@@ -116,6 +116,14 @@ extension Debug {
         }
         func with(_ i: FolderBill.Info, _ change: (inout FolderBill.Info) -> Void) -> FolderBill.Info { var i = i; change(&i); return i }
 
+        // Bills of one company each that ask the same: no day to pay by, taken by itself, and a credit note.
+        if mode == "page-answers" {
+            func one(_ amount: String, _ due: String, _ number: String, _ why: String = "", _ money: String = "") -> FolderBill.Info { with(pay(amount, "EUR", due, "one_off")) { $0.looked = true; $0.join = BillJoin.new; $0.number = number; $0.check = !why.isEmpty; $0.why = why; $0.noPay = why; $0.money = money; $0.paperWord = money == "back" ? "Credit note" : "" } }
+            for (n, sum) in ["84.00", "91.20", "79.50"].enumerated() { bill("Riverside Energy", day("2026-12-0\(7 + n)"), one(sum, "", "RE-\(20261 + n)"), paper: [("Invoice RE-\(20261 + n)", ""), ("Total, EUR", sum)]) }
+            for (n, due) in ["2027-01-04", "2027-02-04"].enumerated() { bill("Moor Gym", day("2026-12-\(10 + n)"), one("39.00", due, "MG-\(4401 + n)", Bill.Kind.collected.rawValue, "will_be_taken"), paper: [("Membership", "39.00"), ("Total, EUR", "39.00")]) }
+            for n in 0...1 { bill("Dune Books", day("2026-12-\(12 + n)"), one("18.90", "2027-01-1\(n)", "DB-\(701 + n)", Bill.Kind.credit.rawValue, "back"), paper: [("Returned book", "18.90"), ("Total, EUR", "18.90")]) }
+            return
+        }
         // An invoice that the person may have sent, an earlier one that they did send, a large bill, and one that names nobody.
         if mode == "page-sent" {
             func looked(_ amount: String, _ due: String, _ change: (inout FolderBill.Info) -> Void) -> FolderBill.Info { with(pay(amount, "EUR", due, "one_off")) { $0.looked = true; $0.join = BillJoin.new; change(&$0) } }

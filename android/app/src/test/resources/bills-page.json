@@ -100,6 +100,7 @@
     {"info": {"typed": ["day"]}, "words": "The day: you typed it."},
     {"info": {"typed": ["amount", "day"]}, "words": "The amount and the day: you typed them."},
     {"info": {"noDay": true}, "words": "You said that there is no day to pay by."},
+    {"info": {"noDay": true, "follows": "noDay"}, "words": ""},
     {"info": {}, "words": ""}
   ],
   "paid": [

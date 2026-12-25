@@ -3,6 +3,7 @@ package app.caboose.ui
 import android.content.Context
 import android.graphics.*
 import app.caboose.bills.BillCode
+import app.caboose.bills.Bill
 import app.caboose.data.AppDb
 import app.caboose.data.ModelServer
 import app.caboose.data.Prefs
@@ -13,7 +14,7 @@ import java.time.ZoneId
 
 /** Your bills as its design shows it, with invented companies and sums, for the pictures of its page. */
 internal class BillsPageSeed(private val ctx: Context) {
-    enum class Mode { PAGE, STARTED, HALFWAY, DONE, NOTHING, NO_MAIL, ASKED, CHECKS, SENT }
+    enum class Mode { PAGE, STARTED, HALFWAY, DONE, NOTHING, NO_MAIL, ASKED, CHECKS, SENT, ANSWERS }
 
     private val dao = AppDb.get(ctx).folders(); private val heads = AppDb.get(ctx).mailHeads()
     private val zone = ZoneId.systemDefault(); private val today = LocalDate.now(); private val iban = "DE89370400440532013000"
@@ -66,6 +67,7 @@ internal class BillsPageSeed(private val ctx: Context) {
         if (mode == Mode.ASKED) asked()
         if (mode == Mode.CHECKS) checks()
         if (mode == Mode.SENT) sent()
+        if (mode == Mode.ANSWERS) answers()
         dao.updateEntries(FolderState.settle(dao.entriesOnce(folder), dao.mailsOnce(folder), zone))
         return folder
     }
@@ -115,6 +117,14 @@ internal class BillsPageSeed(private val ctx: Context) {
         val both = listOf(bill("Riverside Energy", LocalDate.of(2026, 12, 10), i("84.00", 29, BillSections.SUBSCRIPTIONS, "Electricity, November")), bill("Riverside Energy", LocalDate.of(2026, 12, 10), i("66.00", 29, BillSections.SUBSCRIPTIONS, "Gas, November")))
         val at = ms(LocalDate.of(2026, 12, 12))
         dao.insertEntries(listOf(FolderEntry(folderId = folder, kind = "event", label = FolderEntry.DONE, words = "Paid Riverside Energy, 150.00 EUR", quote = "Done", source = FolderEntry.SAID, sourceId = -at, at = at, fix = FolderEntry.MINE, fixedAt = at, plan = BillMail.writePaid(BillMail.PaidProof(step = BillMail.GONE, of = FolderBill.Of(amount = "150.00", currency = "EUR"), asks = both)))))
+    }
+
+    /** Bills of one company each that ask the same: no day to pay by, taken by itself, and a credit note. */
+    private suspend fun answers() {
+        fun i(amount: String, due: String, section: String = "one_off") = FolderBill.Info("", amount, "EUR", due, section = section, paper = "pay", looked = true, join = BillJoin.NEW)
+        for ((n, sum) in listOf("84.00", "91.20", "79.50").withIndex()) bill("Riverside Energy", LocalDate.of(2026, 12, 7 + n), i(sum, "").copy(number = "RE-${20261 + n}"), listOf("Invoice RE-${20261 + n}" to "", "Total, EUR" to sum))
+        for ((n, due) in listOf("2027-01-04", "2027-02-04").withIndex()) bill("Moor Gym", LocalDate.of(2026, 12, 10 + n), i("39.00", due).copy(number = "MG-${4401 + n}", check = true, why = Bill.COLLECTED, noPay = Bill.COLLECTED, money = "will_be_taken"), listOf("Membership" to "39.00", "Total, EUR" to "39.00"))
+        for (n in 0..1) bill("Dune Books", LocalDate.of(2026, 12, 12 + n), i("18.90", "2027-01-1$n").copy(number = "DB-${701 + n}", check = true, why = Bill.CREDIT, noPay = Bill.CREDIT, money = "back", paperWord = "Credit note"), listOf("Returned book" to "18.90", "Total, EUR" to "18.90"))
     }
 
     /** An invoice that the person may have sent, an earlier one that they did send, a large bill, and one that names nobody. */

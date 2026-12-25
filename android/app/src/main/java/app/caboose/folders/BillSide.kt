@@ -212,7 +212,7 @@ object BillSide {
     }
 
     /** True when the person answered or typed something about [i]. Then the model has no say any more. Of an earlier version this is all that its bill shows. */
-    fun spoken(i: FolderBill.Info): Boolean = i.owed || i.typed.isNotEmpty() || i.noDay || i.side.isNotEmpty() || i.chosen.isNotEmpty() || i.refused.isNotEmpty() || i.apart || i.join == BillJoin.SAME && i.rule == 0 || i.join == BillJoin.NEW && i.rule != 0
+    fun spoken(i: FolderBill.Info): Boolean = i.owed || i.typed.isNotEmpty() || i.noDay && i.follows.isEmpty() || i.told.isNotEmpty() || i.side.isNotEmpty() || i.chosen.isNotEmpty() || i.refused.isNotEmpty() || i.apart || i.join == BillJoin.SAME && i.rule == 0 || i.join == BillJoin.NEW && i.rule != 0
 
     /** True when the model has to be asked about [i], the bill on [text]: one that is open and of which the person said nothing yet, a paid one that says too little, or an invoice
      * that was read as paid, whose money may still be to be taken. A bill whose words speak against paying, and that asks nothing about it, was answered. */

@@ -157,3 +157,4 @@ Entries from December 2026.
 - [Who answers at a computer, and any file of it](25-who-answers-at-a-computer.md)
 - [A computer that is away, and the key for a file](25-asking-a-computer-again.md)
 - [Changing the text size no longer closes the app](25-text-size-while-typing.md)
+- [An answer about a bill counts for the next one](25-an-answer-counts-for-the-next-bill.md)

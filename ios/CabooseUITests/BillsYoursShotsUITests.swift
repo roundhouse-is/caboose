@@ -43,7 +43,7 @@ final class BillsYoursShotsUITests: BillsWalk {
         turnOn("Scan a bill or letter"); super.tap("Take a photo")
         XCTAssert(any("Kept in your bills.").waitForExistence(timeout: slowPatience), "the bill went into Your bills by itself")
         XCTAssertFalse(any("Keep Muster Praxis GmbH").exists, "a kept bill does not ask to keep its payee")
-        XCTAssert(app.buttons["More for this bill"].exists, "the rest is under More"); shot("card")
+        XCTAssert(app.buttons["More for this bill"].waitForExistence(timeout: slowPatience), "the rest is under More"); shot("card")
     }
 
     func testNormal() { run("normal") }

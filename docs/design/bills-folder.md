@@ -206,6 +206,24 @@ The same look fills what a receipt or a bill lacks, such as its name. When the m
 
 That money was taken, or will be, counts only with the words of the paper or the mail that say so, and the decision model has to find that they do: "Total 1.00 EUR" says nothing of it. Without them, without an answer of that model, and for an invoice that was read as paid and looks open, the page asks "Do you have to pay this?" with **It is paid**, or **It is taken by itself**, and **I have to pay it**. Before a paper closes a bill as paid, code looks at it too, whichever model called it paid: not when it names a paid sum of 0, a sum that is still open, only an if such as "if you have already paid", or a payment for an earlier bill or of another sum. A receipt for a part counts for that part. The words are known in German, English and French. An old bill is asked too, before it counts as one of the older bills, and no way to pay is offered until the answer. A paper that gives money back is asked about as a possible credit note before it can be paid. A bill that nothing names is called "A bill", stands under **Have a look**, is in no sum, and its main button opens the paper. Bills of an earlier version are looked at once too, a few at each reading, and none that the person already said something about. The look changes no answer of the person: paid, not paid after all, the same bill or another one, no bill, the right account, a sum or a day. Earlier versions did not keep every such word, so a bill of theirs that is open is never called paid by the look.
 
+### An answer counts for the next bill
+
+A company bills the same way each time. So an answer about one bill counts for its other open bills that ask the same, those that wait and those that come later. It only answers a question: a bill that asks nothing is never changed by it. A move to another [section](#sections) was kept that way before.
+
+| Answer | Also counts for | It asks again |
+|---|---|---|
+| **There is no day** | A bill of the company that names no day, also with another account | The paper names a day. Then that day counts and nothing is asked |
+| **It is taken by itself** | One in the same doubt, whose own paper says that the money will be taken | The paper says nothing of it, only offers it, or speaks against it. Also a sum of more than twice the largest one that the person said this of, or in another currency: a price goes up or a winter is cold, and more than that may be a year in place of a month |
+| **It is paid** | No other bill. That one is paid is a fact about it, and no habit of the company | Always |
+| **Nothing to pay** | One in the same doubt, with the same word for the kind of paper, whose paper says that money comes back | Another kind of paper, one without a word for its kind, or one whose section is not known. A medical bill always asks |
+| **Yes, I sent it** | See [An invoice that you sent](#an-invoice-that-you-sent) | A new customer or account |
+
+What is taken by itself or has nothing to pay also asks again for an account that no answered bill of that company has. A change of the account is warned about either way. Any of these asks again for another section, another one who is owed, a reminder, a final notice or a letter of a collector, a sum that is missing or in doubt, and a paper that may belong to another bill. So an answer never confirms an account or a sum, and no bill is called paid or left out by the word of another one alone.
+
+The receipt of the answer says how far it goes, such as "No day to pay by. Also for 2 other bills of Riverside Energy: 91.20 EUR (RE-20262), 79.50 EUR (RE-20263)". Up to three are named, by the sum and the day or the number. Its **Undo** gives all of them back. A bill that follows says so on its page. **Take back your answer** in the menu takes it from this bill, and from then on it counts for no other. The ones that followed ask again, but the bill that the person answered about keeps their word when it was taken back on another one. A bill with nothing to pay has no page, so its mail under **Read, but no bill** says why and has the same menu line. An invoice that was kept with those that the person sent says when an earlier answer did it.
+
+No model changes an answer, and there is no list of rules to look after. The answers stay on the bills themselves, so a backup and two folders put together keep them.
+
 ### Medical bills
 
 Medical bills are grouped twice: each case by its numbers as above, and cases of one treatment together under a visit line, "Dr. Muster, treatment 14 October", by the treatment days and the doctor's name as printed. A lab bill that names the same doctor as sender of the sample and the same day sits under the same line. Nothing is grouped by what the treatment was.

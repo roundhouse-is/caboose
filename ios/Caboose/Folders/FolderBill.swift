@@ -48,6 +48,14 @@ nonisolated enum FolderBill {
         var direct = false
         /// The papers of this invoice that the person sent were under the lock as those of a medical bill, or of what may be one, see `BillCases.medical`.
         var lock = false
+        /// What the person answered about this very bill, see `BillVendor`. That there is no day to pay by stands in `noDay`.
+        var told = ""
+        /// The answer about another bill of the same company that this one has too, see `BillVendor.follow`, blank for most. `was` is what the bill said before an answer changed it.
+        var follows = "", was: BillVendor.Was?
+        /// The answer about this bill counts for no other one: the person took it back there.
+        var alone = false
+        /// What the look at the paper said of the money, see `BillSide.Said`.
+        var money = ""
         /// All the ways to pay that stand on it, the best first: `account`, `code`, `link`, and always `paper`.
         var ways: [String] { [account.isEmpty ? nil : FolderBill.account, codes.isEmpty ? nil : FolderBill.code, link.isEmpty ? nil : FolderBill.link, FolderBill.paper].compactMap(\.self) }
         /// What a bill to pay does not say, never guessed: `amount`, `day`.
@@ -85,8 +93,10 @@ nonisolated enum FolderBill {
             refused = try c.decodeIfPresent([String].self, forKey: .refused) ?? []
             billedTo = try text(.billedTo); side = try text(.side); looked = try c.decodeIfPresent(Bool.self, forKey: .looked) ?? false
             marked = try c.decodeIfPresent(Bool.self, forKey: .marked) ?? false; direct = try c.decodeIfPresent(Bool.self, forKey: .direct) ?? false; lock = try c.decodeIfPresent(Bool.self, forKey: .lock) ?? false
+            told = try text(.told); follows = try text(.follows); was = try c.decodeIfPresent(BillVendor.Was.self, forKey: .was)
+            alone = try c.decodeIfPresent(Bool.self, forKey: .alone) ?? false; money = try text(.money)
         }
-        private enum Keys: String, CodingKey { case marked, direct, lock, refused, payee, amount, currency, due, counted, account, reference, section, how, check, why, creditor, doctor, treated, kind, word, number, names, collector, lines, join, into, ask, rule, sub, paper, paperWord, paid, codes, link, owed, typed, noDay, held, noPay, chosen, apart, billedTo, side, looked }
+        private enum Keys: String, CodingKey { case told, follows, was, alone, money, marked, direct, lock, refused, payee, amount, currency, due, counted, account, reference, section, how, check, why, creditor, doctor, treated, kind, word, number, names, collector, lines, join, into, ask, rule, sub, paper, paperWord, paid, codes, link, owed, typed, noDay, held, noPay, chosen, apart, billedTo, side, looked }
     }
     /// What `carry` put something else in place of: the fields that came from the bill of the mail, and what the paper said there.
     struct Held: Codable, Equatable, Sendable {
@@ -290,7 +300,7 @@ nonisolated enum FolderBill {
         if old.how == BillSections.person { i.section = old.section; i.how = old.how }
         if BillPaper.settled.contains(new.paper) { return i }
         if old.typed.contains(amount) { i.amount = old.amount; i.currency = old.currency; i.check = false; i.why = "" }
-        if old.typed.contains(day) { i.due = old.due; i.counted = false } else if old.noDay, i.due.isEmpty { i.noDay = true }
+        if old.typed.contains(day) { i.due = old.due; i.counted = false } else if old.noDay, old.follows.isEmpty, i.due.isEmpty { i.noDay = true }
         i.typed = old.typed; i.owed = old.owed; i.apart = old.apart
         if !old.side.isEmpty { i.side = old.side; i.looked = true }
         return i
