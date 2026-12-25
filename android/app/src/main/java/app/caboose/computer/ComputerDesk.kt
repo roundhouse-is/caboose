@@ -47,7 +47,10 @@ class ComputerDesk(
 ) {
     enum class Reach {
         /** Not heard since the app started. */ Asking, Here, NotHere, /** See [ComputerNotVerified]. */ NotChecked, /** See [ComputerTooMuch]. */ Later, UpdatePhone, UpdateComputer,
-        /** It answers, and the answer cannot be read or could not be written down here. */ Failed,
+        /** It answers, and the answer cannot be read or could not be written down here. */ Failed;
+
+        /** The same for somebody who wanted something of it. */
+        val said get() = when (this) { NotChecked -> Said.NotChecked; Later -> Said.Later(null); UpdatePhone, UpdateComputer, Failed -> Said.Failed; Asking, Here, NotHere -> Said.NotReached }
     }
 
     /** [computer] is null when it is not connected any more. */
@@ -254,13 +257,27 @@ class ComputerDesk(
      * to somebody whom the person has seen by name, and with [inBackground] it waits for that. [take] gets the answer as it comes, and nothing twice.
      */
     suspend fun ask(request: ComputerId, question: JsonObject, inBackground: Boolean = false, take: suspend (ByteArray) -> Unit): Asked =
-        ComputerQuestion(question, inBackground, { views.value.computer }, { refresh() }, { views.first { v -> v.computer?.let(WhoAnswers::of) !is WhoAnswers.NotSeen } }) { body, from ->
+        ComputerQuestion(question, inBackground, { views.value.computer }, { refresh(); views.value.reach.said }, Waits()::another) { body, from ->
             var bytes = 0L; var refusal: Refusal? = null
             val said = withLine { line, number ->
                 try { if (line.question(number, request, body, from) { take(it); bytes += it.size } == true) Said.Done else Said.Failed } catch (e: ComputerRefused) { refusal = e.refusal; throw e }
             }
             ComputerQuestion.Sent(bytes, said, refusal)
         }.ask()
+
+    /** For work that nobody looks at. Its line remembers what it was told, so a computer that answers wrongly is not asked again and again. */
+    private inner class Waits {
+        private val line by lazy { open() }
+        suspend fun another(): Boolean {
+            val computer = views.value.computer ?: return false
+            if (computer.state != null) { views.first { it.computer?.let(WhoAnswers::of) !is WhoAnswers.NotSeen }; return true }
+            val line = line ?: return false
+            (line as? ComputerChanges ?: return false).changed()
+            try { bounded { line.hello() } } catch (_: IOException) { }
+            refresh()
+            return true
+        }
+    }
 
     // Any file
 

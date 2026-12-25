@@ -32,7 +32,7 @@ private final class Here {}
             var known = KnownComputer(id: "c-1", pairing: "p-1", name: nil)
             known.state = try state(c["state"]); known.services = Set(words(c["shown"]))
             var model: String?, not: WhoAnswers.NotSeen?, nobody = false
-            switch WhoAnswers.of(known) { case .known(let m): model = m; case .notSeen(let n): not = n; case .nobody: nobody = true }
+            switch WhoAnswers.of(known) { case .known(let m): model = m; case .notSeen(let n): not = n; case .nobody: nobody = true; case .notKnown: Issue.record("it has a state") }
             #expect(model == c["model"]?.text, name); #expect(not?.service.service == c["notSeen"]?.text, name)
             #expect(not?.mayRefuse == c["mayRefuse"]?.flag, name); #expect(nobody == (c["nobody"] != nil), name)
             if let not { let l = ComputerWords.answers(not.service, name: nil); #expect([l.title, l.rest] == words(c["line"]), name) }
@@ -41,13 +41,17 @@ private final class Here {}
     }
 
     /// A computer that says what stands in the case.
-    @MainActor private final class Scripted: ComputerLine {
-        let states: [ComputerState], replies: [JSON], hello: ComputerHello, calls: (ComputerCall) -> ComputerCallResult
+    @MainActor private final class Scripted: ComputerLine, ComputerChanges {
+        let states: [ComputerState?], replies: [JSON], hello: ComputerHello, calls: (ComputerCall) -> ComputerCallResult
         private(set) var sent: [String] = [], ids: Set<String> = [], asked: [ComputerCall] = []
         private var looks = 0
-        init(_ hello: ComputerHello, _ states: [ComputerState], _ replies: [JSON] = [], calls: @escaping (ComputerCall) -> ComputerCallResult = { _ in .done }) { self.hello = hello; self.states = states; self.replies = replies; self.calls = calls }
+        init(_ hello: ComputerHello, _ states: [ComputerState?], _ replies: [JSON] = [], calls: @escaping (ComputerCall) -> ComputerCallResult = { _ in .done }) { self.hello = hello; self.states = states; self.replies = replies; self.calls = calls }
+        /// A computer that was away can be reached again.
+        let (gate, back) = AsyncStream.makeStream(of: Void.self)
+        @MainActor func changed() async throws { for await _ in gate { return }; try Task.checkCancellation() }
+        @MainActor func live(_ contract: Int, after: Int, heard: @escaping @MainActor (ComputerLive) async throws -> Void) async throws {}
         @MainActor func hello() async throws -> ComputerHello? { hello }
-        @MainActor func state(_ contract: Int) async throws -> ComputerState? { looks += 1; return states[min(looks, states.count) - 1] }
+        @MainActor func state(_ contract: Int) async throws -> ComputerState? { looks += 1; guard let s = states[min(looks, states.count) - 1] else { throw URLError(.cannotConnectToHost) }; return s }
         @MainActor func call(_ contract: Int, _ call: ComputerCall, id: String) async throws -> ComputerCallResult? { asked.append(call); return calls(call) }
         @MainActor func question(_ contract: Int, _ id: ComputerId, _ body: String?, from: Int, take: @escaping @MainActor (Data) async throws -> Void) async throws -> Bool? {
             let r = try #require(sent.count < replies.count ? replies[sent.count] : nil)
@@ -66,7 +70,7 @@ private final class Here {}
                          all: { self.keys.withLock { Array($0.keys) } }, remove: { id in self.keys.withLock { $0[id] = nil } })
         }
     }
-    private func line(_ states: [ComputerState], _ replies: [JSON] = [], calls: @escaping (ComputerCall) -> ComputerCallResult = { _ in .done }) throws -> Scripted {
+    private func line(_ states: [ComputerState?], _ replies: [JSON] = [], calls: @escaping (ComputerCall) -> ComputerCallResult = { _ in .done }) throws -> Scripted {
         let hello = laid(try vector("standing")["hello"], .obj(("computer", .string("c-1"))))
         return Scripted(try #require(ContractReading.read(ComputerHello.self, hello.encoded)), states, replies, calls: calls)
     }
@@ -78,9 +82,9 @@ private final class Here {}
 
     @Test func aQuestionGoesOnlyToWhoWasShownAndKeepsItsId() async throws {
         let cases = try #require(vector("answers")["asks"]?.items)
-        #expect(cases.count == 14)
+        #expect(cases.count == 15)
         for c in cases {
-            let name = Comment(rawValue: c["name"]?.text ?? ""), line = try line((c["states"]?.items ?? []).map { try state($0) }, c["replies"]?.items ?? []), desk = try desk(line), got = Watched("")
+            let name = Comment(rawValue: c["name"]?.text ?? ""), line = try line((c["states"]?.items ?? []).map { $0 == .null ? nil : try state($0) }, c["replies"]?.items ?? []), desk = try desk(line), got = Watched("")
             for s in words(c["shown"]) { await desk.sees(s) }
             let end = await desk.ask("q-1", question) { d in got.change { $0 += String(decoding: d, as: UTF8.self) } }
             #expect(line.sent == words(c["sent"]), name); #expect(line.ids.isSubset(of: ["q-1"]), name); #expect(got.value == c["got"]?.text ?? "", name)
@@ -109,6 +113,16 @@ private final class Here {}
         for _ in 0..<50 { await Task.yield() }
         #expect(!over.value); #expect(line.sent == [])
         await desk.sees("4"); #expect(await work.value == .whole); #expect(line.sent == ["service/4"])
+    }
+
+    /// The app was started again, and the computer is off until later.
+    @Test(.timeLimit(.minutes(1))) func workInTheBackgroundWaitsForAComputerThatIsAway() async throws {
+        let line = try line([nil, state(vector("answers")["asks"]?.items?[5]["states"]?.items?[0])], [abc]), desk = try desk(line), over = Watched(false)
+        let work = Task { let end = await desk.ask("q-1", question, inBackground: true) { _ in }; over.change { $0 = true }; return end }
+        while desk.view.reach != .notHere { await Task.yield() }
+        for _ in 0..<50 { await Task.yield() }
+        #expect(!over.value && line.sent == [])
+        line.back.yield(); #expect(await work.value == .whole); #expect(line.sent == ["computer"])
     }
 
     @Test func notThisOneBringsTheNextNameAndCanBeTakenBack() async throws {

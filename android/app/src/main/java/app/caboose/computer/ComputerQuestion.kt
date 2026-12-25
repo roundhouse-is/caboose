@@ -10,10 +10,12 @@ sealed interface WhoAnswers {
     /** The person has not seen the name of this service here. No question goes there before that. [mayRefuse]: the computer takes a "Not this one". */
     data class NotSeen(val service: ComputerService, val mayRefuse: Boolean) : WhoAnswers
     data object Nobody : WhoAnswers
+    /** The computer was not reached since the app started, so nobody here can say. A state is never kept, see [ComputerStore]. */
+    data object NotKnown : WhoAnswers
 
     companion object {
         fun of(known: KnownComputer): WhoAnswers {
-            val state = known.state ?: return Nobody
+            val state = known.state ?: return NotKnown
             val can = ComputerCan.read(state.can)
             if (ComputerCan.Chat !in can) return Nobody
             return when (val by = state.ai.answers) {
@@ -51,20 +53,23 @@ sealed interface Asked {
  */
 class ComputerQuestion(
     private val question: JsonObject,
-    /** Nobody looks, so it waits here until the person has seen the name. */
+    /** Nobody looks, so it waits here until the computer can be reached and the person has seen the name. */
     private val inBackground: Boolean,
     private val state: () -> KnownComputer?,
-    private val anew: suspend () -> Unit,
-    private val seen: suspend () -> Unit,
+    /** Says why it could not when there is still no state. */
+    private val anew: suspend () -> ComputerDesk.Said,
+    /** Returns when somebody else may answer. False when there is nothing to wait for. */
+    private val another: suspend () -> Boolean,
     private val send: suspend (body: String?, from: Long) -> Sent,
 ) {
     /** What one try brought, and how it ended. */
     data class Sent(val bytes: Long, val said: ComputerDesk.Said, val refusal: Refusal? = null)
 
     suspend fun ask(): Asked {
-        if (state()?.state == null) anew()
+        var away: ComputerDesk.Said = ComputerDesk.Said.NotReached
+        if (state()?.state == null) away = anew()
         repeat(TRIES) {
-            val model = when (val by = who()) { is WhoAnswers.Known -> by.model; is WhoAnswers.NotSeen -> return Asked.NotSeen(by); WhoAnswers.Nobody -> return Asked.Nobody }
+            val model = when (val by = who()) { is WhoAnswers.Known -> by.model; is WhoAnswers.NotSeen -> return Asked.NotSeen(by); WhoAnswers.Nobody -> return Asked.Nobody; WhoAnswers.NotKnown -> return Asked.Not(away) }
             var last = send(JsonObject(question + ("model" to JsonPrimitive(model))).toString(), 0)
             var got = last.bytes
             // The line broke off, or an earlier try did arrive: the answer goes on there without this phone.
@@ -82,9 +87,8 @@ class ComputerQuestion(
 
     private suspend fun who(): WhoAnswers {
         while (true) {
-            val by = state()?.let(WhoAnswers::of) ?: WhoAnswers.Nobody
-            if (by !is WhoAnswers.NotSeen || !inBackground) return by
-            seen()
+            val by = state()?.let(WhoAnswers::of) ?: WhoAnswers.NotKnown
+            if (by !is WhoAnswers.NotSeen && by != WhoAnswers.NotKnown || !inBackground || !another()) return by
         }
     }
 

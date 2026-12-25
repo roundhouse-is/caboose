@@ -103,6 +103,9 @@ nonisolated protocol ComputerChanges: Sendable {
         case later
         /// It answers, and the answer cannot be read or could not be written down here.
         case failed
+
+        /// The same for somebody who wanted something of it.
+        var said: Said { switch self { case .notChecked: .notChecked; case .later: .later(seconds: nil); case .updatePhone, .updateComputer, .failed: .failed; case .asking, .here, .notHere: .notReached } }
     }
 
     struct View {
@@ -347,7 +350,8 @@ nonisolated protocol ComputerChanges: Sendable {
     /// only to somebody whom the person has seen by name, and with `inBackground` it waits for that. `take` gets the answer as it comes, and
     /// nothing twice.
     func ask(_ request: ComputerId, _ question: [JSON.Field], inBackground: Bool = false, take: @escaping @MainActor (Data) async throws -> Void) async -> Asked {
-        await ComputerQuestion(question: question, inBackground: inBackground, state: { self.view.computer }, anew: { await self.refresh() }, seen: { await self.shown() }) { body, from in
+        let waits = Waits(line: open())
+        return await ComputerQuestion(question: question, inBackground: inBackground, state: { self.view.computer }, anew: { await self.refresh(); return self.view.reach.said }, another: { await waits.another(self) }) { body, from in
             let count = Count()
             var refusal: Refusal?
             let said = await self.withLine { line, number in
@@ -355,6 +359,18 @@ nonisolated protocol ComputerChanges: Sendable {
             }
             return .init(bytes: count.bytes, said: said, refusal: refusal)
         }.ask()
+    }
+    /// For work that nobody looks at. Its line remembers what it was told, so a computer that answers wrongly is not asked again and again.
+    private struct Waits {
+        let line: (any ComputerLine)?
+        func another(_ desk: ComputerDesk) async -> Bool {
+            guard let computer = desk.view.computer else { return false }
+            if computer.state != nil { await desk.shown(); return true }
+            guard let line, let news = line as? any ComputerChanges, (try? await news.changed()) != nil else { return false }
+            _ = try? await desk.bounded { try await line.hello() }
+            await desk.refresh()
+            return true
+        }
     }
     /// Waits while a service answers that the person has not seen.
     private func shown() async {

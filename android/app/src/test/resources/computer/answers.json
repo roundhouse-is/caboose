@@ -1,5 +1,5 @@
 {
-  "about": "Who gets the next question to a computer, and what becomes of it. Written here, not in the desktop project. 'state' is laid over that of standing.json, and 'shown' has the services whose names the person has seen. In 'asks' the computer has the next of 'states' each time that it is asked anew, and stays with the last. 'replies' come in their order: a 'text', which is 'cut' when the line breaks behind it, or a 'why'. 'sent' is the model of each question, or the byte from which the rest of an answer was asked for.",
+  "about": "Who gets the next question to a computer, and what becomes of it. Written here, not in the desktop project. 'state' is laid over that of standing.json, and 'shown' has the services whose names the person has seen. In 'asks' the computer has the next of 'states' each time that it is asked anew, and stays with the last. 'replies' come in their order: a 'text', which is 'cut' when the line breaks behind it, or a 'why'. 'sent' is the model of each question, or the byte from which the rest of an answer was asked for. A state that is null is a computer that cannot be reached.",
   "who": [
     {"name": "the computer itself needs no name", "state": {"can": ["chat", "services"]}, "model": "computer"},
     {"name": "a service that was not shown yet", "state": {"can": ["chat", "services"], "ai": {"answers": {"type": "service", "content": {"service": "4"}}}, "services": [{"service": "4", "name": "Fernwood AI", "whose": {"type": "yours"}, "signedIn": true, "used": true, "runs": "outside", "addedAtComputer": true}]}, "notSeen": "4", "mayRefuse": true, "line": ["Fernwood AI answers your questions.", "It runs on the internet."]},
@@ -29,6 +29,7 @@
     {"name": "the line stays away", "states": [{"can": ["chat", "services"]}], "replies": [{"text": "ab", "cut": true}, {"cut": true}], "sent": ["computer", "from 2"], "got": "ab", "end": "not", "says": ["Home computer cannot be reached."]},
     {"name": "it arrived before", "states": [{"can": ["chat", "services"]}], "replies": [{"why": "alreadyAsked"}, {"text": "abc"}], "sent": ["computer", "from 0"], "got": "abc", "end": "whole"},
     {"name": "a part of an answer is never followed by a new one", "states": [{"can": ["chat", "services"]}], "replies": [{"text": "ab", "cut": true}, {"why": "notFound"}], "sent": ["computer", "from 2"], "got": "ab", "end": "not", "says": ["That did not work."]},
+    {"name": "it was never heard since the app started", "states": [null], "replies": [], "sent": [], "end": "not", "says": ["Home computer cannot be reached."]},
     {"name": "a pause", "states": [{"can": ["chat", "services"]}], "replies": [{"why": "paused"}], "sent": ["computer"], "end": "not", "says": ["Home computer is paused."]},
     {"name": "a reason of a later computer", "states": [{"can": ["chat", "services"]}], "replies": [{"why": "later"}], "sent": ["computer"], "end": "not", "says": ["That did not work."]}
   ]

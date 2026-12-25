@@ -9,9 +9,11 @@ nonisolated enum WhoAnswers: Equatable, Sendable {
     case known(model: String)
     case notSeen(NotSeen)
     case nobody
+    /// The computer was not reached since the app started, so nobody here can say. A state is never kept, see `ComputerStore`.
+    case notKnown
 
     static func of(_ known: KnownComputer) -> WhoAnswers {
-        guard let state = known.state else { return .nobody }
+        guard let state = known.state else { return .notKnown }
         let can = ComputerCan.read(state.can)
         guard can.contains(.chat) else { return .nobody }
         switch state.ai.answers {
@@ -56,16 +58,21 @@ struct ComputerQuestion {
     private static let tries = 3
 
     let question: [JSON.Field]
-    /// Nobody looks, so it waits here until the person has seen the name.
+    /// Nobody looks, so it waits here until the computer can be reached and the person has seen the name.
     let inBackground: Bool
-    let state: () -> KnownComputer?, anew: () async -> Void, seen: () async -> Void
+    let state: () -> KnownComputer?
+    /// Says why it could not when there is still no state.
+    let anew: () async -> ComputerDesk.Said
+    /// Returns when somebody else may answer. False when there is nothing to wait for.
+    let another: () async -> Bool
     let send: (_ body: String?, _ from: Int) async -> Sent
 
     func ask() async -> Asked {
-        if state()?.state == nil { await anew() }
+        var away = ComputerDesk.Said.notReached
+        if state()?.state == nil { away = await anew() }
         for _ in 0..<Self.tries {
             let model: String
-            switch await who() { case .known(let m): model = m; case .notSeen(let by): return .notSeen(by); case .nobody: return .nobody }
+            switch await who() { case .known(let m): model = m; case .notSeen(let by): return .notSeen(by); case .nobody: return .nobody; case .notKnown: return .not(away) }
             var last = await send(JSON.object(question.filter { $0.key != "model" } + [.init("model", .string(model))]).encoded, 0)
             var got = last.bytes
             // The line broke off, or an earlier try did arrive: the answer goes on there without this phone.
@@ -77,7 +84,7 @@ struct ComputerQuestion {
             }
             if last.said == .done { return .whole }
             switch got == 0 ? last.refusal?.repeat : nil {
-            case .takeState: await anew()
+            case .takeState: _ = await anew()
             case .sendAgain: continue
             default: return .not(last.said, last.refusal)
             }
@@ -87,9 +94,8 @@ struct ComputerQuestion {
 
     private func who() async -> WhoAnswers {
         while true {
-            let by = state().map(WhoAnswers.of) ?? .nobody
-            guard case .notSeen = by, inBackground, !Task.isCancelled else { return by }
-            await seen()
+            let by = state().map(WhoAnswers.of) ?? .notKnown
+            switch by { case .notSeen, .notKnown: guard inBackground, !Task.isCancelled, await another() else { return by }; default: return by }
         }
     }
 }

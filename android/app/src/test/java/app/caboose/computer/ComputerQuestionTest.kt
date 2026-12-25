@@ -1,9 +1,11 @@
 package app.caboose.computer
 
 import app.caboose.mail.PlainBox
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
@@ -50,11 +52,15 @@ class ComputerQuestionTest {
     }
 
     /** A computer that says what stands in the case. */
-    private inner class Scripted(private val states: List<ComputerState>, private val replies: List<JsonObject> = emptyList(), private val calls: (ComputerCall) -> ComputerCallResult = { ComputerCallResult.Done }) : ComputerLine {
+    private inner class Scripted(private val states: List<ComputerState?>, private val replies: List<JsonObject> = emptyList(), private val calls: (ComputerCall) -> ComputerCallResult = { ComputerCallResult.Done }) : ComputerLine, ComputerChanges {
+        /** Set when a computer that was away can be reached again. */
+        val back = CompletableDeferred<Unit>()
+        override suspend fun changed() = back.await()
+        override suspend fun live(contract: Int, after: Long, heard: suspend (ComputerLive) -> Unit) = Unit
         val sent = mutableListOf<String>(); val ids = mutableSetOf<String>(); val asked = mutableListOf<ComputerCall>()
         private var looks = 0
         override suspend fun hello() = hello.copy(computer = "c-1", contract = ComputerVersions(1, 3))
-        override suspend fun state(contract: Int) = states[minOf(looks++, states.lastIndex)]
+        override suspend fun state(contract: Int) = states[minOf(looks++, states.lastIndex)] ?: throw IOException("It is away.")
         override suspend fun call(contract: Int, call: ComputerCall, id: String): ComputerCallResult { asked += call; return calls(call) }
         override suspend fun question(contract: Int, id: ComputerId, body: String?, from: Long, take: suspend (ByteArray) -> Unit): Boolean? {
             val r = replies[sent.size]; ids += id
@@ -74,9 +80,9 @@ class ComputerQuestionTest {
     private fun soon(test: suspend CoroutineScope.() -> Unit) = runBlocking { withTimeout(20_000, test) }
 
     @Test fun aQuestionGoesOnlyToWhoWasShownAndKeepsItsId() = soon {
-        val cases = all["asks"]!!.jsonArray.map { it.jsonObject }; assertEquals(14, cases.size)
+        val cases = all["asks"]!!.jsonArray.map { it.jsonObject }; assertEquals(15, cases.size)
         for (c in cases) {
-            val name = c.word("name"); val line = Scripted(c["states"]!!.jsonArray.map(::state), c["replies"]!!.jsonArray.map { it.jsonObject }); val desk = desk(line)
+            val name = c.word("name"); val line = Scripted(c["states"]!!.jsonArray.map { if (it == JsonNull) null else state(it) }, c["replies"]!!.jsonArray.map { it.jsonObject }); val desk = desk(line)
             c.words("shown").forEach { desk.sees(it) }
             val got = StringBuilder(); val end = desk.ask("q-1", question) { got.append(it.decodeToString()) }
             assertEquals(name, c.words("sent"), line.sent); assertTrue(name, line.ids.all { it == "q-1" }); assertEquals(name, c.word("got").orEmpty(), got.toString())
@@ -99,6 +105,14 @@ class ComputerQuestionTest {
         val work = async(Dispatchers.Default) { desk.ask("q-1", question, inBackground = true) {} }
         repeat(50) { kotlinx.coroutines.yield() }; assertTrue(work.isActive); assertEquals(emptyList<String>(), line.sent)
         desk.sees("4"); assertEquals(Asked.Whole, work.await()); assertEquals(listOf("service/4"), line.sent)
+    }
+
+    /** The app was started again, and the computer is off until later. */
+    @Test fun workInTheBackgroundWaitsForAComputerThatIsAway() = soon {
+        val line = Scripted(listOf(null, state(all["asks"]!!.jsonArray[5].jsonObject["states"]!!.jsonArray[0])), listOf(JsonObject(mapOf("text" to JsonPrimitive("abc"))))); val desk = desk(line)
+        val work = async(Dispatchers.Default) { desk.ask("q-1", question, inBackground = true) {} }
+        desk.view.first { it.reach == ComputerDesk.Reach.NotHere }; repeat(50) { kotlinx.coroutines.yield() }; assertTrue(work.isActive); assertEquals(emptyList<String>(), line.sent)
+        line.back.complete(Unit); assertEquals(Asked.Whole, work.await()); assertEquals(listOf("computer"), line.sent)
     }
 
     @Test fun notThisOneBringsTheNextNameAndCanBeTakenBack() = soon {
