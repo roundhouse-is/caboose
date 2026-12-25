@@ -102,7 +102,8 @@ data class ComputerAllow (
 	val work: ComputerId,
 	val ok: ComputerId,
 	val yes: Boolean,
-	/// Said by a rule of the phone or by auto mode, not by a tap now. It counts like any other yes.
+	/// Said by a rule of the phone or by auto mode, not by a tap now. It counts like any other yes,
+	/// but for a press: then it is refused with `notAllowed`, and the card waits for a tap.
 	val rule: Boolean
 )
 
@@ -139,6 +140,10 @@ sealed class ComputerCallResult {
 	@Serializable
 	@SerialName("looked")
 	data class Looked(val content: ComputerLooked): ComputerCallResult()
+	/// Since contract 3.
+	@Serializable
+	@SerialName("webPage")
+	data class WebPage(val content: ComputerWebPage): ComputerCallResult()
 	@Serializable
 	@SerialName("fault")
 	data class Fault(val content: ComputerFault): ComputerCallResult()
@@ -166,6 +171,8 @@ data class ComputerAskAboutUseServiceInner (
 
 @Serializable
 sealed class ComputerAskAbout {
+	/// Not sent any more: who adds a folder at the computer says yes there. It stays, because the
+	/// phones know it, and an earlier computer still sends it.
 	@Serializable
 	@SerialName("addFolder")
 	data class AddFolder(val content: ComputerAskAboutAddFolderInner): ComputerAskAbout()
@@ -174,7 +181,7 @@ sealed class ComputerAskAbout {
 	data class UseService(val content: ComputerAskAboutUseServiceInner): ComputerAskAbout()
 }
 
-/// Something at the computer waits for the OK of this phone.
+/// Something at the computer waits for the OK of this phone. The computer sends none at the moment.
 @Serializable
 data class ComputerAsk (
 	val ask: ComputerId,
@@ -260,6 +267,28 @@ data class ComputerCallUndoInner (
 	val did: ComputerId
 )
 
+/// Generated type representing the anonymous struct variant `OpenWebsite` of the `Call` Rust enum
+@Serializable
+data class ComputerCallOpenWebsiteInner (
+	val website: String,
+	val address: String? = null
+)
+
+/// Generated type representing the anonymous struct variant `FollowLink` of the `Call` Rust enum
+@Serializable
+data class ComputerCallFollowLinkInner (
+	val stamp: String,
+	val number: Int
+)
+
+/// Generated type representing the anonymous struct variant `ActOnPage` of the `Call` Rust enum
+@Serializable
+data class ComputerCallActOnPageInner (
+	val stamp: String,
+	val number: Int,
+	val step: ComputerStep
+)
+
 @Serializable
 sealed class ComputerCall {
 	/// The first call of a phone that was let in, and again after an update of either
@@ -286,7 +315,8 @@ sealed class ComputerCall {
 	@Serializable
 	@SerialName("useService")
 	data class UseService(val content: ComputerCallUseServiceInner): ComputerCall()
-	/// Opens the choice of a folder at the computer.
+	/// Does nothing at the computer, and is answered with `AtTheComputer`: folders are added there
+	/// only. It stays, because the phones of today send it.
 	@Serializable
 	@SerialName("addFolder")
 	object AddFolder: ComputerCall()
@@ -352,6 +382,35 @@ sealed class ComputerCall {
 	@Serializable
 	@SerialName("undo")
 	data class Undo(val content: ComputerCallUndoInner): ComputerCall()
+	/// A website as the person added it for this phone, such as "library.example", or an address on
+	/// it. Answered with a `WebPage`. It takes the place of the page that the phone had open. Only for
+	/// a computer with "websites" in `Hello.can`, like the next four. Since contract 3.
+	@Serializable
+	@SerialName("openWebsite")
+	data class OpenWebsite(val content: ComputerCallOpenWebsiteInner): ComputerCall()
+	/// The page that is open, as it is now. Answered with a `WebPage`.
+	@Serializable
+	@SerialName("lookAtPage")
+	object LookAtPage: ComputerCall()
+	/// Opens where a link of the page with this stamp leads. Nothing is pressed: scripts of the page
+	/// do not hear of it. Answered with a `WebPage`.
+	@Serializable
+	@SerialName("followLink")
+	data class FollowLink(val content: ComputerCallFollowLinkInner): ComputerCall()
+	/// The page before this one. Answered with a `WebPage`.
+	@Serializable
+	@SerialName("goBack")
+	object GoBack: ComputerCall()
+	/// Ends the visit. Its sign-ins stay. Answered with `Done`.
+	@Serializable
+	@SerialName("closeWebsite")
+	object CloseWebsite: ComputerCall()
+	/// One step on the thing with this number of the page with this stamp. Answered with a `WebPage`
+	/// after typing, choosing or ticking, and with the `Work` of kind `act` and its card for a press.
+	/// Only for a computer with "actOnWebsites" in `Hello.can`. Since contract 3.
+	@Serializable
+	@SerialName("actOnPage")
+	data class ActOnPage(val content: ComputerCallActOnPageInner): ComputerCall()
 }
 
 /// What was done under an id is not done again. The second answer repeats the first.
@@ -374,6 +433,9 @@ enum class ComputerDeed(val string: String) {
 	Delete("delete"),
 	@SerialName("undo")
 	Undo("undo"),
+	/// On a website. Since contract 3.
+	@SerialName("press")
+	Press("press"),
 }
 
 /// Something that was done at the computer for this phone.
@@ -504,6 +566,61 @@ enum class ComputerWhy(val string: String) {
 	/// before.
 	@SerialName("endsNotSeen")
 	EndsNotSeen("endsNotSeen"),
+	/// For a website, like the next twelve: no browser is installed that the computer can use. Since
+	/// contract 3.
+	@SerialName("noBrowser")
+	NoBrowser("noBrowser"),
+	/// A bank or a payment service, or a page that takes a card. Caboose stays away from them.
+	@SerialName("money")
+	Money("money"),
+	/// It leads to the computer itself or into the network at home.
+	@SerialName("homeNetwork")
+	HomeNetwork("homeNetwork"),
+	/// No address of a website.
+	@SerialName("noWebsite")
+	NoWebsite("noWebsite"),
+	/// A file, or something else that is no page to read.
+	@SerialName("noPage")
+	NoPage("noPage"),
+	/// The website did not answer.
+	@SerialName("unreachable")
+	Unreachable("unreachable"),
+	/// It leads to another website. Often a sign-in that has run out: the person signs in again at
+	/// the computer.
+	@SerialName("elsewhere")
+	Elsewhere("elsewhere"),
+	/// Opening it might change something, or a script of the page sends a form another way than it
+	/// stands. Nothing was sent: a press with an OK, or the person, does this.
+	@SerialName("couldChange")
+	CouldChange("couldChange"),
+	/// The thing with this number is no link. Look again.
+	@SerialName("noLink")
+	NoLink("noLink"),
+	/// No page is open, or it was closed after a while. Open the website again.
+	@SerialName("nothingOpen")
+	NothingOpen("nothingOpen"),
+	@SerialName("noWayBack")
+	NoWayBack("noWayBack"),
+	/// So many pages in a row are enough.
+	@SerialName("tooManyPages")
+	TooManyPages("tooManyPages"),
+	/// Somebody signs in to a website for this phone at the computer right now.
+	@SerialName("signsIn")
+	SignsIn("signsIn"),
+	/// It was pressed, and what came of it is not known. Look at the page: it is never pressed again
+	/// by itself. Since contract 3, like the next three.
+	@SerialName("unclear")
+	Unclear("unclear"),
+	/// A step to an order, a purchase or a payment. The person does that, whatever the phone says.
+	@SerialName("order")
+	Order("order"),
+	/// A field for a password, a code or a card, or a text that is the number of a card or an
+	/// account. A phone never fills one in.
+	@SerialName("secret")
+	Secret("secret"),
+	/// The thing with this number cannot take this step, such as a link to type into. Look again.
+	@SerialName("notThisThing")
+	NotThisThing("notThisThing"),
 	@SerialName("failed")
 	Failed("failed"),
 }
@@ -526,7 +643,7 @@ data class ComputerFind (
 	val to: ComputerTime? = null
 )
 
-/// A folder of the person that this phone added.
+/// A folder of the person that was added for this phone.
 @Serializable
 data class ComputerFolder (
 	val folder: ComputerId,
@@ -605,7 +722,7 @@ data class ComputerHello (
 	val language: String,
 	val standing: ComputerStanding,
 	/// What a phone may ask for today: "chat", "services", "folders", "fetch", "jobs", "sort",
-	/// "lookInto". An unknown word is ignored. Which job of the AI somebody does here stands in `Ai`
+	/// "lookInto", "websites", "actOnWebsites". An unknown word is ignored. Which job of the AI somebody does here stands in `Ai`
 	/// alone.
 	val can: List<String>
 )
@@ -625,7 +742,10 @@ data class ComputerIntroduce (
 	val lacks: List<String>? = null,
 	/// The phone hears or speaks with a voice of its own. It takes no word out of `lacks`. Missing
 	/// as there. Since contract 2.
-	val ownVoice: Boolean? = null
+	val ownVoice: Boolean? = null,
+	/// The language of the person, a tag such as "de-AT". The computer reads aloud in it, or in
+	/// English when it has no voice for it. Missing as there. Since contract 3.
+	val language: String? = null
 )
 
 @Serializable
@@ -640,7 +760,7 @@ data class ComputerItem (
 
 @Serializable
 data class ComputerList (
-	/// "own", or a folder this phone added.
+	/// "own", or one that was added for this phone.
 	val folder: ComputerId,
 	/// Below that folder, with "/" on every system. Empty for the folder itself, never "..".
 	val path: String,
@@ -864,16 +984,29 @@ data class ComputerPlaceFolderInner (
 	val inside: String? = null
 )
 
+/// Generated type representing the anonymous struct variant `Website` of the `Place` Rust enum
+@Serializable
+data class ComputerPlaceWebsiteInner (
+	val website: String,
+	val address: String
+)
+
 @Serializable
 sealed class ComputerPlace {
 	@Serializable
 	@SerialName("folder")
 	data class Folder(val content: ComputerPlaceFolderInner): ComputerPlace()
+	/// The page of a press: the website and the address without a session. Since contract 3.
+	@Serializable
+	@SerialName("website")
+	data class Website(val content: ComputerPlaceWebsiteInner): ComputerPlace()
 }
 
 @Serializable
 data class ComputerOkItem (
 	val title: String,
+	/// For a press: the largest sum that the page shows, as it writes it, such as "40,00 EUR".
+	/// Missing when the page shows none.
 	val note: String? = null
 )
 
@@ -983,6 +1116,10 @@ enum class ComputerEnded(val string: String) {
 	NoAnswer("noAnswer"),
 	@SerialName("keyRefused")
 	KeyRefused("keyRefused"),
+	/// Its key is locked or lost at the computer, and only somebody there can bring it back. Since
+	/// contract 3, `noAnswer` before.
+	@SerialName("keyAtTheComputer")
+	KeyAtTheComputer("keyAtTheComputer"),
 }
 
 @Serializable
@@ -1084,6 +1221,11 @@ enum class ComputerWorkKind(val string: String) {
 	Put("put"),
 	@SerialName("sort")
 	Sort("sort"),
+	/// A press on a website, from `ActOnPage`. Its `place` is the website. It ends `ended` when it
+	/// was pressed and the page after it could be read, and `failed` with `unclear` when nobody knows
+	/// what came of it. Every other fault means that nothing was pressed. Since contract 3.
+	@SerialName("act")
+	Act("act"),
 }
 
 /// Generated type representing the anonymous struct variant `Waiting` of the `WorkState` Rust enum
@@ -1220,6 +1362,72 @@ data class ComputerTurn (
 	val seconds: Int? = null
 )
 
+/// One that the phone does not know is a thing it cannot use.
+@Serializable
+enum class ComputerThingKind(val string: String) {
+	@SerialName("link")
+	Link("link"),
+	@SerialName("button")
+	Button("button"),
+	@SerialName("field")
+	Field("field"),
+	/// One of a list.
+	@SerialName("choice")
+	Choice("choice"),
+	/// On or off.
+	@SerialName("tick")
+	Tick("tick"),
+	@SerialName("password")
+	Password("password"),
+	@SerialName("code")
+	Code("code"),
+	/// The number of a card. A page that takes cards that pay is not shown at all.
+	@SerialName("card")
+	Card("card"),
+}
+
+/// A thing on a page. What stands in a field is never read, of whatever kind it is.
+@Serializable
+data class ComputerWebThing (
+	/// From 1 on.
+	val number: Int,
+	val kind: ComputerThingKind,
+	/// At most 80 letters on one line. Empty when the page has none.
+	val label: String,
+	/// For a link: where it leads, without anything that could be a session. Empty when it leads to
+	/// no website.
+	val leads: String? = null,
+	/// For a link: whether it leads to the same website. Only then `followLink` opens it.
+	val sameSite: Boolean? = null,
+	/// For a choice: its options as the page names them, at most 50 of at most 80 letters. Missing
+	/// for every other kind, and on a computer without "actOnWebsites".
+	val options: List<String>? = null
+)
+
+/// What a phone gets to see of a page. All of it comes from the website.
+@Serializable
+data class ComputerWebPage (
+	/// Changes with the page. A number of a thing means something only together with it.
+	val stamp: String,
+	val title: String,
+	/// Without anything that could be a session. At most 300 letters.
+	val address: String,
+	/// At most 8,000 letters.
+	val text: String,
+	/// There is more text than fits.
+	val cut: Boolean,
+	/// At most 200.
+	val things: List<ComputerWebThing>,
+	/// There are more things than fit.
+	val more: Boolean,
+	/// Something still comes. Looking again later may show more.
+	val loads: Boolean,
+	/// True when the page wanted to send something after a step, such as hints for what is typed,
+	/// and it was held back: from the first step on a page until a press with an OK nothing leaves
+	/// it. Missing when nothing was held back, and before contract 3.
+	val heldBack: Boolean? = null
+)
+
 /// Generated type representing the anonymous struct variant `SmallerPhotos` of the `Job` Rust enum
 @Serializable
 data class ComputerJobSmallerPhotosInner (
@@ -1327,4 +1535,50 @@ enum class ComputerSortBy(val string: String) {
 	Year("year"),
 	@SerialName("kind")
 	Kind("kind"),
+}
+
+/// Generated type representing the anonymous struct variant `Press` of the `Step` Rust enum
+@Serializable
+data class ComputerStepPressInner (
+	val means: String
+)
+
+/// Generated type representing the anonymous struct variant `Type` of the `Step` Rust enum
+@Serializable
+data class ComputerStepTypeInner (
+	val text: String
+)
+
+/// Generated type representing the anonymous struct variant `Choose` of the `Step` Rust enum
+@Serializable
+data class ComputerStepChooseInner (
+	val option: String
+)
+
+/// Generated type representing the anonymous struct variant `Tick` of the `Step` Rust enum
+@Serializable
+data class ComputerStepTickInner (
+	val on: Boolean
+)
+
+/// One step of `ActOnPage`. Nothing of it is written down at the computer, so `Debug` shows only
+/// its kind.
+@Serializable
+sealed class ComputerStep {
+	/// A button or a link, after an OK on the phone. `means` is what the phone thinks the press
+	/// does, at most 200 letters, for the card.
+	@Serializable
+	@SerialName("press")
+	data class Press(val content: ComputerStepPressInner): ComputerStep()
+	/// Into a field, in place of what stands there, at most 2,000 letters. It sends nothing.
+	@Serializable
+	@SerialName("type")
+	data class Type(val content: ComputerStepTypeInner): ComputerStep()
+	/// The option of a choice with this label, one of `WebThing.options`.
+	@Serializable
+	@SerialName("choose")
+	data class Choose(val content: ComputerStepChooseInner): ComputerStep()
+	@Serializable
+	@SerialName("tick")
+	data class Tick(val content: ComputerStepTickInner): ComputerStep()
 }

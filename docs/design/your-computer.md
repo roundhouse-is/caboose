@@ -75,6 +75,7 @@ A computer can be newer than the phone. Something that the phone does not know n
 
 | What the phone does not know | What it does |
 |---|---|
+| A chat, a photo, a voice, a website or a terminal that the computer offers | Nothing of it shows, and the phone asks for none of it. The rest of what the computer said is read as always |
 | A question that the computer waits with | It says so on the pages of the computer: update Caboose, or answer at the computer |
 | A reason why a service ended | The service has ended, and no reason is shown |
 | Another reason | It counts as "that did not work" |

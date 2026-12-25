@@ -206,7 +206,8 @@ nonisolated public struct ComputerAllow: Codable, Sendable, Equatable, Hashable 
 	public let work: ComputerId
 	public let ok: ComputerId
 	public let yes: Bool
-	/// Said by a rule of the phone or by auto mode, not by a tap now. It counts like any other yes.
+	/// Said by a rule of the phone or by auto mode, not by a tap now. It counts like any other yes,
+	/// but for a press: then it is refused with `notAllowed`, and the card waits for a tap.
 	public let rule: Bool
 
 	public init(work: ComputerId, ok: ComputerId, yes: Bool, rule: Bool) {
@@ -231,6 +232,8 @@ nonisolated public enum ComputerCallResult: Codable, Sendable, Equatable, Hashab
 	case tried(ComputerTried)
 	/// Since contract 3.
 	case looked(ComputerLooked)
+	/// Since contract 3.
+	case webPage(ComputerWebPage)
 	case fault(ComputerFault)
 
 	enum CodingKeys: String, CodingKey, Codable {
@@ -243,6 +246,7 @@ nonisolated public enum ComputerCallResult: Codable, Sendable, Equatable, Hashab
 			moves,
 			tried,
 			looked,
+			webPage,
 			fault
 	}
 
@@ -295,6 +299,11 @@ nonisolated public enum ComputerCallResult: Codable, Sendable, Equatable, Hashab
 					self = .looked(content)
 					return
 				}
+			case .webPage:
+				if let content = try? container.decode(ComputerWebPage.self, forKey: .content) {
+					self = .webPage(content)
+					return
+				}
 			case .fault:
 				if let content = try? container.decode(ComputerFault.self, forKey: .content) {
 					self = .fault(content)
@@ -332,6 +341,9 @@ nonisolated public enum ComputerCallResult: Codable, Sendable, Equatable, Hashab
 			try container.encode(content, forKey: .content)
 		case .looked(let content):
 			try container.encode(CodingKeys.looked, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .webPage(let content):
+			try container.encode(CodingKeys.webPage, forKey: .type)
 			try container.encode(content, forKey: .content)
 		case .fault(let content):
 			try container.encode(CodingKeys.fault, forKey: .type)
@@ -373,6 +385,8 @@ nonisolated public struct ComputerAskAboutUseServiceInner: Codable, Sendable, Eq
 	}
 }
 nonisolated public enum ComputerAskAbout: Codable, Sendable, Equatable, Hashable {
+	/// Not sent any more: who adds a folder at the computer says yes there. It stays, because the
+	/// phones know it, and an earlier computer still sends it.
 	case addFolder(ComputerAskAboutAddFolderInner)
 	case useService(ComputerAskAboutUseServiceInner)
 
@@ -417,7 +431,7 @@ nonisolated public enum ComputerAskAbout: Codable, Sendable, Equatable, Hashable
 	}
 }
 
-/// Something at the computer waits for the OK of this phone.
+/// Something at the computer waits for the OK of this phone. The computer sends none at the moment.
 nonisolated public struct ComputerAsk: Codable, Sendable, Equatable, Hashable {
 	public let ask: ComputerId
 	public let about: ComputerAskAbout
@@ -549,6 +563,41 @@ nonisolated public struct ComputerCallUndoInner: Codable, Sendable, Equatable, H
 		self.did = did
 	}
 }
+
+/// Generated type representing the anonymous struct variant `OpenWebsite` of the `Call` Rust enum
+nonisolated public struct ComputerCallOpenWebsiteInner: Codable, Sendable, Equatable, Hashable {
+	public let website: String
+	public let address: String?
+
+	public init(website: String, address: String?) {
+		self.website = website
+		self.address = address
+	}
+}
+
+/// Generated type representing the anonymous struct variant `FollowLink` of the `Call` Rust enum
+nonisolated public struct ComputerCallFollowLinkInner: Codable, Sendable, Equatable, Hashable {
+	public let stamp: String
+	public let number: Int
+
+	public init(stamp: String, number: Int) {
+		self.stamp = stamp
+		self.number = number
+	}
+}
+
+/// Generated type representing the anonymous struct variant `ActOnPage` of the `Call` Rust enum
+nonisolated public struct ComputerCallActOnPageInner: Codable, Sendable, Equatable, Hashable {
+	public let stamp: String
+	public let number: Int
+	public let step: ComputerStep
+
+	public init(stamp: String, number: Int, step: ComputerStep) {
+		self.stamp = stamp
+		self.number = number
+		self.step = step
+	}
+}
 nonisolated public enum ComputerCall: Codable, Sendable, Equatable, Hashable {
 	/// The first call of a phone that was let in, and again after an update of either
 	/// side and when what it lacks has changed.
@@ -562,7 +611,8 @@ nonisolated public enum ComputerCall: Codable, Sendable, Equatable, Hashable {
 	case answer(ComputerCallAnswerInner)
 	/// "Not for me", and back again.
 	case useService(ComputerCallUseServiceInner)
-	/// Opens the choice of a folder at the computer.
+	/// Does nothing at the computer, and is answered with `AtTheComputer`: folders are added there
+	/// only. It stays, because the phones of today send it.
 	case addFolder
 	case removeFolder(ComputerCallRemoveFolderInner)
 	/// Answered with a `Page`.
@@ -600,6 +650,23 @@ nonisolated public enum ComputerCall: Codable, Sendable, Equatable, Hashable {
 	case allow(ComputerAllow)
 	/// Answered with `Moves` when some files could not go back: those are in it.
 	case undo(ComputerCallUndoInner)
+	/// A website as the person added it for this phone, such as "library.example", or an address on
+	/// it. Answered with a `WebPage`. It takes the place of the page that the phone had open. Only for
+	/// a computer with "websites" in `Hello.can`, like the next four. Since contract 3.
+	case openWebsite(ComputerCallOpenWebsiteInner)
+	/// The page that is open, as it is now. Answered with a `WebPage`.
+	case lookAtPage
+	/// Opens where a link of the page with this stamp leads. Nothing is pressed: scripts of the page
+	/// do not hear of it. Answered with a `WebPage`.
+	case followLink(ComputerCallFollowLinkInner)
+	/// The page before this one. Answered with a `WebPage`.
+	case goBack
+	/// Ends the visit. Its sign-ins stay. Answered with `Done`.
+	case closeWebsite
+	/// One step on the thing with this number of the page with this stamp. Answered with a `WebPage`
+	/// after typing, choosing or ticking, and with the `Work` of kind `act` and its card for a press.
+	/// Only for a computer with "actOnWebsites" in `Hello.can`. Since contract 3.
+	case actOnPage(ComputerCallActOnPageInner)
 
 	enum CodingKeys: String, CodingKey, Codable {
 		case introduce,
@@ -621,7 +688,13 @@ nonisolated public enum ComputerCall: Codable, Sendable, Equatable, Hashable {
 			stop,
 			showList,
 			allow,
-			undo
+			undo,
+			openWebsite,
+			lookAtPage,
+			followLink,
+			goBack,
+			closeWebsite,
+			actOnPage
 	}
 
 	private enum ContainerCodingKeys: String, CodingKey {
@@ -726,6 +799,30 @@ nonisolated public enum ComputerCall: Codable, Sendable, Equatable, Hashable {
 					self = .undo(content)
 					return
 				}
+			case .openWebsite:
+				if let content = try? container.decode(ComputerCallOpenWebsiteInner.self, forKey: .content) {
+					self = .openWebsite(content)
+					return
+				}
+			case .lookAtPage:
+				self = .lookAtPage
+				return
+			case .followLink:
+				if let content = try? container.decode(ComputerCallFollowLinkInner.self, forKey: .content) {
+					self = .followLink(content)
+					return
+				}
+			case .goBack:
+				self = .goBack
+				return
+			case .closeWebsite:
+				self = .closeWebsite
+				return
+			case .actOnPage:
+				if let content = try? container.decode(ComputerCallActOnPageInner.self, forKey: .content) {
+					self = .actOnPage(content)
+					return
+				}
 			}
 		}
 		throw DecodingError.typeMismatch(ComputerCall.self, DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Wrong type for ComputerCall"))
@@ -791,6 +888,21 @@ nonisolated public enum ComputerCall: Codable, Sendable, Equatable, Hashable {
 		case .undo(let content):
 			try container.encode(CodingKeys.undo, forKey: .type)
 			try container.encode(content, forKey: .content)
+		case .openWebsite(let content):
+			try container.encode(CodingKeys.openWebsite, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .lookAtPage:
+			try container.encode(CodingKeys.lookAtPage, forKey: .type)
+		case .followLink(let content):
+			try container.encode(CodingKeys.followLink, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .goBack:
+			try container.encode(CodingKeys.goBack, forKey: .type)
+		case .closeWebsite:
+			try container.encode(CodingKeys.closeWebsite, forKey: .type)
+		case .actOnPage(let content):
+			try container.encode(CodingKeys.actOnPage, forKey: .type)
+			try container.encode(content, forKey: .content)
 		}
 	}
 }
@@ -813,6 +925,8 @@ nonisolated public enum ComputerDeed: String, Codable, Sendable, Equatable, Hash
 	case copy
 	case delete
 	case undo
+	/// On a website. Since contract 3.
+	case press
 }
 
 /// Something that was done at the computer for this phone.
@@ -922,6 +1036,44 @@ nonisolated public enum ComputerWhy: String, Codable, Sendable, Equatable, Hasha
 	/// call works after that, or once the oldest one is over 7 days old. Since contract 3, `tooMany`
 	/// before.
 	case endsNotSeen
+	/// For a website, like the next twelve: no browser is installed that the computer can use. Since
+	/// contract 3.
+	case noBrowser
+	/// A bank or a payment service, or a page that takes a card. Caboose stays away from them.
+	case money
+	/// It leads to the computer itself or into the network at home.
+	case homeNetwork
+	/// No address of a website.
+	case noWebsite
+	/// A file, or something else that is no page to read.
+	case noPage
+	/// The website did not answer.
+	case unreachable
+	/// It leads to another website. Often a sign-in that has run out: the person signs in again at
+	/// the computer.
+	case elsewhere
+	/// Opening it might change something, or a script of the page sends a form another way than it
+	/// stands. Nothing was sent: a press with an OK, or the person, does this.
+	case couldChange
+	/// The thing with this number is no link. Look again.
+	case noLink
+	/// No page is open, or it was closed after a while. Open the website again.
+	case nothingOpen
+	case noWayBack
+	/// So many pages in a row are enough.
+	case tooManyPages
+	/// Somebody signs in to a website for this phone at the computer right now.
+	case signsIn
+	/// It was pressed, and what came of it is not known. Look at the page: it is never pressed again
+	/// by itself. Since contract 3, like the next three.
+	case unclear
+	/// A step to an order, a purchase or a payment. The person does that, whatever the phone says.
+	case order
+	/// A field for a password, a code or a card, or a text that is the number of a card or an
+	/// account. A phone never fills one in.
+	case secret
+	/// The thing with this number cannot take this step, such as a link to type into. Look again.
+	case notThisThing
 	case failed
 }
 
@@ -953,7 +1105,7 @@ nonisolated public struct ComputerFind: Codable, Sendable, Equatable, Hashable {
 	}
 }
 
-/// A folder of the person that this phone added.
+/// A folder of the person that was added for this phone.
 nonisolated public struct ComputerFolder: Codable, Sendable, Equatable, Hashable {
 	public let folder: ComputerId
 	public let name: String
@@ -1099,7 +1251,7 @@ nonisolated public struct ComputerHello: Codable, Sendable, Equatable, Hashable 
 	public let language: String
 	public let standing: ComputerStanding
 	/// What a phone may ask for today: "chat", "services", "folders", "fetch", "jobs", "sort",
-	/// "lookInto". An unknown word is ignored. Which job of the AI somebody does here stands in `Ai`
+	/// "lookInto", "websites", "actOnWebsites". An unknown word is ignored. Which job of the AI somebody does here stands in `Ai`
 	/// alone.
 	public let can: [String]
 
@@ -1129,12 +1281,16 @@ nonisolated public struct ComputerIntroduce: Codable, Sendable, Equatable, Hasha
 	/// The phone hears or speaks with a voice of its own. It takes no word out of `lacks`. Missing
 	/// as there. Since contract 2.
 	public let ownVoice: Bool?
+	/// The language of the person, a tag such as "de-AT". The computer reads aloud in it, or in
+	/// English when it has no voice for it. Missing as there. Since contract 3.
+	public let language: String?
 
-	public init(contract: ComputerVersions, pickKey: String?, lacks: [String]?, ownVoice: Bool?) {
+	public init(contract: ComputerVersions, pickKey: String?, lacks: [String]?, ownVoice: Bool?, language: String?) {
 		self.contract = contract
 		self.pickKey = pickKey
 		self.lacks = lacks
 		self.ownVoice = ownVoice
+		self.language = language
 	}
 }
 
@@ -1156,7 +1312,7 @@ nonisolated public struct ComputerItem: Codable, Sendable, Equatable, Hashable {
 }
 
 nonisolated public struct ComputerList: Codable, Sendable, Equatable, Hashable {
-	/// "own", or a folder this phone added.
+	/// "own", or one that was added for this phone.
 	public let folder: ComputerId
 	/// Below that folder, with "/" on every system. Empty for the folder itself, never "..".
 	public let path: String
@@ -1584,11 +1740,25 @@ nonisolated public struct ComputerPlaceFolderInner: Codable, Sendable, Equatable
 		self.inside = inside
 	}
 }
+
+/// Generated type representing the anonymous struct variant `Website` of the `Place` Rust enum
+nonisolated public struct ComputerPlaceWebsiteInner: Codable, Sendable, Equatable, Hashable {
+	public let website: String
+	public let address: String
+
+	public init(website: String, address: String) {
+		self.website = website
+		self.address = address
+	}
+}
 nonisolated public enum ComputerPlace: Codable, Sendable, Equatable, Hashable {
 	case folder(ComputerPlaceFolderInner)
+	/// The page of a press: the website and the address without a session. Since contract 3.
+	case website(ComputerPlaceWebsiteInner)
 
 	enum CodingKeys: String, CodingKey, Codable {
-		case folder
+		case folder,
+			website
 	}
 
 	private enum ContainerCodingKeys: String, CodingKey {
@@ -1604,6 +1774,11 @@ nonisolated public enum ComputerPlace: Codable, Sendable, Equatable, Hashable {
 					self = .folder(content)
 					return
 				}
+			case .website:
+				if let content = try? container.decode(ComputerPlaceWebsiteInner.self, forKey: .content) {
+					self = .website(content)
+					return
+				}
 			}
 		}
 		throw DecodingError.typeMismatch(ComputerPlace.self, DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Wrong type for ComputerPlace"))
@@ -1615,12 +1790,17 @@ nonisolated public enum ComputerPlace: Codable, Sendable, Equatable, Hashable {
 		case .folder(let content):
 			try container.encode(CodingKeys.folder, forKey: .type)
 			try container.encode(content, forKey: .content)
+		case .website(let content):
+			try container.encode(CodingKeys.website, forKey: .type)
+			try container.encode(content, forKey: .content)
 		}
 	}
 }
 
 nonisolated public struct ComputerOkItem: Codable, Sendable, Equatable, Hashable {
 	public let title: String
+	/// For a press: the largest sum that the page shows, as it writes it, such as "40,00 EUR".
+	/// Missing when the page shows none.
 	public let note: String?
 
 	public init(title: String, note: String?) {
@@ -1807,6 +1987,9 @@ nonisolated public enum ComputerEnded: String, Codable, Sendable, Equatable, Has
 	case noCredit
 	case noAnswer
 	case keyRefused
+	/// Its key is locked or lost at the computer, and only somebody there can bring it back. Since
+	/// contract 3, `noAnswer` before.
+	case keyAtTheComputer
 }
 
 nonisolated public struct ComputerService: Codable, Sendable, Equatable, Hashable {
@@ -2012,6 +2195,10 @@ nonisolated public enum ComputerWorkKind: String, Codable, Sendable, Equatable, 
 	case job
 	case put
 	case sort
+	/// A press on a website, from `ActOnPage`. Its `place` is the website. It ends `ended` when it
+	/// was pressed and the page after it could be read, and `failed` with `unclear` when nobody knows
+	/// what came of it. Every other fault means that nothing was pressed. Since contract 3.
+	case act
 }
 
 
@@ -2257,6 +2444,82 @@ nonisolated public struct ComputerTurn: Codable, Sendable, Equatable, Hashable {
 		self.request = request
 		self.place = place
 		self.seconds = seconds
+	}
+}
+
+/// One that the phone does not know is a thing it cannot use.
+nonisolated public enum ComputerThingKind: String, Codable, Sendable, Equatable, Hashable {
+	case link
+	case button
+	case field
+	/// One of a list.
+	case choice
+	/// On or off.
+	case tick
+	case password
+	case code
+	/// The number of a card. A page that takes cards that pay is not shown at all.
+	case card
+}
+
+/// A thing on a page. What stands in a field is never read, of whatever kind it is.
+nonisolated public struct ComputerWebThing: Codable, Sendable, Equatable, Hashable {
+	/// From 1 on.
+	public let number: Int
+	public let kind: ComputerThingKind
+	/// At most 80 letters on one line. Empty when the page has none.
+	public let label: String
+	/// For a link: where it leads, without anything that could be a session. Empty when it leads to
+	/// no website.
+	public let leads: String?
+	/// For a link: whether it leads to the same website. Only then `followLink` opens it.
+	public let sameSite: Bool?
+	/// For a choice: its options as the page names them, at most 50 of at most 80 letters. Missing
+	/// for every other kind, and on a computer without "actOnWebsites".
+	public let options: [String]?
+
+	public init(number: Int, kind: ComputerThingKind, label: String, leads: String?, sameSite: Bool?, options: [String]?) {
+		self.number = number
+		self.kind = kind
+		self.label = label
+		self.leads = leads
+		self.sameSite = sameSite
+		self.options = options
+	}
+}
+
+/// What a phone gets to see of a page. All of it comes from the website.
+nonisolated public struct ComputerWebPage: Codable, Sendable, Equatable, Hashable {
+	/// Changes with the page. A number of a thing means something only together with it.
+	public let stamp: String
+	public let title: String
+	/// Without anything that could be a session. At most 300 letters.
+	public let address: String
+	/// At most 8,000 letters.
+	public let text: String
+	/// There is more text than fits.
+	public let cut: Bool
+	/// At most 200.
+	public let things: [ComputerWebThing]
+	/// There are more things than fit.
+	public let more: Bool
+	/// Something still comes. Looking again later may show more.
+	public let loads: Bool
+	/// True when the page wanted to send something after a step, such as hints for what is typed,
+	/// and it was held back: from the first step on a page until a press with an OK nothing leaves
+	/// it. Missing when nothing was held back, and before contract 3.
+	public let heldBack: Bool?
+
+	public init(stamp: String, title: String, address: String, text: String, cut: Bool, things: [ComputerWebThing], more: Bool, loads: Bool, heldBack: Bool?) {
+		self.stamp = stamp
+		self.title = title
+		self.address = address
+		self.text = text
+		self.cut = cut
+		self.things = things
+		self.more = more
+		self.loads = loads
+		self.heldBack = heldBack
 	}
 }
 
@@ -2513,4 +2776,111 @@ nonisolated public enum ComputerSortBy: String, Codable, Sendable, Equatable, Ha
 	case month
 	case year
 	case kind
+}
+
+
+/// Generated type representing the anonymous struct variant `Press` of the `Step` Rust enum
+nonisolated public struct ComputerStepPressInner: Codable, Sendable, Equatable, Hashable {
+	public let means: String
+
+	public init(means: String) {
+		self.means = means
+	}
+}
+
+/// Generated type representing the anonymous struct variant `Type` of the `Step` Rust enum
+nonisolated public struct ComputerStepTypeInner: Codable, Sendable, Equatable, Hashable {
+	public let text: String
+
+	public init(text: String) {
+		self.text = text
+	}
+}
+
+/// Generated type representing the anonymous struct variant `Choose` of the `Step` Rust enum
+nonisolated public struct ComputerStepChooseInner: Codable, Sendable, Equatable, Hashable {
+	public let option: String
+
+	public init(option: String) {
+		self.option = option
+	}
+}
+
+/// Generated type representing the anonymous struct variant `Tick` of the `Step` Rust enum
+nonisolated public struct ComputerStepTickInner: Codable, Sendable, Equatable, Hashable {
+	public let on: Bool
+
+	public init(on: Bool) {
+		self.on = on
+	}
+}
+/// One step of `ActOnPage`. Nothing of it is written down at the computer, so `Debug` shows only
+/// its kind.
+nonisolated public enum ComputerStep: Codable, Sendable, Equatable, Hashable {
+	/// A button or a link, after an OK on the phone. `means` is what the phone thinks the press
+	/// does, at most 200 letters, for the card.
+	case press(ComputerStepPressInner)
+	/// Into a field, in place of what stands there, at most 2,000 letters. It sends nothing.
+	case type(ComputerStepTypeInner)
+	/// The option of a choice with this label, one of `WebThing.options`.
+	case choose(ComputerStepChooseInner)
+	case tick(ComputerStepTickInner)
+
+	enum CodingKeys: String, CodingKey, Codable {
+		case press,
+			type,
+			choose,
+			tick
+	}
+
+	private enum ContainerCodingKeys: String, CodingKey {
+		case type, content
+	}
+
+	public init(from decoder: Decoder) throws {
+		let container = try decoder.container(keyedBy: ContainerCodingKeys.self)
+		if let type = try? container.decode(CodingKeys.self, forKey: .type) {
+			switch type {
+			case .press:
+				if let content = try? container.decode(ComputerStepPressInner.self, forKey: .content) {
+					self = .press(content)
+					return
+				}
+			case .type:
+				if let content = try? container.decode(ComputerStepTypeInner.self, forKey: .content) {
+					self = .type(content)
+					return
+				}
+			case .choose:
+				if let content = try? container.decode(ComputerStepChooseInner.self, forKey: .content) {
+					self = .choose(content)
+					return
+				}
+			case .tick:
+				if let content = try? container.decode(ComputerStepTickInner.self, forKey: .content) {
+					self = .tick(content)
+					return
+				}
+			}
+		}
+		throw DecodingError.typeMismatch(ComputerStep.self, DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Wrong type for ComputerStep"))
+	}
+
+	public func encode(to encoder: Encoder) throws {
+		var container = encoder.container(keyedBy: ContainerCodingKeys.self)
+		switch self {
+		case .press(let content):
+			try container.encode(CodingKeys.press, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .type(let content):
+			try container.encode(CodingKeys.type, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .choose(let content):
+			try container.encode(CodingKeys.choose, forKey: .type)
+			try container.encode(content, forKey: .content)
+		case .tick(let content):
+			try container.encode(CodingKeys.tick, forKey: .type)
+			try container.encode(content, forKey: .content)
+		}
+	}
 }

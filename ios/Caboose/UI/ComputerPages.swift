@@ -2,7 +2,7 @@ import Network
 import SwiftUI
 
 /// One step into a folder. The path goes back to the computer as it came, and only the name is for the eye.
-nonisolated struct ComputerStep: Hashable, Sendable { let name: String, path: String }
+nonisolated struct ComputerWayStep: Hashable, Sendable { let name: String, path: String }
 
 /// Where a person is on the pages of a computer.
 nonisolated enum ComputerAt: Hashable, Sendable {
@@ -11,7 +11,7 @@ nonisolated enum ComputerAt: Hashable, Sendable {
     /// `again` is the one that the person connects again.
     case connect(again: ComputerId? = nil)
     case one(ComputerId), folders(ComputerId), leave(ComputerId)
-    case folder(ComputerId, ComputerId, [ComputerStep])
+    case folder(ComputerId, ComputerId, [ComputerWayStep])
     case file(ComputerId, ComputerId, ComputerItem)
 
     /// The computer that the page is about.
@@ -415,7 +415,7 @@ private struct MayBeOff: ButtonStyle {
 
 /// What lies in a folder, or below it after `steps`.
 private struct ComputerFolderPage: View {
-    let shelf: ComputerShelf, id: ComputerId, folder: ComputerId, steps: [ComputerStep], open: (ComputerAt) -> Void, onGone: () -> Void
+    let shelf: ComputerShelf, id: ComputerId, folder: ComputerId, steps: [ComputerWayStep], open: (ComputerAt) -> Void, onGone: () -> Void
     private struct Ask: Equatable { let find: String, round: Int, away: Bool }
     @State private var find = ""
     @State private var round = 0
@@ -425,7 +425,7 @@ private struct ComputerFolderPage: View {
     @State private var listing: ComputerListing
     /// The list that stands here while one of its files is open. Coming back shows it as it was.
     @State private var stays: Ask?
-    init(shelf: ComputerShelf, id: ComputerId, folder: ComputerId, steps: [ComputerStep], open: @escaping (ComputerAt) -> Void, onGone: @escaping () -> Void) {
+    init(shelf: ComputerShelf, id: ComputerId, folder: ComputerId, steps: [ComputerWayStep], open: @escaping (ComputerAt) -> Void, onGone: @escaping () -> Void) {
         self.shelf = shelf; self.id = id; self.folder = folder; self.steps = steps; self.open = open; self.onGone = onGone
         let desk = shelf.desk(id)
         _listing = State(initialValue: ComputerListing { await desk.list(folder, $0, find: $1, after: $2) })
@@ -471,7 +471,7 @@ private struct ComputerFolderPage: View {
     private func row(_ i: ComputerItem) -> some View {
         let name = ComputerText.clean(i.name, ComputerText.file)
         return RowInto(title: name, detail: i.files.map(ComputerPageWords.files) ?? ComputerPageWords.size(i.bytes)) {
-            if i.files != nil { open(.folder(id, folder, steps + [ComputerStep(name: name, path: i.path)])) } else { stays = ask; open(.file(id, folder, i)) }
+            if i.files != nil { open(.folder(id, folder, steps + [ComputerWayStep(name: name, path: i.path)])) } else { stays = ask; open(.file(id, folder, i)) }
         }
     }
 }

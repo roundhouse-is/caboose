@@ -124,7 +124,7 @@ import Testing
         return try #require(ContractReading.read(ComputerAnswered.self, await text(inside("\(contract)/call"), body).0)).result
     }
     @discardableResult func introduces(pickKey: String? = nil) async throws -> ComputerCallResult {
-        try await call(.introduce(.init(contract: ContractRules.speaks, pickKey: pickKey, lacks: ["photos"], ownVoice: true)))
+        try await call(.introduce(.init(contract: ContractRules.speaks, pickKey: pickKey, lacks: ["photos"], ownVoice: true, language: nil)))
     }
     /// The computer's answer, then the person compares the words on the phone.
     func paired(_ hello: ComputerHello) throws {

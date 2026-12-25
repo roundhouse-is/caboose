@@ -54,9 +54,9 @@
     ["tooMany", "There are too many files in it."],
     ["later", "It did not work."]
   ],
-  "ended": [["noCredit", "noCredit"], ["later", "noAnswer"]],
+  "ended": [["noCredit", "noCredit"], ["keyAtTheComputer", "keyAtTheComputer"], ["later", "noAnswer"]],
   "leftBehind": {"words": ["media", "formFields", "motion", "moonlight", "otherPictures", "formFields"], "known": ["formFields", "media", "otherPictures", "motion", "somethingElse"], "aPhoto": "A photo can hold more than one picture. The new photo has only the main one. The others stay in the old file."},
-  "can": {"words": ["jobs", "chat", "lookInto", "later"], "known": ["chat", "jobs", "lookInto"]},
+  "can": {"words": ["jobs", "chat", "lookInto", "websites", "actOnWebsites", "terminal", "later"], "known": ["chat", "jobs", "lookInto"]},
   "looks": [
     {"name": "a kind of look that is not known yet", "job": "joinPdfs", "asks": true, "says": ["notKnown", "nothingIsLost", "formFields signatures"],
       "files": [{"type": "later", "content": {"leftBehind": []}}, {"type": "willLose", "content": {"leftBehind": []}}, {"type": "willLose", "content": {"leftBehind": ["signatures", "formFields"]}}]},

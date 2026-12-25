@@ -137,7 +137,7 @@ private final class Here {}
             #expect(ComputerWords.notDone(t.files[1].why) == c[1], "\(c[0])")
         }
         // The end of a service has other reasons. One that is not known is an end all the same.
-        for c in try cases("ended", 2) {
+        for c in try cases("ended", 3) {
             let news = ContractReading.read(ComputerNews.self, #"{"type":"serviceEnded","content":{"service":"s-1","name":"Chat","why":"\#(c.items?[0].text ?? "")"}}"#)
             guard case .serviceEnded(let end) = news else { Issue.record("\(c) is not read"); continue }
             #expect(end.why.rawValue == c.items?[1].text, "\(c)")
@@ -218,6 +218,9 @@ private final class Here {}
         // The state does not show it any more, but the list is there.
         #expect(try await ends(keep) { _, after in self.answers(after) }.fetch("w-2", nil) == .here)
         #expect(try onDisk("w-2")?.tried?.files.count == names.count)
+        // A state with many works leaves the files out, and says where they are.
+        #expect(try await ends(keep) { _, after in self.answers(after) }.fetch("w-7", work(failed, .init(asked: 500, worked: 50, failed: 450, files: [], more: "0"), id: "w-7")) == .here)
+        #expect(try onDisk("w-7")?.tried?.files.map(\.file.path) == names)
         // Nothing failed, and an older computer has no list at all.
         let done = ComputerWorkState.ended(.init(files: [], count: 3, parcels: [], bytesBefore: nil, moved: nil, folders: nil, undo: nil, leftBehind: nil, alreadyThere: nil))
         for (id, tried) in [("w-3", ComputerTried(asked: 3, worked: 3, failed: 0, files: [], more: nil)), ("w-4", nil)] {

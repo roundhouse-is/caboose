@@ -121,7 +121,7 @@ class WorksTest {
             assertEquals(why, says, ComputerWords.notDone(files[1].why))
         }
         // The end of a service has other reasons. One that is not known is an end all the same.
-        for (c in cases("ended", 2).map { it.jsonArray }) {
+        for (c in cases("ended", 3).map { it.jsonArray }) {
             val news = ContractReading.read<ComputerNews>("""{"type":"serviceEnded","content":{"service":"s-1","name":"Chat","why":"${c[0].jsonPrimitive.content}"}}""")
             assertEquals("$c", c[1].jsonPrimitive.content, (news as? ComputerNews.ServiceEnded)?.content?.why?.string)
         }
@@ -193,6 +193,9 @@ class WorksTest {
         // The state does not show it any more, but the list is there.
         assertEquals(EndOf.Here, ends(keep, list = answers).fetch("w-2", null))
         assertEquals(names.size, onDisk("w-2")!!.tried!!.files.size)
+        // A state with many works leaves the files out, and says where they are.
+        assertEquals(EndOf.Here, ends(keep, list = answers).fetch("w-7", work(failed, tried(500, emptyList(), "0", failed = 450), "w-7")))
+        assertEquals(names, onDisk("w-7")!!.tried!!.files.map { it.file.path })
         // Nothing failed, and an older computer has no list at all.
         val done = ComputerWorkState.Ended(ComputerOutcome(emptyList(), 3, emptyList()))
         for ((id, tried) in listOf("w-3" to tried(3, emptyList()), "w-4" to null)) {

@@ -73,7 +73,7 @@ class RealLinesTest {
         val most = all.getValue("most").jsonObject
         assertEquals(listOf("hello", "state", "call", "list").map { most.getValue(it).jsonPrimitive.int }, listOf(LineRules.HELLO, LineRules.STATE, LineRules.CALL, LineRules.LIST))
         val calls = Json.parseToJsonElement(javaClass.getResource("/computer/wire.json")!!.readText()).jsonObject.getValue("Called").jsonArray.map { it.jsonObject.getValue("call").jsonObject }
-        assertEquals(20, calls.map { it.word("type") }.toSet().size)
+        assertEquals(26, calls.map { it.word("type") }.toSet().size)
         for (c in calls) assertEquals("$c", if (c.word("type") in most.words("short")) LineRules.CALL else LineRules.LIST, LineRules.most(ContractReading.read<ComputerCall>(c.toString())!!))
     }
     @Test fun theAiOfTheComputerIsOfferedOnlyOnceThePersonTurnedItOn() = of("can").forEach { c ->

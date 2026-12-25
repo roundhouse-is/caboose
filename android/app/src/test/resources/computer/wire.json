@@ -172,6 +172,91 @@
       "id": "k-10",
       "result": {
         "content": {
+          "address": "https://library.example/",
+          "cut": false,
+          "heldBack": true,
+          "loads": false,
+          "more": false,
+          "stamp": "p-3",
+          "text": "Opening hours: Monday to Friday, 9 to 18.",
+          "things": [
+            {
+              "kind": "link",
+              "label": "My loans",
+              "leads": "https://library.example/loans",
+              "number": 1,
+              "options": null,
+              "sameSite": true
+            },
+            {
+              "kind": "button",
+              "label": "Search",
+              "leads": null,
+              "number": 2,
+              "options": null,
+              "sameSite": null
+            },
+            {
+              "kind": "field",
+              "label": "Search",
+              "leads": null,
+              "number": 3,
+              "options": null,
+              "sameSite": null
+            },
+            {
+              "kind": "choice",
+              "label": "Search in",
+              "leads": null,
+              "number": 4,
+              "options": [
+                "Books",
+                "Films"
+              ],
+              "sameSite": null
+            },
+            {
+              "kind": "tick",
+              "label": "Search",
+              "leads": null,
+              "number": 5,
+              "options": null,
+              "sameSite": null
+            },
+            {
+              "kind": "password",
+              "label": "Search",
+              "leads": null,
+              "number": 6,
+              "options": null,
+              "sameSite": null
+            },
+            {
+              "kind": "code",
+              "label": "Search",
+              "leads": null,
+              "number": 7,
+              "options": null,
+              "sameSite": null
+            },
+            {
+              "kind": "card",
+              "label": "Search",
+              "leads": null,
+              "number": 8,
+              "options": null,
+              "sameSite": null
+            }
+          ],
+          "title": "Town library"
+        },
+        "type": "webPage"
+      }
+    },
+    {
+      "id": "k-11",
+      "result": {
+        "content": {
           "seconds": null,
           "until": null,
           "why": "notLetInYet"
@@ -180,7 +265,7 @@
       }
     },
     {
-      "id": "k-11",
+      "id": "k-12",
       "result": {
         "content": {
           "items": [],
@@ -190,7 +275,7 @@
       }
     },
     {
-      "id": "k-12",
+      "id": "k-13",
       "result": {
         "content": {
           "items": [
@@ -208,7 +293,7 @@
       }
     },
     {
-      "id": "k-13",
+      "id": "k-14",
       "result": {
         "content": {
           "count": 212,
@@ -225,7 +310,7 @@
       }
     },
     {
-      "id": "k-14",
+      "id": "k-15",
       "result": {
         "content": {
           "count": 1,
@@ -242,7 +327,7 @@
       }
     },
     {
-      "id": "k-15",
+      "id": "k-16",
       "result": {
         "content": {
           "asked": 48,
@@ -271,6 +356,7 @@
             "decisions",
             "search"
           ],
+          "language": "de-AT",
           "ownVoice": true,
           "pickKey": "MFkwEwYH"
         },
@@ -495,17 +581,72 @@
     {
       "call": {
         "content": {
+          "address": "/loans",
+          "website": "library.example"
+        },
+        "type": "openWebsite"
+      },
+      "id": "k-21"
+    },
+    {
+      "call": {
+        "type": "lookAtPage"
+      },
+      "id": "k-22"
+    },
+    {
+      "call": {
+        "content": {
+          "number": 2,
+          "stamp": "p-3"
+        },
+        "type": "followLink"
+      },
+      "id": "k-23"
+    },
+    {
+      "call": {
+        "type": "goBack"
+      },
+      "id": "k-24"
+    },
+    {
+      "call": {
+        "type": "closeWebsite"
+      },
+      "id": "k-25"
+    },
+    {
+      "call": {
+        "content": {
+          "number": 4,
+          "stamp": "p-3",
+          "step": {
+            "content": {
+              "means": "Renews The Lighthouse"
+            },
+            "type": "press"
+          }
+        },
+        "type": "actOnPage"
+      },
+      "id": "k-26"
+    },
+    {
+      "call": {
+        "content": {
           "contract": {
             "newest": 2,
             "oldest": 1
           },
           "lacks": null,
+          "language": null,
           "ownVoice": null,
           "pickKey": null
         },
         "type": "introduce"
       },
-      "id": "k-21"
+      "id": "k-27"
     },
     {
       "call": {
@@ -515,12 +656,13 @@
             "oldest": 1
           },
           "lacks": [],
+          "language": null,
           "ownVoice": false,
           "pickKey": null
         },
         "type": "introduce"
       },
-      "id": "k-22"
+      "id": "k-28"
     },
     {
       "call": {
@@ -532,7 +674,7 @@
         },
         "type": "list"
       },
-      "id": "k-23"
+      "id": "k-29"
     },
     {
       "call": {
@@ -546,7 +688,7 @@
         },
         "type": "find"
       },
-      "id": "k-24"
+      "id": "k-30"
     },
     {
       "call": {
@@ -556,7 +698,7 @@
         },
         "type": "showList"
       },
-      "id": "k-25"
+      "id": "k-31"
     },
     {
       "call": {
@@ -568,7 +710,7 @@
         },
         "type": "allow"
       },
-      "id": "k-26"
+      "id": "k-32"
     },
     {
       "call": {
@@ -580,7 +722,7 @@
         },
         "type": "allow"
       },
-      "id": "k-27"
+      "id": "k-33"
     },
     {
       "call": {
@@ -611,7 +753,55 @@
         },
         "type": "lookInto"
       },
-      "id": "k-28"
+      "id": "k-34"
+    },
+    {
+      "call": {
+        "content": {
+          "number": 4,
+          "stamp": "p-3",
+          "step": {
+            "content": {
+              "text": "Winter Birds"
+            },
+            "type": "type"
+          }
+        },
+        "type": "actOnPage"
+      },
+      "id": "k-35"
+    },
+    {
+      "call": {
+        "content": {
+          "number": 4,
+          "stamp": "p-3",
+          "step": {
+            "content": {
+              "option": "Books"
+            },
+            "type": "choose"
+          }
+        },
+        "type": "actOnPage"
+      },
+      "id": "k-36"
+    },
+    {
+      "call": {
+        "content": {
+          "number": 4,
+          "stamp": "p-3",
+          "step": {
+            "content": {
+              "on": true
+            },
+            "type": "tick"
+          }
+        },
+        "type": "actOnPage"
+      },
+      "id": "k-37"
     },
     {
       "call": {
@@ -628,7 +818,7 @@
         },
         "type": "start"
       },
-      "id": "k-29"
+      "id": "k-38"
     },
     {
       "call": {
@@ -644,7 +834,7 @@
         },
         "type": "start"
       },
-      "id": "k-30"
+      "id": "k-39"
     },
     {
       "call": {
@@ -674,7 +864,7 @@
         },
         "type": "start"
       },
-      "id": "k-31"
+      "id": "k-40"
     },
     {
       "call": {
@@ -704,7 +894,7 @@
         },
         "type": "start"
       },
-      "id": "k-32"
+      "id": "k-41"
     },
     {
       "call": {
@@ -734,7 +924,7 @@
         },
         "type": "start"
       },
-      "id": "k-33"
+      "id": "k-42"
     },
     {
       "call": {
@@ -764,7 +954,7 @@
         },
         "type": "start"
       },
-      "id": "k-34"
+      "id": "k-43"
     },
     {
       "call": {
@@ -797,7 +987,7 @@
         },
         "type": "start"
       },
-      "id": "k-35"
+      "id": "k-44"
     },
     {
       "call": {
@@ -827,7 +1017,7 @@
         },
         "type": "start"
       },
-      "id": "k-36"
+      "id": "k-45"
     },
     {
       "call": {
@@ -854,7 +1044,7 @@
         },
         "type": "start"
       },
-      "id": "k-37"
+      "id": "k-46"
     },
     {
       "call": {
@@ -870,7 +1060,7 @@
         },
         "type": "start"
       },
-      "id": "k-38"
+      "id": "k-47"
     },
     {
       "call": {
@@ -886,7 +1076,7 @@
         },
         "type": "start"
       },
-      "id": "k-39"
+      "id": "k-48"
     },
     {
       "call": {
@@ -902,7 +1092,7 @@
         },
         "type": "start"
       },
-      "id": "k-40"
+      "id": "k-49"
     },
     {
       "call": {
@@ -918,7 +1108,7 @@
         },
         "type": "start"
       },
-      "id": "k-41"
+      "id": "k-50"
     }
   ],
   "Fault": [
@@ -1096,6 +1286,91 @@
       "seconds": null,
       "until": null,
       "why": "idMissing"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "noBrowser"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "money"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "homeNetwork"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "noWebsite"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "noPage"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "unreachable"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "elsewhere"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "couldChange"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "noLink"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "nothingOpen"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "noWayBack"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "tooManyPages"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "signsIn"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "unclear"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "order"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "secret"
+    },
+    {
+      "seconds": null,
+      "until": null,
+      "why": "notThisThing"
     },
     {
       "seconds": null,
@@ -1358,6 +1633,19 @@
               },
               "type": "everyone"
             }
+          },
+          {
+            "ended": "keyAtTheComputer",
+            "name": "Fernwood AI",
+            "service": "9",
+            "signedIn": false,
+            "used": false,
+            "whose": {
+              "content": {
+                "by": null
+              },
+              "type": "everyone"
+            }
           }
         ],
         "works": [
@@ -1442,7 +1730,7 @@
               "deed": "delete",
               "thing": "photos"
             },
-            "kind": "job",
+            "kind": "act",
             "place": "Photos 2026",
             "started": 1798047720,
             "state": {
@@ -1491,7 +1779,7 @@
               "deed": "undo",
               "thing": "photos"
             },
-            "kind": "put",
+            "kind": "job",
             "place": "Photos 2026",
             "started": 1798047720,
             "state": {
@@ -3077,8 +3365,12 @@
             "work": "w-5"
           },
           {
-            "doing": null,
-            "kind": "sort",
+            "doing": {
+              "count": 212,
+              "deed": "press",
+              "thing": "photos"
+            },
+            "kind": "put",
             "place": "Photos 2026",
             "started": 1798047720,
             "state": {
@@ -3107,12 +3399,8 @@
             "work": "w-6"
           },
           {
-            "doing": {
-              "count": 212,
-              "deed": "put",
-              "thing": "photos"
-            },
-            "kind": "job",
+            "doing": null,
+            "kind": "sort",
             "place": "Photos 2026",
             "started": 1798047720,
             "state": {
@@ -3128,10 +3416,10 @@
           {
             "doing": {
               "count": 212,
-              "deed": "move",
+              "deed": "put",
               "thing": "photos"
             },
-            "kind": "put",
+            "kind": "act",
             "place": "Photos 2026",
             "started": 1798047720,
             "state": {
@@ -3152,11 +3440,10 @@
                 "ok": "o-1",
                 "place": {
                   "content": {
-                    "folder": "f-1",
-                    "inside": null,
-                    "name": "Photos 2026"
+                    "address": "https://library.example/loans",
+                    "website": "library.example"
                   },
-                  "type": "folder"
+                  "type": "website"
                 },
                 "thing": "photos",
                 "until": 1798134120
@@ -3169,10 +3456,10 @@
           {
             "doing": {
               "count": 212,
-              "deed": "copy",
+              "deed": "move",
               "thing": "photos"
             },
-            "kind": "sort",
+            "kind": "job",
             "place": "Photos 2026",
             "started": 1798047720,
             "state": {
@@ -3195,10 +3482,10 @@
           {
             "doing": {
               "count": 212,
-              "deed": "delete",
+              "deed": "copy",
               "thing": "photos"
             },
-            "kind": "job",
+            "kind": "put",
             "place": "Photos 2026",
             "started": 1798047720,
             "state": {
@@ -3236,10 +3523,10 @@
           {
             "doing": {
               "count": 212,
-              "deed": "undo",
+              "deed": "delete",
               "thing": "photos"
             },
-            "kind": "put",
+            "kind": "sort",
             "place": "Photos 2026",
             "started": 1798047720,
             "state": {
@@ -3281,8 +3568,12 @@
             "work": "w-11"
           },
           {
-            "doing": null,
-            "kind": "sort",
+            "doing": {
+              "count": 212,
+              "deed": "undo",
+              "thing": "photos"
+            },
+            "kind": "act",
             "place": "Photos 2026",
             "started": 1798047720,
             "state": {
@@ -3635,6 +3926,23 @@
         },
         "type": "did"
       }
+    },
+    {
+      "at": 1798047720,
+      "n": 28,
+      "news": {
+        "content": {
+          "afterOk": true,
+          "count": 212,
+          "deed": "press",
+          "did": "d-6",
+          "place": "Photos 2026",
+          "thing": "photos",
+          "undoUntil": null,
+          "work": "w-1"
+        },
+        "type": "did"
+      }
     }
   ],
   "State": [
@@ -3801,6 +4109,19 @@
             },
             "type": "everyone"
           }
+        },
+        {
+          "ended": "keyAtTheComputer",
+          "name": "Fernwood AI",
+          "service": "9",
+          "signedIn": false,
+          "used": false,
+          "whose": {
+            "content": {
+              "by": null
+            },
+            "type": "everyone"
+          }
         }
       ],
       "works": [
@@ -3885,7 +4206,7 @@
             "deed": "delete",
             "thing": "photos"
           },
-          "kind": "job",
+          "kind": "act",
           "place": "Photos 2026",
           "started": 1798047720,
           "state": {
@@ -3934,7 +4255,7 @@
             "deed": "undo",
             "thing": "photos"
           },
-          "kind": "put",
+          "kind": "job",
           "place": "Photos 2026",
           "started": 1798047720,
           "state": {
@@ -5520,8 +5841,12 @@
           "work": "w-5"
         },
         {
-          "doing": null,
-          "kind": "sort",
+          "doing": {
+            "count": 212,
+            "deed": "press",
+            "thing": "photos"
+          },
+          "kind": "put",
           "place": "Photos 2026",
           "started": 1798047720,
           "state": {
@@ -5550,12 +5875,8 @@
           "work": "w-6"
         },
         {
-          "doing": {
-            "count": 212,
-            "deed": "put",
-            "thing": "photos"
-          },
-          "kind": "job",
+          "doing": null,
+          "kind": "sort",
           "place": "Photos 2026",
           "started": 1798047720,
           "state": {
@@ -5571,10 +5892,10 @@
         {
           "doing": {
             "count": 212,
-            "deed": "move",
+            "deed": "put",
             "thing": "photos"
           },
-          "kind": "put",
+          "kind": "act",
           "place": "Photos 2026",
           "started": 1798047720,
           "state": {
@@ -5595,11 +5916,10 @@
               "ok": "o-1",
               "place": {
                 "content": {
-                  "folder": "f-1",
-                  "inside": null,
-                  "name": "Photos 2026"
+                  "address": "https://library.example/loans",
+                  "website": "library.example"
                 },
-                "type": "folder"
+                "type": "website"
               },
               "thing": "photos",
               "until": 1798134120
@@ -5612,10 +5932,10 @@
         {
           "doing": {
             "count": 212,
-            "deed": "copy",
+            "deed": "move",
             "thing": "photos"
           },
-          "kind": "sort",
+          "kind": "job",
           "place": "Photos 2026",
           "started": 1798047720,
           "state": {
@@ -5638,10 +5958,10 @@
         {
           "doing": {
             "count": 212,
-            "deed": "delete",
+            "deed": "copy",
             "thing": "photos"
           },
-          "kind": "job",
+          "kind": "put",
           "place": "Photos 2026",
           "started": 1798047720,
           "state": {
@@ -5679,10 +5999,10 @@
         {
           "doing": {
             "count": 212,
-            "deed": "undo",
+            "deed": "delete",
             "thing": "photos"
           },
-          "kind": "put",
+          "kind": "sort",
           "place": "Photos 2026",
           "started": 1798047720,
           "state": {
@@ -5724,8 +6044,12 @@
           "work": "w-11"
         },
         {
-          "doing": null,
-          "kind": "sort",
+          "doing": {
+            "count": 212,
+            "deed": "undo",
+            "thing": "photos"
+          },
+          "kind": "act",
           "place": "Photos 2026",
           "started": 1798047720,
           "state": {

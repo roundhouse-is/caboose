@@ -122,13 +122,9 @@ import Testing
         // Folders alone, whatever else there is.
         #expect(desk.view.can == [.folders])
         let phone = try await one.phone()
-        // A folder is added at the computer. This one still asks the phone about it, and the page says what to do. The app never says yes to that,
-        // so the test does.
+        // A folder is added at the computer, and the phone is asked nothing about it.
         try await one.intends("addFolder", #","phone":\#(phone)"#); try await one.confirms()
-        try await until("the page says that the computer waits") { if case .addFolder? = desk.view.question(self.now()) { true } else { false } }
-        let calls = try #require(lines.line(id, key)), ask = try #require(desk.view.computer?.state?.asks.first)
-        #expect(try await calls.call(3, .answer(.init(ask: ask.ask, yes: true)), id: UUID().uuidString.lowercased()) == .done)
-        try await until("a folder that was chosen there") { desk.view.folders?.isEmpty == false }
+        try await until("a folder that was chosen there") { #expect(desk.view.computer?.state?.asks.isEmpty != false); return desk.view.folders?.isEmpty == false }
         let shared = try #require(desk.view.folders?.last)
         guard case .page(let items, _) = await desk.list(shared.id, "") else { Issue.record("no list"); return }
         #expect(!items.isEmpty); says("a look into a folder: \(items.count)")
@@ -163,6 +159,7 @@ import Testing
             #expect(bytes == large.bytes); #expect(opened == 2); await fetch.close(); says("\(what), with a file of \(bytes) bytes on its way")
         }
         try await pauses("a pause of the computer", { try await one.intends("pause", #","length":"hour""#) }) { try await one.intends("goOn") }
+        let calls = try #require(lines.line(id, key))
         func forMe(_ on: Bool) async throws { #expect(try await calls.call(3, .pauseForMe(.init(on: on)), id: UUID().uuidString.lowercased()) == .done) }
         try await pauses("a pause for this phone", { try await forMe(true) }) { try await forMe(false) }
 
