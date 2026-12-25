@@ -27,8 +27,9 @@ object ContractReading {
      * Every number is brought into its limits and every name is made fit to be shown, here and nowhere else. Ids and paths stay as they are,
      * because the computer gets them back: see [RequestId.fits] and [shown].
      *
-     * The contract may get another reason without another number, and one that this app does not know means `failed`. Otherwise one file
-     * with a new reason would make the whole state unreadable. The end of a service has reasons of its own under the same name.
+     * The contract may get another word or another kind of thing without another number. One that this app does not know becomes the one that
+     * says least, which is the one that the computer itself puts there for an older phone. Otherwise one file with a new reason would make the
+     * whole state unreadable. A work of such a kind is left out. A question never is, because the computer waits for an answer: see [NOT_KNOWN].
      *
      * An AI is switched off only when the computer says `true`. Anything else there is the same as nothing.
      */
@@ -39,10 +40,30 @@ object ContractReading {
             else if (key in TEXTS && value is JsonPrimitive && value.isString) JsonPrimitive(ComputerText.clean(value.content, most(key, e)))
             else if (key in TEXTS && value is JsonArray) JsonArray(value.map { if (it is JsonPrimitive && it.isString) JsonPrimitive(ComputerText.clean(it.content, ComputerText.FILE)) else known(it) })
             else if (key == "content" && value is JsonObject && e.type() == "looked") looked(value)
-            else if (key == "why" && "service" !in e && value is JsonPrimitive && value.isString && value.content !in whys) JsonPrimitive(ComputerWhy.Failed.string) else known(value)
+            else if (key == "why" && "service" !in e && value is JsonPrimitive && value.isString && value.content !in whys) JsonPrimitive(ComputerWhy.Failed.string)
+            else if (key == "works" && value is JsonArray) JsonArray(value.map(::known).filter { reads(serializer<ComputerWork>(), it) })
+            else least(key, e)?.let { l -> known(value).takeIf { it is JsonNull || reads(l.type, it) } ?: l.instead } ?: known(value)
         })
         is JsonArray -> JsonArray(e.map(::known))
         else -> e
+    }
+
+    private fun reads(type: KSerializer<*>, e: JsonElement) = runCatching { json.decodeFromJsonElement(type, e) }.isSuccess
+
+    /** Stands for a question of a kind that this app does not know: one about a service that has no id and no name, which no computer sends. */
+    val NOT_KNOWN: ComputerAskAbout = ComputerAskAbout.UseService(ComputerAskAboutUseServiceInner("", ""))
+
+    private class Least<T>(val type: KSerializer<T>, instead: T) { val instead = json.encodeToJsonElement(type, instead) }
+    private val nobody = Least(serializer<ComputerDoer>(), ComputerDoer.Nobody); private val noAnswer = Least(serializer<ComputerEnded>(), ComputerEnded.NoAnswer)
+    private val leasts = mapOf("system" to Least(serializer(), ComputerSystem.Linux), "may" to Least(serializer<ComputerMay>(), ComputerMay.OnlyAi),
+        "whose" to Least(serializer<ComputerWhose>(), ComputerWhose.Everyone(ComputerWhoseEveryoneInner())), "about" to Least(serializer(), NOT_KNOWN),
+        "answers" to nobody, "photos" to nobody, "voice" to nobody, "aloud" to nobody, "pictures" to nobody)
+    private val aiState = Least(serializer<ComputerAiState>(), ComputerAiState.Nobody)
+    /** Some of these names have another meaning elsewhere, so it counts what stands beside them. No page shows why a service ended. */
+    private fun least(key: String, of: JsonObject): Least<*>? = when (key) {
+        "state" -> aiState.takeIf { "answers" in of }
+        "ended", "why" -> noAnswer.takeIf { "service" in of }
+        else -> leasts[key]
     }
 
     /** The one name of a field that this app looks for by itself. */

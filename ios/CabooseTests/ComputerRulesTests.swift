@@ -90,14 +90,14 @@ private final class Here {}
         }
     }
 
-    /// The phone takes the state again. It must not count as an AI that is ready.
-    @Test func aStateWithAWordOfALaterContractIsNotRead() throws {
+    /// It must not count as an AI that is ready, and the rest of the state is still read.
+    @Test func anAiInAWordOfALaterContractIsNobody() throws {
         let base = try #require(vector("standing")["state"])
         func ai(_ type: String) -> ComputerState? {
             ContractReading.read(ComputerState.self, laid(base, .obj(("ai", .obj(("state", .obj(("type", .string(type)))))))).encoded)
         }
         #expect(ai("switchedOff")?.ai.state == .switchedOff)
-        #expect(ai("later") == nil)
+        #expect(ai("later")?.ai.state == .nobody)
     }
 
     @Test func aQuestionIsSentAgainOnlyWhenItNeverCame() throws {

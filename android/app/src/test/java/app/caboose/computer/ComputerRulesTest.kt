@@ -74,11 +74,11 @@ class ComputerRulesTest {
         }
     }
 
-    /** The phone takes the state again. It must not count as an AI that is ready. */
-    @Test fun aStateWithAWordOfALaterContractIsNotRead() {
+    /** It must not count as an AI that is ready, and the rest of the state is still read. */
+    @Test fun anAiInAWordOfALaterContractIsNobody() {
         fun ai(type: String) = ContractReading.read<ComputerState>(laid(base["state"]!!, Json.parseToJsonElement("""{"ai":{"state":{"type":"$type"}}}""")).toString())
         assertEquals(ComputerAiState.SwitchedOff, ai("switchedOff")?.ai?.state)
-        assertEquals(null, ai("later"))
+        assertEquals(ComputerAiState.Nobody, ai("later")?.ai?.state)
     }
 
     @Test fun aQuestionIsSentAgainOnlyWhenItNeverCame() {

@@ -70,6 +70,16 @@ The page of a computer says whether it is there, and leads to its folders. It sa
 | It answers later | For how long about |
 | The phone or the computer has an app that is too old | Which of the two has to be updated. The row in Settings says **Needs an update** |
 
+A computer can be newer than the phone. Something that the phone does not know never makes it silent, and never makes all that the computer said unreadable:
+
+| What the phone does not know | What it does |
+|---|---|
+| A question that the computer waits with | It says so on the pages of the computer: update Caboose, or answer at the computer |
+| A reason why a service ended | The service has ended, and no reason is shown |
+| Another reason | It counts as "that did not work" |
+| A kind of work | It is left out of the list |
+| Any other kind of thing | The one that says and allows least |
+
 All names come from the computer and are a stranger's words, so they are shortened and lose their control signs.
 
 ## A file of a folder

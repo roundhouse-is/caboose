@@ -63,7 +63,7 @@ private final class Here {}
 
     @Test func numbersAndNamesAreMadeFitWhenTheyAreRead() throws {
         let doc = try vector("reading"), texts = try #require(doc["texts"]?.items), messages = try #require(doc["messages"]?.items)
-        #expect(texts.count == 11 && messages.count == 6)
+        #expect(texts.count == 11 && messages.count == 8)
         for c in texts {
             #expect(ComputerText.clean(c["given"]?.text ?? "", c["most"]?.text == "name" ? ComputerText.name : ComputerText.file) == c["clean"]?.text, "\(c.encoded)")
         }

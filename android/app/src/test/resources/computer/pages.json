@@ -103,6 +103,12 @@
     { "names": ["Anna"], "shown": "Anna is connected there too." },
     { "names": ["Anna", "Ben", "Cem"], "shown": "Anna, Ben and Cem are connected there too." }
   ],
+  "asks": [
+    { "about": {"type": "addFolder", "content": {"name": "Photos", "files": 3}}, "until": 1766603400, "title": "Studio waits for a yes to a new folder.", "rest": "This version of Caboose does not ask about that any more. Update Caboose on the computer, then add the folder there again." },
+    { "about": {"type": "later", "content": {"more": 1}}, "until": 1766603400, "title": "Studio asks something that this version does not know.", "rest": "Update Caboose, or answer at the computer." },
+    { "about": {"type": "useService", "content": {"service": "4", "name": "Fernwood AI"}}, "until": 1766603400, "title": "Studio asks something that this version does not know.", "rest": "Update Caboose, or answer at the computer." },
+    { "about": {"type": "addFolder", "content": {"name": "Photos", "files": 3}}, "until": 1766602800, "title": null }
+  ],
   "said": [
     { "why": "notFound", "title": "This phone may not see this folder any more.", "rest": "To show it again, choose it at Studio." },
     { "why": "notAllowed", "title": "This phone may not see this folder any more.", "rest": "To show it again, choose it at Studio." },

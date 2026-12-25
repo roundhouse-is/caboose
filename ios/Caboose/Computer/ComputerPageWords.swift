@@ -105,6 +105,15 @@ nonisolated enum ComputerPageWords {
         }
     }
 
+    /// For a question of the computer that waits for this phone, which this version cannot answer. An older computer asks the phone about each
+    /// new folder. Now what is chosen there counts, and nothing on this phone says yes in the name of the person.
+    static func question(_ about: ComputerAskAbout, _ given: String) -> Line {
+        switch about {
+        case .addFolder: Line(title: "\(given) waits for a yes to a new folder.", rest: "This version of Caboose does not ask about that any more. Update Caboose on the computer, then add the folder there again.")
+        case .useService: Line(title: "\(given) asks something that this version does not know.", rest: "Update Caboose, or answer at the computer.")
+        }
+    }
+
     /// Nil when all is well. Nothing here is about the AI of the computer.
     static func top(_ standing: Standing, _ given: String, last: Int, now: Int, zone: TimeZone = .current) -> Line? {
         let asOf = last > 0 ? "This is how it was at \(ComputerWords.clock(last, now, zone))." : ""

@@ -54,6 +54,8 @@ class ComputerDesk(
         val can get() = ComputerCan.offered(computer?.state?.can.orEmpty())
         /** Null as long as the computer has not said them, which is not the same as none. */
         val folders get() = computer?.state?.folders?.map { SharedFolder(it.folder, ComputerText.clean(it.name, ComputerText.NAME), it.files, it.away?.let { a -> SharedFolder.Gone(a.since) }) }
+        /** What the computer asks this phone and waits for. The phone answers no question yet, so the pages say what to do instead. */
+        fun question(now: Long) = computer?.state?.asks?.firstOrNull { it.until > now }?.about?.takeIf { reach == Reach.Here && computer.access == ComputerStanding.In }
         val reached get() = reach != Reach.NotHere && reach != Reach.NotChecked && reach != Reach.Later
         /** Nothing new begins during it. */
         fun pause(now: Long) = standing(true, now) as? Standing.Paused

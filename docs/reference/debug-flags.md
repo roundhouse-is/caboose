@@ -87,6 +87,7 @@ The same on both phones, with a `+` between them, such as `pretend:others+folder
 | `quiet`, `off`, `away`, `paused`, `later`, `deaf` | It does not answer, is off, goes off after its first answer, is paused, answers later, or does not hear a disconnect |
 | `removed`, `unknown`, `revoked`, `clock`, `full` | This phone was removed there and can be put back, the computer does not know it, or the connection ended for good. The computer could not be checked, also while connecting. Too much was sent at once |
 | `empty`, `folderaway`, `notallowed`, `moved` | No folders, one that is not there now, one that this phone may not see any more, a folder inside of one that is gone |
+| `asks`, `asksfolder` | It waits with a question that this version does not know, or with the one about a new folder that its first versions ask |
 | `garbled`, `otherkey` | Its answer cannot be read, or a known computer comes with another key |
 | `gone`, `nospace`, `cut`, `slow`, `damaged`, `changed` | A file: it is gone, the disk there is full, the line breaks after half of it, it waits after half of it, it arrives damaged, or it is another one than before |
 | `mobile`, `phonefull` | This phone: it is on mobile data, or has no space |

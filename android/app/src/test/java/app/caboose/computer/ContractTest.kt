@@ -61,7 +61,7 @@ class ContractTest {
             assertEquals("$c", c["clean"]!!.jsonPrimitive.content, ComputerText.clean(c["given"]!!.jsonPrimitive.content, most))
         }
         fun <T> read(type: KSerializer<T>, e: JsonElement) = json.parseToJsonElement(json.encodeToString(type, ContractReading.read(type, e.toString())!!))
-        for (c in doc["messages"]!!.jsonArray.map { it.jsonObject }.also { assertEquals(6, it.size) })
+        for (c in doc["messages"]!!.jsonArray.map { it.jsonObject }.also { assertEquals(8, it.size) })
             assertEquals("$c", meaning(c["want"]!!), meaning(read(types.getValue(c["type"]!!.jsonPrimitive.content), c["given"]!!)))
         // What the computer says in earnest stays as it is.
         for ((name, list) in vector("wire").jsonObject) if (name != "Called") list.jsonArray.forEachIndexed { i, e ->

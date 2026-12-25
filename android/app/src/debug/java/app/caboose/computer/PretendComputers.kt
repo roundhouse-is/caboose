@@ -72,8 +72,12 @@ class PretendComputers(words: String) : ComputerMeeting, ComputerStandIn {
                 if ("others" in going) listOf(ComputerOther("Anna", false), ComputerOther("Ben", false)) else emptyList(),
                 ComputerAi(ComputerAiState.NotTurnedOn, 0, ComputerDoer.Nobody, ComputerDoer.Nobody, ComputerDoer.Nobody, ComputerDoer.Nobody, ComputerDoer.Nobody),
                 listOf("folders", "jobs"), emptyList(), if (none) emptyList() else folders.map { it.copy(away = gone(it.folder)) },
-                ComputerOwnFolder(if (none) 0 else things, if (none) 0 else 48_000_000, null, false), emptyList(), emptyList())
+                ComputerOwnFolder(if (none) 0 else things, if (none) 0 else 48_000_000, null, false), emptyList(), asks())
         }
+
+        /** What an older computer asks about a new folder, and what a newer one may ask. */
+        private fun asks() = listOfNotNull(ComputerAskAbout.AddFolder(ComputerAskAboutAddFolderInner("Garden", 12)).takeIf { "asksfolder" in going }, ContractReading.NOT_KNOWN.takeIf { "asks" in going })
+            .map { ComputerAsk("a-1", it, System.currentTimeMillis() / 1000 + 3600) }
 
         private fun gone(folder: ComputerId) = if ("folderaway" in going && folder == "f-2") ComputerAway(System.currentTimeMillis() / 1000 / 3600 * 3600 - 3600) else null
         /** What was set when this line was asked last, so that nothing set since then is missed. */

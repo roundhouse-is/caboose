@@ -127,6 +127,15 @@ object ComputerPageWords {
         NotConnected.Other -> Line("Something went wrong.", "Nothing was connected. Try again.")
     }
 
+    /**
+     * For a question of the computer that waits for this phone, which this version cannot answer. An older computer asks the phone about each new
+     * folder. Now what is chosen there counts, and nothing on this phone says yes in the name of the person.
+     */
+    fun question(about: ComputerAskAbout, given: String) = when (about) {
+        is ComputerAskAbout.AddFolder -> Line("$given waits for a yes to a new folder.", "This version of Caboose does not ask about that any more. Update Caboose on the computer, then add the folder there again.")
+        is ComputerAskAbout.UseService -> Line("$given asks something that this version does not know.", "Update Caboose, or answer at the computer.")
+    }
+
     /** Null when all is well. Nothing here is about the AI of the computer. */
     fun top(standing: Standing, given: String, last: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): Line? {
         val asOf = if (last > 0) "This is how it was at ${ComputerWords.clock(last, now, zone)}." else ""

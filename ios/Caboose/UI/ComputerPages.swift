@@ -292,6 +292,12 @@ private struct TopLine: View {
     }
 }
 
+/// Under `TopLine`: a question that waits for this phone, so that it is not silent about it.
+private struct AskLine: View {
+    let view: ComputerDesk.View, name: String
+    var body: some View { if let about = view.question(seconds) { SaidPanel(ComputerPageWords.question(about, name)) } }
+}
+
 private struct OnePage: View {
     let shelf: ComputerShelf, id: ComputerId, open: (ComputerAt) -> Void, onDelete: () -> Void
     @State private var network = true
@@ -312,6 +318,7 @@ private struct OnePage: View {
                 ComputerFrame(title: name) {
                     if !shelf.note.isEmpty { SaidPanel(.init(title: shelf.note)) }
                     TopLine(desk: desk, stands: stands, name: name) { open(.connect(again: id)) }
+                    AskLine(view: view, name: name)
                     if view.reach == .here, stands == .ready { HStack(spacing: 10) { Lamp(color: Ink.green, size: 10); Text(ComputerPageWords.ready).voice(.strong) }.accessibilityElement(children: .combine) }
                     if stands == .connectAgain { Button(ComputerPageWords.connectAgain) { open(.connect(again: id)) }.buttonStyle(MainButton()) }
                     if let folders = view.folders, view.can.contains(.folders) {
@@ -370,7 +377,7 @@ private struct FoldersOfComputer: View {
             TopLine(desk: desk, stands: stands, name: name)
             if let stands, let gone = ComputerPageWords.gone(stands, name) { SaidPanel(gone) }
             else {
-                if let said, stands.flatMap({ ComputerPageWords.top($0, name, last: 0, now: seconds) }) != said { SaidPanel(said).id(said.title) }
+                AskLine(view: view, name: name)
                 if let folders = view.folders {
                     if let own = view.computer?.state?.ownFolder { RowInto(title: ComputerPageWords.own, detail: ComputerPageWords.own(own.things), dim: !here) { open(.folder(id, "own", [])) }.card() }
                     if folders.isEmpty {

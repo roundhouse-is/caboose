@@ -309,6 +309,10 @@ private fun Top(desk: ComputerDesk, view: ComputerDesk.View, standing: Standing?
     }
 }
 
+/** Under [Top]: a question that waits for this phone, so that it is not silent about it. */
+@Composable
+private fun Asks(view: ComputerDesk.View, name: String) { view.question(seconds())?.let { Said(ComputerPageWords.question(it, name)) } }
+
 @Composable
 private fun OnePage(id: String, name: String, note: String, leaving: Boolean, fault: Boolean, onBack: () -> Unit, onOpen: (String) -> Unit, onDelete: () -> Unit, onAgain: () -> Unit, onAdd: () -> Unit) {
     val ctx = LocalContext.current
@@ -329,6 +333,7 @@ private fun OnePage(id: String, name: String, note: String, leaving: Boolean, fa
     ComputerPage(name, onBack) {
         if (note.isNotEmpty()) Said(ComputerPageWords.Line(note))
         Top(desk, view, standing, name, onNew = onAgain)
+        Asks(view, name)
         if (view.reach == ComputerDesk.Reach.Here && standing == Standing.Ready) Row(Told, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { Lamp(C.green, 10.dp); Text(ComputerPageWords.READY, style = T.bold, color = C.text) }
         if (standing == Standing.ConnectAgain) PrimaryButton(ComputerPageWords.CONNECT_AGAIN, Modifier.fillMaxWidth(), onClick = onAgain)
         val folders = view.folders
@@ -377,7 +382,7 @@ private fun FoldersPage(id: String, name: String, onBack: () -> Unit, onOpen: (S
         Top(desk, view, standing, name)
         val gone = standing?.let { ComputerPageWords.gone(it, name, seconds()) }
         if (gone != null) { Said(ComputerPageWords.Line(gone.title, gone.rest)); return@ComputerPage }
-        said?.takeIf { standing !is Standing.Paused || it != ComputerPageWords.top(standing, name, 0, seconds()) }?.let { Said(it) }
+        Asks(view, name)
         if (folders == null) return@ComputerPage
         view.computer?.state?.ownFolder?.let { own -> Panel { RowInto(ComputerPageWords.OWN, ComputerPageWords.own(own.things), dim = !here) { onOpen("own") } } }
         if (folders.isEmpty()) Panel {

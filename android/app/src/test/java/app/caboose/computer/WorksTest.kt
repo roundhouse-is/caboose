@@ -120,10 +120,10 @@ class WorksTest {
             assertEquals(ComputerWhy.Locked, files[0].why)
             assertEquals(why, says, ComputerWords.notDone(files[1].why))
         }
-        // The end of a service has other reasons, and the computer promises to send none that the phone does not know.
+        // The end of a service has other reasons. One that is not known is an end all the same.
         for (c in cases("ended", 2).map { it.jsonArray }) {
             val news = ContractReading.read<ComputerNews>("""{"type":"serviceEnded","content":{"service":"s-1","name":"Chat","why":"${c[0].jsonPrimitive.content}"}}""")
-            assertEquals("$c", c[1].jsonPrimitive.boolean, news != null)
+            assertEquals("$c", c[1].jsonPrimitive.content, (news as? ComputerNews.ServiceEnded)?.content?.why?.string)
         }
         assertNull(ContractReading.read<ComputerLive>("""{"type":"later"}"""))
         assertNull(ContractReading.read<ComputerLive>("""{"type":"""))

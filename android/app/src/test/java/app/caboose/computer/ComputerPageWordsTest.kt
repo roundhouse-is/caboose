@@ -79,6 +79,16 @@ class ComputerPageWordsTest {
         assertEquals(c.toString(), c.line(), ComputerPageWords.said(said, "Studio", now, ZoneOffset.UTC))
     }
 
+    /** A question is read as it comes, so one of a kind that is not known is among them. */
+    @Test fun aQuestionThatWaitsIsNeverSilent() = of("asks").forEach { c ->
+        val none = """{"type":"nobody"}"""
+        val text = """{"news":1,"computer":{"system":"linux"},"you":{"may":{"type":"onlyAi"},"paused":false},"others":[],"ai":{"state":$none,"room":0,"answers":$none,"photos":$none,"voice":$none,"aloud":$none,"pictures":$none},
+            "can":[],"services":[],"folders":[],"works":[],"asks":[{"ask":"a-1","about":${c.getValue("about")},"until":${c.num("until")}}]}"""
+        val view = ComputerDesk.View(KnownComputer("c-1", "p-1", "Studio", state = ContractReading.read<ComputerState>(text)!!), KeyIs.There, ComputerDesk.Reach.Here)
+        assertEquals("$c", c.line(), view.question(now)?.let { ComputerPageWords.question(it, "Studio") })
+        assertNull("it is not reached, and may have its answer by now", view.copy(reach = ComputerDesk.Reach.NotHere).question(now))
+    }
+
     /** From the points of the camera, whose rows are longer in memory than the picture is wide. */
     @Test fun theCameraReadsTheSquare() {
         val code = "https://caboose.example/connect#v=1&host=" + "0123456789abcdef".repeat(8)

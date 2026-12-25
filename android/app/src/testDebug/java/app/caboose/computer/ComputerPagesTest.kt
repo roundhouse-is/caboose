@@ -441,6 +441,16 @@ class ComputerPagesTest {
         desk.view.value.computer!!.let { assertEquals(NOW + 700, it.contact); assertEquals(NOW, it.stateAt) }
     }
 
+    /** From the computer to the page: also a question that this version has never heard of. It answers none, in nobody's name. */
+    @Test fun aQuestionOfTheComputerIsSaidAndNotAnswered() = runBlocking {
+        val pretend = PretendComputers(""); scan(pretend); val desk = desk(pretend); desk.refresh(); assertNull(desk.view.value.question(NOW))
+        for (word in listOf("asks", "asksfolder")) {
+            told.clear(); pretend.set(word); desk.refresh()
+            assertEquals(word, word == "asksfolder", desk.view.value.question(NOW) is ComputerAskAbout.AddFolder); assertEquals(word, ComputerDesk.Reach.Here, desk.view.value.reach)
+            assertEquals(word, 3, desk.view.value.folders!!.size); assertEquals(word, emptyList<ComputerCall>(), told)
+        }
+    }
+
     @Test fun anAnswerThatCannotBeReadIsNoComputerThatIsAway() = runBlocking {
         val pretend = PretendComputers(""); scan(pretend); val desk = desk(pretend); desk.refresh(); pretend.set("garbled"); desk.refresh()
         assertEquals(ComputerDesk.Reach.Failed, desk.view.value.reach); assertEquals(3, desk.view.value.folders!!.size)

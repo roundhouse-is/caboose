@@ -104,6 +104,19 @@ private final class Here {}
         }
     }
 
+    /// A question is read as it comes, so one of a kind that is not known is among them.
+    @Test func aQuestionThatWaitsIsNeverSilent() throws {
+        let now = try #require(pages()["now"]?.count)
+        for c in try of("asks") {
+            let about = try #require(c["about"]?.encoded), until = try #require(c["until"]?.count)
+            let text = #"{"news":1,"computer":{"system":"linux"},"you":{"may":{"type":"onlyAi"},"paused":false},"others":[],"ai":{"state":{"type":"nobody"},"room":0,"answers":{"type":"nobody"},"photos":{"type":"nobody"},"voice":{"type":"nobody"},"aloud":{"type":"nobody"},"pictures":{"type":"nobody"}},"can":[],"services":[],"folders":[],"works":[],"asks":[{"ask":"a-1","about":\#(about),"until":\#(until)}]}"#
+            var known = KnownComputer(id: "c-1", pairing: "p-1", name: "Studio"); known.state = try #require(ContractReading.read(ComputerState.self, text))
+            var view = ComputerDesk.View(computer: known, key: .there, reach: .here)
+            #expect(view.question(now).map { ComputerPageWords.question($0, "Studio") } == line(c), "\(c)")
+            view.reach = .notHere; #expect(view.question(now) == nil, "it is not reached, and may have its answer by now")
+        }
+    }
+
     // MARK: Connecting
 
     private func pairing(_ pretend: PretendComputers) -> ComputerPairing { ComputerPairing(store, pretend, line: { id, _ in pretend.line(id) }, now: { 1_798_100_000 }) }
@@ -586,6 +599,18 @@ private final class Here {}
         let desk = try odd(pretend, { if cut { $0.stands = { throw URLError(.networkConnectionLost) } } }, now: { at })
         await desk.refresh(); at += 700; cut = true; await desk.refresh()
         #expect(desk.view.computer?.contact == now + 700 && desk.view.computer?.stateAt == now)
+    }
+
+    /// From the computer to the page: also a question that this version has never heard of. It answers none, in nobody's name.
+    @Test(.timeLimit(.minutes(1))) func aQuestionOfTheComputerIsSaidAndNotAnswered() async throws {
+        let pretend = PretendComputers(""); await scan(pretend); let told = Count()
+        let desk = try odd(pretend) { $0.answers = { _ in told.add(); return .done } }
+        await desk.refresh(); #expect(desk.view.question(1_798_100_000) == nil)
+        for word in ["asks", "asksfolder"] {
+            pretend.set(word); await desk.refresh()
+            let isFolder = if case .addFolder? = desk.view.question(1_798_100_000) { true } else { false }
+            #expect(desk.view.question(1_798_100_000) != nil && isFolder == (word == "asksfolder") && desk.view.reach == .here && desk.view.folders?.count == 3 && told.n == 0, "\(word)")
+        }
     }
 
     @Test(.timeLimit(.minutes(1))) func anAnswerThatCannotBeReadIsNoComputerThatIsAway() async throws {

@@ -11,8 +11,9 @@ nonisolated enum ContractReading {
     /// Every number is brought into its limits and every name is made fit to be shown, here and nowhere else. Ids and paths stay as they are,
     /// because the computer gets them back: see `RequestId.fits` and `shown`.
     ///
-    /// The contract may get another reason without another number, and one that this app does not know means `failed`. Otherwise one file
-    /// with a new reason would make the whole state unreadable. The end of a service has reasons of its own under the same name.
+    /// The contract may get another word or another kind of thing without another number. One that this app does not know becomes the one that
+    /// says least, which is the one that the computer itself puts there for an older phone. Otherwise one file with a new reason would make the
+    /// whole state unreadable. A work of such a kind is left out. A question never is, because the computer waits for an answer: see `notKnown`.
     ///
     /// An AI is switched off only when the computer says `true`. Anything else there is the same as nothing.
     static func known(_ j: JSON) -> JSON {
@@ -26,10 +27,35 @@ nonisolated enum ContractReading {
                 if texts.contains(f.key), let text = cleaned(f.value, most(f.key, j)) { return .init(f.key, text) }
                 if looked, f.key == "content", case .object(let content) = f.value { return .init(f.key, Self.looked(content)) }
                 if f.key == "why", !service, let why = f.value.text, ComputerWhy(rawValue: why) == nil { return .init(f.key, .string(ComputerWhy.failed.rawValue)) }
+                if f.key == "works", let works = f.value.items { return .init(f.key, .array(works.map(known).filter { reads(ComputerWork.self, $0) })) }
+                if let least = least(f.key, j) { let value = known(f.value); return .init(f.key, value == .null || least.fits(value) ? value : least.instead) }
                 return .init(f.key, known(f.value))
             })
         case .array(let items): return .array(items.map(known))
         default: return j
+        }
+    }
+
+    private static func reads<T: Decodable>(_ type: T.Type, _ j: JSON) -> Bool { (try? JSONDecoder().decode(type, from: Data(j.encoded.utf8))) != nil }
+
+    /// Stands for a question of a kind that this app does not know: one about a service that has no id and no name, which no computer sends.
+    static let notKnown = ComputerAskAbout.useService(.init(service: "", name: ""))
+
+    private struct Least: Sendable { let fits: @Sendable (JSON) -> Bool, instead: JSON }
+    private static let nobody = Least(fits: { reads(ComputerDoer.self, $0) }, instead: .obj(("type", .string("nobody"))))
+    private static let everyone = Least(fits: { reads(ComputerWhose.self, $0) }, instead: .obj(("type", .string("everyone")), ("content", .object([]))))
+    private static let question = Least(fits: { reads(ComputerAskAbout.self, $0) }, instead: .obj(("type", .string("useService")), ("content", .obj(("service", .string("")), ("name", .string(""))))))
+    /// Some of these names have another meaning elsewhere, so it counts what stands beside them. No page shows why a service ended.
+    private static func least(_ key: String, _ of: JSON) -> Least? {
+        switch key {
+        case "system": Least(fits: { reads(ComputerSystem.self, $0) }, instead: .string(ComputerSystem.linux.rawValue))
+        case "may": Least(fits: { reads(ComputerMay.self, $0) }, instead: .obj(("type", .string("onlyAi"))))
+        case "whose": everyone
+        case "about": question
+        case "answers", "photos", "voice", "aloud", "pictures": nobody
+        case "state" where of["answers"] != nil: Least(fits: { reads(ComputerAiState.self, $0) }, instead: .obj(("type", .string("nobody"))))
+        case "ended" where of["service"] != nil, "why" where of["service"] != nil: Least(fits: { reads(ComputerEnded.self, $0) }, instead: .string(ComputerEnded.noAnswer.rawValue))
+        default: nil
         }
     }
 

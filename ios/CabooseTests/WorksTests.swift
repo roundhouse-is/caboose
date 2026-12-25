@@ -136,10 +136,11 @@ private final class Here {}
             #expect(t.files.map(\.file.path) == ["why", "b"] && t.files[0].why == .locked)
             #expect(ComputerWords.notDone(t.files[1].why) == c[1], "\(c[0])")
         }
-        // The end of a service has other reasons, and the computer promises to send none that the phone does not know.
+        // The end of a service has other reasons. One that is not known is an end all the same.
         for c in try cases("ended", 2) {
             let news = ContractReading.read(ComputerNews.self, #"{"type":"serviceEnded","content":{"service":"s-1","name":"Chat","why":"\#(c.items?[0].text ?? "")"}}"#)
-            #expect((news != nil) == c.items?[1].flag, "\(c)")
+            guard case .serviceEnded(let end) = news else { Issue.record("\(c) is not read"); continue }
+            #expect(end.why.rawValue == c.items?[1].text, "\(c)")
         }
         #expect(ContractReading.read(ComputerLive.self, #"{"type":"later"}"#) == nil && ContractReading.read(ComputerLive.self, #"{"type":"#) == nil)
         let left = try cases("leftBehind", 1)[0], can = try cases("can", 1)[0]

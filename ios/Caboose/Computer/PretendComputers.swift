@@ -132,7 +132,7 @@ import UIKit
             you: .init(name: "Phone", may: .ownThings(.init(fetch: false)), leaves: nil, paused: false),
             others: going.contains("others") ? [.init(name: "Anna", fetch: false), .init(name: "Ben", fetch: false)] : [],
             ai: .init(state: .notTurnedOn, room: 0, answers: .nobody, photos: .nobody, voice: .nobody, aloud: .nobody, pictures: .nobody, computerSwitchedOff: nil),
-            can: ["folders", "jobs"], services: [], folders: none ? [] : folders.map { .init(folder: $0.folder, name: $0.name, files: $0.files, away: gone($0.folder)) }, ownFolder: .init(things: none ? 0 : 12, bytes: none ? 0 : 48_000_000, largest: nil, short: false), works: [], asks: [])
+            can: ["folders", "jobs"], services: [], folders: none ? [] : folders.map { .init(folder: $0.folder, name: $0.name, files: $0.files, away: gone($0.folder)) }, ownFolder: .init(things: none ? 0 : 12, bytes: none ? 0 : 48_000_000, largest: nil, short: false), works: [], asks: asks)
     }
 
     // MARK: Files
@@ -205,6 +205,12 @@ import UIKit
         let table = out.utf8.count
         out += "xref\n0 \(parts.count + 1)\n0000000000 65535 f \n" + at.map { String(format: "%010d 00000 n \n", $0) }.joined()
         return Data((out + "trailer << /Size \(parts.count + 1) /Root 1 0 R >>\nstartxref\n\(table)\n%%EOF\n").utf8)
+    }
+
+    /// What an older computer asks about a new folder, and what a newer one may ask.
+    private var asks: [ComputerAsk] {
+        let all = [going.contains("asksfolder") ? ComputerAskAbout.addFolder(.init(name: "Garden", files: 12)) : nil, going.contains("asks") ? ContractReading.notKnown : nil]
+        return all.compactMap { $0 }.map { .init(ask: "a-1", about: $0, until: Int64(Date.now.timeIntervalSince1970) + 3600) }
     }
 
     // MARK: Calls

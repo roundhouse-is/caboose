@@ -115,6 +115,8 @@ nonisolated protocol ComputerChanges: Sendable {
         var can: Set<ComputerCan> { ComputerCan.offered(computer?.state?.can ?? []) }
         /// Nil as long as the computer has not said them, which is not the same as none.
         var folders: [SharedFolder]? { computer?.state?.folders.map { SharedFolder(id: $0.folder, name: ComputerText.clean($0.name, ComputerText.name), files: $0.files, away: $0.away.map { .init(since: $0.since.map { Int($0) }) }) } }
+        /// What the computer asks this phone and waits for. The phone answers no question yet, so the pages say what to do instead.
+        func question(_ now: Int) -> ComputerAskAbout? { reach == .here && computer?.access == .in ? computer?.state?.asks.first { $0.until > now }?.about : nil }
         var reached: Bool { reach != .notHere && reach != .notChecked && reach != .later }
         /// Nothing new begins during it.
         func pause(_ now: Int) -> ComputerDesk.Said? { if case .paused(let until)? = standing(network: true, now: now) { .paused(until: until) } else { nil } }
