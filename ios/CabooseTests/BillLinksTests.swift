@@ -135,16 +135,16 @@ import Testing
             func done(_ id: Int, _ d: String, _ p: BillMail.PaidProof) { entries.append(FolderEntry(id: id, kind: .event, label: FolderEntry.done, words: "Paid", quote: "Done", mail: 0, message: UUID(), at: at(d, "12"), fix: .mine, fixed: at(d, "12"), plan: BillMail.writePaid(p))) }
             if let d = c["word"]?.text { var p = BillMail.PaidProof(step: BillMail.gone); p.of = .init(amount: "150.00", currency: "EUR"); p.asks = asks; done(90, d, p) }
             if let l = c["paid"]?.items { done(91, l[1].text ?? "", .init(step: try num(l[0]))) }
-            let s = FolderState(mails, entries, zone: zone), x = try #require(BillCases.of(s, zone: zone, today: today).first)
+            let s = FolderState(mails, entries, zone: zone), x = try #require(BillCases.of(s, zone: zone, today: today).min { $0.id < $1.id })
             #expect((x.asked != nil) == (c["asked"]?.flag == true) && x.again == c["again"]?.text, "\(name): \(x.again)")
             if let state = c["state"]?.text { #expect(x.state == state, "\(name)") }
             #expect(!(x.unknown && !x.again.isEmpty) && x.again.isEmpty == (x.earlier == nil), "\(name)")
             func said(_ seen: Date, _ d: String) throws -> String {
                 let r = FolderRemind(s, FolderTold(), seen: seen, now: try #require(Moment("\(d)T09:00"))), l = r.due.filter { $0.kind != .silence }
                 #expect(l.allSatisfy { $0.question == (x.asked != nil) && ($0.step == nil) == $0.question }, "\(name)")
-                if let n = l.first, n.question {
+                if let n = l.first(where: { $0.entry?.id == x.id }), n.question {
                     let c = FolderBell.content("Your bills", l, r.lines(l, looked: true), plain: r.plain(l), named: true, moves: true), about = FolderBell.read(c.userInfo)
-                    #expect(FolderSpot(folder: UUID(), about: about.about.first ?? "").part == .bill(x.id) && about.step == nil && about.about.contains(n.about) && c.categoryIdentifier == "folder later", "\(name)")
+                    #expect(FolderSpot(folder: UUID(), about: about.about.first ?? "").part == .bill(l[0].entry?.id ?? 0) && about.step == nil && about.about.contains(n.about) && c.categoryIdentifier == "folder later", "\(name)")
                 }
                 return r.lines(l, looked: true).joined(separator: ". ")
             }

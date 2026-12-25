@@ -299,8 +299,8 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
     /** True when the mail that ends the silence [n] is written. */
     fun ready(n: Nudge): Boolean = told.draft?.about == n.about
 
-    /** What a notice says about [l], one line for each thing. A step, a day and its change are one thing. */
-    fun lines(l: List<Nudge>): List<String> = l.sortedBy { n -> if (n.kind == Nudge.Kind.Change && n.entry?.let(FolderBill::of)?.kind?.isNotEmpty() == true) 0 else 1 }.distinctBy { if (it.about.startsWith("tight:")) it.about else it.entry?.id ?: it.about }.map(::words)
+    /** What a notice says about [l], one line for each thing. A step, a day and its change are one thing. The question about a bill names none, so two bills with one day are asked about once. */
+    fun lines(l: List<Nudge>): List<String> = l.sortedBy { n -> if (n.kind == Nudge.Kind.Change && n.entry?.let(FolderBill::of)?.kind?.isNotEmpty() == true) 0 else 1 }.distinctBy { if (it.about.startsWith("tight:")) it.about else it.entry?.id ?: it.about }.distinctBy { if (it.question) words(it) else it.key }.map(::words)
 
     /** The keys that say the same as [keys]: a change of a step goes with its turn unless it says something of its own, as a fee reminder does. */
     fun together(keys: Collection<String>): Set<String> {

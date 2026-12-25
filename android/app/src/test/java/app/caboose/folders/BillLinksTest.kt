@@ -108,11 +108,11 @@ class BillLinksTest {
             val steps = bills.mapIndexed { n, b -> step(n + 1L, 1, n + 1L, info(b.getValue("info").jsonObject)).copy(at = mails[n].at) }
             val word = c.s("word").ifEmpty { null }?.let { d -> done(90, d, BillMail.PaidProof(step = BillMail.GONE, of = FolderBill.Of(amount = "150.00", currency = "EUR"), asks = ids.filter { n -> bills[n.toInt() - 1].s("asks") == "true" })) }
             val own = (c["paid"] as? JsonArray)?.let { l -> done(91, l[1].jsonPrimitive.content, BillMail.PaidProof(step = l[0].jsonPrimitive.long)) }
-            val s = FolderState(mails, steps + listOfNotNull(word, own), zone); val x = BillCases.of(s, zone, today).single()
+            val s = FolderState(mails, steps + listOfNotNull(word, own), zone); val x = BillCases.of(s, zone, today).minBy { it.id }
             assertEquals(name, listOf(c.s("asked"), c.s("again")), listOf("${x.asked != null}", x.again))
             if (c.getValue("state") !is JsonNull) assertEquals(name, c.s("state"), x.state)
             assertFalse("$name: one question at most", x.unknown && x.again.isNotEmpty()); assertEquals(name, x.again.isNotEmpty(), x.earlier != null)
-            fun said(seen: Long, d: String) = FolderRemind(s, FolderTold(), seen, at(d)).let { r -> r.due.filter { it.kind != Nudge.Kind.Silence }.let { l -> l.forEach { n -> assertEquals(name, x.asked != null, n.question); if (n.question) assertEquals(name, x.id, FolderSpot.billOf(FolderSpot.of(n))) }; r.lines(l).joinToString(". ") } }
+            fun said(seen: Long, d: String) = FolderRemind(s, FolderTold(), seen, at(d)).let { r -> r.due.filter { it.kind != Nudge.Kind.Silence }.let { l -> l.forEach { n -> assertEquals(name, x.asked != null, n.question); if (n.question && n == l.minBy { it.entry!!.id }) assertEquals(name, x.id, FolderSpot.billOf(FolderSpot.of(n))) }; r.lines(l).joinToString(". ") } }
             if (c.getValue("came") !is JsonNull) assertEquals(name, c.s("came"), said(0, "2026-12-22"))
             for (d in c.getValue("days").jsonArray.map { it.jsonArray }) assertEquals("$name, ${d[0]}", d[1].jsonPrimitive.content, said(Long.MAX_VALUE, d[0].jsonPrimitive.content))
             assertTrue("$name: nothing calls it open", x.asked == null || s.openSteps.isEmpty())

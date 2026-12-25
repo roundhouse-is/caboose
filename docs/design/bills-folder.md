@@ -251,7 +251,7 @@ Reminder, final notice and collector come from the paper's own words, read by th
 
 A reminder that arrives after **Paid** opens the case again with one line: "Abrechnungsstelle Nord asks again after you said you paid on 21 Dec." with **I paid, write to them** and **Not paid after all**. Payments can cross in the post, so it does not say who is right.
 
-A mail that the person marked as paid can bring several bills as its papers. When one of them has the number or the sum of the mail, that one is paid. Else each stands under **Have a look** with "You said you paid the bill of this mail", and its page has **I paid it** and **Not paid yet**. Until the answer it is in no sum, and **Pay** is not offered. Its notices come on the same days as those of a bill to pay, with "Is this bill paid? It is due on 30 December", and open its page.
+A mail that the person marked as paid can bring several bills as its papers. When one of them has the number or the sum of the mail, that one is paid. Else each stands under **Have a look** with "You said you paid the bill of this mail", and its page has **I paid it** and **Not paid yet**. Until the answer it is in no sum, and **Pay** is not offered. Its notices come on the same days as those of a bill to pay, with "Is this bill paid? It is due on 30 December", and open its page. A notice about several such bills with one day says it once, since it names no bill.
 
 ## Subscriptions
 

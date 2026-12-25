@@ -465,8 +465,12 @@ nonisolated struct FolderRemind: Sendable {
     /// The wait under the ask, with the folder that is waiting.
     func newsLine(_ folder: String) -> String { Self.newsLine(quiet: quiet, folder: folder) }
 
-    /// A step, a day and its change are one thing. A connection that got short is one of its own.
-    private func things(_ l: [Nudge]) -> [Nudge] { (l.filter(Self.came) + l.filter { !Self.came($0) }).grouped { n in n.about.hasPrefix("tight:") ? n.about : n.entry.map { "\($0.id)" } ?? n.about }.map { $0.all[0] } }
+    /// A step, a day and its change are one thing. A connection that got short is one of its own. The question about a bill names none, so two bills with one day are asked about once.
+    private func things(_ l: [Nudge]) -> [Nudge] {
+        var asked: Set<String> = []
+        return (l.filter(Self.came) + l.filter { !Self.came($0) }).grouped { n in n.about.hasPrefix("tight:") ? n.about : n.entry.map { "\($0.id)" } ?? n.about }.map { $0.all[0] }
+            .filter { !$0.question || asked.insert(words($0)).inserted }
+    }
     /// A change that a paper of a bill asks again with: its line says what came, not the day.
     private static func came(_ n: Nudge) -> Bool { n.kind == .change && n.entry.flatMap(FolderBill.of).map { !$0.kind.isEmpty } == true }
     /// The question about a bill of which nobody knows whether it is the one that was paid. It never says that it is owed, and names no bill, as every notice of a bill.
