@@ -7,13 +7,17 @@ import app.caboose.agent.RealtimeProbe
 import app.caboose.agent.RtRoutes
 import app.caboose.agent.SavedList
 import app.caboose.data.FakePrefs
+import app.caboose.data.ModelJob
 import app.caboose.data.ModelServer
 import app.caboose.data.Prefs
 import app.caboose.data.Settings
 import app.caboose.data.one
 import app.caboose.mail.PlainBox
 import app.caboose.net.parseList
+import app.caboose.ui.ServerForm
+import app.caboose.ui.ServerLogic
 import app.caboose.ui.ServerWatch
+import app.caboose.ui.offer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -217,6 +221,38 @@ class RealtimeProbeTest {
             assertTrue(fake.probes.any { it == "/v1/realtime" })
             assertTrue(fake.modelProbes.any { it == "/v1/realtime?model=talk-2b" })
         } finally { scope.cancel() }
+    }
+
+    /** As when Add a server is tapped: the list is kept before the server is saved, so that the screens know it. */
+    @Test fun aServerThatWasJustAddedIsProbedWithoutAnyJob() = Fake(chat, realtime = "talk-2b").use { fake ->
+        val prefs = Prefs(FakePrefs(), PlainBox()).apply { update { Settings(servers = listOf(ModelServer("first", "http://chats.example", "Chats")), onboarded = true) } }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val watch = ServerWatch(scope, prefs)
+            watch.settled("home", fake.url, list(chat, fake.url))
+            prefs.update { it.put(sv(fake).copy(id = "home")) }
+            watch.search("home")
+            val seen = runBlocking { withTimeout(8_000) { Catalog.lists.map { it["home"] }.first { l -> l?.probed == listOf("talk-2b") } } }
+            assertTrue(seen!!.models.first { it.id == "talk-2b" }.realtime)
+        } finally { scope.cancel() }
+    }
+
+    /** While a server is added its check looks for live voice too, so the job can be given with the others. */
+    @Test fun theCheckOfANewServerOffersLiveVoice() = Fake(chat, realtime = "talk-2b").use { fake ->
+        val chats = ModelServer("first", "http://chats.example", "Chats")
+        val s = Settings(servers = listOf(chats), onboarded = true)
+        val lists = mapOf("first" to list(chat, chats.url))
+        val f = ServerForm(null).apply { url = fake.url }
+        runBlocking { f.check(s, null); f.offer(s, lists); f.live(s, lists) }
+        assertEquals("talk-2b", f.picks[ModelJob.Live])
+        assertTrue(ServerLogic.can(sv(fake), f.list, ModelJob.Live))
+
+        // Somebody does it already: offered, and not taken over.
+        val busy = s.put(chats).choose(ModelJob.Live, "talk-2b", "first")
+        val g = ServerForm(null).apply { url = fake.url }
+        runBlocking { val mine = mapOf("first" to list(chat, chats.url).marking(setOf("talk-2b"))); g.check(busy, null); g.offer(busy, mine); g.live(busy, mine) }
+        assertNull(g.picks[ModelJob.Live])
+        assertTrue(ServerLogic.can(sv(fake), g.list, ModelJob.Live))
     }
 
     @Test fun onlyABoundedNumberOfModelsIsProbed() = Fake("""{"data":[${(0 until 12).joinToString(",") { """{"id":"chat-$it","type":"chat"}""" }}]}""").use { fake ->

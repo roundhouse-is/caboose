@@ -285,7 +285,7 @@ Debug builds read these from the launch environment. Release builds do not have 
 | `CABOOSE_EAR_START_FAIL` | The stand-in speech model downloads and then fails to start |
 | `CABOOSE_EAR_URL` | Load `words.txt` from this address in place of the speech model. The iPhone then hears its words each time |
 | `CABOOSE_FORCE_EAR_UNFIT` | `1` | Pretend `EarFit` fails, as on an iPhone below 6 GB of memory, to see the phone's own speech recognizer take over |
-| `CABOOSE_MIC_WAV` | WAV files on the Mac with `:` between them. Live hears one for each turn in place of the microphone, then silence |
+| `CABOOSE_MIC_WAV` | WAV files on the Mac with `:` between them. Live hears one for each turn in place of the microphone, then silence. Talk anytime hears them at the pace of a microphone, so one file can hold a whole talk with a real server |
 | `CABOOSE_SYSTEM_EAR_NONE` | `1` | Fake that the iPhone has no speech recognizer of its own, to see the words where neither Parakeet nor it can listen |
 | `CABOOSE_SYSTEM_EAR_WORDS` | string | Fake the phone's own speech recognizer: it counts as available and returns these words for each recording instead of calling Apple's recognizer |
 

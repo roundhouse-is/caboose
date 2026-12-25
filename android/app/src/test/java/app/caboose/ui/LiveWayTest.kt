@@ -191,6 +191,10 @@ class LiveWayTest {
         prefs.update { it.choose(ModelJob.Live, "", home.main.id) }
         assertNull(prefs.value.jobs[ModelJob.Live])
 
+        // Chosen by Caboose is said only where there is one to choose. The model of another server is not taken without a word.
+        val elsewhere = mapOf(home.main.id to SavedList(listOf(chat)), studio.id to SavedList(listOf(chat, talk2)))
+        assertEquals("Not chosen", ServerLogic.shows(ModelJob.Live, app.caboose.agent.Jobs.use(prefs.value, ModelJob.Live, elsewhere), elsewhere))
+
         // Disappeared model falls back to the automatic pick with a quiet line.
         val pickedGone = home.choose(ModelJob.Live, "old-voice", home.main.id)
         val use = app.caboose.agent.Jobs.use(pickedGone, ModelJob.Live, mapOf(home.main.id to SavedList(listOf(chat, talk))))

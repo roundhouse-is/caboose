@@ -255,12 +255,14 @@ nonisolated enum RealtimeProbeWire {
     private var servers: [String: Memo] = [:], models: [String: Memo] = [:]
     private var books: [String: Set<String>] = [:]
     private var active: [String: Task<Void, Never>] = [:]
+    /// Who else waits for a look that runs already, such as a page that was left and opened again.
+    private var waiting: [String: [(Set<String>, String) -> Void]] = [:]
     /// For tests: a clock and bounds they can move.
     var now: () -> Date = { .now }
     var timeout: Duration = RealtimeProbeRules.timeout
     var spread: Duration = RealtimeProbeRules.spread
 
-    func forget() { servers = [:]; models = [:]; books = [:]; active = [:] }
+    func forget() { servers = [:]; models = [:]; books = [:]; active = [:]; waiting = [:] }
 
     private func hash(_ key: String) -> String { SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined() }
     private func source(_ l: ModelList) -> String { l.source ?? RealtimeProbeRules.fingerprint(l.models) }
@@ -296,42 +298,50 @@ nonisolated enum RealtimeProbeWire {
         guard needsProbe(list) else { return }
         let src = source(list), kh = hash(key), k = bookKey(s.url, kh, src)
         let path = realtimePath(s, list)
-        guard active[k] == nil else { return }
+        guard active[k] == nil else { waiting[k, default: []].append(apply); return }
         let task = Task { @MainActor [weak self] in
             guard let self else { return }
-            defer { self.active[k] = nil }
-            let endpoint: ProbeAnswer
-            if let cached = self.serverMemo(s.url, kh) { endpoint = cached }
-            else {
-                guard let url = URL(string: s.url.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + path) else { return }
-                endpoint = await RealtimeProbeWire.endpoint(url, key: key, timeout: timeout)
-                if endpoint != .unknown { self.servers[s.url] = Memo(answer: endpoint, until: endpoint == .refused ? .distantFuture : self.now().addingTimeInterval(RealtimeProbeRules.day), key: kh) }
-            }
-            if endpoint != .yes { return }
-            var found = Set<String>()
-            var first = true
-            for m in RealtimeProbeRules.order(list.models) {
-                if Task.isCancelled { return }
-                let id = m.id
-                if let memo = self.modelMemo(s.url, id, kh) {
-                    if memo == .yes { found.insert(id) }
-                    continue
-                }
-                var started = self.books[k] ?? []
-                if !started.contains(id) {
-                    guard started.count < RealtimeProbeRules.maximum else { continue }
-                    started.insert(id); self.books[k] = started
-                }
-                if !first { try? await Task.sleep(for: spread) }
-                first = false
-                guard let url = Realtime.endpoint(s.url, path: path, model: id) else { continue }
-                let answer = await RealtimeProbeWire.model(url, key: key, timeout: timeout)
-                if answer != .unknown { self.saveModel(s.url, id, answer, kh) }
-                if answer == .yes { found.insert(id) }
-            }
-            if !found.isEmpty { apply(found, src) }
+            let found = await self.look(s, list, key, path, k, kh)
+            let more = self.waiting.removeValue(forKey: k) ?? []
+            self.active[k] = nil
+            if !found.isEmpty { for tell in [apply] + more { tell(found, src) } }
+            // This look may have run out of time. What is known by now is not asked again.
+            else if !more.isEmpty, !Task.isCancelled { self.consider(s, list, key: key) { all, src in for tell in more { tell(all, src) } } }
         }
         active[k] = task
+    }
+    /// The models that open a session.
+    private func look(_ s: ModelServer, _ list: ModelList, _ key: String, _ path: String, _ k: String, _ kh: String) async -> Set<String> {
+        let endpoint: ProbeAnswer
+        if let cached = serverMemo(s.url, kh) { endpoint = cached }
+        else {
+            guard let url = URL(string: s.url.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + path) else { return [] }
+            endpoint = await RealtimeProbeWire.endpoint(url, key: key, timeout: timeout)
+            if endpoint != .unknown { servers[s.url] = Memo(answer: endpoint, until: endpoint == .refused ? .distantFuture : now().addingTimeInterval(RealtimeProbeRules.day), key: kh) }
+        }
+        if endpoint != .yes { return [] }
+        var found = Set<String>()
+        var first = true
+        for m in RealtimeProbeRules.order(list.models) {
+            if Task.isCancelled { return [] }
+            let id = m.id
+            if let memo = modelMemo(s.url, id, kh) {
+                if memo == .yes { found.insert(id) }
+                continue
+            }
+            var started = books[k] ?? []
+            if !started.contains(id) {
+                guard started.count < RealtimeProbeRules.maximum else { continue }
+                started.insert(id); books[k] = started
+            }
+            if !first { try? await Task.sleep(for: spread) }
+            first = false
+            guard let url = Realtime.endpoint(s.url, path: path, model: id) else { continue }
+            let answer = await RealtimeProbeWire.model(url, key: key, timeout: timeout)
+            if answer != .unknown { saveModel(s.url, id, answer, kh) }
+            if answer == .yes { found.insert(id) }
+        }
+        return found
     }
 
     /// Waits for every probe that has started. For tests.

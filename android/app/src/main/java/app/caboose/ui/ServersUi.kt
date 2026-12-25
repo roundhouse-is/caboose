@@ -37,6 +37,7 @@ import app.caboose.net.ServerKey
 import app.caboose.agent.Catalog
 import app.caboose.agent.ListState
 import app.caboose.agent.Jobs
+import app.caboose.agent.RealtimeProbe
 import app.caboose.agent.SavedList
 import app.caboose.data.Address
 import app.caboose.data.JobPick
@@ -90,6 +91,8 @@ class ServerForm(was: ModelServer?) {
     /** The id of the server that has this address already. */
     var twin by mutableStateOf("")
     var saved by mutableStateOf(false)
+    /** Live voice is being looked for. */
+    var hearing by mutableStateOf(false)
     /** Why nothing was asked or saved, until something is edited again. */
     var fault by mutableStateOf<ServerLogic.Card?>(null)
     /** The model for chats, when the server does not list the one in use. */
@@ -120,6 +123,18 @@ class ServerForm(was: ModelServer?) {
             at = c.url; guessed = c.guessed; found = r
             if (list != null) url = c.url
         } finally { busy = false }
+    }
+
+    /** Looks for live voice, which no list states for a server at home, and offers it with the other jobs: ticked where nobody does it yet. */
+    suspend fun live(s: Settings, lists: Map<String, SavedList>, only: ModelJob? = null) {
+        val was = found as? Checked.Listed ?: return
+        if (only != null && only != ModelJob.Live) return
+        hearing = true
+        try {
+            RealtimeProbe.run(ModelServer("", at, key = ServerKey.clean(key), paths = was.paths), was.list) { ids, _ -> if (found === was) found = was.copy(list = was.list.marking(ids.toSet())) }
+        } finally { hearing = false }
+        val l = list ?: return
+        if (only == ModelJob.Live || Jobs.use(s, ModelJob.Live, lists) == null) l.forJob(ModelJob.Live).firstOrNull()?.let { picks[ModelJob.Live] = it.id }
     }
 }
 
@@ -292,6 +307,7 @@ fun AddServerScreen(app: AppVm, page: String, onBack: () -> Unit, onOpen: (Strin
         scope.launch {
             f.check(s, null)
             f.offer(s, lists, only)
+            f.live(s, lists, only)
         }
     }
     ServerPage("Add a server", ::leave) {
@@ -316,11 +332,13 @@ fun AddServerScreen(app: AppVm, page: String, onBack: () -> Unit, onOpen: (Strin
             // Second opinion and Research use the path of chats.
             val jobs = ModelJob.entries.filter { (if (only == null) it != ModelJob.Second && it != ModelJob.Research else it == only) && ServerLogic.can(temp, l, it) }
             if (only == null) Stencil("Use it for", C.text2)
+            else if (jobs.isEmpty() && f.hearing) Text("Looking for live voice.", style = T.small, color = C.text2)
             else if (jobs.isEmpty()) Text("This server lists no model for ${only.noun}. You can still add it and use it for another job.", style = T.small, color = C.text)
             if (jobs.isNotEmpty()) Panel {
                 jobs.forEachIndexed { i, job ->
                     if (i > 0) Rule()
-                    if (!l.open(job) && only == null) TickRow(job, f.picks[job], Jobs.usual(job, l).orEmpty(), ServerLogic.now(s, job, lists)) { on -> if (on) f.picks[job] = Jobs.usual(job, l).orEmpty() else f.picks.remove(job) }
+                    if (job == ModelJob.Live) l.forJob(job).firstOrNull()?.id.orEmpty().let { m -> TickRow(job, f.picks[job], m, ServerLogic.now(s, job, lists)) { on -> if (on) f.picks[job] = m else f.picks.remove(job) } }
+                    else if (!l.open(job) && only == null) TickRow(job, f.picks[job], Jobs.usual(job, l).orEmpty(), ServerLogic.now(s, job, lists)) { on -> if (on) f.picks[job] = Jobs.usual(job, l).orEmpty() else f.picks.remove(job) }
                     else NameRow(job, f.picks[job], ServerLogic.options(temp, l, job), f.trying[job].orEmpty(), typed = l.open(job)) { m, path ->
                         f.trying.remove(job)
                         val p = Address.path(path, f.at)
@@ -344,7 +362,7 @@ fun AddServerScreen(app: AppVm, page: String, onBack: () -> Unit, onOpen: (Strin
                 // The list first: the moment the server has a job, the screens ask what it can do.
                 app.learned(id, f.at, l)
                 val why = app.prefs.save { picks.entries.fold(it.put(server)) { n, (job, m) -> n.choose(job, m, id) } }
-                if (why == null) leave() else { Catalog.forget(id); f.fault = ServerLogic.notSaved(why) }
+                if (why == null) { app.watch.search(id); leave() } else { Catalog.forget(id); f.fault = ServerLogic.notSaved(why) }
             }
         }
     }

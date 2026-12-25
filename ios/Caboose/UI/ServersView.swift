@@ -125,16 +125,19 @@ struct GiveView: View {
     @State private var picking: Job?
     @State private var busy = false
     @State private var problem: String?
+    /// The list once live voice was found on a server, which no list states for one at home.
+    @State private var heard: ModelList?
+    private var list: ModelList? { heard ?? found.list }
 
     private var server: ModelServer { ModelServer(id: "", url: found.url, name: name) }
     /// Nobody but a person knows what its models do, or their names.
-    private var names: Bool { found.list.map { !$0.kinds || $0.models.isEmpty } ?? false }
-    private var jobs: [Job] { (only.map { [$0] } ?? Job.kinds).filter { app.can($0, server, found.list) } }
+    private var names: Bool { list.map { !$0.kinds || $0.models.isEmpty } ?? false }
+    private var jobs: [Job] { (only.map { [$0] } ?? Job.kinds + [.live]).filter { app.can($0, server, list) } }
 
     var body: some View {
         let wrong = app.settings.nameProblem(name)
         SetupPage(title: "Add a server") {
-            if let l = found.list {
+            if let l = list {
                 if l.models.isEmpty { NoteCard(color: Ink.amber, title: "It answers, but has no model list", line: "Type the model names yourself.") }
                 else { NoteCard(color: l.kinds ? Ink.green : Ink.amber, title: "Connected, \(ServerWords.count(l))", line: l.kinds ? "" : "This server gives names but not what each model does. Pick a model for each job you want it to do.") }
             }
@@ -159,15 +162,19 @@ struct GiveView: View {
     /// What nobody does yet is ticked, or the job that the server was looked for.
     private func begin() {
         guard name.isEmpty else { return }
-        name = app.settings.freeName(found.url, found.list?.program)
+        name = app.settings.freeName(found.url, list?.program)
+        if only == nil || only == .live { app.probeRealtime(server, found.list, key: found.key) { l in
+            heard = l
+            if only == .live || app.talker() == nil { picks[.live] = usual(.live) }
+        } }
         if names { return }
         for job in jobs where only != nil || app.model(job).isEmpty || job != .chat && !app.does(job) { if let m = usual(job) { picks[job] = m } }
     }
-    private func usual(_ job: Job) -> String? { app.usual(job, found.url, found.list) }
+    private func usual(_ job: Job) -> String? { job == .live ? list?.models(for: .live).first?.id : app.usual(job, found.url, list) }
 
     @ViewBuilder private func row(_ job: Job) -> some View {
-        let m = picks[job], all = app.options(job, server, found.list)
-        if found.list?.models.isEmpty == true {
+        let m = picks[job], all = app.options(job, server, list)
+        if list?.models.isEmpty == true {
             VStack(alignment: .leading, spacing: 6) {
                 Text(job.title).voice(.strong)
                 TextField("", text: Binding { picks[job] ?? "" } set: { picks[job] = $0.isEmpty ? nil : $0; problem = nil }, prompt: Text("Model name").foregroundStyle(Ink.faint)).entry(false).accessibilityLabel("Model for \(job.noun)")
@@ -200,7 +207,7 @@ struct GiveView: View {
             let jobs = picks.mapValues { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.value.isEmpty }
             // A name that no list vouches for is tried first, where one short message can tell.
             if names, let m = jobs[.chat] ?? jobs[.second] ?? jobs[.research], let why = await Server(url: found.url, key: found.key, roundhouse: false).test(m) { problem = why; return }
-            do { try app.add(found, name: name, jobs: jobs); done() } catch { problem = error.told("Something went wrong. Try again.") }
+            do { try app.add(Reached(url: found.url, key: found.key, list: list, chat: found.chat), name: name, jobs: jobs); done() } catch { problem = error.told("Something went wrong. Try again.") }
         }
     }
 }

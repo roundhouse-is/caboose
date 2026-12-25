@@ -120,6 +120,7 @@ nonisolated final class SlowCancel: SystemRun, @unchecked Sendable {
     @Test func liveSaysWhoDoesWhat() {
         #expect(Who.live(hears: .server, speaks: .server) == nil && Who.live(hears: .phone, speaks: .phone) == "This iPhone listens and speaks. Your server answers.")
         #expect(Who.live(hears: .phone, speaks: .server) == "This iPhone listens. Your server answers and speaks." && Who.live(hears: .server, speaks: .phone) == "Your server listens and answers. This iPhone speaks.")
+        #expect(Who.live(hears: .system, speaks: .phone, anytime: true) == nil && Who.live(hears: .server, speaks: .phone, anytime: true) == nil)
         #expect(Who.live(hears: .system, speaks: .server) == "Your phone's speech recognition (Apple) listens. Your server answers and speaks.")
         #expect(Who.live(hears: .system, speaks: .phone) == "Your phone's speech recognition (Apple) listens. This iPhone speaks. Your server answers.")
     }

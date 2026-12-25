@@ -124,7 +124,7 @@ nonisolated enum LiveBack {
         askingMic = false
         problem = nil; started = .now; stepped = false; heardInstead = false
         app.audio.pause()
-        first = (hears == .phone || hears == .system) && !app.settings.phoneHearsTold || speaks == .phone && !app.settings.phoneSpeaksTold ? Who.live(hears: hears, speaks: speaks) : nil
+        first = (hears == .phone || hears == .system) && !app.settings.phoneHearsTold || speaks == .phone && !app.settings.phoneSpeaksTold ? Who.live(hears: hears, speaks: speaks, anytime: app.settings.liveWay == .anytime && app.talker() != nil) : nil
         note = first
         app.ear.hold(true, first: hears == .phone)
         chat.talking = self; quiet.word = now()

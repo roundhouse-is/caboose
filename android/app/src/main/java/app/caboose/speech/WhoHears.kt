@@ -40,8 +40,9 @@ object WhoHears {
     fun usesLiveSystem(s: Settings, fits: Boolean = PhoneEar.fits, phone: Boolean = PhoneEar.ready, system: Boolean = SystemEar.available): Boolean =
         SystemEar.liveOnly && now(s, phone = phone, fits = fits, system = system).firstOrNull() == Who.System
 
-    /** Said in Live until the first words of the first talk in which the phone has a part. */
-    fun live(hears: Who?, speaks: Who?, systemName: String = SystemEar.NAME): String = when {
+    /** Said in Live until the first words of the first talk in which the phone has a part. [anytime]: one model hears, answers and speaks, so it has none. */
+    fun live(hears: Who?, speaks: Who?, systemName: String = SystemEar.NAME, anytime: Boolean = false): String = when {
+        anytime -> ""
         hears == Who.System && speaks == Who.Phone -> "$systemName listens. This phone speaks. Your server answers."
         hears == Who.System -> "$systemName listens. Your server answers and speaks."
         hears == Who.Phone && speaks == Who.Phone -> "This phone listens and speaks. Your server answers."

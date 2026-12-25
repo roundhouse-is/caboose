@@ -192,7 +192,7 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
     // Nobody hears yet, and this phone can after a download.
     var earless by remember { mutableStateOf(WhoHears.now(vm.prefs.value).isEmpty() && PhoneEar.can == EarCan.Load && app.caboose.agent.RtRoutes.pick(vm.prefs.value) == null) }
     val firstTime = remember(earless) { val s = vm.prefs.value; val hears = WhoHears.now(s).firstOrNull(); val speaks = WhoSpeaks.now(s).firstOrNull()
-        if ((hears == Who.Phone || hears == Who.System) && !s.phoneHearsTold || speaks == Who.Phone && !s.phoneSpeaksTold) WhoHears.live(hears, speaks) else "" }
+        if ((hears == Who.Phone || hears == Who.System) && !s.phoneHearsTold || speaks == Who.Phone && !s.phoneSpeaksTold) WhoHears.live(hears, speaks, anytime = LiveWays.chosen(s) == LiveWay.Anytime && app.caboose.agent.RtRoutes.pick(s) != null) else "" }
     LaunchedEffect(heard) { if (firstTime.isNotEmpty() && heard.isNotBlank()) vm.prefs.update { it.copy(phoneSpeaksTold = true, phoneHearsTold = it.phoneHearsTold || WhoHears.now(it).firstOrNull() in listOf(Who.Phone, Who.System)) } }
     var denied by remember { mutableStateOf(false) }
     val view = androidx.compose.ui.platform.LocalView.current

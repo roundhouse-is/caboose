@@ -223,7 +223,8 @@ object ServerLogic {
     /** The model of [job] in a row of Settings. */
     fun shows(job: ModelJob, use: Use?, lists: Map<String, SavedList> = emptyMap()): String {
         if (job == ModelJob.Live) {
-            if (use == null || use.usual) return app.caboose.realtime.RtPicker.CHOSEN
+            if (use == null || use.model.isEmpty()) return "Not chosen"
+            if (use.usual) return app.caboose.realtime.RtPicker.CHOSEN
             return lists[use.server.id]?.models?.firstOrNull { it.id == use.model }?.let(app.caboose.realtime.RtPicker::displayName) ?: app.caboose.realtime.RtWire.shownName(use.model)
         }
         return use?.let { lists[it.server.id]?.title(it.model) ?: it.model }?.ifEmpty { "Not chosen" } ?: when (job) {

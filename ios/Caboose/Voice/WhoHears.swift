@@ -13,8 +13,10 @@ nonisolated extension Who {
         return (server ? [.server] : []) + (hearer.map { [$0] } ?? [])
     }
     /// Said in Live until the first words of the first talk in which the iPhone has a part.
-    static func live(hears: Who?, speaks: Who?) -> String? {
-        switch (hears, speaks) {
+    /// `anytime`: one model hears, answers and speaks, so the iPhone has none.
+    static func live(hears: Who?, speaks: Who?, anytime: Bool = false) -> String? {
+        if anytime { return nil }
+        return switch (hears, speaks) {
         case (.system, .phone): "\(SystemEar.name) listens. This iPhone speaks. Your server answers."
         case (.system, _): "\(SystemEar.name) listens. Your server answers and speaks."
         case (.phone, .phone): "This iPhone listens and speaks. Your server answers."

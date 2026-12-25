@@ -263,8 +263,9 @@ struct ServerSettingsPage: View {
                 .choices($signOut, "Sign out?", note: plan ? ChatGptLogin.signOut : "The key is deleted from this iPhone. Chats, memory and connections stay.") { [Choice(label: "Sign out", red: true) { dismiss(); app.signOut() }] }
         } header: { head("Server") } footer: { room } }
     }
-    static func modelValue(for job: Job, model: String, title: String) -> String {
-        if job == .live { return model.isEmpty ? RealtimePicker.chosen : title }
+    /// `talks`: Live has a model to talk with, chosen or not.
+    static func modelValue(for job: Job, model: String, title: String, talks: Bool = true) -> String {
+        if job == .live { return !talks ? "Not chosen" : model.isEmpty ? RealtimePicker.chosen : title }
         if !model.isEmpty { return title }
         if job == .second { return ModelPicker.notSet }
         return SettingsQuiet.state(job == .research ? "Same as chat" : "Not chosen")
@@ -272,7 +273,7 @@ struct ServerSettingsPage: View {
     private func row(_ job: Job) -> some View {
         let m = app.model(job), s = app.settings.of(job)
         let title = job == .live && !m.isEmpty ? (app.states[s.url].list?.models.first { $0.id == m }.map(RealtimePicker.displayName) ?? Realtime.shownName(m)) : app.title(m, on: s)
-        return valueRow(job.label, Self.modelValue(for: job, model: m, title: title), under: s.id == app.settings.of(.chat).id ? "" : app.settings.label(s), note: app.gone(job) ?? (job == .live ? app.liveRefused : nil))
+        return valueRow(job.label, Self.modelValue(for: job, model: m, title: title, talks: app.realtimeResolved()?.resolved.model != nil || app.liveRefused != nil), under: s.id == app.settings.of(.chat).id ? "" : app.settings.label(s), note: app.gone(job) ?? (job == .live ? app.liveRefused : nil))
     }
     private var spares: some View {
         ForEach(app.sparesAsked, id: \.server.id) { s in

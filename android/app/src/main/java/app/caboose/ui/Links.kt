@@ -144,8 +144,14 @@ class ServerWatch(private val scope: CoroutineScope, private val prefs: Prefs, p
         val drop = if (BuildConfig.DEBUG) DebugDrop.modalities else emptySet()
         Catalog.put(id, list.copy(models = list.models.filter { it.modality !in drop }, url = url, at = System.currentTimeMillis()), keep = drop.isEmpty())
         GatewayLink.set(id, Link.Ok, if (list.state == ListState.None) "No model list" else "${list.models.size} models")
-        val sv = prefs.value.server(id)?.takeIf { it.url == url } ?: return
+        search(id)
+    }
+
+    /** Looks beside the screen for live voice on a server whose list is known. For one that was just added, once it is saved. */
+    fun search(id: String) {
         val stored = Catalog.lists.value[id] ?: return
+        val url = stored.url
+        val sv = prefs.value.server(id)?.takeIf { it.url == url } ?: return
         RealtimeProbe.start(scope, sv, stored) { ids, source ->
             val now = prefs.value.server(id) ?: return@start
             if (!now.sameLogin(sv)) return@start

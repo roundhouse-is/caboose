@@ -150,14 +150,20 @@ protocol RealtimeSound: AnyObject {
         if engine.isRunning { player.play() }
     }
     #if DEBUG
-    /// A simulator has no microphone: it hears the WAV files of `CABOOSE_MIC_WAV`, one for each turn.
+    /// A simulator has no microphone: it hears the WAV files of `CABOOSE_MIC_WAV`, at the pace of one, so that a file can also hold a talk with
+    /// a real server, its pauses and words over an answer.
     private func feed() async {
         let parts = MicParts(format) { [gate] in gate.give($0) }
         while let wav = try? await Debug.hear() {
             let pcm = wav.count > GrowingWave.header ? wav.dropFirst(GrowingWave.header) : Data()
             // What a server hears as speech, also when the file is short: a second at least.
             let at24 = Pcm.resample(Data(pcm), from: Wave.rate, to: Double(Realtime.rate))
-            parts?.add(at24 + Data(count: max(0, Realtime.rate * 2 - at24.count)))
+            let all = at24 + Data(count: max(0, Realtime.rate * 2 - at24.count))
+            let clock = ContinuousClock(), begun = clock.now
+            for (n, at) in stride(from: 0, to: all.count, by: Realtime.part).enumerated() {
+                guard (try? await clock.sleep(until: begun + .milliseconds(40 * n))) != nil else { return }
+                parts?.add(all.subdata(in: at..<min(all.count, at + Realtime.part)))
+            }
         }
     }
     #endif

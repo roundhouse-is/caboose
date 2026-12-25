@@ -30,7 +30,7 @@ A row is marked from what the list states, never from a name:
 | `endpoints` or `supported_endpoints` with a path ending in `/realtime` | That row |
 | A top-level `caps` object, a name such as `voice` or `realtime` | Nothing |
 
-When the list states no realtime model, both phones probe in the background after the list loads:
+When the list states no realtime model, both phones probe in the background after the list loads. The page for adding a server does the same as soon as its check has a list, and offers **Live voice** with the other jobs, ticked when nobody does it yet. Adding the server takes up a look that still runs or that ran out of time, as with a model that is still loading; what is known is not asked again. After that, a server without any job is not contacted. The rules of the probe:
 
 | Probe | Rule |
 |---|---|
@@ -110,6 +110,8 @@ A server such as llama.cpp states `turn_detection` null: it takes every sound in
 | Passing faults | A busy server at the first end of words ends the session with its own code: the loop, and the next Live tries again. Later an error costs one answer, and Live says so in the words a chat has for it. So does an answer that begins and then fails (`response.done` with the status `failed`), with every kind of server. The question is saved. The second lost answer with no whole one between ends the session: the loop, and nothing is kept. An answer that comes on top of the one asked for is dropped |
 
 The `own`, `ear` and `earlier` cases of `realtime.json` hold both phones to it.
+
+Both apps talked with the real llama.cpp server (build b13712, LFM3-Audio 2B in Q4_K_M, December 2026), by its address alone. What it sent agrees with the rules above and with the stand-ins. The first event of an answer came about 0.1 seconds after `response.create`, so a person waits for the 500 ms of quiet and little more. That model is weak at asking for help: of 7 requests that need `ask`, it called it for 0 to 4, whatever the instructions, the words about the tool and the place of the tail were, and else it said that it would look.
 
 ## Speaking over, echo and captions
 

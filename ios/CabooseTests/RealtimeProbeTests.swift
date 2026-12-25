@@ -119,6 +119,89 @@ import Testing
         #expect(!s.paths.contains { $0.hasPrefix("/v1/realtime") })
     }
 
+    /// The page for adding a server looks at it once. What that finds is kept, also when the person was faster.
+    @Test func aServerThatIsAddedIsProbed() async throws {
+        let s = try server(chat)
+        s.models(chat)
+        s.realtime = RealtimeStandIn(serves: ["talk-2b"])
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
+        let list = try #require(ModelList.parse(Data(chat.utf8), url: s.url))
+        try a.connect(url: "http://127.0.0.1:9", key: "", list: try #require(ModelList.parse(Data(chat.utf8), url: "http://127.0.0.1:9")), chatModel: "ordinary-a")
+        await RealtimeProbe.shared.idle()
+        #expect(a.settings.of(.live).url == "http://127.0.0.1:9" && a.talker() == nil)
+        a.probeRealtime(ModelServer(id: "", url: s.url), list, key: "k") { _ in }
+        try a.add(Reached(url: s.url, key: "k", list: list, chat: nil), name: "Home", jobs: [:])
+        await RealtimeProbe.shared.idle()
+        let home = try #require(a.settings.server(at: s.url))
+        #expect(a.can(.live, home) && a.talker() == nil)
+        a.choose(.live, "talk-2b", on: home)
+        #expect(a.talker()?.id == "talk-2b")
+
+        // The page finds it before the server is there, and the marks go along with it.
+        let t = try server(chat)
+        t.models(chat)
+        t.realtime = RealtimeStandIn(serves: ["talk-2b"])
+        var found: ModelList?
+        a.probeRealtime(ModelServer(id: "", url: t.url), try #require(ModelList.parse(Data(chat.utf8), url: t.url)), key: "") { found = $0 }
+        await RealtimeProbe.shared.idle()
+        #expect(found?.models(for: .live).map(\.id) == ["talk-2b"])
+        try a.add(Reached(url: t.url, key: "", list: found, chat: nil), name: "Other", jobs: [.live: "talk-2b"])
+        #expect(a.settings.of(.live).url == t.url && a.talker()?.id == "talk-2b")
+    }
+
+    /// Leaving the page and coming back while a look runs: the page that is there now gets what it finds.
+    @Test func aPageThatComesBackWhileALookRunsGetsWhatItFinds() async throws {
+        let s = try server(chat)
+        s.models(chat)
+        s.realtime = RealtimeStandIn(serves: ["talk-2b"])
+        let list = try #require(ModelList.parse(Data(chat.utf8), url: s.url)), sv = ModelServer(id: "", url: s.url)
+        var pages: [String] = []
+        for page in ["left", "back"] { RealtimeProbe.shared.consider(sv, list, key: "k") { all, _ in if all.contains("talk-2b") { pages.append(page) } } }
+        await RealtimeProbe.shared.idle()
+        #expect(pages.contains("back"))
+        #expect(modelProbes(s).count == 3, "one look for both")
+    }
+
+    /// A model that still loads answers no look in time, so a server that is added is looked at once more, also without a job.
+    @Test func aServerThatIsAddedWhileItsModelLoadsIsAskedOnceMore() async throws {
+        RealtimeProbe.shared.timeout = .seconds(2)
+        let s = try server(chat)
+        s.models(chat)
+        s.hold("/v1/realtime")
+        defer { s.release("/v1/realtime") }
+        let list = try #require(ModelList.parse(Data(chat.utf8), url: s.url))
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
+        try a.connect(url: "http://127.0.0.1:9", key: "", list: try #require(ModelList.parse(Data(chat.utf8), url: "http://127.0.0.1:9")), chatModel: "ordinary-a")
+        await RealtimeProbe.shared.idle()
+        a.probeRealtime(ModelServer(id: "", url: s.url), list, key: "k") { _ in }
+        await RealtimeProbe.shared.idle()
+        #expect(s.waiting("/v1/realtime") == 1)
+        // The model is there now.
+        s.realtime = RealtimeStandIn(serves: ["talk-2b"])
+        RealtimeProbe.shared.timeout = .seconds(20)
+        try a.add(Reached(url: s.url, key: "k", list: list, chat: nil), name: "Home", jobs: [:])
+        await RealtimeProbe.shared.idle()
+        #expect(a.can(.live, try #require(a.settings.server(at: s.url))))
+    }
+
+    /// The same when the server is added while the first look still waits.
+    @Test func aLookThatRunsOutOfTimeIsTakenUpForWhoCameLater() async throws {
+        RealtimeProbe.shared.timeout = .seconds(2)
+        let s = try server(chat)
+        s.models(chat)
+        s.hold("/v1/realtime")
+        defer { s.release("/v1/realtime") }
+        let list = try #require(ModelList.parse(Data(chat.utf8), url: s.url)), sv = ModelServer(id: "", url: s.url)
+        var found: [String] = []
+        RealtimeProbe.shared.consider(sv, list, key: "k") { _, _ in }
+        try await until { s.waiting("/v1/realtime") == 1 }
+        s.realtime = RealtimeStandIn(serves: ["talk-2b"])
+        RealtimeProbe.shared.timeout = .seconds(20)
+        RealtimeProbe.shared.consider(sv, list, key: "k") { all, _ in found += all }
+        await RealtimeProbe.shared.idle()
+        #expect(found == ["talk-2b"])
+    }
+
     @Test func anUnchangedListIsNeverProbedTwice() async throws {
         let s = try server(chat)
         s.models(chat)

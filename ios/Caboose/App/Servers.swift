@@ -282,6 +282,8 @@ extension AppModel {
         let new = ModelServer(id: settings.servers.isEmpty ? ModelServer.first : Settings.newID(), url: r.url, name: name.trimmingCharacters(in: .whitespaces))
         settled(r.url, r.list)
         settings = jobs.reduce(settings.putting(new)) { s, j in s.choosing(j.key, Self.kept(j.key, j.value, at: r.url, typed: Self.typed(j.value, r.list)) ?? "", on: new.id) }
+        // The page looked already. A look that ran out of time, as with a model that still loads, is taken up again, and nothing else is asked twice.
+        probeRealtime(new, r.list)
         learnVoices(r.url)
     }
     func rename(_ s: ModelServer, _ name: String) {
@@ -365,11 +367,13 @@ extension AppModel {
         if states[at].link == .ok { await voices(at) }
     }
     /// Starts the background search for a realtime model when the list states nothing, or states what the list says and needs no probe.
-    func probeRealtime(_ s: ModelServer, _ list: ModelList?) {
+    /// `found` gets the list with the marks, also for a server that is only being added; one that is there already keeps them.
+    func probeRealtime(_ s: ModelServer, _ list: ModelList?, key given: String? = nil, found: ((ModelList) -> Void)? = nil) {
         guard let list, !list.models.isEmpty else { return }
-        let at = s.url, key = states[at].key
+        let at = s.url, key = given ?? states[at].key
         RealtimeProbe.shared.consider(s, list, key: key) { [weak self] ids, source in
-            guard let self, self.settings.server(s.id)?.url == at, self.states[at].key == key,
+            found?(list.marking(ids))
+            guard let self, self.settings.server(at: at) != nil, self.states[at].key == key,
                   let cur = self.states[at].list, (cur.source ?? RealtimeProbeRules.fingerprint(cur.models)) == source else { return }
             self.states.set(at, list: cur.marking(ids))
         }

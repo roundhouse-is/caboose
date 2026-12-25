@@ -72,6 +72,7 @@ class WhoHearsTest {
         assertEquals("This phone listens. Your server answers and speaks.", WhoHears.live(Who.Phone, Who.Server)); assertEquals("Your server listens and answers. This phone speaks.", WhoHears.live(Who.Server, Who.Phone))
         assertEquals("Your phone's speech recognition (Google) listens. Your server answers and speaks.", WhoHears.live(Who.System, Who.Server))
         assertEquals("Your phone's speech recognition (Google) listens. This phone speaks. Your server answers.", WhoHears.live(Who.System, Who.Phone))
+        for (h in Who.entries) for (s in Who.entries) assertEquals("one model does all of it", "", WhoHears.live(h, s, anytime = true))
     }
     @Test fun aPhoneThatIsTooSmallIsToldWhy() {
         val gb = 1_000_000_000L
