@@ -78,7 +78,7 @@ The same on both phones, with a `+` between them, such as `pretend:others+folder
 
 | Words | What goes on |
 |---|---|
-| `used`, `over`, `nobody`, `tries`, `failed` | The pairing fails: used by somebody else, code too old, no such computer, too many tries, another reason |
+| `used`, `over`, `nobody`, `tries`, `failed` | The pairing fails: used by somebody else, code too old, computer not reached, too many tries, another reason |
 | `no`, `notin`, `lost`, `old`, `new` | After the yes: the computer said no, it did not let the phone in, the line broke off, the computer or the phone needs an update |
 | `stranger` | The one that answers calls itself something else, also once connected |
 | `early`, `asking`, `othercode` | The line breaks before the words, the computer does not answer to the code, or the code is that of something else |

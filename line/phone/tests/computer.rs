@@ -1,7 +1,7 @@
 //! Our crate against an invented computer, over a real path on this machine.
 
 use std::convert::Infallible;
-use std::net::{IpAddr, TcpListener};
+use std::net::{IpAddr, SocketAddr, TcpListener};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -179,7 +179,9 @@ impl Computer {
 
     async fn meets(&mut self) -> Arc<Paired> {
         let square = self.square();
-        let (paired, check) = self.pairs(pair(square, PhoneKind::Android, None)).await;
+        let (paired, check) = self
+            .pairs(pair(square, PhoneKind::Android, false, None))
+            .await;
         let paired = paired.unwrap_or_else(|e| panic!("{e}"));
         let three = words(&check.unwrap()).unwrap().map(|word| word.english);
         assert_eq!(paired.words(), [three]);
@@ -234,11 +236,14 @@ async fn get(line: &PhoneLine, path: &str, bound: u64) -> Result<Arc<Reply>, Req
         .await
 }
 
-struct Heard(tokio::sync::mpsc::UnboundedSender<LineState>);
+struct Heard(tokio::sync::mpsc::UnboundedSender<LineState>, bool);
 
 impl LineEvents for Heard {
     fn changed(&self, state: LineState) {
         let _ = self.0.send(state);
+    }
+    fn has_tunnel(&self) -> bool {
+        self.1
     }
 }
 
@@ -250,7 +255,7 @@ struct Phone {
 impl Phone {
     fn new(key: String) -> Self {
         let (tell, heard) = tokio::sync::mpsc::unbounded_channel();
-        let line = PhoneLine::new(key, Arc::new(Heard(tell)));
+        let line = PhoneLine::new(key, Arc::new(Heard(tell, false)));
         let line = line.unwrap_or_else(|e| panic!("{e}"));
         Self { line, heard }
     }
@@ -307,6 +312,8 @@ async fn what_is_wrong_with_a_square_is_known_before_anything_is_dialed() {
         page("w=1&l=fr&x=2"),
         page(""),
         unsigned(&good),
+        format!("{PAGE}{}", other.signed("100.64.0.2:5186")),
+        format!("{PAGE}{}", other.signed("[fd7a:115c:a1e0::2]:5186")),
     ] {
         assert_eq!(look_at_square(fits), Ok(()));
     }
@@ -349,7 +356,10 @@ async fn what_is_wrong_with_a_square_is_known_before_anything_is_dialed() {
     ];
     for (square, why) in cases {
         assert_eq!(look_at_square(square.clone()), Err(why));
-        assert_eq!(pair(square, PhoneKind::Iphone, None).await.err(), Some(why));
+        assert_eq!(
+            pair(square, PhoneKind::Iphone, false, None).await.err(),
+            Some(why)
+        );
     }
     assert!(knocks.accept().is_err(), "somebody was dialed");
 }
@@ -386,13 +396,47 @@ async fn a_dead_address_costs_no_time() {
     let (first, second) = (dead.door.local_addr().unwrap(), one.door.local_addr());
     let square = format!("{PAGE}{}", one.signed(&format!("{first} {second}")));
     let since = Instant::now();
-    let (paired, _) = one.pairs(pair(square, PhoneKind::Android, None)).await;
+    let (paired, _) = one
+        .pairs(pair(square, PhoneKind::Android, false, None))
+        .await;
     let paired = paired.unwrap_or_else(|e| panic!("{e}"));
     let phone = Phone::new(paired.key());
     phone.line.connect();
     soon("a line", one.takes_a_line()).await;
     // One after the other it would take 3 seconds, and that twice.
     assert!(since.elapsed() < Duration::from_secs(6));
+}
+
+/// Somebody who hangs up, or who takes everything and says nothing.
+async fn stranger(hangs_up: bool) -> SocketAddr {
+    let door = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let at = door.local_addr().unwrap();
+    tokio::spawn(async move {
+        let mut held = vec![];
+        while let Ok((path, _)) = door.accept().await {
+            if !hangs_up {
+                held.push(path);
+            }
+        }
+    });
+    at
+}
+
+/// In a strange network anybody can have the address that the computer has at home. Which of the two
+/// opens first is chance, so it is tried some times.
+#[tokio::test]
+async fn a_stranger_at_one_address_does_not_hide_the_computer_at_the_other() {
+    for hangs_up in [true, true, true, true, true, true, false] {
+        let mut one = Computer::new().await;
+        let ways = format!("{} {}", stranger(hangs_up).await, one.door.local_addr());
+        let square = format!("{PAGE}{}", one.signed(&ways));
+        let pairs = one.pairs(pair(square, PhoneKind::Android, false, None));
+        let paired = soon("a pairing", pairs).await.0;
+        let paired = paired.unwrap_or_else(|e| panic!("{e}, hangs up: {hangs_up}"));
+        let phone = Phone::new(paired.key());
+        phone.line.connect();
+        soon("a line", one.takes_a_line()).await;
+    }
 }
 
 #[tokio::test]
@@ -403,7 +447,9 @@ async fn another_key_than_that_of_the_square_gets_no_words() {
     let square = ["k", "id", "sh"].iter().fold(square, |square, name| {
         changed(&square, name, Some(of(&theirs, name)))
     });
-    let (paired, check) = one.pairs(pair(square, PhoneKind::Android, None)).await;
+    let (paired, check) = one
+        .pairs(pair(square, PhoneKind::Android, false, None))
+        .await;
     assert_eq!(paired.err(), Some(PairingFault::OtherKey));
     assert_eq!(check, None);
 }
@@ -413,17 +459,17 @@ async fn a_code_works_once() {
     let mut one = Computer::new().await;
     let square = one.square();
     let (first, _) = one
-        .pairs(pair(square.clone(), PhoneKind::Android, None))
+        .pairs(pair(square.clone(), PhoneKind::Android, false, None))
         .await;
     assert!(first.is_ok());
     let (again, _) = one
-        .pairs(pair(square.clone(), PhoneKind::Android, None))
+        .pairs(pair(square.clone(), PhoneKind::Android, false, None))
         .await;
     // That somebody else was faster says the computer's own part, which `live.rs` asks.
     assert_eq!(again.err(), Some(PairingFault::CodeOver));
     drop(one);
     assert_eq!(
-        pair(square, PhoneKind::Android, None).await.err(),
+        pair(square, PhoneKind::Android, false, None).await.err(),
         Some(PairingFault::NotReached)
     );
 }
@@ -463,7 +509,7 @@ impl PathStream for GoesAway {
 async fn a_pairing_without_its_last_word_is_not_an_old_code() {
     let mut one = Computer::new().await;
     let square = one.square();
-    let paired = pair(square, PhoneKind::Android, None);
+    let paired = pair(square, PhoneKind::Android, false, None);
     tokio::pin!(paired);
     let paired = loop {
         tokio::select! {
@@ -671,7 +717,7 @@ async fn what_the_app_stops_ends_at_once_and_the_line_stays() {
     let square = one.square();
     let stopped = Stop::new();
     stopped.stop();
-    let paired = pair(square, PhoneKind::Android, Some(stopped)).await;
+    let paired = pair(square, PhoneKind::Android, false, Some(stopped)).await;
     assert_eq!(paired.err(), Some(PairingFault::Stopped));
 
     let mut phone = Phone::new(one.meets().await.key());

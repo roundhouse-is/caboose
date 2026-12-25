@@ -541,6 +541,30 @@ fileprivate struct FfiConverterUInt64: FfiConverterPrimitive {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterBool : FfiConverter {
+    typealias FfiType = Int8
+    typealias SwiftType = Bool
+
+    public static func lift(_ value: Int8) throws -> Bool {
+        return value != 0
+    }
+
+    public static func lower(_ value: Bool) -> Int8 {
+        return value ? 1 : 0
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Bool {
+        return try lift(readInt(&buf))
+    }
+
+    public static func write(_ value: Bool, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterString: FfiConverter {
     typealias SwiftType = String
     typealias FfiType = RustBuffer
@@ -612,6 +636,12 @@ public protocol LineEvents: AnyObject, Sendable {
      */
     func changed(state: LineState) 
     
+    /**
+     * Asked before each try: whether this phone is in a private network such as Tailscale now. Only
+     * then an address in 100.64.0.0/10 is called.
+     */
+    func hasTunnel()  -> Bool
+    
 }
 open class LineEventsImpl: LineEvents, @unchecked Sendable {
     fileprivate let handle: UInt64
@@ -678,6 +708,19 @@ open func changed(state: LineState)  {try! rustCall() {
 }
 }
     
+    /**
+     * Asked before each try: whether this phone is in a private network such as Tailscale now. Only
+     * then an address in 100.64.0.0/10 is called.
+     */
+open func hasTunnel() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_caboose_phone_line_fn_method_lineevents_has_tunnel(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
 
     
 }
@@ -726,6 +769,29 @@ fileprivate struct UniffiCallbackInterfaceLineEvents {
 
             
             let writeReturn = { () }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        },
+        hasTunnel: { (
+            uniffiHandle: UInt64,
+            uniffiOutReturn: UnsafeMutablePointer<Int8>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+
+            let makeCall: @Sendable () throws -> Bool = {
+                () throws -> Bool in
+                guard let uniffiObj = try? FfiConverterTypeLineEvents.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.hasTunnel(
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterBool.lower($0) }
             uniffiTraitInterfaceCall(
                 callStatus: uniffiCallStatus,
                 makeCall: makeCall,
@@ -2394,13 +2460,14 @@ public func lookAtSquare(text: String)throws   {try rustCallWithError(FfiConvert
 }
 }
 /**
- * Ends by itself after about 30 seconds, and at once with `stop`.
+ * Ends by itself after about 30 seconds, and at once with `stop`. `tunnel` as in
+ * [`LineEvents::has_tunnel`].
  */
-public func pair(text: String, kind: PhoneKind, stop: Stop?)async throws  -> Paired  {
+public func pair(text: String, kind: PhoneKind, tunnel: Bool, stop: Stop?)async throws  -> Paired  {
     return
         try  await uniffiRustCallAsync(
             rustFutureFunc: {
-                uniffi_caboose_phone_line_fn_func_pair(FfiConverterString.lower(text),FfiConverterTypePhoneKind_lower(kind),FfiConverterOptionTypeStop.lower(stop)
+                uniffi_caboose_phone_line_fn_func_pair(FfiConverterString.lower(text),FfiConverterTypePhoneKind_lower(kind),FfiConverterBool.lower(tunnel),FfiConverterOptionTypeStop.lower(stop)
                 )
             },
             pollFunc: ffi_caboose_phone_line_rust_future_poll_u64,
@@ -2429,10 +2496,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_caboose_phone_line_checksum_func_look_at_square() != 31735) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_caboose_phone_line_checksum_func_pair() != 15782) {
+    if (uniffi_caboose_phone_line_checksum_func_pair() != 61895) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_caboose_phone_line_checksum_method_lineevents_changed() != 59856) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_caboose_phone_line_checksum_method_lineevents_has_tunnel() != 32746) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_caboose_phone_line_checksum_method_paired_computer() != 50928) {

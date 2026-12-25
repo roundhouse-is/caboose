@@ -108,7 +108,7 @@ class ComputerShotsTest {
         tap("maple"); wait(ComputerPageWords.DONE); shot("08-connected")
         assertEquals(1, store.book.computers.size)
         page.runOnIdle { forget() }
-        for ((i, word) in listOf("used" to "Somebody else used this code.", "over" to "This code no longer works.", "nobody" to "There is no such computer", "clock" to "The computer could not be checked.", "no" to "Somebody at the computer said no.",
+        for ((i, word) in listOf("used" to "Somebody else used this code.", "over" to "This code no longer works.", "nobody" to "The computer cannot be reached.", "clock" to "The computer could not be checked.", "no" to "Somebody at the computer said no.",
             "lost" to "The connection broke off.", "tries" to "Too many tries.", "new" to "Update Caboose on this phone first.", "old" to "Update Caboose on the computer first.", "failed" to "Something went wrong.", "notin" to "The computer did not let this phone in.", "early" to "The computer stopped answering.").withIndex()) {
             open(word.first); scan()
             if (word.first in setOf("no", "notin", "lost", "new", "old")) yes()

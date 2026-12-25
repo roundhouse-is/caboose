@@ -90,6 +90,20 @@ nonisolated enum LineRules {
         return Refusal.read(text).map { .fault(.init(why: $0.why, seconds: $0.seconds, until: $0.until.map { Int64($0) })) }
     }
 
+    /// Whether a network of this phone is a private one such as Tailscale: a tunnel with an address of the kind that those give out. Some mobile
+    /// providers give their customers the same, on another kind of network.
+    static func isTunnel(_ network: String, _ address: [UInt8]) -> Bool { network.hasPrefix("utun") && address.count == 4 && address[0] == 100 && address[1] & 0xC0 == 64 }
+    static var hasTunnel: Bool {
+        var first: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&first) == 0 else { return false }
+        defer { freeifaddrs(first) }
+        return sequence(first: first, next: { $0?.pointee.ifa_next }).contains { one in
+            guard let one = one?.pointee, one.ifa_flags & UInt32(IFF_UP) != 0, let at = one.ifa_addr, at.pointee.sa_family == UInt8(AF_INET) else { return false }
+            let address = at.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { withUnsafeBytes(of: $0.pointee.sin_addr) { Array($0) } }
+            return isTunnel(String(cString: one.ifa_name), address)
+        }
+    }
+
     struct TooLong: Error {}
     // The longest answers that the phone takes into its memory, in bytes. Files go another way.
 

@@ -3,6 +3,7 @@ package app.caboose.computer
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.NetworkCapabilities
 import app.caboose.computer.line.Header
 import app.caboose.computer.line.LineEvents
 import app.caboose.computer.line.LineIs
@@ -37,7 +38,7 @@ class RealLines(
     private val model: String,
     /** The longest that a line which broke may take to come back while somebody at the computer is asked. */
     private val back: Duration = ComputerBound.ANSWER,
-    private val pairs: suspend (String) -> Paired = { pair(it, PhoneKind.ANDROID, null) },
+    private val pairs: suspend (code: String, tunnel: Boolean) -> Paired = { code, tunnel -> pair(code, PhoneKind.ANDROID, tunnel, null) },
     private val opens: (String, LineEvents) -> PhoneLine = { key, events -> PhoneLine(key, events) },
 ) : ComputerMeeting {
     private val links = mutableMapOf<String, Link>()
@@ -47,15 +48,21 @@ class RealLines(
     fun away() { inFront.value = false; all().forEach { it.rests() } }
     private fun all() = synchronized(links) { links.values.toList() }
 
+    /** Whether this phone is in a private network such as Tailscale now, as Android says it. */
+    @Volatile internal var tunnel: () -> Boolean = { false }
+
     /** Another network has no way for the old line. */
     fun networkChanged() { if (inFront.value) all().forEach { it.moves() } }
     fun follow(ctx: Context) {
         val net = ctx.getSystemService(ConnectivityManager::class.java)
-        var last: Network? = net.activeNetwork
+        tunnel = { net.getNetworkCapabilities(net.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true }
+        fun ways(caps: NetworkCapabilities?) = (0..NetworkCapabilities.TRANSPORT_LOWPAN).filter { caps?.hasTransport(it) == true }
+        // With a tunnel on, its network stays the same one when the phone goes from Wi-Fi to mobile data, and only what is below it changes.
+        var last = net.activeNetwork to ways(net.getNetworkCapabilities(net.activeNetwork))
         // Android allows an app a number of these, and says so with a RuntimeException. Then the line finds out by itself, a few seconds later.
         try {
             net.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
-                override fun onAvailable(network: Network) { val was = last; last = network; if (was != network) networkChanged() }
+                override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) { val was = last; last = network to ways(caps); if (was != last) networkChanged() }
             })
         } catch (_: RuntimeException) { }
     }
@@ -66,7 +73,7 @@ class RealLines(
     private fun link(key: String): Link? = synchronized(links) { links[key] ?: try { Link(key).also { links[key] = it } } catch (_: PairingFault) { null } }
 
     override suspend fun meet(code: String): ComputerMeeting.Answer {
-        val paired = try { pairs(code) } catch (e: PairingFault) { return ComputerMeeting.Answer.Not(LineRules.why(e)) }
+        val paired = try { pairs(code, tunnel()) } catch (e: PairingFault) { return ComputerMeeting.Answer.Not(LineRules.why(e)) }
         val key = paired.key()
         val link = link(key) ?: return ComputerMeeting.Answer.Not(NotConnected.Other)
         // One row for each language when the code does not say which one the computer shows.
@@ -108,6 +115,8 @@ class RealLines(
         val lives = MutableStateFlow(0)
 
         override fun changed(state: LineState) = now.update { it.copy(line = state.line, why = state.why, lines = state.lines, lost = it.lost + if (state.line == LineIs.WAITING) 1 else 0) }
+
+        override fun hasTunnel() = tunnel()
 
         fun goesOn() { if (wanted && !now.value.closed) dial() }
         /** The app may have gone away since somebody looked, and then nobody else ends this line. It may also come back before the rest, and then nobody else dials. */

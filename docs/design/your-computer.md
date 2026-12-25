@@ -35,7 +35,7 @@ A person who already has an AI on the phone keeps it after connecting. The compu
 
 1. The computer shows a square. The person holds the phone's camera to it. There is no code to type: a typed one would not carry the computer's key, so the phone could not know which computer it talks to.
 2. Both screens show the same three words. The person compares them and says yes at the computer.
-3. The phone says **Connected**, or **Not connected** with the reason: somebody else used the code, it is too old, there is no such computer in this network, the computer could not be checked, somebody there said no, or one of the two has to be updated. Only a no that the computer reports is shown as one. What this phone itself refuses is a fault, with a new try. When the connection breaks off after the words and before a clear answer, somebody else may have been faster: then the phone says to look at the computer, and to say no if it asks about a phone.
+3. The phone says **Connected**, or **Not connected** with the reason: somebody else used the code, it is too old, the computer cannot be reached, the computer could not be checked, somebody there said no, or one of the two has to be updated. Only a no that the computer reports is shown as one. What this phone itself refuses is a fault, with a new try. When the connection breaks off after the words and before a clear answer, somebody else may have been faster: then the phone says to look at the computer, and to say no if it asks about a phone.
 4. A code works once, and for at most 15 minutes. Trying again needs a new one. As long as the app runs it does not read a square again that led it to a computer, so an old one that is still in view after a disconnect is passed over.
 
 Without the camera there is no way to connect. The page says so and leads to the settings of the phone. A second computer is added in the same way.
@@ -51,6 +51,16 @@ Connecting never replaces a computer that this phone has:
 A person can disconnect on the phone at any time. A phone can also be removed at the computer, which works at once, and can be put back there within 7 days. Disconnecting deletes the phone's website sign-ins, tasks and copies at the computer. Files in Caboose's folder stay. If the computer cannot be reached, that happens when it is next online.
 
 The phone always opens the line. A computer never reaches a phone that has not called it. So a result can wait at the computer until the phone calls, and a notice can come late, above all on an iPhone, where iOS decides when a closed app may run.
+
+## Away from home
+
+A computer that is in a tunnel of the person, such as Tailscale, can be reached from anywhere as long as the tunnel is on at both. There is no relay in between, and Caboose sets up no tunnel.
+
+- The square holds the address at home and one of the tunnel. The phone tries both at once, and the first that answers with the key of the computer is taken. Somebody else at the other address does not end the try.
+- The line looks for a new way when the phone changes from Wi-Fi to mobile data or back, also when the tunnel stays on.
+- Addresses from `100.64.0.0` to `100.127.255.255` belong to such tunnels, but mobile providers give out the same ones. So the phone calls them only while it has a tunnel on. A public address is never called.
+- When nothing answers, the page says what a person can do: be in the same Wi-Fi, or turn the tunnel on at both.
+- A phone that was connected before the computer had a tunnel knows only its address at home. It needs the square once more.
 
 ## Its folders
 
@@ -186,7 +196,7 @@ Most steps are built for both phones against a pretend computer first, a program
 |---|---|
 | 1 | The contract and the pretend computer |
 | 2 | Connect, see the computer in Settings, disconnect. Then ask it |
-| 3 | The real line between a phone and a computer. A phone calls only addresses of the home network, so away from home the computer cannot be reached. Until it has been tried, nobody outside development gets any of this |
+| 3 | The real line between a phone and a computer. A phone calls the computer at its address in the home network, or in a tunnel of the person, see [Away from home](#away-from-home). Until it has been tried, nobody outside development gets any of this |
 | 4 | The square, AI services, an answer that is kept although you left, cards and the record |
 | 5 | Folders, any other file, small jobs, websites |
 | 6 | Tasks while the phone sleeps, then mail and calendar for them. How late runs start today is measured before |
@@ -201,7 +211,7 @@ Later, and not in the first version: full use of the computer, a small computer 
 | Question | Why it matters |
 |---|---|
 | Can "always" cover one deed at one website or folder? | Today a permission is for a tool |
-| Is a relay on by default for the way from outside, and whose? | A relay sees locked bytes only, but learns which addresses talk, when and how much |
+| Is there a relay for the way from outside without a tunnel, and whose? | A relay sees locked bytes only, but learns which addresses talk, when and how much |
 | Which web address does the square lead to? | The camera app opens it, and it helps a person who does not have the app yet |
 | Are three words enough, and from which list? | They guard against somebody in the middle |
 | When do the phone apps speak German? | They speak only English today |

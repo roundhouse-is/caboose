@@ -106,8 +106,9 @@ object ComputerPageWords {
     fun also(names: List<String>) = when (names.size) { 0 -> ""; 1 -> "${names[0]} is connected there too."; else -> "${names.dropLast(1).joinToString(", ")} and ${names.last()} are connected there too." }
     fun asking(name: String) = "Asking $name"
 
-    /** The phone calls only addresses at home. Away from there nobody was removed. */
-    private const val AWAY = "It may be asleep or off, or this phone is in another network."
+    /** The phone calls only addresses at home and those of a tunnel. Away from there nobody was removed. */
+    private const val WAY = "If you use a tunnel such as Tailscale, turn it on at both."
+    private const val AWAY = "It may be asleep or off. Is this phone in the same Wi-Fi? $WAY"
     /** For [ComputerNotVerified]. The line cannot tell one cause from the other, so both are said. */
     private const val TIME = "A clock may be wrong, or another computer answered. Check that the time is right on both."
     fun notChecked(given: String) = Line("$given could not be checked.", "$TIME This phone keeps trying.")
@@ -115,7 +116,7 @@ object ComputerPageWords {
     fun not(why: NotConnected): Line = when (why) {
         NotConnected.UsedByAnother -> Line("Somebody else used this code.", "Was that not you or someone you know? Then take that phone out at the computer.")
         NotConnected.CodeOver -> Line("This code no longer works.", "The computer shows a new one.")
-        NotConnected.NoSuchComputer -> Line("There is no such computer in this network.", "Is it on, and is this phone in the same network?")
+        NotConnected.NoSuchComputer -> Line("The computer cannot be reached.", "Is it on, and is this phone in the same Wi-Fi? $WAY")
         NotConnected.NotChecked -> Line("The computer could not be checked.", TIME)
         NotConnected.SaidNo -> Line("Somebody at the computer said no.", "Nothing was connected.")
         NotConnected.NotLetIn -> Line("The computer did not let this phone in.", "Nothing was connected.")

@@ -11,13 +11,14 @@ import Testing
         private let tell: AsyncStream<LineState>.Continuation
         init() { (states, tell) = AsyncStream.makeStream() }
         func changed(state: LineState) { tell.yield(state) }
+        func hasTunnel() -> Bool { false }
     }
     private struct Late: Error {}
 
     @Test func theLibraryIsThereAndDialsNothingByItself() async {
         #expect(throws: PairingFault.NotACode) { try lookAtSquare(text: "nothing") }
         #expect(throws: PairingFault.UpdatePhone) { try lookAtSquare(text: "https://caboose.example/connect?w=2#v=9") }
-        await #expect(throws: PairingFault.NotACode) { _ = try await pair(text: "nothing", kind: .iphone, stop: nil) }
+        await #expect(throws: PairingFault.NotACode) { _ = try await pair(text: "nothing", kind: .iphone, tunnel: false, stop: nil) }
         #expect(throws: PairingFault.Failed) { _ = try PhoneLine(key: "no key", events: Heard()) }
     }
 
@@ -42,10 +43,10 @@ import Testing
 
         try await does("intent", #"{"kind":"addPhone"}"#)
         let square = try await soon { try await step("link")?.text.flatMap { $0.isEmpty ? nil : $0 } }
-        let paired = try await pair(text: square, kind: .iphone, stop: nil)
+        let paired = try await pair(text: square, kind: .iphone, tunnel: false, stop: nil)
         let words = try await soon { try await step("words")?.items?.compactMap(\.text) }
         #expect(paired.words().contains(words))
-        await #expect(throws: PairingFault.UsedByAnother) { _ = try await pair(text: square, kind: .iphone, stop: nil) }
+        await #expect(throws: PairingFault.UsedByAnother) { _ = try await pair(text: square, kind: .iphone, tunnel: false, stop: nil) }
 
         let heard = Heard(), line = try PhoneLine(key: paired.key(), events: heard)
         func until(_ kind: LineIs) async throws -> LineState {

@@ -32,8 +32,8 @@ class RealLineTest {
     @Test fun theLibraryIsThereAndDialsNothingByItself() {
         assertTrue(fault { lookAtSquare("nothing") } is PairingFault.NotACode)
         assertTrue(fault { lookAtSquare("https://caboose.example/connect?w=2#v=9") } is PairingFault.UpdatePhone)
-        assertTrue(fault { runBlocking { pair("nothing", PhoneKind.ANDROID, null) } } is PairingFault.NotACode)
-        assertTrue(fault { PhoneLine("no key", object : LineEvents { override fun changed(state: LineState) = Unit }) } is PairingFault.Failed)
+        assertTrue(fault { runBlocking { pair("nothing", PhoneKind.ANDROID, false, null) } } is PairingFault.NotACode)
+        assertTrue(fault { PhoneLine("no key", object : LineEvents { override fun changed(state: LineState) = Unit; override fun hasTunnel() = false }) } is PairingFault.Failed)
     }
 
     /** With `-e pretend_line <window>`, the address of a pretend computer that was started with `--line 0 --say 10.0.2.2`. */
@@ -47,13 +47,13 @@ class RealLineTest {
 
         does("intent", """{"kind":"addPhone"}""")
         val square = soon { step().optString("link").ifEmpty { null } }
-        val paired = pair(square, PhoneKind.ANDROID, null)
+        val paired = pair(square, PhoneKind.ANDROID, false, null)
         val words = soon { step().optJSONArray("words") }.let { w -> List(w.length()) { w.getString(it) } }
         assertTrue(words in paired.words())
-        assertTrue(runCatching { pair(square, PhoneKind.ANDROID, null) }.exceptionOrNull() is PairingFault.UsedByAnother)
+        assertTrue(runCatching { pair(square, PhoneKind.ANDROID, false, null) }.exceptionOrNull() is PairingFault.UsedByAnother)
 
         val states = Channel<LineState>(Channel.UNLIMITED)
-        val line = PhoneLine(paired.key(), object : LineEvents { override fun changed(state: LineState) { states.trySend(state) } })
+        val line = PhoneLine(paired.key(), object : LineEvents { override fun changed(state: LineState) { states.trySend(state) }; override fun hasTunnel() = false })
         suspend fun until(kind: LineIs) = withTimeout(30_000) { var s = states.receive(); while (s.line != kind) s = states.receive(); s }
         suspend fun hello(): JSONObject {
             val reply = line.request("GET", "/caboose/hello", emptyList(), null, 30_000uL, null)

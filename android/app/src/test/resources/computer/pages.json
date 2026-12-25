@@ -36,7 +36,7 @@
   "not": [
     { "why": "UsedByAnother", "title": "Somebody else used this code.", "rest": "Was that not you or someone you know? Then take that phone out at the computer." },
     { "why": "CodeOver", "title": "This code no longer works.", "rest": "The computer shows a new one." },
-    { "why": "NoSuchComputer", "title": "There is no such computer in this network.", "rest": "Is it on, and is this phone in the same network?" },
+    { "why": "NoSuchComputer", "title": "The computer cannot be reached.", "rest": "Is it on, and is this phone in the same Wi-Fi? If you use a tunnel such as Tailscale, turn it on at both." },
     { "why": "NotChecked", "title": "The computer could not be checked.", "rest": "A clock may be wrong, or another computer answered. Check that the time is right on both." },
     { "why": "SaidNo", "title": "Somebody at the computer said no.", "rest": "Nothing was connected." },
     { "why": "NotLetIn", "title": "The computer did not let this phone in.", "rest": "Nothing was connected." },
@@ -57,7 +57,7 @@
   ],
   "top": [
     { "standing": "NoNetwork", "title": "This phone is offline.", "rest": "This is how it was at 18:40." },
-    { "standing": "Away", "title": "Studio cannot be reached.", "rest": "It may be asleep or off, or this phone is in another network. This is how it was at 18:40." },
+    { "standing": "Away", "title": "Studio cannot be reached.", "rest": "It may be asleep or off. Is this phone in the same Wi-Fi? If you use a tunnel such as Tailscale, turn it on at both. This is how it was at 18:40." },
     { "standing": "Closed", "title": "Caboose is switched off on Studio.", "rest": "Somebody there closed it. This is how it was at 18:40." },
     { "standing": "Paused", "until": 1766603400, "title": "Studio is paused until 19:10.", "rest": "" },
     { "standing": "Paused", "title": "Studio is paused.", "rest": "" },

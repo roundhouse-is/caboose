@@ -93,7 +93,7 @@ class RealLinesTest {
     }
 
     /** One computer behind a line. [answers] gets what was asked, such as `GET /caboose/hello`. */
-    private inner class Computer(val id: ComputerId = ID, private val events: LineEvents? = null) : PhoneLine(NoHandle) {
+    private inner class Computer(val id: ComputerId = ID, val events: LineEvents? = null) : PhoneLine(NoHandle) {
         val now = MutableStateFlow(LineState(LineIs.RESTING, WhyNot.NOTHING, 0u))
         val asked = CopyOnWriteArrayList<String>()
         val headers = CopyOnWriteArrayList<Header>()
@@ -152,8 +152,9 @@ class RealLinesTest {
     private val computers = java.util.concurrent.ConcurrentHashMap<String, Computer>()
     /** Set before the line to a key is made. */
     private var made: (Computer) -> Unit = {}
+    private var pairedInTunnel: Boolean? = null
     private var meets: () -> Paired = { Met(ID, "key-1", "aa", listOf(listOf("maple", "river", "lantern"))) }
-    private fun lines(front: Boolean = true, back: Duration = 200.milliseconds) = RealLines("Pixel 9", back, { meets() }) { key, events -> if (key == "none") throw PairingFault.Failed() else Computer(events = events).also { made(it); computers[key] = it } }.also { if (front) it.front() }
+    private fun lines(front: Boolean = true, back: Duration = 200.milliseconds) = RealLines("Pixel 9", back, { _, tunnel -> pairedInTunnel = tunnel; meets() }) { key, events -> if (key == "none") throw PairingFault.Failed() else Computer(events = events).also { made(it); computers[key] = it } }.also { if (front) it.front() }
     private val store by lazy { ComputerStore(dir.root, PlainBox()) }
     private val saved get() = File(dir.root, "known.json").readBytes()
     private fun pairing(lines: RealLines) = ComputerPairing(store, lines, lines::line, { NOW }) { f -> runBlocking { f() } }
@@ -426,6 +427,13 @@ class RealLinesTest {
         val lines = lines(); val computer = connected(lines); val desk = desk(lines)
         computer.more["call"] = { throw RequestFault.TooLarge() }; assertEquals(ComputerDesk.Said.TooLarge, desk.remove("f-9"))
         computer.more["call"] = { Said(413, "{\"why\":\"tooLong\"}").ends() }; assertEquals(ComputerDesk.Said.TooLarge, desk.remove("f-9"))
+    }
+
+    /** The line asks before each try, because a tunnel can be switched on at any time. */
+    @Test fun theLineHearsWhetherThereIsATunnel() = soon {
+        val lines = lines(); val computer = connected(lines); assertEquals(false, pairedInTunnel); assertFalse(computer.events!!.hasTunnel())
+        lines.tunnel = { true }; assertTrue(computer.events.hasTunnel())
+        lines.meet(CODE); assertEquals(true, pairedInTunnel)
     }
 
     /** The first computers offer folders alone. One that has more to offer later changes nothing here by itself. */

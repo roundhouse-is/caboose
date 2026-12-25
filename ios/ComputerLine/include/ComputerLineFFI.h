@@ -250,12 +250,20 @@ typedef void (*UniffiCallbackInterfaceLineEventsMethod0)(uint64_t, RustBuffer, v
     );
 
 #endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_LINE_EVENTS_METHOD1
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_LINE_EVENTS_METHOD1
+typedef void (*UniffiCallbackInterfaceLineEventsMethod1)(uint64_t, int8_t* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
 #ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_LINE_EVENTS
 #define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_LINE_EVENTS
 typedef struct UniffiVTableCallbackInterfaceLineEvents {
     UniffiCallbackInterfaceFree _Nonnull uniffiFree;
     UniffiCallbackInterfaceClone _Nonnull uniffiClone;
     UniffiCallbackInterfaceLineEventsMethod0 _Nonnull changed;
+    UniffiCallbackInterfaceLineEventsMethod1 _Nonnull hasTunnel;
 } UniffiVTableCallbackInterfaceLineEvents;
 
 #endif
@@ -277,6 +285,11 @@ void uniffi_caboose_phone_line_fn_init_callback_vtable_lineevents(const UniffiVT
 #ifndef UNIFFI_FFIDEF_UNIFFI_CABOOSE_PHONE_LINE_FN_METHOD_LINEEVENTS_CHANGED
 #define UNIFFI_FFIDEF_UNIFFI_CABOOSE_PHONE_LINE_FN_METHOD_LINEEVENTS_CHANGED
 void uniffi_caboose_phone_line_fn_method_lineevents_changed(uint64_t ptr, RustBuffer state, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CABOOSE_PHONE_LINE_FN_METHOD_LINEEVENTS_HAS_TUNNEL
+#define UNIFFI_FFIDEF_UNIFFI_CABOOSE_PHONE_LINE_FN_METHOD_LINEEVENTS_HAS_TUNNEL
+int8_t uniffi_caboose_phone_line_fn_method_lineevents_has_tunnel(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CABOOSE_PHONE_LINE_FN_CLONE_PAIRED
@@ -407,7 +420,7 @@ void uniffi_caboose_phone_line_fn_func_look_at_square(RustBuffer text, RustCallS
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_CABOOSE_PHONE_LINE_FN_FUNC_PAIR
 #define UNIFFI_FFIDEF_UNIFFI_CABOOSE_PHONE_LINE_FN_FUNC_PAIR
-uint64_t uniffi_caboose_phone_line_fn_func_pair(RustBuffer text, RustBuffer kind, RustBuffer stop
+uint64_t uniffi_caboose_phone_line_fn_func_pair(RustBuffer text, RustBuffer kind, int8_t tunnel, RustBuffer stop
 );
 #endif
 #ifndef UNIFFI_FFIDEF_FFI_CABOOSE_PHONE_LINE_RUSTBUFFER_ALLOC
@@ -685,6 +698,12 @@ uint16_t uniffi_caboose_phone_line_checksum_func_pair(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_CABOOSE_PHONE_LINE_CHECKSUM_METHOD_LINEEVENTS_CHANGED
 #define UNIFFI_FFIDEF_UNIFFI_CABOOSE_PHONE_LINE_CHECKSUM_METHOD_LINEEVENTS_CHANGED
 uint16_t uniffi_caboose_phone_line_checksum_method_lineevents_changed(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_CABOOSE_PHONE_LINE_CHECKSUM_METHOD_LINEEVENTS_HAS_TUNNEL
+#define UNIFFI_FFIDEF_UNIFFI_CABOOSE_PHONE_LINE_CHECKSUM_METHOD_LINEEVENTS_HAS_TUNNEL
+uint16_t uniffi_caboose_phone_line_checksum_method_lineevents_has_tunnel(void
     
 );
 #endif

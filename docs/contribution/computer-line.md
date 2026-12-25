@@ -69,7 +69,7 @@ The first command copies the files that `line/layer/SHA256SUMS` lists out of tha
 ## Rules
 
 - A key never goes into a log, an error or a text that an object prints of itself. That is why what a pairing gives is an object and not a record: Kotlin prints every field of a record.
-- The phone calls only addresses of private networks, and never itself: at `127.0.0.1` any app of the phone may listen. The tests and the simulator need that address, so they are built with the feature `loopback`. The desktop project has a way over a relay outside, and the phones do not use it, because nobody has decided who runs it.
+- The phone calls only addresses of private networks, and those from `100.64.0.0/10` only while the app says that a tunnel is on (`hasTunnel`, asked before each try), because mobile providers give out the same. It never calls itself: at `127.0.0.1` any app of the phone may listen. The tests and the simulator need that address, so they are built with the feature `loopback`. The desktop project has a way over a relay outside, and the phones do not use it, because nobody has decided who runs it.
 - The app pairs, asks and keeps lines in one file on each phone, `RealLines`. What it decides without a line stands in `LineRules`, and both phones test it with the cases in `android/app/src/test/resources/computer/line.json`.
 - A phone says which model it is with the first question of each line, and not again: it cannot change while the app runs.
 - A key of the line goes only into the line. `PlainLine`, which has no lock, takes the keys of the pretend program and no other.

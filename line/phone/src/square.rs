@@ -6,7 +6,7 @@ use link_core::crypto::device_id;
 use link_core::pairing::PairingUri;
 
 use crate::api::PairingFault;
-use crate::is_at_home;
+use crate::{is_at_home, is_shared};
 
 /// The library's link begins so. The square has a page before the `#` in its place.
 const LINK: &str = "tendril://pair?";
@@ -16,6 +16,7 @@ const WAY_IN: &str = "1";
 /// Has the code, so it is never printed.
 pub struct Square {
     pub link: PairingUri,
+    /// All that may ever be called. Which of them now is said when they are.
     pub ways: Vec<SocketAddr>,
     pub languages: &'static [Language],
 }
@@ -46,7 +47,7 @@ impl Square {
         let ways = link.endpoints.iter();
         let ways = ways.filter_map(|way| way.strip_prefix("direct:")?.parse().ok());
         let ways: Vec<SocketAddr> = ways
-            .filter(|way: &SocketAddr| is_at_home(way.ip()))
+            .filter(|way: &SocketAddr| is_at_home(way.ip()) || is_shared(way.ip()))
             .collect();
         if ways.is_empty() {
             return Err(PairingFault::NotReached);

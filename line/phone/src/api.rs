@@ -110,11 +110,13 @@ pub fn look_at_square(text: String) -> Result<(), PairingFault> {
     Square::read(&text).map(|_| ())
 }
 
-/// Ends by itself after about 30 seconds, and at once with `stop`.
+/// Ends by itself after about 30 seconds, and at once with `stop`. `tunnel` as in
+/// [`LineEvents::has_tunnel`].
 #[uniffi::export]
 pub async fn pair(
     text: String,
     kind: PhoneKind,
+    tunnel: bool,
     stop: Option<Arc<Stop>>,
 ) -> Result<Arc<Paired>, PairingFault> {
     let square = Square::read(&text)?;
@@ -123,7 +125,7 @@ pub async fn pair(
         tokio::select! {
             biased;
             () = stop.stopped() => Err(PairingFault::Stopped),
-            paired = pairing::pair(&square, kind) => paired,
+            paired = pairing::pair(&square, kind, tunnel) => paired,
         }
     })
     .await;
@@ -172,6 +174,9 @@ pub struct LineState {
 pub trait LineEvents: Send + Sync {
     /// Comes on a thread of its own, one call at a time and in order.
     fn changed(&self, state: LineState);
+    /// Asked before each try: whether this phone is in a private network such as Tailscale now. Only
+    /// then an address in 100.64.0.0/10 is called.
+    fn has_tunnel(&self) -> bool;
 }
 
 #[derive(uniffi::Record, Clone, PartialEq, Eq)]
@@ -215,7 +220,7 @@ impl PhoneLine {
         let known = Known::read(&key).ok_or(PairingFault::Failed)?;
         let runtime = runtime().ok_or(PairingFault::Failed)?;
         let computer = known.name();
-        let keeper = Keeper::start(runtime.handle(), known.dial(), events);
+        let keeper = Keeper::start(runtime.handle(), known.dial(events.clone()), events);
         Ok(Arc::new(Self { keeper, computer }))
     }
 

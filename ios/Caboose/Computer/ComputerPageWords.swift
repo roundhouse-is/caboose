@@ -48,7 +48,8 @@ nonisolated enum ComputerPageWords {
     static let share = "Share", askAbout = "Ask about it"
 
     /// The phone calls only addresses at home. Away from there nobody was removed.
-    private static let away = "It may be asleep or off, or this phone is in another network."
+    private static let way = "If you use a tunnel such as Tailscale, turn it on at both."
+    private static let away = "It may be asleep or off. Is this phone in the same Wi-Fi? \(way)"
 
     struct Line: Equatable, Sendable { let title: String; var rest = "" }
 
@@ -92,7 +93,7 @@ nonisolated enum ComputerPageWords {
         switch why {
         case .usedByAnother: Line(title: "Somebody else used this code.", rest: "Was that not you or someone you know? Then take that phone out at the computer.")
         case .codeOver: Line(title: "This code no longer works.", rest: "The computer shows a new one.")
-        case .noSuchComputer: Line(title: "There is no such computer in this network.", rest: "Is it on, and is this phone in the same network?")
+        case .noSuchComputer: Line(title: "The computer cannot be reached.", rest: "Is it on, and is this phone in the same Wi-Fi? \(way)")
         case .notChecked: Line(title: "The computer could not be checked.", rest: time)
         case .saidNo: Line(title: "Somebody at the computer said no.", rest: "Nothing was connected.")
         case .notLetIn: Line(title: "The computer did not let this phone in.", rest: "Nothing was connected.")

@@ -51,7 +51,7 @@ impl Window {
     }
 
     async fn pairs(&self) -> Arc<Paired> {
-        let paired = pair(self.square().await, PhoneKind::Android, None).await;
+        let paired = pair(self.square().await, PhoneKind::Android, false, None).await;
         let paired = paired.unwrap_or_else(|e| panic!("{e}"));
         let words = || self.view()["flow"]["step"]["words"].as_array().cloned();
         let words = soon("the words", words).await;
@@ -81,6 +81,9 @@ struct Nobody;
 
 impl LineEvents for Nobody {
     fn changed(&self, _: LineState) {}
+    fn has_tunnel(&self) -> bool {
+        false
+    }
 }
 
 struct Phone(Arc<PhoneLine>);
@@ -142,9 +145,9 @@ async fn a_phone_and_the_computers_own_part() {
     phone.is(LineIs::Revoked).await;
 
     let square = window.square().await;
-    let paired = pair(square.clone(), PhoneKind::Android, None).await;
+    let paired = pair(square.clone(), PhoneKind::Android, false, None).await;
     let paired = paired.unwrap_or_else(|e| panic!("{e}"));
-    let again = pair(square, PhoneKind::Iphone, None).await.err();
+    let again = pair(square, PhoneKind::Iphone, false, None).await.err();
     assert_eq!(again, Some(PairingFault::UsedByAnother));
     let phone = Phone::new(&paired);
     assert_eq!(phone.stands("waiting").await["computer"], paired.computer());

@@ -69,6 +69,15 @@ fn is_at_home(address: IpAddr) -> bool {
     }
 }
 
+/// Addresses of the kind that a private network such as Tailscale gives out. Some mobile providers
+/// give them to their customers too, so they are called only while a tunnel is on.
+fn is_shared(address: IpAddr) -> bool {
+    match address.to_canonical() {
+        IpAddr::V4(v4) => v4.octets()[0] == 100 && v4.octets()[1] & 0b1100_0000 == 64,
+        IpAddr::V6(_) => false,
+    }
+}
+
 /// What these locks guard is whole after every step.
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -97,6 +106,7 @@ mod tests {
             "169.254.3.4",
             "fd12::1",
             "fe80::1",
+            "fd7a:115c:a1e0::2",
         ] {
             assert!(is_at_home(home.parse().unwrap()), "{home}");
         }
@@ -109,6 +119,18 @@ mod tests {
             "2001:db8::1",
         ] {
             assert!(!is_at_home(out.parse().unwrap()), "{out}");
+        }
+        for shared in ["100.64.0.0", "100.127.255.255", "::ffff:100.64.0.2"] {
+            assert!(is_shared(shared.parse().unwrap()), "{shared}");
+        }
+        for not in [
+            "100.63.255.255",
+            "100.128.0.0",
+            "101.64.0.1",
+            "8.8.8.8",
+            "2001:db8::1",
+        ] {
+            assert!(!is_shared(not.parse().unwrap()), "{not}");
         }
         // This phone itself. Another app may listen there.
         for own in ["127.0.0.1", "127.8.9.1", "::1", "::ffff:127.0.0.1"] {

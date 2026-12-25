@@ -47,7 +47,7 @@ final class ComputerShotsUITests: ScreenTest {
         back(); seen("Ready"); XCTAssertFalse(app.staticTexts["Needs Caboose on your computer"].exists)
     }
     private func broken() {
-        for (n, (word, words)) in [("used", "Somebody else used this code."), ("over", "This code no longer works."), ("nobody", "There is no such computer"), ("clock", "The computer could not be checked."), ("no", "Somebody at the computer said no."),
+        for (n, (word, words)) in [("used", "Somebody else used this code."), ("over", "This code no longer works."), ("nobody", "The computer cannot be reached."), ("clock", "The computer could not be checked."), ("no", "Somebody at the computer said no."),
                                    ("lost", "The connection broke off."), ("tries", "Too many tries."), ("new", "Update Caboose on this phone first."), ("old", "Update Caboose on the computer first."), ("failed", "Something went wrong."), ("notin", "The computer did not let this phone in."), ("early", "The computer stopped answering.")].enumerated() {
             connecting(word); scan()
             if ["no", "notin", "lost", "new", "old"].contains(word) { yes() }

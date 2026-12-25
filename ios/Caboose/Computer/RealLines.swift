@@ -6,7 +6,7 @@ import Synchronization
 /// The lines to real computers, one for each key. Nothing dials by itself: a line begins with the first question for its computer, rests while the
 /// app is away, and is then dialed again. The Android app has the same.
 nonisolated final class RealLines: ComputerMeeting {
-    typealias Pairs = @Sendable (_ code: String, _ stop: LineStop) async throws -> Paired
+    typealias Pairs = @Sendable (_ code: String, _ tunnel: Bool, _ stop: LineStop) async throws -> Paired
     typealias Opens = @Sendable (_ key: String, _ events: any LineEvents) throws -> PhoneLine
 
     private enum Place { case away, covered, front }
@@ -19,13 +19,13 @@ nonisolated final class RealLines: ComputerMeeting {
     }
     private let app = Watched(App())
     private let links = Mutex<[String: Link]>([:])
-    private let model: String, back: Duration, pairs: Pairs, opens: Opens
+    private let model: String, back: Duration, tunnel: @Sendable () -> Bool, pairs: Pairs, opens: Opens
     private let network = NWPathMonitor()
 
     /// `model` is what this phone is, see `LineRules.model`. `back` is the longest that a line which broke may take to come back while somebody
-    /// at the computer is asked.
-    init(model: String, back: Duration = ComputerBound.answer, pairs: @escaping Pairs = { try await pair(text: $0, kind: .iphone, stop: $1) }, opens: @escaping Opens = { try PhoneLine(key: $0, events: $1) }) {
-        self.model = model; self.back = back; self.pairs = pairs; self.opens = opens
+    /// at the computer is asked. `tunnel` is whether this phone is in a private network such as Tailscale now.
+    init(model: String, back: Duration = ComputerBound.answer, tunnel: @escaping @Sendable () -> Bool = { LineRules.hasTunnel }, pairs: @escaping Pairs = { try await pair(text: $0, kind: .iphone, tunnel: $1, stop: $2) }, opens: @escaping Opens = { try PhoneLine(key: $0, events: $1) }) {
+        self.model = model; self.back = back; self.tunnel = tunnel; self.pairs = pairs; self.opens = opens
     }
 
     private var all: [Link] { links.withLock { Array($0.values) } }
@@ -53,7 +53,7 @@ nonisolated final class RealLines: ComputerMeeting {
     private func link(_ key: String) -> Link? {
         links.withLock { all in
             if let link = all[key] { return link }
-            guard let link = try? Link(key, model: model, app: app, opens: opens, closed: { [weak self] link in self?.links.withLock { if $0[key] === link { $0[key] = nil } } }) else { return nil }
+            guard let link = try? Link(key, model: model, app: app, tunnel: tunnel, opens: opens, closed: { [weak self] link in self?.links.withLock { if $0[key] === link { $0[key] = nil } } }) else { return nil }
             all[key] = link
             return link
         }
@@ -82,7 +82,7 @@ nonisolated final class RealLines: ComputerMeeting {
     /// Swift does not tell the library that nobody waits any more.
     private func once(_ code: String) async throws -> Paired {
         let stop = LineStop()
-        return try await withTaskCancellationHandler { try await pairs(code, stop) } onCancel: { stop.stop() }
+        return try await withTaskCancellationHandler { try await pairs(code, tunnel(), stop) } onCancel: { stop.stop() }
     }
 
     /// Waits for the yes or no. The computer goes on asking when the line breaks, so the phone comes back to it.
@@ -118,6 +118,9 @@ nonisolated final class RealLines: ComputerMeeting {
     }
     private final class Heard: LineEvents {
         let now = Watched(Now())
+        private let tunnel: @Sendable () -> Bool
+        init(_ tunnel: @escaping @Sendable () -> Bool) { self.tunnel = tunnel }
+        func hasTunnel() -> Bool { tunnel() }
         func changed(state: LineState) { now.change { $0.line = state.line; $0.why = state.why; $0.lines = state.lines; if state.line == .waiting { $0.lost += 1 } } }
     }
 
@@ -130,12 +133,13 @@ nonisolated final class RealLines: ComputerMeeting {
             var wanted = false
         }
         private let its = Mutex(Is())
-        private let heard = Heard()
+        private let heard: Heard
         private let raw: PhoneLine, model: String, app: Watched<App>, gone: @Sendable (Link) -> Void
         let computer: ComputerId
         var now: Watched<Now> { heard.now }
 
-        init(_ key: String, model: String, app: Watched<App>, opens: Opens, closed: @escaping @Sendable (Link) -> Void) throws {
+        init(_ key: String, model: String, app: Watched<App>, tunnel: @escaping @Sendable () -> Bool, opens: Opens, closed: @escaping @Sendable (Link) -> Void) throws {
+            heard = Heard(tunnel)
             raw = try opens(key, heard); computer = raw.computer(); self.model = model; self.app = app; gone = closed
         }
 

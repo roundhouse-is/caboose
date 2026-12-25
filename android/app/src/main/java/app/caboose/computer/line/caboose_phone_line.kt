@@ -720,22 +720,28 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 internal interface UniffiCallbackInterfaceLineEventsMethod0 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`state`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
-@Structure.FieldOrder("uniffiFree", "uniffiClone", "changed")
+internal interface UniffiCallbackInterfaceLineEventsMethod1 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,)
+}
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "changed", "hasTunnel")
 internal open class UniffiVTableCallbackInterfaceLineEvents(
     @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
     @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
     @JvmField internal var `changed`: UniffiCallbackInterfaceLineEventsMethod0? = null,
+    @JvmField internal var `hasTunnel`: UniffiCallbackInterfaceLineEventsMethod1? = null,
 ) : Structure() {
     class UniffiByValue(
         `uniffiFree`: UniffiCallbackInterfaceFree? = null,
         `uniffiClone`: UniffiCallbackInterfaceClone? = null,
         `changed`: UniffiCallbackInterfaceLineEventsMethod0? = null,
-    ): UniffiVTableCallbackInterfaceLineEvents(`uniffiFree`,`uniffiClone`,`changed`,), Structure.ByValue
+        `hasTunnel`: UniffiCallbackInterfaceLineEventsMethod1? = null,
+    ): UniffiVTableCallbackInterfaceLineEvents(`uniffiFree`,`uniffiClone`,`changed`,`hasTunnel`,), Structure.ByValue
 
    internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceLineEvents) {
         `uniffiFree` = other.`uniffiFree`
         `uniffiClone` = other.`uniffiClone`
         `changed` = other.`changed`
+        `hasTunnel` = other.`hasTunnel`
     }
 
 }
@@ -769,6 +775,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_caboose_phone_line_checksum_func_pair(
     ): Int
     external fun uniffi_caboose_phone_line_checksum_method_lineevents_changed(
+    ): Int
+    external fun uniffi_caboose_phone_line_checksum_method_lineevents_has_tunnel(
     ): Int
     external fun uniffi_caboose_phone_line_checksum_method_paired_computer(
     ): Int
@@ -832,6 +840,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_caboose_phone_line_fn_method_lineevents_changed(`ptr`: Long,`state`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_caboose_phone_line_fn_method_lineevents_has_tunnel(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Byte
     external fun uniffi_caboose_phone_line_fn_clone_paired(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_caboose_phone_line_fn_free_paired(`handle`: Long,uniffi_out_err: Pointer, 
@@ -882,7 +892,7 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_caboose_phone_line_fn_func_look_at_square(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_caboose_phone_line_fn_func_pair(`text`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,`stop`: RustBuffer.ByValue,
+    external fun uniffi_caboose_phone_line_fn_func_pair(`text`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,`tunnel`: Byte,`stop`: RustBuffer.ByValue,
     ): Long
     external fun ffi_caboose_phone_line_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1006,10 +1016,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_caboose_phone_line_checksum_func_look_at_square() and 0xFFFF) != 31735) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_caboose_phone_line_checksum_func_pair() and 0xFFFF) != 15782) {
+    if ((lib.uniffi_caboose_phone_line_checksum_func_pair() and 0xFFFF) != 61895) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_caboose_phone_line_checksum_method_lineevents_changed() and 0xFFFF) != 59856) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_caboose_phone_line_checksum_method_lineevents_has_tunnel() and 0xFFFF) != 32746) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_caboose_phone_line_checksum_method_paired_computer() and 0xFFFF) != 50928) {
@@ -1368,6 +1381,29 @@ public object FfiConverterULong: FfiConverter<ULong, Long> {
 /**
  * @suppress
  */
+public object FfiConverterBoolean: FfiConverter<Boolean, Byte> {
+    override fun lift(value: Byte): Boolean {
+        return value.toInt() != 0
+    }
+
+    override fun read(buf: ByteBuffer): Boolean {
+        return lift(buf.get())
+    }
+
+    override fun lower(value: Boolean): Byte {
+        return if (value) 1.toByte() else 0.toByte()
+    }
+
+    override fun allocationSize(value: Boolean) = 1UL
+
+    override fun write(value: Boolean, buf: ByteBuffer) {
+        buf.put(lower(value))
+    }
+}
+
+/**
+ * @suppress
+ */
 public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
     // Note: we don't inherit from FfiConverterRustBuffer, because we use a
     // special encoding when lowering/lifting.  We can use `RustBuffer.len` to
@@ -1544,6 +1580,12 @@ public interface LineEvents {
      */
     fun `changed`(`state`: LineState)
     
+    /**
+     * Asked before each try: whether this phone is in a private network such as Tailscale now. Only
+     * then an address in 100.64.0.0/10 is called.
+     */
+    fun `hasTunnel`(): kotlin.Boolean
+    
     companion object
 }
 
@@ -1670,6 +1712,23 @@ open class LineEventsImpl: Disposable, AutoCloseable, LineEvents
     
 
     
+    /**
+     * Asked before each try: whether this phone is in a private network such as Tailscale now. Only
+     * then an address in 100.64.0.0/10 is called.
+     */override fun `hasTunnel`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_caboose_phone_line_fn_method_lineevents_has_tunnel(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
 
     
 
@@ -1699,6 +1758,17 @@ internal object uniffiCallbackInterfaceLineEvents {
             uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
         }
     }
+    internal object `hasTunnel`: UniffiCallbackInterfaceLineEventsMethod1 {
+        override fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeLineEvents.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`hasTunnel`(
+                )
+            }
+            val writeReturn = { value: kotlin.Boolean -> uniffiOutReturn.setValue(FfiConverterBoolean.lower(value)) }
+            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
+        }
+    }
 
     internal object uniffiFree: UniffiCallbackInterfaceFree {
         override fun callback(handle: Long) {
@@ -1716,6 +1786,7 @@ internal object uniffiCallbackInterfaceLineEvents {
         uniffiFree,
         uniffiClone,
         `changed`,
+        `hasTunnel`,
     )
 
     // Registers the foreign callback with the Rust side.
@@ -3864,15 +3935,17 @@ public object FfiConverterSequenceSequenceString: FfiConverterRustBuffer<List<Li
     
 
         /**
-         * Ends by itself after about 30 seconds, and at once with `stop`.
+         * Ends by itself after about 30 seconds, and at once with `stop`. `tunnel` as in
+         * [`LineEvents::has_tunnel`].
          */
     @Throws(PairingFault::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-     suspend fun `pair`(`text`: kotlin.String, `kind`: PhoneKind, `stop`: Stop?) : Paired {
+     suspend fun `pair`(`text`: kotlin.String, `kind`: PhoneKind, `tunnel`: kotlin.Boolean, `stop`: Stop?) : Paired {
         return uniffiRustCallAsync(
         UniffiLib.uniffi_caboose_phone_line_fn_func_pair(
         FfiConverterString.lower(`text`),
         FfiConverterTypePhoneKind.lower(`kind`),
+        FfiConverterBoolean.lower(`tunnel`),
         FfiConverterOptionalTypeStop.lower(`stop`),),
         { future, callback, continuation -> UniffiLib.ffi_caboose_phone_line_rust_future_poll_u64(future, callback, continuation) },
         { future, continuation -> UniffiLib.ffi_caboose_phone_line_rust_future_complete_u64(future, continuation) },

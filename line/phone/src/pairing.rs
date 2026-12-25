@@ -22,15 +22,18 @@ use link_runtime::{
 };
 use serde::{Deserialize, Serialize};
 use tokio::task::JoinSet;
-use tokio::time::timeout;
+use tokio::time::{Instant, timeout, timeout_at};
 
-use crate::api::{Paired, PairingFault, PhoneKind, WhyNot};
+use crate::api::{LineEvents, Paired, PairingFault, PhoneKind, WhyNot};
 use crate::keeper::Dial;
 use crate::square::{Language, Square};
-use crate::{is_at_home, now};
+use crate::{is_at_home, is_shared, now};
 
 const CONNECT: Duration = Duration::from_secs(3);
 const PAIRING: Duration = Duration::from_secs(20);
+/// The most for one address while another may still open. In a strange network anything can stand at
+/// the address that the computer has at home.
+const ONE_OF_MORE: Duration = Duration::from_secs(8);
 const SESSION: Duration = Duration::from_secs(10);
 /// What the library says to a phone that proves a code which is not good any more.
 const USED: &str = "unauthorized";
@@ -50,20 +53,35 @@ fn name(key: &[u8; 32]) -> String {
     device_id(key).replace('_', "-")
 }
 
-pub async fn pair(square: &Square, kind: PhoneKind) -> Result<Paired, PairingFault> {
-    // Nothing of the code has gone out before a path is open, so all addresses may be tried.
-    let path = Paths::dial(&square.ways).next().await;
-    let path = path.ok_or(PairingFault::NotReached)?;
-    let mut path = Counted { path, sent: 0 };
-    let paired = timeout(PAIRING, pair_over(&mut path, square, kind)).await;
-    match paired.unwrap_or(Err(PairingFault::NotReached)) {
-        // The second message holds the proof. From then on a missing word means that somebody else
-        // may have got in with this code.
-        Err(PairingFault::NotReached | PairingFault::CodeOver) if path.sent > 1 => {
-            Err(PairingFault::BrokeOff)
+pub async fn pair(square: &Square, kind: PhoneKind, tunnel: bool) -> Result<Paired, PairingFault> {
+    let mut paths = Paths::dial(&square.ways, tunnel);
+    let mut last = PairingFault::NotReached;
+    let mut late = None;
+    while let Some(path) = paths.next().await {
+        let late = *late.get_or_insert_with(|| Instant::now() + PAIRING);
+        let one = if paths.may_open() {
+            late.min(Instant::now() + ONE_OF_MORE)
+        } else {
+            late
+        };
+        let mut path = Counted { path, sent: 0 };
+        let paired = timeout_at(one, pair_over(&mut path, square, kind)).await;
+        match paired.unwrap_or(Err(PairingFault::NotReached)) {
+            // The second message holds the proof. From then on a missing word means that somebody
+            // else may have got in with this code.
+            Err(PairingFault::NotReached | PairingFault::CodeOver) if path.sent > 1 => {
+                return Err(PairingFault::BrokeOff);
+            }
+            // Nothing of the code has gone out, so the next address may be the computer.
+            Err(why) if path.sent < 2 && why != PairingFault::UsedByAnother => {
+                if last == PairingFault::NotReached {
+                    last = why;
+                }
+            }
+            paired => return paired,
         }
-        paired => paired,
     }
+    Err(last)
 }
 
 async fn pair_over(
@@ -133,17 +151,25 @@ async fn pair_over(
     })
 }
 
+fn may_call(way: IpAddr, tunnel: bool) -> bool {
+    is_at_home(way) || tunnel && is_shared(way)
+}
+
 /// All addresses are dialed beside each other, so that a dead one holds nothing up.
 struct Paths(JoinSet<Result<Box<dyn PathStream>, RuntimeError>>);
 
 impl Paths {
-    fn dial<'a>(ways: impl IntoIterator<Item = &'a SocketAddr>) -> Self {
+    fn dial<'a>(ways: impl IntoIterator<Item = &'a SocketAddr>, tunnel: bool) -> Self {
         let dial = |way: SocketAddr| async move {
             let dialer = DirectDialer::new().with_connect_timeout(CONNECT);
             dialer.connect(way).await
         };
-        let ways = ways.into_iter().filter(|way| is_at_home(way.ip()));
+        let ways = ways.into_iter().filter(|way| may_call(way.ip(), tunnel));
         Self(ways.take(MAX_ROUTE_SET_ROUTES).copied().map(dial).collect())
+    }
+
+    fn may_open(&self) -> bool {
+        !self.0.is_empty()
     }
 
     /// In the order in which they open. The rest is called off with this object.
@@ -233,19 +259,24 @@ impl Known {
     }
 
     /// Each call is one try.
-    pub fn dial(self) -> Dial {
+    pub fn dial(self, events: Arc<dyn LineEvents>) -> Dial {
         let known = Arc::new(self);
         Box::new(move || {
-            let known = known.clone();
-            Box::pin(async move { known.session().await })
+            let (known, events) = (known.clone(), events.clone());
+            Box::pin(async move { known.session(events.has_tunnel()).await })
         })
     }
 
-    async fn session(&self) -> Result<Session, NoSession> {
+    async fn session(&self, tunnel: bool) -> Result<Session, NoSession> {
         let mut last = WhyNot::NotReached;
-        let mut paths = Paths::dial(&self.at);
+        let mut paths = Paths::dial(&self.at, tunnel);
         while let Some(path) = paths.next().await {
-            match timeout(SESSION, self.over(path)).await {
+            let bound = if paths.may_open() {
+                ONE_OF_MORE
+            } else {
+                SESSION
+            };
+            match timeout(bound, self.over(path)).await {
                 Ok(Ok(Some(session))) => return Ok(session),
                 Ok(Ok(None)) => last = WhyNot::OtherKeyOrClock,
                 Ok(Err(e)) if e.refusal() == Some(RefusalReason::Revoked) => {
@@ -274,5 +305,22 @@ impl Known {
             roster: self.roster.clone(),
             now: Arc::new(now),
         }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_some_providers_give_out_is_called_only_in_a_tunnel() {
+        let [home, newer, shared, out] =
+            ["192.168.1.20", "fd7a:115c:a1e0::2", "100.64.0.2", "8.8.8.8"]
+                .map(|way| way.parse().unwrap());
+        for tunnel in [false, true] {
+            assert!(may_call(home, tunnel) && may_call(newer, tunnel));
+            assert_eq!(may_call(shared, tunnel), tunnel);
+            assert!(!may_call(out, tunnel));
+        }
     }
 }

@@ -239,6 +239,9 @@ mod tests {
         fn changed(&self, state: LineState) {
             let _ = self.0.send(state);
         }
+        fn has_tunnel(&self) -> bool {
+            false
+        }
     }
 
     const DIALING: (LineIs, WhyNot) = (LineIs::Dialing, WhyNot::Nothing);

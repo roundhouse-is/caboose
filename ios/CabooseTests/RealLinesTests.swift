@@ -59,6 +59,11 @@ private final class Here {}
             #expect(LineRules.answer(ok: c["status"]?.count == 200, body.encoded, id: "k-1") == ContractReading.read(ComputerCallResult.self, known.encoded), "\(c)")
         }
     }
+    @Test func aTunnelIsKnownByItsKindAndItsAddress() {
+        #expect(LineRules.isTunnel("utun4", [100, 64, 0, 2])); #expect(LineRules.isTunnel("utun0", [100, 127, 255, 255]))
+        // A mobile provider, another tunnel, and what only looks like one of these addresses.
+        for (network, address) in [("pdp_ip0", [100, 64, 0, 2]), ("utun4", [10, 8, 0, 2]), ("utun4", [100, 128, 0, 1]), ("utun4", [100, 63, 0, 1]), ("en0", [192, 168, 1, 7])] as [(String, [UInt8])] { #expect(!LineRules.isTunnel(network, address), "\(network) \(address)") }
+    }
     @Test func anAnswerIsOnlyAsLongAsThatQuestionNeeds() throws {
         let most = try #require(Self.vector("line")["most"]), short = try #require(most["short"]?.items).compactMap(\.text)
         #expect(["hello", "state", "call", "list"].map { most[$0]?.count } == [LineRules.hello, LineRules.state, LineRules.call, LineRules.list])
@@ -120,7 +125,8 @@ private final class Here {}
             var more: [String: @Sendable (Computer) throws -> Said] = [:], lives: [Said] = []
         }
         let its: Watched<Is>
-        private let events: any LineEvents, base: JSON
+        let events: any LineEvents
+        private let base: JSON
         init(_ events: any LineEvents, _ base: JSON, _ made: (inout Is) -> Void) {
             self.events = events; self.base = base
             var i = Is()
@@ -188,12 +194,12 @@ private final class Here {}
         }
     }
     private nonisolated final class Rig: Sendable {
-        struct Is { var computers: [String: Computer] = [:], made: @Sendable (inout Computer.Is) -> Void = { _ in }, meets: @Sendable () throws -> Paired = { Met("key-1") } }
+        struct Is { var tunnel = false, pairedInTunnel: Bool?, computers: [String: Computer] = [:], made: @Sendable (inout Computer.Is) -> Void = { _ in }, meets: @Sendable () throws -> Paired = { Met("key-1") } }
         let its = Watched(Is())
         let lines: RealLines
         init(front: Bool = true, back: Duration = .milliseconds(200)) throws {
             let base = try RealLinesTests.vector("standing")
-            lines = RealLines(model: "Pixel 9", back: back, pairs: { [its] _, _ in try its.value.meets() }) { [its] key, events in
+            lines = RealLines(model: "Pixel 9", back: back, tunnel: { [its] in its.value.tunnel }, pairs: { [its] _, tunnel, _ in its.change { $0.pairedInTunnel = tunnel }; return try its.value.meets() }) { [its] key, events in
                 if key == "none" { throw PairingFault.Failed }
                 let c = Computer(events, base, its.value.made)
                 its.change { $0.computers[key] = c }
@@ -536,6 +542,14 @@ private final class Here {}
         let rig = try Rig(), store = store(), computer = try await connected(rig, store), desk = desk(rig, store)
         computer.its.change { $0.more["call"] = { _ in throw RequestFault.TooLarge } }; #expect(await desk.remove("f-9") == .tooLarge)
         computer.its.change { $0.more["call"] = { _ in Said(413, #"{"why":"tooLong"}"#).ends() } }; #expect(await desk.remove("f-9") == .tooLarge)
+    }
+
+    /// The line asks before each try, because a tunnel can be switched on at any time.
+    @Test func theLineHearsWhetherThereIsATunnel() async throws {
+        let rig = try Rig(), computer = try await connected(rig, store())
+        #expect(rig.its.value.pairedInTunnel == false); #expect(!computer.events.hasTunnel())
+        rig.its.change { $0.tunnel = true }; #expect(computer.events.hasTunnel())
+        _ = try await rig.lines.meet(Self.code); #expect(rig.its.value.pairedInTunnel == true)
     }
 
     /// The first computers offer folders alone. One that has more to offer later changes nothing here by itself.
