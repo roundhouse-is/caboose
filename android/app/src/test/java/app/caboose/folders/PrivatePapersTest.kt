@@ -370,6 +370,16 @@ class PrivatePapersTest {
         val a = photo("p1.jpg", 200, 100); val b = photo("p2.jpg", 200, 100, Color.GREEN); val open = bill(a, b); assertFalse(asks(open)); make(a); assertTrue("a word that comes later on its main page", asks(open)); make(a, false)
         val c = photo("p3.jpg", 200, 100, Color.CYAN); make(b); val shut = bill(c, b); assertTrue("another page", asks(shut)); assertFalse(asks(c))
     }
+    /** A row to unlock is no page under the lock, so nobody leaves one after it. */
+    @Test fun theFiveMinutesAfterAnUnlockFollowTheSharedCases() {
+        shadowOf(ctx.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(true); val was = AppLock.clock; var now = 1_000L
+        try { for (c in Json.parseToJsonElement(javaClass.getResource("/lock.json")!!.readText()).jsonObject.cases("opens")) {
+            AppLock.forgetOpen(); now = 1_000L; AppLock.clock = { now }
+            repeat(c.n("screens").toInt()) { AppLock.enterScreen(ctx) }; AppLock.unlock(ctx)
+            c["shows"]?.let { now = 1_000L + it.jsonPrimitive.long; AppLock.enterScreen(ctx) }
+            now = 1_000L + c.n("after"); assertEquals(c.s("name"), c.b("shut"), AppLock.shut(ctx))
+        } } finally { AppLock.clock = was; AppLock.forgetOpen() }
+    }
     /** Two files with the same words, such as two copies of a form: the word on one is none on the other. */
     @Test fun twoFilesWithTheSameWordsKeepTheirOwnWord() = runBlocking {
         val f = folder("New job"); val m = mail(f); val a = paper(f, "A.pdf", "%PDF a", "Form 7", m); val b = paper(f, "B.pdf", "%PDF b", "Form 7", m)

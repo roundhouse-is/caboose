@@ -188,6 +188,8 @@ nonisolated struct AppLockState: Equatable, Sendable {
         let ok = await evaluate(reason)
         if ok {
             state.unlock(at: timestamp)
+            // With no page under the lock on the screen, as after a tap on a row, there is none to leave, so the five minutes start now.
+            if screens.isEmpty { state.leave(at: timestamp) }
             revision += 1
         }
         return ok

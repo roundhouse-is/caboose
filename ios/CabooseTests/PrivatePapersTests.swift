@@ -223,6 +223,21 @@ import UIKit
         a.lock.noteBackground(); phone.now += 301
         #expect(a.lock.isShut && a.hides(true))
     }
+    /// A row to unlock is no page under the lock, so nobody leaves one after it.
+    @Test func theFiveMinutesAfterAnUnlockFollowTheSharedCases() async throws {
+        let all = try #require(try vectors("lock")["opens"]?["cases"]?.items)
+        #expect(!all.isEmpty)
+        for c in all {
+            final class Clock { var now = Date(timeIntervalSince1970: 1_000) }
+            let clock = Clock(), lock = AppLock(now: { clock.now }, evaluate: { _ in true }, canEvaluate: { true })
+            func after(_ k: String) -> Date? { c[k]?.count.map { Date(timeIntervalSince1970: 1_000 + Double($0) / 1_000) } }
+            for _ in 0..<(c["screens"]?.count ?? 0) { lock.screenShowed(UUID()) }
+            #expect(await lock.unlock())
+            if let at = after("shows") { clock.now = at; lock.screenShowed(UUID()) }
+            clock.now = try #require(after("after"))
+            #expect(lock.isShut == c["shut"]?.flag, "\(c["name"]?.text ?? "")")
+        }
+    }
     /// Only the screen asks: a chat answers from the words of a private paper while the lock is shut, and from Your health nothing.
     @Test func aChatAnswersFromAPrivatePaperWhileLockedAndNotFromYourHealth() async throws {
         let a = try phone(AppLock(evaluate: { _ in false }, canEvaluate: { true })), words = "The trial period ends on 30 June 2027"

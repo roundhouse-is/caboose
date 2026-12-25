@@ -96,6 +96,15 @@
       }
     ]
   },
+  "opens": {
+    "how": "The five minutes after an unlock. screens: pages under the lock that are on view when it opens; none when only a row was tapped. shows: when a page under the lock opens after it, absent for never. after: ms since the unlock, in which the app stays on the screen. shut: the lock at that time.",
+    "cases": [
+      {"name": "a row was tapped, a moment before the end", "screens": 0, "after": 299999, "shut": false},
+      {"name": "a row was tapped, five minutes later", "screens": 0, "after": 300000, "shut": true},
+      {"name": "a page under the lock is on view", "screens": 1, "after": 600000, "shut": false},
+      {"name": "a page under the lock was opened in that time", "screens": 0, "shows": 60000, "after": 600000, "shut": false}
+    ]
+  },
   "covers": {
     "how": "What one lock covers while it is on and the phone has a screen lock. Every folder of kind health, its page and all its sheets, Explain chats on its papers, and chats begun on it. Your turn rows and reminders stay outside.",
     "cases": [

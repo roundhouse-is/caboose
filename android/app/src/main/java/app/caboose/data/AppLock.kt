@@ -93,8 +93,9 @@ object AppLock {
     /** Nothing changes when the five minutes end, so what hides on an open page asks to be looked at again. */
     fun look() = bump()
 
+    /** With no locked screen on view, as after a tap on a row, there is none to leave, so the five minutes start now. */
     fun unlock(ctx: Context) {
-        openedAt = clock(); leftAt = 0L; bump()
+        openedAt = clock(); leftAt = if (activeScreens == 0) openedAt else 0L; bump()
     }
 
     /** A locked screen is on view. Showing it again within five minutes clears the leave. */
