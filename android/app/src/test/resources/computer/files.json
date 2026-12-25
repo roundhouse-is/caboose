@@ -62,6 +62,7 @@
   "longNames": [
     { "letter": "x", "times": 300, "end": ".pdf", "left": 193 },
     { "letter": "😀", "times": 100, "end": ".jpg", "left": 48 },
+    { "letter": "x", "times": 300, "end": ".😀😀😀😀😀😀", "left": 172 },
     { "letter": "x", "times": 300, "end": "", "left": 197 },
     { "letter": "x", "times": 196, "end": ".pdf", "left": 196 }
   ],

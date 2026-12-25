@@ -58,8 +58,8 @@ object ComputerFileRules {
         return to
     }
 
-    /** With its dot, or empty. */
-    private fun ending(name: String) = name.lastIndexOf('.').let { i -> if (i > 0 && name.length - i in 2..11) name.substring(i) else "" }
+    /** With its dot, or empty. Counted in signs as on the iPhone, because some take two places here. */
+    private fun ending(name: String) = name.lastIndexOf('.').let { i -> if (i > 0 && name.codePointCount(i, name.length) in 2..11) name.substring(i) else "" }
 
     /** [name] with a number when there is one of that name already. */
     fun unique(name: String, taken: Collection<String>): String {
