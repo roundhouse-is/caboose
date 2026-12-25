@@ -35,13 +35,13 @@ object RtWire {
     /**
      * What a session is opened with. [own]: the server stated that it hears no turns. Such a server takes no answers as items either, so
      * the chat goes in the instructions, and it writes its words down only as text beside the sound, so both are asked for, unless [text]
-     * is false because it refused that.
+     * is false because it refused that. Its instructions leave out the tools of the chat model, see [app.caboose.agent.ContextEngine.withoutTools].
      */
     fun sessionUpdate(c: RtConfig, own: Boolean = false, text: Boolean = true): JsonObject = buildJsonObject {
         put("type", "session.update")
         putJsonObject("session") {
             put("type", "realtime")
-            put("instructions", if (own) c.instructions + app.caboose.agent.LiveText.earlier(c.history) else c.instructions)
+            put("instructions", if (own) app.caboose.agent.ContextEngine.withoutTools(c.instructions) + app.caboose.agent.LiveText.earlier(c.history) else c.instructions)
             putJsonArray("output_modalities") { if (own && text) add("text"); add("audio") }
             putJsonObject("audio") {
                 putJsonObject("input") {

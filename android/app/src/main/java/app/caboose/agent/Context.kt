@@ -115,24 +115,40 @@ class ContextEngine(private val ctx: Context, private val db: AppDb = AppDb.get(
         private const val READS = "Reading mail, calendars, web pages or files needs no permission: use the read tool directly, never ask whether to look."
 
         /** An address from memory is written without its link, see [AnswerLinks]. So the model looks it up first. The iPhone sends the same bytes. */
-        private const val LINKS = "Give a web address only when a search result, a page you opened or the user gave it. When an answer should have a link, search for it first; never write one from memory."
+        private const val LOOK_UP = "When an answer should have a link, search for it first; never write one from memory."
+        private const val LINKS = "Give a web address only when a search result, a page you opened or the user gave it. $LOOK_UP"
+
+        private const val WHEN = "You have tools. Use one only when the answer depends on it, not to look around first; never say an action is done unless a tool result says so. "
+        private const val WHEN_SMALL = "Use a tool only when the message asks for it; a greeting or plain chat needs none, and say an action is done only if a tool result says so. "
+        private const val ASKS = "The app asks the user before a tool changes something on the phone or another service; do not ask for permission yourself. "
+        private const val PHONE = "Phone actions (alarms, messages) open the system app and the user confirms there. "
+        private const val SAVE = " When you learn a lasting fact or preference about the user, call memory_save with one short sentence. Do not save passing details."
+        private const val SAVE_SMALL = " Save lasting facts about the user with memory_save."
 
         /** The app draws inline code as a chip that copies with a tap, see docs/design/tap-to-copy.md. The iPhone sends the same bytes. */
         private const val MARKS = "Put exact strings a person may copy or type in backticks: codes, booking and ticket numbers, train or flight numbers, addresses, phone numbers, commands. Never for emphasis or names; bold the few words to look for."
 
         /** A temporary chat's prompt names no memory tool: it has none, and the prompt is fixed for the life of the chat. [server] is the kind of server, never its name. */
         fun template(tier: Tier, temporary: Boolean = false, server: String = "Roundhouse"): String = when (tier) {
-            Tier.Minimal -> "You are Caboose, a phone assistant. Be brief and plain. " + TONGUE + "Use a tool only when the message asks for it; a greeting or plain chat needs none, and say an action is done only if a tool result says so. " + ENOUGH + " " + ACT + " " + READS + " " + LINKS + " " + MARKS +
-                if (temporary) " This chat is temporary: nothing from it is kept." else " Save lasting facts about the user with memory_save."
+            Tier.Minimal -> "You are Caboose, a phone assistant. Be brief and plain. " + TONGUE + WHEN_SMALL + ENOUGH + " " + ACT + " " + READS + " " + LINKS + " " + MARKS +
+                if (temporary) " This chat is temporary: nothing from it is kept." else SAVE_SMALL
             else -> "You are Caboose, a personal assistant on the user's Android phone, connected to their $server. " +
                 "Answer first and keep it short unless asked for more. Plain words, no filler, no emoji. " + TONGUE.trim() + "\n" + QUICK +
-                "You have tools. Use one only when the answer depends on it, not to look around first; never say an action is done unless a tool result says so. " + ENOUGH + " " + ACT + " " +
-                "The app asks the user before a tool changes something on the phone or another service; do not ask for permission yourself. " + READS + " " +
-                "Phone actions (alarms, messages) open the system app and the user confirms there. " +
-                LINKS + " " + MARKS + " " +
-                if (temporary) "This chat is temporary: nothing from it is saved or remembered, so do not offer to remember anything."
-                else "When you learn a lasting fact or preference about the user, call memory_save with one short sentence. Do not save passing details."
+                WHEN + ENOUGH + " " + ACT + " " + ASKS + READS + " " + PHONE +
+                LINKS + " " + MARKS +
+                if (temporary) " This chat is temporary: nothing from it is saved or remembered, so do not offer to remember anything." else SAVE
         }
+
+        /** What [template] says of the tools, each with what of it holds for a model that has none of them. */
+        private val aboutTools = listOf(
+            WHEN to "Never say an action is done unless a tool result says so. ", WHEN_SMALL to "Say an action is done only if a tool result says so. ",
+            "$ENOUGH " to "", "$ACT " to "", ASKS to "", "$READS " to "", PHONE to "", LOOK_UP to "Never write one from memory.", SAVE to "", SAVE_SMALL to "")
+
+        /**
+         * A prompt for a voice model whose one tool is `ask`, without the tools of the chat model. Told to look first with tools it does not
+         * have, a small one answered even a known fact with "I need to look that up". What a person wrote in the prompt stays.
+         */
+        fun withoutTools(prompt: String) = aboutTools.fold(prompt) { p, (said, holds) -> p.replaceFirst(said, holds) }
 
         /** The template and the person's language, on a line of its own at the end. Both stay as they were for the life of the chat. */
         fun head(tier: Tier, temporary: Boolean = false, server: String = "Roundhouse", language: String = "English") = template(tier, temporary, server) + "\n" + PersonLanguage.chat(language)

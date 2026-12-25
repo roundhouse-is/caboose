@@ -79,7 +79,7 @@ sequenceDiagram
 | Key | The server's own key in the upgrade request, sealed as for every request. Client secrets are for browsers and are not used |
 | Opening | The session goes on at `session.created` and `session.updated`. 15 s only bound a server that never answers |
 | Pings | Every 20 s on the socket |
-| Instructions | The chat's frozen system prompt from the [context engine](context-engine.md), byte for byte, then one fixed line that the person is talking by voice in Live on their phone, the model hears their audio directly, answers as in a spoken conversation, briefly, never says it cannot hear them, and a word that looks wrong may be misheard. Sent once per session, so the session stays stable; the chat keeps the frozen prompt without it |
+| Instructions | The chat's frozen system prompt from the [context engine](context-engine.md), then one fixed line that the person is talking by voice in Live on their phone, the model hears their audio directly, answers as in a spoken conversation, briefly, never says it cannot hear them, and a word that looks wrong may be misheard. Sent once per session, so the session stays stable; the chat keeps the frozen prompt without it. A [server without turn detection](#a-server-without-turn-detection) gets fewer words |
 | Tools | The one tool `ask`, in every session, see below |
 | Room | Prompt, `ask` and room for one answer (the tier's most output, at most 4096 tokens) must fit 85% of the model's window. The oldest history goes first. Where they do not fit, Live takes the loop |
 | History | The chat's replayed text as user and assistant items. Before the person's words stands the day they were said, like `[Thu 24 Dec 2026]`, so that "tomorrow" in them still means a day |
@@ -99,6 +99,7 @@ A server such as llama.cpp states `turn_detection` null: it takes every sound in
 | Part | Rule |
 |---|---|
 | Opening | After the `session.updated` that states null, a second `session.update` goes before any sound, and the session is ready at its answer. It has no `turn_detection` and no transcription, and asks for text with the sound, since such a server writes its words down only as text. Where text and sound together are refused, sound alone is asked for |
+| Instructions | Without what the prompt says of the tools of the chat model, since the voice model has only `ask` (`withoutTools`). In both sizes of the prompt it still says never to claim an action without a tool result, never to write an address from memory, and that a temporary chat keeps nothing. The `untold` words of `live.json` hold both phones to it |
 | History | Such a server takes no assistant items, so the chat's turns go at the end of the instructions: the newest that fit in 6000 characters, at most 800 of each |
 | Where words begin | `TurnEar` hears with the `Ear` of the loop, and only what `EchoGuard` says is not the answer. Six parts louder than the room (240 ms) with no pause of 500 ms between them begin the words; the 200 ms before them go too. Nothing is sent while nobody speaks |
 | Where words end | After 500 ms of quiet, or 60 s: `input_audio_buffer.commit`, then the tail and `response.create`. Sound that was no louder than the room after all, or that a mute cut off, gets `input_audio_buffer.clear` and no answer |
@@ -111,7 +112,7 @@ A server such as llama.cpp states `turn_detection` null: it takes every sound in
 
 The `own`, `ear` and `earlier` cases of `realtime.json` hold both phones to it.
 
-Both apps talked with the real llama.cpp server (build b13712, LFM3-Audio 2B in Q4_K_M, December 2026), by its address alone. What it sent agrees with the rules above and with the stand-ins. The first event of an answer came about 0.1 seconds after `response.create`, so a person waits for the 500 ms of quiet and little more. That model is weak at asking for help: of 7 requests that need `ask`, it called it for 0 to 4, whatever the instructions, the words about the tool and the place of the tail were, and else it said that it would look.
+Both apps talked with the real llama.cpp server (build b13712, LFM3-Audio 2B in Q4_K_M, December 2026), by its address alone. What it sent agrees with the rules above and with the stand-ins. The first event of an answer came about 0.1 seconds after `response.create`, so a person waits for the 500 ms of quiet and little more. That model is weak at asking for help: of 7 requests that need `ask`, it called it for 0 to 4, whatever the instructions, the words about the tool and the place of the tail were, and else it said that it would look. With the paragraph about tools it answered 2 of 8 plain questions, and without the whole paragraph 6. The cut that is made now leaves three short sentences of it, and was not measured.
 
 ## Speaking over, echo and captions
 

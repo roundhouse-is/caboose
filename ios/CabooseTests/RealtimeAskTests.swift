@@ -38,9 +38,28 @@ import Testing
         try a.connect(url: server.url, key: "", list: ModelList.parse(Data(Self.models.utf8), url: server.url), chatModel: "auto")
         let m = try #require(a.list?.models.first { $0.id == "talk-2b" })
         let setup = try #require(await ChatModel(a).realtimeSetup(m))
-        #expect(setup.config.instructions == setup.system + "\n\n" + LiveText.instructions)
-        #expect(setup.config.instructions.contains(LiveText.instructions) && !setup.system.contains(LiveText.instructions))
+        #expect(setup.config.instructions == setup.system + "\n\n" + LiveText.instructions, "others get the whole prompt")
+        #expect(!setup.system.contains(LiveText.instructions))
         #expect(RealtimeTalk(setup.config).update["session"]?["instructions"]?.text == setup.config.instructions)
+    }
+
+    /// Only a server that hears no turns, such as llama.cpp, gets fewer words, and never without those about what was done and what is kept.
+    @Test func theVoiceModelIsNotToldOfToolsItLacksWhereItHearsNoTurns() throws {
+        let words = try #require(try vectors("live")["untold"])
+        func all(_ k: String) -> [String] { (words[k]?.items ?? []).compactMap(\.text) }
+        #expect(!all("gone").isEmpty && !all("kept").isEmpty)
+        let opened = ["created", "updated"].compactMap { JSON.parse(#"{"type":"session.\#($0)","session":{"audio":{"input":{"turn_detection":null},"output":{"format":{"type":"audio/pcm","rate":24000}}}}}"#) }
+        for tier in [Budget.Tier.full, .minimal] { for temporary in [false, true] {
+            let system = Prompt.system(tier: tier, temporary: temporary, roundhouse: false, language: "English", instructions: "Call me Müller. 🙂", memories: [])
+            var talk = RealtimeTalk(.init(instructions: LiveText.inSession(system), tools: [], history: []))
+            #expect(talk.update["session"]?["instructions"]?.text == system + "\n\n" + LiveText.instructions, "others get the whole prompt")
+            for e in opened { _ = talk.take(.server(e)) }
+            #expect(talk.own)
+            let told = try #require(talk.update["session"]?["instructions"]?.text)
+            for w in all("gone") { #expect(!told.contains(w), "\(tier) \(temporary): \(w)") }
+            for w in all("kept") + (temporary ? all("temporary") : []) + ["Call me Müller. 🙂"] { #expect(told.contains(w), "\(tier) \(temporary): \(w)") }
+            #expect(!told.contains("  ") && !told.contains(" \n"), "no gaps")
+        } }
     }
 
     /// A link that nothing gave is never in the store, not even for a moment. One that the chat model's answer named stays.

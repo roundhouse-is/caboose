@@ -2,6 +2,7 @@ package app.caboose.agent
 
 import app.caboose.agent.Fixtures.tool
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.*
@@ -124,6 +125,21 @@ class PlanTest {
         assertEquals(live.getValue("instructions").jsonPrimitive.content, LiveText.INSTRUCTIONS)
         assertEquals(live.getValue("placeholder").jsonPrimitive.content, LiveText.NO_TRANSCRIPT)
         assertEquals(live.getValue("spoken").jsonPrimitive.content, LiveText.SPOKEN_TURN)
+    }
+    /** Only a server that hears no turns, such as llama.cpp, gets fewer words, and never without those about what was done and what is kept. */
+    @Test fun theVoiceModelIsNotToldOfToolsItLacksWhereItHearsNoTurns() {
+        val words = Json.parseToJsonElement(javaClass.getResource("/live.json")!!.readText()).jsonObject.getValue("untold").jsonObject
+        fun all(k: String) = words.getValue(k).jsonArray.map { it.jsonPrimitive.content }
+        for (tier in listOf(Tier.Full, Tier.Minimal)) for (temporary in listOf(false, true)) {
+            val chat = ContextEngine.head(tier, temporary) + "\n\nUser instructions:\nCall me Müller. 🙂"
+            val c = app.caboose.realtime.RtConfig(LiveText.instructions(chat), kotlinx.serialization.json.JsonArray(emptyList()), emptyList(), 24_000, 4, null)
+            fun told(own: Boolean) = app.caboose.realtime.RtWire.sessionUpdate(c, own).getValue("session").jsonObject.getValue("instructions").jsonPrimitive.content
+            assertEquals("others get the whole prompt", chat + "\n\n" + LiveText.INSTRUCTIONS, told(own = false))
+            val own = told(own = true)
+            for (w in all("gone")) assertFalse("$tier $temporary: $w", w in own)
+            for (w in all("kept") + (if (temporary) all("temporary") else emptyList()) + "Call me Müller. 🙂") assertTrue("$tier $temporary: $w", w in own)
+            assertFalse("no gaps", "  " in own || " \n" in own)
+        }
     }
     @Test fun withTailAppendsToPlainAndFirstTextPartOnly() {
         val plain = kotlinx.serialization.json.buildJsonObject { put("role", kotlinx.serialization.json.JsonPrimitive("user")); put("content", kotlinx.serialization.json.JsonPrimitive("hi")) }

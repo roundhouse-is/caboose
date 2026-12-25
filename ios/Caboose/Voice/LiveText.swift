@@ -12,6 +12,7 @@ nonisolated enum LiveText {
     static let spokenTurn = "[The person spoke in Live, and speech recognition did not write down their words.]"
 
     static func shown(_ text: String) -> String { text == noTranscript ? spokenTurn : text }
+    /// The instructions of a realtime session: the prompt of the chat and that line. A server that hears no turns gets it without the tools, see `Prompt.withoutTools`.
     static func inSession(_ system: String) -> String { system + "\n\n" + instructions }
 
     /// The line before `earlier`.

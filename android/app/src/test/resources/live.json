@@ -2,6 +2,12 @@
  "about": "The words a spoken Live turn adds, the same bytes in both apps. tail is the fixed line at the tail of the loop's spoken user message; instructions is the line in a realtime session's instructions; placeholder is the stored text of a turn with no transcript, which reads to the model as spoken.",
  "tail": "[Live: the person is talking to you by voice in Live on their phone. Their words were heard through the microphone and written down by speech recognition, and your answer will be spoken aloud. Answer as in a spoken conversation, briefly. Never say you cannot hear them; a word that looks wrong may be misheard.]",
  "instructions": "The person is talking to you by voice in Live on their phone. Their words are heard through the microphone, and your answer is spoken aloud. Answer as in a spoken conversation, briefly. Never say you cannot hear them; a word that looks wrong may be misheard.",
+ "untold": {
+  "about": "What a voice model with the one tool ask is not told where it takes instructions badly, and what every prompt keeps. temporary is kept in a temporary chat.",
+  "gone": ["You have tools", "Use a tool only", "Use one only", "call a further tool", "call its tool", "asks the user before a tool", "use the read tool", "search for it first", "memory_save"],
+  "kept": ["ay an action is done", "Give a web address only when", "The person is talking to you by voice"],
+  "temporary": ["This chat is temporary: nothing from it is"]
+ },
  "placeholder": "[Spoken]",
  "spoken": "[The person spoke in Live, and speech recognition did not write down their words.]"
 }

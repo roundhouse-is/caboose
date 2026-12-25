@@ -438,8 +438,8 @@ nonisolated struct RealtimeTalk {
         if !own { input.append(("turn_detection", .object(turns.map { JSON.Field($0.0, $0.1) }))) }
         if !own, let t = config.transcribe { input.append(("transcription", .obj(("model", .string(t))))) }
         // A server that hears no turns takes no answers as items either, so the chat goes in the instructions, and it writes its words down only
-        // as text beside the sound, so both are asked for, unless it refused that.
-        var session: [(String, JSON)] = [("type", .string("realtime")), ("instructions", .string(config.instructions + (own ? LiveText.earlier(config.history) : ""))),
+        // as text beside the sound, so both are asked for, unless it refused that. It is not told of tools the voice model does not have.
+        var session: [(String, JSON)] = [("type", .string("realtime")), ("instructions", .string(own ? Prompt.withoutTools(config.instructions) + LiveText.earlier(config.history) : config.instructions)),
             ("output_modalities", .array((own && both ? [.string("text")] : []) + [.string("audio")])),
             ("audio", .obj(("input", .object(input.map { JSON.Field($0.0, $0.1) })), ("output", .obj(("format", format)))))]
         if !config.tools.isEmpty { session += [("tools", .array(config.tools)), ("tool_choice", .string("auto"))] }
