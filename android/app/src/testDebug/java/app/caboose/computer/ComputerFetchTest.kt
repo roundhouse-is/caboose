@@ -86,6 +86,20 @@ class ComputerFetchTest {
         assertEquals(not(ComputerDesk.Said.TooOld), end("anyfile+tooold", fetch(found))); assertEquals(not(ComputerDesk.Said.NotSwitchedOn), end("fetch", fetch(found)))
     }
 
+    /** Asking for the hand covers the app, so the page is in front again each time. That is no wish for another try. */
+    @Test fun onlyATapAsksForTheHandAgain() = runBlocking<Unit> {
+        connect(); val desk = desk(); val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<Application>()
+        pretend.set("anyfile"); val found = (desk.find("notes", pretend.public()!!) as ComputerDesk.Said.Found).found
+        var hands = 0; lateinit var f: ComputerFetch; var under = {}
+        val hand = object : PickKey by pretend { override suspend fun sign(text: String, file: String, from: String): String? { check(++hands < 5) { "asked again and again" }; under(); f.back(); return pretend.sign(text, file, from) } }
+        f = ComputerFetch.of(ctx, desk, PretendComputers.FIRST, found.list, found.files.first(), hand, "Studio")
+        under = { pretend.set("off") }; f.go()
+        assertEquals(ComputerFetch.Why.There(ComputerDesk.Said.NotReached), f.why); assertEquals(1, hands)
+        pretend.set("anyfile"); under = {}; f.back(); assertEquals("coming back asks nobody", 1, hands)
+        // It breaks off in the middle, and the rest needs no hand.
+        under = { pretend.set("anyfile+cut") }; f.go(); assertEquals(2, hands); assertEquals(2, from.size); assertEquals(PretendComputers.NOTES, f.here.file.readText()); f.close()
+    }
+
     @Test fun aTapBringsTheFileAndLeavingTakesItAway() = runBlocking {
         connect(); val f = fetch("Notes.txt"); assertEquals(emptyList<String>(), opened)
         f.go()

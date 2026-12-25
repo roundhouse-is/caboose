@@ -206,40 +206,48 @@ actor ComputerPart {
     @ObservationIgnored private var sum = ""
     /// The size of that file, and until the computer named it the one in the list.
     @ObservationIgnored private var total: Int64
+    /// Whether `ask` asks the person for face, finger or code. It does so only after a tap, because that alone puts the page to the front again.
+    private let confirms: Bool
+    /// Whether the computer may still be asked for the file, see `confirms`.
+    @ObservationIgnored private var mayAsk = true
+    private var goesOn: Bool { !confirms || parcel != nil }
 
     init(_ item: ComputerItem, ask: @escaping () async -> ComputerDesk.Said, bytes: @escaping (ComputerId, Int64, @escaping @MainActor (Data) async throws -> Void) async -> ComputerDesk.Said,
-         have: @escaping (ComputerId) async -> Void, part: ComputerPart, free: @escaping () -> Int64, mobile: @escaping () async -> Bool, paused: @escaping () async -> ComputerDesk.Said? = { nil }) {
-        self.item = item; self.ask = ask; self.bytes = bytes; self.have = have; self.part = part; self.free = free; self.mobile = mobile; self.paused = paused
+         have: @escaping (ComputerId) async -> Void, part: ComputerPart, free: @escaping () -> Int64, mobile: @escaping () async -> Bool, paused: @escaping () async -> ComputerDesk.Said? = { nil }, confirms: Bool = false) {
+        self.confirms = confirms; self.item = item; self.ask = ask; self.bytes = bytes; self.have = have; self.part = part; self.free = free; self.mobile = mobile; self.paused = paused
         name = ComputerFileRules.name(item.name); total = item.bytes
     }
     convenience init(_ desk: ComputerDesk, _ folder: ComputerId, _ item: ComputerItem) { self.init(desk, item) { await desk.open(folder, item.path) } }
     /// One that was found anywhere. The person confirms it each time that the computer is asked for it.
     convenience init(_ desk: ComputerDesk, computer: ComputerId, list: ComputerId, _ file: ComputerFoundFile, key: any PickKey, from: String) {
-        self.init(desk, ComputerItem(name: file.name, path: file.name, files: nil, bytes: file.bytes, changed: file.changed)) {
+        self.init(desk, ComputerItem(name: file.name, path: file.name, files: nil, bytes: file.bytes, changed: file.changed), confirms: true) {
             guard let text = ContractRules.pickText(computer: computer, list: list, file: file.file), let proof = await key.sign(text, file: file.name, from: from) else { return .notConfirmed }
             return await desk.take(list, file.file, proof: proof)
         }
     }
-    private convenience init(_ desk: ComputerDesk, _ item: ComputerItem, ask: @escaping () async -> ComputerDesk.Said) {
+    private convenience init(_ desk: ComputerDesk, _ item: ComputerItem, confirms: Bool = false, ask: @escaping () async -> ComputerDesk.Said) {
         self.init(item, ask: ask, bytes: { await desk.bytes($0, from: $1, take: $2) }, have: { await desk.have($0) }, part: .new(),
-                  free: { ComputerBuild.free ?? Self.room }, mobile: { if let set = ComputerBuild.mobile { set } else { await Self.costs() } }, paused: { await desk.paused() })
+                  free: { ComputerBuild.free ?? Self.room }, mobile: { if let set = ComputerBuild.mobile { set } else { await Self.costs() } }, paused: { await desk.paused() }, confirms: confirms)
     }
     private static var room: Int64 { (try? URL.cachesDirectory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage ?? .max }
     /// Mobile data, a hotspot and anything else that costs.
     private static func costs() async -> Bool { for await p in NWPathMonitor() { return p.isExpensive }; return false }
 
     /// Begins, or goes on from where it is. A second tap while it runs does nothing. `mobileToo`: the person said yes to mobile data.
-    func go(mobileToo: Bool = false) async {
+    func go(mobileToo: Bool = false) async { await go(mobileToo: mobileToo, tapped: true) }
+    private func go(mobileToo: Bool, tapped: Bool) async {
         if run != nil || left { return }
         if case .here = step { return }
         if mobileToo { agreed = true }
         returned = false
         let mine = Task {
+            var asks = tapped || !confirms
             repeat {
                 if returned { returned = false }
+                mayAsk = asks; asks = !confirms
                 do { step = try await fetch() } catch { step = .not(free() < ComputerFileRules.spare ? .noSpaceHere(parcel?.bytes ?? item.bytes) : .notWritten) }
                 await part.close()
-            } while returned && lost && !Task.isCancelled
+            } while returned && lost && goesOn && !Task.isCancelled
             if case .here = step, let parcel { await have(parcel.parcel) }
         }
         run = mine
@@ -251,7 +259,7 @@ actor ComputerPart {
 
     /// The app is in front again, or a pause is over. What ended with the connection in the meantime goes on by itself. The phone can hear of the
     /// break only after this.
-    func back() async { if run != nil { returned = true } else if lost || pauses { await go() } }
+    func back() async { if run != nil { returned = true } else if goesOn, lost || pauses { await go(mobileToo: false, tapped: false) } }
     private var pauses: Bool { if case .not(.there(let said)) = step { said.isPause } else { false } }
 
     /// See `ComputerPart`.
@@ -274,6 +282,7 @@ actor ComputerPart {
                 step = has == 0 ? .asking : .going(min(has, total), of: total)
                 // The computer reads all of a file before it answers, so the size in the list spares a person that wait.
                 if free() - ComputerFileRules.spare < max(item.bytes, 0) - has { return .not(.noSpaceHere(item.bytes)) }
+                mayAsk = !confirms
                 let said = await ask()
                 guard case .ready(let new) = said else { return await not(said, total) }
                 guard new.bytes >= 0 else { return .not(.there(.failed)) }
@@ -298,7 +307,7 @@ actor ComputerPart {
                 }
                 if tooMuch { return await damaged() }
                 if let fault { throw fault }
-                if said == .notThere, anew { anew = false; parcel = nil; continue }
+                if said == .notThere, anew { anew = false; parcel = nil; if mayAsk { continue }; return await not(.notReached, p.bytes) }
                 if said != .done { return await not(said, p.bytes) }
                 if here < p.bytes { return await not(.notReached, p.bytes) }
             }

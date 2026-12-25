@@ -41,6 +41,33 @@ private final class Here {}
         await one.close()
     }
 
+    /// The hand of the person, counted. `under` happens while it is asked for.
+    @MainActor private final class Hand: PickKey {
+        let real: PretendComputers
+        var hands = 0, under: () -> Void = {}, back: () async -> Void = {}
+        init(_ real: PretendComputers) { self.real = real }
+        @MainActor func open() async -> String? { await real.open() }
+        @MainActor func sign(_ text: String, file: String, from: String) async -> String? {
+            hands += 1
+            if hands > 4 { Issue.record("asked again and again"); back = {} }
+            under(); await back()
+            return await real.sign(text, file: file, from: from)
+        }
+    }
+    /// Face ID covers the app, so the page is in front again each time. That is no wish for another try.
+    @Test(.timeLimit(.minutes(1))) func onlyATapAsksForTheHandAgain() async throws {
+        let real = try await connect(), desk = ComputerDesk(store, PretendComputers.first, line: { _, _ in real }, now: { 1_798_100_000 }), hand = Hand(pretend)
+        pretend.set("anyfile")
+        guard case .found(let found) = await desk.find("notes", pickKey: try #require(await pretend.open())) else { Issue.record("nothing was found"); return }
+        let f = ComputerFetch(desk, computer: PretendComputers.first, list: found.list, found.files[0], key: hand, from: "Studio")
+        hand.back = { await f.back() }
+        hand.under = { [pretend] in pretend.set("off") }; await f.go()
+        #expect(f.step == .not(.there(.notReached)) && hand.hands == 1)
+        pretend.set("anyfile"); hand.under = {}; await f.back(); #expect(hand.hands == 1, "coming back asks nobody")
+        // It breaks off in the middle, and the rest needs no hand.
+        hand.under = { [pretend] in pretend.set("anyfile+cut") }; await f.go(); #expect(hand.hands == 2 && real.from.count == 2); #expect(try text(f) == PretendComputers.notes); await f.close()
+    }
+
     // MARK: The rules, as on Android
 
     private func files() throws -> JSON {

@@ -110,6 +110,8 @@ class ComputerFetch(
     private val opens: (File) -> Boolean = { true },
     /** Whether the computer paused, asked when the bytes end too early. */
     private val paused: suspend () -> ComputerDesk.Said.Paused? = { null },
+    /** Whether [ask] asks the person for face, finger or PIN. It does so only after a tap, because that alone puts the page to the front again. */
+    private val confirms: Boolean = false,
 ) {
     sealed interface Step {
         data object Asking : Step
@@ -143,13 +145,18 @@ class ComputerFetch(
     /** The size of that file, and until the computer named it the one in the list. */
     private var total = item.bytes
     private val part = File(dir, "part")
+    /** Whether the computer may still be asked for the file, see [confirms]. */
+    private var mayAsk = true
+    private val goesOn get() = !confirms || parcel != null
 
     /** Begins, or goes on from where it is. A second tap while it runs does nothing. [mobileToo]: the person said yes to mobile data. */
-    suspend fun go(mobileToo: Boolean = false) = withContext(Dispatchers.IO) {
+    suspend fun go(mobileToo: Boolean = false) = run(mobileToo, tapped = true)
+    private suspend fun run(mobileToo: Boolean, tapped: Boolean) = withContext(Dispatchers.IO) {
+        var asks = tapped || !confirms
         do {
             if (!one.tryLock()) return@withContext
-            try { once(mobileToo) } finally { one.unlock() }
-        } while (returned && lost)
+            try { mayAsk = asks; asks = !confirms; once(mobileToo) } finally { one.unlock() }
+        } while (returned && lost && goesOn)
     }
     private suspend fun once(mobileToo: Boolean) {
         returned = false
@@ -163,7 +170,7 @@ class ComputerFetch(
     private val lost get() = (steps.value as? Step.Not)?.why is Why.BrokeOff || said == ComputerDesk.Said.NotReached
 
     /** The app is in front again, or a pause is over. What ended with the connection in the meantime goes on by itself. The phone can hear of the break only after this. */
-    suspend fun back() { returned = true; if (lost || said is ComputerDesk.Said.Paused) go() }
+    suspend fun back() { returned = true; if (goesOn && (lost || said is ComputerDesk.Said.Paused)) run(mobileToo = false, tapped = false) }
 
     /** The page is left. Nothing of it stays, but for what was kept. */
     suspend fun close() = withContext(NonCancellable + Dispatchers.IO) { one.withLock { dir.deleteRecursively() } }
@@ -181,6 +188,7 @@ class ComputerFetch(
                 steps.value = if (part.length() == 0L) Step.Asking else Step.Going(minOf(part.length(), total), total)
                 // The computer reads all of a file before it answers, so the size in the list spares a person that wait.
                 if (free() < item.bytes - part.length() + ComputerFileRules.SPARE) return Step.Not(Why.NoSpaceHere(item.bytes))
+                mayAsk = !confirms
                 val said = ask()
                 val new = (said as? ComputerDesk.Said.Ready)?.parcel ?: return not(said, total)
                 if (new.sha256 != sum) { part.delete(); sum = new.sha256 }
@@ -204,7 +212,7 @@ class ComputerFetch(
                     }
                 } catch (_: TooMuch) { null } finally { runCatching { out.close() } }
                 if (said == null) return damaged()
-                if (said == ComputerDesk.Said.NotThere && anew) { anew = false; parcel = null; continue }
+                if (said == ComputerDesk.Said.NotThere && anew) { anew = false; parcel = null; if (mayAsk) continue; return not(ComputerDesk.Said.NotReached, p.bytes) }
                 if (said != ComputerDesk.Said.Done) return not(said, p.bytes)
                 if (here < p.bytes) return not(ComputerDesk.Said.NotReached, p.bytes)
             }
@@ -244,13 +252,13 @@ class ComputerFetch(
 
         fun of(ctx: Context, desk: ComputerDesk, folder: ComputerId, item: ComputerItem) = of(ctx, desk, item) { desk.open(folder, item.path) }
         /** One that was found anywhere. The person confirms it each time that the computer is asked for it. */
-        fun of(ctx: Context, desk: ComputerDesk, computer: ComputerId, list: ComputerId, file: ComputerFoundFile, key: PickKey, from: String) = of(ctx, desk, ComputerItem(file.name, file.name, null, file.bytes, file.changed)) {
+        fun of(ctx: Context, desk: ComputerDesk, computer: ComputerId, list: ComputerId, file: ComputerFoundFile, key: PickKey, from: String) = of(ctx, desk, ComputerItem(file.name, file.name, null, file.bytes, file.changed), confirms = true) {
             val proof = ContractRules.pickText(computer, list, file.file)?.let { key.sign(it, file.name, from) }
             if (proof == null) ComputerDesk.Said.NotConfirmed else desk.take(list, file.file, proof)
         }
-        private fun of(ctx: Context, desk: ComputerDesk, item: ComputerItem, ask: suspend () -> ComputerDesk.Said) = ComputerFetch(item, ask, desk::bytes, desk::have,
+        private fun of(ctx: Context, desk: ComputerDesk, item: ComputerItem, confirms: Boolean = false, ask: suspend () -> ComputerDesk.Said) = ComputerFetch(item, ask, desk::bytes, desk::have,
             File(folder(ctx), "${System.nanoTime()}"), { ComputerBuild.free ?: ctx.cacheDir.usableSpace }, { ComputerBuild.mobile ?: ctx.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered },
-            { f -> BitmapFactory.Options().apply { inJustDecodeBounds = true; BitmapFactory.decodeFile(f.path, this) }.outWidth > 0 }, desk::paused)
+            { f -> BitmapFactory.Options().apply { inJustDecodeBounds = true; BitmapFactory.decodeFile(f.path, this) }.outWidth > 0 }, desk::paused, confirms)
     }
 }
 
