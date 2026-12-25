@@ -98,6 +98,47 @@ private final class Trusting: NSObject, URLSessionDelegate {
         #expect(http.requests.count { $0.path == "/mail2" } == 20)
     }
 
+    /// A chain that never comes to its end, 0.4 seconds a step, for a session that waits a second.
+    private func slow() throws -> (URLSession, URLRequest) {
+        http.on("/slow") { _ in Thread.sleep(forTimeInterval: 0.4); var r = StandIn.Reply.json(302, ""); r.headers["Location"] = "/slow"; return r }
+        let c = URLSessionConfiguration.ephemeral
+        c.timeoutIntervalForRequest = 1
+        return (URLSession(configuration: c), URLRequest(url: try #require(URL(string: http.url + "/slow"))))
+    }
+    /// Red while the limit began again at each redirect: then the chain went on to the 21st request.
+    @Test func aChainOfSlowRedirectsHasTheTimeOfOneRequest() async throws {
+        let (s, r) = try slow()
+        #expect(await #expect(throws: URLError.self) { _ = try await s.data(for: r, hops: SameHost.rule) }?.code == .timedOut)
+        #expect(http.requests.count <= 3)
+    }
+    @Test func aStreamAfterSlowRedirectsHasTheTimeOfOneRequest() async throws {
+        let (s, r) = try slow()
+        #expect(await #expect(throws: URLError.self) { _ = try await s.bytes(for: r, hops: SameHost.rule) }?.code == .timedOut)
+        #expect(http.requests.count <= 3)
+    }
+
+    /// Red while the body of a redirect was read to its end, which never comes here.
+    @Test func theBodyOfARedirectIsNotWaitedFor() async throws {
+        http.on("/a") { _ in var r = StandIn.Reply.forever("moved"); r.code = 302; r.headers["Location"] = "/b"; return r }
+        http.on("/b") { _ in .json(200, "{}") }
+        let c = URLSessionConfiguration.ephemeral
+        c.timeoutIntervalForResource = 10
+        let s = URLSession(configuration: c), r = URLRequest(url: try #require(URL(string: http.url + "/a")))
+        #expect(String(decoding: try await s.data(for: r, hops: SameHost.rule).0, as: UTF8.self) == "{}")
+        let (bytes, answer) = try await s.bytes(for: r, hops: SameHost.rule)
+        bytes.task.cancel()
+        #expect((answer as? HTTPURLResponse)?.statusCode == 200 && http.paths == ["/a", "/b", "/a", "/b"])
+    }
+
+    @Test(arguments: [true, false]) func aCancelDuringALaterRequestEndsTheChain(whole: Bool) async throws {
+        leads(http, "/a", 302, to: "/b"); http.hold("/b")
+        let s = URLSession(configuration: .ephemeral), r = URLRequest(url: try #require(URL(string: http.url + "/a")))
+        let ask = Task { if whole { _ = try await s.data(for: r, hops: SameHost.rule) } else { _ = try await s.bytes(for: r, hops: SameHost.rule) } }
+        try await until { http.waiting("/b") == 1 }
+        ask.cancel()
+        #expect(await #expect(throws: URLError.self) { try await ask.value }?.code == .cancelled)
+    }
+
     @Test func aHopKeepsWhatWasAskedAndAChainEnds() throws {
         func ask(_ s: String) throws -> URLRequest { URLRequest(url: try #require(URL(string: s))) }
         func answer(_ s: String, _ code: Int) throws -> HTTPURLResponse {

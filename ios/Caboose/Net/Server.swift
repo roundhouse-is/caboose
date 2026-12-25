@@ -557,12 +557,11 @@ nonisolated struct Server: ChatBackend, Sendable {
         r.httpMethod = "POST"
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         r.httpBody = Data(body.encoded.utf8)
-        var hops = Hops(r, SameHost.loose), delegate = SpeechDelegate(), outcome: SpeechDelegate.HeadOutcome
+        let delegate: SpeechDelegate, outcome: SpeechDelegate.HeadOutcome
         do {
-            outcome = try await delegate.start(hops.request, on: Self.session)
-            while case .refused(let http, _) = outcome, try hops.goOn(delegate.stop.new, http) {
-                delegate = SpeechDelegate()
-                outcome = try await delegate.start(hops.request, on: Self.session)
+            (delegate, outcome) = try await Self.session.chain(r, SameHost.loose) { r, stop in
+                let d = SpeechDelegate(stop)
+                return (d, try await d.start(r, on: Self.session))
             }
         } catch {
             try Task.checkCancellation()
@@ -573,7 +572,7 @@ nonisolated struct Server: ChatBackend, Sendable {
             throw await refused(http, data)
         case .ok(let http):
             let rate = http.value(forHTTPHeaderField: "x-roundhouse-sample-rate").flatMap(Double.init) ?? 24_000
-            let serverName = name, delegate = delegate
+            let serverName = name
             return SpeechStream(rate: rate, next: {
                 do { return try await delegate.next() }
                 catch {
@@ -614,7 +613,7 @@ private nonisolated final class SpeechDelegate: NSObject, URLSessionDataDelegate
         case refused(HTTPURLResponse, Data)
     }
 
-    let stop = HeldRedirect()
+    private let stop: HeldRedirect
     private let lock = NSLock()
     private var task: URLSessionDataTask?
     private var head: CheckedContinuation<HeadOutcome, Error>?
@@ -626,6 +625,8 @@ private nonisolated final class SpeechDelegate: NSObject, URLSessionDataDelegate
     private var done = false
     private var fault: Error?
     private var waiter: CheckedContinuation<Data?, Error>?
+
+    init(_ stop: HeldRedirect) { self.stop = stop }
 
     func start(_ request: URLRequest, on session: URLSession) async throws -> HeadOutcome {
         try await withTaskCancellationHandler {

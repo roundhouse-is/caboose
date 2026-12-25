@@ -12,7 +12,7 @@ nonisolated struct Hops {
     private var posted = false, left = 20
     init(_ request: URLRequest, _ rule: @escaping Rule) { self.request = request; self.rule = rule }
 
-    /// Whether `request`, which is the next one then, goes out after this answer. `new`: see `HeldRedirect`. What saves or costs something is sent
+    /// Whether `request`, which is the next one then, goes out after this answer. `new`: what URLSession would have asked next. What saves or costs something is sent
     /// again once for the whole chain, so that no server gets it many times.
     mutating func goOn(_ new: URLRequest?, _ answer: URLResponse) throws -> Bool {
         guard let new, let http = answer as? HTTPURLResponse else { return false }
@@ -33,13 +33,19 @@ nonisolated struct Hops {
     }
 }
 
-/// Refuses every redirect, and keeps what URLSession would have asked next.
+/// Refuses every redirect. The task of one that is gone on with ends there, so nobody waits for its body.
 nonisolated final class HeldRedirect: NSObject, URLSessionTaskDelegate {
-    private let kept = Mutex<URLRequest?>(nil)
-    var new: URLRequest? { kept.withLock { $0 } }
+    private let kept: Mutex<(hops: Hops, went: Bool, fault: Error?)>
+    init(_ hops: Hops) { kept = Mutex((hops, false, nil)) }
+    /// The chain with its next request, or nil when the answer is the last one.
+    func next() throws -> Hops? { try kept.withLock { if let f = $0.fault { throw f }; return $0.went ? $0.hops : nil } }
     // The async form of this method crashes the compiler of Xcode 27.2.
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-        kept.withLock { $0 = newRequest }
+        let over = kept.withLock { k in
+            do { k.went = try k.hops.goOn(newRequest, response) } catch { k.fault = error }
+            return k.went || k.fault != nil
+        }
+        if over { task.cancel() }
         completionHandler(nil)
     }
 }
@@ -47,19 +53,31 @@ nonisolated final class HeldRedirect: NSObject, URLSessionTaskDelegate {
 nonisolated extension URLSession {
     /// As `data(for:)`, with the redirects that `rule` lets through.
     func data(for r: URLRequest, hops rule: @escaping Hops.Rule) async throws -> (Data, URLResponse) {
-        var hops = Hops(r, rule)
-        while true {
-            let stop = HeldRedirect(), got = try await data(for: hops.request, delegate: stop)
-            if try !hops.goOn(stop.new, got.1) { return got }
-        }
+        try await chain(r, rule) { try await self.data(for: $0, delegate: $1) }
     }
     /// As `bytes(for:)`, with the redirects that `rule` lets through.
     func bytes(for r: URLRequest, hops rule: @escaping Hops.Rule) async throws -> (URLSession.AsyncBytes, URLResponse) {
-        var hops = Hops(r, rule)
+        try await chain(r, rule) { try await self.bytes(for: $0, delegate: $1) }
+    }
+    /// The answer of the last request. All of them together have the time that one has for its answer.
+    func chain<T>(_ r: URLRequest, _ rule: @escaping Hops.Rule, _ ask: (URLRequest, HeldRedirect) async throws -> T) async throws -> T {
+        // A request that names no limit of its own says 60, and the one of the session counts.
+        let own = r.timeoutInterval == 60 ? configuration.timeoutIntervalForRequest : r.timeoutInterval
+        let limit = min(own, configuration.timeoutIntervalForResource), began = ContinuousClock.now
+        var hops = Hops(r, rule), request = r
         while true {
-            let stop = HeldRedirect(), got = try await bytes(for: hops.request, delegate: stop)
-            do { if try !hops.goOn(stop.new, got.1) { return got } } catch { got.0.task.cancel(); throw error }
-            got.0.task.cancel()
+            let stop = HeldRedirect(hops)
+            do {
+                let got = try await ask(request, stop)
+                guard let next = try stop.next() else { return got }
+                hops = next
+            } catch {
+                guard let next = try stop.next() else { throw error }
+                hops = next
+            }
+            let left = limit - (ContinuousClock.now - began) / .seconds(1)
+            if left <= 0 { throw URLError(.timedOut) }
+            request = hops.request; request.timeoutInterval = left
         }
     }
 }
