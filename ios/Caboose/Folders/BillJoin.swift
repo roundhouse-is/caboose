@@ -106,15 +106,24 @@ nonisolated enum BillJoin {
             && named({ !payInto($0).isEmpty }) { payInto($0) == payInto(i) } && !known.contains { early($0, i) }
     }
 
-    /// Whether the paper `i` belongs to the case `g` of its number without a question. One that asks again does, unless it names an account that no paper
-    /// of the case does: what does not add up is said on the page. A collector has an account of its own, and the page says who it is with.
+    /// Whether the paper `i` belongs to the case `g` of its number without a question. One that asks again does, unless its account is a `stranger` there:
+    /// what does not add up is said on the page.
     private static func belongs(_ i: FolderBill.Info, _ g: Group) -> Bool {
         let n = g.newest.info, receipt = i.paper == BillPaper.receipt
         // Each debit of a contract has its number, and one that is paid says nothing against another that is.
         if settled(i) { return settled(n) && !receipt || (sum(i, n)?.ok ?? !receipt) && (settled(n) || !early(i, n) && agrees(i, [n])) }
-        guard asks(i) else { return agrees(i, g.items.map(\.info)) }
-        let known = Set(g.items.map { payInto($0.info) }).subtracting([""])
-        return i.kind == collector || payInto(i).isEmpty || known.isEmpty || known.contains(payInto(i))
+        return !stranger(i, g) && (asks(i) || agrees(i, g.items.map(\.info)))
+    }
+    private static func accounts(_ g: Group) -> [String] { g.items.map { payInto($0.info) }.filter { !$0.isEmpty } }
+    /// True when `i` is to be paid into an account that no paper of `g` names, while they name another. A collector has an account of its own, and the page says who it is with.
+    private static func stranger(_ i: FolderBill.Info, _ g: Group) -> Bool {
+        let known = accounts(g)
+        return !settled(i) && i.kind != collector && !payInto(i).isEmpty && !known.isEmpty && !known.contains(payInto(i))
+    }
+    /// The cases `l` in the order in which the person is asked about `i`: when its account is new to all of them, those that name another one come first.
+    /// A case without an account, such as a receipt, agrees with every account and says nothing about this one.
+    private static func turns(_ i: FolderBill.Info, _ l: [Group]) -> [Group] {
+        l.contains { accounts($0).contains(payInto(i)) } ? l : l.filter { stranger(i, $0) } + l.filter { !stranger(i, $0) }
     }
 
     /// Whether the paper `x` takes over its case from the papers `l` that did so before it. One that says nothing new never does, whenever it comes,
@@ -301,6 +310,17 @@ nonisolated enum BillJoin {
         }
     }
 
+    /// Those of the cases `l` that have the number of `i`, in their `turns`.
+    private static func withNumber(_ i: FolderBill.Info, _ l: [Group]) -> [Group] {
+        let n = key(i.number)
+        return n.isEmpty ? [] : turns(i, l.filter { g in g.items.contains { numbered(i, $0.info) || i.kind == collector && key($0.info.number) == n } })
+    }
+    /// Those of the cases `l` whose number `i` names as the earlier one, in their `turns`.
+    private static func withEarlier(_ i: FolderBill.Info, _ l: [Group]) -> [Group] {
+        let n = key(i.names)
+        return n.isEmpty ? [] : turns(i, l.filter { g in g.items.contains { key($0.info.number) == n && (i.kind == collector || sender(i, $0.info)) } })
+    }
+
     /// The first row of the table that fits `info`, against `groups`, the newest case first. Row 1: the same invoice number, from the same payee or
     /// account. Row 2: the paper names the number of an earlier one, from the same payee, and the sum holds. Row 3 (medical): the same treatment day
     /// and doctor as printed, and the sum holds. In these three nothing else may differ, see `belongs`; when it does, Compare. Row 4: a reminder, a
@@ -309,19 +329,20 @@ nonisolated enum BillJoin {
     /// next month has another day, so it stays a case each time. Row `settles`: a receipt and a bill, see `pays`: Compare. Row 5 is the model's,
     /// see `follows`; row 8 is `none`.
     static func match(_ info: FolderBill.Info, _ groups: [Group]) -> Verdict {
-        let newest = Array(groups.reversed()), isCollector = info.kind == collector
-        let number = key(info.number), names = key(info.names)
+        let newest = Array(groups.reversed()), number = key(info.number), names = key(info.names)
         func any(_ g: Group, _ test: (FolderBill.Info) -> Bool) -> Bool { g.items.contains { test($0.info) } }
         func verdict(_ g: Group, _ rule: Int) -> Verdict {
             (rule == 1 || sum(info, g.newest.info)?.ok == true) && belongs(info, g) ? .same(head: g.head.id, rule: rule) : .ask(head: g.head.id, rule: rule)
         }
-        let same = number.isEmpty ? [] : newest.filter { g in any(g) { numbered(info, $0) || isCollector && key($0.number) == number } }
-        if let g = same.first(where: { belongs(info, $0) }) ?? same.first {
+        let same = withNumber(info, newest)
+        if let first = same.first {
+            let fits = same.filter { belongs(info, $0) }, known = same.contains { accounts($0).contains(payInto(info)) }
+            let g = !known && stranger(info, first) ? first : fits.first { accounts($0).contains(payInto(info)) } ?? fits.first ?? first
             if belongs(info, g) || !repeats(info, same) { return verdict(g, 1) }
             // As the last ones were: with them, or each by itself.
             if repeats(info, [g]) { return .same(head: g.head.id, rule: 1) }
         }
-        if !names.isEmpty, let g = newest.first(where: { g in any(g) { key($0.number) == names && (isCollector || sender(info, $0)) } }) { return verdict(g, 2) }
+        if let g = withEarlier(info, newest).first { return verdict(g, 2) }
         if !BillVisit.key(info.doctor).isEmpty, !info.treated.isEmpty,
            let g = newest.first(where: { g in any(g) { BillVisit.key($0.doctor) == BillVisit.key(info.doctor) && $0.treated == info.treated } }) { return verdict(g, 3) }
         let again = [reminder, finalNotice, collector].contains(info.kind) || !info.lines.isEmpty
@@ -331,16 +352,35 @@ nonisolated enum BillJoin {
         return .none
     }
 
-    /// The next question about the paper `info` of step `step`, of which the person said that it is not the bill `no` of `groups`: an older bill with
-    /// its number, if there is one. The newest one is asked about first. When that was of another month, the number is a contract's, and no more is
-    /// asked about bills of other months. Nil when there is none.
+    /// The next question about the paper `info` of step `step`, of which the person said that it is not the bill `no` of `groups`: the next earlier
+    /// bill with its number in their `turns`, if there is one. When that was of another month, the number is a contract's, and no more is asked about
+    /// bills of other months. Nil when there is none.
     static func next(_ step: Int, _ info: FolderBill.Info, not no: Int, _ groups: [Group]) -> (head: Int, rule: Int)? {
         func near(_ g: Group) -> Bool { abs(days(g.newest.info.due, info.due)) < month }
-        guard let at = groups.firstIndex(where: { $0.items.contains { $0.id == no } }) else { return nil }
-        let older = groups[..<at].filter { g in !g.items.contains { $0.id == step } && (near(groups[at]) || near(g)) }
-        switch match(info, Array(older)) {
+        let left = askedOf(step, info, groups).drop { g in !g.items.contains { $0.id == no } }
+        guard let refused = left.first else { return nil }
+        switch match(info, left.dropFirst().filter { near(refused) || near($0) }.reversed()) {
         case .ask(let head, let rule), .same(let head, let rule): return rule <= 2 ? (head, rule) : nil
         case .none: return nil
+        }
+    }
+
+    /// The cases that the paper `info` of step `step` shares a number with, in the order in which the person is asked about them. Each with the papers
+    /// that were there before it, since a later one may bring an account and change the order.
+    private static func askedOf(_ step: Int, _ info: FolderBill.Info, _ groups: [Group]) -> [Group] {
+        guard let own = groups.firstIndex(where: { $0.items.contains { $0.id == step } }), let x = groups[own].items.first(where: { $0.id == step }) else { return [] }
+        let before = groups.indices.filter { $0 != own }.map { groups[$0].items.filter { ($0.at, $0.id) < (x.at, x.id) } }.filter { !$0.isEmpty }.map { Group(items: $0) }.reversed()
+        let numbered = withNumber(info, Array(before)), seen = Set(numbered.map(\.head.id))
+        return numbered + withEarlier(info, Array(before)).filter { !seen.contains($0.head.id) }
+    }
+
+    /// True when the person said of a paper with one of the accounts `a` and `b` that it is not the bill of an earlier one of its number with the other.
+    static func toldApart(_ a: String, _ b: String, _ groups: [Group]) -> Bool {
+        groups.flatMap(\.items).contains { x in
+            let into = payInto(x.info)
+            guard (1...2).contains(x.info.rule), into == a || into == b, x.info.join == new || x.info.join == ask else { return false }
+            let l = askedOf(x.id, x.info, groups), answered = x.info.join == new ? l[...] : l.prefix { g in !g.items.contains { $0.id == x.info.ask } }
+            return answered.contains { accounts($0).contains(into == a ? b : a) }
         }
     }
 

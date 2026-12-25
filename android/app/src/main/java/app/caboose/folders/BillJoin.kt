@@ -112,18 +112,26 @@ object BillJoin {
     }
 
     /**
-     * Whether the paper [i] belongs to the case [g] of its number without a question. One that asks again does, unless it names an account that no paper
-     * of the case does: what does not add up is said on the page. A collector has an account of its own, and the page says who it is with.
+     * Whether the paper [i] belongs to the case [g] of its number without a question. One that asks again does, unless its account is a [stranger] there:
+     * what does not add up is said on the page.
      */
     private fun belongs(i: FolderBill.Info, g: Group): Boolean {
         val n = g.newest.info
         return when {
             // Each debit of a contract has its number, and one that is paid says nothing against another that is.
             settled(i) -> settled(n) && i.paper != BillPaper.RECEIPT || (sum(i, n)?.ok ?: (i.paper != BillPaper.RECEIPT)) && (settled(n) || !early(i, n) && agrees(i, listOf(n)))
-            asks(i) -> i.kind == COLLECTOR || payInto(i).isEmpty() || g.items.map { payInto(it.info) }.filter { it.isNotEmpty() }.let { it.isEmpty() || payInto(i) in it }
-            else -> agrees(i, g.items.map { it.info })
+            stranger(i, g) -> false
+            else -> asks(i) || agrees(i, g.items.map { it.info })
         }
     }
+    private fun accounts(g: Group) = g.items.map { payInto(it.info) }.filter { it.isNotEmpty() }
+    /** True when [i] is to be paid into an account that no paper of [g] names, while they name another. A collector has an account of its own, and the page says who it is with. */
+    private fun stranger(i: FolderBill.Info, g: Group) = !settled(i) && i.kind != COLLECTOR && payInto(i).isNotEmpty() && accounts(g).let { it.isNotEmpty() && payInto(i) !in it }
+    /**
+     * The cases [l] in the order in which the person is asked about [i]: when its account is new to all of them, those that name another one come first.
+     * A case without an account, such as a receipt, agrees with every account and says nothing about this one.
+     */
+    private fun turns(i: FolderBill.Info, l: List<Group>): List<Group> = if (l.any { payInto(i) in accounts(it) }) l else l.sortedBy { !stranger(i, it) }
 
     /** Whether the paper [x] takes over its case from the papers [l] that did so before it. One that says nothing new never does, whenever it comes, nor does one with an earlier day. */
     private fun takes(x: Item, l: List<Item>): Boolean {
@@ -289,6 +297,11 @@ object BillJoin {
         return !credit(bill) && !early(receipt, bill) && any(g) { sender(info, it) && (key(info.number).isEmpty() || key(it.number).isEmpty()) && (sum(info, it)?.ok == true || sum(it, info)?.ok == true) }
     }
 
+    /** Those of the cases [l] that have the number of [i], in their [turns]. */
+    private fun withNumber(i: FolderBill.Info, l: List<Group>): List<Group> = key(i.number).let { n -> if (n.isEmpty()) emptyList() else turns(i, l.filter { g -> any(g) { numbered(i, it) || i.kind == COLLECTOR && key(it.number) == n } }) }
+    /** Those of the cases [l] whose number [i] names as the earlier one, in their [turns]. */
+    private fun withEarlier(i: FolderBill.Info, l: List<Group>): List<Group> = key(i.names).let { n -> if (n.isEmpty()) emptyList() else turns(i, l.filter { g -> any(g) { key(it.number) == n && (i.kind == COLLECTOR || sender(i, it)) } }) }
+
     /**
      * The first row of the table that fits [info], against [groups], the newest case first. Row 1: the same invoice number, from the same payee or
      * account. Row 2: the paper names the number of an earlier one, from the same payee, and the sum holds. Row 3 (medical): the same treatment day
@@ -303,13 +316,14 @@ object BillJoin {
         val collector = info.kind == COLLECTOR
         val number = key(info.number); val names = key(info.names)
         fun verdict(g: Group, rule: Int) = if ((rule == 1 || sum(info, g.newest.info)?.ok == true) && belongs(info, g)) Verdict.Same(g.head.id, rule) else Verdict.Ask(g.head.id, rule)
-        if (number.isNotEmpty()) newest.filter { g -> any(g) { other -> numbered(info, other) || collector && key(other.number) == number } }.takeIf { it.isNotEmpty() }?.let { l ->
-            val g = l.firstOrNull { belongs(info, it) } ?: l.first()
+        withNumber(info, newest).takeIf { it.isNotEmpty() }?.let { l ->
+            val fits = l.filter { belongs(info, it) }; val known = l.filter { payInto(info) in accounts(it) }
+            val g = l.first().takeIf { known.isEmpty() && stranger(info, it) } ?: fits.firstOrNull { it in known } ?: fits.firstOrNull() ?: l.first()
             if (belongs(info, g) || !repeats(info, l)) return verdict(g, 1)
             // As the last ones were: with them, or each by itself.
             if (repeats(info, listOf(g))) return Verdict.Same(g.head.id, 1)
         }
-        if (names.isNotEmpty()) newest.firstOrNull { g -> any(g) { key(it.number) == names && (collector || sender(info, it)) } }?.let { return verdict(it, 2) }
+        withEarlier(info, newest).firstOrNull()?.let { return verdict(it, 2) }
         val visit = BillVisit.key(info.doctor).isNotEmpty() && info.treated.isNotEmpty()
         if (visit) newest.firstOrNull { g -> any(g) { BillVisit.key(it.doctor) == BillVisit.key(info.doctor) && it.treated == info.treated } }?.let { return verdict(it, 3) }
         val again = info.kind in setOf(REMINDER, FINAL, COLLECTOR) || info.lines.isNotEmpty()
@@ -320,19 +334,36 @@ object BillJoin {
     }
 
     /**
-     * The next question about the paper [info] of step [step], of which the person said that it is not the bill [no] of [groups]: an older bill with its
-     * number, if there is one. The newest one is asked about first. When that was of another month, the number is a contract's, and no more is asked
-     * about bills of other months. Null when there is none.
+     * The next question about the paper [info] of step [step], of which the person said that it is not the bill [no] of [groups]: the next earlier bill
+     * with its number in their [turns], if there is one. When that was of another month, the number is a contract's, and no more is asked about bills
+     * of other months. Null when there is none.
      */
     fun next(step: Long, info: FolderBill.Info, no: Long, groups: List<Group>): Verdict.Ask? {
         fun month(g: Group) = Math.abs(days(g.newest.info.due, info.due)) < NEXT
-        val refused = groups.firstOrNull { g -> g.items.any { it.id == no } } ?: return null
-        val older = groups.takeWhile { it !== refused }.filter { g -> g.items.none { it.id == step } && (month(refused) || month(g)) }
-        return when (val v = match(info, older)) {
+        val left = askedOf(step, info, groups).dropWhile { g -> g.items.none { it.id == no } }; val refused = left.firstOrNull() ?: return null
+        return when (val v = match(info, left.drop(1).filter { month(refused) || month(it) }.asReversed())) {
             is Verdict.Ask -> v.takeIf { it.rule <= 2 }
             is Verdict.Same -> if (v.rule <= 2) Verdict.Ask(v.head, v.rule) else null
             Verdict.None -> null
         }
+    }
+
+    /**
+     * The cases that the paper [info] of step [step] shares a number with, in the order in which the person is asked about them. Each with the papers
+     * that were there before it, since a later one may bring an account and change the order.
+     */
+    private fun askedOf(step: Long, info: FolderBill.Info, groups: List<Group>): List<Group> {
+        val own = groups.firstOrNull { g -> g.items.any { it.id == step } } ?: return emptyList(); val x = own.items.first { it.id == step }
+        val before = groups.filter { it !== own }.mapNotNull { g -> g.items.filter { it.at < x.at || it.at == x.at && it.id < x.id }.ifEmpty { null }?.let(::Group) }.asReversed()
+        return (withNumber(info, before) + withEarlier(info, before)).distinct()
+    }
+
+    /** True when the person said of a paper with one of the accounts [a] and [b] that it is not the bill of an earlier one of its number with the other. */
+    fun toldApart(a: String, b: String, groups: List<Group>): Boolean = groups.flatMap { it.items }.any { x ->
+        val into = payInto(x.info)
+        if (x.info.rule !in 1..2 || into != a && into != b) return@any false
+        val answered = when (x.info.join) { NEW -> askedOf(x.id, x.info, groups); ASK -> askedOf(x.id, x.info, groups).takeWhile { g -> g.items.none { it.id == x.info.ask } }; else -> emptyList() }
+        answered.any { (if (into == a) b else a) in accounts(it) }
     }
 
     /** What a paper's lines make of the amount of the case. [message] is the sentence for when it does not hold, blank when it does. */

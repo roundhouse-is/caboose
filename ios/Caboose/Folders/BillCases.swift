@@ -307,10 +307,10 @@ nonisolated enum BillCases {
         // What may be a medical bill is as private as one, also when only a third paper stands between the two.
         var sick = Set(cases.indices.filter { cases[$0].section == "medical" }), before = -1
         while sick.count > before { before = sick.count; for (a, b) in pairs where sick.contains(a) || sick.contains(b) { sick.formUnion([a, b]) } }
-        // A bill that is asked about waits while the other one of a question, or any one with its number, names another account: they may all be one.
+        // A bill that is asked about waits while the other one of a question, or any one with its number, names another account: they may all be one, unless the person said of these accounts that they are not.
         func held(_ i: Int) -> Compare? {
             guard cases[i].open, let q = about[i]?.first(where: \.accounts) ?? about[i]?.first else { return nil }
-            return q.accounts || !into[i].isEmpty && groups.indices.contains { !into[$0].isEmpty && into[$0] != into[i] && BillJoin.numbered(groups[i], groups[$0]) } ? q : nil
+            return q.accounts || !into[i].isEmpty && groups.indices.contains { !into[$0].isEmpty && into[$0] != into[i] && BillJoin.numbered(groups[i], groups[$0]) && !BillJoin.toldApart(into[i], into[$0], groups) } ? q : nil
         }
         return cases.indices.map { i in
             var c = cases[i]

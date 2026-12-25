@@ -204,6 +204,14 @@
       "account": "DE89370400440532013000",
       "paper": "invoice"
     },
+    "copy without an account": {
+      "payee": "Stromwerk Beispiel",
+      "currency": "EUR",
+      "number": "R-100",
+      "amount": "84.00",
+      "due": "2026-11-30",
+      "paper": "invoice"
+    },
     "account without a number": {
       "payee": "Stromwerk Beispiel",
       "currency": "EUR",
@@ -744,7 +752,9 @@
       "reminder",
       "receipt",
       "receipt of more",
-      "debit"
+      "debit",
+      "reminder to the other account",
+      "copy without an account"
     ],
     "numbers": [
       [
@@ -780,9 +790,29 @@
       1,
       1
     ],
-    "rows": 34469
+    "rows": 66003
   },
   "longer": [
+    {
+      "steps": "day > receipt > not the same > account > reminder",
+      "why": "The reminder follows the bill that names its account, not the receipt that names none.",
+      "expect": "same: 84.00 Paid 28 Nov, by mail + 84.00 to the other account Late, 22 days, asked + 86.50 Late, 7 days"
+    },
+    {
+      "steps": "reminder to the other account > receipt > not the same > invoice > later > not the same",
+      "why": "What came after the invoice does not change what was asked about it, so the receipt is the next question.",
+      "expect": "same: 86.50 to the other account Late, 7 days + 84.00 Paid 28 Nov, by mail + 84.00 Late, 22 days, asked"
+    },
+    {
+      "steps": "receipt > day > not the same > reminder to the other account > not the same",
+      "why": "After the bill with the other account the receipt is asked about.",
+      "expect": "ask: 84.00 Paid 28 Nov, by mail + 84.00 To pay + 86.50 to the other account Late, 7 days, asked"
+    },
+    {
+      "steps": "copy without an account > reminder > account",
+      "why": "The account on the reminder is one of the bill, so the next paper does not join with another one.",
+      "expect": "ask: 86.50 Late, 7 days + 84.00 to the other account Late, 22 days, asked"
+    },
     {
       "steps": "invoice > more > same bill",
       "why": "The corrected invoice is the bill once the person said so.",
@@ -1321,14 +1351,54 @@
       },
       {
         "steps": "day > receipt of more > not the same > account",
-        "why": "The receipt names no account, but the other bill with the number does.",
+        "why": "The receipt names no account and says nothing about this one, so the bill that names another is asked about first.",
+        "says": "It has the number of that bill, but another account. Check it before you pay.",
+        "marked": [
+          "account",
+          "day"
+        ],
+        "pay": [
+          "000: none",
+          "051: none"
+        ]
+      },
+      {
+        "steps": "receipt > day > not the same > reminder to the other account",
+        "why": "A reminder does not follow a receipt without an account while another bill with the number names one.",
+        "says": "It has the number of that bill, but another account. Check it before you pay.",
+        "marked": [
+          "account"
+        ],
+        "pay": [
+          "000: none",
+          "051: none"
+        ]
+      },
+      {
+        "steps": "copy without an account > day > not the same > account",
+        "why": "The same with a dated copy without an account.",
+        "says": "It has the number of that bill, but another account. Check it before you pay.",
+        "marked": [
+          "account",
+          "day"
+        ],
+        "pay": [
+          ": paper",
+          "000: none",
+          "051: none"
+        ]
+      },
+      {
+        "steps": "invoice > account > not the same > more to the other account",
+        "why": "The person said that the two accounts are of two bills, so only the sum is asked about.",
         "says": "It has the number of that bill, but another amount.",
         "marked": [
           "sum"
         ],
         "pay": [
           "000: bank, code, copy",
-          "051: none"
+          "051: bank, code, copy",
+          "051: bank, code, copy"
         ]
       },
       {

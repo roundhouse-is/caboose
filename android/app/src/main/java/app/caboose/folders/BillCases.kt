@@ -270,9 +270,9 @@ object BillCases {
         // What may be a medical bill is as private as one, also when only a third paper stands between the two.
         val sick = groups.indices.filter { cases[it].section == "medical" }.toMutableSet()
         do { val n = sick.size; for ((a, b) in pairs) if (a in sick || b in sick) { sick += a; sick += b } } while (sick.size > n)
-        // A bill that is asked about waits while the other one of a question, or any one with its number, names another account: they may all be one.
+        // A bill that is asked about waits while the other one of a question, or any one with its number, names another account: they may all be one, unless the person said of these accounts that they are not.
         fun held(i: Int): Compare? = asked[i].let { l -> l.firstOrNull { it.accounts } ?: l.firstOrNull() }?.takeIf { q ->
-            cases[i].open && (q.accounts || into[i].isNotEmpty() && groups.indices.any { y -> into[y].isNotEmpty() && into[y] != into[i] && BillJoin.numbered(groups[i], groups[y]) }) }
+            cases[i].open && (q.accounts || into[i].isNotEmpty() && groups.indices.any { y -> into[y].isNotEmpty() && into[y] != into[i] && BillJoin.numbered(groups[i], groups[y]) && !BillJoin.toldApart(into[i], into[y], groups) }) }
         return cases.mapIndexed { i, one -> val c = one.copy(held = held(i), besideMedical = i in sick && one.section != "medical"); val compare = asks[i] ?: return@mapIndexed c
             c.copy(compare = compare).let { if (it.open && compare.rule >= BillJoin.COPY && cases.none { o -> o.id == compare.other && o.open } && it.papers.none { p -> p.info.owed }) it.asUnknown else it } }
     }

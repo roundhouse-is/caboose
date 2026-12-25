@@ -116,6 +116,10 @@ class BillThreeTest {
         // Who answered about a bill with this account has seen it.
         val seen = r.cases.flatMap { it.papers }.filter { it.step in r.answered }.map { BillJoin.payInto(it.info) }
         if (!before) for (c in open.filter { pays(it) && into(it) !in seen }) if (r.cases.any { o -> o.id != c.id && other(c, o) && o.papers.any { number(it.info, c.info) } }) bad("no other account without a question", r)
+        if (!before) for (c in open) if (into(c).isNotEmpty() && into(c) !in seen && named(c).any { it != into(c) }) bad("no paper with another account joins a bill without a question", r)
+        // Two accounts that the person told apart are not held against each other once more.
+        val told = r.apart.map { two -> two.map { step -> BillJoin.payInto(r.state.bills.first { it.first.id == step }.second) }.toSet() }
+        for (c in r.cases.filter { it.held?.accounts == false }) if (r.cases.none { o -> o.id != c.id && o.papers.any { number(it.info, c.info) } && named(o).any { it != into(c) && setOf(it, into(c)) !in told } }) bad("no account waits for an answer that the person gave", r)
     }
 
     private fun grow(r: Row, kinds: List<Pair<String, FolderBill.Info>>, numbers: List<Boolean>, answers: Int, before: Boolean, mode: String) {

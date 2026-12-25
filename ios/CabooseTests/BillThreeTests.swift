@@ -137,6 +137,12 @@ import Testing
         if !before { for c in open where pays(c) && !seen.contains(into(c)) {
             if r.cases.contains(where: { o in o.id != c.id && other(c, o) && o.papers.contains { number($0.info, c.info) } }) { bad("no other account without a question", r) }
         } }
+        if !before { for c in open where !into(c).isEmpty && !seen.contains(into(c)) && named(c).contains(where: { $0 != into(c) }) { bad("no paper with another account joins a bill without a question", r) } }
+        // Two accounts that the person told apart are not held against each other once more.
+        let accounts = Dictionary(uniqueKeysWithValues: r.bills.map { ($0.0.id, BillJoin.payInto($0.1)) }), told = Set(r.apart.map { Set($0.map { accounts[$0] ?? "" }) })
+        for c in r.cases where c.held?.accounts == false {
+            if !r.cases.contains(where: { o in o.id != c.id && o.papers.contains { number($0.info, c.info) } && named(o).contains { $0 != into(c) && !told.contains([$0, into(c)]) } }) { bad("no account waits for an answer that the person gave", r) }
+        }
     }
 
     private func grow(_ r: Row, _ kinds: [(String, FolderBill.Info)], _ numbers: ArraySlice<Bool>, answers: Int, before: Bool) async {
