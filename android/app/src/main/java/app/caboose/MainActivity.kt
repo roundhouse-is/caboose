@@ -259,18 +259,11 @@ class MainActivity : ComponentActivity() {
         var workTheme: String? = null
         var lookupSeed: String? = null
         if (BuildConfig.DEBUG) intent?.let { i ->
-            i.getStringExtra("picture_look_dir")?.takeIf { it.isNotBlank() }?.let { app.caboose.scan.PictureLookMeasure.run(this, it) }
-            app.caboose.drive.DriveBuild.read(this, i)
-            ServiceBuild.read(this, i)
-            app.caboose.computer.ComputerBuild.read(this, i)
-            app.caboose.audio.MicBuild.read(this, i)
-            app.caboose.speech.EarBuild.read(i)
+            DoorBuild.read(this, i)
             app.caboose.speech.PhoneEar.attach(this)
             app.caboose.speech.PhoneEar.refresh()
             app.caboose.speech.SystemEar.refresh()
-            val u = i.getStringExtra("rh_url"); val k = i.getStringExtra("rh_key")
             i.getStringExtra("rh_drop")?.let { app.caboose.ui.DebugDrop.modalities = it.split(',').toSet() }
-            if (!u.isNullOrBlank() && !k.isNullOrBlank()) Prefs.get(this).update { it.at(u, k).copy(onboarded = true) }
             i.getStringExtra("news_had")?.let { had -> Prefs.get(this).run { update { it.copy(newsSeen = had) }; keep(ran.copy(before = had)) } }
             ActionsBuild.read(this, i)
             researchSeed = i.getStringExtra("rh_research_seed")?.takeIf { it.isNotBlank() }
@@ -340,7 +333,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         // Debug builds only: compact the newest chat as if it were on an 8k model, to exercise the summary path.
-        if (BuildConfig.DEBUG && intent?.getBooleanExtra("rh_compact", false) == true) {
+        if (BuildConfig.DEBUG && DoorBuild.open(intent) && intent.getBooleanExtra("rh_compact", false)) {
             app.caboose.agent.ContextEngine.scope.launch {
                 val dao = app.caboose.data.AppDb.get(this@MainActivity).dao()
                 dao.conversations().first().firstOrNull()?.let { c ->

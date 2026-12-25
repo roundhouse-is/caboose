@@ -841,8 +841,11 @@ object TripBuild {
         return id
     }
 
-    fun read(intent: Intent): Pair<String, String?>? {
+    fun times(intent: Intent) {
         intent.getStringExtra("travel_times")?.let { travel = if (it == "on") app.caboose.place.Transitous.BASE else it }
+    }
+
+    fun read(intent: Intent): Pair<String, String?>? {
         intent.getStringExtra("seed_trip_today")?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
             todayOverride = runCatching { LocalDate.parse(raw) }.getOrNull()
         }

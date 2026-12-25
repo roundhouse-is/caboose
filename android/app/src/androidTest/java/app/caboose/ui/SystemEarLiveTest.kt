@@ -24,6 +24,7 @@ import androidx.compose.ui.test.swipe
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import app.caboose.LiveService
+import app.caboose.DoorBuild
 import app.caboose.MainActivity
 import app.caboose.MockWebServer
 import app.caboose.agent.Catalog
@@ -139,7 +140,7 @@ class SystemEarLiveTest {
     }
 
     private fun launch(vararg extras: Pair<String, String>): ActivityScenario<MainActivity> {
-        val i = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        val i = Intent().setClassName(ctx, DoorBuild.DOOR).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         extras.forEach { (k, v) -> i.putExtra(k, v) }
         val s = ActivityScenario.launch<MainActivity>(i)
         current = s

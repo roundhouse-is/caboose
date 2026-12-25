@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import app.caboose.LiveService
+import app.caboose.DoorBuild
 import app.caboose.MainActivity
 import app.caboose.MockWebServer
 import app.caboose.agent.Catalog
@@ -152,7 +153,7 @@ class LiveVoicePickShotsTest {
     }
 
     private fun launch(): ActivityScenario<MainActivity> {
-        val i = Intent(ctx, MainActivity::class.java)
+        val i = Intent().setClassName(ctx, DoorBuild.DOOR)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
             .putExtra("mic_wav", "live-pick.wav")
         val s = ActivityScenario.launch<MainActivity>(i)

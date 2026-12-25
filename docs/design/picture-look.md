@@ -85,7 +85,7 @@ Debug builds read a folder of invented pictures and print one line per picture a
 # Android: make 60 pictures, push them to the emulator, then launch with the extra
 python3 design/picture-look/gen.py design/picture-look/out
 adb push design/picture-look/out /sdcard/Download/picture-look
-adb shell am start -n is.roundhouse.caboose/app.caboose.MainActivity --es picture_look_dir /sdcard/Download/picture-look
+adb shell am start -n is.roundhouse.caboose/app.caboose.DebugDoor --es picture_look_dir /sdcard/Download/picture-look
 adb logcat -d -s CabooseLook
 
 # iPhone: run a debug build with the environment variable

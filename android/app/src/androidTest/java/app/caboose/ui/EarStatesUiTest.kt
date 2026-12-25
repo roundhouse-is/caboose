@@ -22,6 +22,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import app.caboose.MockWebServer
 import app.caboose.LiveService
+import app.caboose.DoorBuild
 import app.caboose.MainActivity
 import app.caboose.agent.Catalog
 import app.caboose.net.parseList
@@ -138,7 +139,7 @@ class EarStatesUiTest {
     })
 
     private fun launch(url: String, vararg extras: Pair<String, String>) {
-        val intent = Intent(ctx, MainActivity::class.java)
+        val intent = Intent().setClassName(ctx, DoorBuild.DOOR)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         extras.forEach { (k, v) -> intent.putExtra(k, v) }
         current = ActivityScenario.launch(intent)

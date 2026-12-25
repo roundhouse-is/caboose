@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Starts the app with the launch extras that count for adb alone, see DoorBuild. adb has the permission, and no app that somebody installs can have it. -->
+        <activity-alias
+            android:name="app.caboose.DebugDoor"
+            android:exported="true"
+            android:permission="android.permission.DUMP"
+            android:targetActivity="app.caboose.MainActivity" />
+    </application>
+</manifest>

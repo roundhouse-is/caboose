@@ -21,6 +21,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import app.caboose.MockWebServer
 import app.caboose.LiveService
+import app.caboose.DoorBuild
 import app.caboose.MainActivity
 import app.caboose.agent.Catalog
 import app.caboose.audio.REC_RATE
@@ -206,7 +207,7 @@ class LiveChatTest {
         val wav = wav()
         val url = server.url("/").toString().trimEnd('/')
         seed(url, model)
-        val intent = Intent(ctx, MainActivity::class.java)
+        val intent = Intent().setClassName(ctx, DoorBuild.DOOR)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
             .putExtra("ear_fit", "ok")
             .putExtra("ear_url", "$url/m/")
