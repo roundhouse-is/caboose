@@ -60,7 +60,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /** How far keeping it is. */
-private enum class Keep { Not, Going, Done, Failed }
+private enum class Keep { Not, Going, Done, Failed, /** Keeping copies it, so the phone needs the room a second time. */ NoSpace }
 
 /** One file of a folder of the computer: on its way, and then shown. It is asked for only because the person tapped it. */
 @Composable
@@ -131,7 +131,7 @@ internal fun FileHere(name: String, here: ComputerFetch.Step.Here, computer: Str
             Text("${ComputerPageWords.from(computer)}, ${ComputerPageWords.size(here.bytes)}", style = T.small, color = C.text2)
             if (keep == Keep.Done) Text(ComputerPageWords.KEPT, style = T.bold, color = C.text, modifier = Told)
             if (keep == Keep.Going) TaskLine(ComputerPageWords.KEEPING)
-            val fault = if (keep == Keep.Failed) ComputerPageWords.NOT_KEPT else said
+            val fault = when (keep) { Keep.Failed -> ComputerPageWords.NOT_KEPT; Keep.NoSpace -> ComputerPageWords.noSpaceHere(here.bytes).let { "${it.title} ${it.rest}" }; else -> said }
             if (fault.isNotEmpty()) Text(fault, style = T.body, color = C.accentText, modifier = Told)
             // An empty file is nothing that anyone could use.
             if (!empty) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -143,7 +143,7 @@ internal fun FileHere(name: String, here: ComputerFetch.Step.Here, computer: Str
                     ContextEngine.scope.launch {
                         val dao = AppDb.get(ctx).dao()
                         val done = try { runCatching { ComputerKept.keep(here.file, name, mime, ComputerPageWords.from(computer), File(ctx.filesDir, "media"), { dao.filesOnce().map { it.name } }) { dao.insert(it) } } } finally { copied.complete(Unit) }
-                        withContext(Dispatchers.Main) { keep = if (done.isSuccess) Keep.Done else Keep.Failed }
+                        withContext(Dispatchers.Main) { keep = if (done.isSuccess) Keep.Done else if (ctx.filesDir.usableSpace < here.bytes) Keep.NoSpace else Keep.Failed }
                     }
                 }
                 OutlineButton(ComputerPageWords.SHARE, enabled = !handing) { hand { ShareFiles.hand(ctx) { ShareFiles.folder(ctx, null).let { ComputerFileRules.place(name, it); ShareFiles.copy(ctx, it, name, mime, here.file) } }.why } }

@@ -263,6 +263,8 @@ actor ComputerPart {
             if parcel == nil {
                 let has = await part.size
                 step = has == 0 ? .asking : .going(min(has, total), of: total)
+                // The computer reads all of a file before it answers, so the size in the list spares a person that wait.
+                if free() - ComputerFileRules.spare < max(item.bytes, 0) - has { return .not(.noSpaceHere(item.bytes)) }
                 let said = await ask()
                 guard case .ready(let new) = said else { return await not(said, total) }
                 guard new.bytes >= 0 else { return .not(.there(.failed)) }
@@ -271,8 +273,9 @@ actor ComputerPart {
             }
             guard let p = parcel else { return .not(.there(.failed)) }
             var here = await part.size
-            if p.bytes - here > ComputerFileRules.large, !agreed, await mobile() { return .mobile(p.bytes - here) }
+            // First, because nobody is asked about a file that has no room here.
             if free() - ComputerFileRules.spare < p.bytes - here { return .not(.noSpaceHere(p.bytes)) }
+            if p.bytes - here > ComputerFileRules.large, !agreed, await mobile() { return .mobile(p.bytes - here) }
             step = .going(here, of: p.bytes)
             try await part.open()
             if here < p.bytes {

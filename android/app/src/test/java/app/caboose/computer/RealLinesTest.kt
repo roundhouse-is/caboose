@@ -98,6 +98,8 @@ class RealLinesTest {
         val asked = CopyOnWriteArrayList<String>()
         val headers = CopyOnWriteArrayList<Header>()
         val calls = MutableStateFlow(0)
+        /** How long each call may take, in milliseconds. */
+        val bounds = CopyOnWriteArrayList<Long>()
         @Volatile var dials = 0
         @Volatile var opens = true
         /** What happens at the very moment in which it is dialed. */
@@ -122,7 +124,7 @@ class RealLinesTest {
         override fun rest() { atRest.also { atRest = {} }(); goes(LineIs.RESTING) }
         override fun networkChanged() { goes(LineIs.OPEN) }
         override suspend fun request(method: String, path: String, headers: List<Header>, body: ByteArray?, boundMs: ULong, stop: Stop?): Reply {
-            assertTrue("no bound", boundMs in 1uL..60_000uL)
+            assertTrue("no bound", boundMs in 1uL..1_800_000uL); if (path.endsWith("/call")) bounds += boundMs.toLong()
             now.first { it.line == LineIs.OPEN }
             asked += "$method $path"; this.headers += headers; calls.value++
             val short = path.substringBefore('?').substringAfterLast('/')
@@ -411,6 +413,13 @@ class RealLinesTest {
         val fetch = ComputerFetch(ComputerItem("Plan.txt", "Plan.txt", null, 6, 1), { ComputerDesk.Said.Ready(ComputerParcel("p-1", "Plan.txt", 6, "aa", NOW)) }, desk::bytes, desk::have, dir, { Long.MAX_VALUE / 2 }, { false }, paused = desk::paused)
         computers.getValue("key-1").more["p-1"] = { Said(200, "abc").breaks() }
         fetch.go(); assertEquals(ComputerFetch.Step.Not(ComputerFetch.Why.BrokeOff(3, 6)), fetch.step.value)
+    }
+
+    /** The computer reads a file to its end before it answers, which takes minutes for a large one on a slow disk. */
+    @Test fun aFileIsWaitedForLongerThanAnythingElse() = soon {
+        val lines = lines(); val computer = connected(lines); val desk = desk(lines); computer.bounds.clear()
+        desk.remove("f-9"); desk.open("f-1", "Plan.txt"); desk.list("f-1", "")
+        assertEquals(listOf(30_000L, 1_800_000L, 30_000L), computer.bounds)
     }
 
     @Test fun whatIsTooLargeIsSaid() = soon {

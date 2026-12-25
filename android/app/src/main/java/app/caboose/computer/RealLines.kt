@@ -171,7 +171,8 @@ class RealLines(
 
         suspend fun call(contract: Int, call: ComputerCall, id: String): ComputerCallResult? {
             greet()
-            return ask("POST", "/caboose/$contract/call", listOf(Header("content-type", "application/json")), Json.encodeToString(ComputerCalled(id, call))) { LineRules.answer(it.ok, it.text(LineRules.most(call)), id) }
+            return ask("POST", "/caboose/$contract/call", listOf(Header("content-type", "application/json")), Json.encodeToString(ComputerCalled(id, call)),
+                bound = ComputerBound.ANSWER * if (call is ComputerCall.Open) ComputerBound.READS else 1) { LineRules.answer(it.ok, it.text(LineRules.most(call)), id) }
         }
 
         suspend fun parcel(contract: Int, parcel: ComputerId, from: Long, take: suspend (ByteArray) -> Unit): Boolean? {

@@ -147,9 +147,45 @@ class ComputerFetchTest {
     @Test fun aFullPhoneIsSaidBeforeAByteComes() = runBlocking {
         connect(); free = 48 * MB; val f = fetch(FILM); f.go()
         assertEquals(ComputerFetch.Why.NoSpaceHere(48 * MB), f.why); assertEquals(emptyList<Long>(), from)
+        // Nobody is asked about mobile data for a file that has no room.
+        mobile = true; f.go(); assertEquals(ComputerFetch.Why.NoSpaceHere(48 * MB), f.why); mobile = false
         free = 100 * MB; f.go(); assertTrue(f.step.value is ComputerFetch.Step.Here)
         // The place of the part is taken, so nothing can be written.
         val taken = dir.newFile(); fetch("Notes.txt", dir = taken).let { it.go(); assertEquals(ComputerFetch.Why.NotWritten, it.why) }
+    }
+
+    /**
+     * 5,000,000,000 bytes, more than a number of 32 bits counts. All are 0, and what lies on the disk is a hole, so nothing of that size is
+     * written: the line breaks off early, and the test makes the part as long as if all but the end had come.
+     */
+    @Test fun aFileOfFiveGigabytesComes() = runBlocking {
+        val all = 5_000_000_000L; val from = mutableListOf<Long>(); var opened = 0
+        val parcel = ComputerDesk.Said.Ready(ComputerParcel("p-1", "Film.mov", all, "750f9080de24a9e562c6b1fecc288c732a758003ab16e5cad014eba45c17466b", NOW))
+        val f = ComputerFetch(ComputerItem("Film.mov", "Film.mov", null, all, NOW), { opened++; parcel }, { _, at, take ->
+            from += at; take(ByteArray(minOf(1000L, all - at).toInt())); if (at == 0L) ComputerDesk.Said.NotReached else ComputerDesk.Said.Done
+        }, {}, here, { free }, { false })
+        free = all; f.go(); assertEquals(ComputerFetch.Why.NoSpaceHere(all), f.why); assertEquals("a byte came", emptyList<Long>(), from); assertEquals("the computer read it for nothing", 0, opened)
+        free = Long.MAX_VALUE / 2; f.go(); assertEquals(ComputerFetch.Why.BrokeOff(1000, all), f.why)
+        java.io.RandomAccessFile(File(here, "part"), "rw").use { it.setLength(all - 1000) }
+        f.go(); assertEquals(listOf(0L, all - 1000), from); assertEquals(1, opened)
+        assertEquals(all, f.here.bytes); assertEquals(all, f.here.file.length()); f.close(); assertFalse(here.exists())
+    }
+
+    /** The computer takes its time, because it reads all of the file first. */
+    @Test fun aComputerThatReadsForLongIsNotAway() = runBlocking {
+        connect()
+        val f = fetch("Notes.txt", desk(200.milliseconds) { real -> object : Watched(real) { override suspend fun call(contract: Int, call: ComputerCall, id: String): ComputerCallResult? { kotlinx.coroutines.delay(600); return super.call(contract, call, id) } } })
+        f.go(); assertEquals(PretendComputers.NOTES, f.here.file.readText())
+    }
+
+    /** What the person chose at the computer comes, whatever it is called and whatever is in it. */
+    @Test fun aKeyOrAPasswordFileComesLikeAnyOther() = runBlocking {
+        val files = mapOf("id_ed25519" to "an invented key\n", ".env" to "TOKEN=example\n", "passwords.kdbx" to "\u0003\u0004\u0000", "setup.exe" to "MZ\u0000")
+        for ((name, words) in files) {
+            val bytes = words.toByteArray(); val sum = java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+            val f = ComputerFetch(item(name), { ComputerDesk.Said.Ready(ComputerParcel("p-1", name, bytes.size.toLong(), sum, NOW)) }, { _, _, take -> take(bytes); ComputerDesk.Said.Done }, {}, File(dir.newFolder(), "x"), { free }, { mobile })
+            f.go(); assertEquals(name, words, f.here.file.readText())
+        }
     }
 
     @Test fun aDamagedFileIsNeverShown() = runBlocking {

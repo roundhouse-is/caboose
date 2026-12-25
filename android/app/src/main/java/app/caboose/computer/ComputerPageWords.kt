@@ -84,11 +84,14 @@ object ComputerPageWords {
     fun far(done: Long, total: Long) = "${size(done)} of ${size(total)}"
     fun mobile(bytes: Long) = Line("You are on mobile data.", "Fetching this takes ${size(bytes)}.")
 
+    fun noSpaceHere(bytes: Long) = Line("This phone has no space for this.", "The file has ${size(bytes)}. Make room and try again.")
+
     /** Why a file is not here. */
     fun not(why: ComputerFetch.Why, given: String, now: Long, zone: ZoneId = ZoneId.systemDefault()): Line = when (why) {
+        ComputerFetch.Why.There(ComputerDesk.Said.TooLarge) -> Line("$given does not send a file this large.", "The limit is on the computer, not on this phone.")
         is ComputerFetch.Why.There -> said(why.said, given, now, zone) ?: Line(FAILED)
         is ComputerFetch.Why.BrokeOff -> Line("The connection broke off.", "${far(why.done, why.total)} is here. It goes on from there.")
-        is ComputerFetch.Why.NoSpaceHere -> Line("This phone has no space for this.", "The file has ${size(why.bytes)}. Make room and try again.")
+        is ComputerFetch.Why.NoSpaceHere -> noSpaceHere(why.bytes)
         ComputerFetch.Why.Damaged -> Line("The file arrived damaged.", "Nothing of it was kept. Try again.")
         ComputerFetch.Why.NotWritten -> Line("This phone could not store the file.", "Try again.")
     }

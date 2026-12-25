@@ -10,6 +10,14 @@
     { "given": "", "name": "File" },
     { "given": "   ", "name": "File" },
     { "given": ".hidden", "name": "hidden" },
+    { "given": ".env", "name": "env" },
+    { "given": "id_ed25519", "name": "id_ed25519" },
+    { "given": "passwords.kdbx", "name": "passwords.kdbx" },
+    { "given": "Passwords.csv", "name": "Passwords.csv" },
+    { "given": "server.key", "name": "server.key" },
+    { "given": "wallet.dat", "name": "wallet.dat" },
+    { "given": "setup.exe", "name": "setup.exe" },
+    { "given": "backup.tar.gz", "name": "backup.tar.gz" },
     { "given": "Bill\u202Efdp.exe", "name": "Billfdp.exe" },
     { "given": "Two\nlines\u0000.txt", "name": "Two lines.txt" },
     { "given": "Für Übermorgen.pdf", "name": "Für Übermorgen.pdf" },
@@ -101,6 +109,7 @@
     "damaged": "The file arrived damaged. Nothing of it was kept. Try again.",
     "notWritten": "This phone could not store the file. Try again.",
     "noSpaceThere": "Studio has no space for this. Make room on its disk and try again.",
+    "tooLargeThere": "Studio does not send a file this large. The limit is on the computer, not on this phone.",
     "removed": "This phone was removed at Studio. Connect it again."
   },
   "iphoneWords": {

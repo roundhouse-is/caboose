@@ -169,14 +169,17 @@ class ComputerFetch(
         while (true) {
             val p = parcel ?: run {
                 steps.value = if (part.length() == 0L) Step.Asking else Step.Going(minOf(part.length(), total), total)
+                // The computer reads all of a file before it answers, so the size in the list spares a person that wait.
+                if (free() < item.bytes - part.length() + ComputerFileRules.SPARE) return Step.Not(Why.NoSpaceHere(item.bytes))
                 val said = ask()
                 val new = (said as? ComputerDesk.Said.Ready)?.parcel ?: return not(said, total)
                 if (new.sha256 != sum) { part.delete(); sum = new.sha256 }
                 new.also { parcel = it; total = it.bytes }
             }
             var here = part.length()
-            if (p.bytes - here > ComputerFileRules.LARGE && !agreed && mobile()) return Step.Mobile(p.bytes - here)
+            // First, because nobody is asked about a file that has no room here.
             if (free() < p.bytes - here + ComputerFileRules.SPARE) return Step.Not(Why.NoSpaceHere(p.bytes))
+            if (p.bytes - here > ComputerFileRules.LARGE && !agreed && mobile()) return Step.Mobile(p.bytes - here)
             steps.value = Step.Going(here, p.bytes)
             disk { dir.mkdirs(); part.createNewFile() }
             if (here < p.bytes) {

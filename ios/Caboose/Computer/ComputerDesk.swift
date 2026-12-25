@@ -320,8 +320,8 @@ nonisolated protocol ComputerChanges: Sendable {
         return await call(.list(.init(folder: folder, path: path, find: find.isEmpty ? nil : find, after: after)), folder, inside: !path.isEmpty)
     }
 
-    /// Asks for a file of a folder as it is now. `.ready` when its bytes can come.
-    func open(_ folder: ComputerId, _ path: String) async -> Said { await call(.open(.init(folder: folder, path: path)), folder, inside: true) }
+    /// Asks for a file of a folder as it is now. `.ready` when its bytes can come. The computer reads all of it before that.
+    func open(_ folder: ComputerId, _ path: String) async -> Said { await call(.open(.init(folder: folder, path: path)), folder, inside: true, within: bound * ComputerBound.reads) }
 
     /// Rings when the next piece of a file does not come.
     private final class Bell {
@@ -373,7 +373,7 @@ nonisolated protocol ComputerChanges: Sendable {
 
     /// `but` is for a result that means something else to this call.
     private func call(_ call: ComputerCall, _ folder: ComputerId? = nil, inside: Bool = false, within: Duration? = nil, but: @escaping (ComputerCallResult?) -> Said? = { _ in nil }) async -> Said {
-        await withLine(within: within) { line, number in
+        await withLine(within: within.map { min($0, bound) }) { line, number in
             try await self.bounded(within: within) {
                 let result = try await line.call(number, call)
                 if let said = but(result) { return said }

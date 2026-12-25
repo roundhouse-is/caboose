@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Synchronization
 import Testing
@@ -62,7 +63,7 @@ private final class Here {}
             "mobile": line(ComputerPageWords.mobile(total)), "mobileYes": ComputerPageWords.mobileYes, "notNow": ComputerPageWords.notNow, "empty": ComputerPageWords.emptyFile, "noView": ComputerPageWords.noView,
             "textCut": ComputerPageWords.textCut, "keep": ComputerPageWords.keep, "kept": ComputerPageWords.kept("Notes.txt"), "share": ComputerPageWords.share, "ask": ComputerPageWords.askAbout,
             "brokeOff": not(.brokeOff(done, of: total)), "noSpaceHere": not(.noSpaceHere(total)), "damaged": not(.damaged), "notWritten": not(.notWritten),
-            "noSpaceThere": not(.there(.noSpaceThere)), "removed": not(.there(.removed)),
+            "noSpaceThere": not(.there(.noSpaceThere)), "tooLargeThere": not(.there(.tooLarge)), "removed": not(.there(.removed)),
         ])
     }
 
@@ -82,12 +83,12 @@ private final class Here {}
     @MainActor private final class Watched: ComputerLine, ComputerChanges {
         typealias Take = @MainActor (Data) async throws -> Void
         let real: any ComputerLine & ComputerChanges
-        var opened: [String] = [], from: [Int64] = []
+        var opened: [String] = [], from: [Int64] = [], reads = Duration.zero
         var instead: (@MainActor (@escaping Take) async throws -> Bool?)?, after: (@MainActor (@escaping Take) async throws -> Void)?
         init(_ real: any ComputerLine & ComputerChanges) { self.real = real }
         func hello() async throws -> ComputerHello? { try await real.hello() }
         func state(_ contract: Int) async throws -> ComputerState? { try await real.state(contract) }
-        @MainActor func call(_ contract: Int, _ call: ComputerCall, id: String) async throws -> ComputerCallResult? { if case .open(let o) = call { opened.append(o.path) }; return try await real.call(contract, call, id: id) }
+        @MainActor func call(_ contract: Int, _ call: ComputerCall, id: String) async throws -> ComputerCallResult? { if case .open(let o) = call { opened.append(o.path); try await Task.sleep(for: reads) }; return try await real.call(contract, call, id: id) }
         @MainActor func parcel(_ contract: Int, _ parcel: ComputerId, from: Int64, take: @escaping Take) async throws -> Bool? {
             if let instead { return try await instead(take) }
             self.from.append(from)
@@ -214,10 +215,44 @@ private final class Here {}
     @Test(.timeLimit(.minutes(1))) func aFullPhoneIsSaidBeforeAByteComes() async throws {
         let line = try await connect(); free = 48 * MB; let f = fetch(film, line); await f.go()
         #expect(f.step == .not(.noSpaceHere(48 * MB)) && line.from.isEmpty)
+        // Nobody is asked about mobile data for a file that has no room.
+        mobile = true; await f.go(); #expect(f.step == .not(.noSpaceHere(48 * MB))); mobile = false
         free = 100 * MB; await f.go(); _ = try shown(f)
         // The place of the part is taken, so nothing can be written.
         let taken = home.appending(path: "taken"); try Data().write(to: taken)
         let none = fetch("Notes.txt", line, in: taken); await none.go(); #expect(none.step == .not(.notWritten))
+    }
+
+    /// 5,000,000,000 bytes, more than a number of 32 bits counts. All are 0, and what lies on the disk is a hole, so nothing of that size is
+    /// written: the line breaks off early, and the test makes the part as long as if all but the end had come.
+    @Test(.timeLimit(.minutes(2))) func aFileOfFiveGigabytesComes() async throws {
+        let all: Int64 = 5_000_000_000; var from: [Int64] = [], opened = 0
+        let parcel = ComputerParcel(parcel: "p-1", name: "Film.mov", bytes: all, sha256: "750f9080de24a9e562c6b1fecc288c732a758003ab16e5cad014eba45c17466b", until: 0)
+        let f = ComputerFetch(ComputerItem(name: "Film.mov", path: "Film.mov", files: nil, bytes: all, changed: 1), ask: { opened += 1; return .ready(parcel) },
+                              bytes: { _, at, take in from.append(at); try? await take(Data(count: Int(min(1000, all - at)))); return at == 0 ? .notReached : .done }, have: { _ in },
+                              part: ComputerPart(here), free: { self.free }, mobile: { false })
+        free = all; await f.go(); #expect(f.step == .not(.noSpaceHere(all))); #expect(from.isEmpty, "a byte came"); #expect(opened == 0, "the computer read it for nothing")
+        free = .max / 2; await f.go(); #expect(f.step == .not(.brokeOff(1000, of: all)))
+        let part = try FileHandle(forWritingTo: here.appending(path: "part")); try part.truncate(atOffset: UInt64(all - 1000)); try part.close()
+        await f.go(); #expect(from == [0, all - 1000] && opened == 1)
+        let got = try shown(f); #expect(got.bytes == all); #expect(try got.file.resourceValues(forKeys: [.fileSizeKey]).fileSize == Int(all))
+        await f.close(); #expect(!exists(here))
+    }
+
+    /// The computer takes its time, because it reads all of the file first.
+    @Test(.timeLimit(.minutes(1))) func aComputerThatReadsForLongIsNotAway() async throws {
+        let line = try await connect(); line.reads = .milliseconds(600)
+        let f = fetch("Notes.txt", line, bound: .milliseconds(200)); await f.go(); #expect(try text(f) == PretendComputers.notes)
+    }
+
+    /// What the person chose at the computer comes, whatever it is called and whatever is in it.
+    @Test(.timeLimit(.minutes(1))) func aKeyOrAPasswordFileComesLikeAnyOther() async throws {
+        for (name, words) in ["id_ed25519": "an invented key\n", ".env": "TOKEN=example\n", "passwords.kdbx": "\u{3}\u{4}\u{0}", "setup.exe": "MZ\u{0}"] {
+            let bytes = Data(words.utf8), parcel = ComputerParcel(parcel: "p-1", name: name, bytes: Int64(bytes.count), sha256: SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined(), until: 0)
+            let f = ComputerFetch(ComputerItem(name: name, path: name, files: nil, bytes: 1, changed: 1), ask: { .ready(parcel) }, bytes: { _, _, take in try? await take(bytes); return .done }, have: { _ in },
+                                  part: ComputerPart(home.appending(path: name)), free: { self.free }, mobile: { false })
+            await f.go(); #expect(try text(f) == words, "\(name)")
+        }
     }
 
     @Test(.timeLimit(.minutes(1))) func aDamagedFileIsNeverShown() async throws {

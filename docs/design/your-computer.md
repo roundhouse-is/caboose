@@ -76,12 +76,16 @@ All names come from the computer and are a stranger's words, so they are shorten
 
 A tap on a file fetches it and shows it. Nothing is fetched before a tap, not even a small picture for the list.
 
+A person who shares a folder shares all of it, so every file in it can be fetched, also one with passwords or keys. No file is hidden, refused or warned about for its name, its kind or its size, and the one question left is about the cost of mobile data. The only limit of the phone is its free space, and it says so before the first byte comes. Nothing of a file goes to an AI by itself.
+
 | What is so | What the phone does |
 |---|---|
 | It is a picture, a PDF or a text | It is shown on the page. What is inside decides, not the ending of the name. A long text shows its beginning and says so |
 | It is anything else | Its name and size, and that Caboose cannot show it |
 | It comes | How much of it is here, and **Stop**. A large one says to keep Caboose open |
-| It has more than 20 MB and the phone is on mobile data | It asks once. The app had no rule for files, only the same question for the download of the speech model |
+| The computer has to read it first | The phone waits up to half an hour for the first byte, because a large file on a slow disk takes minutes. A line that is lost ends the wait at once |
+| The computer refuses its size | That the limit is on the computer. Its first versions send at most 4 GB |
+| It has more than 20 MB and the phone is on mobile data | It asks once, because that can cost money, and only when there is room for it. The app had no rule for files, only the same question for the download of the speech model |
 | The connection breaks off | It says how much is here. **Try again** goes on from there, and so does coming back to the app |
 | The computer is paused in the middle | It says so. The part that came is thrown away, and the file is fetched anew once the pause is over |
 | The file was changed there in the meantime | It is fetched anew. The computer names a checksum, and a part is used only for the same one |
@@ -94,7 +98,7 @@ The two phones differ in these points:
 
 | | Android | iPhone | Why |
 |---|---|---|---|
-| Keeping it | **Keep** puts a copy into Files of the app, with "From" and the name of the computer | **Save to Files** opens the place chooser of iOS, and the page then says the name it was saved under. Closing the chooser says nothing | Files of the app holds files of its own on Android. On the iPhone it lists only what belongs to a chat, and of an attached file it keeps the words and not the file |
+| Keeping it | **Keep** puts a copy into Files of the app, with "From" and the name of the computer. It needs the room a second time, and says so when there is none | **Save to Files** opens the place chooser of iOS, and the page then says the name it was saved under. Closing the chooser says nothing | Files of the app holds files of its own on Android. On the iPhone it lists only what belongs to a chat, and of an attached file it keeps the words and not the file |
 | A name that is taken | It gets a number | iOS asks | The place belongs to iOS |
 | **Ask about it** | There for every kind that a chat takes | Not there without a server | Without a server nobody can answer |
 

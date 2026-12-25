@@ -225,8 +225,8 @@ class ComputerDesk(
     suspend fun list(folder: ComputerId, path: String, find: String? = null, after: String? = null) =
         call(ComputerCall.List(ComputerList(folder, path, find?.takeIf { it.isNotBlank() }, after)), folder, inside = path.isNotEmpty())
 
-    /** Asks for a file of a folder as it is now. [Said.Ready] when its bytes can come. */
-    suspend fun open(folder: ComputerId, path: String) = call(ComputerCall.Open(ComputerCallOpenInner(folder, path)), folder, inside = true)
+    /** Asks for a file of a folder as it is now. [Said.Ready] when its bytes can come. The computer reads all of it before that. */
+    suspend fun open(folder: ComputerId, path: String) = call(ComputerCall.Open(ComputerCallOpenInner(folder, path)), folder, inside = true, within = bound * ComputerBound.READS)
 
     /**
      * The bytes of a parcel from [from] on. [Said.Done] when the computer sent all that it has, [Said.NotThere] when it does not have the parcel any
@@ -266,7 +266,7 @@ class ComputerDesk(
     }
 
     /** [but] is for a result that means something else to this call. */
-    private suspend fun call(call: ComputerCall, folder: ComputerId? = null, inside: Boolean = false, within: Duration = bound, but: (ComputerCallResult?) -> Said? = { null }): Said = withLine(within) { line, number ->
+    private suspend fun call(call: ComputerCall, folder: ComputerId? = null, inside: Boolean = false, within: Duration = bound, but: (ComputerCallResult?) -> Said? = { null }): Said = withLine(minOf(within, bound)) { line, number ->
         bounded(within) {
             val result = line.call(number, call)
             but(result)?.let { return@bounded it }

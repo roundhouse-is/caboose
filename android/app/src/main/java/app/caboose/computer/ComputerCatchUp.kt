@@ -31,6 +31,11 @@ interface ComputerLine {
 /** How long the phone waits for a computer. Only a failure needs it, so that an answer that never comes holds nothing up. */
 object ComputerBound {
     val ANSWER = 30.seconds
+    /**
+     * So many times as long for a file. The computer reads all of it before it answers, and nobody knows how fast its disk is. A line that is
+     * lost ends by its own signs of life long before that, so this is only for a computer that never answers.
+     */
+    const val READS = 60
     /** What this phone says when it goes. The computer can do without it. */
     val GOODBYE = 10.seconds
 

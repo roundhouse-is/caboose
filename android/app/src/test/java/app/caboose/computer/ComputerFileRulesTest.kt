@@ -41,6 +41,6 @@ class ComputerFileRulesTest {
             "mobile" to line(ComputerPageWords.mobile(total)), "mobileYes" to ComputerPageWords.MOBILE_YES, "notNow" to ComputerPageWords.NOT_NOW, "empty" to ComputerPageWords.EMPTY_FILE, "noView" to ComputerPageWords.NO_VIEW,
             "textCut" to ComputerPageWords.TEXT_CUT, "keeping" to ComputerPageWords.KEEPING, "kept" to ComputerPageWords.KEPT, "notKept" to ComputerPageWords.NOT_KEPT, "share" to ComputerPageWords.SHARE, "ask" to ComputerPageWords.ASK_ABOUT,
             "brokeOff" to not(ComputerFetch.Why.BrokeOff(done, total)), "noSpaceHere" to not(ComputerFetch.Why.NoSpaceHere(total)), "damaged" to not(ComputerFetch.Why.Damaged), "notWritten" to not(ComputerFetch.Why.NotWritten),
-            "noSpaceThere" to not(ComputerFetch.Why.There(ComputerDesk.Said.NoSpaceThere)), "removed" to not(ComputerFetch.Why.There(ComputerDesk.Said.Removed))))
+            "noSpaceThere" to not(ComputerFetch.Why.There(ComputerDesk.Said.NoSpaceThere)), "tooLargeThere" to not(ComputerFetch.Why.There(ComputerDesk.Said.TooLarge)), "removed" to not(ComputerFetch.Why.There(ComputerDesk.Said.Removed))))
     }
 }

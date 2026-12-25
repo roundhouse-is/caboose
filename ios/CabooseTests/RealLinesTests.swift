@@ -115,6 +115,8 @@ private final class Here {}
             var meanwhile: (@Sendable () -> Void)?
             /// The same as it is told to rest, once.
             var atRest: (@Sendable () -> Void)?
+            /// How long each call may take, in milliseconds.
+            var bounds: [UInt64] = []
             var more: [String: @Sendable (Computer) throws -> Said] = [:], lives: [Said] = []
         }
         let its: Watched<Is>
@@ -139,7 +141,8 @@ private final class Here {}
         override func rest() { let now = its.value.atRest; its.change { $0.atRest = nil }; now?(); for l in its.value.lives { l.breaks() }; goes(.resting) }
         override func networkChanged() { goes(.open) }
         override func request(method: String, path: String, headers: [Header], body: Data?, boundMs: UInt64, stop: LineStop?) async throws -> Reply {
-            #expect((1...60_000).contains(boundMs), "no bound")
+            #expect((1...1_800_000).contains(boundMs), "no bound")
+            if path.hasSuffix("/call") { its.change { $0.bounds.append(boundMs) } }
             try await its.first { $0.line.line == .open }
             its.change { $0.asked.append("\(method) \(path)"); $0.headers += headers }
             let short = String(path.split(separator: "?")[0].split(separator: "/").last ?? "")
@@ -519,6 +522,14 @@ private final class Here {}
         computer.its.change { $0.more["p-1"] = { _ in Said(200, "abc").breaks() } }
         let fetch = fetch(desk, ComputerPart(dir.appendingPathComponent("fetch"))) { .ready(ComputerParcel(parcel: "p-1", name: "Plan.txt", bytes: 6, sha256: "aa", until: Int64(Self.now))) }
         await fetch.go(); #expect(fetch.step == .not(.brokeOff(3, of: 6)))
+    }
+
+    /// The computer reads a file to its end before it answers, which takes minutes for a large one on a slow disk.
+    @Test func aFileIsWaitedForLongerThanAnythingElse() async throws {
+        let rig = try Rig(), store = store(), computer = try await connected(rig, store), desk = desk(rig, store)
+        computer.its.change { $0.bounds = [] }
+        _ = await desk.remove("f-9"); _ = await desk.open("f-1", "Plan.txt"); _ = await desk.list("f-1", "")
+        #expect(computer.its.value.bounds == [30_000, 1_800_000, 30_000])
     }
 
     @Test func whatIsTooLargeIsSaid() async throws {

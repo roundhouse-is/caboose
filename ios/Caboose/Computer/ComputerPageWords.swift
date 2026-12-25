@@ -59,6 +59,7 @@ nonisolated enum ComputerPageWords {
     /// Why a file is not here.
     static func not(_ why: ComputerFetch.Why, _ given: String, now: Int, zone: TimeZone = .current) -> Line {
         switch why {
+        case .there(.tooLarge): Line(title: "\(given) does not send a file this large.", rest: "The limit is on the computer, not on this phone.")
         case .there(let s): said(s, given, now: now, zone: zone) ?? Line(title: failed)
         case .brokeOff(let done, let total): Line(title: "The connection broke off.", rest: "\(far(done, total)) is here. It goes on from there.")
         case .noSpaceHere(let bytes): Line(title: "This phone has no space for this.", rest: "The file has \(size(bytes)). Make room and try again.")

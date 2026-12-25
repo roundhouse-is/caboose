@@ -25,6 +25,9 @@ nonisolated extension ComputerLine {
 /// How long the phone waits for a computer. Only a failure needs it, so that an answer that never comes holds nothing up.
 nonisolated enum ComputerBound {
     static let answer = Duration.seconds(30)
+    /// So many times as long for a file. The computer reads all of it before it answers, and nobody knows how fast its disk is. A line that is
+    /// lost ends by its own signs of life long before that, so this is only for a computer that never answers.
+    static let reads = 60
     /// What this phone says when it goes. The computer can do without it.
     static let goodbye = Duration.seconds(10)
 
