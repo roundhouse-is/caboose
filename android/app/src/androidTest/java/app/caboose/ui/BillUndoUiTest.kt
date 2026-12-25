@@ -49,4 +49,20 @@ class BillUndoUiTest {
         tap("Same bill"); until("they are one bill") { asks() == 0 }
         tap("Undo"); until("the page asks again") { asks() == 1 }
     }
+
+    @Test fun undoAfterSameBillIsThereWhenTheBillHasAQuestionOfItsOwn() {
+        open(BillsPageSeed.Mode.CHECKS, "Stone Builders", copy = true)
+        fun asks() = bills("Stone Builders").mapNotNull { FolderBill.of(it) }.count { it.join == BillJoin.ASK }
+        tap("Same bill"); until("they are one bill") { asks() == 0 }
+        page.waitUntil("the question of the bill is there", 10_000) { page.onAllNodes(hasText("What is the total?")).fetchSemanticsNodes().isNotEmpty() }
+        tap("Undo"); until("the page asks again") { asks() == 1 }
+    }
+
+    @Test fun sameBillOnTheBillJoinsItsReceiptAndUndoPartsThemAgain() {
+        val step = runBlocking { folder = seed.folder(BillsPageSeed.Mode.CHECKS); seed.receipt("Fennel Dental") }
+        page.setContent { CabooseTheme("light") { FolderPage(folder, FolderSpot.bill(step)) {} } }
+        fun asks() = bills("Fennel Dental").mapNotNull { FolderBill.of(it) }.count { it.join == BillJoin.ASK }
+        tap("Same bill"); until("the receipt is that of the bill") { asks() == 0 }
+        tap("Undo"); until("the page asks again") { asks() == 1 }
+    }
 }

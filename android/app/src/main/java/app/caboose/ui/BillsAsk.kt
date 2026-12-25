@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -91,6 +93,8 @@ internal fun MissingPage(f: Folder, c: BillCase, cases: List<BillCase>, state: F
         if (!more) onBack()
     }
     Shown(c.name, onBack) {
+        // What was said before this question came up can still be taken back.
+        if (snack.currentSnackbarData != null) SnackbarHost(snack, Modifier.fillMaxWidth()) { Snackbar(it, actionOnNewLine = bigText()) }
         val paper = c.current; val m = paper?.let { p -> state.mails.firstOrNull { it.id == p.mail } }
         val look = paperPage(listOfNotNull(m?.id), covered)
         if (m != null && !look.unlock) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

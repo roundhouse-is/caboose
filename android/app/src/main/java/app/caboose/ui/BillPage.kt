@@ -21,6 +21,7 @@ import app.caboose.bills.BankApps
 import app.caboose.bills.BillSay
 import app.caboose.folders.*
 import app.caboose.share.ShareFiles
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -30,9 +31,9 @@ import java.time.ZoneId
 
 /** The page of one bill: what is owed and until when, the best way to pay it, other ways, and its papers. What is taken by itself has nothing to pay and says how to end it. */
 @Composable
-internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: FolderEntry?, paper: FolderMail?, state: FolderState, files: List<FolderFile>, covered: Set<Long>, /** The papers that Make private is about, see [BillCases.papers]. */ papers: Set<Long>, today: LocalDate, closed: Boolean, health: HealthLink?, onOpenFolder: (Long) -> Unit, startCancel: Boolean = false,
+internal fun BillPage(f: Folder, c: BillCase, taken: BillsPage.Taken?, step: FolderEntry?, paper: FolderMail?, state: FolderState, files: List<FolderFile>, covered: Set<Long>, /** The papers that Make private is about, see [BillCases.papers]. */ papers: Set<Long>, today: LocalDate, closed: Boolean, health: HealthLink?, onOpenFolder: (Long) -> Unit, startCancel: Boolean = false, snack: SnackbarHostState, scope: CoroutineScope,
     onAddContract: () -> Unit, onOlder: () -> Unit, onPaper: (Long) -> Unit, onPay: () -> Unit, onBack: () -> Unit) {
-    val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val snack = remember { SnackbarHostState() }; val scroll = rememberScrollState()
+    val ctx = LocalContext.current; val scroll = rememberScrollState()
     val sub = remember(c, taken, today) { taken?.sub ?: if (c.section == BillSections.SUBSCRIPTIONS) BillSubs.sub(c, today) else null }
     var cancelSheet by rememberSaveable(c.id) { mutableStateOf(startCancel && sub != null && sub.cancelUrl.isEmpty()) }
     var cancelOpened by rememberSaveable(c.id) { mutableStateOf(false) }
