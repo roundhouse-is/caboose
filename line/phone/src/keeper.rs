@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use caboose_line::{Ended, Line, Pulse, Session, Stream};
 use tokio::runtime::Handle;
+use tokio::sync::mpsc::Receiver;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
 use tokio::time::{Instant, timeout};
 
@@ -152,12 +153,12 @@ impl Keeper {
             let (why, sound) = match session {
                 Ok(session) => {
                     let since = Instant::now();
-                    // Nothing comes from the computer by itself, so its streams are dropped.
-                    let line = Arc::new(Line::new(session, Pulse::default(), true).0);
+                    let (line, mut streams) = Line::new(session, Pulse::default(), true);
+                    let line = Arc::new(line);
                     self.open.send_replace(Some(line.clone()));
                     self.set(LineIs::Open, WhyNot::Nothing);
                     let ended = tokio::select! {
-                        ended = line.wait_end() => Some(ended),
+                        ended = over(&line, &mut streams) => Some(ended),
                         _ = wish.changed() => None,
                     };
                     self.open.send_replace(None);
@@ -198,6 +199,20 @@ async fn dialed(dial: &Dial) -> Option<Result<Session, NoSession>> {
     Task(tokio::spawn(dial())).ended().await
 }
 
+/// Why the line is over. When the task that drives it breaks down nobody says so, and the only sign
+/// is that no stream can come any more.
+async fn over(line: &Line, streams: &mut Receiver<Stream>) -> Ended {
+    // Nothing comes from the computer by itself, so its streams are dropped.
+    let broke = async { while streams.recv().await.is_some() {} };
+    tokio::select! {
+        ended = line.wait_end() => return ended,
+        () = broke => {}
+    }
+    // Without effect when a reason stands there already.
+    line.end(Ended::Path);
+    line.wait_end().await
+}
+
 /// Every end means dial again, also a removal: the next line says in `hello` what became of this phone.
 fn why(ended: Ended) -> WhyNot {
     match ended {
@@ -212,7 +227,11 @@ fn why(ended: Ended) -> WhyNot {
 
 #[cfg(test)]
 mod tests {
+    use std::pin::pin;
+    use std::task::{Context, Wake, Waker};
+
     use super::*;
+    use crate::pair::Pair;
 
     struct Tells(mpsc::Sender<LineState>);
 
@@ -220,6 +239,27 @@ mod tests {
         fn changed(&self, state: LineState) {
             let _ = self.0.send(state);
         }
+    }
+
+    const DIALING: (LineIs, WhyNot) = (LineIs::Dialing, WhyNot::Nothing);
+    const WAITING: (LineIs, WhyNot) = (LineIs::Waiting, WhyNot::Broke);
+
+    /// The first states after it was told to connect. Fewer when no more come.
+    async fn first(heard: mpsc::Receiver<LineState>, many: usize) -> Vec<(LineIs, WhyNot)> {
+        let states = tokio::task::spawn_blocking(move || {
+            let mut states = vec![];
+            // Only a test that fails waits so long.
+            while states.len() < many
+                && let Ok(state) = heard.recv_timeout(Duration::from_secs(10))
+            {
+                // It may have rested before it was told to connect.
+                if state.line != LineIs::Resting {
+                    states.push((state.line, state.why));
+                }
+            }
+            states
+        });
+        states.await.unwrap()
     }
 
     /// A fault in the library is a line that did not come. The app then says so and tries again.
@@ -230,23 +270,44 @@ mod tests {
         let events = Arc::new(Tells(tell));
         let keeper = Keeper::start(&Handle::current(), Box::new(dial), events);
         keeper.connect();
-        let states = tokio::task::spawn_blocking(move || {
-            let mut states = vec![];
-            // Only a test that fails waits so long.
-            while states.len() < 4
-                && let Ok(state) = heard.recv_timeout(Duration::from_secs(10))
-            {
-                // It may have rested before it was told to connect.
-                if state.line != LineIs::Resting {
-                    states.push((state.line, state.why));
-                }
-            }
-            states
-        });
-        let dialing = (LineIs::Dialing, WhyNot::Nothing);
-        let waiting = (LineIs::Waiting, WhyNot::Broke);
-        let states = states.await.unwrap();
-        assert_eq!(states, [dialing, waiting, dialing, waiting]);
+        let states = first(heard, 4).await;
+        assert_eq!(states, [DIALING, WAITING, DIALING, WAITING]);
+        keeper.stop();
+    }
+
+    struct Breaks;
+
+    impl Wake for Breaks {
+        fn wake(self: Arc<Self>) {
+            panic!("a fault that this test plays");
+        }
+    }
+
+    /// The same while a line is open. Nobody else would say that it is over.
+    #[tokio::test]
+    async fn an_open_line_that_breaks_down_is_dialed_again() {
+        let (there, here) = Pair::new().await.sessions().await;
+        let _computer = Line::new(here, Pulse::default(), false);
+        let there = Mutex::new(Some(there));
+        let dial = move || -> Dialed {
+            let session = lock(&there).take();
+            Box::pin(async { session.ok_or(NoSession::Not(WhyNot::Broke)) })
+        };
+        let (tell, heard) = mpsc::channel();
+        let events = Arc::new(Tells(tell));
+        let keeper = Keeper::start(&Handle::current(), Box::new(dial), events);
+        keeper.connect();
+        let mut open = keeper.open.subscribe();
+        let line = open.wait_for(Option::is_some).await.unwrap().clone();
+        let line = line.unwrap();
+        // The task that drives the line wakes whoever asked for a stream, and breaks down over it.
+        let waker = Waker::from(Arc::new(Breaks));
+        let mut asks = pin!(line.open());
+        let asked = asks.as_mut().poll(&mut Context::from_waker(&waker));
+        assert!(asked.is_pending());
+        let states = first(heard, 4).await;
+        let open = (LineIs::Open, WhyNot::Nothing);
+        assert_eq!(states, [DIALING, open, WAITING, DIALING]);
         keeper.stop();
     }
 }

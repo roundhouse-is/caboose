@@ -74,6 +74,16 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+// The invented phone and computer of the layer's own tests.
+#[cfg(test)]
+#[allow(dead_code)]
+#[path = "../../layer/tests/common/mod.rs"]
+mod common;
+#[cfg(test)]
+#[allow(dead_code)]
+#[path = "../../layer/tests/common/pair.rs"]
+mod pair;
+
 #[cfg(test)]
 mod tests {
     use super::*;

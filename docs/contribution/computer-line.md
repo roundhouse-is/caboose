@@ -74,6 +74,6 @@ The first command copies the files that `line/layer/SHA256SUMS` lists out of tha
 - A phone says which model it is with the first question of each line, and not again: it cannot change while the app runs.
 - A key of the line goes only into the line. `PlainLine`, which has no lock, takes the keys of the pretend program and no other.
 - Each question has its own limit for the answer: a greeting and a call that names one thing 64 KB, the state 4 MB, a list 8 MB. A file ends at the first byte beyond the size that the computer named.
-- A fault in the library ends one try. The line then waits and tries again.
+- A fault in the library ends one try or one open line. The line then waits and tries again.
 - The phone listens on no port. A request goes straight into the line.
 - Whoever cancels in the app calls `stop()` on the `Stop` that the call was given. Swift does not tell Rust that a task was cancelled, so a chat that was stopped would go on at the computer.
