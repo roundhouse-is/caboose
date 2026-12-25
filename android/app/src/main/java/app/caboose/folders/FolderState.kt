@@ -82,8 +82,10 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
         }.groupBy({ it.first }, { it.second })
     }
     /** The words that settle the bill of step [e]: those about it, and for the newest paper of a case those about its copies, see [BillJoin.Group.told]. */
-    fun paidWords(e: FolderEntry): List<FolderEntry> = (told[e.id] ?: listOf(e.id)).flatMap { payments[it].orEmpty() }
-    private val told: Map<Long, List<Long>> by lazy { BillJoin.groups(bills).associate { g -> g.newest.id to g.told.map { it.id } } }
+    fun paidWords(e: FolderEntry): List<FolderEntry> = cases[e.id]?.let { g -> g.items.flatMap { x -> payments[x.id].orEmpty().filter { g.told(x, it.at) } } } ?: payments[e.id].orEmpty()
+    /** The words that a paper of the case of [e] is paid which do not settle it, the newest of each paper: another paper asked again after them. */
+    fun paidBefore(e: FolderEntry): List<FolderEntry> = cases[e.id]?.let { g -> g.items.mapNotNull { x -> payments[x.id].orEmpty().filterNot { g.told(x, it.at) }.maxByOrNull { it.at } } }.orEmpty()
+    private val cases: Map<Long, BillJoin.Group> by lazy { BillJoin.groups(bills).associateBy { it.newest.id } }
     /** The word that the bill of step [e] is paid, the newest, or null. */
     fun paidBy(e: FolderEntry): FolderEntry? = paidWords(e).maxByOrNull { it.at }
     private val words: List<Pair<FolderEntry, BillMail.PaidProof>> by lazy { now.filter { it.kind == "event" && it.label == FolderEntry.DONE }.mapNotNull { e -> BillMail.paidOf(e)?.let { e to it } } }
@@ -239,7 +241,7 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     private val unknownCases by lazy { if (bills.isEmpty()) emptyList() else BillCases.of(this, zone, today).filter { it.unknown || it.open && it.compare?.rule == BillJoin.COPY } }
     /** The open bills that are not called late on the day after theirs, because a direct debit may have paid them and the page asks that then. Notices are planned ahead. */
     val collectedBills: Set<Long> by lazy {
-        if (bills.none { it.second.paper == BillPaper.DEBIT }) emptySet()
+        if (bills.none { it.second.paper in BillPaper.settled }) emptySet()
         else BillCases.of(this, zone, today.plusYears(1)).filter { c -> c.unknown && c.compare?.let { maxOf(it.here.info.paid, it.there.info.paid) <= "${c.due?.plusDays(1)}" } == true }.map { it.id }.toSet()
     }
     /** Those of [unknownBills] that wait for the person's answer, see [BillCase.asked]: one step for each bill, soonest first. A notice asks about them, and does not call them open. */

@@ -50,8 +50,8 @@ data class BillCase(
 /** One paper of a case: the step it made, the mail or file it came from, what it is and the day it came. */
 data class CasePaper(val step: Long, val mail: Long, val label: String, val day: LocalDate?, val info: FolderBill.Info)
 
-/** The papers to compare side by side. [rule] is the row of the matching table, [why] what speaks for it. [here] is the paper that came, [there] the newest of the case it may belong to, or the direct debit that may have paid it. */
-data class Compare(val rule: Int, val why: String, val here: CasePaper, val there: CasePaper, val other: Long) {
+/** The papers to compare side by side. [rule] is the row of the matching table, [why] what speaks for it. [here] is the paper that came, [there] the newest of the case it may belong to, or the direct debit that may have paid it. [step] is the paper whose question it is: others may have joined it since, and the answer is about it. */
+data class Compare(val rule: Int, val why: String, val here: CasePaper, val there: CasePaper, val other: Long, val step: Long = here.step) {
     /** True when the two are to be paid into different accounts, so that both are shown. */
     val accounts: Boolean get() = BillJoin.payInto(here.info).let { a -> a.isNotEmpty() && BillJoin.payInto(there.info).let { it.isNotEmpty() && it != a } }
 }
@@ -202,7 +202,9 @@ object BillCases {
             val paidEntry = if (isOpen || byPaper) null else paidBy(state, newest)
             val paidProof = paidEntry?.let(BillMail::paidOf) ?: proofOf(controller.info, steps.getValue(controller.id).sourceId)
             val paid = paidProof?.day?.takeIf { it.isNotEmpty() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: paidEntry?.takeIf { paidProof?.undated != true }?.let(::day)
-            val base = controller.info
+            // A paper that names no account, such as a copy with a day, does not hide the one that is known.
+            val into = BillJoin.paysInto(g)?.info
+            val base = controller.info.let { i -> if (!isOpen || i.account.isNotEmpty() || i.noPay.isNotEmpty() || into == null) i else i.copy(account = into.account, reference = i.reference.ifEmpty { into.reference }) }
             val info = if (g.items.size == 1) base else base.copy(
                 payee = base.payee.ifEmpty { head.payee.ifEmpty { g.newest.info.payee } },
                 creditor = head.creditor.ifEmpty { head.payee }.ifEmpty { base.creditor }.ifEmpty { g.newest.info.creditor },
@@ -215,7 +217,7 @@ object BillCases {
             // The word about the bill of the mail asks only while no paper of the case has a word of its own. A reminder that came after it asks again, as after any payment.
             val word = if (isOpen && g.items.none { it.info.owed }) g.items.firstNotNullOfOrNull { state.asked[it.id] } else null
             val late = word != null && g.items.any { it.info.kind.isNotEmpty() && steps.getValue(it.id).at > word.at }
-            val backEntry = if (isOpen) (g.items - g.told.toSet()).firstNotNullOfOrNull { x -> paidBy(state, steps.getValue(x.id)) } ?: word?.takeIf { late } else null
+            val backEntry = if (isOpen) state.paidBefore(newest).firstOrNull() ?: word?.takeIf { late } else null
             val backProof = backEntry?.let(BillMail::paidOf)
             val backDay = backProof?.day?.takeIf { it.isNotEmpty() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: backEntry?.takeIf { backProof?.undated != true }?.let(::day)
             val whole = c.copy(papers = papers(g), sums = sums, again = backEntry?.let { BillMail.againWords(c.name, backProof, backDay, today) }.orEmpty(), earlier = backEntry,
@@ -227,11 +229,16 @@ object BillCases {
         }
         // A paper that may belong to another case is compared with the newest paper of that one. The bill that is still to pay asks, not the receipt that may have paid it.
         val asks = HashMap<Int, Compare>()
+        fun paper(c: BillCase) = c.current!!.let { p -> if (c.open && p.info.account.isEmpty()) p.copy(info = p.info.copy(account = c.info.account)) else p }
         groups.forEachIndexed { i, g ->
-            val ask = g.head.info.takeIf { it.join == BillJoin.ASK && g.items.size == 1 } ?: return@forEachIndexed
-            val at = groups.indexOfFirst { it.head.id == ask.ask }.takeIf { it >= 0 && it != i } ?: return@forEachIndexed
-            val there = cases[at].current!!; val here = cases[i].current!!; val on = if (!cases[i].open && cases[at].open) at else i
-            asks.putIfAbsent(on, Compare(ask.rule, why(ask.rule, here.info, there.info), here, there, cases[if (on == i) at else i].id))
+            // Either side may have got more papers since, and only an answer ends the question.
+            val (step, ask) = g.items.firstOrNull { it.info.join == BillJoin.ASK }?.let { it.id to it.info } ?: return@forEachIndexed
+            val at = groups.indexOfFirst { o -> o.items.any { it.id == ask.ask } }.takeIf { it >= 0 && it != i } ?: return@forEachIndexed
+            val there = paper(cases[at]); val here = paper(cases[i])
+            val asked = Compare(ask.rule, why(ask.rule, here.info, there.info), here, there, cases[at].id, step)
+            // A row asks one question at a time, so a second one stands on its other bill.
+            val on = (if (!cases[i].open && cases[at].open) listOf(at, i) else listOf(i, at)).let { l -> l.firstOrNull { it !in asks } ?: return@forEachIndexed }
+            asks[on] = asked.copy(other = cases[if (on == i) at else i].id)
         }
         // Once a bill would be late, it is asked about with the direct debit that may have paid it. The later of the two is the paper that came.
         val late = groups.indices.filter { i -> cases[i].let { it.open && !it.unknown && it.due != null && it.due < today } && i !in asks }

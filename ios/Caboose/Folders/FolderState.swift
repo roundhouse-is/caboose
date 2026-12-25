@@ -260,7 +260,7 @@ nonisolated struct FolderState: Sendable {
     private static func shared(_ words: [Int: [FolderEntry]], _ all: [FolderEntry]) -> [Int: [FolderEntry]] {
         guard !words.isEmpty else { return words }
         return BillJoin.groups(bills(all)).reduce(into: words) { out, g in
-            let l = g.told.flatMap { words[$0.id] ?? [] }
+            let l = g.items.flatMap { x in (words[x.id] ?? []).filter { g.told(x, $0.at) } }
             if !l.isEmpty { out[g.newest.id] = l }
         }
     }
@@ -365,7 +365,7 @@ nonisolated struct FolderState: Sendable {
     private var unknownCases: [BillCase] { unknown { bills.isEmpty ? [] : BillCases.of(self, zone: zone, today: today).filter { $0.unknown || $0.open && $0.compare?.rule == BillJoin.copy } } }
     /// The open bills that are not called late on the day after theirs, because a direct debit may have paid them and the page asks that then. Notices are planned ahead.
     var collectedBills: Set<Int> {
-        guard bills.contains(where: { $0.1.paper == BillPaper.debit }) else { return [] }
+        guard bills.contains(where: { BillPaper.settled.contains($0.1.paper) }) else { return [] }
         return Set(BillCases.of(self, zone: zone, today: today.plus(days: 365)).filter { c in
             guard c.unknown, let ask = c.compare, let due = c.due else { return false }
             return max(ask.here.info.paid, ask.there.info.paid) <= due.plus(days: 1).iso

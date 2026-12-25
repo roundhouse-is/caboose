@@ -1720,13 +1720,13 @@ struct FolderWork {
     }
 
     /// The person's answer to Compare for the bill of step `entry`: `same` joins it to the case that it was compared with, else it stays a case of
-    /// its own. A late bill and the direct debit that may have paid it are asked about without a word on their steps, so `other` names the second
+    /// its own, unless an older bill has its number too: that one is asked about next. A late bill and the direct debit that may have paid it are asked about without a word on their steps, so `other` names the second
     /// one: the debit joins the bill, or the bill keeps that it was not that. Gives the step that changed as it was, for Undo, or nil when it was not asked about.
     @discardableResult func joinBill(_ f: Folder, step entry: Int, same: Bool, other: Int = 0) -> FolderEntry? {
         guard let at = f.entries.firstIndex(where: { $0.id == entry && !$0.gone }), var info = FolderBill.of(f.entries[at]) else { return nil }
         guard info.join == BillJoin.ask else {
-            guard let second = f.entries.firstIndex(where: { $0.id == other && !$0.gone }), let more = FolderBill.of(f.entries[second]), (info.paper == BillPaper.debit) != (more.paper == BillPaper.debit) else { return nil }
-            let taken = info.paper == BillPaper.debit, debit = taken ? at : second, bill = taken ? second : at
+            guard let second = f.entries.firstIndex(where: { $0.id == other && !$0.gone }), let more = FolderBill.of(f.entries[second]), BillPaper.settled.contains(info.paper) != BillPaper.settled.contains(more.paper) else { return nil }
+            let taken = BillPaper.settled.contains(info.paper), debit = taken ? at : second, bill = taken ? second : at
             var d = taken ? info : more, b = taken ? more : info
             let old = f.entries[same ? debit : bill]
             if same {
@@ -1740,7 +1740,12 @@ struct FolderWork {
         let head = f.entries.first { $0.id == info.ask && !$0.gone }.flatMap(FolderBill.of)
         if same, let head {
             info.join = BillJoin.same; info.into = info.ask; info.ask = 0; info.rule = 0; info.section = head.section; info.how = head.how; info.creditor = head.creditor
-        } else { info.join = BillJoin.new; info.ask = 0 }
+        } else if !same, let more = BillJoin.next(entry, info, not: info.ask, BillJoin.groups(FolderState(f.mails, f.entries, zone: zone).bills)) {
+            info.ask = more.head; info.rule = more.rule
+        } else {
+            info.join = BillJoin.new
+            if info.rule != BillJoin.settles { info.ask = 0 }
+        }
         f.entries[at].plan = FolderBill.write(info)
         save()
         return old

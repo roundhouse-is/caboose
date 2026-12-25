@@ -97,7 +97,10 @@ nonisolated struct Bill: Codable, Equatable, Sendable {
         var b = self
         func plain(_ a: String) -> String { a.filter { !$0.isWhitespace }.uppercased() }
         // The question about two accounts is answered when the one that the person took is one of them, and else it is asked. So it is when only another account was found this time.
-        if !said.account.isEmpty, let d = b.differs.first(where: { $0.field == "account" }) {
+        if !said.account.isEmpty, b.kind == .pay, b.account.value == nil, b.accounts.isEmpty, b.wrong.isEmpty {
+            // Another paper of the bill names the account that this one does not.
+            b.account = .init(said.account, .sum); b.code = nil; b.codeBefore = nil
+        } else if !said.account.isEmpty, let d = b.differs.first(where: { $0.field == "account" }) {
             if plain(said.account) == plain(d.print) { b.settle(d, print: true) } else if plain(said.account) == plain(d.code) { b.settle(d, print: false) }
         } else if !said.account.isEmpty, let found = b.account.value, plain(found) != plain(said.account) {
             b.differs.insert(b.account.mark == .code ? .init(field: "account", code: found, print: said.account) : .init(field: "account", code: said.account, print: found), at: 0)

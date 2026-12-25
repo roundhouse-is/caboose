@@ -43,9 +43,14 @@ nonisolated struct BillCase: Equatable, Identifiable, Sendable {
 /// One paper of a case: the step it made, the mail or file it came from, what it is and the day it came.
 nonisolated struct CasePaper: Equatable, Sendable { let step: Int, mail: Int, label: String, day: Day?, info: FolderBill.Info }
 
-/// The papers to compare side by side. `rule` is the row of the matching table, `why` what speaks for it. `here` is the paper that came, `there` the newest of the case it may belong to, or the direct debit that may have paid it.
+/// The papers to compare side by side. `rule` is the row of the matching table, `why` what speaks for it. `here` is the paper that came, `there` the newest of the case it may belong to, or the direct debit that may have paid it. `step` is the paper whose question it is: others may have joined it since, and the answer is about it.
 nonisolated struct Compare: Equatable, Sendable {
-    let rule: Int, why: String, here: CasePaper, there: CasePaper, other: Int
+    let rule: Int, why: String, here: CasePaper, there: CasePaper
+    var other: Int
+    let step: Int
+    init(rule: Int, why: String, here: CasePaper, there: CasePaper, other: Int, step: Int? = nil) {
+        self.rule = rule; self.why = why; self.here = here; self.there = there; self.other = other; self.step = step ?? here.step
+    }
     /// True when the two are to be paid into different accounts, so that both are shown.
     var accounts: Bool { let a = BillJoin.payInto(here.info), b = BillJoin.payInto(there.info); return !a.isEmpty && !b.isEmpty && a != b }
 }
@@ -222,8 +227,13 @@ nonisolated enum BillCases {
             let paidEntry = isOpen || byPaper ? nil : paidBy(newest, state)
             let paidProof = paidEntry.flatMap(BillMail.paidOf) ?? proofOf(controller.info, steps[controller.id]!.mail)
             let paid = paidProof.flatMap { $0.day.isEmpty ? nil : Day($0.day) } ?? (paidProof?.undated == true ? nil : paidEntry.map { Day($0.at, zone) })
-            let base = controller.info
-            var info = base
+            var info = controller.info
+            // A paper that names no account, such as a copy with a day, does not hide the one that is known.
+            if isOpen, info.account.isEmpty, info.noPay.isEmpty, let into = BillJoin.paysInto(g)?.info {
+                info.account = into.account
+                if info.reference.isEmpty { info.reference = into.reference }
+            }
+            let base = info
             if g.items.count > 1 {
                 if info.payee.isEmpty { info.payee = !head.payee.isEmpty ? head.payee : g.newest.info.payee }
                 info.creditor = head.creditor.isEmpty ? (head.payee.isEmpty ? (base.creditor.isEmpty ? g.newest.info.creditor : base.creditor) : head.payee) : head.creditor
@@ -238,8 +248,9 @@ nonisolated enum BillCases {
             // The word about the bill of the mail asks only while no paper of the case has a word of its own. A reminder that came after it asks again, as after any payment.
             let word = isOpen && !g.items.contains { $0.info.owed } ? g.items.lazy.compactMap { asked[$0.id] }.first : nil
             let late = word.map { w in g.items.contains { !$0.info.kind.isEmpty && steps[$0.id]!.at > w.at } } ?? false
-            let told = Set(g.told.map(\.id))
-            if isOpen, let backEntry = g.items.filter({ !told.contains($0.id) }).lazy.compactMap({ x in paidBy(steps[x.id]!, state) }).first ?? (late ? word : nil) {
+            // The words that a paper of the case is paid which do not settle it: another paper asked again after them.
+            let back = g.items.lazy.filter { $0.id != g.newest.id }.compactMap { x in state.paidWords(steps[x.id]!).filter { !g.told(x, $0.at) }.max { $0.at < $1.at } }.first
+            if isOpen, let backEntry = back ?? (late ? word : nil) {
                 c.earlier = backEntry
                 let backProof = BillMail.paidOf(backEntry)
                 let backDay = backProof.flatMap { $0.day.isEmpty ? nil : Day($0.day) } ?? (backProof?.undated == true ? nil : Day(backEntry.at, zone))
@@ -253,11 +264,20 @@ nonisolated enum BillCases {
         }
         // A paper that may belong to another case is compared with the newest paper of that one. The bill that is still to pay asks, not the receipt that may have paid it.
         var asks: [Int: Compare] = [:]
+        func paper(_ c: BillCase) -> CasePaper? {
+            guard c.open, let p = c.current, p.info.account.isEmpty else { return c.current }
+            var i = p.info
+            i.account = c.info.account
+            return CasePaper(step: p.step, mail: p.mail, label: p.label, day: p.day, info: i)
+        }
         for i in groups.indices {
-            let g = groups[i], ask = g.head.info
-            guard ask.join == BillJoin.ask, g.items.count == 1, let at = groups.firstIndex(where: { $0.head.id == ask.ask }), at != i, let there = cases[at].current, let here = cases[i].current else { continue }
-            let on = !cases[i].open && cases[at].open ? at : i
-            if asks[on] == nil { asks[on] = Compare(rule: ask.rule, why: why(ask.rule, here.info, there.info), here: here, there: there, other: cases[on == i ? at : i].id) }
+            // Either side may have got more papers since, and only an answer ends the question.
+            guard let x = groups[i].items.first(where: { $0.info.join == BillJoin.ask }), let at = groups.firstIndex(where: { $0.items.contains { $0.id == x.info.ask } }), at != i,
+                  let there = paper(cases[at]), let here = paper(cases[i]) else { continue }
+            var asked = Compare(rule: x.info.rule, why: why(x.info.rule, here.info, there.info), here: here, there: there, other: cases[at].id, step: x.id)
+            // A row asks one question at a time, so a second one stands on its other bill.
+            guard let on = (!cases[i].open && cases[at].open ? [at, i] : [i, at]).first(where: { asks[$0] == nil }) else { continue }
+            asked.other = cases[on == i ? at : i].id; asks[on] = asked
         }
         // Once a bill would be late, it is asked about with the direct debit that may have paid it. The later of the two is the paper that came.
         let late = groups.indices.filter { i in asks[i] == nil && cases[i].open && !cases[i].unknown && cases[i].due.map { $0 < today } ?? false }
@@ -268,8 +288,8 @@ nonisolated enum BillCases {
             asks[on] = Compare(rule: BillJoin.settles, why: why(BillJoin.settles, here.info, there.info), here: here, there: there, other: from.id)
         }
         return cases.indices.map { i in
-            guard let compare = asks[i] else { return cases[i] }
             var c = cases[i]
+            guard let compare = asks[i] else { return c }
             c.compare = compare
             return c.open && compare.rule >= BillJoin.copy && !cases.contains { $0.id == compare.other && $0.open } && !c.papers.contains { $0.info.owed } ? c.asUnknown : c
         }

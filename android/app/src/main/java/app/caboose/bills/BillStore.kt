@@ -185,6 +185,8 @@ data class BillNote(
     /** The card of a bill of which the person took the [account] on its page: the question about the two accounts is answered when one of them is it, and else it is asked. So it is when only another account was found this time. */
     fun chosen(account: String): BillNote {
         fun plain(a: String) = a.filterNot(Char::isWhitespace).uppercase()
+        // Another paper of the bill names the account that this one does not.
+        if (account.isNotEmpty() && bill.kind == Bill.PAY && bill.account == null && bill.accounts.isEmpty() && bill.wrong.isEmpty()) return type("account", account).let { it.copy(typed = it.typed - "account") }
         val d = bill.differs.firstOrNull { it.field == "account" } ?: return bill.account?.takeIf { account.isNotEmpty() && plain(it) != plain(account) }?.let { found ->
             copy(bill = bill.copy(differs = listOf(if (bill.marks.account == Mark.code) Differ("account", found, account) else Differ("account", account, found)) + bill.differs))
         } ?: this

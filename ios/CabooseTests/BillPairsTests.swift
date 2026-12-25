@@ -7,8 +7,8 @@ import Testing
 @MainActor struct BillPairsTests {
     private let zone = TimeZone(identifier: "UTC")!, today = Day("2026-12-22")!, before = "joined before: "
 
-    /// Puts in the papers and says the words of `steps`, each paper on a later day. "What the last paper became: each case, its sum, its state".
-    private func after(_ steps: [String], _ numbers: String, _ papers: JSON) async throws -> String {
+    /// Puts in the papers and says the words of `steps`, each paper on a later day.
+    private func folder(_ steps: [String], _ numbers: String, _ papers: JSON) async throws -> FolderState {
         var time = When.date("2026-12-15T10:00:00Z")!
         let store = try Store.temporary(), mail = MailDesk(boxes: { [] }, works: { _ in false }, found: FoundAddresses(), open: { _ in fatalError("no mailbox") })
         let w = FolderWork(store: store, mail: mail, model: { FolderModel(room: 4_000) { _, _ in "" } }, now: { time }, zone: zone, language: "English"), f = w.startBills()
@@ -21,7 +21,7 @@ import Testing
             case "marked paid": w.done(f, step: try #require(state().bills.last).0.id)
             case "same bill", "not the same":
                 let asked = try #require(BillCases.of(state(), zone: zone, today: today).lazy.compactMap(\.compare).first)
-                old = w.joinBill(f, step: asked.here.step, same: step == "same bill", other: asked.there.step)
+                old = w.joinBill(f, step: asked.step, same: step == "same bill", other: asked.there.step)
             case "undo": await w.undo(f, entries: [try #require(old)])
             default:
                 let earlier = step.hasPrefix(before), paper = try #require(papers[earlier ? String(step.dropFirst(before.count)) : step])
@@ -36,9 +36,14 @@ import Testing
                 await w.joinBills(f.id)
             }
         }
-        let s = state(), quiet = s.unknownBills, last = try #require(bills().last.flatMap(FolderBill.of))
+        return state()
+    }
+
+    /// "What the last paper became: each case, its sum, its state".
+    private func after(_ steps: [String], _ numbers: String, _ papers: JSON) async throws -> String {
+        let s = try await folder(steps, numbers, papers), quiet = s.unknownBills, last = try #require(s.bills.max { $0.0.id < $1.0.id }).1
         return last.join + ": " + BillCases.of(s, zone: zone, today: today).sorted { $0.id < $1.id }.map { c in
-            "\(c.info.amount)\(c.info.account == "DE02120300000000202051" ? " to the other account" : "") \(c.state)\(c.compare != nil ? ", asked" : "")\(quiet.contains(c.id) ? ", no notice" : "")"
+            "\(c.info.amount)\(c.info.account == "DE02120300000000202051" ? " to the other account" : "") \(c.state)\(c.compare != nil ? ", asked" : "")\(c.again.isEmpty ? "" : ", again")\(quiet.contains(c.id) ? ", no notice" : "")"
         }.joined(separator: " + ")
     }
 

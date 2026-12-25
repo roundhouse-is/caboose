@@ -16,8 +16,8 @@ class BillPairsTest {
     private val json = Json { ignoreUnknownKeys = true }
     private val before = "joined before: "
 
-    /** Puts in the papers and says the words of [steps], each paper on a later day. "What the last paper became: each case, its sum, its state". */
-    private fun after(steps: List<String>, numbers: String): String = runBlocking {
+    /** Puts in the papers and says the words of [steps], each paper on a later day. */
+    private fun folder(steps: List<String>, numbers: String): FolderState = runBlocking {
         val dao = FakeFolders(); var time = Instant.parse("2026-12-15T10:00:00Z").toEpochMilli(); val w = FolderWork(dao, { emptyList() }, { error("no model here") }, clock = { time }, zone = zone); val id = w.bills(); var old: FolderEntry? = null
         suspend fun state() = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone, today)
         suspend fun bills() = dao.entriesOnce(id).filter { FolderBill.of(it) != null }.sortedBy { it.id }
@@ -25,7 +25,7 @@ class BillPairsTest {
             time += 86_400_000
             when (step) {
                 "marked paid" -> FolderCare(w).done(id, state().bills.last().first.id)
-                "same bill", "not the same" -> old = BillCases.of(state(), zone, today).firstNotNullOf { it.compare }.let { w.joinBill(id, it.here.step, step == "same bill", it.there.step) }
+                "same bill", "not the same" -> old = BillCases.of(state(), zone, today).firstNotNullOf { it.compare }.let { w.joinBill(id, it.step, step == "same bill", it.there.step) }
                 "undo" -> w.undo(id, entries = listOf(old!!))
                 else -> {
                     val paper = json.decodeFromJsonElement(FolderBill.Info.serializer(), data.getValue("papers").jsonObject.getValue(step.removePrefix(before)))
@@ -37,9 +37,14 @@ class BillPairsTest {
                 }
             }
         }
-        val s = state(); val cases = BillCases.of(s, zone, today)
-        FolderBill.of(bills().last())!!.join + ": " + cases.sortedBy { it.id }.joinToString(" + ") { c ->
-            c.info.amount + (if (c.info.account == "DE02120300000000202051") " to the other account " else " ") + c.state + (if (c.compare != null) ", asked" else "") + if (c.id in s.unknownBills) ", no notice" else ""
+        state()
+    }
+
+    /** "What the last paper became: each case, its sum, its state". */
+    private fun after(steps: List<String>, numbers: String): String {
+        val s = folder(steps, numbers); val cases = BillCases.of(s, zone, today)
+        return s.bills.maxBy { it.first.id }.second.join + ": " + cases.sortedBy { it.id }.joinToString(" + ") { c ->
+            c.info.amount + (if (c.info.account == "DE02120300000000202051") " to the other account " else " ") + c.state + (if (c.compare != null) ", asked" else "") + (if (c.again.isNotEmpty()) ", again" else "") + if (c.id in s.unknownBills) ", no notice" else ""
         }
     }
 

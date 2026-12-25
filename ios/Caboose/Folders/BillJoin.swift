@@ -61,8 +61,11 @@ nonisolated enum BillJoin {
         var head: Item { items[0] }
         /// The paper that says what is owed now.
         var newest: Item { claims[claims.count - 1] }
-        /// The papers whose word that they are paid settles the case: a copy that came after the newest paper is the same bill.
-        var told: [Item] { reopens ? Array(items.drop { $0.id != newest.id }) : items }
+        /// True when the word of `at` that the paper `x` is paid settles the case. The word about another paper than the `newest` does when that one asks
+        /// for no more and not for another month, and does not ask again after the word.
+        func told(_ x: Item, _ at: Date) -> Bool {
+            x.id == newest.id || !less(x.info, newest.info) && abs(days(x.info.due, newest.info.due)) < tooEarly && (!reopens || at.timeIntervalSince1970 >= newest.at)
+        }
     }
 
     /// True for a paper that asks again or lists what was added.
@@ -75,16 +78,19 @@ nonisolated enum BillJoin {
         guard let x = BillTotals.cents(a.amount), let y = BillTotals.cents(b.amount) else { return false }
         return (a.currency == b.currency || a.currency.isEmpty || b.currency.isEmpty) && x >= y
     }
+    /// True when both sums are known and `a` is about less than `b`.
+    private static func less(_ a: FolderBill.Info, _ b: FolderBill.Info) -> Bool { BillTotals.cents(a.amount) != nil && BillTotals.cents(b.amount) != nil && !covers(a, b) }
     private static func paid(_ i: FolderBill.Info) -> Bool { i.paper == BillPaper.receipt || i.paper == BillPaper.paid }
     /// The account to pay into. That on a receipt or a direct debit may be the person's own.
     static func payInto(_ i: FolderBill.Info) -> String { i.paper == BillPaper.receipt || i.paper == BillPaper.debit ? "" : account(i.account) }
 
     /// Money that went this many days before the day to pay by went most likely for the bill before it.
-    private static let days = 28
-    private static func early(_ paid: FolderBill.Info, _ bill: FolderBill.Info) -> Bool {
-        guard settled(paid), let from = Day(paid.paid), let due = Day(bill.due) else { return false }
-        return from.days(to: due) >= days
-    }
+    private static let tooEarly = 28
+    private static func early(_ paid: FolderBill.Info, _ bill: FolderBill.Info) -> Bool { settled(paid) && days(paid.paid, bill.due) >= tooEarly }
+    /// Two days to pay by that are this far apart are those of two bills of a contract. The bills of two months are often some days less than a month apart.
+    private static let month = 21
+    /// The days from the day `from` to the day `to`, 0 when one of them is not known.
+    private static func days(_ from: String, _ to: String) -> Int { Day(from).flatMap { a in Day(to).map { a.days(to: $0) } } ?? 0 }
 
     /// The rule that joins a bill to a case without a question: nothing that `i` names, its sum, its day to pay by or its account, differs from what
     /// the papers `l` name. The bills among them are asked first. With none there, a reminder agrees with its bill when its fees make up the sum, and
@@ -130,13 +136,25 @@ nonisolated enum BillJoin {
         return !sums.isEmpty && !sums.contains { covers($0, i) } || !days.isEmpty && days.allSatisfy { $0 < i.due } || l.contains { early($0, i) }
     }
 
+    /// True when `paid`, which came before the plain bill that is the newest paper of `g`, pays that too: it asks for no more, and its day is no other month's.
+    private static func still(_ paid: FolderBill.Info, _ g: Group) -> Bool {
+        let n = g.newest.info, last = g.claims.dropLast().map(\.info.due).filter { !$0.isEmpty }.max()
+        return plain(n) && covers(paid, n) && !early(paid, n) && (last.map { days($0, n.due) < month } ?? true)
+    }
+
     /// The paper whose state decides the case: a receipt or paid paper settles it, unless a later paper asks again, or for more than that.
     static func deciding(_ g: Group) -> Item {
         let newest = g.newest
         if settled(newest.info) { return newest }
-        // The person said of this very bill that the direct debit paid it.
-        if let said = g.items.last(where: { $0.info.paper == debit && $0.info.join == same && $0.info.rule == 0 && $0.info.into == newest.id }) { return said }
-        return g.items.last { settled($0.info) && (!g.reopens || $0.at >= newest.at || asks(newest.info) && paid($0.info) && covers($0.info, newest.info)) } ?? newest
+        // The person said of this very bill that the payment was for it.
+        if let said = g.items.last(where: { settled($0.info) && $0.info.join == same && $0.info.rule == 0 && $0.info.into == newest.id }) { return said }
+        return g.items.last { settled($0.info) && (!g.reopens || $0.at >= newest.at || asks(newest.info) && paid($0.info) && covers($0.info, newest.info) || still($0.info, g)) } ?? newest
+    }
+
+    /// The paper that says which account the case is paid into: the newest, or when that one names none the last one before it that does. Nil for a
+    /// collector's letter, which has an account of its own, and when no paper names one.
+    static func paysInto(_ g: Group) -> Item? {
+        g.newest.info.kind == collector ? nil : ([g.newest] + g.claims.reversed() + g.items.reversed()).first { !payInto($0.info).isEmpty }
     }
 
     /// What the sum of the case has to say, see `Sum.message`: the newest paper against the one before it, and a copy of the bill against it.
@@ -165,27 +183,30 @@ nonisolated enum BillJoin {
         return order.map { Group(items: by[$0]!) }
     }
 
-    /// Whole days from the day that `debit` took the money to the pay-by day of `bill`, or nil when one of them names none.
-    private static func gap(_ debit: FolderBill.Info, _ bill: FolderBill.Info) -> Int? {
-        guard let from = Day(debit.paid), let due = Day(bill.due) else { return nil }
+    /// Whole days from the day that the money of `paid` went to the pay-by day of `bill`, or nil when one of them names none.
+    private static func gap(_ paid: FolderBill.Info, _ bill: FolderBill.Info) -> Int? {
+        guard let from = Day(paid.paid), let due = Day(bill.due) else { return nil }
         return from.days(to: due)
     }
 
-    /// The direct debit that may have paid each of the cases `late`, by its head: of the same sender and sum, where not both name a number, and taken
-    /// from `days` before the pay-by day to `today`. One debit pays one bill, that with the nearest day, so none that is already with a bill, and
-    /// none of the steps `busy`, which another question is about. No table row: it is only known once the day has passed.
+    /// The direct debit or receipt that may have paid each of the cases `late`, by its head: of the same sender and sum, where not both name a number, and
+    /// from `tooEarly` days before the pay-by day to `today`. One payment pays one bill, that with the nearest day, so none that is already with a bill,
+    /// none of the steps `busy`, which another question is about, and none that the person said was not for this bill. No table row: it is only known
+    /// once the day has passed, and a receipt may have come when the bill was asked about with another one.
     static func collected(_ late: [Group], _ groups: [Group], busy: Set<Int>, today: Day) -> [Int: Int] {
+        func refused(_ a: Item, _ b: Item) -> Bool { a.info.join == new && a.info.rule == settles && a.info.ask == b.id }
         let free = groups.flatMap { g -> [Item] in
             let debits = g.items.filter { $0.info.paper == debit }
             let spent = Set(g.items.filter { plain($0.info) }.compactMap { b in debits.min { abs(gap($0.info, b.info) ?? 0) < abs(gap($1.info, b.info) ?? 0) }?.id })
-            return debits.filter { !spent.contains($0.id) && $0.info.join != ask && !busy.contains($0.id) && $0.info.paid <= today.iso }
+            let receipts = g.items.allSatisfy { settled($0.info) } ? g.items.filter { paid($0.info) } : []
+            return (debits.filter { !spent.contains($0.id) } + receipts).filter { $0.info.join != ask && !busy.contains($0.id) && $0.info.paid <= today.iso }
         }
         var pairs: [(Int, Int, Int)] = []
         for g in late {
             let bill = g.newest.info
             guard plain(bill), !credit(bill), !g.items.contains(where: { $0.info.owed || $0.info.apart }) else { continue }
-            for d in free where sender(d.info, bill) && (key(d.info.number).isEmpty || key(bill.number).isEmpty) && sum(d.info, bill)?.ok == true {
-                if let n = gap(d.info, bill), n <= days { pairs.append((abs(n), g.head.id, d.id)) }
+            for d in free where sender(d.info, bill) && (key(d.info.number).isEmpty || key(bill.number).isEmpty) && sum(d.info, bill)?.ok == true && !g.items.contains(where: { refused($0, d) || refused(d, $0) }) {
+                if let n = gap(d.info, bill), n < tooEarly || n == tooEarly && d.info.paper == debit { pairs.append((abs(n), g.head.id, d.id)) }
             }
         }
         var out: [Int: Int] = [:]
@@ -230,11 +251,11 @@ nonisolated enum BillJoin {
     }
 
     /// True when the number that the bill `info` shares with the cases `l` is that of a contract, which stands on the bill of every month: two bills with
-    /// other days to pay by have it already, as the person said or as an earlier version put them together, and this one is for the time after them.
+    /// other days to pay by have it already, as the person said or as an earlier version put them together, and this one is for the month after them.
     /// They are asked once and not every month. Not with another account.
     private static func repeats(_ info: FolderBill.Info, _ l: [Group]) -> Bool {
         let bills = l.flatMap { $0.items.map(\.info) }.filter { plain($0) && !$0.due.isEmpty && $0.join != ask }, into = Set(bills.map(payInto)).subtracting([""])
-        return plain(info) && !credit(info) && Set(bills.map(\.due)).count > 1 && bills.allSatisfy { $0.due < info.due } && (into.isEmpty || payInto(info).isEmpty || into.contains(payInto(info)))
+        return plain(info) && !credit(info) && Set(bills.map(\.due)).count > 1 && bills.allSatisfy { days($0.due, info.due) >= month } && (into.isEmpty || payInto(info).isEmpty || into.contains(payInto(info)))
     }
 
     /// True when one of the two is a receipt or a paid invoice that stands alone and may have paid the other, a bill of the same sender and sum, where
@@ -275,6 +296,19 @@ nonisolated enum BillJoin {
         if let g = newest.first(where: { pays(info, $0) }) { return .ask(head: g.head.id, rule: settles) }
         if plain(info), !credit(info), let g = newest.first(where: { g in any(g) { twice(info, $0) } }) { return .ask(head: g.head.id, rule: copy) }
         return .none
+    }
+
+    /// The next question about the paper `info` of step `step`, of which the person said that it is not the bill `no` of `groups`: an older bill with
+    /// its number, if there is one. The newest one is asked about first. When that was of another month, the number is a contract's, and no more is
+    /// asked about bills of other months. Nil when there is none.
+    static func next(_ step: Int, _ info: FolderBill.Info, not no: Int, _ groups: [Group]) -> (head: Int, rule: Int)? {
+        func near(_ g: Group) -> Bool { abs(days(g.newest.info.due, info.due)) < month }
+        guard let at = groups.firstIndex(where: { $0.items.contains { $0.id == no } }) else { return nil }
+        let older = groups[..<at].filter { g in !g.items.contains { $0.id == step } && (near(groups[at]) || near(g)) }
+        switch match(info, Array(older)) {
+        case .ask(let head, let rule), .same(let head, let rule): return rule <= 2 ? (head, rule) : nil
+        case .none: return nil
+        }
     }
 
     /// What a paper's lines make of the amount of the case. `message` is the sentence for when it does not hold, blank when it does.

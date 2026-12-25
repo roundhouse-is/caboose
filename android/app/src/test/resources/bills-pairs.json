@@ -324,6 +324,104 @@
         }
       ],
       "collector": "Nord Inkasso Muster"
+    },
+    "later": {
+      "payee": "Stromwerk Beispiel",
+      "currency": "EUR",
+      "number": "R-100",
+      "amount": "84.00",
+      "due": "2026-12-10",
+      "account": "DE89370400440532013000",
+      "paper": "invoice"
+    },
+    "receipt of more": {
+      "payee": "Stromwerk Beispiel",
+      "currency": "EUR",
+      "number": "R-100",
+      "amount": "90.00",
+      "paper": "receipt",
+      "kind": "receipt",
+      "paid": "2026-12-12"
+    },
+    "month 1": {
+      "payee": "Muster Netz",
+      "amount": "30.00",
+      "currency": "EUR",
+      "number": "C-7",
+      "account": "DE89370400440532013000",
+      "paper": "invoice",
+      "due": "2026-10-02"
+    },
+    "month 2": {
+      "payee": "Muster Netz",
+      "amount": "30.00",
+      "currency": "EUR",
+      "number": "C-7",
+      "account": "DE89370400440532013000",
+      "paper": "invoice",
+      "due": "2026-10-30"
+    },
+    "month 3": {
+      "payee": "Muster Netz",
+      "amount": "30.00",
+      "currency": "EUR",
+      "number": "C-7",
+      "account": "DE89370400440532013000",
+      "paper": "invoice",
+      "due": "2026-11-25"
+    },
+    "month 4": {
+      "payee": "Muster Netz",
+      "amount": "30.00",
+      "currency": "EUR",
+      "number": "C-7",
+      "account": "DE89370400440532013000",
+      "paper": "invoice",
+      "due": "2026-12-23"
+    },
+    "receipt of month 2": {
+      "payee": "Muster Netz",
+      "amount": "30.00",
+      "currency": "EUR",
+      "number": "C-7",
+      "paper": "receipt",
+      "kind": "receipt",
+      "paid": "2026-11-04"
+    },
+    "dated copy without an account": {
+      "payee": "Stromwerk Beispiel",
+      "currency": "EUR",
+      "number": "R-100",
+      "amount": "84.00",
+      "due": "2026-11-30",
+      "paper": "invoice"
+    },
+    "invoice without a day": {
+      "payee": "Stromwerk Beispiel",
+      "currency": "EUR",
+      "number": "R-100",
+      "amount": "84.00",
+      "due": "",
+      "account": "DE89370400440532013000",
+      "paper": "invoice"
+    },
+    "more to the other account": {
+      "payee": "Stromwerk Beispiel",
+      "currency": "EUR",
+      "number": "R-100",
+      "amount": "90.00",
+      "due": "2026-11-30",
+      "account": "DE02120300000000202051",
+      "paper": "invoice"
+    },
+    "more on another day": {
+      "payee": "Stromwerk Beispiel",
+      "currency": "EUR",
+      "number": "R-100",
+      "amount": "90.00",
+      "due": "2026-12-30",
+      "account": "DE89370400440532013000",
+      "paper": "invoice"
     }
   },
   "pairs": {
@@ -454,7 +552,7 @@
       "invoice > marked paid > less": "ask: 84.00 Paid 17 Dec, you said + 60.00 Late, 22 days, asked",
       "invoice > marked paid > day": "ask: 84.00 Paid 17 Dec, you said + 84.00 To pay, asked",
       "invoice > marked paid > account": "ask: 84.00 Paid 17 Dec, you said + 84.00 to the other account Late, 22 days, asked",
-      "invoice > marked paid > reminder": "same: 86.50 Late, 7 days",
+      "invoice > marked paid > reminder": "same: 86.50 Late, 7 days, again",
       "invoice > marked paid > receipt": "same: 84.00 Paid 28 Nov, by mail",
       "invoice > marked paid > credit": "same: 84.00 Paid 17 Dec, you said"
     },
@@ -623,6 +721,58 @@
       "account > debit": "new: 84.00 to the other account Paid? Not known, asked, no notice + 84.00 Collected 1 Dec, not checked",
       "debit > account": "new: 84.00 Collected 1 Dec, not checked + 84.00 to the other account Paid? Not known, asked, no notice"
     }
+  },
+  "three": {
+    "how": [
+      "Every three of these papers in every order, a paper twice being its copy, with the number of the bill or without, and after each paper what the person can",
+      "say then: at most so many answers in a row as `answers` says for that line of numbers, and one where an earlier version joined all. The tests make the rows and hold rules over all of them, so no outcome stands here. Today is 2026-12-22."
+    ],
+    "papers": [
+      "invoice",
+      "more",
+      "later",
+      "day",
+      "account",
+      "reminder",
+      "receipt",
+      "receipt of more",
+      "debit"
+    ],
+    "numbers": [
+      [
+        true,
+        true,
+        true
+      ],
+      [
+        false,
+        true,
+        true
+      ],
+      [
+        true,
+        false,
+        true
+      ],
+      [
+        true,
+        true,
+        false
+      ],
+      [
+        false,
+        false,
+        false
+      ]
+    ],
+    "answers": [
+      2,
+      1,
+      1,
+      1,
+      1
+    ],
+    "rows": 34469
   },
   "longer": [
     {
@@ -814,6 +964,86 @@
       "steps": "invoice > collector's letter",
       "why": "A collector has an account of its own, and the bill says who it is with.",
       "expect": "same: 86.50 to the other account With Nord Inkasso Muster"
+    },
+    {
+      "steps": "invoice > more > receipt of more",
+      "why": "The receipt goes with the corrected invoice, and the question stays: the first one is not late without it.",
+      "expect": "same: 84.00 Late, 22 days, asked + 90.00 Paid 12 Dec, by mail"
+    },
+    {
+      "steps": "invoice > more > receipt of more > same bill",
+      "why": "Then all three are one paid bill.",
+      "expect": "same: 90.00 Paid 12 Dec, by mail"
+    },
+    {
+      "steps": "invoice > more > receipt of more > not the same",
+      "why": "Then the first one is a bill of its own.",
+      "expect": "same: 84.00 Late, 22 days + 90.00 Paid 12 Dec, by mail"
+    },
+    {
+      "steps": "invoice > more > more",
+      "why": "A copy of the corrected invoice takes no question away.",
+      "expect": "same: 84.00 Late, 22 days + 90.00 Late, 22 days, asked"
+    },
+    {
+      "steps": "invoice > more > day > same bill > same bill",
+      "why": "Each answer ends one question.",
+      "expect": "same: 84.00 To pay"
+    },
+    {
+      "steps": "invoice > more > later > not the same > not the same > not the same",
+      "why": "A paper is asked about with each bill of its number, the newest first, and then no more.",
+      "expect": "new: 84.00 Late, 22 days + 90.00 Late, 22 days + 84.00 Late, 12 days"
+    },
+    {
+      "steps": "invoice > marked paid > later > same bill",
+      "why": "The later paper asks again after the person said they paid, and the page says so.",
+      "expect": "same: 84.00 Late, 12 days, again"
+    },
+    {
+      "steps": "invoice > later > marked paid > same bill",
+      "why": "What the person paid after both had come is paid, also when the older one is the one they paid.",
+      "expect": "same: 84.00 Paid 18 Dec, you said"
+    },
+    {
+      "steps": "invoice > joined before: later > marked paid",
+      "why": "The same for papers that an earlier version put together.",
+      "expect": "same: 84.00 Paid 18 Dec, you said"
+    },
+    {
+      "steps": "invoice > receipt > joined before: later",
+      "why": "And for a receipt.",
+      "expect": "same: 84.00 Paid 28 Nov, by mail"
+    },
+    {
+      "steps": "month 1 > month 2 > month 3 > month 4",
+      "why": "The bills of a contract with one number: the first time the person is asked.",
+      "expect": "ask: 30.00 Late, 81 days + 30.00 Late, 53 days, asked + 30.00 Late, 27 days, asked + 30.00 Due Wed 23 Dec, asked"
+    },
+    {
+      "steps": "month 1 > month 2 > not the same > month 3 > month 4",
+      "why": "And not again, though the days are not always a month apart.",
+      "expect": "new: 30.00 Late, 81 days + 30.00 Late, 53 days + 30.00 Late, 27 days + 30.00 Due Wed 23 Dec"
+    },
+    {
+      "steps": "month 1 > month 2 > same bill > month 3 > month 4",
+      "why": "Nor when they stand together.",
+      "expect": "same: 30.00 Due Wed 23 Dec"
+    },
+    {
+      "steps": "month 1 > joined before: month 2 > receipt of month 2 > joined before: month 3",
+      "why": "A late receipt pays its own month and not the next.",
+      "expect": "same: 30.00 Late, 27 days"
+    },
+    {
+      "steps": "invoice without a day > dated copy without an account",
+      "why": "The copy says the day, and the account that is known stays.",
+      "expect": "same: 84.00 Late, 22 days"
+    },
+    {
+      "steps": "invoice > more > day > not the same > not the same",
+      "why": "A bill of another month that has the number too: then the number is a contract's, and nobody is asked about the older ones.",
+      "expect": "new: 84.00 Late, 22 days + 90.00 Late, 22 days + 84.00 To pay"
     }
   ]
 }

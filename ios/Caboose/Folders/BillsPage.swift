@@ -318,9 +318,14 @@ nonisolated enum BillsPage {
     /// The same for the payment card, when the person typed the sum. Nil when the paper says it, and then the card reads the paper.
     static func own(_ i: FolderBill.Info) -> Bill? { i.typed.contains(FolderBill.amount) && !i.amount.isEmpty ? details(i) : nil }
     /// What the person said on the page of a bill, for the payment card, which reads the paper again and else asks the same: the bill with the sum that
-    /// they `typed`, and the `account` that they took of two.
+    /// they `typed`, and the `account` that they took of two or that another paper of the bill names.
     struct Said { var typed: Bill?, account = "" }
     static func said(_ i: FolderBill.Info) -> Said { .init(typed: own(i), account: i.chosen == i.account ? i.chosen : "") }
+    static func said(_ c: BillCase) -> Said {
+        var s = said(c.info)
+        if s.account.isEmpty, c.current?.info.account.isEmpty ?? true { s.account = c.info.account }
+        return s
+    }
     /// "bluebird.example" of a link.
     static func host(_ link: String) -> String { let h = URL(string: link)?.host ?? ""; return h.hasPrefix("www.") ? String(h.dropFirst(4)) : h }
 

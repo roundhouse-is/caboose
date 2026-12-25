@@ -712,7 +712,7 @@ struct BillCasePage: View {
     private func pay(_ c: BillCase, _ view: BillsView, _ paper: FolderMail?, _ mail: FolderMail?) {
         let chat = ChatModel(app), file = paper?.file, data = file.flatMap { try? Data(contentsOf: FolderFiles.url(app.store, $0)) }
         router.open(chat)
-        chat.payFrom(data, kind: file?.kind ?? "", words: (paper ?? mail)?.text ?? "", said: BillsPage.said(c.info), medical: c.section == "medical" && paper.map { view.medical[$0.id] != nil } == true)
+        chat.payFrom(data, kind: file?.kind ?? "", words: (paper ?? mail)?.text ?? "", said: BillsPage.said(c), medical: c.section == "medical" && paper.map { view.medical[$0.id] != nil } == true)
     }
 
     // MARK: Its papers and its end
@@ -774,7 +774,7 @@ struct BillCasePage: View {
         if let old = desk.word(f, { $0.moveBill(f, step: c.id, to: section) }) { back = Back(said: "Moved to \(BillSections.heading(section))") { undo(f, [old]) } }
     }
     private func join(_ f: Folder, _ c: BillCase, _ same: Bool) {
-        if let old = desk.word(f, { $0.joinBill(f, step: c.compare?.here.step ?? c.id, same: same, other: c.compare?.there.step ?? 0) }) { back = Back(said: same ? "Joined to the bill" : "Kept apart") { undo(f, [old]) } }
+        if let old = desk.word(f, { $0.joinBill(f, step: c.compare?.step ?? c.id, same: same, other: c.compare?.there.step ?? 0) }) { back = Back(said: same ? "Joined to the bill" : "Kept apart") { undo(f, [old]) } }
     }
     private func unpaid(_ f: Folder, _ c: BillCase, _ done: FolderEntry) {
         Task {
