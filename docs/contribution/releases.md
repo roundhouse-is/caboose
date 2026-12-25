@@ -116,7 +116,7 @@ On the free plan, environments and rules work only in a public repository. Do no
 
 R8 takes code and resources that nothing uses out of a release build, and joins what is left. That makes the APK about five times smaller. A debug build is not shrunk.
 
-Code that is only found by its name looks unused to R8. `android/app/shrink.pro` names what has to stay, each rule with its reason. Libraries bring their own rules. Do not store or compare the name of a class: R8 may join two classes into one. Try anything new that looks up a class by name in a release build.
+Code that is only found by its name looks unused to R8. `android/app/shrink.pro` names what has to stay, each rule with its reason. Libraries bring their own rules. Do not store or compare the name of a class: R8 may join two classes into one. Try anything new that looks up a class by name in a release build. For ML Kit `release.yml` looks itself: it stops when a class that the manifest names for it has lost its constructor, because the app would then open the plain camera in place of Google's document scanner without a word.
 
 ## Reading a crash
 

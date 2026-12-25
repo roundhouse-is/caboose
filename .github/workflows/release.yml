@@ -169,6 +169,23 @@ jobs:
             echo "::warning::The repository variable GOOGLE_CLIENT_ID is empty. These APKs have no backup to Google Drive."
           fi
           make build/release
+      # ML Kit makes these classes by the names in the manifest. When R8 takes a constructor out, the app says nothing
+      # and opens the plain camera in place of Google's document scanner.
+      - name: Look for the constructors that ML Kit needs
+        run: |
+          set -euo pipefail
+          apkanalyzer=$(find "$ANDROID_HOME/cmdline-tools" -name apkanalyzer | sort -V | tail -n 1)
+          for flavor in play full; do
+            apk=android/app/build/outputs/apk/$flavor/release/app-$flavor-release-unsigned.apk
+            names=$("$apkanalyzer" manifest print "$apk" | sed -n 's/.*"com\.google\.firebase\.components:\([^"]*\)".*/\1/p')
+            [ -n "$names" ] || { echo "::error::The manifest of $flavor names no component registrar of ML Kit."; exit 1; }
+            for name in $names; do
+              code=$("$apkanalyzer" dex code --class "$name" "$apk")
+              grep '^\.method .*constructor <init>()V' <<< "$code" \
+                || { echo "::error::$name has no constructor in $flavor. See android/app/shrink.pro."; exit 1; }
+              echo "$flavor: $name"
+            done
+          done
       - name: Collect the files
         env:
           TAG: ${{ inputs.tag }}
