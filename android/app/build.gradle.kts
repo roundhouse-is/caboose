@@ -165,7 +165,7 @@ fun buildLine(name: String, on: List<String>) = tasks.register<BuildLine>(name) 
     built = layout.buildDirectory.dir("line")
 }
 /** For every processor of a release. No release has it yet, so only `make line/android` runs this. */
-buildLine("lineRelease", listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64"))
+buildLine("lineRelease", listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")).configure { out = layout.buildDirectory.dir("lineRelease") }
 /** Phones and emulators that somebody develops with. */
 val lineDebug = buildLine("lineDebug", listOf("arm64-v8a", "x86_64"))
 androidComponents { onVariants(selector().withBuildType("debug")) { it.sources.jniLibs?.addGeneratedSourceDirectory(lineDebug, BuildLine::out) } }
