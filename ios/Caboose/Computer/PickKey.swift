@@ -18,15 +18,14 @@ nonisolated protocol PickKey: Sendable {
 nonisolated final class PickUnlock<Open: Sendable>: Sendable {
     private let held = Mutex<(open: Open, at: Int64)?>(nil), now: @Sendable () -> Int64
     init(now: @escaping @Sendable () -> Int64) { self.now = now }
-    /// `sign` asks the person when what it gets was not opened yet, and is nil when they said no.
-    @concurrent func sign(new: @Sendable () -> Open, _ sign: @Sendable (Open) async -> String?) async -> String? {
+    /// `sign` asks the person when what it gets was not opened yet, and is nil when they said no. `quiet`: this was opened before, and iOS may have
+    /// let go of it. Then it asks nobody and is nil, so the person is asked once, by a new one.
+    @concurrent func sign(new: @Sendable () -> Open, _ sign: @Sendable (Open, _ quiet: Bool) async -> String?) async -> String? {
         let kept = held.withLock { h in if let at = h?.at, !(0..<pickHolds).contains(now() - at) { h = nil }; return h?.open }
-        if let kept, let signed = await sign(kept) { return signed }
+        if let kept, let signed = await sign(kept, true) { return signed }
         held.withLock { $0 = nil }
-        // The person said no to a sheet that came for the old one.
-        if kept != nil { return nil }
         let open = new()
-        guard let signed = await sign(open) else { return nil }
+        guard let signed = await sign(open, false) else { return nil }
         held.withLock { $0 = (open, now()) }
         return signed
     }
@@ -59,14 +58,15 @@ nonisolated struct PhonePickKey: PickKey {
     }
 
     @concurrent func sign(_ text: String, _ computer: ComputerId, _ reads: ComputerPageWords.Line) async -> String? {
-        await Self.unlock.sign(new: { Hand() }) { await signed(text, computer, reads, $0.asks) }
+        await Self.unlock.sign(new: { Hand() }) { await signed(text, computer, reads, $0.asks, quiet: $1) }
     }
     /// What the person has opened. The system takes it on any thread.
     private struct Hand: @unchecked Sendable { let asks = LAContext() }
     /// One for the whole app. It counts on while the phone sleeps.
     private static let unlock = PickUnlock<Hand> { Int64(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1_000_000) }
 
-    private func signed(_ text: String, _ computer: ComputerId, _ reads: ComputerPageWords.Line, _ asks: LAContext) async -> String? {
+    private func signed(_ text: String, _ computer: ComputerId, _ reads: ComputerPageWords.Line, _ asks: LAContext, quiet: Bool) async -> String? {
+        asks.interactionNotAllowed = quiet
         asks.localizedReason = "\(reads.title). \(reads.rest)"
         guard let key = Self.kept(computer, asks) else { return nil }
         do { return try key.signature(for: Data(text.utf8)).derRepresentation.base64EncodedString() } catch {

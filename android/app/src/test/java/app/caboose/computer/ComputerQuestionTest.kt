@@ -8,6 +8,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -62,7 +63,9 @@ class ComputerQuestionTest {
         override suspend fun live(contract: Int, after: Long, heard: suspend (ComputerLive) -> Unit) = Unit
         val sent = mutableListOf<String>(); val ids = mutableSetOf<String>(); val uses = mutableSetOf<AskFor>(); val asked = mutableListOf<ComputerCall>()
         private var looks = 0
-        override suspend fun hello() = hello.copy(computer = "c-1", contract = ComputerVersions(1, 3))
+        /** It says that this phone is out. The line is over then, and waits for nothing. */
+        @Volatile var out = false
+        override suspend fun hello(): ComputerHello { if (out) { back.complete(Unit); throw ComputerRevoked() }; return this@ComputerQuestionTest.hello.copy(computer = "c-1", contract = ComputerVersions(1, 3)) }
         override suspend fun state(contract: Int) = states[minOf(looks++, states.lastIndex)] ?: throw IOException("It is away.")
         override suspend fun call(contract: Int, call: ComputerCall, id: String): ComputerCallResult { asked += call; return calls(call) }
         override suspend fun question(contract: Int, id: ComputerId, body: String?, from: Long, use: AskFor, take: suspend (ByteArray) -> Unit): Boolean? {
@@ -117,6 +120,16 @@ class ComputerQuestionTest {
         val work = async(Dispatchers.Default) { desk.ask("q-1", question, AskFor.Task) {} }
         desk.view.first { it.reach == ComputerDesk.Reach.NotHere }; repeat(50) { kotlinx.coroutines.yield() }; assertTrue(work.isActive); assertEquals(emptyList<String>(), line.sent)
         line.back.complete(Unit); assertEquals(Asked.Whole, work.await()); assertEquals(listOf("computer"), line.sent); assertEquals("nobody is kept waiting by it", setOf(AskFor.Task), line.uses)
+    }
+
+    /** Nothing brings that back, so the work ends and says it. */
+    @Test fun aPhoneThatIsOutIsToldSoAndDoesNotAskOn() = soon {
+        for ((use, later) in listOf(AskFor.Question to false, AskFor.Task to false, AskFor.Task to true)) {
+            val line = Scripted(listOf(null)); line.out = !later; val desk = desk(line)
+            val work = async(Dispatchers.Default) { withTimeoutOrNull(5_000) { desk.ask("q-1", question, use) { fail() } } }
+            if (later) { desk.view.first { it.reach == ComputerDesk.Reach.NotHere }; line.out = true; line.back.complete(Unit) }
+            assertEquals("$use, later: $later", Asked.Not(ComputerDesk.Said.Removed), work.await()); assertEquals(emptyList<String>(), line.sent)
+        }
     }
 
     /** Nobody has to say yes for it, and its line is there once. */
@@ -174,6 +187,40 @@ class ComputerQuestionTest {
             val pick = desk.Pick("the plan", old.list, old.files[0], { "key" }) { signed += it; "proof ${signed.size}" }
             assertEquals("$over", end, pick.take()); assertEquals(1, line.asked.count { it is ComputerCall.Find })
             if (end is ComputerDesk.Said.Ready) { assertEquals(listOf(ContractRules.pickText("c-1", "l-1", "l-1-0"), ContractRules.pickText("c-1", "l-2", "l-2-1")), signed); assertEquals("each has its own proof", 2, line.asked.filterIsInstance<ComputerCall.Take>().map { it.content.proof }.toSet().size) }
+        }
+    }
+
+    /** The computer has the key of before a new screen lock. The search that brings the new one is quiet as well. */
+    @Test fun aKeyThatIsOverIsReplacedQuietly() = soon {
+        val on = state(Json.parseToJsonElement("""{"can":["folders","fetch"],"you":{"may":{"type":"ownThings","content":{"fetch":true}}}}""")); val parcel = ComputerParcel("p-1", "Plan.txt", 6, "00", NOW)
+        for ((case, end) in mapOf("not proved" to ComputerDesk.Said.Ready(parcel), "dead here" to ComputerDesk.Said.Ready(parcel), "the person said no" to ComputerDesk.Said.NotConfirmed)) {
+            var known: String? = null; var mine = "old"; var lists = 0
+            val line = Scripted(listOf(on)) { call -> when (call) {
+                is ComputerCall.Introduce -> { known = call.content.pickKey; ComputerCallResult.Done }
+                is ComputerCall.Find -> ComputerCallResult.Found(ComputerFound("l-${++lists}", listOf(ComputerFoundFile("f-$lists", "Plan.txt", listOf("Documents"), 6, NOW))))
+                is ComputerCall.Take -> if (call.content.proof == "by $known") ComputerCallResult.Parcel(parcel) else ComputerCallResult.Fault(ComputerFault(ComputerWhy.PickNotProved))
+                else -> throw AssertionError("$call")
+            } }
+            val desk = desk(line); desk.refresh(); val old = (desk.find("the plan", mine) as ComputerDesk.Said.Found).found
+            var dead = case == "dead here"; if (case == "not proved") mine = "new"
+            val pick = desk.Pick("the plan", old.list, old.files[0], { if (dead) { dead = false; mine = "new" }; mine }) { if (dead || case == "the person said no") null else "by $mine" }
+            assertEquals(case, end, pick.take()); assertEquals(case, if (end is ComputerDesk.Said.Ready) 2 else 1, lists)
+        }
+    }
+
+    /** Two of one name in one place, such as on two disks. Size and time tell them apart, and where they do not, they are the same to the person too. */
+    @Test fun twoOfOneNameInOnePlaceAreToldApart() = soon {
+        val on = state(Json.parseToJsonElement("""{"can":["folders","fetch"],"you":{"may":{"type":"ownThings","content":{"fetch":true}}}}""")); val parcel = ComputerParcel("p-1", "Plan.txt", 6, "00", NOW)
+        for ((sizes, taken) in listOf(listOf(9L, 6L) to "n-1", listOf(6L, 6L) to "n-0", listOf(8L, 9L) to null)) {
+            val line = Scripted(listOf(on)) { call -> when (call) {
+                is ComputerCall.Find -> ComputerCallResult.Found(ComputerFound("l-2", sizes.mapIndexed { i, b -> ComputerFoundFile("n-$i", "Plan.txt", listOf("Documents"), b, NOW) }))
+                is ComputerCall.Take -> if (call.content.list == "l-2") ComputerCallResult.Parcel(parcel) else ComputerCallResult.Fault(ComputerFault(ComputerWhy.Expired))
+                else -> ComputerCallResult.Done
+            } }
+            val desk = desk(line); desk.refresh()
+            val said = desk.Pick("the plan", "l-1", ComputerFoundFile("l-1-0", "Plan.txt", listOf("Documents"), 6, NOW), { "key" }) { "proof" }.take()
+            assertEquals("$sizes", if (taken == null) ComputerDesk.Said.TooOld else ComputerDesk.Said.Ready(parcel), said)
+            assertEquals("$sizes", taken, line.asked.filterIsInstance<ComputerCall.Take>().map { it.content.file }.singleOrNull { it != "l-1-0" })
         }
     }
 

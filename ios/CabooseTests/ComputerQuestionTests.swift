@@ -53,7 +53,9 @@ private final class Here {}
         let (gate, back) = AsyncStream.makeStream(of: Void.self)
         @MainActor func changed() async throws { for await _ in gate { return }; try Task.checkCancellation() }
         @MainActor func live(_ contract: Int, after: Int, heard: @escaping @MainActor (ComputerLive) async throws -> Void) async throws {}
-        @MainActor func hello() async throws -> ComputerHello? { hello }
+        /// It says that this phone is out. The line is over then, and waits for nothing.
+        var out = false
+        @MainActor func hello() async throws -> ComputerHello? { if out { back.finish(); throw ComputerRevoked() }; return hello }
         @MainActor func state(_ contract: Int) async throws -> ComputerState? { looks += 1; guard let s = states[min(looks, states.count) - 1] else { throw URLError(.cannotConnectToHost) }; return s }
         @MainActor func call(_ contract: Int, _ call: ComputerCall, id: String) async throws -> ComputerCallResult? { asked.append(call); return calls(call) }
         @MainActor func question(_ contract: Int, _ id: ComputerId, _ body: String?, from: Int, for use: AskFor, take: @escaping @MainActor (Data) async throws -> Void) async throws -> Bool? {
@@ -128,6 +130,17 @@ private final class Here {}
         line.back.yield(); #expect(await work.value == .whole); #expect(line.sent == ["computer"]); #expect(line.uses == [.task], "nobody is kept waiting by it")
     }
 
+    /// Nothing brings that back, so the work ends and says it.
+    @Test(.timeLimit(.minutes(1)), arguments: [(AskFor.question, false), (.task, false), (.task, true)]) func aPhoneThatIsOutIsToldSoAndDoesNotAskOn(_ use: AskFor, _ later: Bool) async throws {
+        let line = try line([nil]), desk = try desk(line)
+        line.out = !later
+        let work = Task { await desk.ask("q-1", question, for: use) { _ in Issue.record("an answer to nothing") } }
+        if later { while desk.view.reach != .notHere { await Task.yield() }; line.out = true; line.back.yield() }
+        // Where it asks on, only this ends it, and the answer is another one.
+        let late = Task { try await Task.sleep(for: .seconds(5)); work.cancel(); line.out = false }
+        #expect(await work.value == .not(.removed)); late.cancel(); #expect(line.sent == [])
+    }
+
     /// Nobody has to say yes for it, and its line is there once.
     @Test func aServiceAtHomeAnswersAtOnce() async throws {
         let home = try #require(vector("answers")["asks"]?.items?.first { $0["name"]?.text == "one at home gets it at once" }?["states"]?.items?[0])
@@ -192,13 +205,65 @@ private final class Here {}
         if there { #expect(signed == [ContractRules.pickText(computer: "c-1", list: "l-1", file: "l-1-0"), ContractRules.pickText(computer: "c-1", list: "l-2", file: "l-2-1")].compactMap { $0 }) }
     }
 
+    private func may() throws -> ComputerState { try state(JSON.parse(#"{"can":["folders","fetch"],"you":{"may":{"type":"ownThings","content":{"fetch":true}}}}"#)) }
+    private let parcel = ComputerParcel(parcel: "p-1", name: "Plan.txt", bytes: 6, sha256: "00", until: Int64(ComputerQuestionTests.now))
+
+    /// The computer has the key of before a new code. The search that brings the new one is quiet as well.
+    @Test(arguments: ["not proved", "dead here", "the person said no"]) func aKeyThatIsOverIsReplacedQuietly(_ how: String) async throws {
+        var known: String?, mine = "old", lists = 0
+        let line = try line([may()]) { call in
+            switch call {
+            case .introduce(let i): known = i.pickKey; return .done
+            case .find: lists += 1; return .found(.init(list: "l-\(lists)", files: [.init(file: "f-\(lists)", name: "Plan.txt", place: ["Documents"], bytes: 6, changed: Int64(Self.now))], notAll: nil))
+            case .take(let t): return t.proof == "by \(known ?? "")" ? .parcel(self.parcel) : .fault(.init(why: .pickNotProved, seconds: nil, until: nil))
+            default: return .done
+            }
+        }
+        let desk = try desk(line); await desk.refresh()
+        guard case .found(let old) = await desk.find("the plan", pickKey: mine) else { Issue.record("nothing was found"); return }
+        var dead = how == "dead here"
+        if how == "not proved" { mine = "new" }
+        let pick = ComputerDesk.Pick(desk, words: "the plan", list: old.list, old.files[0], key: { if dead { dead = false; mine = "new" }; return mine }) { _ in dead || how == "the person said no" ? nil : "by \(mine)" }
+        let no = how == "the person said no"
+        #expect(await pick.take() == (no ? .notConfirmed : .ready(parcel))); #expect(lists == (no ? 1 : 2))
+    }
+
+    /// Two of one name in one place, such as on two disks. Size and time tell them apart, and where they do not, they are the same to the person too.
+    @Test(arguments: [([9, 6], "n-1"), ([6, 6], "n-0"), ([8, 9], nil)] as [([Int64], String?)]) func twoOfOneNameInOnePlaceAreToldApart(_ sizes: [Int64], _ taken: String?) async throws {
+        let line = try line([may()]) { call in
+            switch call {
+            case .find: .found(.init(list: "l-2", files: sizes.enumerated().map { .init(file: "n-\($0)", name: "Plan.txt", place: ["Documents"], bytes: $1, changed: Int64(Self.now)) }, notAll: nil))
+            case .take(let t): t.list == "l-2" ? .parcel(self.parcel) : .fault(.init(why: .expired, seconds: nil, until: nil))
+            default: .done
+            }
+        }
+        let desk = try desk(line); await desk.refresh()
+        let said = await ComputerDesk.Pick(desk, words: "the plan", list: "l-1", .init(file: "l-1-0", name: "Plan.txt", place: ["Documents"], bytes: 6, changed: Int64(Self.now)), key: { "key" }) { _ in "proof" }.take()
+        #expect(said == (taken == nil ? .tooOld : .ready(parcel)))
+        #expect(line.asked.compactMap { if case .take(let t) = $0, t.list == "l-2" { t.file } else { nil } } == [taken].compactMap { $0 })
+    }
+
+    /// iOS lets go of what the person opened, and says nothing of it. What is kept asks nobody, so the same tap asks, and once.
+    @Test func whatTheSystemLetsGoOfIsAskedForOnTheSameTap() async {
+        let asked = Mutex(0), gone = Mutex(false), yes = Mutex(true), unlock = PickUnlock<Int> { 1_000 }
+        func sign() async -> String? {
+            await unlock.sign(new: { 0 }) { _, quiet in
+                if quiet { return gone.withLock { $0 } ? nil : "quietly" }
+                asked.withLock { $0 += 1 }; return yes.withLock { $0 } ? "asked" : nil
+            }
+        }
+        #expect(await sign() == "asked"); #expect(await sign() == "quietly")
+        gone.withLock { $0 = true }; #expect(await sign() == "asked"); #expect(asked.withLock { $0 } == 2)
+        yes.withLock { $0 = false }; #expect(await sign() == nil); #expect(asked.withLock { $0 } == 3, "a no is not asked again")
+    }
+
     @Test func oneUnlockHoldsForFiveMinutes() async {
         let now = Mutex<Int64>(1_000), asked = Mutex(0), yes = Mutex(true), unlock = PickUnlock<Int> { now.withLock { $0 } }
         // What the person opened has a number, and it signs without asking again.
-        func sign() async -> String? { await unlock.sign(new: { asked.withLock { $0 += 1; return $0 } }) { n in yes.withLock { $0 } ? "signed \(n)" : nil } }
+        func sign() async -> String? { await unlock.sign(new: { asked.withLock { $0 += 1; return $0 } }) { n, _ in yes.withLock { $0 } ? "signed \(n)" : nil } }
         #expect(await sign() == "signed 1"); now.withLock { $0 += pickHolds - 1 }; #expect(await sign() == "signed 1")
         now.withLock { $0 += 1 }; #expect(await sign() == "signed 2", "it does not go on by being used")
-        yes.withLock { $0 = false }; #expect(await sign() == nil); yes.withLock { $0 = true }; #expect(await sign() == "signed 3", "a no holds for nothing")
+        yes.withLock { $0 = false }; #expect(await sign() == nil); yes.withLock { $0 = true }; #expect(await sign() == "signed 4", "a no holds for nothing")
     }
 
     /// The computer takes each signature once, so the same file again needs other bytes.

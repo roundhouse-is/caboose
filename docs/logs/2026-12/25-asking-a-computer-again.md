@@ -14,6 +14,9 @@ All of this is still hidden in a release.
 | [Any other file](../../design/your-computer.md#any-other-file) while the computer cannot be reached | Face, finger or PIN is asked for once for each tap. Before, the sheet came again and again |
 | One unlock for found files | Face, finger or PIN holds for 5 minutes, as in Your health. Before, every file asked. Each file still has a signature of its own |
 | A list of found files that is over | The phone searches again by itself and brings the file. It says so only when the file is not there any more |
+| A new screen lock while found files are open | The phone searches again with its new key and brings the file. Before, it said that something went wrong |
+| Two found files of one name in one place | Size and time tell them apart. Before, the phone said that they were too old |
+| Work in the background after this phone was removed there | It ends and says so. Before, it asked on without a pause |
 | The key that signs for a file | One for each computer. It goes when the computer is disconnected |
 | The sheet for face, finger or PIN | It names the folder of the file too |
 | A screen lock that is set while the search is open | It counts as soon as the person comes back |

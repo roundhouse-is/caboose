@@ -115,6 +115,8 @@ nonisolated protocol ComputerChanges: Sendable {
         /// It may have a new key, and then only a new code helps: it could not be checked for more than a day, or at the third try by hand.
         var anew = false
 
+        /// Only connecting it again helps, and trying again does not.
+        var out: Bool { key == .gone || computer.map { $0.access != .in && $0.access != .waiting } ?? true }
         var can: Set<ComputerCan> { ComputerCan.offered(computer?.state?.can ?? []) }
         /// Nil as long as the computer has not said them, which is not the same as none.
         var folders: [SharedFolder]? { computer?.state?.folders.map { SharedFolder(id: $0.folder, name: ComputerText.clean($0.name, ComputerText.name), files: $0.files, away: $0.away.map { .init(since: $0.since.map { Int($0) }) }) } }
@@ -354,7 +356,7 @@ nonisolated protocol ComputerChanges: Sendable {
     /// nothing twice.
     func ask(_ request: ComputerId, _ question: [JSON.Field], for use: AskFor = .question, take: @escaping @MainActor (Data) async throws -> Void) async -> Asked {
         let waits = Waits(line: open())
-        return await ComputerQuestion(question: question, use: use, state: { self.view.computer }, anew: { await self.refresh(); return self.view.reach.said }, another: { await waits.another(self) }) { body, from in
+        let end = await ComputerQuestion(question: question, use: use, state: { self.view.computer }, anew: { await self.refresh(); return self.view.reach.said }, another: { await waits.another(self) }) { body, from in
             let count = Count()
             var refusal: Refusal?
             let said = await self.withLine { line, number in
@@ -362,22 +364,25 @@ nonisolated protocol ComputerChanges: Sendable {
             }
             return .init(bytes: count.bytes, said: said, refusal: refusal)
         }.ask()
+        return end == .not(.notReached) && view.out ? .not(.removed) : end
     }
     /// For work that nobody looks at. Its line remembers what it was told, so a computer that answers wrongly is not asked again and again.
     private struct Waits {
         let line: (any ComputerLine)?
         func another(_ desk: ComputerDesk) async -> Bool {
-            guard let computer = desk.view.computer else { return false }
-            if computer.state != nil { await desk.shown(); return true }
+            guard desk.may else { return false }
+            if desk.view.computer?.state != nil { await desk.shown(); return desk.may }
             guard let line, let news = line as? any ComputerChanges, (try? await news.changed()) != nil else { return false }
             _ = try? await desk.bounded { try await line.hello() }
             await desk.refresh()
-            return true
+            return desk.may
         }
     }
+    /// A line of a phone that is out has ended for good and returns at once, so nothing waits for that.
+    private var may: Bool { !view.out && view.computer?.access == .in }
     /// Waits while a service answers that the person has not seen.
     private func shown() async {
-        while case .notSeen? = view.computer.map(WhoAnswers.of), !Task.isCancelled {
+        while may, case .notSeen? = view.computer.map(WhoAnswers.of), !Task.isCancelled {
             let (changes, tell) = AsyncStream.makeStream(of: Void.self)
             withObservationTracking { _ = view } onChange: { tell.yield(); tell.finish() }
             for await _ in changes {}
@@ -386,12 +391,16 @@ nonisolated protocol ComputerChanges: Sendable {
 
     // MARK: Any file
 
+    /// The key that the computer has of this phone, as far as this app told it since it started.
+    @ObservationIgnored private var toldKey: String?
+
     /// Looks for files by their names, anywhere at the computer. `pickKey` is the public key with which the person picks one of them, see `take`.
     func find(_ words: String, pickKey: String) async -> Said {
         await withLine { line, number in
             try await self.bounded {
                 // Each time, because the computer keeps the last key alone, and this phone may have got a new one.
                 let known = try await line.call(number, .introduce(.init(contract: ContractRules.speaks, pickKey: pickKey)))
+                if known == .done { self.toldKey = pickKey }
                 return Self.anyFile(known == .done ? try await line.call(number, .find(.init(words: words.split(separator: " ").map(String.init)))) : known)
             }
         }
@@ -406,8 +415,9 @@ nonisolated protocol ComputerChanges: Sendable {
     }
 
     /// One of the found files, for which the person has searched with `words`. The computer lets go of a list after 10 minutes, or when it brought
-    /// 200 files. Then the same is searched again without a word, and it has to be the same file in the same place. `sign` is nil when the
-    /// person did not confirm it.
+    /// 200 files. Then the same is searched again without a word, and it has to be the same file in the same place. The same when the key is
+    /// another by now, because a new search brings it. `sign` is nil when the person did not confirm it, or when the key is over: then `key` is a
+    /// new one.
     @MainActor final class Pick {
         private let desk: ComputerDesk, words: String, key: () async -> String?, sign: (String) async -> String?
         private var list: ComputerId, file: ComputerFoundFile
@@ -421,12 +431,16 @@ nonisolated protocol ComputerChanges: Sendable {
             let again = await desk.find(words, pickKey: mine)
             guard case .found(let found) = again else { return again }
             let same = found.files.filter { $0.name == file.name && $0.place == file.place }
-            guard same.count == 1 else { return .tooOld }
-            file = same[0]; list = found.list
+            // Two that are also of one size and time are the same to the person too.
+            guard let one = same.count == 1 ? same[0] : same.first(where: { $0.bytes == file.bytes && $0.changed == file.changed }) else { return .tooOld }
+            file = one; list = found.list
             return await once()
         }
         private func once() async -> Said {
-            guard let text = ContractRules.pickText(computer: desk.id, list: list, file: file.file), let proof = await sign(text) else { return .notConfirmed }
+            guard let text = ContractRules.pickText(computer: desk.id, list: list, file: file.file), let proof = await sign(text) else {
+                guard let told = desk.toldKey, let mine = await key() else { return .notConfirmed }
+                return mine == told ? .notConfirmed : .tooOld
+            }
             return await desk.take(list, file.file, proof: proof)
         }
     }
@@ -435,7 +449,7 @@ nonisolated protocol ComputerChanges: Sendable {
     static func anyFile(_ result: ComputerCallResult?) -> Said {
         if case .fault(let f)? = result {
             if f.why == .notAllowed { return .notSwitchedOn }
-            if f.why == .expired { return .tooOld }
+            if f.why == .expired || f.why == .pickNotProved { return .tooOld }
         }
         return said(result, inside: true, away: nil)
     }

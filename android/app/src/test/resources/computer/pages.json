@@ -133,7 +133,7 @@
     { "why": "notAllowed", "title": "All my files is not switched on for this phone.", "rest": "Add the folder at Studio with Add a folder, or switch on All my files under More of this computer." },
     { "why": "expired", "title": "What was found is too old by now.", "rest": "Go back and search again." },
     { "why": "notFound", "title": "This is gone or was moved.", "rest": "Go back to see what is there now." },
-    { "why": "pickNotProved", "title": "That did not work.", "rest": "" },
+    { "why": "pickNotProved", "title": "What was found is too old by now.", "rest": "Go back and search again." },
     { "why": "busy", "title": "Studio answers later.", "rest": "It is busy right now." }
   ],
   "notAll": [

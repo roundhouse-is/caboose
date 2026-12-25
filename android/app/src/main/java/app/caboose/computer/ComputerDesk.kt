@@ -65,6 +65,8 @@ class ComputerDesk(
         val allFiles get() = (computer?.state?.you?.may as? ComputerMay.OwnThings)?.content?.fetch?.takeIf { ComputerCan.Fetch in can }
         /** The services that this phone said no to. */
         val refused get() = WhoAnswers.refused(computer?.state)
+        /** Only connecting it again helps, and trying again does not. */
+        val out get() = key == KeyIs.Gone || computer == null || computer.access != ComputerStanding.In && computer.access != ComputerStanding.Waiting
         val reached get() = reach != Reach.NotHere && reach != Reach.NotChecked && reach != Reach.Later
         /** Nothing new begins during it. */
         fun pause(now: Long) = standing(true, now) as? Standing.Paused
@@ -266,29 +268,35 @@ class ComputerDesk(
                 try { if (line.question(number, request, body, from, use) { take(it); bytes += it.size } == true) Said.Done else Said.Failed } catch (e: ComputerRefused) { refusal = e.refusal; throw e }
             }
             ComputerQuestion.Sent(bytes, said, refusal)
-        }.ask()
+        }.ask().let { if (it == Asked.Not(Said.NotReached) && views.value.out) Asked.Not(Said.Removed) else it }
 
     /** For work that nobody looks at. Its line remembers what it was told, so a computer that answers wrongly is not asked again and again. */
     private inner class Waits {
         private val line by lazy { open() }
+        /** A line of a phone that is out has ended for good and returns at once, so nothing waits for that. */
+        private val may get() = views.value.let { !it.out && it.computer?.access == ComputerStanding.In }
         suspend fun another(): Boolean {
-            val computer = views.value.computer ?: return false
-            if (computer.state != null) { views.first { it.computer?.let(WhoAnswers::of) !is WhoAnswers.NotSeen }; return true }
+            if (!may) return false
+            if (views.value.computer?.state != null) { views.first { !may || it.computer?.let(WhoAnswers::of) !is WhoAnswers.NotSeen }; return may }
             val line = line ?: return false
             (line as? ComputerChanges ?: return false).changed()
             try { bounded { line.hello() } } catch (_: IOException) { }
             refresh()
-            return true
+            return may
         }
     }
 
     // Any file
+
+    /** The key that the computer has of this phone, as far as this app told it since it started. */
+    @Volatile private var told: String? = null
 
     /** Looks for files by their names, anywhere at the computer. [pickKey] is the public key with which the person picks one of them, see [take]. */
     suspend fun find(words: String, pickKey: String): Said = withLine { line, number ->
         bounded {
             // Each time, because the computer keeps the last key alone, and this phone may have got a new one.
             val known = line.call(number, ComputerCall.Introduce(ComputerIntroduce(ContractRules.SPEAKS, pickKey)))
+            if (known == ComputerCallResult.Done) told = pickKey
             anyFile(if (known == ComputerCallResult.Done) line.call(number, ComputerCall.Find(ComputerFind(words.split(' ').filter { it.isNotBlank() }))) else known)
         }
     }
@@ -299,8 +307,8 @@ class ComputerDesk(
 
     /**
      * One of the found files, for which the person has searched with [words]. The computer lets go of a list after 10 minutes, or when it brought 200
-     * files. Then the same is searched again without a word, and it has to be the same file in the same place. [sign] is null when the person
-     * did not confirm it.
+     * files. Then the same is searched again without a word, and it has to be the same file in the same place. The same when the key is another by
+     * now, because a new search brings it. [sign] is null when the person did not confirm it, or when the key is over: then [key] is a new one.
      */
     inner class Pick(private val words: String, private var list: ComputerId, private var file: ComputerFoundFile, private val key: suspend () -> String?, private val sign: suspend (String) -> String?) {
         suspend fun take(): Said {
@@ -308,11 +316,16 @@ class ComputerDesk(
             if (said != Said.TooOld) return said
             val again = find(words, key() ?: return Said.NotConfirmed)
             val found = (again as? Said.Found)?.found ?: return again
-            file = found.files.singleOrNull { it.name == file.name && it.place == file.place } ?: return Said.TooOld
+            val same = found.files.filter { it.name == file.name && it.place == file.place }
+            // Two that are also of one size and time are the same to the person too.
+            file = same.singleOrNull() ?: same.firstOrNull { it.bytes == file.bytes && it.changed == file.changed } ?: return Said.TooOld
             list = found.list
             return once()
         }
-        private suspend fun once(): Said = take(list, file.file, ContractRules.pickText(id, list, file.file)?.let { sign(it) } ?: return Said.NotConfirmed)
+        private suspend fun once(): Said {
+            val proof = ContractRules.pickText(id, list, file.file)?.let { sign(it) } ?: return if (told != null && key().let { it != null && it != told }) Said.TooOld else Said.NotConfirmed
+            return take(list, file.file, proof)
+        }
     }
 
     suspend fun list(folder: ComputerId, path: String, find: String? = null, after: String? = null) =
@@ -406,7 +419,7 @@ class ComputerDesk(
         /** The same for [find] and [take], which are about no folder. */
         internal fun anyFile(result: ComputerCallResult?): Said = when ((result as? ComputerCallResult.Fault)?.content?.why) {
             ComputerWhy.NotAllowed -> Said.NotSwitchedOn
-            ComputerWhy.Expired -> Said.TooOld
+            ComputerWhy.Expired, ComputerWhy.PickNotProved -> Said.TooOld
             else -> said(result, inside = true, away = null)
         }
 

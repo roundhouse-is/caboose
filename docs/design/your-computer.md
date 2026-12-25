@@ -137,7 +137,7 @@ The phone finds any file of the computer only while **All my files** is on for i
 | The person taps a file | The phone asks for face, finger or PIN, and says which file comes from where. That holds for 5 minutes, as in [Your health](health-folder.md), for every file and every computer. The phone signs for each file by itself, with a key that opens only after that, and never sends the same signature twice. Each computer has a key of its own, which goes when the computer is disconnected. When the computer cannot be reached, only a tap asks again. Then the file comes like one of a folder |
 | The person does not confirm it | Nothing is fetched, and **Try again** asks once more |
 | The phone has no screen lock | It says that it needs one. There is no search |
-| The list is older than 10 minutes, or has brought 200 files | The computer has let go of it. The phone searches for the same words again and takes the file of the same name in the same place, without a word. When it is not there, the phone says to search again |
+| The list is older than 10 minutes, or has brought 200 files, or the phone has a new key since a new screen lock | The computer does not take the list or the key any more. The phone searches for the same words again, with its key of now, and takes the file of the same name in the same place, without a word. Where two are there, size and time tell them apart. When it is not there, the phone says to search again |
 | It is switched off while the page is open | The page says so, with both ways to change it |
 
 The words name the switch and its place as the app on the computer does. They stand in one place in the code of each phone.
