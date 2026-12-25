@@ -163,3 +163,4 @@ Entries from December 2026.
 - [Your own stops on a day of a trip](25-your-own-stops.md)
 - [Memory is now About me](25-about-me.md)
 - [What was looked up stands on a card you can use](25-cards-under-an-answer.md)
+- [Five restrictions went or got looser](25-restrictions-got-looser.md)
