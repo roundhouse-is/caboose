@@ -148,3 +148,4 @@ Entries from December 2026.
 - [The line to a computer is in the app](24-the-line-to-a-computer.md)
 - [The pages talk to real computers](24-the-pages-talk-to-real-computers.md)
 - [Folders are added at the computer](25-folders-are-added-at-the-computer.md)
+- [A computer can be reached through a tunnel](25-a-computer-in-a-tunnel.md)
