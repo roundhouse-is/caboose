@@ -1154,6 +1154,19 @@ struct FolderWork {
         f.entries.removeAll { drop.contains($0.id) }
         settle(f)
     }
+    /// Puts the planned stops of `marks`, by the id of the entry, on another time or in another order. Gives them as they were.
+    @discardableResult func plan(_ f: Folder, _ marks: [Int: StopMark]) -> [FolderEntry] {
+        guard let cur = editable(f) else { return [] }
+        let old = cur.entries.filter { marks[$0.id] != nil && StopMark.of($0) != nil }
+        guard !old.isEmpty else { return [] }
+        cur.entries = cur.entries.map { e in
+            guard let m = marks[e.id], StopMark.of(e) != nil else { return e }
+            var e = e; e.plan = m.text; e.fixed = now()
+            return e
+        }
+        save()
+        return old
+    }
     /// What is right, as `new` with other words, value, day or turn. No later reading changes it. Gives the entry as it was.
     @discardableResult func correct(_ f: Folder, _ new: FolderEntry) async -> [FolderEntry] {
         guard let cur = editable(f), let old = cur.entries.first(where: { $0.id == new.id }) else { return [] }

@@ -150,6 +150,13 @@ struct FolderPage: View {
     /// The booking whose menu is open, the days of a trip that are over are shown too, and what goes to the calendar.
     @State private var stop: Stop?
     @State private var stopAsks = false
+    /// The planned stop whose menu is open, with its day.
+    @State private var planned: (day: TripStops.DayPlan, stop: PlannedStop)?
+    @State private var plannedAsks = false
+    @State private var changing: PlannedStop?
+    /// Where the places of the planned days are, as far as the iPhone knows.
+    @State private var places = Leave.Known()
+    @State private var tried = LeaveDesk.Tried()
     @State private var allDays = false
     @State private var adding: TripAdd?
     /// The rental or the stay whose end was opened from the list of days, and what follows once its sheet is gone.
@@ -334,6 +341,15 @@ struct FolderPage: View {
             }
         }
         .sheetUnderLock(item: $numberPick) { PartSheet(held: $0, label: "") { _ in } }
+        .background { Color.clear.choices($plannedAsks, planned?.stop.name ?? "") { plannedChoices } }
+        .sheetUnderLock(item: $changing) { s in StopSheet(stop: s, days: span(s.day)) { change(s, $0, $1, $2, $3) } }
+        .task(id: PlacesKey(asked: stopAddresses, news: app.leave.news)) { [asked = stopAddresses] in
+            await app.leave.locate(asked, tried) { k in
+                // What the iPhone keeps no more is still known to this page.
+                let before = places
+                places = k; places.spots.merge(before.spots) { new, _ in new }; places.zones.merge(before.zones) { new, _ in new }
+            }
+        }
         .background { Color.clear.choices($stopAsks, stop.map { $0.leg.title($0.entry.words) } ?? "") { stop.map(choices) ?? [] } }
         .sheetUnderLock(item: $adding) { TripCalendar(stops: $0.stops) }
         .sheetUnderLock(item: $returning, onDismiss: { let next = returned; returned = nil; next?() }) { e in returnSheet(e) }
@@ -1064,6 +1080,37 @@ struct FolderPage: View {
             }
         }
     }
+    private struct PlacesKey: Equatable { let asked: [String], news: Int }
+    private var plannedChoices: [Choice] {
+        guard let (day, s) = planned, folder?.state == .kept else { return [] }
+        var l: [Choice] = []
+        for later in [false, true] {
+            let to = day.step(s.id, later: later)
+            if !to.isEmpty { l.append(Choice(label: later ? "Later" : "Earlier", detail: to, icon: later ? "arrow.down" : "arrow.up") { replan("\(s.name): \(to.prefix(1).lowercased() + to.dropFirst())", day.moved(s.id, later: later)) }) }
+        }
+        return l + [Choice(label: "Change", detail: "Name, address, day or time", icon: "pencil") { changing = s }, Choice(label: "Take it out", icon: "trash", red: true) { takeOut(s.entry, "Taken out") }]
+    }
+    /// The days that a stop of `day` can move to: those of the trip and its own.
+    private func span(_ day: Day) -> ClosedRange<Day> {
+        guard let f = folder else { return day...day }
+        let all = [day] + (dayPlan(f)?.plan.sections ?? []).flatMap { $0.days.map(\.day) } + (trip(f)?.days ?? []).map(\.day)
+        return (all.min() ?? day)...(all.max() ?? day)
+    }
+    private func change(_ s: PlannedStop, _ name: String, _ address: String, _ day: Day, _ about: String) {
+        let new = TripStops.changed(s, name, address, day, about: about, stands: planned?.day.items.first { $0.stop?.id == s.id }?.at), said = TripStops.said(s, new)
+        guard let folder, !said.isEmpty else { return }
+        Task {
+            let old = await desk.act(folder) { await $0.correct(folder, new) }
+            back = Back(said: said) { Task { await desk.act(folder) { await $0.undo(folder, entries: old) } } }
+        }
+    }
+    private func replan(_ said: String, _ marks: [Int: StopMark]) {
+        guard let folder else { return }
+        Task {
+            let old = await desk.act(folder) { $0.plan(folder, marks) }
+            back = Back(said: said) { Task { await desk.act(folder) { await $0.undo(folder, entries: old) } } }
+        }
+    }
     private func choices(_ s: Stop) -> [Choice] {
         let acts = tripActs(folder?.state == .kept)
         var l: [Choice] = s.entry.said || s.entry.added ? [] : [Choice(label: state.mail(s.entry)?.isPaper == true ? "Open its paper" : "Open its mail", icon: "envelope") { read(s.entry) }]
@@ -1089,12 +1136,13 @@ struct FolderPage: View {
         let calendar = open && Tools.named(EventPlan.name).map { app.settings.level($0) != .off } == true
         return TripActs(
             open: open, calendar: calendar, read: read, more: { stop = $0; stopAsks = true }, add: { adding = TripAdd(stops: $0) }, close: { if let folder { desk.close(folder) } },
-            paper: { ticket = $0 }, fix: { fixing = $0 }, addOnDay: { d in addRequest = AddRequest(choice: .event, day: d) },
+            paper: { ticket = $0 }, fix: { fixing = $0 }, addOnDay: { d in addRequest = AddRequest(choice: .day, day: d) },
             openChat: { msgId in
                 let desc = FetchDescriptor<Entry>(predicate: #Predicate { $0.id == msgId })
                 if let chat = (try? app.store.context.fetch(desc).first)?.chat { router.open(chat, at: msgId) }
             },
-            returns: { returning = $0 }
+            returns: { returning = $0 },
+            planned: open ? { planned = ($0, $1); plannedAsks = true } : nil
         )
     }
     private func choices(_ item: FolderItem) -> [Choice] {
@@ -1450,13 +1498,13 @@ struct FolderPage: View {
                 }
                 asked(acts); news(acts)
             }
-            if let trip = trip(f) {
-                tripFoodRides(trip)
-                if let p = tripPlan(f), !p.plan.sections.isEmpty {
-                    if p.phase.name == TripPhase.after { expenses(f, open) }
-                    planDays(trip, p, tripActs(open))
-                } else { days(trip, tripActs(open)) }
-            }
+            let trip = trip(f), stops = plannedStops
+            if let trip { tripFoodRides(trip) }
+            // A trip that nothing is booked for yet has its days too, so that they can be planned.
+            if let p = dayPlan(f), !p.plan.sections.isEmpty {
+                if trip != nil, p.phase.name == TripPhase.after { expenses(f, open) }
+                planDays(trip, p, tripActs(open), stops)
+            } else if trip != nil || !stops.isEmpty { days(trip, tripActs(open), stops) }
             if f.isHealth {
                 YourDoctorsPart(folder: f, open: open, onPractice: { editingPractice = true }, onDoctor: { doctorTarget = DoctorTarget(entry: $0) },
                                 onAdd: { doctorTarget = DoctorTarget(entry: nil) })
@@ -1642,9 +1690,38 @@ struct FolderPage: View {
     }
     /// The days of a trip folder by stop, with the gaps and the phase, when its frame has days.
     private func tripPlan(_ f: Folder) -> (frame: TripFrame, plan: TripPlan, phase: TripPhase)? {
-        guard f.kindName == Folder.tripKind, let t = trip(f), let frame = tripFrame(f) else { return nil }
-        let plan = TripPlan.of(frame, t.booked(), hidden: f.trip.hidden)
-        return (frame, plan, TripPlan.phase(frame, plan, tripToday))
+        trip(f) == nil ? nil : dayPlan(f)
+    }
+    /// The same also while nothing is booked.
+    private func dayPlan(_ f: Folder) -> (frame: TripFrame, plan: TripPlan, phase: TripPhase)? {
+        guard f.kindName == Folder.tripKind, let frame = tripFrame(f) else { return nil }
+        let booked = TripPlan.of(frame, trip(f)?.booked() ?? [], hidden: f.trip.hidden), phase = TripPlan.phase(frame, booked, tripToday)
+        return (frame, booked.sections.isEmpty && trip(f) == nil ? TripPlan.bare(frame) : booked, phase)
+    }
+    private var plannedStops: [PlannedStop] { TripStops.of(folder?.entries ?? []) }
+    /// The towns of the days of the trip.
+    private func towns(_ p: TripPlan?) -> [Day: String] {
+        var out: [Day: String] = [:]
+        for s in p?.sections ?? [] { for d in s.days { out[d.day] = s.stop.place } }
+        return out
+    }
+    /// The places of the planned days, and the town of each other day, which is enough for its sunset.
+    private var stopAddresses: [String] {
+        guard let f = folder, f.state != .removed else { return [] }
+        let stops = plannedStops, trip = trip(f), today = tripToday, towns = towns(dayPlan(f)?.plan)
+        var out: [String] = [], seen = Set<String>(), days: [Day] = []
+        for s in stops where !days.contains(s.day) { days.append(s.day) }
+        for d in days.filter({ $0 >= today }) + days.filter({ $0 < today }) { out += TripStops.addresses(d, trip?.days.first { $0.day == d }?.rows ?? [], stops, trip, towns[d] ?? "") }
+        out += towns.filter { $0.key >= today }.sorted { $0.key < $1.key }.map(\.value)
+        return out.filter { !$0.isBlank && seen.insert($0).inserted }
+    }
+    /// A day with its planned stops. `flags` says of its rows whether each shows where it comes from.
+    private func dayPart(_ day: Day, _ rows: [TripRow], _ trip: FolderTrip?, _ stops: [PlannedStop], _ town: String, _ acts: TripActs, _ flags: [Bool]) -> some View {
+        let plan = TripStops.day(day, rows, stops, trip, places, town)
+        // The rows keep their order among the stops.
+        var from: [Int: Bool] = [:], n = 0
+        for (i, x) in plan.items.enumerated() where x.row != nil { from[i] = n < flags.count ? flags[n] : true; n += 1 }
+        return TripDayPart(trip: trip, plan: plan, town: town, acts: acts, showFrom: from, clock: { tripNow($0) ?? $0 }).padding(.top, 16).plainRow().listRowSeparator(.hidden)
     }
     /// The frame of a trip: shown for a folder whose bookings make a trip, or whose trip the person or the line set.
     /// The day view: a trip folder has one with a single booking.
@@ -1949,8 +2026,10 @@ struct FolderPage: View {
     private func sourceKey(_ s: Stop) -> Int { s.entry.mail != 0 ? s.entry.mail : -s.entry.id }
     /// The days under the stop they are in: free days say so, a hop day starts with its way. Before the trip two days show, during it today,
     /// after it none; the rest is a tap away.
-    @ViewBuilder private func planDays(_ trip: FolderTrip, _ p: (frame: TripFrame, plan: TripPlan, phase: TripPhase), _ acts: TripActs) -> some View {
-        let all = p.plan.sections.flatMap { s in s.days.map { (section: s, day: $0) } }, today = tripToday
+    @ViewBuilder private func planDays(_ trip: FolderTrip?, _ p: (frame: TripFrame, plan: TripPlan, phase: TripPhase), _ acts: TripActs, _ stops: [PlannedStop]) -> some View {
+        let all = p.plan.sections.flatMap { s in s.days.map { (section: s, day: $0) } }, today = tripToday, towns = towns(p.plan), loose = Set(stops.map(\.day)).subtracting(all.map(\.day.day)).sorted()
+        // The way of a hop day comes first, but a planned day is in the order of its times.
+        let rows = { (d: TripPlanDay) in trip?.days.first { $0.day == d.day }.map { day in stops.contains { $0.day == d.day } ? day.rows : hopFirst(day, d.hop).rows } ?? [] }
         let range: Range<Int> = {
             if allDays { return 0..<all.count }
             switch p.phase.name {
@@ -1962,8 +2041,7 @@ struct FolderPage: View {
         let flags: [Int: [Bool]] = {
             var seen = Set<Int>(), out: [Int: [Bool]] = [:]
             for (i, x) in all.enumerated() where range.contains(i) {
-                guard let d = trip.days.first(where: { $0.day == x.day.day }) else { continue }
-                out[i] = hopFirst(d, x.day.hop).rows.map { r in seen.insert(sourceKey(r.stop)).inserted }
+                out[i] = rows(x.day).map { r in seen.insert(sourceKey(r.stop)).inserted }
             }
             return out
         }()
@@ -1972,17 +2050,18 @@ struct FolderPage: View {
             if i == range.lowerBound || all[i - 1].section.stop.key != x.section.stop.key {
                 Text(x.section.title).voice(.title).fixedSize(horizontal: false, vertical: true).padding(.top, 24).accessibilityAddTraits(.isHeader).plainRow().listRowSeparator(.hidden)
             }
-            if let d = trip.days.first(where: { $0.day == x.day.day }) {
-                TripDayPart(trip: trip, day: hopFirst(d, x.day.hop), acts: acts, showFrom: flags[i] ?? []).padding(.top, 16).plainRow().listRowSeparator(.hidden)
-            } else {
-                TripFreeDay(day: x.day.day, acts: acts).padding(.top, 16).plainRow().listRowSeparator(.hidden)
-            }
+            dayPart(x.day.day, rows(x.day), trip, stops, towns[x.day.day] ?? "", acts, flags[i] ?? [])
         }
         if range.upperBound < all.count {
             let n = all.count - range.upperBound
             more(p.phase.name == TripPhase.after ? "Show the days" : n == 1 ? "Show the other day" : "Show the other \(n) days")
         }
-        if acts.calendar, p.phase.name != TripPhase.after { calendarButton(acts, trip) }
+        // The person can have planned a day that the trip does not have any more. It must not be lost.
+        if !loose.isEmpty {
+            Text("Outside the days of the trip").voice(.title).fixedSize(horizontal: false, vertical: true).padding(.top, 24).accessibilityAddTraits(.isHeader).plainRow().listRowSeparator(.hidden)
+            ForEach(loose, id: \.self) { dayPart($0, [], trip, stops, "", acts, []) }
+        }
+        if let trip, acts.calendar, p.phase.name != TripPhase.after { calendarButton(acts, trip) }
     }
     /// The way of a hop day comes first, under the town it arrives in.
     private func hopFirst(_ d: TripDay, _ hop: Int?) -> TripDay {
@@ -1995,19 +2074,22 @@ struct FolderPage: View {
         Button(label) { acts.add(trip.days.flatMap(\.rows).filter { !$0.ends }.map(\.stop)) }.buttonStyle(OutlineButton()).padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
     }
 
-    @ViewBuilder private func days(_ trip: FolderTrip, _ acts: TripActs) -> some View {
-        let from = { let n = trip.current(.now); return n >= trip.days.count ? 0 : n }()
+    @ViewBuilder private func days(_ trip: FolderTrip?, _ acts: TripActs, _ stops: [PlannedStop]) -> some View {
+        let had = trip?.days ?? [], planned = Set(stops.map(\.day)), today = tripToday
+        let days = (had + planned.subtracting(had.map(\.day)).map { TripDay(day: $0, rows: []) }).sorted { $0.day < $1.day }
+        let current = trip.flatMap { t in let n = t.current(.now); return n < had.count ? had[n].day : nil }
+        let from = days.firstIndex { d in current.map { d.day >= $0 } ?? false || d.day >= today && planned.contains(d.day) } ?? 0
         if from > 0, !allDays { Button(from == 1 ? "Show the day before" : "Show the \(from) days before") { allDays = true }.buttonStyle(OutlineButton()).padding(.top, 16).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
-        let visible = Array(trip.days.enumerated()).dropFirst(allDays ? 0 : from)
+        let visible = Array(days.enumerated()).dropFirst(allDays ? 0 : from)
         let flags: [Int: [Bool]] = {
             var seen = Set<Int>(), out: [Int: [Bool]] = [:]
             for (off, d) in visible { out[off] = d.rows.map { r in seen.insert(sourceKey(r.stop)).inserted } }
             return out
         }()
         ForEach(visible, id: \.offset) { off, d in
-            TripDayPart(trip: trip, day: d, acts: acts, showFrom: flags[off] ?? []).padding(.top, 16).plainRow().listRowSeparator(.hidden)
+            dayPart(d.day, d.rows, trip, stops, "", acts, flags[off] ?? [])
         }
-        if acts.calendar, !trip.over(tripNow(.now) ?? .now) { calendarButton(acts, trip) }
+        if let trip, acts.calendar, !trip.over(tripNow(.now) ?? .now) { calendarButton(acts, trip) }
     }
 
     @ViewBuilder private func asked(_ acts: FolderActs) -> some View {

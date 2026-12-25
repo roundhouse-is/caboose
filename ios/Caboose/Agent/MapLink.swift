@@ -18,6 +18,15 @@ enum MapLink {
     nonisolated static func directions(_ to: String, _ how: String) -> URL? {
         page("directions", [("destination", to)] + (by(how).map { [("mode", $0.rawValue)] } ?? []))
     }
+    /// Apple Maps with a stop at each of `places`, the last of them as the end. A blank `from` is where the person is, and without `how` the app
+    /// picks the way.
+    nonisolated static func route(_ places: [String], from: String, _ how: String) -> URL? {
+        guard let end = places.last else { return nil }
+        let start = from.isEmpty ? [] : [("source", from)], stops = places.dropLast().map { ("waypoint", $0) }
+        return page("directions", start + stops + [("destination", end)] + (by(how).map { [("mode", $0.rawValue)] } ?? []))
+    }
+    /// How many places a `route` takes before its end. Apple states no limit, so this one is ours.
+    nonisolated static let most = 13
     nonisolated static func search(_ q: String) -> URL? { page("search", [("query", q)]) }
     /// A point that somebody else can open, for a message.
     nonisolated static func place(_ s: Spot) -> URL? { page("place", [("coordinate", PlaceText.coords(s).replacingOccurrences(of: " ", with: ""))]) }

@@ -13,8 +13,8 @@ struct Position {
     var place: (Spot) async -> Place? = { s in await first(within: .seconds(5)) { await Lookup.place(s) } ?? nil }
     /// What has this name. Empty when nothing has, nil when iOS could not look.
     var find: (String) async -> [Target]? = { words in await first(within: .seconds(5)) { await Lookup.find(words) } ?? nil }
-    /// The coordinates of an address the geocoder knows, or nil when it does not.
-    var coords: (String) async -> Spot? = { address in await first(within: .seconds(5)) { await Lookup.coords(address) } ?? nil }
+    /// Where an address is that the geocoder knows, or nil when it does not.
+    var coords: (String) async -> Located? = { address in await first(within: .seconds(5)) { await Lookup.coords(address) } ?? nil }
     /// The country a town is in, as Apple Maps names it. Nil when it cannot tell.
     var country: (String) async -> String? = { town in await first(within: .seconds(5)) { await Lookup.country(town) } ?? nil }
     /// Places Apple Maps finds for `q`, with the name it gives each, such as a business, and its address.
@@ -152,9 +152,9 @@ private enum Lookup {
         r.naturalLanguageQuery = words
         do { return targets(try await MKLocalSearch(request: r).start().mapItems) } catch let e as MKError where e.code == .placemarkNotFound { return [] } catch { return nil }
     }
-    static func coords(_ address: String) async -> Spot? {
+    static func coords(_ address: String) async -> Located? {
         guard let all = try? await MKGeocodingRequest(addressString: address)?.mapItems, let first = all.first else { return nil }
-        return Spot(lat: first.location.coordinate.latitude, lon: first.location.coordinate.longitude)
+        return Located(spot: Spot(lat: first.location.coordinate.latitude, lon: first.location.coordinate.longitude), zone: first.timeZone?.identifier ?? "")
     }
     static func country(_ town: String) async -> String? {
         guard let i = try? await MKGeocodingRequest(addressString: town)?.mapItems.first, let c = i.addressRepresentations?.regionName, !c.isBlank else { return nil }

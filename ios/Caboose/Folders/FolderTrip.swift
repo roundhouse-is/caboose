@@ -62,6 +62,17 @@ nonisolated final class FolderTrip: @unchecked Sendable {
         guard let last = known.max(by: { ($0.endDay ?? $0.day) < ($1.endDay ?? $1.day) }) else { return home }
         return Zones.of(last.leg.to.zone) ?? home
     }
+    /// The zone of the place on `d`, or blank while no booking says it. A stay that was left says nothing, and of two on one day the one that says a
+    /// zone counts.
+    func zoneOn(_ d: Day) -> String {
+        var best: (day: Day, zone: String)?
+        for s in stops where s.day <= d && !s.leg.cancelled {
+            let end = s.endDay.flatMap { $0 <= d ? $0 : nil }, zone = s.leg.moves ? s.leg.to.zone : s.leg.from.zone, day = end ?? s.day
+            if s.leg.type == Leg.stay, end != nil { continue }
+            if best.map({ day > $0.day || day == $0.day && $0.zone.isEmpty }) ?? true { best = (day, zone) }
+        }
+        return best?.zone ?? ""
+    }
     private func at(_ t: Moment, _ zone: String) -> Date { t.date(Zones.of(zone) ?? guess(t.day)) }
     private static let noon = 720
 

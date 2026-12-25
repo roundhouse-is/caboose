@@ -83,8 +83,10 @@ nonisolated enum FolderPapers {
         let p = speaker(m, mails)
         return PhotoLook.usesWords(p.photoKind) ? p.text : ""
     }
-    /// True when `e` counts in a folder with `mails`. A person's entry always counts; a picture's entry follows `PhotoLook.keeps` for its speaker row.
+    /// True when `e` counts in a folder with `mails`. A person's entry always counts, but for a planned stop, which only the days of a trip show,
+    /// see `TripStops`; a picture's entry follows `PhotoLook.keeps` for its speaker row.
     static func counted(_ e: FolderEntry, _ mails: [FolderMail]) -> Bool {
+        if StopMark.of(e) != nil { return false }
         if e.said || e.added || e.posted || e.mail <= 0 { return true }
         guard let m = mails.first(where: { $0.id == e.mail }), m.isPaper else { return true }
         return PhotoLook.keeps(speaker(m, mails).photoKind, e)

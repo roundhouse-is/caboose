@@ -2,7 +2,10 @@ import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
-enum FolderAddChoice: Hashable { case menu, mail, photo, event, place, expense, note }
+enum FolderAddChoice: Hashable { case menu, mail, photo, event, place, expense, note
+    /// What to put on a day of a trip.
+    case day, stop
+}
 
 /// The one Add sheet of a folder: a list of all that can go in, and the forms behind it. With another `initialChoice` than the list it
 /// opens at that form, such as from the expenses or a day of a trip. Typed forms work offline and with no model.
@@ -84,7 +87,7 @@ struct FolderAddSheet: View {
     private static let gregorian = Calendar(identifier: .gregorian)
 
     var body: some View {
-        SheetPage(title: titleText, showClose: initialChoice == .menu) {
+        SheetPage(title: titleText, showClose: hasMenu) {
             if !fault.isEmpty { NoteCard(color: Ink.amber, title: fault) }
             if cameraOff { OpenSettings() }
             switch step {
@@ -95,11 +98,13 @@ struct FolderAddSheet: View {
             case .place: placeBody
             case .expense: expenseBody
             case .note: noteBody
+            case .day: dayBody
+            case .stop: stopBody
             }
-            if step != .menu, !busy {
-                Button(initialChoice == .menu ? "Back" : "Cancel") {
+            if step != .menu, step != .day, !busy {
+                Button(hasMenu ? "Back" : "Cancel") {
                     fault = ""
-                    if initialChoice == .menu { step = .menu } else { dismiss() }
+                    if hasMenu { step = initialChoice } else { dismiss() }
                 }
                 .buttonStyle(OutlineButton())
             }
@@ -112,6 +117,9 @@ struct FolderAddSheet: View {
         .onChange(of: cameraOff) { if cameraOff { fault = "Caboose may not use the camera. You can allow it in Settings." } }
     }
 
+    /// It began with a choice, so its forms lead back to that.
+    private var hasMenu: Bool { initialChoice == .menu || initialChoice == .day }
+    private var tripDay: Day { dayPrefill ?? Day(.now, .current) }
     private var titleText: String {
         switch step {
         case .menu: "Add to \(folder.shown)"
@@ -121,6 +129,8 @@ struct FolderAddSheet: View {
         case .place: "Add a place"
         case .expense: "Add an expense"
         case .note: "Add a note"
+        case .day: "Add to \(FolderTrip.on(tripDay))"
+        case .stop: "A place to go"
         }
     }
 
@@ -263,6 +273,21 @@ struct FolderAddSheet: View {
         Button("Save") { savePlace() }.buttonStyle(MainButton()).disabled(placeAddress.isBlank || saved)
     }
 
+    private var dayBody: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            option("A place to go", "Planned, with no notice. The time can be open.") { step = .stop }.padding(.vertical, 6)
+            Rule()
+            option("A booking or an appointment", "It is fixed, so a notice comes before it.") { step = .event }.padding(.vertical, 6)
+        }
+        .padding(.horizontal, 14).card()
+    }
+
+    /// A place to go to on a day of the trip. It rings for nothing, so its time is only "about".
+    @ViewBuilder private var stopBody: some View {
+        Text("Planned for \(FolderTrip.on(tripDay)), with no notice.").voice(.body).fixedSize(horizontal: false, vertical: true)
+        StopForm(day: tripDay) { name, address, _, about in saveStop(name, address, about) }.disabled(saved)
+    }
+
     @ViewBuilder private var expenseBody: some View {
         Pair {
             if PageCamera.there { Button("Take receipt photo") { cameraOff = false; camera = true }.buttonStyle(OutlineButton()) }
@@ -289,13 +314,7 @@ struct FolderAddSheet: View {
         Button("Save") { saveNote() }.buttonStyle(MainButton()).disabled(noteWords.isBlank || saved)
     }
 
-    private func field(_ name: String, _ hint: String, _ binding: Binding<String>) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(name).voice(.smallStrong)
-            TextField(name, text: binding, prompt: Text(hint).foregroundStyle(Ink.faint), axis: .vertical)
-                .voice(.body).lineLimit(1...4).padding(.horizontal, 12).padding(.vertical, 10).frame(minHeight: 48).card(Ink.edge).accessibilityLabel(name)
-        }
-    }
+    private func field(_ name: String, _ hint: String, _ binding: Binding<String>) -> some View { HintField(name: name, hint: hint, text: binding) }
 
     // MARK: Actions
 
@@ -357,6 +376,11 @@ struct FolderAddSheet: View {
         put(e, "Added place")
     }
 
+    private func saveStop(_ name: String, _ address: String, _ about: String) {
+        let e = TripStops.entry(MailText.line(name), MailText.line(address), tripDay, about: about, at: .now)
+        put(e, "Planned for \(FolderTrip.on(tripDay))")
+    }
+
     private func saveExpense() {
         guard let amt = FolderCheck.amount(expAmount) else { return }
         let val = FolderExpenses.shownAmount(amt, expCurrency)
@@ -405,6 +429,19 @@ struct FolderAddSheet: View {
             fault = await app.folders.paper(folder, how, data, name: name) ?? ""
             busy = false
             if fault.isEmpty { dismiss(); onAdded("Added paper", nil) }
+        }
+    }
+}
+
+/// A field with its name above it, as the Add forms have it.
+struct HintField: View {
+    let name: String, hint: String
+    @Binding var text: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(name).voice(.smallStrong)
+            TextField(name, text: $text, prompt: Text(hint).foregroundStyle(Ink.faint), axis: .vertical)
+                .voice(.body).lineLimit(1...4).padding(.horizontal, 12).padding(.vertical, 10).frame(minHeight: 48).card(Ink.edge).accessibilityLabel(name)
         }
     }
 }

@@ -27,7 +27,7 @@ import UserNotifications
         app = AppModel(store: store, defaults: defaults, lock: AppLock(evaluate: { _ in true }, canEvaluate: { true }))
         app.lock.isOn = { [flag] in flag.value }
         app.settings.servers = [ModelServer(url: "http://127.0.0.1:1", name: "Example AI")]
-        app.position.coords = { Self.places[$0] }
+        app.position.coords = { Self.places[$0].map { Located(spot: $0) } }
         app.position.allowed = { false }; app.position.undecided = { true }
         app.position.now = { [service] in service.reads += 1; throw WhereTool.none }
         app.leave.live = true
@@ -177,10 +177,36 @@ import UserNotifications
         #expect(await goes(to: "10:30").last?.content.body.hasPrefix("You are there. Kestrel Cars") == true)
     }
 
+    /// A trip with more places than the iPhone keeps: the page ends its work, asks for none twice while it is open, and knows them all.
+    @Test func eachAddressIsLookedUpOnceForAVisit() async throws {
+        let all = (1...75).map { "\($0) Harbour Road, Selvhaven" }, tried = LeaveDesk.Tried()
+        var asked: [String] = [], spots: Set<String> = []
+        app.position.coords = { a in
+            asked.append(a)
+            if asked.count > 200 { withUnsafeCurrentTask { $0?.cancel() } }
+            return a.hasPrefix("7 ") ? nil : Located(spot: Spot(lat: 54.3, lon: 10.1), zone: "Europe/Berlin")
+        }
+        for _ in 0..<2 { await app.leave.locate(all, tried) { spots.formUnion($0.spots.keys) } }
+        #expect(asked == all, "\(asked.count) lookups")
+        #expect(spots == Set(all).subtracting(["7 Harbour Road, Selvhaven"]))
+    }
+
+    /// A place that an older version looked up has no zone. The page asks for it, and keeps the place while there is no answer.
+    @Test func aPlaceOfBeforeGetsItsZone() async throws {
+        let a = "4 Harbour Road, Selvhaven"
+        defaults.set(Data(#"{"kept":{},"spots":{"\#(a)":{"at":1,"lat":54.32,"lon":10.14}},"asked":false,"tries":{},"none":[]}"#.utf8), forKey: "leave")
+        app.position.coords = { _ in nil }
+        await app.leave.locate([a], .init()) { _ in }
+        #expect(app.leave.known().spots[a] == Spot(lat: 54.32, lon: 10.14) && app.leave.known().zones[a] == nil)
+        app.position.coords = { _ in Located(spot: Spot(lat: 54.32, lon: 10.14), zone: "Europe/Berlin") }
+        await app.leave.locate([a], .init()) { _ in }
+        #expect(app.leave.known().zones[a] == "Europe/Berlin")
+    }
+
     /// The position 47.123456, 8.654321 goes to the travel service to 100 m, and is in no log, no file, no notice and no prompt.
     @Test func aPositionIsFoundNowhereElse() async throws {
         let from = Date.now, f = try trip(stay: false)
-        app.position.coords = { _ in Spot(lat: 47.2, lon: 8.7) }
+        app.position.coords = { _ in Located(spot: Spot(lat: 47.2, lon: 8.7)) }
         await goes(to: "08:38"); stands(Spot(lat: 47.123456, lon: 8.654321), "08:38")
         await app.leave.look(f, try card(f, "08:38")); #expect(service.reads == 1)
         await app.leave.look(f, try card(f, "08:38")); #expect(service.reads == 1, "at most once in ten minutes")

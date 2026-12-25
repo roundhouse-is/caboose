@@ -7,6 +7,8 @@ nonisolated struct Spot: Equatable { let lat: Double, lon: Double }
 nonisolated struct Fix { let spot: Spot, within: Double, age: Double; var speed = -1.0, course = -1.0 }
 /// A place by name. `line` is the full address, `area` what is safe to put in a search: no street and no number.
 nonisolated struct Place { let line: String, area: String }
+/// Where an address is, with its time zone, which is blank when the lookup has none.
+nonisolated struct Located: Equatable { let spot: Spot; var zone = "" }
 /// A place somebody asked about: where it is and what the address lookup calls it.
 nonisolated struct Target: Equatable { let spot: Spot, name: String }
 

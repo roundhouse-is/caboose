@@ -26,7 +26,11 @@ nonisolated enum Leave {
     struct Kept: Codable, Equatable, Sendable { var until: Date, answer: Answer? = nil, read: Date? = nil, far = 0, by: By? = nil }
     /// Everything the rules look at beside the bookings. `spots`: where the addresses are. `last`: the way the person chose last.
     /// `asked`: the position that the answer of a way is for, in memory only like `here`.
-    struct Known: Sendable { var spots: [String: Spot] = [:], kept: [String: Kept] = [:], last: By?, here: Here?, asked: [String: Spot] = [:] }
+    struct Known: Sendable {
+        var spots: [String: Spot] = [:], kept: [String: Kept] = [:], last: By?, here: Here?, asked: [String: Spot] = [:]
+        /// The time zones of `spots`, where the lookup says them.
+        var zones: [String: String] = [:]
+    }
     /// `leave` is when to go, on the clocks of `zone`, the place of the booking, or of the phone when that is blank. `far`: the trip changes its
     /// clocks, so the place is named. With `there` the person is at the place, and nothing else counts. `then` is the next booking close behind.
     /// `answered`: a service said it, also when it is `about`.
@@ -231,7 +235,7 @@ nonisolated enum Leave {
     static func way(_ p: Plan, _ zone: TimeZone, _ now: Date? = nil) -> String {
         p.there ? "You are there" : "\(p.about ? "About " : "")\(span(p.minutes)) \(p.by.words) from \(from(p.start, zone, now))"
     }
-    private static func span(_ m: Int) -> String { m < 60 ? "\(m) min" : "\(m / 60) h" + (m % 60 == 0 ? "" : " \(m % 60) min") }
+    static func span(_ m: Int) -> String { m < 60 ? "\(m) min" : "\(m / 60) h" + (m % 60 == 0 ? "" : " \(m % 60) min") }
     private static func from(_ s: Start, _ zone: TimeZone, _ now: Date?) -> String {
         guard s.kind == .here, let read = s.read else { return s.name }
         if let now, now.timeIntervalSince(read) <= fresh { return "where you are" }

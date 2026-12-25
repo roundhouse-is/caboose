@@ -132,7 +132,7 @@ enum DoctorDeskRun {
             info = DoctorFind.merge(info, page)
             if NotForMe.find(DoctorFind.place(info), notForMe) != nil { continue }
             let addr = info.address.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !addr.isEmpty, let spot = await app.position.coords(addr) {
+            if !addr.isEmpty, let spot = await app.position.coords(addr)?.spot {
                 info.lat = spot.lat
                 info.lon = spot.lon
             }

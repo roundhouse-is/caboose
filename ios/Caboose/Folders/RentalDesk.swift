@@ -21,5 +21,5 @@ struct RentalDesk: RentalBranch.Web {
     func ask(_ system: String, _ user: String) async -> String? { try? await work.model().ask(system, user) }
     func country(_ town: String) async -> String? { await app.position.country(town) }
     func listings(_ q: String) async -> [RentalBranch.Listing] { await app.position.listings(q) }
-    func coords(_ address: String) async -> (lat: Double, lon: Double)? { await app.position.coords(address).map { ($0.lat, $0.lon) } }
+    func coords(_ address: String) async -> (lat: Double, lon: Double)? { await app.position.coords(address).map { ($0.spot.lat, $0.spot.lon) } }
 }

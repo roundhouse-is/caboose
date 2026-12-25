@@ -6,8 +6,9 @@ import UserNotifications
 /// the travel time, rounded to about 100 m. What is kept has none of it, see `Leave.Kept`. It is of this iPhone alone, so it is not in the backup.
 @Observable final class LeaveDesk {
     enum Reply: Equatable { case found(minutes: Int, before: Int), nothing, failed }
-    /// Where an address is, or that the lookup of iOS did not know it at `at`.
-    private struct Found: Codable, Equatable { var at: Date, lat: Double? = nil, lon: Double? = nil }
+    /// Where an address is, or that the lookup of iOS did not know it at `at`. `zone` is nil when it was looked up by a version that did not ask for
+    /// it, and blank when the lookup has none.
+    private struct Found: Codable, Equatable { var at: Date, lat: Double? = nil, lon: Double? = nil, zone: String? = nil }
     private struct Memory: Codable, Equatable {
         var kept: [String: Leave.Kept] = [:], spots: [String: Found] = [:], last: Leave.By? = nil, asked = false
         /// When a travel time was asked for a way and for a booking, and for which there is none.
@@ -41,9 +42,9 @@ import UserNotifications
         get { app.defaults.data(forKey: "leave").flatMap { try? JSONDecoder().decode(Memory.self, from: $0) } ?? Memory() }
         set { if let d = try? JSONEncoder().encode(newValue) { app.defaults.set(d, forKey: "leave") } }
     }
-    private func known() -> Leave.Known {
+    func known() -> Leave.Known {
         let m = memory
-        return .init(spots: m.spots.compactMapValues { f in f.lat.flatMap { lat in f.lon.map { Spot(lat: lat, lon: $0) } } }, kept: m.kept, last: m.last, here: here, asked: asked)
+        return .init(spots: m.spots.compactMapValues { f in f.lat.flatMap { lat in f.lon.map { Spot(lat: lat, lon: $0) } } }, kept: m.kept, last: m.last, here: here, asked: asked, zones: m.spots.compactMapValues(\.zone))
     }
     private func keep(_ id: String, _ now: Date, _ until: Date, _ change: (inout Leave.Kept) -> Void) {
         var m = memory
@@ -126,20 +127,41 @@ import UserNotifications
     }
     /// Looks up on the iPhone where the addresses are, each of them once.
     private func places(_ all: [Ahead.One]) async -> Bool {
-        let now = app.folders.now(), had = memory.spots.filter { $0.value.lat != nil || (0...3_600).contains(now.timeIntervalSince($0.value.at)) }
+        let now = app.folders.now()
         let near = all.map(\.card).filter { c in (c.at > now - 12 * 3_600 || c.legType == Leg.stay && c.at > now - 60 * 86_400) && c.at <= now + Self.ahead }.sorted { $0.at < $1.at }
-        var new: [String] = []
+        var all: [String] = []
         for c in near {
-            for (a, lat, lon) in [(c.address, c.lat, c.lon)] + (c.arrives.map { [($0.address, $0.lat, $0.lon)] } ?? []) where !a.isBlank && lat == 0 && lon == 0 && had[a] == nil && !new.contains(a) { new.append(a) }
+            for (a, lat, lon) in [(c.address, c.lat, c.lon)] + (c.arrives.map { [($0.address, $0.lat, $0.lon)] } ?? []) where lat == 0 && lon == 0 { all.append(a) }
         }
+        return !(await look(all).isEmpty)
+    }
+    /// The addresses that were asked for while a page is open.
+    final class Tried { var addresses: Set<String> = [] }
+    /// Looks up on the iPhone those of `addresses` that it does not know, a few at a time, and gives what is known after each time. None is asked
+    /// twice while the page is open, also when more are looked up than are kept.
+    func locate(_ addresses: [String], _ tried: Tried, found: (Leave.Known) -> Void) async {
+        found(known())
+        while !Task.isCancelled {
+            let asked = await look(addresses.filter { !tried.addresses.contains($0) }, zones: true)
+            if asked.isEmpty { return }
+            tried.addresses.formUnion(asked); found(known())
+        }
+    }
+    /// Looks up the first of `addresses` that are not known yet, with `zones` also those without an answer about their zone. Gives the ones it
+    /// asked for.
+    private func look(_ addresses: [String], zones: Bool = false) async -> [String] {
+        guard live else { return [] }
+        let now = app.folders.now(), had = memory.spots.filter { $0.value.lat != nil ? !zones || $0.value.zone != nil : (0...3_600).contains(now.timeIntervalSince($0.value.at)) }
+        var new: [String] = []
+        for a in addresses where !a.isBlank && had[a] == nil && !new.contains(a) { new.append(a) }
         for a in new.prefix(Self.lookups) {
             let s = await app.position.coords(a)
             var m = memory
-            m.spots[a] = .init(at: now, lat: s?.lat, lon: s?.lon)
+            if let s { m.spots[a] = .init(at: now, lat: s.spot.lat, lon: s.spot.lon, zone: s.zone) } else if m.spots[a]?.lat == nil { m.spots[a] = .init(at: now) }
             if m.spots.count > 60, let old = m.spots.min(by: { $0.value.at < $1.value.at })?.key { m.spots[old] = nil }
             memory = m
         }
-        return !new.isEmpty
+        return Array(new.prefix(Self.lookups))
     }
     private func due(_ all: [Ahead.One]) async -> Bool {
         var new = false

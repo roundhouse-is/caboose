@@ -11,6 +11,8 @@ struct TripActs {
     var openChat: ((UUID) -> Void)? = nil
     /// Opens what the card says about the return of the car or the check-out that the entry books.
     var returns: (FolderEntry) -> Void = { _ in }
+    /// Opens the menu of a planned stop. Nil where nothing can be changed.
+    var planned: ((TripStops.DayPlan, PlannedStop) -> Void)? = nil
 }
 
 /// "Today, Friday 19 March", by the calendar of the phone.
@@ -246,50 +248,142 @@ struct TripTop: View {
 /// The title of a day with its Add, as the day of a booking and a day with nothing planned have it.
 private struct TripDayHead: View {
     let day: Day, acts: TripActs
+    /// "20:55", or blank.
+    var sunset = ""
     @Environment(\.dynamicTypeSize) private var type
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(FolderTrip.on(day)).voice(.strong).accessibilityAddTraits(.isHeader)
+            if !sunset.isEmpty { Text("Sunset \(sunset)").voice(.small, Ink.soft) }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
     var body: some View {
         if acts.open, let addOnDay = acts.addOnDay {
             let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
             layout {
-                Text(FolderTrip.on(day)).voice(.strong).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
+                words.frame(maxWidth: .infinity, alignment: .leading)
                 Button("Add") { addOnDay(day) }.buttonStyle(WordButton(color: Ink.redText)).accessibilityLabel("Add to \(FolderTrip.on(day))")
             }
         } else {
-            Text(FolderTrip.on(day)).voice(.strong).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+            words
         }
     }
 }
 
-/// One day of the journey, with its bookings.
+/// One day of the journey: its bookings, and among them what the person plans, with the ways between and what goes to the maps app.
 struct TripDayPart: View {
-    let trip: FolderTrip, day: TripDay, acts: TripActs
-    /// Which rows show where they come from, so the same mail is said once on the screen.
-    var showFrom: [Bool] = []
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            TripDayHead(day: day.day, acts: acts)
+    let trip: FolderTrip?, plan: TripStops.DayPlan, town: String, acts: TripActs
+    /// Which bookings show where they come from, so the same mail is said once on the screen.
+    var showFrom: [Int: Bool] = [:]
+    /// The time of the page.
+    var clock: (Date) -> Date = { $0 }
+    var body: some View { TimelineView(.everyMinute) { t in content(clock(t.date)) }.padding(.trailing, 8) }
+    private func content(_ now: Date) -> some View {
+        let day = plan.day, over = now > Moment(day.plus(days: 1), 0).date(Zones.of(plan.zone) ?? .current)
+        return VStack(alignment: .leading, spacing: 8) {
+            TripDayHead(day: day, acts: acts, sunset: over ? "" : plan.sunset().map(FolderTrip.shown) ?? "")
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(day.rows.enumerated()), id: \.offset) { i, r in
+                if plan.items.isEmpty { Text("Nothing planned").voice(.body).padding(.trailing, 14).padding(.vertical, 8) }
+                ForEach(Array(plan.items.enumerated()), id: \.offset) { i, x in
                     if i > 0 { Rule() }
-                    TripStopRow(trip: trip, row: r, acts: acts, showFrom: i < showFrom.count ? showFrom[i] : true)
-                        .id(r.ends ? AnyHashable("end-\(r.stop.entry.id)-\(day.day.iso)") : AnyHashable(FolderSpot.Part.entry(r.stop.entry.id)))
+                    if let way = x.way { Text(way.words).voice(.small).fixedSize(horizontal: false, vertical: true).padding(.trailing, 14).padding(.top, 10) }
+                    if plan.planned { Text(x.stop == nil ? "Booked" : "Planned").voice(.small, Ink.soft).padding(.top, 10) }
+                    if let s = x.stop { PlannedRow(plan: plan, stop: s, past: plan.past(x, now, .current), town: town, acts: acts) }
+                    if let trip, let r = x.row {
+                        TripStopRow(trip: trip, row: r, acts: acts, showFrom: showFrom[i] ?? true)
+                            .id(r.ends ? AnyHashable("end-\(r.stop.entry.id)-\(day.iso)") : AnyHashable(FolderSpot.Part.entry(r.stop.entry.id)))
+                    }
                 }
             }
-            .padding(.leading, 14).padding(.vertical, 6).card()
+            .padding(.leading, 14).padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading).card()
+            if !over { TripRoutes(routes: plan.routes(now, .current, most: MapLink.most, town: town), day: day) }
         }
-        .padding(.trailing, 8)
     }
 }
 
-/// A day of the frame with nothing booked.
-struct TripFreeDay: View {
-    let day: Day, acts: TripActs
+/// What is left of a day for the maps app: one button, or more where a train is between or one link does not take all.
+private struct TripRoutes: View {
+    let routes: [TripStops.Route], day: Day
+    @Environment(\.openURL) private var open
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            TripDayHead(day: day, acts: acts)
-            Text("Nothing planned").voice(.body).frame(maxWidth: .infinity, alignment: .leading).padding(14).card()
+        ForEach(Array(routes.enumerated()), id: \.offset) { _, r in
+            if let u = MapLink.route(r.places, from: r.from, r.by) {
+                let label = r.label(routes.count == 1)
+                Button(label) { open(u) }.buttonStyle(OutlineButton()).accessibilityLabel("\(label), \(FolderTrip.on(day))")
+            }
         }
-        .padding(.trailing, 8)
+    }
+}
+
+/// A place that the person plans to go to. A tap on its menu moves it, times it or takes it out.
+private struct PlannedRow: View {
+    let plan: TripStops.DayPlan, stop: PlannedStop, past: Bool, town: String, acts: TripActs
+    @Environment(\.openURL) private var open
+    var body: some View {
+        let ink = past ? Ink.soft : Ink.text
+        VStack(alignment: .leading, spacing: 0) {
+            FolderLine(menu: acts.planned == nil ? nil : "More for \(stop.name)", more: { acts.planned?(plan, stop) }) {
+                VStack(alignment: .leading, spacing: 3) {
+                    if stop.about != nil { Text("about \(stop.mark.about)").voice(.lead, ink).fontWeight(.bold) }
+                    Text(stop.name).voice(.strong, ink)
+                    if !stop.address.isEmpty { Text(stop.address).voice(.body, ink) }
+                }
+                .fixedSize(horizontal: false, vertical: true).padding(.vertical, 6).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).accessibilityElement(children: .combine)
+            }
+            if !past, let u = MapLink.directions(TripStops.search(stop, town), "") {
+                Button("Directions") { open(u) }.buttonStyle(WordButton(color: Ink.redText)).frame(minHeight: 48).accessibilityLabel("Directions to \(stop.name)")
+            }
+        }
+    }
+}
+
+/// The time of a planned stop, which can stay open.
+struct AboutTime: View {
+    @Binding var about: String
+    private static let gregorian = Calendar(identifier: .gregorian)
+    var body: some View {
+        Toggle("Set a time", isOn: Binding { !about.isEmpty } set: { about = $0 ? "12:00" : "" }).tint(Ink.button).frame(minHeight: 48)
+        if let m = FolderTrip.clock(about) {
+            DatePicker("About", selection: Binding {
+                Self.gregorian.date(from: DateComponents(year: 2000, month: 1, day: 1, hour: m / 60, minute: m % 60)) ?? .now
+            } set: { d in
+                let c = Self.gregorian.dateComponents([.hour, .minute], from: d)
+                about = FolderTrip.shown((c.hour ?? 0) * 60 + (c.minute ?? 0))
+            }, displayedComponents: .hourAndMinute).datePickerStyle(.row).tint(Ink.redText).frame(minHeight: 48)
+        }
+    }
+}
+
+/// What the person says of a planned stop: a new one, or `stop` with what it has. `days` are those it can move to; without them the day is not asked.
+struct StopForm: View {
+    let days: ClosedRange<Day>?, save: (_ name: String, _ address: String, _ day: Day, _ about: String) -> Void
+    @State private var name: String
+    @State private var address: String
+    @State private var day: Day
+    @State private var about: String
+    init(stop: PlannedStop? = nil, day: Day, days: ClosedRange<Day>? = nil, save: @escaping (String, String, Day, String) -> Void) {
+        self.days = days; self.save = save
+        _name = State(initialValue: stop?.name ?? ""); _address = State(initialValue: stop?.address ?? ""); _day = State(initialValue: day); _about = State(initialValue: stop?.mark.about ?? "")
+    }
+    var body: some View {
+        HintField(name: "Name", hint: "Lighthouse, market, viewpoint", text: $name)
+        HintField(name: "Address (optional)", hint: "Street, number, town", text: $address)
+        if let days {
+            DatePicker("Day", selection: Binding { Moment(day, 720).date(.current) } set: { day = Day($0, .current) }, in: Moment(days.lowerBound, 0).date(.current)...Moment(days.upperBound, 1_439).date(.current), displayedComponents: .date)
+                .datePickerStyle(.row).tint(Ink.redText).frame(minHeight: 48)
+        }
+        AboutTime(about: $about)
+        Button("Save") { save(name, address, day, about) }.buttonStyle(MainButton()).disabled(name.isBlank)
+    }
+}
+
+/// What the person changes on a planned stop.
+struct StopSheet: View {
+    let stop: PlannedStop, days: ClosedRange<Day>, save: (String, String, Day, String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        SheetPage(title: "Change the place") { StopForm(stop: stop, day: stop.day, days: days) { dismiss(); save($0, $1, $2, $3) } }
     }
 }
 

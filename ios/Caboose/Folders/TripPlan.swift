@@ -31,6 +31,15 @@ nonisolated struct TripPhase: Sendable {
 nonisolated struct TripPlan: Sendable {
     let sections: [TripSection], gaps: [TripGap]
 
+    /// The days of `frame` while nothing is booked, so that they can be planned. Empty while its days are not known.
+    static func bare(_ frame: TripFrame) -> TripPlan {
+        guard !frame.month, let a = frame.first, let b = frame.last, b >= a else { return TripPlan(sections: [], gaps: []) }
+        let known = frame.stops.filter { !$0.cancelled }, town = known.count == 1 ? known[0] : TripTown(place: "", from: a, to: b, source: "", bookings: [], cancelled: false)
+        let days = (0...a.days(to: b)).map { TripPlanDay(day: a.plus(days: $0), bookings: [], hop: nil, gaps: []) }
+        let title = [town.place, TripFrame.span(a, b, a)].filter { !$0.isEmpty }.joined(separator: ", ")
+        return TripPlan(sections: [TripSection(stop: town, title: title, days: days)], gaps: [])
+    }
+
     /// The section that holds `day`, or nil.
     func section(_ day: Day) -> TripSection? { sections.first { s in s.days.contains { $0.day == day } } }
 

@@ -861,7 +861,7 @@ enum Debug {
     /// Towns the geocoder is said to know, for UI tests with invented places (`CABOOSE_SEED_PLACES=Selvhaven,Tindvik`).
     static var places: Set<String>? { env["CABOOSE_SEED_PLACES"].map { Set($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }) } }
     /// The nav seeds of trips: the page of one, step 1, 2 or 3 of a new one, a trip that asks When?, and one whose days a booking gave.
-    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "triptickets", "ticketday", "ticketdaylost", "ticketdaynotice", "ticketdaylink", "ticketdaygo", "ticketdaystands", "tripcancelask", "tripcancelled", "tripreceipts", "tripnomail", "tripfailmail", "tripcalendarasks", "tripboarding1", "tripboarding2", "tripboardingcutout", "trippass", "triprental", "terms", "termschat", "tripnumbers", "tripbybooking", "onball", "onballchats", "onballtrains", "onballafter", "onballreturn", "onballhealth", "onballsoon", "onballmerged", "onballflight", "onballvisits", "onballappointment", "onballcancelled", "onballmoved", "onballoneway", "onballhotel", "onballpaper", "onballearlier", "onballnotice", "onballnoticehealth", "onballnoticetoday", "onballeve", "onballstay", "onballleave", "onballleaveask", "onballleavevisit", "onballleavenotice", "onballleavenoticehealth"]
+    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "triptickets", "ticketday", "ticketdaylost", "ticketdaynotice", "ticketdaylink", "ticketdaygo", "ticketdaystands", "tripcancelask", "tripcancelled", "tripreceipts", "tripnomail", "tripfailmail", "tripcalendarasks", "tripboarding1", "tripboarding2", "tripboardingcutout", "trippass", "triprental", "terms", "termschat", "tripnumbers", "tripbybooking", "tripstops", "tripstopsempty", "onball", "onballchats", "onballtrains", "onballafter", "onballreturn", "onballhealth", "onballsoon", "onballmerged", "onballflight", "onballvisits", "onballappointment", "onballcancelled", "onballmoved", "onballoneway", "onballhotel", "onballpaper", "onballearlier", "onballnotice", "onballnoticehealth", "onballnoticetoday", "onballeve", "onballstay", "onballleave", "onballleaveask", "onballleavevisit", "onballleavenotice", "onballleavenoticehealth"]
     static var navSeed: String? { env["CABOOSE_SEED_NAV"].flatMap { $0.isEmpty ? nil : $0 } }
     static var foldersSeed: String? { env["CABOOSE_SEED_FOLDERS"].flatMap { $0.isEmpty ? nil : $0 } }
     /// Invented data shared by the shell redesign screenshots on both phones (`home18`, `settings17`, `folders19`, `chat4`).
@@ -1313,7 +1313,7 @@ enum Debug {
                 }
                 if let day = Debug.today { app.folders.now = { Moment(day, 9 * 60).date(.current) } }
                 app.position.allowed = { false }; app.position.undecided = { true }
-                app.position.coords = { ["4 Harbour Road, 7410 Selvhaven": Spot(lat: 54.32, lon: 10.14), "1 Quay Lane, Selvhaven": Spot(lat: 54.336, lon: 10.14), "7 Elm Street, Selvhaven": Spot(lat: 54.325, lon: 10.16)][$0] }
+                app.position.coords = { ["4 Harbour Road, 7410 Selvhaven": Spot(lat: 54.32, lon: 10.14), "1 Quay Lane, Selvhaven": Spot(lat: 54.336, lon: 10.14), "7 Elm Street, Selvhaven": Spot(lat: 54.325, lon: 10.16)][$0].map { Located(spot: $0) } }
                 let minutes = env["CABOOSE_TRAVEL_TIMES"].flatMap { Int($0) }
                 app.leave.eta = { _, _, _, _ in minutes.map { .found(minutes: $0, before: $0) } ?? .nothing }
                 app.leave.live = true
@@ -1988,6 +1988,35 @@ enum Debug {
                 number(stay, "booking", "Booking number", "8063 1142"),
                 number(stay, "phone", "Phone of the house", "0555 7781 20"),
             ]
+            try? ctx.save()
+            router.path = [.folder(f.id)]
+            return
+        }
+        // A day of a trip to plan, by car between two towns; `tripstopsempty` has nothing booked and planned stops outside its days.
+        if navSeed == "tripstops" || navSeed == "tripstopsempty" {
+            for old in app.store.everyFolder where old.name == "Coast trip" { ctx.delete(old) }
+            let f = Folder(name: "Coast trip", at: .now), zone = "Europe/Oslo", at = Date(timeIntervalSince1970: 1_790_000_000)
+            f.given = "Coast trip"; f.state = .kept; f.said = Folder.none; f.kindName = Folder.tripKind
+            f.trip = TripData(stops: [TripStated(place: "Kornmark", source: TripStated.line)], from: "2027-04-11", to: "2027-04-16", seen: ["Olsund", "Kornmark"])
+            ctx.insert(f); app.store.number(f)
+            func booked(_ words: String, _ start: String, _ leg: Leg) -> FolderEntry {
+                var e = FolderEntry(id: f.numbered(), kind: .plan, words: words, value: start, quote: "", mail: 0, at: at); e.plan = leg.text; return e
+            }
+            func stop(_ name: String, _ address: String, _ day: String, _ about: String) -> FolderEntry {
+                var e = TripStops.entry(name, address, Day(day)!, about: about, at: at + 60); e.id = f.numbered(); return e
+            }
+            let olsund = TripSpot(name: "Olsund", address: "4 Pier Road, Olsund", zone: zone)
+            f.entries = navSeed == "tripstopsempty" ? [stop("Tarn Lighthouse", "9 Cliff Road, Tarn", "2027-04-11", "11:10"), stop("Old mill", "", "2027-04-22", "")] : [
+                booked("Fjord Rooms", "2027-04-11T15:00", Leg(type: Leg.stay, name: "Fjord Rooms", from: olsund, end: "2027-04-13T10:30")),
+                booked("Rental car", "2027-04-11T12:00", Leg(type: Leg.car, name: "Nordic Wheels", from: olsund, to: olsund, end: "2027-04-16T12:00")),
+                booked("Hotel Brygga", "2027-04-13T15:00", Leg(type: Leg.stay, name: "Hotel Brygga", from: TripSpot(name: "Kornmark", address: "2 Quay Street, Kornmark", zone: zone), end: "2027-04-16T11:00")),
+                booked("Table at Tangmoor", "2027-04-13T19:00", Leg(type: Leg.table, name: "Tangmoor", from: TripSpot(address: "8 Mill Lane, Kornmark", zone: zone))),
+                stop("Glass Museum", "", "2027-04-13", "16:30"), stop("Old mill", "", "2027-04-13", ""),
+            ]
+            app.position.coords = { ["4 Pier Road, Olsund": Spot(lat: 62.47, lon: 6.15), "2 Quay Street, Kornmark": Spot(lat: 62.74, lon: 7.16), "9 Cliff Road, Tarn": Spot(lat: 62.56, lon: 6.0), "8 Mill Lane, Kornmark": Spot(lat: 62.742, lon: 7.17),
+                                       "Glass Museum, Kornmark": Spot(lat: 62.738, lon: 7.15), "Kornmark": Spot(lat: 62.74, lon: 7.16)][$0].map { Located(spot: $0, zone: zone) } }
+            app.leave.eta = { _, _, _, _ in .nothing }
+            app.leave.live = true
             try? ctx.save()
             router.path = [.folder(f.id)]
             return
