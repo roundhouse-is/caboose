@@ -22,6 +22,11 @@ nonisolated enum MailName {
         }.count
         guard same > 1 else { return base }
         let local = address.split(separator: "@", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
-        return local.isEmpty ? base : "\(base), \(local)"
+        // The same words before the @ in two mailboxes of one provider: then the domain tells them apart.
+        let twins = all.contains { o in
+            let a = o.address.trimmingCharacters(in: .whitespaces), p = o.provider.trimmingCharacters(in: .whitespaces)
+            return a.lowercased() != address.lowercased() && (p.isEmpty ? "Other" : p).lowercased() == named.lowercased() && a.split(separator: "@", maxSplits: 1, omittingEmptySubsequences: false).first?.lowercased() == local.lowercased()
+        }
+        return twins && !domain.isEmpty ? "\(base), \(domain)" : local.isEmpty ? base : "\(base), \(local)"
     }
 }

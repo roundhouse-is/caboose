@@ -17,6 +17,15 @@
    "expect": "Gmail, lena.hartwig"
   },
   {
+   "address": "lena@mail.example",
+   "provider": "Gmail",
+   "all": [
+    {"address": "lena@mail.example", "provider": "Gmail"},
+    {"address": "Lena@studio.example", "provider": "Gmail"}
+   ],
+   "expect": "Gmail, mail.example"
+  },
+  {
    "address": "lena@mailbox.example",
    "provider": "Other",
    "all": [{"address": "lena@mailbox.example", "provider": "Other"}],

@@ -17,6 +17,8 @@ object MailName {
         }
         if (same <= 1) return base
         val local = address.substringBefore('@')
-        return if (local.isEmpty()) base else "$base, $local"
+        // The same words before the @ in two mailboxes of one provider: then the domain tells them apart.
+        val twins = all.any { o -> val a = o.address.trim(); !a.equals(address, true) && o.provider.trim().ifEmpty { "Other" }.equals(provider, true) && a.substringBefore('@').equals(local, true) }
+        return if (twins && domain.isNotEmpty()) "$base, $domain" else if (local.isEmpty()) base else "$base, $local"
     }
 }
