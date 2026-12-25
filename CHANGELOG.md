@@ -1,5 +1,64 @@
 # Changelog
 
+## [0.20.0](https://github.com/roundhouse-is/caboose/compare/v0.19.0...v0.20.0) (2026-12-25)
+
+
+### Features
+
+* **android:** a gift idea opens its own page ([fffa46b](https://github.com/roundhouse-is/caboose/commit/fffa46b46f02b7276682e6535b49c3ea0cbdb094))
+* **android:** make a paper private ([e9d7e63](https://github.com/roundhouse-is/caboose/commit/e9d7e639f8ba3c5e2c6219f264e203315c4c993e))
+* **ios:** a gift idea opens its own page ([680544e](https://github.com/roundhouse-is/caboose/commit/680544eb556314a9068095bebbe6953a3fdd11b8))
+* **ios:** make a paper private ([605ee42](https://github.com/roundhouse-is/caboose/commit/605ee4231aebf9d9f12e4042779276dae6e8fc9a))
+
+
+### Bug Fixes
+
+* **android:** color the dot in a row of Your turn ([74edaa3](https://github.com/roundhouse-is/caboose/commit/74edaa37ed57c710cb2a78e8187f9540dbc08c86))
+* **android:** go on only with a step that is whole ([7d7ce01](https://github.com/roundhouse-is/caboose/commit/7d7ce01c7f59160ea21eafc131efc27a06d91b93))
+* **android:** keep ML Kit registrar constructors ([2324a60](https://github.com/roundhouse-is/caboose/commit/2324a6061bfad96edcfe7e741053a736ea9dc589))
+* **android:** keep seeds off a person's servers ([58fac4a](https://github.com/roundhouse-is/caboose/commit/58fac4a9b0bf6c85469086a9e1f1be9918d2d2ed))
+* **android:** keep the shop of a renamed order ([fbfe616](https://github.com/roundhouse-is/caboose/commit/fbfe616d2b2105a02b582565030bb8306eec2fdb))
+* **android:** keep Undo when a joined bill asks ([85106c6](https://github.com/roundhouse-is/caboose/commit/85106c6dbecdb62fabc0d5dca4a7b8ea296b615f))
+* **android:** keep Undo when the page closes ([cf489d8](https://github.com/roundhouse-is/caboose/commit/cf489d8767a537e6691de18d5b72a636ca94c403))
+* **android:** log unchecked mails once per pass ([5ef7aef](https://github.com/roundhouse-is/caboose/commit/5ef7aef5f3850b90e8670ca2768546e65bd1549d))
+* **android:** open many bills without a stall ([749972e](https://github.com/roundhouse-is/caboose/commit/749972e0658dea9470fcf04583f0396c131c8352))
+* **android:** say when a mail was not checked ([8b4c65f](https://github.com/roundhouse-is/caboose/commit/8b4c65f4cf4c6ecaca855cf6e944361851efae80))
+* **android:** take a server only from adb ([b257dce](https://github.com/roundhouse-is/caboose/commit/b257dceadb66a515da463133365f384d841f4190))
+* ask about a bill what its doubt needs ([b02949d](https://github.com/roundhouse-is/caboose/commit/b02949df026ef9a156437529c58a047dc65a4efe))
+* ask about a debit and a new account ([799d707](https://github.com/roundhouse-is/caboose/commit/799d707d2833e32701295d72edb8e9910391b7b4))
+* ask before a new account joins a receipt ([ed7aab7](https://github.com/roundhouse-is/caboose/commit/ed7aab7a8977ff4a7b38ccde1c218b1de32596a8))
+* ask before a private picture is shared ([2e48a5e](https://github.com/roundhouse-is/caboose/commit/2e48a5e1f86df19df8891720c8eae94d64b5c882))
+* ask for the paper of a bill in its chat ([b13cc7a](https://github.com/roundhouse-is/caboose/commit/b13cc7a688701417081f97881ffbe0f5b2116c83))
+* ask once about two bills with one day ([3736ca9](https://github.com/roundhouse-is/caboose/commit/3736ca92f876f4f4802a96a36ab81fa859b28ebb))
+* ask once which account of a bill is right ([bddf68b](https://github.com/roundhouse-is/caboose/commit/bddf68b7d59e0570d95018a528d6326187997a17))
+* ask when only another account is found ([38fee1e](https://github.com/roundhouse-is/caboose/commit/38fee1e69f8be87cc6a284af46c0057328c54b26))
+* ask when two papers of one bill differ ([d032c90](https://github.com/roundhouse-is/caboose/commit/d032c90b9603b13bf2e4cfae4cf650719535c58a))
+* count the word for all papers of a bill ([90b4f5a](https://github.com/roundhouse-is/caboose/commit/90b4f5a8422d119a9fe9d14c5d25ed9c06f85051))
+* count words said during a call as one answer ([66fea24](https://github.com/roundhouse-is/caboose/commit/66fea24e77b6ab96607df077d1116214328b8ea5))
+* end a question about a bill only by an answer ([b4b3d4c](https://github.com/roundhouse-is/caboose/commit/b4b3d4ce2720d92be62e312227e6ff51162ee7fc))
+* end the unlock of a row after five minutes ([6f97ea0](https://github.com/roundhouse-is/caboose/commit/6f97ea0253ca11ff868499b7b4cf9bfcbf9ff991))
+* hold a new account beside a paid bill too ([ccb9c1e](https://github.com/roundhouse-is/caboose/commit/ccb9c1e6a272aeb1266fefecee6089e41bc38a46))
+* **ios:** give a chain of redirects one time limit ([216c69c](https://github.com/roundhouse-is/caboose/commit/216c69c4858b0c9cab7d3ab7261b47a35497688d))
+* **ios:** keep Copy whole at the largest text ([677535b](https://github.com/roundhouse-is/caboose/commit/677535bded3a4275c12e066ebd9f2c113f9b7354))
+* **ios:** keep the shop of a renamed order ([f4613b3](https://github.com/roundhouse-is/caboose/commit/f4613b317295084f555aac221fd3e6219017e0c5))
+* **ios:** let an answer pause after a redirect ([d5a6aac](https://github.com/roundhouse-is/caboose/commit/d5a6aac6679b2de14a7b07d5c03ad2af73143642))
+* **ios:** name the code of a refused redirect ([f5b2012](https://github.com/roundhouse-is/caboose/commit/f5b2012846a779d53b9a3388f934889ba41119b1))
+* keep a refused account out of chat and export ([ba636fd](https://github.com/roundhouse-is/caboose/commit/ba636fd343ee1024caa3027f3ec6fa9cc8d98413))
+* keep a settled bill settled by its copies ([db37bf3](https://github.com/roundhouse-is/caboose/commit/db37bf38300d109a78d032da7b3d17d1140bd7cd))
+* keep the question of a run that says nothing ([814b080](https://github.com/roundhouse-is/caboose/commit/814b08085ff4e8f95df2847c1bc7760f1ad77c0b))
+* keep which accounts are not one bill ([b66e0a2](https://github.com/roundhouse-is/caboose/commit/b66e0a2576dddbd44aba6614f7c75afb118aed6e))
+* lead no chat to a report that may not be its ([2e0881b](https://github.com/roundhouse-is/caboose/commit/2e0881b32d4b788b018961e95a97eda2296e6835))
+* list a paper bill added after its day ([0e76ce0](https://github.com/roundhouse-is/caboose/commit/0e76ce07e1d719028f77dcc1e34cbdbed82b0db3))
+* list late papers that an update left behind ([d2eb168](https://github.com/roundhouse-is/caboose/commit/d2eb1684c9f2dc86e10c484401b5d21903d5fa68))
+* lock a paper that may be of a medical bill ([44a8d5b](https://github.com/roundhouse-is/caboose/commit/44a8d5b3ab80364361c156efe5f8c66ff2f2d1bb))
+* lock an Explain chat of a doubtful folder ([af883eb](https://github.com/roundhouse-is/caboose/commit/af883eb80473a57417aac624c69272c1c5f0efb3))
+* lock old cards of a medical bill ([bb807c7](https://github.com/roundhouse-is/caboose/commit/bb807c7453156e416b927a778bb1a566ecae37af))
+* match late papers as soon as they are back ([3279779](https://github.com/roundhouse-is/caboose/commit/32797796f0aa0ca43d2559c261f587a33b533bad))
+* pay no new account before the person answers ([4df200a](https://github.com/roundhouse-is/caboose/commit/4df200a777a81680f194aa47c02e2a9c140b4b0d))
+* say a new account where it is copied ([7402485](https://github.com/roundhouse-is/caboose/commit/740248520cf0c1f33cd275834149a63dff57bc9d))
+* tell a chat that an account is in question ([276f51a](https://github.com/roundhouse-is/caboose/commit/276f51a9d9c497c7dd5d99f4561c348a0ba52eb0))
+* tell of a Live answer that fails half way ([09853d7](https://github.com/roundhouse-is/caboose/commit/09853d7b4508a049f867f03efcbcaa22c5e19064))
+
 ## [0.19.0](https://github.com/roundhouse-is/caboose/compare/v0.18.1...v0.19.0) (2026-12-25)
 
 
