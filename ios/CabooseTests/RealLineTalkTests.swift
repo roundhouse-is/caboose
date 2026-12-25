@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Synchronization
 import Testing
@@ -32,8 +33,17 @@ import Testing
         }
         func words() async throws -> [String] { try await RealLineTalkTests.soon { try await step("words")?.items?.compactMap(\.text) } }
         func confirms() async throws { _ = try await RealLineTalkTests.soon { try await step("kind")?.text == "confirm" ? true : nil }; try await intends("yes") }
+        func addsAService() async throws {
+            try await intends("addService"); try await intends("moreBrands"); try await intends("pickBrand", #","id":"fernwood""#); try await intends("tryKey", #","key":"fw-example-key""#)
+            try await happens("timePasses", #","seconds":10"#); _ = try await RealLineTalkTests.soon { try await step("kind")?.text == "works" ? true : nil }; try await intends("yes")
+        }
         func isPriyas() async throws { try await intends("join", #","name":"Priya","firstName":null,"may":{"kind":"ownThings","fetch":false},"leaves":false"#) }
         func phone() async throws -> Int { try #require(try await ask("view")?["phones"]?.items?.first?["id"]?.count) }
+    }
+    private struct Hand: PickKey {
+        let key = P256.Signing.PrivateKey()
+        func open() async -> String? { key.publicKey.derRepresentation.base64EncodedString() }
+        func sign(_ text: String, file: String, from: String) async -> String? { try? key.signature(for: Data(text.utf8)).derRepresentation.base64EncodedString() }
     }
     private struct Late: Error {}
     private static func soon<T>(_ look: () async throws -> T?) async throws -> T {
@@ -190,6 +200,47 @@ import Testing
         _ = try await Self.soon { await desk.refresh(); return try store.book[id]?.state?.can.contains("chat") == true ? true : nil }
         #expect(desk.view.can.isDisjoint(with: [.chat, .services])); says("it could answer now, and is not asked")
         try await until("after its restart", here)
+
+        // A service answers there. Its name comes before the question, and nothing is sent without it.
+        func who(_ d: ComputerDesk) -> WhoAnswers { d.view.computer.map(WhoAnswers.of) ?? .nobody }
+        try await one.addsAService(); try await until("a service that answers") { if case .notSeen = who(desk) { true } else { false } }
+        let question = try #require(JSON.parse(#"{"stream":true,"messages":[{"role":"user","content":"Hello"}]}"#)?.fields), got = Watched(0)
+        guard case .notSeen(let by) = await desk.ask("q-1", question, take: { _ in Issue.record("an answer to nothing") }) else { Issue.record("it was sent"); return }
+        #expect(by.mayRefuse); says("before the question: \(ComputerWords.answers(by.service, name: desk.view.computer?.name))")
+        let number = by.service.service, model = "service/\(number)"
+        await desk.sees(number); #expect(await desk.ask("q-1", question) { d in got.change { $0 += d.count } } == .whole); #expect(got.value > 100); says("\(model) answered with \(got.value) bytes")
+        if case .not(_, let why?) = await desk.ask("q-1", question, take: { _ in }) { #expect(why.why == .expired, "a kept answer is not asked twice") } else { Issue.record("it was answered twice") }
+
+        // "Not this one", and back.
+        #expect(await desk.use(number, yes: false) == .done); #expect(desk.view.refused.map(\.service) == [number]); #expect(who(desk) != .known(model: model)); says("not this one: \(who(desk))")
+        #expect(await desk.use(number, yes: true) == .done); #expect(who(desk) == .known(model: model)); says("and taken back")
+
+        // It is removed there while it answers, and then this phone asks with what it knew before.
+        let knew = self.desk(id); #expect(who(knew) == .known(model: model))
+        try await one.holds(true); let first = Watched(false), under = Task { await desk.ask("q-2", question) { _ in first.change { $0 = true } } }
+        // It says no word before the end, so there is nothing to begin with when its service goes.
+        let wordless = Task { await desk.ask("q-4", question.filter { $0.key != "stream" } + [.init("stream", .bool(false))]) { _ in } }
+        _ = try await Self.soon { first.value ? true : nil }
+        _ = try await Self.soon { () async throws -> Bool? in do { _ = try await ComputerBound.within(.seconds(1)) { try await calls.question(3, "q-4", nil, from: 0) { _ in } }; return nil } catch let e as URLError where e.code == .timedOut { return true } catch is ComputerRefused { return nil } }
+        try await one.intends("removeService", #","service":\#(number)"#); try await one.intends("yes")
+        let begun = await under.value, ended = await wordless.value; try await one.holds(false)
+        if case .not(_, let refusal?) = begun { #expect(refusal.why == .failed) } else { Issue.record("\(begun)") }
+        if case .not(let why, let refusal?) = ended { #expect(refusal.why == .serviceEnded); says(ComputerPageWords.notAnswered(why, refusal, "Home computer", now: now()).title) } else { Issue.record("\(ended)") }
+        #expect(who(knew) == .known(model: model)); let then = await knew.ask("q-3", question) { _ in }
+        #expect(who(knew) != .known(model: model), "the state is a new one"); says("a question for one that is gone: \(then)")
+
+        // "All my files" is off until somebody there switches it on, and then works at once.
+        let hand = Hand(), open = try #require(await hand.open())
+        #expect(desk.view.allFiles == false); #expect(await desk.find("contract", pickKey: open) == .notSwitchedOn)
+        try await one.intends("setFetch", #","phone":\#(phone),"on":true"#); try await one.intends("yes"); try await one.intends("no"); try await until("all my files is on") { desk.view.allFiles == true }
+        guard case .found(let found) = await desk.find("contract", pickKey: open), found.files.count > 1 else { Issue.record("nothing was found"); return }
+        says("found: \(found.files.map { ComputerPageWords.detail($0) })"); let any = found.files[0]
+        let wrong = try #require(ContractRules.pickText(computer: id, list: found.list, file: found.files[1].file)), proof = try #require(await hand.sign(wrong, file: "", from: ""))
+        #expect(await desk.take(found.list, any.file, proof: proof) == .failed, "a proof for another one")
+        let fetch = ComputerFetch(desk, computer: id, list: found.list, any, key: hand, from: "Home computer"); await fetch.go()
+        if case .here(_, _, let bytes) = fetch.step { #expect(bytes == any.bytes); says("a file from anywhere: \(bytes) bytes") } else { Issue.record("\(fetch.step)") }
+        await fetch.close()
+        try await one.intends("setFetch", #","phone":\#(phone),"on":false"#); try await until("all my files is off") { desk.view.allFiles == false }
 
         // A second computer.
         let second = try await connects(two); #expect(id != second); #expect(try store.book.computers.count == 2)

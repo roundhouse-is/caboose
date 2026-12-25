@@ -10,7 +10,7 @@ import java.io.IOException
  * them, see docs/reference/debug-flags.md. Nothing here goes by time: what happens at the computer happens when [yes] or [set] is called. What
  * stands after `then:` goes on once the computer is connected.
  */
-class PretendComputers(words: String) : ComputerMeeting, ComputerStandIn {
+class PretendComputers(words: String) : ComputerMeeting, ComputerStandIn, PickKey {
     private fun words(s: String) = s.split('+').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
     @Volatile private var going = words(words.substringBefore("then:"))
     @Volatile private var then = words.substringAfter("then:", "").takeIf { it.isNotEmpty() }?.let(::words)
@@ -68,10 +68,10 @@ class PretendComputers(words: String) : ComputerMeeting, ComputerStandIn {
             here(); states++
             val paused = if ("paused" in going) ComputerPaused(System.currentTimeMillis() / 1000 / 3600 * 3600 + 7200) else null
             val none = "empty" in going
-            return ComputerState(1, ComputerMachine(name(id), if (id == SECOND) ComputerSystem.Linux else ComputerSystem.Mac, paused), ComputerYou("Phone", ComputerMay.OwnThings(ComputerMayOwnThingsInner(false)), null, false),
+            return ComputerState(1, ComputerMachine(name(id), if (id == SECOND) ComputerSystem.Linux else ComputerSystem.Mac, paused), ComputerYou("Phone", ComputerMay.OwnThings(ComputerMayOwnThingsInner("anyfile" in going)), null, false),
                 if ("others" in going) listOf(ComputerOther("Anna", false), ComputerOther("Ben", false)) else emptyList(),
                 ComputerAi(ComputerAiState.NotTurnedOn, 0, ComputerDoer.Nobody, ComputerDoer.Nobody, ComputerDoer.Nobody, ComputerDoer.Nobody, ComputerDoer.Nobody),
-                listOf("folders", "jobs"), emptyList(), if (none) emptyList() else folders.map { it.copy(away = gone(it.folder)) },
+                listOf("folders", "jobs") + listOfNotNull("fetch".takeIf { "fetch" in going || "anyfile" in going }, "services".takeIf { "refused" in going }), if ("refused" in going) listOf(ComputerService("4", "Fernwood AI", ComputerWhose.Yours, signedIn = true, used = again, runs = ComputerRuns.Outside, addedAtComputer = true)) else emptyList(), if (none) emptyList() else folders.map { it.copy(away = gone(it.folder)) },
                 ComputerOwnFolder(if (none) 0 else things, if (none) 0 else 48_000_000, null, false), emptyList(), asks())
         }
 
@@ -113,6 +113,15 @@ class PretendComputers(words: String) : ComputerMeeting, ComputerStandIn {
                     gone(call.content.folder) != null -> fault(ComputerWhy.FolderAway)
                     else -> parcel(call.content.path.substringAfterLast('/'))
                 }
+                is ComputerCall.UseService -> { again = call.content.yes; turns.value++; ComputerCallResult.Done }
+                is ComputerCall.Introduce -> { introduced = call.content.pickKey; ComputerCallResult.Done }
+                is ComputerCall.Find -> if ("anyfile" !in going) fault(ComputerWhy.NotAllowed) else ComputerCallResult.Found(found(call.content.words))
+                is ComputerCall.Take -> when {
+                    "anyfile" !in going -> fault(ComputerWhy.NotAllowed)
+                    "tooold" in going -> fault(ComputerWhy.Expired)
+                    !proved(call.content) -> fault(ComputerWhy.PickNotProved)
+                    else -> parcel(anywhere.first { it.file == call.content.file }.name)
+                }
                 else -> fault(ComputerWhy.CallNotKnown)
             }
         }
@@ -135,6 +144,21 @@ class PretendComputers(words: String) : ComputerMeeting, ComputerStandIn {
         }
         override suspend fun have(contract: Int, parcel: ComputerId) { parcels.remove(parcel) }
     }
+
+    // A service that this phone said no to, and any file
+
+    private var again = false
+    private var introduced: String? = null
+    private val anywhere = listOf(ComputerFoundFile("l-1-0", "Notes.txt", listOf("Home", "Documents", "House"), NOTES.length.toLong(), NOW), ComputerFoundFile("l-1-1", "A letter to the insurance about the broken window in the kitchen.pdf", listOf("Home", "Downloads"), 182_000, NOW))
+    private fun found(words: List<String>) = ComputerFound("l-1", anywhere.filter { f -> words.all { f.name.contains(it, ignoreCase = true) } }, ComputerNotAll.TooMany.takeIf { "toomany" in going })
+    private val hand by lazy { java.security.KeyPairGenerator.getInstance("EC").apply { initialize(java.security.spec.ECGenParameterSpec("secp256r1")) }.generateKeyPair() }
+    private fun proved(take: ComputerTake) = introduced != null && java.security.Signature.getInstance("SHA256withECDSA").run {
+        initVerify(java.security.KeyFactory.getInstance("EC").generatePublic(java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(introduced))))
+        update(ContractRules.pickText(FIRST, take.list, take.file)!!.toByteArray()); verify(java.util.Base64.getDecoder().decode(take.proof))
+    }
+    override suspend fun public() = if ("nolock" in going) null else java.util.Base64.getEncoder().encodeToString(hand.public.encoded)
+    override suspend fun sign(text: String, file: String, from: String) = if ("nohand" in going) null
+        else java.security.Signature.getInstance("SHA256withECDSA").run { initSign(hand.private); update(text.toByteArray()); java.util.Base64.getEncoder().encodeToString(sign()) }
 
     /** What this phone is said to be like, for the words about mobile data and about a full phone. */
     val mobile get() = if ("mobile" in going) true else null

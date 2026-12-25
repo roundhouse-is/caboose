@@ -28,6 +28,10 @@ nonisolated struct KnownComputer: Sendable {
     var unchecked: Int?
     /// When it said its `state`. A greeting moves `contact` alone.
     var stateAt = 0
+    /// Where it is found from now on, in its own words. Nil as long as it has not said it. Nothing dials them yet.
+    var ways: [String]?
+    /// The services that the person has seen by name, by their ids. No question goes to another one, see `WhoAnswers`.
+    var services: Set<ComputerId> = []
 
     /// The live line goes on after it, and it is the only number that the computer may get as `seen`: with it the computer forgets the files that
     /// did not work, so it stays before each end that is not whole here, until that is given up. It is sent at each connection until it is
@@ -146,7 +150,7 @@ nonisolated struct ComputerBook: Sendable {
             c.contact = now
             switch live {
             // Only a phone that is in gets a state, so this also puts it back.
-            case .state(let s): c.name = s.computer.name; c.access = .in; c.state = s; c.stateAt = now; c.goodbye = nil; Self.sees(&c.ends, s.works)
+            case .state(let s): c.name = s.computer.name; c.access = .in; c.state = s; c.stateAt = now; c.goodbye = nil; Self.sees(&c.ends, s.works); if let ways = s.ways { c.ways = ways.filter { w in Self.ways.contains { w.hasPrefix($0) } } }
             case .standing(let s): c.access = s
             case .goodbye(let g): c.goodbye = g.removed ? .uninstalled : .closed
             // A work that got further comes alone, without a new state.
@@ -161,6 +165,11 @@ nonisolated struct ComputerBook: Sendable {
 
     /// News up to this number were shown or written down. It never goes back, also when two come in the wrong order.
     mutating func shown(_ id: String, news: Int) { change(id) { $0.shown = max($0.shown, news); $0.tidy() } }
+
+    private static let ways = ["direct:", "iroh://"]
+
+    /// The name of this service was shown, and the person went on.
+    mutating func sees(_ id: String, service: ComputerId) { change(id) { $0.services.insert(service) } }
 
     /// The computer took this `seen`.
     mutating func confirmed(_ id: String, seen: Int) { change(id) { $0.confirmed = max($0.confirmed, seen) } }

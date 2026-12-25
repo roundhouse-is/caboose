@@ -24,6 +24,23 @@ private final class Here {}
     private lazy var here = home.appending(path: "one")
     private var mobile = false, free = Int64.max / 2
 
+    /// Any file of the computer: found, confirmed by the person, and then fetched like one of a folder.
+    @Test(.timeLimit(.minutes(1))) func aFileFromAnywhereComesOnlyWithTheHandOfThePerson() async throws {
+        let real = try await connect(), desk = ComputerDesk(store, PretendComputers.first, line: { _, _ in real }, now: { 1_798_100_000 }), mine = try #require(await pretend.open())
+        func fetch(_ f: ComputerFound) -> ComputerFetch { ComputerFetch(desk, computer: PretendComputers.first, list: f.list, f.files[0], key: pretend, from: "Studio") }
+        func end(_ words: String, _ f: ComputerFetch) async -> ComputerFetch.Step { pretend.set(words); await f.go(); return f.step }
+        #expect(await desk.find("notes", pickKey: mine) == .notSwitchedOn)
+        pretend.set("anyfile")
+        guard case .found(let found) = await desk.find("notes", pickKey: mine) else { Issue.record("nothing was found"); return }
+        #expect(found.files.map(\.name) == ["Notes.txt"])
+        let one = fetch(found)
+        #expect(await end("anyfile+nohand", one) == .not(.there(.notConfirmed)))
+        // The second try asks the person again.
+        guard case .here(_, .text, _) = await end("anyfile", one) else { Issue.record("\(one.step)"); return }
+        #expect(await end("anyfile+tooold", fetch(found)) == .not(.there(.tooOld))); #expect(await end("fetch", fetch(found)) == .not(.there(.notSwitchedOn)))
+        await one.close()
+    }
+
     // MARK: The rules, as on Android
 
     private func files() throws -> JSON {

@@ -1,5 +1,6 @@
 package app.caboose.ui
 
+import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -46,7 +47,6 @@ import app.caboose.agent.TempChat
 import app.caboose.computer.ComputerDesk
 import app.caboose.computer.ComputerFetch
 import app.caboose.computer.ComputerFileRules
-import app.caboose.computer.ComputerItem
 import app.caboose.computer.ComputerKept
 import app.caboose.computer.ComputerPageWords
 import app.caboose.data.AppDb
@@ -62,11 +62,11 @@ import java.io.File
 /** How far keeping it is. */
 private enum class Keep { Not, Going, Done, Failed, /** Keeping copies it, so the phone needs the room a second time. */ NoSpace }
 
-/** One file of a folder of the computer: on its way, and then shown. It is asked for only because the person tapped it. */
+/** One [file] of the computer: on its way, and then shown. It is asked for only because the person tapped it. */
 @Composable
-internal fun ComputerFilePage(desk: ComputerDesk, folder: String, item: ComputerItem, computer: String, onBack: () -> Unit) {
+internal fun ComputerFilePage(desk: ComputerDesk, file: Any, computer: String, made: (Context) -> ComputerFetch, onBack: () -> Unit) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val owner = LocalLifecycleOwner.current
-    val fetch = remember(desk, folder, item.path) { ComputerFetch.of(ctx, desk, folder, item) }
+    val fetch = remember(desk, file) { made(ctx) }
     val step by fetch.step.collectAsStateWithLifecycle()
     // A copy for Files outlives the page, and only then what was fetched goes.
     val copies = remember(fetch) { mutableListOf<CompletableDeferred<Unit>>() }
@@ -170,7 +170,7 @@ internal fun asked(name: String, kind: ComputerFileRules.Kind): String? {
 }
 
 /** It goes to a new chat as a file that another app shares does, and nothing is sent there before the person sends it. */
-private suspend fun askAbout(ctx: android.content.Context, file: File, name: String, mime: String): Boolean {
+private suspend fun askAbout(ctx: Context, file: File, name: String, mime: String): Boolean {
     val copy = withContext(Dispatchers.IO) {
         val f = File(ctx.cacheDir, "${TempChat.SHARED}${System.nanoTime()}")
         runCatching { file.copyTo(f) }.onFailure { f.delete() }.getOrNull()

@@ -63,8 +63,28 @@ nonisolated enum ComputerWords {
 
     /// Why a question got no answer, or not all of it. Nil when the app has other words for it, or when a person cannot meet it.
     static func notAnswered(_ why: ComputerWhy, name given: String?) -> String? {
-        why == .switchedOff ? "The AI for this question is switched off for this phone at \(name(given))." : nil
+        switch why {
+        case .switchedOff: "The AI for this question is switched off for this phone at \(name(given))."
+        case .serviceEnded: "The service for this question has ended at \(name(given)). You can ask again."
+        default: nil
+        }
     }
+
+    /// Above the composer, before the first question goes to this service. It says where the service stands, never where a question ends: that may
+    /// be somewhere else.
+    static func answers(_ service: ComputerService, name given: String?) -> Line {
+        let runs = switch service.runs {
+        case .thisComputer: "It runs on \(name(given))."
+        case .homeNetwork: "It runs in the network of \(name(given))."
+        case .outside: "It runs on the internet."
+        case nil: ""
+        }
+        return Line(title: "\(service.name) answers your questions.", rest: runs)
+    }
+    static let notThis = "Not this one", goOn = "Go on"
+    /// On the page of the computer, with the way back.
+    static func refused(_ service: ComputerService) -> String { "This phone does not use \(service.name)." }
+    static let useAgain = "Use it again"
 
     /// What came of putting files into a folder. Files that lay there already are never the same as nothing.
     static func put(_ outcome: ComputerOutcome) -> String {

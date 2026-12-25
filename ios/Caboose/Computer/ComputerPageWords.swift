@@ -31,6 +31,14 @@ nonisolated enum ComputerPageWords {
     static let asks = "Before Caboose changes anything in one of your folders, it asks. In its own it does not."
     /// The page of a phone in the app there has a button with these words.
     static let addThereHow = "Open Caboose there, then this phone, then Add a folder."
+    // The labels of the app there, word for word.
+    static let allFiles = "All my files"
+    private static let switchIt = "switch on \(allFiles) under More of this computer"
+    /// Behind `addThereHow`, which is the smaller step.
+    static let allFilesThere = "Or \(switchIt). Then this phone can open any file there."
+    static let allFilesHow = "Find any file and open it here"
+    static let allFilesSeen = "Only you see what is found. The AI of Caboose does not."
+    static let search = "Search"
     static let addThere = "Add folders at the computer.", noFolders = "No folders yet"
     static let noFoldersHow = "Caboose sees nothing of the computer but the folders that you add there."
     static let stopShowing = "Stop showing this folder"
@@ -53,6 +61,22 @@ nonisolated enum ComputerPageWords {
     private static let away = "It may be asleep or off. Is this phone in the same Wi-Fi? \(way)"
 
     struct Line: Equatable, Sendable { let title: String; var rest = "" }
+
+    /// Why there may be more than what was found.
+    static func notAll(_ why: ComputerNotAll) -> String {
+        switch why {
+        case .time: "There may be more. Search again to look further."
+        case .place: "Not everything could be searched."
+        case .tooMany: "These are the newest. More words find fewer."
+        }
+    }
+    static func searching(_ name: String) -> String { "Searching \(name)" }
+    /// Where a found file lies, and its size.
+    static func detail(_ f: ComputerFoundFile) -> String { (f.place + [size(f.bytes)]).joined(separator: " / ") }
+    /// What the phone asks for with face, finger or code.
+    static func confirm(_ file: String) -> String { "Open \(file)" }
+    static func confirmHow(_ name: String) -> String { "It comes from \(name) to this phone." }
+    static let noLock = Line(title: "This phone needs a code for this.", rest: "Each file is confirmed with your face, finger or code. Set that up in the settings of the phone.")
 
     static func fetching(_ name: String) -> String { "Fetching it from \(name)" }
     static func from(_ name: String) -> String { "From \(name)" }
@@ -162,7 +186,10 @@ nonisolated enum ComputerPageWords {
     /// Nil when there is nothing to say.
     static func said(_ said: ComputerDesk.Said, _ given: String, now: Int, zone: TimeZone = .current) -> Line? {
         switch said {
-        case .done, .page, .ready: nil
+        case .done, .page, .ready, .found: nil
+        case .notSwitchedOn: Line(title: "\(allFiles) is not switched on for this phone.", rest: "Add the folder at \(given) with Add a folder, or \(switchIt).")
+        case .tooOld: Line(title: "What was found is too old by now.", rest: "Go back and search again.")
+        case .notConfirmed: Line(title: "You did not confirm it.", rest: "Nothing was fetched.")
         case .removed: Line(title: "This phone was removed at \(given).", rest: "Connect it again.")
         case .noSpaceThere: Line(title: "\(given) has no space for this.", rest: "Make room on its disk and try again.")
         case .notAllowed: Line(title: "This phone may not see this folder any more.", rest: "To show it again, choose it at \(given).")
@@ -175,6 +202,14 @@ nonisolated enum ComputerPageWords {
         case .notChecked: notChecked(given)
         case .failed: Line(title: failed)
         }
+    }
+
+    /// Why a question has no answer, or not all of it.
+    static func notAnswered(_ why: ComputerDesk.Said, _ refusal: Refusal?, _ given: String, now: Int, zone: TimeZone = .current) -> Line {
+        if let refusal, let words = ComputerWords.notAnswered(refusal.why, name: given) { return Line(title: words) }
+        // The others speak of a file.
+        let plain = switch why { case .removed, .tooLarge, .paused, .later, .notReached, .notChecked: true; default: false }
+        return (plain ? said(why, given, now: now, zone: zone) : nil) ?? Line(title: failed)
     }
 
     /// The value of one computer in Settings and in the list of all. Blank until it was asked.

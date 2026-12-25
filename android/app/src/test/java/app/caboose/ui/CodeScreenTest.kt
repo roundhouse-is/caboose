@@ -29,7 +29,7 @@ class CodeScreenTest {
     @Before fun up() {
         val app: Application = ApplicationProvider.getApplicationContext()
         shadowOf(app.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(true)
-        AppLockUi.prompt = { _, _, _ -> throw IllegalStateException("no prompt on this phone") }
+        AppLockUi.prompt = { _, _, _, _ -> throw IllegalStateException("no prompt on this phone") }
         screen = Robolectric.buildActivity(ComponentActivity::class.java).setup()
     }
     @After fun down() { AppLockUi.prompt = AppLockUi::systemPrompt }

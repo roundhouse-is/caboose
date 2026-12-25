@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// One file of a folder of the computer: on its way, and then shown. It is asked for only because the person tapped it.
+/// One file of the computer: on its way, and then shown. It is asked for only because the person tapped it.
 struct ComputerFilePage: View {
     let desk: ComputerDesk, computer: String, onBack: () -> Void, onAsked: () -> Void
     @State private var fetch: ComputerFetch

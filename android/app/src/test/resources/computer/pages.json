@@ -29,7 +29,9 @@
     "oldHow": "Studio is still on this phone from before. If it is a computer that you still use, keep both.",
     "noFolders": "Caboose sees nothing of the computer but the folders that you add there.",
     "addThere": "Add folders at the computer.",
-    "addThereHow": "Open Caboose there, then this phone, then Add a folder."
+    "addThereHow": "Open Caboose there, then this phone, then Add a folder.",
+    "allFiles": "All my files",
+    "allFilesThere": "Or switch on All my files under More of this computer. Then this phone can open any file there."
   },
   "needsUpdate": "Needs an update",
   "newCodeDoesNotHelp": ["UpdatePhone", "UpdateComputer"],
@@ -126,6 +128,22 @@
     { "why": "noRoom", "seconds": 240, "title": "Studio answers later.", "rest": "It is busy, for about 4 minutes." },
     { "why": "tooMany", "seconds": 1, "title": "Studio answers later.", "rest": "It is busy, for less than a minute." },
     { "why": "tooMany", "title": "That did not work.", "rest": "" }
+  ],
+  "anyFile": [
+    { "why": "notAllowed", "title": "All my files is not switched on for this phone.", "rest": "Add the folder at Studio with Add a folder, or switch on All my files under More of this computer." },
+    { "why": "expired", "title": "What was found is too old by now.", "rest": "Go back and search again." },
+    { "why": "notFound", "title": "This is gone or was moved.", "rest": "Go back to see what is there now." },
+    { "why": "pickNotProved", "title": "That did not work.", "rest": "" },
+    { "why": "busy", "title": "Studio answers later.", "rest": "It is busy right now." }
+  ],
+  "notAll": [
+    { "why": "time", "shown": "There may be more. Search again to look further." },
+    { "why": "place", "shown": "Not everything could be searched." },
+    { "why": "tooMany", "shown": "These are the newest. More words find fewer." }
+  ],
+  "found": [
+    { "place": ["Documents", "House"], "bytes": 182000, "shown": "Documents / House / 178 KB" },
+    { "place": [], "bytes": 3400000, "shown": "3.2 MB" }
   ],
   "sameSquare": [
     { "computer": "", "asked": 1 },

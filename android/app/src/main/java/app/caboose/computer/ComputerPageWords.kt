@@ -53,6 +53,14 @@ object ComputerPageWords {
     const val ADD_THERE = "Add folders at the computer."
     /** The page of a phone in the app there has a button with these words. */
     const val ADD_THERE_HOW = "Open Caboose there, then this phone, then Add a folder."
+    // The labels of the app there, word for word.
+    const val ALL_FILES = "All my files"
+    private const val SWITCH = "switch on $ALL_FILES under More of this computer"
+    /** Behind [ADD_THERE_HOW], which is the smaller step. */
+    const val ALL_FILES_THERE = "Or $SWITCH. Then this phone can open any file there."
+    const val ALL_FILES_HOW = "Find any file and open it here"
+    const val ALL_FILES_SEEN = "Only you see what is found. The AI of Caboose does not."
+    const val SEARCH = "Search"
     const val NO_FOLDERS = "No folders yet"
     const val NO_FOLDERS_HOW = "Caboose sees nothing of the computer but the folders that you add there."
     const val STOP_SHOWING = "Stop showing this folder"
@@ -79,6 +87,20 @@ object ComputerPageWords {
     const val ASK_ABOUT = "Ask about it"
 
     data class Line(val title: String, val rest: String = "")
+
+    /** Why there may be more than what was found. */
+    fun notAll(why: ComputerNotAll) = when (why) {
+        ComputerNotAll.Time -> "There may be more. Search again to look further."
+        ComputerNotAll.Place -> "Not everything could be searched."
+        ComputerNotAll.TooMany -> "These are the newest. More words find fewer."
+    }
+    fun searching(name: String) = "Searching $name"
+    /** Where a found file lies, and its size. */
+    fun detail(f: ComputerFoundFile) = (f.place + size(f.bytes)).joinToString(" / ")
+    /** What the phone asks for with face, finger or PIN. */
+    fun confirm(file: String) = "Open $file"
+    fun confirmHow(name: String) = "It comes from $name to this phone."
+    val noLock = Line("This phone needs a screen lock for this.", "Each file is confirmed with your face, finger or PIN. Set that up in the settings of the phone.")
 
     fun fetching(name: String) = "Fetching it from $name"
     /** Where a kept file came from. */
@@ -182,7 +204,10 @@ object ComputerPageWords {
 
     /** Null when there is nothing to say. */
     fun said(said: ComputerDesk.Said, given: String, now: Long, zone: ZoneId = ZoneId.systemDefault()): Line? = when (said) {
-        ComputerDesk.Said.Done, is ComputerDesk.Said.Page, is ComputerDesk.Said.Ready -> null
+        ComputerDesk.Said.Done, is ComputerDesk.Said.Page, is ComputerDesk.Said.Ready, is ComputerDesk.Said.Found -> null
+        ComputerDesk.Said.NotSwitchedOn -> Line("$ALL_FILES is not switched on for this phone.", "Add the folder at $given with Add a folder, or $SWITCH.")
+        ComputerDesk.Said.TooOld -> Line("What was found is too old by now.", "Go back and search again.")
+        ComputerDesk.Said.NotConfirmed -> Line("You did not confirm it.", "Nothing was fetched.")
         ComputerDesk.Said.Removed -> Line("This phone was removed at $given.", "Connect it again.")
         ComputerDesk.Said.NoSpaceThere -> Line("$given has no space for this.", "Make room on its disk and try again.")
         ComputerDesk.Said.TooLarge -> Line("This is too large to send to $given.", "Nothing was sent.")
@@ -194,6 +219,16 @@ object ComputerPageWords {
         ComputerDesk.Said.NotReached -> Line("$given cannot be reached.", AWAY)
         ComputerDesk.Said.NotChecked -> notChecked(given)
         ComputerDesk.Said.Failed -> Line(FAILED)
+    }
+
+    /** Why a question has no answer, or not all of it. */
+    fun notAnswered(not: Asked.Not, given: String, now: Long, zone: ZoneId = ZoneId.systemDefault()): Line {
+        not.refusal?.let { ComputerWords.notAnswered(it.why, given) }?.let { return Line(it) }
+        return when (not.said) {
+            ComputerDesk.Said.Removed, ComputerDesk.Said.TooLarge, is ComputerDesk.Said.Paused, is ComputerDesk.Said.Later, ComputerDesk.Said.NotReached, ComputerDesk.Said.NotChecked -> said(not.said, given, now, zone)
+            // The others speak of a file.
+            else -> null
+        } ?: Line(FAILED)
     }
 
     /** The value of one computer in Settings and in the list of all. Blank until it was asked. */

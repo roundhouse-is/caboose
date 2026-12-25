@@ -6,6 +6,11 @@ import app.caboose.mail.PlainBox
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -56,6 +61,17 @@ class ComputerStoreTest {
         assertEquals(KnownComputer.Goodbye.Closed, opened().book["c-1"]!!.goodbye)
         store.hear { it.hears("c-1", ComputerLive.Standing(ComputerStanding.Removed(ComputerStandingRemovedInner(900))), 110).book }
         assertEquals(ComputerStanding.Removed(ComputerStandingRemovedInner(900)), opened().book["c-1"]!!.access)
+    }
+
+    @Test fun whereItIsAndWhoWasShownStayOverARestart() {
+        val store = paired()
+        val state = ContractReading.read<ComputerState>("""{"news":1,"computer":{"system":"linux"},"you":{"may":{"type":"onlyAi"},"paused":false},"others":[],"ai":{"state":{"type":"ready"},"room":0,"answers":{"type":"nobody"},"photos":{"type":"nobody"},"voice":{"type":"nobody"},"aloud":{"type":"nobody"},"pictures":{"type":"nobody"}},"can":[],"services":[],"folders":[],"works":[],"asks":[],"ways":["direct:192.0.2.7:5186"]}""")!!
+        store.hear { it.hears("c-1", ComputerLive.State(state), 110).book.sees("c-1", "4") }
+        opened().book["c-1"]!!.let { assertEquals(listOf("direct:192.0.2.7:5186"), it.ways); assertEquals(setOf("4"), it.services) }
+        // As an earlier version of the app wrote it.
+        val old = Json.parseToJsonElement(file.readText()).jsonObject
+        file.writeText(JsonObject(old + ("computers" to JsonArray(old.getValue("computers").jsonArray.map { JsonObject(it.jsonObject - "ways" - "services") }))).toString())
+        opened().book["c-1"]!!.let { assertNull(it.ways); assertEquals(emptySet<String>(), it.services) }
     }
 
     /** The phone must not say `seen` for something that the disk does not know. */

@@ -13,13 +13,16 @@ nonisolated enum ComputerAt: Hashable, Sendable {
     case one(ComputerId), folders(ComputerId), leave(ComputerId)
     case folder(ComputerId, ComputerId, [ComputerWayStep])
     case file(ComputerId, ComputerId, ComputerItem)
+    case any(ComputerId)
+    /// A file of the list that a search brought.
+    case found(ComputerId, list: ComputerId, ComputerFoundFile)
 
     /// The computer that the page is about.
     var id: ComputerId? {
         switch self {
         case .home: nil
         case .connect(let again): again
-        case .one(let id), .folders(let id), .leave(let id), .folder(let id, _, _), .file(let id, _, _): id
+        case .one(let id), .folders(let id), .leave(let id), .folder(let id, _, _), .file(let id, _, _), .any(let id), .found(let id, _, _): id
         }
     }
 }
@@ -47,6 +50,9 @@ struct ComputerPages: View {
                 case .leave(let id): LeavePage(shelf: shelf, id: id, onStay: back) { leave(id, told: true) }
                 case .folder(let id, let folder, let steps): ComputerFolderPage(shelf: shelf, id: id, folder: folder, steps: steps, open: open, onGone: back)
                 case .file(let id, let folder, let item): ComputerFilePage(ComputerFetch(shelf.desk(id), folder, item), desk: shelf.desk(id), computer: shelf.name(id), onBack: back, onAsked: onAsked)
+                case .any(let id): AnyFilePage(shelf: shelf, id: id, open: open)
+                case .found(let id, let list, let file):
+                    ComputerFilePage(ComputerFetch(shelf.desk(id), computer: id, list: list, file, key: ComputerBuild.pickKey ?? PhonePickKey(), from: shelf.name(id)), desk: shelf.desk(id), computer: shelf.name(id), onBack: back, onAsked: onAsked)
                 }
             }
         }
@@ -325,6 +331,7 @@ private struct OnePage: View {
                         RowInto(title: ComputerPageWords.folders, detail: ComputerPageWords.foldersRow(own: view.computer?.state?.ownFolder != nil, folders: folders.count)) { open(.folders(id)) }.card()
                     }
                     if let others = view.computer?.state?.others, !others.isEmpty { Text(ComputerPageWords.also(others.map { ComputerText.clean($0.name, ComputerText.name) })).voice(.small, Ink.soft) }
+                    Refused(desk: desk, name: name)
                     VStack(spacing: 10) {
                         Button(ComputerPageWords.addComputer) { open(.connect()) }.buttonStyle(OutlineButton())
                         Button(ComputerPageWords.disconnect) { open(.leave(id)) }.buttonStyle(RedOutline())
@@ -333,6 +340,24 @@ private struct OnePage: View {
             }
         }
         .task(id: id) { await desk.watch() }.modifier(Online(on: $network))
+    }
+}
+
+/// The services that this phone said "Not this one" to, each with the way back.
+private struct Refused: View {
+    let desk: ComputerDesk, name: String
+    @State private var going = false
+    @State private var said: ComputerDesk.Said?
+    var body: some View {
+        let refused = desk.view.refused
+        ForEach(refused, id: \.service) { service in
+            VStack(alignment: .leading, spacing: 10) {
+                Text(ComputerWords.refused(service)).voice(.strong)
+                Button(ComputerWords.useAgain) { going = true; Task { said = await desk.use(service.service, yes: true); going = false } }.buttonStyle(MayBeOff()).disabled(going || desk.view.reach != .here)
+            }
+            .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
+        }
+        if !refused.isEmpty, let said, let line = ComputerPageWords.said(said, name, now: seconds) { SaidPanel(line) }
     }
 }
 
@@ -390,7 +415,12 @@ private struct FoldersOfComputer: View {
                         }
                         .card()
                     }
-                    VStack(alignment: .leading, spacing: 4) { Text(ComputerPageWords.addThere).voice(.strong); Text(ComputerPageWords.addThereHow).voice(.small, Ink.soft) }.accessibilityElement(children: .combine)
+                    if view.allFiles == true { RowInto(title: ComputerPageWords.allFiles, detail: ComputerPageWords.allFilesHow, dim: !here) { open(.any(id)) }.card() }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(ComputerPageWords.addThere).voice(.strong); Text(ComputerPageWords.addThereHow).voice(.small, Ink.soft)
+                        if view.allFiles == false { Text(ComputerPageWords.allFilesThere).voice(.small, Ink.soft) }
+                    }
+                    .accessibilityElement(children: .combine)
                     Text(ComputerPageWords.asks).voice(.small, Ink.soft)
                 }
             }
@@ -399,8 +429,62 @@ private struct FoldersOfComputer: View {
     }
 }
 
+/// Any file of the computer, as long as somebody there lets this phone. Only the person sees what is found, and confirms each file.
+private struct AnyFilePage: View {
+    let shelf: ComputerShelf, id: ComputerId, open: (ComputerAt) -> Void
+    private let key: any PickKey = ComputerBuild.pickKey ?? PhonePickKey()
+    @State private var network = true
+    /// Nil until the phone has said whether it has a code.
+    @State private var locks: Bool?
+    @State private var words = ""
+    @State private var going = false
+    @State private var said: ComputerDesk.Said?
+    @FocusState private var typing: Bool
+    init(shelf: ComputerShelf, id: ComputerId, open: @escaping (ComputerAt) -> Void) { self.shelf = shelf; self.id = id; self.open = open }
+
+    private var blank: Bool { words.allSatisfy(\.isWhitespace) }
+    private func search() {
+        guard !going, !blank, locks == true else { return }
+        going = true; said = nil; typing = false
+        Task { said = if let mine = await key.open() { await shelf.desk(id).find(words, pickKey: mine) } else { .failed }; going = false }
+    }
+
+    var body: some View {
+        let desk = shelf.desk(id), view = desk.view, name = shelf.name(id)
+        ComputerFrame(title: ComputerPageWords.allFiles) {
+            TopLine(desk: desk, stands: view.standing(network: network, now: seconds)?.worker, name: name)
+            if view.allFiles != true || said == .notSwitchedOn { if let line = ComputerPageWords.said(.notSwitchedOn, name, now: seconds) { SaidPanel(line) } }
+            else if locks == false { SaidPanel(ComputerPageWords.noLock) }
+            else { finds(name) }
+        }
+        .onSubmit(search).task { locks = await key.open() != nil }
+        // Switched on again there: the page of before that says nothing any more.
+        .onChange(of: view.allFiles) { _, _ in if said == .notSwitchedOn { said = nil } }
+        .task(id: id) { await desk.watch() }.modifier(Online(on: $network))
+    }
+
+    @ViewBuilder private func finds(_ name: String) -> some View {
+        SearchBox(label: ComputerPageWords.find, words: $words, focus: $typing)
+        Button(ComputerPageWords.search, action: search).buttonStyle(MainButton()).disabled(going || blank || locks != true)
+        if going { GoingLine(ComputerPageWords.searching(name)) }
+        if let said, let line = ComputerPageWords.said(said, name, now: seconds) { SaidPanel(line).id(line.title) }
+        if case .found(let found)? = said {
+            if found.files.isEmpty { Text(ComputerPageWords.nothingFound).voice(.body).onAppear { AccessibilityNotification.Announcement(ComputerPageWords.nothingFound).post() } } else {
+                VStack(spacing: 0) {
+                    ForEach(found.files, id: \.file) { f in
+                        if f.file != found.files[0].file { Rule() }
+                        RowInto(title: f.name, detail: ComputerPageWords.detail(f)) { open(.found(id, list: found.list, f)) }
+                    }
+                }
+                .card()
+            }
+            if let why = found.notAll { Text(ComputerPageWords.notAll(why)).voice(.small, Ink.soft) }
+        } else { Text(ComputerPageWords.allFilesSeen).voice(.small, Ink.soft) }
+    }
+}
+
 /// An outline that looks as if it does nothing while it does nothing.
-private struct MayBeOff: ButtonStyle {
+struct MayBeOff: ButtonStyle {
     /// Left of a main button: as high as that one, and with its corners.
     var beside = false
     @Environment(\.isEnabled) private var on

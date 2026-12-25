@@ -5,7 +5,7 @@ import UIKit
 /// Computers inside of the app, for its pages while there is no line to a real one. All of it is invented. The words say what goes on, with a +
 /// between them, see docs/reference/debug-flags.md. Nothing here goes by time: what happens at the computer happens when `yes` or `set` is
 /// called. A word after `then:` goes on once the computer is connected, and one after `file:` once a file is opened.
-@MainActor final class PretendComputers: ComputerMeeting, ComputerStandIn {
+@MainActor final class PretendComputers: ComputerMeeting, ComputerStandIn, PickKey {
     nonisolated static let first = "pretend-1", second = "pretend-2"
     private nonisolated static let now: Int64 = 1_798_100_000
     private var going: Set<String>, then: Set<String>?
@@ -129,10 +129,11 @@ import UIKit
         let none = going.contains("empty")
         return ComputerState(
             news: 1, computer: .init(name: name(id), system: id == Self.second ? .linux : .mac, paused: going.contains("paused") ? .init(until: Int64(hour + 7200)) : nil),
-            you: .init(name: "Phone", may: .ownThings(.init(fetch: false)), leaves: nil, paused: false),
+            you: .init(name: "Phone", may: .ownThings(.init(fetch: going.contains("anyfile"))), leaves: nil, paused: false),
             others: going.contains("others") ? [.init(name: "Anna", fetch: false), .init(name: "Ben", fetch: false)] : [],
             ai: .init(state: .notTurnedOn, room: 0, answers: .nobody, photos: .nobody, voice: .nobody, aloud: .nobody, pictures: .nobody, computerSwitchedOff: nil),
-            can: ["folders", "jobs"], services: [], folders: none ? [] : folders.map { .init(folder: $0.folder, name: $0.name, files: $0.files, away: gone($0.folder)) }, ownFolder: .init(things: none ? 0 : 12, bytes: none ? 0 : 48_000_000, largest: nil, short: false), works: [], asks: asks)
+            can: ["folders", "jobs"] + (going.contains("fetch") || going.contains("anyfile") ? ["fetch"] : []) + (going.contains("refused") ? ["services"] : []),
+            services: going.contains("refused") ? [.init(service: "4", name: "Fernwood AI", whose: .yours, signedIn: true, used: again, runs: .outside, addedAtComputer: true)] : [], folders: none ? [] : folders.map { .init(folder: $0.folder, name: $0.name, files: $0.files, away: gone($0.folder)) }, ownFolder: .init(things: none ? 0 : 12, bytes: none ? 0 : 48_000_000, largest: nil, short: false), works: [], asks: asks)
     }
 
     // MARK: Files
@@ -213,6 +214,25 @@ import UIKit
         return all.compactMap { $0 }.map { .init(ask: "a-1", about: $0, until: Int64(Date.now.timeIntervalSince1970) + 3600) }
     }
 
+    // MARK: A service that this phone said no to, and any file
+
+    private var again = false
+    private var introduced: String?
+    private static let anywhere: [ComputerFoundFile] = [
+        .init(file: "l-1-0", name: "Notes.txt", place: ["Home", "Documents", "House"], bytes: Int64(notes.utf8.count), changed: now),
+        .init(file: "l-1-1", name: "A letter to the insurance about the broken window in the kitchen.pdf", place: ["Home", "Downloads"], bytes: 182_000, changed: now)]
+    private func found(_ words: [String]) -> ComputerFound {
+        .init(list: "l-1", files: Self.anywhere.filter { f in words.allSatisfy { f.name.localizedCaseInsensitiveContains($0) } }, notAll: going.contains("toomany") ? .tooMany : nil)
+    }
+    private let hand = P256.Signing.PrivateKey()
+    private func proved(_ take: ComputerTake) -> Bool {
+        guard let der = introduced.flatMap({ Data(base64Encoded: $0) }), let key = try? P256.Signing.PublicKey(derRepresentation: der), let text = ContractRules.pickText(computer: Self.first, list: take.list, file: take.file),
+              let proof = Data(base64Encoded: take.proof).flatMap({ try? P256.Signing.ECDSASignature(derRepresentation: $0) }) else { return false }
+        return key.isValidSignature(proof, for: Data(text.utf8))
+    }
+    @MainActor func open() async -> String? { going.contains("nolock") ? nil : hand.publicKey.derRepresentation.base64EncodedString() }
+    @MainActor func sign(_ text: String, file: String, from: String) async -> String? { going.contains("nohand") ? nil : try? hand.signature(for: Data(text.utf8)).derRepresentation.base64EncodedString() }
+
     // MARK: Calls
 
     private func answer(_ call: ComputerCall) throws -> ComputerCallResult {
@@ -237,6 +257,14 @@ import UIKit
             if going.contains("nospace") { return fault(.diskFull) }
             if gone(o.folder) != nil { return fault(.folderAway) }
             return parcel(String(o.path.split(separator: "/").last ?? ""))
+        case .useService(let u): again = u.yes; turned(); return .done
+        case .introduce(let i): introduced = i.pickKey; return .done
+        case .find(let f): return going.contains("anyfile") ? .found(found(f.words)) : fault(.notAllowed)
+        case .take(let t):
+            if !going.contains("anyfile") { return fault(.notAllowed) }
+            if going.contains("tooold") { return fault(.expired) }
+            guard proved(t), let file = Self.anywhere.first(where: { $0.file == t.file }) else { return fault(.pickNotProved) }
+            return parcel(file.name)
         default: return fault(.callNotKnown)
         }
     }

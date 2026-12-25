@@ -1,0 +1,137 @@
+package app.caboose.computer
+
+import app.caboose.mail.PlainBox
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.io.IOException
+
+/** Who answers a question to a computer is shown before the first one goes there, held by `computer/answers.json`. */
+class ComputerQuestionTest {
+    @get:Rule val tmp = TemporaryFolder()
+    private fun vector(name: String) = Json.parseToJsonElement(javaClass.getResource("/computer/$name.json")!!.readText()).jsonObject
+    private val all = vector("answers"); private val base = vector("standing")
+    private fun JsonObject.word(k: String) = this[k]?.jsonPrimitive?.contentOrNull
+    private fun JsonObject.words(k: String) = this[k]?.jsonArray.orEmpty().map { it.jsonPrimitive.content }
+    private fun laid(under: JsonElement, over: JsonElement): JsonElement =
+        if (under is JsonObject && over is JsonObject && "type" !in over) JsonObject(under + over.mapValues { (k, v) -> laid(under[k] ?: JsonNull, v) }) else over
+    private fun state(over: JsonElement) = ContractReading.read<ComputerState>(laid(base["state"]!!, over).toString())!!
+    private val hello = ContractReading.read<ComputerHello>(base["hello"]!!.toString())!!
+
+    @Test fun aNameIsShownBeforeTheFirstQuestionGoesThere() {
+        val cases = all["who"]!!.jsonArray.map { it.jsonObject }; assertEquals(14, cases.size)
+        for (c in cases) {
+            val name = c.word("name"); val known = KnownComputer("c-1", "p-1", state = state(c["state"]!!), services = c.words("shown").toSet())
+            val by = WhoAnswers.of(known)
+            assertEquals(name, c.word("model"), (by as? WhoAnswers.Known)?.model)
+            assertEquals(name, c.word("notSeen"), (by as? WhoAnswers.NotSeen)?.service?.service)
+            assertEquals(name, c["mayRefuse"]?.jsonPrimitive?.boolean, (by as? WhoAnswers.NotSeen)?.mayRefuse)
+            assertEquals(name, c["nobody"] != null, by == WhoAnswers.Nobody)
+            if (by is WhoAnswers.NotSeen) assertEquals(name, c.words("line"), ComputerWords.answers(by.service, null).let { listOf(it.title, it.rest) })
+            assertEquals(name, c.words("refused"), WhoAnswers.refused(known.state).map(ComputerWords::refused))
+        }
+    }
+
+    /** A computer that says what stands in the case. */
+    private inner class Scripted(private val states: List<ComputerState>, private val replies: List<JsonObject> = emptyList(), private val calls: (ComputerCall) -> ComputerCallResult = { ComputerCallResult.Done }) : ComputerLine {
+        val sent = mutableListOf<String>(); val ids = mutableSetOf<String>(); val asked = mutableListOf<ComputerCall>()
+        private var looks = 0
+        override suspend fun hello() = hello.copy(computer = "c-1", contract = ComputerVersions(1, 3))
+        override suspend fun state(contract: Int) = states[minOf(looks++, states.lastIndex)]
+        override suspend fun call(contract: Int, call: ComputerCall, id: String): ComputerCallResult { asked += call; return calls(call) }
+        override suspend fun question(contract: Int, id: ComputerId, body: String?, from: Long, take: suspend (ByteArray) -> Unit): Boolean? {
+            val r = replies[sent.size]; ids += id
+            sent += if (body == null) "from $from" else Json.parseToJsonElement(body).jsonObject.let { assertEquals("hello", it.word("ask")); it.word("model")!! }
+            r.word("text")?.let { take(it.toByteArray()) }
+            if (r["cut"] != null) throw IOException("The line broke.")
+            r.word("why")?.let { throw ComputerRefused(Refusal.read("""{"error":{"type":"caboose","code":"$it"}}""")!!) }
+            return true
+        }
+    }
+    private fun desk(line: ComputerLine): ComputerDesk {
+        val store = ComputerStore(File(tmp.newFolder(), "computer"), PlainBox())
+        store.connected("c-1", store.meets("c-1", "key-1", typed = false), hello.copy(computer = "c-1"), NOW)
+        return ComputerDesk(store, "c-1", { _, _ -> line }) { NOW }
+    }
+    private val question = JsonObject(mapOf("ask" to JsonPrimitive("hello")))
+    private fun soon(test: suspend CoroutineScope.() -> Unit) = runBlocking { withTimeout(20_000, test) }
+
+    @Test fun aQuestionGoesOnlyToWhoWasShownAndKeepsItsId() = soon {
+        val cases = all["asks"]!!.jsonArray.map { it.jsonObject }; assertEquals(14, cases.size)
+        for (c in cases) {
+            val name = c.word("name"); val line = Scripted(c["states"]!!.jsonArray.map(::state), c["replies"]!!.jsonArray.map { it.jsonObject }); val desk = desk(line)
+            c.words("shown").forEach { desk.sees(it) }
+            val got = StringBuilder(); val end = desk.ask("q-1", question) { got.append(it.decodeToString()) }
+            assertEquals(name, c.words("sent"), line.sent); assertTrue(name, line.ids.all { it == "q-1" }); assertEquals(name, c.word("got").orEmpty(), got.toString())
+            assertEquals(name, c.word("end"), when (end) { Asked.Whole -> "whole"; Asked.Nobody -> "nobody"; is Asked.NotSeen -> "notSeen ${end.by.service.service}"; is Asked.Not -> "not" })
+            if (end is Asked.Not) assertEquals(name, c.words("says").single(), ComputerPageWords.notAnswered(end, "Home computer", NOW).title)
+        }
+    }
+
+    private val fernwood = all["who"]!!.jsonArray[1].jsonObject["state"]!!
+    private val birch = all["who"]!!.jsonArray[11].jsonObject["state"]!!
+
+    @Test fun goingOnSendsItThere() = soon {
+        val line = Scripted(listOf(state(fernwood)), listOf(JsonObject(mapOf("text" to JsonPrimitive("abc"))))); val desk = desk(line)
+        assertTrue(desk.ask("q-1", question) { fail() } is Asked.NotSeen)
+        desk.sees("4"); assertEquals(Asked.Whole, desk.ask("q-1", question) {}); assertEquals(listOf("service/4"), line.sent)
+    }
+
+    @Test fun workInTheBackgroundWaitsUntilTheNameWasSeen() = soon {
+        val line = Scripted(listOf(state(fernwood)), listOf(JsonObject(mapOf("text" to JsonPrimitive("abc"))))); val desk = desk(line); desk.refresh()
+        val work = async(Dispatchers.Default) { desk.ask("q-1", question, inBackground = true) {} }
+        repeat(50) { kotlinx.coroutines.yield() }; assertTrue(work.isActive); assertEquals(emptyList<String>(), line.sent)
+        desk.sees("4"); assertEquals(Asked.Whole, work.await()); assertEquals(listOf("service/4"), line.sent)
+    }
+
+    @Test fun notThisOneBringsTheNextNameAndCanBeTakenBack() = soon {
+        val line = Scripted(listOf(state(fernwood), state(birch), state(fernwood))); val desk = desk(line)
+        assertEquals("4", (desk.ask("q-1", question) {} as Asked.NotSeen).by.service.service)
+        assertEquals(ComputerDesk.Said.Done, desk.use("4", yes = false))
+        assertEquals(listOf<ComputerCall>(ComputerCall.UseService(ComputerCallUseServiceInner("4", false))), line.asked)
+        assertEquals("5", (desk.ask("q-1", question) {} as Asked.NotSeen).by.service.service); assertEquals(listOf("4"), desk.view.value.refused.map { it.service })
+        assertEquals(ComputerDesk.Said.Done, desk.use("4", yes = true)); assertEquals(emptyList<ComputerService>(), desk.view.value.refused)
+        assertEquals("who takes it back has read its name", WhoAnswers.Known("service/4"), WhoAnswers.of(desk.view.value.computer!!)); assertEquals(emptyList<String>(), line.sent)
+    }
+
+    /** It was removed at the computer in the meantime, so the state is taken anew. Any other refusal leaves all as it is. */
+    @Test fun aServiceThatIsGoneIsAsGoodAsRefused() = soon {
+        val gone = Scripted(listOf(state(fernwood), state(birch))) { ComputerCallResult.Fault(ComputerFault(ComputerWhy.Changed)) }
+        desk(gone).let { it.refresh(); assertEquals(ComputerDesk.Said.Done, it.use("4", yes = false)); assertEquals("5", (WhoAnswers.of(it.view.value.computer!!) as WhoAnswers.NotSeen).service.service) }
+        val busy = Scripted(listOf(state(fernwood), state(birch))) { ComputerCallResult.Fault(ComputerFault(ComputerWhy.Busy)) }
+        desk(busy).let { it.refresh(); assertEquals(ComputerDesk.Said.Later(null), it.use("4", yes = false)); assertEquals("4", (WhoAnswers.of(it.view.value.computer!!) as WhoAnswers.NotSeen).service.service) }
+    }
+
+    @Test fun allMyFilesWorksOnceItIsSwitchedOnThere() = soon {
+        val on = JsonObject(mapOf("can" to Json.parseToJsonElement("""["folders","fetch"]"""), "you" to Json.parseToJsonElement("""{"may":{"type":"ownThings","content":{"fetch":true}}}""")))
+        var may = false; val found = ComputerFound("l-1", listOf(ComputerFoundFile("l-1-0", "Plan.txt", listOf("Documents"), 6, NOW)), ComputerNotAll.Time)
+        val line = Scripted(listOf(state(JsonObject(on - "you")), state(on))) { call ->
+            when (call) { is ComputerCall.Introduce -> ComputerCallResult.Done; is ComputerCall.Find -> if (may) ComputerCallResult.Found(found) else ComputerCallResult.Fault(ComputerFault(ComputerWhy.NotAllowed)); else -> ComputerCallResult.Fault(ComputerFault(ComputerWhy.Expired)) }
+        }
+        val desk = desk(line); assertNull(desk.view.value.allFiles); desk.refresh(); assertEquals(false, desk.view.value.allFiles)
+        assertEquals(ComputerDesk.Said.NotSwitchedOn, desk.find("plan", "key"))
+        may = true; desk.refresh(); assertEquals(true, desk.view.value.allFiles)
+        assertEquals(ComputerDesk.Said.Found(found), desk.find(" the  plan ", "key"))
+        assertEquals(ComputerCall.Introduce(ComputerIntroduce(ContractRules.SPEAKS, "key")) to ComputerCall.Find(ComputerFind(listOf("the", "plan"))), line.asked.takeLast(2).let { it[0] to it[1] })
+        assertEquals(ComputerDesk.Said.TooOld, desk.take("l-1", "l-1-0", "proof")); assertEquals(ComputerCall.Take(ComputerTake("l-1", "l-1-0", "proof")), line.asked.last())
+    }
+
+    private companion object { const val NOW = 1_798_051_320L }
+}

@@ -1,0 +1,51 @@
+package app.caboose.ui
+
+import android.app.KeyguardManager
+import android.content.Context
+import android.os.Build
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyPermanentlyInvalidatedException
+import android.security.keystore.KeyProperties
+import android.security.keystore.UserNotAuthenticatedException
+import app.caboose.computer.ComputerPageWords
+import app.caboose.computer.PickKey
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import java.security.GeneralSecurityException
+import java.security.KeyPairGenerator
+import java.security.KeyStore
+import java.security.PrivateKey
+import java.security.Signature
+import java.security.spec.ECGenParameterSpec
+import java.util.Base64
+import kotlin.coroutines.resume
+
+/** The key in the Android Keystore. It opens only for a moment after face, finger or PIN, and the screen lock takes it along when it goes. */
+class PhonePickKey(private val ctx: Context) : PickKey {
+    private val store get() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+
+    override suspend fun public(): String? = withContext(Dispatchers.IO) {
+        if (!ctx.getSystemService(KeyguardManager::class.java).isDeviceSecure) return@withContext null
+        try { if (!works()) make(); Base64.getEncoder().encodeToString(store.getCertificate(NAME).publicKey.encoded) } catch (_: GeneralSecurityException) { null }
+    }
+
+    /** A key that waits for the person is a good one. One from before a screen lock that is gone never opens again. */
+    private fun works(): Boolean = try { signs() != null } catch (_: UserNotAuthenticatedException) { true } catch (_: KeyPermanentlyInvalidatedException) { false }
+    private fun signs(): Signature? = (store.getKey(NAME, null) as? PrivateKey)?.let { key -> Signature.getInstance("SHA256withECDSA").apply { initSign(key) } }
+
+    private fun make() {
+        val how = KeyGenParameterSpec.Builder(NAME, KeyProperties.PURPOSE_SIGN).setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1")).setDigests(KeyProperties.DIGEST_SHA256).setUserAuthenticationRequired(true)
+        if (Build.VERSION.SDK_INT >= 30) how.setUserAuthenticationParameters(OPEN, KeyProperties.AUTH_BIOMETRIC_STRONG or KeyProperties.AUTH_DEVICE_CREDENTIAL)
+        else @Suppress("DEPRECATION") how.setUserAuthenticationValidityDurationSeconds(OPEN)
+        KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore").apply { initialize(how.build()) }.generateKeyPair()
+    }
+
+    override suspend fun sign(text: String, file: String, from: String): String? {
+        val yes = withContext(Dispatchers.Main) { suspendCancellableCoroutine { c -> AppLockUi.ask(ctx, ComputerPageWords.confirm(file), ComputerPageWords.confirmHow(from)) { if (c.isActive) c.resume(it) } } }
+        if (!yes) return null
+        return withContext(Dispatchers.IO) { try { signs()?.run { update(text.toByteArray()); Base64.getEncoder().encodeToString(sign()) } } catch (_: GeneralSecurityException) { null } }
+    }
+
+    private companion object { const val NAME = "computer_pick"; /** In seconds. Each file asks anew all the same. */ const val OPEN = 5 }
+}

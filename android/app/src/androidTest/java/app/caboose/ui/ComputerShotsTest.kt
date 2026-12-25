@@ -2,10 +2,14 @@ package app.caboose.ui
 
 import android.content.Intent
 import android.graphics.Bitmap
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -22,13 +26,20 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import app.caboose.computer.ComputerBuild
 import app.caboose.computer.ComputerDesk
 import app.caboose.computer.ComputerPageWords
+import app.caboose.computer.ComputerRuns
+import app.caboose.computer.ComputerService
 import app.caboose.computer.ComputerStore
+import app.caboose.computer.ComputerWhose
+import app.caboose.computer.ComputerWords
+import app.caboose.computer.WhoAnswers
 import app.caboose.data.AppDb
 import app.caboose.data.ChatFiles
 import app.caboose.data.Prefs
@@ -59,6 +70,8 @@ class ComputerShotsTest {
     private val settings = mutableStateOf(false)
     private lateinit var vmApp: AppVm
     private val left = mutableStateOf(0)
+    /** In the place of the pages. */
+    private val only = mutableStateOf<(@Composable () -> Unit)?>(null)
 
     private fun door(words: String) = ComputerBuild.given(ctx, if (words == "off") "" else "pretend:$words")
     /** The desks live as long as the app, so they have to forget it too. */
@@ -87,7 +100,7 @@ class ComputerShotsTest {
     private fun start() {
         page.runOnIdle { vmApp = AppVm(app) }
         page.setContent {
-            CabooseTheme(look) { Box(Modifier.fillMaxSize()) { key(round.value) { if (settings.value) SettingsHomePanes(rememberWin(), vmApp, "", {}, {}, {}) else ComputerPages(onBack = { left.value++ }) } } }
+            CabooseTheme(look) { Box(Modifier.fillMaxSize()) { key(round.value) { val alone = only.value; if (alone != null) Box(Modifier.fillMaxSize().background(C.bg)) { Box(Modifier.align(Alignment.BottomCenter).padding(12.dp)) { alone() } } else if (settings.value) SettingsHomePanes(rememberWin(), vmApp, "", {}, {}, {}) else ComputerPages(onBack = { left.value++ }) } } }
         }
     }
     private fun open(words: String) { page.runOnIdle { door(words); round.value++ } }
@@ -215,6 +228,40 @@ class ComputerShotsTest {
         // Leaving while it comes is the way to stop it.
         wait(film); set("slow"); tap(film); wait("24.0 MB of 48.0 MB"); tap(ComputerPageWords.STOP); wait("Notes.txt"); page.waitUntil("the part stays", 10_000) { File(ctx.cacheDir, "computer").listFiles().orEmpty().isEmpty() }
         runBlocking { ChatFiles.delete(ctx, db, mediaItems(emptyList(), kept())) }; assertEquals(0, kept().size)
+    }
+
+    /** Any file of the computer, once somebody there switched it on. */
+    @Test fun a7_allMyFiles() {
+        fun set(words: String) = page.runOnIdle { ComputerBuild.pretend!!.set(words) }
+        fun back() = page.onNodeWithContentDescription("Back").performClick()
+        fun folders(words: String) { open(words); wait(ComputerPageWords.FOLDERS); tap(ComputerPageWords.FOLDERS); wait(ComputerPageWords.ADD_THERE) }
+        fun search(words: String) { page.onNodeWithContentDescription(ComputerPageWords.FIND).performTextReplacement(words); tap(ComputerPageWords.SEARCH) }
+        door(""); start(); connect("")
+        folders("fetch"); wait(ComputerPageWords.ALL_FILES_THERE); assertTrue(!has(ComputerPageWords.ALL_FILES_HOW)); shot("90-all-files-off")
+        // Switched on there, and the page shows it at once.
+        set("anyfile"); wait(ComputerPageWords.ALL_FILES_HOW); assertTrue(!has(ComputerPageWords.ALL_FILES_THERE)); shot("91-all-files-on")
+        tap(ComputerPageWords.ALL_FILES); wait(ComputerPageWords.SEARCH); shot("92-search")
+        set("anyfile+toomany"); search("e"); wait("Home / Downloads"); wait("These are the newest."); shot("93-found")
+        set("anyfile"); search("nothing"); wait(ComputerPageWords.NOTHING_FOUND); shot("94-nothing-found")
+        search("notes"); wait("Notes.txt"); set("anyfile+nohand"); tap("Notes.txt"); wait("You did not confirm it."); shot("95-not-confirmed")
+        set("anyfile"); tap(ComputerPageWords.TRY_AGAIN); wait("Water the plants."); back(); wait("Home / Documents / House")
+        set("anyfile+tooold"); tap("Notes.txt"); wait("What was found is too old by now."); shot("96-too-old"); assertTrue(!has(ComputerPageWords.TRY_AGAIN)); back()
+        set("fetch"); wait("All my files is not switched on for this phone."); shot("97-switched-off-again"); assertTrue(!has(ComputerPageWords.SEARCH))
+        set("anyfile"); wait(ComputerPageWords.SEARCH)
+        folders("anyfile+nolock"); tap(ComputerPageWords.ALL_FILES); wait("This phone needs a screen lock for this."); shot("98-no-screen-lock")
+    }
+
+    /** The line above the message field, which no chat shows yet, and the way back from "Not this one". */
+    @Test fun a8_whoAnswers() {
+        door(""); start(); connect("")
+        open("refused"); wait("This phone does not use Fernwood AI."); shot("99-refused"); tap(ComputerWords.USE_AGAIN); page.waitUntil("it stays refused", 10_000) { !has("does not use") }
+        var went = 0; var refused = 0
+        fun service(name: String, runs: ComputerRuns?) = WhoAnswers.NotSeen(ComputerService("4", name, ComputerWhose.Yours, signedIn = true, used = true, runs = runs, addedAtComputer = true), mayRefuse = true)
+        for ((name, by) in listOf("100-who-answers" to service("Fernwood AI", ComputerRuns.Outside), "101-who-answers-long" to service("The assistant of the housing cooperative", ComputerRuns.HomeNetwork), "102-who-answers-name-alone" to service("Birch AI", null), "103-who-answers-no-choice" to service("Fernwood AI", ComputerRuns.ThisComputer).copy(mayRefuse = false))) {
+            only.value = { ComputerAnswers(by, "Home computer", onNotThis = { refused++ }, onGoOn = { went++ }) }
+            wait("${by.service.name} answers your questions."); shot(name); tap(ComputerWords.GO_ON); if (by.mayRefuse) tap(ComputerWords.NOT_THIS) else assertTrue(!has(ComputerWords.NOT_THIS))
+        }
+        page.waitForIdle(); assertEquals(4 to 3, went to refused)
     }
 
     /** Without the switch there is no row, and the pages draw nothing. That is all a release has. */

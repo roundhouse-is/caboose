@@ -9,10 +9,12 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
 import java.io.IOException
 import java.net.SocketTimeoutException
 import kotlin.time.Duration
@@ -56,6 +58,10 @@ class ComputerDesk(
         val folders get() = computer?.state?.folders?.map { SharedFolder(it.folder, ComputerText.clean(it.name, ComputerText.NAME), it.files, it.away?.let { a -> SharedFolder.Gone(a.since) }) }
         /** What the computer asks this phone and waits for. The phone answers no question yet, so the pages say what to do instead. */
         fun question(now: Long) = computer?.state?.asks?.firstOrNull { it.until > now }?.about?.takeIf { reach == Reach.Here && computer.access == ComputerStanding.In }
+        /** Whether this phone may fetch any file, which only somebody at the computer switches. Null when this computer has no such thing. */
+        val allFiles get() = (computer?.state?.you?.may as? ComputerMay.OwnThings)?.content?.fetch?.takeIf { ComputerCan.Fetch in can }
+        /** The services that this phone said no to. */
+        val refused get() = WhoAnswers.refused(computer?.state)
         val reached get() = reach != Reach.NotHere && reach != Reach.NotChecked && reach != Reach.Later
         /** Nothing new begins during it. */
         fun pause(now: Long) = standing(true, now) as? Standing.Paused
@@ -65,7 +71,7 @@ class ComputerDesk(
     /** What came of something that the person asked for. */
     sealed interface Said {
         /** Whether the same may come to something else in a moment. */
-        val again get() = this != NotAllowed && this != NotThere && this != Removed && this != TooLarge
+        val again get() = this != NotAllowed && this != NotThere && this != Removed && this != TooLarge && this != NotSwitchedOn && this != TooOld
         data object Done : Said
         /** The computer has a file ready, and its bytes come next. */
         data class Ready(val parcel: ComputerParcel) : Said
@@ -77,6 +83,13 @@ class ComputerDesk(
         data object TooLarge : Said
         /** [more] asks for the next page. */
         data class Page(val items: List<ComputerItem>, val more: String?) : Said
+        data class Found(val found: ComputerFound) : Said
+        /** This phone may not fetch any file, see [View.allFiles]. */
+        data object NotSwitchedOn : Said
+        /** The computer has let go of what it found. */
+        data object TooOld : Said
+        /** The person did not say with face, finger or PIN that it is them. */
+        data object NotConfirmed : Said
         /** This phone may not see the folder any more. */
         data object NotAllowed : Said
         data class FolderAway(val since: Long?) : Said
@@ -212,14 +225,57 @@ class ComputerDesk(
     suspend fun remove(folder: ComputerId): Said {
         val pairing = store.book[id]?.pairing
         val said = call(ComputerCall.RemoveFolder(ComputerCallRemoveFolderInner(folder)), folder) { r -> Said.Done.takeIf { (r as? ComputerCallResult.Fault)?.content?.why == ComputerWhy.NotFound } }
-        if (said == Said.Done && pairing != null) withContext(Dispatchers.IO) {
-            one.withLock {
-                runCatching { store.change(id, pairing) { b -> b.copy(computers = b.computers.map { c -> if (c.id != id) c else c.copy(state = c.state?.let { s -> s.copy(folders = s.folders.filter { it.folder != folder }) }) }) } }
-                views.value = views.value.copy(computer = store.book[id])
-            }
-        }
+        if (said == Said.Done && pairing != null) changes(pairing) { b -> b.copy(computers = b.computers.map { c -> if (c.id != id) c else c.copy(state = c.state?.let { s -> s.copy(folders = s.folders.filter { it.folder != folder }) }) }) }
         return said
     }
+
+    /** Something changed by what the person did here. */
+    private suspend fun changes(pairing: String, f: (ComputerBook) -> ComputerBook) = withContext(Dispatchers.IO) {
+        one.withLock { runCatching { store.change(id, pairing, f) }; views.value = views.value.copy(computer = store.book[id]) }
+    }
+
+    // Who answers, and the question itself
+
+    /** The person has seen the name of this service and goes on. */
+    suspend fun sees(service: ComputerId) { changes(store.book[id]?.pairing ?: return) { it.sees(id, service) } }
+
+    /**
+     * "Not this one", and with [yes] the way back, which shows its name as well. Then the state has who answers instead. A service that is not
+     * there any more is as good as refused.
+     */
+    suspend fun use(service: ComputerId, yes: Boolean): Said {
+        val said = call(ComputerCall.UseService(ComputerCallUseServiceInner(service, yes))) { r -> Said.Done.takeIf { (r as? ComputerCallResult.Fault)?.content?.why == ComputerWhy.Changed } }
+        if (said == Said.Done) { if (yes) sees(service); refresh() }
+        return said
+    }
+
+    /**
+     * Asks this computer. [question] is the body for a usual AI server, without the model. The same [request] again is the same question. It goes only
+     * to somebody whom the person has seen by name, and with [inBackground] it waits for that. [take] gets the answer as it comes, and nothing twice.
+     */
+    suspend fun ask(request: ComputerId, question: JsonObject, inBackground: Boolean = false, take: suspend (ByteArray) -> Unit): Asked =
+        ComputerQuestion(question, inBackground, { views.value.computer }, { refresh() }, { views.first { v -> v.computer?.let(WhoAnswers::of) !is WhoAnswers.NotSeen } }) { body, from ->
+            var bytes = 0L; var refusal: Refusal? = null
+            val said = withLine { line, number ->
+                try { if (line.question(number, request, body, from) { take(it); bytes += it.size } == true) Said.Done else Said.Failed } catch (e: ComputerRefused) { refusal = e.refusal; throw e }
+            }
+            ComputerQuestion.Sent(bytes, said, refusal)
+        }.ask()
+
+    // Any file
+
+    /** Looks for files by their names, anywhere at the computer. [pickKey] is the public key with which the person picks one of them, see [take]. */
+    suspend fun find(words: String, pickKey: String): Said = withLine { line, number ->
+        bounded {
+            // Each time, because the computer keeps the last key alone, and this phone may have got a new one.
+            val known = line.call(number, ComputerCall.Introduce(ComputerIntroduce(ContractRules.SPEAKS, pickKey)))
+            anyFile(if (known == ComputerCallResult.Done) line.call(number, ComputerCall.Find(ComputerFind(words.split(' ').filter { it.isNotBlank() }))) else known)
+        }
+    }
+
+    /** Asks for one of the found files. [proof] is the signature of [ContractRules.pickText], made for this file alone. */
+    suspend fun take(list: ComputerId, file: ComputerId, proof: String): Said =
+        call(ComputerCall.Take(ComputerTake(list, file, proof)), within = bound * ComputerBound.READS) { anyFile(it) }
 
     suspend fun list(folder: ComputerId, path: String, find: String? = null, after: String? = null) =
         call(ComputerCall.List(ComputerList(folder, path, find?.takeIf { it.isNotBlank() }, after)), folder, inside = path.isNotEmpty())
@@ -292,6 +348,7 @@ class ComputerDesk(
             ComputerCallResult.Done -> Said.Done
             is ComputerCallResult.Page -> Said.Page(result.content.items, result.content.more)
             is ComputerCallResult.Parcel -> Said.Ready(result.content)
+            is ComputerCallResult.Found -> Said.Found(result.content)
             is ComputerCallResult.Fault -> when (result.content.why) {
                 ComputerWhy.Removed, ComputerWhy.PhoneNotKnown -> Said.Removed
                 ComputerWhy.DiskFull -> Said.NoSpaceThere
@@ -306,6 +363,13 @@ class ComputerDesk(
                 else -> Said.Failed
             }
             else -> Said.Failed
+        }
+
+        /** The same for [find] and [take], which are about no folder. */
+        internal fun anyFile(result: ComputerCallResult?): Said = when ((result as? ComputerCallResult.Fault)?.content?.why) {
+            ComputerWhy.NotAllowed -> Said.NotSwitchedOn
+            ComputerWhy.Expired -> Said.TooOld
+            else -> said(result, inside = true, away = null)
         }
 
         /** Each time the app comes to the front, see [ComputerDesk.wake]. A file that cannot be read now waits for the next time. */

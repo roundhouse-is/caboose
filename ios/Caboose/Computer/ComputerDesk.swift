@@ -117,6 +117,10 @@ nonisolated protocol ComputerChanges: Sendable {
         var folders: [SharedFolder]? { computer?.state?.folders.map { SharedFolder(id: $0.folder, name: ComputerText.clean($0.name, ComputerText.name), files: $0.files, away: $0.away.map { .init(since: $0.since.map { Int($0) }) }) } }
         /// What the computer asks this phone and waits for. The phone answers no question yet, so the pages say what to do instead.
         func question(_ now: Int) -> ComputerAskAbout? { reach == .here && computer?.access == .in ? computer?.state?.asks.first { $0.until > now }?.about : nil }
+        /// Whether this phone may fetch any file, which only somebody at the computer switches. Nil when this computer has no such thing.
+        var allFiles: Bool? { if can.contains(.fetch), case .ownThings(let mine)? = computer?.state?.you.may { mine.fetch } else { nil } }
+        /// The services that this phone said no to.
+        var refused: [ComputerService] { WhoAnswers.refused(computer?.state) }
         var reached: Bool { reach != .notHere && reach != .notChecked && reach != .later }
         /// Nothing new begins during it.
         func pause(_ now: Int) -> ComputerDesk.Said? { if case .paused(let until)? = standing(network: true, now: now) { .paused(until: until) } else { nil } }
@@ -136,6 +140,13 @@ nonisolated protocol ComputerChanges: Sendable {
         case tooLarge
         /// `more` asks for the next page.
         case page([ComputerItem], more: String?)
+        case found(ComputerFound)
+        /// This phone may not fetch any file, see `View.allFiles`.
+        case notSwitchedOn
+        /// The computer has let go of what it found.
+        case tooOld
+        /// The person did not say with face, finger or code that it is them.
+        case notConfirmed
         /// This phone may not see the folder any more.
         case notAllowed
         case folderAway(since: Int?)
@@ -147,7 +158,7 @@ nonisolated protocol ComputerChanges: Sendable {
 
         var isPause: Bool { if case .paused = self { true } else { false } }
         /// Whether the same may come to something else in a moment.
-        var again: Bool { self != .notAllowed && self != .notThere && self != .removed && self != .tooLarge }
+        var again: Bool { self != .notAllowed && self != .notThere && self != .removed && self != .tooLarge && self != .notSwitchedOn && self != .tooOld }
     }
 
     private(set) var view: View
@@ -306,13 +317,79 @@ nonisolated protocol ComputerChanges: Sendable {
     func remove(_ folder: ComputerId) async -> Said {
         let pairing = try? store.book[id]?.pairing
         let said = await call(.removeFolder(.init(folder: folder)), folder) { if case .fault(let f) = $0, f.why == .notFound { .done } else { nil } }
-        if said == .done, let pairing {
-            await inRow {
-                _ = try? self.store.change(self.id, pairing) { $0.removed(self.id, folder: folder) }
-                self.view.computer = try? self.store.book[self.id]
+        if said == .done, let pairing { await changes(pairing) { $0.removed(self.id, folder: folder) } }
+        return said
+    }
+
+    /// Something changed by what the person did here.
+    private func changes(_ pairing: String, _ f: @escaping (inout ComputerBook) -> Void) async {
+        await inRow {
+            _ = try? self.store.change(self.id, pairing, f)
+            self.view.computer = try? self.store.book[self.id]
+        }
+    }
+
+    // MARK: Who answers, and the question itself
+
+    /// The person has seen the name of this service and goes on.
+    func sees(_ service: ComputerId) async { if let pairing = try? store.book[id]?.pairing { await changes(pairing) { $0.sees(self.id, service: service) } } }
+
+    /// "Not this one", and with `yes` the way back, which shows its name as well. Then the state has who answers instead. A service that is not
+    /// there any more is as good as refused.
+    func use(_ service: ComputerId, yes: Bool) async -> Said {
+        let said = await call(.useService(.init(service: service, yes: yes))) { if case .fault(let f) = $0, f.why == .changed { .done } else { nil } }
+        if said == .done { if yes { await sees(service) }; await refresh() }
+        return said
+    }
+
+    private final class Count { var bytes = 0 }
+    /// Asks this computer. `question` is the body for a usual AI server, without the model. The same `request` again is the same question. It goes
+    /// only to somebody whom the person has seen by name, and with `inBackground` it waits for that. `take` gets the answer as it comes, and
+    /// nothing twice.
+    func ask(_ request: ComputerId, _ question: [JSON.Field], inBackground: Bool = false, take: @escaping @MainActor (Data) async throws -> Void) async -> Asked {
+        await ComputerQuestion(question: question, inBackground: inBackground, state: { self.view.computer }, anew: { await self.refresh() }, seen: { await self.shown() }) { body, from in
+            let count = Count()
+            var refusal: Refusal?
+            let said = await self.withLine { line, number in
+                do { return try await line.question(number, request, body, from: from) { try await take($0); count.bytes += $0.count } == true ? .done : .failed } catch let e as ComputerRefused { refusal = e.refusal; throw e }
+            }
+            return .init(bytes: count.bytes, said: said, refusal: refusal)
+        }.ask()
+    }
+    /// Waits while a service answers that the person has not seen.
+    private func shown() async {
+        while case .notSeen? = view.computer.map(WhoAnswers.of), !Task.isCancelled {
+            let (changes, tell) = AsyncStream.makeStream(of: Void.self)
+            withObservationTracking { _ = view } onChange: { tell.yield(); tell.finish() }
+            for await _ in changes {}
+        }
+    }
+
+    // MARK: Any file
+
+    /// Looks for files by their names, anywhere at the computer. `pickKey` is the public key with which the person picks one of them, see `take`.
+    func find(_ words: String, pickKey: String) async -> Said {
+        await withLine { line, number in
+            try await self.bounded {
+                // Each time, because the computer keeps the last key alone, and this phone may have got a new one.
+                let known = try await line.call(number, .introduce(.init(contract: ContractRules.speaks, pickKey: pickKey)))
+                return Self.anyFile(known == .done ? try await line.call(number, .find(.init(words: words.split(separator: " ").map(String.init)))) : known)
             }
         }
-        return said
+    }
+
+    /// Asks for one of the found files. `proof` is the signature of `ContractRules.pickText`, made for this file alone.
+    func take(_ list: ComputerId, _ file: ComputerId, proof: String) async -> Said {
+        await call(.take(.init(list: list, file: file, proof: proof)), within: bound * ComputerBound.reads) { Self.anyFile($0) }
+    }
+
+    /// The same as `said` for `find` and `take`, which are about no folder.
+    static func anyFile(_ result: ComputerCallResult?) -> Said {
+        if case .fault(let f)? = result {
+            if f.why == .notAllowed { return .notSwitchedOn }
+            if f.why == .expired { return .tooOld }
+        }
+        return said(result, inside: true, away: nil)
     }
 
     func list(_ folder: ComputerId, _ path: String, find: String = "", after: String? = nil) async -> Said {
@@ -402,6 +479,7 @@ nonisolated protocol ComputerChanges: Sendable {
         case .done: .done
         case .page(let p): .page(p.items, more: p.more)
         case .parcel(let p): .ready(p)
+        case .found(let f): .found(f)
         case .fault(let f):
             switch f.why {
             case .removed, .phoneNotKnown: .removed

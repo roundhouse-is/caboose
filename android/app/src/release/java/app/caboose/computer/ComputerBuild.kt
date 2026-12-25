@@ -14,6 +14,7 @@ object ComputerBuild {
     /** Null when the phone itself says whether it is on mobile data. */
     val mobile: Boolean? get() = null
     val free: Long? get() = null
+    val pickKey: PickKey? get() = null
     fun line(id: ComputerId, key: String): ComputerLine? = null
     fun attach(ctx: Context) {}
     fun read(ctx: Context, intent: Intent) {}

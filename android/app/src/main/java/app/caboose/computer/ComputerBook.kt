@@ -51,6 +51,10 @@ data class KnownComputer(
     val unchecked: Long? = null,
     /** When it said its [state]. A greeting moves [contact] alone. */
     val stateAt: Long = 0,
+    /** Where it is found from now on, in its own words. Null as long as it has not said it. Nothing dials them yet. */
+    val ways: List<String>? = null,
+    /** The services that the person has seen by name, by their ids. No question goes to another one, see [WhoAnswers]. */
+    val services: Set<ComputerId> = emptySet(),
 ) {
     /**
      * The live line goes on after it, and it is the only number that the computer may get as `seen`: with it the computer forgets the files that
@@ -135,7 +139,7 @@ data class ComputerBook(val computers: List<KnownComputer> = emptyList(), val me
             val c = known.copy(contact = now)
             when (live) {
                 // Only a phone that is in gets a state, so this also puts it back.
-                is ComputerLive.State -> c.copy(name = live.content.computer.name, access = ComputerStanding.In, state = live.content, stateAt = now, goodbye = null,ends = c.ends.sees(live.content.works))
+                is ComputerLive.State -> c.copy(name = live.content.computer.name, access = ComputerStanding.In, state = live.content, stateAt = now, goodbye = null, ends = c.ends.sees(live.content.works), ways = live.content.ways?.filter { w -> WAYS.any(w::startsWith) } ?: c.ways)
                 is ComputerLive.Standing -> c.copy(access = live.content)
                 is ComputerLive.Goodbye -> c.copy(goodbye = if (live.content.removed) KnownComputer.Goodbye.Uninstalled else KnownComputer.Goodbye.Closed)
                 // A work that got further comes alone, without a new state.
@@ -151,6 +155,9 @@ data class ComputerBook(val computers: List<KnownComputer> = emptyList(), val me
 
     /** News up to this number were shown or written down. It never goes back, also when two come in the wrong order. */
     fun shown(id: String, news: Long) = change(id) { it.copy(shown = maxOf(it.shown, news)).tidy() }
+
+    /** The name of this service was shown, and the person went on. */
+    fun sees(id: String, service: ComputerId) = change(id) { it.copy(services = it.services + service) }
 
     /** The computer took this `seen`. */
     fun confirmed(id: String, seen: Long) = change(id) { it.copy(confirmed = maxOf(it.confirmed, seen)) }
@@ -175,4 +182,6 @@ data class ComputerBook(val computers: List<KnownComputer> = emptyList(), val me
     private fun Map<Long, OpenEnd>.sees(works: List<ComputerWork>) = mapValues { (_, end) -> if (works.any { it.work == end.work }) OpenEnd(end.work) else end }
 
     private fun change(id: String, f: (KnownComputer) -> KnownComputer) = copy(computers = computers.map { if (it.id == id) f(it) else it })
+
+    private companion object { val WAYS = listOf("direct:", "iroh://") }
 }

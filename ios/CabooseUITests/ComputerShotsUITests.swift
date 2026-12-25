@@ -138,6 +138,26 @@ final class ComputerShotsUITests: ScreenTest {
         }
     }
 
+    /// Any file of the computer, once somebody there switched it on.
+    private func allMyFiles() {
+        folders("fetch"); seen("Or switch on All my files"); XCTAssertFalse(button("All my files").exists); shots("90-all-files-off")
+        folders("anyfile"); seen("Find any file and open it here"); shots("91-all-files-on")
+        tap("All my files"); seen("Only you see what is found."); shots("92-search")
+        search("notes"); seen("Home / Documents / House"); tap("Notes.txt"); seen("Water the plants."); back()
+        search("nothing"); seen("No file with that name"); shots("94-nothing-found")
+        folders("anyfile+toomany"); tap("All my files"); search("e"); seen("Home / Downloads"); shots("93-found")
+        folders("anyfile+nohand"); tap("All my files"); search("notes"); tap("Notes.txt"); seen("You did not confirm it."); XCTAssert(button("Try again").exists); shots("95-not-confirmed")
+        folders("anyfile+tooold"); tap("All my files"); search("notes"); tap("Notes.txt"); seen("What was found is too old by now."); XCTAssertFalse(button("Try again").exists); shots("96-too-old")
+        folders("anyfile+nolock"); tap("All my files"); seen("This phone needs a code for this."); shots("98-no-screen-lock")
+    }
+    private func search(_ words: String) {
+        let box = app.textFields["Find a file"].exists ? app.textFields["Find a file"] : app.searchFields["Find a file"]
+        XCTAssert(box.waitForExistence(timeout: patience)); if button("Clear").exists { button("Clear").tap() }
+        box.tap(); box.typeText(words + "\n")
+    }
+    /// The way back from "Not this one".
+    private func refused() { connected("refused"); seen("This phone does not use Fernwood AI."); shots("99-refused"); tap("Use it again"); XCTAssert(button("Use it again").waitForNonExistence(timeout: patience)) }
+
     private func dark() { theme = "dark"; large = true }
     func testConnectLight() { connect() }
     func testConnectDarkLargest() { dark(); connect() }
@@ -154,6 +174,11 @@ final class ComputerShotsUITests: ScreenTest {
     func testFileDarkLargest() { dark(); aFile() }
     func testNoFileLight() { noFile() }
     func testNoFileDarkLargest() { dark(); noFile() }
+
+    func testAllMyFilesLight() { allMyFiles() }
+    func testAllMyFilesDarkLargest() { dark(); allMyFiles() }
+    func testRefusedLight() { refused() }
+    func testRefusedDarkLargest() { dark(); refused() }
 
     /// Without the switch, which is all that a release has, there is no row.
     func testNoRowWithoutTheSwitch() { start(nil); XCTAssert(button("Connections").waitForExistence(timeout: patience)); XCTAssertFalse(button("Your computer").exists) }

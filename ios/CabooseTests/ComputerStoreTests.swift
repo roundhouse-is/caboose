@@ -67,6 +67,16 @@ import Testing
         #expect(try opened().book["c-1"]?.access == .removed(.init(until: 900)))
     }
 
+    @Test func whereItIsAndWhoWasShownStayOverARestart() throws {
+        let store = try paired()
+        let state = try #require(ContractReading.read(ComputerState.self, #"{"news":1,"computer":{"system":"linux"},"you":{"may":{"type":"onlyAi"},"paused":false},"others":[],"ai":{"state":{"type":"ready"},"room":0,"answers":{"type":"nobody"},"photos":{"type":"nobody"},"voice":{"type":"nobody"},"aloud":{"type":"nobody"},"pictures":{"type":"nobody"}},"can":[],"services":[],"folders":[],"works":[],"asks":[],"ways":["direct:192.0.2.7:5186"]}"#))
+        // A file without them is one of an earlier version of the app.
+        #expect(try !text().contains("ways") && !text().contains("services"))
+        #expect(try opened().book["c-1"]?.ways == nil && opened().book["c-1"]?.services == [])
+        try hear(store) { _ = $0.hears("c-1", .state(state), now: 110); $0.sees("c-1", service: "4") }
+        #expect(try opened().book["c-1"]?.ways == ["direct:192.0.2.7:5186"] && opened().book["c-1"]?.services == ["4"])
+    }
+
     /// The phone must not say `seen` for something that the disk does not know.
     @Test func aChangeThatIsNotSavedDidNotHappen() throws {
         let store = try paired()

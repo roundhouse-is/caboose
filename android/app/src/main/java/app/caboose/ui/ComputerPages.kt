@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.border
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,9 +40,11 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -50,6 +54,8 @@ import app.caboose.agent.ContextEngine
 import app.caboose.computer.ComputerBuild
 import app.caboose.computer.ComputerCan
 import app.caboose.computer.ComputerDesk
+import app.caboose.computer.ComputerFetch
+import app.caboose.computer.ComputerFoundFile
 import app.caboose.computer.ComputerItem
 import app.caboose.computer.ComputerListing
 import app.caboose.computer.ComputerMeeting
@@ -146,7 +152,8 @@ fun ComputerPages(onBack: () -> Unit) {
             "connect" -> ConnectPage(store, told, known.all.isEmpty(), id.ifEmpty { null }, names, leaving != null, fault, ::pop, onRemove = { leave(it, told = false) }) { home() }
             "all" -> AllPage(known.all, names, told, ::pop, onOpen = { push("one:$it") }) { push("connect") }
             "one" -> OnePage(id, name, told, leaving != null, fault, ::pop, onOpen = ::push, onDelete = { leave(id, told = false) }, onAgain = { push("connect:$id") }) { push("connect") }
-            "folders" -> FoldersPage(id, name, ::pop) { push("folder:$id:$it") }
+            "folders" -> FoldersPage(id, name, ::pop, onAny = { push("any:$id") }) { push("folder:$id:$it") }
+            "any" -> AnyFilePage(id, name, ::pop)
             "folder" -> FolderPage(id, folder, name, ::pop)
             "leave" -> LeavePage(id, name, leaving != null, fault, ::pop) { leave(id, told = true) }
         }
@@ -339,11 +346,29 @@ private fun OnePage(id: String, name: String, note: String, leaving: Boolean, fa
         val folders = view.folders
         if (folders != null && ComputerCan.Folders in view.can) Panel { RowInto(ComputerPageWords.FOLDERS, ComputerPageWords.foldersRow(view.computer?.state?.ownFolder != null, folders.size)) { onOpen("folders:$id") } }
         ComputerPageWords.also(view.computer?.state?.others.orEmpty().map { it.name }).takeIf { it.isNotEmpty() }?.let { Text(it, style = T.small, color = C.text2) }
+        Refused(desk, view, name)
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlineButton(ComputerPageWords.ADD_COMPUTER, Modifier.fillMaxWidth(), onClick = onAdd)
             OutlineButton(ComputerPageWords.DISCONNECT, Modifier.fillMaxWidth(), C.accentText) { onOpen("leave:$id") }
         }
     }
+}
+
+/** The services that this phone said "Not this one" to, each with the way back. */
+@Composable
+private fun Refused(desk: ComputerDesk, view: ComputerDesk.View, name: String) {
+    val scope = rememberCoroutineScope()
+    var going by remember { mutableStateOf(false) }
+    var said by remember { mutableStateOf<ComputerDesk.Said?>(null) }
+    for (service in view.refused) key(service.service) {
+        Panel {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(ComputerWords.refused(service), style = T.bold, color = C.text)
+                OutlineButton(ComputerWords.USE_AGAIN, enabled = !going && view.reach == ComputerDesk.Reach.Here) { going = true; scope.launch { try { said = desk.use(service.service, yes = true) } finally { going = false } } }
+            }
+        }
+    }
+    if (view.refused.isNotEmpty()) said?.let { ComputerPageWords.said(it, name, seconds()) }?.let { Said(it) }
 }
 
 @Composable
@@ -366,7 +391,7 @@ private fun LeavePage(id: String, name: String, going: Boolean, fault: Boolean, 
 // ---------- Its folders ----------
 
 @Composable
-private fun FoldersPage(id: String, name: String, onBack: () -> Unit, onOpen: (String) -> Unit) {
+private fun FoldersPage(id: String, name: String, onBack: () -> Unit, onAny: () -> Unit, onOpen: (String) -> Unit) {
     val ctx = LocalContext.current
     val desk = remember(id) { ComputerDesk.of(ctx, id) }
     val view = desk(desk)
@@ -388,7 +413,11 @@ private fun FoldersPage(id: String, name: String, onBack: () -> Unit, onOpen: (S
         } else Panel {
             folders.forEachIndexed { i, f -> key(f.id) { if (i > 0) Rule(); RowInto(f.name, ComputerPageWords.detail(f, seconds()), dim = !here || f.away != null) { onOpen(f.id) } } }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { Text(ComputerPageWords.ADD_THERE, style = T.bold, color = C.text); Text(ComputerPageWords.ADD_THERE_HOW, style = T.small, color = C.text2) }
+        if (view.allFiles == true) Panel { RowInto(ComputerPageWords.ALL_FILES, ComputerPageWords.ALL_FILES_HOW, dim = !here, onClick = onAny) }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(ComputerPageWords.ADD_THERE, style = T.bold, color = C.text); Text(ComputerPageWords.ADD_THERE_HOW, style = T.small, color = C.text2)
+            if (view.allFiles == false) Text(ComputerPageWords.ALL_FILES_THERE, style = T.small, color = C.text2)
+        }
         Text(ComputerPageWords.ASKS, style = T.small, color = C.text2)
     }
 }
@@ -421,7 +450,7 @@ private fun FolderPage(id: String, folder: String, name: String, onBack: () -> U
     // A tap opens it, and nothing else does: after a restart the page stands at the list again.
     var opened by remember { mutableStateOf<ComputerItem?>(null) }
     val scroll = remember(path) { ScrollState(0) }
-    opened?.let { ComputerFilePage(desk, folder, it, name) { opened = null }; return }
+    opened?.let { file -> ComputerFilePage(desk, file, name, { ComputerFetch.of(it, desk, folder, file) }) { opened = null }; return }
     ComputerPage(title, ::up, scroll = scroll) {
         if (view.reached) ComputerPageWords.top(standing ?: Standing.Ready, name, 0, seconds())?.let { Said(it) }
         val many = (if (own) view.computer?.state?.ownFolder?.things else shared?.files) ?: 0
@@ -450,16 +479,56 @@ private fun FolderPage(id: String, folder: String, name: String, onBack: () -> U
         dismissButton = { TextAction(ComputerPageWords.KEEP, C.text) { asks = false } })
 }
 
+/** Any file of the computer, as long as somebody there lets this phone. Only the person sees what is found, and confirms each file. */
+@Composable
+private fun AnyFilePage(id: String, name: String, onBack: () -> Unit) {
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val keys = LocalSoftwareKeyboardController.current
+    val desk = remember(id) { ComputerDesk.of(ctx, id) }
+    val view = desk(desk)
+    val network by GatewayLink.network.collectAsStateWithLifecycle()
+    val standing = view.standing(network, seconds())?.worker
+    val key = remember { ComputerBuild.pickKey ?: PhonePickKey(ctx) }
+    val locks by produceState<Boolean?>(null) { value = key.public() != null }
+    var words by rememberSaveable { mutableStateOf("") }
+    var going by remember { mutableStateOf(false) }
+    var said by remember { mutableStateOf<ComputerDesk.Said?>(null) }
+    // A tap opens it, and nothing else does.
+    var opened by remember { mutableStateOf<Pair<String, ComputerFoundFile>?>(null) }
+    // Switched on again there: what was said before that counts for nothing.
+    LaunchedEffect(view.allFiles) { if (said == ComputerDesk.Said.NotSwitchedOn) said = null }
+    fun search() {
+        if (going || words.isBlank()) return
+        going = true; said = null; keys?.hide()
+        scope.launch { said = key.public()?.let { desk.find(words, it) } ?: ComputerDesk.Said.Failed; going = false }
+    }
+    opened?.let { file -> ComputerFilePage(desk, file, name, { ComputerFetch.of(it, desk, id, file.first, file.second, key, name) }) { opened = null }; return }
+    ComputerPage(ComputerPageWords.ALL_FILES, onBack) {
+        Top(desk, view, standing, name)
+        val off = view.allFiles != true || said == ComputerDesk.Said.NotSwitchedOn
+        if (off) { ComputerPageWords.said(ComputerDesk.Said.NotSwitchedOn, name, seconds())?.let { Said(it) }; return@ComputerPage }
+        if (locks == false) { Said(ComputerPageWords.noLock); return@ComputerPage }
+        FindBox(words, ::search) { words = it }
+        PrimaryButton(ComputerPageWords.SEARCH, Modifier.fillMaxWidth(), enabled = !going && words.isNotBlank() && locks == true, onClick = ::search)
+        if (going) TaskLine(ComputerPageWords.searching(name))
+        said?.let { ComputerPageWords.said(it, name, seconds()) }?.let { Said(it) }
+        val found = (said as? ComputerDesk.Said.Found)?.found
+        if (found == null) { Text(ComputerPageWords.ALL_FILES_SEEN, style = T.small, color = C.text2); return@ComputerPage }
+        if (found.files.isEmpty()) Text(ComputerPageWords.NOTHING_FOUND, style = T.body, color = C.text, modifier = Told)
+        else Panel { found.files.forEachIndexed { i, f -> key(f.file) { if (i > 0) Rule(); RowInto(f.name, ComputerPageWords.detail(f)) { opened = found.list to f } } } }
+        found.notAll?.let { Text(ComputerPageWords.notAll(it), style = T.small, color = C.text2) }
+    }
+}
+
 /** One step into a folder. The path goes back to the computer as it came, and only the name is for the eye. */
 @kotlinx.serialization.Serializable
 private data class ComputerStep(val name: String, val path: String) : java.io.Serializable
 
 @Composable
-private fun FindBox(words: String, onWords: (String) -> Unit) =
+private fun FindBox(words: String, onSearch: (() -> Unit)? = null, onWords: (String) -> Unit) =
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).background(C.surface, CardShape).border(2.dp, C.edge, CardShape).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Image(rememberVectorPainter(Ic.Search), null, colorFilter = ColorFilter.tint(C.text2), modifier = Modifier.size(iconSize(20)))
         Box(Modifier.weight(1f)) {
             if (words.isEmpty()) Text(ComputerPageWords.FIND, style = T.body, color = C.text3)
-            BasicTextField(words, onWords, textStyle = T.body.copy(color = C.text), singleLine = true, cursorBrush = SolidColor(C.accent), modifier = Modifier.fillMaxWidth().semantics { contentDescription = ComputerPageWords.FIND })
+            BasicTextField(words, onWords, textStyle = T.body.copy(color = C.text), singleLine = true, keyboardOptions = KeyboardOptions(imeAction = if (onSearch != null) ImeAction.Search else ImeAction.Default), keyboardActions = KeyboardActions(onSearch = { onSearch?.invoke() }), cursorBrush = SolidColor(C.accent), modifier = Modifier.fillMaxWidth().semantics { contentDescription = ComputerPageWords.FIND })
         }
     }

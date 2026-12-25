@@ -48,7 +48,7 @@ class ComputerPageWordsTest {
         val old = ComputerPageWords.old("Studio")
         assertEquals(all.getValue("words").jsonObject.mapValues { it.value.jsonPrimitive.content }, mapOf("compareHow" to ComputerPageWords.COMPARE_HOW, "needs" to ComputerPageWords.NEEDS, "needsHow" to ComputerPageWords.NEEDS_HOW,
             "replaces" to ComputerPageWords.replaces("Studio"), "old" to old.title, "oldHow" to old.rest,
-            "noFolders" to ComputerPageWords.NO_FOLDERS_HOW, "addThere" to ComputerPageWords.ADD_THERE, "addThereHow" to ComputerPageWords.ADD_THERE_HOW))
+            "noFolders" to ComputerPageWords.NO_FOLDERS_HOW, "addThere" to ComputerPageWords.ADD_THERE, "addThereHow" to ComputerPageWords.ADD_THERE_HOW, "allFiles" to ComputerPageWords.ALL_FILES, "allFilesThere" to ComputerPageWords.ALL_FILES_THERE))
     }
 
     @Test fun noTwoComputersLookTheSame() = of("names").forEach { c ->
@@ -78,6 +78,16 @@ class ComputerPageWordsTest {
         val fault = ComputerCallResult.Fault(ComputerFault(ComputerWhy.entries.first { it.string == c.word("why") }, c.num("seconds")?.toInt(), c.num("until")))
         val said = ComputerDesk.said(fault, c["inside"] != null, if (c["away"] != null) SharedFolder.Gone(c.num("since")) else null)
         assertEquals(c.toString(), c.line(), ComputerPageWords.said(said, "Studio", now, ZoneOffset.UTC))
+    }
+
+    @Test fun whatIsFoundAnywhereHasItsWords() {
+        of("anyFile").forEach { c ->
+            val said = ComputerDesk.anyFile(ComputerCallResult.Fault(ComputerFault(ComputerWhy.entries.first { it.string == c.word("why") })))
+            assertEquals("$c", c.line(), ComputerPageWords.said(said, "Studio", now, ZoneOffset.UTC))
+        }
+        assertEquals(ComputerNotAll.entries.map { it.string }, of("notAll").map { it.word("why") })
+        of("notAll").forEach { c -> assertEquals(c.word("shown"), ComputerPageWords.notAll(ComputerNotAll.entries.first { it.string == c.word("why") })) }
+        of("found").forEach { c -> assertEquals(c.word("shown"), ComputerPageWords.detail(ComputerFoundFile("l-1-0", "Plan.txt", c.getValue("place").jsonArray.map { it.jsonPrimitive.content }, c.num("bytes")!!, now))) }
     }
 
     /** A question is read as it comes, so one of a kind that is not known is among them. */

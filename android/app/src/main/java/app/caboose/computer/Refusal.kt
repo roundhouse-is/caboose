@@ -18,7 +18,7 @@ data class Refusal(val why: ComputerWhy, val seconds: Int? = null, val until: Lo
         Tell,
         /** It never came. Only then does the phone send it again by itself, with the same id. */
         SendAgain,
-        /** What the phone knows is old, such as a service that was removed. It takes the state, and sends nothing by itself. */
+        /** What the phone knows is old, such as a service that was removed. It takes the state, and sends it again only to whoever answers then. */
         TakeState,
     }
 

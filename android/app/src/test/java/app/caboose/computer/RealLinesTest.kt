@@ -380,6 +380,21 @@ class RealLinesTest {
         line.have(3, "p-1"); assertEquals("DELETE /caboose/3/parcel/p-1", computer.asked.last())
     }
 
+    /** The question goes as to any AI server, and the rest of a broken answer is asked for under its id. */
+    @Test fun anAnswerComesOverTheLineAndGoesOnWhereItBroke() = soon {
+        val lines = lines(); val computer = connected(lines); val line = lines.line(ID, "key-1")!!; val out = StringBuilder()
+        computer.more["completions"] = { Said(200, "ab", "cd").breaks() }; computer.headers.clear()
+        assertTrue(runCatching { line.question(3, "q-1", "{}", 0) { out.append(it.decodeToString()) } }.exceptionOrNull() is IOException)
+        assertEquals("POST /v1/chat/completions", computer.asked.last()); assertTrue(computer.headers.containsAll(listOf(Header("caboose-request", "q-1"), Header("caboose-keep", "1"))))
+        computer.more["q-1"] = { Said(200, "ef").ends() }; assertEquals(true, line.question(3, "q-1", null, 4) { out.append(it.decodeToString()) })
+        assertEquals("abcdef", out.toString()); assertEquals("GET /caboose/3/answer/q-1?from=4", computer.asked.last())
+        computer.more["completions"] = { Said(409, """{"error":{"type":"caboose","code":"changed"}}""").ends() }
+        assertEquals(ComputerWhy.Changed, (runCatching { line.question(3, "q-1", "{}", 0) { fail() } }.exceptionOrNull() as ComputerRefused).refusal.why)
+        // The fault of a service is not one of the computer.
+        computer.more["completions"] = { Said(429, """{"error":{"type":"rate_limit"}}""").ends() }; assertNull(line.question(3, "q-1", "{}", 0) { fail() })
+        val asked = computer.asked.size; assertNull(line.question(3, "../state", "{}", 0) { fail() }); assertEquals("an id that leads elsewhere", asked, computer.asked.size)
+    }
+
     /** A pause refuses the folders and ends a file on its way. What is listed stays, and what was refused comes once after it, by itself. */
     @Test fun aPauseTakesNothingAwayAndGoesOnOnceAfterIt() = soon {
         val lines = lines(); val computer = connected(lines); val desk = desk(lines); val until = NOW + 3600
@@ -426,8 +441,8 @@ class RealLinesTest {
     /** The computer reads a file to its end before it answers, which takes minutes for a large one on a slow disk. */
     @Test fun aFileIsWaitedForLongerThanAnythingElse() = soon {
         val lines = lines(); val computer = connected(lines); val desk = desk(lines); computer.bounds.clear()
-        desk.remove("f-9"); desk.open("f-1", "Plan.txt"); desk.list("f-1", "")
-        assertEquals(listOf(30_000L, 1_800_000L, 30_000L), computer.bounds)
+        desk.remove("f-9"); desk.open("f-1", "Plan.txt"); desk.list("f-1", ""); desk.take("l-1", "l-1-0", "proof")
+        assertEquals(listOf(30_000L, 1_800_000L, 30_000L, 1_800_000L), computer.bounds)
     }
 
     @Test fun whatIsTooLargeIsSaid() = soon {

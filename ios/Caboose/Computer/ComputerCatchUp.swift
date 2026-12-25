@@ -9,6 +9,10 @@ nonisolated protocol ComputerLine: Sendable {
     /// The bytes of a parcel, beginning at `from`, each piece as it comes. It throws when the line breaks in the middle, and what `take` throws.
     /// False when the computer does not have the parcel any more, and nil when it cannot be read or this line has no files.
     func parcel(_ contract: Int, _ parcel: ComputerId, from: Int64, take: @escaping @MainActor (Data) async throws -> Void) async throws -> Bool?
+    /// The question `id`, or without a `body` the rest of its answer beginning at `from`, each piece as it comes. True when that was all of it. It
+    /// throws when the line breaks in the middle, and `ComputerRefused` when the computer says why there is no more. Nil when it cannot be read or
+    /// this line has no questions.
+    func question(_ contract: Int, _ id: ComputerId, _ body: String?, from: Int, take: @escaping @MainActor (Data) async throws -> Void) async throws -> Bool?
     /// The phone has the parcel, so the computer may let it go.
     func have(_ contract: Int, _ parcel: ComputerId) async throws
     /// Nobody asks over it any more: its key opens nothing, or this phone has let it go.
@@ -18,6 +22,7 @@ nonisolated protocol ComputerLine: Sendable {
 nonisolated extension ComputerLine {
     func call(_ contract: Int, _ call: ComputerCall) async throws -> ComputerCallResult? { try await self.call(contract, call, id: RequestId.new()) }
     func parcel(_ contract: Int, _ parcel: ComputerId, from: Int64, take: @escaping @MainActor (Data) async throws -> Void) async throws -> Bool? { nil }
+    func question(_ contract: Int, _ id: ComputerId, _ body: String?, from: Int, take: @escaping @MainActor (Data) async throws -> Void) async throws -> Bool? { nil }
     func have(_ contract: Int, _ parcel: ComputerId) async throws {}
     func close() {}
 }

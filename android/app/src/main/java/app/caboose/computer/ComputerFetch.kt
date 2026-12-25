@@ -242,7 +242,13 @@ class ComputerFetch(
             b.copyOf(n)
         }
 
-        fun of(ctx: Context, desk: ComputerDesk, folder: ComputerId, item: ComputerItem) = ComputerFetch(item, { desk.open(folder, item.path) }, desk::bytes, desk::have,
+        fun of(ctx: Context, desk: ComputerDesk, folder: ComputerId, item: ComputerItem) = of(ctx, desk, item) { desk.open(folder, item.path) }
+        /** One that was found anywhere. The person confirms it each time that the computer is asked for it. */
+        fun of(ctx: Context, desk: ComputerDesk, computer: ComputerId, list: ComputerId, file: ComputerFoundFile, key: PickKey, from: String) = of(ctx, desk, ComputerItem(file.name, file.name, null, file.bytes, file.changed)) {
+            val proof = ContractRules.pickText(computer, list, file.file)?.let { key.sign(it, file.name, from) }
+            if (proof == null) ComputerDesk.Said.NotConfirmed else desk.take(list, file.file, proof)
+        }
+        private fun of(ctx: Context, desk: ComputerDesk, item: ComputerItem, ask: suspend () -> ComputerDesk.Said) = ComputerFetch(item, ask, desk::bytes, desk::have,
             File(folder(ctx), "${System.nanoTime()}"), { ComputerBuild.free ?: ctx.cacheDir.usableSpace }, { ComputerBuild.mobile ?: ctx.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered },
             { f -> BitmapFactory.Options().apply { inJustDecodeBounds = true; BitmapFactory.decodeFile(f.path, this) }.outWidth > 0 }, desk::paused)
     }

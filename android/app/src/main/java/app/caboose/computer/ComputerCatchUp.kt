@@ -22,6 +22,12 @@ interface ComputerLine {
      * does not have the parcel any more, and null when it cannot be read or this line has no files.
      */
     suspend fun parcel(contract: Int, parcel: ComputerId, from: Long, take: suspend (ByteArray) -> Unit): Boolean? = null
+    /**
+     * The question [id], or without a [body] the rest of its answer beginning at [from], each piece as it comes. True when that was all of it.
+     * [IOException] when the line breaks in the middle, and [ComputerRefused] when the computer says why there is no more. Null when it cannot be
+     * read or this line has no questions.
+     */
+    suspend fun question(contract: Int, id: ComputerId, body: String?, from: Long, take: suspend (ByteArray) -> Unit): Boolean? = null
     /** The phone has the parcel, so the computer may let it go. */
     suspend fun have(contract: Int, parcel: ComputerId) {}
     /** Nobody asks over it any more: its key opens nothing, or this phone has let it go. */

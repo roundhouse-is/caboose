@@ -212,8 +212,16 @@ actor ComputerPart {
         self.item = item; self.ask = ask; self.bytes = bytes; self.have = have; self.part = part; self.free = free; self.mobile = mobile; self.paused = paused
         name = ComputerFileRules.name(item.name); total = item.bytes
     }
-    convenience init(_ desk: ComputerDesk, _ folder: ComputerId, _ item: ComputerItem) {
-        self.init(item, ask: { await desk.open(folder, item.path) }, bytes: { await desk.bytes($0, from: $1, take: $2) }, have: { await desk.have($0) }, part: .new(),
+    convenience init(_ desk: ComputerDesk, _ folder: ComputerId, _ item: ComputerItem) { self.init(desk, item) { await desk.open(folder, item.path) } }
+    /// One that was found anywhere. The person confirms it each time that the computer is asked for it.
+    convenience init(_ desk: ComputerDesk, computer: ComputerId, list: ComputerId, _ file: ComputerFoundFile, key: any PickKey, from: String) {
+        self.init(desk, ComputerItem(name: file.name, path: file.name, files: nil, bytes: file.bytes, changed: file.changed)) {
+            guard let text = ContractRules.pickText(computer: computer, list: list, file: file.file), let proof = await key.sign(text, file: file.name, from: from) else { return .notConfirmed }
+            return await desk.take(list, file.file, proof: proof)
+        }
+    }
+    private convenience init(_ desk: ComputerDesk, _ item: ComputerItem, ask: @escaping () async -> ComputerDesk.Said) {
+        self.init(item, ask: ask, bytes: { await desk.bytes($0, from: $1, take: $2) }, have: { await desk.have($0) }, part: .new(),
                   free: { ComputerBuild.free ?? Self.room }, mobile: { if let set = ComputerBuild.mobile { set } else { await Self.costs() } }, paused: { await desk.paused() })
     }
     private static var room: Int64 { (try? URL.cachesDirectory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage ?? .max }

@@ -3,6 +3,7 @@ package app.caboose.computer
 import androidx.test.platform.app.InstrumentationRegistry
 import app.caboose.data.Opened
 import app.caboose.net.Http
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -11,6 +12,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
@@ -46,6 +48,10 @@ class RealLineTalkTest {
         suspend fun square(): String { intends("addPhone"); return soon { step?.get("link")?.jsonPrimitive?.contentOrNull?.ifEmpty { null } } }
         suspend fun words() = soon { step?.get("words")?.let { it as? JsonArray }?.map { it.jsonPrimitive.content } }
         suspend fun confirms() { soon { Unit.takeIf { step?.get("kind")?.jsonPrimitive?.content == "confirm" } }; intends("yes") }
+        suspend fun addsAService() {
+            intends("addService"); intends("moreBrands"); intends("pickBrand", ""","id":"fernwood""""); intends("tryKey", ""","key":"fw-example-key"""")
+            happens("timePasses", ""","seconds":10"""); soon { Unit.takeIf { step?.get("kind")?.jsonPrimitive?.content == "works" } }; intends("yes")
+        }
         fun isPriyas() = intends("join", ""","name":"Priya","firstName":null,"may":{"kind":"ownThings","fetch":false},"leaves":false""")
         val phones get() = view.getValue("phones").jsonArray.map { it.jsonObject.getValue("id").jsonPrimitive.long }
     }
@@ -172,6 +178,46 @@ class RealLineTalkTest {
         withTimeout(60_000) { while (store.book[id]!!.state?.can?.contains("chat") != true) { desk.refresh(); delay(200) } }
         assertTrue("${desk.view.value.can}", desk.view.value.can.none { it == ComputerCan.Chat || it == ComputerCan.Services }); says("it could answer now, and is not asked: ${store.book[id]!!.state?.can}")
         until("after its restart", here)
+
+        // A service answers there. Its name comes before the question, and nothing is sent without it.
+        one.addsAService(); until("a service that answers") { v -> v.computer?.let(WhoAnswers::of) is WhoAnswers.NotSeen }
+        val question = Json.parseToJsonElement("""{"stream":true,"messages":[{"role":"user","content":"Hello"}]}""").jsonObject
+        suspend fun asks(request: String, by: ComputerDesk = desk, took: (Int) -> Unit = {}) = by.ask(request, question) { took(it.size) }
+        val service = (asks("q-1") { throw AssertionError("an answer to nothing") } as Asked.NotSeen).by.also { assertTrue(it.mayRefuse) }.service
+        says("before the question: ${ComputerWords.answers(service, desk.view.value.computer!!.name)}"); val (number, model) = service.service to "service/${service.service}"
+        desk.sees(number); var got = 0; assertEquals(Asked.Whole, asks("q-1") { got += it }); assertTrue(got > 100); says("$model answered with $got bytes")
+        assertEquals("a kept answer is not asked twice", ComputerWhy.Expired, (asks("q-1") as? Asked.Not)?.refusal?.why)
+
+        // "Not this one", and back.
+        assertEquals(ComputerDesk.Said.Done, desk.use(number, yes = false)); assertEquals(listOf(number), desk.view.value.refused.map { it.service })
+        val instead = WhoAnswers.of(desk.view.value.computer!!); assertNotEquals(WhoAnswers.Known(model), instead); says("not this one: $instead")
+        assertEquals(ComputerDesk.Said.Done, desk.use(number, yes = true)); assertEquals(WhoAnswers.Known(model), WhoAnswers.of(desk.view.value.computer!!)); says("and taken back")
+
+        // It is removed there while it answers, and then this phone asks with what it knew before.
+        val knew = ComputerDesk(store, id, lines::line, now = ::now); assertEquals(WhoAnswers.Known(model), WhoAnswers.of(knew.view.value.computer!!))
+        one.holds(true); val first = CompletableDeferred<Unit>(); val under = async(Dispatchers.IO) { asks("q-2") { first.complete(Unit) } }
+        // It says no word before the end, so there is nothing to begin with when its service goes.
+        val wordless = async(Dispatchers.IO) { desk.ask("q-4", JsonObject(question + ("stream" to JsonPrimitive(false)))) {} }
+        withTimeout(60_000) { first.await(); while (withTimeoutOrNull(1_000) { runCatching { calls.question(3, "q-4", null, 0) {} } } != null) delay(50) }; one.intends("removeService", ""","service":$number"""); one.intends("yes")
+        val (begun, ended) = withTimeout(60_000) { under.await() to wordless.await() }; one.holds(false)
+        assertEquals("$begun", ComputerWhy.Failed, (begun as? Asked.Not)?.refusal?.why)
+        assertEquals("$ended", ComputerWhy.ServiceEnded, (ended as? Asked.Not)?.refusal?.why); says(ComputerPageWords.notAnswered(ended as Asked.Not, "Home computer", now()).title)
+        assertEquals(WhoAnswers.Known(model), WhoAnswers.of(knew.view.value.computer!!)); val then = asks("q-3", knew)
+        assertNotEquals("the state is a new one", WhoAnswers.Known(model), WhoAnswers.of(knew.view.value.computer!!)); says("a question for one that is gone: $then")
+
+        // "All my files" is off until somebody there switches it on, and then works at once.
+        val pair = java.security.KeyPairGenerator.getInstance("EC").apply { initialize(java.security.spec.ECGenParameterSpec("secp256r1")) }.generateKeyPair(); val code = java.util.Base64.getEncoder()
+        val hand = object : PickKey {
+            override suspend fun public() = code.encodeToString(pair.public.encoded)
+            override suspend fun sign(text: String, file: String, from: String) = code.encodeToString(java.security.Signature.getInstance("SHA256withECDSA").run { initSign(pair.private); update(text.toByteArray()); sign() })
+        }
+        assertEquals(false, desk.view.value.allFiles); assertEquals(ComputerDesk.Said.NotSwitchedOn, desk.find("contract", hand.public()))
+        one.intends("setFetch", ""","phone":$phone,"on":true"""); one.intends("yes"); one.intends("no"); until("all my files is on") { it.allFiles == true }
+        val found = (desk.find("contract", hand.public()) as ComputerDesk.Said.Found).found; says("found: ${found.files.map(ComputerPageWords::detail)}"); val one1 = found.files.first()
+        assertEquals("a proof for another one", ComputerDesk.Said.Failed, desk.take(found.list, one1.file, hand.sign(ContractRules.pickText(id, found.list, found.files[1].file)!!, "", "")))
+        val any = ComputerFetch.of(ctx, desk, id, found.list, one1, hand, "Home computer"); any.go()
+        assertEquals("${any.step.value}", one1.bytes, (any.step.value as? ComputerFetch.Step.Here)?.bytes); any.close(); says("a file from anywhere: ${one1.bytes} bytes")
+        one.intends("setFetch", ""","phone":$phone,"on":false"""); until("all my files is off") { it.allFiles == false }
 
         // A second computer.
         val second = connects(two); assertNotEquals(id, second); assertEquals(2, store.book.computers.size)

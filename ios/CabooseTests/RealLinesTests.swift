@@ -469,6 +469,24 @@ private final class Here {}
         two.cancel(); try await waits.value
     }
 
+    /// The question goes as to any AI server, and the rest of a broken answer is asked for under its id.
+    @Test func anAnswerComesOverTheLineAndGoesOnWhereItBroke() async throws {
+        let rig = try Rig(), store = store(), computer = try await connected(rig, store), line = try rig.line(), out = Watched("")
+        let take: @MainActor (Data) async throws -> Void = { d in out.change { $0 += String(decoding: d, as: UTF8.self) } }
+        computer.its.change { $0.headers = []; $0.more["completions"] = { _ in Said(200, "ab", "cd").breaks() } }
+        await #expect(throws: URLError.self) { try await line.question(3, "q-1", "{}", from: 0, take: take) }
+        #expect(computer.its.value.asked.last == "POST /v1/chat/completions")
+        for h in [Header(name: "caboose-request", value: "q-1"), Header(name: "caboose-keep", value: "1")] { #expect(computer.its.value.headers.contains(h)) }
+        computer.its.change { $0.more["q-1"] = { _ in Said(200, "ef").ends() } }; #expect(try await line.question(3, "q-1", nil, from: 4, take: take) == true)
+        #expect(out.value == "abcdef"); #expect(computer.its.value.asked.last == "GET /caboose/3/answer/q-1?from=4")
+        computer.its.change { $0.more["completions"] = { _ in Said(409, #"{"error":{"type":"caboose","code":"changed"}}"#).ends() } }
+        do { _ = try await line.question(3, "q-1", "{}", from: 0, take: take); Issue.record("it was refused") } catch let e as ComputerRefused { #expect(e.refusal.why == .changed) }
+        // The fault of a service is not one of the computer.
+        computer.its.change { $0.more["completions"] = { _ in Said(429, #"{"error":{"type":"rate_limit"}}"#).ends() } }; #expect(try await line.question(3, "q-1", "{}", from: 0, take: take) == nil)
+        let asked = computer.its.value.asked.count
+        #expect(try await line.question(3, "../state", "{}", from: 0, take: take) == nil); #expect(computer.its.value.asked.count == asked, "an id that leads elsewhere")
+    }
+
     @Test func aFileComesInPiecesAndGoesOnFromWhereItWas() async throws {
         let rig = try Rig(), store = store(), line = try rig.line(), computer = try rig.computer(), out = Watched("")
         let take: @MainActor (Data) async throws -> Void = { d in out.change { $0 += String(decoding: d, as: UTF8.self) } }
@@ -543,8 +561,8 @@ private final class Here {}
     @Test func aFileIsWaitedForLongerThanAnythingElse() async throws {
         let rig = try Rig(), store = store(), computer = try await connected(rig, store), desk = desk(rig, store)
         computer.its.change { $0.bounds = [] }
-        _ = await desk.remove("f-9"); _ = await desk.open("f-1", "Plan.txt"); _ = await desk.list("f-1", "")
-        #expect(computer.its.value.bounds == [30_000, 1_800_000, 30_000])
+        _ = await desk.remove("f-9"); _ = await desk.open("f-1", "Plan.txt"); _ = await desk.list("f-1", ""); _ = await desk.take("l-1", "l-1-0", proof: "proof")
+        #expect(computer.its.value.bounds == [30_000, 1_800_000, 30_000, 1_800_000])
     }
 
     @Test func whatIsTooLargeIsSaid() async throws {

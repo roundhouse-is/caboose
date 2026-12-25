@@ -72,6 +72,20 @@ class ComputerFetchTest {
     private val ComputerFetch.why get() = (step.value as ComputerFetch.Step.Not).why
     private val ComputerFetch.here get() = step.value as ComputerFetch.Step.Here
 
+    /** Any file of the computer: found, confirmed by the person, and then fetched like one of a folder. */
+    @Test fun aFileFromAnywhereComesOnlyWithTheHandOfThePerson() = runBlocking {
+        connect(); val desk = desk(); val mine = pretend.public()!!; val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<Application>()
+        fun fetch(f: ComputerFound) = ComputerFetch.of(ctx, desk, PretendComputers.FIRST, f.list, f.files.first(), pretend, "Studio")
+        suspend fun end(words: String, f: ComputerFetch): ComputerFetch.Step { pretend.set(words); f.go(); return f.step.value }
+        fun not(said: ComputerDesk.Said) = ComputerFetch.Step.Not(ComputerFetch.Why.There(said))
+        assertEquals(ComputerDesk.Said.NotSwitchedOn, desk.find("notes", mine))
+        pretend.set("anyfile"); val found = (desk.find("notes", mine) as ComputerDesk.Said.Found).found; assertEquals(listOf("Notes.txt"), found.files.map { it.name })
+        val one = fetch(found); assertEquals(not(ComputerDesk.Said.NotConfirmed), end("anyfile+nohand", one))
+        // The second try asks the person again.
+        val here = end("anyfile", one); assertTrue("$here", here is ComputerFetch.Step.Here); one.close()
+        assertEquals(not(ComputerDesk.Said.TooOld), end("anyfile+tooold", fetch(found))); assertEquals(not(ComputerDesk.Said.NotSwitchedOn), end("fetch", fetch(found)))
+    }
+
     @Test fun aTapBringsTheFileAndLeavingTakesItAway() = runBlocking {
         connect(); val f = fetch("Notes.txt"); assertEquals(emptyList<String>(), opened)
         f.go()
@@ -88,6 +102,15 @@ class ComputerFetchTest {
         assertEquals(48 * MB, f.here.file.length()); assertEquals(listOf(0L, 24 * MB), from); assertEquals(listOf(FILM), opened); assertEquals(ComputerFileRules.Kind.Other, f.here.kind)
     }
 
+    /** The system may stop the app in the background, so it can be in front again before it hears that the line broke. */
+    @Test fun aBreakThatIsHeardAfterComingBackGoesOnToo() = runBlocking {
+        connect(); pretend.set("slow"); val f = fetch(FILM)
+        val run = launch(Dispatchers.Default) { f.go() }
+        withTimeout(10_000) { f.step.first { it == ComputerFetch.Step.Going(24 * MB, 48 * MB) } }
+        f.back(); pretend.set(""); run.join()
+        assertEquals(48 * MB, f.here.file.length()); assertEquals(listOf(0L, 24 * MB), from); assertEquals(listOf(FILM), opened)
+    }
+
     /** The computer let the parcel go in the meantime. The part counts when the file there is still the same. */
     @Test fun aPartOfTheSameFileCountsUnderANewParcel() = runBlocking {
         connect(); var gone = false
@@ -102,15 +125,6 @@ class ComputerFetchTest {
         f.go(); assertEquals(ComputerFetch.Why.There(ComputerDesk.Said.NotReached), f.why)
         pretend.set(""); f.back(); assertEquals(PretendComputers.NOTES, f.here.file.readText())
         pretend.set("later"); val told = fetch("Notes.txt", dir = File(dir.newFolder(), "x")); told.go(); pretend.set(""); told.back()
-    /** The system may stop the app in the background, so it can be in front again before it hears that the line broke. */
-    @Test fun aBreakThatIsHeardAfterComingBackGoesOnToo() = runBlocking {
-        connect(); pretend.set("slow"); val f = fetch(FILM)
-        val run = launch(Dispatchers.Default) { f.go() }
-        withTimeout(10_000) { f.step.first { it == ComputerFetch.Step.Going(24 * MB, 48 * MB) } }
-        f.back(); pretend.set(""); run.join()
-        assertEquals(48 * MB, f.here.file.length()); assertEquals(listOf(0L, 24 * MB), from); assertEquals(listOf(FILM), opened)
-    }
-
         assertEquals("what the computer said stays", ComputerFetch.Why.There(ComputerDesk.Said.Later(240)), told.why)
     }
 

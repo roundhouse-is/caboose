@@ -33,6 +33,8 @@ nonisolated enum ComputerBuild {
     @MainActor static var mobile: Bool? { pretend?.mobile }
     /// What is free on this phone, in the place of the real number.
     @MainActor static var free: Int64? { pretend?.free }
+    /// In the place of the one that asks for face, finger or code, which a simulator has not.
+    static var pickKey: (any PickKey)? { pretend }
 
     static func address(_ given: String?) -> String? {
         var s = (given ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -47,6 +49,7 @@ nonisolated enum ComputerBuild {
     @MainActor static var standIn: (any ComputerStandIn)? { nil }
     @MainActor static var mobile: Bool? { nil }
     @MainActor static var free: Int64? { nil }
+    static var pickKey: (any PickKey)? { nil }
     static func line(_ id: ComputerId, _ key: String) -> (any ComputerLine)? { nil }
     #endif
 }

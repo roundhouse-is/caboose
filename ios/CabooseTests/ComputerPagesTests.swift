@@ -64,7 +64,7 @@ private final class Here {}
     @Test func bothPhonesSayTheSameAroundConnecting() throws {
         let all = try #require(pages()["words"]), old = ComputerPageWords.old("Studio")
         for (key, words) in ["compareHow": ComputerPageWords.compareHow, "needs": ComputerPageWords.needs, "needsHow": ComputerPageWords.needsHow, "replaces": ComputerPageWords.replaces("Studio"), "old": old.title, "oldHow": old.rest,
-                             "noFolders": ComputerPageWords.noFoldersHow, "addThere": ComputerPageWords.addThere, "addThereHow": ComputerPageWords.addThereHow] {
+                             "noFolders": ComputerPageWords.noFoldersHow, "addThere": ComputerPageWords.addThere, "addThereHow": ComputerPageWords.addThereHow, "allFiles": ComputerPageWords.allFiles, "allFilesThere": ComputerPageWords.allFilesThere] {
             #expect(all[key]?.text == words)
         }
     }
@@ -102,6 +102,21 @@ private final class Here {}
             let fault = ComputerFault(why: try #require(c["why"]?.text.flatMap(ComputerWhy.init)), seconds: c["seconds"]?.count, until: c["until"]?.count.map { Int64($0) })
             let said = ComputerDesk.said(.fault(fault), inside: c["inside"] != nil, away: c["away"] == nil ? nil : .init(since: c["since"]?.count))
             #expect(ComputerPageWords.said(said, "Studio", now: now, zone: .gmt) == line(c), "\(c)")
+        }
+    }
+
+    @Test func whatIsFoundAnywhereHasItsWords() throws {
+        let now = try #require(pages()["now"]?.count)
+        for c in try of("anyFile") {
+            let said = ComputerDesk.anyFile(.fault(.init(why: try #require(c["why"]?.text.flatMap(ComputerWhy.init)), seconds: nil, until: nil)))
+            #expect(ComputerPageWords.said(said, "Studio", now: now, zone: .gmt) == line(c), "\(c)")
+        }
+        let all = try of("notAll")
+        #expect(all.count == 3)
+        for c in all { #expect(try ComputerPageWords.notAll(#require(c["why"]?.text.flatMap(ComputerNotAll.init))) == c["shown"]?.text) }
+        for c in try of("found") {
+            let file = ComputerFoundFile(file: "l-1-0", name: "Plan.txt", place: c["place"]?.items?.compactMap(\.text) ?? [], bytes: Int64(c["bytes"]?.count ?? 0), changed: Int64(now))
+            #expect(ComputerPageWords.detail(file) == c["shown"]?.text)
         }
     }
 
@@ -283,6 +298,13 @@ private final class Here {}
         guard case .folderAway = await desk.list("f-2", "") else { Issue.record("it is not away"); return }
         #expect(await desk.remove("f-2") == .done)
         #expect(desk.view.folders?.map(\.id) == ["f-1", "f-3"])
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aServiceThatThisPhoneRefusedCanBeTakenBack() async throws {
+        let pretend = PretendComputers("refused"); await scan(pretend)
+        let desk = desk(pretend); await desk.refresh()
+        #expect(desk.view.refused.map(ComputerWords.refused) == ["This phone does not use Fernwood AI."])
+        #expect(await desk.use("4", yes: true) == .done); #expect(desk.view.refused.isEmpty)
     }
 
     /// It says one thing to every call.

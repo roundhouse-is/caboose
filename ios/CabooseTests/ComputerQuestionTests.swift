@@ -1,0 +1,148 @@
+import Foundation
+import Synchronization
+import Testing
+@testable import Caboose
+
+private final class Here {}
+
+/// Who answers a question to a computer is shown before the first one goes there, held by `computer/answers.json`. The Android app has the same tests.
+@MainActor final class ComputerQuestionTests {
+    private let home = URL.temporaryDirectory.appending(path: "question-\(UUID().uuidString)")
+    deinit { try? FileManager.default.removeItem(at: home) }
+    private nonisolated static let now = 1_798_051_320
+    private let question = [JSON.Field("ask", .string("hello"))]
+
+    private func vector(_ name: String) throws -> JSON {
+        let at = try #require(Bundle(for: Here.self).url(forResource: name, withExtension: "json", subdirectory: "computer"))
+        return try #require(JSON.parse(String(contentsOf: at, encoding: .utf8)))
+    }
+    private func laid(_ under: JSON?, _ over: JSON) -> JSON {
+        guard case .object(let old)? = under, case .object(let new) = over, over["type"] == nil else { return over }
+        return .object(old.filter { o in !new.contains { $0.key == o.key } } + new.map { n in .init(n.key, laid(under?[n.key], n.value)) })
+    }
+    private func state(_ over: JSON?) throws -> ComputerState { let over = try #require(over), all = laid(try vector("standing")["state"], over); return try #require(ContractReading.read(ComputerState.self, all.encoded)) }
+    private func words(_ j: JSON?) -> [String] { j?.items?.compactMap(\.text) ?? [] }
+    private func who() throws -> [JSON] { try #require(vector("answers")["who"]?.items) }
+
+    @Test func aNameIsShownBeforeTheFirstQuestionGoesThere() throws {
+        let cases = try who()
+        #expect(cases.count == 14)
+        for c in cases {
+            let name = Comment(rawValue: c["name"]?.text ?? "")
+            var known = KnownComputer(id: "c-1", pairing: "p-1", name: nil)
+            known.state = try state(c["state"]); known.services = Set(words(c["shown"]))
+            var model: String?, not: WhoAnswers.NotSeen?, nobody = false
+            switch WhoAnswers.of(known) { case .known(let m): model = m; case .notSeen(let n): not = n; case .nobody: nobody = true }
+            #expect(model == c["model"]?.text, name); #expect(not?.service.service == c["notSeen"]?.text, name)
+            #expect(not?.mayRefuse == c["mayRefuse"]?.flag, name); #expect(nobody == (c["nobody"] != nil), name)
+            if let not { let l = ComputerWords.answers(not.service, name: nil); #expect([l.title, l.rest] == words(c["line"]), name) }
+            #expect(WhoAnswers.refused(known.state).map(ComputerWords.refused) == words(c["refused"]), name)
+        }
+    }
+
+    /// A computer that says what stands in the case.
+    @MainActor private final class Scripted: ComputerLine {
+        let states: [ComputerState], replies: [JSON], hello: ComputerHello, calls: (ComputerCall) -> ComputerCallResult
+        private(set) var sent: [String] = [], ids: Set<String> = [], asked: [ComputerCall] = []
+        private var looks = 0
+        init(_ hello: ComputerHello, _ states: [ComputerState], _ replies: [JSON] = [], calls: @escaping (ComputerCall) -> ComputerCallResult = { _ in .done }) { self.hello = hello; self.states = states; self.replies = replies; self.calls = calls }
+        @MainActor func hello() async throws -> ComputerHello? { hello }
+        @MainActor func state(_ contract: Int) async throws -> ComputerState? { looks += 1; return states[min(looks, states.count) - 1] }
+        @MainActor func call(_ contract: Int, _ call: ComputerCall, id: String) async throws -> ComputerCallResult? { asked.append(call); return calls(call) }
+        @MainActor func question(_ contract: Int, _ id: ComputerId, _ body: String?, from: Int, take: @escaping @MainActor (Data) async throws -> Void) async throws -> Bool? {
+            let r = try #require(sent.count < replies.count ? replies[sent.count] : nil)
+            ids.insert(id)
+            if let body { let j = JSON.parse(body); #expect(j?["ask"]?.text == "hello"); sent.append(j?["model"]?.text ?? "") } else { sent.append("from \(from)") }
+            if let text = r["text"]?.text { try await take(Data(text.utf8)) }
+            if r["cut"] != nil { throw URLError(.networkConnectionLost) }
+            if let why = r["why"]?.text { throw ComputerRefused(refusal: try #require(Refusal.read(#"{"error":{"type":"caboose","code":"\#(why)"}}"#))) }
+            return true
+        }
+    }
+    private nonisolated final class Drawer: Sendable {
+        let keys = Mutex<[String: String]>([:])
+        var box: ComputerKeys {
+            ComputerKeys(save: { key, id in self.keys.withLock { $0[id] = key } }, look: { id in self.keys.withLock { $0[id] }.map { .text($0) } ?? .gone },
+                         all: { self.keys.withLock { Array($0.keys) } }, remove: { id in self.keys.withLock { $0[id] = nil } })
+        }
+    }
+    private func line(_ states: [ComputerState], _ replies: [JSON] = [], calls: @escaping (ComputerCall) -> ComputerCallResult = { _ in .done }) throws -> Scripted {
+        let hello = laid(try vector("standing")["hello"], .obj(("computer", .string("c-1"))))
+        return Scripted(try #require(ContractReading.read(ComputerHello.self, hello.encoded)), states, replies, calls: calls)
+    }
+    private func desk(_ line: Scripted) throws -> ComputerDesk {
+        let store = ComputerStore(home.appending(path: UUID().uuidString), keys: Drawer().box)
+        try store.connected("c-1", store.meets("c-1", key: "key-1", typed: false), line.hello, now: Self.now)
+        return ComputerDesk(store, "c-1", line: { _, _ in line }, now: { Self.now })
+    }
+
+    @Test func aQuestionGoesOnlyToWhoWasShownAndKeepsItsId() async throws {
+        let cases = try #require(vector("answers")["asks"]?.items)
+        #expect(cases.count == 14)
+        for c in cases {
+            let name = Comment(rawValue: c["name"]?.text ?? ""), line = try line((c["states"]?.items ?? []).map { try state($0) }, c["replies"]?.items ?? []), desk = try desk(line), got = Watched("")
+            for s in words(c["shown"]) { await desk.sees(s) }
+            let end = await desk.ask("q-1", question) { d in got.change { $0 += String(decoding: d, as: UTF8.self) } }
+            #expect(line.sent == words(c["sent"]), name); #expect(line.ids.isSubset(of: ["q-1"]), name); #expect(got.value == c["got"]?.text ?? "", name)
+            let said = switch end { case .whole: "whole"; case .nobody: "nobody"; case .notSeen(let by): "notSeen \(by.service.service)"; case .not: "not" }
+            #expect(said == c["end"]?.text, name)
+            if case .not(let why, let refusal) = end { #expect([ComputerPageWords.notAnswered(why, refusal, "Home computer", now: Self.now).title] == words(c["says"]), name) }
+        }
+    }
+
+    private func fernwood() throws -> ComputerState { try state(who()[1]["state"]) }
+    private func birch() throws -> ComputerState { try state(who()[11]["state"]) }
+    private let abc = JSON.obj(("text", .string("abc")))
+    private func by(_ end: Asked) -> String? { if case .notSeen(let by) = end { by.service.service } else { nil } }
+    private func by(_ desk: ComputerDesk) -> String? { if case .notSeen(let by)? = desk.view.computer.map(WhoAnswers.of) { by.service.service } else { nil } }
+
+    @Test func goingOnSendsItThere() async throws {
+        let line = try line([fernwood()], [abc]), desk = try desk(line)
+        #expect(by(await desk.ask("q-1", question) { _ in Issue.record("an answer to nothing") }) == "4")
+        await desk.sees("4"); #expect(await desk.ask("q-1", question) { _ in } == .whole); #expect(line.sent == ["service/4"])
+    }
+
+    @Test(.timeLimit(.minutes(1))) func workInTheBackgroundWaitsUntilTheNameWasSeen() async throws {
+        let line = try line([fernwood()], [abc]), desk = try desk(line), over = Watched(false)
+        await desk.refresh()
+        let work = Task { let end = await desk.ask("q-1", question, inBackground: true) { _ in }; over.change { $0 = true }; return end }
+        for _ in 0..<50 { await Task.yield() }
+        #expect(!over.value); #expect(line.sent == [])
+        await desk.sees("4"); #expect(await work.value == .whole); #expect(line.sent == ["service/4"])
+    }
+
+    @Test func notThisOneBringsTheNextNameAndCanBeTakenBack() async throws {
+        let line = try line([fernwood(), birch(), fernwood()]), desk = try desk(line)
+        #expect(by(await desk.ask("q-1", question) { _ in }) == "4")
+        #expect(await desk.use("4", yes: false) == .done); #expect(line.asked == [.useService(.init(service: "4", yes: false))])
+        #expect(by(await desk.ask("q-1", question) { _ in }) == "5"); #expect(desk.view.refused.map(\.service) == ["4"])
+        #expect(await desk.use("4", yes: true) == .done); #expect(desk.view.refused == [])
+        #expect(desk.view.computer.map(WhoAnswers.of) == .known(model: "service/4"), "who takes it back has read its name"); #expect(line.sent == [])
+    }
+
+    /// It was removed at the computer in the meantime, so the state is taken anew. Any other refusal leaves all as it is.
+    @Test func aServiceThatIsGoneIsAsGoodAsRefused() async throws {
+        func says(_ why: ComputerWhy) throws -> ComputerDesk { try desk(line([fernwood(), birch()]) { _ in .fault(.init(why: why, seconds: nil, until: nil)) }) }
+        let gone = try says(.changed); await gone.refresh(); #expect(await gone.use("4", yes: false) == .done); #expect(by(gone) == "5")
+        let busy = try says(.busy); await busy.refresh(); #expect(await busy.use("4", yes: false) == .later(seconds: nil)); #expect(by(busy) == "4")
+    }
+
+    @Test func allMyFilesWorksOnceItIsSwitchedOnThere() async throws {
+        let on = try #require(JSON.parse(#"{"can":["folders","fetch"],"you":{"may":{"type":"ownThings","content":{"fetch":true}}}}"#)), off = try #require(JSON.parse(#"{"can":["folders","fetch"]}"#))
+        let may = Watched(false), found = ComputerFound(list: "l-1", files: [.init(file: "l-1-0", name: "Plan.txt", place: ["Documents"], bytes: 6, changed: Int64(Self.now))], notAll: .time)
+        let line = try line([state(off), state(on)]) { call in
+            switch call {
+            case .introduce: .done
+            case .find: may.value ? .found(found) : .fault(.init(why: .notAllowed, seconds: nil, until: nil))
+            default: .fault(.init(why: .expired, seconds: nil, until: nil))
+            }
+        }
+        let desk = try desk(line)
+        #expect(desk.view.allFiles == nil); await desk.refresh(); #expect(desk.view.allFiles == false)
+        #expect(await desk.find("plan", pickKey: "key") == .notSwitchedOn)
+        may.change { $0 = true }; await desk.refresh(); #expect(desk.view.allFiles == true)
+        #expect(await desk.find(" the  plan ", pickKey: "key") == .found(found))
+        #expect(line.asked.suffix(2) == [.introduce(.init(contract: ContractRules.speaks, pickKey: "key")), .find(.init(words: ["the", "plan"]))])
+        #expect(await desk.take("l-1", "l-1-0", proof: "proof") == .tooOld); #expect(line.asked.last == .take(.init(list: "l-1", file: "l-1-0", proof: "proof")))
+    }
+}

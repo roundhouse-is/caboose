@@ -34,6 +34,8 @@ object ComputerBuild {
     val mobile: Boolean? get() = pretend?.mobile
     /** What is free on this phone, in the place of the real number. */
     val free: Long? get() = pretend?.free
+    /** In the place of the one that asks for face, finger or PIN, which an emulator has not. */
+    val pickKey: PickKey? get() = pretend
 
     /** The door is one computer, and [ComputerCatchUp] looks whether it is the right one. */
     fun line(id: ComputerId, key: String): ComputerLine? = pretend?.let { return it.line(id) } ?: real?.let { return it.line(id, key) } ?: door?.let { PlainLine(it).with(key) }

@@ -69,8 +69,24 @@ object ComputerWords {
     const val BEFORE_A_PHOTO = "A photo can hold more than one picture. The new photo has only the main one. The others stay in the old file."
 
     /** Why a question got no answer, or not all of it. Null when the app has other words for it, or when a person cannot meet it. */
-    fun notAnswered(why: ComputerWhy, given: String?): String? =
-        if (why == ComputerWhy.SwitchedOff) "The AI for this question is switched off for this phone at ${name(given)}." else null
+    fun notAnswered(why: ComputerWhy, given: String?): String? = when (why) {
+        ComputerWhy.SwitchedOff -> "The AI for this question is switched off for this phone at ${name(given)}."
+        ComputerWhy.ServiceEnded -> "The service for this question has ended at ${name(given)}. You can ask again."
+        else -> null
+    }
+
+    /** Above the composer, before the first question goes to this [service]. It says where the service stands, never where a question ends: that may be somewhere else. */
+    fun answers(service: ComputerService, given: String?) = Line("${service.name} answers your questions.", when (service.runs) {
+        ComputerRuns.ThisComputer -> "It runs on ${name(given)}."
+        ComputerRuns.HomeNetwork -> "It runs in the network of ${name(given)}."
+        ComputerRuns.Outside -> "It runs on the internet."
+        null -> ""
+    })
+    const val NOT_THIS = "Not this one"
+    const val GO_ON = "Go on"
+    /** On the page of the computer, with the way back. */
+    fun refused(service: ComputerService) = "This phone does not use ${service.name}."
+    const val USE_AGAIN = "Use it again"
 
     /** What came of putting files into a folder. Files that lay there already are never the same as nothing. */
     fun put(outcome: ComputerOutcome): String {

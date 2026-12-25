@@ -198,7 +198,7 @@ class RealLines(
         suspend fun call(contract: Int, call: ComputerCall, id: String): ComputerCallResult? = patiently {
             greet()
             ask("POST", "/caboose/$contract/call", listOf(Header("content-type", "application/json")), Json.encodeToString(ComputerCalled(id, call)),
-                bound = ComputerBound.ANSWER * if (call is ComputerCall.Open) ComputerBound.READS else 1) { LineRules.answer(it.ok, it.text(LineRules.most(call)), id) }
+                bound = ComputerBound.ANSWER * if (call is ComputerCall.Open || call is ComputerCall.Take) ComputerBound.READS else 1) { LineRules.answer(it.ok, it.text(LineRules.most(call)), id) }
         }
 
         suspend fun parcel(contract: Int, parcel: ComputerId, from: Long, take: suspend (ByteArray) -> Unit): Boolean? {
@@ -212,6 +212,19 @@ class RealLines(
                         else -> { Refusal.read(reply.text(LineRules.CALL))?.let { throw ComputerRefused(it) }; null }
                     }
                 }
+            }
+        }
+        suspend fun question(contract: Int, id: ComputerId, body: String?, from: Long, take: suspend (ByteArray) -> Unit): Boolean? {
+            val path = ContractRules.answerPath(id) ?: return null
+            // The answer begins when the AI does, which may take minutes. The line has signs of life of its own.
+            val bound = ComputerBound.ANSWER * ComputerBound.READS
+            val reads: suspend (Reply) -> Boolean? = { reply ->
+                if (reply.ok) { while (true) take(reply.next(null) ?: break); true } else { Refusal.read(reply.text(LineRules.CALL))?.let { throw ComputerRefused(it) }; null }
+            }
+            return patiently {
+                greet()
+                if (body == null) ask("GET", "/caboose/$contract/$path?from=$from", bound = bound, take = reads)
+                else ask("POST", "/v1/chat/completions", listOf(Header("content-type", "application/json"), Header("caboose-request", id), Header("caboose-keep", "1")), body, bound, reads)
             }
         }
         suspend fun have(contract: Int, parcel: ComputerId) { val path = ContractRules.parcelPath(parcel) ?: return; greet(); ask("DELETE", "/caboose/$contract/$path") { } }
@@ -247,6 +260,7 @@ class RealLines(
         override suspend fun state(contract: Int) = link.state(contract)
         override suspend fun call(contract: Int, call: ComputerCall, id: String) = link.call(contract, call, id)
         override suspend fun parcel(contract: Int, parcel: ComputerId, from: Long, take: suspend (ByteArray) -> Unit) = link.parcel(contract, parcel, from, take)
+        override suspend fun question(contract: Int, id: ComputerId, body: String?, from: Long, take: suspend (ByteArray) -> Unit) = link.question(contract, id, body, from, take)
         override suspend fun have(contract: Int, parcel: ComputerId) = link.have(contract, parcel)
         override suspend fun live(contract: Int, after: Long, heard: suspend (ComputerLive) -> Unit) = link.live(contract, after, heard)
         override fun close() = link.close()

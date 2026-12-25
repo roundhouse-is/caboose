@@ -43,27 +43,27 @@ object AppLockUi {
         return null
     }
 
-    fun ask(ctx: Context, reason: String = HealthWords.LOCK_REASON, onDone: (Boolean) -> Unit) {
+    fun ask(ctx: Context, reason: String = HealthWords.LOCK_REASON, how: String = HealthWords.LOCK_STAYS, onDone: (Boolean) -> Unit) {
         val act = ctx.activity() ?: run { onDone(false); return }
         try {
-            prompt(act, reason, onDone)
+            prompt(act, reason, how, onDone)
         } catch (e: Exception) {
             // A second tap before the code screen covers the button. The first one is still to be answered there.
             if (CodeScreen.up?.asks(act) == true) { onDone(false); return }
             // A phone whose biometric prompt cannot open falls back to the keyguard confirmation screen.
             val km = act.getSystemService(android.app.KeyguardManager::class.java)
-            val i = runCatching { km?.createConfirmDeviceCredentialIntent(reason, HealthWords.LOCK_STAYS) }.getOrNull()
+            val i = runCatching { km?.createConfirmDeviceCredentialIntent(reason, how) }.getOrNull()
             if (i != null && act is ComponentActivity) CodeScreen(act, onDone).open(i) else onDone(false)
         }
     }
 
     /** The prompt of the system. It throws when it cannot start. */
-    internal var prompt: (Activity, String, (Boolean) -> Unit) -> Unit = ::systemPrompt
-    internal fun systemPrompt(act: Activity, reason: String, onDone: (Boolean) -> Unit) {
+    internal var prompt: (Activity, String, String, (Boolean) -> Unit) -> Unit = ::systemPrompt
+    internal fun systemPrompt(act: Activity, reason: String, how: String, onDone: (Boolean) -> Unit) {
         val main = Handler(Looper.getMainLooper())
         val builder = BiometricPrompt.Builder(act)
             .setTitle(reason)
-            .setSubtitle(HealthWords.LOCK_STAYS)
+            .setSubtitle(how)
         if (Build.VERSION.SDK_INT >= 30) {
             builder.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
         } else {

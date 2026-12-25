@@ -191,6 +191,12 @@ class ComputerPagesTest {
         assertEquals(listOf("f-1", "f-3"), desk.view.value.folders!!.map { it.id })
     }
 
+    @Test fun aServiceThatThisPhoneRefusedCanBeTakenBack() = runBlocking {
+        val pretend = PretendComputers("refused"); scan(pretend); val desk = desk(pretend); desk.refresh()
+        assertEquals(listOf("This phone does not use Fernwood AI."), desk.view.value.refused.map(ComputerWords::refused))
+        assertEquals(ComputerDesk.Said.Done, desk.use("4", yes = true)); assertEquals(emptyList<ComputerService>(), desk.view.value.refused)
+    }
+
     /** Pulled out since the last look: the computer says it to the call, and nothing else that fails is taken for it. */
     @Test fun aFolderThatWentAwayIsSaidByTheCall() = runBlocking {
         val pretend = PretendComputers(""); scan(pretend); var why = ComputerWhy.FolderAway

@@ -239,6 +239,21 @@
       {"connected": {}, "pairing": "p-2", "at": 95, "computers": 0, "met": 1},
       {"connected": {"standing": {"type": "unknown"}}, "at": 96, "met": 1},
       {"theyMatch": true, "pairing": "p-2", "at": 100, "computers": 1, "met": 0}
+    ]},
+    {"name": "the ways of the computer take the place of all before, and one of a kind that is not known is passed over", "steps": [
+      {"in": {}, "at": 100, "computer": {"ways": null}},
+      {"live": {"type": "state"}, "at": 110, "computer": {"ways": null}},
+      {"live": {"type": "state"}, "state": {"ways": ["direct:192.0.2.7:5186", "later:1", "iroh://v2?relay=https://relay.example/"]}, "at": 120, "computer": {"ways": "direct:192.0.2.7:5186 iroh://v2?relay=https://relay.example/"}},
+      {"live": {"type": "state"}, "at": 130, "computer": {"ways": "direct:192.0.2.7:5186 iroh://v2?relay=https://relay.example/"}},
+      {"live": {"type": "state"}, "state": {"ways": ["direct:192.0.2.8:5186"]}, "at": 140, "computer": {"ways": "direct:192.0.2.8:5186"}},
+      {"in": {}, "at": 200, "computer": {"ways": null}}
+    ]},
+    {"name": "who was shown stays shown, and connecting again begins anew", "steps": [
+      {"in": {}, "at": 100, "computer": {"services": ""}},
+      {"sees": "4", "computer": {"services": "4"}},
+      {"sees": "12", "computer": {"services": "12 4"}},
+      {"live": {"type": "state"}, "at": 110, "computer": {"services": "12 4"}},
+      {"in": {}, "at": 200, "computer": {"services": ""}}
     ]}
   ]
 }

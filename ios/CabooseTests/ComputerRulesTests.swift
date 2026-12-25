@@ -121,7 +121,7 @@ private final class Here {}
 
     @Test func theBookKeepsWhatEachMessageChanges() throws {
         let base = try vector("standing"), cases = try #require(vector("book")["cases"]?.items)
-        #expect(cases.count == 30)
+        #expect(cases.count == 32)
         for c in cases {
             var book = ComputerBook()
             for (i, s) in (c["steps"]?.items ?? []).enumerated() {
@@ -136,6 +136,7 @@ private final class Here {}
                 else if let h = s["hello"] { let h = try hello(base, h); book.hears(s["line"]?.text ?? h.computer, h, now: at) }
                 else if let l = s["live"] { news = try book.hears(id, live(base, l, s["state"]), now: at).map { Int($0.n) } }
                 else if let n = s["shown"]?.count { book.shown(id, news: n) }
+                else if let w = s["sees"]?.text { book.sees(id, service: w) }
                 else if let w = s["missing"]?.text { book.missing(id, work: w, now: at) }
                 else if let w = s["told"]?.text { book.told(id, work: w) }
                 else if let w = s["stored"]?.text { book.stored(id, work: w) }
@@ -154,6 +155,8 @@ private final class Here {}
                     case "contact": "\(known.contact)"
                     case "access": switch known.access { case .in: "in"; case .waiting: "waiting"; case .removed: "removed"; case .visitOver: "visitOver"; case .unknown: "unknown" }
                     case "goodbye": known.goodbye?.rawValue
+                    case "ways": known.ways?.joined(separator: " ")
+                    case "services": known.services.sorted().joined(separator: " ")
                     case "state": "\(known.state != nil)"
                     case "works": known.state?.works.map { w in "\(w.work) \(w.state == .going ? "going" : "failed")" }.joined(separator: ", ")
                     default: "no such field"
