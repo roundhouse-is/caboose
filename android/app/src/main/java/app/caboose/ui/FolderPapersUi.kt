@@ -1,14 +1,8 @@
 package app.caboose.ui
 
-import android.Manifest
-import android.content.ActivityNotFoundException
 import android.content.Context
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.OpenableColumns
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,8 +16,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
 import app.caboose.scan.Originals
 import app.caboose.scan.ScanPlan
 import app.caboose.scan.rememberPaperScanner
@@ -57,7 +49,7 @@ internal object PaperWords {
     fun waitingLine(missing: Int): String =
         if (missing == 1) "1 mail has papers not on this phone yet. Tap Look now while you are online."
         else "$missing mails have papers not on this phone yet. Tap Look now while you are online."
-    /** The line under A photo or file: whether the picture goes to the server, by whether a model there reads pictures. */
+    /** The line under the ways to put a paper in: whether the picture goes to the server, by whether a model there reads pictures. */
     fun addLineFor(sees: Boolean): String =
         if (sees) "It stays with this folder on your phone. Your server gets the picture once, to read it."
         else "It stays with this folder on your phone. The phone reads the words in it, and your server gets those words."
@@ -75,10 +67,8 @@ internal fun PapersPart(
     groups: List<FolderPapers.Group>,
     missing: Int,
     acts: PaperActs,
-    showAddButton: Boolean = true,
+    /** The page takes a poor picture again here. */ retakes: Boolean = true,
     bringState: FolderDesk.BringState? = null,
-    onBring: (() -> Unit)? = null,
-    showDriveHint: Boolean = false,
     replaced: suspend (FolderFiles.Swap) -> Unit = {},
     billLine: ((FolderMail) -> String)? = null,
     billAgain: ((FolderMail) -> Unit)? = null,
@@ -92,49 +82,25 @@ internal fun PapersPart(
     } else if (!bringState?.endLine.isNullOrBlank()) {
         Text(bringState!!.endLine, style = T.small, color = C.text2)
     }
-    if (acts.open && showAddButton) AddPaper(id, say, replaced, showButton = onBring == null)
-    if (acts.open && onBring != null) {
-        if (showDriveHint) Text(HealthWords.INSTALL_DRIVE, style = T.small, color = C.text2)
-        OutlineButton(HealthWords.BRING_IN_PAPERS, Modifier.fillMaxWidth(), onClick = onBring)
-    }
+    if (acts.open && retakes) RetakePaper(id, say, replaced)
 }
 
-/** Puts a paper into a folder: pages from the camera, photos or a file. */
+/** **Take it again** of a paper that could not be read well: the camera, and the new picture in the place of the poor one. */
 @Composable
-private fun AddPaper(id: Long, say: suspend (String) -> Unit, replaced: suspend (FolderFiles.Swap) -> Unit, showButton: Boolean = true) {
+private fun RetakePaper(id: Long, say: suspend (String) -> Unit, replaced: suspend (FolderFiles.Swap) -> Unit) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
-    var choosing by rememberSaveable { mutableStateOf(false) }; var pages by rememberSaveable { mutableStateOf(listOf<String>()) }; var next by rememberSaveable { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }
-    var replacing by rememberSaveable { mutableStateOf(0L) }
-    fun add(how: String, from: List<Uri>, name: String = "", replace: Long = 0, after: () -> Unit = {}) { if (from.isNotEmpty()) scope.launch { busy = true; var swap: FolderFiles.Swap? = null; try { keepPaper(ctx, id, how, from, name, replace, { swap = it })?.let { say(it) } } finally { busy = false; after() }; swap?.let { replaced(it) } } }
-    val take = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) pages = pages + next }
-    fun camera() {
-        val f = File(ctx.cacheDir, "camera").apply { mkdirs() }.resolve("page-${System.nanoTime()}.jpg"); val u = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f); next = f.path
-        try { take.launch(u) } catch (_: ActivityNotFoundException) { scope.launch { say("No camera app found.") } }
-    }
-    // The manifest declares the camera for Live, and Android then refuses to open the camera app until the permission is granted.
-    val allow = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) camera() else scope.launch { say("Camera is blocked. You can allow it in the settings of Android.") } }
-    fun shootPlain() { if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) camera() else allow.launch(Manifest.permission.CAMERA) }
+    var pages by rememberSaveable { mutableStateOf(listOf<String>()) }; var busy by remember { mutableStateOf(false) }; var replacing by rememberSaveable { mutableStateOf(0L) }
+    fun put(from: List<Uri>, after: () -> Unit) { if (from.isNotEmpty()) scope.launch { busy = true; var swap: FolderFiles.Swap? = null; try { keepPaper(ctx, id, FolderMail.CAMERA, from, "", replacing, { swap = it })?.let { say(it) } } finally { busy = false; after() }; swap?.let { replaced(it) } } }
+    val shootPlain = rememberCamera({ pages = pages + it.path }) { scope.launch { say(it) } }
     val scanPaper = rememberPaperScanner(
-        onDelivered = { res -> add(FolderMail.CAMERA, ScanPlan.paperInputs(res.pdf, res.pages, FolderPapers.PER_MAIL), replace = replacing) { replacing = 0 } },
-        onFallback = ::shootPlain,
+        onDelivered = { res -> put(ScanPlan.paperInputs(res.pdf, res.pages, FolderPapers.PER_MAIL)) { replacing = 0 } },
+        onFallback = shootPlain,
     )
-    fun shoot() = scanPaper(ScanPlan.requestForPaper(FolderPapers.PER_MAIL))
-    val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(FolderPapers.PER_MAIL)) { l -> add(FolderMail.SHARED, l, if (l.size == 1) fileName(ctx, l[0]) else "") }
-    val file = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> u?.let { add(FolderMail.SHARED, listOf(it), fileName(ctx, it)) } }
-    // The guided start asked for photos and files.
-    LaunchedEffect(id) { if (FolderDesk.addPaper.value == id) { FolderDesk.addPaper.value = null; choosing = true } }
-    // A picture that could not be read well is taken again.
-    LaunchedEffect(id) { if (FolderDesk.shoot.value == id) { FolderDesk.shoot.value = null; replacing = FolderDesk.replacing.value; FolderDesk.replacing.value = 0; shoot() } }
-    if (busy) TaskLine("Putting the paper in") else if (showButton) OutlineButton("Add a paper", Modifier.fillMaxWidth()) { replacing = 0; choosing = true }
-    if (choosing) PickSheet("Add a paper", { choosing = false }) {
-        Text(PaperWords.addLine(ctx), style = T.small, color = C.text2)
-        SheetRow("Camera", "One page after the other") { choosing = false; shoot() }
-        SheetRow("Photos", "Pages that you photographed before") { choosing = false; photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-        SheetRow("File", "A PDF, a picture or a pass, up to ${FolderPapers.MAX_MB} MB") { choosing = false; file.launch(arrayOf("*/*")) }
-    }
+    LaunchedEffect(id) { if (FolderDesk.shoot.value == id) { FolderDesk.shoot.value = null; replacing = FolderDesk.replacing.value; FolderDesk.replacing.value = 0; scanPaper(ScanPlan.requestForPaper(FolderPapers.PER_MAIL)) } }
+    if (busy) TaskLine("Putting the paper in")
     fun clear() { pages.forEach { File(it).delete() }; pages = emptyList(); replacing = 0 }
     if (pages.isNotEmpty() && !busy) PickSheet(if (pages.size == 1) "1 page" else "${pages.size} pages", ::clear) {
-        PrimaryButton("Put it in", Modifier.fillMaxWidth()) { add(FolderMail.CAMERA, pages.map { Uri.fromFile(File(it)) }, replace = replacing, after = ::clear) }
+        PrimaryButton("Put it in", Modifier.fillMaxWidth()) { put(pages.map { Uri.fromFile(File(it)) }, ::clear) }
         if (pages.size < FolderPapers.PER_MAIL) OutlineButton("Another page", Modifier.fillMaxWidth()) { shootPlain() }
         OutlineButton("Take the last one again", Modifier.fillMaxWidth()) { File(pages.last()).delete(); pages = pages.dropLast(1); shootPlain() }
     }

@@ -44,7 +44,7 @@ internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) 
     app.caboose.scan.WarmUpScanner()
     val scope = rememberCoroutineScope()
     var adding by rememberSaveable { mutableStateOf(false) }
-    var choosing by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(id) { ShopDesk.addReceipt.collect { if (it == id) { ShopDesk.addReceipt.value = null; adding = true } } }
     val page by remember(id) { ShopDesk.dao(ctx).pageFlow(id) }.collectAsStateWithLifecycle(null)
     val orders by remember(id) { ShopDesk.dao(ctx).ordersFlow(id) }.collectAsStateWithLifecycle(emptyList())
     val watches by remember(id) { ShopDesk.dao(ctx).watchesFlow(id) }.collectAsStateWithLifecycle(emptyList())
@@ -64,9 +64,6 @@ internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) 
     val p = page ?: return
     val linked = mailboxes ?: return
     val hasMailbox = linked.isNotEmpty()
-    if (!closed) {
-        OutlineButton("Add receipt or watch", Modifier.fillMaxWidth()) { choosing = true }
-    }
     val chosen = f.boxIds()
     val shown = chosen
     val findState by ShopFind.state.collectAsStateWithLifecycle()
@@ -144,10 +141,6 @@ internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) 
                 OutlineButton("Add a watch") { ShopDesk.watchSheet.value = ShopDesk.WatchSheet(id) }
             }
         }
-    }
-    if (choosing) app.caboose.ui.PickSheet("Add to Your shopping", { choosing = false }) {
-        app.caboose.ui.SheetRow("A receipt or invoice", "A photo or a PDF") { choosing = false; adding = true }
-        app.caboose.ui.SheetRow("A watch", "A product page whose price you want to follow") { choosing = false; ShopDesk.watchSheet.value = ShopDesk.WatchSheet(id) }
     }
     if (adding) ShopReceiptSheet(id, onClose = { adding = false }, onAdded = { kept ->
         scope.launch {

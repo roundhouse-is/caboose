@@ -1,5 +1,4 @@
 import PDFKit
-import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -45,7 +44,7 @@ enum PaperWords {
     }
 }
 
-/// The papers on the page of a folder, and the way to put one in. `out` is **Not this**, with its Undo on the page, and `words` opens what was
+/// The papers on the page of a folder. `out` is **Not this**, with its Undo on the page, and `words` opens what was
 /// read in a paper.
 struct FolderPaperPart: View {
     let folder: Folder, state: FolderState, open: Bool, out: ([FolderMail]) -> Void, words: (FolderMail) -> Void
@@ -53,9 +52,8 @@ struct FolderPaperPart: View {
     var picking = false
     var isPicked: ([FolderMail]) -> Bool = { _ in false }
     var pick: (([FolderMail]) -> Void)? = nil
-    var showAddButton = true
-    /// A new picture took the place of a poor paper. The page offers Undo.
-    var replaced: (PaperSwap) -> Void = { _ in }
+    /// How far a picture is that is taken again.
+    var retake = PaperRetake()
     var explain: ((FolderMail) -> Void)? = nil
     var canExplain: ((FolderMail) -> Bool)? = nil
     var covered: Set<Int> = []
@@ -64,7 +62,6 @@ struct FolderPaperPart: View {
     /// Those of them that are shut now, each with its name or the name of its bill: their rows say no more and have no picture.
     var locked: [Int: String] = [:]
     var bring: FolderDesk.BringState? = nil
-    var onBring: (() -> Void)? = nil
     var findDoctor: ((FolderMail) -> Void)? = nil
     var findLabel: ((FolderMail) -> String?)? = nil
     /// The entry that makes a paper private or takes it back. The closure shuts the paper where it is open.
@@ -74,16 +71,8 @@ struct FolderPaperPart: View {
     @Environment(AppModel.self) private var app
     @State private var row: PaperGroup?
     @State private var asks = false
-    @State private var adding = false
-    @State private var camera = false
-    @State private var cameraOff = false
-    @State private var photos = false
-    @State private var files = false
-    @State private var busy = false
-    @State private var picked: [PhotosPickerItem] = []
-    @State private var fault = ""
-    /// The poor paper that the picture of the camera takes the place of, 0 for none.
-    @State private var replacing = 0
+    /// What came of reading a paper again.
+    @State private var told = ""
     @State private var viewing: Viewing?
     private struct Viewing: Identifiable { let id: Int, groups: [PaperGroup] }
 
@@ -107,30 +96,31 @@ struct FolderPaperPart: View {
             if let said { Text(said).voice(.small, Ink.text).fixedSize(horizontal: false, vertical: true).plainRow().listRowSeparator(.hidden) }
             FirstFew(all: groups, first: 3, whole: true) { g in line(g, groups).plainRow().id("paper:\(g.first.subject)") }
             if waiting > 0 { Text(PaperWords.waitingLine(waiting)).voice(.body).padding(.vertical, 8).plainRow() }
-            if let bring {
-                if bring.active {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Lamp(color: Ink.amber, pulse: true)
-                        Text(HealthWords.readingProgress(bring.reading, bring.total)).voice(.small, Ink.soft)
-                    }
-                    .accessibilityElement(children: .combine).plainRow()
-                } else if !bring.endLine.isEmpty {
-                    Text(bring.endLine).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true).plainRow()
+        }
+        if let bring {
+            if bring.active {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Lamp(color: Ink.amber, pulse: true)
+                    Text(HealthWords.readingProgress(bring.reading, bring.total)).voice(.small, Ink.soft)
                 }
+                .accessibilityElement(children: .combine).plainRow()
+            } else if !bring.endLine.isEmpty {
+                Text(bring.endLine).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true).plainRow()
             }
         }
-        if open, showAddButton {
-            add.padding(.top, onBring == nil || busy || !fault.isEmpty || cameraOff ? 16 : 0).plainRow().listRowSeparator(.hidden)
-                // Asked for when the folder was started.
-                .onAppear {
-                    if app.folders.addPaper == folder.id { app.folders.addPaper = nil; fault = ""; adding = true }
-                    // A picture that could not be read well is taken again.
-                    if app.folders.shoot == folder.id { app.folders.shoot = nil; replacing = app.folders.replacing; app.folders.replacing = 0; fault = ""; cameraOff = false; camera = PageCamera.there }
+        if open {
+            if retake.busy {
+                HStack(alignment: .firstTextBaseline, spacing: 8) { Lamp(color: Ink.amber, pulse: true); Text("Putting the paper in").voice(.small, Ink.soft) }
+                    .accessibilityElement(children: .combine).padding(.top, 8).plainRow().listRowSeparator(.hidden)
+            }
+            let faults = [told, retake.fault].filter { !$0.isEmpty }
+            if !faults.isEmpty || retake.cameraOff {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(faults, id: \.self) { NoteCard(color: Ink.amber, title: $0) }
+                    if retake.cameraOff { OpenSettings() }
                 }
-        }
-        if open, let onBring {
-            Button(HealthWords.bringInPapers, action: onBring).buttonStyle(OutlineButton())
                 .padding(.top, 8).plainRow().listRowSeparator(.hidden)
+            }
         }
     }
 
@@ -207,65 +197,48 @@ struct FolderPaperPart: View {
     private func again(_ g: PaperGroup) {
         let p = g.speaker
         guard p.file != nil else { return }
-        Task { if let said = await app.folders.reread(folder.id, p.id) { fault = said } }
+        Task { if let said = await app.folders.reread(folder.id, p.id) { told = said } }
     }
     /// Reads an unsure picture as a paper, because the person said so.
     private func asPaper(_ p: FolderMail) {
-        Task { if let said = await app.folders.readAsPaper(folder.id, p.id) { fault = said } }
+        Task { if let said = await app.folders.readAsPaper(folder.id, p.id) { told = said } }
     }
+}
 
-    // MARK: Putting one in
+/// How far **Take it again** is: the camera, the picture going in, and what went wrong.
+struct PaperRetake: Equatable {
+    var busy = false, fault = "", cameraOff = false
+}
 
-    private var add: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if busy {
-                HStack(alignment: .firstTextBaseline, spacing: 8) { Lamp(color: Ink.amber, pulse: true); Text("Putting the paper in").voice(.small, Ink.soft) }.accessibilityElement(children: .combine)
-            } else if onBring == nil { Button("Add a paper") { fault = ""; replacing = 0; adding = true }.buttonStyle(OutlineButton()) }
-            if !fault.isEmpty { NoteCard(color: Ink.amber, title: fault) }
-            if cameraOff { OpenSettings() }
+/// **Take it again** of a paper that could not be read well: the camera, and the new picture in the place of the poor one. It stands on the
+/// page and not in a row of its list, which is there only while it is on the screen.
+struct RetakesPaper: ViewModifier {
+    let folder: Folder?
+    @Binding var state: PaperRetake
+    /// A new picture took the place of a poor paper. The page offers Undo.
+    let replaced: (PaperSwap) -> Void
+    @Environment(AppModel.self) private var app
+    @State private var camera = false
+    @State private var replacing = 0
+    func body(content: Content) -> some View {
+        content.background {
+            Color.clear.modifier(PageCamera(open: $camera, take: shot, failed: { state.fault = "The camera did not work. Try again." }, refused: $state.cameraOff))
         }
-        .choices($adding, "Add a paper", note: PaperWords.add(app.readsPictures)) { ways }
-        .modifier(PageCamera(open: $camera, take: shot, failed: { fault = "The camera did not work. Try again." }, refused: $cameraOff))
-        .photosPicker(isPresented: $photos, selection: $picked, maxSelectionCount: FolderPapers.perMail, selectionBehavior: .ordered, matching: .images)
-        .fileImporter(isPresented: $files, allowedContentTypes: [.pdf, .image] + [UTType(filenameExtension: "pkpass")].compactMap(\.self), onCompletion: opened)
-        .onChange(of: picked) { took() }
-        .onChange(of: cameraOff) { if cameraOff { fault = "Caboose may not use the camera. You can allow it in Settings." } }
-    }
-    private var ways: [Choice] {
-        (PageCamera.there ? [Choice(label: "Camera", detail: "One page after the other", icon: "camera") { cameraOff = false; camera = true }] : [])
-            + [Choice(label: "Photos", detail: "Pages that you photographed before", icon: "photo") { photos = true },
-               Choice(label: "File", detail: "A PDF, a picture or a pass, up to \(FolderPapers.mostMB) MB", icon: "doc") { files = true }]
+        .onAppear {
+            guard let folder, folder.state == .kept, app.folders.shoot == folder.id else { return }
+            app.folders.shoot = nil; replacing = app.folders.replacing; app.folders.replacing = 0
+            state = PaperRetake(); camera = PageCamera.there
+        }
+        .onChange(of: state.cameraOff) { if state.cameraOff { state.fault = "Caboose may not use the camera. You can allow it in Settings." } }
     }
     private func shot(_ pages: Int, _ page: @escaping (Int) -> UIImage) {
         let l = (0..<pages).compactMap { page($0).jpegData(compressionQuality: 0.9) }
-        put(.camera, l, replace: replacing)
-    }
-    private func took() {
-        let l = picked
-        guard !l.isEmpty else { return }
-        picked = []
+        guard let folder, !l.isEmpty else { return }
+        state.busy = true; state.fault = ""
         Task {
-            var all: [Data] = []
-            for p in l { if let d = try? await p.loadTransferable(type: Data.self) { all.append(d) } }
-            put(all.count > 1 ? .camera : .shared, all)
-        }
-    }
-    private func opened(_ r: Result<URL, any Error>) {
-        guard case .success(let u) = r else { return }
-        let leave = u.startAccessingSecurityScopedResource()
-        defer { if leave { u.stopAccessingSecurityScopedResource() } }
-        let size = (try? u.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-        guard size <= FolderPapers.most else { fault = "This file is larger than \(FolderPapers.mostMB) MB, so it cannot be kept here."; return }
-        guard let d = try? Data(contentsOf: u) else { fault = "This file could not be opened."; return }
-        put(.shared, [d], name: u.lastPathComponent)
-    }
-    private func put(_ how: FolderPaper, _ l: [Data], name: String = "", replace: Int = 0) {
-        guard !l.isEmpty else { return }
-        busy = true; fault = ""
-        Task {
-            fault = await app.folders.paper(folder, how, l, name: name, replace: replace, swapped: replaced) ?? ""
-            busy = false
-            if fault.isEmpty { AccessibilityNotification.Announcement("The paper is in the folder").post() }
+            state.fault = await app.folders.paper(folder, .camera, l, name: "", replace: replacing, swapped: replaced) ?? ""
+            state.busy = false
+            if state.fault.isEmpty { AccessibilityNotification.Announcement("The paper is in the folder").post() }
         }
     }
 }

@@ -84,7 +84,7 @@ class BillsPageShotsUiTest {
         open(BillsPageSeed.Mode.PAGE, "Fern Street Garage"); waits("What is the total?"); shot("08-amount"); back()
         for ((n, b) in listOf("10-upi" to "Bluebird Mobile", "11-link" to "Lakeside Storage", "12-reminder" to "Alder Dental", "13-taken" to "Tidewater Internet")) { open(BillsPageSeed.Mode.PAGE, b); waits("Papers"); shot(n); down("Papers"); shot("$n-2"); back() }
         open(BillsPageSeed.Mode.PAGE); tap("Mail checked"); waits("Where to look"); sheet = true; shot("16-where"); down("until you close Your bills"); shot("16-where-2"); sheet = false; tap("Read, but no bill"); waits("Which mail is it?"); shot("18-find-before"); back()
-        tap("Add a bill"); waits("Scan a paper bill"); sheet = true; shot("17-add"); sheet = false; inst.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK); page.waitForIdle()
+        page.onNodeWithText("Add").performClick(); waits("Add to Your bills"); sheet = true; shot("17-add"); sheet = false; inst.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK); page.waitForIdle()
         finding = true; waits("Which mail is it?"); page.onAllNodes(hasSetTextAction()).onLast().performTextInput("roof"); tap("Search"); waits("Work done"); shot("18-find"); finding = false; page.waitForIdle()
         open(BillsPageSeed.Mode.STARTED); waits("No bill yet"); shot("03-started")
         open(BillsPageSeed.Mode.HALFWAY); waits("so far"); shot("04-halfway"); down("StreamBox"); shot("04-halfway-2")

@@ -35,7 +35,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.caboose.calendar.BringLines
 import app.caboose.calendar.DayLookup
@@ -359,6 +361,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     fun compare(c: AgreementTerms.TermConflict) = AppLockUi.unlocked(ctx, under(c.first.entry) || under(c.second.entry), PrivateWords.UNLOCK) { termCompare = c }
     var medSheet by rememberSaveable { mutableStateOf<Long?>(null) }
     var medAdd by rememberSaveable { mutableStateOf(false) }
+    fun addMedicine() { if (readsMedicinePictures(ctx)) medAdd = true else medSheet = 0L }
     var linking by remember { mutableStateOf<FolderEntry?>(null) }
     var ordering by remember { mutableStateOf<FolderEntry?>(null) }
     var practiceSheet by rememberSaveable { mutableStateOf(false) }
@@ -426,6 +429,21 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
         same = bringSame.value,
         onOpenPaper = { paperId -> see(paperId) },
     )
+    val adds = FolderAddRows(
+        remember(f?.kind, f?.state, shopRole, healthLocked, hasMailbox) { if (f == null) emptyList() else FolderAdd.rows(f.kind, shopRole, f.state, healthLocked, hasMailbox) },
+        listOfNotNull(
+            (FolderAdd.MAIL to { billsNav.go("find") }).takeIf { isBills },
+            FolderAdd.STATEMENT to launchStatement,
+            FolderAdd.FILES to ::startBring,
+            FolderAdd.MEDICINE to ::addMedicine,
+            FolderAdd.DOCTOR to { addingDoctor = true },
+            FolderAdd.PERSON to { addingPerson = true },
+            FolderAdd.RECEIPT to { app.caboose.shop.ShopDesk.addReceipt.value = id },
+            FolderAdd.WATCH to { app.caboose.shop.ShopDesk.watchSheet.value = app.caboose.shop.ShopDesk.WatchSheet(id) },
+            FolderAdd.IDEA to { app.caboose.shop.GiftDesk.addIdea.value = id },
+        ).toMap(),
+        remember(ctx) { if (app.caboose.folders.HealthBring.hasDriveProvider(ctx)) emptyMap() else mapOf(FolderAdd.FILES to "${FolderAdd.FILES.note}. ${HealthWords.INSTALL_DRIVE}") },
+    )
     // Under Show all or the sheet of a question the page is out of reach of a screen reader, as it is of a finger.
     val underneath = workAll || asking != null && asks
     Box(Modifier.fillMaxSize().background(C.bg)) { Column(Modifier.fillMaxSize().then(if (underneath) Modifier.clearAndSetSemantics { } else Modifier)) {
@@ -433,8 +451,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
         fun reopen() { scope.launch { FolderDesk.reopen(ctx, id) } }
         val shopActs = FolderShopActs(ctx, id, scope, snack)
         ScreenBar(folderTitle(shopPage, f, entries, mails), calm = true, fit = true, leading = { IconBtn(Ic.Back, "Back", onClick = onBack) }) {
-            // The pages that offer Add a bill themselves have no second one in the bar.
-            if (!gone && !closed && bills?.face.let { it != null && it != BillsPage.Face.NOTHING && it != BillsPage.Face.NO_MAIL }) OutlineButton("Add", spoken = "Add a bill") { addingAt = AddChoice.Bill to null }
+            if (adds.groups.isNotEmpty() && !picking) BarAdd { addingAt = AddChoice.Menu to null }
             if (!gone && spend) shopPage?.let { SpendMenu(f, it, mails, shopActs) }
             else if (!gone) SheetMoreMenu(listOfNotNull(
                 if (shopRole == app.caboose.shop.ShopPage.ORDER && shopTrackId > 0L) MsgAction("Open its folder", note = "The folder of its own in Library") { Links.wanted.value = Place.Folder(shopTrackId) }
@@ -465,11 +482,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                     else if (hasMail) { where = true }
                     else { Links.wanted.value = Place.Mail() }
                 } else null,
-                if (isHealth && !lockGate && f.state != Folder.CLOSED) MsgAction(HealthWords.BRING_IN_PAPERS, note = "Add PDFs or pictures from your phone or Drive") {
-                    startBring()
-                } else null,
                 if (hasMail && f.state != Folder.CLOSED) MsgAction("Where to look", note = "Turn mailboxes on or off for this folder") { where = true } else null,
-                if (f.kind == Folder.BILLS && !closed) MsgAction("Check a bank statement", note = "Read once to mark bills paid; not kept") { launchStatement() } else null,
                 if (shopRole == null && !isHealth && tidyAvailable(ctx)) MsgAction("Tidy up this folder", note = "Caboose reads it again and shows what to change") { tidy.begin() } else null,
                 if (shopRole == null && !isHealth) MsgAction("Move some to another folder", note = "Pick some to move or split") { beginPick() } else null,
                 if (shopRole == null && !isHealth) MsgAction("Put together with another folder", note = "Combine both into one folder") { joinPick = true } else null,
@@ -527,9 +540,9 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             val groups = worked?.papers ?: remember(state, files, known) { if (known) FolderPapers.groups(state.papers, files) else emptyList() }
             FolderShopTop(shopPage, id, f, state.mails, entries, files, closed, shopActs, snack, onOpenMail = { see(it) }, onOpenFile = { view(it) })
             val workPart: @Composable () -> Unit = { WorkPart(work, onOpen = { ask(it.id) }, onRetry = { ask(it.id, retry = true) }) { workAll = true } }
-            if (shopRole == null && !isHealth && RecipePage(f, bills, billsNav, state, files, today, closed, snack, scope, onAdd = { addingAt = AddChoice.Bill to null }, onWhere = { where = true },
+            if (shopRole == null && !isHealth && RecipePage(f, bills, billsNav, state, files, today, closed, snack, scope, onAdd = { addingAt = AddChoice.Menu to null }, onWhere = { where = true },
                     covered = medicalMails.keys, onOpenPaper = { p -> see(p) }, onPay = onPay,
-                    papers = { add -> PapersPart(id, groups, 0, PaperActs(!closed, { view(it) }, { see(it.id) }, ::notThis, null, ::reread, rereading, medical = medicalMails.keys, locked = lockedMails, privacy = ::mark), showAddButton = add,
+                    papers = { PapersPart(id, groups, 0, PaperActs(!closed, { view(it) }, { see(it.id) }, ::notThis, null, ::reread, rereading, medical = medicalMails.keys, locked = lockedMails, privacy = ::mark),
                         billLine = if (f.kind == Folder.BILLS) ({ m -> BillMail.mailLine(m, entries, today, mails) }) else null,
                         billAgain = if (f.kind == Folder.BILLS) ({ m -> againMail(m) }) else null) { snack.showSnackbar(it) } },
                     mails = { ThreadsPart(inside, !closed, { t -> see(t.latest.id) }, locked = lockedMails, shortDates = f.kind == Folder.BILLS, mailLine = if (f.kind == Folder.BILLS) ({ m -> BillMail.mailLine(m, entries, today, mails) }) else null, onAgain = if (f.kind == Folder.BILLS) ({ m: FolderMail -> againMail(m) }) else null) { t -> notThese(t.mails.filter { it.place == FolderMail.IN }) } },
@@ -541,8 +554,6 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             val summary = if (entries.isNotEmpty()) FolderBill.page(f, state, today) ?: state.summary(f.said, hasMail = mailRead?.first != false) else null
             if (trip == null && shopRole == null && !isHealth) Summary(summary, state.numbers, inside, groups.size, now?.running == true, hasMail && readsMail, if (closed) null else { e -> fixing = e.id },
                 sure = if (closed) null else { e -> FolderDesk.word(ctx, id) { it.confirm(id, e.id) } })
-            // With the box at the foot its + adds. Without a server there is no box, and Add stays here.
-            if (!asks && !closed && trip == null && shopRole == null) OutlineButton("Add", Modifier.fillMaxWidth()) { addingAt = AddChoice.Menu to null }
             if (!closed && shopRole == null) ReminderParts(f, mails, entries, remind, spot, ::away) { following = true }
             // What came from a letter has no mail, so a tap shows its sentence where it can be put right.
             val show = { e: FolderEntry -> if (e.source != FolderEntry.LETTER) see(e.sourceId, e.quote) else if (!closed) fixing = e.id }
@@ -618,7 +629,6 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                     }
                 }
             }
-            if (!asks && !closed && trip != null) OutlineButton("Add", Modifier.fillMaxWidth()) { addingAt = AddChoice.Menu to null }
             // What was asked here comes after what is the person's to do.
             workPart()
             if (isHealth) {
@@ -627,7 +637,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                     onNotRight = { e -> away(HealthWords.NOT_RIGHT) { w -> val old = w.notRightEntry(id, e.id); { it.undo(id, entries = old) } } },
                     onOpenPaper = { e -> if (e.sourceId > 0) see(e.sourceId) })
                 MedicinesPart(state, region, today,
-                    onAdd = { if (readsMedicinePictures(ctx)) medAdd = true else medSheet = 0L },
+                    onAdd = ::addMedicine,
                     onEdit = { medSheet = it.id },
                     onOrderNow = { ordering = it },
                     onCollected = { e -> away(HealthWords.COLLECTED_SNACK) { w -> val old = w.medicineCollected(id, e.id)?.let { listOf(it) } ?: emptyList(); { it.undo(id, entries = old) } } },
@@ -749,16 +759,13 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                 picking = picking, isPicked = { l -> l.isNotEmpty() && l.all { it.id in picked } }, pick = { l -> togglePick(l.map { it.id }) }, select = { l -> beginPick(l) }, covered = covered,
                 findDoctor = if (canFindOnPaper) ({ p -> referralFor(p)?.let { ref -> findInitialKind = ref.value; findDoctorSheet = true } }) else null,
                 findLabel = if (canFindOnPaper) ({ p -> referralFor(p)?.value?.takeIf { it.isNotBlank() }?.let { HealthWords.findKind(it) } }) else null)
-            val hasDrive = remember(ctx) { app.caboose.folders.HealthBring.hasDriveProvider(ctx) }
             if (shopRole == null || groups.isNotEmpty()) PapersPart(
                 id,
                 groups,
                 if (now?.running == true || closed) 0 else FolderFiles.missing(mails).size,
                 paperActs,
-                showAddButton = shopRole == null,
+                retakes = shopRole == null,
                 bringState = if (isHealth) bring else null,
-                onBring = if (isHealth && !closed) ::startBring else null,
-                showDriveHint = isHealth && !closed && !hasDrive,
                 replaced = { sw -> if (snack.offerUndo(ctx, "The new picture is in, and the poor one is out")) FolderDesk.word(ctx, id) { it.undo(id, mails = sw.undo) } },
                 billLine = if (f.kind == Folder.BILLS) ({ m -> BillMail.mailLine(m, entries, today, mails) }) else null,
                 billAgain = if (f.kind == Folder.BILLS) ({ m -> againMail(m) }) else null,
@@ -788,9 +795,9 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             if (!closed && shopRole == null) NoticeParts(f, remind)
             if (shopRole == null && !isHealth) FilingPart(f, state, copies, ready = now?.running != true)
         }
-        if (asks && appVm != null && moved == null && !picking) MessageBox(appVm.caps.collectAsStateWithLifecycle().value.stt, onAdd = { addingAt = AddChoice.Menu to null }, onDictate = { ask(null, mic = true) }) { ask(null) }
-        if (moved != null && !picking && !healthLocked) MovedBar(movedSaid, onUndo = { undoMoved(moved!!) }, onOpen = { val r = moved!!; moved = null; Links.wanted.value = Place.Folder(r.to) })
+        if (asks && appVm != null && moved == null && !picking) MessageBox(appVm.caps.collectAsStateWithLifecycle().value.stt, onDictate = { ask(null, mic = true) }) { ask(null) }
         if (picking) PickBar(picked.size, onMove = { if (picked.isNotEmpty()) moving = moveTargetFor(pickedMails()) }, onOut = { val l = pickedMails(); picking = false; picked = emptySet(); if (l.isNotEmpty()) notThese(l) }, onCancel = { picking = false; picked = emptySet() })
+        if (moved != null && !picking && !healthLocked) MovedBar(movedSaid, onUndo = { undoMoved(moved!!) }, onOpen = { val r = moved!!; moved = null; Links.wanted.value = Place.Folder(r.to) })
         PassingMessage(snack, Modifier.fillMaxWidth())
     }
         AppLockUi.UnderLock(isHealth) {
@@ -968,7 +975,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     }
     val addChoice = addingAt
     if (addChoice != null && f != null) {
-        FolderAddHost(id, f, addChoice.first, addChoice.second, null, if (f.kind == Folder.BILLS && f.state != Folder.CLOSED) launchStatement else null, { addingAt = null }, snack, state) { billsNav.go("find") }
+        FolderAddHost(id, f, addChoice.first, addChoice.second, null, adds, { addingAt = null }, snack, state)
     }
     }
 }
@@ -985,9 +992,14 @@ private fun BoardingCardHost(boarding: BoardingSlot, card: app.caboose.calendar.
     if (deck.visible) BoardingPassCard(deck, boarding.files, boarding.open, boarding.openPaper)
 }
 
+/** **Add** in the bar of a folder. Its words stop growing with those of the title, which needs the room beside it. */
 @Composable
-internal fun FolderAddHost(folderId: Long, folder: Folder, choice: AddChoice, day: LocalDate?, missing: TripTickets.Missing?, onCheck: (() -> Unit)?, onClose: () -> Unit, snack: SnackbarHostState, state: FolderState? = null, onFindMail: (() -> Unit)? = null) {
-    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+private fun BarAdd(onClick: () -> Unit) = CappedFont { OutlineButton("Add", onClick = onClick) }
+
+@Composable
+internal fun FolderAddHost(folderId: Long, folder: Folder, choice: AddChoice, day: LocalDate?, missing: TripTickets.Missing?, rows: FolderAddRows?, onClose: () -> Unit, snack: SnackbarHostState, state: FolderState? = null) {
+    // The scope of the page: this host goes with its sheet, and the line with Undo comes after it.
+    val ctx = LocalContext.current; val scope = LocalLifecycleOwner.current.lifecycleScope
     FolderAddSheet(
         folderId = folderId,
         folderName = folder.shown,
@@ -998,9 +1010,7 @@ internal fun FolderAddHost(folderId: Long, folder: Folder, choice: AddChoice, da
         titlePrefill = missing?.kind?.replaceFirstChar { it.uppercase() }.orEmpty(),
         bookingForm = missing != null,
         bookingType = missing?.kind ?: Leg.TRAIN,
-        isBills = folder.kind == Folder.BILLS,
-        onCheckStatement = onCheck,
-        onFindMail = onFindMail,
+        rows = rows ?: FolderAddRows(emptyList()),
         onClose = onClose,
         onAdded = { msg, undoId ->
             if (undoId != null) {
@@ -1009,7 +1019,7 @@ internal fun FolderAddHost(folderId: Long, folder: Folder, choice: AddChoice, da
                 scope.launch { snack.showSnackbar(msg) }
             }
         },
-        onFault = { err -> scope.launch { snack.showSnackbar(err) } },
+        onLateFault = { scope.launch { snack.showSnackbar(it) } },
     )
 }
 

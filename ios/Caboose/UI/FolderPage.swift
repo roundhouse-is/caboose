@@ -173,6 +173,10 @@ struct FolderPage: View {
         let deal: ShopDeal?
     }
     @State private var addRequest: AddRequest?
+    /// What a row of Add goes on with once its sheet is gone.
+    @State private var addNext: (() -> Void)?
+    @State private var addingIdea = false
+    @State private var retake = PaperRetake()
     private struct AddRequest: Identifiable { let id = UUID(); let choice: FolderAddChoice; var day: Day? = nil; var missing: TripTickets.Missing? = nil }
     @State private var editingMedicine: MedicineSheetTarget?
     private struct MedicineSheetTarget: Identifiable { let id = UUID(); let entry: FolderEntry? }
@@ -349,14 +353,14 @@ struct FolderPage: View {
         .sheetUnderLock(isPresented: $renaming) { if let folder { FolderRenameSheet(folder: folder) { said, old in back = Back(said: said) { app.folders.restoreGiven(folder, old) } } } }
         .paperOpen($ticket, covered: { medical[$0.id] != nil }, words: read)
         .sheetUnderLock(item: $fixing) { e in FolderFix(entry: e, mail: state.mail(e), covered: under(e), out: { takeOut(e, "Taken out") }) { new in if let folder { Task { let old = await desk.act(folder) { await $0.correct(folder, new) }; back = Back(said: "Saved") { Task { await desk.act(folder) { await $0.undo(folder, entries: old) } } } } } } }
-        .sheetUnderLock(item: $addRequest) { req in
+        .sheetUnderLock(item: $addRequest, onDismiss: { let next = addNext; addNext = nil; next?() }) { req in
             if let folder {
                 FolderAddSheet(folder: folder, initialChoice: req.choice, dayPrefill: req.day,
                                expenseDay: FolderExpenses.formDay(folder, state, today: Day(.now, .current)),
                                timePrefill: req.missing.map { String(format: "%02d:%02d", $0.time.hour, $0.time.minute) } ?? "",
                                titlePrefill: req.missing.map { $0.kind.prefix(1).uppercased() + $0.kind.dropFirst() } ?? "", bookingForm: req.missing != nil,
                                bookingType: req.missing?.kind ?? Leg.train,
-                               onCheckStatement: folder.isBills && folder.state == .kept ? { statementPick = true } : nil, onFindMail: folder.isBills ? { router.path.append(.bills(BillsPlace(folder: folder.id, what: .find))) } : nil) { msg, undoId in
+                               rows: adds, way: { r in addNext = addWay(r, folder); return addNext != nil }) { msg, undoId in
                     if let undoId {
                         back = Back(said: msg) { desk.word(folder) { $0.dropTyped(folder, [undoId]) } }
                     } else {
@@ -436,7 +440,11 @@ struct FolderPage: View {
                 UndoBar(said: relookLine, undo: undoRelook)
             }
         }
-            .modifier(FolderWorkHost(asking: asking, name: folder?.shown ?? "Folder", box: asks(folder) && !picking) { addRequest = AddRequest(choice: .menu) })
+            .modifier(FolderWorkHost(asking: asking, name: folder?.shown ?? "Folder", box: asks(folder) && !picking))
+            .modifier(RetakesPaper(folder: folder, state: $retake) { swap in
+                guard let folder else { return }
+                back = Back(said: "The new picture is in, and the poor one is out") { Task { await desk.act(folder) { await $0.undo(folder, mails: swap.undo) } } }
+            })
             .navigationTitle(folder.map(pageTitle) ?? "Folder").toolbarTitleDisplayMode(.inline).toolbar { bar }
             .toolbarBackground(Ink.ground, for: .navigationBar).toolbarBackgroundVisibility(.visible, for: .navigationBar)
             .background(Ink.ground.ignoresSafeArea(edges: .bottom))
@@ -913,9 +921,8 @@ struct FolderPage: View {
         } else if !(type.isAccessibilitySize && folder.map(ticketDesk)?.deck.visible == true) {
             ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) }
         }
-        // The pages that offer Add a bill themselves have no second one in the bar.
-        if let bills, folder?.state == .kept, bills.face != .nothing, bills.face != .noMail {
-            ToolbarItem(placement: .topBarTrailing) { Button("Add") { addRequest = AddRequest(choice: .bill) }.tint(Ink.text).accessibilityLabel("Add a bill") }
+        if !adds.isEmpty, !picking {
+            ToolbarItem(placement: .topBarTrailing) { Button("Add") { addRequest = AddRequest(choice: .menu) }.tint(Ink.text) }
         }
         ToolbarItem(placement: .topBarTrailing) {
             if let folder, folder.state != .removed, !isHealthLocked { Button("More for this folder", systemImage: "ellipsis") { more = true }.tint(Ink.text) }
@@ -1029,16 +1036,12 @@ struct FolderPage: View {
                     connecting = true
                 }
             },
-            Choice(label: HealthWords.bringInPapers, detail: "Add PDFs or pictures from this iPhone or Drive", icon: "square.and.arrow.down") {
-                startBring()
-            },
         ] : []
         let whereChoice: [Choice] = app.mail.all.contains(where: \.read) && f.state == .kept ? [Choice(label: "Where to look", detail: "Turn mailboxes on or off for this folder", icon: "envelope") { whereOpen = true }] : []
-        let statementChoice: [Choice] = f.isBills && f.state == .kept ? [Choice(label: "Check a bank statement", detail: "Read once to mark bills paid; not kept", icon: "doc.text.magnifyingglass") { statementPick = true }] : []
         // The page has Add the trip to your calendar, so the menu does not repeat it; the order is that of Android.
         let tidy = app.store.shopPage(for: f.id) == nil && !f.isHealth && tidyAvailable(app) ? [Choice(label: "Tidy up this folder", detail: "Caboose reads it again and shows what to change", icon: "wand.and.stars") { router.path.append(.tidy(f.id)) }] : []
         let moveSome = app.store.shopPage(for: f.id) == nil && !f.isHealth ? [Choice(label: "Move some to another folder", detail: "Pick some to move or split", icon: "checklist") { picking = true; picked = [] }, Choice(label: "Put together with another folder", detail: "Combine both into one folder", icon: "arrow.triangle.merge") { joinPick = true }] : []
-        return orderChoices + healthMailChoice + whereChoice + statementChoice + tidy + moveSome + [Choice(label: "Rename", detail: "Give it a name of your own", icon: "pencil", spoken: "Rename folder \(f.shown)") { renaming = true }] + kindChoice + [Choice(label: "Share as PDF", detail: "One document. You see it first", icon: "square.and.arrow.up") { sharing = true }] + [turn, Choice(label: "Delete folder", detail: "Your mailbox and chats stay as they are", icon: "trash", red: true) { desk.remove(f) }]
+        return orderChoices + healthMailChoice + whereChoice + tidy + moveSome + [Choice(label: "Rename", detail: "Give it a name of your own", icon: "pencil", spoken: "Rename folder \(f.shown)") { renaming = true }] + kindChoice + [Choice(label: "Share as PDF", detail: "One document. You see it first", icon: "square.and.arrow.up") { sharing = true }] + [turn, Choice(label: "Delete folder", detail: "Your mailbox and chats stay as they are", icon: "trash", red: true) { desk.remove(f) }]
     }
     /// A draft to the app or shop about food or a ride, with the order number. The person sends it from Mail.
     private func writeAbout(_ f: Folder, _ sp: ShopPage) {
@@ -1222,6 +1225,28 @@ struct FolderPage: View {
         guard let d = try? Data(contentsOf: u) else { back = Back(said: "This file could not be opened.", undo: nil); return }
         readMedicines(.shared, [d], name: u.lastPathComponent)
     }
+    private func addMedicine() { if readsMedicinePictures { addingMedicine = true } else { editingMedicine = MedicineSheetTarget(entry: nil) } }
+    /// What **Add** offers here, nothing while the folder is closed, locked or deleted.
+    private var adds: [[FolderAdd]] {
+        guard let folder else { return [] }
+        let page = shopPage.map { $0.isShopping ? FolderAdd.Page.shopping : .order }
+        return FolderAdd.rows(kind: folder.kindName, page: page, state: folder.state, locked: isHealthLocked, mail: desk.mailboxes.contains(where: desk.usable))
+    }
+    /// The rows of Add that have a sheet or a page of their own.
+    private func addWay(_ r: FolderAdd, _ f: Folder) -> (() -> Void)? {
+        switch r {
+        case .mail where f.isBills: { router.path.append(.bills(BillsPlace(folder: f.id, what: .find))) }
+        case .statement: { statementPick = true }
+        case .files: { startBring() }
+        case .medicine: { addMedicine() }
+        case .doctor: { doctorTarget = DoctorTarget(entry: nil) }
+        case .person: { addingPerson = true }
+        case .receipt: { addReceipt = true }
+        case .watch: { showAddWatch = true }
+        case .idea: { addingIdea = true }
+        default: nil
+        }
+    }
     private func readMedicines(_ how: FolderPaper, _ data: [Data], name: String = "") {
         guard let folder, !data.isEmpty else { return }
         desk.readMedicines(folder.id, how, data, name: name)
@@ -1272,9 +1297,9 @@ struct FolderPage: View {
         if let drawn = shopPage == nil && !f.isHealth ? Recipes.of(f.recipe).flatMap({ RecipeParts.of($0, view?.cases ?? [], today: Day(.now, state.zone), senders: view?.maybes.count ?? 0, first: view?.mail.first == true, sent: view?.sent.count ?? 0) }) : nil {
             // Your bills says on its own page how far the look is and when the mail was checked. A mailbox that fails stays on top.
             let calm = f.isBills && { switch FolderReadStatus.shared.byFolder[f.id]?.state { case nil, .allWell, .reading: true; case .noneOn: view?.cases.isEmpty == true; default: false } }()
-            FolderRecipe(folder: f, parts: drawn, view: view, open: f.state == .kept, done: billsDone, add: { addRequest = AddRequest(choice: .bill) }, whereTo: { whereOpen = true }, connect: { connecting = true },
+            FolderRecipe(folder: f, parts: drawn, view: view, open: f.state == .kept, done: billsDone, add: { addRequest = AddRequest(choice: .menu) }, whereTo: { whereOpen = true }, connect: { connecting = true },
                          say: { said, undo in back = Back(said: said, undo: undo) },
-                         head: { title(f); if !calm { readLine(f) }; if f.state == .closed { closed(f).plainRow().listRowSeparator(.hidden) } }, work: { FolderWorkPart(asking) }, papers: { paperPart(f, nil) }, mails: { mailsPart(f.state == .kept) })
+                         head: { title(f); if !calm { readLine(f) }; if f.state == .closed { closed(f).plainRow().listRowSeparator(.hidden) } }, work: { FolderWorkPart(asking) }, papers: { paperPart(f) }, mails: { mailsPart(f.state == .kept) })
         } else {
             general(f)
         }
@@ -1304,7 +1329,7 @@ struct FolderPage: View {
     private var lockedRows: [Int: String] { medical.isEmpty ? [:] : app.lock.hides(medical, away: phase == .background) }
     private func name(_ t: Conversation, _ locked: [Int: String]) -> String? { t.mails.lazy.compactMap { locked[$0.id] }.first }
     private func rowTitle(_ r: FolderItem) -> String { if case .conversation(let t) = r, let name = name(t, lockedRows) { name } else { r.title } }
-    private func paperPart(_ f: Folder, _ sp: ShopPage?, showAdd: Bool = true) -> some View {
+    private func paperPart(_ f: Folder) -> some View {
         let searches = app.caps.tools && Tools.named("web_search").map { app.settings.level($0) != .off } == true
         let canFindHere = f.isHealth && f.state == .kept && searches
         let referralFor: (FolderMail) -> FolderEntry? = { m in
@@ -1326,17 +1351,13 @@ struct FolderPage: View {
             picking: picking,
             isPicked: { rows in !rows.isEmpty && rows.allSatisfy { picked.contains($0.id) } },
             pick: { rows in togglePick(rows.map(\.id)) },
-            showAddButton: showAdd && sp?.isShopping != true,
-            replaced: { swap in
-                back = Back(said: "The new picture is in, and the poor one is out") { Task { await desk.act(f) { await $0.undo(f, mails: swap.undo) } } }
-            },
+            retake: retake,
             explain: f.isHealth ? { explainPaper(f, $0) } : nil,
             canExplain: f.isHealth ? { canExplain($0) } : nil,
             covered: f.isHealth ? Set(f.told.covered) : [],
             medical: medical,
             locked: lockedRows,
             bring: f.isHealth ? desk.bring[f.id] : nil,
-            onBring: f.isHealth && f.state == .kept ? { startBring() } : nil,
             findDoctor: find,
             findLabel: findLabel,
             privacy: f.isHealth ? nil : { p, g, close in
@@ -1369,7 +1390,7 @@ struct FolderPage: View {
                 onAllOrders: { showAllOrders = true },
                 onOpenWatch: { openCard = OpenShopCard(watch: $0, deal: nil) },
                 onOpenDeal: { w, d in openCard = OpenShopCard(watch: w, deal: d) },
-                onAddReceipt: { addReceipt = true },
+                addingIdea: $addingIdea,
                 onUndo: { said, undo in back = Back(said: said, undo: undo) },
                 onFoodRides: { foodRides = FoodRidesSpan() },
                 onOpenGift: { gift = $0 }
@@ -1419,9 +1440,6 @@ struct FolderPage: View {
             .padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
         } else {
             top(f, threads).padding(.trailing, 8).plainRow().listRowSeparator(.hidden).id(compactTitle ? AnyHashable(Self.top) : AnyHashable("top-body"))
-            if open {
-                Button("Add") { addRequest = AddRequest(choice: .menu) }.buttonStyle(OutlineButton()).padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
-            }
             FolderWorkPart(asking)
             if open {
                 if let remind {
@@ -1457,7 +1475,7 @@ struct FolderPage: View {
                     open: open,
                     region: HealthRegion.current,
                     cardMedicine: f.isHealth && state.stepCards.isEmpty ? nearestMedicineTurn(f)?.entry.id : nil,
-                    onAdd: { if readsMedicinePictures { addingMedicine = true } else { editingMedicine = MedicineSheetTarget(entry: nil) } },
+                    onAdd: addMedicine,
                     onEdit: { editingMedicine = MedicineSheetTarget(entry: $0) },
                     onOrder: { orderingMedicine = $0 },
                     onOrdered: { markMedicineOrdered(f, $0) },
@@ -1565,7 +1583,7 @@ struct FolderPage: View {
         let drawn = (trip(f) == nil ? state.timeline : state.timeline.filter { $0.kind != .plan || !$0.sure }).filter { !carded.contains($0.id) }
         let rest = sp?.isOrder == true ? OrderSummary.newLines(drawn) : drawn
         if !rest.isEmpty { part("Timeline") { FirstFew(all: rest, first: max(5, noticed(rest)), whole: true) { FolderTimeRow(state: state, entry: $0, acts: acts).plainRow().id(FolderSpot.Part.entry($0.id)) } } }
-        paperPart(f, sp)
+        paperPart(f)
         mailsPart(open, shortDates: f.isBills, mailLine: f.isBills ? { m in BillMail.mailLine(m, entries: state.given, today: Day(.now, state.zone), papers: f.mails) } : nil)
         if open, !state.waiting.isEmpty { part("Not sure about") { FirstFew(all: state.waiting) { waits(f, $0).plainRow() } } }
         if open, sp?.isShopping != true, let remind, let leave { FolderSwitch(folder: f, remind: remind, leave: leave).padding(.top, 24).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }

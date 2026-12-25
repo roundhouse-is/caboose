@@ -718,7 +718,7 @@ final class FolderUITests: ScreenTest {
         // A folder to put it in, started empty.
         tap("New folder"); seen("Step 1 of 3")
         tap("Take the example My laptop repair"); tap("Next"); seen("Step 2 of 3"); tap("Start empty")
-        seen("Add a paper"); back()
+        XCTAssert(app.navigationBars.buttons["Add"].firstMatch.waitForExistence(timeout: patience)); back()
         tap("Files")
         find("More for Repair notes").tap()
         seen("Add to a folder"); shot("doc-menu")
@@ -815,7 +815,7 @@ final class FolderUITests: ScreenTest {
         seen("Offer 2027-118")
         shot("paper-words")
         back()
-        find("Add a paper").tap()
+        app.navigationBars.buttons["Add"].firstMatch.tap()
         shot("paper-add")
         tap("Camera")
         // The iPhone reads the photo first, which a slow machine takes a while for.
@@ -840,7 +840,7 @@ final class FolderUITests: ScreenTest {
         find("More for the paper offer").tap(); tap("What it says")
         seen("Offer 2027-118"); shot("paper-words-largest")
         back()
-        find("Add a paper").tap()
+        app.navigationBars.buttons["Add"].firstMatch.tap()
         reachable("Camera"); shot("paper-add-largest")
         app.buttons["Close"].firstMatch.tap()
         XCTAssert(button("Camera").waitForNonExistence(timeout: patience))

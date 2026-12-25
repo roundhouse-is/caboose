@@ -1,0 +1,44 @@
+package app.caboose.folders
+
+import app.caboose.shop.ShopPage
+
+/** A thing that **Add** at the top of a folder page puts in, with the words of its row. See "One Add" in docs/design/dossiers.md. */
+enum class FolderAdd(val label: String, val note: String) {
+    MAIL("Mail", "Look for one in your mailbox"),
+    CAMERA("Camera", "A paper, page after page"),
+    PHOTOS("Photos", "Pages or pictures you have"),
+    FILE("File", "A PDF, a picture or a pass, up to ${FolderPapers.MAX_MB} MB"),
+    FILES("Several files", "PDFs or pictures at once"),
+    STATEMENT("Bank statement", "Read once to mark bills paid, not kept"),
+    MEDICINE("Medicine", "From a letter, a photo or by hand"),
+    DOCTOR("Doctor", "A practice or a clinic you go to"),
+    PERSON("Person", "Who else is part of your care"),
+    RECEIPT("Receipt or invoice", "A photo or a PDF"),
+    WATCH("Watch", "A product page whose price you want to follow"),
+    IDEA("Gift idea", "Who it is for, and what"),
+    EVENT("Event", "A day, and a time if you know it"),
+    PLACE("Place", "A name and an address"),
+    EXPENSE("Expense", "Type it or photograph the receipt"),
+    NOTE("Note", "In your own words");
+
+    companion object {
+        private val papers = listOf(CAMERA, PHOTOS, FILE)
+        private val typed = listOf(EVENT, PLACE, EXPENSE, NOTE)
+
+        /**
+         * The rows of the sheet in two groups: what is read, and what fits the folder. Empty where nothing can be added: a folder that is
+         * closed, deleted or [locked], and the page of an order. [mail] says that a mailbox can be searched. The cases are in `folder-add.json`.
+         */
+        fun rows(kind: String, page: String?, state: String, locked: Boolean, mail: Boolean): List<List<FolderAdd>> {
+            val mails = if (mail) listOf(MAIL) else emptyList()
+            return when {
+                state != Folder.KEPT || locked || page == ShopPage.ORDER -> emptyList()
+                page == ShopPage.SHOPPING -> listOf(mails + listOf(RECEIPT, WATCH, IDEA))
+                else -> listOf(
+                    mails + papers + (if (kind == Folder.HEALTH) listOf(FILES) else emptyList()),
+                    when (kind) { Folder.HEALTH -> listOf(MEDICINE, DOCTOR, PERSON); Folder.BILLS -> listOf(STATEMENT); else -> emptyList() } + typed,
+                )
+            }
+        }
+    }
+}

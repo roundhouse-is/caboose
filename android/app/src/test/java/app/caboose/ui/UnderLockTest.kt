@@ -57,6 +57,7 @@ class UnderLockTest {
         "BoardingCardHost" to "a part of a trip, on the page itself",
         "TripFrameSheet" to "the days and places of a trip",
         "FolderTidyPage" to "the tidy pages leave health folders out",
+        "WatchSheet" to "only asks the shop for its sheet, from Your shopping, which is never a health folder",
     )
     @Test fun everythingOverAFolderPageGoesThroughTheGate() {
         val text = File(ui, "FolderPage.kt").readText(); val from = text.indexOf("fun FolderPage("); val to = text.indexOf("private class BoardingSlot(")

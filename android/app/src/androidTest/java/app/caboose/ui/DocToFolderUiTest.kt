@@ -87,8 +87,7 @@ class DocToFolderUiTest {
         val p = papers().single(); assertEquals(FolderMail.DOC, p.paper); assertTrue(p.text, "KL-4471902" in p.text && '*' !in p.text)
         read(p)
         folder.value = true
-        page.onNodeWithText("Add a paper").performScrollTo()
-        page.onNodeWithText("Repair notes").assertExists(); page.onNodeWithText("From your Library", substring = true).assertExists(); shot("doc-$tag-3-folder")
+        page.onNodeWithText("Repair notes").performScrollTo().assertExists(); page.onNodeWithText("From your Library", substring = true).assertExists(); shot("doc-$tag-3-folder")
     }
 
     @Test fun lightNormal() = tour("light", 1f, "light")

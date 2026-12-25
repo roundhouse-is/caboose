@@ -304,10 +304,7 @@ class Health2cShotsTest {
                                     groups,
                                     missing = 0,
                                     acts = PaperActs(true, {}, {}, {}, explain = {}),
-                                    showAddButton = true,
                                     bringState = FolderDesk.BringState(reading = 2, total = 5),
-                                    onBring = {},
-                                    showDriveHint = true,
                                     say = {},
                                 )
                             }
@@ -327,10 +324,7 @@ class Health2cShotsTest {
                                     groups,
                                     missing = 0,
                                     acts = PaperActs(true, {}, {}, {}, explain = {}),
-                                    showAddButton = true,
                                     bringState = FolderDesk.BringState(endLine = endText),
-                                    onBring = {},
-                                    showDriveHint = true,
                                     say = {},
                                 )
                             }

@@ -35,7 +35,7 @@ final class BillsPageShotsUITests: BillsWalk {
     }
     private func looks(_ size: String) {
         tag = size
-        open("page", "To pay next"); tap("Add a bill", then: "Photo"); shot("17-add")
+        open("page", "To pay next"); app.navigationBars.buttons["Add"].firstMatch.tap(); XCTAssert(any("Add to Your bills").waitForExistence(timeout: patience)); shot("17-add")
         open("page", "To pay next"); tap("Mail checked", then: "Where to look"); shot("16-where"); tap("Read, but no bill", then: "Which mail is it?"); shot("18-find-before")
         let field = app.searchFields["Sender or subject"].firstMatch
         field.tap(); field.typeText("roof"); app.buttons["Search"].firstMatch.tap(); XCTAssert(any("Work done").waitForExistence(timeout: patience)); shot("18-find")

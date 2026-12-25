@@ -822,7 +822,7 @@ ALTER TABLE `folders` ADD COLUMN `kind` TEXT NOT NULL DEFAULT ''
 | **Choose a picture or file**, "A photo or a PDF on this phone" | The system picker, a picture or a PDF |
 | **Type it**, "Fill in the name and the dose yourself" | The medicine sheet |
 
-The picture becomes a paper of the folder, as **Add** > **A photo or file** keeps it (the folder keeps its source pictures), and the medicine entries point to it. It is read at once (`FolderDesk.readMedicines`): its words as any paper, then the reading for medicines above. When the server read a picture, the phone reads it too (`scan/PaperPages.kt` with Tesseract, `Files/PageEye.swift` with Vision), and a number of a medicine counts only when that second reading holds it too (pure: `HealthPhoto`; cases: `photo` in `health.json`):
+The picture becomes a paper of the folder, as **Add** keeps one (the folder keeps its source pictures), and the medicine entries point to it. It is read at once (`FolderDesk.readMedicines`): its words as any paper, then the reading for medicines above. When the server read a picture, the phone reads it too (`scan/PaperPages.kt` with Tesseract, `Files/PageEye.swift` with Vision), and a number of a medicine counts only when that second reading holds it too (pure: `HealthPhoto`; cases: `photo` in `health.json`):
 
 | Field | Compared | When they differ |
 |---|---|---|

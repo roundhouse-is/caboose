@@ -47,14 +47,13 @@ final class WaitingShotsUITests: ScreenTest {
             case "waiting-page":
                 seen("It is kept on this phone and waits for your server.")
             default:
-                seen("Add receipt or watch")
-                tap("Add receipt or watch")
-                tap("A receipt or invoice")
+                app.navigationBars.buttons["Add"].firstMatch.tap()
+                tap("Receipt or invoice")
                 seen("It stays on your phone. Your server gets the picture once, to read it.")
                 tap("Camera")
                 seen("Receipt kept")
-                tap("Add receipt or watch")
-                tap("A receipt or invoice")
+                app.navigationBars.buttons["Add"].firstMatch.tap()
+                tap("Receipt or invoice")
                 tap("Camera")
                 seen("This receipt is here already")
                 seen("Open it")

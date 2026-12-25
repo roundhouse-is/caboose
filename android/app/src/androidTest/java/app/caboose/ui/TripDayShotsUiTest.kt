@@ -91,7 +91,7 @@ class TripDayShotsUiTest {
         page.onAllNodesWithText(scroll, substring = true)[0].performScrollTo()
         if (phase == "after") { page.onNodeWithText(scroll).performClick(); page.waitUntil(5_000) { has("Nothing planned") } }
         shot("page-$phase-days-$tag")
-        page.onAllNodesWithText("Add a paper", substring = true)[0].performScrollTo()
+        page.onAllNodesWithText("Papers", substring = true, ignoreCase = true)[0].performScrollTo()
         shot("page-$phase-papers-$tag")
         page.onAllNodesWithText("Reminders", substring = true)[0].performScrollTo()
         val note = page.onAllNodesWithText("Notices are off", substring = true)

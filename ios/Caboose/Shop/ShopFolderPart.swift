@@ -32,13 +32,13 @@ struct ShopFolderPart: View {
     var onAllOrders: () -> Void = {}
     var onOpenWatch: (ShopWatch) -> Void = { _ in }
     var onOpenDeal: (ShopWatch, ShopDeal) -> Void = { _, _ in }
-    var onAddReceipt: () -> Void = {}
+    /// **Add** asked for a gift idea.
+    @Binding var addingIdea: Bool
     var onUndo: (String, @escaping () -> Void) -> Void = { _, _ in }
     var onFoodRides: () -> Void = {}
     var onOpenGift: (UUID) -> Void = { _ in }
 
     @Environment(AppModel.self) private var app
-    @State private var adding = false
 
     private var hasMailbox: Bool { app.shop.hasMailbox }
     private var canFind: Bool { app.shop.canFindOrders }
@@ -57,17 +57,6 @@ struct ShopFolderPart: View {
         VStack(alignment: .leading, spacing: 16) {
             if !openDeals.isEmpty {
                 dealsSection
-            }
-
-            if open {
-                Button("Add receipt or watch") { adding = true }
-                    .buttonStyle(OutlineButton())
-                    .background {
-                        Color.clear.choices($adding, "Add to Your shopping") {
-                            [Choice(label: "A receipt or invoice", detail: "A photo or a PDF", icon: "doc.text") { onAddReceipt() },
-                             Choice(label: "A watch", detail: "A product page whose price you want to follow", icon: "tag") { onAddWatch() }]
-                        }
-                    }
             }
 
             if !app.shop.sortedMoved.isEmpty {
@@ -153,7 +142,7 @@ struct ShopFolderPart: View {
 
             let gifts = app.store.shopGifts(for: folder.id)
             if !gifts.isEmpty || open {
-                GiftListsSection(folderId: folder.id, open: open, gifts: gifts, onOpen: onOpenGift, onUndo: onUndo)
+                GiftListsSection(folderId: folder.id, open: open, gifts: gifts, adding: $addingIdea, onOpen: onOpenGift, onUndo: onUndo)
             }
 
             foodRidesSection

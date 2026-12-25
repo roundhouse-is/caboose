@@ -111,6 +111,7 @@ internal fun ShopGiftsPart(id: Long, closed: Boolean, gifts: List<ShopGift>, sna
     val watches by remember { ShopDesk.dao(ctx).allWatchesFlow() }.collectAsStateWithLifecycle(emptyList())
     val watched by produceState(emptyMap<Long, GiftProduct>(), gifts, watches) { value = gifts.mapNotNull { g -> GiftLooks.watched(ctx, g)?.let { g.id to it } }.toMap() }
     val today = java.time.LocalDate.now().toString()
+    LaunchedEffect(id) { GiftDesk.addIdea.collect { if (it == id) { GiftDesk.addIdea.value = null; adding = true } } }
     LaunchedEffect(Unit) {
         GiftDesk.takenOut.filterNotNull().collect { did ->
             GiftDesk.takenOut.value = null

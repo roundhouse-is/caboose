@@ -143,9 +143,8 @@ final class FlowShotsUITests: ScreenTest {
             _ = soft("E-sign the flat contract")
             shot("folder-1-page")
             if reach("Add") {
-                _ = soft("A photo or file")
+                _ = soft("Photos")
                 shot("folder-2-add-menu")
-                if reach("A photo or file") { shot("folder-3-add-paper") }
             }
         }
     }

@@ -3820,10 +3820,10 @@ enum Debug {
         router.path = mode.hasPrefix("chat") ? [.chat(router.model(chat))] : mode.hasPrefix("files") ? [.files] : [.folder(f.id)]
     }
 
-    /// Seeds invented folders for the tidy-folder UI tests and screenshots (`CABOOSE_SEED_TIDY=move|pick|join|tidy`).
+    /// Seeds invented folders for the tidy-folder UI tests and screenshots (`CABOOSE_SEED_TIDY=move|pick|join|tidy|new|new-trip|new-health|new-closed`).
     @MainActor
     static func seedTidy(_ app: AppModel, router: Router) {
-        guard let mode = tidySeed, ["move", "pick", "join", "tidy", "receipts", "chat", "empty"].contains(mode) else { return }
+        guard let mode = tidySeed, ["move", "pick", "join", "tidy", "receipts", "chat", "empty", "new", "new-trip", "new-health", "new-closed"].contains(mode) else { return }
         if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
         if !app.ready, env["CABOOSE_SERVER_URL"] == nil {
             app.settings.servers = [ModelServer(url: "http://127.0.0.1:1", name: "Example AI")]
@@ -3850,6 +3850,12 @@ enum Debug {
         switch mode {
         case "empty":
             break
+        // A folder of each kind with nothing in it. The ordinary one has a long name.
+        case "new", "new-trip", "new-health", "new-closed":
+            let f = folder(mode == "new-trip" ? "Winter trip to Kornmark" : mode == "new-health" ? HealthWords.yourHealth : mode == "new" ? "Kitchen repair with the landlord and the insurance of the building" : "Bike", state: mode == "new-closed" ? .closed : .kept)
+            f.kindName = mode == "new-trip" ? Folder.tripKind : mode == "new-health" ? Folder.healthKind : ""
+            try? ctx.save()
+            router.path = [.folder(f.id)]
         case "move":
             let papers = folder("Car papers"), car = folder("Car service", created: now.addingTimeInterval(-9))
             _ = folder("Old taxi papers", state: .closed, created: now.addingTimeInterval(-20))

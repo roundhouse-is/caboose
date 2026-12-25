@@ -238,6 +238,6 @@ class Health2dShotsTest {
         shoot("referral-paper", "referral-paper", before = {
             bringTop("Arztbrief Praxis Beispiel")
             page.waitUntil(8_000) { page.onAllNodesWithText("Find a dermatologist", substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
-        }, endAt = { _, tag -> if (tag == "largest") "Add papers" else null })
+        }, endAt = { _, tag -> if (tag == "largest") "Papers" else null })
     }
 }

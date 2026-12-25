@@ -177,17 +177,13 @@ final class FolderEditUITests: ScreenTest {
         findLast("Lisbon trip").tap()
         seen("Lisbon trip")
 
-        // Open Add sheet first while Add sits near the top (at largest text it may sit just below TripTop)
-        let addBtn = app.buttons.matching(NSPredicate(format: "label == 'Add'")).firstMatch
-        for _ in 0..<8 { if addBtn.exists, addBtn.isHittable, addBtn.frame.midY < app.frame.height * 0.85 { break }; app.swipeUp(velocity: .slow) }
-        XCTAssert(addBtn.waitForExistence(timeout: patience), "Add button is not on the screen")
-        addBtn.tap()
+        app.navigationBars.buttons["Add"].firstMatch.tap()
         seen("Add to Lisbon trip")
-        seen("An expense")
+        seen("Expense")
         shot("ios-\(sizeTag)-add-sheet")
 
         // Add typed GBP expense so Expenses shows both EUR and GBP
-        tap("An expense")
+        tap("Expense")
         seen("Merchant")
         write("Gatwick Express", into: scrollToField("Merchant"))
         write("18.50", into: scrollToField("Amount"))

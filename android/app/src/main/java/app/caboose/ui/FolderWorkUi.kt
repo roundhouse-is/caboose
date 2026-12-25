@@ -178,16 +178,15 @@ internal fun WorkAll(folder: String, rows: List<Exchanges.Row>, onOpen: (Exchang
 
 /** The box at the foot of a folder page. It looks like the text box of a chat, and opens the sheet of a new question. */
 @Composable
-internal fun MessageBox(canDictate: Boolean, onAdd: () -> Unit, onDictate: () -> Unit, onType: () -> Unit) {
+internal fun MessageBox(canDictate: Boolean, onDictate: () -> Unit, onType: () -> Unit) {
     val big = bigText()
     Column(Modifier.fillMaxWidth().background(C.bg).padding(start = if (big) 8.dp else 16.dp, end = if (big) 8.dp else 16.dp, top = 4.dp, bottom = 12.dp).navigationBarsPadding()) {
         Rule(color = C.line)
         Spacer(Modifier.height(4.dp))
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(C.surface).border(2.dp, C.edge, RoundedCornerShape(28.dp)).padding(horizontal = if (big) 2.dp else 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconBtn(Ic.Plus, "Add", onClick = onAdd)
             Box(Modifier.weight(1f).heightIn(min = 48.dp).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClickLabel = "write a question about this folder", role = Role.Button, onClick = onType)
                 .semantics { contentDescription = "Message" }, contentAlignment = Alignment.CenterStart) {
-                FitLabel("Message", T.body, C.text3, Modifier.padding(start = 3.dp))
+                FitLabel("Message", T.body, C.text3, Modifier.padding(start = 16.dp))
             }
             if (canDictate) IconBtn(Ic.Mic, "Dictate", onClick = onDictate)
         }

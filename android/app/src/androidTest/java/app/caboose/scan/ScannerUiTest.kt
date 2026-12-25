@@ -40,8 +40,6 @@ import app.caboose.ui.AppVm
 import app.caboose.ui.CabooseTheme
 import app.caboose.ui.FolderAddSheet
 import app.caboose.ui.OutlineButton
-import app.caboose.ui.PaperActs
-import app.caboose.ui.PapersPart
 import app.caboose.ui.ScanSheet
 import app.caboose.ui.SettingsPanes
 import app.caboose.ui.Win
@@ -56,7 +54,7 @@ import org.junit.Test
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 
-private class FakeScanner(
+internal class FakeScanner(
     var ready: Boolean = true,
     var available: Boolean? = true,
     var direct: Pair<ScanOutcome, ScanResult?> = ScanOutcome.Fallback to null,
@@ -154,23 +152,20 @@ class ScannerUiTest {
     @Test fun folderAddSheetPassesPdfStraightInFromFakeScanner() {
         fake.direct = ScanOutcome.Delivered to ScanResult(listOf(Uri.fromFile(sampleJpg)), Uri.fromFile(samplePdf))
         var addedMsg by mutableStateOf("")
-        var fault by mutableStateOf("")
         page.setContent {
             CabooseTheme("light") {
                 FolderAddSheet(
                     folderId = folderId,
                     folderName = "Scanner test folder",
                     initialChoice = AddChoice.Photo,
-                    hasMailbox = false,
                     onClose = {},
                     onAdded = { msg, _ -> addedMsg = msg },
-                    onFault = { fault = it },
+                    onLateFault = {},
                 )
             }
         }
         page.onNodeWithText("Camera").performClick()
-        page.waitUntil(5_000) { addedMsg.isNotEmpty() || fault.isNotEmpty() }
-        assertEquals("", fault)
+        page.waitUntil(5_000) { addedMsg.isNotEmpty() }
         assertEquals("Added paper", addedMsg)
         assertEquals(ScanRequest(pageLimit = FolderPapers.PER_MAIL, wantPdf = true), fake.lastRequest)
         val stored = runBlocking { FolderDesk.dao(ctx).mailsOnce(folderId).filter { it.isPaper } }
@@ -265,17 +260,9 @@ class ScannerUiTest {
                                 folderId = folderId,
                                 folderName = "Laptop repair",
                                 initialChoice = AddChoice.Photo,
-                                hasMailbox = false,
                                 onClose = {},
                                 onAdded = { _, _ -> },
-                                onFault = {},
-                            )
-                            "folder-paper" -> PapersPart(
-                                id = folderId,
-                                groups = emptyList(),
-                                missing = 0,
-                                acts = PaperActs(open = true, view = {}, words = {}, out = {}),
-                                say = {},
+                                onLateFault = {},
                             )
                             "shop-receipt" -> ShopReceiptSheet(
                                 shoppingId = shopId,
@@ -303,13 +290,7 @@ class ScannerUiTest {
         page.waitForIdle()
         capture("fallback-folder-add-dark-largest")
 
-        page.runOnIdle { theme = "light"; scale = 1f; step = "folder-paper" }
-        page.waitForIdle()
-        page.onNodeWithText("Add a paper").performClick()
-        page.waitForIdle()
-        capture("fallback-folder-paper-light-normal")
-
-        page.runOnIdle { step = "shop-receipt" }
+        page.runOnIdle { theme = "light"; scale = 1f; step = "shop-receipt" }
         page.waitForIdle()
         capture("fallback-shop-receipt-light-normal")
         page.onNodeWithText("Camera").performClick()

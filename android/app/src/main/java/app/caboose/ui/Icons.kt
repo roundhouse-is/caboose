@@ -73,5 +73,11 @@ object Ic {
     val Warn = ic("warn", "M12 3l10 18H2zM12 9v5M12 17v0.01")
     val Panel = ic("panel", "M3 4h18v16H3zM15 4v16")
     val Attach = ic("attach", "M20 11l-8 8a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8")
+    val Pill = ic("pill", "M7 8a5 5 0 0 1 10 0v8a5 5 0 0 1-10 0zM7 12h10")
+    val Clinic = ic("clinic", "M4 4h16v16H4zM12 8v8M8 12h8")
+    val Person = ic("person", "M12 3a4 4 0 1 0 0.01 0zM4 21a8 8 0 0 1 16 0")
+    val Tag = ic("tag", "M4 4h8l8 8-8 8-8-8zM8 8v0.01")
+    val Gift = ic("gift", "M3 7h18v4H3zM5 11h14v9H5zM12 7v13M8 3l4 4 4-4")
+    val Coin = ic("coin", "M12 3a9 9 0 1 0 0.01 0zM15 9a4 4 0 1 0 0 6M7 12h6")
     val Plug = ic("plug", "M9 3v5M15 3v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3")
 }

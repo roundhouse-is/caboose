@@ -57,7 +57,7 @@ The page is written in your language, whatever language the mails are in: the on
 | **Numbers and people** | Phone numbers, names and the numbers that are not in **Where it stands** already, each with its kind, such as **Case** or **Parcel**. Tap one to copy it, or to call; touch and hold it for more. Three show, and a row such as "2 more assessor, parcel" opens the rest. A company and an amount are not listed here |
 | **Timeline** | What happened, the newest first. Tap an entry to see its mail at that sentence. Something that changed shows what holds now |
 | **Papers** | The PDF files, pictures and passes of this matter, each once, see [Papers](#papers) |
-| **Add** | At the top of an open folder, and on each day of a trip: add a mail, a photo or file, an event or appointment, a place, an expense or a note |
+| **Add** | In the bar at the top of an open folder, for [everything that can go in](#add-to-a-folder). Each day of a trip has its own, with the day filled in |
 | **Mails** | One row for each conversation, see [Conversations](#conversations). **Not this**, in its menu, takes out all its mails with all they say |
 | **Not sure about** | Mails that wait for you. **Belongs here** takes one in, **Not this** leaves it out |
 | **Reminders** | The switch for the [reminders](#reminders) of this folder, and when the next one can come |
@@ -193,25 +193,33 @@ To find bills, your server sees the name, the domain and the subjects of everyon
 | The month | What is to pay and what you paid, for each currency. It comes after the first look |
 | **Subscriptions** | What is taken from your account by itself. Tap one to see how to end it |
 | **All bills** | Every bill by kind, also the paid ones |
-| **Add** | A scan, a photo, a file, or a mail that Caboose missed |
+| **Add** | In the bar at the top: a scan, a photo, a file, a mail that Caboose missed, or a **Bank statement** that marks bills paid, see [Add to a folder](#add-to-a-folder) |
 | **Mail checked** | At the foot. Tap it for **Where to look**, where you turn mailboxes on and off and find what was read but gave no bill |
 
 The papers and the mail of a bill are on its own page. Those of a medical bill open only after your screen lock when the lock of the app is on.
 
-## Add from the folder page
+## Add to a folder
 
-Tap **Add** near the top of an open folder (or beside a day on a trip) to add anything yourself:
+Tap **Add** in the bar at the top of a folder. It lists everything that can go into that folder:
 
-| Choice | What it does |
-|---|---|
-| **A mail** | Searches your mailboxes and adds a thread (hidden when no mailbox is connected) |
-| **A photo or file** | Camera, photos, or a PDF, picture or pass from your phone |
-| **An event or appointment** | Title, day, optional clock time, and place or address |
-| **A place** | Name and address |
-| **An expense** | Merchant, amount, currency, day and card or payment note, or take/pick a receipt photo |
-| **A note** | What happened or what to remember |
+| Choice | In | What it does |
+|---|---|---|
+| **Mail** | Every folder, when a mailbox is connected | Looks for a mail and adds its conversation. In Your bills and Your shopping it is for a mail that Caboose missed |
+| **Camera**, **Photos**, **File** | Every folder but Your shopping | A paper: pages from the camera, pictures you have, or a PDF, picture or pass |
+| **Several files** | Your health | Many PDFs or pictures at once |
+| **Bank statement** | Your bills | Read once to mark bills paid, not kept |
+| **Medicine**, **Doctor**, **Person** | Your health | A medicine [from a picture or by hand](#add-a-medicine-in-your-health), a practice you go to, or somebody who is part of your care |
+| **Receipt or invoice**, **Watch**, **Gift idea** | Your shopping | See [Shopping](shopping.md) |
+| **Event** | Every folder but Your shopping | Title, day, clock time if you know it, and place or address |
+| **Place** | Every folder but Your shopping | Name and address |
+| **Expense** | Every folder but Your shopping | Merchant, amount, currency, day and card or payment note, or take/pick a receipt photo |
+| **Note** | Every folder but Your shopping | What happened or what to remember |
 
-Events, places, expenses and notes work without a connection and need no model. Everything you add can be changed or taken out later from its menu, with **Undo** when taken out.
+Events, places, expenses and notes work without a connection and need no model. Everything you add can be changed or taken out later from its menu, with **Undo** when taken out. A day of a trip has its own **Add**, with the day filled in.
+
+A folder that is closed or locked has no **Add**. Tap **Open again**, or unlock it, first. To attach something to a question, tap **Message** and use the + there.
+
+On iPhone the page of an order has **Add** too, for a mail, a paper, an event, a place, an expense or a note.
 
 ### Add a medicine in Your health
 
@@ -246,8 +254,8 @@ This is in the Android app.
 | A paper gets in | How |
 |---|---|
 | With its mail | By itself: PDF files, pictures and passes |
-| From the camera | **Add a paper**, **Camera** (or **Add**, **A photo or file**, **Camera**). Uses Google's document scanner on Android when on and available, returning one PDF (up to 20 pages). Falls back to the plain camera otherwise |
-| As a file | **Add a paper**, then **Photos** or **File** |
+| From the camera | **Add**, then **Camera**. Uses Google's document scanner on Android when on and available, returning one PDF (up to 20 pages). Falls back to the plain camera otherwise |
+| As a file | **Add**, then **Photos** or **File**. In Your health **Several files** takes many at once |
 | From another app | Share it with Caboose and tap **Keep in a folder** above the text box |
 | From a bill | **Keep in a folder** on its [card](pay-a-bill.md) |
 | From [Library](library.md#files) | **Add to a folder** in the menu of a document, picture or attached file, or where it is open. Pick a folder, or **New folder**, whose three steps start with it in it |
@@ -401,7 +409,7 @@ You can start folders, follow them, correct them, ask them and tell them somethi
 | Trip reminders | The evening before and the time to go are planned ahead like the rest. While Caboose is closed, a notice that already came stays until you open the app or swipe it away. A booking that was moved or cancelled is said when the background or the open app reads the mail, with a sound. On a locked iPhone that names nothing it says only "A booking from a folder has changed". The evening before and the time to go show their short text while your iPhone is locked and hides previews. When **Show Previews** in the iOS settings is **Always**, they show the full text, with the place and the booking number, also while it is locked |
 | A change that the background finds | One notice that is only in the list, without a sound. A notice that is out is not changed: what comes later that day waits for the next morning. A booking that changed in its last 24 hours is the one exception, as on Android |
 | **Check the mail** / **Write the mail** | Opens the draft when it is ready, or asks your server to write it when you tap **Write the mail** |
-| Papers | They stand under the mails. **Add a paper** takes one from the camera, your photos or your files, not from another app or a bill. **Add to a folder** in Files works as above, but an attached file always goes in as its words, because the iPhone keeps only those. **What it says** shows the words that were read, and a tap opens the paper |
+| Papers | They stand under the mails. **Add** at the top takes one from the camera, your photos or your files, not from another app or a bill. **Add to a folder** in Files works as above, but an attached file always goes in as its words, because the iPhone keeps only those. **What it says** shows the words that were read, and a tap opens the paper |
 | **Keep track of this** for a mail | Under an answer that read the mail: open its steps, and it stands below the mail |
 | **Keep track of this** for a chat | The menu beside the chat on the first page |
 | **Keep track of this** for the last answer | **More** below the answer |

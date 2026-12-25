@@ -9,6 +9,8 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,16 +22,26 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.lifecycleScope
 import app.caboose.folders.*
 import app.caboose.mail.*
 import app.caboose.net.told
 import app.caboose.scan.ScanPlan
 import app.caboose.scan.rememberPaperScanner
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -41,7 +53,10 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-internal enum class AddChoice { Bill, Menu, Mail, Photo, Event, Place, Expense, Note }
+internal enum class AddChoice { Menu, Mail, Photo, Event, Place, Expense, Note }
+
+/** What the list of the sheet offers, see [FolderAdd.rows]. A row of [ways] closes the sheet and goes on with a sheet or a page of its own. [notes] has another second line for a row. */
+internal class FolderAddRows(val groups: List<List<FolderAdd>>, val ways: Map<FolderAdd, () -> Unit> = emptyMap(), val notes: Map<FolderAdd, String> = emptyMap())
 
 /**
  * The phone's camera app for one picture, which [onShot] gets as a file. The permission is asked only when it is called, and
@@ -67,9 +82,8 @@ internal fun rememberCamera(onShot: (File) -> Unit, onFault: (String) -> Unit): 
 }
 
 /**
- * Unified Add sheet for a folder: mail (when a mailbox is configured), photo/file,
- * event/appointment, place, expense (typed or receipt photo), and note.
- * Typed forms work completely offline with no model.
+ * The one Add sheet of a folder: a list of all that can go in, and the forms behind it. With another [initialChoice] than the list it
+ * opens at that form, such as from the expenses or a day of a trip. Typed forms work offline and with no model.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -83,17 +97,21 @@ internal fun FolderAddSheet(
     titlePrefill: String = "",
     bookingForm: Boolean = false,
     bookingType: String = Leg.TRAIN,
-    hasMailbox: Boolean? = null,
-    isBills: Boolean = false,
-    onCheckStatement: (() -> Unit)? = null,
-    onFindMail: (() -> Unit)? = null,
+    rows: FolderAddRows = FolderAddRows(emptyList()),
     onClose: () -> Unit,
     onAdded: (message: String, undoEntryId: Long?) -> Unit,
-    onFault: (String) -> Unit,
+    /** A paper that could not be kept, when the sheet is closed already. */
+    onLateFault: (String) -> Unit,
 ) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val hasMail = remember(hasMailbox) { hasMailbox ?: MailHub.linkedAll(ctx).any { it.trouble == null } }
+    // Of the page, so that a paper still goes in when the sheet is closed before it is read.
+    val scope = LocalLifecycleOwner.current.lifecycleScope
+    // Told in the sheet, which lies over the line at the foot of the page.
+    var fault by rememberSaveable { mutableStateOf("") }
+    val onFault = { s: String -> fault = s }
+    // [onClose] shuts the sheet that is open, which is a later one once this is gone.
+    var gone by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) { onDispose { gone = true } }
     var step by rememberSaveable { mutableStateOf(initialChoice) }
     var busy by remember { mutableStateOf(false) }
 
@@ -102,11 +120,11 @@ internal fun FolderAddSheet(
     fun addPaper(how: String, from: List<Uri>, name: String = "", after: () -> Unit = {}) {
         if (from.isEmpty()) return
         scope.launch {
-            busy = true
+            busy = true; fault = ""
             try {
                 val err = keepPaper(ctx, folderId, how, from, name)
                 after()
-                if (err != null) onFault(err) else { onClose(); onAdded("Added paper", null) }
+                if (err == null) { if (!gone) onClose(); onAdded("Added paper", null) } else if (gone) onLateFault(err) else onFault(err)
             } finally { busy = false }
         }
     }
@@ -133,29 +151,36 @@ internal fun FolderAddSheet(
         return
     }
 
+    // ModalBottomSheet composes in its own window, which drops the outer density used by the rest of the app.
+    val density = LocalDensity.current; val configuration = LocalConfiguration.current
     ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
+        CompositionLocalProvider(LocalDensity provides density, LocalConfiguration provides configuration) { Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (fault.isNotEmpty()) Panel(border = C.amber, fill = C.amberBg) { Text(fault, style = T.body, color = C.text, modifier = Told.padding(14.dp)) }
                 when (step) {
-                    AddChoice.Bill -> {
-                        Display("Add a bill", 28)
-                        if (busy) TaskLine("Putting the paper in") else Panel {
-                            GoRow("Scan a paper bill", "With the camera, page after page") { shoot() }; Rule()
-                            GoRow("Photo", "One you took before") { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }; Rule()
-                            GoRow("File", "A PDF or a picture") { filePick.launch(arrayOf("*/*")) }
-                            if (hasMail && onFindMail != null) { Rule(); GoRow("A mail", "One that Caboose missed") { onClose(); onFindMail() } }
-                        }
-                        Text(PaperWords.addLine(ctx), style = T.small, color = C.text2)
-                    }
                     AddChoice.Menu -> {
                         Display("Add to $folderName", 28)
-                        if (hasMail) SheetRow("A mail", "Search your mailbox and add a thread") { step = AddChoice.Mail }
-                        if (isBills && onCheckStatement != null) SheetRow("A bank statement", "Read once to mark bills paid; not kept") { onClose(); onCheckStatement() }
-                        SheetRow("A photo or file", "Camera, photos, PDF, ticket or receipt") { step = AddChoice.Photo }
-                        SheetRow("An event or appointment", "Add a meeting, dinner or time to a day") { step = AddChoice.Event }
-                        SheetRow("A place", "Save a venue, address or landmark") { step = AddChoice.Place }
-                        SheetRow("An expense", "Type an amount or take a receipt photo") { step = AddChoice.Expense }
-                        SheetRow("A note", "Write down what happened or what to remember") { step = AddChoice.Note }
+                        if (busy) TaskLine("Putting the paper in") else rows.groups.forEachIndexed { i, group ->
+                            if (i > 0) Rule()
+                            Column { group.forEach { r ->
+                                AddRow(r, rows.notes[r] ?: r.note) {
+                                    fault = ""
+                                    val way = rows.ways[r]
+                                    if (way != null) { onClose(); way() } else when (r) {
+                                        FolderAdd.CAMERA -> shoot()
+                                        FolderAdd.PHOTOS -> photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                        FolderAdd.FILE -> filePick.launch(arrayOf("*/*"))
+                                        FolderAdd.MAIL -> step = AddChoice.Mail
+                                        FolderAdd.EVENT -> step = AddChoice.Event
+                                        FolderAdd.PLACE -> step = AddChoice.Place
+                                        FolderAdd.EXPENSE -> step = AddChoice.Expense
+                                        FolderAdd.NOTE -> step = AddChoice.Note
+                                        else -> {}
+                                    }
+                                }
+                            } }
+                            if (FolderAdd.CAMERA in group) Text(PaperWords.addLine(ctx), style = T.small, color = C.text2)
+                        }
                     }
                     AddChoice.Photo -> {
                         Display("Add a photo or file", 28, caps = false)
@@ -180,16 +205,38 @@ internal fun FolderAddSheet(
                 }
                 Spacer(Modifier.height(4.dp))
             }
-            if (step != AddChoice.Menu && step != AddChoice.Bill && !busy) {
+            if (step != AddChoice.Menu && !busy) {
                 OutlineButton(if (initialChoice == AddChoice.Menu) "Back" else "Cancel", Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    if (initialChoice == AddChoice.Menu) step = AddChoice.Menu else onClose()
+                    fault = ""; if (initialChoice == AddChoice.Menu) step = AddChoice.Menu else onClose()
                 }
             } else {
                 Spacer(Modifier.height(8.dp))
             }
-        }
+        } }
     }
 }
+
+private fun icon(r: FolderAdd): ImageVector = when (r) {
+    FolderAdd.MAIL -> Ic.Mail; FolderAdd.CAMERA -> Ic.Camera; FolderAdd.PHOTOS -> Ic.Image; FolderAdd.FILE -> Ic.Attach; FolderAdd.FILES -> Ic.Doc
+    FolderAdd.STATEMENT, FolderAdd.RECEIPT -> Ic.Bill; FolderAdd.MEDICINE -> Ic.Pill; FolderAdd.DOCTOR -> Ic.Clinic; FolderAdd.PERSON -> Ic.Person
+    FolderAdd.WATCH -> Ic.Tag; FolderAdd.IDEA -> Ic.Gift; FolderAdd.EVENT -> Ic.Calendar; FolderAdd.PLACE -> Ic.Place; FolderAdd.EXPENSE -> Ic.Coin; FolderAdd.NOTE -> Ic.Edit
+}
+
+@Composable
+private fun AddRow(r: FolderAdd, note: String, onClick: () -> Unit) =
+    Row(Modifier.fillMaxWidth().focusRing().clickable(onClickLabel = "choose", role = Role.Button, onClick = onClick).heightIn(min = 52.dp).padding(vertical = 6.dp).semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Image(rememberVectorPainter(icon(r)), null, colorFilter = ColorFilter.tint(C.text), modifier = Modifier.size(iconSize(24)))
+        Column(Modifier.weight(1f)) { Text(r.label, style = T.bold, color = C.text); Text(note, style = T.small, color = C.text2) }
+    }
+
+/** Saves what a form has once, also when **Save** is tapped again before it is done. The sheet closes after it. */
+private class SaveOnce(private val scope: CoroutineScope) {
+    var on by mutableStateOf(false); private set
+    operator fun invoke(work: suspend () -> Unit) { if (!on) { on = true; scope.launch { work() } } }
+}
+@Composable
+private fun rememberSaveOnce(): SaveOnce { val scope = rememberCoroutineScope(); return remember { SaveOnce(scope) } }
 
 @Composable
 private fun MailAddForm(folderId: Long, onDone: (String) -> Unit, onFault: (String) -> Unit) {
@@ -254,7 +301,7 @@ private fun MailAddForm(folderId: Long, onDone: (String) -> Unit, onFault: (Stri
 
 @Composable
 private fun EventAddForm(folderId: Long, dayPrefill: LocalDate?, timePrefill: String, titlePrefill: String, booking: Boolean, bookingType: String, onDone: (String, Long) -> Unit) {
-    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current; val save = rememberSaveOnce()
     var title by rememberSaveable { mutableStateOf(titlePrefill) }
     var dateStr by rememberSaveable { mutableStateOf((dayPrefill ?: LocalDate.now()).toString()) }
     var timeStr by rememberSaveable { mutableStateOf(timePrefill) }
@@ -273,8 +320,8 @@ private fun EventAddForm(folderId: Long, dayPrefill: LocalDate?, timePrefill: St
     }
     if (timeStr.isNotEmpty()) TextAction("No time", C.text2) { timeStr = "" }
     Stencil("Place or address (optional)"); Field(address, "Rua da Rosa 99, Lisbon", label = "Place or address") { address = it.replace("\n", " ") }
-    PrimaryButton("Save", Modifier.fillMaxWidth(), enabled = title.isNotBlank()) {
-        scope.launch {
+    PrimaryButton("Save", Modifier.fillMaxWidth(), enabled = title.isNotBlank() && !save.on) {
+        save {
             val v = if (timeStr.isNotEmpty()) "${dateStr}T$timeStr" else dateStr
             val leg = Leg(type = if (booking) bookingType else Leg.OTHER, name = title.trim(), from = Spot(address = address.trim()))
             val added = withContext(Dispatchers.IO) {
@@ -287,14 +334,14 @@ private fun EventAddForm(folderId: Long, dayPrefill: LocalDate?, timePrefill: St
 
 @Composable
 private fun PlaceAddForm(folderId: Long, onDone: (String, Long) -> Unit) {
-    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current; val save = rememberSaveOnce()
     var name by rememberSaveable { mutableStateOf("") }
     var address by rememberSaveable { mutableStateOf("") }
     Display("Add a place", 28)
     Stencil("Name"); Field(name, "Venue, hotel or office", label = "Name") { name = it.replace("\n", " ") }
     Stencil("Address"); Field(address, "Street, number, city", singleLine = false, label = "Address") { address = it.replace("\n", " ") }
-    PrimaryButton("Save", Modifier.fillMaxWidth(), enabled = address.isNotBlank()) {
-        scope.launch {
+    PrimaryButton("Save", Modifier.fillMaxWidth(), enabled = address.isNotBlank() && !save.on) {
+        save {
             val added = withContext(Dispatchers.IO) {
                 FolderDesk.work(ctx).addTyped(folderId, FolderEntry(folderId = folderId, kind = "number", label = "address", words = name.trim().ifBlank { "Address" }, value = address.trim(), quote = "", source = FolderEntry.ADDED, sourceId = 0L, at = System.currentTimeMillis()))
             }
@@ -311,7 +358,7 @@ private fun ExpenseAddForm(
     onPickPhoto: () -> Unit,
     onDone: (String, Long) -> Unit,
 ) {
-    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current; val save = rememberSaveOnce()
     var merchant by rememberSaveable { mutableStateOf("") }
     var amount by rememberSaveable { mutableStateOf("") }
     var currency by rememberSaveable { mutableStateOf("EUR") }
@@ -332,8 +379,8 @@ private fun ExpenseAddForm(
         DatePickerDialog(ctx, { _, y, m, d -> dateStr = LocalDate.of(y, m + 1, d).toString() }, pickedDate.year, pickedDate.monthValue - 1, pickedDate.dayOfMonth).show()
     }
     Stencil("Paid with (optional)"); Field(paidWith, "Card ending 4417", label = "Paid with") { paidWith = it.replace("\n", " ") }
-    PrimaryButton("Save", Modifier.fillMaxWidth(), enabled = parsedAmt != null && merchant.isNotBlank()) {
-        scope.launch {
+    PrimaryButton("Save", Modifier.fillMaxWidth(), enabled = parsedAmt != null && merchant.isNotBlank() && !save.on) {
+        save {
             val cleanAmt = "${parsedAmt!!.toPlainString()} $currency"
             val info = FolderExpenses.encodeInfo(ExpenseInfo(day = dateStr, merchant = merchant.trim(), paidWith = paidWith.trim()))
             val added = withContext(Dispatchers.IO) {
@@ -346,12 +393,12 @@ private fun ExpenseAddForm(
 
 @Composable
 private fun NoteAddForm(folderId: Long, onDone: (String, Long) -> Unit) {
-    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current; val save = rememberSaveOnce()
     var words by rememberSaveable { mutableStateOf("") }
     Display("Add a note", 28)
     Stencil("Note"); Field(words, "What happened or what to remember", singleLine = false, label = "Note") { words = it.replace("\n", " ") }
-    PrimaryButton("Save", Modifier.fillMaxWidth(), enabled = words.isNotBlank()) {
-        scope.launch {
+    PrimaryButton("Save", Modifier.fillMaxWidth(), enabled = words.isNotBlank() && !save.on) {
+        save {
             val added = withContext(Dispatchers.IO) {
                 FolderDesk.work(ctx).addTyped(folderId, FolderEntry(folderId = folderId, kind = "event", words = words.trim(), quote = "", source = FolderEntry.ADDED, sourceId = 0L, at = System.currentTimeMillis()))
             }

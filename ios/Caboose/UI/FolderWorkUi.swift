@@ -261,14 +261,12 @@ struct FolderWorkAll: View {
 
 /// The box at the foot of a folder page. It looks like the text box of a chat, and opens the sheet of a new question.
 struct MessageBox: View {
-    let add: () -> Void, type: () -> Void
+    let type: () -> Void
     @Environment(\.dynamicTypeSize) private var size
     var body: some View {
         HStack(spacing: 0) {
-            Button(action: add) { Image.glyph("plus", 16).frame(width: 44, height: 44).contentShape(.rect) }
-                .buttonStyle(.plain).foregroundStyle(Ink.text).accessibilityLabel("Add to this folder")
             Button(action: type) {
-                Text("Message").voice(.body, Ink.faint).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect)
+                Text("Message").voice(.body, Ink.faint).lineLimit(1).minimumScaleFactor(0.8).padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect)
             }
             .buttonStyle(.plain).accessibilityLabel("Message").accessibilityHint("Asks about this folder").accessibilityIdentifier("folder-message")
         }
@@ -357,13 +355,12 @@ struct FolderWorkHost: ViewModifier {
     let asking: FolderAsking, name: String
     /// The box is there: a server can answer, or the list has not loaded yet.
     let box: Bool
-    let add: () -> Void
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
     func body(content: Content) -> some View {
         VStack(spacing: 0) {
             content
-            if box { MessageBox(add: add) { asking.ask(app, router) } }
+            if box { MessageBox { asking.ask(app, router) } }
         }
         .sheet(isPresented: Binding(get: { asking.open && !asking.all }, set: { if !$0 { asking.close(app, router) } })) { ExchangeSheet(asking: asking, name: name) }
         .onAppear {

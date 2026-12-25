@@ -126,7 +126,7 @@ final class PaperPicturesUITests: ScreenTest {
         tap("Take the example My laptop repair"); tap("Next"); seen("Step 2 of 3"); tap("Look in"); seen("Step 3 of 3"); tap("Gather")
         seen("Where it stands"); shot("gathered")
         reach("Invoice F-2208, PDF")
-        find("Add a paper").tap(); tap("Camera")
+        app.navigationBars.buttons["Add"].firstMatch.tap(); tap("Camera")
         // Vision reads the photo on the phone first.
         XCTAssert(app.staticTexts["Putting the paper in"].firstMatch.waitForNonExistence(timeout: slowPatience))
         top(); reach("Scan of")

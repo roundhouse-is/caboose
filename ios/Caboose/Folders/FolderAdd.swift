@@ -1,0 +1,65 @@
+/// A thing that **Add** at the top of a folder page puts in, with the words of its row. See "One Add" in docs/design/dossiers.md.
+enum FolderAdd: String, CaseIterable, Identifiable {
+    case mail, camera, photos, file, files, statement, medicine, doctor, person, receipt, watch, idea, event, place, expense, note
+    var id: Self { self }
+
+    var label: String {
+        switch self {
+        case .mail: "Mail"
+        case .camera: "Camera"
+        case .photos: "Photos"
+        case .file: "File"
+        case .files: "Several files"
+        case .statement: "Bank statement"
+        case .medicine: "Medicine"
+        case .doctor: "Doctor"
+        case .person: "Person"
+        case .receipt: "Receipt or invoice"
+        case .watch: "Watch"
+        case .idea: "Gift idea"
+        case .event: "Event"
+        case .place: "Place"
+        case .expense: "Expense"
+        case .note: "Note"
+        }
+    }
+    var note: String {
+        switch self {
+        case .mail: "Look for one in your mailbox"
+        case .camera: "A paper, page after page"
+        case .photos: "Pages or pictures you have"
+        case .file: "A PDF, a picture or a pass, up to \(FolderPapers.mostMB) MB"
+        case .files: "PDFs or pictures at once"
+        case .statement: "Read once to mark bills paid, not kept"
+        case .medicine: "From a letter, a photo or by hand"
+        case .doctor: "A practice or a clinic you go to"
+        case .person: "Who else is part of your care"
+        case .receipt: "A photo or a PDF"
+        case .watch: "A product page whose price you want to follow"
+        case .idea: "Who it is for, and what"
+        case .event: "A day, and a time if you know it"
+        case .place: "A name and an address"
+        case .expense: "Type it or photograph the receipt"
+        case .note: "In your own words"
+        }
+    }
+
+    /// What kind of shopping page a folder is.
+    enum Page { case shopping, order }
+    private static let papers: [FolderAdd] = [.camera, .photos, .file]
+    private static let typed: [FolderAdd] = [.event, .place, .expense, .note]
+
+    /// The rows of the sheet in two groups: what is read, and what fits the folder. Empty where nothing can be added: a folder that is
+    /// closed, deleted or `locked`. `mail` says that a mailbox can be searched. The cases are in `folder-add.json`.
+    static func rows(kind: String, page: Page?, state: Folder.State, locked: Bool, mail: Bool) -> [[FolderAdd]] {
+        guard state == .kept, !locked else { return [] }
+        let mails: [FolderAdd] = mail ? [.mail] : []
+        switch page {
+        case .shopping: return [mails + [.receipt, .watch, .idea]]
+        case .order: return [mails + papers, typed]
+        case nil: break
+        }
+        let own: [FolderAdd] = kind == Folder.healthKind ? [.medicine, .doctor, .person] : kind == Folder.bills ? [.statement] : []
+        return [mails + papers + (kind == Folder.healthKind ? [.files] : []), own + typed]
+    }
+}

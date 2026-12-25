@@ -78,7 +78,8 @@ class FolderWorkUiTest {
         open("new")
         wait("Tell Pension Lind when you arrive")
         assertTrue("the box", has("Message"))
-        assertTrue("Add is the + of the box", page.onAllNodes(hasContentDescription("Add")).fetchSemanticsNodes().isNotEmpty())
+        assertTrue("the box adds too", page.onAllNodes(hasContentDescription("Add")).fetchSemanticsNodes().isEmpty())
+        page.onNodeWithText("Add").assertIsDisplayed()
         assertTrue("no Work in a new folder", page.onAllNodesWithText("Work", ignoreCase = true).fetchSemanticsNodes().isEmpty())
         assertTrue("Ask about this is gone", !has("Ask about this"))
     }
@@ -87,7 +88,7 @@ class FolderWorkUiTest {
         open("none")
         wait("Tell Pension Lind when you arrive")
         assertTrue(!has("Message"))
-        page.onNodeWithText("Add").assertExists()
+        page.onNodeWithText("Add").assertIsDisplayed()
     }
 
     @Test fun workShowsWhatNeedsYouTwoRecentAndTheRest() {

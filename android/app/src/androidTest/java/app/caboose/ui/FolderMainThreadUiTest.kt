@@ -88,7 +88,7 @@ class FolderMainThreadUiTest {
             val noting = remember { kept.set(MailHub, null); Noting() }
             CompositionLocalProvider(LocalContext provides noting) { CabooseTheme("light") { Column { ShopHome(id, folder, false, {}, {}, {}, remember { SnackbarHostState() }) } } }
         }
-        page.waitUntil(10_000) { page.onAllNodesWithText("Add receipt or watch").fetchSemanticsNodes().isNotEmpty() }
+        page.waitUntil(10_000) { page.onAllNodesWithText("Add an idea").fetchSemanticsNodes().isNotEmpty() }
         assertTrue("nobody read the mailboxes", readers.isNotEmpty())
         assertTrue("the main thread read the mailboxes", readers.none { it === Looper.getMainLooper().thread })
     }

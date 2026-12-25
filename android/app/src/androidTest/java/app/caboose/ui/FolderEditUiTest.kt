@@ -221,7 +221,7 @@ class FolderEditUiTest {
                             }
                             "add-sheet" -> FolderAddSheet(
                                 folderId = f.id, folderName = f.shown, initialChoice = AddChoice.Menu,
-                                hasMailbox = true, onClose = {}, onAdded = { _, _ -> }, onFault = {},
+                                rows = FolderAddRows(FolderAdd.rows("trip", null, Folder.KEPT, locked = false, mail = true)), onClose = {}, onAdded = { _, _ -> }, onLateFault = {},
                             )
                             "edit-form" -> FixSheet(e = dinner, mail = null, onClose = {}, onOut = {}, onSave = {})
                             "expenses" -> Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
@@ -247,12 +247,10 @@ class FolderEditUiTest {
         page.runOnUiThread { screenState.value = "add-sheet" }
         waitForDialog(
             "Add to Lisbon trip",
-            "A mail",
-            "A photo or file",
-            "An event or appointment",
-            "A place",
-            "An expense",
-            "A note",
+            "Mail",
+            "Camera",
+            // In the largest text the rest of the list is a scroll away.
+            *(if (scale > 1f) emptyArray() else arrayOf("Event", "Place", "Expense", "Note")),
         )
         shot("android-$tag-add-sheet", isDialog = true)
 

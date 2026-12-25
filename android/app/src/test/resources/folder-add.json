@@ -1,0 +1,69 @@
+{
+  "about": "What Add at the top of a folder page offers. 'was' names each way to add of before this button, with the row that has it now. A case with 'only' is for that phone: orders differ there.",
+  "words": {
+    "mail": ["Mail", "Look for one in your mailbox"],
+    "camera": ["Camera", "A paper, page after page"],
+    "photos": ["Photos", "Pages or pictures you have"],
+    "file": ["File", "A PDF, a picture or a pass, up to 25 MB"],
+    "files": ["Several files", "PDFs or pictures at once"],
+    "statement": ["Bank statement", "Read once to mark bills paid, not kept"],
+    "medicine": ["Medicine", "From a letter, a photo or by hand"],
+    "doctor": ["Doctor", "A practice or a clinic you go to"],
+    "person": ["Person", "Who else is part of your care"],
+    "receipt": ["Receipt or invoice", "A photo or a PDF"],
+    "watch": ["Watch", "A product page whose price you want to follow"],
+    "idea": ["Gift idea", "Who it is for, and what"],
+    "event": ["Event", "A day, and a time if you know it"],
+    "place": ["Place", "A name and an address"],
+    "expense": ["Expense", "Type it or photograph the receipt"],
+    "note": ["Note", "In your own words"]
+  },
+  "cases": [
+    {
+      "name": "an ordinary folder", "kind": "", "mail": true,
+      "was": {"+, A mail": "mail", "+, Camera": "camera", "+, Photos": "photos", "+, File": "file", "Add a paper, Camera": "camera", "Add a paper, Photos": "photos", "Add a paper, File": "file", "+, An event or appointment": "event", "+, A place": "place", "+, An expense": "expense", "+, A note": "note"},
+      "rows": ["mail", "camera", "photos", "file", "|", "event", "place", "expense", "note"]
+    },
+    {
+      "name": "an ordinary folder with no mailbox", "kind": "",
+      "was": {"Add a paper, Camera": "camera", "+, A note": "note"},
+      "rows": ["camera", "photos", "file", "|", "event", "place", "expense", "note"]
+    },
+    {
+      "name": "a trip", "kind": "trip", "mail": true,
+      "was": {"+, A mail": "mail", "Add a paper, Camera": "camera", "Add a paper, Photos": "photos", "Add a paper, File": "file", "+, An event or appointment": "event", "+, A place": "place", "+, An expense": "expense", "+, A note": "note"},
+      "rows": ["mail", "camera", "photos", "file", "|", "event", "place", "expense", "note"]
+    },
+    {
+      "name": "your bills", "kind": "bills", "mail": true,
+      "was": {"Add, Scan a paper bill": "camera", "Add, Photo": "photos", "Add, File": "file", "Add, A mail": "mail", "+, A mail": "mail", "+, A bank statement": "statement", "Menu, Check a bank statement": "statement", "Add a paper, Camera": "camera", "+, An event or appointment": "event", "+, A place": "place", "+, An expense": "expense", "+, A note": "note"},
+      "rows": ["mail", "camera", "photos", "file", "|", "statement", "event", "place", "expense", "note"]
+    },
+    {
+      "name": "your health", "kind": "health", "mail": true,
+      "was": {"+, A mail": "mail", "+, Camera": "camera", "+, Photos": "photos", "+, File": "file", "Add papers": "files", "Menu, Add papers": "files", "Add a medicine": "medicine", "Add a doctor": "doctor", "Add a person": "person", "+, An event or appointment": "event", "+, A place": "place", "+, An expense": "expense", "+, A note": "note"},
+      "rows": ["mail", "camera", "photos", "file", "files", "|", "medicine", "doctor", "person", "event", "place", "expense", "note"]
+    },
+    {
+      "name": "your shopping", "kind": "", "page": "shopping", "mail": true,
+      "was": {"+, A mail": "mail", "Add receipt or watch, A receipt or invoice": "receipt", "Add receipt or watch, A watch": "watch", "Add a watch": "watch", "Add an idea": "idea"},
+      "rows": ["mail", "receipt", "watch", "idea"]
+    },
+    {
+      "name": "your shopping with no mailbox", "kind": "", "page": "shopping",
+      "was": {"Add receipt or watch, A receipt or invoice": "receipt", "Add a watch": "watch", "Add an idea": "idea"},
+      "rows": ["receipt", "watch", "idea"]
+    },
+    {
+      "name": "an order", "kind": "", "page": "order", "only": "iphone", "mail": true,
+      "was": {"Add a paper, Camera": "camera", "Add a paper, Photos": "photos", "Add a paper, File": "file", "+, A mail": "mail", "+, An event or appointment": "event", "+, A place": "place", "+, An expense": "expense", "+, A note": "note"},
+      "rows": ["mail", "camera", "photos", "file", "|", "event", "place", "expense", "note"]
+    },
+    {"name": "an order, which has no Add", "kind": "", "page": "order", "only": "android", "mail": true, "was": {}, "rows": []},
+    {"name": "your health while it is locked", "kind": "health", "mail": true, "locked": true, "was": {}, "rows": []},
+    {"name": "a closed folder", "kind": "", "state": "closed", "mail": true, "was": {}, "rows": []},
+    {"name": "your bills when closed", "kind": "bills", "state": "closed", "mail": true, "was": {}, "rows": []},
+    {"name": "your shopping when closed", "kind": "", "page": "shopping", "state": "closed", "mail": true, "was": {}, "rows": []},
+    {"name": "a deleted folder", "kind": "", "state": "removed", "mail": true, "was": {}, "rows": []}
+  ]
+}

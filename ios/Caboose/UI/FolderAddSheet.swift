@@ -2,10 +2,10 @@ import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
-enum FolderAddChoice: Hashable { case bill, menu, mail, photo, event, place, expense, note }
+enum FolderAddChoice: Hashable { case menu, mail, photo, event, place, expense, note }
 
-/// Unified Add sheet on the folder page: mail (when a mailbox is configured), photo/file, event/appointment,
-/// place, expense (typed or receipt photo), and note. Typed forms work offline with no model.
+/// The one Add sheet of a folder: a list of all that can go in, and the forms behind it. With another `initialChoice` than the list it
+/// opens at that form, such as from the expenses or a day of a trip. Typed forms work offline and with no model.
 struct FolderAddSheet: View {
     let folder: Folder
     var initialChoice: FolderAddChoice = .menu
@@ -13,16 +13,20 @@ struct FolderAddSheet: View {
     var timePrefill = "", titlePrefill = ""
     var bookingForm = false
     var bookingType = Leg.train
-    var onCheckStatement: (() -> Void)? = nil
-    /// Opens the search for a mail of Your bills that was missed.
-    var onFindMail: (() -> Void)? = nil
+    /// What the list offers, see `FolderAdd.rows`.
+    var rows: [[FolderAdd]] = []
+    /// True for a row that goes on with a sheet or a page of its own. This one closes then.
+    var way: (FolderAdd) -> Bool = { _ in false }
     let onAdded: (String, Int?) -> Void
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
 
     @State private var step: FolderAddChoice
+    @ScaledMetric(relativeTo: .title3) private var icons: CGFloat = 30
     @State private var fault = ""
     @State private var busy = false
+    /// Something typed went in. **Save** can still be tapped while the sheet goes down.
+    @State private var saved = false
 
     // Paper / camera / file pickers
     @State private var camera = false
@@ -57,7 +61,7 @@ struct FolderAddSheet: View {
     // Note form
     @State private var noteWords = ""
 
-    init(folder: Folder, initialChoice: FolderAddChoice = .menu, dayPrefill: Day? = nil, expenseDay: Day? = nil, timePrefill: String = "", titlePrefill: String = "", bookingForm: Bool = false, bookingType: String = Leg.train, onCheckStatement: (() -> Void)? = nil, onFindMail: (() -> Void)? = nil, onAdded: @escaping (String, Int?) -> Void) {
+    init(folder: Folder, initialChoice: FolderAddChoice = .menu, dayPrefill: Day? = nil, expenseDay: Day? = nil, timePrefill: String = "", titlePrefill: String = "", bookingForm: Bool = false, bookingType: String = Leg.train, rows: [[FolderAdd]] = [], way: @escaping (FolderAdd) -> Bool = { _ in false }, onAdded: @escaping (String, Int?) -> Void) {
         self.folder = folder
         self.initialChoice = initialChoice
         self.dayPrefill = dayPrefill
@@ -65,7 +69,7 @@ struct FolderAddSheet: View {
         self.titlePrefill = titlePrefill
         self.bookingForm = bookingForm
         self.bookingType = bookingType
-        self.onCheckStatement = onCheckStatement; self.onFindMail = onFindMail
+        self.rows = rows; self.way = way
         self.onAdded = onAdded
         _step = State(initialValue: initialChoice)
         func noon(_ d: Day?) -> Date { d.flatMap { Self.gregorian.date(from: DateComponents(year: $0.year, month: $0.month, day: $0.day, hour: 12)) } ?? .now }
@@ -78,14 +82,12 @@ struct FolderAddSheet: View {
     }
 
     private static let gregorian = Calendar(identifier: .gregorian)
-    private var hasMailbox: Bool { app.folders.mailboxes.contains(where: app.folders.usable) }
 
     var body: some View {
-        SheetPage(title: titleText, showClose: initialChoice == .menu || initialChoice == .bill) {
+        SheetPage(title: titleText, showClose: initialChoice == .menu) {
             if !fault.isEmpty { NoteCard(color: Ink.amber, title: fault) }
             if cameraOff { OpenSettings() }
             switch step {
-            case .bill: billBody
             case .menu: menuBody
             case .mail: mailBody
             case .photo: photoBody
@@ -94,7 +96,7 @@ struct FolderAddSheet: View {
             case .expense: expenseBody
             case .note: noteBody
             }
-            if step != .menu, step != .bill, !busy {
+            if step != .menu, !busy {
                 Button(initialChoice == .menu ? "Back" : "Cancel") {
                     fault = ""
                     if initialChoice == .menu { step = .menu } else { dismiss() }
@@ -112,7 +114,6 @@ struct FolderAddSheet: View {
 
     private var titleText: String {
         switch step {
-        case .bill: "Add a bill"
         case .menu: "Add to \(folder.shown)"
         case .mail: "Add a mail"
         case .photo: "Add a photo or file"
@@ -124,26 +125,66 @@ struct FolderAddSheet: View {
     }
 
     @ViewBuilder private var menuBody: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if hasMailbox {
-                option("A mail", "Search your mailbox and add a thread") { step = .mail }
-                Rule()
+        if busy {
+            HStack(spacing: 8) { Lamp(color: Ink.amber, pulse: true); Text("Putting the paper in").voice(.small, Ink.soft) }.accessibilityElement(children: .combine)
+        } else {
+            ForEach(rows.map { $0.filter { $0 != .camera || PageCamera.there } }, id: \.self) { group in
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(group) { r in
+                        if r != group.first { Rule() }
+                        row(r)
+                    }
+                }
+                .padding(.horizontal, 14).card()
+                if group.contains(.file) { Text(PaperWords.add(app.readsPictures)).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
             }
-            if folder.isBills, let onCheckStatement {
-                option("A bank statement", "Read once to mark bills paid; not kept") { dismiss(); onCheckStatement() }
-                Rule()
-            }
-            option("A photo or file", "Camera, photos, PDF, ticket or receipt") { step = .photo }
-            Rule()
-            option("An event or appointment", "Add a meeting, dinner or time to a day") { step = .event }
-            Rule()
-            option("A place", "Save a venue, address or landmark") { step = .place }
-            Rule()
-            option("An expense", "Type an amount or take a receipt photo") { step = .expense }
-            Rule()
-            option("A note", "Write down what happened or what to remember") { step = .note }
         }
-        .padding(.horizontal, 14).card()
+    }
+    private func row(_ r: FolderAdd) -> some View {
+        Button { choose(r) } label: {
+            HStack(spacing: 14) {
+                Image(systemName: icon(r)).font(.title3).foregroundStyle(Ink.text).frame(width: icons).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) { Text(r.label).voice(.strong); Text(r.note).voice(.small, Ink.soft) }
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.vertical, 6).frame(maxWidth: .infinity, minHeight: 54, alignment: .leading).contentShape(.rect)
+        }
+        .buttonStyle(.plain).accessibilityIdentifier("add-\(r.rawValue)")
+    }
+    private func choose(_ r: FolderAdd) {
+        fault = ""
+        if way(r) { dismiss(); return }
+        switch r {
+        case .mail: step = .mail
+        case .camera: cameraOff = false; camera = true
+        case .photos: photos = true
+        case .file: files = true
+        case .event: step = .event
+        case .place: step = .place
+        case .expense: step = .expense
+        case .note: step = .note
+        default: break
+        }
+    }
+    private func icon(_ r: FolderAdd) -> String {
+        switch r {
+        case .mail: "envelope"
+        case .camera: "camera"
+        case .photos: "photo"
+        case .file: "paperclip"
+        case .files: "doc.on.doc"
+        case .statement: "doc.text.magnifyingglass"
+        case .medicine: "pills"
+        case .doctor: "cross.case"
+        case .person: "person"
+        case .receipt: "doc.text"
+        case .watch: "tag"
+        case .idea: "gift"
+        case .event: "calendar"
+        case .place: "mappin.and.ellipse"
+        case .expense: "eurosign.circle"
+        case .note: "pencil"
+        }
     }
 
     private func option(_ label: String, _ detail: String, action: @escaping () -> Void) -> some View {
@@ -205,20 +246,6 @@ struct FolderAddSheet: View {
         }
     }
 
-    @ViewBuilder private var billBody: some View {
-        if busy { HStack(spacing: 8) { Lamp(color: Ink.amber, pulse: true); Text("Putting the paper in").voice(.small, Ink.soft) } } else {
-            VStack(alignment: .leading, spacing: 0) {
-                if PageCamera.there { option("Scan a paper bill", "With the camera, page after page") { cameraOff = false; camera = true }; Rule() }
-                option("Photo", "One you took before") { photos = true }
-                Rule()
-                option("File", "A PDF or a picture") { files = true }
-                if hasMailbox, let onFindMail { Rule(); option("A mail", "One that Caboose missed") { dismiss(); onFindMail() } }
-            }
-            .padding(.horizontal, 14).card()
-        }
-        Text(PaperWords.add(app.readsPictures)).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
-    }
-
     @ViewBuilder private var eventBody: some View {
         field("Title", bookingForm ? (titlePrefill.isEmpty ? "Train" : titlePrefill) : "Dinner, talk, museum", $evTitle)
         DatePicker("Day", selection: $evDay, displayedComponents: .date).datePickerStyle(.row).tint(Ink.redText).frame(minHeight: 48)
@@ -227,13 +254,13 @@ struct FolderAddSheet: View {
             DatePicker("Time", selection: $evTime, displayedComponents: .hourAndMinute).datePickerStyle(.row).tint(Ink.redText).frame(minHeight: 48)
         }
         field("Place or address (optional)", "Rua da Rosa 99, Lisbon", $evAddress)
-        Button("Save") { saveEvent() }.buttonStyle(MainButton()).disabled(evTitle.isBlank)
+        Button("Save") { saveEvent() }.buttonStyle(MainButton()).disabled(evTitle.isBlank || saved)
     }
 
     @ViewBuilder private var placeBody: some View {
         field("Name", "Venue, hotel or office", $placeName)
         field("Address", "Street, number, city", $placeAddress)
-        Button("Save") { savePlace() }.buttonStyle(MainButton()).disabled(placeAddress.isBlank)
+        Button("Save") { savePlace() }.buttonStyle(MainButton()).disabled(placeAddress.isBlank || saved)
     }
 
     @ViewBuilder private var expenseBody: some View {
@@ -254,12 +281,12 @@ struct FolderAddSheet: View {
         }
         DatePicker("Day", selection: $expDay, displayedComponents: .date).datePickerStyle(.row).tint(Ink.redText).frame(minHeight: 48)
         field("Paid with (optional)", "Card ending 4417", $expPaidWith)
-        Button("Save") { saveExpense() }.buttonStyle(MainButton()).disabled(FolderCheck.amount(expAmount) == nil || expMerchant.isBlank)
+        Button("Save") { saveExpense() }.buttonStyle(MainButton()).disabled(FolderCheck.amount(expAmount) == nil || expMerchant.isBlank || saved)
     }
 
     @ViewBuilder private var noteBody: some View {
         field("Note", "What happened or what to remember", $noteWords)
-        Button("Save") { saveNote() }.buttonStyle(MainButton()).disabled(noteWords.isBlank)
+        Button("Save") { saveNote() }.buttonStyle(MainButton()).disabled(noteWords.isBlank || saved)
     }
 
     private func field(_ name: String, _ hint: String, _ binding: Binding<String>) -> some View {
@@ -304,6 +331,14 @@ struct FolderAddSheet: View {
         }
     }
 
+    private func put(_ e: FolderEntry, _ said: String) {
+        guard !saved else { return }
+        saved = true
+        let added = app.folders.word(folder) { $0.addTyped(folder, e) }
+        dismiss()
+        onAdded(said, added.id)
+    }
+
     private func saveEvent() {
         let dayIso = Day(evDay, .current).iso
         let val: String
@@ -314,16 +349,12 @@ struct FolderAddSheet: View {
         let cleanTitle = MailText.line(evTitle)
         var e = FolderEntry(kind: .plan, words: cleanTitle, value: val, quote: "", mail: 0, at: .now)
         e.plan = Leg(type: bookingForm ? bookingType : Leg.other, name: cleanTitle, from: TripSpot(address: MailText.line(evAddress))).text
-        let added = app.folders.word(folder) { $0.addTyped(folder, e) }
-        dismiss()
-        onAdded(bookingForm ? "Added booking" : "Added event", added.id)
+        put(e, bookingForm ? "Added booking" : "Added event")
     }
 
     private func savePlace() {
         let e = FolderEntry(kind: .number, label: "address", words: placeName.isBlank ? "Address" : MailText.line(placeName), value: MailText.line(placeAddress), quote: "", mail: 0, at: .now)
-        let added = app.folders.word(folder) { $0.addTyped(folder, e) }
-        dismiss()
-        onAdded("Added place", added.id)
+        put(e, "Added place")
     }
 
     private func saveExpense() {
@@ -333,16 +364,12 @@ struct FolderAddSheet: View {
         let merchant = MailText.line(expMerchant)
         var e = FolderEntry(kind: .money, label: "paid", words: merchant, value: val, quote: "", mail: 0, at: .now)
         e.plan = FolderExpenses.encodeInfo(ExpenseInfo(day: dayIso, merchant: merchant, paidWith: MailText.line(expPaidWith)))
-        let added = app.folders.word(folder) { $0.addTyped(folder, e) }
-        dismiss()
-        onAdded("Added expense", added.id)
+        put(e, "Added expense")
     }
 
     private func saveNote() {
         let e = FolderEntry(kind: .event, words: MailText.line(noteWords), quote: "", mail: 0, at: .now)
-        let added = app.folders.word(folder) { $0.addTyped(folder, e) }
-        dismiss()
-        onAdded("Added note", added.id)
+        put(e, "Added note")
     }
 
     private func shot(_ pages: Int, _ page: @escaping (Int) -> UIImage) {

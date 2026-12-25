@@ -114,7 +114,7 @@ internal fun RecipePage(
     f: Folder, view: BillsView?, nav: BillsNav, state: FolderState, files: List<FolderFile>, today: LocalDate, closed: Boolean, snack: SnackbarHostState,
     /** Of the folder page, which stays when a page in it closes, so that an Undo still works then. */ scope: CoroutineScope,
     onAdd: () -> Unit, onWhere: () -> Unit, /** The rows under the lock, see [PrivatePapers.covered]. */ covered: Set<Long>, onOpenPaper: (paper: Long) -> Unit, /** The last one is true for a medical bill whose paper asks here, so that it asks in the chat too. */ onPay: (File?, String, BillsPage.Said, Boolean) -> Unit,
-    papers: @Composable (showAdd: Boolean) -> Unit, mails: @Composable () -> Unit, work: @Composable () -> Unit = {},
+    papers: @Composable () -> Unit, mails: @Composable () -> Unit, work: @Composable () -> Unit = {},
     health: HealthLink? = null, onOpenFolder: (Long) -> Unit = {}, onAgain: (FolderMail) -> Unit = {}, onNotThis: (FolderMail) -> Unit = {}, locked: Map<Long, String> = emptyMap(),
     startCase: Long? = null, startCancel: Boolean = false,
 ): Boolean {
@@ -182,7 +182,7 @@ internal fun RecipePage(
                 else -> {}
             }
             // What was asked comes before the papers, as on every folder page.
-            RecipeParts.Papers -> { work(); papers(true) }
+            RecipeParts.Papers -> { work(); papers() }
             RecipeParts.Mails -> mails()
         }
         if (RecipeParts.Papers !in parts) work()

@@ -49,12 +49,12 @@ A page, not a sheet, so that it has room at the largest text size. It says "Step
 | Step | What is asked | Choice made for the person | Skip |
 |---|---|---|---|
 | 1. What is it about | One line: "my laptop repair", "Lisbon trip in May", "flat deposit". Three examples under the field, each one tap to take it | | **Start empty**: a folder named "New folder" with nothing in it, open at once. Papers can be added by hand, and the name changed |
-| 2. Where to look | Each mailbox, with a switch. **Photos and files**: after gathering, the page opens **Add a paper**. Without a mailbox, one line says so with **Connect mail**, which opens the mail setup and comes back to this step | Every mailbox that can be read is on. Photos and files are off | **Next** with what is on |
+| 2. Where to look | Each mailbox, with a switch. **Photos and files**: after gathering, the page opens the choice of **Camera**, **Photos** and **File**. Without a mailbox, one line says so with **Connect mail**, which opens the mail setup and comes back to this step | Every mailbox that can be read is on. Photos and files are off | **Next** with what is on |
 | 3. How far back | Last month, Last 3 months, Last year, Any time | From the line when it names a span ("the last 3 months", "since March"). Otherwise the last year, which covers a repair, a claim and a trip booked ahead | **Gather** with the choice |
 
 Calendar and past chats are not in step 2: a folder does not read the calendar, and what a chat said about a matter comes in through **Keep track of this** in that chat, which notes only the person's own words.
 
-**Gather** does the search of a [folder](dossiers.md#how-one-starts) with these mailboxes and this time, then keeps the folder at once: the person asked for it, so there is no second yes. What fits goes in, what is doubtful waits under **Not sure about**, as always. The page opens while the mails are read, with the line "Read 4 of 12 mails" and then "Keeping the papers on this phone". When nothing was found it says so and keeps the folder empty, with **Add a paper**. A twin of a folder that is there leads to that folder instead.
+**Gather** does the search of a [folder](dossiers.md#how-one-starts) with these mailboxes and this time, then keeps the folder at once: the person asked for it, so there is no second yes. What fits goes in, what is doubtful waits under **Not sure about**, as always. The page opens while the mails are read, with the line "Read 4 of 12 mails" and then "Keeping the papers on this phone". When nothing was found it says so and keeps the folder empty, with **Add** at the top. A twin of a folder that is there leads to that folder instead.
 
 The line is read by the model once, for a name and up to four search words, as for a chat. The time is read by the app: a number and a unit of days, weeks, months or years, or a month name, in English; else the default.
 

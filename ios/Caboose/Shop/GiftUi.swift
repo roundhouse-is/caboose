@@ -206,11 +206,11 @@ struct GiftListsSection: View {
     let folderId: UUID
     let open: Bool
     let gifts: [ShopGift]
+    @Binding var adding: Bool
     var onOpen: (UUID) -> Void = { _ in }
     var onUndo: (String, @escaping () -> Void) -> Void = { _, _ in }
 
     @Environment(AppModel.self) private var app
-    @State private var adding = false
     @State private var menuGift: ShopGift?
     @State private var menuOpen = false
     @State private var buying = false

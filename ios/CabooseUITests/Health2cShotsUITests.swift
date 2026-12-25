@@ -145,7 +145,7 @@ final class Health2c3ShotsUITests: ScreenTest {
 
     private func run2c3(size: String) {
         launch("bring-first", size: size)
-        XCTAssertTrue(app.buttons["Add papers"].waitForExistence(timeout: patience))
+        XCTAssertTrue(app.navigationBars.buttons["Add"].firstMatch.waitForExistence(timeout: patience))
         lightAndDark { shot("ios-bring-first-\($0)-\(size)") }
 
         launch("bring-busy", size: size)
@@ -161,19 +161,17 @@ final class Health2c3ShotsUITests: ScreenTest {
 
         launch("bring", size: size)
         let summary = app.staticTexts["2 papers added. 1 was already here."]
-        let bringBtn = app.buttons["Add papers"]
         let deadline = Date().addingTimeInterval(patience)
         var swipes = 0
-        while !(summary.exists && bringBtn.exists && bringBtn.isHittable && bringBtn.frame.maxY < app.frame.height - 20) && Date() < deadline && swipes < 12 {
+        while !(summary.exists && summary.isHittable && summary.frame.maxY < app.frame.height - 20) && Date() < deadline && swipes < 12 {
             app.swipeUp()
             swipes += 1
         }
         XCTAssertTrue(summary.waitForExistence(timeout: 4))
-        XCTAssertTrue(bringBtn.exists)
         lightAndDark { shot("ios-bring-\($0)-\(size)") }
 
         launch("page", size: size)
-        XCTAssertTrue(app.buttons["Ask about this"].waitForExistence(timeout: patience))
+        XCTAssertTrue(app.buttons["folder-message"].firstMatch.waitForExistence(timeout: patience))
         lightAndDark { shot("ios-page-\($0)-\(size)") }
 
         launch("page-diagnoses", size: size)

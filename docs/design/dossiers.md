@@ -79,7 +79,7 @@ A chat belongs when it was started from the folder or added to it. From chats on
 | Added | What the folder does |
 |---|---|
 | A mail, by the id that a mail search gave | Copies it as **in**, decided by the person. Its earlier mails in the same thread come along, as taking out holds for the whole thread. Its sender is known from then on. Its files become papers, as for any mail. It is read like the folder's own mails |
-| A paper: a photo, a PDF or a file of the chat, of Library or from the share sheet | Kept and read as a paper, as **Add a paper** does today |
+| A paper: a photo, a PDF or a file of the chat, of Library or from the share sheet | Kept and read as a paper, as a paper put in with **Add** |
 | Something the person states: an event, an appointment, a deadline, a place, an expense | An entry whose source is the person: "You said this in a chat on 17 December", or "You added this" from the page |
 | A mail that waits under "Not sure about" | Moves in, as **Belongs here** |
 | A mail that is already in | Nothing new. "It is already in Lisbon trip" |
@@ -251,17 +251,30 @@ The owner, 17 December 2026: "also allow for expense receipts for trips to be ad
 
 The owner: "Would be good if I can direct add in a folder than via chat or detection."
 
-Today the page has **Add a paper** (`ui/FolderPapersUi.kt`) and a sheet to correct or take out an entry (`FixSheet` in `ui/FolderPage.kt`, `UI/FolderRows.swift`). They become one way in:
+### One Add
+
+A person who wants to put something in looks in the menu at the top and along the page. A + beside the message box at the foot was not found, and a button at the papers takes a scroll. So each folder has one **Add**, in the bar at the top, where it stays while the page scrolls.
+
+| Topic | Rule |
+|---|---|
+| What it lists | Everything that can go into this kind of folder, in one sheet. What is read stands first: **Mail**, **Camera**, **Photos**, **File**. Under them is the line that says where a paper goes. Then what fits the kind, then **Event**, **Place**, **Expense**, **Note** |
+| Only what works | No **Mail** without a mailbox. No **Add** in a folder that is closed, deleted or locked, as nothing can go in |
+| Your bills | **Bank statement**. **Mail** opens the search for a mail that was missed |
+| Your health | **Several files**, **Medicine**, **Doctor**, **Person** |
+| Your shopping | Only **Mail**, for a shop mail that was missed, **Receipt or invoice**, **Watch** and **Gift idea**, as it keeps no papers of its own |
+| The page of an order | **Mail**, the papers and the typed rows on iPhone. Nothing on Android |
+| The message box | It asks, and adds nothing to the folder. Its sheet has the + of a chat, which attaches something to the question |
+| Buttons in a part | **Add a medicine**, **Add a doctor**, **Add a person**, **Add a watch**, **Add an idea**, the **Add** of the expenses and of a day of a trip stay. They stand where the thing will be and skip the list |
+| Large text | The word **Add** stops growing with the title beside it. The rows of the sheet grow without a limit and scroll |
 
 | Where | What |
 |---|---|
-| **Add** on a folder, on a trip's day view and on its expenses | One sheet: **A mail** (search the mailbox, pick one), **A photo or a file** (camera, photos, files), **An event or appointment**, **A place**, **An expense**, **A note**. Opened from a day, the day is filled in. Opened from expenses, it starts at **An expense** |
+| **Add** on a trip's day view and on its expenses | The same sheet at its form. From a day the day is filled in, from the expenses it is the form of an expense |
 | A typed entry | A short form, no model: event with what, day, time, place and address; place with name and address; expense with amount, currency, day, where, what for; note as text. Source "You added this" |
 | A photo or a paper | Read by the server as any paper, with the checks above |
 | A tap on any entry | The same form, filled, with **Save**, **Cancel** and **Take it out of the folder**. Saving is a correction: the person's value wins, the old one stays struck through |
 | After it | A line with **Undo**, as for a rename |
 | Largest text | Fields and buttons one under the other, the sheet scrolls, nothing cut |
-| No mailbox | **A mail** is left out of the sheet |
 
 ## Storage and privacy
 

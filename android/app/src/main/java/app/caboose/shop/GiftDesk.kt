@@ -18,6 +18,8 @@ import java.time.LocalDate
 /** Gift lists, occasions and steps kept on the phone. */
 object GiftDesk {
     val calendarSheet = MutableStateFlow(false)
+    /** The folder whose **Add** asked for a gift idea. */
+    val addIdea = MutableStateFlow<Long?>(null)
     val startIdea = MutableStateFlow<GiftTarget?>(null)
     /** The idea whose own page is open. */
     val giftOpen = MutableStateFlow<Long?>(null)

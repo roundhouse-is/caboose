@@ -72,7 +72,7 @@ Nothing bill-specific is kept beyond one bill: no case, no state over time, no s
 | All bills | One row. Its page has the [sections](#sections), open bills first |
 | Mail checked | Small, at the foot. On top only when something is wrong. A tap opens **Where to look** |
 
-**Add** stands in the bar: scan, photo, file, and a mail that Caboose missed.
+**Add** stands in the bar, as in [every folder](dossiers.md#one-add): a mail that Caboose missed, scan, photo, file, and a bank statement.
 
 | Page | What it is for |
 |---|---|

@@ -129,7 +129,7 @@ class FolderManyUiTest {
         page.onNodeWithText("WHERE IT STANDS").assertExists()
         page.onNodeWithText("Case number KL-4471902", substring = true).assertExists()
         shot("after-$tag-1-top")
-        page.onNodeWithText("Add a paper").performScrollTo()
+        page.onNodeWithText("Picture you sent").performScrollTo()
         // The pages are known once the first page is drawn, away from the main thread.
         page.waitUntil(5_000) {
             page.onAllNodesWithText("Scan, 2 pages").fetchSemanticsNodes().isNotEmpty() &&
