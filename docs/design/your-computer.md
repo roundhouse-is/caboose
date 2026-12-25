@@ -125,6 +125,41 @@ The two phones differ in these points:
 | A name that is taken | It gets a number | iOS asks | The place belongs to iOS |
 | **Ask about it** | There for every kind that a chat takes | Not there without a server | Without a server nobody can answer |
 
+## Any other file
+
+The phone finds any file of the computer only while **All my files** is on for it. That is off until somebody switches it on at the computer.
+
+| What is so | What the phone does |
+|---|---|
+| It is off | One sentence behind the way to add a folder, which is the smaller step: where the switch is. There is no button that could only fail |
+| It is switched on there | **All my files** stands under the folders at once. It leads to a search by name. The computer does at most two searches at a time, so a tap on **Search** begins one, not each letter |
+| Something was found | Name, place and size, the newest first, and whether there may be more. Only the person sees this list |
+| The person taps a file | The phone asks for face, finger or PIN, and says which file comes from where. It signs for this one file with a key that opens only after that. Then the file comes like one of a folder |
+| The person does not confirm it | Nothing is fetched, and **Try again** asks once more |
+| The phone has no screen lock | It says that it needs one. There is no search |
+| The list is older than 10 minutes | The computer has let go of it. The phone says to search again |
+| It is switched off while the page is open | The page says so, with both ways to change it |
+
+The words name the switch and its place as the app on the computer does. They stand in one place in the code of each phone.
+
+## Who answers
+
+The computer says whether it answers by itself or through one of its services. The rule for that is built on both phones, and so is the way of a question over the line. The chat does not ask a computer yet, so nobody sees this line.
+
+| What is so | What the phone does |
+|---|---|
+| A service answers whose name this phone has not shown for this computer | The question waits. A line above the message field says the name and, when the computer said it, where the service runs: on that computer, in its network or on the internet. **Go on** sends the question |
+| The person says **Not this one** | The computer hears it, and says who answers instead. Another new name brings the line again. The page of the computer has the way back, **Use it again** |
+| Work in the background has a question | It waits until the person has seen the name |
+| The name was seen before | The question goes. The phone remembers the service by its id, also over a restart |
+| Somebody else answers by the time the question arrives | Each question names the one that was shown, so the computer refuses it. The phone asks again who answers, and sends the same question only to somebody whose name was seen |
+| The service is removed before the first word | One sentence says that it has ended, and that the person can ask again |
+| The line breaks in the middle | The rest is fetched from where it stopped. Nothing is asked twice |
+
+The line never says that a question stays at home. A service in the network can hand it on, and the computer cannot know that.
+
+The computer also says under which addresses it can be found from outside. The phone keeps them and calls none of them yet.
+
 ## Who owns what
 
 | | Phone | Computer |
