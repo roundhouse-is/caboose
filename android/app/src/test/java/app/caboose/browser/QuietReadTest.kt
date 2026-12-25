@@ -115,7 +115,7 @@ class QuietReadTest {
         // The page is gone and its shop sends everybody to the first page.
         web.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "/")); assertEquals(QuietRead.NOT_THERE, reply { QuietRead.show(at("/tea/alma"), l) })
         // Another site answers for it.
-        val other = web.url("/tea/alma").newBuilder().host(if (web.url("/").host == "localhost") "127.0.0.1" else "localhost").build().toString()
+        val other = web.url("/tea/alma").newBuilder().host("localhost").build().toString()
         web.enqueue(MockResponse().setResponseCode(302).setHeader("Location", other)); page(); assertEquals(QuietRead.NOT_THERE, reply { QuietRead.show(at("/tea/alma"), l) })
         web.enqueue(MockResponse().setResponseCode(301).setHeader("Location", "/tea/alma-2")); page(); assertTrue(reply { QuietRead.show(at("/tea/alma-1"), l) }.startsWith(QuietRead.BUTTON))
         l.read = false; assertEquals(QuietRead.NOT_THERE, reply { QuietRead.show(at("/n"), l) })

@@ -4,6 +4,7 @@ import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.RecordedRequest
 import java.io.Closeable
+import java.net.InetAddress
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
@@ -45,11 +46,14 @@ class MockWebServer : Closeable {
         }
     }
 
-    fun start(port: Int = 0) = server.start(port)
-    fun url(path: String) = server.url(path)
+    fun start(port: Int = 0) = server.start(InetAddress.getByName(HERE), port)
+    /** By number, because `localhost` is `[::1]` too, where another program may have the same port and never answer. */
+    fun url(path: String) = server.url(path).newBuilder().host(HERE).build()
     fun enqueue(response: MockResponse) { answers += response.clone() }
     fun takeRequest(): RecordedRequest = takeRequest(10, TimeUnit.SECONDS) ?: throw AssertionError("The app sent no request.")
     fun takeRequest(timeout: Long, unit: TimeUnit): RecordedRequest? = asked.poll(timeout, unit)
     fun shutdown() = server.shutdown()
     override fun close() = shutdown()
+
+    private companion object { const val HERE = "127.0.0.1" }
 }

@@ -19,6 +19,8 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.RecordedRequest
 import org.junit.Assert.*
 import org.junit.Test
+import java.net.InetAddress
+import java.net.ServerSocket
 import java.util.concurrent.TimeUnit
 
 /** The tests hold on a machine where another program sends `GET /` to every new port. */
@@ -69,5 +71,12 @@ class MockWebServerTest {
     @Test(timeout = 20_000) fun aRequestWithNoAnswerLeftEndsAtOnce() = MockWebServer().use { s ->
         s.enqueue(MockResponse().setBody("page"))
         assertEquals(200 to "page", get(s, "/page")); assertEquals(500 to "The test has no answer left.", get(s, "/page"))
+    }
+
+    /** `localhost` is `[::1]` too. A program that listens there on the same port and says nothing held a test for ever. */
+    @Test(timeout = 20_000) fun aSilentProgramAtTheOtherLocalhostIsNotAsked() = MockWebServer().use { s ->
+        s.enqueue(MockResponse().setBody("page")); s.start()
+        val url = s.url("/page"); assertEquals("127.0.0.1", url.host)
+        runCatching { ServerSocket(url.port, 1, InetAddress.getByName("::1")) }.getOrNull().use { assertEquals(200 to "page", get(s, "/page")) }
     }
 }
